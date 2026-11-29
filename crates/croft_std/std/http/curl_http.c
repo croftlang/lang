@@ -20,14 +20,17 @@ static size_t collect(char *data, size_t size, size_t count, void *user)
     croft_http_answer *answer = (croft_http_answer *) user;
     size_t length = size * count;
     size_t index;
+
     for (index = 0; index < length; index++) {
         if (answer->body->length >= CROFT_BYTES_CAPACITY) {
             answer->too_large = 1;
             return 0;
         }
+
         answer->body->items[answer->body->length] = (unsigned char) data[index];
         answer->body->length++;
     }
+
     return length;
 }
 
@@ -52,38 +55,53 @@ static size_t keep_header(char *data, size_t size, size_t count, void *user)
     size_t end;
     size_t index;
     croft_u16 at;
+
     if (starts_response(data, length)) {
         croft_clear(&out->value.headers, sizeof out->value.headers);
+
         return length;
     }
+
     at = out->value.headers.length;
+
     while (colon < length && data[colon] != ':') {
         colon++;
     }
+
     if (colon == length || at >= sizeof out->value.headers.keys / sizeof out->value.headers.keys[0]) {
         return length;
     }
+
     start = colon + 1;
+
     while (start < length && data[start] == ' ') {
         start++;
     }
+
     end = start;
+
     while (end < length && data[end] != '\r' && data[end] != '\n') {
         end++;
     }
+
     if (colon > CROFT_STRING_CAPACITY || end - start > CROFT_STRING_CAPACITY) {
         return length;
     }
+
     for (index = 0; index < colon; index++) {
         char c = data[index];
         out->value.headers.keys[at].text[index] = (char) (c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
     }
+
     out->value.headers.keys[at].length = (croft_u16) colon;
+
     for (index = start; index < end; index++) {
         out->value.headers.values[at].text[index - start] = data[index];
     }
+
     out->value.headers.values[at].length = (croft_u16) (end - start);
     out->value.headers.length++;
+
     return length;
 }
 
@@ -93,12 +111,15 @@ static size_t keep_header(char *data, size_t size, size_t count, void *user)
 static croft_bool breaks_line(const croft_string *text)
 {
     croft_u16 index;
+
     for (index = 0; index < text->length; index++) {
         char c = text->text[index];
+
         if (c == '\r' || c == '\n' || c == '\0') {
             return 1;
         }
     }
+
     return 0;
 }
 
@@ -107,14 +128,17 @@ static croft_bool breaks_line(const croft_string *text)
 static croft_bool is_header_name(const croft_string *name)
 {
     croft_u16 index;
+
     if (name->length == 0 || breaks_line(name)) {
         return 0;
     }
+
     for (index = 0; index < name->length; index++) {
         if (name->text[index] == ':') {
             return 0;
         }
     }
+
     return 1;
 }
 
@@ -126,36 +150,49 @@ static croft_bool is_header_name(const croft_string *name)
 static croft_bool add_headers(const croft_map_string_string *headers, struct curl_slist **list)
 {
     char line[2 * CROFT_STRING_CAPACITY + 3];
+
     struct curl_slist *grown;
+
     croft_u16 entry;
     croft_u16 index;
     size_t at;
+
     for (entry = 0; entry < headers->length; entry++) {
         const croft_string *name = &headers->keys[entry];
         const croft_string *value = &headers->values[entry];
+
         if (!is_header_name(name) || breaks_line(value)) {
             return 0;
         }
+
         at = 0;
+
         for (index = 0; index < name->length; index++) {
             line[at++] = name->text[index];
         }
+
         if (value->length == 0) {
             line[at++] = ';';
         } else {
             line[at++] = ':';
             line[at++] = ' ';
         }
+
         for (index = 0; index < value->length; index++) {
             line[at++] = value->text[index];
         }
+
         line[at] = '\0';
+
         grown = curl_slist_append(*list, line);
+
         if (grown == 0) {
             return 0;
         }
+
         *list = grown;
     }
+
     return 1;
 }
 
@@ -165,16 +202,21 @@ static croft_bool add_headers(const croft_map_string_string *headers, struct cur
 static croft_bool copy_url(croft_string_view url, char *address)
 {
     croft_u16 index;
+
     if (url.length > CROFT_HTTP_URL_LENGTH) {
         return 0;
     }
+
     for (index = 0; index < url.length; index++) {
         if (url.text[index] == '\0') {
             return 0;
         }
+
         address[index] = url.text[index];
     }
+
     address[index] = '\0';
+
     return 1;
 }
 
@@ -183,29 +225,41 @@ static void request(const char *method, croft_string_view url, const croft_map_s
 {
     char address[CROFT_HTTP_URL_LENGTH + 1];
     croft_http_answer answer;
+
     struct curl_slist *lines = 0;
+
     CURL *curl;
     CURLcode code;
     long status = 0;
+
     croft_clear(out, sizeof *out);
+
     if (!copy_url(url, address) || !add_headers(headers, &lines)) {
         curl_slist_free_all(lines);
+
         out->error.code = CROFT_ERROR_Std_Http_Unreachable;
+
         return;
     }
+
     answer.body = &out->value.body;
     answer.too_large = 0;
+
     curl = curl_easy_init();
+
     if (curl == 0) {
         curl_slist_free_all(lines);
         out->error.code = CROFT_ERROR_Std_Http_Unreachable;
+
         return;
     }
+
     curl_easy_setopt(curl, CURLOPT_URL, address);
     curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, method);
     curl_easy_setopt(curl, CURLOPT_HTTPHEADER, lines);
     curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
     curl_easy_setopt(curl, CURLOPT_MAXREDIRS, CROFT_HTTP_REDIRECTS);
+
 #if LIBCURL_VERSION_NUM >= 0x075500
     curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "http,https");
     curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, "http,https");
@@ -218,14 +272,18 @@ static void request(const char *method, croft_string_view url, const croft_map_s
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, &answer);
     curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, keep_header);
     curl_easy_setopt(curl, CURLOPT_HEADERDATA, out);
+
     if (body != 0) {
         curl_easy_setopt(curl, CURLOPT_POSTFIELDS, (const char *) body->items);
         curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, (long) body->length);
     }
+
     code = curl_easy_perform(curl);
+
     curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
     curl_easy_cleanup(curl);
     curl_slist_free_all(lines);
+
     if (answer.too_large) {
         croft_clear(out, sizeof *out);
         out->error.code = CROFT_ERROR_Std_Http_TooLarge;

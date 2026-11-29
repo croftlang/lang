@@ -1,21 +1,25 @@
-// Std.Files: reading and writing files. A program imports what it
-// needs with `import { Files, FileError } from Std.Files`, lists it in its
-// contract with `calls { Files }`, and names an adapter for it in croft.toml: `StdioFiles` on machines
-// with C's stdio, or one of its own, such as for a DivMMC.
+// Std.Files: reading and writing files.
 context Files {
-    export { Files, FileError, NotFound, NoRoom, Unreadable, StdioFiles }
+    export {
+        Files,
+        FileError,
+        NotFound,
+        NoRoom,
+        Unreadable,
+        StdioFiles
+    }
 
-    // There is no file at that path, or, when writing one, no folder to
-    // put it in. One that is there but can't be opened, such as for want of
-    // permission, is `Unreadable` instead.
+    // When there is no file at that path, or, when writing one, no folder to
+    // put it in. If a file cannot be opened due to permissions, it is
+    // `Unreadable` instead.
     error NotFound
 
-    // The disk is full, the file holds more than `read` was asked for, or,
+    // The disk is full, the file is more than `read` requested, or,
     // for `size`, more bytes than an `Int` counts.
     error NoRoom
 
     // The machine couldn't read or write it, for any other reason, or the
-    // path is one the adapter can't pass on whole, such as one too long.
+    // path is one the adapter can't pass on whole, such as being too long.
     error Unreadable
 
     enum FileError {

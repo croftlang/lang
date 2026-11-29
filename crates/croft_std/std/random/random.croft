@@ -1,8 +1,4 @@
-// Std.Random: whole numbers picked at random. A program imports the port
-// with `import { Random } from Std.Random`, lists it in its contract with
-// `calls { Random }`, and names an adapter for it in croft.toml:
-// `SeededRandom` on any machine with C's `time`, or one of its own, such as
-// one that reads a machine's own noise.
+// Std.Random: whole numbers picked at random.
 context Random {
     export { Random, SeededRandom }
 
