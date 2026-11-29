@@ -32,8 +32,8 @@ Usage:
     croft help              Show this message
     croft version           Show the version
 
---target can be left out when croft.toml has one target. Without a
-croft.toml, the program runs its domain on the `desktop` target.
+--target can be left out when croft.toml has only one. Without a
+croft.toml, the program runs on the `desktop` target.
 ";
 
 /// Runs the command named by the first argument.
