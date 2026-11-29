@@ -1,9 +1,4 @@
-// Std.Console: the command line a program runs from. Every program has it,
-// and its names need no import: a service lists the ports it needs in its
-// contract, as in `calls { Console, Environment }`, and calls them by name, as
-// in `Console.print("hello")`. Every target supplies all of them, so
-// croft.toml names no adapter for them; the compiler writes their C. A port
-// the program declares with the same name replaces one of these.
+// Std.Console: the command line a program runs from.
 context Console {
     export { Console, Arguments, Environment, Process }
 

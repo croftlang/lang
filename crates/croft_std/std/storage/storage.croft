@@ -1,8 +1,4 @@
-// Std.Storage: where repositories keep their aggregates. Every program with
-// a repository has it, and its names need no import. The compiler turns each
-// aggregate into bytes and back; an adapter for `Storage` decides where the
-// bytes live. croft.toml binds one to each repository, `MemoryStorage` when it
-// names none.
+// Std.Storage: where repositories store their aggregates.
 context Storage {
     export {
         Storage,
