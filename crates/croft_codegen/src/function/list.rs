@@ -244,9 +244,8 @@ impl<'g, 'a> Writer<'g, 'a> {
         let temp = self.temp(&ty);
         self.copy_into(&temp, list, list_type, &ty);
 
-        self.line(format!(
-            "CROFT_CHECK({temp}.length < {capacity}, \"a list is full\");"
-        ));
+        let full = self.full_message(&ty, capacity, "a list is full");
+        self.line(format!("CROFT_CHECK({temp}.length < {capacity}, {full});"));
 
         self.open(format!("if ({temp}.length < {capacity})"));
         let slot = format!("{temp}.items[{temp}.length]");
@@ -302,9 +301,8 @@ impl<'g, 'a> Writer<'g, 'a> {
             "CROFT_CHECK({at} >= 0 && {at} <= (croft_int) {temp}.length, \"a list has no place to insert at\");"
         ));
 
-        self.line(format!(
-            "CROFT_CHECK({temp}.length < {capacity}, \"a list is full\");"
-        ));
+        let full = self.full_message(&ty, capacity, "a list is full");
+        self.line(format!("CROFT_CHECK({temp}.length < {capacity}, {full});"));
 
         self.line(format!("if ({at} < 0) {at} = 0;"));
 
@@ -430,8 +428,9 @@ impl<'g, 'a> Writer<'g, 'a> {
         let added = self.convert(added, &added_type, &given);
         let capacity = self.gen.capacity(ty);
 
+        let full = self.full_message(ty, capacity, "a list is full");
         self.line(format!(
-            "CROFT_CHECK({target}.length < {capacity}, \"a list is full\");"
+            "CROFT_CHECK({target}.length < {capacity}, {full});"
         ));
 
         self.open(format!("if ({target}.length < {capacity})"));
@@ -454,12 +453,13 @@ impl<'g, 'a> Writer<'g, 'a> {
         let capacity = self.gen.capacity(ty);
         let count = self.raw_variable("count", "croft_u16");
         let index = self.index_variable();
+        let full = self.full_message(ty, capacity, "a list is full");
 
         self.line(format!("{count} = {more}.length;"));
         self.open(format!("for ({index} = 0; {index} < {count}; {index}++)"));
 
         self.line(format!(
-            "CROFT_CHECK({target}.length < {capacity}, \"a list is full\");"
+            "CROFT_CHECK({target}.length < {capacity}, {full});"
         ));
 
         self.open(format!("if ({target}.length < {capacity})"));

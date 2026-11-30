@@ -122,9 +122,10 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         let capacity = self.gen.sizes.set_capacity(ty);
         let index = self.set_find(set, item, item_type);
+        let full = self.full_message(ty, capacity, "a set is full");
 
         self.line(format!(
-            "CROFT_CHECK({index} < {set}.length || {set}.length < {capacity}, \"a set is full\");"
+            "CROFT_CHECK({index} < {set}.length || {set}.length < {capacity}, {full});"
         ));
 
         self.open(format!(

@@ -803,7 +803,10 @@ fn checks_rules_in_every_build_by_default() {
     );
     assert_eq!(
         run("checked", "full"),
-        (Some(1), "a list is full".to_string())
+        (
+            Some(1),
+            "Start: let few must satisfy Length(0, 8)".to_string()
+        )
     );
 
     assert_eq!(
@@ -1790,8 +1793,8 @@ fn runs_sets_and_more_list_methods() {
     run_program("collections");
 }
 
-/// Inserting at a place a list doesn't have, or adding to a full set, stops
-/// a checked build. Unchecked, the item goes at the nearest end of the list,
+/// Inserting at a place a list doesn't have, or adding to a set past its
+/// `let`'s `Length`, stops a checked build. Unchecked, the item goes at the nearest end of the list,
 /// and the set keeps the items it has room for.
 #[test]
 fn stops_at_a_missing_place_or_a_full_set() {
@@ -1827,7 +1830,7 @@ fn stops_at_a_missing_place_or_a_full_set() {
     };
 
     let missing = "a list has no place to insert at".to_string();
-    let full = "a set is full".to_string();
+    let full = "Start: let seen must satisfy Length(0, 2)".to_string();
 
     assert_eq!(
         run(&checked_output, "insert"),
@@ -1855,6 +1858,85 @@ fn stops_at_a_missing_place_or_a_full_set() {
         run(&unchecked_output, "full"),
         (Some(0), "2,3".to_string(), String::new())
     );
+
+    fs::remove_dir_all(checked_output).ok();
+    fs::remove_dir_all(unchecked_output).ok();
+}
+
+/// A `let` list, set or map grown past its `Length` one step at a time, in
+/// place or through a copy, stops a checked build with the message a whole
+/// new value breaking it gives, naming the service and the `let`. A list
+/// with no `let` to name still says only that it is full. Unchecked, each
+/// keeps the items it has room for.
+#[test]
+fn names_the_let_a_growing_step_breaks() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/let_lengths");
+    let checked_output = generate(&source, "test", "let_lengths");
+    let unchecked_output = generate(&source, "unchecked", "let_lengths_unchecked");
+
+    for output in [&checked_output, &unchecked_output] {
+        let built = compile(output, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+        assert!(
+            built.status.success(),
+            "{}",
+            String::from_utf8_lossy(&built.stderr)
+        );
+    }
+
+    let run = |output: &Path, argument: &str| {
+        let ran = std::process::Command::new(output.join("program"))
+            .arg(argument)
+            .output()
+            .expect("it runs");
+
+        (
+            ran.status.code(),
+            String::from_utf8_lossy(&ran.stdout).trim().to_string(),
+            String::from_utf8_lossy(&ran.stderr).trim().to_string(),
+        )
+    };
+
+    let broken = |name: &str| {
+        (
+            Some(1),
+            String::new(),
+            format!("Start: let {name} must satisfy Length(0, 2)"),
+        )
+    };
+
+    for argument in ["add", "plus", "join", "insert", "front", "twice"] {
+        assert_eq!(
+            run(&checked_output, argument),
+            broken("items"),
+            "{argument}"
+        );
+    }
+
+    assert_eq!(run(&checked_output, "set"), broken("seen"));
+    assert_eq!(run(&checked_output, "map"), broken("counts"));
+
+    assert_eq!(
+        run(&checked_output, "plain"),
+        (Some(1), String::new(), "a list is full".to_string())
+    );
+
+    assert_eq!(
+        run(&checked_output, "plain_set"),
+        (Some(1), String::new(), "a set is full".to_string())
+    );
+
+    for argument in ["add", "set", "map"] {
+        assert_eq!(
+            run(&unchecked_output, argument),
+            (Some(0), "2".to_string(), String::new()),
+            "{argument}"
+        );
+    }
 
     fs::remove_dir_all(checked_output).ok();
     fs::remove_dir_all(unchecked_output).ok();
