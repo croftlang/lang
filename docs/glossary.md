@@ -16,8 +16,10 @@ Everything in Croft is declared inside a context.
 
 ### Export
 The braced list of terms a context lets other contexts import:
-`export { Edge, Path }`. Aggregates are never exported, only their identities,
-values and events.
+`export { Edge, Path }`. Aggregates are never exported, nor anything inside
+them but their events. Other contexts know an aggregate by its identity, and
+its errors through an enum its own context exports:
+`enum ShippingError { include Cargo.Error }`.
 
 ### Import
 How a context brings in terms another context exports: `import { Edge, Path } from Routing`.
@@ -346,6 +348,7 @@ All of an aggregate's errors at once, written `Cargo.Error`. An enum can
 `include` error sets and single errors, so one type covers every way a
 service can fail. An aggregate with no errors, such as `HandlingEvent`, has
 an empty set: it never fails, so any error type can pass it up.
+Only the aggregate's own context can name its error set.
 
 ### Built-ins
 Functions and methods every program has, with no import. Functions: `Some`,

@@ -130,7 +130,9 @@ impl<'a> Checker<'a> {
 
         match self.resolve(scope, path) {
             None => {
-                let message = crate::standard::not_found_message(expected, &text);
+                let message = (self.outside_message(scope, path))
+                    .unwrap_or_else(|| crate::standard::not_found_message(expected, &text));
+
                 self.error(message, path.span());
                 None
             }

@@ -83,6 +83,91 @@ fn checks_export_and_import() {
     );
 }
 
+/// A `Room` aggregate with an entity, an error and an event, for checking
+/// what can leave the `Dungeon` context.
+const ROOM: &str = "aggregate Room {\n id: RoomId\n entity Enemy { id: EnemyId }\n error Locked\n event Entered { room: RoomId }\n }\n\
+                    identity EnemyId for Room.Enemy: Int";
+
+/// What `Room` and its parts get as a hint when named outside `Dungeon`.
+const ROOM_HINT: &str = "use its identity `RoomId` instead, and for its errors have `Dungeon` export an enum that does `include Room.Error`";
+
+#[test]
+fn never_exports_an_aggregate_or_its_parts() {
+    let hint = "export its identity `RoomId` instead, and for its errors an enum that does `include Room.Error`";
+
+    assert_error(
+        &dungeon(&format!("export {{ Room }}\n{ROOM}")),
+        &format!("can't export `Room`: an aggregate stays inside its own context; {hint}"),
+    );
+
+    for part in ["Room.Enemy", "Room.Locked", "Room.Error"] {
+        assert_error(
+            &dungeon(&format!("export {{ {part} }}\n{ROOM}")),
+            &format!(
+                "can't export `{part}`: it belongs to aggregate `Room`, which stays inside its own context; {hint}"
+            ),
+        );
+    }
+
+    let shared = "export { RoomId, Room.Entered, DungeonError }\nenum DungeonError {\n include Room.Error\n }";
+    assert_eq!(
+        errors(&dungeon(&format!("{shared}\n{ROOM}"))),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn never_uses_an_aggregate_from_another_context() {
+    let dungeon = dungeon(&format!("export {{ RoomId }}\n{ROOM}"));
+    let scoring = |body: &str| format!("context Scoring {{\n{body}\n}}");
+    let checked = |body: &str| super::check_files(&[&dungeon, &scoring(body)]).err();
+
+    assert_eq!(
+        checked("import { Room } from Dungeon"),
+        Some(vec![format!(
+            "can't import `Room` from `Dungeon`: an aggregate stays inside its own context; {ROOM_HINT}"
+        )])
+    );
+
+    assert_eq!(
+        checked("import { Room.Enemy } from Dungeon"),
+        Some(vec![format!(
+            "can't import `Room.Enemy` from `Dungeon`: it belongs to aggregate `Room`, which stays inside its own context; {ROOM_HINT}"
+        )])
+    );
+
+    let outside = |name: &str| {
+        format!(
+            "can't use `{name}` outside context `Dungeon`: it belongs to aggregate `Room`, which stays inside its own context; {ROOM_HINT}"
+        )
+    };
+
+    let include = "enum Problem {\n include Room.Error\n Closed\n }";
+    assert_eq!(checked(include), Some(vec![outside("Room.Error")]));
+
+    let imported = format!("import {{ Room }} from Dungeon\n{include}");
+    let imported = checked(&imported).unwrap();
+    assert_eq!(imported.len(), 2);
+    assert_eq!(imported[1], outside("Room.Error"));
+
+    let qualified = "enum Problem {\n include Dungeon.Room.Error\n }";
+    assert_eq!(
+        checked(qualified),
+        Some(vec![outside("Dungeon.Room.Error")])
+    );
+
+    let typed = "value Visit { room: Dungeon.Room }";
+    assert_eq!(
+        checked(typed),
+        Some(vec![format!(
+            "can't use `Dungeon.Room` outside context `Dungeon`: an aggregate stays inside its own context; {ROOM_HINT}"
+        )])
+    );
+
+    let entity = "value Visit { enemy: Room.Enemy }";
+    assert_eq!(checked(entity), Some(vec![outside("Room.Enemy")]));
+}
+
 /// The dungeon with a `Rooms` repository declaring `operations`, and `extra`
 /// beside it.
 fn with_repository(operations: &str, extra: &str) -> String {
