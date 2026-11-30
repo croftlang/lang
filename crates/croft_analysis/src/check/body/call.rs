@@ -96,7 +96,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 return ty;
             }
 
-            self.error(format!("cannot find `{name}` here"), path.span());
+            self.report_unknown_path(&path);
             return Type::Unknown;
         };
 

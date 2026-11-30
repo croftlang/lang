@@ -133,7 +133,7 @@ fn uses_a_name_given_with_as_in_place_of_the_declared_one() {
 
     let declared = scoring.replace("= Welcome()", "= Greet()");
     let found = check_files(&[DUNGEON, &declared, domain]).err().unwrap();
-    assert_eq!(found, ["cannot find `Greet` here"]);
+    assert_eq!(found, ["can't find `Greet` here"]);
 }
 
 #[test]

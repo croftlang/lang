@@ -67,7 +67,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             return Type::Unknown;
         }
 
-        self.error(format!("cannot find `{name}` here"), span);
+        self.error(format!("can't find `{name}` here"), span);
 
         Type::Unknown
     }

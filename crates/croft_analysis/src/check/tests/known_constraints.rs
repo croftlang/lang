@@ -446,7 +446,7 @@ fn a_built_in_constraint_can_read_other_parameters() {
 fn a_constraint_argument_must_name_something_in_scope() {
     assert_error(
         &clinic("fn span(low: Int, high: Int where Range(lowe, 10)): Int = high"),
-        "cannot find `lowe` here",
+        "can't find `lowe` here",
     );
 
     assert_error(
@@ -464,7 +464,7 @@ fn a_constraint_argument_must_name_something_in_scope() {
 fn a_field_constraint_reads_only_constants() {
     assert_error(
         &clinic("value Box {\n size: Int\n count: Int where Range(0, size)\n}"),
-        "cannot find `size` here",
+        "can't find `size` here",
     );
 
     assert_eq!(

@@ -50,7 +50,7 @@ fn reads_constants_but_not_other_fields() {
     assert_eq!(errors(&source), Vec::<String>::new());
 
     let source = dungeon("value Lives { most: Int  count: Int = most }");
-    assert_error(&source, "cannot find `most` here");
+    assert_error(&source, "can't find `most` here");
 }
 
 #[test]

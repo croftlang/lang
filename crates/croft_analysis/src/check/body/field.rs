@@ -22,6 +22,8 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 return ty;
             }
 
+            self.report_unknown_path(&path);
+
             return Type::Unknown;
         }
 
