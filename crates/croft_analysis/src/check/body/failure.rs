@@ -85,10 +85,18 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                     other => other.clone(),
                 };
 
-                self.error(
-                    format!("`{own}` does not include `{missing}`, so it cannot be passed up here"),
-                    span,
-                );
+                // The domain body takes any error, so what is missing isn't one.
+                if own.is_any_error() {
+                    let message =
+                        format!("`{missing}` isn't an error, so the domain body can't pass it up");
+                    self.error(message, span);
+
+                    return;
+                }
+
+                let message =
+                    format!("`{own}` does not include `{missing}`, so it cannot be passed up here");
+                self.error(message, span);
             }
             _ => {}
         }

@@ -144,9 +144,7 @@ impl<'a> Checker<'a> {
             }
             (_, Some(ty)) => self.lower_type(&scope, ty),
             // A domain's body can pass up any error; the program then stops with it.
-            (_, None) if function.kind == FunctionKind::Domain => {
-                Type::result(Type::Unit, Type::Errors(Vec::new()))
-            }
+            (_, None) if function.kind == FunctionKind::Domain => Type::domain_result(),
             (_, None) => Type::Unit,
         };
 

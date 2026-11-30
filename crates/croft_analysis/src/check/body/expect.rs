@@ -11,10 +11,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         let found = self.expr(value, Some(expected));
 
         if !self.accepts(expected, &found, value) {
-            self.error(
-                format!("expected `{expected}`, found `{found}`"),
-                value.span,
-            );
+            self.error(mismatch(expected, &found), value.span);
         }
 
         found
@@ -45,4 +42,25 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
         self.checker.accepts(expected, found)
     }
+}
+
+/// The message for a value of type `found` where `expected` is wanted. The
+/// domain body's error type has no name, so it's never shown: the domain body
+/// must end with `Unit`, and anything it fails with must be an error.
+pub(super) fn mismatch(expected: &Type, found: &Type) -> String {
+    if expected.is_domain_result() {
+        // `Ok(5)` takes its error type from the domain body, so only its value is shown.
+        let found = match found {
+            Type::Result(value, error) if error.is_any_error() => value,
+            other => other,
+        };
+
+        return format!("the domain body must end with `Unit`, found `{found}`");
+    }
+
+    if expected.is_any_error() {
+        return format!("expected an error, found `{found}`");
+    }
+
+    format!("expected `{expected}`, found `{found}`")
 }
