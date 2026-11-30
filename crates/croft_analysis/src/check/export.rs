@@ -3,14 +3,16 @@
 use croft_syntax::ast::{ImportedName, Path};
 use croft_syntax::Span;
 
+use super::leaks::repository_reason;
 use super::{Checker, Context, Scope};
 use crate::standard::{standard_contexts_of, standard_names, SHARED_FUNCTIONS};
 use crate::symbols::SymbolKind;
 use crate::types::Resolved;
 
 impl<'a> Checker<'a> {
-    /// A context can only export names it declares itself.
-    pub(super) fn check_exports(&mut self, context: &Context) {
+    /// A context can only export names it declares itself, and never lets
+    /// an aggregate out, by name or through what it exports.
+    pub(super) fn check_exports(&mut self, context: &'a Context) {
         let name = &context.name.name;
 
         for path in &context.exports {
@@ -34,7 +36,10 @@ impl<'a> Checker<'a> {
                 );
 
                 self.error(message, path.span());
+                continue;
             }
+
+            self.check_export_leaks(context, path);
         }
     }
 
@@ -95,6 +100,16 @@ impl<'a> Checker<'a> {
             }
 
             let found = self.lookup(&from, &text);
+
+            if let Some(aggregate) = found.as_ref().and_then(|f| self.kept_aggregate(f)) {
+                let message = format!(
+                    "can't import `{text}` from `{from}`: {}; have `{from}` export a service that uses it instead",
+                    repository_reason(&aggregate)
+                );
+
+                self.error(message, path.span());
+                continue;
+            }
 
             match found {
                 Some(target) if self.is_exported(&from, &text) => {
@@ -210,7 +225,7 @@ impl<'a> Checker<'a> {
 
     /// The identity of `aggregate` in `context`, such as "its identity
     /// `BedId`", or just "its identity" when it declares none.
-    fn identity_phrase(&self, context: &str, aggregate: &str) -> String {
+    pub(super) fn identity_phrase(&self, context: &str, aggregate: &str) -> String {
         let identity = (self.program.contexts.get(context)).and_then(|context| {
             (context.identities.iter()).find(|identity| identity.owner.text() == aggregate)
         });
