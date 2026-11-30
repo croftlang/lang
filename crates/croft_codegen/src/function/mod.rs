@@ -94,6 +94,18 @@ pub struct OwnFields {
     pub owner: Option<croft_analysis::types::Resolved>,
 }
 
+/// The `Length` of the `let` whose value is being written: a list, set or
+/// map of its type that is full when it grows has more items than it allows.
+#[derive(Clone)]
+pub struct LetLength {
+    /// The type of the `let` name.
+    pub ty: Type,
+    /// The most items its `Length` allows.
+    pub most: i64,
+    /// The C string of the message breaking it stops the program with.
+    pub message: String,
+}
+
 /// Writes the C for one function: its declarations, its lines, and what
 /// each Croft name in scope refers to.
 pub struct Writer<'g, 'a> {
@@ -138,6 +150,10 @@ pub struct Writer<'g, 'a> {
     /// The constraints each `let` name in the body wrote, checked on its
     /// first value and on each value `set` gives it.
     let_constraints: HashMap<String, Vec<ConstraintUse>>,
+    /// The `Length` of the `let` whose value the statement being written
+    /// gives, so a step that grows it past that says so rather than only
+    /// that a list is full.
+    growing: Option<LetLength>,
 }
 
 impl<'g, 'a> Writer<'g, 'a> {
@@ -167,6 +183,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             free: Vec::new(),
             ranges: HashMap::new(),
             let_constraints: HashMap::new(),
+            growing: None,
         }
     }
 }

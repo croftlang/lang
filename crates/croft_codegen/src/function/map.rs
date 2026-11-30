@@ -146,9 +146,8 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.line(format!("{map}.length++;"));
         self.close();
 
-        self.line(format!(
-            "CROFT_CHECK({index} < {map}.length, \"a map is full\");"
-        ));
+        let full = self.full_message(ty, capacity, "a map is full");
+        self.line(format!("CROFT_CHECK({index} < {map}.length, {full});"));
 
         self.open(format!("if ({index} < {map}.length)"));
         self.line(format!("{map}.values[{index}] = {value};"));

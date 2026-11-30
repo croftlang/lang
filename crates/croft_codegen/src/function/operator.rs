@@ -330,6 +330,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         let temp = self.temp(&joined);
         let index = self.index_variable();
         let slot = format!("{temp}.items[{temp}.length]");
+        let full = self.full_message(&joined, capacity, "a list is full");
 
         self.copy_into(&temp, &first, &first_type, &joined);
 
@@ -337,9 +338,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             "for ({index} = 0; {index} < {second}.length; {index}++)"
         ));
 
-        self.line(format!(
-            "CROFT_CHECK({temp}.length < {capacity}, \"a list is full\");"
-        ));
+        self.line(format!("CROFT_CHECK({temp}.length < {capacity}, {full});"));
 
         self.open(format!("if ({temp}.length < {capacity})"));
 
