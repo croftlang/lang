@@ -14,7 +14,8 @@ use crate::check::known::Known;
 use crate::types::Type;
 
 impl<'c, 'a> BodyChecker<'c, 'a> {
-    /// Checks a `let`'s constraints: `each` only on a list, no `or Error`, a
+    /// Checks a `let`'s constraints: `each` only on a list, each on the type
+    /// it checks, no `or Error`, a
     /// `Length` known when the program is compiled, and a first value that
     /// keeps them all when it is known.
     pub(super) fn check_let_constraints(
@@ -33,6 +34,8 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             }
 
             self.checker.check_constraint_use(&self.scope, constraint);
+            self.checker
+                .check_constrained_type(&self.scope, constraint, ty);
         }
 
         self.checker

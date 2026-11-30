@@ -41,7 +41,8 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         Type::Unit
     }
 
-    /// A counter counts through the values a `Range` allows.
+    /// A counter counts through the values a `Range` allows, and each of its
+    /// constraints is one that checks an `Int`.
     pub(super) fn check_counter(&mut self, counter: &LoopCounter) {
         let has_range = counter
             .constraints
@@ -54,6 +55,10 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         }
 
         for constraint in &counter.constraints {
+            self.checker.check_constraint_use(&self.scope, constraint);
+            self.checker
+                .check_constrained_type(&self.scope, constraint, &Type::Int);
+
             for argument in &constraint.arguments {
                 self.expect(argument, &Type::Int);
             }

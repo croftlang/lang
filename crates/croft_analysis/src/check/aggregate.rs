@@ -24,8 +24,10 @@ impl<'a> Checker<'a> {
             self.check_identity_field("entity", &entity.name, &entity.fields, identity);
         }
 
+        let owner = self.declared_type(&scope, &aggregate.name.name);
+
         for invariant in &aggregate.invariants {
-            self.check_invariant(&scope, invariant);
+            self.check_invariant(&scope, invariant, &owner);
         }
 
         for record in aggregate.errors.iter().chain(&aggregate.events) {

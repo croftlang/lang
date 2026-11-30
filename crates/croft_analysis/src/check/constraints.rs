@@ -5,6 +5,7 @@ use croft_syntax::ast::{ConstraintUse, Expr, ExprKind, TypeExpr, UnaryOp};
 use super::{Checker, Scope};
 use crate::facts::BuiltinName;
 use crate::symbols::SymbolKind;
+use crate::types::{Resolved, Type};
 
 /// How many arguments each built-in constraint takes, after the value it checks.
 const BUILTIN_CONSTRAINTS: [(&str, &[usize]); 2] = [("Range", &[2]), ("Length", &[1, 2])];
@@ -143,6 +144,100 @@ impl<'a> Checker<'a> {
         }
     }
 
+    /// Reports `constraint` used on a value of type `ty` that it doesn't
+    /// check: a named constraint checks the type of its first parameter, and
+    /// `Range` and `Length` check numbers and things with a length. An
+    /// identity counts as the `Int` or `String` it is built on. A type not
+    /// known, after a mistake or from a type parameter, isn't reported.
+    pub(super) fn check_constrained_type(
+        &mut self,
+        scope: &Scope,
+        constraint: &ConstraintUse,
+        ty: &Type,
+    ) {
+        let value = match (constraint.each, ty) {
+            (true, Type::List(item)) => item.as_ref().clone(),
+            // `each` on something other than a list is reported already.
+            (true, _) => return,
+            (false, ty) => ty.clone(),
+        };
+
+        if mentions_unknown(&value) {
+            return;
+        }
+
+        // An identity is also the `Int` or `String` it is built on.
+        let mut values = vec![value.clone()];
+        values.extend(self.identity_base(&value));
+
+        let name = constraint.name.text();
+
+        let checked = match self.find_path(scope, &constraint.name) {
+            Some(found) if found.kind == SymbolKind::Constraint => {
+                self.constraint_checks(&found, &values)
+            }
+            Some(_) => return,
+            None => match builtin_checks(&name, &values) {
+                Some(checked) => checked,
+                None => return,
+            },
+        };
+
+        let Checked::Not(checks) = checked else {
+            return;
+        };
+
+        let found = with_article(&value.to_string());
+        let message = format!("`{name}` checks {checks} and can't be used on {found}");
+
+        self.error(message, constraint.name.span());
+    }
+
+    /// The `Int` or `String` an identity is built on, or `None` when `ty`
+    /// isn't an identity.
+    fn identity_base(&self, ty: &Type) -> Option<Type> {
+        let named = ty.named(&[SymbolKind::Identity])?;
+        let scope = self.scope_of(named);
+
+        let identity = (scope.context.identities.iter()).find(|i| i.name.name == named.name)?;
+
+        Some(self.lower_type(&scope, &identity.ty))
+    }
+
+    /// Whether the constraint `found` checks one of `values`: whether its
+    /// first parameter takes one of them, in any of the types it may have.
+    fn constraint_checks(&self, found: &Resolved, values: &[Type]) -> Checked {
+        let scope = self.scope_of(found);
+
+        let declared = (scope.context.constraints.iter()).find(|c| c.name.name == found.name);
+
+        // A constraint with no parameter is reported where it is declared.
+        let Some(parameter) = declared.and_then(|declared| declared.parameters.first()) else {
+            return Checked::Takes;
+        };
+
+        let mut checks = Vec::new();
+
+        for written in &parameter.types {
+            let ty = self.lower_type(&scope, written);
+
+            let takes =
+                mentions_unknown(&ty) || values.iter().any(|value| self.accepts(&ty, value));
+
+            if takes {
+                return Checked::Takes;
+            }
+
+            checks.push(with_article(&ty.to_string()));
+        }
+
+        if checks.is_empty() {
+            return Checked::Takes;
+        }
+
+        Checked::Not(checks.join(" or "))
+    }
+
     /// How many parameters the constraint `name` in `context` declares, or 0
     /// when there is no such constraint.
     fn constraint_parameter_count(&self, context: &str, name: &str) -> usize {
@@ -154,6 +249,66 @@ impl<'a> Checker<'a> {
 
         constraint.map_or(0, |constraint| constraint.parameters.len())
     }
+}
+
+/// Whether a constraint checks a value's type.
+enum Checked {
+    /// It checks values of that type, or the type isn't known well enough to say.
+    Takes,
+    /// It checks something else, described for a message, such as "a `String`".
+    Not(String),
+}
+
+/// Whether the built-in constraint `name` checks one of `values`, or `None` when
+/// there is no such built-in constraint.
+fn builtin_checks(name: &str, values: &[Type]) -> Option<Checked> {
+    let (takes, checks): (fn(&Type) -> bool, &str) = match name {
+        "Range" => (
+            |value| matches!(value, Type::Int | Type::Float | Type::Decimal(_)),
+            "an `Int`, `Float` or `Decimal`",
+        ),
+        "Length" => (
+            |value| {
+                matches!(
+                    value,
+                    Type::String | Type::Bytes | Type::List(_) | Type::Set(_) | Type::Map(..)
+                )
+            },
+            "a `String`, `Bytes`, `List`, `Set` or `Map`",
+        ),
+        _ => return None,
+    };
+
+    if values.iter().any(takes) {
+        return Some(Checked::Takes);
+    }
+
+    Some(Checked::Not(checks.to_string()))
+}
+
+/// Whether `ty` isn't known, or holds a type that isn't known, such as
+/// the `T` of `List<T>`.
+fn mentions_unknown(ty: &Type) -> bool {
+    match ty {
+        Type::Unknown => true,
+        Type::List(item) | Type::Set(item) | Type::Option(item) => mentions_unknown(item),
+        Type::Map(key, value) | Type::Result(key, value) => {
+            mentions_unknown(key) || mentions_unknown(value)
+        }
+        _ => false,
+    }
+}
+
+/// A type written for a message with its article, such as "an `Int`".
+fn with_article(written: &str) -> String {
+    let vowel = written.starts_with(['A', 'E', 'I', 'O'])
+        || (written.starts_with('U') && !written.starts_with("Uni"));
+
+    if vowel {
+        return format!("an `{written}`");
+    }
+
+    format!("a `{written}`")
 }
 
 /// A whole-number literal argument, such as the `4000000000` in

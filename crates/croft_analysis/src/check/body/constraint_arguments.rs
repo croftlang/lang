@@ -23,8 +23,12 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         }
     }
 
-    /// Checks the arguments of `constraint`, used on a value of type `ty`.
+    /// Checks that `constraint` checks values of type `ty`, the value it is
+    /// used on, and checks its arguments.
     pub(in crate::check) fn check_arguments_of(&mut self, constraint: &ConstraintUse, ty: &Type) {
+        self.checker
+            .check_constrained_type(&self.scope, constraint, ty);
+
         let checked = match (constraint.each, ty) {
             (true, Type::List(item)) => item.as_ref().clone(),
             _ => ty.clone(),

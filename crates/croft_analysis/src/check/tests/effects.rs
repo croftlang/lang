@@ -119,9 +119,12 @@ fn counts_a_loop_through_a_range() {
 
     let service = "service Draw(): Unit = {\n loop (let row where Length(0, 23)) {\n Unit\n }\n}";
 
-    assert_error(
-        &game(service),
-        "a counted loop needs a `Range` constraint, such as `where Range(0, 9)`",
+    assert_eq!(
+        errors(&game(service)),
+        vec![
+            "a counted loop needs a `Range` constraint, such as `where Range(0, 9)`",
+            "`Length` checks a `String`, `Bytes`, `List`, `Set` or `Map` and can't be used on an `Int`",
+        ]
     );
 }
 
