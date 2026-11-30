@@ -8,7 +8,7 @@ use super::body::{BodyChecker, BodyKind};
 use super::constraints::ConstraintPlace;
 use super::{Checker, Scope};
 use crate::facts::BuiltinName;
-use crate::types::MAX_PLACES;
+use crate::types::{Type, MAX_PLACES};
 
 /// The built-in types, each with how many type arguments it takes.
 const BUILTIN_TYPES: [(&str, usize); 12] = [
@@ -69,6 +69,11 @@ impl<'a> Checker<'a> {
             if *expected != found {
                 let message = format!("`{name}` takes {expected} type arguments, found {found}");
                 self.error(message, span);
+                return;
+            }
+
+            if name == "Result" {
+                self.check_result_error(scope, &ty.arguments[1], generic);
             }
 
             return;
@@ -112,6 +117,42 @@ impl<'a> Checker<'a> {
             }
             Some(_) => {}
         }
+    }
+
+    /// The error side of a written `Result` is an error type, such as an
+    /// `error`, an enum of errors or `Cargo.Error`. A type parameter, and a
+    /// name that doesn't resolve, which was already reported, are left alone.
+    /// So is a type argument an instance worked out for itself, which has no
+    /// place in the source: the type it was worked out from is checked where
+    /// it's written.
+    fn check_result_error(&mut self, scope: &Scope, error: &TypeExpr, generic: bool) {
+        let name = error.path.text();
+        let span = error.path.span();
+
+        if generic && is_type_parameter(&name) && error.arguments.is_empty() {
+            return;
+        }
+
+        if span.line == 0 {
+            return;
+        }
+
+        let is_error = match self.lower_type(scope, error) {
+            Type::Named(named) => self.is_error_type(&named),
+            Type::Unknown | Type::Errors(_) => true,
+            _ => false,
+        };
+
+        if is_error {
+            return;
+        }
+
+        let message = format!(
+            "`{}` isn't an error, so it can't be the error side of a `Result`",
+            error.text()
+        );
+
+        self.error(message, span);
     }
 
     /// `Decimal<2>`: the places must be given, from 1 to `MAX_PLACES`.

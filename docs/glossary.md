@@ -341,7 +341,8 @@ A `Result` that is neither passed up nor the body's result doesn't compile.
 ### Result
 What a body that can fail gives back: `Result<Cargo, Cargo.Error>`. A body
 whose last line is a plain value counts as success, so a service returning
-`Result<Unit, ShippingError>` can end with a port call.
+`Result<Unit, ShippingError>` can end with a port call. Its error side is an
+error, an error set or an enum of them, so `Result<Int, Int>` doesn't compile.
 
 ### Error set
 All of an aggregate's errors at once, written `Cargo.Error`. An enum can

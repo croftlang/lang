@@ -98,25 +98,23 @@ fn lets_the_domain_pass_up_any_error_but_not_reach_inside_contexts() {
     assert_eq!(errors, vec!["context `Shop` does not export `Closed`"]);
 }
 
-/// A context whose functions give back an `Int`, fail with an error, fail
-/// with a value that isn't an error, or fail with an enum that includes an
-/// aggregate's errors when that aggregate has none.
+/// A context whose functions give back an `Int`, fail with an error, or fail
+/// with an enum that includes an aggregate's errors when that aggregate has none.
 const CLINIC: &str = "context Clinic {
- export { give, count, admit, Shift }
+ export { give, admit, Shift }
  identity BedId for Bed: Int
  aggregate Bed { id: BedId }
  error Overdosed
  enum WardError { include Bed.Error }
  enum Shift { Day, Night }
  fn give(mg: Int): Result<Int, Overdosed> = mg
- fn count(mg: Int): Result<Int, Int> = mg
  fn admit(mg: Int): Result<Int, WardError> = mg
 }";
 
 /// The errors from a `Hospital` domain over `Clinic` that runs `body`.
 fn clinic_errors(body: &str) -> Vec<String> {
     let hospital = format!(
-        "domain Hospital {{\n contexts {{ Clinic }}\n import {{ give, count, admit, Shift }} from Clinic\n}} = {body}"
+        "domain Hospital {{\n contexts {{ Clinic }}\n import {{ give, admit, Shift }} from Clinic\n}} = {body}"
     );
 
     let errors = check_files(&[CLINIC, &hospital]).err().unwrap_or_default();
@@ -177,10 +175,14 @@ fn reports_a_guard_in_the_domain_body_that_gives_back_a_value() {
 }
 
 #[test]
-fn reports_a_value_passed_up_from_the_domain_body_that_is_not_an_error() {
+fn reports_a_result_the_domain_body_could_pass_up_that_does_not_fail_with_an_error() {
+    let clinic =
+        "context Clinic {\n export { count }\n fn count(mg: Int): Result<Int, Int> = mg\n}";
+    let hospital = "domain Hospital {\n contexts { Clinic }\n import { count } from Clinic\n} = {\n let total = count(5)?\n Unit\n}";
+
     assert_eq!(
-        clinic_errors("{\n let total = count(5)?\n Unit\n}"),
-        vec!["`Int` isn't an error, so the domain body can't pass it up"]
+        check_files(&[clinic, hospital]).err().unwrap_or_default(),
+        vec!["`Int` isn't an error, so it can't be the error side of a `Result`"]
     );
 }
 
