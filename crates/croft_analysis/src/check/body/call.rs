@@ -26,7 +26,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 if self.local(name).is_none() {
                     if let Some(called) = self.called_port_name(name) {
                         let message =
-                            format!("cannot find `{name}` here: `calls` names it `{called}`");
+                            format!("can't find `{name}` here: `calls` names it `{called}`");
                         self.error(message, receiver.span);
 
                         for argument in arguments {
@@ -96,7 +96,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 return ty;
             }
 
-            self.error(format!("cannot find `{name}` here"), path.span());
+            self.report_unknown_path(&path);
             return Type::Unknown;
         };
 

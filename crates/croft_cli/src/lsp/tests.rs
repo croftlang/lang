@@ -99,7 +99,7 @@ fn errors_point_at_the_file_they_are_in() {
         .map(|d| d.message.as_str())
         .collect();
 
-    assert_eq!(messages, ["cannot find `rotued` here"]);
+    assert_eq!(messages, ["can't find `rotued` here"]);
 }
 
 /// The hover text for the first `word` on the first line containing `line`.

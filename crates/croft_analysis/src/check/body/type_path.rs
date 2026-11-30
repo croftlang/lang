@@ -2,6 +2,7 @@
 
 use croft_syntax::ast::{ExprId, Path};
 
+use super::variant::ENUM_KINDS;
 use super::BodyChecker;
 use crate::facts::Meaning;
 use crate::symbols::SymbolKind;
@@ -81,6 +82,29 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         }
 
         Some(ty)
+    }
+
+    /// Reports a path that names nothing: `GameError.Missing` when the enum
+    /// is found but has no such variant, `Nowhere.Missing` otherwise.
+    pub(super) fn report_unknown_path(&mut self, path: &Path) {
+        let owner = Path {
+            segments: path.segments[..path.segments.len() - 1].to_vec(),
+        };
+
+        let found = if owner.segments.is_empty() {
+            None
+        } else {
+            self.checker.resolve(&self.scope, &owner)
+        };
+
+        let message = match found {
+            Some(found) if ENUM_KINDS.contains(&found.kind) => {
+                format!("`{}` has no variant `{}`", owner.text(), path.last().name)
+            }
+            _ => format!("can't find `{}` here", path.text()),
+        };
+
+        self.error(message, path.span());
     }
 
     /// Records what an expression refers to, when it is one.

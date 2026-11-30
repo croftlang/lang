@@ -79,3 +79,31 @@ fn a_loop_counter_constraint_cannot_have_an_error() {
          values its constraints allow, so `Range(0, 9)` must hold",
     );
 }
+
+/// The error after a constraint's or a contract line's `or` must exist.
+#[test]
+fn the_error_must_exist() {
+    let with_enum = |function: &str| {
+        clinic(&format!(
+            "enum DoseError {{\n include Overdosed\n }}\n{function}"
+        ))
+    };
+
+    let parameter = with_enum(
+        "fn give(mg: Int where Overdose(4000) or DoseError.Missing): Result<Int, DoseError> = mg",
+    );
+
+    assert_error(&parameter, "`DoseError` has no variant `Missing`");
+
+    let contract = with_enum(
+        "fn give(mg: Int): Result<Int, DoseError> {\n mg where Overdose(4000) or Nowhere.Missing\n} = mg",
+    );
+
+    assert_error(&contract, "can't find `Nowhere.Missing` here");
+
+    let found = with_enum(
+        "fn give(mg: Int where Overdose(4000) or DoseError.Overdosed): Result<Int, DoseError> = mg",
+    );
+
+    assert_eq!(errors(&found), Vec::<String>::new());
+}

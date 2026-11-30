@@ -193,7 +193,7 @@ fn checks_a_port_contract_at_each_call() {
 
     assert_error(
         &with_contract("missing > 0", "Dice.roll(1, 6)"),
-        "cannot find `missing` here",
+        "can't find `missing` here",
     );
 }
 

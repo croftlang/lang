@@ -47,13 +47,13 @@ fn names_the_name_calls_gives_a_port() {
     let renamed = game("calls { Console as out }", "Console.print(\"hi\")");
     assert_eq!(
         renamed,
-        ["cannot find `Console` here: `calls` names it `out`"]
+        ["can't find `Console` here: `calls` names it `out`"]
     );
 
     let snake_case = game("calls { Console }", "console.print(\"hi\")");
     assert_eq!(
         snake_case,
-        ["cannot find `console` here: `calls` names it `Console`"]
+        ["can't find `console` here: `calls` names it `Console`"]
     );
 }
 
@@ -133,7 +133,7 @@ fn uses_a_name_given_with_as_in_place_of_the_declared_one() {
 
     let declared = scoring.replace("= Welcome()", "= Greet()");
     let found = check_files(&[DUNGEON, &declared, domain]).err().unwrap();
-    assert_eq!(found, ["cannot find `Greet` here"]);
+    assert_eq!(found, ["can't find `Greet` here"]);
 }
 
 #[test]

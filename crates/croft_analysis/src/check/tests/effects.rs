@@ -162,7 +162,7 @@ fn gives_services_the_built_in_process() {
     assert_eq!(errors(&game(service)), Vec::<String>::new());
 
     let service = "service Quit(): Unit = Process.exit(3)";
-    assert_error(&game(service), "cannot find `Process.exit` here");
+    assert_error(&game(service), "can't find `Process.exit` here");
 
     let service = "service Quit(): Unit {\n calls { Process }\n} = Process.exit(256)";
     assert_error(
@@ -209,4 +209,36 @@ fn an_aggregate_with_no_errors_passes_up_anywhere() {
          }";
 
     assert_eq!(errors(source), Vec::<String>::new());
+}
+
+/// The error after `issue ... or` is resolved like any other: a variant its
+/// enum doesn't declare, or a name that names nothing, is reported.
+#[test]
+fn issue_or_needs_an_error_that_exists() {
+    let issue = |error: &str| {
+        game(&format!(
+            "error Lost\n\
+             service Play(id: RoomId): Result<Unit, GameError> {{\n calls {{ Rooms }}\n}} = {{\n\
+             issue Heal(amount: 1) on Room(id) or {error}\n Unit\n}}"
+        ))
+    };
+
+    assert_eq!(errors(&issue("Room.NotFound")), Vec::<String>::new());
+    assert_eq!(errors(&issue("GameError.NotFound")), Vec::<String>::new());
+
+    assert_error(
+        &issue("GameError.Missing"),
+        "`GameError` has no variant `Missing`",
+    );
+    assert_error(&issue("Room.Missing"), "can't find `Room.Missing` here");
+    assert_error(
+        &issue("Nowhere.Missing"),
+        "can't find `Nowhere.Missing` here",
+    );
+    assert_error(&issue("Missing"), "can't find `Missing` here");
+
+    assert_error(
+        &issue("Lost"),
+        "`GameError` does not include `Lost`, so it cannot be passed up here",
+    );
 }

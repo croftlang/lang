@@ -42,7 +42,7 @@ fn checks_a_body_against_its_return_type() {
         "expected `Int`, found `Bool`",
     );
 
-    assert_error(&game("fn f(): Int = width"), "cannot find `width` here");
+    assert_error(&game("fn f(): Int = width"), "can't find `width` here");
 }
 
 #[test]
@@ -402,4 +402,24 @@ fn calls_methods_and_reads_fields_on_constants() {
 
     let source = game(&format!("{constants}fn label(): Int = BIG.to_string()"));
     assert_error(&source, "expected `Int`, found `String`");
+}
+
+/// A dotted path to a variant that isn't declared is reported wherever it is
+/// used, not only after `or`.
+#[test]
+fn reports_a_dotted_variant_that_does_not_exist() {
+    assert_error(
+        &game("fn f(): Direction = Direction.West"),
+        "`Direction` has no variant `West`",
+    );
+
+    assert_error(
+        &game("fn f(): Direction = Compass.North"),
+        "can't find `Compass.North` here",
+    );
+
+    assert_error(
+        &game("enum Move {\n Step(steps: Int)\n}\nfn f(): Move = Move.Jump(steps: 2)"),
+        "`Move` has no variant `Jump`",
+    );
 }

@@ -8,7 +8,8 @@ use crate::symbols::SymbolKind;
 use crate::types::Type;
 
 /// The kinds of declaration whose variants a name can refer to.
-const ENUM_KINDS: [SymbolKind; 3] = [SymbolKind::Enum, SymbolKind::ErrorSet, SymbolKind::Error];
+pub(super) const ENUM_KINDS: [SymbolKind; 3] =
+    [SymbolKind::Enum, SymbolKind::ErrorSet, SymbolKind::Error];
 
 impl<'c, 'a> BodyChecker<'c, 'a> {
     /// A variant written `Direction.North`, or just `North` where the enum is
