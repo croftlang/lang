@@ -559,9 +559,9 @@ every context. Like a function, it has a contract and a body. The contract
 holds the context map, imports what the body needs from the contexts with
 `import`, and names the ports it calls with `calls`. The body runs
 first: it sets up each context's starting data through services those
-contexts export, then runs the program. It can pass up any error with `?`;
-the program then prints the error's name on standard error and stops with
-exit code 1.
+contexts export, then runs the program. It ends with `Unit`, and can pass
+up any error with `?`; the program then prints the error's name on
+standard error and stops with exit code 1.
 
 ### Context map
 The `contexts` block of the domain: every context, and arrows from upstream

@@ -1,0 +1,26 @@
+// The domain passes up an enum that includes an aggregate's errors while
+// that aggregate has none yet.
+context Ward {
+    export { Admit, WardError }
+
+    identity BedId for Bed: Int
+
+    aggregate Bed {
+        id: BedId
+    }
+
+    enum WardError {
+        include Bed.Error
+    }
+
+    service Admit(count: Int): Result<Int, WardError> = count + 1
+}
+
+domain Hospital {
+    contexts { Ward }
+    import { Admit } from Ward
+    calls { Console }
+} = {
+    let beds = Admit(2)?
+    Console.print(beds.to_string())
+}

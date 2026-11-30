@@ -1866,6 +1866,12 @@ fn runs_result_methods() {
     run_program("results");
 }
 
+/// The domain passes up an enum of errors that includes an aggregate with none yet.
+#[test]
+fn passes_up_an_enum_of_errors_that_has_none_yet() {
+    run_program("empty_errors");
+}
+
 /// A constraint with `or`, on a parameter or in the contract, fails the call
 /// with its error, with checks on and with the target's checks turned off.
 #[test]

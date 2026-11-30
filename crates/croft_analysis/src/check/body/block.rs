@@ -197,11 +197,22 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             other => other.clone(),
         };
 
-        if !self.checker.accepts(&result, &found) && !self.checker.accepts(&inner, &found) {
-            let message =
-                format!("this guard gives back `{found}`, but the body gives back `{result}`");
-            self.error(message, block.span);
+        if self.checker.accepts(&result, &found) || self.checker.accepts(&inner, &found) {
+            return;
         }
+
+        if result.is_domain_result() {
+            let message = format!(
+                "this guard gives back `{found}`, but the domain body must end with `Unit`"
+            );
+            self.error(message, block.span);
+
+            return;
+        }
+
+        let message =
+            format!("this guard gives back `{found}`, but the body gives back `{result}`");
+        self.error(message, block.span);
     }
 
     /// A type written in a body, such as on a `let`, reported if it is wrong.

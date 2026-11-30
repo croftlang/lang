@@ -91,6 +91,22 @@ impl Type {
         Type::Result(Box::new(value), Box::new(error))
     }
 
+    /// What the domain body gives back: `Unit`, or any error at all, which
+    /// stops the program. The error type has no name, so messages never show it.
+    pub fn domain_result() -> Type {
+        Type::result(Type::Unit, Type::Errors(Vec::new()))
+    }
+
+    /// Whether the type is any error at all, which only the domain body can fail with.
+    pub fn is_any_error(&self) -> bool {
+        matches!(self, Type::Errors(errors) if errors.is_empty())
+    }
+
+    /// Whether the type is what the domain body gives back.
+    pub fn is_domain_result(&self) -> bool {
+        matches!(self, Type::Result(value, error) if **value == Type::Unit && error.is_any_error())
+    }
+
     /// Whether the type is not known.
     pub fn is_unknown(&self) -> bool {
         matches!(self, Type::Unknown)

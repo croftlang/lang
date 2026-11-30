@@ -97,3 +97,97 @@ fn lets_the_domain_pass_up_any_error_but_not_reach_inside_contexts() {
     let errors = check_files(&[SHOP, STOCK, market]).err().unwrap();
     assert_eq!(errors, vec!["context `Shop` does not export `Closed`"]);
 }
+
+/// A context whose functions give back an `Int`, fail with an error, fail
+/// with a value that isn't an error, or fail with an enum that includes an
+/// aggregate's errors when that aggregate has none.
+const CLINIC: &str = "context Clinic {
+ export { give, count, admit, Shift }
+ identity BedId for Bed: Int
+ aggregate Bed { id: BedId }
+ error Overdosed
+ enum WardError { include Bed.Error }
+ enum Shift { Day, Night }
+ fn give(mg: Int): Result<Int, Overdosed> = mg
+ fn count(mg: Int): Result<Int, Int> = mg
+ fn admit(mg: Int): Result<Int, WardError> = mg
+}";
+
+/// The errors from a `Hospital` domain over `Clinic` that runs `body`.
+fn clinic_errors(body: &str) -> Vec<String> {
+    let hospital = format!(
+        "domain Hospital {{\n contexts {{ Clinic }}\n import {{ give, count, admit, Shift }} from Clinic\n}} = {body}"
+    );
+
+    let errors = check_files(&[CLINIC, &hospital]).err().unwrap_or_default();
+
+    for message in &errors {
+        assert!(!message.contains("``"), "blank type in `{message}`");
+        assert!(!message.contains(", >"), "blank type in `{message}`");
+    }
+
+    errors
+}
+
+#[test]
+fn reports_a_domain_body_that_does_not_end_with_unit() {
+    let expected = vec!["the domain body must end with `Unit`, found `Int`"];
+    assert_eq!(clinic_errors("give(5)?"), expected);
+    assert_eq!(clinic_errors("{\n let dose = give(5)?\n dose\n}"), expected);
+    assert_eq!(clinic_errors("{\n {\n 5\n }\n}"), expected);
+
+    assert_eq!(
+        clinic_errors("give(5)"),
+        vec!["the domain body must end with `Unit`, found `Result<Int, Overdosed>`"]
+    );
+
+    assert_eq!(
+        clinic_errors("match Shift.Day {\n Day -> 1\n Night -> Unit\n}"),
+        expected
+    );
+}
+
+#[test]
+fn reports_ok_and_err_with_the_wrong_value_in_the_domain_body() {
+    assert_eq!(
+        clinic_errors("Ok(5)"),
+        vec![
+            "the domain body must end with `Unit`, found `Int`",
+            "expected `Unit`, found `Int`",
+        ]
+    );
+
+    assert_eq!(
+        clinic_errors("Err(5)"),
+        vec![
+            "the domain body must end with `Unit`, found `Result<Unit, Int>`",
+            "expected an error, found `Int`",
+        ]
+    );
+
+    assert_eq!(clinic_errors("Ok(Unit)"), Vec::<String>::new());
+}
+
+#[test]
+fn reports_a_guard_in_the_domain_body_that_gives_back_a_value() {
+    assert_eq!(
+        clinic_errors("{\n if 1 > 0 {\n 3\n }\n Unit\n}"),
+        vec!["this guard gives back `Int`, but the domain body must end with `Unit`"]
+    );
+}
+
+#[test]
+fn reports_a_value_passed_up_from_the_domain_body_that_is_not_an_error() {
+    assert_eq!(
+        clinic_errors("{\n let total = count(5)?\n Unit\n}"),
+        vec!["`Int` isn't an error, so the domain body can't pass it up"]
+    );
+}
+
+#[test]
+fn lets_the_domain_body_pass_up_an_enum_of_errors_that_has_none_yet() {
+    assert_eq!(
+        clinic_errors("{\n let bed = admit(5)?\n Unit\n}"),
+        Vec::<String>::new()
+    );
+}

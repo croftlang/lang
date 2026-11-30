@@ -46,9 +46,28 @@ impl<'a> Checker<'a> {
     }
 
     /// Whether a named type is an error type. An aggregate's error set always
-    /// is, even when the aggregate has no errors and the set is empty.
+    /// is, even when the aggregate has no errors and the set is empty, and so
+    /// is an enum that includes one, such as `enum WardError { include Bed.Error }`.
     pub(super) fn is_error_type(&self, named: &Resolved) -> bool {
-        named.kind == SymbolKind::ErrorSet || !self.error_members(named).is_empty()
+        match named.kind {
+            SymbolKind::Error | SymbolKind::ErrorSet => true,
+            SymbolKind::Enum => {
+                let context = &self.program.contexts[&named.context];
+
+                let scope = super::Scope {
+                    context,
+                    aggregate: None,
+                };
+
+                let decl = context.enums.iter().find(|e| e.name.name == named.name);
+                let includes = decl.into_iter().flat_map(|decl| &decl.includes);
+
+                includes
+                    .filter_map(|include| self.resolve(&scope, include))
+                    .any(|included| self.is_error_type(&included))
+            }
+            _ => false,
+        }
     }
 
     /// Whether a value of type `from` can be used where `to` is expected.
