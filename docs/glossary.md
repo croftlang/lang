@@ -170,7 +170,8 @@ by its own factories and only changed by its own commands.
 ### Constraint
 A rule a value must keep. A named one is a pure check that returns `Bool`,
 whose first parameter is the value being checked: `constraint Overdose(mg:
-Int, max: Int) = mg <= max`, used as `mg: Int where Overdose(4000)`. A
+Int, max: Int) = mg <= max`, used as `mg: Int where Overdose(4000)`. It can
+only be used on a value of that type, or an identity built on it. A
 contract line such as `from != to` is a constraint without a name. Without
 `or`, breaking one is a mistake by the caller: an error from `croft check`
 when the compiler knows the value, and otherwise a stop while the program

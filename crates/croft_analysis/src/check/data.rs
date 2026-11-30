@@ -10,6 +10,7 @@ use super::constraints::ConstraintPlace;
 use super::{Checker, Scope};
 use crate::program::{identifies, Context};
 use crate::symbols::SymbolKind;
+use crate::types::Type;
 
 impl<'a> Checker<'a> {
     /// A value's fields and invariants. Making a value can't fail, so each
@@ -17,8 +18,11 @@ impl<'a> Checker<'a> {
     pub(super) fn check_value(&mut self, scope: &Scope<'a>, value: &ValueDecl) {
         self.check_fields(scope, &value.fields);
 
+        let owner = self.declared_type(scope, &value.name.name);
+
         for invariant in &value.invariants {
             self.check_constraint_use(scope, &invariant.constraint);
+            self.check_constrained_type(scope, &invariant.constraint, &owner);
 
             if invariant.error.is_none() {
                 continue;
@@ -38,14 +42,34 @@ impl<'a> Checker<'a> {
     pub(super) fn check_entity(&mut self, scope: &Scope<'a>, entity: &ValueDecl) {
         self.check_fields(scope, &entity.fields);
 
+        let aggregate = scope.aggregate.unwrap_or_default();
+        let owner = self.declared_type(scope, &format!("{aggregate}.{}", entity.name.name));
+
         for invariant in &entity.invariants {
-            self.check_invariant(scope, invariant);
+            self.check_invariant(scope, invariant, &owner);
         }
     }
 
-    /// `invariant ExitClear or ExitBlocked`: a constraint, and the error it fails with.
-    pub(super) fn check_invariant(&mut self, scope: &Scope, invariant: &Invariant) {
+    /// The type a value, entity or aggregate declared in `scope`'s context
+    /// as `name` makes, or `Unknown` for a generic value, whose invariant
+    /// checks each of its instances.
+    pub(super) fn declared_type(&self, scope: &Scope, name: &str) -> Type {
+        let Some(found) = self.lookup(&scope.context.name.name, name) else {
+            return Type::Unknown;
+        };
+
+        if self.generic_value(&found).is_some() {
+            return Type::Unknown;
+        }
+
+        Type::Named(found)
+    }
+
+    /// `invariant ExitClear or ExitBlocked`: a constraint on `owner`, the
+    /// entity or aggregate it is declared in, and the error it fails with.
+    pub(super) fn check_invariant(&mut self, scope: &Scope, invariant: &Invariant, owner: &Type) {
         self.check_constraint_use(scope, &invariant.constraint);
+        self.check_constrained_type(scope, &invariant.constraint, owner);
 
         let Some(error) = &invariant.error else {
             let message = "an invariant needs the error it fails with: `invariant Name or Error`";
@@ -103,6 +127,12 @@ impl<'a> Checker<'a> {
 
         let place = ConstraintPlace::Identity;
         self.check_constraints(scope, &identity.constraints, Some(&identity.ty), place);
+
+        let ty = self.lower_type(scope, &identity.ty);
+
+        for constraint in &identity.constraints {
+            self.check_constrained_type(scope, constraint, &ty);
+        }
         self.check_identity_owner(scope, identity);
     }
 

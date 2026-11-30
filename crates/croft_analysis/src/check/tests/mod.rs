@@ -5,6 +5,7 @@ mod bodies;
 mod boundary;
 mod calls;
 mod collections;
+mod constraint_types;
 mod declarations;
 mod domain;
 mod effects;
