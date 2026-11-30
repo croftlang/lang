@@ -17,9 +17,11 @@ Everything in Croft is declared inside a context.
 ### Export
 The braced list of terms a context lets other contexts import:
 `export { Edge, Path }`. Aggregates are never exported, nor anything inside
-them but their events. Other contexts know an aggregate by its identity, and
-its errors through an enum its own context exports:
-`enum ShippingError { include Cargo.Error }`.
+them but their events, nor their repositories, nor anything whose fields or
+signature hold one. Other contexts know an aggregate by its identity, its
+errors through an enum its own context exports:
+`enum ShippingError { include Cargo.Error }`, and work on it by calling a
+service its context exports.
 
 ### Import
 How a context brings in terms another context exports: `import { Edge, Path } from Routing`.
@@ -465,9 +467,11 @@ operation's contract, such as `low <= high`, is kept by each caller, whatever
 adapter fills the port.
 
 ### Repository
-A port for keeping one aggregate. `repository Cargos for Cargo` on its own
-has `find` and `save`: `find` fails with the aggregate's errors or a
-`StorageError`, and `save` with a `StorageError`. Or it declares its own
+A port for keeping one aggregate, which only the aggregate's own context
+calls; other contexts call a service it exports.
+`repository Cargos for Cargo` on its own has `find` and `save`: `find` fails
+with the aggregate's errors or a `StorageError`, and `save` with a
+`StorageError`. Or it declares its own
 operations, named in the ubiquitous language:
 `repository Cargos for Cargo { fn awaiting_customs(): Result<List<Cargo>, StorageError> }`.
 Each operation takes or gives back only that aggregate, its identity or plain

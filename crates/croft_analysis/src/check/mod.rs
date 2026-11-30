@@ -18,6 +18,7 @@ mod find;
 mod generics;
 mod identity;
 mod known;
+mod leaks;
 mod manifest;
 mod model;
 mod model_types;

@@ -168,6 +168,130 @@ fn never_uses_an_aggregate_from_another_context() {
     assert_eq!(checked(entity), Some(vec![outside("Room.Enemy")]));
 }
 
+/// Why `Rooms`, a repository for `Room`, stays in `Dungeon`.
+const ROOMS_REASON: &str =
+    "it keeps aggregate `Room`, and a repository stays inside its aggregate's context";
+
+#[test]
+fn never_exports_a_repository() {
+    assert_error(
+        &dungeon("export { Rooms }\nrepository Rooms for Room"),
+        &format!("can't export `Rooms`: {ROOMS_REASON}; export a service that uses it instead"),
+    );
+
+    let dungeon = dungeon("export { RoomId }\nrepository Rooms for Room");
+    let checked = |body: &str| super::check_files(&[&dungeon, body]).err();
+
+    let hint = "have `Dungeon` export a service that uses it instead";
+
+    assert_eq!(
+        checked("context Scoring {\n import { Rooms } from Dungeon\n}"),
+        Some(vec![format!(
+            "can't import `Rooms` from `Dungeon`: {ROOMS_REASON}; {hint}"
+        )])
+    );
+
+    let calls =
+        "context Scoring {\n service Count(): Unit {\n calls { Rooms } from Dungeon\n } = Unit\n}";
+    assert_eq!(
+        checked(calls),
+        Some(vec![format!(
+            "can't import `Rooms` from `Dungeon`: {ROOMS_REASON}; {hint}"
+        )])
+    );
+}
+
+#[test]
+fn never_exports_what_holds_an_aggregate() {
+    let leaks = [
+        (
+            "Enter",
+            "service Enter(room: Room): Unit = Unit",
+            "parameter `room` names aggregate `Room`",
+        ),
+        (
+            "find",
+            "fn find(id: RoomId): Option<Room> = None",
+            "its result names aggregate `Room`",
+        ),
+        (
+            "Open",
+            "service Open(): Result<Unit, Room.Error> = Ok(Unit)",
+            "its result names `Room.Error` of aggregate `Room`",
+        ),
+        (
+            "Unlock",
+            "service Unlock(): Result<Unit, Room.Locked> = Ok(Unit)",
+            "its result names `Room.Locked` of aggregate `Room`",
+        ),
+        (
+            "Visit",
+            "value Visit { enemies: List<Room.Enemy> }",
+            "field `enemies` names `Room.Enemy` of aggregate `Room`",
+        ),
+        (
+            "Visit",
+            "value Visit { stop: Stop }\nvalue Stop { room: Room }",
+            "field `stop` holds aggregate `Room` through `Stop`",
+        ),
+        (
+            "Outcome",
+            "enum Outcome {\n Won(room: Room)\n Lost\n }",
+            "field `room` of `Won` names aggregate `Room`",
+        ),
+        (
+            "Plan",
+            "port Plan {\n fn show(room: Room): Unit\n }",
+            "parameter `room` of `show` names aggregate `Room`",
+        ),
+        (
+            "Plan",
+            "port Plan {\n fn first(): Option<Room>\n }",
+            "the result of `first` names aggregate `Room`",
+        ),
+        (
+            "Guarded",
+            "constraint Guarded(enemy: Room.Enemy) = enemy.id > 0",
+            "parameter `enemy` names `Room.Enemy` of aggregate `Room`",
+        ),
+        (
+            "Room.Left",
+            "aggregate Room {\n id: RoomId\n entity Enemy { id: EnemyId }\n event Left { enemy: Enemy }\n }\n\
+             identity EnemyId for Room.Enemy: Int",
+            "field `enemy` names `Room.Enemy` of aggregate `Room`",
+        ),
+    ];
+
+    let hint = "an aggregate stays inside its own context, so use its identity `RoomId` instead, and for its errors export an enum that does `include Room.Error`";
+
+    for (name, declaration, held) in leaks {
+        let room = if declaration.contains("aggregate Room") {
+            ""
+        } else {
+            ROOM
+        };
+
+        assert_error(
+            &dungeon(&format!("export {{ {name} }}\n{declaration}\n{room}")),
+            &format!("can't export `{name}`: {held}; {hint}"),
+        );
+
+        assert_eq!(
+            errors(&dungeon(&format!("{declaration}\n{room}"))),
+            Vec::<String>::new(),
+            "`{name}` is fine while it isn't exported"
+        );
+    }
+
+    let shared = "export { Enter, DungeonError, Room.Entered }\n\
+                  enum DungeonError {\n include Room.Error\n }\n\
+                  service Enter(room: RoomId): Result<Unit, DungeonError> = Ok(Unit)";
+    assert_eq!(
+        errors(&dungeon(&format!("{shared}\n{ROOM}"))),
+        Vec::<String>::new()
+    );
+}
+
 /// The dungeon with a `Rooms` repository declaring `operations`, and `extra`
 /// beside it.
 fn with_repository(operations: &str, extra: &str) -> String {
