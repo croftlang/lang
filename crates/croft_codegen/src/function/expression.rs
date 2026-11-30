@@ -383,8 +383,10 @@ impl<'g, 'a> Writer<'g, 'a> {
         let length = if self.gen.capacity(from) <= room {
             format!("{source}.length")
         } else {
+            let plain = format!("a list holds at most {room} items");
+            let message = self.full_message(to, room, &plain);
             self.line(format!(
-                "CROFT_CHECK({source}.length <= {room}, \"a list holds at most {room} items\");"
+                "CROFT_CHECK({source}.length <= {room}, {message});"
             ));
 
             format!("({source}.length < {room} ? {source}.length : {room})")

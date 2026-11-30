@@ -1,0 +1,144 @@
+// Results and fields whose `Length` allows two items, or one, grown or
+// copied past it in the way the program's arguments choose. Checked, each
+// stops the program with the message the result or field check gives; a
+// list no `Length` names says only that it's full. Every list of whole
+// numbers has room for two, the most any `Length` here allows.
+context Lengths
+
+import { Map, Set } from Std.Collections
+
+// A result with room for two numbers, grown past it.
+fn grow(numbers: List<Int> where Length(0, 2), number: Int): List<Int> where Length(0, 2) =
+    numbers.add(number)
+
+// A result with room for one, given a list of two.
+fn single(numbers: List<Int> where Length(0, 2)): List<Int> where Length(0, 1) = numbers
+
+fn widen(seen: Set<Int> where Length(0, 2), number: Int): Set<Int> where Length(0, 2) =
+    seen.add(number)
+
+fn mark(counts: Map<Int, Int> where Length(0, 2), number: Int): Map<Int, Int> where Length(0, 2) =
+    counts.set(number, number)
+
+// No `Length` names the room the list runs out of.
+fn total(numbers: List<Int> where Length(0, 2), number: Int): Int =
+    numbers.add(number).length
+
+// A service's result, grown in a block after a `let` of its own.
+service Gather(number: Int): List<Int> where Length(0, 2) = {
+    let first = [number]
+    first.add(number).add(number)
+}
+
+value Kit {
+    items: List<Int> where Length(0, 2)
+}
+
+value Tray {
+    items: List<Int> where Length(0, 1)
+}
+
+identity PackId for Pack: Int where Range(1, 9)
+
+aggregate Pack {
+    id: PackId
+    carrying: List<Int> where Length(0, 2)
+    latest: List<Int> where Length(0, 1)
+
+    factory Open(id: PackId, numbers: List<Int> where Length(0, 2)) =
+        Pack { id, carrying: numbers.add(1), latest: [] }
+
+    command Carry(item: Int) = {
+        set carrying = carrying.add(item)
+    }
+
+    command Swap(numbers: List<Int> where Length(0, 2)) = {
+        set latest = numbers
+    }
+}
+
+repository Packs for Pack
+
+enum Failure {
+    include Pack.Error
+    include StorageError
+}
+
+port Shelf {
+    fn put(number: Int): Int
+    fn replace(numbers: List<Int> where Length(0, 2)): Int
+}
+
+adapter ListShelf for Shelf {
+    items: List<Int> where Length(0, 2) = []
+    latest: List<Int> where Length(0, 1) = []
+
+    fn put(number) = {
+        set items = items.add(number)
+        items.length
+    }
+
+    fn replace(numbers) = {
+        set latest = numbers
+        latest.length
+    }
+}
+
+service Start(): Result<Unit, Failure> {
+    calls { Arguments, Console, Packs, Shelf }
+} = {
+    let chosen = Arguments.all()
+    let count = chosen.length
+    let two = [count, count + 1]
+    let kit = Kit { items: two }
+    if chosen.contains("result") {
+        Console.print(grow(two, count).length.to_string())
+    }
+    if chosen.contains("copy") {
+        Console.print(single(two).length.to_string())
+    }
+    if chosen.contains("set") {
+        Console.print(widen([count, count + 1], count + 2).items.length.to_string())
+    }
+    if chosen.contains("map") {
+        Console.print(mark([count: 1, count + 1: 2], count + 2).length.to_string())
+    }
+    if chosen.contains("service") {
+        Console.print(Gather(count).length.to_string())
+    }
+    if chosen.contains("plain") {
+        Console.print(total(two, count).to_string())
+    }
+    if chosen.contains("field") {
+        Console.print(Kit { items: two.add(count) }.items.length.to_string())
+    }
+    if chosen.contains("with") {
+        let grown = kit with { items: kit.items.add(count) }
+        Console.print(grown.items.length.to_string())
+    }
+    if chosen.contains("tray") {
+        Console.print(Tray { items: two }.items.length.to_string())
+    }
+    if chosen.contains("factory") {
+        Console.print(Pack.Open(id: 1, numbers: two)?.carrying.length.to_string())
+    }
+    if chosen.contains("command") {
+        Packs.save(Pack.Open(id: 2, numbers: [count])?)?
+        issue Carry(item: count) on Pack(2)?
+        Console.print(Packs.find(2)?.carrying.length.to_string())
+    }
+    if chosen.contains("swap") {
+        Packs.save(Pack.Open(id: 3, numbers: [])?)?
+        issue Swap(numbers: two) on Pack(3)?
+        Console.print(Packs.find(3)?.latest.length.to_string())
+    }
+    if chosen.contains("adapter") {
+        Shelf.put(count)
+        Shelf.put(count)
+        Console.print(Shelf.put(count).to_string())
+    }
+    if chosen.contains("latest") {
+        Console.print(Shelf.replace(two).to_string())
+    }
+    Ok(Unit)
+}

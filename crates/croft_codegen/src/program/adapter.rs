@@ -1,8 +1,11 @@
 //! The adapters this target uses. An adapter's fields live in one global
 //! struct, which its operations read and `set`.
 
+use std::collections::HashMap;
+
 use croft_analysis::types::Resolved;
 use croft_analysis::Type;
+use croft_syntax::ast::ConstraintUse;
 
 use super::super::types::define::struct_definition;
 use super::constraints::CheckPlace;
@@ -58,6 +61,10 @@ impl<'a> Generator<'a> {
                 })
                 .collect();
 
+            let constraints: HashMap<String, Vec<ConstraintUse>> = (decl.fields.iter())
+                .map(|f| (f.name.name.clone(), f.constraints.clone()))
+                .collect();
+
             if !fields.is_empty() {
                 let members: String = fields
                     .iter()
@@ -100,6 +107,8 @@ impl<'a> Generator<'a> {
                     prefix: format!("{name}_state."),
                     fields: fields.clone(),
                     owner: None,
+                    label: adapter.name.clone(),
+                    constraints: constraints.clone(),
                 });
 
                 let names: Vec<String> = operation
@@ -153,7 +162,11 @@ impl<'a> Generator<'a> {
                 }
 
                 if let Some(body) = &operation.body {
-                    let value = writer.value_into("(*out)", body, &result);
+                    let length =
+                        writer.result_length(&port.context, expected.result_constraints, &result);
+                    let value = writer
+                        .growing_into(length, |writer| writer.value_into("(*out)", body, &result));
+
                     if let Some(check) =
                         self.result_check(&function, &place, &result, expected.result_constraints)
                     {

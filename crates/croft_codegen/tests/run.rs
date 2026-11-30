@@ -1866,8 +1866,8 @@ fn stops_at_a_missing_place_or_a_full_set() {
 /// A `let` list, set or map grown past its `Length` one step at a time, in
 /// place or through a copy, stops a checked build with the message a whole
 /// new value breaking it gives, naming the service and the `let`. A list
-/// with no `let` to name still says only that it is full. Unchecked, each
-/// keeps the items it has room for.
+/// or set grown in a function's result names that result instead.
+/// Unchecked, each keeps the items it has room for.
 #[test]
 fn names_the_let_a_growing_step_breaks() {
     if !has_c_compiler() {
@@ -1920,20 +1920,111 @@ fn names_the_let_a_growing_step_breaks() {
     assert_eq!(run(&checked_output, "set"), broken("seen"));
     assert_eq!(run(&checked_output, "map"), broken("counts"));
 
+    let result = |message: &str| (Some(1), String::new(), message.to_string());
+
     assert_eq!(
         run(&checked_output, "plain"),
-        (Some(1), String::new(), "a list is full".to_string())
+        result("grow: the result must satisfy Length(0, 3)")
     );
 
     assert_eq!(
         run(&checked_output, "plain_set"),
-        (Some(1), String::new(), "a set is full".to_string())
+        result("widen: the result must satisfy Length(0, 2)")
     );
 
     for argument in ["add", "set", "map"] {
         assert_eq!(
             run(&unchecked_output, argument),
             (Some(0), "2".to_string(), String::new()),
+            "{argument}"
+        );
+    }
+
+    fs::remove_dir_all(checked_output).ok();
+    fs::remove_dir_all(unchecked_output).ok();
+}
+
+/// A result or field grown or copied past its `Length` stops a checked
+/// build with the message the result or field check gives, for functions,
+/// services, values, `with`, factories, commands and adapters. A list no
+/// `Length` names still says only that it's full. Unchecked, each keeps the
+/// items it has room for.
+#[test]
+fn names_the_result_or_field_a_growing_step_breaks() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/result_field_lengths");
+    let checked_output = generate(&source, "test", "result_field_lengths");
+    let unchecked_output = generate(&source, "unchecked", "result_field_lengths_unchecked");
+
+    for output in [&checked_output, &unchecked_output] {
+        let built = compile(output, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+        assert!(
+            built.status.success(),
+            "{}",
+            String::from_utf8_lossy(&built.stderr)
+        );
+    }
+
+    let run = |output: &Path, argument: &str| {
+        let ran = std::process::Command::new(output.join("program"))
+            .arg(argument)
+            .output()
+            .expect("it runs");
+
+        (
+            ran.status.code(),
+            String::from_utf8_lossy(&ran.stdout).trim().to_string(),
+            String::from_utf8_lossy(&ran.stderr).trim().to_string(),
+        )
+    };
+
+    let stops = [
+        ("result", "grow: the result must satisfy Length(0, 2)"),
+        ("copy", "single: the result must satisfy Length(0, 1)"),
+        ("set", "widen: the result must satisfy Length(0, 2)"),
+        ("map", "mark: the result must satisfy Length(0, 2)"),
+        ("service", "Gather: the result must satisfy Length(0, 2)"),
+        ("plain", "a list is full"),
+        ("field", "Kit: items must satisfy Length(0, 2)"),
+        ("with", "Kit: items must satisfy Length(0, 2)"),
+        ("tray", "Tray: items must satisfy Length(0, 1)"),
+        ("factory", "Pack: carrying must satisfy Length(0, 2)"),
+        ("command", "Pack: carrying must satisfy Length(0, 2)"),
+        ("swap", "Pack: latest must satisfy Length(0, 1)"),
+        ("adapter", "ListShelf: items must satisfy Length(0, 2)"),
+        ("latest", "ListShelf: latest must satisfy Length(0, 1)"),
+    ];
+
+    for (argument, message) in stops {
+        assert_eq!(
+            run(&checked_output, argument),
+            (Some(1), String::new(), message.to_string()),
+            "{argument}"
+        );
+    }
+
+    let kept = [
+        ("result", "2"),
+        ("copy", "1"),
+        ("set", "2"),
+        ("map", "2"),
+        ("service", "2"),
+        ("plain", "2"),
+        ("field", "2"),
+        ("tray", "1"),
+        ("factory", "2"),
+        ("command", "2"),
+        ("adapter", "2"),
+    ];
+
+    for (argument, length) in kept {
+        assert_eq!(
+            run(&unchecked_output, argument),
+            (Some(0), length.to_string(), String::new()),
             "{argument}"
         );
     }

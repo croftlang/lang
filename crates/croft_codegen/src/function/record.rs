@@ -113,26 +113,33 @@ impl<'g, 'a> Writer<'g, 'a> {
                 .and_then(|owner| self.gen.own_size(owner, name))
                 .filter(|kept| !matches!(kept, Type::SizedList(..)));
 
-            let value = match &given.value {
+            // A list given to a field with a `Length` that runs out of room
+            // says which field's `Length` it breaks.
+            let length = owner.and_then(|owner| self.field_length(owner, name));
+
+            let value = self.growing_into(length, |writer| match &given.value {
                 // Any string or `Bytes` can be written into a field of its own size.
                 Some(value) if matches!(kept_in_own_size, Some(Type::SizedBytes(_))) => {
-                    self.eval(value, None).0
+                    Some(writer.eval(value, None).0)
                 }
-                Some(value) if kept_in_own_size.is_some() => self.view(value),
-                Some(value) if owner.is_none() || self.gen.is_scalar(&field_type) => {
-                    self.value(value, &field_type)
+                Some(value) if kept_in_own_size.is_some() => Some(writer.view(value)),
+                Some(value) if owner.is_none() || writer.gen.is_scalar(&field_type) => {
+                    Some(writer.value(value, &field_type))
                 }
                 Some(value) => {
-                    self.assign(&format!("{target}.{name}"), value, &field_type);
-                    continue;
+                    writer.assign(&format!("{target}.{name}"), value, &field_type);
+                    None
                 }
-                None if kept_in_own_size.is_some() => self.read_name(name),
+                None if kept_in_own_size.is_some() => Some(writer.read_name(name)),
                 None => {
-                    let c = self.read_name(name);
-                    let from = self.bounded_type(&c, &field_type);
-                    self.convert(c, &from, &field_type)
+                    let c = writer.read_name(name);
+                    let from = writer.bounded_type(&c, &field_type);
+                    Some(writer.convert(c, &from, &field_type))
                 }
-            };
+            });
+
+            // A value assigned in place is already in its field.
+            let Some(value) = value else { continue };
 
             self.write_field(owner, target, name, &value);
         }

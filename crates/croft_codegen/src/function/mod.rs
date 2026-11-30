@@ -22,6 +22,8 @@ mod expression;
 mod failure;
 /// Issuing commands and raising events.
 mod issue;
+/// The `Length` of the place a value is written to.
+mod length;
 /// List methods and literals.
 mod list;
 /// List methods that take a lambda.
@@ -70,6 +72,8 @@ use std::collections::{HashMap, HashSet};
 use croft_analysis::Type;
 use croft_syntax::ast::ConstraintUse;
 
+pub use length::TargetLength;
+
 use crate::Generator;
 
 /// Where a value can be written straight to, rather than to a temporary of
@@ -92,18 +96,10 @@ pub struct OwnFields {
     pub fields: Vec<(String, Type)>,
     /// The aggregate whose fields these are, for a command; `None` for an adapter.
     pub owner: Option<croft_analysis::types::Resolved>,
-}
-
-/// The `Length` of the `let` whose value is being written: a list, set or
-/// map of its type that is full when it grows has more items than it allows.
-#[derive(Clone)]
-pub struct LetLength {
-    /// The type of the `let` name.
-    pub ty: Type,
-    /// The most items its `Length` allows.
-    pub most: i64,
-    /// The C string of the message breaking it stops the program with.
-    pub message: String,
+    /// How messages name the fields' owner: `Pack` or `ListShelf`.
+    pub label: String,
+    /// The constraints each field was declared with, by its name.
+    pub constraints: HashMap<String, Vec<ConstraintUse>>,
 }
 
 /// Writes the C for one function: its declarations, its lines, and what
@@ -150,10 +146,10 @@ pub struct Writer<'g, 'a> {
     /// The constraints each `let` name in the body wrote, checked on its
     /// first value and on each value `set` gives it.
     let_constraints: HashMap<String, Vec<ConstraintUse>>,
-    /// The `Length` of the `let` whose value the statement being written
-    /// gives, so a step that grows it past that says so rather than only
+    /// The `Length` of the `let`, result or field whose value is being
+    /// written, so a step that grows it past that says so rather than only
     /// that a list is full.
-    growing: Option<LetLength>,
+    growing: Option<TargetLength>,
 }
 
 impl<'g, 'a> Writer<'g, 'a> {
