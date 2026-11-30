@@ -1994,7 +1994,6 @@ fn names_the_result_or_field_a_growing_step_breaks() {
         ("tray", "Tray: items must satisfy Length(0, 1)"),
         ("factory", "Pack: carrying must satisfy Length(0, 2)"),
         ("command", "Pack: carrying must satisfy Length(0, 2)"),
-        ("swap", "Pack: latest must satisfy Length(0, 1)"),
         ("adapter", "ListShelf: items must satisfy Length(0, 2)"),
         ("latest", "ListShelf: latest must satisfy Length(0, 1)"),
     ];

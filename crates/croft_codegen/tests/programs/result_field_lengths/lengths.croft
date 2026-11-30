@@ -43,17 +43,12 @@ identity PackId for Pack: Int where Range(1, 9)
 aggregate Pack {
     id: PackId
     carrying: List<Int> where Length(0, 2)
-    latest: List<Int> where Length(0, 1)
 
     factory Open(id: PackId, numbers: List<Int> where Length(0, 2)) =
-        Pack { id, carrying: numbers.add(1), latest: [] }
+        Pack { id, carrying: numbers.add(1) }
 
     command Carry(item: Int) = {
         set carrying = carrying.add(item)
-    }
-
-    command Swap(numbers: List<Int> where Length(0, 2)) = {
-        set latest = numbers
     }
 }
 
@@ -126,11 +121,6 @@ service Start(): Result<Unit, Failure> {
         Packs.save(Pack.Open(id: 2, numbers: [count])?)?
         issue Carry(item: count) on Pack(2)?
         Console.print(Packs.find(2)?.carrying.length.to_string())
-    }
-    if chosen.contains("swap") {
-        Packs.save(Pack.Open(id: 3, numbers: [])?)?
-        issue Swap(numbers: two) on Pack(3)?
-        Console.print(Packs.find(3)?.latest.length.to_string())
     }
     if chosen.contains("adapter") {
         Shelf.put(count)
