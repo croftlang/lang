@@ -20,6 +20,16 @@ pub struct CheckPlace<'r> {
     pub label: &'r str,
 }
 
+/// The aggregate a value, entity, aggregate or event's fields were declared
+/// inside, if any: `Pack` for `Pack` and `Pack.Item`.
+pub(crate) fn owner_aggregate(named: &Resolved) -> Option<&str> {
+    named
+        .name
+        .split('.')
+        .next()
+        .filter(|_| named.name.contains('.') || named.kind == SymbolKind::Aggregate)
+}
+
 impl<'a> Generator<'a> {
     /// A function that checks each argument against its constraints, and the call
     /// to it, when any argument has constraints.
@@ -178,13 +188,9 @@ impl<'a> Generator<'a> {
             return Some(name);
         }
 
-        let aggregate = named.name.split('.').next().filter(|_| {
-            named.name.contains('.') || named.kind == croft_analysis::symbols::SymbolKind::Aggregate
-        });
-
         let place = CheckPlace {
             context: &named.context,
-            aggregate,
+            aggregate: owner_aggregate(named),
             label: &named.name,
         };
 

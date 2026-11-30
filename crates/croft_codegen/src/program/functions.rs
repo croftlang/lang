@@ -156,7 +156,10 @@ impl<'a> Generator<'a> {
         writer.preconditions(preconditions, &found.name);
 
         if let Some(body) = body {
-            let value = writer.value_into("(*out)", body, &result);
+            let length = writer.result_length(&found.context, return_constraints, &result);
+            let value =
+                writer.growing_into(length, |writer| writer.value_into("(*out)", body, &result));
+
             if let Some(check) =
                 self.result_check(&c_name(found), &place, &result, return_constraints)
             {

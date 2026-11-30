@@ -1,0 +1,172 @@
+//! The `Length` of the place a value is being written to: a `let`, a
+//! result or a field. A list, set or map that runs out of room while it's
+//! written breaks that `Length`, so a checked build stops with the message
+//! the place's own check gives rather than only that a list is full.
+
+use croft_analysis::symbols::SymbolKind;
+use croft_analysis::types::Resolved;
+use croft_analysis::Type;
+use croft_syntax::ast::ConstraintUse;
+
+use super::Writer;
+use crate::names::c_string;
+use crate::program::constraints::owner_aggregate;
+use crate::types::bounds::unbounded;
+use crate::types::constant::evaluate;
+
+/// The `Length` of the place whose value is being written: a list, set or
+/// map of its type that is full when it grows has more items than it allows.
+#[derive(Clone)]
+pub struct TargetLength {
+    /// The type of the place.
+    pub ty: Type,
+    /// The most items its `Length` allows.
+    pub most: i64,
+    /// The C string of the message breaking it stops the program with.
+    pub message: String,
+}
+
+/// Where a `Length` was written, so its names and constants are looked up
+/// there, and how a message names the place it's on.
+struct LengthPlace<'p> {
+    /// The context the constraint was written in.
+    context: &'p str,
+    /// The aggregate it was written inside, if any.
+    aggregate: Option<&'p str>,
+    /// How a message names the place, such as `Kit: items`.
+    what: String,
+}
+
+impl<'g, 'a> Writer<'g, 'a> {
+    /// The `Length` among the constraints a `let` name of type `ty` wrote.
+    pub(super) fn let_length(
+        &self,
+        name: &str,
+        constraints: &[ConstraintUse],
+        ty: &Type,
+    ) -> Option<TargetLength> {
+        let place = LengthPlace {
+            context: &self.context,
+            aggregate: self.aggregate.as_deref(),
+            what: self.let_label(name),
+        };
+
+        self.target_length(&place, constraints, ty)
+    }
+
+    /// The `Length` of what `set name` changes: a `let` name, or an own
+    /// field of an aggregate's command or an adapter.
+    pub(super) fn set_length(&self, name: &str) -> Option<TargetLength> {
+        if let Some((_, ty)) = self.lookup(name) {
+            let constraints = self.let_constraints.get(name)?;
+
+            return self.let_length(name, constraints, &ty);
+        }
+
+        let own = self.own.as_ref()?;
+        let (_, ty) = own.fields.iter().find(|(field, _)| field == name)?;
+        let constraints = own.constraints.get(name)?;
+
+        let place = LengthPlace {
+            context: &self.context,
+            aggregate: self.aggregate.as_deref(),
+            what: format!("{}: {name}", own.label),
+        };
+
+        self.target_length(&place, constraints, ty)
+    }
+
+    /// The `Length` of the field `field` of `owner`, a value, entity,
+    /// aggregate or event, named as its field check names it: `Kit: items`.
+    pub(super) fn field_length(&self, owner: &Resolved, field: &str) -> Option<TargetLength> {
+        let fields = self.gen.model.fields(owner);
+        let (_, ty, decl) = fields.iter().find(|(name, _, _)| name == field)?;
+
+        let place = LengthPlace {
+            context: &owner.context,
+            aggregate: owner_aggregate(owner),
+            what: format!("{}: {field}", owner.name),
+        };
+
+        self.target_length(&place, &decl.constraints, ty)
+    }
+
+    /// The `Length` among the constraints of a result of type `ty`, written
+    /// in `context`, named as its result check names it: `grow: the result`.
+    /// A `Result` has no result check, so it has none.
+    pub fn result_length(
+        &self,
+        context: &str,
+        constraints: &[ConstraintUse],
+        ty: &Type,
+    ) -> Option<TargetLength> {
+        if matches!(ty, Type::Result(..)) {
+            return None;
+        }
+
+        let place = LengthPlace {
+            context,
+            aggregate: None,
+            what: format!("{}: the result", self.label),
+        };
+
+        self.target_length(&place, constraints, ty)
+    }
+
+    /// The built-in `Length` among `constraints` on a place of type `ty`,
+    /// when it's on the place itself rather than each item and its most is
+    /// known now.
+    fn target_length(
+        &self,
+        place: &LengthPlace,
+        constraints: &[ConstraintUse],
+        ty: &Type,
+    ) -> Option<TargetLength> {
+        let length = constraints.iter().find(|constraint| {
+            let declared = (self.gen.model)
+                .resolve(place.context, place.aggregate, &constraint.name)
+                .is_some_and(|found| found.kind == SymbolKind::Constraint);
+
+            !constraint.each && !declared && constraint.name.text() == "Length"
+        })?;
+
+        let (program, model) = (self.gen.program, &self.gen.model);
+        let most = evaluate(program, model, place.context, length.arguments.last()?)?;
+
+        let message = format!("{} must satisfy {}", place.what, length.text());
+
+        Some(TargetLength {
+            ty: ty.clone(),
+            most,
+            message: c_string(&message),
+        })
+    }
+
+    /// Writes with `length` as the `Length` of the place being written,
+    /// then goes back to the one before.
+    pub fn growing_into<T>(
+        &mut self,
+        length: Option<TargetLength>,
+        write: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        let previous = std::mem::replace(&mut self.growing, length);
+        let written = write(self);
+
+        self.growing = previous;
+        written
+    }
+
+    /// The C string a list, set or map of type `ty` with room for
+    /// `capacity` items stops a checked build with when it runs out of
+    /// room: the `Length` of the place being given it as its value, when
+    /// one item more than `capacity` breaks it, or `plain`.
+    pub fn full_message(&self, ty: &Type, capacity: i64, plain: &str) -> String {
+        let broken = (self.growing.as_ref())
+            .filter(|length| unbounded(&length.ty) == unbounded(ty) && length.most <= capacity);
+
+        match broken {
+            Some(length) => length.message.clone(),
+            None => c_string(plain),
+        }
+    }
+}

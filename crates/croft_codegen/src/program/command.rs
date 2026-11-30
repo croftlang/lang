@@ -70,17 +70,22 @@ impl<'a> Generator<'a> {
         writer.label = format!("{}.{}", found.name, command.name.name);
         writer.aggregate = Some(found.name.clone());
 
-        let fields = self
-            .model
-            .fields(found)
-            .into_iter()
-            .map(|(name, ty, _)| (name, ty))
+        let declared_fields = self.model.fields(found);
+
+        let fields = (declared_fields.iter())
+            .map(|(name, ty, _)| (name.clone(), ty.clone()))
+            .collect();
+
+        let constraints = (declared_fields.iter())
+            .map(|(name, _, field)| (name.clone(), field.constraints.clone()))
             .collect();
 
         writer.own = Some(OwnFields {
             prefix: "self.".to_string(),
             fields,
             owner: Some(found.clone()),
+            label: found.name.clone(),
+            constraints,
         });
 
         writer.reserve("p_self");

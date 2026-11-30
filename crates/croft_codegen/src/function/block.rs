@@ -1,13 +1,9 @@
 //! Blocks and their statements: `let`, `set`, guards and loops.
 
-use croft_analysis::symbols::SymbolKind;
 use croft_analysis::Type;
-use croft_syntax::ast::{ConstraintUse, Expr, ExprKind, Statement};
+use croft_syntax::ast::{Expr, ExprKind, Statement};
 
-use super::{usage, LetLength, Returns, Writer};
-use crate::names::c_string;
-use crate::types::bounds::unbounded;
-use crate::types::constant::evaluate;
+use super::{usage, Returns, Writer};
 use crate::types::width::width_for;
 
 impl<'g, 'a> Writer<'g, 'a> {
@@ -29,8 +25,9 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         let mut result = "0".to_string();
 
-        // A block inside a value keeps the `Length` of the `let` that value
-        // is for, until a statement of its own gives a `let` its value.
+        // A block inside a value keeps the `Length` of the `let`, result or
+        // field that value is for, until a statement of its own gives a
+        // `let` or field its value.
         let outer = self.growing.clone();
 
         for (index, statement) in statements.iter().enumerate() {
@@ -46,7 +43,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                     let ty = self.gen.facts.kept_as(value.id).clone();
                     self.let_length(&name.name, constraints, &ty)
                 }
-                Statement::Set(name, _) => self.set_let_length(&name.name),
+                Statement::Set(name, _) => self.set_length(&name.name),
                 Statement::Expr(_) => outer.clone(),
             };
 
@@ -144,10 +141,18 @@ impl<'g, 'a> Writer<'g, 'a> {
                         _ => ty.clone(),
                     };
 
+                    // An aggregate's fields are checked once its command ends, and
+                    // an adapter's each time they're set.
+                    let is_adapter_field = own.as_ref().is_some_and(|(_, owner)| owner.is_none());
+
                     // A `let` added to in place is still checked against its constraints.
                     if self.append_in_place(&target, &place_type, &name.name, value) {
                         if own.is_none() {
                             self.check_let(&name.name);
+                        }
+
+                        if is_adapter_field {
+                            self.check_adapter_field(&name.name, &target, &ty);
                         }
 
                         continue;
@@ -163,7 +168,11 @@ impl<'g, 'a> Writer<'g, 'a> {
 
                     match own {
                         Some((prefix, owner)) => {
-                            self.write_field(owner.as_ref(), &prefix, &name.name, &c)
+                            self.write_field(owner.as_ref(), &prefix, &name.name, &c);
+
+                            if is_adapter_field {
+                                self.check_adapter_field(&name.name, &target, &ty);
+                            }
                         }
                         None => {
                             self.line(format!("{target} = {c};"));
@@ -220,66 +229,28 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
     }
 
+    /// Checks an adapter's field `name`, just given `value` of type `ty`,
+    /// against the constraints it was declared with, when checks are on.
+    fn check_adapter_field(&mut self, name: &str, value: &str, ty: &Type) {
+        let Some(own) = self.own.as_ref() else { return };
+        let Some(constraints) = own.constraints.get(name).cloned() else {
+            return;
+        };
+
+        let what = format!("{}: {name}", own.label);
+
+        for constraint in &constraints {
+            self.check_constraint(value, ty, constraint, &what);
+        }
+    }
+
     /// How a message names the `let` name `name`: `Build: let items`.
-    fn let_label(&self, name: &str) -> String {
+    pub(super) fn let_label(&self, name: &str) -> String {
         if self.label.is_empty() {
             return format!("let {name}");
         }
 
         format!("{}: let {name}", self.label)
-    }
-
-    /// The `Length` of the `let` name that `set name` changes, when it is
-    /// one and not an own field.
-    fn set_let_length(&self, name: &str) -> Option<LetLength> {
-        let (_, ty) = self.lookup(name)?;
-        let constraints = self.let_constraints.get(name)?;
-
-        self.let_length(name, constraints, &ty)
-    }
-
-    /// The built-in `Length` among the constraints a `let` name of type
-    /// `ty` wrote, when it is on the name itself and its most is known now.
-    fn let_length(
-        &self,
-        name: &str,
-        constraints: &[ConstraintUse],
-        ty: &Type,
-    ) -> Option<LetLength> {
-        let aggregate = self.aggregate.as_deref();
-
-        let length = constraints.iter().find(|constraint| {
-            let declared = (self.gen.model)
-                .resolve(&self.context, aggregate, &constraint.name)
-                .is_some_and(|found| found.kind == SymbolKind::Constraint);
-
-            !constraint.each && !declared && constraint.name.text() == "Length"
-        })?;
-
-        let (program, model) = (self.gen.program, &self.gen.model);
-        let most = evaluate(program, model, &self.context, length.arguments.last()?)?;
-
-        let message = format!("{} must satisfy {}", self.let_label(name), length.text());
-
-        Some(LetLength {
-            ty: ty.clone(),
-            most,
-            message: c_string(&message),
-        })
-    }
-
-    /// The C string a list, set or map of type `ty` with room for
-    /// `capacity` items stops a checked build with when it is full and
-    /// grows: the `Length` of the `let` being given it as its value, when
-    /// that is broken by one item more, or `plain`.
-    pub fn full_message(&self, ty: &Type, capacity: i64, plain: &str) -> String {
-        let broken = (self.growing.as_ref())
-            .filter(|length| unbounded(&length.ty) == unbounded(ty) && length.most <= capacity);
-
-        match broken {
-            Some(length) => length.message.clone(),
-            None => c_string(plain),
-        }
     }
 
     /// What `set name` changes: an own field, or a service's `let` name.

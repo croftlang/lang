@@ -1,7 +1,7 @@
 // A `let` whose `Length` allows two items, grown past it one step at a time
 // in each way a list, set or map can grow, chosen by the program's
 // arguments. Checked, each stops the program naming the `let` and its
-// `Length`; a list or set with no `let` to name says only that it is full.
+// `Length`; a list or set grown in a function's result names that result.
 context Lengths
 
 import { Map, Set } from Std.Collections
@@ -11,7 +11,7 @@ import { Map, Set } from Std.Collections
 fn grow(flags: List<Bool> where Length(0, 2)): List<Bool> where Length(0, 3) =
     flags.add(true).add(false)
 
-// Room for two names: a third is one too many, and no `let` holds it.
+// Room for two names: a third is one too many, and the result holds it.
 fn widen(names: Set<String> where Length(0, 2), name: String): Set<String> where Length(0, 2) =
     names.add(name)
 
