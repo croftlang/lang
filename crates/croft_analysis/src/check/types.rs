@@ -100,7 +100,12 @@ impl<'a> Checker<'a> {
         }
 
         match resolved {
-            None => self.error(crate::standard::not_found_message("a type", &name), span),
+            None => {
+                let message = (self.outside_message(scope, &ty.path))
+                    .unwrap_or_else(|| crate::standard::not_found_message("a type", &name));
+
+                self.error(message, span);
+            }
             Some(found) if !found.kind.is_type() => {
                 let actual = found.kind.describe();
                 self.error(format!("expected a type, but `{name}` is {actual}"), span);

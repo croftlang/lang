@@ -5,6 +5,7 @@ use croft_syntax::Span;
 
 use super::{Checker, Context, Scope};
 use crate::standard::{standard_contexts_of, standard_names, SHARED_FUNCTIONS};
+use crate::symbols::SymbolKind;
 use crate::types::Resolved;
 
 impl<'a> Checker<'a> {
@@ -13,7 +14,20 @@ impl<'a> Checker<'a> {
         let name = &context.name.name;
 
         for path in &context.exports {
-            if self.lookup(name, &path.text()).is_none() {
+            let text = path.text();
+
+            if let Some(aggregate) = self.owning_aggregate(name, &text) {
+                let message = format!(
+                    "can't export `{text}`: {}; export {} instead, and for its errors an enum that does `include {aggregate}.Error`",
+                    kept_reason(&text, &aggregate),
+                    self.identity_phrase(name, &aggregate),
+                );
+
+                self.error(message, path.span());
+                continue;
+            }
+
+            if self.lookup(name, &text).is_none() {
                 let message = format!(
                     "cannot export `{}`: context `{name}` does not declare it",
                     path.text()
@@ -69,6 +83,17 @@ impl<'a> Checker<'a> {
         for name in names {
             let path = &name.path;
             let text = path.text();
+
+            if let Some(aggregate) = self.owning_aggregate(&from, &text) {
+                let message = format!(
+                    "can't import `{text}` from `{from}`: {}",
+                    self.aggregate_hint(&from, &text, &aggregate)
+                );
+
+                self.error(message, path.span());
+                continue;
+            }
+
             let found = self.lookup(&from, &text);
 
             match found {
@@ -86,6 +111,113 @@ impl<'a> Checker<'a> {
                     self.error(message, path.span());
                 }
             }
+        }
+    }
+
+    /// The aggregate `name` in `context` is, or belongs to: an entity, error,
+    /// command or factory of it, or its errors as a whole. None for anything
+    /// else, and for the aggregate's events, which other contexts may hear.
+    pub(super) fn owning_aggregate(&self, context: &str, name: &str) -> Option<String> {
+        let found = self.lookup(context, name)?;
+
+        if found.kind == SymbolKind::Aggregate {
+            return Some(found.name);
+        }
+
+        if found.kind == SymbolKind::Event {
+            return None;
+        }
+
+        let (owner, _) = name.split_once('.')?;
+        let owner = self.lookup(context, owner)?;
+
+        (owner.kind == SymbolKind::Aggregate).then_some(owner.name)
+    }
+
+    /// The aggregate of another context that `path` names, written from
+    /// `scope`, as the context, the name there and the aggregate. It is named
+    /// through an import of the aggregate, with the context in front as
+    /// `Ward.Bed.Error`, or as `Bed.Error` when only one other context
+    /// declares a `Bed` aggregate.
+    pub(super) fn foreign_aggregate(
+        &self,
+        scope: &Scope,
+        path: &Path,
+    ) -> Option<(String, String, String)> {
+        let local = scope.context.name.name.as_str();
+        let (first, rest) = path.segments.split_first()?;
+        let rest: Vec<&str> = rest.iter().map(|segment| segment.name.as_str()).collect();
+        let rest = rest.join(".");
+
+        let imported = (scope.context.imports.iter()).find_map(|import| {
+            let name = (import.names.iter()).find(|name| name.local_name() == first.name)?;
+            Some((import.from.text(), name.path.text()))
+        });
+
+        if let Some((from, name)) = imported {
+            let full = if rest.is_empty() {
+                name
+            } else {
+                format!("{name}.{rest}")
+            };
+
+            let aggregate = self.owning_aggregate(&from, &full)?;
+            return Some((from, full, aggregate));
+        }
+
+        if first.name != local && self.program.contexts.contains_key(&first.name) {
+            let aggregate = self.owning_aggregate(&first.name, &rest)?;
+            return Some((first.name.clone(), rest, aggregate));
+        }
+
+        let text = path.text();
+
+        let mut found: Vec<(String, String, String)> = (self.program.contexts.keys())
+            .filter(|context| context.as_str() != local)
+            .filter_map(|context| {
+                let aggregate = self.owning_aggregate(context, &text)?;
+                Some((context.clone(), text.clone(), aggregate))
+            })
+            .collect();
+
+        match found.len() {
+            1 => found.pop(),
+            _ => None,
+        }
+    }
+
+    /// The message for `path`, written in `scope`, when it names an aggregate
+    /// of another context or a part of one; None when it doesn't.
+    pub(super) fn outside_message(&self, scope: &Scope, path: &Path) -> Option<String> {
+        let (context, name, aggregate) = self.foreign_aggregate(scope, path)?;
+
+        Some(format!(
+            "can't use `{}` outside context `{context}`: {}",
+            path.text(),
+            self.aggregate_hint(&context, &name, &aggregate)
+        ))
+    }
+
+    /// Why `name`, the aggregate `aggregate` of `context` or a part of it,
+    /// can't be used elsewhere, and what to use instead.
+    pub(super) fn aggregate_hint(&self, context: &str, name: &str, aggregate: &str) -> String {
+        format!(
+            "{}; use {} instead, and for its errors have `{context}` export an enum that does `include {aggregate}.Error`",
+            kept_reason(name, aggregate),
+            self.identity_phrase(context, aggregate),
+        )
+    }
+
+    /// The identity of `aggregate` in `context`, such as "its identity
+    /// `BedId`", or just "its identity" when it declares none.
+    fn identity_phrase(&self, context: &str, aggregate: &str) -> String {
+        let identity = (self.program.contexts.get(context)).and_then(|context| {
+            (context.identities.iter()).find(|identity| identity.owner.text() == aggregate)
+        });
+
+        match identity {
+            Some(identity) => format!("its identity `{}`", identity.name.name),
+            None => "its identity".to_string(),
         }
     }
 
@@ -262,4 +394,14 @@ fn imports(context: &Context, standard: &str, name: &str) -> bool {
     context.imports.iter().any(|import| {
         import.from.text() == standard && import.names.iter().any(|n| n.path.text() == name)
     })
+}
+
+/// Why `name` stays inside its context: it is the aggregate `aggregate`, or
+/// belongs to it.
+fn kept_reason(name: &str, aggregate: &str) -> String {
+    if name == aggregate {
+        return "an aggregate stays inside its own context".to_string();
+    }
+
+    format!("it belongs to aggregate `{aggregate}`, which stays inside its own context")
 }
