@@ -1978,11 +1978,11 @@ fn names_the_let_a_growing_step_breaks() {
     fs::remove_dir_all(unchecked_output).ok();
 }
 
-/// A result or field grown or copied past its `Length` stops a checked
-/// build with the message the result or field check gives, for functions,
-/// services, values, `with`, factories, commands and adapters. A list no
-/// `Length` names still says only that it's full. Unchecked, each keeps the
-/// items it has room for.
+/// A result, field or `let` grown, copied or given a list literal past its
+/// `Length` stops a checked build with the message the result, field or
+/// `let` check gives, for functions, services, values, `with`, factories,
+/// commands and adapters. A list no `Length` names still says only that
+/// it's full. Unchecked, each keeps the items it has room for.
 #[test]
 fn names_the_result_or_field_a_growing_step_breaks() {
     if !has_c_compiler() {
@@ -2031,6 +2031,29 @@ fn names_the_result_or_field_a_growing_step_breaks() {
         ("swap", "Pack: latest must satisfy Length(0, 1)"),
         ("adapter", "ListShelf: items must satisfy Length(0, 2)"),
         ("latest", "ListShelf: latest must satisfy Length(0, 1)"),
+        ("literal", "Kit: items must satisfy Length(0, 2)"),
+        ("literal_with", "Kit: items must satisfy Length(0, 2)"),
+        (
+            "literal_factory",
+            "Pack: carrying must satisfy Length(0, 2)",
+        ),
+        (
+            "literal_command",
+            "Pack: carrying must satisfy Length(0, 2)",
+        ),
+        (
+            "literal_adapter",
+            "ListShelf: items must satisfy Length(0, 2)",
+        ),
+        (
+            "literal_result",
+            "three: the result must satisfy Length(0, 2)",
+        ),
+        (
+            "literal_let",
+            "count_three: let numbers must satisfy Length(0, 2)",
+        ),
+        ("literal_plain", "a list has more than 2 items"),
     ];
 
     for (argument, message) in stops {
@@ -2053,6 +2076,14 @@ fn names_the_result_or_field_a_growing_step_breaks() {
         ("factory", "2"),
         ("command", "2"),
         ("adapter", "2"),
+        ("literal", "2"),
+        ("literal_with", "2"),
+        ("literal_factory", "2"),
+        ("literal_command", "2"),
+        ("literal_adapter", "2"),
+        ("literal_result", "2"),
+        ("literal_let", "2"),
+        ("literal_plain", "1"),
     ];
 
     for (argument, length) in kept {
