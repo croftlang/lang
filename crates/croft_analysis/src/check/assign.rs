@@ -151,6 +151,7 @@ impl<'a> Checker<'a> {
         let scope = super::Scope {
             context,
             aggregate: None,
+            arguments: &[],
         };
 
         decl.includes.iter().all(|include| {
