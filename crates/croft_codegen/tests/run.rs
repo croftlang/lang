@@ -2369,7 +2369,7 @@ fn copies_small_collections_without_unset_slots() {
     }
 }
 
-/// is_ok, is_err, map, map_err and unwrap_or on results.
+/// is_ok, is_err, map, map_err, unwrap_or and == on results.
 #[test]
 fn runs_result_methods() {
     run_program("results");
