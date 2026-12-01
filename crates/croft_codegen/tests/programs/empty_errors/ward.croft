@@ -1,26 +1,45 @@
 // The domain passes up an enum that includes an aggregate's errors while
-// that aggregate has none yet.
+// that aggregate has none yet, and the services pass up that aggregate's
+// factory and command results through the enum and an enum that includes it.
 context Ward {
-    export { Admit, WardError }
+    export { Admit, Total, WardError }
 
     identity BedId for Bed: Int
 
     aggregate Bed {
         id: BedId
+        patients: Int
+
+        factory Open(id: BedId) = Bed { id, patients: 0 }
+
+        command Fill = {
+            set patients = patients + 1
+        }
     }
 
     enum WardError {
         include Bed.Error
     }
 
-    service Admit(count: Int): Result<Int, WardError> = count + 1
+    enum HospitalError {
+        include WardError
+    }
+
+    service Admit(count: Int): Result<Int, WardError> = {
+        let bed = Bed.Open(id: 1)?
+        let filled = issue Fill on bed?
+        count + filled.patients
+    }
+
+    service Total(count: Int): Result<Int, HospitalError> = Admit(count)? + 1
 }
 
 domain Hospital {
     contexts { Ward }
-    import { Admit } from Ward
+    import { Admit, Total } from Ward
     calls { Console }
 } = {
     let beds = Admit(2)?
-    Console.print(beds.to_string())
+    let total = Total(beds)?
+    Console.print(beds.to_string() + " " + total.to_string())
 }

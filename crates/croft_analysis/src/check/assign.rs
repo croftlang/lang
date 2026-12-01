@@ -109,16 +109,43 @@ impl<'a> Checker<'a> {
     }
 
     /// Whether every error `from` stands for is one of the errors `to` stands for.
-    /// An aggregate with no errors has an empty error set: it never fails,
-    /// so any error type can carry it.
+    /// An enum that includes `from` takes it whatever it holds, and an
+    /// aggregate with no errors has an empty error set: it never fails, so
+    /// any error type can carry it.
     fn includes_errors(&self, to: &Resolved, from: &Resolved) -> bool {
+        if self.includes_by_name(to, from) {
+            return true;
+        }
+
         let members = self.error_members(to);
         let from_members = self.error_members(from);
 
         if from.kind == SymbolKind::ErrorSet && from_members.is_empty() {
-            return !members.is_empty() || to.kind == SymbolKind::ErrorSet;
+            return self.is_error_type(to);
         }
 
         !from_members.is_empty() && from_members.iter().all(|error| members.contains(error))
+    }
+
+    /// Whether the enum `to` names `from` in an `include`, itself or through
+    /// an enum it includes.
+    fn includes_by_name(&self, to: &Resolved, from: &Resolved) -> bool {
+        if to.kind != SymbolKind::Enum {
+            return false;
+        }
+
+        let context = &self.program.contexts[&to.context];
+
+        let scope = super::Scope {
+            context,
+            aggregate: None,
+        };
+
+        let decl = context.enums.iter().find(|e| e.name.name == to.name);
+        let includes = decl.into_iter().flat_map(|decl| &decl.includes);
+
+        includes
+            .filter_map(|include| self.resolve(&scope, include))
+            .any(|included| included == *from || self.includes_by_name(&included, from))
     }
 }

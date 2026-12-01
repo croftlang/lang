@@ -2038,7 +2038,8 @@ fn runs_result_methods() {
     run_program("results");
 }
 
-/// The domain passes up an enum of errors that includes an aggregate with none yet.
+/// The domain passes up an enum of errors that includes an aggregate with none yet,
+/// and services pass up that aggregate's factory and command results through it.
 #[test]
 fn passes_up_an_enum_of_errors_that_has_none_yet() {
     run_program("empty_errors");
