@@ -20,6 +20,7 @@ mod known_constraints;
 mod let_constraints;
 mod manifest;
 mod numbers;
+mod qualified_types;
 mod references;
 mod results;
 mod standard;

@@ -3,6 +3,8 @@
 //! option methods, `Range` and `Length` need no import, and nor do the names
 //! of `Std.Storage` and `Std.Console`.
 
+use croft_syntax::ast::Path;
+
 /// Each standard context and the names it provides.
 pub const STANDARD_CONTEXTS: [(&str, &[&str]); 4] = [
     (
@@ -99,6 +101,68 @@ pub fn standard_contexts_of(name: &str) -> impl Iterator<Item = &'static str> + 
         .iter()
         .filter(move |(_, names)| names.contains(&name))
         .map(|(context, _)| *context)
+}
+
+/// Whether a name a standard context provides is a type: the types,
+/// `Decimal`, `Map` and `Set`, are the names that start with a capital.
+fn is_type_name(name: &str) -> bool {
+    name.starts_with(|c: char| c.is_ascii_uppercase())
+}
+
+/// The built-in type `text` names with its standard context in front, such
+/// as `Map` for `Std.Collections.Map`, if it names one.
+pub fn standard_type(text: &str) -> Option<&'static str> {
+    let (context, name) = text.rsplit_once('.')?;
+    let names = standard_names(context)?;
+
+    names
+        .iter()
+        .copied()
+        .find(|n| *n == name && is_type_name(n))
+}
+
+/// The name a written type goes by: `Map` for `Std.Collections.Map`, a
+/// built-in type with its standard context in front, and the path as
+/// written for any other type.
+pub fn type_name(path: &Path) -> String {
+    let text = path.text();
+
+    standard_type(&text).map_or(text, str::to_string)
+}
+
+/// Why a type written with a standard context in front isn't one, such as
+/// `Std.Files.Map` or `Std.Collections.Mapp`, when that context is one whose
+/// names are known: one that's built in, or a built-in type's name after
+/// another standard context. `None` for any other path.
+pub fn wrong_standard_type_message(text: &str) -> Option<String> {
+    let (context, name) = text.rsplit_once('.')?;
+    let is_standard = standard_names(context).is_some() || standard_source(context).is_some();
+
+    if !is_standard {
+        return None;
+    }
+
+    let home = standard_contexts_of(name).find(|_| is_type_name(name));
+
+    if let Some(home) = home.filter(|home| *home != context) {
+        return Some(format!(
+            "`{context}` has no type `{name}`: it's in `{home}`, so write `{home}.{name}`"
+        ));
+    }
+
+    let types: Vec<String> = (standard_names(context)?.iter())
+        .filter(|n| is_type_name(n))
+        .map(|n| format!("`{n}`"))
+        .collect();
+
+    match types.as_slice() {
+        [] => Some(format!("`{context}` has no types")),
+        [only] => Some(format!("`{context}` has no type `{name}`; it has {only}")),
+        [rest @ .., last] => Some(format!(
+            "`{context}` has no type `{name}`; it has {} and {last}",
+            rest.join(", ")
+        )),
+    }
 }
 
 /// The standard context every program has, whose names need no import:

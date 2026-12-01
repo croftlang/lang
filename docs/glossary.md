@@ -413,6 +413,9 @@ whole numbers, `from_code` and `from_hex`, `join` for a list of strings, and
 `to_text` for bytes. `Std.Numbers`
 has `Decimal`, `max`, `min`, `abs`, `clamp`, `pow`, `sign`, `checked_add`,
 `checked_subtract` and `checked_multiply`. `Std.Collections` has `Map` and `Set`.
+A built-in type can also be written with its standard context in front,
+`Std.Collections.Map<String, Int>` or `Std.Numbers.Decimal<2>`, and still
+needs its import.
 `Std.Encoding` has `to_hex`, `to_base64`, `crc16` and `crc32` for bytes,
 `from_hex` and `from_base64`, which make bytes from text, and
 `percent_encode` and `percent_decode` for strings. `to_hex` is a method, so

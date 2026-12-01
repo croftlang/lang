@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 
+use croft_analysis::standard::type_name;
 use croft_analysis::{Model, Program, Type};
 use croft_syntax::ast::{ConstraintUse, TypeExpr};
 
@@ -157,7 +158,7 @@ impl Sizes {
             return;
         };
 
-        let lowered = match (ty.path.text().as_str(), ty.arguments.as_slice()) {
+        let lowered = match (type_name(&ty.path).as_str(), ty.arguments.as_slice()) {
             ("String", _) => Type::String,
             ("Bytes", _) => Type::Bytes,
             ("List", [item]) => Type::list(model.lower_type(context, aggregate, item)),

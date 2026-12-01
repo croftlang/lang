@@ -4,6 +4,7 @@ use croft_syntax::ast::{Field, Invariant, TypeExpr};
 use croft_syntax::Span;
 
 use super::{Checker, Resolved, Scope};
+use crate::standard::type_name;
 use crate::symbols::{split_name, SymbolKind};
 use crate::types::{Type, MAX_PLACES};
 
@@ -17,7 +18,7 @@ impl<'a> Checker<'a> {
                 .map_or(Type::Unknown, |argument| self.lower_type(scope, argument))
         };
 
-        match ty.path.text().as_str() {
+        match type_name(&ty.path).as_str() {
             "Int" => Type::Int,
             "Float" => Type::Float,
             "Decimal" => Type::Decimal(ty.number.unwrap_or(0).clamp(0, MAX_PLACES) as u32),

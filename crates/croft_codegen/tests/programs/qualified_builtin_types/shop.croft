@@ -1,0 +1,87 @@
+// Built-in standard types written with their standard context in front,
+// `Std.Collections.Map`, `Std.Collections.Set` and `Std.Numbers.Decimal`, in
+// a let, a parameter, a result, a field, a type argument, a generic
+// instance made in another context, and the domain body.
+context Lib {
+    export { Box, twin }
+
+    // Something held, with a count.
+    value Box<T> {
+        item: T
+        count: Int
+    }
+
+    // Hands back what it's given.
+    fn twin<T>(item: T): T = item
+}
+
+context Shop {
+    export { Check, Stock }
+
+    import { Box, twin } from Lib
+    import { Map, Set } from Std.Collections
+    import { Decimal } from Std.Numbers
+
+    error WrongAnswer
+
+    // Prices by name, room for 20 of them.
+    value Stock {
+        prices: Std.Collections.Map<String, Std.Numbers.Decimal<2>> where Length(0, 20)
+        seen: Std.Collections.Set<Int>
+    }
+
+    // A count for each of up to 20 numbers, more than a map holds without a `Length`.
+    value Tally {
+        counts: Std.Collections.Map<Int, Int> where Length(0, 20)
+    }
+
+    // How many of `items` there are.
+    fn count(items: Std.Collections.Set<Int>): Int = items.length
+
+    // A map of one name to `amount`.
+    fn single(amount: Int): Std.Collections.Map<String, Int> = ["a": amount]
+
+    // A box of the set it's given, through a generic of another context.
+    fn boxed(items: Std.Collections.Set<Int>): Box<Std.Collections.Set<Int>> =
+        twin(Box { item: items, count: 1 })
+
+    fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+        if ok {
+            Ok(Unit)
+        }
+        Err(WrongAnswer)
+    }
+
+    service Check(): Result<Unit, WrongAnswer> = {
+        let m: Std.Collections.Map<String, Int> = ["a": 5]
+        let seen: Std.Collections.Set<Int> = [1, 2, 3]
+        let price: Std.Numbers.Decimal<2> = 1.25
+        let stock = Stock { prices: ["tea": price], seen: seen }
+        let held = boxed(seen)
+        let plain: Box<Set<Int>> = held
+        let tally = Tally { counts: [1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8, 9: 9, 10: 10, 11: 11, 12: 12, 13: 13, 14: 14, 15: 15, 16: 16, 17: 17, 18: 18, 19: 19, 20: 20] }
+
+        check(m.get("a").unwrap_or(0) == 5)?
+        check(count(seen) == 3)?
+        check(single(4).get("a").unwrap_or(0) == 4)?
+        check(stock.prices.get("tea").unwrap_or(0) == price)?
+        check(stock.seen.contains(2))?
+        check(tally.counts.length == 20 && tally.counts.get(20).unwrap_or(0) == 20)?
+        check(held.item.length + held.count == 4 && plain == held)?
+    }
+}
+
+domain Program {
+    contexts { Lib -> Shop }
+    import { Check, Stock } from Shop
+    import { Box, twin } from Lib
+    import { Map } from Std.Collections
+    calls { Console }
+} = {
+    let totals: Box<Std.Collections.Map<String, Int>> = twin(Box { item: ["a": 1], count: 1 })
+
+    match Check() {
+        Ok(_) -> Console.print((totals.item.get("a").unwrap_or(0) + totals.count).to_string())
+        Err(error) -> Console.print("wrong")
+    }
+}

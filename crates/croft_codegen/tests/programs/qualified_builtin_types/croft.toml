@@ -1,0 +1,4 @@
+[package]
+name = "qualified_builtin_types"
+
+[target.test]

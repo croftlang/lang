@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use croft_syntax::ast::{Identifier, Path, TypeExpr};
 
 use super::{Checker, Resolved, Scope};
+use crate::standard::type_name;
 use crate::symbols::name_parts;
 use crate::types::Type;
 
@@ -70,7 +71,7 @@ impl<'a> Checker<'a> {
         parameters: &[Identifier],
         bound: &mut HashMap<String, Type>,
     ) {
-        let name = written.path.text();
+        let name = type_name(&written.path);
 
         if parameters.iter().any(|p| p.name == name) && written.arguments.is_empty() {
             if !found.is_unknown() {
