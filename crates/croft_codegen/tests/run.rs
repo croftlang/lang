@@ -2028,6 +2028,7 @@ fn names_the_result_or_field_a_growing_step_breaks() {
         ("tray", "Tray: items must satisfy Length(0, 1)"),
         ("factory", "Pack: carrying must satisfy Length(0, 2)"),
         ("command", "Pack: carrying must satisfy Length(0, 2)"),
+        ("swap", "Pack: latest must satisfy Length(0, 1)"),
         ("adapter", "ListShelf: items must satisfy Length(0, 2)"),
         ("latest", "ListShelf: latest must satisfy Length(0, 1)"),
     ];
@@ -2130,6 +2131,45 @@ fn checks_adapter_starting_values() {
             ),
             (code, printed, message),
             "{target}"
+        );
+
+        fs::remove_dir_all(output).ok();
+    }
+}
+
+/// Lists, sets and maps with room for one or two items, made empty, given
+/// fewer items than they hold, or cut from a longer list, then copied whole.
+/// Checked or not, the C builds without gcc warning that a slot past a
+/// collection's length is used unset, and the program runs.
+#[test]
+fn copies_small_collections_without_unset_slots() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/small_collections");
+
+    for (target, name) in [
+        ("test", "small_collections"),
+        ("unchecked", "small_collections_unchecked"),
+    ] {
+        let output = generate(&source, target, name);
+        let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+        assert!(
+            built.status.success(),
+            "{target}: {}",
+            String::from_utf8_lossy(&built.stderr)
+        );
+
+        let ran = std::process::Command::new(output.join("program"))
+            .output()
+            .expect("it runs");
+
+        assert!(
+            ran.status.success(),
+            "{target}: {}",
+            String::from_utf8_lossy(&ran.stderr)
         );
 
         fs::remove_dir_all(output).ok();

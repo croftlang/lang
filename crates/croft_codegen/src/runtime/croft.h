@@ -120,6 +120,12 @@ void croft_fail(const char *message);
 /* Sets every byte of a value to zero, so unused parts are never read unset. */
 void croft_clear(void *value, unsigned int size);
 
+/* Sets to zero the bytes of an items array, `size` bytes in all, past its
+   first `length` items of `item_size` bytes each. A list, set or map copied
+   whole then reads no slot that was never written, and one that's full
+   clears nothing. */
+void croft_clear_unused(void *items, unsigned int size, unsigned int item_size, croft_u16 length);
+
 void croft_string_set(const char *text, char *out, croft_u16 *length, croft_u16 capacity);
 croft_string_view croft_string_view_from(const char *text, croft_u16 length);
 croft_bool croft_string_copy(croft_string_view text, char *out, croft_u16 *length, croft_u16 capacity);

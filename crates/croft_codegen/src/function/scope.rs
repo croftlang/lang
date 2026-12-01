@@ -142,6 +142,27 @@ impl<'g, 'a> Writer<'g, 'a> {
         temp
     }
 
+    /// Clears the slots of `place`, a list, set or map of type `ty` just
+    /// filled, past its length: its items, or its keys and values. Copying
+    /// the whole of it then reads nothing unset, which gcc warns about once
+    /// it can see the copy. One filled to capacity clears nothing, so the
+    /// cost is only the room it has left.
+    pub fn clear_unused(&mut self, place: &str, ty: &Type) {
+        let arrays: &[&str] = match ty {
+            Type::List(_) | Type::SizedList(..) | Type::Set(_) => &["items"],
+            Type::Map(..) => &["keys", "values"],
+            _ => return,
+        };
+
+        for array in arrays {
+            let items = format!("{place}.{array}");
+
+            self.line(format!(
+                "croft_clear_unused({items}, sizeof {items}, sizeof {items}[0], {place}.length);"
+            ));
+        }
+    }
+
     /// Where a value of `ty` is made: straight in `into` when that place has
     /// its C type, or else in a new temporary. Either starts cleared when it
     /// is an option or a result.
