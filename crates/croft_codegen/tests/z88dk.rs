@@ -74,7 +74,7 @@ done < cases.txt";
 /// that zsdcc builds in a minute or two. `values`, `more_lists`, `more_text`,
 /// `bounded_lists`, `bounded_bytes` and `encoding` run too, but take zsdcc from several
 /// minutes to a quarter of an hour each.
-const PROGRAMS: [&str; 15] = [
+const PROGRAMS: [&str; 16] = [
     "borrowed_strings",
     "bounded_strings",
     "early_returns",
@@ -83,6 +83,7 @@ const PROGRAMS: [&str; 15] = [
     "flags",
     "game",
     "generics",
+    "loop_counters",
     "narrow_numbers",
     "repository_adapter",
     "repository_operations",

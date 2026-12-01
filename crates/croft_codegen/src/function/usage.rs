@@ -78,7 +78,12 @@ pub fn uses(value: &Expr, name: &str) -> bool {
         ExprKind::Issue(issue) => {
             uses(&issue.target, name) || any_uses(issue.arguments.iter().map(|a| &a.value), name)
         }
-        ExprKind::Loop(_, body) => uses(body, name),
+        ExprKind::Loop(counter, body) => {
+            let constraints = counter.iter().flat_map(|counter| &counter.constraints);
+            let arguments = constraints.flat_map(|constraint| &constraint.arguments);
+
+            any_uses(arguments, name) || uses(body, name)
+        }
     }
 }
 

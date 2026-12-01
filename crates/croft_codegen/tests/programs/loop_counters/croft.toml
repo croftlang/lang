@@ -1,0 +1,5 @@
+[package]
+name = "loop_counters"
+
+[target.test]
+main = "Check"
