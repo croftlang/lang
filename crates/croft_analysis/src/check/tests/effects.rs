@@ -214,6 +214,36 @@ fn an_aggregate_with_no_errors_passes_up_anywhere() {
     assert_eq!(errors(source), Vec::<String>::new());
 }
 
+/// An enum that includes an empty error set takes that set, whether the enum
+/// holds nothing else, a variant, or only other empty sets, and an enum that
+/// includes that enum takes it in turn.
+#[test]
+fn an_enum_that_includes_an_empty_error_set_passes_it_up() {
+    let store = |enum_body: &str| {
+        format!(
+            "context Store {{\n\
+             identity PackId for Pack: Int\n\
+             identity CrateId for Crate: Int\n\
+             aggregate Pack {{\n id: PackId\n factory Open(id: PackId) = Pack {{ id }}\n\
+             command Seal = {{\n Unit\n }}\n }}\n\
+             aggregate Crate {{\n id: CrateId\n }}\n\
+             enum StoreError {{\n {enum_body}\n }}\n\
+             service Count(): Result<Int, StoreError> = {{\n\
+             let pack = Pack.Open(id: 1)?\n let sealed = issue Seal on pack?\n 1\n }}\n\
+             enum ShopError {{\n include StoreError\n }}\n\
+             service Total(): Result<Int, ShopError> = Count()? + 1\n\
+             }}"
+        )
+    };
+
+    assert_eq!(errors(&store("include Pack.Error")), Vec::<String>::new());
+    assert_eq!(
+        errors(&store("Closed\n include Pack.Error")),
+        Vec::<String>::new()
+    );
+    assert_eq!(errors(&store("include Crate.Error")), Vec::<String>::new());
+}
+
 /// The error after `issue ... or` is resolved like any other: a variant its
 /// enum doesn't declare, or a name that names nothing, is reported.
 #[test]
