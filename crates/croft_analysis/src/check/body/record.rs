@@ -89,7 +89,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         };
 
         let found = match self.checker.generic_value(&found) {
-            Some(_) => match self.generic_record(&found, fields, expected) {
+            Some(_) => match self.generic_record(&found, path, fields, expected) {
                 Some(instance) => instance,
                 None => return Type::Unknown,
             },
@@ -196,10 +196,12 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
     }
 
     /// The instance a generic record makes: the one expected, or the one its
-    /// field values' types call for.
+    /// field values' types call for. A mistake in working them out is
+    /// reported at `path`, the template's name as written.
     fn generic_record(
         &mut self,
         template: &Resolved,
+        path: &Path,
         fields: &[FieldValue],
         expected: Option<&Type>,
     ) -> Option<Resolved> {
@@ -235,16 +237,12 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             }
         }
 
-        let span = fields
-            .first()
-            .map_or(croft_syntax::Span::default(), |f| f.name.span);
-
         let arguments = self.type_arguments(
             &declaration.type_parameters,
             &bound,
             given_unknown,
             template,
-            span,
+            path.span(),
         )?;
 
         self.checker.instance(template, arguments)

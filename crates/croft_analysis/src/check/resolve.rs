@@ -2,9 +2,10 @@
 //!
 //! A name is looked up in the current aggregate, then the context, then the
 //! names the context imports with `import`. A name can also be written with its
-//! context in front, `Dungeon.Room.EnemyDefeated`, if that context exports it,
-//! or if it's a type argument the instance being checked was made for, since
-//! those name the caller's types, which the caller may keep to itself.
+//! context in front, `Dungeon.Room.EnemyDefeated` or `Std.Files.FileError`, if
+//! that context exports it, or if it's a type argument the instance being
+//! checked was made for, since those name the caller's types, which the
+//! caller may keep to itself.
 
 use crate::standard::{CONSOLE_CONTEXT, STORAGE_CONTEXT};
 use croft_syntax::ast::{Path, TypeExpr};
@@ -113,16 +114,31 @@ impl<'a> Checker<'a> {
             }
         }
 
-        let (first, rest) = path.segments.split_first()?;
-        let rest: Vec<&str> = rest.iter().map(|segment| segment.name.as_str()).collect();
-        let rest = rest.join(".");
+        let (context, rest) = self.split_context(path)?;
 
-        if rest.is_empty() {
-            return None;
+        if self.is_exported(&context, &rest) || names_argument(scope.arguments, &text) {
+            return self.lookup(&context, &rest);
         }
 
-        if self.is_exported(&first.name, &rest) || names_argument(scope.arguments, &text) {
-            return self.lookup(&first.name, &rest);
+        None
+    }
+
+    /// A path split into the context written in front and the name after it:
+    /// `Dungeon` and `Room.Enemy` for `Dungeon.Room.Enemy`, and `Std.Files`
+    /// and `FileError` for `Std.Files.FileError`, since a context's name can
+    /// have dots in it. The longest context name wins. `None` when no part
+    /// in front names a context.
+    fn split_context(&self, path: &Path) -> Option<(String, String)> {
+        let names: Vec<&str> = (path.segments.iter())
+            .map(|segment| segment.name.as_str())
+            .collect();
+
+        for end in (1..names.len()).rev() {
+            let context = names[..end].join(".");
+
+            if self.program.contexts.contains_key(&context) {
+                return Some((context, names[end..].join(".")));
+            }
         }
 
         None
