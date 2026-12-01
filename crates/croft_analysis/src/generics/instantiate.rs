@@ -9,8 +9,8 @@ use croft_syntax::SourceId;
 use super::renumber::renumber;
 use super::Request;
 
-/// A file holding the instance a request asks for, in the context that uses
-/// it, or `None` when the template can't be found in `files`.
+/// A file holding the instance a request asks for, in the context it's made
+/// in, or `None` when the template can't be found in `files`.
 pub fn instance_file(request: &Request, files: &[File], source: SourceId) -> Option<File> {
     let item = files
         .iter()

@@ -627,6 +627,32 @@ fn makes_an_instance_of_each_generic_for_each_type() {
     run_program("generics");
 }
 
+/// The domain body uses generics declared in a context, whose instances are
+/// made in that context.
+#[test]
+fn makes_instances_the_domain_body_uses() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/domain_generics");
+    let output = generate(&source, "test", "domain_generics");
+    let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let ran = std::process::Command::new(output.join("program"))
+        .output()
+        .expect("it runs");
+
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "4\n7\na\n5\n42\n");
+    fs::remove_dir_all(output).ok();
+}
+
 /// Lists get room from the `Length` on a function's result and a command's
 /// parameter, not only from fields.
 #[test]

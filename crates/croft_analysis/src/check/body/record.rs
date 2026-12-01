@@ -237,7 +237,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             .map_or(croft_syntax::Span::default(), |f| f.name.span);
 
         let arguments =
-            self.type_arguments(&declaration.type_parameters, &bound, &template.name, span)?;
+            self.type_arguments(&declaration.type_parameters, &bound, template, span)?;
 
         self.checker.instance(&self.scope, template, arguments)
     }

@@ -193,3 +193,46 @@ fn lets_the_domain_body_pass_up_an_enum_of_errors_that_has_none_yet() {
         Vec::<String>::new()
     );
 }
+
+/// A context with a generic function, value and translation, all exported.
+const GENERIC_CLINIC: &str = "context Clinic {\n export { same, Pair, Pairs }\n fn double(n: Int): Int = n * 2\n fn same<T>(item: T): T = item\n value Pair<A, B> { first: A  second: B }\n translation Pairs<T>(item: T): Pair<T, Int> = Pair { first: item, second: double(1) }\n}";
+
+/// The errors checking `GENERIC_CLINIC` reports with a domain that runs `body`.
+fn generic_clinic_errors(body: &str) -> Vec<String> {
+    let hospital = format!("domain Hospital {{\n contexts {{ Clinic }}\n import {{ same, Pair, Pairs }} from Clinic\n}} = {{\n{body}\n}}");
+
+    check_files(&[GENERIC_CLINIC, &hospital])
+        .err()
+        .unwrap_or_default()
+}
+
+#[test]
+fn lets_the_domain_body_call_a_generic_function() {
+    assert_eq!(
+        generic_clinic_errors("let four = same(4)\n let both = same(same(\"two\"))\n Unit"),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn lets_the_domain_body_make_and_name_a_generic_value() {
+    let body = "let pair: Pair<Pair<Int, Bool>, String> = Pair { first: Pair { first: 1, second: true }, second: \"a\" }\n let made = Pair { first: 1, second: \"b\" }\n Unit";
+
+    assert_eq!(generic_clinic_errors(body), Vec::<String>::new());
+}
+
+#[test]
+fn lets_the_domain_body_call_a_generic_translation() {
+    assert_eq!(
+        generic_clinic_errors("let pair = Pairs(true)\n let second: Int = pair.second\n Unit"),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn reports_an_unknown_type_argument_in_the_domain_body() {
+    assert_eq!(
+        generic_clinic_errors("let pair: Pair<Nope, Int> = Pair { first: 1, second: 2 }\n Unit"),
+        vec!["cannot find a type named `Nope`"]
+    );
+}

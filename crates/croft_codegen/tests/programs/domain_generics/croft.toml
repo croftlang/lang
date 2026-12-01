@@ -1,0 +1,4 @@
+[package]
+name = "domain_generics"
+
+[target.test]

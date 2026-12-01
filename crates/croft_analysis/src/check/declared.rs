@@ -31,13 +31,35 @@ impl<'a> Checker<'a> {
             "Result" => Type::result(argument(0), argument(1)),
             _ => match self.resolve(scope, &ty.path) {
                 Some(found) if self.generic_value(&found).is_some() => {
-                    let instance = self.instance(scope, &found, ty.arguments.clone());
+                    let instance = (self.arguments_for_instance(scope, &found, &ty.arguments))
+                        .and_then(|arguments| self.instance(scope, &found, arguments));
+
                     instance.map_or(Type::Unknown, Type::Named)
                 }
                 Some(found) if found.kind.is_type() => Type::Named(found),
                 _ => Type::Unknown,
             },
         }
+    }
+
+    /// Type arguments written in `scope`, written out so they mean the same
+    /// where the instance of `template` is made, or `None` while one of them
+    /// is an instance still to be made.
+    fn arguments_for_instance(
+        &self,
+        scope: &Scope,
+        template: &Resolved,
+        arguments: &[TypeExpr],
+    ) -> Option<Vec<TypeExpr>> {
+        let context = self.instance_context(scope, template);
+
+        if context == scope.context.name.name {
+            return Some(arguments.to_vec());
+        }
+
+        (arguments.iter())
+            .map(|argument| self.type_expr_of(&self.lower_type(scope, argument), &context))
+            .collect()
     }
 
     /// Where a declaration's own names are looked up: its context, and its

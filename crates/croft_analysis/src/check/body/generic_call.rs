@@ -53,7 +53,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         }
 
         let Some(arguments_types) =
-            self.type_arguments(&declaration.type_parameters, &bound, &template.name, span)
+            self.type_arguments(&declaration.type_parameters, &bound, template, span)
         else {
             return Type::Unknown;
         };
@@ -70,16 +70,17 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         self.call_declared(&instance, arguments, span)
     }
 
-    /// The type arguments for a template's parameters, written out, once
-    /// each has been worked out. Reports the first that hasn't.
+    /// The type arguments for a template's parameters, written out from
+    /// where its instance is made, once each has been worked out. Reports
+    /// the first that hasn't.
     pub(super) fn type_arguments(
         &mut self,
         parameters: &[Identifier],
         bound: &HashMap<String, Type>,
-        template: &str,
+        template: &Resolved,
         span: Span,
     ) -> Option<Vec<TypeExpr>> {
-        let context = self.scope.context.name.name.clone();
+        let context = self.checker.instance_context(&self.scope, template);
         let mut arguments = Vec::new();
 
         for parameter in parameters {
@@ -91,8 +92,8 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 Some(written) => arguments.push(written),
                 None => {
                     let message = format!(
-                        "cannot work out `{}` for `{template}` from what it is given",
-                        parameter.name
+                        "cannot work out `{}` for `{}` from what it is given",
+                        parameter.name, template.name
                     );
 
                     self.error(message, span);
