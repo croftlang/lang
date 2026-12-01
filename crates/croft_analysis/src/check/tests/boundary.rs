@@ -444,3 +444,21 @@ fn checks_a_port_parameter_constraint_that_reads_another_parameter() {
         "`Dice.between` is given `1` for `high`, which breaks `Range(low, 99)`, with `low` given `6`",
     );
 }
+
+/// A context sees all its own names, whatever it exports, so it can write
+/// them with its own name in front too.
+#[test]
+fn lets_a_context_name_its_own_types_with_its_name_in_front() {
+    let source = dungeon(
+        "value Box<T> { item: T }\n\
+         enum Problem {\n include Dungeon.Room.Error\n }\n\
+         fn far(at: Dungeon.Position): Dungeon.Position = at\n\
+         fn total(): Int = {\n\
+             let p: Dungeon.Position = far(Position { x: 1, y: 2 })\n\
+             let b: Dungeon.Box<Dungeon.Position> = Box { item: p }\n\
+             b.item.x\n\
+         }",
+    );
+
+    assert_eq!(errors(&source), Vec::<String>::new());
+}
