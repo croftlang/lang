@@ -31,6 +31,14 @@ impl<'a> Checker<'a> {
             "Option" => Type::option(argument(0)),
             "Result" => Type::result(argument(0), argument(1)),
             _ => match self.resolve(scope, &ty.path) {
+                // The wrong number of type arguments is reported where it's
+                // written, and makes no instance.
+                Some(found)
+                    if (self.generic_value(&found))
+                        .is_some_and(|v| v.type_parameters.len() != ty.arguments.len()) =>
+                {
+                    Type::Unknown
+                }
                 Some(found) if self.generic_value(&found).is_some() => {
                     let instance = (self.arguments_for_instance(scope, &found, &ty.arguments))
                         .and_then(|arguments| self.instance(&found, arguments));

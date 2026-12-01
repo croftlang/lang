@@ -94,3 +94,23 @@ fn reports_an_imported_type_argument_the_instance_cant_take() {
         vec!["`Ward.Beds` isn't an error, so it can't be the error side of a `Result`"]
     );
 }
+
+/// A generic value written in a body with too few or too many type
+/// arguments is reported there, and makes no instance, which would report
+/// its template's own type parameters instead.
+#[test]
+fn reports_the_type_arguments_a_let_leaves_out_where_its_written() {
+    let body = "let none: Box = Box { item: 3 }\n none.item";
+
+    assert_eq!(
+        front_errors(body),
+        vec!["`Box` takes 1 type arguments, for `Box<T>`, found 0"]
+    );
+
+    let body = "let two: Box<Int, Int> = Box { item: 3 }\n two.item";
+
+    assert_eq!(
+        front_errors(body),
+        vec!["`Box` takes 1 type arguments, for `Box<T>`, found 2"]
+    );
+}
