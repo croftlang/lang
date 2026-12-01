@@ -210,7 +210,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 constraint.text()
             );
 
-            let named = named_parameters(constraint, place.bindings);
+            let named = named_values(constraint, place.bindings, "given");
 
             if !named.is_empty() {
                 message.push_str(&format!(", with {}", named.join(" and ")));
@@ -363,9 +363,14 @@ struct KnownPlace<'p, 'a> {
     bindings: &'p Bindings,
 }
 
-/// "`low` given `5`" for each name in `bindings` that the constraint's
-/// arguments read, in the order they are written.
-fn named_parameters(constraint: &ConstraintUse, bindings: &Bindings) -> Vec<String> {
+/// "`low` given `5`", with `said` as the word between, for each name in
+/// `bindings` that the constraint's arguments read, in the order they are
+/// written.
+pub(super) fn named_values(
+    constraint: &ConstraintUse,
+    bindings: &Bindings,
+    said: &str,
+) -> Vec<String> {
     let mut names = Vec::new();
 
     for argument in &constraint.arguments {
@@ -378,7 +383,7 @@ fn named_parameters(constraint: &ConstraintUse, bindings: &Bindings) -> Vec<Stri
         .filter(|name| seen.insert(name.clone()))
         .filter_map(|name| {
             let known = bindings.get(&name)?;
-            Some(format!("`{name}` given `{}`", known.describe()))
+            Some(format!("`{name}` {said} `{}`", known.describe()))
         })
         .collect()
 }

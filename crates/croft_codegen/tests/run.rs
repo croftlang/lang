@@ -1372,6 +1372,64 @@ fn runs_a_loop_for_the_values_its_counter_allows() {
     run_program("loop_counters");
 }
 
+/// A constraint whose arguments are only known while the program runs is
+/// checked on a `let`, on the value each `set` gives it, against the
+/// arguments as they were when it was named, and on a parameter whose
+/// constraint reads a constant as well as another parameter. One reading a
+/// constant that isn't a number is checked on a field and a result. With no
+/// arguments the program's values keep them all; each case breaks one.
+#[test]
+fn checks_constraints_whose_arguments_are_only_known_while_running() {
+    run_program("constraint_arguments");
+
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/constraint_arguments");
+    let output = generate(&source, "test", "constraint_arguments_broken");
+    let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let cases = [
+        ("let 3", "above: let checked must satisfy AtLeast(low)"),
+        ("set 0", "Check: let held must satisfy Range(number, top)"),
+        ("each 3", "Check: let low must satisfy each AtLeast(number)"),
+        ("text 5", "Check: let wrong must satisfy StartsWith(prefix)"),
+        (
+            "decimal -1",
+            "Check: let cost must satisfy Range(0, number)",
+        ),
+        ("gap 0", "gap: high must satisfy AtLeast(low + STEP)"),
+        ("field 5", "Code: text must satisfy StartsWith(PREFIX)"),
+        (
+            "result 5",
+            "coded: the result must satisfy StartsWith(PREFIX)",
+        ),
+    ];
+
+    for (arguments, message) in cases {
+        let ran = std::process::Command::new(output.join("program"))
+            .args(arguments.split(' '))
+            .output()
+            .expect("it runs");
+
+        assert_eq!(ran.status.code(), Some(1), "{arguments}");
+        assert_eq!(
+            String::from_utf8_lossy(&ran.stderr),
+            format!("{message}\n"),
+            "{arguments}"
+        );
+    }
+
+    fs::remove_dir_all(output).ok();
+}
+
 /// Adding to the list being set copies no whole list, in a service or in a
 /// command: the new items are written straight onto its end.
 #[test]

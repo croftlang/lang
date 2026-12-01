@@ -59,6 +59,14 @@ impl<'g, 'a> Writer<'g, 'a> {
                     self.let_constraints
                         .insert(name.name.clone(), constraints.clone());
 
+                    // Its constraints' arguments are worked out once, here,
+                    // and each later check reads them as they were.
+                    let held = (constraints.iter())
+                        .map(|constraint| self.hold_arguments(&ty, constraint))
+                        .collect();
+
+                    self.let_arguments.insert(name.name.clone(), held);
+
                     if constraints.is_empty()
                         && !usage::statements_use(&statements[index + 1..], &name.name)
                     {
@@ -212,7 +220,8 @@ impl<'g, 'a> Writer<'g, 'a> {
     }
 
     /// Checks a `let` name against the constraints its `let` wrote, once it
-    /// has its first value and after each `set`, when checks are on.
+    /// has its first value and after each `set`, when checks are on, with
+    /// the arguments worked out when it was named.
     fn check_let(&mut self, name: &str) {
         let Some(constraints) = self.let_constraints.get(name).cloned() else {
             return;
@@ -222,10 +231,12 @@ impl<'g, 'a> Writer<'g, 'a> {
             return;
         };
 
+        let held = self.let_arguments.get(name).cloned().unwrap_or_default();
         let what = self.let_label(name);
 
-        for constraint in &constraints {
-            self.check_constraint(&value, &ty, constraint, &what);
+        for (index, constraint) in constraints.iter().enumerate() {
+            let arguments = held.get(index).map_or(&[][..], Vec::as_slice);
+            self.check_constraint_with(&value, &ty, constraint, arguments, &what);
         }
     }
 

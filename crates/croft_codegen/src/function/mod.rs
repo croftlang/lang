@@ -146,6 +146,10 @@ pub struct Writer<'g, 'a> {
     /// The constraints each `let` name in the body wrote, checked on its
     /// first value and on each value `set` gives it.
     let_constraints: HashMap<String, Vec<ConstraintUse>>,
+    /// For each `let` name, the C variables its constraints' arguments were
+    /// worked out into when it was named, one list for each constraint, with
+    /// `None` for an argument known when the program is compiled.
+    let_arguments: HashMap<String, Vec<Vec<Option<String>>>>,
     /// The `Length` of the `let`, result or field whose value is being
     /// written, so a step that grows it past that says so rather than only
     /// that a list is full.
@@ -179,6 +183,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             free: Vec::new(),
             ranges: HashMap::new(),
             let_constraints: HashMap::new(),
+            let_arguments: HashMap::new(),
             growing: None,
         }
     }
