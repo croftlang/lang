@@ -9,6 +9,7 @@ use croft_syntax::ast::{Field, FunctionDecl, Parameter, Path, TypeExpr};
 
 use super::types::is_builtin_type;
 use super::{Checker, Context, Resolved, Scope};
+use crate::standard::type_name;
 use crate::symbols::SymbolKind;
 
 /// A type written in an exported declaration, and where it's written.
@@ -143,7 +144,7 @@ impl<'a> Checker<'a> {
             }
         }
 
-        if is_builtin_type(&ty.path.text()) {
+        if is_builtin_type(&type_name(&ty.path)) {
             return None;
         }
 

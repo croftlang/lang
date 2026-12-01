@@ -2677,3 +2677,30 @@ fn stops_on_hex_longer_than_a_string_holds() {
 fn calls_methods_on_constants() {
     run_program("constant_methods");
 }
+
+/// Built-in standard types written with their standard context in front,
+/// `Std.Collections.Map<String, Int>`, work wherever a type is written.
+#[test]
+fn writes_built_in_standard_types_with_their_context_in_front() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/qualified_builtin_types");
+    let output = generate(&source, "test", "qualified_builtin_types");
+    let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let ran = std::process::Command::new(output.join("program"))
+        .output()
+        .expect("it runs");
+
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "2\n");
+    fs::remove_dir_all(output).ok();
+}

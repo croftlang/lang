@@ -3,11 +3,15 @@
 use std::collections::HashSet;
 
 use croft_syntax::ast::{Field, Parameter, TypeExpr};
+use croft_syntax::Span;
 
 use super::body::{BodyChecker, BodyKind};
 use super::constraints::ConstraintPlace;
+use super::export::imported_standard;
 use super::{Checker, Scope};
 use crate::facts::BuiltinName;
+use crate::program::Context;
+use crate::standard::{standard_context_of, type_name, wrong_standard_type_message};
 use crate::types::{Type, MAX_PLACES};
 
 /// The built-in types, each with how many type arguments it takes.
@@ -51,7 +55,8 @@ impl<'a> Checker<'a> {
             self.check_type(scope, argument, generic);
         }
 
-        let name = ty.path.text();
+        let name = type_name(&ty.path);
+        let written = ty.path.text();
         let span = ty.path.span();
         let found = ty.arguments.len();
 
@@ -60,18 +65,14 @@ impl<'a> Checker<'a> {
         // doesn't have to.
         let imported = is_type_argument(scope.arguments, ty);
 
-        if (name == "Map" || name == "Set") && !imported {
-            self.check_standard(scope.context, &name, span);
+        if (name == "Map" || name == "Set" || name == "Decimal") && !imported {
+            self.check_standard_type(scope.context, &name, &written, span);
         }
 
         if name == "Decimal" {
-            if !imported {
-                self.check_standard(scope.context, &name, span);
-            }
-
-            self.check_places(ty);
+            self.check_places(ty, &written);
         } else if ty.number.is_some() {
-            self.error(format!("`{name}` takes no number"), span);
+            self.error(format!("`{written}` takes no number"), span);
         }
 
         if let Some((_, expected)) = BUILTIN_TYPES.iter().find(|(builtin, _)| *builtin == name) {
@@ -82,7 +83,7 @@ impl<'a> Checker<'a> {
             });
 
             if *expected != found {
-                let message = format!("`{name}` takes {expected} type arguments, found {found}");
+                let message = format!("`{written}` takes {expected} type arguments, found {found}");
                 self.error(message, span);
                 return;
             }
@@ -98,10 +99,23 @@ impl<'a> Checker<'a> {
             return;
         }
 
-        let resolved = self.resolve(scope, &ty.path);
-        let template = resolved.as_ref().and_then(|r| self.generic_value(r));
+        // A type that isn't there is reported once, whatever it's given.
+        let Some(resolved) = self.resolve(scope, &ty.path) else {
+            let message = (self.outside_message(scope, &ty.path))
+                .or_else(|| wrong_standard_type_message(&name))
+                .unwrap_or_else(|| crate::standard::not_found_message("a type", &name));
 
-        match template {
+            self.error(message, span);
+            return;
+        };
+
+        if !resolved.kind.is_type() {
+            let actual = resolved.kind.describe();
+            self.error(format!("expected a type, but `{name}` is {actual}"), span);
+            return;
+        }
+
+        match self.generic_value(&resolved) {
             Some(template) if found != template.type_parameters.len() => {
                 let parameters: Vec<&str> = (template.type_parameters.iter())
                     .map(|p| p.name.as_str())
@@ -118,20 +132,22 @@ impl<'a> Checker<'a> {
             None if found > 0 => self.error(format!("`{name}` takes no type arguments"), span),
             _ => {}
         }
+    }
 
-        match resolved {
-            None => {
-                let message = (self.outside_message(scope, &ty.path))
-                    .unwrap_or_else(|| crate::standard::not_found_message("a type", &name));
+    /// A built-in type from a standard context, such as `Map`, needs its
+    /// import, whether it's written `Map` or `Std.Collections.Map`. The
+    /// error quotes it as `written`.
+    fn check_standard_type(&mut self, context: &Context, name: &str, written: &str, span: Span) {
+        let Some(standard) = standard_context_of(name) else {
+            return;
+        };
 
-                self.error(message, span);
-            }
-            Some(found) if !found.kind.is_type() => {
-                let actual = found.kind.describe();
-                self.error(format!("expected a type, but `{name}` is {actual}"), span);
-            }
-            Some(_) => {}
+        if imported_standard(context, name).is_some() {
+            return;
         }
+
+        let message = format!("`{written}` needs `import {{ {name} }} from {standard}`");
+        self.error(message, span);
     }
 
     /// The error side of a written `Result` is an error type, such as an
@@ -170,17 +186,18 @@ impl<'a> Checker<'a> {
         self.error(message, span);
     }
 
-    /// `Decimal<2>`: the places must be given, from 1 to `MAX_PLACES`.
-    fn check_places(&mut self, ty: &TypeExpr) {
+    /// `Decimal<2>`: the places must be given, from 1 to `MAX_PLACES`. The
+    /// errors quote it as `written`, `Decimal` or `Std.Numbers.Decimal`.
+    fn check_places(&mut self, ty: &TypeExpr, written: &str) {
         let span = ty.path.span();
 
         match ty.number {
             None => self.error(
-                "`Decimal` needs its decimal places, as in `Decimal<2>`",
+                format!("`{written}` needs its decimal places, as in `{written}<2>`"),
                 span,
             ),
             Some(places) if !(1..=MAX_PLACES).contains(&places) => self.error(
-                format!("`Decimal` has 1 to {MAX_PLACES} decimal places, found {places}"),
+                format!("`{written}` has 1 to {MAX_PLACES} decimal places, found {places}"),
                 span,
             ),
             Some(_) => {}
