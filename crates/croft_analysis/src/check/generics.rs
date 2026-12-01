@@ -33,15 +33,27 @@ impl<'a> Checker<'a> {
         (!function.type_parameters.is_empty()).then_some(function)
     }
 
-    /// The instance of `template` for these type arguments, in the context
-    /// using it, or `None` once it has been asked for, to be made in the next round.
+    /// The context an instance of `template` used from `scope` is made in:
+    /// the one using it, or the template's own when the domain uses it, since
+    /// the domain isn't a context instances can be added to.
+    pub(super) fn instance_context(&self, scope: &Scope, template: &Resolved) -> String {
+        if scope.context.is_domain {
+            return template.context.clone();
+        }
+
+        scope.context.name.name.clone()
+    }
+
+    /// The instance of `template` for these type arguments, written out from
+    /// its `instance_context`, or `None` once it has been asked for, to be
+    /// made in the next round.
     pub(super) fn instance(
         &self,
         scope: &Scope,
         template: &Resolved,
         arguments: Vec<TypeExpr>,
     ) -> Option<Resolved> {
-        let context = &scope.context.name.name;
+        let context = &self.instance_context(scope, template);
         let name = instance_name(&template.name, &arguments);
 
         if let Some(found) = self.lookup(context, &name) {

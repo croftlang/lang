@@ -4,7 +4,8 @@
 //! another, so checking runs in rounds until no new instance is asked for.
 //! Each instance is a copy of its template with the type arguments written
 //! in, added to the context that uses it, so it is checked and compiled like
-//! anything written by hand.
+//! anything written by hand. The domain isn't a context instances can be
+//! added to, so one it uses is added to the context that declares the template.
 
 mod instantiate;
 mod renumber;
@@ -17,7 +18,8 @@ use croft_syntax::ast::TypeExpr;
 /// the types written in for its type parameters.
 #[derive(Debug, Clone)]
 pub struct Request {
-    /// The context the instance is made in: the one that uses it.
+    /// The context the instance is made in: the one that uses it, or the
+    /// template's own when the domain uses it.
     pub context: String,
     pub template_context: String,
     pub template: String,

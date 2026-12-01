@@ -1,0 +1,35 @@
+// The domain body calls generic functions and a generic translation, and
+// makes and names generic values, all declared in a context.
+context Clinic {
+    export { same, first_or, Pair, Pairs, Count }
+
+    value Count: Int where Range(0, 9)
+
+    value Pair<A, B> {
+        first: A
+        second: B
+    }
+
+    fn double(n: Int): Int = n * 2
+
+    fn same<T>(item: T): T = item
+
+    fn first_or<T>(items: List<T>, fallback: T): T = items.first.unwrap_or(fallback)
+
+    translation Pairs<T>(item: T, n: Int): Pair<T, Int> = Pair { first: item, second: double(n) }
+}
+
+domain Hospital {
+    contexts { Clinic }
+    import { same, first_or, Pair, Pairs, Count } from Clinic
+    calls { Console }
+} = {
+    Console.print(same(4).to_string())
+    Console.print(first_or([7, 8], 0).to_string())
+    let pair: Pair<String, Count> = Pair { first: "a", second: Count(2) }
+    Console.print(same(pair).first)
+    let nested = Pair { first: Pair { first: 5, second: true }, second: "b" }
+    Console.print(nested.first.first.to_string())
+    let pairs = Pairs(Count(1), 21)
+    Console.print(pairs.second.to_string())
+}
