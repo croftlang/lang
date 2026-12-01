@@ -31,6 +31,7 @@ impl<'a> Checker<'a> {
                 let scope = super::Scope {
                     context,
                     aggregate: None,
+                    arguments: &[],
                 };
 
                 let decl = context.enums.iter().find(|e| e.name.name == named.name);
@@ -57,6 +58,7 @@ impl<'a> Checker<'a> {
                 let scope = super::Scope {
                     context,
                     aggregate: None,
+                    arguments: &[],
                 };
 
                 let decl = context.enums.iter().find(|e| e.name.name == named.name);
@@ -149,6 +151,7 @@ impl<'a> Checker<'a> {
         let scope = super::Scope {
             context,
             aggregate: None,
+            arguments: &[],
         };
 
         decl.includes.iter().all(|include| {
@@ -169,6 +172,7 @@ impl<'a> Checker<'a> {
         let scope = super::Scope {
             context,
             aggregate: None,
+            arguments: &[],
         };
 
         let decl = context.enums.iter().find(|e| e.name.name == to.name);

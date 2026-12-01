@@ -71,8 +71,9 @@ impl<'a> Checker<'a> {
             .collect()
     }
 
-    /// Where a declaration's own names are looked up: its context, and its
-    /// aggregate if it belongs to one.
+    /// Where a declaration's own names are looked up: its context, its
+    /// aggregate if it belongs to one, and the type arguments it was made for
+    /// if it's an instance.
     pub(super) fn scope_of(&self, named: &Resolved) -> Scope<'a> {
         let context = &self.program.contexts[&named.context];
 
@@ -90,7 +91,13 @@ impl<'a> Checker<'a> {
                 .map(|a| a.name.name.as_str())
         });
 
-        Scope { context, aggregate }
+        let arguments = self.instance_type_arguments(&named.context, &named.name);
+
+        Scope {
+            context,
+            aggregate,
+            arguments,
+        }
     }
 
     /// The fields of a value, entity, aggregate, error or event.

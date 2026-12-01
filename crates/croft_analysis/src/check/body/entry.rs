@@ -15,6 +15,7 @@ impl<'a> Checker<'a> {
         let scope = Scope {
             context,
             aggregate: None,
+            arguments: &[],
         };
 
         for constant in &context.consts {
@@ -53,6 +54,7 @@ impl<'a> Checker<'a> {
                 _ => BodyKind::Function,
             };
 
+            let scope = self.instance_scope(context, &function.name.name);
             self.check_function_body(scope, kind, function);
         }
 
@@ -60,6 +62,7 @@ impl<'a> Checker<'a> {
             let scope = Scope {
                 context,
                 aggregate: Some(&aggregate.name.name),
+                arguments: &[],
             };
 
             let name = &aggregate.name.name;

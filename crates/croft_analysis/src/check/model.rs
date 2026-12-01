@@ -25,6 +25,9 @@ pub struct VariantInfo {
 /// A checked program's declarations, for code generation to ask about.
 pub struct Model<'a> {
     pub(super) checker: Checker<'a>,
+    /// The type arguments of every instance made in each context, which
+    /// name types written out in full that their own contexts may not export.
+    arguments: HashMap<String, Vec<TypeExpr>>,
 }
 
 impl<'a> Model<'a> {
@@ -38,7 +41,15 @@ impl<'a> Model<'a> {
             .map(|(name, context)| (name.clone(), build_table(context, &mut errors)))
             .collect();
 
+        let mut arguments: HashMap<String, Vec<TypeExpr>> = HashMap::new();
+
+        for request in &program.instances {
+            (arguments.entry(request.context.clone()).or_default())
+                .extend(request.arguments.iter().cloned());
+        }
+
         Model {
+            arguments,
             checker: Checker {
                 program,
                 tables,
@@ -51,8 +62,9 @@ impl<'a> Model<'a> {
         }
     }
 
-    /// Where names are looked up: a context, and optionally one of its aggregates.
-    fn scope(&self, context: &str, aggregate: Option<&str>) -> Scope<'a> {
+    /// Where names are looked up: a context, optionally one of its
+    /// aggregates, and the type arguments of the instances made in it.
+    fn scope(&self, context: &str, aggregate: Option<&str>) -> Scope<'_> {
         let context = &self.checker.program.contexts[context];
         let aggregate =
             aggregate.and_then(|name| context.aggregates.iter().find(|a| a.name.name == name));
@@ -60,6 +72,7 @@ impl<'a> Model<'a> {
         Scope {
             context,
             aggregate: aggregate.map(|a| a.name.name.as_str()),
+            arguments: (self.arguments.get(&context.name.name)).map_or(&[], Vec::as_slice),
         }
     }
 

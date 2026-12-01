@@ -679,6 +679,32 @@ fn makes_instances_of_types_imported_from_another_context() {
     fs::remove_dir_all(output).ok();
 }
 
+/// Another context uses generics whose bodies use names their own context
+/// doesn't export, with its own private type as a type argument.
+#[test]
+fn makes_instances_another_context_uses() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/context_generics");
+    let output = generate(&source, "test", "context_generics");
+    let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let ran = std::process::Command::new(output.join("program"))
+        .output()
+        .expect("it runs");
+
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "8\n9\n7\n");
+    fs::remove_dir_all(output).ok();
+}
+
 /// Lists get room from the `Length` on a function's result and a command's
 /// parameter, not only from fields.
 #[test]

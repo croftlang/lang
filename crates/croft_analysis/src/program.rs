@@ -21,6 +21,9 @@ pub struct Program {
     pub manifest: Option<crate::manifest::Manifest>,
     /// Types and meanings of expressions, filled in by checking.
     pub facts: crate::facts::Facts,
+    /// The generic instances made so far, with the type arguments each was
+    /// made for.
+    pub instances: Vec<crate::generics::Request>,
 }
 
 /// One context, with the declarations from every file's part of it.

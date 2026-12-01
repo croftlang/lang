@@ -51,7 +51,7 @@ pub fn analyze(files: Vec<File>, manifest: Option<Manifest>) -> Analysis {
     let mut last = None;
 
     for _ in 0..MAX_ROUNDS {
-        let (analysis, requests) = check_round(files.clone(), manifest.clone());
+        let (analysis, requests) = check_round(files.clone(), manifest.clone(), &made);
         let new: Vec<Request> = requests.into_iter().filter(|r| !made.contains(r)).collect();
 
         if new.is_empty() {
@@ -83,9 +83,15 @@ pub fn analyze(files: Vec<File>, manifest: Option<Manifest>) -> Analysis {
 /// Instances get source ids counting down from here, below the standard contexts'.
 const INSTANCE_SOURCES: u32 = u32::MAX - 64;
 
-/// One round of checking, and the instances it asked for.
-fn check_round(files: Vec<File>, manifest: Option<Manifest>) -> (Analysis, Vec<Request>) {
+/// One round of checking, with the instances `made` so far, and the
+/// instances it asked for.
+fn check_round(
+    files: Vec<File>,
+    manifest: Option<Manifest>,
+    made: &[Request],
+) -> (Analysis, Vec<Request>) {
     let mut program = Program::from_files(files);
+    program.instances = made.to_vec();
 
     for (name, context) in &mut program.contexts {
         context.is_standard = crate::standard::standard_source(name).is_some();

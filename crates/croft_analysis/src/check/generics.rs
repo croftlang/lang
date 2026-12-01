@@ -5,6 +5,7 @@ use croft_syntax::ast::{FunctionDecl, Identifier, TypeExpr, ValueDecl};
 
 use super::{Checker, Resolved, Scope};
 use crate::generics::{instance_name, is_type_parameter_name, Request};
+use crate::program::Context;
 use crate::symbols::SymbolKind;
 use crate::types::Type;
 
@@ -33,11 +34,13 @@ impl<'a> Checker<'a> {
         (!function.type_parameters.is_empty()).then_some(function)
     }
 
-    /// The context an instance of `template` used from `scope` is made in:
-    /// the one using it, or the template's own when the domain uses it, since
-    /// the domain isn't a context instances can be added to.
+    /// The context an instance of `template` used from `scope` is made in.
+    /// A generic function's is the template's own, so its body means what it
+    /// means there, whoever calls it. A generic value's is the one using it,
+    /// or the template's own when the domain uses it, since the domain isn't
+    /// a context instances can be added to.
     pub(super) fn instance_context(&self, scope: &Scope, template: &Resolved) -> String {
-        if scope.context.is_domain {
+        if scope.context.is_domain || self.generic_function(template).is_some() {
             return template.context.clone();
         }
 
@@ -74,6 +77,28 @@ impl<'a> Checker<'a> {
         }
 
         None
+    }
+
+    /// The type arguments the instance `name` in `context` was made for, or
+    /// none when it isn't an instance.
+    pub(super) fn instance_type_arguments(&self, context: &str, name: &str) -> &'a [TypeExpr] {
+        if !name.contains('<') {
+            return &[];
+        }
+
+        (self.program.instances.iter())
+            .find(|request| request.context == context && request.name() == name)
+            .map_or(&[], |request| request.arguments.as_slice())
+    }
+
+    /// Where a declaration of `context` named `name` looks up its own names:
+    /// the context, with the type arguments it was made for if it's an instance.
+    pub(super) fn instance_scope(&self, context: &'a Context, name: &str) -> Scope<'a> {
+        Scope {
+            context,
+            aggregate: None,
+            arguments: self.instance_type_arguments(&context.name.name, name),
+        }
     }
 
     /// A template's type parameters are single capital letters, each once.

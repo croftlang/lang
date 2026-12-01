@@ -243,6 +243,7 @@ impl<'a> Checker<'a> {
         let scope = Scope {
             context,
             aggregate: None,
+            arguments: &[],
         };
 
         for name in names {

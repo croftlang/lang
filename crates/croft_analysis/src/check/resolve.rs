@@ -2,10 +2,12 @@
 //!
 //! A name is looked up in the current aggregate, then the context, then the
 //! names the context imports with `import`. A name can also be written with its
-//! context in front, `Dungeon.Room.EnemyDefeated`, if that context exports it.
+//! context in front, `Dungeon.Room.EnemyDefeated`, if that context exports it,
+//! or if it's a type argument the instance being checked was made for, since
+//! those name the caller's types, which the caller may keep to itself.
 
 use crate::standard::{CONSOLE_CONTEXT, STORAGE_CONTEXT};
-use croft_syntax::ast::Path;
+use croft_syntax::ast::{Path, TypeExpr};
 
 use crate::facts::Reference;
 
@@ -19,6 +21,9 @@ pub(crate) use crate::types::Resolved;
 pub(crate) struct Scope<'a> {
     pub context: &'a Context,
     pub aggregate: Option<&'a str>,
+    /// The type arguments of the generic instance being checked, written out
+    /// in full from the caller, or none outside an instance.
+    pub arguments: &'a [TypeExpr],
 }
 
 impl<'a> Checker<'a> {
@@ -78,7 +83,8 @@ impl<'a> Checker<'a> {
 
     /// Finds what a path names, without noting it for editors: in the
     /// aggregate, the context, its imports, the standard contexts that need no
-    /// import, then a context written in front.
+    /// import, then a context written in front, which must export it unless
+    /// it's one of the instance's type arguments.
     pub(super) fn find_path(&self, scope: &Scope, path: &Path) -> Option<Resolved> {
         let text = path.text();
         let local = scope.context.name.name.as_str();
@@ -111,7 +117,11 @@ impl<'a> Checker<'a> {
         let rest: Vec<&str> = rest.iter().map(|segment| segment.name.as_str()).collect();
         let rest = rest.join(".");
 
-        if !rest.is_empty() && self.is_exported(&first.name, &rest) {
+        if rest.is_empty() {
+            return None;
+        }
+
+        if self.is_exported(&first.name, &rest) || names_argument(scope.arguments, &text) {
             return self.lookup(&first.name, &rest);
         }
 
@@ -149,4 +159,11 @@ impl<'a> Checker<'a> {
             Some(found) => Some(found),
         }
     }
+}
+
+/// Whether `text` is one of `arguments`, or a type argument inside one, such
+/// as `Shop.Secret` in `List<Shop.Secret>`.
+fn names_argument(arguments: &[TypeExpr], text: &str) -> bool {
+    (arguments.iter())
+        .any(|argument| argument.path.text() == text || names_argument(&argument.arguments, text))
 }
