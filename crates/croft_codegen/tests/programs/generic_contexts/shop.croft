@@ -1,0 +1,143 @@
+// Generics across contexts: templates used from their own context, from
+// another that imports them, and from a third through the second's
+// functions; filled with private, imported, standard and generic types;
+// named with a context in front; made, compared, matched, copied, listed,
+// and kept in an aggregate.
+context Ward {
+    export { Beds, Duo }
+
+    value Beds {
+        count: Int
+    }
+
+    value Duo<T> {
+        a: T
+    }
+}
+
+context Lib {
+    export { Box, Kept, twin, Wrap, own }
+
+    const LIMIT: Int = 10
+
+    value Cell {
+        n: Int
+    }
+
+    fn helper(n: Int): Int = n + 1
+
+    value Box<T> {
+        item: T
+        count: Int
+    }
+
+    value Kept<T> {
+        item: T
+        count: Int where Range(0, LIMIT)
+    }
+
+    fn twin<T>(item: T): T = item
+
+    translation Wrap<T>(item: T): Box<T> = Box { item: item, count: helper(0) }
+
+    // Its own types, named with its own name in front: 3.
+    fn own(): Int = {
+        let cell: Lib.Cell = twin(Lib.Cell { n: 2 })
+        let box: Lib.Box<Lib.Cell> = Box { item: cell, count: 1 }
+        box.item.n + box.count
+    }
+}
+
+context Mid {
+    export { give, take, private, results }
+
+    import { Box, Kept, twin, Wrap } from Lib
+    import { Beds, Duo } from Ward
+    import { FileError } from Std.Files
+    import { Map } from Std.Collections
+
+    value Secret {
+        n: Int
+    }
+
+    identity HolderId for Holder: Int where Range(1, 9)
+
+    aggregate Holder {
+        id: HolderId
+        held: Box<Secret>
+
+        factory Make(id: HolderId, held: Box<Secret>) = Holder { id, held }
+    }
+
+    // A map in a box, for a context that doesn't import `Map`.
+    fn give(): Box<Map<String, Int>> = Wrap(["a": 5])
+
+    fn take(box: Box<Map<String, Int>>): Int = box.item.get("a").unwrap_or(0)
+
+    // Its own private type, named with its own name in front, in a box,
+    // copied, listed and kept in an aggregate: 3 + 4 + 2 + 5 + 3 = 17.
+    fn private(): Int = {
+        let secret: Mid.Secret = twin(Secret { n: 3 })
+        let box: Lib.Box<Mid.Secret> = Box { item: secret, count: 1 }
+        let kept: Kept<Duo<Beds>> = Kept { item: Duo { a: Beds { count: 4 } }, count: 2 }
+        let changed = box with { item: Secret { n: 5 } }
+        let boxes = [box, changed]
+        let held = match Holder.Make(id: 1, held: changed) {
+            Ok(holder) -> holder.held.item.n
+            Err(error) -> 0
+        }
+        box.item.n + kept.item.a.count + kept.count + held + boxes.count(b -> b == box) * 3
+    }
+
+    // Results in a box, compared by their value or their error: 1 + 2 + 4 = 7.
+    fn results(): Int = {
+        let found: Box<Result<Int, FileError>> = Box { item: Ok(5), count: 1 }
+        let other: Box<Result<Int, FileError>> = Box { item: Ok(6), count: 1 }
+        let failed: Box<Result<Int, FileError>> = Box { item: Err(FileError.NotFound), count: 1 }
+        let same = [found].count(b -> b == found)
+        let different = [found].count(b -> b != other) * 2
+        let errors = [failed].count(b -> b == twin(failed)) * 4
+        same + different + errors + [found].count(b -> b == failed) * 8
+    }
+}
+
+context Top {
+    export { Check }
+
+    import { give, take, private, results } from Mid
+    import { own } from Lib
+
+    error WrongAnswer
+
+    fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+        if ok {
+            Ok(Unit)
+        }
+        Err(WrongAnswer)
+    }
+
+    service Check(): Result<Unit, WrongAnswer> = {
+        check(own() == 3)?
+        check(private() == 17)?
+        check(results() == 7)?
+        check(take(give()) == 5)?
+        check(give().item.length == 1 && give() == give())?
+    }
+}
+
+domain Shop {
+    contexts {
+        Ward -> Lib
+        Lib -> Mid
+        Ward -> Mid
+        Mid -> Top
+        Lib -> Top
+    }
+    import { Check } from Top
+    calls { Console }
+} = {
+    match Check() {
+        Ok(_) -> Console.print("ok")
+        Err(error) -> Console.print("wrong")
+    }
+}

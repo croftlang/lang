@@ -757,6 +757,15 @@ fn makes_instances_for_standard_types() {
     fs::remove_dir_all(output).ok();
 }
 
+/// Generics across contexts: templates used from their own context, another
+/// that imports them and a third, filled with private, imported, standard
+/// and generic types, named with a context in front, and compared, copied,
+/// listed and kept in an aggregate.
+#[test]
+fn uses_generics_across_contexts() {
+    run_program("generic_contexts");
+}
+
 /// Lists get room from the `Length` on a function's result and a command's
 /// parameter, not only from fields.
 #[test]

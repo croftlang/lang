@@ -184,6 +184,67 @@ fn makes_one_instance_for_every_context_and_the_domain() {
     assert_eq!(made, vec!["Front"]);
 }
 
+/// A context names its own private type, and the template, with their
+/// contexts in front, as type arguments of an instance made in another.
+#[test]
+fn names_the_callers_own_type_with_its_context_in_front_as_a_type_argument() {
+    let items = "value Secret { n: Int }\n\
+         fn total(): Int = {\n\
+             let b: Front.Box<Back.Secret> = Box { item: Back.Secret { n: 2 }, count: 3 }\n\
+             let p: Pair<Back.Secret, Int> = Pair { first: b.item, second: 1 }\n\
+             p.first.n + b.count\n\
+         }";
+
+    assert_eq!(back_errors(items), Vec::<String>::new());
+}
+
+/// An instance with the caller's private type is copied, listed, compared
+/// and kept in the caller's own aggregate.
+#[test]
+fn keeps_an_instance_of_the_callers_private_type_in_its_aggregate() {
+    let items = "value Secret { n: Int }\n\
+         identity HolderId for Holder: Int\n\
+         aggregate Holder {\n\
+             id: HolderId\n\
+             held: Box<Secret>\n\
+             factory Make(id: HolderId, held: Box<Secret>) = Holder { id, held }\n\
+         }\n\
+         fn total(): Int = {\n\
+             let b = Box { item: Secret { n: 2 }, count: 3 }\n\
+             let changed = b with { count: 4 }\n\
+             let boxes = [b, changed]\n\
+             match Holder.Make(id: 1, held: changed) {\n\
+                 Ok(holder) -> holder.held.count + boxes.count(i -> i == b)\n\
+                 Err(error) -> 0\n\
+             }\n\
+         }";
+
+    assert_eq!(back_errors(items), Vec::<String>::new());
+}
+
+/// A context reads an instance it's given by another without importing the
+/// template or its type arguments, since it never writes them.
+#[test]
+fn reads_an_instance_it_is_given_without_importing_its_types() {
+    let middle = "context Middle {\n\
+         export { given }\n\
+         import { Box } from Front\n\
+         import { Map } from Std.Collections\n\
+         value Secret { n: Int }\n\
+         fn given(): Box<Map<String, Secret>> = Box { item: [\"a\": Secret { n: 2 }], count: 1 }\n\
+     }";
+
+    let top = "context Top {\n\
+         import { given } from Middle\n\
+         fn total(): Int = given().item.get(\"a\").map(s -> s.n).unwrap_or(0) + given().count\n\
+     }";
+
+    assert_eq!(
+        check_files(&[FRONT, middle, top]).err().unwrap_or_default(),
+        Vec::<String>::new()
+    );
+}
+
 /// A context that takes standard types as generic type arguments, to
 /// functions and values of its own, with `items` added.
 fn standard_errors(items: &str) -> Vec<String> {
