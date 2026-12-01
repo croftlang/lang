@@ -1,7 +1,7 @@
 //! Looking up what generated code needs to know about declarations: their
 //! parameters, results, identities and event keys.
 
-use croft_analysis::symbols::SymbolKind;
+use croft_analysis::symbols::{split_name, SymbolKind};
 use croft_analysis::types::Resolved;
 use croft_analysis::Type;
 use croft_syntax::ast::{ConstraintUse, ExprKind};
@@ -26,7 +26,7 @@ impl<'a> Generator<'a> {
         let context = &self.program.contexts[&found.context];
 
         if found.kind == SymbolKind::Factory {
-            let Some((aggregate, factory)) = found.name.split_once('.') else {
+            let Some((aggregate, factory)) = split_name(&found.name) else {
                 return Vec::new();
             };
 

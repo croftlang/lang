@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use croft_syntax::ast::{Identifier, Path, TypeExpr};
 
 use super::{Checker, Resolved, Scope};
+use crate::symbols::name_parts;
 use crate::types::Type;
 
 impl<'a> Checker<'a> {
@@ -140,8 +141,8 @@ impl<'a> Checker<'a> {
 /// A dotted name as a path, with no place in the source.
 fn path_of(name: &str) -> Path {
     Path {
-        segments: name
-            .split('.')
+        segments: name_parts(name)
+            .into_iter()
             .map(|segment| Identifier {
                 name: segment.to_string(),
                 span: croft_syntax::Span::default(),

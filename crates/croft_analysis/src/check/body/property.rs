@@ -4,7 +4,7 @@ use croft_syntax::ast::Identifier;
 
 use super::BodyChecker;
 use crate::facts::MemberKind;
-use crate::symbols::SymbolKind;
+use crate::symbols::{name_parts, SymbolKind};
 use crate::types::Type;
 
 impl<'c, 'a> BodyChecker<'c, 'a> {
@@ -25,7 +25,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             (Type::Option(_), "is_some" | "is_none") => Some(Type::Bool),
             (Type::Result(..), "is_ok" | "is_err") => Some(Type::Bool),
             (Type::Named(named), "source") if named.kind == SymbolKind::Event => {
-                let aggregate = named.name.split('.').next().unwrap_or_default();
+                let aggregate = name_parts(&named.name)[0];
                 let aggregate = self.checker.lookup(&named.context, aggregate);
                 aggregate.map(|aggregate| self.checker.identity_of(&aggregate))
             }

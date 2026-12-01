@@ -6,7 +6,7 @@
 //! earlier version of the file. Names are matched by what they are called,
 //! and locals by roughly where they are, so that this still works.
 
-use croft_analysis::symbols::SymbolKind;
+use croft_analysis::symbols::{name_parts, split_name, SymbolKind};
 use croft_analysis::types::{Resolved, Type};
 use croft_analysis::{built_in_members, MemberKind, Model};
 use croft_syntax::ast::{Identifier, Path};
@@ -368,7 +368,7 @@ fn in_scope(
     });
 
     let (owner, start) = match &enclosing {
-        Some((name, start)) => (name.split('.').next(), *start),
+        Some((name, start)) => (name_parts(name).first().copied(), *start),
         None => (None, 1),
     };
 
@@ -428,7 +428,7 @@ fn in_scope(
 
     if let Some(table) = table {
         for (name, symbol) in &table.symbols {
-            let written = match (name.split_once('.'), owner) {
+            let written = match (split_name(name), owner) {
                 (None, _) => name.as_str(),
                 // An aggregate's own members, inside it.
                 (Some((aggregate, member)), Some(owner)) if aggregate == owner => member,

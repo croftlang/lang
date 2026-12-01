@@ -1,9 +1,10 @@
 //! What declared types are made of: their fields, variants and errors.
 
 use croft_syntax::ast::{Field, Invariant, TypeExpr};
+use croft_syntax::Span;
 
 use super::{Checker, Resolved, Scope};
-use crate::symbols::SymbolKind;
+use crate::symbols::{split_name, SymbolKind};
 use crate::types::{Type, MAX_PLACES};
 
 impl<'a> Checker<'a> {
@@ -44,7 +45,11 @@ impl<'a> Checker<'a> {
 
     /// Type arguments written in `scope`, written out so they mean the same
     /// where the instance of `template` is made, or `None` while one of them
-    /// is an instance still to be made.
+    /// is an instance still to be made. They're written out the way a use
+    /// that works them out writes them, so `Pair<Beds, Int>` written by hand
+    /// and `Pair { first: beds, second: 1 }` name the same instance. Each
+    /// keeps the place it was written, where a mistake it makes in the
+    /// instance is reported.
     fn arguments_for_instance(
         &self,
         scope: &Scope,
@@ -53,12 +58,16 @@ impl<'a> Checker<'a> {
     ) -> Option<Vec<TypeExpr>> {
         let context = self.instance_context(scope, template);
 
-        if context == scope.context.name.name {
-            return Some(arguments.to_vec());
-        }
-
         (arguments.iter())
-            .map(|argument| self.type_expr_of(&self.lower_type(scope, argument), &context))
+            .map(|argument| {
+                let written = self.type_expr_of(&self.lower_type(scope, argument), &context)?;
+
+                if written.text() == argument.text() {
+                    return Some(argument.clone());
+                }
+
+                Some(placed_at(written, argument.path.span()))
+            })
             .collect()
     }
 
@@ -67,7 +76,7 @@ impl<'a> Checker<'a> {
     pub(super) fn scope_of(&self, named: &Resolved) -> Scope<'a> {
         let context = &self.program.contexts[&named.context];
 
-        let aggregate = match named.name.split_once('.') {
+        let aggregate = match split_name(&named.name) {
             Some((aggregate, _)) => Some(aggregate),
             None if named.kind == SymbolKind::Aggregate => Some(named.name.as_str()),
             None => None,
@@ -88,7 +97,7 @@ impl<'a> Checker<'a> {
     pub(super) fn fields_of(&self, named: &Resolved) -> Option<&'a [Field]> {
         let context = &self.program.contexts[&named.context];
 
-        let (aggregate, member) = match named.name.split_once('.') {
+        let (aggregate, member) = match split_name(&named.name) {
             Some((aggregate, member)) => (
                 context.aggregates.iter().find(|a| a.name.name == aggregate),
                 member,
@@ -156,3 +165,17 @@ impl<'a> Checker<'a> {
 }
 
 impl<'a> Checker<'a> {}
+
+/// A type written out by the compiler, placed where the type it stands for
+/// was written, so a mistake it makes is reported there.
+fn placed_at(mut ty: TypeExpr, span: Span) -> TypeExpr {
+    for segment in &mut ty.path.segments {
+        segment.span = span;
+    }
+
+    ty.arguments = (ty.arguments.into_iter())
+        .map(|argument| placed_at(argument, span))
+        .collect();
+
+    ty
+}

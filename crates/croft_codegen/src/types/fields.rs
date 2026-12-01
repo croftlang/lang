@@ -6,7 +6,7 @@
 //! `croft_listN_...`. When a value, entity or aggregate has two or more `Bool`
 //! fields, each is one bit of `croft_flags`, eight to a byte.
 
-use croft_analysis::symbols::SymbolKind;
+use croft_analysis::symbols::{name_parts, SymbolKind};
 use croft_analysis::types::Resolved;
 use croft_analysis::{Type, VariantInfo};
 use croft_syntax::ast::ConstraintUse;
@@ -49,7 +49,7 @@ impl<'a> Generator<'a> {
             .collect();
 
         if named.kind == SymbolKind::Event {
-            let aggregate = named.name.split('.').next().unwrap_or_default();
+            let aggregate = name_parts(&named.name)[0];
 
             if let Some(aggregate) = self.model.lookup(&named.context, aggregate) {
                 let identity = self.model.identity_of(&aggregate);

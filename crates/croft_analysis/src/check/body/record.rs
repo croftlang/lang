@@ -216,9 +216,12 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         let mut bound = HashMap::new();
         let template_scope = self.checker.scope_of(template);
 
+        let mut given_unknown = false;
+
         for given in fields {
             let Some(value) = &given.value else { continue };
             let found = self.expr(value, None);
+            given_unknown |= found.is_unknown();
 
             let field = declaration
                 .fields
@@ -236,8 +239,13 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             .first()
             .map_or(croft_syntax::Span::default(), |f| f.name.span);
 
-        let arguments =
-            self.type_arguments(&declaration.type_parameters, &bound, template, span)?;
+        let arguments = self.type_arguments(
+            &declaration.type_parameters,
+            &bound,
+            given_unknown,
+            template,
+            span,
+        )?;
 
         self.checker.instance(&self.scope, template, arguments)
     }

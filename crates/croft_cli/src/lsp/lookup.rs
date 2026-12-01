@@ -1,7 +1,7 @@
 //! What is under the cursor, what to show on hover, and where it is declared.
 
 use croft_analysis::standard::{standard_context_of, standard_names};
-use croft_analysis::symbols::SymbolKind;
+use croft_analysis::symbols::{last_part, SymbolKind};
 use croft_analysis::types::{Resolved, Type};
 use croft_analysis::{
     built_in_doc, BuiltinName, Context, LocalName, Member, MemberKind, Reference,
@@ -121,7 +121,7 @@ impl Found<'_> {
             Found::Reference(reference) => (reference.span, reference.name.chars().count()),
             Found::Local(local) => (local.span, local.name.chars().count()),
             Found::Member(member) => (member.span, member.name.chars().count()),
-            Found::Declaration(target, span) => (*span, last_segment(&target.name).chars().count()),
+            Found::Declaration(target, span) => (*span, last_part(&target.name).chars().count()),
             Found::MemberDeclaration(member) => {
                 (member.name.span, member.name.name.chars().count())
             }
@@ -129,11 +129,6 @@ impl Found<'_> {
             Found::Builtin(builtin) => (builtin.span, builtin.name.chars().count()),
         }
     }
-}
-
-/// The last part of a dotted name: `Enemy` in `Room.Enemy`.
-fn last_segment(name: &str) -> &str {
-    name.rsplit('.').next().unwrap_or(name)
 }
 
 /// Whether a name `length` characters long, written at `span`, covers
@@ -168,7 +163,7 @@ pub fn find_at(state: &ProjectState, id: SourceId, line: u32, column: u32) -> Op
 
     for (context, table) in &state.analysis.symbols {
         for (name, symbol) in &table.symbols {
-            if at(symbol.span, last_segment(name)) {
+            if at(symbol.span, last_part(name)) {
                 // The domain's body is checked as a service named after it,
                 // but its name is the domain's.
                 if is_domain(state, context) && name == context {
@@ -225,13 +220,13 @@ fn context_names(state: &ProjectState) -> impl Iterator<Item = (String, Span)> +
 /// Where a declaration's name is written. `written` is the name as used:
 /// for an enum's variant it is the variant, and the target is the enum.
 pub fn declaration_span(state: &ProjectState, target: &Resolved, written: &str) -> Option<Span> {
-    if target.kind == SymbolKind::Enum && last_segment(&target.name) != written {
+    if target.kind == SymbolKind::Enum && last_part(&target.name) != written {
         let context = state.analysis.program.contexts.get(&target.context)?;
 
         let enum_decl = context
             .enums
             .iter()
-            .find(|e| e.name.name == last_segment(&target.name))?;
+            .find(|e| e.name.name == last_part(&target.name))?;
 
         let variant = enum_decl.variants.iter().find(|v| v.name.name == written)?;
         return Some(variant.name.span);
@@ -257,15 +252,13 @@ pub fn definition(state: &ProjectState, found: &Found) -> Option<(Span, usize)> 
             (Some(span), _) => Some((*span, local.name.chars().count())),
             // `Screen` in a body that `calls { Screen }` goes to the port.
             (None, Type::Port(port) | Type::Repository(port)) => {
-                let span = declaration_span(state, port, last_segment(&port.name))?;
-                Some((span, last_segment(&port.name).chars().count()))
+                let span = declaration_span(state, port, last_part(&port.name))?;
+                Some((span, last_part(&port.name).chars().count()))
             }
             (None, _) => None,
         },
         Found::Member(member) => Some((member.defined?, member.name.chars().count())),
-        Found::Declaration(target, span) => {
-            Some((*span, last_segment(&target.name).chars().count()))
-        }
+        Found::Declaration(target, span) => Some((*span, last_part(&target.name).chars().count())),
         Found::MemberDeclaration(member) => {
             Some((member.name.span, member.name.name.chars().count()))
         }
@@ -285,7 +278,7 @@ pub fn hover(state: &ProjectState, found: &Found) -> Option<String> {
             let mut text = format!("```croft\n{}: {}\n```", local.name, local.ty);
 
             if let Type::Port(port) | Type::Repository(port) = &local.ty {
-                if let Some(port_text) = describe(state, port, last_segment(&port.name)) {
+                if let Some(port_text) = describe(state, port, last_part(&port.name)) {
                     text = format!("{text}\n\n---\n\n{port_text}");
                 }
             }
@@ -293,7 +286,7 @@ pub fn hover(state: &ProjectState, found: &Found) -> Option<String> {
             return Some(text);
         }
         Found::Reference(reference) => (&reference.target, reference.name.as_str()),
-        Found::Declaration(target, _) => (target, last_segment(&target.name)),
+        Found::Declaration(target, _) => (target, last_part(&target.name)),
         Found::Member(member) => {
             let of = match &member.receiver {
                 Type::Named(owner) | Type::Port(owner) | Type::Repository(owner)
@@ -398,7 +391,7 @@ fn describe_member(state: &ProjectState, member: Written, of: &str, method: bool
 fn describe(state: &ProjectState, target: &Resolved, written: &str) -> Option<String> {
     let span = declaration_span(state, target, written)?;
     let text = state.text(span.source)?;
-    let is_variant = target.kind == SymbolKind::Enum && last_segment(&target.name) != written;
+    let is_variant = target.kind == SymbolKind::Enum && last_part(&target.name) != written;
 
     let header = match target.kind {
         SymbolKind::Aggregate => aggregate_outline(state, target)?,
@@ -407,13 +400,15 @@ fn describe(state: &ProjectState, target: &Resolved, written: &str) -> Option<St
 
     let doc = doc_above(text, span.line);
 
-    let owner = match target.name.rsplit_once('.') {
-        Some((outer, _)) => format!("{}.{outer}", target.context),
+    let outer = target.name.strip_suffix(last_part(&target.name));
+
+    let owner = match outer.and_then(|outer| outer.strip_suffix('.')) {
+        Some(outer) => format!("{}.{outer}", target.context),
         None => target.context.clone(),
     };
 
     let what = if is_variant {
-        format!("A variant of `{}`", last_segment(&target.name))
+        format!("A variant of `{}`", last_part(&target.name))
     } else {
         capitalize(target.kind.describe())
     };
