@@ -336,7 +336,10 @@ handles every variant the arms above it don't: `_ -> 0`.
 
 ### `?` and `or`
 How failure is handled. `?` passes a failure up when the body's error type
-includes it. `or` fails with a more specific error instead. `or` works on a
+includes it. An enum that declares variants of its own beside its
+`include`s, such as `Closed`, only passes up through an error type that
+includes that enum; one without them passes up wherever every error it
+includes does. `or` fails with a more specific error instead. `or` works on a
 `Result`, on an `Option` (failing when it is `None`) and on a `Bool` check.
 A `Result` that is neither passed up nor the body's result doesn't compile.
 

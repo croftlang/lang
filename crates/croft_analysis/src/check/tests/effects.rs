@@ -54,7 +54,7 @@ fn checks_failures_are_handled_and_can_be_passed_up() {
 
     assert_error(
         &game(service),
-        "`Room.Error` does not include `StorageError`, so it cannot be passed up here",
+        "`Room.Error` doesn't include `StorageError`, so it can't be passed up here",
     );
 }
 
@@ -272,6 +272,109 @@ fn issue_or_needs_an_error_that_exists() {
 
     assert_error(
         &issue("Lost"),
-        "`GameError` does not include `Lost`, so it cannot be passed up here",
+        "`GameError` doesn't include `Lost`, so it can't be passed up here",
+    );
+}
+
+/// A shop whose `StoreError` includes `Broken` and has its own variant
+/// `Closed`, a `Narrow` enum that only includes `Broken`, a `Wrapped` enum
+/// that only includes `StoreError`, `ShopError` declared with `shop_body`, and
+/// `extra` beside them.
+fn shop(shop_body: &str, extra: &str) -> String {
+    format!(
+        "context Shop {{\n\
+         error Broken\n\
+         error Lost\n\
+         enum StoreError {{\n include Broken\n Closed\n }}\n\
+         enum Narrow {{\n include Broken\n }}\n\
+         enum Wrapped {{\n include StoreError\n }}\n\
+         enum ShopError {{\n {shop_body}\n }}\n\
+         fn store(): Result<Int, StoreError> = Err(StoreError.Closed)\n\
+         fn narrow(): Result<Int, Narrow> = Err(Broken)\n\
+         fn wrapped(): Result<Int, Wrapped> = store()\n\
+         {extra}\n\
+         }}"
+    )
+}
+
+/// An enum with a variant of its own is only passed up through an error type
+/// that includes it, since nothing else can hold that variant.
+#[test]
+fn an_enum_with_its_own_variants_passes_up_only_where_it_is_included() {
+    let pass_up = "fn buy(): Result<Int, ShopError> = {\n let n = store()?\n n\n }";
+
+    assert_error(
+        &shop("include Broken", pass_up),
+        "`ShopError` doesn't include `StoreError`, so it can't be passed up here",
+    );
+    assert_error(
+        &shop("include Broken\n Closed", pass_up),
+        "`ShopError` doesn't include `StoreError`, so it can't be passed up here",
+    );
+    assert_eq!(
+        errors(&shop("include StoreError", pass_up)),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        errors(&shop("include Wrapped", pass_up)),
+        Vec::<String>::new()
+    );
+
+    let pass_wrapped = "fn buy(): Result<Int, ShopError> = {\n let n = wrapped()?\n n\n }";
+
+    assert_error(
+        &shop("include Broken", pass_wrapped),
+        "`ShopError` doesn't include `Wrapped`, so it can't be passed up here",
+    );
+    assert_eq!(
+        errors(&shop("include StoreError", pass_wrapped)),
+        Vec::<String>::new()
+    );
+}
+
+/// An enum with no variants of its own passes up through any error type that
+/// takes every error it includes.
+#[test]
+fn an_enum_of_only_included_errors_passes_up_where_they_all_do() {
+    let pass_up = "fn buy(): Result<Int, ShopError> = {\n let n = narrow()?\n n\n }";
+
+    assert_eq!(
+        errors(&shop("include Broken\n include Lost", pass_up)),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        errors(&shop("include Broken\n Closed", pass_up)),
+        Vec::<String>::new()
+    );
+    assert_error(
+        &shop("include Lost", pass_up),
+        "`ShopError` doesn't include `Narrow`, so it can't be passed up here",
+    );
+}
+
+/// The same rule holds wherever one error type is given for another: a
+/// result given back whole, a value given to a typed `let`, and `or`.
+#[test]
+fn an_enum_with_its_own_variants_is_not_taken_for_another_enum() {
+    assert_error(
+        &shop(
+            "include Broken",
+            "fn buy(): Result<Int, ShopError> = store()",
+        ),
+        "expected `Result<Int, ShopError>`, found `Result<Int, StoreError>`",
+    );
+    assert_error(
+        &shop(
+            "include Broken",
+            "fn pick(): ShopError = {\n let error: ShopError = StoreError.Closed\n error\n }",
+        ),
+        "expected `ShopError`, found `StoreError`",
+    );
+    assert_error(
+        &shop(
+            "include Broken",
+            "fn buy(): Result<Int, ShopError> = {\n let n = narrow() or StoreError.Closed\n n\n }",
+        ),
+        "`ShopError` doesn't include `StoreError`, so it can't be passed up here",
     );
 }
