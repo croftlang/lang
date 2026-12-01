@@ -136,3 +136,19 @@ fn reports_an_adapter_starting_value_that_breaks_its_constraints() {
         "`FixedClock` starts with `10` for `ticks`, which breaks `Range(0, 9)`",
     );
 }
+
+#[test]
+fn reports_an_adapter_list_that_starts_longer_than_its_length() {
+    let source = dungeon(
+        "port Clock { fn tick(): Unit }\n\
+         adapter FixedClock for Clock {\n\
+             ticks: List<Int> where Length(0, 1) = [1, 2]\n\
+             fn tick() = Unit\n\
+         }",
+    );
+
+    assert_error(
+        &source,
+        "`FixedClock` starts with `[1, 2]` for `ticks`, which breaks `Length(0, 1)`",
+    );
+}

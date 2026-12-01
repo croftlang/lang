@@ -1,0 +1,71 @@
+// Adapters whose fields start with values `croft check` can't work out.
+// Checked, a starting value that breaks its field's constraints stops the
+// program before it runs, with the message the field check gives. Unchecked,
+// the field keeps the value.
+context Shelves
+
+// Two of `number`, made in a way `croft check` doesn't work out.
+fn pair(number: Int): List<Int> = {
+    let first = [number]
+    first.add(number)
+}
+
+// Twelve, which `croft check` doesn't work out either.
+fn twelve(): Int = pair(6).length * 6
+
+port Shelf {
+    fn count(): Int
+}
+
+adapter GoodShelf for Shelf {
+    items: List<Int> where Length(0, 2) = pair(1)
+    size: Int where Range(0, 9) = twelve() - 9
+
+    fn count() = items.length + size
+}
+
+adapter LongShelf for Shelf {
+    items: List<Int> where Length(0, 1) = pair(1)
+
+    fn count() = items.length
+}
+
+adapter BigShelf for Shelf {
+    size: Int where Range(0, 9) = twelve()
+
+    fn count() = size
+}
+
+identity PackId for Pack: Int where Range(1, 9)
+
+aggregate Pack {
+    id: PackId
+
+    error NotFound
+
+    factory Open(id: PackId) = Pack { id }
+}
+
+repository Packs for Pack
+
+adapter ListPacks for Packs {
+    packs: List<Pack> where Length(0, 2) = []
+    saved: Int where Range(0, 9) = twelve()
+
+    fn find(id) = match packs.find(pack -> pack.id == id) {
+        Some(pack) -> Ok(pack)
+        None -> Err(Pack.NotFound)
+    }
+
+    fn save(pack) = {
+        set packs = packs.filter(kept -> kept.id != pack.id).add(pack)
+        set saved = saved + 1
+        Ok(Unit)
+    }
+}
+
+service Start(): Unit {
+    calls { Console, Shelf }
+} = {
+    Console.print(Shelf.count().to_string())
+}

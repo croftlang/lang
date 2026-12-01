@@ -91,6 +91,24 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.target_length(&place, &decl.constraints, ty)
     }
 
+    /// The `Length` among `constraints` on a place of type `ty` written in
+    /// this writer's context, outside any aggregate, such as an adapter's
+    /// field. `what` names the place as its check does: `ListShelf: items`.
+    pub fn place_length(
+        &self,
+        what: &str,
+        constraints: &[ConstraintUse],
+        ty: &Type,
+    ) -> Option<TargetLength> {
+        let place = LengthPlace {
+            context: &self.context,
+            aggregate: None,
+            what: what.to_string(),
+        };
+
+        self.target_length(&place, constraints, ty)
+    }
+
     /// The `Length` among the constraints of a result of type `ty`, written
     /// in `context`, named as its result check names it: `grow: the result`.
     /// A `Result` has no result check, so it has none.
