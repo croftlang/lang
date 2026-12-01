@@ -653,6 +653,32 @@ fn makes_instances_the_domain_body_uses() {
     fs::remove_dir_all(output).ok();
 }
 
+/// Generic values filled with types imported from another context are made,
+/// copied, matched, nested and passed between contexts.
+#[test]
+fn makes_instances_of_types_imported_from_another_context() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/imported_generics");
+    let output = generate(&source, "test", "imported_generics");
+    let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let ran = std::process::Command::new(output.join("program"))
+        .output()
+        .expect("it runs");
+
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "19\n5\n8\n");
+    fs::remove_dir_all(output).ok();
+}
+
 /// Lists get room from the `Length` on a function's result and a command's
 /// parameter, not only from fields.
 #[test]

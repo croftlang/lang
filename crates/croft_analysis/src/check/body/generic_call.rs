@@ -37,6 +37,8 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 .match_type(&template_scope, written, expected, parameters, &mut bound);
         }
 
+        let mut given_unknown = false;
+
         for (index, argument) in arguments.iter().enumerate() {
             let parameter = match &argument.name {
                 Some(name) => parameters.iter().find(|p| p.name.name == name.name),
@@ -44,6 +46,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             };
 
             let found = self.expr(&argument.value, None);
+            given_unknown |= found.is_unknown();
 
             if let Some(written) = parameter.and_then(|p| p.types.first()) {
                 let parameters = &declaration.type_parameters;
@@ -52,9 +55,13 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             }
         }
 
-        let Some(arguments_types) =
-            self.type_arguments(&declaration.type_parameters, &bound, template, span)
-        else {
+        let Some(arguments_types) = self.type_arguments(
+            &declaration.type_parameters,
+            &bound,
+            given_unknown,
+            template,
+            span,
+        ) else {
             return Type::Unknown;
         };
 
@@ -72,11 +79,13 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
     /// The type arguments for a template's parameters, written out from
     /// where its instance is made, once each has been worked out. Reports
-    /// the first that hasn't.
+    /// the first that hasn't, unless something given is already unknown,
+    /// since what made it unknown was reported where it was written.
     pub(super) fn type_arguments(
         &mut self,
         parameters: &[Identifier],
         bound: &HashMap<String, Type>,
+        given_unknown: bool,
         template: &Resolved,
         span: Span,
     ) -> Option<Vec<TypeExpr>> {
@@ -90,6 +99,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
             match written {
                 Some(written) => arguments.push(written),
+                None if given_unknown => return None,
                 None => {
                     let message = format!(
                         "cannot work out `{}` for `{}` from what it is given",

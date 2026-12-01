@@ -4,7 +4,7 @@
 //! against its invariants, and of a port's contract when an adapter's operation
 //! starts. Each check is its own function, compiled only with `CROFT_CHECKS`.
 
-use croft_analysis::symbols::SymbolKind;
+use croft_analysis::symbols::{split_name, SymbolKind};
 use croft_analysis::types::Resolved;
 use croft_analysis::Type;
 use croft_syntax::ast::{ConstraintUse, Expr, Invariant};
@@ -23,11 +23,11 @@ pub struct CheckPlace<'r> {
 /// The aggregate a value, entity, aggregate or event's fields were declared
 /// inside, if any: `Pack` for `Pack` and `Pack.Item`.
 pub(crate) fn owner_aggregate(named: &Resolved) -> Option<&str> {
-    named
-        .name
-        .split('.')
-        .next()
-        .filter(|_| named.name.contains('.') || named.kind == SymbolKind::Aggregate)
+    match split_name(&named.name) {
+        Some((aggregate, _)) => Some(aggregate),
+        None if named.kind == SymbolKind::Aggregate => Some(&named.name),
+        None => None,
+    }
 }
 
 impl<'a> Generator<'a> {

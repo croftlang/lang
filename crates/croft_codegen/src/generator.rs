@@ -3,7 +3,7 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
-use croft_analysis::symbols::SymbolKind;
+use croft_analysis::symbols::{split_name, SymbolKind};
 use croft_analysis::types::Resolved;
 use croft_analysis::{Facts, Model, Program, Type};
 
@@ -229,7 +229,7 @@ impl<'a> Generator<'a> {
 fn find(model: &Model, name: &str, kind: SymbolKind) -> Option<Resolved> {
     let all = model.all(kind);
 
-    if let Some((context, rest)) = name.split_once('.') {
+    if let Some((context, rest)) = split_name(name) {
         if let Some(found) = all.iter().find(|r| r.context == context && r.name == rest) {
             return Some(found.clone());
         }

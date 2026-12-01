@@ -3,7 +3,7 @@
 use croft_syntax::ast::Field;
 
 use super::{Checker, Resolved, Scope};
-use crate::symbols::SymbolKind;
+use crate::symbols::{last_part, SymbolKind};
 
 /// One variant a `match` can name: an enum's own variant, or an error it includes.
 #[derive(Clone)]
@@ -53,12 +53,7 @@ impl<'a> Checker<'a> {
             for error in self.error_members(named) {
                 let fields = self.fields_of(&error).unwrap_or(&[]);
 
-                let name = error
-                    .name
-                    .rsplit('.')
-                    .next()
-                    .unwrap_or(&error.name)
-                    .to_string();
+                let name = last_part(&error.name).to_string();
 
                 variants.push(Variant {
                     name,

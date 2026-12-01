@@ -8,7 +8,7 @@ use super::{BodyChecker, BodyKind};
 use crate::check::data::expr_path;
 use crate::check::export::imported_standard;
 use crate::facts::{BuiltinName, Meaning};
-use crate::symbols::SymbolKind;
+use crate::symbols::{split_name, SymbolKind};
 use crate::types::{Resolved, Type};
 
 impl<'c, 'a> BodyChecker<'c, 'a> {
@@ -185,7 +185,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             self.error(message, span);
         }
 
-        let Some((aggregate, factory)) = found.name.split_once('.') else {
+        let Some((aggregate, factory)) = split_name(&found.name) else {
             return Type::Unknown;
         };
 

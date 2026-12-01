@@ -1,0 +1,79 @@
+// Generic values filled with types imported from another context: made,
+// named, copied, matched, nested, and passed to and returned from functions
+// across contexts and the domain body.
+context Ward {
+    export { Beds, Room }
+
+    value Beds {
+        count: Int
+    }
+
+    enum Room {
+        Single
+        Shared(beds: Int)
+    }
+}
+
+context Front {
+    export { first_beds, made, total, paired, Pair }
+
+    import { Beds, Room } from Ward
+
+    value Pair<A, B> {
+        first: A
+        second: B
+    }
+
+    value Box<T> {
+        item: T
+    }
+
+    fn paired<T>(item: T): Pair<T, Int> = Pair { first: item, second: 1 }
+
+    fn made(count: Int): Pair<Beds, Int> = Pair { first: Beds { count: count }, second: 1 }
+
+    fn total(pair: Pair<Beds, Int>): Int = pair.first.count + pair.second
+
+    fn beds_in(room: Room): Int = match room {
+        Single -> 1
+        Shared(beds) -> beds
+    }
+
+    fn first_beds(): Int = {
+        let pair = Pair { first: Beds { count: 3 }, second: 1 }
+        let changed = pair with { first: Beds { count: 4 } }
+        let boxed = Box { item: Pair { first: Beds { count: 5 }, second: Room.Shared(beds: 2) } }
+        let written: Box<Pair<Beds, Room>> = boxed
+        let maybe: Option<Pair<Beds, Int>> = Some(changed)
+        let found = match maybe {
+            Some(given) -> given.first.count
+            None -> 0
+        }
+        let rooms = beds_in(written.item.second) + paired(Room.Single).second
+        pair.first.count + changed.first.count + boxed.item.first.count + found + rooms
+    }
+}
+
+context Back {
+    export { back_total }
+
+    import { made, total } from Front
+
+    fn back_total(): Int = {
+        let pair = made(2)
+        total(pair) + pair.first.count
+    }
+}
+
+domain Hospital {
+    contexts { Ward -> Front -> Back }
+    import { first_beds, total, Pair } from Front
+    import { back_total } from Back
+    import { Beds } from Ward
+    calls { Console }
+} = {
+    Console.print(first_beds().to_string())
+    Console.print(back_total().to_string())
+    let pair: Pair<Beds, Int> = Pair { first: Beds { count: 7 }, second: 1 }
+    Console.print(total(pair).to_string())
+}

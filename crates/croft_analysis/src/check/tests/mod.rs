@@ -14,6 +14,7 @@ mod factories;
 mod failing_constraints;
 mod files;
 mod functions;
+mod generics;
 mod known_constraints;
 mod let_constraints;
 mod manifest;

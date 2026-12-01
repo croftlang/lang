@@ -6,7 +6,7 @@ use croft_syntax::Span;
 use super::leaks::repository_reason;
 use super::{Checker, Context, Scope};
 use crate::standard::{standard_contexts_of, standard_names, SHARED_FUNCTIONS};
-use crate::symbols::SymbolKind;
+use crate::symbols::{split_name, SymbolKind};
 use crate::types::Resolved;
 
 impl<'a> Checker<'a> {
@@ -143,7 +143,7 @@ impl<'a> Checker<'a> {
             return None;
         }
 
-        let (owner, _) = name.split_once('.')?;
+        let (owner, _) = split_name(name)?;
         let owner = self.lookup(context, owner)?;
 
         (owner.kind == SymbolKind::Aggregate).then_some(owner.name)

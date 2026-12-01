@@ -11,6 +11,7 @@ use croft_syntax::ast::ConstraintUse;
 
 use crate::function::{Returns, Writer};
 use crate::names::c_name;
+use crate::program::constraints::owner_aggregate;
 use crate::types::bounds::{is_bytes, is_string};
 use crate::types::width::declared_range;
 use crate::Generator;
@@ -231,12 +232,7 @@ impl<'a> Generator<'a> {
     fn load_writer(&self, named: &Resolved) -> Writer<'_, 'a> {
         let mut writer = Writer::new(self, &named.context, Returns::Nothing);
 
-        writer.aggregate = named
-            .name
-            .split('.')
-            .next()
-            .filter(|_| named.name.contains('.') || named.kind == SymbolKind::Aggregate)
-            .map(str::to_string);
+        writer.aggregate = owner_aggregate(named).map(str::to_string);
 
         writer.bind_parameters(&[("value".to_string(), Type::Named(named.clone()))]);
 
