@@ -2066,6 +2066,76 @@ fn names_the_result_or_field_a_growing_step_breaks() {
     fs::remove_dir_all(unchecked_output).ok();
 }
 
+/// An adapter's field starts with its starting value, whether the adapter
+/// is for a port, a repository or `Storage`. Checked, a starting value
+/// `croft check` can't work out that breaks the field's constraints stops
+/// the program before it runs, with the field check's message. Unchecked,
+/// the field keeps it.
+#[test]
+fn checks_adapter_starting_values() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/adapter_starting_values");
+
+    let targets = [
+        ("test", Some(0), "5", ""),
+        (
+            "long",
+            Some(1),
+            "",
+            "LongShelf: items must satisfy Length(0, 1)",
+        ),
+        (
+            "big",
+            Some(1),
+            "",
+            "BigShelf: size must satisfy Range(0, 9)",
+        ),
+        (
+            "stored",
+            Some(1),
+            "",
+            "ListPacks: saved must satisfy Range(0, 9)",
+        ),
+        ("long_unchecked", Some(0), "2", ""),
+        ("big_unchecked", Some(0), "12", ""),
+    ];
+
+    for (target, code, printed, message) in targets {
+        let output = generate(
+            &source,
+            target,
+            &format!("adapter_starting_values_{target}"),
+        );
+        let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+        assert!(
+            built.status.success(),
+            "{}",
+            String::from_utf8_lossy(&built.stderr)
+        );
+
+        let ran = std::process::Command::new(output.join("program"))
+            .output()
+            .expect("it runs");
+
+        assert_eq!(
+            (
+                ran.status.code(),
+                String::from_utf8_lossy(&ran.stdout).trim(),
+                String::from_utf8_lossy(&ran.stderr).trim(),
+            ),
+            (code, printed, message),
+            "{target}"
+        );
+
+        fs::remove_dir_all(output).ok();
+    }
+}
+
 /// is_ok, is_err, map, map_err and unwrap_or on results.
 #[test]
 fn runs_result_methods() {

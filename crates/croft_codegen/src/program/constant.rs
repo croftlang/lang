@@ -1,5 +1,6 @@
 //! Constants: a `#define` when the value is a number known now, otherwise a
-//! global set once by `croft_init` when the program starts.
+//! global set once by `croft_init` when the program starts. `croft_init`
+//! also gives adapters' fields their starting values.
 
 use croft_analysis::symbols::SymbolKind;
 
@@ -49,9 +50,14 @@ impl<'a> Generator<'a> {
         (defines, globals, writer.finish("void croft_init(void)"))
     }
 
-    /// Sets each adapter's fields to their starting values.
+    /// Sets the fields of each adapter the target uses, for a port, a
+    /// repository or `Storage`, to their starting values, and checks each
+    /// against its field's constraints.
     fn adapter_starting_values(&self, writer: &mut Writer) {
-        let mut adapters: Vec<_> = self.bindings.values().collect();
+        let mut adapters: Vec<_> = (self.bindings.values())
+            .chain(self.storages.values())
+            .collect();
+
         adapters.sort_by_key(|adapter| c_name(adapter));
         adapters.dedup();
 
@@ -71,13 +77,17 @@ impl<'a> Generator<'a> {
             for field in &decl.fields {
                 let Some(value) = &field.value else { continue };
                 let ty = self.model.lower_type(&adapter.context, None, &field.ty);
-                let value = writer.value(value, &ty);
+                let target = format!("{}_state.{}", c_name(adapter), field.name.name);
+                let what = format!("{}: {}", adapter.name, field.name.name);
 
-                writer.line(format!(
-                    "{}_state.{} = {value};",
-                    c_name(adapter),
-                    field.name.name
-                ));
+                let length = writer.place_length(&what, &field.constraints, &ty);
+                let value = writer.growing_into(length, |writer| writer.value(value, &ty));
+
+                writer.line(format!("{target} = {value};"));
+
+                for constraint in &field.constraints {
+                    writer.check_constraint(&target, &ty, constraint, &what);
+                }
             }
         }
     }
