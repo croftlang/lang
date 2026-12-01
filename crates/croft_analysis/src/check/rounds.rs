@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use croft_syntax::ast::File;
-use croft_syntax::{Diagnostic, SourceId, Span};
+use croft_syntax::{Diagnostic, SourceId};
 
 use super::Checker;
 use crate::facts::Facts;
@@ -74,8 +74,17 @@ pub fn analyze(files: Vec<File>, manifest: Option<Manifest>) -> Analysis {
     let example = made.last().map(Request::name).unwrap_or_default();
     let message =
         format!("generic types and functions ask for instances without end, such as `{example}`");
+
+    // The last instance's type arguments are placed at the use that asked
+    // for it, inside the template that keeps asking.
+    let span = (made.last().into_iter())
+        .flat_map(|request| &request.arguments)
+        .map(|argument| argument.path.span())
+        .find(|span| span.line != 0)
+        .unwrap_or_default();
+
     let mut analysis = last.expect("at least one round");
-    analysis.diagnostics = vec![Diagnostic::new(message, Span::default())];
+    analysis.diagnostics = vec![Diagnostic::new(message, span)];
 
     analysis
 }
