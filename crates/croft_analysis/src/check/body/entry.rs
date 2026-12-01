@@ -30,6 +30,7 @@ impl<'a> Checker<'a> {
             .iter()
             .filter(|v| v.type_parameters.is_empty())
         {
+            let scope = self.instance_scope(context, &value.name.name);
             self.check_starting_values(scope, &value.name.name, &value.fields);
         }
 

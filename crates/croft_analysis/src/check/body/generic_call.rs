@@ -65,10 +65,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             return Type::Unknown;
         };
 
-        let Some(instance) = self
-            .checker
-            .instance(&self.scope, template, arguments_types)
-        else {
+        let Some(instance) = self.checker.instance(template, arguments_types) else {
             return Type::Unknown;
         };
 
@@ -89,13 +86,13 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         template: &Resolved,
         span: Span,
     ) -> Option<Vec<TypeExpr>> {
-        let context = self.checker.instance_context(&self.scope, template);
+        let context = &template.context;
         let mut arguments = Vec::new();
 
         for parameter in parameters {
             let written = bound
                 .get(&parameter.name)
-                .and_then(|ty| self.checker.type_expr_of(ty, &context));
+                .and_then(|ty| self.checker.type_expr_of(ty, context));
 
             match written {
                 Some(written) => arguments.push(written),

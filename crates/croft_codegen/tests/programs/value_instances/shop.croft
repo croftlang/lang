@@ -1,0 +1,80 @@
+// Generic values used from other contexts and the domain body. Each instance
+// is made once, in the context that declares the template, so its fields and
+// constraints use that context's own names, and `Pair<Int, Int>` is the same
+// type wherever it's named.
+context Front {
+    export { Pair, Box, made }
+
+    const LIMIT: Int = 10
+
+    value Pair<A, B> {
+        first: A
+        second: B
+    }
+
+    value Box<T> {
+        item: T
+        count: Int where Range(0, LIMIT)
+    }
+
+    fn made(): Pair<Int, Int> = Pair { first: 3, second: 4 }
+}
+
+context Middle {
+    export { swap }
+
+    import { Pair } from Front
+
+    fn swap(pair: Pair<Int, Int>): Pair<Int, Int> = Pair { first: pair.second, second: pair.first }
+}
+
+context Back {
+    export { total, counted, secret, nested }
+
+    import { Pair, Box, made } from Front
+    import { swap } from Middle
+
+    value Secret {
+        n: Int
+    }
+
+    fn total(): Int = {
+        let pair: Pair<Int, Int> = swap(made())
+        pair.first + pair.second
+    }
+
+    fn counted(): Int = {
+        let box = Box { item: true, count: 3 }
+        box.count
+    }
+
+    fn secret(): Int = {
+        let box: Box<Secret> = Box { item: Secret { n: 5 }, count: 2 }
+        box.item.n + box.count
+    }
+
+    fn nested(): Int = {
+        let pair = Pair { first: 1, second: Secret { n: 2 } }
+        let box: Box<Pair<Int, Secret>> = Box { item: pair, count: 6 }
+        box.item.first + box.item.second.n + box.count
+    }
+}
+
+domain Program {
+    contexts {
+        Front -> Middle
+        Middle -> Back
+        Front -> Back
+    }
+    import { Pair, made } from Front
+    import { swap } from Middle
+    import { total, counted, secret, nested } from Back
+    calls { Console }
+} = {
+    Console.print(total().to_string())
+    Console.print(counted().to_string())
+    Console.print(secret().to_string())
+    Console.print(nested().to_string())
+    let pair: Pair<Int, Int> = swap(made())
+    Console.print(pair.first.to_string())
+}

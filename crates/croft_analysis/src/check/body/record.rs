@@ -247,6 +247,6 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             span,
         )?;
 
-        self.checker.instance(&self.scope, template, arguments)
+        self.checker.instance(template, arguments)
     }
 }

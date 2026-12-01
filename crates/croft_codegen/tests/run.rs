@@ -705,6 +705,32 @@ fn makes_instances_another_context_uses() {
     fs::remove_dir_all(output).ok();
 }
 
+/// Generic values used from other contexts and the domain body, each
+/// instance made once in the context that declares its template.
+#[test]
+fn makes_one_instance_of_a_generic_value_for_the_whole_program() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/value_instances");
+    let output = generate(&source, "test", "value_instances");
+    let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let ran = std::process::Command::new(output.join("program"))
+        .output()
+        .expect("it runs");
+
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "7\n3\n7\n9\n4\n");
+    fs::remove_dir_all(output).ok();
+}
+
 /// Lists get room from the `Length` on a function's result and a command's
 /// parameter, not only from fields.
 #[test]

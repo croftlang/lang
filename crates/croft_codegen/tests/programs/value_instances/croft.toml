@@ -1,0 +1,4 @@
+[package]
+name = "value_instances"
+
+[target.test]

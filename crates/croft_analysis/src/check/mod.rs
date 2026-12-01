@@ -93,6 +93,7 @@ impl<'a> Checker<'a> {
 
         for value in &context.values {
             if value.type_parameters.is_empty() {
+                let scope = self.instance_scope(context, &value.name.name);
                 self.check_value(&scope, value);
             } else {
                 self.check_type_parameters(&value.type_parameters);
