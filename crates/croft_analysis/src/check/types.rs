@@ -31,6 +31,13 @@ pub(super) fn is_builtin_type(name: &str) -> bool {
     BUILTIN_TYPES.iter().any(|(builtin, _)| *builtin == name)
 }
 
+/// Whether `ty` is one of an instance's type arguments, or a type argument
+/// inside one, as its caller wrote it and from where. A type its template
+/// writes itself, even one that reads the same, is placed in the template.
+fn is_type_argument(arguments: &[TypeExpr], ty: &TypeExpr) -> bool {
+    (arguments.iter()).any(|argument| argument == ty || is_type_argument(&argument.arguments, ty))
+}
+
 /// A single capital letter, such as the `T` in `List<T>`, in a constraint parameter.
 fn is_type_parameter(name: &str) -> bool {
     name.len() == 1 && name.starts_with(|c: char| c.is_ascii_uppercase())
@@ -48,12 +55,20 @@ impl<'a> Checker<'a> {
         let span = ty.path.span();
         let found = ty.arguments.len();
 
-        if name == "Map" || name == "Set" {
+        // A type argument an instance was made for was written by its
+        // caller, who imported what it needed, so the template's context
+        // doesn't have to.
+        let imported = is_type_argument(scope.arguments, ty);
+
+        if (name == "Map" || name == "Set") && !imported {
             self.check_standard(scope.context, &name, span);
         }
 
         if name == "Decimal" {
-            self.check_standard(scope.context, &name, span);
+            if !imported {
+                self.check_standard(scope.context, &name, span);
+            }
+
             self.check_places(ty);
         } else if ty.number.is_some() {
             self.error(format!("`{name}` takes no number"), span);

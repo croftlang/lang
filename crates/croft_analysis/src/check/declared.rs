@@ -174,7 +174,7 @@ impl<'a> Checker<'a> {}
 
 /// A type written out by the compiler, placed where the type it stands for
 /// was written, so a mistake it makes is reported there.
-fn placed_at(mut ty: TypeExpr, span: Span) -> TypeExpr {
+pub(super) fn placed_at(mut ty: TypeExpr, span: Span) -> TypeExpr {
     for segment in &mut ty.path.segments {
         segment.span = span;
     }

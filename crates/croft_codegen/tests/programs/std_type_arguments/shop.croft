@@ -1,0 +1,56 @@
+// Standard types as the type arguments of generic functions and values,
+// used from a context and from the domain body.
+context Shop {
+    export { Box, twin, kind, days }
+
+    import { FileError } from Std.Files
+    import { Date } from Std.Time
+    import { Map } from Std.Collections
+
+    // Hands back what it's given.
+    fn twin<T>(item: T): T = item
+
+    // Something held, with a count.
+    value Box<T> {
+        item: T
+        count: Int
+    }
+
+    // 1 for a missing file, 2 for anything else.
+    fn kind(): Int = {
+        let error = twin(FileError.NotFound)
+        let boxed: Box<Option<FileError>> = Box { item: Some(error), count: 1 }
+
+        match boxed.item.unwrap_or(FileError.Unreadable) {
+            FileError.NotFound -> 1
+            _ -> 2
+        }
+    }
+
+    // The day of a date passed through a box and a map.
+    fn days(): Int = {
+        let date = twin(Date { year: 2026, month: 12, day: 1 })
+        let dates: Map<String, Date> = ["today": date]
+        let held = twin(Box { item: dates, count: 1 })
+
+        match held.item.get("today") {
+            Some(found) -> found.day + held.count
+            None -> 0
+        }
+    }
+}
+
+domain Program {
+    contexts { Shop }
+    import { Box, twin, kind, days } from Shop
+    import { FileError } from Std.Files
+    import { Set } from Std.Collections
+    calls { Console }
+} = {
+    let errors: Set<FileError> = [FileError.NoRoom]
+    let boxed = twin(Box { item: errors, count: 3 })
+
+    Console.print(kind().to_string())
+    Console.print(days().to_string())
+    Console.print((boxed.item.length + boxed.count).to_string())
+}

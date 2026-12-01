@@ -7,6 +7,7 @@ use croft_syntax::ast::{Argument, ExprId, Identifier, TypeExpr};
 use croft_syntax::Span;
 
 use super::BodyChecker;
+use crate::check::declared::placed_at;
 use crate::facts::Meaning;
 use crate::types::{Resolved, Type};
 
@@ -75,7 +76,9 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
     }
 
     /// The type arguments for a template's parameters, written out from
-    /// where its instance is made, once each has been worked out. Reports
+    /// where its instance is made, once each has been worked out, and placed
+    /// at `span`, the use that works them out, so a mistake one makes in the
+    /// instance is reported there. Reports
     /// the first that hasn't, unless something given is already unknown,
     /// since what made it unknown was reported where it was written.
     pub(super) fn type_arguments(
@@ -95,7 +98,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 .and_then(|ty| self.checker.type_expr_of(ty, context));
 
             match written {
-                Some(written) => arguments.push(written),
+                Some(written) => arguments.push(placed_at(written, span)),
                 None if given_unknown => return None,
                 None => {
                     let message = format!(

@@ -731,6 +731,32 @@ fn makes_one_instance_of_a_generic_value_for_the_whole_program() {
     fs::remove_dir_all(output).ok();
 }
 
+/// Standard types are the type arguments of generic functions and values,
+/// from a context and from the domain body.
+#[test]
+fn makes_instances_for_standard_types() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/std_type_arguments");
+    let output = generate(&source, "test", "std_type_arguments");
+    let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let ran = std::process::Command::new(output.join("program"))
+        .output()
+        .expect("it runs");
+
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "1\n2\n4\n");
+    fs::remove_dir_all(output).ok();
+}
+
 /// Lists get room from the `Length` on a function's result and a command's
 /// parameter, not only from fields.
 #[test]

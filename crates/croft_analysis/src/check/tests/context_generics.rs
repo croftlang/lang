@@ -183,3 +183,158 @@ fn makes_one_instance_for_every_context_and_the_domain() {
 
     assert_eq!(made, vec!["Front"]);
 }
+
+/// A context that takes standard types as generic type arguments, to
+/// functions and values of its own, with `items` added.
+fn standard_errors(items: &str) -> Vec<String> {
+    let shop = format!(
+        "context Shop {{\n\
+         export {{ kind }}\n\
+         import {{ FileError }} from Std.Files\n\
+         import {{ Date }} from Std.Time\n\
+         import {{ Map }} from Std.Collections\n\
+         fn twin<T>(item: T): T = item\n\
+         value Box<T> {{ item: T  count: Int }}\n\
+         {items}\n\
+         }}"
+    );
+
+    check_files(&[&shop]).err().unwrap_or_default()
+}
+
+#[test]
+fn takes_a_standard_type_as_a_generic_functions_type_argument() {
+    let items = "fn kind(): Int = {\n\
+             let e = twin(FileError.NotFound)\n\
+             let d = twin(Date { year: 2026, month: 12, day: 1 })\n\
+             d.day\n\
+         }";
+
+    assert_eq!(standard_errors(items), Vec::<String>::new());
+}
+
+#[test]
+fn takes_a_standard_type_as_a_generic_values_type_argument() {
+    let items = "fn kind(): Int = {\n\
+             let b: Box<FileError> = Box { item: FileError.NotFound, count: 1 }\n\
+             let nested: Box<Option<FileError>> = Box { item: Some(FileError.NoRoom), count: 2 }\n\
+             let dates = Box { item: [Date { year: 2026, month: 12, day: 1 }], count: 3 }\n\
+             let map: Map<String, Date> = [:]\n\
+             let held = twin(Box { item: map, count: 4 })\n\
+             b.count + nested.count + dates.count + held.count\n\
+         }";
+
+    assert_eq!(standard_errors(items), Vec::<String>::new());
+}
+
+#[test]
+fn takes_a_standard_type_as_a_type_argument_from_the_domain() {
+    let maths = "context Maths {\n\
+         export { twin, Box }\n\
+         fn twin<T>(item: T): T = item\n\
+         value Box<T> { item: T  count: Int }\n\
+     }";
+
+    let domain = "domain Program {\n\
+         contexts { Maths }\n\
+         import { twin, Box } from Maths\n\
+         import { FileError } from Std.Files\n\
+         import { Set } from Std.Collections\n\
+         import { Decimal } from Std.Numbers\n\
+         calls { Console }\n\
+     } = {\n\
+         let e = twin(FileError.NotFound)\n\
+         let b: Box<Option<FileError>> = twin(Box { item: Some(e), count: 1 })\n\
+         let errors: Set<FileError> = []\n\
+         let held = twin(Box { item: errors, count: 2 })\n\
+         let price: Decimal<2> = twin(1.25)\n\
+         Console.print((b.count + held.count).to_string())\n\
+     }";
+
+    assert_eq!(
+        check_files(&[maths, domain]).err().unwrap_or_default(),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn places_a_worked_out_type_argument_at_the_use_that_works_it_out() {
+    let items = "fn kind(): Int = {\n\
+             let e = twin(FileError.NotFound)\n\
+             let b = Box { item: e, count: 1 }\n\
+             b.count\n\
+         }";
+
+    let shop = format!(
+        "context Shop {{\n\
+         import {{ FileError }} from Std.Files\n\
+         fn twin<T>(item: T): T = item\n\
+         value Box<T> {{ item: T  count: Int }}\n\
+         {items}\n\
+         }}"
+    );
+
+    let program = check_files(&[&shop]).unwrap_or_else(|errors| panic!("{errors:?}"));
+
+    let placed: Vec<(String, u32, u32)> = (program.instances.iter())
+        .flat_map(|request| &request.arguments[0].path.segments)
+        .map(|segment| {
+            (
+                segment.name.clone(),
+                segment.span.line,
+                segment.span.source.0,
+            )
+        })
+        .collect();
+
+    assert_eq!(
+        placed,
+        vec![
+            ("Std".to_string(), 6, 0),
+            ("Files".to_string(), 6, 0),
+            ("FileError".to_string(), 6, 0),
+            ("Std".to_string(), 7, 0),
+            ("Files".to_string(), 7, 0),
+            ("FileError".to_string(), 7, 0),
+        ]
+    );
+}
+
+#[test]
+fn still_asks_a_template_to_import_what_it_writes_itself() {
+    let maths = "context Maths {\n\
+         export { keep }\n\
+         fn keep<T>(item: T, seen: Set<Int>): T = item\n\
+     }";
+
+    let domain = "domain Program {\n\
+         contexts { Maths }\n\
+         import { keep } from Maths\n\
+         import { Set } from Std.Collections\n\
+         calls { Console }\n\
+     } = {\n\
+         let seen: Set<Int> = [1]\n\
+         Console.print(keep(seen, seen).length.to_string())\n\
+     }";
+
+    assert_eq!(
+        check_files(&[maths, domain]).err().unwrap_or_default(),
+        vec!["`Set` needs `import { Set } from Std.Collections`"]
+    );
+}
+
+#[test]
+fn names_a_standard_type_with_its_context_in_front() {
+    let source = "domain Program {\n\
+         import { FileError } from Std.Files\n\
+         calls { Console }\n\
+     } = {\n\
+         let e: Std.Files.FileError = Std.Files.FileError.NotFound\n\
+         Console.print(\"ok\")\n\
+     }";
+
+    assert_eq!(
+        check_files(&[source]).err().unwrap_or_default(),
+        Vec::<String>::new()
+    );
+}
