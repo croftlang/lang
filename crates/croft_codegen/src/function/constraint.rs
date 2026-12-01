@@ -2,7 +2,8 @@
 //! always for a value read back from `Storage`.
 
 use croft_analysis::symbols::SymbolKind;
-use croft_analysis::Type;
+use croft_analysis::types::Resolved;
+use croft_analysis::{Meaning, Type};
 use croft_syntax::ast::{Argument, ConstraintUse, Expr, ExprKind};
 
 use super::range::c_number;
@@ -21,9 +22,22 @@ impl<'g, 'a> Writer<'g, 'a> {
         constraint: &ConstraintUse,
         what: &str,
     ) {
+        self.check_constraint_with(value, ty, constraint, &[], what);
+    }
+
+    /// Writes a check that stops the program when `value` breaks
+    /// `constraint`, whose arguments `hold_arguments` worked out into `held`.
+    pub fn check_constraint_with(
+        &mut self,
+        value: &str,
+        ty: &Type,
+        constraint: &ConstraintUse,
+        held: &[Option<String>],
+        what: &str,
+    ) {
         let message = c_string(&format!("{what} must satisfy {}", constraint.text()));
 
-        self.when_broken(value, ty, constraint, |writer, test| {
+        self.when_broken(value, ty, constraint, held, |writer, test| {
             writer.line(format!("CROFT_CHECK({test}, {message});"));
         });
     }
@@ -33,7 +47,7 @@ impl<'g, 'a> Writer<'g, 'a> {
     /// outside the program, so this is written whatever the target's
     /// `checks` setting.
     pub fn require_constraint(&mut self, value: &str, ty: &Type, constraint: &ConstraintUse) {
-        self.when_broken(value, ty, constraint, |writer, test| {
+        self.when_broken(value, ty, constraint, &[], |writer, test| {
             writer.open(format!("if (!{test})"));
             writer.line("return 0;");
             writer.close();
@@ -42,12 +56,14 @@ impl<'g, 'a> Writer<'g, 'a> {
 
     /// Calls `broken` with the C test of `value` against `constraint`, or of
     /// each of its items in a loop for an `each` constraint, so it can write
-    /// what happens when the test is false.
+    /// what happens when the test is false. `held` has the C variables any
+    /// of its arguments were worked out into already.
     fn when_broken(
         &mut self,
         value: &str,
         ty: &Type,
         constraint: &ConstraintUse,
+        held: &[Option<String>],
         broken: impl Fn(&mut Self, &str),
     ) {
         if constraint.each {
@@ -57,9 +73,9 @@ impl<'g, 'a> Writer<'g, 'a> {
                 "for ({index} = 0; {index} < {value}.length; {index}++)"
             ));
 
-            if let Some(test) =
-                self.constraint_test(&format!("{value}.items[{index}]"), item, constraint)
-            {
+            let item_value = format!("{value}.items[{index}]");
+
+            if let Some(test) = self.constraint_test(&item_value, item, constraint, held) {
                 broken(self, &test);
             }
 
@@ -67,7 +83,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             return;
         }
 
-        if let Some(test) = self.constraint_test(value, ty, constraint) {
+        if let Some(test) = self.constraint_test(value, ty, constraint, held) {
             broken(self, &test);
         }
     }
@@ -88,7 +104,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                 };
 
                 if !constraint.each {
-                    let Some(test) = self.constraint_test(&value, ty, constraint) else {
+                    let Some(test) = self.constraint_test(&value, ty, constraint, &[]) else {
                         continue;
                     };
 
@@ -102,9 +118,9 @@ impl<'g, 'a> Writer<'g, 'a> {
                     "for ({index} = 0; {index} < {value}.length; {index}++)"
                 ));
 
-                if let Some(test) =
-                    self.constraint_test(&format!("{value}.items[{index}]"), item, constraint)
-                {
+                let item_value = format!("{value}.items[{index}]");
+
+                if let Some(test) = self.constraint_test(&item_value, item, constraint, &[]) {
                     self.fail_unless(&test, error);
                 }
 
@@ -124,73 +140,71 @@ impl<'g, 'a> Writer<'g, 'a> {
 
     /// A C expression that is true when `value` keeps the constraint, or `None`
     /// when its arguments can't be worked out now. An argument is a constant,
-    /// or reads the other parameters bound here: `AtLeast(low)`.
-    fn constraint_test(
+    /// reads the other parameters bound here, `AtLeast(low)`, or was worked
+    /// out already into the C variable `held` has for it.
+    pub fn constraint_test(
         &mut self,
         value: &str,
         ty: &Type,
         constraint: &ConstraintUse,
+        held: &[Option<String>],
     ) -> Option<String> {
-        let constraint = &constraint;
-        let aggregate = self.aggregate.clone();
+        let found = self.find_constraint(constraint);
+        let numbers = self.known_arguments(ty, constraint, found.is_some());
+        let held_at = |index: usize| held.get(index).cloned().flatten();
 
-        let found = self
-            .gen
-            .model
-            .resolve(&self.context, aggregate.as_deref(), &constraint.name);
-
-        let (program, model, context) = (self.gen.program, &self.gen.model, &self.context);
-
-        let numbers: Vec<Option<i64>> = (constraint.arguments.iter())
-            .map(|argument| match ty {
-                Type::Decimal(places) if found.is_none() => {
-                    decimal_bound(program, model, context, argument, *places)
-                }
-                _ => evaluate(program, model, context, argument),
-            })
-            .collect();
-
-        let reads_parameters: Vec<bool> = (constraint.arguments.iter())
+        let readable: Vec<bool> = (constraint.arguments.iter())
             .map(|argument| self.reads_parameters(argument))
             .collect();
 
-        let known = |index: usize| numbers[index].is_some() || reads_parameters[index];
+        let known =
+            |index: usize| numbers[index].is_some() || held_at(index).is_some() || readable[index];
 
         if !(0..numbers.len()).all(known) {
             return None;
         }
 
-        match found.filter(|f| f.kind == SymbolKind::Constraint) {
+        match found {
             Some(found) => {
                 let rest: Vec<(String, Type)> =
                     self.gen.parameters_of(&found).into_iter().skip(1).collect();
 
-                let arguments: Vec<Argument> = (numbers.iter().zip(&constraint.arguments))
-                    .map(|(number, original)| Argument {
+                let mut passed = vec![self.pass(value.to_string(), ty)];
+
+                for (index, (parameter, original)) in
+                    rest.iter().zip(&constraint.arguments).enumerate()
+                {
+                    let argument = Argument {
                         name: None,
-                        value: match number {
-                            Some(number) => literal(*number, original),
+                        value: match numbers[index] {
+                            Some(number) => literal(number, original),
                             None => original.clone(),
                         },
-                    })
-                    .collect();
+                    };
 
-                let mut passed = vec![self.pass(value.to_string(), ty)];
-                passed.extend(self.pass_all(&arguments, &rest));
+                    let one = match held_at(index) {
+                        Some(c) => self.pass(c, &parameter.1),
+                        None => self
+                            .pass_all(&[argument], std::slice::from_ref(parameter))
+                            .remove(0),
+                    };
+
+                    passed.push(one);
+                }
 
                 Some(self.call_into(&c_name(&found), passed, &Type::Bool))
             }
             None => {
-                let bound = match ty {
-                    Type::Decimal(_) if constraint.name.text() == "Range" => ty.clone(),
-                    _ => Type::Int,
-                };
+                let bound = builtin_argument_type(ty, constraint);
 
-                let bounds: Vec<Bound> = (numbers.iter().zip(&constraint.arguments))
-                    .map(|(number, argument)| match number {
-                        Some(number) => Bound::Known(*number),
-                        None => Bound::Read(self.value(argument, &bound)),
-                    })
+                let bounds: Vec<Bound> = (numbers.iter().zip(&constraint.arguments).enumerate())
+                    .map(
+                        |(index, (number, argument))| match (number, held_at(index)) {
+                            (Some(number), _) => Bound::Known(*number),
+                            (None, Some(c)) => Bound::Read(c),
+                            (None, None) => Bound::Read(self.value(argument, &bound)),
+                        },
+                    )
                     .collect();
 
                 match (constraint.name.text().as_str(), bounds.as_slice()) {
@@ -211,75 +225,106 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
     }
 
-    /// The arguments of a loop counter's constraint, worked out once before
-    /// the loop starts: each is a number known now, or a variable holding
-    /// what it is when the loop begins. The checker made every one an `Int`.
-    pub fn counter_arguments(&mut self, constraint: &ConstraintUse) -> Vec<Bound> {
-        let mut arguments = Vec::new();
+    /// The constraint declared with `constraint`'s name, or `None` for a
+    /// built-in one such as `Range`.
+    fn find_constraint(&self, constraint: &ConstraintUse) -> Option<Resolved> {
+        let aggregate = self.aggregate.clone();
 
-        for argument in &constraint.arguments {
-            let (program, model) = (self.gen.program, &self.gen.model);
+        self.gen
+            .model
+            .resolve(&self.context, aggregate.as_deref(), &constraint.name)
+            .filter(|found| found.kind == SymbolKind::Constraint)
+    }
 
-            if let Some(number) = evaluate(program, model, &self.context, argument) {
-                arguments.push(Bound::Known(number));
+    /// Each argument of `constraint`, on a value of type `ty`, as a number
+    /// when it's known now: in hundredths and the like for a built-in's
+    /// bound on a `Decimal`.
+    fn known_arguments(
+        &self,
+        ty: &Type,
+        constraint: &ConstraintUse,
+        named: bool,
+    ) -> Vec<Option<i64>> {
+        let (program, model, context) = (self.gen.program, &self.gen.model, &self.context);
+
+        (constraint.arguments.iter())
+            .map(|argument| match ty {
+                Type::Decimal(places) if !named => {
+                    decimal_bound(program, model, context, argument, *places)
+                }
+                _ => evaluate(program, model, context, argument),
+            })
+            .collect()
+    }
+
+    /// Works out each argument of `constraint`, on a value of type `ty`, that
+    /// isn't known now into a C variable, so later checks read what it was
+    /// here: a `let`'s constraints are checked against the arguments as they
+    /// were when it was named, and a loop counter's against those it had when
+    /// the loop began. `None` stands for an argument known now.
+    pub fn hold_arguments(&mut self, ty: &Type, constraint: &ConstraintUse) -> Vec<Option<String>> {
+        let checked = match (constraint.each, list_item(ty)) {
+            (true, Some(item)) => item.clone(),
+            _ => ty.clone(),
+        };
+
+        let found = self.find_constraint(constraint);
+        let numbers = self.known_arguments(&checked, constraint, found.is_some());
+
+        let types: Vec<Type> = match &found {
+            Some(found) => (self.gen.parameters_of(found).into_iter().skip(1))
+                .map(|(_, ty)| ty)
+                .collect(),
+            None => vec![builtin_argument_type(&checked, constraint); constraint.arguments.len()],
+        };
+
+        let mut held = Vec::new();
+
+        for ((argument, number), wanted) in constraint.arguments.iter().zip(numbers).zip(types) {
+            // The checker gave a type to every argument it can read.
+            let typed = !matches!(self.gen.facts.type_of(argument.id), Type::Unknown);
+
+            if number.is_some() || !typed {
+                held.push(None);
                 continue;
             }
 
-            let c = self.value(argument, &Type::Int);
-            let held = self.variable("argument", &Type::Int);
-            self.line(format!("{held} = {c};"));
-            arguments.push(Bound::Read(held));
+            let (c, given) = self.eval(argument, Some(&wanted));
+            let kept = self.gen.keep_bound(&given, &wanted);
+            let c = self.convert(c, &given, &kept);
+
+            let variable = self.variable("argument", &kept);
+            self.line(format!("{variable} = {c};"));
+            held.push(Some(variable));
         }
 
-        arguments
-    }
-
-    /// A C expression that is true when `counter`, a loop counter's C
-    /// variable, keeps `constraint`, whose `arguments` `counter_arguments`
-    /// worked out; `None` when it holds for every value.
-    pub fn counter_test(
-        &mut self,
-        counter: &str,
-        constraint: &ConstraintUse,
-        arguments: &[Bound],
-    ) -> Option<String> {
-        let aggregate = self.aggregate.clone();
-
-        let found = self
-            .gen
-            .model
-            .resolve(&self.context, aggregate.as_deref(), &constraint.name)
-            .filter(|found| found.kind == SymbolKind::Constraint);
-
-        if let Some(found) = found {
-            let mut passed = vec![counter.to_string()];
-            passed.extend(arguments.iter().map(Bound::c));
-
-            return Some(self.call_into(&c_name(&found), passed, &Type::Bool));
-        }
-
-        match (constraint.name.text().as_str(), arguments) {
-            ("Range", [low, high]) => int_range_test(counter, &Type::Int, low, high),
-            _ => None,
-        }
+        held
     }
 
     /// Whether `argument` reads a name bound here, such as another parameter,
-    /// and every name it reads is one, so it can be worked out in C. The
-    /// checker gave it a type only then.
+    /// or a constant, and every name it reads is one, so it can be worked out
+    /// in C. The checker gave it a type only then.
     fn reads_parameters(&self, argument: &Expr) -> bool {
         let mut names = Vec::new();
         names_in(argument, &mut names);
 
         let typed = !matches!(self.gen.facts.type_of(argument.id), Type::Unknown);
 
-        typed && !names.is_empty() && names.iter().all(|name| self.lookup(name).is_some())
+        let readable = |name: &&Expr| match &name.kind {
+            ExprKind::Name(text) => {
+                self.lookup(text).is_some()
+                    || matches!(self.gen.facts.meaning(name.id), Some(Meaning::Const(_)))
+            }
+            _ => false,
+        };
+
+        typed && !names.is_empty() && names.iter().all(readable)
     }
 }
 
-/// One end of a `Range` or `Length`, or an argument of a loop counter's
-/// constraint: a number known now, or C that reads it while the program runs.
-pub enum Bound {
+/// One end of a `Range` or `Length`: a number known now, or C that reads it
+/// while the program runs.
+enum Bound {
     Known(i64),
     Read(String),
 }
@@ -303,10 +348,10 @@ impl Bound {
 }
 
 /// Adds each bare name `value` reads to `names`, as `names_in` does for the
-/// checker: the names of the parameters a constraint's argument reads.
-fn names_in(value: &Expr, names: &mut Vec<String>) {
+/// checker: the parameters and constants a constraint's argument reads.
+fn names_in<'e>(value: &'e Expr, names: &mut Vec<&'e Expr>) {
     match &value.kind {
-        ExprKind::Name(name) => names.push(name.clone()),
+        ExprKind::Name(_) => names.push(value),
         ExprKind::Field(receiver, _) => names_in(receiver, names),
         ExprKind::Unary(_, operand) => names_in(operand, names),
         ExprKind::Binary(_, left, right) => {
@@ -329,6 +374,15 @@ fn names_in(value: &Expr, names: &mut Vec<String>) {
             }
         }
         _ => {}
+    }
+}
+
+/// The type a built-in constraint takes its arguments in, on a value of
+/// type `ty`: the `Decimal` itself for a `Range` on one, and else `Int`.
+fn builtin_argument_type(ty: &Type, constraint: &ConstraintUse) -> Type {
+    match ty {
+        Type::Decimal(_) if constraint.name.text() == "Range" => ty.clone(),
+        _ => Type::Int,
     }
 }
 

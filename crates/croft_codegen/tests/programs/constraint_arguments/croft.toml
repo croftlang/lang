@@ -1,0 +1,5 @@
+[package]
+name = "constraint_arguments"
+
+[target.test]
+main = "Check"

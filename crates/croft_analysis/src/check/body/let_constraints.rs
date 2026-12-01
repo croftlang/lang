@@ -7,6 +7,7 @@ use croft_syntax::ast::{
     ConstraintUse, Expr, ExprKind, FieldValue, Identifier, LoopCounter, Statement, TypeExpr,
 };
 
+use super::known_constraints::named_values;
 use super::BodyChecker;
 use crate::check::constraints::ConstraintPlace;
 use crate::check::evaluate::Bindings;
@@ -15,9 +16,9 @@ use crate::types::Type;
 
 impl<'c, 'a> BodyChecker<'c, 'a> {
     /// Checks a `let`'s constraints: `each` only on a list, each on the type
-    /// it checks, no `or Error`, a
+    /// it checks with arguments of the types it takes, no `or Error`, a
     /// `Length` known when the program is compiled, and a first value that
-    /// keeps them all when it is known.
+    /// keeps them all when it and the names they read are known.
     pub(super) fn check_let_constraints(
         &mut self,
         name: &Identifier,
@@ -34,8 +35,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             }
 
             self.checker.check_constraint_use(&self.scope, constraint);
-            self.checker
-                .check_constrained_type(&self.scope, constraint, ty);
+            self.check_arguments_of(constraint, ty);
         }
 
         self.checker
@@ -47,20 +47,23 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             return;
         };
 
+        let bindings = self.known_locals();
+
         for constraint in constraints.iter().filter(|c| c.error.is_none()) {
             if self
                 .checker
-                .keeps_constraint(&self.scope, &Bindings::new(), constraint, known)
+                .keeps_constraint(&self.scope, &bindings, constraint, known)
                 != Some(false)
             {
                 continue;
             }
 
             let message = format!(
-                "`{}` starts as `{}`, which breaks `{}`",
+                "`{}` starts as `{}`, which breaks `{}`{}",
                 name.name,
                 known.describe(),
-                constraint.text()
+                constraint.text(),
+                with_names(constraint, &bindings)
             );
 
             self.error(message, value.span);
@@ -140,7 +143,8 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
     }
 
     /// Checks the value `set` gives a `let` name, when it is known, against
-    /// the constraints the `let` wrote.
+    /// the constraints the `let` wrote, reading the names whose values are
+    /// known as they were when it was named.
     pub(super) fn check_set_constraints(&mut self, name: &Identifier, value: &Expr) {
         let Some(local) = self.local(&name.name).filter(|local| local.settable) else {
             return;
@@ -156,20 +160,23 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             return;
         };
 
+        let bindings = self.known_locals();
+
         for constraint in &constraints {
             if self
                 .checker
-                .keeps_constraint(&self.scope, &Bindings::new(), constraint, &known)
+                .keeps_constraint(&self.scope, &bindings, constraint, &known)
                 != Some(false)
             {
                 continue;
             }
 
             let message = format!(
-                "`{}` is set to `{}`, which breaks `{}`",
+                "`{}` is set to `{}`, which breaks `{}`{}",
                 name.name,
                 known.describe(),
-                constraint.text()
+                constraint.text(),
+                with_names(constraint, &bindings)
             );
 
             self.error(message, value.span);
@@ -285,6 +292,18 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
         (times > 0).then_some(times)
     }
+}
+
+/// ", with `low` as `3`", naming the known value of each name the
+/// constraint's arguments read, or nothing when they read none.
+fn with_names(constraint: &ConstraintUse, bindings: &Bindings) -> String {
+    let named = named_values(constraint, bindings, "as");
+
+    if named.is_empty() {
+        return String::new();
+    }
+
+    format!(", with {}", named.join(" and "))
 }
 
 /// The `Length` among `constraints`, when there is one.

@@ -152,3 +152,44 @@ fn each_on_a_let_needs_a_list() {
 
     assert_error(&service(body), "`each` can only be used on a list");
 }
+
+#[test]
+fn a_let_constraint_argument_must_name_something() {
+    let body = "let left: Int where Range(0, missing) = 1\nleft";
+
+    assert_error(&service(body), "can't find `missing` here");
+}
+
+#[test]
+fn a_let_constraint_argument_must_have_the_type_it_takes() {
+    let body = "let left: Int where Range(0, \"nine\") = 1\nleft";
+
+    assert_error(&service(body), "expected `Int`, found `String`");
+}
+
+#[test]
+fn a_let_constraint_can_read_a_value_only_known_while_running() {
+    let body = "let low = extra + 1\n\
+                let left: Int where Range(low, 9) = 1\n\
+                set left = extra\n\
+                left";
+
+    assert_eq!(errors(&service(body)), Vec::<String>::new());
+}
+
+#[test]
+fn a_let_constraint_reads_the_known_values_of_names_before_it() {
+    let body = "let low = 3\nlet left: Int where Range(low, 9) = 1\nleft";
+
+    assert_error(
+        &service(body),
+        "`left` starts as `1`, which breaks `Range(low, 9)`, with `low` as `3`",
+    );
+
+    let set = "let low = 3\nlet left: Int where Range(low, 9) = 5\nset left = 12\nleft";
+
+    assert_error(
+        &service(set),
+        "`left` is set to `12`, which breaks `Range(low, 9)`, with `low` as `3`",
+    );
+}

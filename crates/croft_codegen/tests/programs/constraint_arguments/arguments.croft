@@ -1,0 +1,120 @@
+// Constraints whose arguments are only known while the program runs, on a
+// `let` and on a parameter, and ones that read a constant that isn't a
+// number, on a field and on a result. A `let`'s arguments are worked out
+// once, when it's named, and the value `set` gives it later is checked
+// against those. With no arguments every value keeps its constraints; with
+// a case and a number, such as `let 3`, a value breaks one and the program
+// stops.
+context Holding
+
+import { Decimal } from Std.Numbers
+import { starts_with, to_int } from Std.Text
+
+error WrongAnswer
+
+const STEP: Int = 2
+
+const PREFIX: String = "0"
+
+constraint AtLeast(number: Int, low: Int) = number >= low
+
+constraint StartsWith(text: String, start: String) = text.starts_with(start)
+
+fn check(holds: Bool): Result<Unit, WrongAnswer> = {
+    if holds {
+        Ok(Unit)
+    }
+    Err(WrongAnswer)
+}
+
+// A field's constraint that reads a constant.
+value Code {
+    text: String where StartsWith(PREFIX)
+}
+
+// A result's constraint that reads a constant.
+fn coded(text: String): String where StartsWith(PREFIX) = text
+
+// A parameter's constraint that reads another parameter and a constant.
+fn gap(low: Int, high: Int where AtLeast(low + STEP)): Int = high - low
+
+// A `let` whose constraint reads a parameter.
+fn above(low: Int, number: Int): Int = {
+    let checked: Int where AtLeast(low) = number
+    checked
+}
+
+service Check(): Result<Unit, WrongAnswer> {
+    calls { Arguments }
+} = {
+    let given = Arguments.all()
+    let case = given.first.unwrap_or("")
+    let number = given.get(1).unwrap_or("0").to_int().unwrap_or(0)
+
+    // A constraint's arguments are read when the name is given its first
+    // value: `top` changes afterwards, and `held` is still checked against
+    // what it was.
+    let top = number + 4
+    let held: Int where Range(number, top) = number
+    set top = number
+    if case == "set" {
+        set held = number + 5
+        Ok(Unit)
+    }
+    set held = number + 4
+    check(held == number + 4 && top == number)?
+
+    if case == "let" {
+        check(above(number, 1) == 1)?
+        Ok(Unit)
+    }
+    if case == "each" {
+        let low: List<Int> where each AtLeast(number) = [1, 2]
+        check(low.length == 2)?
+        Ok(Unit)
+    }
+    if case == "text" {
+        let prefix = number.to_string()
+        let wrong: String where StartsWith(prefix) = "0x"
+        check(wrong == "0x")?
+        Ok(Unit)
+    }
+    if case == "decimal" {
+        let cost: Decimal<2> where Range(0, number) = 0.50
+        check(cost == 0.50)?
+        Ok(Unit)
+    }
+    if case == "gap" {
+        check(gap(number, number + 1) == 1)?
+        Ok(Unit)
+    }
+    if case == "field" {
+        let broken = Code { text: number.to_string() }
+        check(broken.text != "")?
+        Ok(Unit)
+    }
+    if case == "result" {
+        check(coded(number.to_string()) != "")?
+        Ok(Unit)
+    }
+
+    check(above(number, 1) == 1)?
+
+    let items: List<Int> where each AtLeast(number) = [1, 2]
+    check(items.length == 2)?
+
+    let start = number.to_string()
+    let code: String where StartsWith(start) = "0x"
+    check(code == "0x")?
+    check(Code { text: start }.text == "0")?
+    check(coded(start) == "0")?
+
+    let price: Decimal<2> where Range(0, number + 1) = 0.50
+    check(price == 0.50)?
+
+    // An argument that calls a port, worked out once.
+    let counted: Int where AtLeast(Arguments.all().length) = 2
+    check(counted == 2)?
+
+    check(gap(number, number + STEP) == STEP)
+}

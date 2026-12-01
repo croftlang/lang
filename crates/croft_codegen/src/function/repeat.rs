@@ -74,7 +74,9 @@ impl<'g, 'a> Writer<'g, 'a> {
                 // before the loop starts, as its bounds are.
                 let others: Vec<_> = (counter.constraints.iter().enumerate())
                     .filter(|(at, _)| Some(*at) != found)
-                    .map(|(_, constraint)| (constraint, self.counter_arguments(constraint)))
+                    .map(|(_, constraint)| {
+                        (constraint, self.hold_arguments(&Type::Int, constraint))
+                    })
                     .collect();
 
                 self.open(format!(
@@ -85,8 +87,10 @@ impl<'g, 'a> Writer<'g, 'a> {
                     last = Some(format!("if ({variable} == {high}) break;"));
                 }
 
-                for (constraint, arguments) in &others {
-                    if let Some(test) = self.counter_test(&variable, constraint, arguments) {
+                for (constraint, held) in &others {
+                    if let Some(test) =
+                        self.constraint_test(&variable, &Type::Int, constraint, held)
+                    {
                         allowed.push(test);
                     }
                 }
