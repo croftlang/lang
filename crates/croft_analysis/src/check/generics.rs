@@ -34,29 +34,17 @@ impl<'a> Checker<'a> {
         (!function.type_parameters.is_empty()).then_some(function)
     }
 
-    /// The context an instance of `template` used from `scope` is made in.
-    /// A generic function's is the template's own, so its body means what it
-    /// means there, whoever calls it. A generic value's is the one using it,
-    /// or the template's own when the domain uses it, since the domain isn't
-    /// a context instances can be added to.
-    pub(super) fn instance_context(&self, scope: &Scope, template: &Resolved) -> String {
-        if scope.context.is_domain || self.generic_function(template).is_some() {
-            return template.context.clone();
-        }
-
-        scope.context.name.name.clone()
-    }
-
     /// The instance of `template` for these type arguments, written out from
-    /// its `instance_context`, or `None` once it has been asked for, to be
-    /// made in the next round.
+    /// the template's context, or `None` once it has been asked for, to be
+    /// made in the next round. Every instance is made in the template's
+    /// context, whoever uses it, so its body, fields and constraints mean
+    /// what they mean there, and `Pair<Int, Int>` is one type everywhere.
     pub(super) fn instance(
         &self,
-        scope: &Scope,
         template: &Resolved,
         arguments: Vec<TypeExpr>,
     ) -> Option<Resolved> {
-        let context = &self.instance_context(scope, template);
+        let context = &template.context;
         let name = instance_name(&template.name, &arguments);
 
         if let Some(found) = self.lookup(context, &name) {
@@ -65,7 +53,6 @@ impl<'a> Checker<'a> {
 
         let request = Request {
             context: context.clone(),
-            template_context: template.context.clone(),
             template: template.name.clone(),
             arguments,
         };

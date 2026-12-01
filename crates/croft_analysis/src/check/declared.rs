@@ -33,7 +33,7 @@ impl<'a> Checker<'a> {
             _ => match self.resolve(scope, &ty.path) {
                 Some(found) if self.generic_value(&found).is_some() => {
                     let instance = (self.arguments_for_instance(scope, &found, &ty.arguments))
-                        .and_then(|arguments| self.instance(scope, &found, arguments));
+                        .and_then(|arguments| self.instance(&found, arguments));
 
                     instance.map_or(Type::Unknown, Type::Named)
                 }
@@ -56,11 +56,10 @@ impl<'a> Checker<'a> {
         template: &Resolved,
         arguments: &[TypeExpr],
     ) -> Option<Vec<TypeExpr>> {
-        let context = self.instance_context(scope, template);
-
         (arguments.iter())
             .map(|argument| {
-                let written = self.type_expr_of(&self.lower_type(scope, argument), &context)?;
+                let written =
+                    self.type_expr_of(&self.lower_type(scope, argument), &template.context)?;
 
                 if written.text() == argument.text() {
                     return Some(argument.clone());

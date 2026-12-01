@@ -1,14 +1,15 @@
 //! Generics. `value Pair<A, B>` and `fn first<T>` are templates: they are
 //! checked and compiled only as instances, such as `Pair<Int, String>` or
-//! `first<RoomId>`, made where they are used. Making an instance can lead to
+//! `first<RoomId>`, made when they are used. Making an instance can lead to
 //! another, so checking runs in rounds until no new instance is asked for.
 //! Each instance is a copy of its template with the type arguments written
-//! in, so it is checked and compiled like anything written by hand. A generic
-//! function's is added to the context that declares it, so its body means
-//! what it means there, whoever calls it; its type arguments are written out
-//! in full and may name types the caller doesn't export. A generic value's is
-//! added to the context that uses it, or to the one that declares it when the
-//! domain uses it, since the domain isn't a context instances can be added to.
+//! in, so it is checked and compiled like anything written by hand. It's
+//! added to the context that declares the template, whoever uses it, so its
+//! body, fields and constraints mean what they mean there, and each set of
+//! type arguments makes one instance for the whole program: `Pair<Int, Int>`
+//! is the same type in every context and the domain. Its type arguments are
+//! written out in full and may name types the context using it doesn't
+//! export.
 
 mod instantiate;
 mod renumber;
@@ -17,26 +18,24 @@ pub use instantiate::instance_file;
 
 use croft_syntax::ast::TypeExpr;
 
-/// An instance a context needs: the template, where it is declared, and
+/// An instance the program needs: the template, where it's declared, and
 /// the types written in for its type parameters.
 #[derive(Debug, Clone)]
 pub struct Request {
-    /// The context the instance is made in: the template's own for a
-    /// function, and for a value the one that uses it, or the template's own
-    /// when the domain uses it.
+    /// The context that declares the template, where the instance is made.
     pub context: String,
-    pub template_context: String,
+    /// The template's name, such as `Pair`.
     pub template: String,
+    /// The types written in for the template's type parameters, written out
+    /// from `context`.
     pub arguments: Vec<TypeExpr>,
 }
 
-/// Two requests are the same when they make the same instance in the same
-/// place, however the type arguments were written.
+/// Two requests are the same when they make the same instance of the same
+/// template, however the type arguments were written.
 impl PartialEq for Request {
     fn eq(&self, other: &Request) -> bool {
-        self.context == other.context
-            && self.template_context == other.template_context
-            && self.name() == other.name()
+        self.context == other.context && self.name() == other.name()
     }
 }
 

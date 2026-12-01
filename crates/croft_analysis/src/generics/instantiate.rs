@@ -9,13 +9,13 @@ use croft_syntax::SourceId;
 use super::renumber::renumber;
 use super::Request;
 
-/// A file holding the instance a request asks for, in the context it's made
-/// in, or `None` when the template can't be found in `files`.
+/// A file holding the instance a request asks for, in its template's
+/// context, or `None` when the template can't be found in `files`.
 pub fn instance_file(request: &Request, files: &[File], source: SourceId) -> Option<File> {
     let item = files
         .iter()
         .flat_map(|file| &file.contexts)
-        .filter(|context| context.name.name == request.template_context)
+        .filter(|context| context.name.name == request.context)
         .flat_map(|context| &context.items)
         .find_map(|item| match item {
             ContextItem::Value(value)
