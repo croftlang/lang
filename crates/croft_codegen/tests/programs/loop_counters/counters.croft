@@ -1,0 +1,98 @@
+// Counted loops whose counters carry constraints after their `Range`: each
+// runs its body only for the values every constraint allows, in order.
+context Counting
+
+error WrongAnswer
+
+constraint Even(number: Int) = number % 2 == 0
+
+constraint AtLeast(number: Int, low: Int) = number >= low
+
+fn check(holds: Bool): Result<Unit, WrongAnswer> = {
+    if holds {
+        Ok(Unit)
+    }
+    Err(WrongAnswer)
+}
+
+service Check(): Result<Unit, WrongAnswer> {
+    calls { Arguments }
+} = {
+    // A named constraint.
+    let evens: List<Int> where Length(0, 10) = []
+    loop (let i where Range(0, 9), Even) {
+        set evens = evens.add(i)
+    }
+    check(evens == [0, 2, 4, 6, 8])?
+
+    // A named constraint with a known argument.
+    let high: List<Int> where Length(0, 10) = []
+    loop (let i where Range(0, 9), AtLeast(7)) {
+        set high = high.add(i)
+    }
+    check(high == [7, 8, 9])?
+
+    // An argument only known while the program runs.
+    let start = evens.length
+    let later: List<Int> where Length(0, 10) = []
+    loop (let i where Range(0, 9), AtLeast(start)) {
+        set later = later.add(i)
+    }
+    check(later == [5, 6, 7, 8, 9])?
+
+    // An argument that calls a port, worked out once before the loop.
+    let given: List<Int> where Length(0, 10) = []
+    loop (let i where Range(0, 9), AtLeast(Arguments.all().length + 8)) {
+        set given = given.add(i)
+    }
+    check(given == [8, 9])?
+
+    // A `Range` whose end is only known while the program runs.
+    let top = high.length
+    let first: List<Int> where Length(0, 10) = []
+    loop (let i where Range(0, top), Even) {
+        set first = first.add(i)
+    }
+    check(first == [0, 2])?
+
+    // A second `Range`.
+    let middle: List<Int> where Length(0, 10) = []
+    loop (let i where Range(0, 9), Range(3, 4)) {
+        set middle = middle.add(i)
+    }
+    check(middle == [3, 4])?
+
+    // `break` still leaves the loop.
+    let early: List<Int> where Length(0, 10) = []
+    loop (let i where Range(0, 9), Even) {
+        if i > 5 {
+            break
+        }
+        set early = early.add(i)
+    }
+    check(early == [0, 2, 4])?
+
+    // Loops inside loops each keep to their own constraints.
+    let pairs: List<Int> where Length(0, 16) = []
+    loop (let outer where Range(0, 3), Even) {
+        loop (let inner where Range(0, 3), AtLeast(outer + 1)) {
+            set pairs = pairs.add(outer * 10 + inner)
+        }
+    }
+    check(pairs == [1, 2, 3, 23])?
+
+    // A counter that ends at the highest `Int` stops there even when its
+    // constraints rule that value out.
+    let last: List<Int> where Length(0, 10) = []
+    loop (let i where Range(2147483642, 2147483647), Even) {
+        set last = last.add(i - 2147483640)
+    }
+    check(last == [2, 4, 6])?
+
+    // A constraint that allows no value runs the body never.
+    let none: List<Int> where Length(0, 10) = []
+    loop (let i where Range(0, 3), AtLeast(10)) {
+        set none = none.add(i)
+    }
+    check(none.length == 0)
+}

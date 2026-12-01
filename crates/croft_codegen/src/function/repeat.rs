@@ -20,12 +20,16 @@ impl<'g, 'a> Writer<'g, 'a> {
         // itself, since one more would go past 32 bits.
         let mut last = None;
 
+        // A counter's constraints besides the `Range` that gives its bounds,
+        // as tests that say whether the body runs for its value.
+        let mut allowed = Vec::new();
+
         match counter {
             Some(counter) => {
-                let range = counter
-                    .constraints
-                    .iter()
-                    .find(|r| r.name.text() == "Range");
+                let found = (counter.constraints.iter())
+                    .position(|constraint| !constraint.each && constraint.name.text() == "Range");
+
+                let range = found.map(|at| &counter.constraints[at]);
 
                 let arguments = range.map_or(&[][..], |r| &r.arguments[..]);
 
@@ -66,6 +70,13 @@ impl<'g, 'a> Writer<'g, 'a> {
                     _ => format!(" {variable} <= {high}"),
                 };
 
+                // The other constraints' arguments are worked out once,
+                // before the loop starts, as its bounds are.
+                let others: Vec<_> = (counter.constraints.iter().enumerate())
+                    .filter(|(at, _)| Some(*at) != found)
+                    .map(|(_, constraint)| (constraint, self.counter_arguments(constraint)))
+                    .collect();
+
                 self.open(format!(
                     "for ({variable} = {low};{condition}; {variable}++)"
                 ));
@@ -74,12 +85,29 @@ impl<'g, 'a> Writer<'g, 'a> {
                     last = Some(format!("if ({variable} == {high}) break;"));
                 }
 
+                for (constraint, arguments) in &others {
+                    if let Some(test) = self.counter_test(&variable, constraint, arguments) {
+                        allowed.push(test);
+                    }
+                }
+
                 self.bind(&counter.name.name, variable, Type::Int);
             }
             None => self.open("for (;;)"),
         }
 
+        // The body runs only for the values every constraint allows. The
+        // break at the end stays outside it, so a counter whose last value is
+        // ruled out still stops there.
+        if !allowed.is_empty() {
+            self.open(format!("if ({})", allowed.join(" && ")));
+        }
+
         self.block(statements, &Type::Unit);
+
+        if !allowed.is_empty() {
+            self.close();
+        }
 
         if let Some(last) = last {
             self.line(last);

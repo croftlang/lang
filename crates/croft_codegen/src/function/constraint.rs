@@ -211,6 +211,59 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
     }
 
+    /// The arguments of a loop counter's constraint, worked out once before
+    /// the loop starts: each is a number known now, or a variable holding
+    /// what it is when the loop begins. The checker made every one an `Int`.
+    pub fn counter_arguments(&mut self, constraint: &ConstraintUse) -> Vec<Bound> {
+        let mut arguments = Vec::new();
+
+        for argument in &constraint.arguments {
+            let (program, model) = (self.gen.program, &self.gen.model);
+
+            if let Some(number) = evaluate(program, model, &self.context, argument) {
+                arguments.push(Bound::Known(number));
+                continue;
+            }
+
+            let c = self.value(argument, &Type::Int);
+            let held = self.variable("argument", &Type::Int);
+            self.line(format!("{held} = {c};"));
+            arguments.push(Bound::Read(held));
+        }
+
+        arguments
+    }
+
+    /// A C expression that is true when `counter`, a loop counter's C
+    /// variable, keeps `constraint`, whose `arguments` `counter_arguments`
+    /// worked out; `None` when it holds for every value.
+    pub fn counter_test(
+        &mut self,
+        counter: &str,
+        constraint: &ConstraintUse,
+        arguments: &[Bound],
+    ) -> Option<String> {
+        let aggregate = self.aggregate.clone();
+
+        let found = self
+            .gen
+            .model
+            .resolve(&self.context, aggregate.as_deref(), &constraint.name)
+            .filter(|found| found.kind == SymbolKind::Constraint);
+
+        if let Some(found) = found {
+            let mut passed = vec![counter.to_string()];
+            passed.extend(arguments.iter().map(Bound::c));
+
+            return Some(self.call_into(&c_name(&found), passed, &Type::Bool));
+        }
+
+        match (constraint.name.text().as_str(), arguments) {
+            ("Range", [low, high]) => int_range_test(counter, &Type::Int, low, high),
+            _ => None,
+        }
+    }
+
     /// Whether `argument` reads a name bound here, such as another parameter,
     /// and every name it reads is one, so it can be worked out in C. The
     /// checker gave it a type only then.
@@ -224,9 +277,9 @@ impl<'g, 'a> Writer<'g, 'a> {
     }
 }
 
-/// One end of a `Range` or `Length`: a number known now, or C that reads a
-/// parameter while the program runs.
-enum Bound {
+/// One end of a `Range` or `Length`, or an argument of a loop counter's
+/// constraint: a number known now, or C that reads it while the program runs.
+pub enum Bound {
     Known(i64),
     Read(String),
 }

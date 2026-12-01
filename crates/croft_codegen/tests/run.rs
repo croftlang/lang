@@ -1364,6 +1364,14 @@ fn adds_to_a_list_in_place() {
     run_program("appends");
 }
 
+/// A counted loop runs its body only for the values every constraint on its
+/// counter allows, with `break`, loops inside loops, and a counter that ends
+/// at the highest `Int`.
+#[test]
+fn runs_a_loop_for_the_values_its_counter_allows() {
+    run_program("loop_counters");
+}
+
 /// Adding to the list being set copies no whole list, in a service or in a
 /// command: the new items are written straight onto its end.
 #[test]
