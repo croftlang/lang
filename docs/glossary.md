@@ -129,7 +129,9 @@ are single capital letters: `value Pair<A, B> { first: A  second: B }`,
 types is an instance, such as `Pair<Int, String>` or `first_or<TrackingId>`, which
 the compiler makes and checks as if it had been written out by hand, so a
 mistake in a template shows where it is used. A call's type parameters come
-from what it is given, and from the type it must give back.
+from what it is given, and from the type it must give back. A generic
+function's body uses the names of the context that declares it, whoever calls
+it; only the types for its type parameters come from the caller.
 
 ### Single-value type
 A value around one value of another type, so it can't be mixed up with

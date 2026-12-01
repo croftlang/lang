@@ -103,6 +103,7 @@ impl<'a> Checker<'a> {
             let scope = Scope {
                 context,
                 aggregate: None,
+                arguments: &[],
             };
 
             if self.resolve(&scope, &decl.port).as_ref() != Some(&port) {
@@ -163,6 +164,7 @@ impl<'a> Checker<'a> {
         let scope = Scope {
             context,
             aggregate: None,
+            arguments: &[],
         };
 
         let port = self.resolve(&scope, &decl.port);

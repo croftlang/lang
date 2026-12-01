@@ -1,0 +1,4 @@
+[package]
+name = "context_generics"
+
+[target.test]

@@ -87,6 +87,7 @@ impl<'a> Checker<'a> {
         let scope = Scope {
             context,
             aggregate: None,
+            arguments: &[],
         };
 
         match found.kind {

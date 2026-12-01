@@ -1,0 +1,54 @@
+// Generic functions used from another context. Their bodies use names only
+// their own context sees, and their type arguments can be the caller's own types.
+context Maths {
+    export { twice, first_or, Box }
+
+    const LIMIT: Int = 10
+
+    value Tag {
+        n: Int
+    }
+
+    fn double(n: Int): Int = n * 2
+
+    fn twice<T>(item: T, n: Int where Range(0, LIMIT)): Int = {
+        let tag = Tag { n: double(n) }
+        tag.n
+    }
+
+    fn first_or<T>(items: List<T>, fallback: T): T = items.first.unwrap_or(fallback)
+
+    value Box<T> {
+        item: T
+        size: Int
+    }
+}
+
+context Shop {
+    export { total, boxed, secret }
+
+    import { twice, first_or, Box } from Maths
+
+    value Secret {
+        n: Int
+    }
+
+    fn total(): Int = twice(true, 4)
+
+    fn boxed(): Int = {
+        let box: Box<Secret> = Box { item: Secret { n: 3 }, size: 4 }
+        box.item.n + box.size + twice(box, 1)
+    }
+
+    fn secret(): Int = first_or([Secret { n: 7 }], Secret { n: 0 }).n
+}
+
+domain Program {
+    contexts { Maths -> Shop }
+    import { total, boxed, secret } from Shop
+    calls { Console }
+} = {
+    Console.print(total().to_string())
+    Console.print(boxed().to_string())
+    Console.print(secret().to_string())
+}

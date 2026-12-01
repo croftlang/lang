@@ -13,6 +13,7 @@ impl<'a> Checker<'a> {
         let scope = Scope {
             context,
             aggregate: Some(&aggregate.name.name),
+            arguments: &[],
         };
 
         self.check_fields(&scope, &aggregate.fields);

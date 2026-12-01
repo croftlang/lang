@@ -84,6 +84,7 @@ impl<'a> Checker<'a> {
         let scope = Scope {
             context,
             aggregate: None,
+            arguments: &[],
         };
 
         self.check_names(context);
@@ -124,6 +125,7 @@ impl<'a> Checker<'a> {
 
         for function in &context.functions {
             if function.type_parameters.is_empty() {
+                let scope = self.instance_scope(context, &function.name.name);
                 self.check_function(&scope, function);
             } else {
                 self.check_type_parameters(&function.type_parameters);
