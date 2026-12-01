@@ -3,7 +3,8 @@
 //! A name is looked up in the current aggregate, then the context, then the
 //! names the context imports with `import`. A name can also be written with its
 //! context in front, `Dungeon.Room.EnemyDefeated` or `Std.Files.FileError`, if
-//! that context exports it, or if it's a type argument the instance being
+//! that context exports it, if it's the context's own name, since a context
+//! sees all its own names, or if it's a type argument the instance being
 //! checked was made for, since those name the caller's types, which the
 //! caller may keep to itself.
 
@@ -85,7 +86,7 @@ impl<'a> Checker<'a> {
     /// Finds what a path names, without noting it for editors: in the
     /// aggregate, the context, its imports, the standard contexts that need no
     /// import, then a context written in front, which must export it unless
-    /// it's one of the instance's type arguments.
+    /// it's the context's own or one of the instance's type arguments.
     pub(super) fn find_path(&self, scope: &Scope, path: &Path) -> Option<Resolved> {
         let text = path.text();
         let local = scope.context.name.name.as_str();
@@ -115,6 +116,12 @@ impl<'a> Checker<'a> {
         }
 
         let (context, rest) = self.split_context(path)?;
+
+        // A context sees all its own names, so `Back.Secret` inside `Back`
+        // needn't be exported.
+        if context == local {
+            return self.lookup(local, &rest);
+        }
 
         if self.is_exported(&context, &rest) || names_argument(scope.arguments, &text) {
             return self.lookup(&context, &rest);

@@ -1,0 +1,5 @@
+[package]
+name = "generic_contexts"
+
+[target.test]
+main = "Check"

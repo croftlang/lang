@@ -94,3 +94,57 @@ fn reports_an_imported_type_argument_the_instance_cant_take() {
         vec!["`Ward.Beds` isn't an error, so it can't be the error side of a `Result`"]
     );
 }
+
+/// A generic value written in a body with too few or too many type
+/// arguments is reported there, and makes no instance, which would report
+/// its template's own type parameters instead.
+#[test]
+fn reports_the_type_arguments_a_let_leaves_out_where_its_written() {
+    let body = "let none: Box = Box { item: 3 }\n none.item";
+
+    assert_eq!(
+        front_errors(body),
+        vec!["`Box` takes 1 type arguments, for `Box<T>`, found 0"]
+    );
+
+    let body = "let two: Box<Int, Int> = Box { item: 3 }\n two.item";
+
+    assert_eq!(
+        front_errors(body),
+        vec!["`Box` takes 1 type arguments, for `Box<T>`, found 2"]
+    );
+}
+
+/// Instances that ask for instances without end are reported where the
+/// template asks for the next one, never at the top of the file.
+#[test]
+fn reports_instances_without_end_where_the_template_asks_for_them() {
+    let source = "context Lib {\n\
+         value Box<T> { item: T }\n\
+         fn grow<T>(x: T, n: Int): Int = {\n\
+             if n == 0 {\n\
+                 0\n\
+             }\n\
+             grow(Box { item: x }, n - 1)\n\
+         }\n\
+         fn run(): Int = grow(1, 3)\n\
+     }";
+
+    let file = croft_syntax::parse(source, croft_syntax::SourceId(0)).expect("valid syntax");
+    let errors = crate::check::check(vec![file], None)
+        .err()
+        .unwrap_or_default();
+
+    let found: Vec<(String, u32)> = (errors.iter())
+        .map(|error| (error.message.clone(), error.span.line))
+        .collect();
+
+    assert_eq!(
+        found,
+        vec![(
+            "generic types and functions ask for instances without end, such as `Box<Box<Box<Box<Int>>>>`"
+                .to_string(),
+            7
+        )]
+    );
+}

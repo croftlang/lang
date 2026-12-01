@@ -1,4 +1,4 @@
-// is_ok, is_err, map, map_err and unwrap_or on results.
+// is_ok, is_err, map, map_err, unwrap_or and == on results.
 context Results
 
 error WrongAnswer
@@ -34,6 +34,12 @@ service Check(): Result<Unit, WrongAnswer> = {
     check(name_of(1).unwrap_or("none") == "none")?
     check(broken(20).unwrap_or(0) == 20)?
     check(broken(2).is_err)?
+    check(at_least_ten(12) == at_least_ten(12))?
+    check(at_least_ten(12) != at_least_ten(13))?
+    check(at_least_ten(12) != at_least_ten(3))?
+    check(at_least_ten(3) == at_least_ten(4))?
+    check(check(true) == check(true))?
+    check(check(true) != check(false))?
     let failed = match broken(2) {
         Ok(_) -> false
         Err(e) -> e == Broken

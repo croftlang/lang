@@ -1,4 +1,4 @@
-//! Equality for structs, lists, options and errors, written as functions on demand.
+//! Equality for structs, lists, options, results and errors, written as functions on demand.
 
 use croft_analysis::symbols::SymbolKind;
 use croft_analysis::Type;
@@ -118,6 +118,16 @@ impl<'a> Generator<'a> {
             Type::Option(item) => {
                 let same = self.compare("a->value", "b->value", item);
                 format!("    return a->some == b->some && (!a->some || {same});\n")
+            }
+            // Both worked with the same value, or both failed with the same error.
+            Type::Result(value, error) => {
+                let same_value = self.compare("a->value", "b->value", value);
+                let same_error = self.compare("a->error", "b->error", error);
+
+                format!(
+                    "    if (a->ok != b->ok) {{\n        return 0;\n    }}\n    \
+                     return a->ok ? {same_value} : {same_error};\n"
+                )
             }
             Type::Errors(_) => "    return a->code == b->code;\n".to_string(),
             Type::Named(named) if named.kind == SymbolKind::Enum => {
