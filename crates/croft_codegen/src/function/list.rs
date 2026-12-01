@@ -597,8 +597,9 @@ impl<'g, 'a> Writer<'g, 'a> {
     }
 
     /// Writes the items of `[a, b, c]` straight into `list`, a list of type
-    /// `ty`, stopping a checked build when there are more than it holds. A
-    /// list with room to spare has the rest cleared.
+    /// `ty`, stopping a checked build when there are more than it holds,
+    /// with the message of the `Length` that names its room, if any. A list
+    /// with room to spare has the rest cleared.
     pub fn fill_list(&mut self, list: &str, items: &[croft_syntax::ast::Expr], ty: &Type) {
         let Some(item) = list_item(ty) else {
             return;
@@ -613,14 +614,19 @@ impl<'g, 'a> Writer<'g, 'a> {
         ));
 
         if items.len() as i64 > capacity {
-            self.line(format!(
-                "CROFT_CHECK(0, \"a list has more than {capacity} items\");"
-            ));
+            let plain = format!("a list has more than {capacity} items");
+            let full = self.full_message(ty, capacity, &plain);
+
+            self.line(format!("CROFT_CHECK(0, {full});"));
         }
 
-        for (index, value) in items.iter().take(capacity as usize).enumerate() {
-            self.assign(&format!("{list}.items[{index}]"), value, item);
-        }
+        // An item isn't the place being written, so a list running out of
+        // room while it's worked out doesn't break that place's `Length`.
+        self.growing_into(None, |writer| {
+            for (index, value) in items.iter().take(capacity as usize).enumerate() {
+                writer.assign(&format!("{list}.items[{index}]"), value, item);
+            }
+        });
 
         if (items.len() as i64) < capacity {
             self.clear_unused(list, ty);

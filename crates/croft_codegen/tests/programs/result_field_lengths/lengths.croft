@@ -1,5 +1,6 @@
-// Results and fields whose `Length` allows two items, or one, grown or
-// copied past it in the way the program's arguments choose. Checked, each
+// Results and fields whose `Length` allows two items, or one, grown,
+// copied or given a list literal past it in the way the program's
+// arguments choose. Checked, each
 // stops the program with the message the result or field check gives; a
 // list no `Length` names says only that it's full. Every list of whole
 // numbers has room for two, the most any `Length` here allows.
@@ -23,6 +24,15 @@ fn mark(counts: Map<Int, Int> where Length(0, 2), number: Int): Map<Int, Int> wh
 // No `Length` names the room the list runs out of.
 fn total(numbers: List<Int> where Length(0, 2), number: Int): Int =
     numbers.add(number).length
+
+// A result given a list literal of three numbers.
+fn three(number: Int): List<Int> where Length(0, 2) = [number, number, number]
+
+// A `let` given a list literal of three numbers.
+fn count_three(number: Int): Int = {
+    let numbers: List<Int> where Length(0, 2) = [number, number, number]
+    numbers.length
+}
 
 // A service's result, grown in a block after a `let` of its own.
 service Gather(number: Int): List<Int> where Length(0, 2) = {
@@ -48,12 +58,19 @@ aggregate Pack {
     factory Open(id: PackId, numbers: List<Int> where Length(0, 2)) =
         Pack { id, carrying: numbers.add(1), latest: [] }
 
+    factory Fill(id: PackId, number: Int) =
+        Pack { id, carrying: [number, number, number], latest: [] }
+
     command Carry(item: Int) = {
         set carrying = carrying.add(item)
     }
 
     command Swap(numbers: List<Int> where Length(0, 2)) = {
         set latest = numbers
+    }
+
+    command Refill(item: Int) = {
+        set carrying = [item, item, item]
     }
 }
 
@@ -67,6 +84,7 @@ enum Failure {
 port Shelf {
     fn put(number: Int): Int
     fn replace(numbers: List<Int> where Length(0, 2)): Int
+    fn fill(number: Int): Int
 }
 
 adapter ListShelf for Shelf {
@@ -81,6 +99,11 @@ adapter ListShelf for Shelf {
     fn replace(numbers) = {
         set latest = numbers
         latest.length
+    }
+
+    fn fill(number) = {
+        set items = [number, number, number]
+        items.length
     }
 }
 
@@ -139,6 +162,34 @@ service Start(): Result<Unit, Failure> {
     }
     if chosen.contains("latest") {
         Console.print(Shelf.replace(two).to_string())
+    }
+    if chosen.contains("literal") {
+        Console.print(Kit { items: [count, count, count] }.items.length.to_string())
+    }
+    if chosen.contains("literal_with") {
+        let filled = kit with { items: [count, count, count] }
+        Console.print(filled.items.length.to_string())
+    }
+    if chosen.contains("literal_factory") {
+        Console.print(Pack.Fill(id: 4, number: count)?.carrying.length.to_string())
+    }
+    if chosen.contains("literal_command") {
+        Packs.save(Pack.Open(id: 5, numbers: [])?)?
+        issue Refill(item: count) on Pack(5)?
+        Console.print(Packs.find(5)?.carrying.length.to_string())
+    }
+    if chosen.contains("literal_adapter") {
+        Console.print(Shelf.fill(count).to_string())
+    }
+    if chosen.contains("literal_result") {
+        Console.print(three(count).length.to_string())
+    }
+    if chosen.contains("literal_let") {
+        Console.print(count_three(count).to_string())
+    }
+    if chosen.contains("literal_plain") {
+        let grid: List<List<Int>> where Length(0, 2), each Length(0, 2) = [[count, count, count]]
+        Console.print(grid.length.to_string())
     }
     Ok(Unit)
 }
