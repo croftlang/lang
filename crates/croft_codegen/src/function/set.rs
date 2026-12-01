@@ -24,6 +24,8 @@ impl<'g, 'a> Writer<'g, 'a> {
             self.set_add_in_place(&set, &added, ty);
         }
 
+        self.clear_unused(&set, ty);
+
         set
     }
 
@@ -81,7 +83,8 @@ impl<'g, 'a> Writer<'g, 'a> {
     /// `set.items`: the set's items as a list, in the order they were added.
     pub fn set_items(&mut self, set: &str, set_type: &Type, item: &Type) -> String {
         let items = self.gen.sizes.set_capacity(set_type);
-        let list = self.temp(&self.gen.list_type(item.clone(), items));
+        let list_type = self.gen.list_type(item.clone(), items);
+        let list = self.temp(&list_type);
         let index = self.index_variable();
 
         self.line(format!("{list}.length = {set}.length;"));
@@ -92,6 +95,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         self.line(format!("{list}.items[{index}] = {set}.items[{index}];"));
         self.close();
+        self.clear_unused(&list, &list_type);
 
         list
     }

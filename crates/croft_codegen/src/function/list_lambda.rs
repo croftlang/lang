@@ -68,5 +68,9 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         self.close();
+
+        if matches!(name, "filter" | "map") {
+            self.clear_unused(temp, ty);
+        }
     }
 }

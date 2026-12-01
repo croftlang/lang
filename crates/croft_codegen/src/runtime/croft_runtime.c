@@ -26,6 +26,15 @@ void croft_clear(void *value, unsigned int size)
     }
 }
 
+void croft_clear_unused(void *items, unsigned int size, unsigned int item_size, croft_u16 length)
+{
+    unsigned int used = (unsigned int) length * item_size;
+    if (used >= size) {
+        return;
+    }
+    croft_clear((unsigned char *) items + used, size - used);
+}
+
 void croft_string_set(const char *text, char *out, croft_u16 *length, croft_u16 capacity)
 {
     croft_u16 count = 0;

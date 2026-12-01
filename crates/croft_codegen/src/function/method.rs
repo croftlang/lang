@@ -270,6 +270,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         self.line(format!("{list}.length++;"));
         self.close();
+        self.clear_unused(&list, ty);
 
         list
     }

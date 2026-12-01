@@ -250,6 +250,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         self.line(format!("{lines}.length++;"));
         self.close();
+        self.clear_unused(&lines, ty);
 
         lines
     }
@@ -292,6 +293,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.close();
         self.line(format!("{start} = {found} + {separator}.length;"));
         self.close();
+        self.clear_unused(&parts, ty);
 
         parts
     }

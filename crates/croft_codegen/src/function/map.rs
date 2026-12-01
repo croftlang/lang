@@ -24,6 +24,8 @@ impl<'g, 'a> Writer<'g, 'a> {
             self.map_set_in_place(&map, &k, &v, ty);
         }
 
+        self.clear_unused(&map, ty);
+
         map
     }
 
@@ -97,7 +99,8 @@ impl<'g, 'a> Writer<'g, 'a> {
     /// `map.keys` or `map.values`, as a list with room for every entry.
     pub fn map_list(&mut self, map: &str, map_type: &Type, item: &Type, field: &str) -> String {
         let entries = self.gen.sizes.map_capacity(map_type);
-        let list = self.temp(&self.gen.list_type(item.clone(), entries));
+        let list_type = self.gen.list_type(item.clone(), entries);
+        let list = self.temp(&list_type);
         let index = self.index_variable();
 
         self.line(format!("{list}.length = {map}.length;"));
@@ -108,6 +111,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         self.line(format!("{list}.items[{index}] = {map}.{field}[{index}];"));
         self.close();
+        self.clear_unused(&list, &list_type);
 
         list
     }

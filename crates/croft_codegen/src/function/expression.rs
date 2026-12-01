@@ -203,9 +203,11 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         if self.is_empty(value, ty) {
-            match (list_item(ty), ty) {
-                (Some(_), _) | (None, Type::Set(_)) => self.line(format!("{target}.length = 0;")),
-                (None, _) => self.line(format!("croft_clear(&{target}, sizeof {target});")),
+            if matches!(ty, Type::Option(_)) {
+                self.line(format!("croft_clear(&{target}, sizeof {target});"));
+            } else {
+                self.line(format!("{target}.length = 0;"));
+                self.clear_unused(target, ty);
             }
 
             let empty = self.gen.narrowest(ty);
@@ -366,6 +368,9 @@ impl<'g, 'a> Writer<'g, 'a> {
             }
             _ => self.line(format!("{target} = {source};")),
         }
+
+        // A list, set or map copied item by item has room past its length.
+        self.clear_unused(target, to);
     }
 
     /// Copies a list item by item into one of another size, or with items

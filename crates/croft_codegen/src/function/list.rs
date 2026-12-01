@@ -104,6 +104,10 @@ impl<'g, 'a> Writer<'g, 'a> {
                 }
 
                 self.close();
+
+                if name == "remove" {
+                    self.clear_unused(&temp, ty);
+                }
             }
             "get" => {
                 let position = first(self, &Type::Int);
@@ -176,6 +180,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                 ));
 
                 self.close();
+                self.clear_unused(&temp, ty);
             }
             "reverse" => {
                 self.line(format!("{temp}.length = {list}.length;"));
@@ -186,6 +191,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                 ));
 
                 self.close();
+                self.clear_unused(&temp, ty);
             }
             "drop" | "take" => {
                 let count = first(self, &Type::Int);
@@ -212,6 +218,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                 ));
 
                 self.close();
+                self.clear_unused(&temp, ty);
             }
             _ => self.list_lambda_method(list, item, name, arguments, ty, (&temp, &index)),
         }
@@ -553,6 +560,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             "{sorted}.items[{index}] = {list}.items[{order}[{index}]];"
         ));
         self.close();
+        self.clear_unused(&sorted, ty);
 
         sorted
     }
@@ -589,7 +597,8 @@ impl<'g, 'a> Writer<'g, 'a> {
     }
 
     /// Writes the items of `[a, b, c]` straight into `list`, a list of type
-    /// `ty`, stopping a checked build when there are more than it holds.
+    /// `ty`, stopping a checked build when there are more than it holds. A
+    /// list with room to spare has the rest cleared.
     pub fn fill_list(&mut self, list: &str, items: &[croft_syntax::ast::Expr], ty: &Type) {
         let Some(item) = list_item(ty) else {
             return;
@@ -611,6 +620,10 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         for (index, value) in items.iter().take(capacity as usize).enumerate() {
             self.assign(&format!("{list}.items[{index}]"), value, item);
+        }
+
+        if (items.len() as i64) < capacity {
+            self.clear_unused(list, ty);
         }
     }
 }
