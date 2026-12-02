@@ -25,7 +25,7 @@ impl<'a> Generator<'a> {
             SymbolKind::Constraint,
             SymbolKind::Function,
             SymbolKind::Translation,
-            SymbolKind::Service,
+            SymbolKind::Operation,
         ] {
             for found in self.model.all(kind) {
                 out.push_str(&self.function(&found, prototypes).0);

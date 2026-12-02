@@ -35,9 +35,11 @@ fn count_three(number: Int): Int = {
 }
 
 // A service's result, grown in a block after a `let` of its own.
-service Gather(number: Int): List<Int> where Length(0, 2) = {
-    let first = [number]
-    first.add(number).add(number)
+service Gather {
+    fn run(number: Int): List<Int> where Length(0, 2) = {
+        let first = [number]
+        first.add(number).add(number)
+    }
 }
 
 value Kit {
@@ -107,89 +109,91 @@ adapter ListShelf for Shelf {
     }
 }
 
-service Start(): Result<Unit, Failure> {
-    calls { Arguments, Console, Packs, Shelf }
-} = {
-    let chosen = Arguments.all()
-    let count = chosen.length
-    let two = [count, count + 1]
-    let kit = Kit { items: two }
-    if chosen.contains("result") {
-        Console.print(grow(two, count).length.to_string())
+service Start {
+    fn run(): Result<Unit, Failure> {
+        calls { Arguments, Console, Packs, Shelf }
+    } = {
+        let chosen = Arguments.all()
+        let count = chosen.length
+        let two = [count, count + 1]
+        let kit = Kit { items: two }
+        if chosen.contains("result") {
+            Console.print(grow(two, count).length.to_string())
+        }
+        if chosen.contains("copy") {
+            Console.print(single(two).length.to_string())
+        }
+        if chosen.contains("set") {
+            Console.print(widen([count, count + 1], count + 2).items.length.to_string())
+        }
+        if chosen.contains("map") {
+            Console.print(mark([count: 1, count + 1: 2], count + 2).length.to_string())
+        }
+        if chosen.contains("service") {
+            Console.print(Gather.run(count).length.to_string())
+        }
+        if chosen.contains("plain") {
+            Console.print(total(two, count).to_string())
+        }
+        if chosen.contains("field") {
+            Console.print(Kit { items: two.add(count) }.items.length.to_string())
+        }
+        if chosen.contains("with") {
+            let grown = kit with { items: kit.items.add(count) }
+            Console.print(grown.items.length.to_string())
+        }
+        if chosen.contains("tray") {
+            Console.print(Tray { items: two }.items.length.to_string())
+        }
+        if chosen.contains("factory") {
+            Console.print(Pack.Open(id: 1, numbers: two)?.carrying.length.to_string())
+        }
+        if chosen.contains("command") {
+            Packs.save(Pack.Open(id: 2, numbers: [count])?)?
+            issue Carry(item: count) on Pack(2)?
+            Console.print(Packs.find(2)?.carrying.length.to_string())
+        }
+        if chosen.contains("swap") {
+            Packs.save(Pack.Open(id: 3, numbers: [])?)?
+            issue Swap(numbers: two) on Pack(3)?
+            Console.print(Packs.find(3)?.latest.length.to_string())
+        }
+        if chosen.contains("adapter") {
+            Shelf.put(count)
+            Shelf.put(count)
+            Console.print(Shelf.put(count).to_string())
+        }
+        if chosen.contains("latest") {
+            Console.print(Shelf.replace(two).to_string())
+        }
+        if chosen.contains("literal") {
+            Console.print(Kit { items: [count, count, count] }.items.length.to_string())
+        }
+        if chosen.contains("literal_with") {
+            let filled = kit with { items: [count, count, count] }
+            Console.print(filled.items.length.to_string())
+        }
+        if chosen.contains("literal_factory") {
+            Console.print(Pack.Fill(id: 4, number: count)?.carrying.length.to_string())
+        }
+        if chosen.contains("literal_command") {
+            Packs.save(Pack.Open(id: 5, numbers: [])?)?
+            issue Refill(item: count) on Pack(5)?
+            Console.print(Packs.find(5)?.carrying.length.to_string())
+        }
+        if chosen.contains("literal_adapter") {
+            Console.print(Shelf.fill(count).to_string())
+        }
+        if chosen.contains("literal_result") {
+            Console.print(three(count).length.to_string())
+        }
+        if chosen.contains("literal_let") {
+            Console.print(count_three(count).to_string())
+        }
+        if chosen.contains("literal_plain") {
+            let grid: List<List<Int>> where Length(0, 2), each Length(0, 2) = [[count, count, count]]
+            Console.print(grid.length.to_string())
+        }
+        Ok(Unit)
     }
-    if chosen.contains("copy") {
-        Console.print(single(two).length.to_string())
-    }
-    if chosen.contains("set") {
-        Console.print(widen([count, count + 1], count + 2).items.length.to_string())
-    }
-    if chosen.contains("map") {
-        Console.print(mark([count: 1, count + 1: 2], count + 2).length.to_string())
-    }
-    if chosen.contains("service") {
-        Console.print(Gather(count).length.to_string())
-    }
-    if chosen.contains("plain") {
-        Console.print(total(two, count).to_string())
-    }
-    if chosen.contains("field") {
-        Console.print(Kit { items: two.add(count) }.items.length.to_string())
-    }
-    if chosen.contains("with") {
-        let grown = kit with { items: kit.items.add(count) }
-        Console.print(grown.items.length.to_string())
-    }
-    if chosen.contains("tray") {
-        Console.print(Tray { items: two }.items.length.to_string())
-    }
-    if chosen.contains("factory") {
-        Console.print(Pack.Open(id: 1, numbers: two)?.carrying.length.to_string())
-    }
-    if chosen.contains("command") {
-        Packs.save(Pack.Open(id: 2, numbers: [count])?)?
-        issue Carry(item: count) on Pack(2)?
-        Console.print(Packs.find(2)?.carrying.length.to_string())
-    }
-    if chosen.contains("swap") {
-        Packs.save(Pack.Open(id: 3, numbers: [])?)?
-        issue Swap(numbers: two) on Pack(3)?
-        Console.print(Packs.find(3)?.latest.length.to_string())
-    }
-    if chosen.contains("adapter") {
-        Shelf.put(count)
-        Shelf.put(count)
-        Console.print(Shelf.put(count).to_string())
-    }
-    if chosen.contains("latest") {
-        Console.print(Shelf.replace(two).to_string())
-    }
-    if chosen.contains("literal") {
-        Console.print(Kit { items: [count, count, count] }.items.length.to_string())
-    }
-    if chosen.contains("literal_with") {
-        let filled = kit with { items: [count, count, count] }
-        Console.print(filled.items.length.to_string())
-    }
-    if chosen.contains("literal_factory") {
-        Console.print(Pack.Fill(id: 4, number: count)?.carrying.length.to_string())
-    }
-    if chosen.contains("literal_command") {
-        Packs.save(Pack.Open(id: 5, numbers: [])?)?
-        issue Refill(item: count) on Pack(5)?
-        Console.print(Packs.find(5)?.carrying.length.to_string())
-    }
-    if chosen.contains("literal_adapter") {
-        Console.print(Shelf.fill(count).to_string())
-    }
-    if chosen.contains("literal_result") {
-        Console.print(three(count).length.to_string())
-    }
-    if chosen.contains("literal_let") {
-        Console.print(count_three(count).to_string())
-    }
-    if chosen.contains("literal_plain") {
-        let grid: List<List<Int>> where Length(0, 2), each Length(0, 2) = [[count, count, count]]
-        Console.print(grid.length.to_string())
-    }
-    Ok(Unit)
 }

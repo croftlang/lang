@@ -27,15 +27,17 @@ fn split(doses: List<Int> where each Even or OddDose): Result<Int, OddDose> = do
 
 fn dose_of(mg: Int): Int = mg * 2
 
-service Check(): Result<Unit, WrongAnswer> = {
-    check(give(dose_of(1000)).unwrap_or(0) == 2000)?
-    check(give(dose_of(2500)).is_err)?
-    check(give_later(dose_of(2500)).is_err)?
-    check(split([2, 4]).unwrap_or(0) == 2)?
-    check(split([2, 3]).is_err)?
-    let refused = match give(dose_of(2500)) {
-        Ok(_) -> false
-        Err(e) -> e == Overdosed
+service Check {
+    fn run(): Result<Unit, WrongAnswer> = {
+        check(give(dose_of(1000)).unwrap_or(0) == 2000)?
+        check(give(dose_of(2500)).is_err)?
+        check(give_later(dose_of(2500)).is_err)?
+        check(split([2, 4]).unwrap_or(0) == 2)?
+        check(split([2, 3]).is_err)?
+        let refused = match give(dose_of(2500)) {
+            Ok(_) -> false
+            Err(e) -> e == Overdosed
+        }
+        check(refused)
     }
-    check(refused)
 }

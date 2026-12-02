@@ -8,10 +8,10 @@ domain Logistics {
         Shipping -> Platform
     }
 
-    import { SetUpBooking, RouteCargo, RegisterReports, Track, SAMPLE_CARGO } from Shipping
+    import { Booking, Handling, Tracking, SAMPLE_CARGO } from Shipping
 } = {
-    SetUpBooking()?
-    RouteCargo(SAMPLE_CARGO)?
-    RegisterReports()?
-    Track(SAMPLE_CARGO)?
+    Booking.set_up()?
+    Booking.route(SAMPLE_CARGO)?
+    Handling.register_reports()?
+    Tracking.track(SAMPLE_CARGO)?
 }

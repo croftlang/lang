@@ -110,11 +110,11 @@ context Dungeon {
         fn draw(at: Position): Unit
     }
     fn right(at: Position): Position = Position { x: at.x + 1, y: at.y }
-    service Show(at: Position): Unit {
+    service Show { fn run(at: Position): Unit {
         calls { Screen }
     } = {
         Screen.draw(at)
-    }
+    } }
 }";
 
     let analysis = analyze_source(source);

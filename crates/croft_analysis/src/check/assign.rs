@@ -31,6 +31,7 @@ impl<'a> Checker<'a> {
                 let scope = super::Scope {
                     context,
                     aggregate: None,
+                    service: None,
                     arguments: &[],
                 };
 
@@ -58,6 +59,7 @@ impl<'a> Checker<'a> {
                 let scope = super::Scope {
                     context,
                     aggregate: None,
+                    service: None,
                     arguments: &[],
                 };
 
@@ -151,6 +153,7 @@ impl<'a> Checker<'a> {
         let scope = super::Scope {
             context,
             aggregate: None,
+            service: None,
             arguments: &[],
         };
 
@@ -172,6 +175,7 @@ impl<'a> Checker<'a> {
         let scope = super::Scope {
             context,
             aggregate: None,
+            service: None,
             arguments: &[],
         };
 

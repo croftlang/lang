@@ -3,6 +3,7 @@
 mod declarations;
 mod expressions;
 mod fixtures;
+mod services;
 
 use crate::ast::{ContextDecl, ContextItem, Expr, File, Statement};
 use crate::span::SourceId;

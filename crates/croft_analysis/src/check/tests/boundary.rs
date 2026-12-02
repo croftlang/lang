@@ -50,7 +50,7 @@ fn checks_ports_only_declare_operations() {
 #[test]
 fn checks_services_use_ports() {
     let source = dungeon(&format!(
-        "{SCREEN}\nservice Play(): Unit {{\n calls {{ Screen, Position }}\n}} = Unit"
+        "{SCREEN}\nservice Play {{ fn run(): Unit {{\n calls {{ Screen, Position }}\n}} = Unit }}"
     ));
 
     assert_error(
@@ -192,7 +192,7 @@ fn never_exports_a_repository() {
     );
 
     let calls =
-        "context Scoring {\n service Count(): Unit {\n calls { Rooms } from Dungeon\n } = Unit\n}";
+        "context Scoring {\n service Count { fn run(): Unit {\n calls { Rooms } from Dungeon\n } = Unit }\n}";
     assert_eq!(
         checked(calls),
         Some(vec![format!(
@@ -206,7 +206,7 @@ fn never_exports_what_holds_an_aggregate() {
     let leaks = [
         (
             "Enter",
-            "service Enter(room: Room): Unit = Unit",
+            "service Enter { fn run(room: Room): Unit = Unit }",
             "parameter `room` names aggregate `Room`",
         ),
         (
@@ -216,12 +216,12 @@ fn never_exports_what_holds_an_aggregate() {
         ),
         (
             "Open",
-            "service Open(): Result<Unit, Room.Error> = Ok(Unit)",
+            "service Open { fn run(): Result<Unit, Room.Error> = Ok(Unit) }",
             "its result names `Room.Error` of aggregate `Room`",
         ),
         (
             "Unlock",
-            "service Unlock(): Result<Unit, Room.Locked> = Ok(Unit)",
+            "service Unlock { fn run(): Result<Unit, Room.Locked> = Ok(Unit) }",
             "its result names `Room.Locked` of aggregate `Room`",
         ),
         (
@@ -285,7 +285,7 @@ fn never_exports_what_holds_an_aggregate() {
 
     let shared = "export { Enter, DungeonError, Room.Entered }\n\
                   enum DungeonError {\n include Room.Error\n }\n\
-                  service Enter(room: RoomId): Result<Unit, DungeonError> = Ok(Unit)";
+                  service Enter { fn run(room: RoomId): Result<Unit, DungeonError> = Ok(Unit) }";
     assert_eq!(
         errors(&dungeon(&format!("{shared}\n{ROOM}"))),
         Vec::<String>::new()
@@ -334,7 +334,7 @@ fn calls_only_what_a_repository_declares() {
     let find = "fn find(id: RoomId): Result<Option<Room>, StorageError>";
 
     let service = |body: &str| {
-        format!("service Look(): Result<Unit, StorageError> {{\n calls {{ Rooms }}\n}} = {{\n{body}\n}}")
+        format!("service Look {{ fn run(): Result<Unit, StorageError> {{\n calls {{ Rooms }}\n}} = {{\n{body}\n}} }}")
     };
 
     let found = service("let room = Rooms.find(1)?\nOk(Unit)");
@@ -353,7 +353,7 @@ fn issues_on_an_identity_only_with_a_find_and_a_save() {
             "aggregate Room {{\n id: RoomId\n lit: Bool\n error NotFound\n command Light = {{\n set lit = true\n }}\n }}\n\
              enum Lookup {{\n include Room.NotFound\n include StorageError\n }}\n\
              repository Rooms for Room {{\n{find}\n fn save(room: Room): Result<Unit, StorageError>\n}}\n\
-             service Light(): Result<Unit, Room.Error> {{\n calls {{ Rooms }}\n}} = issue Light on Room(1)"
+             service Light {{ fn run(): Result<Unit, Room.Error> {{\n calls {{ Rooms }}\n}} = issue Light on Room(1) }}"
         ))
     };
 
@@ -379,7 +379,7 @@ fn issues_on_an_identity_only_with_a_find_and_a_save() {
 fn with_contract(contract: &str, call: &str) -> String {
     dungeon(&format!(
         "port Dice {{\n fn roll(low: Int, high: Int): Int {{\n {contract}\n }}\n}}\n\
-         service Play(): Int {{\n calls {{ Dice }}\n}} = {call}"
+         service Play {{ fn run(): Int {{\n calls {{ Dice }}\n}} = {call} }}"
     ))
 }
 
@@ -422,7 +422,7 @@ fn checks_a_port_contract_only_holds() {
 fn checks_a_known_argument_against_a_port_parameter() {
     let source = dungeon(
         "port Dice {\n fn roll(sides: Int where Range(2, 20)): Int\n}\n\
-         service Play(): Int {\n calls { Dice }\n} = Dice.roll(1)",
+         service Play { fn run(): Int {\n calls { Dice }\n} = Dice.roll(1) }",
     );
 
     assert_error(
@@ -436,7 +436,7 @@ fn checks_a_known_argument_against_a_port_parameter() {
 fn checks_a_port_parameter_constraint_that_reads_another_parameter() {
     let source = dungeon(
         "port Dice {\n fn between(low: Int, high: Int where Range(low, 99)): Int\n}\n\
-         service Play(): Int {\n calls { Dice }\n} = Dice.between(6, 1)",
+         service Play { fn run(): Int {\n calls { Dice }\n} = Dice.between(6, 1) }",
     );
 
     assert_error(

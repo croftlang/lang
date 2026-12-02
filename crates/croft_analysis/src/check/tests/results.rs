@@ -30,7 +30,7 @@ fn reports_a_result_whose_error_side_is_not_an_error() {
     );
 
     assert_error(
-        &dungeon("service Look(): Result<Unit, Bool> = Ok(Unit)"),
+        &dungeon("service Look { fn run(): Result<Unit, Bool> = Ok(Unit) }"),
         &not_an_error("Bool"),
     );
 

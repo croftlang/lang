@@ -110,11 +110,20 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             SymbolKind::Function | SymbolKind::Translation | SymbolKind::Constraint => {
                 self.call_declared(&found, arguments, span)
             }
-            SymbolKind::Service if matches!(self.kind, BodyKind::Service) => {
+            SymbolKind::Operation if matches!(self.kind, BodyKind::Service) => {
+                self.check_private_call(&found, span);
                 self.call_declared(&found, arguments, span)
             }
+            SymbolKind::Operation => {
+                self.error("only a service operation can run another service", span);
+                Type::Unknown
+            }
             SymbolKind::Service => {
-                self.error("only a service can run another service", span);
+                let message = format!(
+                    "`{name}` is a service, so call one of its operations: `{name}.operation(...)`"
+                );
+
+                self.error(message, span);
                 Type::Unknown
             }
             SymbolKind::Factory => self.call_factory(&found, arguments, span),
@@ -157,6 +166,31 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
                 Type::Unknown
             }
+        }
+    }
+
+    /// A private operation can only be called by the other operations of
+    /// its own service.
+    fn check_private_call(&mut self, found: &Resolved, span: Span) {
+        let Some((service, operation)) = split_name(&found.name) else {
+            return;
+        };
+
+        let scope = self.checker.scope_of(found);
+
+        let is_private = (scope.context.functions.iter())
+            .find(|f| f.name.name == found.name)
+            .is_some_and(|f| f.is_private);
+
+        let is_own =
+            found.context == self.scope.context.name.name && self.scope.service == Some(service);
+
+        if is_private && !is_own {
+            let message = format!(
+                "`{operation}` is private to `{service}`, so only its own operations can call it"
+            );
+
+            self.error(message, span);
         }
     }
 

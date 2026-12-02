@@ -153,9 +153,9 @@ fn suggests_the_standard_context_of_a_misspelt_variant_in_a_match_arm() {
 fn suggests_the_standard_context_a_service_calls_a_port_from() {
     assert_program_error(
         "fn count(): Int = 1\n\
-         service Now(): Int {\n\
+         service Now { fn run(): Int {\n\
              calls { Clock } from Std.Tiem\n\
-         } = 1",
+         } = 1 }",
         "there's no standard context `Std.Tiem`; did you mean `Std.Time`?",
     );
 }

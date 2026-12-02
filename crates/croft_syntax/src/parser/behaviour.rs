@@ -1,24 +1,55 @@
-//! Functions, services, translations, commands, factories, policies and constraints.
+//! Functions, service operations, translations, commands, factories, policies and constraints.
 
 use super::{ParseResult, Parser};
 use crate::ast::{ConstraintDecl, FunctionDecl, FunctionKind, PolicyDecl};
 use crate::keyword::Keyword;
+use crate::span::Diagnostic;
 use crate::token::TokenKind;
 
 impl Parser {
     /// Anything with a signature: a name, parameters, a return type with
     /// constraints, a contract in braces and a body after `=`. Only the name is required.
     pub(super) fn parse_function(&mut self) -> ParseResult<FunctionDecl> {
+        self.parse_signature(false)
+    }
+
+    /// One operation of a service: `fn take(...) = ...`, or
+    /// `fn private describe(...) = ...` for one only the service's own
+    /// operations can call.
+    pub(super) fn parse_service_operation(&mut self) -> ParseResult<FunctionDecl> {
+        let mut operation = self.parse_signature(true)?;
+        operation.kind = FunctionKind::Service;
+
+        Ok(operation)
+    }
+
+    /// A function, command, factory, translation or operation. `private`
+    /// after `fn` is only allowed when `private_allowed` says so.
+    fn parse_signature(&mut self, private_allowed: bool) -> ParseResult<FunctionDecl> {
         let doc = self.doc();
 
         let kind = match self.advance().kind {
             TokenKind::Keyword(Keyword::Fn) => FunctionKind::Function,
-            TokenKind::Keyword(Keyword::Service) => FunctionKind::Service,
             TokenKind::Keyword(Keyword::Translation) => FunctionKind::Translation,
             TokenKind::Keyword(Keyword::Command) => FunctionKind::Command,
             TokenKind::Keyword(Keyword::Factory) => FunctionKind::Factory,
             _ => unreachable!("only called on a function keyword"),
         };
+
+        // `fn private(...)` is a function called `private`; only a name
+        // after it makes `private` say who can call it.
+        let is_private = kind == FunctionKind::Function
+            && self.check_word("private")
+            && matches!(self.peek_nth(1).kind, TokenKind::Identifier(_));
+
+        if is_private && !private_allowed {
+            let message = "only a service's operations can be private";
+            return Err(Diagnostic::new(message, self.span()));
+        }
+
+        if is_private {
+            self.advance();
+        }
 
         let name = self.expect_identifier()?;
         let type_parameters = self.parse_type_parameters()?;
@@ -55,6 +86,7 @@ impl Parser {
             preconditions,
             calls,
             body,
+            is_private,
         })
     }
 

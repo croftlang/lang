@@ -8,7 +8,7 @@ const DUNGEON: &str = "context Dungeon {\n\
      port Keyboard {\n fn pressed(): Int\n}\n\
      identity RoomId for Room: Int\n\
      aggregate Room {\n id: RoomId\n event Moved { to: Int }\n}\n\
-     service Greet(): Unit {\n calls { Console }\n} = Console.print(\"hello\")\n\
+     service Greet { fn run(): Unit {\n calls { Console }\n} = Console.print(\"hello\") }\n\
      }";
 
 /// The program with `domain` as its domain.
@@ -96,7 +96,7 @@ fn lists_each_called_port_once_under_a_free_name() {
 #[test]
 fn a_service_calls_a_port_from_a_context_upstream_of_it() {
     let arcade = "context Arcade {\n\
-         service Play(): Int {\n calls { Keyboard as keys } from Dungeon\n} = keys.pressed()\n\
+         service Play { fn run(): Int {\n calls { Keyboard as keys } from Dungeon\n} = keys.pressed() }\n\
          }";
 
     let upstream = "domain Game {\n contexts { Dungeon -> Arcade }\n} = Unit";
@@ -114,8 +114,8 @@ fn a_service_calls_a_port_from_a_context_upstream_of_it() {
 fn calls_a_standard_port_from_its_standard_context() {
     let notes = "context Notes {\n\
          import { FileError } from Std.Files\n\
-         service Keep(): Result<Unit, FileError> {\n calls { Files as disk } from Std.Files\n} = {\n\
-         let data = disk.read(\"notes.txt\", 4096)?\n disk.write(\"copy.txt\", data)\n}\n\
+         service Keep { fn run(): Result<Unit, FileError> {\n calls { Files as disk } from Std.Files\n} = {\n\
+         let data = disk.read(\"notes.txt\", 4096)?\n disk.write(\"copy.txt\", data)\n} }\n\
          }";
 
     assert_eq!(errors(notes), Vec::<String>::new());
@@ -125,15 +125,15 @@ fn calls_a_standard_port_from_its_standard_context() {
 fn uses_a_name_given_with_as_in_place_of_the_declared_one() {
     let scoring = "context Scoring {\n\
          import { Room.Moved as Moved, Greet as Welcome } from Dungeon\n\
-         service Start(): Unit = Welcome()\n\
+         service Start { fn run(): Unit = Welcome.run() }\n\
          fn to(moved: Moved): Int = moved.to\n\
          }";
     let domain = "domain Game {\n contexts { Dungeon -> Scoring }\n} = Unit";
     assert!(check_files(&[DUNGEON, scoring, domain]).is_ok());
 
-    let declared = scoring.replace("= Welcome()", "= Greet()");
+    let declared = scoring.replace("= Welcome.run()", "= Greet.run()");
     let found = check_files(&[DUNGEON, &declared, domain]).err().unwrap();
-    assert_eq!(found, ["can't find `Greet` here"]);
+    assert_eq!(found, ["can't find `Greet.run` here"]);
 }
 
 #[test]

@@ -2,4 +2,4 @@
 name = "narrow_numbers"
 
 [target.test]
-main = "Check"
+main = "Check.run"

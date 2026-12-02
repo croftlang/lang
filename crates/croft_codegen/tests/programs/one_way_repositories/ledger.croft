@@ -54,11 +54,13 @@ context Books {
         include WrongAnswer
     }
 
-    service Check(): Result<Unit, Failure> {
-        calls { Ledgers, Archives }
-    } = {
-        Ledgers.keep(Ledger.Open(id: 3, balance: 40)?)?
-        let page = Archives.find(2)?
-        check(page.is_none)
+    service Check {
+        fn run(): Result<Unit, Failure> {
+            calls { Ledgers, Archives }
+        } = {
+            Ledgers.keep(Ledger.Open(id: 3, balance: 40)?)?
+            let page = Archives.find(2)?
+            check(page.is_none)
+        }
     }
 }

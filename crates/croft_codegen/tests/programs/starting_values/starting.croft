@@ -68,37 +68,41 @@ fn blocked(at: Int): Result<Unit, Blocked> = Err(Blocked { at })
 
 // Opens a board with every starting value and saves it. Its Opened event
 // reaches the policy when this service ends.
-service OpenAndSave(id: BoardId): Result<Unit, GameError> {
-    calls { Boards }
-} = {
-    let board = Board.Open(id: id)?
-    check(board.lives == 3 && board.facing == South && !board.welcomed)?
-    let tile = match board.tiles.first {
-        Some(found) -> found.lit && found.label == "floor"
-        None -> false
+service OpenAndSave {
+    fn run(id: BoardId): Result<Unit, GameError> {
+        calls { Boards }
+    } = {
+        let board = Board.Open(id: id)?
+        check(board.lives == 3 && board.facing == South && !board.welcomed)?
+        let tile = match board.tiles.first {
+            Some(found) -> found.lit && found.label == "floor"
+            None -> false
+        }
+        check(tile)?
+        Boards.save(board)?
     }
-    check(tile)?
-    Boards.save(board)?
 }
 
-service Start(): Result<Unit, GameError> {
-    calls { Boards }
-} = {
-    let walking = Speed { x: 2 }
-    check(walking.x == 2 && walking.y == 5)?
-    let climbing = Speed { x: 0, y: 1 }
-    check(climbing.y == 1)?
+service Start {
+    fn run(): Result<Unit, GameError> {
+        calls { Boards }
+    } = {
+        let walking = Speed { x: 2 }
+        check(walking.x == 2 && walking.y == 5)?
+        let climbing = Speed { x: 0, y: 1 }
+        check(climbing.y == 1)?
 
-    let shelf: Shelf<Int> = Shelf { name: "top" }
-    check(shelf.items.length == 0 && shelf.name == "top")?
+        let shelf: Shelf<Int> = Shelf { name: "top" }
+        check(shelf.items.length == 0 && shelf.name == "top")?
 
-    let refused = match blocked(4) {
-        Ok(done) -> false
-        Err(error) -> true
+        let refused = match blocked(4) {
+            Ok(done) -> false
+            Err(error) -> true
+        }
+        check(refused)?
+
+        OpenAndSave.run(1)?
+        let saved = Boards.find(1)?
+        check(saved.welcomed)?
     }
-    check(refused)?
-
-    OpenAndSave(1)?
-    let saved = Boards.find(1)?
-    check(saved.welcomed)?
 }

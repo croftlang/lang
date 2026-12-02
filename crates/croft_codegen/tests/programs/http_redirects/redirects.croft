@@ -20,22 +20,24 @@ context Fetch {
         TooLarge -> "too large"
     }
 
-    service Talk(): Result<Unit, HttpError> {
-        calls { Http, Console }
-    } = {
-        let page = Http.get("http://SERVER/moved", [:])?
-        Console.print(page.status.to_string())
-        Console.print(page.body.to_text())
-        Console.print(page.headers.get("x-step").unwrap_or("none"))
-        Console.print(page.headers.get("location").unwrap_or("none"))
-        Console.print(page.headers.length.to_string())
-        Console.print(outcome(Http.get("http://SERVER/loop", [:])))
-        Console.print(outcome(Http.get("file:///etc/passwd", [:])))
-        Unit
+    service Talk {
+        fn run(): Result<Unit, HttpError> {
+            calls { Http, Console }
+        } = {
+            let page = Http.get("http://SERVER/moved", [:])?
+            Console.print(page.status.to_string())
+            Console.print(page.body.to_text())
+            Console.print(page.headers.get("x-step").unwrap_or("none"))
+            Console.print(page.headers.get("location").unwrap_or("none"))
+            Console.print(page.headers.length.to_string())
+            Console.print(outcome(Http.get("http://SERVER/loop", [:])))
+            Console.print(outcome(Http.get("file:///etc/passwd", [:])))
+            Unit
+        }
     }
 }
 
 domain Program {
     contexts { Fetch }
     import { Talk } from Fetch
-} = Talk()?
+} = Talk.run()?

@@ -38,14 +38,16 @@ fn check(ok: Bool): Result<Unit, WrongAnswer> = {
     Err(WrongAnswer)
 }
 
-service Start(): Result<Unit, WrongAnswer> = {
-    check(timetable().length == 5)?
-    check(timetable().sum(stop -> stop.code) == 15)?
-    let crates = [Crate { weight: 1 }, Crate { weight: 2 }, Crate { weight: 3 }, Crate { weight: 4 }]
-    let truck = Truck.Park(id: 1)?
-    let loaded = match issue Load(crates: crates) on truck {
-        Ok(changed) -> changed.loaded
-        Err(error) -> 0
+service Start {
+    fn run(): Result<Unit, WrongAnswer> = {
+        check(timetable().length == 5)?
+        check(timetable().sum(stop -> stop.code) == 15)?
+        let crates = [Crate { weight: 1 }, Crate { weight: 2 }, Crate { weight: 3 }, Crate { weight: 4 }]
+        let truck = Truck.Park(id: 1)?
+        let loaded = match issue Load(crates: crates) on truck {
+            Ok(changed) -> changed.loaded
+            Err(error) -> 0
+        }
+        check(loaded == 4)?
     }
-    check(loaded == 4)?
 }

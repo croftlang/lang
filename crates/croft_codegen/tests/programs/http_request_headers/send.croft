@@ -20,24 +20,26 @@ context Send {
         TooLarge -> "too large"
     }
 
-    service Talk(): Result<Unit, HttpError> {
-        calls { Http, Console }
-    } = {
-        let seen = Http.get("http://SERVER/seen", ["X-Token": "abc", "X-Empty": ""])?
-        Console.print(seen.body.to_text())
-        let long = Http.get("http://SERVER/" + "a".repeat(990), [:])?
-        Console.print(long.body.to_text())
-        let posted = Http.put("http://SERVER/seen", ["X-Kind": "save"], "sent".to_bytes())?
-        Console.print(posted.body.to_text())
-        Console.print(outcome(Http.get("http://SERVER/seen", ["X-Bad": "a\r\nX-Evil: 1"])))
-        Console.print(outcome(Http.post("http://SERVER/seen", ["X-Bad": "a\nX-Evil: 1"], "".to_bytes())))
-        Console.print(outcome(Http.get("http://SERVER/seen", ["X-Evil: 1\r\nX-Bad": "a"])))
-        Console.print(outcome(Http.delete("http://SERVER/seen", ["X-Evil: 1": "a"])))
-        Unit
+    service Talk {
+        fn run(): Result<Unit, HttpError> {
+            calls { Http, Console }
+        } = {
+            let seen = Http.get("http://SERVER/seen", ["X-Token": "abc", "X-Empty": ""])?
+            Console.print(seen.body.to_text())
+            let long = Http.get("http://SERVER/" + "a".repeat(990), [:])?
+            Console.print(long.body.to_text())
+            let posted = Http.put("http://SERVER/seen", ["X-Kind": "save"], "sent".to_bytes())?
+            Console.print(posted.body.to_text())
+            Console.print(outcome(Http.get("http://SERVER/seen", ["X-Bad": "a\r\nX-Evil: 1"])))
+            Console.print(outcome(Http.post("http://SERVER/seen", ["X-Bad": "a\nX-Evil: 1"], "".to_bytes())))
+            Console.print(outcome(Http.get("http://SERVER/seen", ["X-Evil: 1\r\nX-Bad": "a"])))
+            Console.print(outcome(Http.delete("http://SERVER/seen", ["X-Evil: 1": "a"])))
+            Unit
+        }
     }
 }
 
 domain Program {
     contexts { Send }
     import { Talk } from Send
-} = Talk()?
+} = Talk.run()?

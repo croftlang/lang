@@ -2,4 +2,4 @@
 name = "constant_methods"
 
 [target.test]
-main = "Check"
+main = "Check.run"

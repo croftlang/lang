@@ -60,7 +60,7 @@ fn reports_an_item_listed_twice_in_a_set() {
 #[test]
 fn needs_a_length_on_a_set_that_set_changes() {
     let source = with_sets(
-        " service Collect(extra: Int) = {\n  let seen: Set<Int> = []\n  set seen = seen.add(extra)\n }",
+        " service Collect { fn run(extra: Int) = {\n  let seen: Set<Int> = []\n  set seen = seen.add(extra)\n } }",
     );
 
     assert_error(
@@ -70,8 +70,8 @@ fn needs_a_length_on_a_set_that_set_changes() {
     );
 
     let source = with_sets(
-        " service Collect(extra: Int) = {\n  let seen: Set<Int> where Length(0, 4) = []\n  \
-         loop (let i where Range(1, 10)) {\n   set seen = seen.add(extra)\n  }\n }",
+        " service Collect { fn run(extra: Int) = {\n  let seen: Set<Int> where Length(0, 4) = []\n  \
+         loop (let i where Range(1, 10)) {\n   set seen = seen.add(extra)\n  }\n } }",
     );
 
     assert_eq!(errors(&source), Vec::<String>::new());

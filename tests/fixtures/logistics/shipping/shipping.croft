@@ -3,10 +3,9 @@
 context Shipping
 
 export {
-    SetUpBooking,
-    RouteCargo,
-    RegisterReports,
-    Track,
+    Booking,
+    Handling,
+    Tracking,
     SAMPLE_CARGO,
     TrackingId,
     UnLocode,

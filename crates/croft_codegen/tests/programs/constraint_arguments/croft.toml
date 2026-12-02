@@ -2,4 +2,4 @@
 name = "constraint_arguments"
 
 [target.test]
-main = "Check"
+main = "Check.run"

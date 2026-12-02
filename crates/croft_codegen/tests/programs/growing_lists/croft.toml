@@ -2,4 +2,4 @@
 name = "growing_lists"
 
 [target.test]
-main = "Check"
+main = "Check.run"

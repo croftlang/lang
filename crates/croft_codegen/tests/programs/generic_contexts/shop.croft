@@ -116,12 +116,14 @@ context Top {
         Err(WrongAnswer)
     }
 
-    service Check(): Result<Unit, WrongAnswer> = {
-        check(own() == 3)?
-        check(private() == 17)?
-        check(results() == 7)?
-        check(take(give()) == 5)?
-        check(give().item.length == 1 && give() == give())?
+    service Check {
+        fn run(): Result<Unit, WrongAnswer> = {
+            check(own() == 3)?
+            check(private() == 17)?
+            check(results() == 7)?
+            check(take(give()) == 5)?
+            check(give().item.length == 1 && give() == give())?
+        }
     }
 }
 
@@ -136,7 +138,7 @@ domain Shop {
     import { Check } from Top
     calls { Console }
 } = {
-    match Check() {
+    match Check.run() {
         Ok(_) -> Console.print("ok")
         Err(error) -> Console.print("wrong")
     }

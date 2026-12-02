@@ -9,9 +9,9 @@ fn service(body: &str) -> String {
         "context Counting {{\n\
          import {{ Map }} from Std.Collections\n\
          error Missing\n\
-         service Count(extra: Int): Int = {{\n\
+         service Count {{ fn run(extra: Int): Int = {{\n\
          {body}\n\
-         }}\n}}"
+         }} }}\n}}"
     )
 }
 

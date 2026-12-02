@@ -76,38 +76,40 @@ fn check(ok: Bool): Result<Unit, WrongAnswer> = {
 fn kept(box: Box): Bool =
     box.a == 10 && box.c == 40 && box.facing == East && box.name == "moved"
 
-service Start(): Result<Unit, GameError> {
-    calls { Arguments, Boards }
-} = {
-    let ten = Arguments.all().length + 10
-    let start = Box { a: ten, b: 20, c: 40, facing: East, name: "moved" }
+service Start {
+    fn run(): Result<Unit, GameError> {
+        calls { Arguments, Boards }
+    } = {
+        let ten = Arguments.all().length + 10
+        let start = Box { a: ten, b: 20, c: 40, facing: East, name: "moved" }
 
-    let changed = start with { b: 30 }
-    check(kept(changed) && changed.b == 30)?
+        let changed = start with { b: 30 }
+        check(kept(changed) && changed.b == 30)?
 
-    let outer = Outer { inner: start, label: "made" }
-    let relabelled = outer with { label: "again" }
-    check(kept(relabelled.inner) && relabelled.inner.b == 20 && relabelled.label == "again")?
-    let nested = outer with { inner: outer.inner with { b: 31 } }
-    check(kept(nested.inner) && nested.inner.b == 31 && nested.label == "made")?
+        let outer = Outer { inner: start, label: "made" }
+        let relabelled = outer with { label: "again" }
+        check(kept(relabelled.inner) && relabelled.inner.b == 20 && relabelled.label == "again")?
+        let nested = outer with { inner: outer.inner with { b: 31 } }
+        check(kept(nested.inner) && nested.inner.b == 31 && nested.label == "made")?
 
-    let shelf: Shelf<Int> = Shelf { items: [ten, 5], count: 9, item: 6 }
-    let restocked = shelf with { item: 8 }
-    check(restocked.items.length == 2 && restocked.count == 9 && restocked.item == 8)?
+        let shelf: Shelf<Int> = Shelf { items: [ten, 5], count: 9, item: 6 }
+        let restocked = shelf with { item: 8 }
+        check(restocked.items.length == 2 && restocked.count == 9 && restocked.item == 8)?
 
-    let window = Window { low: ten, high: ten + 5 }
-    let raised = window with { high: ten + 6 }
-    check(raised.low == 10 && raised.high == 16)?
+        let window = Window { low: ten, high: ten + 5 }
+        let raised = window with { high: ten + 6 }
+        check(raised.low == 10 && raised.high == 16)?
 
-    let tile = Board.Tile { id: 1, lit: false, label: "wall" }
-    let renamed = tile with { id: 2 }
-    check(!renamed.lit && renamed.label == "wall" && renamed.id == 2)?
+        let tile = Board.Tile { id: 1, lit: false, label: "wall" }
+        let renamed = tile with { id: 2 }
+        check(!renamed.lit && renamed.label == "wall" && renamed.id == 2)?
 
-    let board = Board.Open(id: 1, lives: 7, spot: start)?
-    check(board.lives == 7 && kept(board.spot) && board.spot.b == 20)?
-    Boards.save(board)?
+        let board = Board.Open(id: 1, lives: 7, spot: start)?
+        check(board.lives == 7 && kept(board.spot) && board.spot.b == 20)?
+        Boards.save(board)?
 
-    issue Move(b: 32) on Board(1)?
-    let moved = Boards.find(1)?
-    check(moved.lives == 7 && kept(moved.spot) && moved.spot.b == 32)?
+        issue Move(b: 32) on Board(1)?
+        let moved = Boards.find(1)?
+        check(moved.lives == 7 && kept(moved.spot) && moved.spot.b == 32)?
+    }
 }

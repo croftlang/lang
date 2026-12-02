@@ -2,4 +2,4 @@
 name = "error_fields"
 
 [target.test]
-main = "Start"
+main = "Start.run"

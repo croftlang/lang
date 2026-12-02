@@ -5,15 +5,17 @@ context Pages {
 
     import { Files, FileError } from Std.Files
 
-    service Show(): Result<Unit, FileError> {
-        calls { Files, Console, Arguments }
-    } = {
-        let folder = Arguments.all().first.unwrap_or(".")
-        let names = Files.list(folder)?
-        loop (let index where Range(0, 15)) {
-            match names.get(index) {
-                Some(name) -> Console.print(name)
-                None -> Unit
+    service Show {
+        fn run(): Result<Unit, FileError> {
+            calls { Files, Console, Arguments }
+        } = {
+            let folder = Arguments.all().first.unwrap_or(".")
+            let names = Files.list(folder)?
+            loop (let index where Range(0, 15)) {
+                match names.get(index) {
+                    Some(name) -> Console.print(name)
+                    None -> Unit
+                }
             }
         }
     }
@@ -22,4 +24,4 @@ context Pages {
 domain Program {
     contexts { Pages }
     import { Show } from Pages
-} = Show()?
+} = Show.run()?

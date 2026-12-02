@@ -27,6 +27,7 @@ mod patterns;
 mod qualified_types;
 mod references;
 mod results;
+mod services;
 mod standard;
 mod starting_values;
 mod text;

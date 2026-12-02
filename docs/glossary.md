@@ -257,7 +257,7 @@ messages shown to the customer are not.
 What a piece of code needs and what it promises, written before its body:
 the constraints on its parameters, after each type or in the braces between
 the signature and `=` (`deadline where Range(0, 3650)`, or a line of its own
-such as `from != to`), and, for services, `calls`; the `where` constraints on
+such as `from != to`), and, for a service's operations, `calls`; the `where` constraints on
 its result; and, for an aggregate, its invariants. The braces are left out
 when there is nothing to say. A contract states domain
 rules once, where they apply, names
@@ -297,11 +297,27 @@ context: `policy UpdateDelivery when HandlingEvent.Registered { ... }`.
 ### Function
 A pure calculation that doesn't belong to one value or aggregate:
 `fn satisfies(itinerary: Itinerary, route: RouteSpecification): Bool = ...`. With no return
-type, a function, service or port operation gives back `Unit`.
+type, a function or operation gives back `Unit`.
 
 ### Service
-The outer layer, where the program meets the world. Lists the ports it uses,
-loads aggregates, issues commands and calls ports.
+The outer layer, where the program meets the world: a named group of
+operations, `service Booking { fn set_up() = ... }`. A service holds no
+state of its own. It may list `calls` before its first operation, for the
+operations that list none of their own; an operation that does list its own
+may only narrow them. In a file with a context header, `service Booking` as
+a header line claims the rest of the file, and a service can be split
+across files that way; each file's `calls` apply only to the operations in
+that file.
+
+### Operation
+What a service does, written with `fn` inside it: it lists the ports it
+uses in `calls`, loads aggregates, issues commands and calls ports. Called
+with its service in front, `Booking.route(SAMPLE_CARGO)?`, from another
+service's operation or the domain; an operation names the others in its own
+service without it. `fn private register(...)` can only be called by the
+other operations of its own service. An operation that calls another in its
+own service lists every port that one calls. Ports, adapters and
+repositories have operations too, written the same way.
 
 ### Body
 Everything after `=`: one expression, or a code block. Bodies are expressions with no `else`. Domain bodies
@@ -577,7 +593,7 @@ when it needs more than the default.
 `croft.toml`, beside the source files. Like Rust's `Cargo.toml`, it holds what
 is about the build rather than the domain: the program's name, and for each
 target the adapter that fills each port (`Clock = "SystemClock"`), the C
-files holding its native functions, and optionally a `main` service to run
+files holding its native functions, and optionally a `main` operation to run
 instead of the domain. A project without one runs its domain on one
 `desktop` target with no adapters.
 
@@ -598,8 +614,10 @@ directly upstream of it, and the arrows may not go round in a circle. A
 context with no relationships is written on its own.
 
 ### Main
-A service a target runs instead of the domain, named by `main` under that
-target in `croft.toml`, such as a test entry point. It takes no parameters.
+A service's operation a target runs instead of the domain, named by `main`
+under that target in `croft.toml` with its service in front, such as
+`main = "Checks.run"` for a test entry point. It takes no parameters and
+isn't private.
 
 ### Target
 A machine to build for, such as `spectrum_48k`, `atari_st`, `desktop` or `test`.

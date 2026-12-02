@@ -1,10 +1,12 @@
-//! Which bodies are checked, and what each starts with in scope.
+//! Which bodies are checked, and what each starts with in scope. A service's
+//! operation sees its service's other operations by their own names.
 
 use croft_syntax::ast::{FunctionDecl, FunctionKind, Parameter};
 
 use super::{BodyChecker, BodyKind};
 use crate::check::{Checker, Scope};
 use crate::program::Context;
+use crate::symbols::split_name;
 use crate::types::Type;
 
 impl<'a> Checker<'a> {
@@ -15,6 +17,7 @@ impl<'a> Checker<'a> {
         let scope = Scope {
             context,
             aggregate: None,
+            service: None,
             arguments: &[],
         };
 
@@ -55,14 +58,27 @@ impl<'a> Checker<'a> {
                 _ => BodyKind::Function,
             };
 
-            let scope = self.instance_scope(context, &function.name.name);
+            let mut scope = self.instance_scope(context, &function.name.name);
+
+            if function.kind != FunctionKind::Service {
+                self.check_function_body(scope, kind, function);
+                continue;
+            }
+
+            scope.service = split_name(&function.name.name).map(|(service, _)| service);
+
+            let before = self.references.borrow().len();
             self.check_function_body(scope, kind, function);
+            let references = self.references.borrow()[before..].to_vec();
+
+            self.check_sibling_calls(scope, function, &references);
         }
 
         for aggregate in &context.aggregates {
             let scope = Scope {
                 context,
                 aggregate: Some(&aggregate.name.name),
+                service: None,
                 arguments: &[],
             };
 

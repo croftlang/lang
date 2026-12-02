@@ -2,7 +2,7 @@
 name = "flags"
 
 [target.test]
-main = "Check"
+main = "Check.run"
 
 [target.test.adapters]
 Quests = "MemoryStorage"

@@ -2,7 +2,7 @@
 name = "with_keeps_fields"
 
 [target.test]
-main = "Start"
+main = "Start.run"
 
 [target.test.adapters]
 Boards = "MemoryStorage"

@@ -58,34 +58,40 @@ fn is_past_target(error: Board.Error): Bool = match error {
 }
 
 // Makes a board and saves it, so its Opened event is kept.
-service OpenAndSave(id: BoardId): Result<Unit, GameError> {
-    calls { Boards }
-} = {
-    let board = Board.Open(id: id, points: 2, target: 10)?
-    Boards.save(board)?
+service OpenAndSave {
+    fn run(id: BoardId): Result<Unit, GameError> {
+        calls { Boards }
+    } = {
+        let board = Board.Open(id: id, points: 2, target: 10)?
+        Boards.save(board)?
+    }
 }
 
 // Makes a board but never saves it, so its Opened event is dropped.
-service OpenOnly(id: BoardId): Result<Unit, GameError> = {
-    let board = Board.Open(id: id, points: 0, target: 5)?
-    check(board.target == 5)?
+service OpenOnly {
+    fn run(id: BoardId): Result<Unit, GameError> = {
+        let board = Board.Open(id: id, points: 0, target: 5)?
+        check(board.target == 5)?
+    }
 }
 
-service Start(): Result<Unit, GameError> {
-    calls { Boards }
-} = {
-    let refused = match Board.Open(id: 3, points: 20, target: 10) {
-        Ok(board) -> false
-        Err(error) -> is_past_target(error)
+service Start {
+    fn run(): Result<Unit, GameError> {
+        calls { Boards }
+    } = {
+        let refused = match Board.Open(id: 3, points: 20, target: 10) {
+            Ok(board) -> false
+            Err(error) -> is_past_target(error)
+        }
+        check(refused)?
+        OpenAndSave.run(1)?
+        let saved = Boards.find(1)?
+        check(saved.points == 2 && saved.welcomed)?
+        OpenOnly.run(2)?
+        let missing = match Boards.find(2) {
+            Ok(board) -> false
+            Err(error) -> true
+        }
+        check(missing)?
     }
-    check(refused)?
-    OpenAndSave(1)?
-    let saved = Boards.find(1)?
-    check(saved.points == 2 && saved.welcomed)?
-    OpenOnly(2)?
-    let missing = match Boards.find(2) {
-        Ok(board) -> false
-        Err(error) -> true
-    }
-    check(missing)?
 }

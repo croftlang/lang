@@ -32,6 +32,7 @@ impl<'a> Checker<'a> {
             let scope = Scope {
                 context,
                 aggregate: None,
+                service: None,
                 arguments: &[],
             };
 

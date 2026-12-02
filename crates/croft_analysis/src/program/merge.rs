@@ -1,4 +1,5 @@
-//! Joining the parts of a context, and of an aggregate, written in different files.
+//! Joining the parts of a context, an aggregate and a service, written in
+//! different files.
 
 use croft_syntax::ast::*;
 
@@ -20,6 +21,7 @@ impl Context {
             constraints: Vec::new(),
             aggregates: Vec::new(),
             functions: Vec::new(),
+            services: Vec::new(),
             policies: Vec::new(),
             ports: Vec::new(),
             adapters: Vec::new(),
@@ -43,6 +45,7 @@ impl Context {
                 ContextItem::Constraint(constraint) => self.constraints.push(constraint),
                 ContextItem::Aggregate(part) => self.add_aggregate(part),
                 ContextItem::Function(function) => self.functions.push(function),
+                ContextItem::Service(part) => self.add_service(part),
                 ContextItem::Policy(policy) => self.policies.push(policy),
                 ContextItem::Port(port) => self.ports.push(port),
                 ContextItem::Adapter(adapter) => self.adapters.push(adapter),
@@ -76,6 +79,28 @@ impl Context {
         aggregate.factories.extend(part.factories);
     }
 
+    /// Adds one file's part of a service. Each operation joins the context's
+    /// functions under its full name, `Movement.take`, and calls the ports
+    /// the part lists unless it lists its own.
+    fn add_service(&mut self, part: ServiceDecl) {
+        for operation in &part.operations {
+            let mut function = operation.clone();
+
+            function.name = Identifier {
+                name: format!("{}.{}", part.name.name, operation.name.name),
+                span: operation.name.span,
+            };
+
+            if function.calls.is_empty() {
+                function.calls = part.calls.clone();
+            }
+
+            self.functions.push(function);
+        }
+
+        self.services.push(part);
+    }
+
     /// The domain as a context of its own: it imports what it uses, and its
     /// body is a service named after it, so it is checked and compiled like one.
     pub(super) fn from_domain(domain: &DomainDecl) -> Context {
@@ -95,6 +120,7 @@ impl Context {
             preconditions: Vec::new(),
             calls: domain.calls.clone(),
             body: Some(domain.body.clone()),
+            is_private: false,
         });
 
         context

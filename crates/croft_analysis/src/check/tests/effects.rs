@@ -26,16 +26,16 @@ fn game(extra: &str) -> String {
 #[test]
 fn accepts_a_service_that_loads_changes_and_saves() {
     let service =
-        "service Play(id: RoomId): Result<Unit, GameError> {\n calls { Rooms, Screen }\n} = {\n\
+        "service Play { fn run(id: RoomId): Result<Unit, GameError> {\n calls { Rooms, Screen }\n} = {\n\
                    let room = Rooms.find(id)?\n let healed = issue Heal(amount: 1) on room?\n\
-                   Rooms.save(healed)?\n issue Heal(amount: 2) on Room(id)?\n Screen.clear()\n}";
+                   Rooms.save(healed)?\n issue Heal(amount: 2) on Room(id)?\n Screen.clear()\n} }";
 
     assert_eq!(errors(&game(service)), Vec::<String>::new());
 }
 
 #[test]
 fn checks_failures_are_handled_and_can_be_passed_up() {
-    let service = "service Play(id: RoomId): Result<Unit, Room.Error> {\n calls { Rooms }\n} = {\n Rooms.find(id)\n Unit\n}";
+    let service = "service Play { fn run(id: RoomId): Result<Unit, Room.Error> {\n calls { Rooms }\n} = {\n Rooms.find(id)\n Unit\n} }";
 
     assert_error(
         &game(service),
@@ -43,14 +43,14 @@ fn checks_failures_are_handled_and_can_be_passed_up() {
     );
 
     let service =
-        "service Play(id: RoomId): Unit {\n calls { Rooms }\n} = {\n Rooms.find(id)?\n Unit\n}";
+        "service Play { fn run(id: RoomId): Unit {\n calls { Rooms }\n} = {\n Rooms.find(id)?\n Unit\n} }";
 
     assert_error(
         &game(service),
         "this body cannot fail: give it a `Result` return type",
     );
 
-    let service = "service Play(id: RoomId): Result<Unit, Room.Error> {\n calls { Rooms }\n} = {\n issue Heal(amount: 1) on Room(id)?\n}";
+    let service = "service Play { fn run(id: RoomId): Result<Unit, Room.Error> {\n calls { Rooms }\n} = {\n issue Heal(amount: 1) on Room(id)?\n} }";
 
     assert_error(
         &game(service),
@@ -71,7 +71,7 @@ fn checks_where_each_effect_is_allowed() {
     );
 
     assert_error(
-        &game("service Play(): Unit = {\n break\n}"),
+        &game("service Play { fn run(): Unit = {\n break\n} }"),
         "`break` can only be used inside a loop",
     );
 
@@ -114,10 +114,11 @@ fn checks_issued_commands_and_their_arguments() {
 
 #[test]
 fn counts_a_loop_through_a_range() {
-    let service = "service Draw(): Unit {\n calls { Screen }\n} = {\n loop (let row where Range(0, 23)) {\n Screen.clear()\n }\n}";
+    let service = "service Draw { fn run(): Unit {\n calls { Screen }\n} = {\n loop (let row where Range(0, 23)) {\n Screen.clear()\n }\n} }";
     assert_eq!(errors(&game(service)), Vec::<String>::new());
 
-    let service = "service Draw(): Unit = {\n loop (let row where Length(0, 23)) {\n Unit\n }\n}";
+    let service =
+        "service Draw { fn run(): Unit = {\n loop (let row where Length(0, 23)) {\n Unit\n }\n} }";
 
     assert_eq!(
         errors(&game(service)),
@@ -131,43 +132,47 @@ fn counts_a_loop_through_a_range() {
 #[test]
 fn gives_services_their_command_line_arguments() {
     let service =
-        "service Start(): Bool {\n calls { Arguments }\n} = Arguments.all().contains(\"--demo\")";
+        "service Start { fn run(): Bool {\n calls { Arguments }\n} = Arguments.all().contains(\"--demo\") }";
     assert_eq!(errors(&game(service)), Vec::<String>::new());
 
-    let service = "service Start(): Bool {\n calls { Arguments }\n} = Arguments.all().contains(3)";
+    let service =
+        "service Start { fn run(): Bool {\n calls { Arguments }\n} = Arguments.all().contains(3) }";
     assert_error(&game(service), "expected `String`, found `Int`");
 }
 
 #[test]
 fn gives_services_the_built_in_console() {
-    let service = "service Greet(): Unit {\n calls { Console }\n} = Console.print(\"hello\")";
+    let service =
+        "service Greet { fn run(): Unit {\n calls { Console }\n} = Console.print(\"hello\") }";
     assert_eq!(errors(&game(service)), Vec::<String>::new());
 
-    let service = "service Greet(): Unit {\n calls { Console }\n} = Console.print(3)";
+    let service = "service Greet { fn run(): Unit {\n calls { Console }\n} = Console.print(3) }";
     assert_error(&game(service), "expected `String`, found `Int`");
 
-    let service = "service Greet(): Unit {\n calls { Console }\n} = Console.shout(\"hello\")";
+    let service =
+        "service Greet { fn run(): Unit {\n calls { Console }\n} = Console.shout(\"hello\") }";
     assert_error(&game(service), "port `Console` has no operation `shout`");
 }
 
 #[test]
 fn reads_lines_and_prints_errors_through_the_built_in_console() {
-    let service = "service Echo(): Unit {\n calls { Console }\n} = match Console.read_line() {\n Some(line) -> Console.print_error(line)\n None -> Unit\n}";
+    let service = "service Echo { fn run(): Unit {\n calls { Console }\n} = match Console.read_line() {\n Some(line) -> Console.print_error(line)\n None -> Unit\n} }";
     assert_eq!(errors(&game(service)), Vec::<String>::new());
 
-    let service = "service Echo(): String {\n calls { Console }\n} = Console.read_line()";
+    let service =
+        "service Echo { fn run(): String {\n calls { Console }\n} = Console.read_line() }";
     assert_error(&game(service), "expected `String`, found `Option<String>`");
 }
 
 #[test]
 fn gives_services_the_built_in_process() {
-    let service = "service Quit(): Unit {\n calls { Process }\n} = Process.exit(3)";
+    let service = "service Quit { fn run(): Unit {\n calls { Process }\n} = Process.exit(3) }";
     assert_eq!(errors(&game(service)), Vec::<String>::new());
 
-    let service = "service Quit(): Unit = Process.exit(3)";
+    let service = "service Quit { fn run(): Unit = Process.exit(3) }";
     assert_error(&game(service), "can't find `Process.exit` here");
 
-    let service = "service Quit(): Unit {\n calls { Process }\n} = Process.exit(256)";
+    let service = "service Quit { fn run(): Unit {\n calls { Process }\n} = Process.exit(256) }";
     assert_error(
         &game(service),
         "`Process.exit` is given `256` for `code`, which breaks `Range(0, 255)`",
@@ -178,7 +183,7 @@ fn gives_services_the_built_in_process() {
 fn checks_known_arguments_to_a_port_operation() {
     let source = game(
         "port Log {\n fn write(level: Int where Range(1, 3))\n}\n\
-         service Note(): Unit {\n calls { Log }\n} = Log.write(level: 4)",
+         service Note { fn run(): Unit {\n calls { Log }\n} = Log.write(level: 4) }",
     );
 
     assert_error(
@@ -191,7 +196,7 @@ fn checks_known_arguments_to_a_port_operation() {
 fn gives_back_unit_when_there_is_no_return_type() {
     let source = game(
         "port Log {\n fn write(text: String)\n}\n\
-         service Note(): Unit {\n calls { Log }\n} = Log.write(\"hi\")\n\
+         service Note { fn run(): Unit {\n calls { Log }\n} = Log.write(\"hi\") }\n\
          fn nothing() = Unit",
     );
 
@@ -208,7 +213,7 @@ fn an_aggregate_with_no_errors_passes_up_anywhere() {
          aggregate Handling {\n id: EventId\n event Registered {}\n command Register = {\n emit Registered {}\n }\n }\n\
          enum ShippingError {\n include NoRoute\n }\n\
          enum Everything {\n include Handling.Error\n include NoRoute\n }\n\
-         service Register(handling: Handling): Result<Handling, ShippingError> = {\n let registered = issue Register on handling?\n registered\n }\n\
+         service Register { fn run(handling: Handling): Result<Handling, ShippingError> = {\n let registered = issue Register on handling?\n registered\n } }\n\
          }";
 
     assert_eq!(errors(source), Vec::<String>::new());
@@ -228,10 +233,10 @@ fn an_enum_that_includes_an_empty_error_set_passes_it_up() {
              command Seal = {{\n Unit\n }}\n }}\n\
              aggregate Crate {{\n id: CrateId\n }}\n\
              enum StoreError {{\n {enum_body}\n }}\n\
-             service Count(): Result<Int, StoreError> = {{\n\
-             let pack = Pack.Open(id: 1)?\n let sealed = issue Seal on pack?\n 1\n }}\n\
+             service Count {{ fn run(): Result<Int, StoreError> = {{\n\
+             let pack = Pack.Open(id: 1)?\n let sealed = issue Seal on pack?\n 1\n }} }}\n\
              enum ShopError {{\n include StoreError\n }}\n\
-             service Total(): Result<Int, ShopError> = Count()? + 1\n\
+             service Total {{ fn run(): Result<Int, ShopError> = Count.run()? + 1 }}\n\
              }}"
         )
     };
@@ -251,8 +256,8 @@ fn issue_or_needs_an_error_that_exists() {
     let issue = |error: &str| {
         game(&format!(
             "error Lost\n\
-             service Play(id: RoomId): Result<Unit, GameError> {{\n calls {{ Rooms }}\n}} = {{\n\
-             issue Heal(amount: 1) on Room(id) or {error}\n Unit\n}}"
+             service Play {{ fn run(id: RoomId): Result<Unit, GameError> {{\n calls {{ Rooms }}\n}} = {{\n\
+             issue Heal(amount: 1) on Room(id) or {error}\n Unit\n}} }}"
         ))
     };
 

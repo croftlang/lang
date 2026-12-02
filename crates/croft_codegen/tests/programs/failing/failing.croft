@@ -4,12 +4,14 @@ context Shop {
 
     error Closed
 
-    service Open(): Result<Unit, Closed> = Err(Closed)
+    service Open {
+        fn run(): Result<Unit, Closed> = Err(Closed)
+    }
 }
 
 domain Market {
     contexts { Shop }
     import { Open } from Shop
 } = {
-    Open()?
+    Open.run()?
 }

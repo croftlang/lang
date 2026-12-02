@@ -3,20 +3,22 @@
 context Settings {
     export { Show }
 
-    service Show(): Unit {
-        calls { Console, Arguments, Environment }
-    } = {
-        let names = Arguments.all()
-        loop (let index where Range(0, 3)) {
-            match names.get(index) {
-                Some(name) -> match Environment.get(name) {
-                    Some(found) -> {
-                        Console.print(found.length.to_string())
-                        Console.print(found)
+    service Show {
+        fn run(): Unit {
+            calls { Console, Arguments, Environment }
+        } = {
+            let names = Arguments.all()
+            loop (let index where Range(0, 3)) {
+                match names.get(index) {
+                    Some(name) -> match Environment.get(name) {
+                        Some(found) -> {
+                            Console.print(found.length.to_string())
+                            Console.print(found)
+                        }
+                        None -> Console.print("unset")
                     }
-                    None -> Console.print("unset")
+                    None -> break
                 }
-                None -> break
             }
         }
     }
@@ -25,4 +27,4 @@ context Settings {
 domain Program {
     contexts { Settings }
     import { Show } from Settings
-} = Show()
+} = Show.run()

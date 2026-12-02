@@ -2,4 +2,4 @@
 name = "hex_both"
 
 [target.test]
-main = "Check"
+main = "Check.run"

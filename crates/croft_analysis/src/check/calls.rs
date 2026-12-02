@@ -60,7 +60,7 @@ impl<'a> Checker<'a> {
 
     /// One `calls` entry names a port or repository, which a context after
     /// `from` must export.
-    fn check_called(&mut self, scope: &Scope, called: &CalledPort) {
+    pub(super) fn check_called(&mut self, scope: &Scope, called: &CalledPort) {
         let path = &called.name.path;
         let text = path.text();
 

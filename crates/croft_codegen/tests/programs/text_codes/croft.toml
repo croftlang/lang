@@ -2,4 +2,4 @@
 name = "text_codes"
 
 [target.test]
-main = "Check"
+main = "Check.run"

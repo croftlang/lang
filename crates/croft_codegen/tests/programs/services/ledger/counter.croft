@@ -1,0 +1,29 @@
+// A port, its adapter, and the first file of a service split across two.
+context Ledger
+
+export { Counter }
+
+port Tally {
+    fn add(amount: Int): Int
+}
+
+adapter CountingTally for Tally {
+    total: Int = 0
+
+    fn add(amount) = {
+        set total = total + amount
+        total
+    }
+}
+
+// Adds to the tally, each time through a private operation.
+service Counter {
+    calls { Tally }
+
+    fn add_twice(amount: Int): Int = {
+        add_once(amount)
+        add_once(amount)
+    }
+
+    fn private add_once(amount: Int): Int = Tally.add(amount)
+}

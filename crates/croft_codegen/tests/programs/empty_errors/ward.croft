@@ -25,13 +25,17 @@ context Ward {
         include WardError
     }
 
-    service Admit(count: Int): Result<Int, WardError> = {
-        let bed = Bed.Open(id: 1)?
-        let filled = issue Fill on bed?
-        count + filled.patients
+    service Admit {
+        fn run(count: Int): Result<Int, WardError> = {
+            let bed = Bed.Open(id: 1)?
+            let filled = issue Fill on bed?
+            count + filled.patients
+        }
     }
 
-    service Total(count: Int): Result<Int, HospitalError> = Admit(count)? + 1
+    service Total {
+        fn run(count: Int): Result<Int, HospitalError> = Admit.run(count)? + 1
+    }
 }
 
 domain Hospital {
@@ -39,7 +43,7 @@ domain Hospital {
     import { Admit, Total } from Ward
     calls { Console }
 } = {
-    let beds = Admit(2)?
-    let total = Total(beds)?
+    let beds = Admit.run(2)?
+    let total = Total.run(beds)?
     Console.print(beds.to_string() + " " + total.to_string())
 }

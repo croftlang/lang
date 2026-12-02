@@ -66,14 +66,22 @@
           }
         },
         {
-          "match": "\\b(context|domain|value|entity|aggregate|enum|error|event|port|adapter|repository|translation)\\s+([A-Z]\\w*)",
+          "match": "\\b(context|domain|value|entity|aggregate|enum|error|event|service|port|adapter|repository|translation)\\s+([A-Z]\\w*)",
           "captures": {
             "1": { "name": "storage.type.croft" },
             "2": { "name": "entity.name.type.croft" }
           }
         },
         {
-          "match": "\\b(command|factory|service|policy|constraint|fn)\\s+([A-Za-z_]\\w*)",
+          "match": "\\b(fn)\\s+(private)\\s+([A-Za-z_]\\w*)",
+          "captures": {
+            "1": { "name": "storage.type.croft" },
+            "2": { "name": "storage.modifier.croft" },
+            "3": { "name": "entity.name.function.croft" }
+          }
+        },
+        {
+          "match": "\\b(command|factory|policy|constraint|fn)\\s+([A-Za-z_]\\w*)",
           "captures": {
             "1": { "name": "storage.type.croft" },
             "2": { "name": "entity.name.function.croft" }

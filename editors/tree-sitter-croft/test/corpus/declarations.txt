@@ -356,11 +356,13 @@ Calls and import with names given by as
 context Arcade {
     import { Room.EnemyDefeated as Defeated } from Dungeon
 
-    service Play(from: Int, to: Int) {
-        calls { Keyboard as keys, Screen } from Dungeon
-        calls { Console }
-        from != to
-    } = Console.print("go")
+    service Play {
+        fn run(from: Int, to: Int) {
+            calls { Keyboard as keys, Screen } from Dungeon
+            calls { Console }
+            from != to
+        } = Console.print("go")
+    }
 }
 
 --------------------------------------------------------------------------------
@@ -378,40 +380,153 @@ context Arcade {
             (identifier)))
         (path
           (identifier)))
+      (service_declaration
+        (type_identifier)
+        (function_declaration
+          (identifier)
+          (parameters
+            (parameter
+              (identifier)
+              (type
+                (type_identifier)))
+            (parameter
+              (identifier)
+              (type
+                (type_identifier))))
+          (contract
+            (calls_clause
+              (import_list
+                (imported_name
+                  (path
+                    (identifier))
+                  (identifier))
+                (imported_name
+                  (path
+                    (identifier))))
+              (path
+                (identifier)))
+            (calls_clause
+              (import_list
+                (imported_name
+                  (path
+                    (identifier)))))
+            (binary_expression
+              (identifier)
+              (identifier)))
+          (call_expression
+            (field_expression
+              (identifier)
+              (field_identifier))
+            (arguments
+              (string))))))))
+
+================================================================================
+A service with shared calls and a private operation
+================================================================================
+
+context Dungeon {
+    service Movement {
+        calls { Console as console }
+
+        fn take(id: Int) = describe(id)
+
+        fn private describe(id: Int) {
+            calls { Console as console }
+        } = console.print("Room")
+    }
+
+    fn private(a: Int): Int = a
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (context_declaration
+    (type_identifier)
+    (declaration_list
+      (service_declaration
+        (type_identifier)
+        (calls_clause
+          (import_list
+            (imported_name
+              (path
+                (identifier))
+              (identifier))))
+        (function_declaration
+          (identifier)
+          (parameters
+            (parameter
+              (identifier)
+              (type
+                (type_identifier))))
+          (call_expression
+            (identifier)
+            (arguments
+              (identifier))))
+        (function_declaration
+          (identifier)
+          (parameters
+            (parameter
+              (identifier)
+              (type
+                (type_identifier))))
+          (contract
+            (calls_clause
+              (import_list
+                (imported_name
+                  (path
+                    (identifier))
+                  (identifier)))))
+          (call_expression
+            (field_expression
+              (identifier)
+              (field_identifier))
+            (arguments
+              (string)))))
       (function_declaration
         (identifier)
         (parameters
           (parameter
             (identifier)
             (type
-              (type_identifier)))
+              (type_identifier))))
+        (type
+          (type_identifier))
+        (identifier)))))
+
+================================================================================
+A service header claims the rest of the file
+================================================================================
+
+context World
+service Movement
+calls { Rooms }
+
+fn look() = Unit
+
+fn private take(id: Int) = Unit
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (context_declaration
+    (type_identifier)
+    (service_declaration
+      (type_identifier)
+      (calls_clause
+        (import_list
+          (imported_name
+            (path
+              (identifier)))))
+      (function_declaration
+        (identifier)
+        (parameters)
+        (identifier))
+      (function_declaration
+        (identifier)
+        (parameters
           (parameter
             (identifier)
             (type
               (type_identifier))))
-        (contract
-          (calls_clause
-            (import_list
-              (imported_name
-                (path
-                  (identifier))
-                (identifier))
-              (imported_name
-                (path
-                  (identifier))))
-            (path
-              (identifier)))
-          (calls_clause
-            (import_list
-              (imported_name
-                (path
-                  (identifier)))))
-          (binary_expression
-            (identifier)
-            (identifier)))
-        (call_expression
-          (field_expression
-            (identifier)
-            (field_identifier))
-          (arguments
-            (string)))))))
+        (identifier)))))

@@ -61,7 +61,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         let parameters = self.gen.parameters_of(found);
         let passed = self.pass_all(arguments, &parameters);
 
-        if found.kind != SymbolKind::Service {
+        if found.kind != SymbolKind::Operation {
             let result = match self.gen.result_of(found) {
                 Some(result) => self.gen.keep_bound(&result, ty),
                 None => ty.clone(),

@@ -2,7 +2,7 @@
 name = "clock"
 
 [target.test]
-main = "Show"
+main = "Show.run"
 
 [target.test.adapters]
 Clock = "SystemClock"

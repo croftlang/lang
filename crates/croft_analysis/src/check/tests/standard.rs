@@ -5,12 +5,12 @@ use super::{assert_error, errors};
 const NOTES: &str = "context Notes {\n\
      export { Keep }\n\
      import { Files, FileError, NotFound } from Std.Files\n\
-     service Keep(): Result<Unit, FileError> {\n calls { Files }\n} = {\n\
+     service Keep { fn run(): Result<Unit, FileError> {\n calls { Files }\n} = {\n\
          let data = Files.read(\"notes.txt\", 4096)?\n\
          Files.write(\"copy.txt\", data)\n\
+     } }\n\
      }\n\
-     }\n\
-     domain Program {\n contexts { Notes }\n import { Keep } from Notes\n} = Keep()?";
+     domain Program {\n contexts { Notes }\n import { Keep } from Notes\n} = Keep.run()?";
 
 #[test]
 fn joins_a_standard_context_when_it_is_imported() {
@@ -104,9 +104,9 @@ fn dice(roll: &str) -> String {
         "context Dice {{\n\
          export {{ Roll }}\n\
          import {{ Random }} from Std.Random\n\
-         service Roll(sides: Int): Int {{\n calls {{ Random }}\n}} = {{\n{roll}\n}}\n\
+         service Roll {{ fn run(sides: Int): Int {{\n calls {{ Random }}\n}} = {{\n{roll}\n}} }}\n\
          }}\n\
-         domain Program {{\n contexts {{ Dice }}\n import {{ Roll }} from Dice\n}} = {{\n Roll(6)\n Unit\n}}"
+         domain Program {{\n contexts {{ Dice }}\n import {{ Roll }} from Dice\n}} = {{\n Roll.run(6)\n Unit\n}}"
     )
 }
 

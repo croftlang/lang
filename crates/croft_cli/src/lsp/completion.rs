@@ -18,8 +18,8 @@ use super::lookup::{self, declared_members};
 use super::session::ProjectState;
 
 /// Words with a meaning in one place only, which the lexer leaves as names.
-const CONTEXTUAL_WORDS: [&str; 8] = [
-    "from", "as", "on", "for", "in", "when", "include", "contexts",
+const CONTEXTUAL_WORDS: [&str; 9] = [
+    "from", "as", "on", "for", "in", "when", "include", "contexts", "private",
 ];
 
 /// The built-in types, offered anywhere.
@@ -292,8 +292,8 @@ fn port_operation_doc(state: &ProjectState, port: &Resolved, name: &str) -> Stri
     operation.map_or(String::new(), |operation| operation.doc.join("\n"))
 }
 
-/// What can follow a declaration's name and a `.`: an enum's variants, or
-/// an aggregate's entities, errors, events and commands.
+/// What can follow a declaration's name and a `.`: an enum's variants, an
+/// aggregate's entities, errors, events and commands, or a service's operations.
 fn inside(state: &ProjectState, model: &Model, declaration: &Resolved) -> Vec<CompletionItem> {
     use SymbolKind::*;
 
@@ -320,7 +320,7 @@ fn inside(state: &ProjectState, model: &Model, declaration: &Resolved) -> Vec<Co
                 )
             })
             .collect(),
-        Aggregate => {
+        Aggregate | Service => {
             let Some(table) = state.analysis.symbols.get(&declaration.context) else {
                 return Vec::new();
             };
@@ -521,9 +521,10 @@ fn completion_kind(kind: SymbolKind) -> CompletionItemKind {
         Aggregate | Adapter => CompletionItemKind::CLASS,
         Enum | ErrorSet => CompletionItemKind::ENUM,
         Event => CompletionItemKind::EVENT,
-        Command | Factory | Function | Service | Translation | Policy | Constraint => {
+        Command | Factory | Function | Operation | Translation | Policy | Constraint => {
             CompletionItemKind::FUNCTION
         }
+        Service => CompletionItemKind::MODULE,
         Const => CompletionItemKind::CONSTANT,
         Port => CompletionItemKind::INTERFACE,
         Repository => CompletionItemKind::MODULE,

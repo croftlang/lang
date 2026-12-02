@@ -3,7 +3,7 @@
 use super::check_files;
 
 /// A context that exports a service that fails.
-const SHOP: &str = "context Shop {\n export { Open }\n error Closed\n service Open(): Result<Unit, Closed> = Err(Closed)\n}";
+const SHOP: &str = "context Shop {\n export { Open }\n error Closed\n service Open { fn run(): Result<Unit, Closed> = Err(Closed) }\n}";
 /// A context with an aggregate and nothing exported.
 const STOCK: &str =
     "context Stock {\n identity ItemId for Item: Int\n aggregate Item { id: ItemId }\n}";
@@ -15,13 +15,13 @@ fn domain(contexts: &str, body: &str) -> String {
 
 #[test]
 fn accepts_a_domain_that_lists_every_context() {
-    let market = domain("Shop, Stock", "Open()?");
+    let market = domain("Shop, Stock", "Open.run()?");
     assert!(check_files(&[SHOP, STOCK, &market]).is_ok());
 }
 
 #[test]
 fn reports_a_context_left_out_of_the_domain() {
-    let errors = check_files(&[SHOP, STOCK, &domain("Shop", "Open()?")])
+    let errors = check_files(&[SHOP, STOCK, &domain("Shop", "Open.run()?")])
         .err()
         .unwrap();
 
@@ -33,7 +33,7 @@ fn reports_a_context_left_out_of_the_domain() {
 
 #[test]
 fn reports_an_unknown_context() {
-    let errors = check_files(&[SHOP, STOCK, &domain("Shop, Stock, Till", "Open()?")])
+    let errors = check_files(&[SHOP, STOCK, &domain("Shop, Stock, Till", "Open.run()?")])
         .err()
         .unwrap();
 
@@ -45,11 +45,22 @@ const TILL: &str = "context Till {\n import { Open } from Shop\n}";
 
 #[test]
 fn lets_a_context_import_only_from_contexts_upstream_of_it() {
-    assert!(check_files(&[SHOP, STOCK, TILL, &domain("Shop -> Till, Stock", "Open()?")]).is_ok());
+    assert!(check_files(&[
+        SHOP,
+        STOCK,
+        TILL,
+        &domain("Shop -> Till, Stock", "Open.run()?")
+    ])
+    .is_ok());
 
-    let errors = check_files(&[SHOP, STOCK, TILL, &domain("Shop, Stock, Till", "Open()?")])
-        .err()
-        .unwrap();
+    let errors = check_files(&[
+        SHOP,
+        STOCK,
+        TILL,
+        &domain("Shop, Stock, Till", "Open.run()?"),
+    ])
+    .err()
+    .unwrap();
 
     assert_eq!(
         errors,
@@ -63,7 +74,7 @@ fn reports_arrows_that_go_round_in_a_circle() {
         SHOP,
         STOCK,
         TILL,
-        &domain("Shop -> Till -> Stock -> Shop", "Open()?"),
+        &domain("Shop -> Till -> Stock -> Shop", "Open.run()?"),
     ])
     .err()
     .unwrap();
@@ -78,7 +89,7 @@ fn reports_arrows_that_go_round_in_a_circle() {
 fn reports_a_second_domain() {
     let second = "domain Bazaar {\n contexts { Shop, Stock }\n} = Unit";
 
-    let errors = check_files(&[SHOP, STOCK, &domain("Shop, Stock", "Open()?"), second])
+    let errors = check_files(&[SHOP, STOCK, &domain("Shop, Stock", "Open.run()?"), second])
         .err()
         .unwrap();
 
@@ -90,7 +101,12 @@ fn reports_a_second_domain() {
 
 #[test]
 fn lets_the_domain_pass_up_any_error_but_not_reach_inside_contexts() {
-    assert!(check_files(&[SHOP, STOCK, &domain("Shop, Stock", "Open()?\n Open()?")]).is_ok());
+    assert!(check_files(&[
+        SHOP,
+        STOCK,
+        &domain("Shop, Stock", "Open.run()?\n Open.run()?")
+    ])
+    .is_ok());
 
     let market =
         "domain Market {\n contexts { Shop, Stock }\n import { Closed } from Shop\n} = Unit";

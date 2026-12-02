@@ -10,8 +10,8 @@ const GAME: &str = "context Game {\n\
     port Clock {\n fn tick(): Unit\n}\n\
     adapter TestScreen for Screen {\n fn clear() = Unit\n}\n\
     adapter TestClock for Clock {\n fn tick() = Unit\n}\n\
-    service Main(): Unit {\n calls { Screen }\n} = Unit\n\
-    service Turn(count: Int): Unit = Unit\n}";
+    service Main { fn run(): Unit {\n calls { Screen }\n} = Unit }\n\
+    service Turn { fn run(count: Int): Unit = Unit\n fn private reset(): Unit = Unit }\n}";
 
 /// Checks the game with a `croft.toml`, giving each error with its line in the file.
 fn check_with(toml: &str) -> Vec<String> {
@@ -35,14 +35,15 @@ fn toml(extra: &str) -> String {
 
 #[test]
 fn accepts_a_target_that_fills_every_port() {
-    let file =
-        toml("[target.test]\nmain = \"Main\"\n\n[target.test.adapters]\nScreen = \"TestScreen\"\n");
+    let file = toml(
+        "[target.test]\nmain = \"Main.run\"\n\n[target.test.adapters]\nScreen = \"TestScreen\"\n",
+    );
     assert_eq!(check_with(&file), Vec::<String>::new());
 }
 
 #[test]
 fn reports_a_port_without_an_adapter() {
-    let file = toml("[target.test]\nmain = \"Main\"\n");
+    let file = toml("[target.test]\nmain = \"Main.run\"\n");
 
     assert_eq!(
         check_with(&file),
@@ -52,8 +53,9 @@ fn reports_a_port_without_an_adapter() {
 
 #[test]
 fn reports_an_adapter_for_the_wrong_port() {
-    let file =
-        toml("[target.test]\nmain = \"Main\"\n\n[target.test.adapters]\nScreen = \"TestClock\"\n");
+    let file = toml(
+        "[target.test]\nmain = \"Main.run\"\n\n[target.test.adapters]\nScreen = \"TestClock\"\n",
+    );
 
     assert_eq!(
         check_with(&file),
@@ -64,28 +66,48 @@ fn reports_an_adapter_for_the_wrong_port() {
 #[test]
 fn checks_what_each_target_runs() {
     let adapters = "\n[target.test.adapters]\nScreen = \"TestScreen\"\n";
-    let file = toml(&format!("[target.test]\nmain = \"Turn\"\n{adapters}"));
+    let file = toml(&format!("[target.test]\nmain = \"Turn.run\"\n{adapters}"));
 
     assert_eq!(
         check_with(&file),
-        vec!["5: the main service `Turn` must take no parameters"]
+        vec!["5: the main operation `Turn.run` must take no parameters"]
     );
 
     let file = toml(&format!("[target.test]\nmain = \"Start\"\n{adapters}"));
 
     assert_eq!(
         check_with(&file),
-        vec!["5: cannot find a service named `Start`"]
+        vec!["5: cannot find an operation named `Start`"]
     );
 
     let file = toml("[target.test.adapters]\nScreen = \"TestScreen\"\n");
-    assert_eq!(check_with(&file), vec!["4: target `test` has nothing to run: declare a `domain`, or name a service with `main`"]);
+    assert_eq!(check_with(&file), vec!["4: target `test` has nothing to run: declare a `domain`, or name a service's operation with `main`"]);
+}
+
+#[test]
+fn main_names_an_operation_others_can_call() {
+    let adapters = "\n[target.test.adapters]\nScreen = \"TestScreen\"\n";
+
+    let file = toml(&format!("[target.test]\nmain = \"Main\"\n{adapters}"));
+    assert_eq!(
+        check_with(&file),
+        vec!["5: `main` names an operation, such as `Main.run`, not the service `Main`"]
+    );
+
+    let file = toml(&format!("[target.test]\nmain = \"Turn.reset\"\n{adapters}"));
+    assert_eq!(
+        check_with(&file),
+        vec!["5: `Turn.reset` is private, so it can't be `main`"]
+    );
 }
 
 #[test]
 fn reports_unknown_keys_in_the_file() {
-    let error =
-        Manifest::parse("[package]\nname = \"game\"\nmain = \"Main\"\n", SourceId(1)).unwrap_err();
+    let error = Manifest::parse(
+        "[package]\nname = \"game\"\nmain = \"Main.run\"\n",
+        SourceId(1),
+    )
+    .unwrap_err();
     assert_eq!(error.span.line, 3);
 
     assert!(
@@ -101,7 +123,7 @@ const SHOP: &str = "context Shop {\n\
     aggregate Shelf {\n id: ShelfId\n error NotFound\n factory Open(id: ShelfId) = Shelf { id }\n }\n\
     enum ShopError {\n include Shelf.Error\n include StorageError\n }\n\
     repository Shelves for Shelf\n\
-    service Main(): Result<Unit, ShopError> {\n calls { Shelves }\n} = Shelves.save(Shelf.Open(id: 1)?)\n}";
+    service Main { fn run(): Result<Unit, ShopError> {\n calls { Shelves }\n} = Shelves.save(Shelf.Open(id: 1)?) }\n}";
 
 /// Checks `SHOP` with `adapters` bound on its test target.
 fn check_shop(adapters: &str) -> Vec<String> {
@@ -112,7 +134,7 @@ fn check_shop(adapters: &str) -> Vec<String> {
 /// binds `adapters`.
 fn check_source(source: &str, adapters: &str) -> Vec<String> {
     let text = toml(&format!(
-        "[target.test]\nmain = \"Main\"\n\n[target.test.adapters]\n{adapters}"
+        "[target.test]\nmain = \"Main.run\"\n\n[target.test.adapters]\n{adapters}"
     ));
 
     let manifest = Manifest::parse(&text, SourceId(1)).unwrap_or_else(|e| panic!("{}", e.message));
@@ -166,7 +188,7 @@ fn keeps_in_storage_only_finds_saves_and_removes() {
              aggregate Shelf {{\n id: ShelfId\n error NotFound\n }}\n\
              enum Lookup {{\n include Shelf.NotFound\n include StorageError\n }}\n\
              repository Shelves for Shelf {{\n{operations}\n}}\n\
-             service Main(): Result<Unit, StorageError> {{\n calls {{ Shelves }}\n}} = Ok(Unit)\n}}"
+             service Main {{ fn run(): Result<Unit, StorageError> {{\n calls {{ Shelves }}\n}} = Ok(Unit) }}\n}}"
         )
     };
 
@@ -193,7 +215,7 @@ fn keeps_in_storage_only_finds_saves_and_removes() {
 #[test]
 fn needs_no_adapter_for_the_standard_console() {
     let source = "context Game {\n\
-        service Main(): Unit {\n calls { Console }\n} = Console.print(\"hi\")\n}";
+        service Main { fn run(): Unit {\n calls { Console }\n} = Console.print(\"hi\") }\n}";
 
     assert_eq!(check_source(source, ""), Vec::<String>::new());
 
@@ -208,7 +230,7 @@ fn a_port_of_the_programs_own_replaces_the_standard_one() {
     let source = "context Game {\n\
         port Console {\n fn beep(): Unit\n}\n\
         adapter Beeper for Console {\n fn beep() = Unit\n}\n\
-        service Main(): Unit {\n calls { Console }\n} = Console.beep()\n}";
+        service Main { fn run(): Unit {\n calls { Console }\n} = Console.beep() }\n}";
 
     assert_eq!(
         check_source(source, "Console = \"Beeper\"\n"),
@@ -283,7 +305,7 @@ fn a_target_sizes_strings_without_a_length() {
 fn binds_a_programs_own_adapter_named_like_a_standard_one() {
     let source = GAME.replace("TestClock", "SystemClock");
     let file = parse(&source, SourceId(0)).expect("valid syntax");
-    let text = toml("[target.test]\nmain = \"Main\"\n\n[target.test.adapters]\nScreen = \"TestScreen\"\nClock = \"SystemClock\"\n");
+    let text = toml("[target.test]\nmain = \"Main.run\"\n\n[target.test.adapters]\nScreen = \"TestScreen\"\nClock = \"SystemClock\"\n");
     let manifest = Manifest::parse(&text, SourceId(1)).expect("a valid croft.toml");
 
     let errors: Vec<String> = match crate::check(vec![file], Some(manifest)) {
