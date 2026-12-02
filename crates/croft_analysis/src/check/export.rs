@@ -81,7 +81,10 @@ impl<'a> Checker<'a> {
         }
 
         if !self.program.contexts.contains_key(&from) {
-            self.error(format!("cannot find a context named `{from}`"), span);
+            let message = (self.wrong_context_message(&from))
+                .unwrap_or_else(|| format!("cannot find a context named `{from}`"));
+
+            self.error(message, span);
             return;
         }
 
