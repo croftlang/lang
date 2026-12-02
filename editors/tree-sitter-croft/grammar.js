@@ -62,6 +62,8 @@ module.exports = grammar({
     // `calls { Screen }` then `from != to` on the next line: the context the
     // ports come from, or a contract line about a parameter called `from`.
     [$.calls_clause],
+    // `Err(other` in a pattern: a binding, or a pattern of its own.
+    [$.pattern, $._name],
   ],
 
   rules: {
@@ -490,10 +492,17 @@ module.exports = grammar({
 
     match_arm: $ => prec.right(seq(field('pattern', $.pattern), '->', field('value', $._expression))),
 
-    // `Coins(count)`, `Item.Gold(amount)`, `None` or `_`
+    // `Coins(count)`, `Item.Gold(amount)`, `None` or `_`, with a binding or
+    // a pattern for each field in the brackets: `Err(FileError.NotFound)`.
+    // A plain name there is a binding here; the compiler reads it as a
+    // variant when the field's type has one by that name, as in `Err(NotFound)`.
     pattern: $ => seq(
       field('name', $.path),
-      optional(seq('(', repeat(seq(nameAs($, 'binding'), optional(','))), ')')),
+      optional(seq(
+        '(',
+        repeat(seq(choice(prec(1, nameAs($, 'binding')), field('argument', $.pattern)), optional(','))),
+        ')',
+      )),
     ),
 
     // `loop { ... }` or `loop (let i where Range(0, 99)) { ... }`

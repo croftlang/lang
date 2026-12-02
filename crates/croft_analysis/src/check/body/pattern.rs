@@ -1,15 +1,18 @@
-//! `match`: every variant handled once, with bindings for its fields, or
-//! the rest handled together by a last arm of `_`.
+//! `match`: arms tried in order, each a variant with a binding or a pattern
+//! for each of its fields, or `_` for the rest. Together the arms handle
+//! every value, and each arm handles something the arms above it don't.
 
-use croft_syntax::ast::{Expr, MatchArm, Pattern};
+use croft_syntax::ast::{Expr, Identifier, MatchArm, Pattern};
 
+use super::coverage::Shape;
 use super::BodyChecker;
+use crate::naming::is_pascal_case;
 use crate::symbols::SymbolKind;
 use crate::types::Type;
 
 impl<'c, 'a> BodyChecker<'c, 'a> {
-    /// The type of a `match`: its arms give back the same type, and every
-    /// variant is handled once.
+    /// The type of a `match`: its arms give back the same type, and they
+    /// handle every value once.
     pub(super) fn check_match(
         &mut self,
         subject: &Expr,
@@ -18,57 +21,45 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
     ) -> Type {
         let subject_type = self.expr(subject, None);
 
-        let Some(variants) = self.match_variants(&subject_type) else {
+        if self.match_variants(&subject_type).is_none() {
             self.error(format!("cannot match on `{subject_type}`"), subject.span);
             return Type::Unknown;
-        };
+        }
 
         let mut result = expected.cloned();
-        let mut handled: Vec<String> = Vec::new();
-        let mut has_wildcard = false;
+        let mut handled: Vec<Shape> = Vec::new();
+        let mut after_wildcard = false;
 
         for (index, arm) in arms.iter().enumerate() {
-            let name = arm.pattern.path.last().name.clone();
+            let is_wildcard = arm.pattern.path.last().name == WILDCARD;
+            let mut bindings = Vec::new();
 
-            self.note_pattern(&subject_type, &arm.pattern);
-
-            // A variant written in full, as in `Std.Files.FileError.NotFound`,
-            // names a standard context in front that must be there.
-            let written = arm.pattern.path.text();
-
-            if let Some(message) = self.checker.wrong_context_message(&written) {
-                self.error(message, arm.pattern.path.span());
+            if is_wildcard {
+                self.check_wildcard(arm, index + 1 == arms.len(), &subject_type, &handled);
             }
 
-            if name == WILDCARD {
-                self.check_wildcard(arm, index + 1 == arms.len(), &variants, &handled);
-                has_wildcard = true;
-            }
-
-            let bindings = match variants.iter().find(|(variant, _)| *variant == name) {
-                _ if name == WILDCARD => Vec::new(),
-                Some((_, fields)) => self.pattern_bindings(&arm.pattern, fields),
-                None => {
-                    self.error(
-                        format!("`{subject_type}` has no variant `{name}`"),
-                        arm.pattern.path.span(),
-                    );
-
-                    vec![Type::Unknown; arm.pattern.bindings.len()]
-                }
+            let shape = match is_wildcard {
+                true => Some(Shape::Any),
+                false => self.pattern_shape(&subject_type, &arm.pattern, &mut bindings),
             };
 
-            if handled.contains(&name) && !has_wildcard {
-                self.error(
-                    format!("`{name}` is handled more than once"),
-                    arm.pattern.path.span(),
-                );
+            if let Some(shape) = shape {
+                let reached = self.is_useful(&handled, &shape, &subject_type);
+
+                if !reached && !is_wildcard && !after_wildcard {
+                    self.error(
+                        format!("`{shape}` is handled more than once"),
+                        arm.pattern.path.span(),
+                    );
+                }
+
+                handled.push(shape);
             }
 
-            handled.push(name);
+            after_wildcard |= is_wildcard;
 
             let found = self.nested(|body| {
-                for (binding, ty) in arm.pattern.bindings.iter().zip(bindings) {
+                for (binding, ty) in bindings {
                     body.bind(&binding.name, ty, false, Some(binding.span));
                 }
 
@@ -83,30 +74,25 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             }
         }
 
-        let missing: Vec<&str> = (variants.iter())
-            .map(|(name, _)| name.as_str())
-            .filter(|name| !handled.iter().any(|h| h == name))
-            .collect();
+        if !subject_type.is_unknown() {
+            let missing: Vec<String> = (self.missing(&handled, &subject_type).iter())
+                .map(Shape::to_string)
+                .collect();
 
-        if !missing.is_empty() && !subject_type.is_unknown() && !has_wildcard {
-            self.error(
-                format!("this match does not handle {}", quote_all(&missing)),
-                subject.span,
-            );
+            if !missing.is_empty() {
+                self.error(
+                    format!("this match does not handle {}", quote_all(&missing)),
+                    subject.span,
+                );
+            }
         }
 
         result.unwrap_or(Type::Unknown)
     }
 
-    /// `_` handles every variant no arm above it does, so it comes last,
-    /// binds nothing, and has at least one variant left to handle.
-    fn check_wildcard(
-        &mut self,
-        arm: &MatchArm,
-        is_last: bool,
-        variants: &[(String, Vec<Type>)],
-        handled: &[String],
-    ) {
+    /// `_` handles every value no arm above it does, so it comes last,
+    /// binds nothing, and has something left to handle.
+    fn check_wildcard(&mut self, arm: &MatchArm, is_last: bool, subject: &Type, handled: &[Shape]) {
         let span = arm.pattern.path.span();
 
         if !is_last {
@@ -116,18 +102,16 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             );
         }
 
-        if !arm.pattern.bindings.is_empty() {
+        if !arm.pattern.arguments.is_empty() {
             self.error(
                 "`_` stands for several variants, so it can't name their fields",
                 span,
             );
         }
 
-        let left = variants
-            .iter()
-            .any(|(variant, _)| !handled.contains(variant));
+        let has_variants = self.match_variants(subject).is_some_and(|v| !v.is_empty());
 
-        if !left && !variants.is_empty() {
+        if has_variants && !self.is_useful(handled, &Shape::Any, subject) {
             self.error(
                 "every variant is already handled, so `_` is never reached",
                 span,
@@ -135,11 +119,110 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         }
     }
 
-    /// Notes what a pattern's variant refers to, for editors: the error it
-    /// stands for, or the enum that declares it.
-    fn note_pattern(&mut self, subject: &Type, pattern: &Pattern) {
+    /// What a variant's pattern matches, adding the names it binds and
+    /// their types to `bindings`. Nothing when the variant isn't one of
+    /// `ty`'s, which is reported.
+    fn pattern_shape(
+        &mut self,
+        ty: &Type,
+        pattern: &Pattern,
+        bindings: &mut Vec<(Identifier, Type)>,
+    ) -> Option<Shape> {
         let written = pattern.path.last();
 
+        if ty.is_unknown() {
+            bind_unknown(&pattern.arguments, bindings);
+            return None;
+        }
+
+        self.note_pattern(ty, written);
+
+        // A variant written in full, as in `Std.Files.FileError.NotFound`,
+        // names a standard context in front that must be there.
+        if let Some(message) = self.checker.wrong_context_message(&pattern.path.text()) {
+            self.error(message, pattern.path.span());
+        }
+
+        let variants = self.match_variants(ty).unwrap_or_default();
+
+        let Some((_, fields)) = variants.into_iter().find(|(name, _)| *name == written.name) else {
+            self.error(
+                format!("`{ty}` has no variant `{}`", written.name),
+                pattern.path.span(),
+            );
+
+            bind_unknown(&pattern.arguments, bindings);
+            return None;
+        };
+
+        let count = pattern.arguments.len();
+
+        if count != 0 && count != fields.len() {
+            let message = format!(
+                "`{}` has {} fields, but the pattern names {count}",
+                pattern.path.text(),
+                fields.len()
+            );
+
+            self.error(message, pattern.path.span());
+        }
+
+        let mut shapes = vec![Shape::Any; fields.len()];
+        let mut known = true;
+
+        for (index, argument) in pattern.arguments.iter().enumerate() {
+            let field = fields.get(index).cloned().unwrap_or(Type::Unknown);
+
+            match self.argument_shape(&field, argument, bindings) {
+                Some(shape) if index < shapes.len() => shapes[index] = shape,
+                Some(_) => {}
+                None => known = false,
+            }
+        }
+
+        if !known {
+            return None;
+        }
+
+        Some(Shape::Variant(written.name.clone(), shapes))
+    }
+
+    /// What the pattern for one field matches. A plain name binds the
+    /// field, unless the field's type has a variant by that name.
+    fn argument_shape(
+        &mut self,
+        field: &Type,
+        argument: &Pattern,
+        bindings: &mut Vec<(Identifier, Type)>,
+    ) -> Option<Shape> {
+        let Some(name) = argument.plain_name() else {
+            return self.pattern_shape(field, argument, bindings);
+        };
+
+        let variants = self.match_variants(field).unwrap_or_default();
+
+        if variants.iter().any(|(variant, _)| *variant == name.name) {
+            return self.pattern_shape(field, argument, bindings);
+        }
+
+        // A capitalised name where a variant could go is a variant that
+        // isn't there, not a name to bind.
+        if is_pascal_case(&name.name) && !variants.is_empty() {
+            self.error(
+                format!("`{field}` has no variant `{}`", name.name),
+                name.span,
+            );
+
+            return None;
+        }
+
+        bindings.push((name.clone(), field.clone()));
+        Some(Shape::Any)
+    }
+
+    /// Notes what a pattern's variant refers to, for editors: the error it
+    /// stands for, or the enum that declares it.
+    fn note_pattern(&mut self, subject: &Type, written: &Identifier) {
         let built_in = match subject {
             Type::Option(_) => ["Some", "None"].contains(&written.name.as_str()),
             Type::Result(..) => ["Ok", "Err"].contains(&written.name.as_str()),
@@ -175,7 +258,8 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         self.checker.references.get_mut().push(reference);
     }
 
-    /// The variants of the type being matched, each with its fields' types.
+    /// The variants of a type a `match` can take apart, each with its
+    /// fields' types. Nothing for a type that has no variants.
     pub(super) fn match_variants(&self, ty: &Type) -> Option<Vec<(String, Vec<Type>)>> {
         match ty {
             Type::Unknown => Some(Vec::new()),
@@ -208,34 +292,24 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             _ => None,
         }
     }
-
-    /// A pattern binds every field of its variant, or none of them.
-    pub(super) fn pattern_bindings(&mut self, pattern: &Pattern, fields: &[Type]) -> Vec<Type> {
-        let count = pattern.bindings.len();
-
-        if count != 0 && count != fields.len() {
-            let name = pattern.path.text();
-
-            let message = format!(
-                "`{name}` has {} fields, but the pattern names {count}",
-                fields.len()
-            );
-
-            self.error(message, pattern.path.span());
-        }
-
-        let mut types = fields.to_vec();
-        types.resize(count, Type::Unknown);
-
-        types
-    }
 }
 
 /// The pattern that matches every variant not handled above it.
 const WILDCARD: &str = "_";
 
+/// Binds every plain name among `arguments`, and inside them, to an
+/// unknown type, so an arm whose pattern is wrong reports nothing more.
+fn bind_unknown(arguments: &[Pattern], bindings: &mut Vec<(Identifier, Type)>) {
+    for argument in arguments {
+        match argument.plain_name() {
+            Some(name) => bindings.push((name.clone(), Type::Unknown)),
+            None => bind_unknown(&argument.arguments, bindings),
+        }
+    }
+}
+
 /// Each name in backticks, joined with commas.
-fn quote_all(names: &[&str]) -> String {
+fn quote_all(names: &[String]) -> String {
     let quoted: Vec<String> = names.iter().map(|name| format!("`{name}`")).collect();
     quoted.join(", ")
 }

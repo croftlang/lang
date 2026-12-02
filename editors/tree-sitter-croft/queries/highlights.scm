@@ -58,6 +58,9 @@
   (#match? @constant "^[A-Z][A-Z0-9_]+$"))
 (constraint_use name: (path (identifier) @function .))
 (pattern name: (path (identifier) @constructor .))
+; A capitalised name in a pattern's brackets is a variant: `Err(NotFound)`.
+((binding) @constructor
+  (#match? @constructor "^[A-Z]"))
 
 ; Literals
 

@@ -1,6 +1,8 @@
 //! `match`, written as a chain of `if`s so a `break` inside an arm still
-//! ends the loop around it. A last arm of `_` is the final `else`.
+//! ends the loop around it. A last arm of `_` is the final `else`. A
+//! pattern inside another's brackets adds its own test with `&&`.
 
+use croft_analysis::symbols::SymbolKind;
 use croft_analysis::Type;
 use croft_syntax::ast::{Expr, MatchArm, Pattern};
 
@@ -62,8 +64,8 @@ impl<'g, 'a> Writer<'g, 'a> {
             // Only one arm runs, so the next can use this one's temporaries.
             let mark = self.temps_mark();
 
-            for (binding, (c, binding_type)) in arm.pattern.bindings.iter().zip(bindings) {
-                self.bind(&binding.name, c, binding_type);
+            for (name, c, binding_type) in bindings {
+                self.bind(&name, c, binding_type);
             }
 
             match result {
@@ -84,19 +86,81 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
     }
 
-    /// The test for one arm, and what each of its bindings refers to.
+    /// The test for one arm, and each name it binds with the C it refers
+    /// to and its type.
     fn arm_test(
         &mut self,
         subject: &str,
         ty: &Type,
         pattern: &Pattern,
-    ) -> (String, Vec<(String, Type)>) {
-        let name = pattern.path.last().name.as_str();
-
-        if name == "_" {
+    ) -> (String, Vec<(String, String, Type)>) {
+        if pattern.path.last().name == "_" {
             return ("1".to_string(), Vec::new());
         }
 
+        let mut tests = Vec::new();
+        let mut bindings = Vec::new();
+
+        self.pattern_test(subject, ty, pattern, &mut tests, &mut bindings);
+
+        let test = match tests.is_empty() {
+            true => "1".to_string(),
+            false => tests.join(" && "),
+        };
+
+        (test, bindings)
+    }
+
+    /// Adds the tests that `subject`, of type `ty`, is the variant
+    /// `pattern` names, and those for the patterns inside its brackets, and
+    /// what each name it binds refers to.
+    fn pattern_test(
+        &mut self,
+        subject: &str,
+        ty: &Type,
+        pattern: &Pattern,
+        tests: &mut Vec<String>,
+        bindings: &mut Vec<(String, String, Type)>,
+    ) {
+        let (test, fields) = self.variant_test(subject, ty, &pattern.path.last().name);
+        tests.push(test);
+
+        for (argument, (c, field_type)) in pattern.arguments.iter().zip(fields) {
+            match argument.plain_name() {
+                Some(name) if !self.has_variant(&field_type, &name.name) => {
+                    bindings.push((name.name.clone(), c, field_type));
+                }
+                _ => self.pattern_test(&c, &field_type, argument, tests, bindings),
+            }
+        }
+    }
+
+    /// Whether `ty` has a variant called `name`, so a plain name in a
+    /// pattern for a field of that type names it instead of binding.
+    fn has_variant(&self, ty: &Type, name: &str) -> bool {
+        match ty {
+            Type::Option(_) => ["Some", "None"].contains(&name),
+            Type::Result(..) => ["Ok", "Err"].contains(&name),
+            Type::Named(owner)
+                if matches!(
+                    owner.kind,
+                    SymbolKind::Enum | SymbolKind::ErrorSet | SymbolKind::Error
+                ) =>
+            {
+                self.gen.variants(owner).iter().any(|v| v.name == name)
+            }
+            _ => false,
+        }
+    }
+
+    /// The test that `subject`, of type `ty`, is its variant `name`, and
+    /// the C and type of each of that variant's fields.
+    fn variant_test(
+        &mut self,
+        subject: &str,
+        ty: &Type,
+        name: &str,
+    ) -> (String, Vec<(String, Type)>) {
         match ty {
             Type::Option(item) if name == "Some" => (
                 format!("{subject}.some"),

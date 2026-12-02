@@ -159,3 +159,18 @@ fn suggests_the_standard_context_a_service_calls_a_port_from() {
         "there's no standard context `Std.Tiem`; did you mean `Std.Time`?",
     );
 }
+
+/// The same suggestion for a variant written in full inside `Err(...)`.
+#[test]
+fn suggests_the_standard_context_of_a_misspelt_variant_inside_err() {
+    assert_program_error(
+        "fn open(): Result<Int, Std.Files.FileError> = 1\n\
+         fn label(): Int = match open() {\n\
+             Ok(n) -> n\n\
+             Err(Std.Fiels.FileError.NotFound) -> 1\n\
+             Err(other) -> 2\n\
+         }\n\
+         fn count(): Int = 1",
+        "there's no standard context `Std.Fiels`; did you mean `Std.Files`?",
+    );
+}

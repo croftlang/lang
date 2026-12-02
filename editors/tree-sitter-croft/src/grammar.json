@@ -4017,31 +4017,48 @@
                         "type": "CHOICE",
                         "members": [
                           {
-                            "type": "ALIAS",
+                            "type": "PREC",
+                            "value": 1,
+                            "content": {
+                              "type": "CHOICE",
+                              "members": [
+                                {
+                                  "type": "ALIAS",
+                                  "content": {
+                                    "type": "SYMBOL",
+                                    "name": "identifier"
+                                  },
+                                  "named": true,
+                                  "value": "binding"
+                                },
+                                {
+                                  "type": "ALIAS",
+                                  "content": {
+                                    "type": "STRING",
+                                    "value": "event"
+                                  },
+                                  "named": true,
+                                  "value": "binding"
+                                },
+                                {
+                                  "type": "ALIAS",
+                                  "content": {
+                                    "type": "STRING",
+                                    "value": "error"
+                                  },
+                                  "named": true,
+                                  "value": "binding"
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "type": "FIELD",
+                            "name": "argument",
                             "content": {
                               "type": "SYMBOL",
-                              "name": "identifier"
-                            },
-                            "named": true,
-                            "value": "binding"
-                          },
-                          {
-                            "type": "ALIAS",
-                            "content": {
-                              "type": "STRING",
-                              "value": "event"
-                            },
-                            "named": true,
-                            "value": "binding"
-                          },
-                          {
-                            "type": "ALIAS",
-                            "content": {
-                              "type": "STRING",
-                              "value": "error"
-                            },
-                            "named": true,
-                            "value": "binding"
+                              "name": "pattern"
+                            }
                           }
                         ]
                       },
@@ -4655,6 +4672,10 @@
     ],
     [
       "calls_clause"
+    ],
+    [
+      "pattern",
+      "_name"
     ]
   ],
   "precedences": [],

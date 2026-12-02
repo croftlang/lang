@@ -108,18 +108,19 @@ impl Parser {
         Ok(self.make_expr(ExprKind::Match(Box::new(subject), arms), span))
     }
 
-    /// `Coins(count)`, `Item.Gold(amount)` or `None`.
+    /// `Coins(count)`, `Item.Gold(amount)`, `None`, or a pattern for each
+    /// field in the brackets, as in `Err(FileError.NotFound)`.
     fn parse_pattern(&mut self) -> ParseResult<Pattern> {
         let path = self.parse_path()?;
-        let mut bindings = Vec::new();
+        let mut arguments = Vec::new();
 
         if self.eat(&TokenKind::LeftParen) {
             while !self.eat(&TokenKind::RightParen) {
-                bindings.push(self.expect_identifier()?);
+                arguments.push(self.parse_pattern()?);
                 self.eat(&TokenKind::Comma);
             }
         }
 
-        Ok(Pattern { path, bindings })
+        Ok(Pattern { path, arguments })
     }
 }

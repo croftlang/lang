@@ -806,6 +806,13 @@ fn reads_and_changes_error_fields() {
     run_program("error_fields");
 }
 
+/// `Ok(...)`, `Err(...)`, `Some(...)` and a variant's brackets holding a
+/// variant to match, with its own fields bound, tried in order.
+#[test]
+fn matches_variants_inside_variants() {
+    run_program("nested_patterns");
+}
+
 /// Each broken constraint stops the program with a message naming it, and a
 /// target that sets `checks = false` doesn't check.
 #[test]

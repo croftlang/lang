@@ -110,11 +110,27 @@ pub struct MatchArm {
     pub value: Expr,
 }
 
-/// `Coins(count)`, `Item.Gold(amount)` or `None`.
+/// `Coins(count)`, `Item.Gold(amount)`, `None` or `Err(FileError.NotFound)`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Pattern {
     pub path: Path,
-    pub bindings: Vec<Identifier>,
+    /// One pattern for each of the variant's fields, in brackets after it.
+    /// A plain name there binds the field, unless the field's type has a
+    /// variant by that name: `count` in `Coins(count)`, but `NotFound` in
+    /// `Err(NotFound)`.
+    pub arguments: Vec<Pattern>,
+}
+
+impl Pattern {
+    /// The name, when the pattern is one plain name with nothing in
+    /// brackets after it, such as `count` or `NotFound`.
+    pub fn plain_name(&self) -> Option<&Identifier> {
+        if self.path.segments.len() != 1 || !self.arguments.is_empty() {
+            return None;
+        }
+
+        self.path.segments.first()
+    }
 }
 
 /// An operator written before its one operand.

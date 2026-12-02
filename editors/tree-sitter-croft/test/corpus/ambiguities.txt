@@ -287,3 +287,144 @@ fn g(): List<Int> = items.map((item) -> item * 2)
 
 --------------------------------------------------------------------------------
 
+
+
+================================================================================
+A pattern in a pattern's brackets, or a name that binds
+================================================================================
+
+context A
+fn code(found: Result<Int, FileError>): Int = match found {
+    Ok(n) -> n
+    Err(FileError.NotFound) -> 1
+    Err(Blocked(reason, at)) -> at
+    Err(other) -> 2
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (context_declaration
+    (type_identifier)
+    (function_declaration
+      (identifier)
+      (parameters
+        (parameter
+          (identifier)
+          (type
+            (type_identifier)
+            (type_arguments
+              (type
+                (type_identifier))
+              (type
+                (type_identifier))))))
+      (type
+        (type_identifier))
+      (match_expression
+        (identifier)
+        (match_arm
+          (pattern
+            (path
+              (identifier))
+            (binding))
+          (identifier))
+        (match_arm
+          (pattern
+            (path
+              (identifier))
+            (pattern
+              (path
+                (identifier)
+                (identifier))))
+          (integer))
+        (match_arm
+          (pattern
+            (path
+              (identifier))
+            (pattern
+              (path
+                (identifier))
+              (binding)
+              (binding)))
+          (identifier))
+        (match_arm
+          (pattern
+            (path
+              (identifier))
+            (binding))
+          (integer))))))
+
+================================================================================
+Patterns inside patterns at any depth
+================================================================================
+
+context A
+fn code(found: Option<Result<Coin, Wrapped>>): Int = match found {
+    Some(Ok(Coins(count))) -> count
+    Some(Err(Wrapped(Inner.X))) -> 1
+    Some(other) -> 2
+    None -> 0
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (context_declaration
+    (type_identifier)
+    (function_declaration
+      (identifier)
+      (parameters
+        (parameter
+          (identifier)
+          (type
+            (type_identifier)
+            (type_arguments
+              (type
+                (type_identifier)
+                (type_arguments
+                  (type
+                    (type_identifier))
+                  (type
+                    (type_identifier))))))))
+      (type
+        (type_identifier))
+      (match_expression
+        (identifier)
+        (match_arm
+          (pattern
+            (path
+              (identifier))
+            (pattern
+              (path
+                (identifier))
+              (pattern
+                (path
+                  (identifier))
+                (binding))))
+          (identifier))
+        (match_arm
+          (pattern
+            (path
+              (identifier))
+            (pattern
+              (path
+                (identifier))
+              (pattern
+                (path
+                  (identifier))
+                (pattern
+                  (path
+                    (identifier)
+                    (identifier))))))
+          (integer))
+        (match_arm
+          (pattern
+            (path
+              (identifier))
+            (binding))
+          (integer))
+        (match_arm
+          (pattern
+            (path
+              (identifier)))
+          (integer))))))
