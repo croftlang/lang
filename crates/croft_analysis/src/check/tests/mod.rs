@@ -17,6 +17,7 @@ mod failing_constraints;
 mod files;
 mod functions;
 mod generics;
+mod held_errors;
 mod known_constraints;
 mod let_constraints;
 mod manifest;

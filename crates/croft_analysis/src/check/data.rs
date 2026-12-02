@@ -105,6 +105,17 @@ impl<'a> Checker<'a> {
             }
         }
 
+        // An error enum's own variants are errors, and hold others as errors do.
+        let is_error = (self.lookup(&scope.context.name.name, &enum_decl.name.name))
+            .is_some_and(|named| self.is_error_type(&named));
+
+        if is_error {
+            for variant in &enum_decl.variants {
+                let name = format!("{}.{}", enum_decl.name.name, variant.name.name);
+                self.check_held_errors(scope, &name, &variant.fields);
+            }
+        }
+
         let kinds = [SymbolKind::Enum, SymbolKind::Error, SymbolKind::ErrorSet];
 
         for include in &enum_decl.includes {

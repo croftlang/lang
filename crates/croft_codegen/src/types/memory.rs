@@ -3,6 +3,7 @@
 //! bytes for a `croft_int`. Other machines pad, so treat it as a guide.
 
 use croft_analysis::symbols::SymbolKind;
+use croft_analysis::types::Resolved;
 use croft_analysis::Type;
 
 use super::width::int_width;
@@ -58,17 +59,11 @@ impl<'a> Generator<'a> {
             Type::Option(item) => 1 + self.memory_size(item),
             Type::Result(value, error) => 1 + self.memory_size(value) + self.memory_size(error),
             Type::Errors(_) => {
-                let fields = (self.errors().into_iter())
-                    .map(|(_, fields)| {
-                        fields
-                            .iter()
-                            .map(|(_, ty)| self.memory_size(ty))
-                            .sum::<i64>()
-                    })
-                    .max()
-                    .unwrap_or(0);
+                let all: Vec<Resolved> = (self.errors().into_iter())
+                    .map(|(error, _)| error)
+                    .collect();
 
-                2 + fields.max(1)
+                self.errors_size(&all)
             }
             Type::Named(named) => match named.kind {
                 SymbolKind::Identity => {
@@ -109,6 +104,25 @@ impl<'a> Generator<'a> {
             },
             Type::Port(_) | Type::Repository(_) | Type::Unknown => 1,
         }
+    }
+
+    /// The bytes of an error that can be any of `members`: its code and room
+    /// for the largest of their fields.
+    fn errors_size(&self, members: &[Resolved]) -> i64 {
+        let largest = (self.errors().into_iter())
+            .filter(|(error, _)| members.contains(error))
+            .map(|(_, fields)| {
+                (fields.iter())
+                    .map(|(_, ty)| match self.kept_error(ty) {
+                        Some((_, held)) => self.errors_size(&held),
+                        None => self.memory_size(ty),
+                    })
+                    .sum::<i64>()
+            })
+            .max()
+            .unwrap_or(0);
+
+        2 + largest.max(1)
     }
 
     /// The bytes of a C type by its name, for any type this program uses.

@@ -158,6 +158,18 @@ impl<'g, 'a> Writer<'g, 'a> {
             // A value assigned in place is already in its field.
             let Some(value) = value else { continue };
 
+            // Only an error has no owner here, and its field that holds an
+            // error keeps it in a narrower type.
+            let kept = match owner {
+                Some(_) => None,
+                None => self.gen.kept_error(&field_type),
+            };
+
+            if let Some((_, members)) = kept {
+                self.copy_error(&format!("{target}.{name}"), &value, &members);
+                continue;
+            }
+
             self.write_field(owner, target, name, &value);
         }
     }
@@ -185,8 +197,9 @@ impl<'g, 'a> Writer<'g, 'a> {
         let names: Vec<String> = info.fields.iter().map(|(name, _)| name.clone()).collect();
         let values = self.ordered(arguments, &names);
         let owner_is_error = self.gen.model.is_error(&Type::Named(owner.clone()));
+        let is_error = error.is_some() || owner_is_error;
 
-        let (temp, prefix) = if error.is_some() || owner_is_error {
+        let (temp, prefix) = if is_error {
             let error = error
                 .cloned()
                 .unwrap_or_else(|| self.gen.own_error(owner, &info));
@@ -214,6 +227,19 @@ impl<'g, 'a> Writer<'g, 'a> {
                 let c = self.view(value);
                 let label = format!("{}.{variant}: {name}", owner.name);
                 self.store_text(&place, &c, i64::from(*capacity), &label);
+                continue;
+            }
+
+            // An error's field that holds an error keeps it in a narrower type.
+            let kept = if is_error {
+                self.gen.kept_error(field_type)
+            } else {
+                None
+            };
+
+            if let Some((_, members)) = kept {
+                let value = self.value(value, field_type);
+                self.copy_error(&place, &value, &members);
                 continue;
             }
 

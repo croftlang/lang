@@ -61,8 +61,34 @@ impl<'a> Generator<'a> {
 
                 fields + self.flag_bytes(named) as i64
             }
+            Type::Errors(_) => {
+                let all: Vec<Resolved> = (self.errors().into_iter())
+                    .map(|(error, _)| error)
+                    .collect();
+
+                self.serialized_error_size(&all)
+            }
             _ => 0,
         }
+    }
+
+    /// The most bytes an error that's one of `members` takes once written:
+    /// its code, then the fields of the largest.
+    fn serialized_error_size(&self, members: &[Resolved]) -> i64 {
+        let largest = (self.errors().into_iter())
+            .filter(|(error, _)| members.contains(error))
+            .map(|(_, fields)| {
+                (fields.iter())
+                    .map(|(_, ty)| match self.kept_error(ty) {
+                        Some((_, held)) => self.serialized_error_size(&held),
+                        None => self.serialized_size(ty),
+                    })
+                    .sum::<i64>()
+            })
+            .max()
+            .unwrap_or(0);
+
+        4 + largest
     }
 
     /// A description of how a type is laid out, which changes whenever its
@@ -101,6 +127,30 @@ impl<'a> Generator<'a> {
                     .collect();
 
                 format!("{}{{{}}}", named.name, fields.join(","))
+            }
+            // A saved error is its code, which counts every error in the
+            // program, so the layout names them all, in order, with their fields.
+            Type::Errors(_) => {
+                let errors: Vec<String> = (self.errors().into_iter())
+                    .map(|(error, fields)| {
+                        let fields: Vec<String> = (fields.iter())
+                            .map(|(name, ty)| match self.kept_error(ty) {
+                                Some((_, held)) => {
+                                    let held: Vec<String> = (held.iter())
+                                        .map(|error| format!("{}.{}", error.context, error.name))
+                                        .collect();
+
+                                    format!("{name}:Errors{{{}}}", held.join("|"))
+                                }
+                                None => format!("{name}:{}", self.layout(ty)),
+                            })
+                            .collect();
+
+                        format!("{}.{}({})", error.context, error.name, fields.join(","))
+                    })
+                    .collect();
+
+                format!("Errors{{{}}}", errors.join("|"))
             }
             other => other.to_string(),
         }

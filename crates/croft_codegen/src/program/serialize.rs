@@ -7,11 +7,13 @@
 //! that names no variant, a flag that is neither 0 nor 1, a map key or set
 //! item read twice or a broken constraint makes it fail, so the repository gives back
 //! `StorageDamaged` rather than a value the program could never have made.
+//! An error is its code, then the fields of whichever error it is.
 
 use croft_analysis::symbols::SymbolKind;
+use croft_analysis::types::Resolved;
 use croft_analysis::Type;
 
-use crate::names::c_name;
+use crate::names::{c_name, error_code};
 use crate::Generator;
 
 /// A struct field a number is read into: the C type it is kept in, and
@@ -284,8 +286,86 @@ impl<'a> Generator<'a> {
 
                 (write, read)
             }
+            Type::Errors(_) => {
+                let all: Vec<Resolved> = (self.errors().into_iter())
+                    .map(|(error, _)| error)
+                    .collect();
+
+                self.serialize_error("(*value)", &all, "    ", direction)
+            }
             _ => (String::new(), String::new()),
         }
+    }
+
+    /// Statements that write the error at `place`, which is one of
+    /// `members`, and read it back: its code, then the fields of whichever
+    /// error it is. An error one of them holds is written the same way,
+    /// inside it, as it's kept in a narrower type than `croft_error`.
+    fn serialize_error(
+        &self,
+        place: &str,
+        members: &[Resolved],
+        indent: &str,
+        direction: Direction,
+    ) -> (String, String) {
+        let fail = format!(" {{\n{indent}    return 0;\n{indent}}}\n");
+
+        let known: Vec<String> = (members.iter())
+            .map(|error| format!("number == {}", error_code(error)))
+            .collect();
+
+        let known = if known.is_empty() {
+            "0".to_string()
+        } else {
+            known.join(" || ")
+        };
+
+        let mut write =
+            format!("{indent}if (!croft_bytes_put_int(out, (croft_int) {place}.code)){fail}");
+
+        let mut read = format!(
+            "{indent}if (!croft_bytes_take_int(in, at, &number) || !({known})){fail}\
+             {indent}{place}.code = (croft_u16) number;\n"
+        );
+
+        let inner = format!("{indent}    ");
+        let errors = self.errors();
+
+        for (error, fields) in errors.iter().filter(|(error, _)| members.contains(error)) {
+            if fields.is_empty() {
+                continue;
+            }
+
+            let (mut fields_write, mut fields_read) = (String::new(), String::new());
+
+            for (field, ty) in fields {
+                let field_place = format!("{place}.fields.{}.{field}", c_name(error));
+
+                let (w, r) = match self.kept_error(ty) {
+                    Some((_, held)) => self.serialize_error(&field_place, &held, &inner, direction),
+                    None => {
+                        let c_type = self.c_type(ty);
+
+                        let kept = Field {
+                            c_type: &c_type,
+                            range: (self.field_range(error, field))
+                                .map(|span| (span.low, span.high)),
+                        };
+
+                        self.serialize_value(&field_place, ty, Some(kept), &inner, direction)
+                    }
+                };
+
+                fields_write.push_str(&w);
+                fields_read.push_str(&r);
+            }
+
+            let test = format!("{indent}if ({place}.code == {}) {{\n", error_code(error));
+            write.push_str(&format!("{test}{fields_write}{indent}}}\n"));
+            read.push_str(&format!("{test}{fields_read}{indent}}}\n"));
+        }
+
+        (write, read)
     }
 
     /// Statements that write the value at `place`, and read it back,

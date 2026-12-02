@@ -1,0 +1,190 @@
+// Errors with a field that holds another error: one error, an error set,
+// an enum of errors with a variant of its own, two deep and in an
+// aggregate's error. Each is built, read with `.`, changed with `with`,
+// matched with patterns inside patterns and passed up. Each value depends
+// on the arguments, so the C works it out while running.
+context Game
+
+identity BoardId for Board: Int where Range(1, 9)
+
+error WrongAnswer
+
+error Locked
+
+error Blocked {
+    reason: String
+    at: Int
+}
+
+enum DoorError {
+    include Locked
+    include Blocked
+    Jammed(turns: Int)
+}
+
+aggregate Board {
+    id: BoardId
+
+    error Full
+
+    error Taken {
+        at: Int
+    }
+
+    error Lost {
+        why: Blocked
+    }
+}
+
+error Wrapped {
+    inner: Locked
+}
+
+error Carried {
+    inner: Blocked
+    note: Int
+}
+
+error Outer {
+    carried: Carried
+    tries: Int = 3
+}
+
+error AnyDoor {
+    inner: DoorError
+}
+
+error OnBoard {
+    inner: Board.Error
+}
+
+fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+    if ok {
+        Ok(Unit)
+    }
+    Err(WrongAnswer)
+}
+
+fn wrapped(n: Int): Result<Int, Wrapped> = {
+    if n == 1 {
+        Err(Wrapped { inner: Locked })
+    }
+    Ok(n)
+}
+
+fn why(n: Int): Int = match wrapped(n) {
+    Ok(k) -> k
+    Err(e) -> 2
+}
+
+fn carried(at: Int): Carried = Carried { inner: Blocked { reason: "gate", at }, note: at + 1 }
+
+fn at_of(error: Blocked): Int = error.at
+
+fn door(n: Int): Result<Int, AnyDoor> = {
+    if n == 1 {
+        Err(AnyDoor { inner: Locked })
+    }
+    if n == 2 {
+        Err(AnyDoor { inner: Blocked { reason: "wall", at: n * 10 } })
+    }
+    if n == 3 {
+        Err(AnyDoor { inner: DoorError.Jammed(turns: n * 3) })
+    }
+    Ok(n)
+}
+
+fn door_value(n: Int): Int = match door(n) {
+    Ok(k) -> k
+    Err(AnyDoor(Locked)) -> 100
+    Err(AnyDoor(Blocked(reason, at))) -> at + reason.length
+    Err(AnyDoor(Jammed(turns))) -> turns * 1000
+}
+
+fn board(n: Int): Result<Int, OnBoard> = {
+    if n == 1 {
+        Err(OnBoard { inner: Board.Full })
+    }
+    if n == 2 {
+        Err(OnBoard { inner: Board.Taken { at: n * 4 } })
+    }
+    if n == 3 {
+        Err(OnBoard { inner: Board.Lost { why: Blocked { reason: "pit", at: n * 7 } } })
+    }
+    Ok(n)
+}
+
+fn board_value(n: Int): Int = match board(n) {
+    Ok(k) -> k
+    Err(OnBoard(Full)) -> 50
+    Err(OnBoard(Taken(at))) -> at
+    Err(OnBoard(Lost(Blocked(reason, at)))) -> at * 10 + reason.length
+}
+
+fn outer(n: Int): Result<Int, Outer> = {
+    if n > 0 {
+        Err(Outer { carried: carried(n * 5) })
+    }
+    Ok(n)
+}
+
+// Two deep: the error inside the error inside the error, bound and read.
+fn outer_value(n: Int): Int = match outer(n) {
+    Ok(k) -> k
+    Err(Outer(Carried(Blocked(reason, at), note), tries)) -> at * 100 + note * 10 + tries
+}
+
+// The error inside, passed up on its own.
+fn inner_of(n: Int): Result<Int, Blocked> = match outer(n) {
+    Ok(k) -> Ok(k)
+    Err(e) -> Err(e.carried.inner)
+}
+
+fn bound(n: Int): Int = match outer(n) {
+    Ok(k) -> k
+    Err(Outer(carried, tries)) -> at_of(carried.inner) + tries
+}
+
+service Start {
+    fn start(): Result<Unit, WrongAnswer> {
+        calls { Arguments }
+    } = {
+        let zero = Arguments.all().length
+
+        check(why(zero + 1) == 2)?
+        check(why(zero + 7) == 7)?
+
+        let held = carried(zero + 6)
+        check(held.inner.at == 6 && held.inner.reason == "gate" && held.note == 7)?
+        check(at_of(held.inner) == 6)?
+
+        let moved = held with { inner: held.inner with { at: zero + 9 } }
+        check(moved.inner.at == 9 && moved.note == 7 && held.inner.at == 6)?
+
+        let wrapper = Wrapped { inner: Locked }
+        check(wrapper.inner == Locked)?
+
+        check(door_value(zero + 1) == 100)?
+        check(door_value(zero + 2) == 24)?
+        check(door_value(zero + 3) == 9000)?
+        check(door_value(zero + 4) == 4)?
+
+        check(board_value(zero + 1) == 50)?
+        check(board_value(zero + 2) == 8)?
+        check(board_value(zero + 3) == 213)?
+        check(board_value(zero + 4) == 4)?
+
+        let deep = Outer { carried: held, tries: zero + 2 }
+        check(deep.carried.inner.at == 6 && deep.carried.note == 7 && deep.tries == 2)?
+
+        check(outer_value(zero + 1) == 563)?
+        check(outer_value(zero) == 0)?
+        check(bound(zero + 2) == 13)?
+
+        let passed = match inner_of(zero + 3) {
+            Ok(k) -> k
+            Err(Blocked(reason, at)) -> at + reason.length
+        }
+        check(passed == 19)?
+    }
+}
