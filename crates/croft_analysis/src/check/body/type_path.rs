@@ -97,6 +97,11 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             self.checker.resolve(&self.scope, &owner)
         };
 
+        if let Some(message) = self.checker.wrong_context_message(&path.text()) {
+            self.error(message, path.span());
+            return;
+        }
+
         let message = match found {
             Some(found) if ENUM_KINDS.contains(&found.kind) => {
                 format!("`{}` has no variant `{}`", owner.text(), path.last().name)

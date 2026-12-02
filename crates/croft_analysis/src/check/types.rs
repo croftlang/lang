@@ -103,6 +103,7 @@ impl<'a> Checker<'a> {
         // A type that isn't there is reported once, whatever it's given.
         let Some(resolved) = self.resolve(scope, &ty.path) else {
             let message = (self.outside_message(scope, &ty.path))
+                .or_else(|| self.wrong_context_message(&name))
                 .or_else(|| wrong_standard_type_message(&name, |c| self.exported_types(c)))
                 .unwrap_or_else(|| crate::standard::not_found_message("a type", &name));
 

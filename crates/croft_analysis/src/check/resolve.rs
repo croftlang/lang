@@ -8,7 +8,7 @@
 //! checked was made for, since those name the caller's types, which the
 //! caller may keep to itself.
 
-use crate::standard::{CONSOLE_CONTEXT, STORAGE_CONTEXT};
+use crate::standard::{wrong_standard_context_message, CONSOLE_CONTEXT, STORAGE_CONTEXT};
 use croft_syntax::ast::{Path, TypeExpr};
 
 use crate::facts::Reference;
@@ -151,6 +151,12 @@ impl<'a> Checker<'a> {
         None
     }
 
+    /// Why `text` names nothing when it starts with `Std.` but no standard
+    /// context, such as `Std.Tiem.Date`, suggesting the one it meant.
+    pub(super) fn wrong_context_message(&self, text: &str) -> Option<String> {
+        wrong_standard_context_message(text, |context| self.program.contexts.contains_key(context))
+    }
+
     /// Resolves a name that must be one of `kinds`, reporting it otherwise.
     pub(super) fn expect_kind(
         &mut self,
@@ -164,6 +170,7 @@ impl<'a> Checker<'a> {
         match self.resolve(scope, path) {
             None => {
                 let message = (self.outside_message(scope, path))
+                    .or_else(|| self.wrong_context_message(&text))
                     .unwrap_or_else(|| crate::standard::not_found_message(expected, &text));
 
                 self.error(message, path.span());

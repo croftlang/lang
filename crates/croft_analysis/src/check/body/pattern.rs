@@ -32,6 +32,14 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
             self.note_pattern(&subject_type, &arm.pattern);
 
+            // A variant written in full, as in `Std.Files.FileError.NotFound`,
+            // names a standard context in front that must be there.
+            let written = arm.pattern.path.text();
+
+            if let Some(message) = self.checker.wrong_context_message(&written) {
+                self.error(message, arm.pattern.path.span());
+            }
+
             if name == WILDCARD {
                 self.check_wildcard(arm, index + 1 == arms.len(), &variants, &handled);
                 has_wildcard = true;
