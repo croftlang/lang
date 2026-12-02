@@ -62,11 +62,12 @@ impl<'a> Checker<'a> {
 
         // A type argument an instance was made for was written by its
         // caller, who imported what it needed, so the template's context
-        // doesn't have to.
-        let imported = is_type_argument(scope.arguments, ty);
+        // doesn't have to. Nor does a type written in full, such as
+        // `Std.Collections.Map`.
+        let imported = is_type_argument(scope.arguments, ty) || written != name;
 
         if (name == "Map" || name == "Set" || name == "Decimal") && !imported {
-            self.check_standard_type(scope.context, &name, &written, span);
+            self.check_standard_type(scope.context, &name, span);
         }
 
         if name == "Decimal" {
@@ -102,7 +103,7 @@ impl<'a> Checker<'a> {
         // A type that isn't there is reported once, whatever it's given.
         let Some(resolved) = self.resolve(scope, &ty.path) else {
             let message = (self.outside_message(scope, &ty.path))
-                .or_else(|| wrong_standard_type_message(&name))
+                .or_else(|| wrong_standard_type_message(&name, |c| self.exported_types(c)))
                 .unwrap_or_else(|| crate::standard::not_found_message("a type", &name));
 
             self.error(message, span);
@@ -135,9 +136,8 @@ impl<'a> Checker<'a> {
     }
 
     /// A built-in type from a standard context, such as `Map`, needs its
-    /// import, whether it's written `Map` or `Std.Collections.Map`. The
-    /// error quotes it as `written`.
-    fn check_standard_type(&mut self, context: &Context, name: &str, written: &str, span: Span) {
+    /// import when it's written without its context in front.
+    fn check_standard_type(&mut self, context: &Context, name: &str, span: Span) {
         let Some(standard) = standard_context_of(name) else {
             return;
         };
@@ -146,8 +146,21 @@ impl<'a> Checker<'a> {
             return;
         }
 
-        let message = format!("`{written}` needs `import {{ {name} }} from {standard}`");
+        let message = format!("`{name}` needs `import {{ {name} }} from {standard}`");
         self.error(message, span);
+    }
+
+    /// The types `context` exports, in the order it exports them, such as
+    /// `Date` and `Time` for `Std.Time`.
+    fn exported_types(&self, context: &str) -> Vec<String> {
+        let Some(found) = self.program.contexts.get(context) else {
+            return Vec::new();
+        };
+
+        (found.exports.iter())
+            .map(|path| path.text())
+            .filter(|name| (self.lookup(context, name)).is_some_and(|r| r.kind.is_type()))
+            .collect()
     }
 
     /// The error side of a written `Result` is an error type, such as an

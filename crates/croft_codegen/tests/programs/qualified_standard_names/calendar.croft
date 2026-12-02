@@ -1,0 +1,47 @@
+// Standard names written in full with no import anywhere in the program:
+// types, a record, functions and an error variant from Std.Time and
+// Std.Files, which are written in Croft, and Map, Set and Decimal, which
+// are built in.
+context Calendar
+
+error WrongAnswer
+
+// The day `days` after the last of February 2024, a leap year.
+fn after_february(days: Int): Std.Time.Date =
+    Std.Time.add_days(Std.Time.Date { year: 2024, month: 2, day: 28 }, days)
+
+// What a file that isn't there gives back.
+fn missing(): Result<Int, Std.Files.FileError> = Err(Std.Files.FileError.NotFound)
+
+// Whether `found` is the error for a file that isn't there.
+fn is_missing(found: Result<Int, Std.Files.FileError>): Bool = match found {
+    Ok(_) -> false
+    Err(error) -> error == Std.Files.FileError.NotFound
+}
+
+// A number for each file error, matched by its name in full.
+fn code(error: Std.Files.FileError): Int = match error {
+    Std.Files.FileError.NotFound -> 1
+    Std.Files.NoRoom -> 2
+    _ -> 3
+}
+
+fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+    if ok {
+        Ok(Unit)
+    }
+    Err(WrongAnswer)
+}
+
+service Check(): Result<Unit, WrongAnswer> = {
+    let start = Std.Time.Date { year: 2024, month: 2, day: 28 }
+    let end: Std.Time.Date = after_february(2)
+    let prices: Std.Collections.Map<String, Std.Numbers.Decimal<2>> = ["tea": 1.25]
+    let seen: Std.Collections.Set<Int> = [1, 2, 3]
+
+    check(end == Std.Time.Date { year: 2024, month: 3, day: 1 })?
+    check(Std.Time.days_between(start, end) == 2)?
+    check(Std.Time.is_leap_year(2024) && !Std.Time.is_leap_year(2100))?
+    check(is_missing(missing()) && code(Std.Files.NoRoom) == 2)?
+    check(prices.get("tea").unwrap_or(0) == 1.25 && seen.contains(2))
+}

@@ -391,3 +391,16 @@ fn reads_a_repository_with_and_without_operations() {
     assert_eq!(operations[1].name.name, "empty");
     assert_eq!(operations[1].kind, FunctionKind::Operation);
 }
+
+#[test]
+fn keeps_every_name_written_with_dots() {
+    let source = "context Shop {\n    fn f(day: Std.Time.Date): Int = hero.health + Std.Time.days_between(day, day) + count\n}";
+    let file = parse_ok(source);
+
+    let names: Vec<String> = file.dotted_names.iter().map(|name| name.text()).collect();
+
+    assert_eq!(
+        names,
+        vec!["Std.Time.Date", "hero.health", "Std.Time.days_between"]
+    );
+}
