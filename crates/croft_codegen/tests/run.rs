@@ -2713,3 +2713,11 @@ fn writes_built_in_standard_types_with_their_context_in_front() {
     assert_eq!(String::from_utf8_lossy(&ran.stdout), "2\n");
     fs::remove_dir_all(output).ok();
 }
+
+/// Standard names written in full, such as `Std.Time.Date` and
+/// `Std.Files.FileError.NotFound`, build and run with no import, which
+/// brings in the standard contexts written in Croft they name.
+#[test]
+fn runs_standard_names_written_in_full_with_no_import() {
+    run_program("qualified_standard_names");
+}

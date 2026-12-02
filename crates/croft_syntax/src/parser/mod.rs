@@ -20,23 +20,63 @@ mod tests;
 mod tokens;
 mod types;
 
-use crate::ast::{Expr, ExprId, ExprKind, File};
+use crate::ast::{Expr, ExprId, ExprKind, File, Identifier, Path};
 use crate::lexer::tokenize;
 use crate::span::{Diagnostic, SourceId};
-use crate::token::Token;
+use crate::token::{Token, TokenKind};
 
 /// Parses one source file into a syntax tree.
 pub fn parse(source: &str, source_id: SourceId) -> Result<File, Diagnostic> {
     let tokens = tokenize(source, source_id)?;
+    let dotted_names = dotted_names(&tokens);
 
-    Parser {
+    let mut file = Parser {
         tokens,
         position: 0,
         allow_records: true,
         source_id,
         next_expr: 0,
     }
-    .parse_file()
+    .parse_file()?;
+
+    file.dotted_names = dotted_names;
+
+    Ok(file)
+}
+
+/// Every run of names joined by dots in `tokens`, such as `Std.Time.Date`
+/// or `hero.health`, in the order written.
+fn dotted_names(tokens: &[Token]) -> Vec<Path> {
+    let mut names = Vec::new();
+    let mut index = 0;
+
+    while index < tokens.len() {
+        let mut segments = Vec::new();
+
+        while let Some(TokenKind::Identifier(name)) = tokens.get(index).map(|t| &t.kind) {
+            segments.push(Identifier {
+                name: name.clone(),
+                span: tokens[index].span,
+            });
+
+            let dot = tokens.get(index + 1).map(|t| &t.kind);
+            let next = tokens.get(index + 2).map(|t| &t.kind);
+
+            if dot != Some(&TokenKind::Dot) || !matches!(next, Some(TokenKind::Identifier(_))) {
+                break;
+            }
+
+            index += 2;
+        }
+
+        if segments.len() > 1 {
+            names.push(Path { segments });
+        }
+
+        index += 1;
+    }
+
+    names
 }
 
 /// What a parse step gives back: what it read, or the first error.

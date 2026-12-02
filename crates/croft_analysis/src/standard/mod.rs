@@ -131,10 +131,14 @@ pub fn type_name(path: &Path) -> String {
 }
 
 /// Why a type written with a standard context in front isn't one, such as
-/// `Std.Files.Map` or `Std.Collections.Mapp`, when that context is one whose
-/// names are known: one that's built in, or a built-in type's name after
-/// another standard context. `None` for any other path.
-pub fn wrong_standard_type_message(text: &str) -> Option<String> {
+/// `Std.Files.Map`, `Std.Collections.Mapp` or `Std.Time.Datee`, listing the
+/// types that context has. `exported_types` gives those of a standard
+/// context written in Croft, read from its source. `None` for a path that
+/// doesn't start with a standard context.
+pub fn wrong_standard_type_message(
+    text: &str,
+    exported_types: impl Fn(&str) -> Vec<String>,
+) -> Option<String> {
     let (context, name) = text.rsplit_once('.')?;
     let is_standard = standard_names(context).is_some() || standard_source(context).is_some();
 
@@ -150,10 +154,15 @@ pub fn wrong_standard_type_message(text: &str) -> Option<String> {
         ));
     }
 
-    let types: Vec<String> = (standard_names(context)?.iter())
-        .filter(|n| is_type_name(n))
-        .map(|n| format!("`{n}`"))
-        .collect();
+    let types: Vec<String> = match standard_names(context) {
+        Some(names) => (names.iter())
+            .filter(|n| is_type_name(n))
+            .map(|n| n.to_string())
+            .collect(),
+        None => exported_types(context),
+    };
+
+    let types: Vec<String> = types.iter().map(|n| format!("`{n}`")).collect();
 
     match types.as_slice() {
         [] => Some(format!("`{context}` has no types")),

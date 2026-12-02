@@ -257,4 +257,8 @@ pub struct Parameter {
 pub struct File {
     pub contexts: Vec<ContextDecl>,
     pub domains: Vec<DomainDecl>,
+    /// Every name written with dots, such as `Std.Time.Date` or
+    /// `hero.health`, in the order written, so the contexts a file names in
+    /// full can be found without walking its tree.
+    pub dotted_names: Vec<Path>,
 }

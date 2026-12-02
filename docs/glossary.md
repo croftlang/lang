@@ -413,9 +413,9 @@ whole numbers, `from_code` and `from_hex`, `join` for a list of strings, and
 `to_text` for bytes. `Std.Numbers`
 has `Decimal`, `max`, `min`, `abs`, `clamp`, `pow`, `sign`, `checked_add`,
 `checked_subtract` and `checked_multiply`. `Std.Collections` has `Map` and `Set`.
-A built-in type can also be written with its standard context in front,
-`Std.Collections.Map<String, Int>` or `Std.Numbers.Decimal<2>`, and still
-needs its import.
+A standard name can also be written in full, with its context in front,
+`Std.Collections.Map<String, Int>`, `Std.Numbers.Decimal<2>` or
+`Std.Time.Date`, and then needs no import, as `Dungeon.Room` needs none.
 `Std.Encoding` has `to_hex`, `to_base64`, `crc16` and `crc32` for bytes,
 `from_hex` and `from_base64`, which make bytes from text, and
 `percent_encode` and `percent_decode` for strings. `to_hex` is a method, so
@@ -425,7 +425,9 @@ Each file of a context sees what any of them imports. Standard contexts need
 no arrow in the domain's `contexts`.
 
 Some standard contexts are written in Croft and join the program when it
-imports from them. `Std.Files` has the `Files` port, with `read`,
+imports from them or writes one of their names in full, such as
+`Std.Files.FileError.NotFound` or `Std.Time.days_between`.
+`Std.Files` has the `Files` port, with `read`,
 `read_part`, which reads up to a length from an offset, `size`, `write`,
 `append`, `exists`, `remove`, `list`, which gives the names in a folder in
 byte order, each folder's ending in `/`, `make_folder`, which makes each
