@@ -1,0 +1,113 @@
+// `with` copies a value and changes only the fields it names. Every field
+// below has a starting value that's different from the value it's copied
+// with, so a `with` that put a starting value back would fail a check.
+context Game
+
+const START_LIVES: Int = 3
+
+identity BoardId for Board: Int where Range(1, 9)
+identity TileId for Board.Tile: Int where Range(0, 9)
+
+enum Direction { North, South, East }
+
+fn seeded(): Int = START_LIVES * 4
+
+value Box {
+    a: Int = START_LIVES
+    b: Int = 2
+    c: Int = seeded()
+    facing: Direction = North
+    name: String where Length(0, 8) = "box"
+}
+
+value Outer { inner: Box = Box {}  label: String = "start" }
+
+value Shelf<T> { items: List<T> where Length(0, 4) = []  count: Int = 1  item: T }
+
+constraint Ordered(window: Window) = window.low <= window.high
+
+value Window {
+    low: Int = 1
+    high: Int = 2
+
+    invariant Ordered
+}
+
+aggregate Board {
+    id: BoardId
+    lives: Int where Range(0, 9) = START_LIVES
+    spot: Box = Box {}
+    tiles: List<Tile> where Length(0, 4) = []
+
+    entity Tile {
+        id: TileId
+        lit: Bool = true
+        label: String where Length(0, 8) = "floor"
+    }
+
+    factory Open(id: BoardId, lives: Int, spot: Box) = {
+        let board = Board { id, lives: 1, spot }
+        board with { lives }
+    }
+
+    command Move(b: Int) = {
+        set spot = spot with { b }
+    }
+}
+
+repository Boards for Board
+
+error WrongAnswer
+
+enum GameError {
+    include Board.Error
+    include StorageError
+    include WrongAnswer
+}
+
+fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+    if ok {
+        Ok(Unit)
+    }
+    Err(WrongAnswer)
+}
+
+// True when `box` holds every field of the one made in `Start` but `b`.
+fn kept(box: Box): Bool =
+    box.a == 10 && box.c == 40 && box.facing == East && box.name == "moved"
+
+service Start(): Result<Unit, GameError> {
+    calls { Arguments, Boards }
+} = {
+    let ten = Arguments.all().length + 10
+    let start = Box { a: ten, b: 20, c: 40, facing: East, name: "moved" }
+
+    let changed = start with { b: 30 }
+    check(kept(changed) && changed.b == 30)?
+
+    let outer = Outer { inner: start, label: "made" }
+    let relabelled = outer with { label: "again" }
+    check(kept(relabelled.inner) && relabelled.inner.b == 20 && relabelled.label == "again")?
+    let nested = outer with { inner: outer.inner with { b: 31 } }
+    check(kept(nested.inner) && nested.inner.b == 31 && nested.label == "made")?
+
+    let shelf: Shelf<Int> = Shelf { items: [ten, 5], count: 9, item: 6 }
+    let restocked = shelf with { item: 8 }
+    check(restocked.items.length == 2 && restocked.count == 9 && restocked.item == 8)?
+
+    let window = Window { low: ten, high: ten + 5 }
+    let raised = window with { high: ten + 6 }
+    check(raised.low == 10 && raised.high == 16)?
+
+    let tile = Board.Tile { id: 1, lit: false, label: "wall" }
+    let renamed = tile with { id: 2 }
+    check(!renamed.lit && renamed.label == "wall" && renamed.id == 2)?
+
+    let board = Board.Open(id: 1, lives: 7, spot: start)?
+    check(board.lives == 7 && kept(board.spot) && board.spot.b == 20)?
+    Boards.save(board)?
+
+    issue Move(b: 32) on Board(1)?
+    let moved = Boards.find(1)?
+    check(moved.lives == 7 && kept(moved.spot) && moved.spot.b == 32)?
+}

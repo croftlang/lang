@@ -791,6 +791,15 @@ fn fills_in_starting_values() {
     run_program("starting_values");
 }
 
+/// `with` changes only the fields it names: every other field keeps the
+/// value it was copied with, not its starting value, on values, nested
+/// values, generic instances, entities and aggregates in their factories and
+/// commands, and a value's invariant still holds.
+#[test]
+fn with_keeps_the_fields_it_leaves_out() {
+    run_program("with_keeps_fields");
+}
+
 /// Each broken constraint stops the program with a message naming it, and a
 /// target that sets `checks = false` doesn't check.
 #[test]

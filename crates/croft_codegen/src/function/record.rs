@@ -48,14 +48,22 @@ impl<'g, 'a> Writer<'g, 'a> {
     /// starting value of each field left out.
     pub fn set_fields(&mut self, target: &str, ty: &Type, fields: &[FieldValue]) {
         let Type::Named(named) = ty else { return };
-        let types = self.field_types(named);
-        self.set_named_fields(target, Some(named), &types, fields);
+        self.set_given_fields(target, ty, fields);
 
+        let types = self.field_types(named);
         let starting = self.starting_values(named, fields);
 
         self.in_context(&named.context, |writer| {
             writer.set_named_fields(target, Some(named), &types, &starting)
         });
+    }
+
+    /// Sets only the given fields of `target`, a value of type `ty`, as
+    /// `with` does: a field it leaves out keeps the value it was copied with.
+    pub fn set_given_fields(&mut self, target: &str, ty: &Type, fields: &[FieldValue]) {
+        let Type::Named(named) = ty else { return };
+        let types = self.field_types(named);
+        self.set_named_fields(target, Some(named), &types, fields);
     }
 
     /// The fields of `named` that `given` leaves out and that have a

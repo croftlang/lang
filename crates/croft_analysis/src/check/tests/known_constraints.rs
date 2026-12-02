@@ -356,6 +356,34 @@ fn a_value_copied_with_with_is_held_to_its_invariant() {
     );
 }
 
+/// A clinic with a `Dosage` whose fields both have starting values, so a
+/// `with` that put them back would give a different value.
+fn started_dosage(extra: &str) -> String {
+    clinic(&format!(
+        "constraint Ordered(dosage: Dosage) = dosage.least <= dosage.most\n\
+         value Dosage {{\n least: Int = 1\n most: Int = 2\n invariant Ordered\n}}\n\
+         {extra}"
+    ))
+}
+
+#[test]
+fn a_known_with_keeps_the_fields_it_leaves_out() {
+    let kept = started_dosage(
+        "fn raised(): Dosage = {\n let usual = Dosage { least: 10, most: 20 }\n usual with { least: 15 }\n}",
+    );
+
+    assert_eq!(errors(&kept), Vec::<String>::new());
+
+    let broken = started_dosage(
+        "fn lowered(): Dosage = {\n let usual = Dosage { least: 10, most: 20 }\n usual with { most: 5 }\n}",
+    );
+
+    assert_error(
+        &broken,
+        "`Dosage { least: 10, most: 5 }` breaks `Dosage`'s invariant `Ordered`",
+    );
+}
+
 #[test]
 fn a_value_with_a_field_not_known_is_left_to_runtime() {
     let source = dosage("fn usual(most: Int): Dosage = Dosage { least: 20, most }");
