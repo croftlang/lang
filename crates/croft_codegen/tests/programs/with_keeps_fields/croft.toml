@@ -1,0 +1,8 @@
+[package]
+name = "with_keeps_fields"
+
+[target.test]
+main = "Start"
+
+[target.test.adapters]
+Boards = "MemoryStorage"

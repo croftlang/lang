@@ -86,7 +86,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                 let base = self.value(base, &ty);
                 let temp = self.temp(&ty);
                 self.line(format!("{temp} = {base};"));
-                self.set_fields(&temp, &ty, fields);
+                self.set_given_fields(&temp, &ty, fields);
                 self.check_fields(&temp, &ty);
                 temp
             }
