@@ -84,10 +84,13 @@ fn checks_records_and_with() {
 #[test]
 fn checks_every_variant_is_matched() {
     let source = game("fn f(d: Direction): Int = match d {\n North -> 1\n}");
-    assert_error(&source, "this match does not handle `South`");
+    assert_error(&source, "this match doesn't handle `South`");
 
     let source = game("fn f(d: Option<Int>): Int = match d {\n Some(n) -> n\n None -> 0\n}");
     assert_eq!(errors(&source), Vec::<String>::new());
+
+    let source = game("fn f(n: Int): Int = match n {\n _ -> 0\n}");
+    assert_error(&source, "can't match on `Int`");
 }
 
 #[test]

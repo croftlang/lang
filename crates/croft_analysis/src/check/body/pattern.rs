@@ -2,13 +2,13 @@
 //! for each of its fields, or `_` for the rest. Together the arms handle
 //! every value, and each arm handles something the arms above it don't.
 
-use croft_syntax::ast::{Expr, Identifier, MatchArm, Pattern};
+use croft_syntax::ast::{Expr, Identifier, MatchArm, Path, Pattern};
 
 use super::coverage::Shape;
 use super::BodyChecker;
 use crate::naming::is_pascal_case;
 use crate::symbols::SymbolKind;
-use crate::types::Type;
+use crate::types::{Resolved, Type};
 
 impl<'c, 'a> BodyChecker<'c, 'a> {
     /// The type of a `match`: its arms give back the same type, and they
@@ -22,7 +22,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         let subject_type = self.expr(subject, None);
 
         if self.match_variants(&subject_type).is_none() {
-            self.error(format!("cannot match on `{subject_type}`"), subject.span);
+            self.error(format!("can't match on `{subject_type}`"), subject.span);
             return Type::Unknown;
         }
 
@@ -81,7 +81,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
             if !missing.is_empty() {
                 self.error(
-                    format!("this match does not handle {}", quote_all(&missing)),
+                    format!("this match doesn't handle {}", quote_all(&missing)),
                     subject.span,
                 );
             }
@@ -107,6 +107,15 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 "`_` stands for several variants, so it can't name their fields",
                 span,
             );
+        }
+
+        if let Some(front) = front_of(&arm.pattern.path) {
+            let message = format!(
+                "`_` stands for every variant left, so write it without `{}.` in front",
+                front.text()
+            );
+
+            self.error(message, span);
         }
 
         let has_variants = self.match_variants(subject).is_some_and(|v| !v.is_empty());
@@ -140,6 +149,8 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         // A variant written in full, as in `Std.Files.FileError.NotFound`,
         // names a standard context in front that must be there.
         if let Some(message) = self.checker.wrong_context_message(&pattern.path.text()) {
+            self.error(message, pattern.path.span());
+        } else if let Some(message) = self.front_message(ty, &pattern.path) {
             self.error(message, pattern.path.span());
         }
 
@@ -185,6 +196,57 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         }
 
         Some(Shape::Variant(written.name.clone(), shapes))
+    }
+
+    /// Why the part of a pattern written in front of its variant is wrong,
+    /// when it is. Nothing can come in front of `Some`, `None`, `Ok` or `Err`.
+    /// In front of any other variant goes the type matched there, written
+    /// any way it can be.
+    fn front_message(&self, ty: &Type, path: &Path) -> Option<String> {
+        let front = front_of(path)?;
+        let written = &path.last().name;
+
+        match ty {
+            Type::Option(_) | Type::Result(..) => Some(format!(
+                "`{written}` is built in, so write it without `{}.` in front",
+                front.text()
+            )),
+            Type::Named(named) if !self.names_variant_of(named, &front, path) => Some(format!(
+                "`{}` isn't `{ty}`, the type this arm matches",
+                front.text()
+            )),
+            _ => None,
+        }
+    }
+
+    /// Whether `path`, with `front` in front of its variant, names a variant
+    /// of `named`, as a value written the same way would. `front` can be
+    /// `named` itself, or an enum or error set whose values `named` holds
+    /// and that has the variant, such as `Room.Error` in an enum that
+    /// includes it. Or `path` in full can name the error the variant stands
+    /// for, such as `Room.Locked`.
+    fn names_variant_of(&self, named: &Resolved, front: &Path, path: &Path) -> bool {
+        let written = &path.last().name;
+
+        if let Some(found) = self.checker.resolve(&self.scope, front) {
+            if found == *named {
+                return true;
+            }
+
+            let holds = matches!(found.kind, SymbolKind::Enum | SymbolKind::ErrorSet)
+                && (self.checker).accepts(&Type::Named(named.clone()), &Type::Named(found.clone()))
+                && (self.checker.variants_of(&found).iter()).any(|v| v.name == *written);
+
+            if holds {
+                return true;
+            }
+        }
+
+        let error = self.checker.find_path(&self.scope, path);
+
+        (self.checker.variants_of(named).into_iter()).any(|variant| {
+            variant.name == *written && variant.error.is_some() && variant.error == error
+        })
     }
 
     /// What the pattern for one field matches. A plain name binds the
@@ -306,6 +368,20 @@ fn bind_unknown(arguments: &[Pattern], bindings: &mut Vec<(Identifier, Type)>) {
             None => bind_unknown(&argument.arguments, bindings),
         }
     }
+}
+
+/// The part of a path in front of its last name, such as `Shop.Coin` in
+/// `Shop.Coin.Copper`. Nothing when the path is one name.
+fn front_of(path: &Path) -> Option<Path> {
+    let (_, front) = path.segments.split_last()?;
+
+    if front.is_empty() {
+        return None;
+    }
+
+    Some(Path {
+        segments: front.to_vec(),
+    })
 }
 
 /// Each name in backticks, joined with commas.

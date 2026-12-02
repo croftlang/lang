@@ -100,19 +100,19 @@ fn needs_every_error_named_when_nothing_binds_the_rest() {
 
     assert_error(
         &count("open()", &["Ok(n) -> n", "Err(NotFound) -> 2"]),
-        "this match does not handle `Err(NoRoom)`, `Err(Unreadable)`",
+        "this match doesn't handle `Err(NoRoom)`, `Err(Unreadable)`",
     );
 
     assert_error(
         &count("open()", &["Err(NotFound) -> 2", "Err(other) -> 3"]),
-        "this match does not handle `Ok`",
+        "this match doesn't handle `Ok`",
     );
 
     let source = shop(
         "fn count(purse: Purse): Int = match purse {\n Holds(Gold(amount)) -> amount\n Empty -> 0\n}",
     );
 
-    assert_error(&source, "this match does not handle `Holds(Copper)`");
+    assert_error(&source, "this match doesn't handle `Holds(Copper)`");
 }
 
 #[test]
@@ -214,7 +214,7 @@ fn takes_patterns_at_any_depth() {
 
     assert_error(
         &deep(&[arms[0], arms[2], arms[3], arms[4]]),
-        "this match does not handle `Some(Ok(Copper))`",
+        "this match doesn't handle `Some(Ok(Copper))`",
     );
 
     assert_error(
@@ -243,7 +243,7 @@ fn takes_patterns_at_any_depth() {
         "fn count(found: Result<Option<Int>, Locked>): Int = match found {\n Ok(Some(n)) -> n\n Err(e) -> 0\n}",
     );
 
-    assert_error(&source, "this match does not handle `Ok(None)`");
+    assert_error(&source, "this match doesn't handle `Ok(None)`");
 }
 
 #[test]
@@ -266,6 +266,6 @@ fn names_a_variant_inside_an_errors_field() {
 
     assert_error(
         &wrapped(&["Ok(n) -> n", "Err(Wrapped(Locked)) -> 1"]),
-        "this match does not handle `Err(Wrapped(Blocked))`",
+        "this match doesn't handle `Err(Wrapped(Blocked))`",
     );
 }

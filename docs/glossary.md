@@ -341,7 +341,9 @@ handles every variant the arms above it don't: `_ -> 0`. Inside a variant's
 brackets, a plain name binds that field, and a pattern matches only what it
 names, at any depth: `Err(NotFound) -> 2` handles one error, and
 `Some(Ok(Coins(count)))` one variant inside two others. Arms are tried in
-order, so a later `Err(other)` handles the errors left.
+order, so a later `Err(other)` handles the errors left. Anything in front of a
+variant names the type matched there, written any way that type can be:
+`Coin.Copper` or `Shop.Coin.Copper`, but not `Purse.Copper`.
 
 ### `?` and `or`
 How failure is handled. `?` passes a failure up when the body's error type
