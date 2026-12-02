@@ -21,7 +21,10 @@ impl<'a> Generator<'a> {
 
     /// The most bytes a value of the type can take once written.
     pub fn serialized_size(&self, ty: &Type) -> i64 {
-        let ty = self.canonical(ty);
+        let ty = self.saved_type(ty);
+
+        // How many items a list, set or map holds goes by its C type.
+        let kept = self.canonical(&ty);
 
         if self.is_scalar(&ty) {
             return 4;
@@ -33,12 +36,12 @@ impl<'a> Generator<'a> {
             Type::Bytes => 2 + self.sizes.bytes_capacity,
             Type::SizedBytes(length) => 2 + i64::from(*length),
             Type::List(item) | Type::SizedList(item, _) => {
-                2 + self.capacity(&ty) * self.serialized_size(item)
+                2 + self.capacity(&kept) * self.serialized_size(item)
             }
-            Type::Set(item) => 2 + self.sizes.set_capacity(&ty) * self.serialized_size(item),
+            Type::Set(item) => 2 + self.sizes.set_capacity(&kept) * self.serialized_size(item),
             Type::Option(item) => 4 + self.serialized_size(item),
             Type::Map(key, value) => {
-                2 + self.sizes.map_capacity(&ty)
+                2 + self.sizes.map_capacity(&kept)
                     * (self.serialized_size(key) + self.serialized_size(value))
             }
             Type::Named(named) if named.kind == SymbolKind::Enum => {
@@ -61,40 +64,29 @@ impl<'a> Generator<'a> {
 
                 fields + self.flag_bytes(named) as i64
             }
-            Type::Errors(_) => {
-                let all: Vec<Resolved> = (self.errors().into_iter())
-                    .map(|(error, _)| error)
-                    .collect();
+            Type::Errors(members) => {
+                let members = saved_errors(members);
 
-                self.serialized_error_size(&all)
+                let largest = (self.errors().into_iter())
+                    .filter(|(error, _)| members.contains(error))
+                    .map(|(_, fields)| {
+                        (fields.iter())
+                            .map(|(_, ty)| self.serialized_size(ty))
+                            .sum::<i64>()
+                    })
+                    .max()
+                    .unwrap_or(0);
+
+                4 + largest
             }
             _ => 0,
         }
     }
 
-    /// The most bytes an error that's one of `members` takes once written:
-    /// its code, then the fields of the largest.
-    fn serialized_error_size(&self, members: &[Resolved]) -> i64 {
-        let largest = (self.errors().into_iter())
-            .filter(|(error, _)| members.contains(error))
-            .map(|(_, fields)| {
-                (fields.iter())
-                    .map(|(_, ty)| match self.kept_error(ty) {
-                        Some((_, held)) => self.serialized_error_size(&held),
-                        None => self.serialized_size(ty),
-                    })
-                    .sum::<i64>()
-            })
-            .max()
-            .unwrap_or(0);
-
-        4 + largest
-    }
-
     /// A description of how a type is laid out, which changes whenever its
     /// saved form would. Its hash goes at the start of every saved file.
     pub fn layout(&self, ty: &Type) -> String {
-        let ty = self.canonical(ty);
+        let ty = self.saved_type(ty);
 
         match &ty {
             Type::List(item) => format!("List<{}>", self.layout(item)),
@@ -128,33 +120,64 @@ impl<'a> Generator<'a> {
 
                 format!("{}{{{}}}", named.name, fields.join(","))
             }
-            // A saved error is its code, which counts every error in the
-            // program, so the layout names them all, in order, with their fields.
-            Type::Errors(_) => {
-                let errors: Vec<String> = (self.errors().into_iter())
-                    .map(|(error, fields)| {
-                        let fields: Vec<String> = (fields.iter())
-                            .map(|(name, ty)| match self.kept_error(ty) {
-                                Some((_, held)) => {
-                                    let held: Vec<String> = (held.iter())
-                                        .map(|error| format!("{}.{}", error.context, error.name))
-                                        .collect();
-
-                                    format!("{name}:Errors{{{}}}", held.join("|"))
-                                }
-                                None => format!("{name}:{}", self.layout(ty)),
-                            })
+            // A saved error is its place among the errors it can be, so the
+            // layout names just those, in order, with their fields.
+            Type::Errors(members) => {
+                let members: Vec<String> = (saved_errors(members).iter())
+                    .map(|error| {
+                        let fields: Vec<String> = (self.errors().into_iter())
+                            .filter(|(found, _)| found == error)
+                            .flat_map(|(_, fields)| fields)
+                            .map(|(name, ty)| format!("{name}:{}", self.layout(&ty)))
                             .collect();
 
                         format!("{}.{}({})", error.context, error.name, fields.join(","))
                     })
                     .collect();
 
-                format!("Errors{{{}}}", errors.join("|"))
+                format!("Errors{{{}}}", members.join("|"))
             }
             other => other.to_string(),
         }
     }
+
+    /// `ty` as it's saved: as `canonical` gives it, but with each error,
+    /// which `canonical` makes any error at all, kept as the errors it can be,
+    /// such as `Errors([Shop.Torn])`, since only those are saved. An
+    /// `Errors` is taken as saved already.
+    pub(crate) fn saved_type(&self, ty: &Type) -> Type {
+        if let Type::Errors(_) = ty {
+            return ty.clone();
+        }
+
+        if let Some((_, members)) = self.kept_error(ty) {
+            return Type::Errors(members.into_iter().map(Type::Named).collect());
+        }
+
+        match ty {
+            Type::List(item) => Type::list(self.saved_type(item)),
+            Type::SizedList(item, length) => {
+                self.list_type(self.saved_type(item), i64::from(*length))
+            }
+            Type::Map(key, value) => Type::map(self.saved_type(key), self.saved_type(value)),
+            Type::Set(item) => Type::set(self.saved_type(item)),
+            Type::Option(item) => Type::option(self.saved_type(item)),
+            Type::Result(value, error) => {
+                Type::result(self.saved_type(value), self.saved_type(error))
+            }
+            other => self.canonical(other),
+        }
+    }
+}
+
+/// The errors a saved `Errors` holds, in its order.
+pub(crate) fn saved_errors(members: &[Type]) -> Vec<Resolved> {
+    (members.iter())
+        .filter_map(|member| match member {
+            Type::Named(error) => Some(error.clone()),
+            _ => None,
+        })
+        .collect()
 }
 
 /// A 16-bit FNV-1a hash, small enough to check on an 8-bit machine.
