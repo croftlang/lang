@@ -1229,6 +1229,10 @@
           "named": true
         },
         {
+          "type": "service_declaration",
+          "named": true
+        },
+        {
           "type": "value_declaration",
           "named": true
         }
@@ -1438,6 +1442,10 @@
         },
         {
           "type": "repository_declaration",
+          "named": true
+        },
+        {
+          "type": "service_declaration",
           "named": true
         },
         {
@@ -2310,10 +2318,6 @@
             "named": false
           },
           {
-            "type": "service",
-            "named": false
-          },
-          {
             "type": "translation",
             "named": false
           }
@@ -2366,6 +2370,16 @@
           {
             "type": "type_parameters",
             "named": true
+          }
+        ]
+      },
+      "visibility": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "private",
+            "named": false
           }
         ]
       }
@@ -4256,6 +4270,36 @@
     }
   },
   {
+    "type": "service_declaration",
+    "named": true,
+    "fields": {
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "type_identifier",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "calls_clause",
+          "named": true
+        },
+        {
+          "type": "function_declaration",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "set_statement",
     "named": true,
     "fields": {
@@ -5181,6 +5225,10 @@
   },
   {
     "type": "port",
+    "named": false
+  },
+  {
+    "type": "private",
     "named": false
   },
   {

@@ -64,6 +64,8 @@ module.exports = grammar({
     [$.calls_clause],
     // `Err(other` in a pattern: a binding, or a pattern of its own.
     [$.pattern, $._name],
+    // `fn private` then `(`: a function called `private`, or `private` before the name.
+    [$.function_declaration, $._name],
   ],
 
   rules: {
@@ -74,14 +76,18 @@ module.exports = grammar({
     // Files and contexts.
 
     // `context Dungeon { ... }`, or `context Dungeon` as a header line that
-    // claims the rest of the file. A header can end with an `aggregate` header.
+    // claims the rest of the file. A header can end with an `aggregate` or
+    // `service` header.
     context_declaration: $ => choice(
       seq('context', field('name', $._type_name), field('body', $.declaration_list)),
       prec.right(seq(
         'context',
         field('name', $._type_name),
         repeat($._context_item),
-        optional(alias($._aggregate_header, $.aggregate_declaration)),
+        optional(choice(
+          alias($._aggregate_header, $.aggregate_declaration),
+          alias($._service_header, $.service_declaration),
+        )),
       )),
     ),
 
@@ -98,6 +104,7 @@ module.exports = grammar({
       $.constraint_declaration,
       $.aggregate_declaration,
       $.function_declaration,
+      $.service_declaration,
       $.policy_declaration,
       $.port_declaration,
       $.adapter_declaration,
@@ -267,9 +274,31 @@ module.exports = grammar({
 
     // Functions and behaviour.
 
-    // Anything with a signature. Only the name is required.
+    // `service Movement { calls { Rooms }  fn take(...) = ... }`: its `calls`
+    // for operations that list none, then its operations.
+    service_declaration: $ => seq(
+      'service',
+      field('name', $._type_name),
+      '{',
+      optional($.calls_clause),
+      repeat($.function_declaration),
+      '}',
+    ),
+
+    // `service Movement` after a context header: the rest of the file is its operations.
+    _service_header: $ => prec.right(seq(
+      'service',
+      field('name', $._type_name),
+      optional($.calls_clause),
+      repeat($.function_declaration),
+    )),
+
+    // Anything with a signature. Only the name is required. `fn private take`
+    // is an operation only its own service calls; `fn private(...)` is a
+    // function called `private`.
     function_declaration: $ => prec.right(seq(
-      field('kind', choice('fn', 'service', 'translation', 'command', 'factory')),
+      field('kind', choice('fn', 'translation', 'command', 'factory')),
+      optional(field('visibility', 'private')),
       field('name', $._name),
       optional(field('type_parameters', $.type_parameters)),
       optional(field('parameters', $.parameters)),
@@ -567,13 +596,15 @@ module.exports = grammar({
     // Names and literals.
 
     // A name. `event` and `error` are names too, outside their declarations.
-    // `from` is a keyword only after `use { ... }` and `calls { ... }`; elsewhere,
-    // such as a parameter called `from`, it is a name.
+    // `from` is a keyword only after `use { ... }` and `calls { ... }`, and
+    // `private` only after `fn`; elsewhere, such as a parameter called
+    // `from`, each is a name.
     _name: $ => choice(
       $.identifier,
       alias('event', $.identifier),
       alias('error', $.identifier),
       alias('from', $.identifier),
+      alias('private', $.identifier),
     ),
 
     _type_name: $ => typeName($),
