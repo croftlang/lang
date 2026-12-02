@@ -139,7 +139,27 @@ fn reads_match_arms_with_bindings() {
     };
 
     assert_eq!(arms.len(), 2);
-    assert_eq!(arms[0].pattern.bindings[0].name, "count");
+    assert_eq!(arms[0].pattern.arguments[0].path.text(), "count");
+}
+
+#[test]
+fn reads_a_pattern_inside_a_patterns_brackets() {
+    let body = function_body(
+        "fn f(): Int = match found {\n    Err(FileError.Blocked(reason, at)) -> at\n    Err(other) -> 0\n}",
+    );
+
+    let ExprKind::Match(_, arms) = body.kind else {
+        panic!("expected a match")
+    };
+
+    let inner = &arms[0].pattern.arguments[0];
+
+    assert_eq!(inner.path.text(), "FileError.Blocked");
+    assert_eq!(
+        inner.arguments[1].plain_name().map(|n| n.name.as_str()),
+        Some("at")
+    );
+    assert_eq!(arms[1].pattern.arguments[0].path.text(), "other");
 }
 
 #[test]

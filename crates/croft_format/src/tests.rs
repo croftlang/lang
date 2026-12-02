@@ -47,6 +47,16 @@ fn writes_type_arguments_without_spaces() {
 }
 
 #[test]
+fn spaces_patterns_inside_a_patterns_brackets() {
+    let source = "context A {\nfn f(): Int = match open() {\nErr( Std.Files.FileError.NotFound )->1\nErr(Blocked( reason ,at ))->at\nErr(other)->0\nOk(n)->n\n}\n}\n";
+
+    let expected = "context A {\n    fn f(): Int = match open() {\n        Err(Std.Files.FileError.NotFound) -> 1\n        Err(Blocked(reason, at)) -> at\n        Err(other) -> 0\n        Ok(n) -> n\n    }\n}\n";
+
+    assert_eq!(formatted(source), expected);
+    assert_eq!(formatted(expected), expected);
+}
+
+#[test]
 fn keeps_two_spaces_between_fields_written_without_commas() {
     let source =
         "context A {\nvalue Pair<A, B> { first: A second: B }\nvalue Point { x: Int, y: Int }\n}\n";

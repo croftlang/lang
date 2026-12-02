@@ -490,3 +490,30 @@ fn some_and_none_in_a_match_say_what_they_are() {
         assert!(hover.contains("An `Option` that holds nothing."), "{hover}");
     }
 }
+
+#[test]
+fn an_error_named_inside_err_goes_to_the_error() {
+    let original = std::fs::read_to_string(logistics().join("shipping/booking.croft")).unwrap();
+
+    let text = original
+        + "\nfn code(found: Result<Int, ShippingError>): Int = match found {\n\
+           \x20   Ok(n) -> n\n\
+           \x20   Err(ShippingError.NoRoute) -> 1\n\
+           \x20   Err(other) -> 2\n}\n";
+
+    let (session, path) = checked("shipping/booking.croft", Some(&text));
+    let state = session.project_for(&path).expect("checked");
+
+    let hover = hover_at(state, &path, "Err(ShippingError.NoRoute)", "NoRoute");
+    assert!(hover.contains("error NoRoute"), "{hover}");
+
+    let hover = hover_at(state, &path, "Err(ShippingError.NoRoute)", "Err");
+    assert!(hover.contains("fn Err(error: E): Result<T, E>"), "{hover}");
+
+    let file = definition_file(state, &path, "Err(ShippingError.NoRoute)", "NoRoute");
+    assert!(
+        file.ends_with("shipping/shipping.croft"),
+        "{}",
+        file.display()
+    );
+}

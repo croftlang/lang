@@ -4086,6 +4086,16 @@
     "type": "pattern",
     "named": true,
     "fields": {
+      "argument": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "pattern",
+            "named": true
+          }
+        ]
+      },
       "name": {
         "multiple": false,
         "required": true,

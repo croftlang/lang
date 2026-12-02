@@ -1,0 +1,212 @@
+// Patterns inside `Ok(...)`, `Err(...)`, `Some(...)` and a variant's
+// brackets: one error named plainly, with its enum's name or in full, an
+// error's fields bound, variants inside variants at any depth, and a later
+// arm that binds whatever the arms above it leave. Each value depends on
+// the arguments, so the C tests it while running.
+context Game
+
+import { FileError } from Std.Files
+
+error WrongAnswer
+
+error Locked
+
+error Blocked {
+    reason: String
+    at: Int
+}
+
+enum DoorError {
+    include Locked
+    include Blocked
+}
+
+enum Coin {
+    Gold(amount: Int),
+    Copper
+}
+
+enum Purse {
+    Holds(coin: Coin),
+    Empty
+}
+
+error Wrapped {
+    inner: Coin
+}
+
+fn open(n: Int): Result<Int, DoorError> = {
+    if n == 1 {
+        Err(Locked)
+    }
+    if n == 2 {
+        Err(Blocked { reason: "gate", at: n * 10 })
+    }
+    Ok(n)
+}
+
+fn read(n: Int): Result<Int, FileError> = {
+    if n == 1 {
+        Err(FileError.NotFound)
+    }
+    if n == 2 {
+        Err(FileError.NoRoom)
+    }
+    if n == 3 {
+        Err(FileError.Unreadable)
+    }
+    Ok(n)
+}
+
+// Every error named, so no arm binds the rest.
+fn door(n: Int): Int = match open(n) {
+    Ok(k) -> k
+    Err(Locked) -> 100
+    Err(DoorError.Blocked(reason, at)) -> at + reason.length
+}
+
+// One error named, and the rest bound by a later arm.
+fn blocked_at(n: Int): Int = match open(n) {
+    Err(Blocked(reason, at)) -> at
+    Err(other) -> 7
+    Ok(k) -> k
+}
+
+fn file(n: Int): Int = match read(n) {
+    Ok(k) -> k
+    Err(NotFound) -> 10
+    Err(FileError.NoRoom) -> 20
+    Err(other) -> 30
+}
+
+fn file_in_full(n: Int): Int = match read(n) {
+    Err(Std.Files.FileError.Unreadable) -> 40
+    Err(other) -> 50
+    Ok(k) -> k
+}
+
+fn purse(n: Int): Option<Purse> = {
+    if n == 0 {
+        None
+    }
+    if n == 1 {
+        Some(Purse.Empty)
+    }
+    if n == 2 {
+        Some(Purse.Holds(coin: Coin.Copper))
+    }
+    Some(Purse.Holds(coin: Coin.Gold(amount: n * 100)))
+}
+
+fn worth(n: Int): Int = match purse(n) {
+    Some(Holds(Gold(amount))) -> amount
+    Some(Holds(Coin.Copper)) -> 1
+    Some(Empty) -> 0
+    None -> 9
+}
+
+fn found(n: Int): Option<Result<Coin, DoorError>> = {
+    if n == 0 {
+        None
+    }
+    if n == 1 {
+        Some(Err(Locked))
+    }
+    if n == 2 {
+        Some(Err(Blocked { reason: "door", at: n * 3 }))
+    }
+    if n == 3 {
+        Some(Ok(Coin.Copper))
+    }
+    Some(Ok(Coin.Gold(amount: n * 10)))
+}
+
+// Patterns three and four deep, every case named.
+fn deep(n: Int): Int = match found(n) {
+    Some(Ok(Gold(amount))) -> amount
+    Some(Ok(Copper)) -> 1
+    Some(Err(Locked)) -> 2
+    Some(Err(DoorError.Blocked(reason, at))) -> at + reason.length
+    None -> 9
+}
+
+fn maybe(n: Int): Result<Option<Int>, Locked> = {
+    if n == 0 {
+        Err(Locked)
+    }
+    if n == 1 {
+        Ok(None)
+    }
+    Ok(Some(n * 2))
+}
+
+fn inside(n: Int): Int = match maybe(n) {
+    Ok(Some(k)) -> k
+    Ok(None) -> 50
+    Err(e) -> 60
+}
+
+fn wrap(n: Int): Result<Int, Wrapped> = {
+    if n == 1 {
+        Err(Wrapped { inner: Coin.Copper })
+    }
+    if n == 2 {
+        Err(Wrapped { inner: Coin.Gold(amount: n * 4) })
+    }
+    Ok(n)
+}
+
+fn unwrap(n: Int): Int = match wrap(n) {
+    Err(Wrapped(Coin.Copper)) -> 70
+    Err(Wrapped(Gold(amount))) -> amount
+    Ok(k) -> k
+}
+
+fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+    if ok {
+        Ok(Unit)
+    }
+    Err(WrongAnswer)
+}
+
+service Start(): Result<Unit, WrongAnswer> {
+    calls { Arguments }
+} = {
+    let zero = Arguments.all().length
+
+    check(door(zero + 1) == 100)?
+    check(door(zero + 2) == 24)?
+    check(door(zero + 5) == 5)?
+
+    check(blocked_at(zero + 2) == 20)?
+    check(blocked_at(zero + 1) == 7)?
+    check(blocked_at(zero + 6) == 6)?
+
+    check(file(zero + 1) == 10)?
+    check(file(zero + 2) == 20)?
+    check(file(zero + 3) == 30)?
+    check(file(zero + 8) == 8)?
+
+    check(file_in_full(zero + 3) == 40)?
+    check(file_in_full(zero + 1) == 50)?
+    check(file_in_full(zero + 9) == 9)?
+
+    check(worth(zero) == 9)?
+    check(worth(zero + 1) == 0)?
+    check(worth(zero + 2) == 1)?
+    check(worth(zero + 3) == 300)?
+
+    check(deep(zero) == 9)?
+    check(deep(zero + 1) == 2)?
+    check(deep(zero + 2) == 10)?
+    check(deep(zero + 3) == 1)?
+    check(deep(zero + 4) == 40)?
+
+    check(inside(zero) == 60)?
+    check(inside(zero + 1) == 50)?
+    check(inside(zero + 5) == 10)?
+
+    check(unwrap(zero + 1) == 70)?
+    check(unwrap(zero + 2) == 8)?
+    check(unwrap(zero + 3) == 3)?
+}

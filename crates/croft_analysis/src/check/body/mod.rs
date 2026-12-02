@@ -9,6 +9,7 @@ mod builtin;
 mod bytes;
 mod call;
 mod constraint_arguments;
+mod coverage;
 mod decimal;
 mod effect;
 mod entry;
