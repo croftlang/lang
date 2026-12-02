@@ -26,6 +26,9 @@ context Shop {
         sizes: Map<String, Int> where Length(0, 3)
         tags: Set<String> where Length(0, 3)
         items: List<Item> where Length(0, 4)
+        damage: Damage
+        marks: List<Torn> where Length(0, 2)
+        last: Option<Damage>
 
         entity Item {
             id: ItemId
@@ -47,8 +50,22 @@ context Shop {
             items: [
                 Shelf.Item { id: 3, count: 200, open: true },
                 Shelf.Item { id: 7, count: 0, open: false }
-            ]
+            ],
+            damage: Damage { inner: Torn { at: 4, reason: "rain" }, count: 2 },
+            marks: [Torn { at: 1, reason: "dew" }],
+            last: Some(Damage { inner: Torn { at: 6, reason: "hail" }, count: 1 })
         }
+    }
+
+    // An error that holds another, kept on the shelf, in a list and in an option.
+    error Torn {
+        at: Int
+        reason: String
+    }
+
+    error Damage {
+        inner: Torn
+        count: Int
     }
 
     repository Shelves for Shelf
@@ -99,6 +116,9 @@ context Shop {
             check(found == shelf)?
             check(found.name == "Garden" && found.name.length == 6)?
             check(found.tags.items == ["new", "seeds"])?
+            check(found.damage.inner.at == 4 && found.damage.inner.reason == "rain")?
+            check(found.damage.count == 2)?
+            check(found.marks.length == 1)?
             let missing = match Shelves.find(13) {
                 Ok(other) -> false
                 Err(error) -> is_missing(error)

@@ -10,6 +10,7 @@ context Depot {
 
     identity CrateId for Crate: Int where Range(1, 99)
     identity GateId for Gate: Int where Range(1, 9)
+    identity BinId for Bin: Int where Range(1, 9)
 
     enum Colour {
         Red
@@ -90,8 +91,32 @@ context Depot {
             Gate { id, open: true, locked: true, label: Label.Plain, span: Span { low: 1, high: 2 } }
     }
 
+    error Crack
+
+    error Dent {
+        depth: Int
+    }
+
+    // A bin's fault is saved by its place among the errors it can be,
+    // Crack then Dent, so a dent's place is 1, at 8, and its depth at 12.
+    enum Fault {
+        include Crack
+        include Dent
+    }
+
+    aggregate Bin {
+        id: BinId
+        fault: Fault
+
+        error NotFound
+
+        // A bin with a dent in it.
+        factory Sample(id: BinId) = Bin { id, fault: Dent { depth: 3 } }
+    }
+
     repository Crates for Crate
     repository Gates for Gate
+    repository Bins for Bin
 
     error WrongAnswer
 
@@ -105,6 +130,7 @@ context Depot {
     enum Failure {
         include Crate.Error
         include Gate.Error
+        include Bin.Error
         include StorageError
         include WrongAnswer
         include FileError
@@ -128,6 +154,18 @@ context Depot {
         StorageUnavailable -> false
     }
 
+    enum BinFinding {
+        include Bin.Error
+        include StorageError
+    }
+
+    fn is_damaged_bin(error: BinFinding): Bool = match error {
+        NotFound -> false
+        StorageFull -> false
+        StorageDamaged -> true
+        StorageUnavailable -> false
+    }
+
     fn is_damaged_gate(error: GateFinding): Bool = match error {
         NotFound -> false
         StorageFull -> false
@@ -138,7 +176,7 @@ context Depot {
 
     service Check {
         fn run(): Result<Unit, Failure> {
-            calls { Crates, Gates, Files, Console }
+            calls { Crates, Gates, Bins, Files, Console }
         } = {
             let sample = Crate.Sample(id: 12)?
             Crates.save(sample)?
@@ -226,6 +264,20 @@ context Depot {
             Files.write("gates3.dat", kept.set(4, 1))?
             check(!Gates.find(3)?.locked)?
             Files.remove("gates3.dat")?
+
+            let bin = Bin.Sample(id: 5)?
+            Bins.save(bin)?
+            let held = Files.read("bins5.dat", 32)?
+            check(held.length == 16 && held.get(8) == Some(1) && Bins.find(5)? == bin)?
+
+            Files.write("bins5.dat", held.set(8, 2))?
+            let place = match Bins.find(5) { Ok(found) -> false  Err(error) -> is_damaged_bin(error) }
+            check(place)?
+
+            Files.write("bins5.dat", held.set(11, 255))?
+            let below = match Bins.find(5) { Ok(found) -> false  Err(error) -> is_damaged_bin(error) }
+            check(below)?
+            Files.remove("bins5.dat")?
 
             Console.print("ok")
             Unit

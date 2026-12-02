@@ -821,6 +821,14 @@ fn matches_variants_inside_variants() {
     run_program("nested_patterns");
 }
 
+/// An error with a field that holds another error, an error set or an enum
+/// of errors, two deep and in an aggregate's error: built, read with `.`,
+/// changed with `with`, matched inside patterns and passed up.
+#[test]
+fn keeps_errors_in_the_fields_of_errors() {
+    run_program("error_fields_of_errors");
+}
+
 /// Each broken constraint stops the program with a message naming it, and a
 /// target that sets `checks = false` doesn't check.
 #[test]

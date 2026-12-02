@@ -69,6 +69,43 @@ impl<'g, 'a> Writer<'g, 'a> {
         temp
     }
 
+    /// Copies the error at `from` to `to` when one of them is kept in an
+    /// error's field, in a narrower type than `croft_error`: the code, then
+    /// the fields of whichever of `members` it is. `to` is cleared first, so
+    /// no part of it is left unset.
+    pub fn copy_error(&mut self, to: &str, from: &str, members: &[Resolved]) {
+        let with_fields: Vec<&Resolved> = (members.iter())
+            .filter(|error| self.gen.has_error_fields(error))
+            .collect();
+
+        if !with_fields.is_empty() {
+            self.line(format!("croft_clear(&{to}, sizeof {to});"));
+        }
+
+        self.line(format!("{to}.code = {from}.code;"));
+
+        for error in with_fields {
+            let fields = c_name(error);
+
+            self.open(format!("if ({from}.code == {})", error_code(error)));
+            self.line(format!("{to}.fields.{fields} = {from}.fields.{fields};"));
+            self.close();
+        }
+    }
+
+    /// The field of an error at `place`, of type `ty`, as a value: an error
+    /// kept there in a narrower type is copied out into a `croft_error`.
+    pub fn error_field_value(&mut self, place: String, ty: &Type) -> String {
+        let Some((_, members)) = self.gen.kept_error(ty) else {
+            return place;
+        };
+
+        let temp = self.temp(&Type::Errors(Vec::new()));
+        self.copy_error(&temp, &place, &members);
+
+        temp
+    }
+
     /// A variant without fields: a number for a plain enum, otherwise a
     /// struct with its tag set, or an error.
     fn variant_value(
@@ -160,10 +197,20 @@ impl<'g, 'a> Writer<'g, 'a> {
             (Type::Named(_), _) if self.gen.model.is_error(&inner_type) => {
                 // Only one error has fields of its own to read; the checker
                 // has an enum of errors matched first.
-                match self.gen.error_fields(&c, &inner_type) {
-                    Some(fields) => self.read_field(None, &fields, field),
-                    None => format!("{c}.{field}"),
-                }
+                let Some(fields) = self.gen.error_fields(&c, &inner_type) else {
+                    return format!("{c}.{field}");
+                };
+
+                let Type::Named(error) = &inner_type else {
+                    return format!("{c}.{field}");
+                };
+
+                let field_type = (self.field_types(error).into_iter())
+                    .find(|(name, _)| name == field)
+                    .map_or(Type::Unknown, |(_, ty)| ty);
+
+                let place = self.read_field(None, &fields, field);
+                self.error_field_value(place, &field_type)
             }
             (Type::Named(owner), _) => {
                 let owner = owner.clone();

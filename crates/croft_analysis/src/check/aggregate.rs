@@ -36,6 +36,11 @@ impl<'a> Checker<'a> {
             self.check_fields(&scope, &record.fields);
         }
 
+        for error in &aggregate.errors {
+            let name = format!("{}.{}", aggregate.name.name, error.name.name);
+            self.check_held_errors(&scope, &name, &error.fields);
+        }
+
         for function in aggregate.commands.iter().chain(&aggregate.factories) {
             self.check_function(&scope, function);
         }

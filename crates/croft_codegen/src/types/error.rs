@@ -1,5 +1,9 @@
 //! Errors: every error in the program shares one C type, `croft_error`, which
-//! holds a code and the fields of whichever error it is.
+//! holds a code and the fields of whichever error it is. `croft_error` can't
+//! hold itself, so an error's field that holds another error is kept in a
+//! narrower type of its own, with room for just the errors it can be.
+
+use std::collections::HashSet;
 
 use croft_analysis::symbols::SymbolKind;
 use croft_analysis::types::Resolved;
@@ -69,36 +73,117 @@ impl<'a> Generator<'a> {
         Some(format!("{value}.fields.{}", c_name(error)))
     }
 
-    /// A `#define` for each error's code, then the `croft_error` struct.
-    pub fn error_definition(&self) -> String {
-        let mut out = String::new();
-        let mut cases = String::new();
+    /// The C type and the errors of a field of an error whose type is an
+    /// error, an error set or an enum of errors, such as `inner: Locked`. It's
+    /// kept in `croft_error_<type>`, which is laid out as `croft_error` is but
+    /// only has room for those errors. `None` for any other type.
+    pub fn kept_error(&self, ty: &Type) -> Option<(String, Vec<Resolved>)> {
+        let Type::Named(named) = ty else {
+            return None;
+        };
 
-        for (index, (error, fields)) in self.errors().iter().enumerate() {
-            out.push_str(&format!("#define {} {}\n", error_code(error), index + 1));
-
-            if fields.is_empty() {
-                continue;
-            }
-
-            let fields: String = fields
-                .iter()
-                .map(|(f, ty)| format!("            {} {f};\n", self.c_type(ty)))
-                .collect();
-
-            cases.push_str(&format!(
-                "        struct {{\n{fields}        }} {};\n",
-                c_name(error)
-            ));
+        if !self.model.is_error(ty) {
+            return None;
         }
+
+        let mut members: Vec<Resolved> = (self.model.variants(named).into_iter())
+            .map(|variant| self.own_error(&variant.declared_in, &variant))
+            .collect();
+
+        members.sort_by(|a, b| (&a.context, &a.name).cmp(&(&b.context, &b.name)));
+        members.dedup();
+
+        Some((format!("croft_error_{}", c_name(named)), members))
+    }
+
+    /// The struct that holds the fields of one error.
+    pub fn fields_type(error: &Resolved) -> String {
+        format!("croft_fields_{}", c_name(error))
+    }
+
+    /// A `#define` for each error's code, the struct for each error's
+    /// fields, each after what it holds, then the `croft_error` struct.
+    pub fn error_definition(&self) -> String {
+        let errors = self.errors();
+        let mut out = String::new();
+
+        for (index, (error, _)) in errors.iter().enumerate() {
+            out.push_str(&format!("#define {} {}\n", error_code(error), index + 1));
+        }
+
+        out.push('\n');
+
+        let mut done = HashSet::new();
+
+        for (error, _) in &errors {
+            self.define_error_fields(error, &errors, &mut done, &mut out);
+        }
+
+        let all: Vec<Resolved> = errors.into_iter().map(|(error, _)| error).collect();
+        out.push_str(&self.error_struct("croft_error", &all));
+
+        out
+    }
+
+    /// The struct for an error that holds a code and the fields of any of
+    /// `members`: `croft_error`, or the narrower type of a field.
+    fn error_struct(&self, name: &str, members: &[Resolved]) -> String {
+        let cases: String = (members.iter())
+            .filter(|error| self.has_error_fields(error))
+            .map(|error| format!("        {} {};\n", Self::fields_type(error), c_name(error)))
+            .collect();
 
         let body = format!(
             "    croft_u16 code;\n    union {{\n{cases}        croft_u8 none;\n    }} fields;\n"
         );
 
-        out.push('\n');
-        out.push_str(&struct_definition("croft_error", &body));
+        struct_definition(name, &body)
+    }
 
-        out
+    /// Whether an error has fields of its own.
+    pub fn has_error_fields(&self, error: &Resolved) -> bool {
+        (self.errors().into_iter()).any(|(found, fields)| found == *error && !fields.is_empty())
+    }
+
+    /// Adds the struct for one error's fields to `out`, after the narrower
+    /// types of the errors it holds, unless it's already there. `done` names
+    /// each struct written.
+    fn define_error_fields(
+        &self,
+        error: &Resolved,
+        errors: &[(Resolved, Vec<(String, Type)>)],
+        done: &mut HashSet<String>,
+        out: &mut String,
+    ) {
+        let Some((_, fields)) = errors.iter().find(|(found, _)| found == error) else {
+            return;
+        };
+
+        let name = Self::fields_type(error);
+
+        if fields.is_empty() || !done.insert(name.clone()) {
+            return;
+        }
+
+        let mut body = String::new();
+
+        for (field, ty) in fields {
+            let Some((kept, members)) = self.kept_error(ty) else {
+                body.push_str(&format!("    {} {field};\n", self.c_type(ty)));
+                continue;
+            };
+
+            for member in &members {
+                self.define_error_fields(member, errors, done, out);
+            }
+
+            if done.insert(kept.clone()) {
+                out.push_str(&self.error_struct(&kept, &members));
+            }
+
+            body.push_str(&format!("    {kept} {field};\n"));
+        }
+
+        out.push_str(&struct_definition(&name, &body));
     }
 }

@@ -9,6 +9,19 @@ use croft_syntax::ast::{Expr, MatchArm, Pattern};
 use super::Writer;
 use crate::names::{c_name, error_code};
 
+/// A name a pattern binds, the C it refers to and its type.
+struct Binding {
+    /// The name, as the pattern writes it.
+    name: String,
+    /// Where its value is.
+    c: String,
+    /// Its type.
+    ty: Type,
+    /// Whether it's a field of an error, where an error is kept in a
+    /// narrower type than `croft_error`.
+    in_error: bool,
+}
+
 impl<'g, 'a> Writer<'g, 'a> {
     /// A `match`, giving back its value in a temporary, or nothing when it
     /// gives back `Unit`.
@@ -64,8 +77,15 @@ impl<'g, 'a> Writer<'g, 'a> {
             // Only one arm runs, so the next can use this one's temporaries.
             let mark = self.temps_mark();
 
-            for (name, c, binding_type) in bindings {
-                self.bind(&name, c, binding_type);
+            for binding in bindings {
+                // An error kept in an error's field is copied out to be used.
+                let c = if binding.in_error {
+                    self.error_field_value(binding.c, &binding.ty)
+                } else {
+                    binding.c
+                };
+
+                self.bind(&binding.name, c, binding.ty);
             }
 
             match result {
@@ -88,12 +108,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
     /// The test for one arm, and each name it binds with the C it refers
     /// to and its type.
-    fn arm_test(
-        &mut self,
-        subject: &str,
-        ty: &Type,
-        pattern: &Pattern,
-    ) -> (String, Vec<(String, String, Type)>) {
+    fn arm_test(&mut self, subject: &str, ty: &Type, pattern: &Pattern) -> (String, Vec<Binding>) {
         if pattern.path.last().name == "_" {
             return ("1".to_string(), Vec::new());
         }
@@ -120,15 +135,22 @@ impl<'g, 'a> Writer<'g, 'a> {
         ty: &Type,
         pattern: &Pattern,
         tests: &mut Vec<String>,
-        bindings: &mut Vec<(String, String, Type)>,
+        bindings: &mut Vec<Binding>,
     ) {
         let (test, fields) = self.variant_test(subject, ty, &pattern.path.last().name);
         tests.push(test);
 
+        let in_error = self.gen.model.is_error(ty);
+
         for (argument, (c, field_type)) in pattern.arguments.iter().zip(fields) {
             match argument.plain_name() {
                 Some(name) if !self.has_variant(&field_type, &name.name) => {
-                    bindings.push((name.name.clone(), c, field_type));
+                    bindings.push(Binding {
+                        name: name.name.clone(),
+                        c,
+                        ty: field_type,
+                        in_error,
+                    });
                 }
                 _ => self.pattern_test(&c, &field_type, argument, tests, bindings),
             }

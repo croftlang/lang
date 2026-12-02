@@ -251,7 +251,9 @@ whenever Storage reads one back.
 ### Error
 A named way that working with an aggregate can fail, optionally with fields:
 `error NoSuchCargo { tracking_id: TrackingId }`. Errors are part of the domain;
-messages shown to the customer are not.
+messages shown to the customer are not. A field can hold another error, an
+error set or an enum of errors, `error Refused { why: Cargo.Error }`, but only
+directly, never inside a list, option or value, and never the error itself.
 
 ### Contract
 What a piece of code needs and what it promises, written before its body:

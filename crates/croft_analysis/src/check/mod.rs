@@ -16,6 +16,7 @@ mod evaluate;
 mod export;
 mod find;
 mod generics;
+mod held_errors;
 mod identity;
 mod known;
 mod leaks;
@@ -108,6 +109,7 @@ impl<'a> Checker<'a> {
 
         for error in &context.errors {
             self.check_fields(&scope, &error.fields);
+            self.check_held_errors(&scope, &error.name.name, &error.fields);
         }
 
         for constant in &context.consts {

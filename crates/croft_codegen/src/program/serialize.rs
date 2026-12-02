@@ -7,11 +7,17 @@
 //! that names no variant, a flag that is neither 0 nor 1, a map key or set
 //! item read twice or a broken constraint makes it fail, so the repository gives back
 //! `StorageDamaged` rather than a value the program could never have made.
+//! An error is its place among the errors it can be, counted from 0 in the
+//! order its narrower type keeps them, then the fields of whichever error
+//! it is; a place past the last is damage too. Only those errors are
+//! saved, so another error elsewhere in the program leaves a save alone.
 
 use croft_analysis::symbols::SymbolKind;
+use croft_analysis::types::Resolved;
 use croft_analysis::Type;
 
-use crate::names::c_name;
+use super::layout::saved_errors;
+use crate::names::{c_name, error_code};
 use crate::Generator;
 
 /// A struct field a number is read into: the C type it is kept in, and
@@ -39,7 +45,7 @@ impl<'a> Generator<'a> {
     /// The name part of `croft_write_X` and `croft_read_X` for a type,
     /// asking for the function that goes `direction` to be written.
     pub(crate) fn serializer_for(&self, ty: &Type, direction: Direction) -> String {
-        let ty = self.canonical(ty);
+        let ty = self.saved_type(ty);
         let name = self.serializer_name(&ty);
         let mut serialized = self.serialized.borrow_mut();
         let wanted = (ty, direction);
@@ -51,9 +57,13 @@ impl<'a> Generator<'a> {
         name
     }
 
-    /// The name part of `croft_write_X` and `croft_read_X` for a type.
+    /// The name part of `croft_write_X` and `croft_read_X` for a saved
+    /// type: its C type, then the errors it holds, as two lists of
+    /// `croft_error` that hold different errors are saved differently.
     fn serializer_name(&self, ty: &Type) -> String {
-        self.c_type(ty).trim_start_matches("croft_").to_string()
+        let name = self.c_type(ty).trim_start_matches("croft_").to_string();
+
+        format!("{name}{}", held_names(ty))
     }
 
     /// Every serializer asked for, including those they call in turn. A
@@ -118,7 +128,7 @@ impl<'a> Generator<'a> {
     fn serializer_bodies(&self, ty: &Type, direction: Direction) -> (String, String) {
         match ty {
             Type::List(item) | Type::SizedList(item, _) => {
-                let capacity = self.capacity(ty);
+                let capacity = self.capacity(&self.canonical(ty));
                 let (write, read) =
                     self.serialize_value("value->items[index]", item, None, "        ", direction);
 
@@ -134,7 +144,7 @@ impl<'a> Generator<'a> {
                 )
             }
             Type::Map(key, value) => {
-                let capacity = self.sizes.map_capacity(ty);
+                let capacity = self.sizes.map_capacity(&self.canonical(ty));
                 let same = self.same_key("value->keys[index]", "value->keys[other]", key);
                 let (key_write, key_read) =
                     self.serialize_value("value->keys[index]", key, None, "        ", direction);
@@ -159,7 +169,7 @@ impl<'a> Generator<'a> {
                 )
             }
             Type::Set(item) => {
-                let capacity = self.sizes.set_capacity(ty);
+                let capacity = self.sizes.set_capacity(&self.canonical(ty));
                 let same = self.same_key("value->items[index]", "value->items[other]", item);
                 let (write, read) =
                     self.serialize_value("value->items[index]", item, None, "        ", direction);
@@ -288,6 +298,84 @@ impl<'a> Generator<'a> {
         }
     }
 
+    /// Statements that write the error at `place`, which is one of
+    /// `members`, and read it back: its place among them, then the fields
+    /// of whichever error it is. Reading turns the place back into the
+    /// error's code, and fails on a place past the last.
+    fn serialize_error(
+        &self,
+        place: &str,
+        members: &[Resolved],
+        indent: &str,
+        direction: Direction,
+    ) -> (String, String) {
+        let fail = format!(" {{\n{indent}    return 0;\n{indent}}}\n");
+
+        // `index` gives the place of the error held, and `codes` sets the
+        // code of the error read back from its place.
+        let mut index = String::new();
+        let mut codes = String::new();
+
+        for (at, error) in members.iter().enumerate() {
+            let code = error_code(error);
+
+            if at + 1 < members.len() {
+                index.push_str(&format!("{place}.code == {code} ? {at} : "));
+            }
+
+            let start = if at == 0 { indent } else { " else " };
+
+            codes.push_str(&format!(
+                "{start}if (number == {at}) {{\n{indent}    {place}.code = {code};\n{indent}}}"
+            ));
+        }
+
+        // An error that's none of the others is the last.
+        index.push_str(&members.len().saturating_sub(1).to_string());
+
+        let codes = if members.is_empty() {
+            format!("{indent}return 0;\n")
+        } else {
+            format!("{codes} else{fail}")
+        };
+
+        let mut write =
+            format!("{indent}if (!croft_bytes_put_int(out, (croft_int) ({index}))){fail}");
+
+        let mut read = format!("{indent}if (!croft_bytes_take_int(in, at, &number)){fail}{codes}");
+
+        let inner = format!("{indent}    ");
+
+        for (error, fields) in self.errors() {
+            if fields.is_empty() || !members.contains(&error) {
+                continue;
+            }
+
+            let (mut fields_write, mut fields_read) = (String::new(), String::new());
+
+            for (field, ty) in &fields {
+                let field_place = format!("{place}.fields.{}.{field}", c_name(&error));
+                let c_type = self.c_type(ty);
+
+                let kept = Field {
+                    c_type: &c_type,
+                    range: (self.field_range(&error, field)).map(|span| (span.low, span.high)),
+                };
+
+                let (w, r) = self.serialize_value(&field_place, ty, Some(kept), &inner, direction);
+
+                fields_write.push_str(&w);
+                fields_read.push_str(&r);
+            }
+
+            let test = format!("{indent}if ({place}.code == {}) {{\n", error_code(&error));
+            write.push_str(&format!("{test}{fields_write}{indent}}}\n"));
+            read.push_str(&format!("{test}{fields_read}{indent}}}\n"));
+        }
+
+        (write, read)
+    }
+
     /// Statements that write the value at `place`, and read it back,
     /// asking only for the serializer going `direction`. A struct `field`
     /// says what C type a number read into it is kept in, and the `Range`
@@ -301,6 +389,10 @@ impl<'a> Generator<'a> {
         direction: Direction,
     ) -> (String, String) {
         let fail = format!(" {{\n{indent}    return 0;\n{indent}}}\n");
+
+        if let Type::Errors(members) = self.saved_type(ty) {
+            return self.serialize_error(place, &saved_errors(&members), indent, direction);
+        }
 
         if self.is_scalar(ty) {
             let range = field.as_ref().and_then(|field| field.range);
@@ -348,5 +440,24 @@ impl<'a> Generator<'a> {
             format!("{indent}if (!{write}){fail}"),
             format!("{indent}if (!{read}){fail}"),
         )
+    }
+}
+
+/// The part of a serializer's name for the errors a saved type holds, such
+/// as `_of_Shop_Torn` for a list of them; nothing for a type with no errors.
+fn held_names(ty: &Type) -> String {
+    match ty {
+        Type::Errors(members) => {
+            let names: Vec<String> = (saved_errors(members).iter()).map(c_name).collect();
+
+            format!("_of_{}", names.join("_"))
+        }
+        Type::List(item) | Type::SizedList(item, _) | Type::Set(item) | Type::Option(item) => {
+            held_names(item)
+        }
+        Type::Map(key, value) | Type::Result(key, value) => {
+            format!("{}{}", held_names(key), held_names(value))
+        }
+        _ => String::new(),
     }
 }
