@@ -2,6 +2,7 @@
 
 use croft_syntax::ast::Identifier;
 
+use super::no_field::FieldUse;
 use super::BodyChecker;
 use crate::facts::MemberKind;
 use crate::symbols::{name_parts, SymbolKind};
@@ -34,7 +35,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         };
 
         let Some(found) = found else {
-            self.error(format!("`{ty}` has no field `{name}`"), field.span);
+            self.error(self.no_field(ty, name, FieldUse::Read), field.span);
             return Type::Unknown;
         };
 

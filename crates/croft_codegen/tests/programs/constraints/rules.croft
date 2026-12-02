@@ -13,6 +13,11 @@ context Clinic {
 
     fn heal(amount: Int where Range(1, 50)): Int = amount * 2
 
+    error Overdose {
+        amount: Int where Range(1, 50)
+        note: String
+    }
+
     constraint Ordered(dosage: Dosage) = dosage.least <= dosage.most
 
     // Its least must not be above its most, however it is made.
@@ -101,6 +106,13 @@ context Clinic {
         if chosen.contains("with") {
             let usual = Dosage { least: 1, most: 10 }
             let raised = usual with { least: chosen.length * 20 }
+        }
+        if chosen.contains("error") {
+            let overdose = Overdose { amount: chosen.length * 70, note: "too much" }
+        }
+        if chosen.contains("error_with") {
+            let usual = Overdose { amount: 1, note: "fine" }
+            let raised = usual with { amount: chosen.length * 70 }
         }
         if chosen.contains("each") {
             let counted = count([2, chosen.length * 2 + 1])

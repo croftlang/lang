@@ -198,8 +198,14 @@ impl<'a> Generator<'a> {
         let ty = Type::Named(named.clone());
         writer.bind_parameters(&[("value".to_string(), ty.clone())]);
 
+        // An error's fields are kept in its own part of `croft_error`.
+        let holder = match self.error_fields("(*p_value)", &ty) {
+            Some(fields) => format!("{fields}."),
+            None => "p_value->".to_string(),
+        };
+
         for (field, field_type, decl) in &fields {
-            let mut place = format!("p_value->{field}");
+            let mut place = format!("{holder}{field}");
 
             if let Some((byte, mask)) = self.flag_bit(named, field) {
                 place = format!("((p_value->croft_flags[{byte}] & {mask}) != 0)");
