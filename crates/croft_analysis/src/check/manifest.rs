@@ -20,7 +20,7 @@ impl<'a> Checker<'a> {
             match &target.main {
                 Some(main) => self.check_main(main),
                 None if self.program.domains.is_empty() => {
-                    let message = format!("target `{}` has nothing to run: declare a `domain`, or name a service with `main`", target.name.name);
+                    let message = format!("target `{}` has nothing to run: declare a `domain`, or name a service's operation with `main`", target.name.name);
                     self.error(message, target.name.span);
                 }
                 None => {}
@@ -30,29 +30,55 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// A target's `main` service runs instead of the domain, so it takes no parameters.
+    /// A target's `main` names a service's operation, which runs instead of
+    /// the domain, so it takes no parameters and isn't private.
     fn check_main(&mut self, main: &Identifier) {
-        let Some(service) = self.find_anywhere(&to_path(main), SymbolKind::Service, "a service")
+        if let Some(service) = self.find_quietly(main, SymbolKind::Service) {
+            let example = self.first_operation(&service).unwrap_or("run");
+
+            let message = format!(
+                "`main` names an operation, such as `{}.{example}`, not the service `{}`",
+                main.name, main.name
+            );
+
+            self.error(message, main.span);
+            return;
+        }
+
+        let path = to_path(main);
+        let Some(operation) = self.find_anywhere(&path, SymbolKind::Operation, "an operation")
         else {
             return;
         };
 
-        let context = &self.program.contexts[&service.context];
+        let context = &self.program.contexts[&operation.context];
 
-        let decl = context
-            .functions
-            .iter()
-            .find(|f| f.name.name == service.name);
+        let Some(decl) = (context.functions.iter()).find(|f| f.name.name == operation.name) else {
+            return;
+        };
 
-        if decl
-            .and_then(|f| f.parameters.as_ref())
-            .is_some_and(|p| !p.is_empty())
-        {
+        if decl.is_private {
+            let message = format!("`{}` is private, so it can't be `main`", main.name);
+            self.error(message, main.span);
+        }
+
+        if decl.parameters.as_ref().is_some_and(|p| !p.is_empty()) {
             self.error(
-                format!("the main service `{}` must take no parameters", main.name),
+                format!("the main operation `{}` must take no parameters", main.name),
                 main.span,
             );
         }
+    }
+
+    /// The name of the first operation `service` declares, for messages.
+    fn first_operation(&self, service: &Resolved) -> Option<&'a str> {
+        let context = self.program.contexts.get(&service.context)?;
+
+        (context.services.iter())
+            .filter(|part| part.name.name == service.name)
+            .flat_map(|part| &part.operations)
+            .map(|operation| operation.name.name.as_str())
+            .next()
     }
 
     /// Each adapter a target binds is for the port it is bound to, no port is
@@ -103,6 +129,7 @@ impl<'a> Checker<'a> {
             let scope = Scope {
                 context,
                 aggregate: None,
+                service: None,
                 arguments: &[],
             };
 
@@ -164,6 +191,7 @@ impl<'a> Checker<'a> {
         let scope = Scope {
             context,
             aggregate: None,
+            service: None,
             arguments: &[],
         };
 

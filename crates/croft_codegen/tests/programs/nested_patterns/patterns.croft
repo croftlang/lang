@@ -169,44 +169,46 @@ fn check(ok: Bool): Result<Unit, WrongAnswer> = {
     Err(WrongAnswer)
 }
 
-service Start(): Result<Unit, WrongAnswer> {
-    calls { Arguments }
-} = {
-    let zero = Arguments.all().length
+service Start {
+    fn run(): Result<Unit, WrongAnswer> {
+        calls { Arguments }
+    } = {
+        let zero = Arguments.all().length
 
-    check(door(zero + 1) == 100)?
-    check(door(zero + 2) == 24)?
-    check(door(zero + 5) == 5)?
+        check(door(zero + 1) == 100)?
+        check(door(zero + 2) == 24)?
+        check(door(zero + 5) == 5)?
 
-    check(blocked_at(zero + 2) == 20)?
-    check(blocked_at(zero + 1) == 7)?
-    check(blocked_at(zero + 6) == 6)?
+        check(blocked_at(zero + 2) == 20)?
+        check(blocked_at(zero + 1) == 7)?
+        check(blocked_at(zero + 6) == 6)?
 
-    check(file(zero + 1) == 10)?
-    check(file(zero + 2) == 20)?
-    check(file(zero + 3) == 30)?
-    check(file(zero + 8) == 8)?
+        check(file(zero + 1) == 10)?
+        check(file(zero + 2) == 20)?
+        check(file(zero + 3) == 30)?
+        check(file(zero + 8) == 8)?
 
-    check(file_in_full(zero + 3) == 40)?
-    check(file_in_full(zero + 1) == 50)?
-    check(file_in_full(zero + 9) == 9)?
+        check(file_in_full(zero + 3) == 40)?
+        check(file_in_full(zero + 1) == 50)?
+        check(file_in_full(zero + 9) == 9)?
 
-    check(worth(zero) == 9)?
-    check(worth(zero + 1) == 0)?
-    check(worth(zero + 2) == 1)?
-    check(worth(zero + 3) == 300)?
+        check(worth(zero) == 9)?
+        check(worth(zero + 1) == 0)?
+        check(worth(zero + 2) == 1)?
+        check(worth(zero + 3) == 300)?
 
-    check(deep(zero) == 9)?
-    check(deep(zero + 1) == 2)?
-    check(deep(zero + 2) == 10)?
-    check(deep(zero + 3) == 1)?
-    check(deep(zero + 4) == 40)?
+        check(deep(zero) == 9)?
+        check(deep(zero + 1) == 2)?
+        check(deep(zero + 2) == 10)?
+        check(deep(zero + 3) == 1)?
+        check(deep(zero + 4) == 40)?
 
-    check(inside(zero) == 60)?
-    check(inside(zero + 1) == 50)?
-    check(inside(zero + 5) == 10)?
+        check(inside(zero) == 60)?
+        check(inside(zero + 1) == 50)?
+        check(inside(zero + 5) == 10)?
 
-    check(unwrap(zero + 1) == 70)?
-    check(unwrap(zero + 2) == 8)?
-    check(unwrap(zero + 3) == 3)?
+        check(unwrap(zero + 1) == 70)?
+        check(unwrap(zero + 2) == 8)?
+        check(unwrap(zero + 3) == 3)?
+    }
 }

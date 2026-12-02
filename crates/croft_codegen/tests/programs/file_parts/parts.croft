@@ -10,35 +10,37 @@ context Parts {
     import { Files, FileError } from Std.Files
     import { to_text } from Std.Text
 
-    service Run(): Result<Unit, FileError> {
-        calls { Files, Console, Arguments }
-    } = {
-        let arguments = Arguments.all()
-        let operation = arguments.first.unwrap_or("size")
-        let path = arguments.last.unwrap_or("")
-        if operation == "size" {
-            let size = Files.size(path)?
-            Console.print(size.to_string())
-        }
-        if operation == "part" {
-            let part = Files.read_part(path, 6, 3)?
-            Console.print(part.to_text())
-        }
-        if operation == "long" {
-            let part = Files.read_part(path, 50, 100)?
-            Console.print(part.length.to_string())
-        }
-        if operation == "past" {
-            let part = Files.read_part(path, 100, 3)?
-            Console.print(part.length.to_string())
-        }
-        if operation == "rename" {
-            Files.rename(path, "moved.txt")?
-            Console.print("renamed")
-        }
-        if operation == "rename_to" {
-            Files.rename("short.txt", path)?
-            Console.print("renamed")
+    service Run {
+        fn run(): Result<Unit, FileError> {
+            calls { Files, Console, Arguments }
+        } = {
+            let arguments = Arguments.all()
+            let operation = arguments.first.unwrap_or("size")
+            let path = arguments.last.unwrap_or("")
+            if operation == "size" {
+                let size = Files.size(path)?
+                Console.print(size.to_string())
+            }
+            if operation == "part" {
+                let part = Files.read_part(path, 6, 3)?
+                Console.print(part.to_text())
+            }
+            if operation == "long" {
+                let part = Files.read_part(path, 50, 100)?
+                Console.print(part.length.to_string())
+            }
+            if operation == "past" {
+                let part = Files.read_part(path, 100, 3)?
+                Console.print(part.length.to_string())
+            }
+            if operation == "rename" {
+                Files.rename(path, "moved.txt")?
+                Console.print("renamed")
+            }
+            if operation == "rename_to" {
+                Files.rename("short.txt", path)?
+                Console.print("renamed")
+            }
         }
     }
 }
@@ -46,4 +48,4 @@ context Parts {
 domain Program {
     contexts { Parts }
     import { Run } from Parts
-} = Run()?
+} = Run.run()?

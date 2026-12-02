@@ -2,4 +2,4 @@
 name = "results"
 
 [target.test]
-main = "Check"
+main = "Check.run"

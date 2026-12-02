@@ -2,8 +2,8 @@
 name = "encoding_room"
 
 [target.test]
-main = "Encode"
+main = "Encode.run"
 
 [target.unchecked]
-main = "Encode"
+main = "Encode.run"
 checks = false

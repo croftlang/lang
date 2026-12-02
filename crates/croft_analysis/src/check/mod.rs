@@ -29,6 +29,7 @@ mod ports;
 mod repository;
 mod resolve;
 mod rounds;
+mod services;
 #[cfg(test)]
 mod tests;
 mod type_arguments;
@@ -84,6 +85,7 @@ impl<'a> Checker<'a> {
         let scope = Scope {
             context,
             aggregate: None,
+            service: None,
             arguments: &[],
         };
 
@@ -132,6 +134,8 @@ impl<'a> Checker<'a> {
                 self.check_type_parameters(&function.type_parameters);
             }
         }
+
+        self.check_services(context);
 
         for policy in &context.policies {
             self.check_policy(&scope, policy);

@@ -44,77 +44,79 @@ fn above(low: Int, number: Int): Int = {
     checked
 }
 
-service Check(): Result<Unit, WrongAnswer> {
-    calls { Arguments }
-} = {
-    let given = Arguments.all()
-    let case = given.first.unwrap_or("")
-    let number = given.get(1).unwrap_or("0").to_int().unwrap_or(0)
+service Check {
+    fn run(): Result<Unit, WrongAnswer> {
+        calls { Arguments }
+    } = {
+        let given = Arguments.all()
+        let case = given.first.unwrap_or("")
+        let number = given.get(1).unwrap_or("0").to_int().unwrap_or(0)
 
-    // A constraint's arguments are read when the name is given its first
-    // value: `top` changes afterwards, and `held` is still checked against
-    // what it was.
-    let top = number + 4
-    let held: Int where Range(number, top) = number
-    set top = number
-    if case == "set" {
-        set held = number + 5
-        Ok(Unit)
-    }
-    set held = number + 4
-    check(held == number + 4 && top == number)?
+        // A constraint's arguments are read when the name is given its first
+        // value: `top` changes afterwards, and `held` is still checked against
+        // what it was.
+        let top = number + 4
+        let held: Int where Range(number, top) = number
+        set top = number
+        if case == "set" {
+            set held = number + 5
+            Ok(Unit)
+        }
+        set held = number + 4
+        check(held == number + 4 && top == number)?
 
-    if case == "let" {
+        if case == "let" {
+            check(above(number, 1) == 1)?
+            Ok(Unit)
+        }
+        if case == "each" {
+            let low: List<Int> where each AtLeast(number) = [1, 2]
+            check(low.length == 2)?
+            Ok(Unit)
+        }
+        if case == "text" {
+            let prefix = number.to_string()
+            let wrong: String where StartsWith(prefix) = "0x"
+            check(wrong == "0x")?
+            Ok(Unit)
+        }
+        if case == "decimal" {
+            let cost: Decimal<2> where Range(0, number) = 0.50
+            check(cost == 0.50)?
+            Ok(Unit)
+        }
+        if case == "gap" {
+            check(gap(number, number + 1) == 1)?
+            Ok(Unit)
+        }
+        if case == "field" {
+            let broken = Code { text: number.to_string() }
+            check(broken.text != "")?
+            Ok(Unit)
+        }
+        if case == "result" {
+            check(coded(number.to_string()) != "")?
+            Ok(Unit)
+        }
+
         check(above(number, 1) == 1)?
-        Ok(Unit)
-    }
-    if case == "each" {
-        let low: List<Int> where each AtLeast(number) = [1, 2]
-        check(low.length == 2)?
-        Ok(Unit)
-    }
-    if case == "text" {
-        let prefix = number.to_string()
-        let wrong: String where StartsWith(prefix) = "0x"
-        check(wrong == "0x")?
-        Ok(Unit)
-    }
-    if case == "decimal" {
-        let cost: Decimal<2> where Range(0, number) = 0.50
-        check(cost == 0.50)?
-        Ok(Unit)
-    }
-    if case == "gap" {
-        check(gap(number, number + 1) == 1)?
-        Ok(Unit)
-    }
-    if case == "field" {
-        let broken = Code { text: number.to_string() }
-        check(broken.text != "")?
-        Ok(Unit)
-    }
-    if case == "result" {
-        check(coded(number.to_string()) != "")?
-        Ok(Unit)
-    }
 
-    check(above(number, 1) == 1)?
+        let items: List<Int> where each AtLeast(number) = [1, 2]
+        check(items.length == 2)?
 
-    let items: List<Int> where each AtLeast(number) = [1, 2]
-    check(items.length == 2)?
+        let start = number.to_string()
+        let code: String where StartsWith(start) = "0x"
+        check(code == "0x")?
+        check(Code { text: start }.text == "0")?
+        check(coded(start) == "0")?
 
-    let start = number.to_string()
-    let code: String where StartsWith(start) = "0x"
-    check(code == "0x")?
-    check(Code { text: start }.text == "0")?
-    check(coded(start) == "0")?
+        let price: Decimal<2> where Range(0, number + 1) = 0.50
+        check(price == 0.50)?
 
-    let price: Decimal<2> where Range(0, number + 1) = 0.50
-    check(price == 0.50)?
+        // An argument that calls a port, worked out once.
+        let counted: Int where AtLeast(Arguments.all().length) = 2
+        check(counted == 2)?
 
-    // An argument that calls a port, worked out once.
-    let counted: Int where AtLeast(Arguments.all().length) = 2
-    check(counted == 2)?
-
-    check(gap(number, number + STEP) == STEP)
+        check(gap(number, number + STEP) == STEP)
+    }
 }

@@ -2,4 +2,4 @@
 name = "more_lists"
 
 [target.test]
-main = "Check"
+main = "Check.run"

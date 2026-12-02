@@ -39,21 +39,23 @@ fn label(name: String, note: String): Label = Label { name, note }
 
 fn second_word(line: String): String = line.split(" ").drop(1).first.unwrap_or("")
 
-service Check(): Result<Unit, WrongAnswer> = {
-    check(name_of(Shape.Square) == "square")?
-    check("circle" == name_of(Shape.Circle))?
-    check(greeting("bri") == "hello bri")?
-    check(shout("bri") == "HELLO BRI")?
-    check(same("a", "a"))?
-    check(!same("a", "b"))?
-    check("a" != "b")?
-    check(tidy("  Lamp  ") == "lamp")?
-    let kept = label("key", "rusty")
-    check(kept.name == "key" && kept.note.length == 5)?
-    check(second_word("get matches") == "matches")?
-    check("lighthouse".starts_with("light") && "lighthouse".ends_with("house"))?
-    check("lighthouse".contains("thou") && !"lighthouse".contains("x"))?
-    check("lighthouse".slice(5, 10) == "house")?
-    check("42".to_int() == Some(42))?
-    check("".is_empty && "abc".length == 3)
+service Check {
+    fn run(): Result<Unit, WrongAnswer> = {
+        check(name_of(Shape.Square) == "square")?
+        check("circle" == name_of(Shape.Circle))?
+        check(greeting("bri") == "hello bri")?
+        check(shout("bri") == "HELLO BRI")?
+        check(same("a", "a"))?
+        check(!same("a", "b"))?
+        check("a" != "b")?
+        check(tidy("  Lamp  ") == "lamp")?
+        let kept = label("key", "rusty")
+        check(kept.name == "key" && kept.note.length == 5)?
+        check(second_word("get matches") == "matches")?
+        check("lighthouse".starts_with("light") && "lighthouse".ends_with("house"))?
+        check("lighthouse".contains("thou") && !"lighthouse".contains("x"))?
+        check("lighthouse".slice(5, 10) == "house")?
+        check("42".to_int() == Some(42))?
+        check("".is_empty && "abc".length == 3)
+    }
 }

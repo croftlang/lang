@@ -88,6 +88,7 @@ impl<'a> Checker<'a> {
         let scope = Scope {
             context,
             aggregate: None,
+            service: None,
             arguments: &[],
         };
 
@@ -114,9 +115,20 @@ impl<'a> Checker<'a> {
                 .filter(|constraint| constraint.name.name == found.name)
                 .flat_map(|constraint| parameter_places(scope, &constraint.parameters, ""))
                 .collect(),
-            SymbolKind::Function | SymbolKind::Service | SymbolKind::Translation => {
+            SymbolKind::Function | SymbolKind::Operation | SymbolKind::Translation => {
                 (context.functions.iter())
                     .filter(|function| function.name.name == found.name)
+                    .flat_map(|function| signature_places(scope, function, None))
+                    .collect()
+            }
+            // An exported service shares the signatures of its operations
+            // that other contexts can call.
+            SymbolKind::Service => {
+                let prefix = format!("{}.", found.name);
+
+                (context.functions.iter())
+                    .filter(|function| function.name.name.starts_with(&prefix))
+                    .filter(|function| !function.is_private)
                     .flat_map(|function| signature_places(scope, function, None))
                     .collect()
             }

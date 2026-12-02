@@ -2,4 +2,4 @@
 name = "one_way_repositories"
 
 [target.test]
-main = "Check"
+main = "Check.run"

@@ -2,4 +2,4 @@
 name = "early_returns"
 
 [target.test]
-main = "Check"
+main = "Check.run"

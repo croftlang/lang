@@ -7,18 +7,20 @@ context Headers {
     import { Http, HttpError } from Std.Http
     import { join } from Std.Text
 
-    service Show(): Result<Unit, HttpError> {
-        calls { Http, Console }
-    } = {
-        let page = Http.get("http://SERVER/headers", [:])?
-        Console.print(page.headers.keys.join(","))
-        Console.print(page.headers.get("x-short").unwrap_or("none"))
-        Console.print(page.headers.get("x-long").unwrap_or("none"))
-        Unit
+    service Show {
+        fn run(): Result<Unit, HttpError> {
+            calls { Http, Console }
+        } = {
+            let page = Http.get("http://SERVER/headers", [:])?
+            Console.print(page.headers.keys.join(","))
+            Console.print(page.headers.get("x-short").unwrap_or("none"))
+            Console.print(page.headers.get("x-long").unwrap_or("none"))
+            Unit
+        }
     }
 }
 
 domain Program {
     contexts { Headers }
     import { Show } from Headers
-} = Show()?
+} = Show.run()?

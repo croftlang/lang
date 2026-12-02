@@ -16,7 +16,10 @@ pub enum SymbolKind {
     Constraint,
     Const,
     Function,
+    /// A service, which holds operations.
     Service,
+    /// One of a service's operations, `Movement.take`, or the domain's body.
+    Operation,
     Translation,
     Policy,
     Port,
@@ -54,6 +57,7 @@ impl SymbolKind {
             Const => "a constant",
             Function => "a function",
             Service => "a service",
+            Operation => "an operation",
             Translation => "a translation",
             Policy => "a policy",
             Port => "a port",

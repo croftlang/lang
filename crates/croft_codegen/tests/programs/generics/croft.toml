@@ -2,4 +2,4 @@
 name = "generics"
 
 [target.test]
-main = "Check"
+main = "Check.run"

@@ -64,8 +64,10 @@ adapter ListPacks for Packs {
     }
 }
 
-service Start(): Unit {
-    calls { Console, Shelf }
-} = {
-    Console.print(Shelf.count().to_string())
+service Start {
+    fn run(): Unit {
+        calls { Console, Shelf }
+    } = {
+        Console.print(Shelf.count().to_string())
+    }
 }

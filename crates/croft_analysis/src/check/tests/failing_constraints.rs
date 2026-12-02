@@ -70,7 +70,7 @@ fn a_result_constraint_cannot_have_an_error() {
 #[test]
 fn a_loop_counter_constraint_cannot_have_an_error() {
     let source = clinic(
-        "service Count(): Unit = {\n loop (let row where Range(0, 9) or Overdosed) {\n break\n }\n}",
+        "service Count { fn run(): Unit = {\n loop (let row where Range(0, 9) or Overdosed) {\n break\n }\n} }",
     );
 
     assert_error(

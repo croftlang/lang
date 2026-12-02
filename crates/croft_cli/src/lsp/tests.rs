@@ -80,8 +80,8 @@ fn a_file_that_stops_parsing_keeps_its_last_tree() {
     let state = session.project_for(&path).expect("checked");
     assert_eq!(state.diagnostics.len(), 1, "only the syntax error");
 
-    let found = found_at(state, &path, "Some(report) ->", "RegisterHandlingEvent");
-    assert!(found.is_some(), "RegisterHandlingEvent is still found");
+    let found = found_at(state, &path, "Some(report) ->", "register");
+    assert!(found.is_some(), "register is still found");
 }
 
 #[test]
@@ -311,7 +311,7 @@ fn a_context_shows_what_it_exports_and_goes_to_its_declaration() {
         hover.starts_with("```croft\ncontext Shipping {\n"),
         "{hover}"
     );
-    assert!(hover.contains("SetUpBooking"), "{hover}");
+    assert!(hover.contains("Booking"), "{hover}");
     assert!(hover.contains("*A context*"), "{hover}");
     assert!(
         hover.contains("Shipping: booking cargo, routing it"),
@@ -336,8 +336,8 @@ fn a_built_in_port_is_shown_as_if_declared() {
             "} from Shipping\n\n    calls { Console }\n",
         )
         .replace(
-            "    Track(SAMPLE_CARGO)?\n",
-            "    Track(SAMPLE_CARGO)?\n    Console.print(\"done\")\n",
+            "    Tracking.track(SAMPLE_CARGO)?\n",
+            "    Tracking.track(SAMPLE_CARGO)?\n    Console.print(\"done\")\n",
         );
 
     let (session, path) = checked("logistics.croft", Some(&text));
@@ -390,7 +390,7 @@ fn a_domain_is_shown_as_the_domain() {
         "{hover}"
     );
 
-    assert!(hover.contains("    import { SetUpBooking,"), "{hover}");
+    assert!(hover.contains("    import { Booking,"), "{hover}");
     assert!(
         hover.contains("A shipping company's cargo system"),
         "{hover}"

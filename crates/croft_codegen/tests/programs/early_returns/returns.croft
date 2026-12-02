@@ -57,12 +57,14 @@ fn refused(count: Int): Bool = match refuse(count) {
     Err(error) -> true
 }
 
-service Check(): Result<Unit, WrongAnswer> = {
-    check(refused(-1))?
-    check(!refused(1))?
-    check(describe(read("lamp", 2)) == "lamp x2")?
-    check(describe(read("rope", 12)) == "lots of rope")?
-    check(describe(read("oil", -1)) == "sell oil")?
-    check(describe(read("wait", 5)) == "wait")?
-    check(describe(read("map", 0)) == "nothing")
+service Check {
+    fn run(): Result<Unit, WrongAnswer> = {
+        check(refused(-1))?
+        check(!refused(1))?
+        check(describe(read("lamp", 2)) == "lamp x2")?
+        check(describe(read("rope", 12)) == "lots of rope")?
+        check(describe(read("oil", -1)) == "sell oil")?
+        check(describe(read("wait", 5)) == "wait")?
+        check(describe(read("map", 0)) == "nothing")
+    }
 }

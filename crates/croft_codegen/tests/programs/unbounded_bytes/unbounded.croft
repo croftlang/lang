@@ -23,24 +23,26 @@ context Packets {
     // A `Bytes` parameter borrows what it is given, however long.
     fn size_of(given: Bytes): Int = given.length
 
-    service Check(): Result<Unit, WrongAnswer> {
-        calls { Arguments }
-    } = {
-        let chosen = Arguments.all()
-        let page = Page { body: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] }
-        check(page.body.length == 10 && page.body.get(9) == Some(10))?
-        let packet = Packet { body: page.body.slice(0, 8) }
-        check(packet.body.length == 8 && size_of(page.body) == 10)?
-        if chosen.contains("long") {
-            let cut = Packet { body: page.body.slice(0, chosen.length * 9) }
-            check(cut.body.length == 8)?
-        }
-        // A `let` that `set` changes keeps room for a `Bytes` with no
-        // `Length`.
-        let kept: Bytes = []
-        if chosen.contains("set") {
-            set kept = page.body.slice(0, chosen.length * 9)
-            check(kept.length == 8)?
+    service Check {
+        fn run(): Result<Unit, WrongAnswer> {
+            calls { Arguments }
+        } = {
+            let chosen = Arguments.all()
+            let page = Page { body: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] }
+            check(page.body.length == 10 && page.body.get(9) == Some(10))?
+            let packet = Packet { body: page.body.slice(0, 8) }
+            check(packet.body.length == 8 && size_of(page.body) == 10)?
+            if chosen.contains("long") {
+                let cut = Packet { body: page.body.slice(0, chosen.length * 9) }
+                check(cut.body.length == 8)?
+            }
+            // A `let` that `set` changes keeps room for a `Bytes` with no
+            // `Length`.
+            let kept: Bytes = []
+            if chosen.contains("set") {
+                set kept = page.body.slice(0, chosen.length * 9)
+                check(kept.length == 8)?
+            }
         }
     }
 }
@@ -48,4 +50,4 @@ context Packets {
 domain Program {
     contexts { Packets }
     import { Check } from Packets
-} = Check()?
+} = Check.run()?

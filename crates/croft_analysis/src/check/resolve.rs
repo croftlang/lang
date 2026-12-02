@@ -15,7 +15,7 @@ use crate::facts::Reference;
 
 use super::Checker;
 use crate::program::Context;
-use crate::symbols::SymbolKind;
+use crate::symbols::{split_name, SymbolKind};
 pub(crate) use crate::types::Resolved;
 
 /// Where a name is being looked up from.
@@ -23,6 +23,9 @@ pub(crate) use crate::types::Resolved;
 pub(crate) struct Scope<'a> {
     pub context: &'a Context,
     pub aggregate: Option<&'a str>,
+    /// The service whose operation is being checked, whose other operations
+    /// it names without the service in front.
+    pub service: Option<&'a str>,
     /// The type arguments of the generic instance being checked, written out
     /// in full from the caller, or none outside an instance.
     pub arguments: &'a [TypeExpr],
@@ -41,13 +44,26 @@ impl<'a> Checker<'a> {
         })
     }
 
-    /// Whether `context` exports `name`.
+    /// Whether `context` exports `name`. An exported service's operations
+    /// are exported with it; calling a private one is reported where it's called.
     pub(super) fn is_exported(&self, context: &str, name: &str) -> bool {
-        let Some(context) = self.program.contexts.get(context) else {
+        let Some(found) = self.program.contexts.get(context) else {
             return false;
         };
 
-        context.exports.iter().any(|path| path.text() == name)
+        if found.exports.iter().any(|path| path.text() == name) {
+            return true;
+        }
+
+        let Some((service, _)) = split_name(name) else {
+            return false;
+        };
+
+        let is_operation = self
+            .lookup(context, name)
+            .is_some_and(|operation| operation.kind == SymbolKind::Operation);
+
+        is_operation && found.exports.iter().any(|path| path.text() == service)
     }
 
     /// Finds what a path names, and notes it for editors. In `Room.Error`,
@@ -97,6 +113,12 @@ impl<'a> Checker<'a> {
             }
         }
 
+        if let Some(service) = scope.service {
+            if let Some(found) = self.lookup(local, &format!("{service}.{text}")) {
+                return Some(found);
+            }
+        }
+
         if let Some(found) = self.lookup(local, &text) {
             return Some(found);
         }
@@ -104,6 +126,29 @@ impl<'a> Checker<'a> {
         for import in &scope.context.imports {
             if let Some(name) = import.names.iter().find(|name| name.local_name() == text) {
                 return self.lookup(&import.from.text(), &name.path.text());
+            }
+        }
+
+        // `Bookings.book(...)` with `Bookings` imported: an operation of an
+        // imported service.
+        if let [first, rest @ ..] = path.segments.as_slice() {
+            let operation = rest.iter().map(|s| s.name.as_str()).collect::<Vec<_>>();
+            let operation = (!operation.is_empty()).then(|| operation.join("."));
+
+            for import in scope.context.imports.iter().filter(|_| operation.is_some()) {
+                let Some(name) = (import.names.iter()).find(|name| name.local_name() == first.name)
+                else {
+                    continue;
+                };
+
+                let operation = operation.as_deref().unwrap_or_default();
+                let full = format!("{}.{operation}", name.path.text());
+
+                if let Some(found) = self.lookup(&import.from.text(), &full) {
+                    if found.kind == SymbolKind::Operation {
+                        return Some(found);
+                    }
+                }
             }
         }
 

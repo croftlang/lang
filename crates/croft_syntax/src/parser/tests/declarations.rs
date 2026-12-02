@@ -59,13 +59,15 @@ fn reads_rules_on_fields_and_parameters() {
 
 #[test]
 fn reads_a_contract_with_constraints_and_calls() {
-    let source = "context Dungeon {\n    service Play(id: RoomId): Unit {\n        calls { Keyboard, Screen }\n        \
-                  id > 0 or NotFound\n    } = Unit\n}";
+    let source = "context Dungeon {\n    service Play {\n        fn run(id: RoomId): Unit {\n            \
+                  calls { Keyboard, Screen }\n            id > 0 or NotFound\n        } = Unit\n    }\n}";
     let file = parse_ok(source);
 
-    let ContextItem::Function(play) = &only_context(&file).items[0] else {
+    let ContextItem::Service(service) = &only_context(&file).items[0] else {
         panic!("expected a service")
     };
+
+    let play = &service.operations[0];
 
     assert_eq!(play.calls.len(), 2);
     assert_eq!(play.preconditions.len(), 1);
@@ -208,7 +210,7 @@ fn explains_that_an_identity_field_needs_no_marker() {
 #[test]
 fn explains_that_a_service_belongs_in_the_context() {
     assert_eq!(
-        parse_error("context Shop {\n aggregate Cart {\n service Checkout() = Unit\n }\n}"),
+        parse_error("context Shop {\n aggregate Cart {\n service Checkout { fn run() = Unit }\n }\n}"),
         "`service` is declared in the context, not inside an aggregate; an aggregate holds fields, entities, invariants, errors, events and commands"
     );
 }
@@ -250,7 +252,9 @@ fn explains_that_an_adapter_has_no_equals() {
 #[test]
 fn explains_that_ports_are_listed_with_calls() {
     assert_eq!(
-        parse_error("context Dungeon {\n service Play(): Unit {\n uses Screen\n } = Unit\n}"),
+        parse_error(
+            "context Dungeon {\n service Play { fn run(): Unit {\n uses Screen\n } = Unit }\n}"
+        ),
         "the ports a body calls are listed with `calls`: `calls { Screen, Keyboard }`"
     );
 }
@@ -277,14 +281,16 @@ fn explains_that_use_is_now_import() {
 
 #[test]
 fn reads_calls_with_names_after_as_and_the_context_after_from() {
-    let source = "context Dungeon {\n    service Play(from: Int, to: Int): Unit {\n        \
-                  calls { Keyboard as keys, Screen } from Platform\n        calls { Console }\n        \
-                  from != to\n    } = Unit\n}";
+    let source = "context Dungeon {\n    service Play {\n        fn run(from: Int, to: Int): Unit {\n            \
+                  calls { Keyboard as keys, Screen } from Platform\n            calls { Console }\n            \
+                  from != to\n        } = Unit\n    }\n}";
     let file = parse_ok(source);
 
-    let ContextItem::Function(play) = &only_context(&file).items[0] else {
+    let ContextItem::Service(service) = &only_context(&file).items[0] else {
         panic!("expected a service")
     };
+
+    let play = &service.operations[0];
 
     let written: Vec<String> = play.calls.iter().map(|c| c.name.text()).collect();
     let from: Vec<Option<String>> = (play.calls.iter())
@@ -321,7 +327,9 @@ fn reads_names_after_as_in_import() {
 #[test]
 fn explains_that_called_ports_go_in_braces() {
     assert_eq!(
-        parse_error("context Dungeon {\n service Play(): Unit {\n calls Screen\n } = Unit\n}"),
+        parse_error(
+            "context Dungeon {\n service Play { fn run(): Unit {\n calls Screen\n } = Unit }\n}"
+        ),
         "the ports a body calls go in braces: `calls { Screen }`"
     );
 }

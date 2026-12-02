@@ -785,6 +785,14 @@ fn makes_aggregates_through_factories() {
     run_program("factories");
 }
 
+/// A service split across two files, with `calls` for each file, private
+/// operations, and operations called from another context, in full and
+/// through an import.
+#[test]
+fn runs_the_operations_of_services() {
+    run_program("services");
+}
+
 /// A field left out of a record, an event or an error holds its starting value.
 #[test]
 fn fills_in_starting_values() {
@@ -1031,14 +1039,14 @@ fn checks_rules_in_every_build_by_default() {
         run("checked", "let"),
         (
             Some(1),
-            "Start: let doses must satisfy Length(0, 3)".to_string()
+            "Start.run: let doses must satisfy Length(0, 3)".to_string()
         )
     );
     assert_eq!(
         run("checked", "full"),
         (
             Some(1),
-            "Start: let few must satisfy Length(0, 8)".to_string()
+            "Start.run: let few must satisfy Length(0, 8)".to_string()
         )
     );
 
@@ -1608,12 +1616,21 @@ fn checks_constraints_whose_arguments_are_only_known_while_running() {
 
     let cases = [
         ("let 3", "above: let checked must satisfy AtLeast(low)"),
-        ("set 0", "Check: let held must satisfy Range(number, top)"),
-        ("each 3", "Check: let low must satisfy each AtLeast(number)"),
-        ("text 5", "Check: let wrong must satisfy StartsWith(prefix)"),
+        (
+            "set 0",
+            "Check.run: let held must satisfy Range(number, top)",
+        ),
+        (
+            "each 3",
+            "Check.run: let low must satisfy each AtLeast(number)",
+        ),
+        (
+            "text 5",
+            "Check.run: let wrong must satisfy StartsWith(prefix)",
+        ),
         (
             "decimal -1",
-            "Check: let cost must satisfy Range(0, number)",
+            "Check.run: let cost must satisfy Range(0, number)",
         ),
         ("gap 0", "gap: high must satisfy AtLeast(low + STEP)"),
         ("field 5", "Code: text must satisfy StartsWith(PREFIX)"),
@@ -1648,7 +1665,7 @@ fn copies_no_list_to_add_to_it() {
     let output = generate(&source, "test", "appends_c");
     let program = fs::read_to_string(output.join("program.c")).expect("program.c");
 
-    let check = function_body(&program, "void Appends_Check(");
+    let check = function_body(&program, "void Appends_Check_run(");
 
     assert!(
         check.contains("            t.items[t.length] = (v_i * 2);"),
@@ -2132,7 +2149,7 @@ fn stops_at_a_missing_place_or_a_full_set() {
     };
 
     let missing = "a list has no place to insert at".to_string();
-    let full = "Start: let seen must satisfy Length(0, 2)".to_string();
+    let full = "Start.run: let seen must satisfy Length(0, 2)".to_string();
 
     assert_eq!(
         run(&checked_output, "insert"),
@@ -2207,7 +2224,7 @@ fn names_the_let_a_growing_step_breaks() {
         (
             Some(1),
             String::new(),
-            format!("Start: let {name} must satisfy Length(0, 2)"),
+            format!("Start.run: let {name} must satisfy Length(0, 2)"),
         )
     };
 
@@ -2289,7 +2306,10 @@ fn names_the_result_or_field_a_growing_step_breaks() {
         ("copy", "single: the result must satisfy Length(0, 1)"),
         ("set", "widen: the result must satisfy Length(0, 2)"),
         ("map", "mark: the result must satisfy Length(0, 2)"),
-        ("service", "Gather: the result must satisfy Length(0, 2)"),
+        (
+            "service",
+            "Gather.run: the result must satisfy Length(0, 2)",
+        ),
         ("plain", "a list is full"),
         ("field", "Kit: items must satisfy Length(0, 2)"),
         ("with", "Kit: items must satisfy Length(0, 2)"),

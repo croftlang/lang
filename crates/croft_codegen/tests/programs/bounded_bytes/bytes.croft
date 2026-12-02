@@ -74,47 +74,49 @@ fn tape_header(length: Int, start: Int): Bytes = {
 // As long as both sides: 4 and 2.
 fn wrapped(payload: Bytes where Length(0, 4)): Bytes = payload + [0xFF, 0xFE]
 
-service Check(): Result<Unit, Failure> {
-    calls { Mailboxes }
-} = {
-    let header = Header { magic: magic(), version: 1 }
-    check(header.magic == [0x44, 0x4E] && header.magic.get(1) == Some(0x4E))?
-    check(framed([1, 2]) == [1, 2, 0] && framed([]).length == 1)?
-    check(token_of(Message.Ping(token: [9])) == [9] && token_of(Message.Quiet).is_empty)?
-    check(first_two([5, 6, 7]).unwrap_or([]) == [5, 6] && first_two([5]).is_none)?
-    let hi: Bytes = [104, 105]
-    check("hi".to_bytes() == hi && hi.to_text() == "hi")?
-    check(body_length("a longer body than any field holds".to_bytes()) == 34)?
-    // A short `Bytes` goes where a full one is wanted, and back.
-    let one: Bytes = [1]
-    let grown = one.add(2).add(3)
-    let copied = header with { magic: grown }
-    check(copied.magic == [1, 2, 3] && body_length(copied.magic) == 3)?
-    let kept: Bytes = [1]
-    set kept = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-    check(kept.length == 10 && kept.slice(8, 10) == [9, 10])?
-    // Joined, into a field, from a function, and onto itself.
-    check(wrapped([1, 2]) == [1, 2, 0xFF, 0xFE] && wrapped([]) == [0xFF, 0xFE])?
-    let joined = header with { magic: hi + [33] }
-    check(joined.magic.to_text() == "hi!")?
-    let log: Bytes = []
-    set log = log + hi
-    set log = log + log
-    set log = [0] + log
-    check(log == [0, 104, 105, 104, 105])?
-    // Numbers in two bytes, either way round, and a byte changed.
-    let tape = tape_header(0x1B00, 16384)
-    check(tape == [3, 0x00, 0x1B, 0x00, 0x40])?
-    check(tape.get_u16(1) == Some(0x1B00) && tape.get_u16(3) == Some(16384))?
-    check(tape.get_u16(4) == None && tape.get_u16(0 - 1) == None)?
-    let big = one.add_u16_be(0x1234)
-    check(big == [1, 0x12, 0x34] && big.get_u16_be(1) == Some(0x1234))?
-    check(big.get_u16(1) == Some(0x3412))?
-    check(big.set(0, 9) == [9, 0x12, 0x34] && big.set(5, 9) == big)?
-    // Saved and found again, in a field of its own size.
-    let mailbox = Mailbox.Open(id: 3)?
-    Mailboxes.save(mailbox)?
-    issue Retag(new_tag: [1, 2, 3]) on Mailbox(3)?
-    let found = Mailboxes.find(3)?
-    check(found.tag == [1, 2, 3])
+service Check {
+    fn run(): Result<Unit, Failure> {
+        calls { Mailboxes }
+    } = {
+        let header = Header { magic: magic(), version: 1 }
+        check(header.magic == [0x44, 0x4E] && header.magic.get(1) == Some(0x4E))?
+        check(framed([1, 2]) == [1, 2, 0] && framed([]).length == 1)?
+        check(token_of(Message.Ping(token: [9])) == [9] && token_of(Message.Quiet).is_empty)?
+        check(first_two([5, 6, 7]).unwrap_or([]) == [5, 6] && first_two([5]).is_none)?
+        let hi: Bytes = [104, 105]
+        check("hi".to_bytes() == hi && hi.to_text() == "hi")?
+        check(body_length("a longer body than any field holds".to_bytes()) == 34)?
+        // A short `Bytes` goes where a full one is wanted, and back.
+        let one: Bytes = [1]
+        let grown = one.add(2).add(3)
+        let copied = header with { magic: grown }
+        check(copied.magic == [1, 2, 3] && body_length(copied.magic) == 3)?
+        let kept: Bytes = [1]
+        set kept = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        check(kept.length == 10 && kept.slice(8, 10) == [9, 10])?
+        // Joined, into a field, from a function, and onto itself.
+        check(wrapped([1, 2]) == [1, 2, 0xFF, 0xFE] && wrapped([]) == [0xFF, 0xFE])?
+        let joined = header with { magic: hi + [33] }
+        check(joined.magic.to_text() == "hi!")?
+        let log: Bytes = []
+        set log = log + hi
+        set log = log + log
+        set log = [0] + log
+        check(log == [0, 104, 105, 104, 105])?
+        // Numbers in two bytes, either way round, and a byte changed.
+        let tape = tape_header(0x1B00, 16384)
+        check(tape == [3, 0x00, 0x1B, 0x00, 0x40])?
+        check(tape.get_u16(1) == Some(0x1B00) && tape.get_u16(3) == Some(16384))?
+        check(tape.get_u16(4) == None && tape.get_u16(0 - 1) == None)?
+        let big = one.add_u16_be(0x1234)
+        check(big == [1, 0x12, 0x34] && big.get_u16_be(1) == Some(0x1234))?
+        check(big.get_u16(1) == Some(0x3412))?
+        check(big.set(0, 9) == [9, 0x12, 0x34] && big.set(5, 9) == big)?
+        // Saved and found again, in a field of its own size.
+        let mailbox = Mailbox.Open(id: 3)?
+        Mailboxes.save(mailbox)?
+        issue Retag(new_tag: [1, 2, 3]) on Mailbox(3)?
+        let found = Mailboxes.find(3)?
+        check(found.tag == [1, 2, 3])
+    }
 }

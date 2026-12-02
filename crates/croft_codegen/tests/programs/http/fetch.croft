@@ -6,20 +6,22 @@ context Fetch {
     import { Http, HttpError } from Std.Http
     import { to_bytes, to_text } from Std.Text
 
-    service Talk(): Result<Unit, HttpError> {
-        calls { Http, Console }
-    } = {
-        let page = Http.get("http://SERVER/hello", [:])?
-        Console.print(page.status.to_string())
-        Console.print(page.body.to_text())
-        Console.print(page.headers.get("content-length").unwrap_or("none"))
-        let echoed = Http.post("http://SERVER/echo", [:], "sent".to_bytes())?
-        Console.print(echoed.body.to_text())
-        Unit
+    service Talk {
+        fn run(): Result<Unit, HttpError> {
+            calls { Http, Console }
+        } = {
+            let page = Http.get("http://SERVER/hello", [:])?
+            Console.print(page.status.to_string())
+            Console.print(page.body.to_text())
+            Console.print(page.headers.get("content-length").unwrap_or("none"))
+            let echoed = Http.post("http://SERVER/echo", [:], "sent".to_bytes())?
+            Console.print(echoed.body.to_text())
+            Unit
+        }
     }
 }
 
 domain Program {
     contexts { Fetch }
     import { Talk } from Fetch
-} = Talk()?
+} = Talk.run()?

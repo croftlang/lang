@@ -59,7 +59,8 @@ fn a_constraint_on_a_field_result_or_identity_of_another_type_is_an_error() {
 
 #[test]
 fn a_constraint_on_a_let_of_another_type_is_an_error() {
-    let source = clinic("service Count(): Int = {\n let count: Int where Short = 3\n count\n}");
+    let source =
+        clinic("service Count { fn run(): Int = {\n let count: Int where Short = 3\n count\n} }");
 
     assert_error(&source, &short_on("an `Int`"));
 }
@@ -67,13 +68,13 @@ fn a_constraint_on_a_let_of_another_type_is_an_error() {
 #[test]
 fn a_constraint_on_a_loop_counter_is_checked_like_any_other() {
     let source = clinic(
-        "service Count(): Unit = {\n loop (let row where Range(0, 9), Short) {\n break\n }\n}",
+        "service Count { fn run(): Unit = {\n loop (let row where Range(0, 9), Short) {\n break\n }\n} }",
     );
 
     assert_error(&source, &short_on("an `Int`"));
 
     let source = clinic(
-        "service Count(): Unit = {\n loop (let row where Range(0, 9), Nowhere) {\n break\n }\n}",
+        "service Count { fn run(): Unit = {\n loop (let row where Range(0, 9), Nowhere) {\n break\n }\n} }",
     );
 
     assert_error(&source, "cannot find a constraint named `Nowhere`");

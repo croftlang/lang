@@ -13,15 +13,17 @@ fn check(holds: Bool): Result<Unit, WrongAnswer> = {
     Err(WrongAnswer)
 }
 
-service Check(): Result<Unit, WrongAnswer> = {
-    let items: List<Int> where Length(0, 200) = []
-    loop (let i where Range(0, 199)) {
-        set items = items.add(i)
+service Check {
+    fn run(): Result<Unit, WrongAnswer> = {
+        let items: List<Int> where Length(0, 200) = []
+        loop (let i where Range(0, 199)) {
+            set items = items.add(i)
+        }
+        check(items.length == 200 && items.sum(i -> i) == 19900)?
+        let squares: Map<Int, Int> where Length(0, 40) = [0: 0]
+        loop (let i where Range(1, 39)) {
+            set squares = squares.set(i, i * i)
+        }
+        check(squares.length == 40 && squares.get(39) == Some(1521))
     }
-    check(items.length == 200 && items.sum(i -> i) == 19900)?
-    let squares: Map<Int, Int> where Length(0, 40) = [0: 0]
-    loop (let i where Range(1, 39)) {
-        set squares = squares.set(i, i * i)
-    }
-    check(squares.length == 40 && squares.get(39) == Some(1521))
 }

@@ -2,4 +2,4 @@
 name = "bounded_bytes"
 
 [target.test]
-main = "Check"
+main = "Check.run"

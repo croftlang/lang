@@ -22,10 +22,12 @@ fn check(ok: Bool): Result<Unit, WrongAnswer> = {
     Err(WrongAnswer)
 }
 
-service Check(): Result<Unit, WrongAnswer> = {
-    check(BIG.to_string() == "100")?
-    check(ORIGIN.x + ORIGIN.y == 7)?
-    check(ORIGIN.x.to_string() == "3")?
-    check(NAME.trim() == "croft")?
-    check(NAME.length == 9)
+service Check {
+    fn run(): Result<Unit, WrongAnswer> = {
+        check(BIG.to_string() == "100")?
+        check(ORIGIN.x + ORIGIN.y == 7)?
+        check(ORIGIN.x.to_string() == "3")?
+        check(NAME.trim() == "croft")?
+        check(NAME.length == 9)
+    }
 }

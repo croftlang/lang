@@ -33,16 +33,16 @@ context Game {
     fn pressed(): Int
   }
 
-  service Read(): Int {
+  service Read { fn run(): Int {
     calls { Keyboard }
-  } = Keyboard.pressed()
+  } = Keyboard.pressed() }
 }
 
 domain Arcade {
   contexts { Game }
   import { Read } from Game
 } = {
-  let pressed = Read()
+  let pressed = Read.run()
 }
 ";
 
@@ -79,14 +79,14 @@ context Shop {
 
   error Closed
 
-  service Open(): Result<Unit, Closed> = Err(Closed)
+  service Open { fn run(): Result<Unit, Closed> = Err(Closed) }
 }
 
 domain Market {
   contexts { Shop }
   import { Open } from Shop
 } = {
-  Open()?
+  Open.run()?
 }
 ";
 
@@ -116,9 +116,9 @@ context Game {
     fn pressed() = native read_key()
   }
 
-  service Read(): Int {
+  service Read { fn run(): Int {
     calls { Keyboard }
-  } = Keyboard.pressed()
+  } = Keyboard.pressed() }
 }
 
 domain Arcade {
@@ -126,7 +126,7 @@ domain Arcade {
   import { Read } from Game
   calls { Console }
 } = {
-  let pressed = Read()
+  let pressed = Read.run()
 
   Console.print(\"Read a key\")
 }

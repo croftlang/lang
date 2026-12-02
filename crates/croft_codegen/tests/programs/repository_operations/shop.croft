@@ -69,26 +69,28 @@ context Shop {
         include WrongAnswer
     }
 
-    service Check(): Result<Unit, Failure> {
-        calls { Shelves, Tills }
-    } = {
-        let nothing = Shelves.find(4)?
-        check(nothing.is_none)?
-        Shelves.keep(Shelf.Stock(id: 4, stock: 10)?)?
-        let kept = Shelves.find(4)?
-        check(kept.map(shelf -> shelf.stock).unwrap_or(0) == 10)?
-        issue Restock on Shelf(4)?
-        let restocked = Shelves.load(4)?
-        check(restocked.stock == 15)?
-        Shelves.clear(4)?
-        let missing = match Shelves.load(4) {
-            Ok(shelf) -> false
-            Err(error) -> true
+    service Check {
+        fn run(): Result<Unit, Failure> {
+            calls { Shelves, Tills }
+        } = {
+            let nothing = Shelves.find(4)?
+            check(nothing.is_none)?
+            Shelves.keep(Shelf.Stock(id: 4, stock: 10)?)?
+            let kept = Shelves.find(4)?
+            check(kept.map(shelf -> shelf.stock).unwrap_or(0) == 10)?
+            issue Restock on Shelf(4)?
+            let restocked = Shelves.load(4)?
+            check(restocked.stock == 15)?
+            Shelves.clear(4)?
+            let missing = match Shelves.load(4) {
+                Ok(shelf) -> false
+                Err(error) -> true
+            }
+            check(missing)?
+            Tills.save(Till.Open(id: 1, cash: 20)?)?
+            Tills.save(Till.Open(id: 2, cash: 80)?)?
+            let rich = Tills.holding_over(50)?
+            check(rich.length == 1)
         }
-        check(missing)?
-        Tills.save(Till.Open(id: 1, cash: 20)?)?
-        Tills.save(Till.Open(id: 2, cash: 80)?)?
-        let rich = Tills.holding_over(50)?
-        check(rich.length == 1)
     }
 }

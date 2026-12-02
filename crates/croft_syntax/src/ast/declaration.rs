@@ -2,7 +2,7 @@
 
 use super::{
     AdapterDecl, ConstraintUse, Expr, Field, FunctionDecl, Identifier, Parameter, Path, PolicyDecl,
-    PortDecl, RepositoryDecl, TypeExpr,
+    PortDecl, RepositoryDecl, ServiceDecl, TypeExpr,
 };
 
 /// A context, or the part of one written in a single file.
@@ -26,6 +26,7 @@ pub enum ContextItem {
     Constraint(ConstraintDecl),
     Aggregate(AggregateDecl),
     Function(FunctionDecl),
+    Service(ServiceDecl),
     Policy(PolicyDecl),
     Port(PortDecl),
     Adapter(AdapterDecl),

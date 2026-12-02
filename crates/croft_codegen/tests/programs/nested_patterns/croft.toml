@@ -2,4 +2,4 @@
 name = "nested_patterns"
 
 [target.test]
-main = "Start"
+main = "Start.run"

@@ -101,9 +101,20 @@ impl<'a> Checker<'a> {
 
         let arguments = self.instance_type_arguments(&named.context, &named.name);
 
+        // An operation sees the other operations of its service.
+        let service = match named.kind {
+            SymbolKind::Operation => split_name(&named.name).and_then(|(service, _)| {
+                (context.services.iter())
+                    .find(|part| part.name.name == service)
+                    .map(|part| part.name.name.as_str())
+            }),
+            _ => None,
+        };
+
         Scope {
             context,
             aggregate,
+            service,
             arguments,
         }
     }

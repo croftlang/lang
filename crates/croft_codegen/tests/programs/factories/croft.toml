@@ -2,7 +2,7 @@
 name = "factories"
 
 [target.test]
-main = "Start"
+main = "Start.run"
 
 [target.test.adapters]
 Boards = "MemoryStorage"

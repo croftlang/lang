@@ -2,4 +2,4 @@
 name = "appends"
 
 [target.test]
-main = "Check"
+main = "Check.run"

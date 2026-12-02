@@ -6,20 +6,22 @@ context Site {
     import { Files, FileError } from Std.Files
     import { join } from Std.Text
 
-    service Build(): Result<Unit, FileError> {
-        calls { Files, Console, Arguments }
-    } = {
-        let source = Arguments.all().first.unwrap_or("big.bin")
-        Files.make_folder("site/blog/posts")?
-        // Already there, so left as it is.
-        Files.make_folder("site/blog")?
-        Files.copy(source, "site/blog/big.bin")?
-        let names = Files.list("site/blog")?
-        Console.print(names.join(","))
+    service Build {
+        fn run(): Result<Unit, FileError> {
+            calls { Files, Console, Arguments }
+        } = {
+            let source = Arguments.all().first.unwrap_or("big.bin")
+            Files.make_folder("site/blog/posts")?
+            // Already there, so left as it is.
+            Files.make_folder("site/blog")?
+            Files.copy(source, "site/blog/big.bin")?
+            let names = Files.list("site/blog")?
+            Console.print(names.join(","))
+        }
     }
 }
 
 domain Program {
     contexts { Site }
     import { Build } from Site
-} = Build()?
+} = Build.run()?

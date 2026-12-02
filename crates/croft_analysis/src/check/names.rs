@@ -107,9 +107,18 @@ impl<'a> Checker<'a> {
             self.expect_case(name, Case::Pascal, what);
         }
 
+        for part in &context.services {
+            self.expect_case(&part.name, Case::Pascal, "service");
+
+            for operation in &part.operations {
+                self.expect_case(&operation.name, Case::Snake, "operation");
+            }
+        }
+
+        // A service's operations are checked above, under their own names.
         for function in &context.functions {
             let (case, what) = match function.kind {
-                FunctionKind::Service => (Case::Pascal, "service"),
+                FunctionKind::Service => continue,
                 FunctionKind::Domain => (Case::Pascal, "domain"),
                 FunctionKind::Translation => (Case::Pascal, "translation"),
                 _ => (Case::Snake, "function"),

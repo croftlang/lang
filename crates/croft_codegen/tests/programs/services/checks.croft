@@ -1,0 +1,35 @@
+// Calls the operations of another context's service, and of its own.
+context Tests
+
+import { Counter } from Ledger
+
+error WrongAnswer
+
+fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+    if ok {
+        Ok(Unit)
+    }
+    Err(WrongAnswer)
+}
+
+service Sums {
+    // Twice three, then one more.
+    fn seven(): Int = {
+        Counter.add_twice(3)
+        Counter.add_one()
+    }
+}
+
+service Checks {
+    fn run(): Result<Unit, WrongAnswer> = {
+        check(Sums.seven() == 7)?
+        check(Counter.total() == 7)?
+        check(Ledger.Counter.add_one() == 8)?
+        check(first_double(4) == 16)?
+    }
+
+    // Calls another operation of its own service by its own name.
+    fn private first_double(amount: Int): Int = double(amount) * 2
+
+    fn double(amount: Int): Int = amount * 2
+}

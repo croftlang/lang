@@ -2,4 +2,4 @@
 name = "bounded_strings"
 
 [target.test]
-main = "Check"
+main = "Check.run"

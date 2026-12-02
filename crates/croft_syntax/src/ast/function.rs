@@ -6,6 +6,7 @@ use super::{CalledPort, ConstraintUse, Expr, Field, Identifier, Parameter, Path,
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FunctionKind {
     Function,
+    /// An operation of a service, written with `fn` inside `service Name { ... }`.
     Service,
     Translation,
     Command,
@@ -31,9 +32,23 @@ pub struct FunctionDecl {
     pub return_constraints: Vec<ConstraintUse>,
     /// The contract lines, such as `from != to`: constraints without a name.
     pub preconditions: Vec<Expr>,
-    /// The ports a service or domain calls: `calls { Screen, Keyboard }`.
+    /// The ports a service operation or domain calls: `calls { Screen, Keyboard }`.
     pub calls: Vec<CalledPort>,
     pub body: Option<Expr>,
+    /// `fn private describe(...)`: only the service's own operations can call it.
+    pub is_private: bool,
+}
+
+/// `service Movement { fn take(...) = ... }`, or the part of one written in a
+/// single file under a `service Movement` header line.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ServiceDecl {
+    pub doc: Vec<String>,
+    pub name: Identifier,
+    /// The ports this part's operations call when they don't list their own:
+    /// `calls { Rooms, Screen }` before the first operation.
+    pub calls: Vec<CalledPort>,
+    pub operations: Vec<FunctionDecl>,
 }
 
 /// `policy DropLootOnDefeat when Room.EnemyDefeated { ... }`

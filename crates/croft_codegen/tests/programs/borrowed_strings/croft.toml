@@ -2,4 +2,4 @@
 name = "borrowed_strings"
 
 [target.test]
-main = "Check"
+main = "Check.run"

@@ -3,28 +3,28 @@ name = "adapter_starting_values"
 
 # Every starting value keeps its field's constraints.
 [target.test]
-main = "Start"
+main = "Start.run"
 
 [target.test.adapters]
 Shelf = "GoodShelf"
 
 # A list longer than its field's `Length` allows.
 [target.long]
-main = "Start"
+main = "Start.run"
 
 [target.long.adapters]
 Shelf = "LongShelf"
 
 # A number outside its field's `Range`.
 [target.big]
-main = "Start"
+main = "Start.run"
 
 [target.big.adapters]
 Shelf = "BigShelf"
 
 # An adapter for a repository, whose starting value breaks its `Range`.
 [target.stored]
-main = "Start"
+main = "Start.run"
 
 [target.stored.adapters]
 Shelf = "GoodShelf"
@@ -32,14 +32,14 @@ Packs = "ListPacks"
 
 # The long and big shelves with their checks turned off.
 [target.long_unchecked]
-main = "Start"
+main = "Start.run"
 checks = false
 
 [target.long_unchecked.adapters]
 Shelf = "LongShelf"
 
 [target.big_unchecked]
-main = "Start"
+main = "Start.run"
 checks = false
 
 [target.big_unchecked.adapters]

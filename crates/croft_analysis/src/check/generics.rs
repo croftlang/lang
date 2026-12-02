@@ -84,6 +84,7 @@ impl<'a> Checker<'a> {
         Scope {
             context,
             aggregate: None,
+            service: None,
             arguments: self.instance_type_arguments(&context.name.name, name),
         }
     }

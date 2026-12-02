@@ -66,9 +66,20 @@ pub fn build_table(context: &Context, errors: &mut Vec<Diagnostic>) -> SymbolTab
         SymbolKind::Repository,
     );
 
+    // A service split across files is one service, named once.
+    let mut services: Vec<&Identifier> = Vec::new();
+
+    for part in &context.services {
+        if !services.iter().any(|name| name.name == part.name.name) {
+            services.push(&part.name);
+        }
+    }
+
+    add(services, SymbolKind::Service);
+
     for function in &context.functions {
         let kind = match function.kind {
-            FunctionKind::Service | FunctionKind::Domain => SymbolKind::Service,
+            FunctionKind::Service | FunctionKind::Domain => SymbolKind::Operation,
             FunctionKind::Translation => SymbolKind::Translation,
             _ => SymbolKind::Function,
         };

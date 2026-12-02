@@ -198,8 +198,8 @@ fn a_command_argument_is_checked() {
                   }\n\
                   repository Beds for Bed\n\
                   enum WardError {\n include Bed.Error\n include StorageError\n }\n\
-                  service Treat(): Result<Unit, WardError> {\n calls { Beds }\n} = {\n\
-                  issue Give(mg: 5000) on Bed(1)?\n}\n}";
+                  service Treat { fn run(): Result<Unit, WardError> {\n calls { Beds }\n} = {\n\
+                  issue Give(mg: 5000) on Bed(1)?\n} }\n}";
 
     assert_error(
         source,
@@ -219,8 +219,8 @@ fn a_factory_argument_is_checked() {
                   }\n\
                   repository Beds for Bed\n\
                   enum WardError {\n include Bed.Error\n include StorageError\n }\n\
-                  service Start(): Result<Unit, WardError> {\n calls { Beds }\n} = {\n\
-                  let bed = Bed.Admit(id: 1, given: 5000)?\n Beds.save(bed)?\n}\n}";
+                  service Start { fn run(): Result<Unit, WardError> {\n calls { Beds }\n} = {\n\
+                  let bed = Bed.Admit(id: 1, given: 5000)?\n Beds.save(bed)?\n} }\n}";
 
     assert_error(
         source,
@@ -291,8 +291,9 @@ fn a_known_variant_field_that_keeps_its_constraint_is_accepted() {
 
 #[test]
 fn a_service_let_that_is_never_set_is_known() {
-    let source =
-        clinic("service Treat(): Unit = {\n let dose = 5000\n let given = give(dose)\n Unit\n}");
+    let source = clinic(
+        "service Treat { fn run(): Unit = {\n let dose = 5000\n let given = give(dose)\n Unit\n} }",
+    );
 
     assert_error(
         &source,
@@ -303,10 +304,10 @@ fn a_service_let_that_is_never_set_is_known() {
 #[test]
 fn a_service_let_that_a_loop_sets_is_left_to_runtime() {
     let source = clinic(
-        "service Treat(): Unit = {\n\
+        "service Treat { fn run(): Unit = {\n\
          let dose = 1\n\
          loop {\n let given = give(dose)\n set dose = dose * 10\n if dose > 5000 {\n break\n }\n }\n\
-         Unit\n}",
+         Unit\n} }",
     );
 
     assert_eq!(errors(&source), Vec::<String>::new());
@@ -453,8 +454,8 @@ fn ward(contract: &str, issued: &str) -> String {
          }}\n\
          repository Beds for Bed\n\
          enum WardError {{\n include Bed.Error\n include StorageError\n }}\n\
-         service Treat(): Result<Unit, WardError> {{\n calls {{ Beds }}\n}} = {{\n\
-         issue Give(mg: {issued}) on Bed(1)?\n}}\n}}"
+         service Treat {{ fn run(): Result<Unit, WardError> {{\n calls {{ Beds }}\n}} = {{\n\
+         issue Give(mg: {issued}) on Bed(1)?\n}} }}\n}}"
     )
 }
 

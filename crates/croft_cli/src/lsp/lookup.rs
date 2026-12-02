@@ -395,6 +395,7 @@ fn describe(state: &ProjectState, target: &Resolved, written: &str) -> Option<St
 
     let header = match target.kind {
         SymbolKind::Aggregate => aggregate_outline(state, target)?,
+        SymbolKind::Service => service_outline(state, target)?,
         kind => declaration_text(text, span.line, kind, is_variant),
     };
 
@@ -672,6 +673,30 @@ fn aggregate_outline(state: &ProjectState, target: &Resolved) -> Option<String> 
     Some(lines.join("\n"))
 }
 
+/// A service with its operations' signatures, from every file it is written in.
+fn service_outline(state: &ProjectState, target: &Resolved) -> Option<String> {
+    let context = state.analysis.program.contexts.get(&target.context)?;
+    let mut lines = vec![format!("service {} {{", target.name)];
+
+    let operations = (context.services.iter())
+        .filter(|part| part.name.name == target.name)
+        .flat_map(|part| &part.operations);
+
+    for operation in operations {
+        let Some(text) = state.text(operation.name.span.source) else {
+            continue;
+        };
+
+        let line = operation.name.span.line;
+        let written = declaration_text(text, line, SymbolKind::Operation, false);
+        lines.extend(written.lines().map(|line| format!("    {line}")));
+    }
+
+    lines.push("}".to_string());
+
+    Some(lines.join("\n"))
+}
+
 /// A line without its `//` comment, ignoring `//` inside strings.
 fn strip_comment(line: &str) -> &str {
     let mut in_string = false;
@@ -704,7 +729,7 @@ fn signature(line: &str, kind: SymbolKind) -> String {
 
     let has_body = matches!(
         kind,
-        Command | Factory | Function | Service | Translation | Constraint | Policy | Adapter
+        Command | Factory | Function | Operation | Translation | Constraint | Policy | Adapter
     );
 
     if has_body {
@@ -772,11 +797,11 @@ mod tests {
 
     #[test]
     fn a_signature_can_span_lines() {
-        let text = "service Play(\n    room_id: RoomId,\n): Unit = {\n}";
+        let text = "fn play(\n    room_id: RoomId,\n): Unit = {\n}";
 
         assert_eq!(
-            declaration_text(text, 1, SymbolKind::Service, false),
-            "service Play(\n    room_id: RoomId,\n): Unit"
+            declaration_text(text, 1, SymbolKind::Operation, false),
+            "fn play(\n    room_id: RoomId,\n): Unit"
         );
     }
 }

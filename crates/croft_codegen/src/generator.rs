@@ -94,7 +94,7 @@ impl<'a> Generator<'a> {
         }
 
         let start = match (&target_config.main, program.domains.first()) {
-            (Some(main), _) => find(&model, &main.name, SymbolKind::Service),
+            (Some(main), _) => find(&model, &main.name, SymbolKind::Operation),
             (None, Some(domain)) => model.lookup(&domain.name.name, &domain.name.name),
             (None, None) => None,
         };

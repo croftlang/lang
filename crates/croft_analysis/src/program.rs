@@ -1,8 +1,10 @@
 //! The whole program, with every file's part of a context merged into one.
 //!
-//! A context may be split across files with `context Dungeon` headers, and an
-//! aggregate with `aggregate Room` headers. Parts with the same name are joined
-//! here, so the checks never need to know which file a declaration came from.
+//! A context may be split across files with `context Dungeon` headers, an
+//! aggregate with `aggregate Room` headers, and a service with `service
+//! Movement` headers. Parts with the same name are joined here, so the checks
+//! never need to know which file a declaration came from. A service's `calls`
+//! are the exception: they apply only to the operations in the same part.
 
 mod merge;
 
@@ -42,7 +44,12 @@ pub struct Context {
     pub identities: Vec<IdentityDecl>,
     pub constraints: Vec<ConstraintDecl>,
     pub aggregates: Vec<AggregateDecl>,
+    /// Functions, translations, the domain's body, and every service's
+    /// operations, each named with its service in front: `Movement.take`.
     pub functions: Vec<FunctionDecl>,
+    /// Each file's part of each service, as written. Its operations are
+    /// also in `functions`, under their full names.
+    pub services: Vec<ServiceDecl>,
     pub policies: Vec<PolicyDecl>,
     pub ports: Vec<PortDecl>,
     pub adapters: Vec<AdapterDecl>,

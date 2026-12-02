@@ -15,6 +15,7 @@ mod placement;
 mod postfix;
 mod primary;
 mod repeat;
+mod service;
 #[cfg(test)]
 mod tests;
 mod tokens;

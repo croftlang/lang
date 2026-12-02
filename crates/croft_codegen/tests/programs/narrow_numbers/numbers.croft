@@ -53,38 +53,40 @@ fn next(n: Int where Range(0, 2147483646)): Int = n + 1
 
 fn lowest(): Int = -2147483648
 
-service Check(): Result<Unit, WrongAnswer> = {
-    check(squared(1000) == 1000000)?
-    check(squared(181) == 32761)?
-    check(hurt(10, 200) == -190)?
-    check(hurt(255, 0) == 255)?
-    check(strength(Hero { health: 1000, level: 99 }) == 99000)?
-    check(flipped(40000) == -40000)?
-    check(inverted(255) == -256)?
-    check(above(40000, -1))?
-    check(above(0, -5))?
-    check(!above(0, 5))?
-    check(half(-99) == -49)?
-    check(third_below(-99, -3) == 33)?
-    check(third_below(99, -3) == -32)?
-    check(left_over(-39999, 40000) == -39998)?
-    check(left_over(-7, 4) == -2)?
-    check(left_over(39999, 3) == 1)?
-    check(doubled_level(Hero { health: 1, level: 99 }) == 198198)?
-    check(scaled_length("lighthou") == 80000)?
-    check(keeps([1, 2, 3], -1) == 3)?
-    check(keeps([1, 2, 3], 2) == 1)?
-    let total = 0
-    loop (let step where Range(0, 255)) {
-        set total = total + step
+service Check {
+    fn run(): Result<Unit, WrongAnswer> = {
+        check(squared(1000) == 1000000)?
+        check(squared(181) == 32761)?
+        check(hurt(10, 200) == -190)?
+        check(hurt(255, 0) == 255)?
+        check(strength(Hero { health: 1000, level: 99 }) == 99000)?
+        check(flipped(40000) == -40000)?
+        check(inverted(255) == -256)?
+        check(above(40000, -1))?
+        check(above(0, -5))?
+        check(!above(0, 5))?
+        check(half(-99) == -49)?
+        check(third_below(-99, -3) == 33)?
+        check(third_below(99, -3) == -32)?
+        check(left_over(-39999, 40000) == -39998)?
+        check(left_over(-7, 4) == -2)?
+        check(left_over(39999, 3) == 1)?
+        check(doubled_level(Hero { health: 1, level: 99 }) == 198198)?
+        check(scaled_length("lighthou") == 80000)?
+        check(keeps([1, 2, 3], -1) == 3)?
+        check(keeps([1, 2, 3], 2) == 1)?
+        let total = 0
+        loop (let step where Range(0, 255)) {
+            set total = total + step
+        }
+        check(total == 32640)?
+        check(next(2147483646) == 2147483647)?
+        check(lowest() + 1 == -2147483647)?
+        let top = 0
+        // A counter that reaches the highest whole number stops there.
+        loop (let step where Range(2147483645, 2147483647)) {
+            set top = top + 1
+        }
+        check(top == 3)
     }
-    check(total == 32640)?
-    check(next(2147483646) == 2147483647)?
-    check(lowest() + 1 == -2147483647)?
-    let top = 0
-    // A counter that reaches the highest whole number stops there.
-    loop (let step where Range(2147483645, 2147483647)) {
-        set top = top + 1
-    }
-    check(top == 3)
 }

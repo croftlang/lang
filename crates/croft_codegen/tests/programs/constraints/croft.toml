@@ -2,14 +2,14 @@
 name = "constraints"
 
 [target.test]
-main = "Start"
+main = "Start.run"
 
 [target.test.adapters]
 Pharmacy = "CountingPharmacy"
 
 # The same program with its constraint checks turned off.
 [target.unchecked]
-main = "Start"
+main = "Start.run"
 checks = false
 
 [target.unchecked.adapters]

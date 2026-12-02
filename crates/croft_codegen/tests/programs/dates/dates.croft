@@ -48,35 +48,37 @@ fn follows(date: Date, next: Date): Bool = {
     next == on(date.year + 1, 1, 1)
 }
 
-service Check(): Result<Unit, WrongAnswer> {
-    calls { Clock }
-} = {
-    check(days_between(on(2000, 1, 1), on(2026, 11, 27)) == 9827)?
-    check(days_between(on(2026, 11, 27), on(2000, 1, 1)) == -9827)?
-    check(days_between(on(1, 1, 1), on(9999, 12, 31)) == 3652058)?
-    check(days_between(on(1, 1, 1), on(1970, 1, 1)) == 719162)?
-    check(days_between(on(2024, 3, 1), on(2025, 3, 1)) == 365)?
-    check(add_days(on(2024, 2, 28), 1) == on(2024, 2, 29))?
-    check(add_days(on(2023, 2, 28), 1) == on(2023, 3, 1))?
-    check(add_days(on(1900, 2, 28), 1) == on(1900, 3, 1))?
-    check(add_days(on(2000, 2, 28), 1) == on(2000, 2, 29))?
-    check(add_days(on(2026, 11, 27), -10000) == on(1999, 7, 12))?
-    check(add_days(on(2026, 11, 27), 0) == on(2026, 11, 27))?
+service Check {
+    fn run(): Result<Unit, WrongAnswer> {
+        calls { Clock }
+    } = {
+        check(days_between(on(2000, 1, 1), on(2026, 11, 27)) == 9827)?
+        check(days_between(on(2026, 11, 27), on(2000, 1, 1)) == -9827)?
+        check(days_between(on(1, 1, 1), on(9999, 12, 31)) == 3652058)?
+        check(days_between(on(1, 1, 1), on(1970, 1, 1)) == 719162)?
+        check(days_between(on(2024, 3, 1), on(2025, 3, 1)) == 365)?
+        check(add_days(on(2024, 2, 28), 1) == on(2024, 2, 29))?
+        check(add_days(on(2023, 2, 28), 1) == on(2023, 3, 1))?
+        check(add_days(on(1900, 2, 28), 1) == on(1900, 3, 1))?
+        check(add_days(on(2000, 2, 28), 1) == on(2000, 2, 29))?
+        check(add_days(on(2026, 11, 27), -10000) == on(1999, 7, 12))?
+        check(add_days(on(2026, 11, 27), 0) == on(2026, 11, 27))?
 
-    let today = Clock.today()
-    check(today == on(2026, 11, 27))?
-    check(Clock.now().second == 59)?
+        let today = Clock.today()
+        check(today == on(2026, 11, 27))?
+        check(Clock.now().second == 59)?
 
-    let date = on(1, 1, 1)
-    loop (let days where Range(1, 3652058)) {
-        let next = add_days(date, 1)
-        check(follows(date, next))?
-        check(days_between(on(1, 1, 1), next) == days)?
-        set date = next
-    }
-    check(date == on(9999, 12, 31))?
+        let date = on(1, 1, 1)
+        loop (let days where Range(1, 3652058)) {
+            let next = add_days(date, 1)
+            check(follows(date, next))?
+            check(days_between(on(1, 1, 1), next) == days)?
+            set date = next
+        }
+        check(date == on(9999, 12, 31))?
 
-    loop (let year where Range(1, 9999)) {
-        check(is_leap_year(year) == leap(year))?
+        loop (let year where Range(1, 9999)) {
+            check(is_leap_year(year) == leap(year))?
+        }
     }
 }

@@ -2,4 +2,4 @@
 name = "qualified_standard_names"
 
 [target.test]
-main = "Check"
+main = "Check.run"
