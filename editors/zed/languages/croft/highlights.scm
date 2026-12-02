@@ -96,6 +96,7 @@
   "policy"
   "when"
   "fn"
+  "private"
   "service"
   "translation"
   "port"
