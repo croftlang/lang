@@ -35,6 +35,14 @@ impl<'g, 'a> Writer<'g, 'a> {
         for (index, arm) in arms.iter().enumerate() {
             let (test, bindings) = self.arm_test(&subject, &subject_type, &arm.pattern);
 
+            // The checker has every case handled, so a lone arm always runs,
+            // as on one error: `match error { Blocked(at) -> at }`.
+            let test = if arms.len() == 1 {
+                "1".to_string()
+            } else {
+                test
+            };
+
             if index == 0 {
                 self.open(format!("if ({test})"));
             } else {

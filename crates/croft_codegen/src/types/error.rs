@@ -54,6 +54,21 @@ impl<'a> Generator<'a> {
         })
     }
 
+    /// Where the fields of one error are kept in `value`, a `croft_error`
+    /// holding it: `value.fields.<error>`. `None` when `ty` isn't one error,
+    /// such as an enum of errors, which is matched to reach its fields.
+    pub fn error_fields(&self, value: &str, ty: &Type) -> Option<String> {
+        let Type::Named(error) = ty else {
+            return None;
+        };
+
+        if error.kind != SymbolKind::Error {
+            return None;
+        }
+
+        Some(format!("{value}.fields.{}", c_name(error)))
+    }
+
     /// A `#define` for each error's code, then the `croft_error` struct.
     pub fn error_definition(&self) -> String {
         let mut out = String::new();

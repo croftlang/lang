@@ -800,6 +800,12 @@ fn with_keeps_the_fields_it_leaves_out() {
     run_program("with_keeps_fields");
 }
 
+/// An error's fields read with `.` and changed with `with`, as any value's.
+#[test]
+fn reads_and_changes_error_fields() {
+    run_program("error_fields");
+}
+
 /// Each broken constraint stops the program with a message naming it, and a
 /// target that sets `checks = false` doesn't check.
 #[test]
@@ -869,6 +875,22 @@ fn checks_rules_in_every_build_by_default() {
         (
             Some(1),
             "Dose: amount must satisfy Range(1, 50)".to_string()
+        )
+    );
+
+    assert_eq!(
+        run("checked", "error"),
+        (
+            Some(1),
+            "Overdose: amount must satisfy Range(1, 50)".to_string()
+        )
+    );
+
+    assert_eq!(
+        run("checked", "error_with"),
+        (
+            Some(1),
+            "Overdose: amount must satisfy Range(1, 50)".to_string()
         )
     );
 
@@ -980,6 +1002,7 @@ fn checks_rules_in_every_build_by_default() {
 
     assert_eq!(run("unchecked", "argument"), (Some(0), String::new()));
     assert_eq!(run("unchecked", "invariant"), (Some(0), String::new()));
+    assert_eq!(run("unchecked", "error_with"), (Some(0), String::new()));
     assert_eq!(run("unchecked", "backwards"), (Some(0), String::new()));
     assert_eq!(run("unchecked", "let"), (Some(0), String::new()));
     assert_eq!(run("unchecked", "full"), (Some(0), String::new()));

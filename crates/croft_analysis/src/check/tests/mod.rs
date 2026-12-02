@@ -11,6 +11,7 @@ mod declarations;
 mod domain;
 mod effects;
 mod encoding;
+mod error_fields;
 mod factories;
 mod failing_constraints;
 mod files;

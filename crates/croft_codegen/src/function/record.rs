@@ -27,6 +27,8 @@ impl<'g, 'a> Writer<'g, 'a> {
                 writer.set_named_fields(&prefix, None, &types, &starting)
             });
 
+            self.check_fields(&temp, ty);
+
             return temp;
         }
 
@@ -63,6 +65,13 @@ impl<'g, 'a> Writer<'g, 'a> {
     pub fn set_given_fields(&mut self, target: &str, ty: &Type, fields: &[FieldValue]) {
         let Type::Named(named) = ty else { return };
         let types = self.field_types(named);
+
+        // An error's fields are kept in its own part of `croft_error`.
+        if let Some(error_fields) = self.gen.error_fields(target, ty) {
+            self.set_named_fields(&error_fields, None, &types, fields);
+            return;
+        }
+
         self.set_named_fields(target, Some(named), &types, fields);
     }
 

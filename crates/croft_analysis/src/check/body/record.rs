@@ -2,6 +2,7 @@
 
 use croft_syntax::ast::{Expr, FieldValue, Path};
 
+use super::no_field::FieldUse;
 use super::{BodyChecker, BodyKind};
 use crate::symbols::SymbolKind;
 use std::collections::HashMap;
@@ -32,7 +33,8 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             };
 
             let Some(field_type) = field_type else {
-                self.error(format!("`{ty}` has no field `{}`", name.name), name.span);
+                let message = self.no_field(ty, &name.name, FieldUse::Change);
+                self.error(message, name.span);
                 continue;
             };
 

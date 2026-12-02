@@ -1,0 +1,92 @@
+// Reading an error's fields with `.`, and changing them with `with`, as on
+// any value: from a literal, a parameter, a `let` and an `Err(e)` arm, nested
+// fields, and an error declared in an aggregate. Each value depends on the
+// arguments, so the C reads it while running.
+context Game
+
+identity BoardId for Board: Int where Range(1, 9)
+
+value Spot { x: Int  y: Int }
+
+error WrongAnswer
+
+error Blocked {
+    reason: String
+    at: Int
+    spot: Spot
+    tries: Int = 4
+}
+
+aggregate Board {
+    id: BoardId
+
+    error EnemyMissing {
+        enemy: Int
+        spot: Spot
+    }
+}
+
+fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+    if ok {
+        Ok(Unit)
+    }
+    Err(WrongAnswer)
+}
+
+fn at_of(error: Blocked): Int = error.at
+
+fn fail(at: Int): Result<Int, Blocked> =
+    Err(Blocked { reason: "door", at, spot: Spot { x: at + 1, y: at + 2 } })
+
+fn missing(enemy: Int): Result<Int, Board.EnemyMissing> =
+    Err(Board.EnemyMissing { enemy, spot: Spot { x: enemy * 2, y: enemy * 3 } })
+
+// Each field `moved` leaves out holds what `blocked` gave it.
+fn moved(blocked: Blocked): Blocked = blocked with { at: blocked.at + 1, tries: 9 }
+
+service Start(): Result<Unit, WrongAnswer> {
+    calls { Arguments }
+} = {
+    let seven = Arguments.all().length + 7
+
+    check(Blocked { reason: "door", at: seven, spot: Spot { x: 1, y: 2 } }.at == 7)?
+
+    let blocked = Blocked { reason: "gate", at: seven + 4, spot: Spot { x: 5, y: seven } }
+    check(blocked.at == 11 && blocked.reason == "gate" && blocked.tries == 4)?
+    check(blocked.spot.x == 5 && blocked.spot.y == 7)?
+    check(at_of(blocked) == 11)?
+
+    let read = match fail(seven + 6) {
+        Ok(n) -> n
+        Err(e) -> e.at * 100 + e.spot.y
+    }
+    check(read == 1315)?
+
+    let reason = match fail(seven) {
+        Ok(_) -> "none"
+        Err(e) -> e.reason
+    }
+    check(reason == "door")?
+
+    let enemy = match missing(seven - 4) {
+        Ok(n) -> n
+        Err(e) -> e.enemy * 100 + e.spot.x * 10 + e.spot.y
+    }
+    check(enemy == 369)?
+
+    let changed = moved(blocked)
+    check(changed.at == 12 && changed.tries == 9 && changed.reason == "gate")?
+    check(changed.spot.x == 5 && changed.spot.y == 7)?
+
+    let shifted = blocked with { spot: blocked.spot with { y: 20 } }
+    check(shifted.spot.x == 5 && shifted.spot.y == 20 && shifted.at == 11)?
+
+    let matched = match moved(blocked) {
+        Blocked(reason, at, spot, tries) -> at * 10 + tries
+    }
+    check(matched == 129)?
+
+    let gone = Board.EnemyMissing { enemy: seven, spot: Spot { x: 1, y: 2 } }
+    let found = gone with { enemy: seven + 1 }
+    check(found.enemy == 8 && found.spot.y == 2 && gone.enemy == 7)?
+}
