@@ -18,6 +18,30 @@ context Clinic {
         note: String
     }
 
+    // A variant's fields keep their constraints as a value's do, however
+    // the variant is built.
+    enum Remedy {
+        Pills(count: Int where Range(1, 9), label: String where Length(1, 8))
+        Rest
+    }
+
+    fn prescribe(remedy: Remedy): Int = match remedy {
+        Pills(count, label) -> count
+        Rest -> 0
+    }
+
+    const MOST_DOSES: Int = 9
+
+    enum Shortfall {
+        include Overdose
+        Missing(doses: Int where Range(1, MOST_DOSES))
+    }
+
+    fn stock(doses: Int): Result<Int, Shortfall> = Err(Shortfall.Missing(doses: doses))
+
+    fn overdo(amount: Int): Result<Int, Shortfall> =
+        Err(Shortfall.Overdose(amount: amount, note: "too much"))
+
     constraint Ordered(dosage: Dosage) = dosage.least <= dosage.most
 
     // Its least must not be above its most, however it is made.
@@ -113,6 +137,27 @@ context Clinic {
         if chosen.contains("error_with") {
             let usual = Overdose { amount: 1, note: "fine" }
             let raised = usual with { amount: chosen.length * 70 }
+        }
+        if chosen.contains("variant") {
+            let remedy = Remedy.Pills(count: chosen.length * 20, label: "pills")
+        }
+        if chosen.contains("variant_plain") {
+            let remedy: Remedy = Pills(chosen.length * 20, "pills")
+        }
+        if chosen.contains("variant_text") {
+            let remedy = Remedy.Pills(count: 1, label: " ".trim())
+        }
+        if chosen.contains("variant_some") {
+            let maybe = Some(Remedy.Pills(count: chosen.length * 20, label: "pills"))
+        }
+        if chosen.contains("variant_argument") {
+            let given = prescribe(Remedy.Pills(count: chosen.length * 20, label: "pills"))
+        }
+        if chosen.contains("variant_error") {
+            let stocked = stock(chosen.length * 20)
+        }
+        if chosen.contains("variant_included") {
+            let overdone = overdo(chosen.length * 70)
         }
         if chosen.contains("each") {
             let counted = count([2, chosen.length * 2 + 1])

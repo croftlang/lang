@@ -895,6 +895,62 @@ fn checks_rules_in_every_build_by_default() {
     );
 
     assert_eq!(
+        run("checked", "variant"),
+        (
+            Some(1),
+            "Remedy.Pills: count must satisfy Range(1, 9)".to_string()
+        )
+    );
+
+    assert_eq!(
+        run("checked", "variant_plain"),
+        (
+            Some(1),
+            "Remedy.Pills: count must satisfy Range(1, 9)".to_string()
+        )
+    );
+
+    assert_eq!(
+        run("checked", "variant_text"),
+        (
+            Some(1),
+            "Remedy.Pills: label must satisfy Length(1, 8)".to_string()
+        )
+    );
+
+    assert_eq!(
+        run("checked", "variant_some"),
+        (
+            Some(1),
+            "Remedy.Pills: count must satisfy Range(1, 9)".to_string()
+        )
+    );
+
+    assert_eq!(
+        run("checked", "variant_argument"),
+        (
+            Some(1),
+            "Remedy.Pills: count must satisfy Range(1, 9)".to_string()
+        )
+    );
+
+    assert_eq!(
+        run("checked", "variant_error"),
+        (
+            Some(1),
+            "Shortfall.Missing: doses must satisfy Range(1, MOST_DOSES)".to_string()
+        )
+    );
+
+    assert_eq!(
+        run("checked", "variant_included"),
+        (
+            Some(1),
+            "Overdose: amount must satisfy Range(1, 50)".to_string()
+        )
+    );
+
+    assert_eq!(
         run("checked", "invariant"),
         (Some(1), "Dosage must satisfy Ordered".to_string())
     );
@@ -1003,6 +1059,8 @@ fn checks_rules_in_every_build_by_default() {
     assert_eq!(run("unchecked", "argument"), (Some(0), String::new()));
     assert_eq!(run("unchecked", "invariant"), (Some(0), String::new()));
     assert_eq!(run("unchecked", "error_with"), (Some(0), String::new()));
+    assert_eq!(run("unchecked", "variant"), (Some(0), String::new()));
+    assert_eq!(run("unchecked", "variant_error"), (Some(0), String::new()));
     assert_eq!(run("unchecked", "backwards"), (Some(0), String::new()));
     assert_eq!(run("unchecked", "let"), (Some(0), String::new()));
     assert_eq!(run("unchecked", "full"), (Some(0), String::new()));
