@@ -22,6 +22,7 @@ mod let_constraints;
 mod manifest;
 mod misspelt_contexts;
 mod numbers;
+mod pattern_prefixes;
 mod patterns;
 mod qualified_types;
 mod references;
