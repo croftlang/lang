@@ -241,6 +241,54 @@ fn an_enum_variant_field_is_checked() {
     );
 }
 
+/// An enum with a constrained variant, and an error enum with one of its own.
+const VARIANTS: &str = "enum Item {\n Coins(count: Int where Range(1, 99))\n Key\n}\n\
+     error Lost\n\
+     enum Trouble {\n include Lost\n Stuck(code: Int where Range(1, 9))\n}\n\
+     fn keep(item: Item): Int = 1";
+
+#[test]
+fn a_known_variant_field_is_checked_wherever_the_variant_is_built() {
+    let cases = [
+        (
+            "fn reward(): Option<Item> = Some(Item.Coins(count: 500))",
+            "`Coins` is given `500` for `count`, which breaks `Range(1, 99)`",
+        ),
+        (
+            "fn reward(): Int = keep(Item.Coins(count: 500))",
+            "`Coins` is given `500` for `count`, which breaks `Range(1, 99)`",
+        ),
+        (
+            "const REWARD: Item = Item.Coins(count: 500)",
+            "`Coins` is given `500` for `count`, which breaks `Range(1, 99)`",
+        ),
+        (
+            "fn stuck(): Result<Int, Trouble> = Err(Trouble.Stuck(code: 20))",
+            "`Stuck` is given `20` for `code`, which breaks `Range(1, 9)`",
+        ),
+        (
+            "fn stuck(): Result<Int, Trouble> = Err(Stuck(20))",
+            "`Stuck` is given `20` for `code`, which breaks `Range(1, 9)`",
+        ),
+    ];
+
+    for (extra, expected) in cases {
+        let source = clinic(&format!("{VARIANTS}\n{extra}"));
+        assert_error(&source, expected);
+    }
+}
+
+#[test]
+fn a_known_variant_field_that_keeps_its_constraint_is_accepted() {
+    let source = clinic(&format!(
+        "{VARIANTS}\n\
+         const REWARD: Item = Item.Coins(count: 99)\n\
+         fn stuck(): Result<Int, Trouble> = Err(Trouble.Stuck(code: 9))"
+    ));
+
+    assert!(errors(&source).is_empty(), "{:?}", errors(&source));
+}
+
 #[test]
 fn a_service_let_that_is_never_set_is_known() {
     let source =

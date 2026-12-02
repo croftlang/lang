@@ -220,6 +220,8 @@ impl<'g, 'a> Writer<'g, 'a> {
             self.assign(&place, value, field_type);
         }
 
+        self.check_variant(&temp, owner, &info, ty);
+
         temp
     }
 }

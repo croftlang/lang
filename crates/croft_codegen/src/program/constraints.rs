@@ -1,12 +1,13 @@
 //! Debug-build checks of `where` constraints: on a function's arguments when it
 //! starts, on a port or repository operation's arguments when it is called, on
 //! its result before it returns, on a value's fields when it is built and
-//! against its invariants, and of a port's contract when an adapter's operation
-//! starts. Each check is its own function, compiled only with `CROFT_CHECKS`.
+//! against its invariants, on a variant's fields when it is built, and of a
+//! port's contract when an adapter's operation starts. Each check is its own
+//! function, compiled only with `CROFT_CHECKS`.
 
 use croft_analysis::symbols::{split_name, SymbolKind};
 use croft_analysis::types::Resolved;
-use croft_analysis::Type;
+use croft_analysis::{Type, VariantInfo};
 use croft_syntax::ast::{ConstraintUse, Expr, Invariant};
 
 use crate::function::{Returns, Writer};
@@ -243,6 +244,92 @@ impl<'a> Generator<'a> {
         Some(name)
     }
 
+    /// The function that checks the fields of an enum's own variant, such as
+    /// `Treasure.Coins`, against their constraints, and the call to it with
+    /// `value`, which holds the variant, when any field has constraints.
+    /// An error enum's own variant is kept in `croft_error`, as an error is.
+    /// Generated once for each variant.
+    pub fn variant_check(
+        &self,
+        owner: &Resolved,
+        variant: &VariantInfo,
+        value: &str,
+        ty: &Type,
+    ) -> Option<String> {
+        let declared = &variant.declared_in;
+
+        let record = (self.program.contexts.get(&declared.context))
+            .and_then(|context| context.enums.iter().find(|e| e.name.name == declared.name))
+            .and_then(|decl| decl.variants.iter().find(|v| v.name.name == variant.name))?;
+
+        // A constraint with `or` only fails a call; a variant's never does.
+        let constrained: Vec<(&String, &Type, Vec<&ConstraintUse>)> = (variant.fields.iter())
+            .filter_map(|(field, field_type)| {
+                let decl = record.fields.iter().find(|f| f.name.name == *field)?;
+                let constraints = (decl.constraints.iter())
+                    .filter(|c| c.error.is_none())
+                    .collect();
+
+                Some((field, field_type, constraints))
+            })
+            .filter(|(_, _, constraints): &(_, _, Vec<_>)| !constraints.is_empty())
+            .collect();
+
+        if constrained.is_empty() {
+            return None;
+        }
+
+        let is_error = self.model.is_error(&Type::Named(owner.clone()));
+
+        let (held, holder) = if is_error {
+            let error = c_name(&self.own_error(owner, variant));
+            (
+                Type::Errors(Vec::new()),
+                format!("p_value->fields.{error}."),
+            )
+        } else {
+            (ty.clone(), format!("p_value->as.{}.", variant.name))
+        };
+
+        let name = format!("croft_check_{}_{}", c_name(owner), variant.name);
+        let parameters = [("value".to_string(), held)];
+        let signature = self.signature(&name, &[], &parameters, None);
+        let call = format!("{name}(&{value});");
+
+        let written = (self.checks.borrow().iter())
+            .any(|(prototype, _)| prototype.strip_suffix(';') == Some(signature.as_str()));
+
+        if written {
+            return Some(call);
+        }
+
+        let label = format!("{}.{}", owner.name, variant.name);
+
+        let place = CheckPlace {
+            context: &declared.context,
+            aggregate: owner_aggregate(owner),
+            label: &label,
+        };
+
+        let mut writer = self.check_writer(&place);
+        writer.bind_parameters(&parameters);
+
+        for (field, field_type, constraints) in constrained {
+            for constraint in constraints {
+                writer.check_constraint(
+                    &format!("{holder}{field}"),
+                    field_type,
+                    constraint,
+                    &format!("{label}: {field}"),
+                );
+            }
+        }
+
+        self.add_check(writer, &signature);
+
+        Some(call)
+    }
+
     /// The invariants of a value declared in its context, which every one
     /// the program makes or reads back keeps. Other types have none kept
     /// this way: an aggregate's fail its commands instead.
@@ -302,6 +389,30 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         if let Some(check) = self.gen.field_check(named) {
             self.checked_call(&format!("{check}(&{value});"));
+        }
+    }
+
+    /// Checks a variant just built in `value` against the constraints of its
+    /// fields, when checks are on. A variant that stands for an error
+    /// declared on its own keeps that error's constraints.
+    pub fn check_variant(
+        &mut self,
+        value: &str,
+        owner: &Resolved,
+        variant: &VariantInfo,
+        ty: &Type,
+    ) {
+        if let Some(error) = &variant.error {
+            let Some(check) = self.gen.field_check(error) else {
+                return;
+            };
+
+            self.checked_call(&format!("{check}(&{value});"));
+            return;
+        }
+
+        if let Some(call) = self.gen.variant_check(owner, variant, value, ty) {
+            self.checked_call(&call);
         }
     }
 }
