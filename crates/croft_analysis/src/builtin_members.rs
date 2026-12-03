@@ -70,6 +70,7 @@ pub fn built_in_members(ty: &Type) -> Vec<(&'static str, MemberKind)> {
             members.extend(methods(&[
                 "contains", "get", "add", "drop", "take", "filter", "all", "any", "count", "find",
                 "sum", "min_by", "max_by", "map", "reverse", "sort_by", "unique", "insert", "fold",
+                "split",
             ]));
 
             if item.named(&[SymbolKind::Entity]).is_some() {

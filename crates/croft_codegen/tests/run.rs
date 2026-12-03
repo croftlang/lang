@@ -1598,6 +1598,45 @@ fn runs_a_loop_for_the_values_its_counter_allows() {
     run_program("loop_counters");
 }
 
+/// A list split at each matching item, keeping empty groups. More groups
+/// than the list of them has room for stop a checked build, and an
+/// unchecked one keeps the groups that fit.
+#[test]
+fn splits_lists_at_matching_items() {
+    run_program("list_split");
+
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/list_split");
+
+    let run = |target: &str| {
+        let output = generate(&source, target, &format!("list_split_{target}"));
+        let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "split"]);
+
+        assert!(
+            built.status.success(),
+            "{}",
+            String::from_utf8_lossy(&built.stderr)
+        );
+
+        let ran = std::process::Command::new(output.join("split"))
+            .output()
+            .expect("it runs");
+
+        fs::remove_dir_all(output).ok();
+
+        (
+            ran.status.code(),
+            String::from_utf8_lossy(&ran.stderr).trim().to_string(),
+        )
+    };
+
+    assert_eq!(run("full"), (Some(1), "a list is full".to_string()));
+    assert_eq!(run("unchecked"), (Some(0), String::new()));
+}
+
 /// A constraint whose arguments are only known while the program runs is
 /// checked on a `let`, on the value each `set` gives it, against the
 /// arguments as they were when it was named, and on a parameter whose

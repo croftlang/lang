@@ -395,7 +395,8 @@ Functions and methods every program has, with no import. Functions: `Some`,
 `drop`, `take`, `reverse`, `filter`, `map`, `all`, `any`, `count`, `find`,
 `sum`, `min_by`, `max_by`, `sort_by`, `sort` for numbers and strings,
 `unique`, `insert`, `fold`, whose lambda takes the total and each item
-(`(total, item) -> total + item`), and joining with `+`; a list of entities also has `get`, `contains`, `replace` and
+(`(total, item) -> total + item`), `split`, which gives the items between
+those its lambda gives back `true` for as one list each, empty ones included, and joining with `+`; a list of entities also has `get`, `contains`, `replace` and
 `remove` by identity. Options: `is_some`, `is_none`, `map`, `unwrap_or`.
 Results: `is_ok`, `is_err`, `map`, `map_err`, `unwrap_or`.
 
