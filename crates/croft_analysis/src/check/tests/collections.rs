@@ -153,3 +153,29 @@ fn offers_the_members_of_sets_and_the_new_list_methods() {
         assert!(list.contains(&name), "{name} in {list:?}");
     }
 }
+
+#[test]
+fn splits_a_list_at_matching_items() {
+    let source = "context Shop {\n \
+         fn f(words: List<String>): List<List<String>> = words.split(w -> w == \"and\")\n \
+         fn g(ids: List<Int>): Int = ids.split(id -> id == 0).length\n \
+         fn h(ids: List<Int>): List<Int> = ids.split(id -> id < 0).map(group -> group.length)\n}";
+
+    assert_eq!(errors(source), Vec::<String>::new());
+    assert!(built_in_members(&Type::list(Type::Int))
+        .iter()
+        .any(|(name, _)| *name == "split"));
+}
+
+#[test]
+fn reports_a_split_lambda_that_gives_back_no_bool() {
+    assert_error(
+        "context Shop {\n fn f(ids: List<Int>): List<List<Int>> = ids.split(id -> id)\n}",
+        "the lambda passed to `split` must give back `Bool`, found `Int`",
+    );
+
+    assert_error(
+        "context Shop {\n fn f(ids: List<Int>): List<List<Int>> = ids.split(0)\n}",
+        "`split` needs a lambda, such as `e -> e.id`",
+    );
+}

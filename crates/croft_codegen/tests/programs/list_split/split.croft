@@ -1,0 +1,82 @@
+// Lists split into groups at each item the lambda gives back `true` for.
+// Those items are dropped, and every group is kept, empty ones too, as Rust's
+// `slice::split` does.
+context Splitting
+
+import { split } from Std.Text
+
+error WrongAnswer
+
+// One clause of a command, between conjunctions.
+value Clause {
+    tokens: List<String> where Length(0, 6), each Length(0, 8)
+}
+
+fn check(holds: Bool): Result<Unit, WrongAnswer> = {
+    if holds {
+        Ok(Unit)
+    }
+    Err(WrongAnswer)
+}
+
+// Splits typed input into clauses at each conjunction.
+fn clauses(
+    input: String where Length(0, 24),
+    conjunctions: List<String> where Length(0, 2),
+): List<Clause> where Length(0, 4) =
+    input.split(" ").split(word -> conjunctions.contains(word)).map(words -> Clause { tokens: words })
+
+service Check {
+    fn run(): Result<Unit, WrongAnswer> {
+        calls { Arguments }
+    } = {
+        // Words, split at each conjunction.
+        let words: List<String> where Length(0, 8), each Length(0, 5) =
+            "take lamp and go north then wait".split(" ")
+        let groups = words.split(word -> word == "and" || word == "then")
+        check(groups == [["take", "lamp"], ["go", "north"], ["wait"]])?
+
+        // Through a function, into values.
+        let found = clauses("open door and enter", ["and", "then"])
+        check(found.length == 2)?
+        check(found.get(1) == Some(Clause { tokens: ["enter"] }))?
+
+        // Separators side by side, first and last each leave an empty group.
+        let numbers = [0, 1, 0, 0, 2, 3, 0]
+        let parts = numbers.split(n -> n == 0)
+        check(parts == [[], [1], [], [2, 3], []])?
+        check(parts.map(part -> part.length) == [0, 1, 0, 2, 0])?
+
+        // No separator gives the whole list back as one group.
+        check([4, 5, 6].split(n -> n > 9) == [[4, 5, 6]])?
+
+        // An empty list gives one empty group.
+        let none: List<Int> = []
+        check(none.split(n -> n == 0) == [[]])?
+
+        // A list only known while the program runs, at the shared size.
+        let given = Arguments.all().length + 7
+        let counted: List<Int> where Length(0, 12) = []
+        loop (let i where Range(1, given)) {
+            set counted = counted.add(i)
+        }
+        let thirds = counted.split(n -> n % 3 == 0)
+        check(thirds == [[1, 2], [4, 5], [7]])?
+        check(thirds.length == 3)
+    }
+
+    // Seventeen groups from a list of sixteen separators, one more than a
+    // list of lists has room for at the shared size: a checked build stops,
+    // and an unchecked one keeps the first sixteen.
+    fn full(): Result<Unit, WrongAnswer> {
+        calls { Arguments }
+    } = {
+        let count = Arguments.all().length + 15
+        let zeros: List<Int> where Length(0, 16) = []
+        loop (let i where Range(0, count)) {
+            set zeros = zeros.add(0)
+        }
+        let groups = zeros.split(n -> n == 0)
+        check(groups.length == 16)
+    }
+}

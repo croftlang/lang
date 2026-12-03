@@ -47,6 +47,13 @@ impl<'g, 'a> Writer<'g, 'a> {
                 _,
             ) => self.gen.keep_bound(list_type, ty),
             ("map", Some(mapped)) => self.gen.with_item(list_type, mapped.clone()),
+            // Each group is no longer than the list, and there's one more
+            // group than there are items the lambda gives back `true` for.
+            ("split", _) => {
+                let groups =
+                    (self.gen).list_type(list_type.clone(), self.gen.capacity(list_type) + 1);
+                self.gen.keep_bound(&groups, ty)
+            }
             _ => ty.clone(),
         };
 
@@ -220,6 +227,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                 self.close();
                 self.clear_unused(&temp, ty);
             }
+            "split" => self.split_list(list, item, arguments, ty, (&temp, &index)),
             _ => self.list_lambda_method(list, item, name, arguments, ty, (&temp, &index)),
         }
 

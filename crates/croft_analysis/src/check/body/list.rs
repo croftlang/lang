@@ -83,6 +83,12 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 self.lambda_returning(name, arguments, item, &Type::Bool, span);
                 Some(list)
             }
+            // The items between those the lambda gives back `true` for, as
+            // one list each. Those items are dropped, and empty lists are kept.
+            "split" => {
+                self.lambda_returning(name, arguments, item, &Type::Bool, span);
+                Some(Type::list(list))
+            }
             "all" | "any" => {
                 self.lambda_returning(name, arguments, item, &Type::Bool, span);
                 Some(Type::Bool)

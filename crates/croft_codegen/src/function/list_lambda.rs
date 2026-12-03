@@ -73,4 +73,61 @@ impl<'g, 'a> Writer<'g, 'a> {
             self.clear_unused(temp, ty);
         }
     }
+
+    /// `list.split(lambda)`: the items between those the lambda gives back
+    /// `true` for, as one list each. Those items are dropped. Every group is
+    /// kept, empty ones too, so there is always one more group than there
+    /// are matching items. A group can't outgrow the list, but there can be more groups
+    /// than the list of them has room for, which stops a checked build;
+    /// otherwise the rest of the items join the last group.
+    pub(super) fn split_list(
+        &mut self,
+        list: &str,
+        item: &Type,
+        arguments: &[Argument],
+        ty: &Type,
+        (temp, index): (&str, &str),
+    ) {
+        let Some(group_type) = list_item(ty).cloned() else {
+            return;
+        };
+
+        let capacity = self.gen.capacity(ty);
+        let current = format!("{list}.items[{index}]");
+        let last = format!("{temp}.items[{temp}.length - 1]");
+
+        self.line(format!("{temp}.length = 1;"));
+        self.line(format!("{temp}.items[0].length = 0;"));
+
+        self.open(format!(
+            "for ({index} = 0; {index} < {list}.length; {index}++)"
+        ));
+
+        let value = self.lambda(arguments, current.clone(), item, &Type::Bool);
+
+        self.open(format!("if ({value})"));
+        let full = self.full_message(ty, capacity, "a list is full");
+        self.line(format!("CROFT_CHECK({temp}.length < {capacity}, {full});"));
+        self.open(format!("if ({temp}.length < {capacity})"));
+        self.line(format!("{temp}.items[{temp}.length].length = 0;"));
+        self.line(format!("{temp}.length++;"));
+        self.close();
+        self.close();
+
+        self.open("else");
+        self.line(format!("{last}.items[{last}.length++] = {current};"));
+        self.close();
+
+        self.close();
+
+        let group = self.index_variable();
+
+        self.open(format!(
+            "for ({group} = 0; {group} < {temp}.length; {group}++)"
+        ));
+
+        self.clear_unused(&format!("{temp}.items[{group}]"), &group_type);
+        self.close();
+        self.clear_unused(temp, ty);
+    }
 }
