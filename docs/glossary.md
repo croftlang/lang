@@ -26,7 +26,9 @@ service its context exports.
 ### Import
 How a context brings in terms another context exports: `import { Edge, Path } from Routing`.
 An alias after `as` gives a term another name in the importing context, in
-place of its own: `import { Edge as Link } from Routing`.
+place of its own: `import { Edge as Link } from Routing`. An alias can be in
+any case, and is used like the term's own name: `import { Parser as parser }`
+is called as `parser.count(text)`.
 
 ### Context level
 Declared directly inside a context rather than inside an aggregate. Values,

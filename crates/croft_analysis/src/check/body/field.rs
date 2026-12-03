@@ -42,7 +42,32 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         let is_value = self.local(first).is_some()
             || self.own_field(first, path.span(), false).is_some()
             || self.starts_with_constant(&path);
-        (!is_value && first.starts_with(|c: char| c.is_ascii_uppercase())).then_some(path)
+        let is_declaration = first.starts_with(|c: char| c.is_ascii_uppercase())
+            || self.names_term_with_members(&path.segments[0]);
+        (!is_value && is_declaration).then_some(path)
+    }
+
+    /// Whether a name, written in any case, stands for a term reached
+    /// through a dot, such as a service imported as `Parser as parser`.
+    /// Functions, constants and operations aren't: a dot after them reads
+    /// a value.
+    fn names_term_with_members(&self, name: &Identifier) -> bool {
+        let path = Path {
+            segments: vec![name.clone()],
+        };
+
+        self.checker
+            .find_path(&self.scope, &path)
+            .is_some_and(|found| {
+                !matches!(
+                    found.kind,
+                    SymbolKind::Function
+                        | SymbolKind::Translation
+                        | SymbolKind::Constraint
+                        | SymbolKind::Const
+                        | SymbolKind::Operation
+                )
+            })
     }
 
     /// Whether the path, without its last name, starts with a constant.

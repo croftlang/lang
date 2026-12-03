@@ -1,7 +1,7 @@
 // Calls the operations of another context's service, and of its own.
 context Tests
 
-import { Counter } from Ledger
+import { Counter, Counter as counter } from Ledger
 
 error WrongAnswer
 
@@ -25,6 +25,8 @@ service Checks {
         check(Sums.seven() == 7)?
         check(Counter.total() == 7)?
         check(Ledger.Counter.add_one() == 8)?
+        // The same service, under a lowercase name.
+        check(counter.add_one() == 9)?
         check(first_double(4) == 16)?
     }
 
