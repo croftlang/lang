@@ -30,6 +30,9 @@ pub struct Generator<'a> {
     pub(crate) used_types: RefCell<(Vec<Type>, HashSet<Type>)>,
     /// Types that need an equality function.
     pub(crate) equalities: RefCell<(Vec<Type>, HashSet<Type>)>,
+    /// Types `debug` writes with a function of their own, and those
+    /// functions' names.
+    pub(crate) debugged: RefCell<(Vec<Type>, HashSet<String>)>,
     /// Sort functions asked for: each one's name, C item type, and test that
     /// one item comes before another.
     pub(crate) sorts: RefCell<Vec<(String, String, String)>>,
@@ -72,6 +75,10 @@ impl<'a> Generator<'a> {
                 names.join(", ")
             ));
         };
+
+        if !target_config.debug {
+            check_no_debug(program, target)?;
+        }
 
         let mut bindings = HashMap::new();
         let mut storages = HashMap::new();
@@ -127,6 +134,7 @@ impl<'a> Generator<'a> {
             sizes,
             used_types: RefCell::default(),
             equalities: RefCell::default(),
+            debugged: RefCell::default(),
             sorts: RefCell::default(),
             checks: RefCell::default(),
             checked_types: RefCell::default(),
@@ -187,6 +195,7 @@ pub(crate) struct SavedState {
     serialized: (Vec<Serializer>, HashSet<Serializer>),
     used_types: (Vec<Type>, HashSet<Type>),
     equalities: (Vec<Type>, HashSet<Type>),
+    debugged: (Vec<Type>, HashSet<String>),
     sorts: Vec<(String, String, String)>,
     checks: Vec<(String, String)>,
     checked_types: HashSet<Resolved>,
@@ -202,6 +211,7 @@ impl<'a> Generator<'a> {
             serialized: self.serialized.borrow().clone(),
             used_types: self.used_types.borrow().clone(),
             equalities: self.equalities.borrow().clone(),
+            debugged: self.debugged.borrow().clone(),
             sorts: self.sorts.borrow().clone(),
             checks: self.checks.borrow().clone(),
             checked_types: self.checked_types.borrow().clone(),
@@ -216,6 +226,7 @@ impl<'a> Generator<'a> {
         *self.serialized.borrow_mut() = saved.serialized.clone();
         *self.used_types.borrow_mut() = saved.used_types.clone();
         *self.equalities.borrow_mut() = saved.equalities.clone();
+        *self.debugged.borrow_mut() = saved.debugged.clone();
         *self.sorts.borrow_mut() = saved.sorts.clone();
         *self.checks.borrow_mut() = saved.checks.clone();
         *self.checked_types.borrow_mut() = saved.checked_types.clone();
@@ -223,6 +234,30 @@ impl<'a> Generator<'a> {
         *self.byte_sizes.borrow_mut() = saved.byte_sizes.clone();
         *self.natives.borrow_mut() = saved.natives.clone();
     }
+}
+
+/// Reports the first call to `debug` or `debug_stop` in a program built for a
+/// target that sets `debug = false`.
+fn check_no_debug(program: &Program, target: &str) -> Result<(), String> {
+    let first = (program.facts.builtins.iter())
+        .filter(|builtin| builtin.name == "debug" || builtin.name == "debug_stop")
+        .min_by_key(|builtin| {
+            (
+                builtin.span.source.0,
+                builtin.span.line,
+                builtin.span.column,
+            )
+        });
+
+    let Some(first) = first else {
+        return Ok(());
+    };
+
+    Err(format!(
+        "{}: `{}` is turned off for target `{target}`: take it out, or remove `debug = false` from `[target.{target}]`",
+        crate::names::source_place(program, first.span),
+        first.name
+    ))
 }
 
 /// Finds a declaration by name in any context; `Dungeon.PlayGame` names the context.

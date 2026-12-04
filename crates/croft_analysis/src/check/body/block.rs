@@ -5,6 +5,7 @@ use croft_syntax::ast::{ConstraintUse, Expr, ExprKind, Identifier, Statement, Ty
 use super::let_constraints::only_adds_to;
 use super::{BodyChecker, BodyKind};
 use crate::check::known::Known;
+use crate::facts::Meaning;
 use crate::types::Type;
 
 impl<'c, 'a> BodyChecker<'c, 'a> {
@@ -171,7 +172,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         let ty = self.expr(value, if is_last { expected } else { None });
         let is_policy = matches!(self.kind, BodyKind::Policy);
 
-        if matches!(ty, Type::Result(..)) && !is_last && !is_policy {
+        if matches!(ty, Type::Result(..)) && !is_last && !is_policy && !self.is_debug(value) {
             let message = "this `Result` is not handled: add `?`, or `or` and an error";
             self.error(message, value.span);
         }
@@ -223,5 +224,14 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
     fn lower_written(&mut self, written: &TypeExpr) -> Type {
         self.checker.check_type(&self.scope, written, false);
         self.checker.lower_type(&self.scope, written)
+    }
+
+    /// Whether `value`, already checked, calls the built-in `debug` or
+    /// `debug_stop`, which only looks at the value it's given.
+    fn is_debug(&self, value: &Expr) -> bool {
+        matches!(
+            self.checker.facts.meaning(value.id),
+            Some(Meaning::Builtin(name)) if name == "debug" || name == "debug_stop"
+        )
     }
 }

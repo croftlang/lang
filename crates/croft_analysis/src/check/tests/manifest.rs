@@ -254,6 +254,16 @@ fn a_target_checks_constraints_unless_it_turns_them_off() {
     assert!(!manifest.target("spectrum_48k").unwrap().checks);
 }
 
+#[test]
+fn a_target_allows_debug_unless_it_turns_it_off() {
+    let text =
+        "[package]\nname = \"game\"\n\n[target.desktop]\n\n[target.spectrum_48k]\ndebug = false\n";
+    let manifest = Manifest::parse(text, SourceId(1)).unwrap();
+
+    assert!(manifest.target("desktop").unwrap().debug);
+    assert!(!manifest.target("spectrum_48k").unwrap().debug);
+}
+
 /// A target says how many values a `Bytes` with no `Length` holds, 64 unless
 /// it sets `bytes_length`, from 1 to 65535.
 #[test]

@@ -36,6 +36,7 @@ struct RawTarget {
     #[serde(default)]
     adapters: BTreeMap<Spanned<String>, Spanned<String>>,
     checks: Option<bool>,
+    debug: Option<bool>,
     bytes_length: Option<Spanned<i64>>,
     strings_length: Option<Spanned<i64>>,
 }
@@ -76,6 +77,7 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
                 .map(|(port, adapter)| (name(port), name(adapter)))
                 .collect(),
             checks: target.checks.unwrap_or(true),
+            debug: target.debug.unwrap_or(true),
             bytes_length: length(text, source, target.bytes_length.as_ref(), BYTES_LENGTH)?,
             strings_length: length(text, source, target.strings_length.as_ref(), STRINGS_LENGTH)?,
         });

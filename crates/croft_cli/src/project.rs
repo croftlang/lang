@@ -111,7 +111,16 @@ impl Project {
         let manifest =
             manifest.unwrap_or_else(|| Manifest::default_for(&modules, &self.fallback_name));
 
-        croft_analysis::check(modules, Some(manifest))
+        let mut program = croft_analysis::check(modules, Some(manifest))?;
+
+        program.sources = (self.files.iter())
+            .map(|file| {
+                let path = file.path.strip_prefix(&self.folder).unwrap_or(&file.path);
+                path.to_string_lossy().replace('\\', "/")
+            })
+            .collect();
+
+        Ok(program)
     }
 }
 

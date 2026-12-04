@@ -165,6 +165,20 @@ pub fn built_in_doc(name: &str, from: Option<&str>) -> Option<(&'static str, &'s
             "fn Err(error: E): Result<T, E>",
             "A `Result` that failed, with the error.",
         ),
+        "debug" => (
+            "fn debug(value: T): T",
+            "Writes the value to the error output and gives it back, so it can \
+             go around any expression: `let verbs = debug(lexicon.verbs())`. \
+             The file, line and expression come first, then the value as it \
+             would be written in Croft, with each part on a line of its own \
+             when it doesn't fit in 80 characters. A target can't be built \
+             with it while `croft.toml` sets `debug = false` for that target.",
+        ),
+        "debug_stop" => (
+            "fn debug_stop(value: T): T",
+            "Writes the value as `debug` does, then stops the program with \
+             exit code 1.",
+        ),
         _ => return None,
     };
 

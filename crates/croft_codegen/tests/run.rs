@@ -1258,6 +1258,82 @@ fn stops_with_the_error_when_the_domain_fails() {
     fs::remove_dir_all(output).ok();
 }
 
+/// `debug` writes each value to the error output as it would be written in
+/// Croft, after the file, line and expression, and gives the value back.
+/// A value too long for the line it starts on puts each part on a line of
+/// its own: a list's ended with `,`, a record's fields with nothing.
+/// `debug_stop` writes its value and stops the program.
+#[test]
+fn writes_out_values_with_debug() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/debug");
+    let output = generate(&source, "test", "debug");
+    let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let ran = std::process::Command::new(output.join("program"))
+        .output()
+        .expect("the program runs");
+
+    let expected = r#"debug.croft:36: dose = Dose {
+    mg: 250
+    name: "aspirin"
+    given: true
+    checked: false
+}
+debug.croft:31: mg * 2 = 40
+debug.croft:39: price = 1.25
+debug.croft:40: "say \"hi\"" = "say \"hi\""
+debug.croft:41: [Remedy.Rest, Remedy.Pills(count: 2, note: "after food")] = [
+    Remedy.Rest,
+    Remedy.Pills(count: 2, note: "after food")
+]
+debug.croft:43: stock = ["sword": 1, "shield": 2]
+debug.croft:45: seen = [Side.North]
+debug.croft:47: none = None
+debug.croft:48: Some(more) = Some(41)
+debug.croft:50: lost = Err(Overdosed { mg: 9000 })
+debug.croft:51: Score(5) = Score(5)
+debug.croft:53: code = [0x44, 0x4E]
+debug.croft:55: empty = []
+debug.croft:58: [dose, stronger, other] = [
+    Dose { mg: 250, name: "aspirin", given: true, checked: false },
+    Dose { mg: 500, name: "aspirin", given: true, checked: false },
+    Dose { mg: 250, name: "ibuprofen", given: true, checked: false }
+]
+debug.croft:59: given.length = 3
+"#;
+
+    assert_eq!(String::from_utf8_lossy(&ran.stderr), expected);
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "");
+    assert_eq!(ran.status.code(), Some(1));
+    fs::remove_dir_all(output).ok();
+}
+
+/// A target with `debug = false` can't be built while the program calls `debug`.
+#[test]
+fn a_target_that_turns_debug_off_is_not_built_with_one() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/debug");
+    let program = support::check_program(&source);
+
+    let error = croft_codegen::generate(&program, "release")
+        .err()
+        .expect("an error");
+
+    assert_eq!(
+        error,
+        "debug.croft:31:28: `debug` is turned off for target `release`: take it out, or remove `debug = false` from `[target.release]`"
+    );
+}
+
 #[test]
 fn runs_the_logistics_fixture() {
     run_program_at(&logistics(), "logistics_run");

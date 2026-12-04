@@ -51,7 +51,19 @@ pub fn check_program(folder: &Path) -> croft_analysis::Program {
     let manifest =
         croft_analysis::Manifest::parse(&toml, SourceId(999)).expect("a valid croft.toml");
 
-    croft_analysis::check(files, Some(manifest)).unwrap_or_else(|errors| panic!("{errors:#?}"))
+    let mut program =
+        croft_analysis::check(files, Some(manifest)).unwrap_or_else(|errors| panic!("{errors:#?}"));
+
+    program.sources = (source_files(folder).iter())
+        .map(|path| {
+            path.strip_prefix(folder)
+                .unwrap()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+
+    program
 }
 
 /// Writes the C for one program and target into a fresh folder.
