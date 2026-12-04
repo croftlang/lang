@@ -462,3 +462,83 @@ fn lets_a_context_name_its_own_types_with_its_name_in_front() {
 
     assert_eq!(errors(&source), Vec::<String>::new());
 }
+
+/// An adapter operation may leave its types out, taking the port's, but a
+/// type it writes must be one its own context can name, and the port's.
+#[test]
+fn checks_the_types_an_adapter_operation_writes() {
+    let written = "fn clear(): Unit = Unit\nfn draw(at: Position): Unit = Unit";
+    assert_eq!(errors(&with_adapter(written)), Vec::<String>::new());
+
+    assert_error(
+        &with_adapter("fn clear(): Unit = Unit\nfn draw(at: Spot): Unit = Unit"),
+        "cannot find a type named `Spot`",
+    );
+
+    assert_error(
+        &with_adapter("fn clear(): List<Spot> = []\nfn draw(at) = Unit"),
+        "cannot find a type named `Spot`",
+    );
+
+    assert_error(
+        &with_adapter("fn clear(): Int = 1\nfn draw(at) = Unit"),
+        "`clear` gives back `Unit` in port `Screen`, found `Int`",
+    );
+
+    assert_error(
+        &with_adapter("fn clear() = Unit\nfn draw(at: Int): Unit = Unit"),
+        "`at` is `Position` in port `Screen`, found `Int`",
+    );
+}
+
+/// A type the port's context names, but the adapter's doesn't import, isn't
+/// one the adapter can write.
+#[test]
+fn an_adapter_writes_only_types_its_context_can_name() {
+    let engine =
+        "context Engine {\n    export { Lexicon, Verb }\n    value Verb { id: String }\n    \
+                  port Lexicon {\n        fn verbs(): List<Verb>\n    }\n}";
+
+    let game = "context Game {\n    import { Lexicon } from Engine\n    \
+                adapter Words for Lexicon {\n        fn verbs(): List<Verb> = []\n    }\n}";
+
+    let found = super::check_files(&[engine, game])
+        .err()
+        .unwrap_or_default();
+    assert_eq!(found, ["cannot find a type named `Verb`"]);
+}
+
+/// A type an adapter operation writes is recorded, so editors show it and
+/// go to it.
+#[test]
+fn records_the_types_an_adapter_operation_writes() {
+    let engine =
+        "context Engine {\n    export { Lexicon, Verb }\n    value Verb { id: String }\n    \
+                  port Lexicon {\n        fn verbs(): List<Verb>\n    }\n}";
+
+    let game = "context Game {\n    import { Lexicon, Verb } from Engine\n    \
+                adapter Words for Lexicon {\n        fn verbs(): List<Verb> = []\n    }\n}";
+
+    let files = [engine, game]
+        .iter()
+        .enumerate()
+        .map(|(index, source)| {
+            croft_syntax::parse(source, croft_syntax::SourceId(index as u32)).expect("valid syntax")
+        })
+        .collect();
+
+    let analysis = crate::analyze(files, None);
+    assert!(
+        analysis.diagnostics.is_empty(),
+        "{:?}",
+        analysis.diagnostics
+    );
+
+    let references = &analysis.program.facts.references;
+    let in_adapter = (references.iter())
+        .find(|r| r.name == "Verb" && r.span.source.0 == 1 && r.span.line == 4)
+        .unwrap_or_else(|| panic!("{references:?}"));
+
+    assert_eq!(in_adapter.target.name, "Verb");
+    assert_eq!(in_adapter.target.context, "Engine");
+}

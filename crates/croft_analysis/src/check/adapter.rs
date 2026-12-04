@@ -1,9 +1,11 @@
 //! Adapters: one port's operations, written for one target.
 
-use croft_syntax::ast::{AdapterDecl, FunctionDecl};
+use croft_syntax::ast::{AdapterDecl, FunctionDecl, TypeExpr};
 
+use super::operations::Operation;
 use super::{Checker, Scope};
 use crate::symbols::SymbolKind;
+use crate::types::Type;
 
 impl<'a> Checker<'a> {
     /// An adapter provides every operation of its port, and nothing else.
@@ -37,8 +39,9 @@ impl<'a> Checker<'a> {
         for operation in &adapter.operations {
             match expected.iter().find(|op| op.name == operation.name.name) {
                 Some(expected) => self.check_adapter_operation(
+                    scope,
                     operation,
-                    expected.parameters.len(),
+                    expected,
                     &format!("{noun} `{}`", found.name),
                 ),
                 None => {
@@ -69,15 +72,25 @@ impl<'a> Checker<'a> {
     }
 
     /// An adapter operation takes as many parameters as the port's operation,
-    /// `wanted`, and has a body.
-    fn check_adapter_operation(&mut self, operation: &FunctionDecl, wanted: usize, port: &str) {
+    /// `expected`, and has a body. It may leave its types out, taking the
+    /// port's, but a type it writes must be one its own context can name, and
+    /// the same as the port's.
+    fn check_adapter_operation(
+        &mut self,
+        scope: &Scope<'a>,
+        operation: &FunctionDecl,
+        expected: &Operation,
+        port: &str,
+    ) {
         let name = &operation.name;
-        let found = operation.parameters.as_ref().map_or(0, Vec::len);
+        let parameters = operation.parameters.as_deref().unwrap_or_default();
+        let wanted = expected.parameters.len();
 
-        if found != wanted {
+        if parameters.len() != wanted {
             let message = format!(
-                "`{}` takes {wanted} parameters in {port}, found {found}",
-                name.name
+                "`{}` takes {wanted} parameters in {port}, found {}",
+                name.name,
+                parameters.len()
             );
 
             self.error(message, name.span);
@@ -86,5 +99,58 @@ impl<'a> Checker<'a> {
         if operation.body.is_none() {
             self.error(format!("`{}` needs a body after `=`", name.name), name.span);
         }
+
+        for (parameter, (_, wanted, _)) in parameters.iter().zip(&expected.parameters) {
+            let Some(written) = parameter.types.first() else {
+                continue;
+            };
+
+            if let Some(found) = self.written_type(scope, written, wanted) {
+                let message = format!(
+                    "`{}` is `{wanted}` in {port}, found `{found}`",
+                    parameter.name.name
+                );
+
+                self.error(message, written.path.span());
+            }
+        }
+
+        let Some(written) = &operation.return_type else {
+            return;
+        };
+
+        if let Some(found) = self.written_type(scope, written, &expected.result) {
+            let message = format!(
+                "`{}` gives back `{}` in {port}, found `{found}`",
+                name.name, expected.result
+            );
+
+            self.error(message, written.path.span());
+        }
+    }
+
+    /// Checks a type an adapter operation writes, and gives it back when it
+    /// isn't `wanted`. A type that can't be found is reported as that, not as
+    /// a mismatch.
+    fn written_type(
+        &mut self,
+        scope: &Scope<'a>,
+        written: &TypeExpr,
+        wanted: &Type,
+    ) -> Option<Type> {
+        let before = self.errors.len();
+        self.check_type(scope, written, false);
+
+        if self.errors.len() > before {
+            return None;
+        }
+
+        let found = self.lower_type(scope, written);
+
+        if found.is_unknown() || wanted.is_unknown() || found == *wanted {
+            return None;
+        }
+
+        Some(found)
     }
 }
