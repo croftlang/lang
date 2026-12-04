@@ -101,8 +101,9 @@ impl ConstraintUse {
 }
 
 impl Expr {
-    /// The expression as written, for messages: `MAX_ENEMIES - 1` or
-    /// `!numbers.is_empty`. Blocks, matches and the like are `...`. The
+    /// The expression as written, for messages and `debug`: `MAX_ENEMIES - 1`,
+    /// `!numbers.is_empty` or `dose with { mg: 500 }`. Blocks, matches and
+    /// the like are `...`. The
     /// tree keeps no brackets, so they are put back wherever the operators
     /// need them: `n % (2 - 2)`.
     pub fn text(&self) -> String {
@@ -130,6 +131,18 @@ impl Expr {
                 format!("{}({})", callee.operand_text(), arguments.join(", "))
             }
             ExprKind::List(items) => format!("[{}]", list(&mut items.iter())),
+            ExprKind::Map(entries) if entries.is_empty() => "[:]".to_string(),
+            ExprKind::Map(entries) => {
+                let entries: Vec<String> = (entries.iter())
+                    .map(|(key, value)| format!("{}: {}", key.text(), value.text()))
+                    .collect();
+
+                format!("[{}]", entries.join(", "))
+            }
+            ExprKind::Record(path, fields) => format!("{} {}", path.text(), fields_text(fields)),
+            ExprKind::With(base, fields) => {
+                format!("{} with {}", base.operand_text(), fields_text(fields))
+            }
             ExprKind::Unary(op, inner) => format!("{}{}", op.symbol(), inner.unary_operand_text()),
             ExprKind::Binary(op, left, right) => {
                 let left = left.binary_operand_text(op.precedence());
@@ -171,6 +184,22 @@ impl Expr {
             _ => self.text(),
         }
     }
+}
+
+/// The fields of a record or `with`, as written: `{ mg: 250, name }`, or `{}`.
+fn fields_text(fields: &[FieldValue]) -> String {
+    if fields.is_empty() {
+        return "{}".to_string();
+    }
+
+    let fields: Vec<String> = (fields.iter())
+        .map(|field| match &field.value {
+            Some(value) => format!("{}: {}", field.name.name, value.text()),
+            None => field.name.name.clone(),
+        })
+        .collect();
+
+    format!("{{ {} }}", fields.join(", "))
 }
 
 impl UnaryOp {

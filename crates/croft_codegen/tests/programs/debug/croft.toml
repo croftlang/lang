@@ -1,0 +1,9 @@
+[package]
+name = "debug"
+
+[target.test]
+main = "Start.run"
+
+[target.release]
+main = "Start.run"
+debug = false

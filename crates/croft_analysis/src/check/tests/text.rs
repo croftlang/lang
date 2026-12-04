@@ -68,7 +68,7 @@ fn checks_the_arguments_each_one_takes() {
 
     assert_error(
         &text("fn d(): Option<Int> = from_hex(\"FF\", \"00\")"),
-        "`from_hex` takes 1 arguments, found 2",
+        "`from_hex` takes 1 argument, found 2",
     );
 }
 

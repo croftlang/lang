@@ -26,6 +26,10 @@ pub struct Program {
     /// The generic instances made so far, with the type arguments each was
     /// made for.
     pub instances: Vec<crate::generics::Request>,
+    /// Each source file's path from the project folder, by its `SourceId`,
+    /// such as `engine/parser.croft`, for what `debug` writes out. Empty
+    /// until whoever read the files fills it in.
+    pub sources: Vec<String>,
 }
 
 /// One context, with the declarations from every file's part of it.

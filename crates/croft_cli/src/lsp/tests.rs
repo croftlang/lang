@@ -1281,3 +1281,20 @@ fn calls_from_and_contract_names_show_what_they_name() {
     let (span, _) = lookup::definition(state, &found).expect("a definition");
     assert_eq!((span.line, span.column), (7, 13));
 }
+
+/// `debug` and `debug_stop` show what they do, and completion offers them.
+#[test]
+fn debug_shows_what_it_does() {
+    let source = "context Ward {\n    fn doubled(mg: Int): Int = debug(mg * 2)\n    fn stopped(mg: Int): Int = debug_stop(mg)\n}\n";
+
+    let (session, folder) = scratch("debug", &[("ward.croft", source)]);
+    let path = folder.0.join("ward.croft");
+    let state = session.project_for(&path).expect("checked");
+
+    let hover = hover_at(state, &path, "debug(mg * 2)", "debug");
+    assert!(hover.contains("fn debug(value: T): T"), "{hover}");
+    assert!(hover.contains("error output"), "{hover}");
+
+    let hover = hover_at(state, &path, "debug_stop(mg)", "debug_stop");
+    assert!(hover.contains("fn debug_stop(value: T): T"), "{hover}");
+}

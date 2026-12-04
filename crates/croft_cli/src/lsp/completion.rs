@@ -29,7 +29,7 @@ const BUILT_IN_TYPES: [&str; 12] = [
 ];
 
 /// The built-in functions and constraints, offered anywhere.
-const BUILT_IN_FUNCTIONS: [&str; 17] = [
+const BUILT_IN_FUNCTIONS: [&str; 19] = [
     "Some",
     "Ok",
     "Err",
@@ -47,6 +47,8 @@ const BUILT_IN_FUNCTIONS: [&str; 17] = [
     "from_base64",
     "Range",
     "Length",
+    "debug",
+    "debug_stop",
 ];
 
 /// What to offer at `line` and `column` of a file whose text is now `text`.

@@ -1,12 +1,13 @@
 //! Built-in functions: the numbers of `Std.Numbers`, `from_code` and
 //! `from_hex` of `Std.Text`, the decoders of `Std.Encoding`, `Some`, `Ok`,
-//! `Err`, `Range` and `Length`.
+//! `Err`, `debug`, `debug_stop`, `Range` and `Length`.
 
 use croft_analysis::Type;
 use croft_syntax::ast::{Argument, ExprKind};
 
 use super::range::WHOLE_LOW;
 use super::{Into, Writer};
+use crate::names::c_string;
 use crate::types::bounds::{is_string, unbounded};
 
 impl<'g, 'a> Writer<'g, 'a> {
@@ -174,6 +175,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
                 temp
             }
+            "debug" | "debug_stop" => self.debug(name, arguments, ty),
             "Range" => {
                 let number = value(self, 0, &Type::Int);
                 let low = value(self, 1, &Type::Int);
@@ -201,4 +203,111 @@ impl<'g, 'a> Writer<'g, 'a> {
             _ => "0".to_string(),
         }
     }
+
+    /// `debug(value)`: writes where it is, the expression and its value to
+    /// the error output, and gives the value back. `debug_stop` then stops
+    /// the program.
+    fn debug(&mut self, name: &str, arguments: &[Argument], ty: &Type) -> String {
+        let Some(argument) = arguments.first() else {
+            return "0".to_string();
+        };
+
+        let (c, bounded) = self.eval(&argument.value, Some(ty));
+
+        // Anything but a number is written from where it's kept.
+        let place =
+            if self.gen.is_scalar(&bounded) || matches!(bounded, Type::Borrowed(_)) || is_place(&c)
+            {
+                c
+            } else {
+                let temp = self.temp(&bounded);
+                self.copy_into(&temp, &c, &bounded, &bounded);
+                temp
+            };
+
+        let span = argument.value.span;
+        let at = crate::names::source_place(self.gen.program, span);
+        let line = at.rsplit_once(':').map_or(at.as_str(), |(line, _)| line);
+        let header = format!("{line}: {} = ", argument.value.text());
+
+        self.line(format!("croft_debug_start({});", c_string(&header)));
+
+        for line in self.gen.debug_write(&place, &bounded, "&croft_debug_state") {
+            self.line(line);
+        }
+
+        self.line("croft_debug_end();");
+
+        if name == "debug_stop" {
+            self.line("croft_debug_stop();");
+        }
+
+        place
+    }
+}
+
+/// Whether `c` names somewhere a value is kept, such as `v_dose`,
+/// `(*rooms).items[2]` or `t3.value`, so its address can be taken.
+fn is_place(c: &str) -> bool {
+    let rest = match c.strip_prefix("(*") {
+        Some(inner) => match inner.split_once(')') {
+            Some((name, rest)) if is_name(name) => rest,
+            _ => return false,
+        },
+        None => {
+            let end = c.find(['.', '-', '[']).unwrap_or(c.len());
+
+            if !is_name(&c[..end]) {
+                return false;
+            }
+
+            &c[end..]
+        }
+    };
+
+    let mut rest = rest;
+
+    while !rest.is_empty() {
+        let after = if let Some(field) = rest.strip_prefix('.') {
+            field
+        } else if let Some(field) = rest.strip_prefix("->") {
+            field
+        } else if let Some(index) = rest.strip_prefix('[') {
+            let Some((inside, after)) = index.split_once(']') else {
+                return false;
+            };
+
+            if !inside
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_')
+            {
+                return false;
+            }
+
+            rest = after;
+            continue;
+        } else {
+            return false;
+        };
+
+        let end = after.find(['.', '-', '[']).unwrap_or(after.len());
+
+        if !is_name(&after[..end]) {
+            return false;
+        }
+
+        rest = &after[end..];
+    }
+
+    true
+}
+
+/// Whether `text` is a C name.
+fn is_name(text: &str) -> bool {
+    let mut chars = text.chars();
+
+    chars
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }

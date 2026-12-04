@@ -298,3 +298,24 @@ fn runs_programs_where_int_has_16_bits() {
         fs::remove_dir_all(output).ok();
     }
 }
+
+/// `debug` writes the same values, laid out the same way, where `int` has
+/// 16 bits as on the desktop, and `debug_stop` stops the program there too.
+#[test]
+fn writes_out_values_with_debug_where_int_has_16_bits() {
+    if !has_c_compiler() || !has_z88dk() {
+        eprintln!("skipping: no C compiler, or no docker with the {IMAGE} image");
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/debug");
+    let desktop = generate(&source, "test", "debug_z88dk_desktop");
+    let z80 = generate(&source, "test", "debug_z88dk");
+
+    let expected = run_on_desktop(&desktop, &[""]);
+    let found = run_on_z88dk(&z80, &[""]);
+
+    assert_eq!(found, expected);
+    fs::remove_dir_all(desktop).ok();
+    fs::remove_dir_all(z80).ok();
+}

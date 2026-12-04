@@ -247,4 +247,45 @@ croft_bool croft_string_percent_decode(croft_string_view text, char *out, croft_
 croft_int croft_bytes_crc16(croft_bytes_view bytes);
 croft_int croft_bytes_crc32(croft_bytes_view bytes);
 
+/* `debug`: where a value being written out has got to on its line, how
+   many parts deep it is, and whether it's only being measured, to see if
+   it fits on one line. */
+#define CROFT_DEBUG_WIDTH 80
+#define CROFT_DEBUG_FLAT 0
+#define CROFT_DEBUG_FITS 1
+#define CROFT_DEBUG_BROKEN 2
+
+typedef struct {
+    croft_u16 column;
+    croft_u16 depth;
+    croft_bool measuring;
+    croft_bool flat;
+    croft_bool too_long;
+} croft_debug;
+
+/* Writes one value for `debug`, given where it is. */
+typedef void (*croft_debug_writer)(const void *value, croft_debug *debug);
+
+/* Whether a value is still worth writing: one being measured stops once
+   it's known not to fit. */
+#define CROFT_DEBUG_GOING(debug) (!((debug)->measuring && (debug)->too_long))
+
+extern croft_debug croft_debug_state;
+void croft_debug_chars(croft_debug *debug, const char *text, croft_u16 count);
+void croft_debug_text(croft_debug *debug, const char *text);
+void croft_debug_new_line(croft_debug *debug);
+croft_u8 croft_debug_open(croft_debug *debug, const char *open, croft_debug_writer write, const void *value, croft_u16 count);
+void croft_debug_part(croft_debug *debug, croft_u8 layout, croft_u16 index, croft_bool record);
+void croft_debug_close(croft_debug *debug, croft_u8 layout, const char *close, croft_bool record);
+void croft_debug_int(croft_int value, croft_debug *debug);
+void croft_debug_decimal(croft_int value, croft_int places, croft_debug *debug);
+void croft_debug_float(double value, croft_debug *debug);
+void croft_debug_bool(croft_bool value, croft_debug *debug);
+void croft_debug_string(croft_string_view text, croft_debug *debug);
+void croft_debug_bytes_values(const void *value, croft_debug *debug);
+void croft_debug_bytes(croft_bytes_view bytes, croft_debug *debug);
+void croft_debug_start(const char *where);
+void croft_debug_end(void);
+void croft_debug_stop(void);
+
 #endif

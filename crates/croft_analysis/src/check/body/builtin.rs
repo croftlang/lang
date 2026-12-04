@@ -1,6 +1,7 @@
 //! Built-in functions: the numbers of `Std.Numbers`, `from_code` and
 //! `from_hex` of `Std.Text`, the decoders of `Std.Encoding`, `Some`, `Ok`,
-//! `Err`, and the built-in constraints `Range` and `Length` called directly.
+//! `Err`, `debug` and `debug_stop`, and the built-in constraints `Range`
+//! and `Length` called directly.
 
 use croft_syntax::ast::Argument;
 use croft_syntax::Span;
@@ -115,6 +116,12 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                     )
                 }
             }
+            // Each gives back the value it's given, after writing it out. A
+            // value of the wrong type is reported once, where it's given.
+            "debug" | "debug_stop" => {
+                let given = self.one_argument(name, arguments, 0, 1, span, expected);
+                expected.cloned().unwrap_or(given)
+            }
             "Range" => {
                 for index in 0..3 {
                     self.one_argument(name, arguments, index, 3, span, Some(&Type::Int));
@@ -209,7 +216,8 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         if index == 0 && arguments.len() != count {
             self.error(
                 format!(
-                    "`{name}` takes {count} arguments, found {}",
+                    "`{name}` takes {count} argument{}, found {}",
+                    if count == 1 { "" } else { "s" },
                     arguments.len()
                 ),
                 span,

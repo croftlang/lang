@@ -389,7 +389,8 @@ Only the aggregate's own context can name its error set.
 
 ### Built-ins
 Functions and methods every program has, with no import. Functions: `Some`,
-`None`, `Ok`, `Err`, and the constraints `Range` and `Length`. Strings:
+`None`, `Ok`, `Err`, the constraints `Range` and `Length`, and `debug` and
+`debug_stop` (see Debug). Strings:
 `length`, `is_empty`, and joining with `+`. Numbers: `to_string`. Lists:
 `length`, `is_empty`, `first`, `last`, `contains`, `get`, `index_of`, `add`,
 `drop`, `take`, `reverse`, `filter`, `map`, `all`, `any`, `count`, `find`,
@@ -593,6 +594,15 @@ names are limited to 8.3. Either is read in capitals too, as in `CARGO.CRO`.
 ### Project
 A folder of source files compiled together as one program, with a `croft.toml`
 when it needs more than the default.
+
+### Debug
+`debug(value)` writes a value to standard error and gives it back, so it can
+go around any expression: its file, line and expression, then the value as
+it would be written in Croft, each part on a line of its own when it doesn't
+fit in 80 characters. Like Rust's `dbg!`. `debug_stop` writes the value the
+same way and stops the program with exit code 1, like Laravel's `dd`. A
+target that sets `debug = false` can't be built while the program calls
+either one.
 
 ### Project file
 `croft.toml`, beside the source files. Like Rust's `Cargo.toml`, it holds what

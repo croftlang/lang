@@ -1,0 +1,63 @@
+// Values written out by `debug` while the program runs: each one's file,
+// line and expression, then the value as it would be written in Croft.
+context Ward
+
+import { Map, Set } from Std.Collections
+import { Decimal } from Std.Numbers
+
+enum Side {
+    North
+    South
+}
+
+enum Remedy {
+    Rest
+    Pills(count: Int, note: String)
+}
+
+value Dose {
+    mg: Int where Range(0, 5000)
+    name: String where Length(0, 12)
+    given: Bool
+    checked: Bool
+}
+
+value Score: Int where Range(0, 999)
+
+error Overdosed {
+    mg: Int
+}
+
+fn doubled(mg: Int): Int = debug(mg * 2) + 1
+
+service Start {
+    fn run(): Result<Unit, Overdosed> = {
+        let dose = Dose { mg: 250, name: "aspirin", given: true, checked: false }
+        debug(dose)
+        let more = doubled(20)
+        let price: Decimal<2> = 1.25
+        debug(price)
+        debug("say \"hi\"")
+        debug([Remedy.Rest, Remedy.Pills(count: 2, note: "after food")])
+        let stock: Map<String, Int> = ["sword": 1, "shield": 2]
+        debug(stock)
+        let seen: Set<Side> = [Side.North]
+        debug(seen)
+        let none: Option<Int> = None
+        debug(none)
+        debug(Some(more))
+        let lost: Result<Int, Overdosed> = Err(Overdosed { mg: 9000 })
+        debug(lost)
+        debug(Score(5))
+        let code: Bytes = [0x44, 0x4E]
+        debug(code)
+        let empty: List<Int> = []
+        debug(empty)
+        let stronger = dose with { mg: 500 }
+        let other = dose with { name: "ibuprofen" }
+        let given = debug([dose, stronger, other])
+        debug_stop(given.length)
+        debug(1)
+        Ok(Unit)
+    }
+}

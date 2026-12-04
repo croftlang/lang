@@ -51,6 +51,9 @@ pub struct TargetConfig {
     /// could not work out, and stops when one is broken. On unless the target
     /// sets `checks = false`.
     pub checks: bool,
+    /// Whether the program may call `debug` and `debug_stop`. On unless the
+    /// target sets `debug = false`, so a release can't be built with one left in.
+    pub debug: bool,
     /// How many values a `Bytes` with no `Length` of its own holds on this
     /// target: `bytes_length`, or `DEFAULT_BYTES_LENGTH`.
     pub bytes_length: u16,
@@ -101,6 +104,7 @@ impl Manifest {
                 native: Vec::new(),
                 adapters: Vec::new(),
                 checks: true,
+                debug: true,
                 bytes_length: DEFAULT_BYTES_LENGTH,
                 strings_length: DEFAULT_STRINGS_LENGTH,
             }],

@@ -6,6 +6,16 @@ use croft_analysis::Type;
 
 use crate::Generator;
 
+/// Where `span` is, as `debug` and build errors write it: the file's path
+/// from the project folder, the line and the column, `engine/parser.croft:12:5`.
+/// Only the line and column when the file's path isn't known.
+pub fn source_place(program: &croft_analysis::Program, span: croft_syntax::Span) -> String {
+    match program.sources.get(span.source.0 as usize) {
+        Some(path) => format!("{path}:{}:{}", span.line, span.column),
+        None => format!("{}:{}", span.line, span.column),
+    }
+}
+
 /// `Dungeon_Room_Enemy` for `Room.Enemy` in context `Dungeon`, and
 /// `Shop_Pair_Int_String` for the instance `Pair<Int, String>`.
 pub fn c_name(named: &Resolved) -> String {

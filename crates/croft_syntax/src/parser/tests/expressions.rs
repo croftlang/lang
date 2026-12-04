@@ -319,3 +319,28 @@ fn prints_expressions_with_the_brackets_they_need() {
         assert_eq!(body.text(), printed, "printing `{written}`");
     }
 }
+
+/// Records, `with` and maps are printed as written, so `debug` can show the
+/// expression it was given.
+#[test]
+fn prints_records_and_maps() {
+    let cases = [
+        (
+            "Dose { mg: 250, name: \"aspirin\" }",
+            "Dose { mg: 250, name: \"aspirin\" }",
+        ),
+        ("Dose { mg }", "Dose { mg }"),
+        ("Spot {}", "Spot {}"),
+        ("dose with { mg: 500 }", "dose with { mg: 500 }"),
+        (
+            "[\"sword\": 1, \"shield\": 2]",
+            "[\"sword\": 1, \"shield\": 2]",
+        ),
+        ("[:]", "[:]"),
+    ];
+
+    for (written, printed) in cases {
+        let body = function_body(&format!("fn f(): Int = {written}"));
+        assert_eq!(body.text(), printed, "printing `{written}`");
+    }
+}

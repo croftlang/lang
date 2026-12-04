@@ -11,6 +11,8 @@ mod command;
 mod constant;
 /// Debug-build constraint checks.
 pub(crate) mod constraints;
+/// Writing values out for `debug`.
+mod debug;
 /// Equality functions.
 mod equality;
 /// Events and policies.
@@ -47,7 +49,8 @@ const RUNTIME_SOURCE: &str = concat!(
     include_str!("../runtime/decimal.c"),
     include_str!("../runtime/bytes.c"),
     include_str!("../runtime/saving.c"),
-    include_str!("../runtime/encoding.c")
+    include_str!("../runtime/encoding.c"),
+    include_str!("../runtime/debug.c")
 );
 
 impl<'a> Generator<'a> {
@@ -69,6 +72,7 @@ impl<'a> Generator<'a> {
         let error_names = self.error_names(&mut prototypes);
         let event_definition = self.event_definition();
         let equalities = self.equality_functions(&mut prototypes);
+        let debugs = self.debug_functions(&mut prototypes);
         let sorts = self.sort_functions(&mut prototypes);
         let (check_prototypes, checks) = self.check_functions();
         let types = self.type_definitions();
@@ -86,7 +90,7 @@ impl<'a> Generator<'a> {
         );
 
         let source = format!(
-            "{banner}#include \"program.h\"\n\n{globals}\n{adapter_state}{init}{checks}{equalities}{sorts}{functions}{commands}{events}{storage}{adapters}{serializers}{repositories}{error_names}{main}"
+            "{banner}#include \"program.h\"\n\n{globals}\n{adapter_state}{init}{checks}{equalities}{debugs}{sorts}{functions}{commands}{events}{storage}{adapters}{serializers}{repositories}{error_names}{main}"
         );
 
         let runtime_header = RUNTIME_HEADER

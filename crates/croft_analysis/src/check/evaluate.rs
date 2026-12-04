@@ -284,6 +284,14 @@ impl<'a> Checker<'a> {
                         return Some(Known::Option(Some(Box::new(held))));
                     }
 
+                    // `debug` writes nothing while compiling, and gives back
+                    // what it's given.
+                    if name == "debug" {
+                        let [held] = <[Known; 1]>::try_from(arguments).ok()?;
+
+                        return Some(held);
+                    }
+
                     if standard_context_of(&name) == Some("Std.Numbers") {
                         self.note_fault(value.id, number_fault(&name, &arguments));
 
