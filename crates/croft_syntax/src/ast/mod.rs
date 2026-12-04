@@ -249,6 +249,9 @@ pub struct Parameter {
     pub name: Identifier,
     pub types: Vec<TypeExpr>,
     pub constraints: Vec<ConstraintUse>,
+    /// Where a contract line names the parameter again to give it more
+    /// constraints, as `mg` in `mg where Overdose(4000)`, for editors.
+    pub named_in_contract: Vec<Identifier>,
 }
 
 /// Everything read from one source file: the contexts, or parts of

@@ -246,13 +246,23 @@ fn context_names(state: &ProjectState) -> impl Iterator<Item = (String, Span)> +
         .flat_map(|c| &c.imports)
         .map(|import| (import.from.text(), import.from.span()));
 
+    // `Std.Files` in `calls { Files } from Std.Files`, in an operation, a
+    // service part's shared `calls`, or the domain.
+    let called = (program.contexts.values())
+        .flat_map(|c| {
+            let functions = c.functions.iter().flat_map(|f| &f.calls);
+            functions.chain(c.services.iter().flat_map(|s| &s.calls))
+        })
+        .filter_map(|called| called.from.as_ref())
+        .map(|from| (from.text(), from.span()));
+
     let listed = (program.domains.iter()).flat_map(|domain| {
         let arrows = (domain.relations.iter()).flat_map(|(from, to)| [from, to]);
 
         (domain.contexts.iter().chain(arrows)).map(|name| (name.name.clone(), name.span))
     });
 
-    declared.chain(used).chain(listed)
+    declared.chain(used).chain(called).chain(listed)
 }
 
 /// Where a declaration's name is written. `written` is the name as used:
