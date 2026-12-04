@@ -123,6 +123,7 @@ fn check_round(
         facts: Facts::default(),
         requests: RefCell::default(),
         references: RefCell::default(),
+        contexts: RefCell::default(),
         faults: RefCell::default(),
     };
 
@@ -156,6 +157,7 @@ fn check_round(
         mut facts,
         requests,
         references,
+        contexts,
         tables,
         ..
     } = checker;
@@ -165,6 +167,11 @@ fn check_round(
     references
         .retain(|r| seen.insert((r.span.source.0, r.span.line, r.span.column, r.name.clone())));
     facts.references = references;
+
+    let mut seen = std::collections::HashSet::new();
+    let mut contexts = contexts.into_inner();
+    contexts.retain(|c| seen.insert((c.span.source.0, c.span.line, c.span.column)));
+    facts.contexts = contexts;
 
     let mut seen = std::collections::HashSet::new();
     (facts.members)

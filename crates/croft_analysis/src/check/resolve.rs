@@ -11,7 +11,7 @@
 use crate::standard::{wrong_standard_context_message, CONSOLE_CONTEXT, STORAGE_CONTEXT};
 use croft_syntax::ast::{Path, TypeExpr};
 
-use crate::facts::Reference;
+use crate::facts::{ContextName, Reference};
 
 use super::Checker;
 use crate::program::Context;
@@ -69,6 +69,8 @@ impl<'a> Checker<'a> {
     /// Finds what a path names, and notes it for editors. In `Room.Error`,
     /// `Room` is noted too, as the aggregate.
     pub(super) fn resolve(&self, scope: &Scope, path: &Path) -> Option<Resolved> {
+        self.note_context(scope, path);
+
         let found = self.find_path(scope, path)?;
         let mut references = self.references.borrow_mut();
 
@@ -97,6 +99,41 @@ impl<'a> Checker<'a> {
         });
 
         Some(found)
+    }
+
+    /// Notes the context written in front of a path for editors, such as
+    /// `Std.Files` in `Std.Files.FileError` or `Ledger` in
+    /// `Ledger.Counter`, unless those parts name something in scope. The
+    /// longest context name wins, as it does in `split_context`.
+    pub(super) fn note_context(&self, scope: &Scope, path: &Path) {
+        let names: Vec<&str> = (path.segments.iter())
+            .map(|segment| segment.name.as_str())
+            .collect();
+
+        for end in (1..names.len()).rev() {
+            let context = names[..end].join(".");
+            let known = self.program.contexts.contains_key(&context)
+                || crate::standard::standard_names(&context).is_some();
+
+            if !known {
+                continue;
+            }
+
+            let front = Path {
+                segments: path.segments[..end].to_vec(),
+            };
+
+            if self.find_path(scope, &front).is_some() {
+                return;
+            }
+
+            self.contexts.borrow_mut().push(ContextName {
+                span: path.segments[0].span,
+                name: context,
+            });
+
+            return;
+        }
     }
 
     /// Finds what a path names, without noting it for editors: in the

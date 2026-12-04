@@ -5,6 +5,7 @@ use croft_syntax::ast::{Argument, ExprKind, FunctionDecl, Identifier, Parameter}
 use super::BodyChecker;
 use crate::check::known::Known;
 use crate::facts::MemberKind;
+use crate::symbols::SymbolKind;
 use crate::types::{Resolved, Type};
 
 /// The argument given for the parameter at `index`: by its name, or in its
@@ -61,6 +62,18 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         self.check_arguments(arguments, &parameters, &method.name, method.span, false);
 
         let declared = operation.parameters.as_deref().unwrap_or(&[]);
+
+        let names: Vec<&Identifier> = declared.iter().map(|p| &p.name).collect();
+
+        let owner = Resolved {
+            context: port.context.clone(),
+            name: format!("{}.{}", port.name, method.name),
+            kind: SymbolKind::Operation,
+        };
+
+        let kind = MemberKind::Parameter;
+        self.note_argument_names(arguments, &names, &parameters, owner, kind);
+
         let constraints = Self::parameter_constraints(declared);
         let callee = format!("{}.{}", port.name, method.name);
         self.check_known_arguments(arguments, &constraints, &scope, &callee);

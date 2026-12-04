@@ -1,13 +1,13 @@
 //! Calls: functions, translations, services, constraints, factories, enum
 //! variants and built-in functions. Method calls are in `method`.
 
-use croft_syntax::ast::{Argument, Expr, ExprId, ExprKind};
+use croft_syntax::ast::{Argument, Expr, ExprId, ExprKind, Identifier};
 use croft_syntax::Span;
 
 use super::{BodyChecker, BodyKind};
 use crate::check::data::expr_path;
 use crate::check::export::imported_standard;
-use crate::facts::{BuiltinName, Meaning};
+use crate::facts::{BuiltinName, Meaning, MemberKind};
 use crate::symbols::{split_name, SymbolKind};
 use crate::types::{Resolved, Type};
 
@@ -77,6 +77,15 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                     .collect();
 
                 self.check_arguments(arguments, &parameters, &name, span, false);
+
+                let owner = variant.error.clone().unwrap_or_else(|| Resolved {
+                    name: format!("{}.{}", variant.declared_in.name, variant.name),
+                    ..variant.declared_in.clone()
+                });
+
+                let declared: Vec<&Identifier> = variant.fields.iter().map(|f| &f.name).collect();
+                let kind = MemberKind::Field;
+                self.note_argument_names(arguments, &declared, &parameters, owner, kind);
 
                 let constraints = Self::field_constraints(variant.fields);
                 let variant_name = path.last().name.clone();
@@ -236,6 +245,14 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
         self.check_arguments(arguments, &parameters, factory, span, true);
 
+        let names: Vec<&Identifier> = (declared.iter())
+            .flat_map(|f| f.parameters.iter().flatten())
+            .map(|p| &p.name)
+            .collect();
+
+        let kind = MemberKind::Parameter;
+        self.note_argument_names(arguments, &names, &parameters, found.clone(), kind);
+
         if let Some(declared) = declared {
             self.check_known_contract(declared, &scope, arguments, factory, span);
         }
@@ -296,6 +313,11 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             .collect();
 
         self.check_arguments(arguments, &parameters, &found.name, span, false);
+
+        let names: Vec<&Identifier> = declared.iter().map(|p| &p.name).collect();
+        let kind = MemberKind::Parameter;
+        self.note_argument_names(arguments, &names, &parameters, found.clone(), kind);
+
         let constraints = Self::parameter_constraints(declared);
         self.check_known_arguments(arguments, &constraints, &scope, &found.name);
 

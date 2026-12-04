@@ -878,3 +878,276 @@ fn set_targets_and_aliases_show_what_they_name() {
     let hover = hover_at(state, &path, "Counter as counter", "counter");
     assert!(hover.contains("service Counter"), "{hover}");
 }
+
+/// A Clinic project with an enum whose variant has fields, an error with
+/// fields, an aggregate with a factory and a command, and a function, each
+/// given named arguments.
+const CLINIC: &str = "context Clinic
+
+error WrongAnswer
+
+// What a patient is given.
+enum Remedy {
+    Rest
+    // Some pills to take.
+    Pills(
+        // How many.
+        count: Int,
+        label: String,
+    )
+}
+
+// What's missing.
+error Shortfall {
+    amount: Int
+}
+
+identity BedId for Bed: Int where Range(1, 9)
+
+aggregate Bed {
+    id: BedId
+    sheets: Int
+
+    error NotFound
+
+    // Makes a bed.
+    factory Open(
+        // The bed's number.
+        id: BedId,
+        sheets: Int,
+    ) = Bed { id, sheets }
+
+    command Strip(by: Int) = {
+        set sheets = sheets - by
+    }
+}
+
+repository Beds for Bed
+
+// How many pills a remedy gives.
+fn pills_in(remedy: Remedy, extra: Int): Int = match remedy {
+    Remedy.Pills(count, label) -> count + extra
+    Remedy.Rest -> extra
+}
+
+fn short(): Shortfall = Shortfall { amount: 2 }
+
+fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+    if ok {
+        Ok(Unit)
+    }
+    Err(WrongAnswer)
+}
+
+service Ward {
+    fn run(): Result<Unit, WrongAnswer> {
+        calls { Beds }
+    } = {
+        let remedy = Remedy.Pills(count: 2, label: \"pills\")
+        check(pills_in(remedy: remedy, extra: 1) == 3 && pills_in(Remedy.Rest, 0) == 0)?
+        let bed = Bed.Open(id: 1, sheets: 4)
+        check(short().amount == 2)
+    }
+}
+";
+
+/// The label of a named argument shows the parameter or field it fills,
+/// as declared, and goes to it.
+#[test]
+fn a_named_argument_shows_what_it_fills() {
+    let (session, folder) = scratch("named-arguments", &[("clinic.croft", CLINIC)]);
+    let path = folder.0.join("clinic.croft");
+    let state = session.project_for(&path).expect("checked");
+    assert!(state.diagnostics.is_empty(), "{:?}", state.diagnostics);
+
+    // A variant's field.
+    let line = "Remedy.Pills(count: 2";
+    let hover = hover_at(state, &path, line, "count:");
+    assert!(hover.contains("count: Int"), "{hover}");
+    assert!(hover.contains("How many."), "{hover}");
+    assert!(
+        hover.contains("*A field of `Remedy.Pills` in `Clinic`*"),
+        "{hover}"
+    );
+
+    let found = found_at(state, &path, line, "label:").expect("label is found");
+    let (span, _) = lookup::definition(state, &found).expect("a definition");
+    assert_eq!(span.line, 12, "the field's line");
+
+    // A function's parameter, on the function's own line.
+    let line = "pills_in(remedy: remedy";
+    let hover = hover_at(state, &path, line, "extra:");
+    assert!(hover.contains("```croft\nextra: Int\n```"), "{hover}");
+    assert!(
+        hover.contains("*A parameter of `pills_in` in `Clinic`*"),
+        "{hover}"
+    );
+    assert!(!hover.contains("How many pills"), "{hover}");
+
+    // A factory's parameter, on a line of its own with its doc.
+    let line = "Bed.Open(id: 1";
+    let hover = hover_at(state, &path, line, "id:");
+    assert!(hover.contains("id: BedId"), "{hover}");
+    assert!(hover.contains("The bed's number."), "{hover}");
+    assert!(
+        hover.contains("*A parameter of `Bed.Open` in `Clinic`*"),
+        "{hover}"
+    );
+
+    let found = found_at(state, &path, line, "sheets:").expect("sheets is found");
+    let (span, _) = lookup::definition(state, &found).expect("a definition");
+    assert_eq!(span.line, 33, "the parameter's line");
+}
+
+/// A command's parameter and a port operation's, named where they're given.
+#[test]
+fn a_named_argument_to_a_command_or_port_shows_its_parameter() {
+    let source = "context Ledger
+
+port Tally {
+    fn add(amount: Int): Int
+}
+
+adapter CountingTally for Tally {
+    fn add(amount) = amount
+}
+
+identity PackId for Pack: Int where Range(1, 9)
+
+aggregate Pack {
+    id: PackId
+    count: Int
+
+    error NotFound
+
+    factory Open(id: PackId) = Pack { id, count: 0 }
+
+    command Grow(by: Int) = {
+        set count = count + by
+    }
+}
+
+service Run {
+    fn run(): Result<Unit, Pack.Error> {
+        calls { Tally }
+    } = {
+        let opened = Pack.Open(id: 1)?
+        let grown = (issue Grow(by: 2) on opened)?
+        let total = Tally.add(amount: 3)
+        Ok(Unit)
+    }
+}
+";
+
+    let (session, folder) = scratch("command-arguments", &[("ledger.croft", source)]);
+    let path = folder.0.join("ledger.croft");
+    let state = session.project_for(&path).expect("checked");
+    assert!(state.diagnostics.is_empty(), "{:?}", state.diagnostics);
+
+    let hover = hover_at(state, &path, "issue Grow(by: 2)", "by:");
+    assert!(hover.contains("```croft\nby: Int\n```"), "{hover}");
+    assert!(
+        hover.contains("*A parameter of `Pack.Grow` in `Ledger`*"),
+        "{hover}"
+    );
+
+    let hover = hover_at(state, &path, "Tally.add(amount: 3)", "amount:");
+    assert!(hover.contains("```croft\namount: Int\n```"), "{hover}");
+    assert!(
+        hover.contains("*A parameter of `Tally.add` in `Ledger`*"),
+        "{hover}"
+    );
+}
+
+/// A variant written after its enum shows the variant and goes to it.
+#[test]
+fn a_variant_after_its_enum_shows_the_variant() {
+    let (session, folder) = scratch("variants-after-enums", &[("clinic.croft", CLINIC)]);
+    let path = folder.0.join("clinic.croft");
+    let state = session.project_for(&path).expect("checked");
+
+    let hover = hover_at(state, &path, "let remedy = Remedy.Pills", "Pills");
+    assert!(hover.contains("Some pills to take."), "{hover}");
+    assert!(
+        hover.contains("*A variant of `Remedy` in `Clinic`*"),
+        "{hover}"
+    );
+
+    let hover = hover_at(state, &path, "let remedy = Remedy.Pills", "Remedy");
+    assert!(hover.contains("enum Remedy"), "{hover}");
+
+    let found = found_at(state, &path, "pills_in(Remedy.Rest, 0)", "Rest").expect("Rest");
+    let (span, _) = lookup::definition(state, &found).expect("a definition");
+    assert_eq!(span.line, 7, "the variant's line");
+}
+
+/// Each part of a name written in full shows what it names: the context,
+/// the declaration, or the built-in type.
+#[test]
+fn each_part_of_a_qualified_name_shows_what_it_names() {
+    let ledger = "context Ledger
+
+export { Counter }
+
+// Counts.
+service Counter {
+    fn one(): Int = 1
+}
+";
+
+    let checks = "context Checks
+
+import { Counter } from Ledger
+
+fn missing(): Result<Int, Std.Files.FileError> = Err(Std.Files.FileError.NotFound)
+
+fn code(error: Std.Files.FileError): Int = match error {
+    Std.Files.FileError.NotFound -> 1
+    _ -> 2
+}
+
+service Sums {
+    fn sum(): Int = Ledger.Counter.one()
+}
+
+fn priced(): Std.Collections.Map<String, Std.Numbers.Decimal<2>> = [\"tea\": 1.25]
+";
+
+    let (session, folder) = scratch(
+        "qualified-parts",
+        &[("ledger.croft", ledger), ("checks.croft", checks)],
+    );
+    let path = folder.0.join("checks.croft");
+    let state = session.project_for(&path).expect("checked");
+    assert!(state.diagnostics.is_empty(), "{:?}", state.diagnostics);
+
+    let line = "    fn sum(): Int = Ledger.Counter.one()";
+    let hover = hover_at(state, &path, line, "Ledger");
+    assert!(hover.contains("*A context*"), "{hover}");
+    let file = definition_file(state, &path, line, "Ledger");
+    assert!(file.ends_with("ledger.croft"), "{file:?}");
+
+    let hover = hover_at(state, &path, line, "Counter");
+    assert!(hover.contains("service Counter"), "{hover}");
+
+    let line = "    Std.Files.FileError.NotFound -> 1";
+    let hover = hover_at(state, &path, line, "Std");
+    assert!(hover.contains("context Std.Files"), "{hover}");
+    let hover = hover_at(state, &path, line, "Files");
+    assert!(hover.contains("context Std.Files"), "{hover}");
+
+    let line = "= Err(Std.Files.FileError.NotFound)";
+    let hover = hover_at(state, &path, line, "Std.Files.FileError.NotFound)");
+    assert!(hover.contains("context Std.Files"), "{hover}");
+
+    let line = "fn priced()";
+    let hover = hover_at(state, &path, line, "Std");
+    assert!(hover.contains("Std.Collections"), "{hover}");
+    let hover = hover_at(state, &path, line, "Collections");
+    assert!(hover.contains("Std.Collections"), "{hover}");
+    let hover = hover_at(state, &path, line, "Map");
+    assert!(hover.contains("Map<K, V>"), "{hover}");
+    let hover = hover_at(state, &path, line, "Decimal");
+    assert!(hover.contains("Decimal"), "{hover}");
+    assert!(hover.contains("Std.Numbers"), "{hover}");
+}

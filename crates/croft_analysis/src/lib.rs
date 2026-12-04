@@ -17,7 +17,9 @@ pub use builtin_member_docs::{built_in_member, BuiltInMember};
 pub use builtin_members::built_in_members;
 pub use builtins::built_in_doc;
 pub use check::{analyze, check, Analysis, Model, Operation, StorageShape, VariantInfo};
-pub use facts::{BuiltinName, Facts, LocalName, Meaning, Member, MemberKind, Reference};
+pub use facts::{
+    BuiltinName, ContextName, Facts, LocalName, Meaning, Member, MemberKind, Reference,
+};
 pub use manifest::{
     Manifest, TargetConfig, DEFAULT_MANIFEST_SOURCE, DEFAULT_TARGET, MANIFEST_FILE,
 };

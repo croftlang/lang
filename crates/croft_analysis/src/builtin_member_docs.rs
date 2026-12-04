@@ -31,7 +31,7 @@ impl BuiltInMember {
     /// How it's written: `length: Int`, or `fn get(place: Int): Option<Room>`.
     pub fn written(&self) -> String {
         match self.kind {
-            MemberKind::Field => format!("{}: {}", self.name, self.result),
+            MemberKind::Field | MemberKind::Parameter => format!("{}: {}", self.name, self.result),
             MemberKind::Operation => {
                 let generics = match self.generics.as_slice() {
                     [] => String::new(),
