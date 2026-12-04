@@ -216,6 +216,7 @@ impl Parser {
                 name,
                 types,
                 constraints,
+                named_in_contract: Vec::new(),
             });
 
             if !self.eat(&TokenKind::Comma) {

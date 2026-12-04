@@ -1256,3 +1256,28 @@ fn repository_operations_and_parameters_where_they_are_declared() {
     let (span, _) = lookup::definition(state, &found).expect("a definition");
     assert_eq!((span.line, span.column), (10, 17));
 }
+
+/// The context after `from` in `calls` shows the context, as it does in an
+/// `import`, and a parameter named again in a contract line shows the
+/// parameter and goes to it.
+#[test]
+fn calls_from_and_contract_names_show_what_they_name() {
+    let source = "context Clinic {\n    export { give }\n\n    error Overdosed\n    constraint Overdose(mg: Int, most: Int) = mg <= most\n\n    \
+                  fn give(mg: Int): Result<Int, Overdosed> {\n        mg where Overdose(4000) or Overdosed\n    } = mg\n}\n\n\
+                  domain Ward {\n    contexts { Clinic }\n\n    calls { Files as files } from Std.Files\n} = {\n    Unit\n}\n";
+
+    let (session, folder) = scratch("calls-from", &[("ward.croft", source)]);
+    let path = folder.0.join("ward.croft");
+    let state = session.project_for(&path).expect("checked");
+
+    let hover = hover_at(state, &path, "} from Std.Files", "Std");
+    assert!(hover.contains("Files"), "{hover}");
+    assert!(hover.contains("*A standard context*"), "{hover}");
+
+    let hover = hover_at(state, &path, "mg where Overdose(4000)", "mg");
+    assert!(hover.contains("mg: Int"), "{hover}");
+
+    let found = found_at(state, &path, "mg where Overdose(4000)", "mg").expect("mg is found");
+    let (span, _) = lookup::definition(state, &found).expect("a definition");
+    assert_eq!((span.line, span.column), (7, 13));
+}

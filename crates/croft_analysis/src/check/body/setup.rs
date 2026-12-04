@@ -13,6 +13,12 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
     pub(super) fn bind_parameters(&mut self, parameters: &[Parameter]) {
         for parameter in parameters {
             let ty = self.checker.parameter_type(&self.scope, parameter);
+
+            // `mg` in a contract line `mg where Overdose(4000)` is the parameter.
+            for again in &parameter.named_in_contract {
+                self.note_local(&again.name, &ty, again.span, Some(parameter.name.span));
+            }
+
             self.bind(&parameter.name.name, ty, false, Some(parameter.name.span));
         }
     }

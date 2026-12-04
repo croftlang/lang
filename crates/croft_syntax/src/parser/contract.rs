@@ -96,7 +96,10 @@ impl Parser {
             parameters.and_then(|all| all.iter_mut().find(|p| p.name.name == name.name));
 
         match parameter {
-            Some(parameter) => parameter.constraints.extend(constraints),
+            Some(parameter) => {
+                parameter.constraints.extend(constraints);
+                parameter.named_in_contract.push(name);
+            }
             None => {
                 let message = format!(
                     "`{}` is not a parameter, so it can't have constraints here",
