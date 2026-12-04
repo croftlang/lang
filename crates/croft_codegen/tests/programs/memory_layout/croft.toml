@@ -1,0 +1,14 @@
+[package]
+name = "memory_layout"
+
+# No padding and 2-byte pointers, as on the Z80 and 6502.
+[target.test]
+main = "Check.run"
+
+# The 68000: 4-byte pointers, values of 2 bytes or more at even addresses,
+# and every struct an even size.
+[target.atari_st]
+main = "Check.run"
+pointer_size = 4
+alignment = 2
+struct_alignment = 2

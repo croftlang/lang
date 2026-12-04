@@ -16,7 +16,7 @@ mod types;
 use croft_analysis::Program;
 
 pub use generator::Generator;
-pub use report::size_report;
+pub use report::{size_report, Capacities, FrameSize, SizeReport, TypeSize};
 
 /// One generated file: its name and its contents.
 pub struct GeneratedFile {

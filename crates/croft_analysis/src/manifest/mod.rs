@@ -24,6 +24,18 @@ pub const DEFAULT_BYTES_LENGTH: u16 = 64;
 /// doesn't set `strings_length`.
 pub const DEFAULT_STRINGS_LENGTH: u16 = 32;
 
+/// The bytes a pointer takes when the target doesn't set `pointer_size`:
+/// two, as on the Z80 and 6502.
+pub const DEFAULT_POINTER_SIZE: u8 = 2;
+
+/// The most bytes a value is aligned to when the target doesn't set
+/// `alignment`: one, so nothing is padded, as on the Z80 and 6502.
+pub const DEFAULT_ALIGNMENT: u8 = 1;
+
+/// The least bytes a struct is aligned to when the target doesn't set
+/// `struct_alignment`: one, so a struct is aligned only as its fields need.
+pub const DEFAULT_STRUCT_ALIGNMENT: u8 = 1;
+
 /// Where the names of the default project file are said to be written. It is
 /// no file's id: project files count up from 0 and standard contexts count
 /// down from the top, so errors about the default can be told apart.
@@ -60,6 +72,17 @@ pub struct TargetConfig {
     /// How many characters a string with no `Length` of its own holds on
     /// this target: `strings_length`, or `DEFAULT_STRINGS_LENGTH`.
     pub strings_length: u16,
+    /// The bytes a pointer takes on this target, for `croft size`:
+    /// `pointer_size`, or `DEFAULT_POINTER_SIZE`.
+    pub pointer_size: u8,
+    /// The most bytes a value is aligned to on this target, for `croft
+    /// size`: a value starts at a multiple of its own size or this,
+    /// whichever is less. `alignment`, or `DEFAULT_ALIGNMENT`.
+    pub alignment: u8,
+    /// The least bytes a struct is aligned to on this target, for `croft
+    /// size`, even when its fields need less: 2 on the 68000.
+    /// `struct_alignment`, or `DEFAULT_STRUCT_ALIGNMENT`.
+    pub struct_alignment: u8,
 }
 
 impl Manifest {
@@ -107,6 +130,9 @@ impl Manifest {
                 debug: true,
                 bytes_length: DEFAULT_BYTES_LENGTH,
                 strings_length: DEFAULT_STRINGS_LENGTH,
+                pointer_size: DEFAULT_POINTER_SIZE,
+                alignment: DEFAULT_ALIGNMENT,
+                struct_alignment: DEFAULT_STRUCT_ALIGNMENT,
             }],
         }
     }

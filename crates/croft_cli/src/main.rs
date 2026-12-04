@@ -6,6 +6,9 @@ mod format;
 mod lsp;
 mod project;
 mod run;
+mod size;
+mod style;
+mod table;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -53,7 +56,7 @@ fn main() -> ExitCode {
             check(&path)
         }),
         "compile" => compile::compile(rest),
-        "size" => compile::size(rest),
+        "size" => size::size(rest),
         "fmt" => format::format(rest),
         "run" => match run::run(rest) {
             Ok(0) => Ok(()),

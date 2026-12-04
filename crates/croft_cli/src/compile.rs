@@ -32,17 +32,6 @@ pub fn compile(arguments: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// `croft size`: checks a project, then reports the memory its types and
-/// functions take on one target.
-pub fn size(arguments: &[String]) -> Result<(), String> {
-    let (path, target) = parse_arguments(arguments)?;
-    let (_, program) = load_and_check(&path)?;
-    let target = choose_target(&program, target, &path)?;
-    print!("{}", croft_codegen::size_report(&program, &target)?);
-
-    Ok(())
-}
-
 /// Reads `[path] --target <name>` from the arguments.
 pub fn parse_arguments(arguments: &[String]) -> Result<(PathBuf, Option<String>), String> {
     let mut path = None;
@@ -123,7 +112,7 @@ fn write(path: &Path, contents: &str) -> Result<(), String> {
 
 /// The target named with `--target`, or the only one when there is just one.
 /// Fails when the project has several and none is named, listing them.
-fn choose_target(
+pub fn choose_target(
     program: &croft_analysis::Program,
     target: Option<String>,
     folder: &Path,

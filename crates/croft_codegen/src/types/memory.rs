@@ -1,6 +1,8 @@
-//! How many bytes each C type takes, for `croft size`. Worked out the way
-//! an 8-bit compiler lays them out: no padding, two-byte pointers, and four
-//! bytes for a `croft_int`. Other machines pad, so treat it as a guide.
+//! How many bytes each C type takes, for `croft size`. Worked out from the
+//! target's `pointer_size`, `alignment` and `struct_alignment` in
+//! `croft.toml`: by default two-byte pointers and no padding, as an 8-bit
+//! compiler lays them out. A C compiler may still lay things out its own
+//! way, so treat it as a guide.
 
 use croft_analysis::symbols::SymbolKind;
 use croft_analysis::types::Resolved;
@@ -9,61 +11,157 @@ use croft_analysis::Type;
 use super::width::int_width;
 use crate::Generator;
 
-/// A pointer on the Z80 and 6502.
-pub const POINTER_SIZE: i64 = 2;
+/// How a C type sits in memory: the bytes it takes, padding included, and
+/// the multiple of bytes it has to start at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Layout {
+    pub size: i64,
+    pub align: i64,
+}
 
-/// Bytes for the C integer types the generated code uses.
-pub fn c_size(c_type: &str) -> Option<i64> {
-    let size = match c_type {
-        "croft_u8" | "croft_i8" | "croft_bool" | "croft_unit" => 1,
-        "croft_u16" | "croft_i16" => 2,
-        "croft_int" | "croft_i32" | "long" => 4,
-        "double" => 8,
-        "croft_string_view" => POINTER_SIZE + 2,
-        _ => {
-            let capacity = (c_type.strip_prefix("croft_text_"))
-                .or_else(|| c_type.strip_prefix("croft_bytes_"))?
-                .parse::<i64>()
-                .ok()?;
-
-            2 + capacity
+impl Layout {
+    /// `count` of `item` in a row, as a C array holds them.
+    pub fn array(item: Layout, count: i64) -> Layout {
+        Layout {
+            size: item.size * count,
+            align: item.align,
         }
-    };
+    }
+}
 
-    Some(size)
+/// `value`, a size and so never negative, rounded up to a multiple of `align`.
+pub fn round_up(value: i64, align: i64) -> i64 {
+    (value + align - 1) / align * align
 }
 
 impl<'a> Generator<'a> {
     /// The bytes a value of `ty` takes in memory.
     pub fn memory_size(&self, ty: &Type) -> i64 {
+        self.memory_layout(ty).size
+    }
+
+    /// A number or pointer of `size` bytes: it starts at a multiple of its
+    /// size, or of the target's `alignment` if that is less.
+    pub fn scalar(&self, size: i64) -> Layout {
+        Layout {
+            size,
+            align: size.min(self.sizes.alignment).max(1),
+        }
+    }
+
+    /// A C struct of `fields` in order: each starts at a multiple of its
+    /// own alignment, and the whole rounds up to the largest of those, or
+    /// the target's `struct_alignment` if that is more. A struct with no
+    /// fields gets the one-byte placeholder `struct_definition` writes.
+    pub fn record(&self, fields: impl IntoIterator<Item = Layout>) -> Layout {
+        let mut size = 0;
+        let mut align = self.sizes.struct_alignment;
+        let mut empty = true;
+
+        for field in fields {
+            size = round_up(size, field.align) + field.size;
+            align = align.max(field.align);
+            empty = false;
+        }
+
+        if empty {
+            size = 1;
+        }
+
+        Layout {
+            size: round_up(size, align),
+            align,
+        }
+    }
+
+    /// A C union of `members`: as large as the largest, rounded up as a
+    /// struct is.
+    fn union(&self, members: impl IntoIterator<Item = Layout>) -> Layout {
+        let mut size = 0;
+        let mut align = self.sizes.struct_alignment;
+
+        for member in members {
+            size = size.max(member.size);
+            align = align.max(member.align);
+        }
+
+        Layout {
+            size: round_up(size.max(1), align),
+            align,
+        }
+    }
+
+    /// A length and `count` of `item` after it, as strings, bytes, lists
+    /// and sets keep what they hold.
+    fn counted(&self, item: Layout, count: i64) -> Layout {
+        self.record([self.scalar(2), Layout::array(item, count)])
+    }
+
+    /// The layout of a C type the generated code uses by name, such as
+    /// `croft_u16` or `croft_text_40`, without the program's own types.
+    pub fn c_layout(&self, c_type: &str) -> Option<Layout> {
+        let layout = match c_type {
+            "croft_u8" | "croft_i8" | "croft_bool" | "croft_unit" => self.scalar(1),
+            "croft_u16" | "croft_i16" => self.scalar(2),
+            "croft_int" | "croft_i32" | "long" => self.scalar(4),
+            "double" => self.scalar(8),
+            "croft_string_view" => {
+                self.record([self.scalar(self.sizes.pointer_size), self.scalar(2)])
+            }
+            _ => {
+                let capacity = (c_type.strip_prefix("croft_text_"))
+                    .or_else(|| c_type.strip_prefix("croft_bytes_"))?
+                    .parse::<i64>()
+                    .ok()?;
+
+                self.counted(self.scalar(1), capacity)
+            }
+        };
+
+        Some(layout)
+    }
+
+    /// How a value of `ty` sits in memory.
+    pub fn memory_layout(&self, ty: &Type) -> Layout {
         let ty = self.canonical(ty);
 
         match &ty {
-            Type::Int | Type::Decimal(_) => 4,
-            Type::Float => 8,
-            Type::Bool | Type::Unit => 1,
-            Type::String => 2 + self.sizes.string_capacity,
-            Type::Text(length) => 2 + i64::from(*length),
-            Type::Borrowed(_) => POINTER_SIZE + 2,
-            Type::Bytes => 2 + self.sizes.bytes_capacity,
-            Type::SizedBytes(length) => 2 + i64::from(*length),
+            Type::Int | Type::Decimal(_) => self.scalar(4),
+            Type::Float => self.scalar(8),
+            Type::Bool | Type::Unit => self.scalar(1),
+            Type::String => self.counted(self.scalar(1), self.sizes.string_capacity),
+            Type::Text(length) => self.counted(self.scalar(1), i64::from(*length)),
+            Type::Borrowed(_) => {
+                self.record([self.scalar(self.sizes.pointer_size), self.scalar(2)])
+            }
+            Type::Bytes => self.counted(self.scalar(1), self.sizes.bytes_capacity),
+            Type::SizedBytes(length) => self.counted(self.scalar(1), i64::from(*length)),
             Type::List(item) | Type::SizedList(item, _) => {
-                2 + self.capacity(&ty) * self.memory_size(item)
+                self.counted(self.memory_layout(item), self.capacity(&ty))
             }
             Type::Map(key, value) => {
                 let map = Type::map((**key).clone(), (**value).clone());
-                2 + self.sizes.map_capacity(&map)
-                    * (self.memory_size(key) + self.memory_size(value))
+                let capacity = self.sizes.map_capacity(&map);
+
+                self.record([
+                    self.scalar(2),
+                    Layout::array(self.memory_layout(key), capacity),
+                    Layout::array(self.memory_layout(value), capacity),
+                ])
             }
-            Type::Set(item) => 2 + self.sizes.set_capacity(&ty) * self.memory_size(item),
-            Type::Option(item) => 1 + self.memory_size(item),
-            Type::Result(value, error) => 1 + self.memory_size(value) + self.memory_size(error),
+            Type::Set(item) => self.counted(self.memory_layout(item), self.sizes.set_capacity(&ty)),
+            Type::Option(item) => self.record([self.scalar(1), self.memory_layout(item)]),
+            Type::Result(value, error) => self.record([
+                self.scalar(1),
+                self.memory_layout(value),
+                self.memory_layout(error),
+            ]),
             Type::Errors(_) => {
                 let all: Vec<Resolved> = (self.errors().into_iter())
                     .map(|(error, _)| error)
                     .collect();
 
-                self.errors_size(&all)
+                self.errors_layout(&all)
             }
             Type::Named(named) => match named.kind {
                 SymbolKind::Identity => {
@@ -71,70 +169,70 @@ impl<'a> Generator<'a> {
                     let identity = scope.identities.iter().find(|i| i.name.name == named.name);
                     let constraints = identity.map_or(&[][..], |i| &i.constraints[..]);
 
-                    c_size(int_width(
+                    self.c_layout(int_width(
                         self.program,
                         &self.model,
                         &named.context,
                         constraints,
                     ))
-                    .unwrap_or(4)
+                    .unwrap_or_else(|| self.scalar(4))
                 }
-                SymbolKind::Enum if self.is_plain_enum(named) => 1,
+                SymbolKind::Enum if self.is_plain_enum(named) => self.scalar(1),
                 SymbolKind::Enum => {
-                    let largest = (self.variants(named).into_iter())
-                        .map(|v| {
-                            v.fields
-                                .iter()
-                                .map(|(_, ty)| self.memory_size(ty))
-                                .sum::<i64>()
-                        })
-                        .max()
-                        .unwrap_or(0);
+                    let cases: Vec<Layout> = (self.variants(named).into_iter())
+                        .filter(|v| !v.fields.is_empty())
+                        .map(|v| self.record(v.fields.iter().map(|(_, ty)| self.memory_layout(ty))))
+                        .chain([self.scalar(1)])
+                        .collect();
 
-                    1 + largest.max(1)
+                    self.record([self.scalar(1), self.union(cases)])
                 }
                 _ => {
-                    let fields: i64 = (self.struct_fields(named).into_iter())
+                    let fields = (self.struct_fields(named).into_iter())
                         .filter(|(name, _, _)| self.flag_bit(named, name).is_none())
-                        .map(|(_, ty, c)| c_size(&c).unwrap_or_else(|| self.memory_size(&ty)))
-                        .sum();
+                        .map(|(_, ty, c)| {
+                            self.c_layout(&c).unwrap_or_else(|| self.memory_layout(&ty))
+                        });
 
-                    (fields + self.flag_bytes(named) as i64).max(1)
+                    let flags = self.flag_bytes(named) as i64;
+                    let flags = (flags > 0).then(|| Layout::array(self.scalar(1), flags));
+
+                    self.record(fields.chain(flags))
                 }
             },
-            Type::Port(_) | Type::Repository(_) | Type::Unknown => 1,
+            Type::Port(_) | Type::Repository(_) | Type::Unknown => self.scalar(1),
         }
     }
 
-    /// The bytes of an error that can be any of `members`: its code and room
-    /// for the largest of their fields.
-    fn errors_size(&self, members: &[Resolved]) -> i64 {
-        let largest = (self.errors().into_iter())
-            .filter(|(error, _)| members.contains(error))
+    /// The layout of an error that can be any of `members`: its code and a
+    /// union with room for the fields of each, as `error_struct` writes it.
+    /// A field that holds another error takes only the room its own errors
+    /// need.
+    fn errors_layout(&self, members: &[Resolved]) -> Layout {
+        let cases: Vec<Layout> = (self.errors().into_iter())
+            .filter(|(error, fields)| members.contains(error) && !fields.is_empty())
             .map(|(_, fields)| {
-                (fields.iter())
-                    .map(|(_, ty)| match self.kept_error(ty) {
-                        Some((_, held)) => self.errors_size(&held),
-                        None => self.memory_size(ty),
-                    })
-                    .sum::<i64>()
+                self.record(fields.iter().map(|(_, ty)| match self.kept_error(ty) {
+                    Some((_, held)) => self.errors_layout(&held),
+                    None => self.memory_layout(ty),
+                }))
             })
-            .max()
-            .unwrap_or(0);
+            .chain([self.scalar(1)])
+            .collect();
 
-        2 + largest.max(1)
+        self.record([self.scalar(2), self.union(cases)])
     }
 
-    /// The bytes of a C type by its name, for any type this program uses.
-    pub fn c_type_size(&self, c_type: &str) -> Option<i64> {
-        if let Some(size) = c_size(c_type) {
-            return Some(size);
+    /// The layout of a C type by its name, for any type this program uses.
+    pub fn c_type_layout(&self, c_type: &str) -> Option<Layout> {
+        if let Some(layout) = self.c_layout(c_type) {
+            return Some(layout);
         }
 
         let used = self.used_types.borrow().0.clone();
 
         used.iter()
             .find(|ty| self.c_type(ty) == c_type)
-            .map(|ty| self.memory_size(ty))
+            .map(|ty| self.memory_layout(ty))
     }
 }

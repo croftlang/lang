@@ -308,6 +308,56 @@ fn a_target_sizes_strings_without_a_length() {
     }
 }
 
+/// A target says how it lays out memory for `croft size`: 2-byte pointers
+/// and no padding unless it sets `pointer_size`, `alignment` and
+/// `struct_alignment`, each to a size a machine uses.
+#[test]
+fn a_target_says_how_it_lays_out_memory() {
+    let text = "[package]\nname = \"game\"\n\n[target.desktop]\n\n[target.atari_st]\npointer_size = 4\nalignment = 2\nstruct_alignment = 2\n";
+    let manifest = Manifest::parse(text, SourceId(1)).unwrap();
+    let desktop = manifest.target("desktop").unwrap();
+    let atari = manifest.target("atari_st").unwrap();
+
+    assert_eq!(
+        (
+            desktop.pointer_size,
+            desktop.alignment,
+            desktop.struct_alignment
+        ),
+        (2, 1, 1)
+    );
+    assert_eq!(
+        (atari.pointer_size, atari.alignment, atari.struct_alignment),
+        (4, 2, 2)
+    );
+
+    let wrong = [
+        (
+            "pointer_size = 3",
+            "`pointer_size` is 3, but a pointer takes 2, 4 or 8 bytes",
+        ),
+        (
+            "pointer_size = 1",
+            "`pointer_size` is 1, but a pointer takes 2, 4 or 8 bytes",
+        ),
+        (
+            "alignment = 0",
+            "`alignment` is 0, but values are aligned to 1, 2, 4 or 8 bytes",
+        ),
+        (
+            "struct_alignment = 16",
+            "`struct_alignment` is 16, but structs are aligned to 1, 2, 4 or 8 bytes",
+        ),
+    ];
+
+    for (setting, message) in wrong {
+        let text = format!("[package]\nname = \"game\"\n\n[target.desktop]\n{setting}\n");
+        let error = Manifest::parse(&text, SourceId(1)).unwrap_err();
+
+        assert_eq!(error.message, message);
+    }
+}
+
 /// A program's own adapter keeps its name when a standard context has an
 /// adapter called the same, such as `SystemClock` in `Std.Time`: binding it
 /// doesn't bring the standard context, and its `Clock`, in.

@@ -1494,10 +1494,21 @@ fn reports_sizes_for_a_target() {
     let program = support::check_program(&source);
     let report = croft_codegen::size_report(&program, "test").expect("a report");
 
-    assert!(report.contains("Shop.Shelf  (saved:"), "{report}");
-    assert!(report.contains("Largest stack frames"), "{report}");
-    assert!(report.contains("  Till.cash\n"), "{report}");
-    assert!(!report.contains("Shelf.stock"), "{report}");
+    let shelf = report.types.iter().find(|ty| ty.name == "Shop.Shelf");
+
+    assert!(
+        shelf.is_some_and(|shelf| shelf.stored.is_some()),
+        "{report:?}"
+    );
+    assert!(!report.frames.is_empty(), "{report:?}");
+    assert!(
+        report.unranged_numbers.contains(&"Till.cash".to_string()),
+        "{report:?}"
+    );
+    assert!(
+        !report.unranged_numbers.contains(&"Shelf.stock".to_string()),
+        "{report:?}"
+    );
 }
 
 /// Strings get the room they can need, and keep their values through
@@ -2225,7 +2236,49 @@ fn counts_the_arrays_a_sort_takes_in_the_frame() {
     let program = support::check_program(&source);
     let report = croft_codegen::size_report(&program, "test").expect("a report");
 
-    assert!(report.contains("    5504  Sorting_by_key\n"), "{report}");
+    let frame = report
+        .frames
+        .iter()
+        .find(|frame| frame.function == "Sorting_by_key");
+
+    assert_eq!(frame.map(|frame| frame.bytes), Some(5504), "{report:?}");
+}
+
+/// `croft size` lays values out as the target says: packed with 2-byte
+/// pointers by default, and on the 68000 with values of 2 bytes or more at
+/// even addresses and every struct an even size. The 68000 sizes are what
+/// m68k-atari-mint-gcc gives for the generated C.
+#[test]
+fn lays_out_values_as_the_target_says() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/memory_layout");
+    let program = support::check_program(&source);
+
+    let sizes = |target: &str| {
+        let report = croft_codegen::size_report(&program, target).expect("a report");
+        let mut types: Vec<(String, i64)> = (report.types.into_iter())
+            .map(|ty| (ty.name, ty.in_memory))
+            .collect();
+
+        types.sort();
+        (types, report.strings.default_bytes)
+    };
+
+    let expected = |flag, holder, mixed, named, string| {
+        let types = [
+            ("Layout.Flag", flag),
+            ("Layout.Holder", holder),
+            ("Layout.Mixed", mixed),
+            ("Layout.Named", named),
+        ];
+
+        (
+            types.map(|(name, size)| (name.to_string(), size)).to_vec(),
+            string,
+        )
+    };
+
+    assert_eq!(sizes("test"), expected(1, 6, 5, 7, 34));
+    assert_eq!(sizes("atari_st"), expected(2, 8, 6, 8, 34));
 }
 
 /// Sets: literals, add, remove, contains, items and equality in any order,
