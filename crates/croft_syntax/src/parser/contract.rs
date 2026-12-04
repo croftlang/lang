@@ -1,5 +1,6 @@
 //! A contract: the braces between a signature and its body.
 
+use super::types::ImportedList;
 use super::{ParseResult, Parser};
 use crate::ast::{CalledPort, Expr, Parameter};
 use crate::keyword::Keyword;
@@ -52,7 +53,7 @@ impl Parser {
             return Err(Diagnostic::new(message, self.span()));
         }
 
-        let names = self.parse_imported_names()?;
+        let names = self.parse_imported_names(ImportedList::Calls)?;
         let mut from = None;
 
         if self.check_word("from") && !self.peek().newline_before {

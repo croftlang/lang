@@ -75,7 +75,7 @@ impl<'a> Checker<'a> {
                 if found.is_none() {
                     let message = match standard_context_exporting(&text) {
                         Some(context) => {
-                            format!("`{text}` needs `calls {{ {text} }} from {context}`")
+                            format!("`{text}` needs `from {context}`: add `calls {{ {text} }} from {context}` as a `calls` of its own, or write its full name, `{context}.{text}`")
                         }
                         None => format!("cannot find a port or repository named `{text}`"),
                     };

@@ -25,7 +25,7 @@ fn names_the_import_a_standard_name_needs() {
         errors(&source),
         [
             "`FileError` needs `import { FileError } from Std.Files`",
-            "`Files` needs `calls { Files } from Std.Files`",
+            "`Files` needs `from Std.Files`: add `calls { Files } from Std.Files` as a `calls` of its own, or write its full name, `Std.Files.Files`",
         ]
     );
 }
