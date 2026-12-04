@@ -82,6 +82,26 @@ fn checks_records_and_with() {
 }
 
 #[test]
+fn shows_how_to_make_a_type_named_where_a_value_belongs() {
+    assert_error(
+        &game("fn f(): Position = Position"),
+        "`Position` is a type, not a value: make one with `Position { ... }`",
+    );
+
+    assert_error(
+        &game("value Day: Int\nfn f(): Day = Day"),
+        "`Day` is a type, not a value: make one with `Day(...)`",
+    );
+
+    let source = game("fn f(): List<Position> = [Position with { x: 1, y: 2 }]");
+
+    assert_eq!(
+        errors(&source),
+        vec!["`with` copies a `Position` you already have; make a new one with `Position { ... }`"]
+    );
+}
+
+#[test]
 fn checks_every_variant_is_matched() {
     let source = game("fn f(d: Direction): Int = match d {\n North -> 1\n}");
     assert_error(&source, "this match doesn't handle `South`");

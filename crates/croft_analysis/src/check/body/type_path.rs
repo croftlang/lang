@@ -6,7 +6,7 @@ use super::variant::ENUM_KINDS;
 use super::BodyChecker;
 use crate::facts::Meaning;
 use crate::symbols::SymbolKind;
-use crate::types::Type;
+use crate::types::{Resolved, Type};
 
 impl<'c, 'a> BodyChecker<'c, 'a> {
     /// A name that stands for a constant, an error or an enum variant.
@@ -55,7 +55,14 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 return Some(Type::Named(found));
             }
             Some(kind) => {
-                let message = format!("`{}` is {}, not a value", path.text(), kind.describe());
+                let message = match self.how_to_make(found.as_ref().unwrap()) {
+                    Some(made) => format!(
+                        "`{}` is a type, not a value: make one with {made}",
+                        path.text()
+                    ),
+                    None => format!("`{}` is {}, not a value", path.text(), kind.describe()),
+                };
+
                 self.error(message, path.span());
                 return Some(Type::Unknown);
             }
@@ -82,6 +89,26 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         }
 
         Some(ty)
+    }
+
+    /// How a new value of a type is written, for messages: `Day(...)` for a
+    /// single-value type, `Position { ... }` for a value or entity. None for
+    /// anything else, which isn't made by writing its name.
+    pub(super) fn how_to_make(&self, found: &Resolved) -> Option<String> {
+        let name = &found.name;
+
+        match found.kind {
+            SymbolKind::Value
+                if self
+                    .checker
+                    .single_value_inner(&Type::Named(found.clone()))
+                    .is_some() =>
+            {
+                Some(format!("`{name}(...)`"))
+            }
+            SymbolKind::Value | SymbolKind::Entity => Some(format!("`{name} {{ ... }}`")),
+            _ => None,
+        }
     }
 
     /// Reports a path that names nothing: `GameError.Missing` when the enum
