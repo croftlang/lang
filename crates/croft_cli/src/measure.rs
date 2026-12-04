@@ -1,0 +1,354 @@
+//! Measuring a program's code and static data by building it with the C
+//! compiler a target names with `cc` in `croft.toml`, for `croft size`.
+//! A GCC or Clang build is read with the `size` tool beside the compiler,
+//! and a z88dk build with the map file `zcc -m` writes.
+
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+
+use crate::compile::Output;
+
+/// The program file a build for `croft size` writes, beside the C.
+const PROGRAM_FILE: &str = "croft_size";
+
+/// What the toolchain says the built program takes, in bytes, the C
+/// library included.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Built {
+    /// The machine code and the constants kept with it.
+    pub code: i64,
+    /// Variables with starting values.
+    pub data: i64,
+    /// Variables that start at zero, which take memory but no room in the file.
+    pub bss: i64,
+}
+
+/// Builds the C in `output` with `cc` and reads the sizes back.
+pub fn measure(output: &Output, cc: &str) -> Result<Built, String> {
+    let files: Vec<String> = (output.sources.iter())
+        .chain(&output.native)
+        .map(|file| quoted(file))
+        .collect();
+
+    if is_z88dk(cc) {
+        let program = format!("{PROGRAM_FILE}.bin");
+        build(output, cc, &format!("{} -m -o {program}", files.join(" ")))?;
+
+        let map = output.folder.join(format!("{PROGRAM_FILE}.map"));
+        let text = fs::read_to_string(&map).map_err(|error| {
+            format!(
+                "cannot read the map `{}` from `{cc}`: {error}",
+                map.display()
+            )
+        })?;
+
+        return z88dk_sizes(&text).ok_or_else(|| {
+            format!(
+                "the map `{}` from `{cc}` doesn't say where the code ends",
+                map.display()
+            )
+        });
+    }
+
+    let size_tool = size_tool(cc).ok_or_else(|| {
+        format!("can't tell which `size` tool goes with `cc = \"{cc}\"`; name a compiler ending in gcc, clang or cc")
+    })?;
+
+    // A standard adapter's C can need a library, as `CurlHttp` needs libcurl.
+    let links: Vec<&str> = (output.sources.iter())
+        .flat_map(|name| croft_std::links_for(name))
+        .copied()
+        .collect();
+
+    build(
+        output,
+        cc,
+        &format!("{} -o {PROGRAM_FILE} {}", files.join(" "), links.join(" ")),
+    )?;
+
+    let sizes = tool_output(output, &size_tool, &[PROGRAM_FILE])?;
+
+    if let Some(built) = berkeley_sizes(&sizes) {
+        return Ok(built);
+    }
+
+    // Apple's `size` prints whole pages by segment; `-m` lists each section.
+    let sections = tool_output(output, &size_tool, &["-m", PROGRAM_FILE])?;
+
+    mach_o_sizes(&sections)
+        .ok_or_else(|| format!("cannot read what `{size_tool}` printed:\n{sizes}"))
+}
+
+/// Whether `cc` runs z88dk's `zcc`, perhaps through another command such
+/// as `docker run`.
+pub fn is_z88dk(cc: &str) -> bool {
+    cc.split_whitespace().any(|word| {
+        Path::new(word)
+            .file_name()
+            .is_some_and(|name| name == "zcc")
+    })
+}
+
+/// The `size` tool beside the compiler `cc` starts with:
+/// `m68k-atari-mint-gcc` has `m68k-atari-mint-size`, and `cc`, `gcc` and
+/// `clang` have `size`.
+fn size_tool(cc: &str) -> Option<String> {
+    let compiler = cc.split_whitespace().next()?;
+
+    ["gcc", "clang", "cc"]
+        .iter()
+        .find_map(|name| compiler.strip_suffix(name))
+        .filter(|prefix| prefix.is_empty() || prefix.ends_with(['-', '/', '\\']))
+        .map(|prefix| format!("{prefix}size"))
+}
+
+/// Runs `cc` with `arguments` in the output folder, through the shell so
+/// `cc` can hold options, quotes and `$PWD`.
+fn build(output: &Output, cc: &str, arguments: &str) -> Result<(), String> {
+    let line = format!("{cc} {arguments}");
+    let built = shell(&line)
+        .current_dir(&output.folder)
+        .output()
+        .map_err(|error| format!("cannot run `{cc}`: {error}"))?;
+
+    if built.status.success() {
+        return Ok(());
+    }
+
+    Err(format!(
+        "`{cc}` could not build the C in {}:\n{}{}",
+        output.folder.display(),
+        String::from_utf8_lossy(&built.stdout),
+        String::from_utf8_lossy(&built.stderr)
+    ))
+}
+
+/// What `tool` prints for `arguments`, run in the output folder.
+fn tool_output(output: &Output, tool: &str, arguments: &[&str]) -> Result<String, String> {
+    let ran = Command::new(tool)
+        .args(arguments)
+        .current_dir(&output.folder)
+        .output()
+        .map_err(|error| format!("cannot run `{tool}`: {error}"))?;
+
+    if !ran.status.success() {
+        return Err(format!(
+            "`{tool}` failed:\n{}",
+            String::from_utf8_lossy(&ran.stderr)
+        ));
+    }
+
+    Ok(String::from_utf8_lossy(&ran.stdout).into_owned())
+}
+
+/// A command that runs `line` in the system's shell.
+pub fn shell(line: &str) -> Command {
+    if cfg!(windows) {
+        let mut command = Command::new("cmd");
+        command.args(["/C", line]);
+
+        return command;
+    }
+
+    let mut command = Command::new("sh");
+    command.args(["-c", line]);
+
+    command
+}
+
+/// `file` quoted for the shell when it holds anything but plain characters.
+pub fn quoted(file: &str) -> String {
+    let plain = file
+        .chars()
+        .all(|character| character.is_ascii_alphanumeric() || "._-/".contains(character));
+
+    if plain {
+        return file.to_string();
+    }
+
+    format!("\"{}\"", file.replace('"', "\\\""))
+}
+
+/// The sizes from GNU `size`'s table: a header naming `text`, `data` and
+/// `bss`, then a row of numbers.
+fn berkeley_sizes(printed: &str) -> Option<Built> {
+    let mut lines = printed.lines();
+    let header: Vec<&str> = lines.next()?.split_whitespace().collect();
+    let row: Vec<&str> = lines.next()?.split_whitespace().collect();
+
+    let column = |name: &str| {
+        let at = header.iter().position(|heading| *heading == name)?;
+
+        row.get(at)?.parse::<i64>().ok()
+    };
+
+    Some(Built {
+        code: column("text")?,
+        data: column("data")?,
+        bss: column("bss")?,
+    })
+}
+
+/// The sizes from Apple's `size -m`: each section under its segment. The
+/// `__TEXT` segment's sections are code, zero-fill sections are bss, and
+/// the rest of `__DATA` and `__DATA_CONST` is data.
+fn mach_o_sizes(printed: &str) -> Option<Built> {
+    let mut built = Built {
+        code: 0,
+        data: 0,
+        bss: 0,
+    };
+
+    let mut segment = "";
+    let mut found = false;
+
+    for line in printed.lines() {
+        if let Some(rest) = line.strip_prefix("Segment ") {
+            segment = rest.split(':').next().unwrap_or("");
+
+            continue;
+        }
+
+        let Some(rest) = line.trim().strip_prefix("Section ") else {
+            continue;
+        };
+
+        let Some(bytes) = (rest.split(':').nth(1))
+            .and_then(|after| after.split_whitespace().next())
+            .and_then(|bytes| bytes.parse::<i64>().ok())
+        else {
+            continue;
+        };
+
+        found = true;
+
+        if segment == "__TEXT" {
+            built.code += bytes;
+
+            continue;
+        }
+
+        if line.contains("zerofill") {
+            built.bss += bytes;
+
+            continue;
+        }
+
+        if segment.starts_with("__DATA") {
+            built.data += bytes;
+        }
+    }
+
+    found.then_some(built)
+}
+
+/// The sizes from a z88dk map: the code runs from where it's loaded,
+/// `CRT_ORG_CODE`, to the end of the constants, then come data and bss.
+fn z88dk_sizes(map: &str) -> Option<Built> {
+    let address = |name: &str| {
+        map.lines().find_map(|line| {
+            let (symbol, rest) = line.split_once('=')?;
+
+            if symbol.trim() != name {
+                return None;
+            }
+
+            let hex = rest.trim().strip_prefix('$')?.split_whitespace().next()?;
+
+            i64::from_str_radix(hex, 16).ok()
+        })
+    };
+
+    let start = address("CRT_ORG_CODE").or_else(|| address("__CODE_head"))?;
+
+    Some(Built {
+        code: address("__ROMABLE_END_head")? - start,
+        data: address("__DATA_END_head")? - address("__DATA_head")?,
+        bss: address("__BSS_END_head")? - address("__BSS_head")?,
+    })
+}
+
+/// Tests for reading sizes from each toolchain.
+#[cfg(test)]
+mod tests {
+    use super::{berkeley_sizes, is_z88dk, mach_o_sizes, size_tool, z88dk_sizes, Built};
+
+    /// Each compiler's `size` sits beside it, with the same prefix.
+    #[test]
+    fn finds_the_size_tool_beside_the_compiler() {
+        assert_eq!(
+            size_tool("m68k-atari-mint-gcc -O2"),
+            Some("m68k-atari-mint-size".to_string())
+        );
+        assert_eq!(
+            size_tool("/opt/bin/m68k-atari-mint-gcc"),
+            Some("/opt/bin/m68k-atari-mint-size".to_string())
+        );
+        assert_eq!(size_tool("cc"), Some("size".to_string()));
+        assert_eq!(size_tool("clang -Os"), Some("size".to_string()));
+        assert_eq!(size_tool("docker run gcc"), None);
+        assert_eq!(size_tool("tcc"), None);
+    }
+
+    /// z88dk is found by its `zcc`, even run through Docker.
+    #[test]
+    fn spots_z88dk() {
+        assert!(is_z88dk("zcc +zx -compiler=sdcc"));
+        assert!(is_z88dk("docker run --rm z88dk/z88dk zcc +zx"));
+        assert!(!is_z88dk("m68k-atari-mint-gcc"));
+    }
+
+    /// GNU `size` prints text, data and bss in a table.
+    #[test]
+    fn reads_gnu_size() {
+        let printed = "   text\t   data\t    bss\t    dec\t    hex\tfilename\n  58152\t   1504\t   3824\t  63480\t   f7f8\tcroft_size\n";
+
+        assert_eq!(
+            berkeley_sizes(printed),
+            Some(Built {
+                code: 58152,
+                data: 1504,
+                bss: 3824
+            })
+        );
+    }
+
+    /// Apple's `size -m` lists sections by segment; zero-fill ones are bss.
+    #[test]
+    fn reads_apple_size() {
+        let printed = "Segment __PAGEZERO: 4294967296 (zero fill) \nSegment __TEXT: 16384\n\tSection __text: 7288\n\tSection __cstring: 334\n\ttotal 7622\n\
+                       Segment __DATA_CONST: 16384\n\tSection __got: 88\n\ttotal 88\nSegment __DATA: 16384\n\tSection __data: 8\n\tSection __common: 196 (zerofill)\n\
+                       \tSection __bss: 706 (zerofill)\n\ttotal 910\nSegment __LINKEDIT: 16384\n";
+
+        assert_eq!(
+            mach_o_sizes(printed),
+            Some(Built {
+                code: 7622,
+                data: 96,
+                bss: 902
+            })
+        );
+    }
+
+    /// A z88dk map gives where each part starts and ends.
+    #[test]
+    fn reads_a_z88dk_map() {
+        let map = "CRT_ORG_CODE                    = $8000 ; const, local, , zx82_crt0, , spec_crt0.asm:57\n\
+                   __BSS_END_head                  = $A298 ; const, public, def, , ,\n\
+                   __BSS_head                      = $9EC6 ; const, public, def, , ,\n\
+                   __CODE_head                     = $80E0 ; const, public, def, , ,\n\
+                   __DATA_END_head                 = $9EC6 ; const, public, def, , ,\n\
+                   __DATA_head                     = $9EAF ; const, public, def, , ,\n\
+                   __ROMABLE_END_head              = $9EAF ; const, public, def, , ,\n";
+
+        assert_eq!(
+            z88dk_sizes(map),
+            Some(Built {
+                code: 0x9EAF - 0x8000,
+                data: 0x9EC6 - 0x9EAF,
+                bss: 0xA298 - 0x9EC6
+            })
+        );
+    }
+}

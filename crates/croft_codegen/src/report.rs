@@ -2,11 +2,12 @@
 //! one target, worked out from the C it generates, and where to shrink it.
 //! The report is data; the command line lays it out.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use croft_analysis::symbols::SymbolKind;
 use croft_analysis::{Program, Type};
 
+use crate::c_source::{self, Declaration, Function};
 use crate::types::memory::{round_up, Layout};
 use crate::Generator;
 
@@ -27,6 +28,11 @@ pub struct SizeReport {
     pub types: Vec<TypeSize>,
     /// The functions whose own variables take the most stack, largest first.
     pub frames: Vec<FrameSize>,
+    /// The bytes the variables kept outside any function take, worked out
+    /// from the generated C alone, without the C library's.
+    pub static_data: i64,
+    /// The most stack the program's own variables can take at once.
+    pub stack: Stack,
     /// How many characters strings hold.
     pub strings: Capacities,
     /// How many values a `Bytes` holds, if the program uses any.
@@ -56,6 +62,18 @@ pub struct FrameSize {
     pub bytes: i64,
 }
 
+/// The most stack the variables of the generated C functions take at once:
+/// along the chain of calls from `main` whose frames add up to the most.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Stack {
+    /// The deepest chain: the bytes its frames take, and its functions from
+    /// `main` on.
+    Deepest { bytes: i64, calls: Vec<String> },
+    /// A function calls itself, directly or through others, so the stack
+    /// has no limit: the functions round the loop, the first again at the end.
+    Recursive { calls: Vec<String> },
+}
+
 /// How much one kind of string, `Bytes` or list holds: the target's default
 /// for one with no `Length`, and each size a `Length` asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,10 +91,24 @@ pub fn size_report(program: &Program, target: &str) -> Result<SizeReport, String
     let generator = Generator::new(program, target)?;
     let files = generator.generate()?;
 
-    let c = files
-        .iter()
-        .find(|file| file.name == "program.c")
-        .map_or("", |file| file.contents.as_str());
+    let c: Vec<&str> = (files.iter())
+        .filter(|file| file.name.ends_with(".c"))
+        .map(|file| file.contents.as_str())
+        .collect();
+
+    let headers: String = (files.iter())
+        .map(|file| file.contents.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+
+    let counts = c_source::defines(&headers);
+
+    let functions: Vec<Function> = c.iter().flat_map(|c| c_source::functions(c)).collect();
+    let globals: Vec<Declaration> = c.iter().flat_map(|c| c_source::globals(c)).collect();
+
+    let pointer = generator.scalar(generator.sizes.pointer_size);
+    let layout = |c_type: &str| generator.c_type_layout(c_type);
+    let frames = frames(&functions, pointer, &counts, layout);
 
     Ok(SizeReport {
         target: target.to_string(),
@@ -84,7 +116,9 @@ pub fn size_report(program: &Program, target: &str) -> Result<SizeReport, String
         alignment: generator.sizes.alignment,
         struct_alignment: generator.sizes.struct_alignment,
         types: generator.type_sizes(),
-        frames: generator.frame_sizes(c),
+        frames: largest_frames(&frames),
+        static_data: variables_size(&globals, pointer, &counts, layout),
+        stack: deepest_stack(&functions, &frames),
         strings: generator.string_capacities(),
         bytes: generator.bytes_capacities(),
         lists: generator.list_capacities(),
@@ -123,18 +157,6 @@ impl<'a> Generator<'a> {
         types.sort_by(|a, b| b.in_memory.cmp(&a.in_memory).then(a.name.cmp(&b.name)));
 
         types
-    }
-
-    /// The functions whose own variables take the most stack, leaving out
-    /// those with none.
-    fn frame_sizes(&self, c: &str) -> Vec<FrameSize> {
-        let pointer = self.scalar(self.sizes.pointer_size);
-        let mut frames = frames(c, pointer, |c_type| self.c_type_layout(c_type));
-        frames.retain(|frame| frame.bytes > 0);
-        frames.sort_by(|a, b| b.bytes.cmp(&a.bytes).then(a.function.cmp(&b.function)));
-        frames.truncate(FRAMES_SHOWN);
-
-        frames
     }
 
     /// How many characters strings hold: one with nothing to bound it, and
@@ -221,90 +243,214 @@ impl<'a> Generator<'a> {
     }
 }
 
-/// Each function in generated C with the bytes of the variables it
-/// declares at its top, using `layout` for each C type: a variable such as
-/// `*from` takes a `pointer`, and an array such as `croft_u16 order[500]`
-/// as many items as it holds. Each variable starts at a multiple of its
-/// alignment, as a compiler lays out a frame.
-fn frames(c: &str, pointer: Layout, layout: impl Fn(&str) -> Option<Layout>) -> Vec<FrameSize> {
-    let lines: Vec<&str> = c.lines().collect();
-    let mut frames = Vec::new();
+/// The functions whose own variables take the most stack, largest first,
+/// leaving out those with none.
+fn largest_frames(frames: &[FrameSize]) -> Vec<FrameSize> {
+    let mut largest: Vec<FrameSize> = (frames.iter())
+        .filter(|frame| frame.bytes > 0)
+        .cloned()
+        .collect();
 
-    for (index, line) in lines.iter().enumerate() {
-        let is_start = (line.starts_with("void ") || line.starts_with("static "))
-            && lines.get(index + 1) == Some(&"{");
+    largest.sort_by(|a, b| b.bytes.cmp(&a.bytes).then(a.function.cmp(&b.function)));
+    largest.truncate(FRAMES_SHOWN);
 
-        if !is_start {
-            continue;
-        }
+    largest
+}
 
-        let Some(name) = line
-            .split('(')
-            .next()
-            .and_then(|head| head.split_whitespace().last())
-        else {
-            continue;
-        };
+/// Each function with the bytes of the variables it declares at its top,
+/// using `layout` for each C type.
+fn frames(
+    functions: &[Function],
+    pointer: Layout,
+    counts: &HashMap<String, i64>,
+    layout: impl Fn(&str) -> Option<Layout>,
+) -> Vec<FrameSize> {
+    (functions.iter())
+        .map(|function| FrameSize {
+            function: function.name.clone(),
+            bytes: variables_size(&function.variables, pointer, counts, &layout),
+        })
+        .collect()
+}
 
-        let mut total = 0;
+/// The bytes `variables` take side by side, using `layout` for each C type:
+/// a variable such as `*from` takes a `pointer`, and an array such as
+/// `croft_u16 order[500]` as many items as it holds, its length a number or
+/// a name in `counts`. Each variable starts at a multiple of its alignment,
+/// as a compiler lays them out.
+fn variables_size(
+    variables: &[Declaration],
+    pointer: Layout,
+    counts: &HashMap<String, i64>,
+    layout: impl Fn(&str) -> Option<Layout>,
+) -> i64 {
+    let mut total = 0;
 
-        for declaration in &lines[index + 2..] {
-            let Some(declaration) = declaration
-                .strip_prefix("    ")
-                .and_then(|d| d.strip_suffix(';'))
-            else {
-                break;
-            };
+    for declared in variables {
+        let item = layout(&declared.c_type).unwrap_or(Layout { size: 0, align: 1 });
+        let variable = variable_layout(&declared.variable, item, pointer, counts);
 
-            let parts: Vec<&str> = declaration.split_whitespace().collect();
-
-            let [c_type, variable] = parts.as_slice() else {
-                break;
-            };
-
-            if variable.contains(['(', '=']) {
-                break;
-            }
-
-            let item = layout(c_type).unwrap_or(Layout { size: 0, align: 1 });
-            let variable = variable_layout(variable, item, pointer);
-
-            total = round_up(total, variable.align) + variable.size;
-        }
-
-        frames.push(FrameSize {
-            function: name.trim_start_matches('*').to_string(),
-            bytes: total,
-        });
+        total = round_up(total, variable.align) + variable.size;
     }
 
-    frames
+    total
 }
 
 /// How a variable declared as `variable`, such as `t`, `*from` or
 /// `order[500]`, sits in memory when one of its C type is laid out as
 /// `item`.
-fn variable_layout(variable: &str, item: Layout, pointer: Layout) -> Layout {
+fn variable_layout(
+    variable: &str,
+    item: Layout,
+    pointer: Layout,
+    counts: &HashMap<String, i64>,
+) -> Layout {
     if variable.starts_with('*') {
         return pointer;
     }
 
-    let Some((_, length)) = variable.split_once('[') else {
+    let Some((_, lengths)) = variable.split_once('[') else {
         return item;
     };
 
-    let count = length
-        .strip_suffix(']')
-        .and_then(|count| count.parse::<i64>().ok())
-        .unwrap_or(1);
+    let count: i64 = (lengths.split('['))
+        .map(|length| {
+            let length = length.trim_end_matches(']').trim();
+
+            (length.parse::<i64>().ok())
+                .or_else(|| counts.get(length).copied())
+                .unwrap_or(1)
+        })
+        .product();
 
     Layout::array(item, count)
+}
+
+/// The most stack the generated functions' own variables take at once:
+/// the chain of calls from `main` whose frames add up to the most, or from
+/// any function when there's no `main`. A call through a pointer isn't
+/// seen, and neither are return addresses or saved registers.
+fn deepest_stack(functions: &[Function], frames: &[FrameSize]) -> Stack {
+    let bytes: HashMap<&str, i64> = (frames.iter())
+        .map(|frame| (frame.function.as_str(), frame.bytes))
+        .collect();
+
+    let calls: HashMap<&str, Vec<&str>> = (functions.iter())
+        .map(|function| {
+            let called = (function.calls.iter())
+                .map(String::as_str)
+                .filter(|name| bytes.contains_key(name))
+                .collect();
+
+            (function.name.as_str(), called)
+        })
+        .collect();
+
+    let has_main = bytes.contains_key("main");
+
+    let starts: Vec<&str> = (functions.iter())
+        .map(|function| function.name.as_str())
+        .filter(|name| !has_main || *name == "main")
+        .collect();
+
+    let mut walk = Walk {
+        bytes: &bytes,
+        calls: &calls,
+        deepest: HashMap::new(),
+        open: Vec::new(),
+    };
+
+    let mut found = Stack::Deepest {
+        bytes: 0,
+        calls: Vec::new(),
+    };
+
+    for start in starts {
+        match walk.deepest_from(start) {
+            Err(calls) => return Stack::Recursive { calls },
+            Ok((bytes, calls)) => {
+                let deeper = matches!(&found, Stack::Deepest { bytes: most, .. } if bytes > *most);
+
+                if deeper {
+                    found = Stack::Deepest { bytes, calls };
+                }
+            }
+        }
+    }
+
+    found
+}
+
+/// A walk through the calls between functions, remembering the deepest
+/// chain from each function already seen.
+struct Walk<'a> {
+    bytes: &'a HashMap<&'a str, i64>,
+    calls: &'a HashMap<&'a str, Vec<&'a str>>,
+    deepest: HashMap<&'a str, (i64, Vec<String>)>,
+    /// The functions on the chain being walked, to catch one calling back
+    /// into itself.
+    open: Vec<&'a str>,
+}
+
+impl<'a> Walk<'a> {
+    /// The bytes and functions of the deepest chain from `function`, or the
+    /// functions round a loop of calls when it reaches one.
+    fn deepest_from(&mut self, function: &'a str) -> Result<(i64, Vec<String>), Vec<String>> {
+        if let Some(found) = self.deepest.get(function) {
+            return Ok(found.clone());
+        }
+
+        if let Some(at) = self.open.iter().position(|open| *open == function) {
+            let mut round: Vec<String> = self.open[at..]
+                .iter()
+                .map(|name| name.to_string())
+                .collect();
+            round.push(function.to_string());
+
+            return Err(round);
+        }
+
+        self.open.push(function);
+
+        let mut below = (0, Vec::new());
+
+        for called in self.calls.get(function).into_iter().flatten() {
+            let chain = self.deepest_from(called)?;
+
+            if chain.0 > below.0 || below.1.is_empty() {
+                below = chain;
+            }
+        }
+
+        self.open.pop();
+
+        let mut calls = vec![function.to_string()];
+        calls.extend(below.1);
+
+        let found = (
+            self.bytes.get(function).copied().unwrap_or(0) + below.0,
+            calls,
+        );
+        self.deepest.insert(function, found.clone());
+
+        Ok(found)
+    }
 }
 
 /// Tests for working out function frame sizes.
 #[cfg(test)]
 mod tests {
-    use super::{frames, FrameSize, Layout};
+    use std::collections::HashMap;
+
+    use super::{deepest_stack, FrameSize, Layout, Stack};
+    use crate::c_source;
+
+    /// Each function in `c` with the bytes of its own variables.
+    fn frames(c: &str, pointer: Layout, layout: impl Fn(&str) -> Option<Layout>) -> Vec<FrameSize> {
+        let counts = HashMap::from([("CAPACITY".to_string(), 3)]);
+
+        super::frames(&c_source::functions(c), pointer, &counts, layout)
+    }
 
     /// A two-byte pointer with no padding, as on the Z80 and 6502.
     const POINTER: Layout = Layout { size: 2, align: 1 };
@@ -374,6 +520,64 @@ mod tests {
         assert_eq!(
             frames(c, pointer, aligned),
             vec![frame("Shop_open", 1 + 1 + 4 + 4)]
+        );
+    }
+
+    /// An array whose length is a name counts as many items as `#define`
+    /// gives it.
+    #[test]
+    fn counts_an_array_whose_length_is_a_name() {
+        let c = "void Shop_open(void)\n{\n    croft_int kept[CAPACITY];\n\n    kept[0] = 1;\n}\n";
+
+        assert_eq!(frames(c, POINTER, packed), vec![frame("Shop_open", 12)]);
+    }
+
+    /// The deepest stack follows the calls from `main` whose frames add up
+    /// to the most, not the single largest frame.
+    #[test]
+    fn follows_the_deepest_chain_of_calls_from_main() {
+        let c = "int main(void)\n{\n    croft_u8 day;\n\n    Shop_open();\n    Shop_close();\n    return 0;\n}\n\n\
+                 void Shop_open(void)\n{\n    croft_int t;\n\n    Shop_count();\n}\n\n\
+                 void Shop_count(void)\n{\n    croft_int t;\n\n    t = 1;\n}\n\n\
+                 void Shop_close(void)\n{\n    croft_u16 order[3];\n\n    order[0] = 1;\n}\n\n\
+                 void Shop_unused(void)\n{\n    croft_u16 order[100];\n\n    order[0] = 1;\n}\n";
+
+        let functions = c_source::functions(c);
+        let frames = frames(c, POINTER, packed);
+
+        assert_eq!(
+            deepest_stack(&functions, &frames),
+            Stack::Deepest {
+                bytes: 1 + 4 + 4,
+                calls: vec![
+                    "main".to_string(),
+                    "Shop_open".to_string(),
+                    "Shop_count".to_string()
+                ],
+            }
+        );
+    }
+
+    /// A function that calls back into itself through another leaves the
+    /// stack with no limit, and the report names the loop.
+    #[test]
+    fn finds_a_function_that_calls_itself() {
+        let c = "int main(void)\n{\n    Shop_open();\n    return 0;\n}\n\n\
+                 void Shop_open(void)\n{\n    Shop_count();\n}\n\n\
+                 void Shop_count(void)\n{\n    Shop_open();\n}\n";
+
+        let functions = c_source::functions(c);
+        let frames = frames(c, POINTER, packed);
+
+        assert_eq!(
+            deepest_stack(&functions, &frames),
+            Stack::Recursive {
+                calls: vec![
+                    "Shop_open".to_string(),
+                    "Shop_count".to_string(),
+                    "Shop_open".to_string()
+                ],
+            }
         );
     }
 }

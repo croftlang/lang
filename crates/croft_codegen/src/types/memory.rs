@@ -97,13 +97,34 @@ impl<'a> Generator<'a> {
         self.record([self.scalar(2), Layout::array(item, count)])
     }
 
+    /// How `croft_event` sits in memory, as `event_definition` writes it:
+    /// its kind, its aggregate's kind and key, whether it's kept, and room
+    /// for the largest event.
+    fn event_layout(&self) -> Layout {
+        let events = (self.model.all(SymbolKind::Event).into_iter())
+            .map(|event| self.memory_layout(&Type::Named(event)))
+            .chain([self.scalar(1)]);
+
+        self.record([
+            self.scalar(2),
+            self.scalar(2),
+            self.scalar(4),
+            self.scalar(1),
+            self.union(events),
+        ])
+    }
+
     /// The layout of a C type the generated code uses by name, such as
     /// `croft_u16` or `croft_text_40`, without the program's own types.
     pub fn c_layout(&self, c_type: &str) -> Option<Layout> {
         let layout = match c_type {
             "croft_u8" | "croft_i8" | "croft_bool" | "croft_unit" => self.scalar(1),
             "croft_u16" | "croft_i16" => self.scalar(2),
-            "croft_int" | "croft_i32" | "long" => self.scalar(4),
+            "char" | "unsigned char" => self.scalar(1),
+            // C's `int` is as wide as a pointer on 8-bit and 16-bit machines,
+            // and 32 bits on larger ones.
+            "int" | "unsigned int" => self.scalar(self.sizes.pointer_size.min(4)),
+            "croft_int" | "croft_i32" | "long" | "unsigned long" => self.scalar(4),
             "double" => self.scalar(8),
             "croft_string_view" => {
                 self.record([self.scalar(self.sizes.pointer_size), self.scalar(2)])
@@ -227,6 +248,10 @@ impl<'a> Generator<'a> {
     pub fn c_type_layout(&self, c_type: &str) -> Option<Layout> {
         if let Some(layout) = self.c_layout(c_type) {
             return Some(layout);
+        }
+
+        if c_type == "croft_event" {
+            return Some(self.event_layout());
         }
 
         let used = self.used_types.borrow().0.clone();

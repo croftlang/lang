@@ -45,6 +45,8 @@ struct RawTarget {
     pointer_size: Option<Spanned<i64>>,
     alignment: Option<Spanned<i64>>,
     struct_alignment: Option<Spanned<i64>>,
+    memory: Option<Spanned<i64>>,
+    cc: Option<Spanned<String>>,
 }
 
 /// Reads `croft.toml` into a `Manifest`, keeping where each name was written.
@@ -94,6 +96,8 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
                 target.struct_alignment.as_ref(),
                 STRUCT_ALIGNMENT,
             )?,
+            memory: memory(text, source, target.memory.as_ref())?,
+            cc: compiler(text, source, target.cc.as_ref())?,
         });
     }
 
@@ -184,6 +188,50 @@ fn layout(
             span_at(text, written.span().start, source),
         )),
     }
+}
+
+/// A target's `memory`: the bytes the program has to fit in, more than
+/// none, or nothing when it has none.
+fn memory(
+    text: &str,
+    source: SourceId,
+    written: Option<&Spanned<i64>>,
+) -> Result<Option<u32>, Diagnostic> {
+    let Some(written) = written else {
+        return Ok(None);
+    };
+
+    match u32::try_from(*written.get_ref()) {
+        Ok(bytes) if bytes > 0 => Ok(Some(bytes)),
+        _ => Err(Diagnostic::new(
+            format!(
+                "`memory` is {}, but it's the bytes the program has to fit in, from 1 to 4294967295",
+                written.get_ref()
+            ),
+            span_at(text, written.span().start, source),
+        )),
+    }
+}
+
+/// A target's `cc`: a command that names a compiler, or nothing when it
+/// has none.
+fn compiler(
+    text: &str,
+    source: SourceId,
+    written: Option<&Spanned<String>>,
+) -> Result<Option<String>, Diagnostic> {
+    let Some(written) = written else {
+        return Ok(None);
+    };
+
+    if written.get_ref().trim().is_empty() {
+        return Err(Diagnostic::new(
+            "`cc` is empty, but it names the C compiler for this target, such as `cc = \"m68k-atari-mint-gcc\"`",
+            span_at(text, written.span().start, source),
+        ));
+    }
+
+    Ok(Some(written.get_ref().trim().to_string()))
 }
 
 /// A target's `bytes_length` or `strings_length`: from 1 to 65535, as a

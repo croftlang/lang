@@ -4,6 +4,7 @@ mod compile;
 mod diagnostics;
 mod format;
 mod lsp;
+mod measure;
 mod project;
 mod run;
 mod size;
@@ -25,9 +26,11 @@ Usage:
     croft compile [path] [--target <name>]
                         Check, then write C for one target to target/croft/<name>
     croft run [path] [--target <name>] [-- arguments]
-                        Compile, build the C with $CC (default: cc), and run it
+                        Compile, build the C with the target's cc (else $CC,
+                        else cc), and run it
     croft size [path] [--target <name>]
-                        Show how much memory types and functions take on a target
+                        Show how much memory the program, its types and its
+                        functions take on a target
     croft fmt [path] [--check]
                         Lay out the source files in the Croft style, or with
                         --check, list the ones that are not

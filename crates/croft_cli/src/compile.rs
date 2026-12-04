@@ -16,6 +16,8 @@ pub struct Output {
     pub sources: Vec<String>,
     /// The project's own native C files from `croft.toml`, copied into `folder`.
     pub native: Vec<String>,
+    /// The command that builds C for the target, from its `cc` in `croft.toml`.
+    pub cc: Option<String>,
 }
 
 /// `croft compile`: writes C for one target and says where it went.
@@ -96,8 +98,13 @@ pub fn write_c(path: &Path, target: Option<String>) -> Result<Output, String> {
         }
     }
 
+    let cc = manifest
+        .target(&target)
+        .and_then(|config| config.cc.clone());
+
     Ok(Output {
         name: manifest.name.name.clone(),
+        cc,
         target,
         folder,
         sources,

@@ -1,16 +1,28 @@
-//! `croft size`: checks a project, then prints how much memory its types and
-//! functions take on one target, as tables.
+//! `croft size`: checks a project, then prints how much memory the whole
+//! program and its types and functions take on one target, as tables.
 
-use croft_codegen::{Capacities, SizeReport};
+use croft_codegen::{Capacities, SizeReport, Stack};
 
-use crate::compile::{choose_target, parse_arguments};
+use crate::compile::{choose_target, parse_arguments, write_c};
 use crate::load_and_check;
+use crate::measure::{measure, Built};
 use crate::style::Style;
 use crate::table::{Align, Table};
 
 /// How many sizes a `Length` asks for are listed one by one before they're
 /// summed up as a count and a range.
 const SIZES_LISTED: usize = 4;
+
+/// What the target says about the whole program, from `croft.toml`, and
+/// what building it there measured.
+pub struct Whole {
+    /// The target's `cc`, if it has one.
+    pub cc: Option<String>,
+    /// What building with `cc` measured.
+    pub built: Option<Built>,
+    /// The target's `memory`, if it has one.
+    pub memory: Option<u32>,
+}
 
 /// `croft size`: prints the report for one target.
 pub fn size(arguments: &[String]) -> Result<(), String> {
@@ -19,15 +31,52 @@ pub fn size(arguments: &[String]) -> Result<(), String> {
     let target = choose_target(&program, target, &path)?;
     let report = croft_codegen::size_report(&program, &target)?;
 
-    print!("{}", render(&report, Style::for_stdout()));
+    let config = (program.manifest.as_ref()).and_then(|manifest| manifest.target(&target));
+    let cc = config.and_then(|config| config.cc.clone());
+    let memory = config.and_then(|config| config.memory);
 
-    Ok(())
+    let built = match &cc {
+        Some(cc) => Some(measure(&write_c(&path, Some(target.clone()))?, cc)?),
+        None => None,
+    };
+
+    let whole = Whole { cc, built, memory };
+
+    print!("{}", render(&report, &whole, Style::for_stdout()));
+
+    // Failing when the program doesn't fit lets a CI job catch it.
+    let total = total(&report, &whole);
+
+    match whole.memory.map(i64::from) {
+        Some(memory) if total > memory => Err(format!(
+            "the program takes {total} bytes on `{target}`, {} more than its memory of {memory}",
+            total - memory
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// The bytes the whole program takes: its code and static data, measured
+/// by building when the target has `cc`, plus its deepest stack, when that
+/// has a limit.
+fn total(report: &SizeReport, whole: &Whole) -> i64 {
+    let stored = match &whole.built {
+        Some(built) => built.code + built.data + built.bss,
+        None => report.static_data,
+    };
+
+    let stack = match &report.stack {
+        Stack::Deepest { bytes, .. } => *bytes,
+        Stack::Recursive { .. } => 0,
+    };
+
+    stored + stack
 }
 
 /// The report as text: a title, then a table for each part, each part
 /// after a blank line.
-pub fn render(report: &SizeReport, style: Style) -> String {
-    let mut parts = vec![title(report, style)];
+pub fn render(report: &SizeReport, whole: &Whole, style: Style) -> String {
+    let mut parts = vec![title(report, style), program(report, whole, style)];
 
     if !report.types.is_empty() {
         parts.push(types(report, style));
@@ -64,6 +113,84 @@ fn title(report: &SizeReport, style: Style) -> String {
             "{pointers}, {padding} (pointer_size, alignment and struct_alignment in croft.toml)."
         ))
     )
+}
+
+/// The memory the whole program takes: its code, its static data and its
+/// deepest stack, added up and set against the target's `memory`.
+fn program(report: &SizeReport, whole: &Whole, style: Style) -> String {
+    let mut table = Table::new(&[("Program", Align::Left), ("Bytes", Align::Right)]);
+    let mut notes = Vec::new();
+    let mut left_out = Vec::new();
+    let total = total(report, whole);
+
+    match (&whole.built, &whole.cc) {
+        (Some(built), Some(cc)) => {
+            table.row(vec!["Code".to_string(), built.code.to_string()]);
+            table.row(vec![
+                "Static data".to_string(),
+                (built.data + built.bss).to_string(),
+            ]);
+            notes.push(format!(
+                "Code and static data from building with `{cc}`, C library included."
+            ));
+        }
+        _ => {
+            table.row(vec!["Code".to_string(), "not built".to_string()]);
+            table.row(vec![
+                "Static data".to_string(),
+                report.static_data.to_string(),
+            ]);
+            left_out.push("code");
+            notes.push("Set cc in croft.toml to build the program and measure its code; static data here leaves out the C library's.".to_string());
+        }
+    }
+
+    match &report.stack {
+        Stack::Deepest { bytes, calls } => {
+            table.row(vec!["Deepest stack".to_string(), bytes.to_string()]);
+
+            if !calls.is_empty() {
+                notes.push(format!(
+                    "Deepest stack: {}, counting each function's own variables, not return addresses.",
+                    calls.join(" > ")
+                ));
+            }
+        }
+        Stack::Recursive { calls } => {
+            table.row(vec!["Deepest stack".to_string(), "no limit".to_string()]);
+            left_out.push("stack");
+            notes.push(format!(
+                "The stack has no limit, since these calls go round in a loop: {}.",
+                calls.join(" > ")
+            ));
+        }
+    }
+
+    let mut total_name = "Total".to_string();
+
+    if !left_out.is_empty() {
+        total_name = format!("Total, without {}", left_out.join(" or "));
+    }
+
+    table.row(vec![total_name, total.to_string()]);
+
+    match whole.memory {
+        Some(memory) => {
+            let memory = i64::from(memory);
+            table.row(vec!["Memory".to_string(), memory.to_string()]);
+
+            if total > memory {
+                table.row(vec!["Over by".to_string(), (total - memory).to_string()]);
+            } else {
+                table.row(vec!["Free".to_string(), (memory - total).to_string()]);
+            }
+        }
+        None => notes.push("Set memory in croft.toml to check the program fits.".to_string()),
+    }
+
+    let notes: String = (notes.iter()).map(|note| style.dim(note) + "\n").collect();
+
+    table.render(style) + &notes
 }
 
 /// Each aggregate, entity and value, with what a stored aggregate takes
@@ -164,9 +291,10 @@ fn unranged_numbers(report: &SizeReport, style: Style) -> String {
 /// Tests for printing the report.
 #[cfg(test)]
 mod tests {
-    use croft_codegen::{Capacities, FrameSize, SizeReport, TypeSize};
+    use croft_codegen::{Capacities, FrameSize, SizeReport, Stack, TypeSize};
 
-    use super::render;
+    use super::{render, Whole};
+    use crate::measure::Built;
     use crate::style::Style;
 
     /// A report for a small shop on an Atari ST.
@@ -192,6 +320,11 @@ mod tests {
                 function: "Shop_restock".to_string(),
                 bytes: 2410,
             }],
+            static_data: 340,
+            stack: Stack::Deepest {
+                bytes: 2416,
+                calls: vec!["main".to_string(), "Shop_restock".to_string()],
+            },
             strings: Capacities {
                 default: 32,
                 default_bytes: 34,
@@ -210,6 +343,19 @@ mod tests {
         }
     }
 
+    /// The target's `cc`, built, and `memory`.
+    fn built(memory: u32) -> Whole {
+        Whole {
+            cc: Some("m68k-atari-mint-gcc".to_string()),
+            built: Some(Built {
+                code: 20000,
+                data: 1000,
+                bss: 3000,
+            }),
+            memory: Some(memory),
+        }
+    }
+
     /// Each part is a table under a header row, numbers on the right, with
     /// a short note where the numbers need one.
     #[test]
@@ -217,6 +363,16 @@ mod tests {
         let expected = "\
 Sizes for atari_st, in bytes
 4-byte pointers, values aligned to 2 bytes, structs to 2 (pointer_size, alignment and struct_alignment in croft.toml).
+
+Program         Bytes
+Code            20000
+Static data      4000
+Deepest stack    2416
+Total           26416
+Memory          30000
+Free             3584
+Code and static data from building with `m68k-atari-mint-gcc`, C library included.
+Deepest stack: main > Shop_restock, counting each function's own variables, not return addresses.
 
 Types        In memory   Stored
 Shop.Shelf        1200      904
@@ -236,6 +392,45 @@ Till.cash
 Each takes 4 bytes. Range(0, 255) makes one take 1.
 ";
 
-        assert_eq!(render(&report(), Style::plain()), expected);
+        assert_eq!(render(&report(), &built(30000), Style::plain()), expected);
+    }
+
+    /// A program larger than the target's `memory` says by how much.
+    #[test]
+    fn says_how_far_a_program_is_over_its_memory() {
+        let printed = render(&report(), &built(26000), Style::plain());
+
+        assert!(printed.contains("Memory          26000\nOver by           416\n"));
+    }
+
+    /// With no `cc`, the code isn't measured and the total says it leaves
+    /// it out; with no `memory`, there's nothing to set it against.
+    #[test]
+    fn says_what_the_total_leaves_out() {
+        let whole = Whole {
+            cc: None,
+            built: None,
+            memory: None,
+        };
+
+        let mut report = report();
+        report.stack = Stack::Recursive {
+            calls: vec!["Shop_count".to_string(), "Shop_count".to_string()],
+        };
+
+        let printed = render(&report, &whole, Style::plain());
+
+        let expected = "\
+Program                            Bytes
+Code                           not built
+Static data                          340
+Deepest stack                   no limit
+Total, without code or stack         340
+Set cc in croft.toml to build the program and measure its code; static data here leaves out the C library's.
+The stack has no limit, since these calls go round in a loop: Shop_count > Shop_count.
+Set memory in croft.toml to check the program fits.
+";
+
+        assert!(printed.contains(expected), "{printed}");
     }
 }
