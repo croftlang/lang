@@ -1,19 +1,75 @@
 //! `croft size`: how much memory a program's types and functions take on
 //! one target, worked out from the C it generates, and where to shrink it.
+//! The report is data; the command line lays it out.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use croft_analysis::symbols::SymbolKind;
 use croft_analysis::{Program, Type};
 
-use crate::types::memory::POINTER_SIZE;
+use crate::types::memory::{round_up, Layout};
 use crate::Generator;
 
 /// How many of the largest function frames the report lists.
 const FRAMES_SHOWN: usize = 10;
 
-/// The report for one target, as text to print.
-pub fn size_report(program: &Program, target: &str) -> Result<String, String> {
+/// What `croft size` reports for one target, in bytes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SizeReport {
+    pub target: String,
+    /// The bytes a pointer takes, from the target's `pointer_size`.
+    pub pointer_size: i64,
+    /// The most bytes a value is aligned to, from the target's `alignment`.
+    pub alignment: i64,
+    /// The least bytes a struct is aligned to, from `struct_alignment`.
+    pub struct_alignment: i64,
+    /// Each aggregate, entity and value, largest first.
+    pub types: Vec<TypeSize>,
+    /// The functions whose own variables take the most stack, largest first.
+    pub frames: Vec<FrameSize>,
+    /// How many characters strings hold.
+    pub strings: Capacities,
+    /// How many values a `Bytes` holds, if the program uses any.
+    pub bytes: Option<Capacities>,
+    /// How many items lists of each item type hold, by list type.
+    pub lists: Vec<(String, Capacities)>,
+    /// Whole-number fields with no `Range`, each kept in four bytes, as
+    /// `Type.field`.
+    pub unranged_numbers: Vec<String>,
+}
+
+/// The bytes one aggregate, entity or value takes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TypeSize {
+    /// The type with its context, such as `Shop.Shelf`.
+    pub name: String,
+    pub in_memory: i64,
+    /// The bytes a repository's aggregate takes when saved, for one that
+    /// has a repository.
+    pub stored: Option<i64>,
+}
+
+/// The bytes the variables at the top of one generated C function take.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FrameSize {
+    pub function: String,
+    pub bytes: i64,
+}
+
+/// How much one kind of string, `Bytes` or list holds: the target's default
+/// for one with no `Length`, and each size a `Length` asks for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Capacities {
+    /// What one with no `Length` holds.
+    pub default: i64,
+    /// The bytes one with no `Length` takes.
+    pub default_bytes: i64,
+    /// What those with a `Length` of their own hold, smallest first.
+    pub sized: Vec<i64>,
+}
+
+/// The report for one target.
+pub fn size_report(program: &Program, target: &str) -> Result<SizeReport, String> {
     let generator = Generator::new(program, target)?;
     let files = generator.generate()?;
 
@@ -22,26 +78,25 @@ pub fn size_report(program: &Program, target: &str) -> Result<String, String> {
         .find(|file| file.name == "program.c")
         .map_or("", |file| file.contents.as_str());
 
-    let mut out = format!(
-        "Sizes for target `{target}`, in bytes, counted as an 8-bit compiler lays them out: \
-         no padding, {POINTER_SIZE}-byte pointers, 4-byte whole numbers.\n"
-    );
-
-    out.push_str(&generator.kept_section());
-    out.push_str(&generator.frames_section(c));
-    out.push_str(&generator.strings_section());
-    out.push_str(&generator.bytes_section());
-    out.push_str(&generator.lists_section());
-    out.push_str(&generator.numbers_section());
-
-    Ok(out)
+    Ok(SizeReport {
+        target: target.to_string(),
+        pointer_size: generator.sizes.pointer_size,
+        alignment: generator.sizes.alignment,
+        struct_alignment: generator.sizes.struct_alignment,
+        types: generator.type_sizes(),
+        frames: generator.frame_sizes(c),
+        strings: generator.string_capacities(),
+        bytes: generator.bytes_capacities(),
+        lists: generator.list_capacities(),
+        unranged_numbers: generator.unranged_numbers(),
+    })
 }
 
 impl<'a> Generator<'a> {
     /// Each aggregate, entity and value, in memory and, for a repository's
     /// aggregate, saved.
-    fn kept_section(&self) -> String {
-        let mut rows = Vec::new();
+    fn type_sizes(&self) -> Vec<TypeSize> {
+        let mut types = Vec::new();
 
         for kind in [SymbolKind::Aggregate, SymbolKind::Entity, SymbolKind::Value] {
             for named in self.model.all(kind) {
@@ -50,112 +105,69 @@ impl<'a> Generator<'a> {
                 }
 
                 let ty = Type::Named(named.clone());
-                let saved = (kind == SymbolKind::Aggregate
+                let stored = (kind == SymbolKind::Aggregate
                     && self
                         .storages
                         .keys()
                         .any(|r| self.model.repository_aggregate(r).as_ref() == Some(&named)))
                 .then(|| 4 + self.serialized_size(&ty));
 
-                rows.push((
-                    format!("{}.{}", named.context, named.name),
-                    self.memory_size(&ty),
-                    saved,
-                ));
+                types.push(TypeSize {
+                    name: format!("{}.{}", named.context, named.name),
+                    in_memory: self.memory_size(&ty),
+                    stored,
+                });
             }
         }
 
-        if rows.is_empty() {
-            return String::new();
-        }
+        types.sort_by(|a, b| b.in_memory.cmp(&a.in_memory).then(a.name.cmp(&b.name)));
 
-        rows.sort_by_key(|row| std::cmp::Reverse(row.1));
-        let mut out = "\nKept\n".to_string();
-
-        for (name, size, saved) in rows {
-            let saved = saved.map_or(String::new(), |s| format!("  (saved: {s})"));
-            out.push_str(&format!("  {size:>6}  {name}{saved}\n"));
-        }
-
-        out
+        types
     }
 
-    /// The functions whose own variables take the most stack.
-    fn frames_section(&self, c: &str) -> String {
-        let mut frames = frames(c, |c_type| self.c_type_size(c_type));
-        frames.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    /// The functions whose own variables take the most stack, leaving out
+    /// those with none.
+    fn frame_sizes(&self, c: &str) -> Vec<FrameSize> {
+        let pointer = self.scalar(self.sizes.pointer_size);
+        let mut frames = frames(c, pointer, |c_type| self.c_type_layout(c_type));
+        frames.retain(|frame| frame.bytes > 0);
+        frames.sort_by(|a, b| b.bytes.cmp(&a.bytes).then(a.function.cmp(&b.function)));
+        frames.truncate(FRAMES_SHOWN);
 
-        let mut out = "\nLargest stack frames (variables only)\n".to_string();
+        frames
+    }
 
-        for (name, size) in frames.iter().take(FRAMES_SHOWN) {
-            out.push_str(&format!("  {size:>6}  {name}\n"));
+    /// How many characters strings hold: one with nothing to bound it, and
+    /// those kept in sizes of their own.
+    fn string_capacities(&self) -> Capacities {
+        Capacities {
+            default: self.sizes.string_capacity,
+            default_bytes: self.memory_size(&Type::String),
+            sized: self.texts.borrow().iter().copied().collect(),
         }
-
-        out
     }
 
-    /// How many characters each string holds: those kept in sizes of their
-    /// own, and one with nothing to bound it.
-    fn strings_section(&self) -> String {
-        let capacity = self.sizes.string_capacity;
-
-        let bounded: Vec<String> = self.texts.borrow().iter().map(i64::to_string).collect();
-
-        let sizes = if bounded.is_empty() {
-            String::new()
-        } else {
-            format!(
-                "  Strings kept in sizes of their own hold {} characters.\n",
-                bounded.join(", ")
-            )
-        };
-
-        format!(
-            "\nStrings\n  Each string is kept in the most characters it can need, from the \
-             literals and `Length`s it comes from.\n{sizes}  A string with nothing to bound it, \
-             such as a field with no `Length`, holds {capacity} characters ({} bytes), the \
-             target's `strings_length`.\n",
-            2 + capacity
-        )
-    }
-
-    /// How many values each `Bytes` holds, as for strings. Says nothing for a
+    /// How many values each `Bytes` holds, as for strings, or nothing for a
     /// program that uses no `Bytes`.
-    fn bytes_section(&self) -> String {
-        let bounded: Vec<String> = (self.byte_sizes.borrow().iter())
-            .map(i64::to_string)
-            .collect();
-
+    fn bytes_capacities(&self) -> Option<Capacities> {
+        let sized: Vec<i64> = self.byte_sizes.borrow().iter().copied().collect();
         let full = self.used_types.borrow().0.contains(&Type::Bytes);
 
-        if bounded.is_empty() && !full {
-            return String::new();
+        if sized.is_empty() && !full {
+            return None;
         }
 
-        let capacity = self.sizes.bytes_capacity;
-
-        let sizes = if bounded.is_empty() {
-            String::new()
-        } else {
-            format!(
-                "  Bytes kept in sizes of their own hold {} values.\n",
-                bounded.join(", ")
-            )
-        };
-
-        format!(
-            "\nBytes\n  Each `Bytes` is kept in the most values it can need, from the literals \
-             and `Length`s it comes from.\n{sizes}  One with nothing to bound it holds \
-             {capacity} values ({} bytes).\n",
-            2 + capacity
-        )
+        Some(Capacities {
+            default: self.sizes.bytes_capacity,
+            default_bytes: self.memory_size(&Type::Bytes),
+            sized,
+        })
     }
 
-    /// How many items the lists of each item type hold: those kept in
-    /// sizes of their own, and one with nothing to bound it. Says nothing
-    /// for a program that uses no lists.
-    fn lists_section(&self) -> String {
-        let mut items: BTreeMap<String, (i64, BTreeSet<i64>)> = BTreeMap::new();
+    /// How many items the lists of each item type hold: one with nothing
+    /// to bound it, and those kept in sizes of their own.
+    fn list_capacities(&self) -> Vec<(String, Capacities)> {
+        let mut lists: BTreeMap<String, (Type, BTreeSet<i64>)> = BTreeMap::new();
 
         for ty in self.used_types.borrow().0.iter() {
             let (item, sized) = match ty {
@@ -164,38 +176,31 @@ impl<'a> Generator<'a> {
                 _ => continue,
             };
 
-            let entry = (items.entry(format!("List<{item}>")))
-                .or_insert_with(|| (self.sizes.list_capacity(item), BTreeSet::new()));
+            let entry = (lists.entry(format!("List<{item}>")))
+                .or_insert_with(|| (Type::list((**item).clone()), BTreeSet::new()));
 
             entry.1.extend(sized);
         }
 
-        if items.is_empty() {
-            return String::new();
-        }
-
-        let lines: String = (items.iter())
-            .map(|(list, (capacity, sized))| {
-                let sized: Vec<String> = sized.iter().map(i64::to_string).collect();
-
-                let sized = if sized.is_empty() {
-                    String::new()
-                } else {
-                    format!("sized ones hold {} items; ", sized.join(", "))
+        (lists.into_iter())
+            .map(|(name, (list, sized))| {
+                let Type::List(item) = &list else {
+                    unreachable!("made as a list above");
                 };
 
-                format!("  {list}: {sized}one with nothing to bound it holds {capacity}.\n")
-            })
-            .collect();
+                let capacities = Capacities {
+                    default: self.sizes.list_capacity(item),
+                    default_bytes: self.memory_size(&list),
+                    sized: sized.into_iter().collect(),
+                };
 
-        format!(
-            "\nLists\n  Each list is kept in the most items it can need, from the literals \
-             and `Length`s it comes from.\n{lines}"
-        )
+                (name, capacities)
+            })
+            .collect()
     }
 
     /// Whole-number fields with no `Range`, each kept in four bytes.
-    fn numbers_section(&self) -> String {
+    fn unranged_numbers(&self) -> Vec<String> {
         let mut fields = Vec::new();
 
         for kind in [SymbolKind::Aggregate, SymbolKind::Entity, SymbolKind::Value] {
@@ -212,27 +217,16 @@ impl<'a> Generator<'a> {
             }
         }
 
-        if fields.is_empty() {
-            return String::new();
-        }
-
-        let mut out =
-            "\nWhole numbers with no Range, 4 bytes each; a Range up to 255 makes one 1 byte\n"
-                .to_string();
-
-        for field in fields {
-            out.push_str(&format!("  {field}\n"));
-        }
-
-        out
+        fields
     }
 }
 
 /// Each function in generated C with the bytes of the variables it
-/// declares at its top, using `size` for each C type: a pointer takes
-/// `POINTER_SIZE` bytes, and an array such as `croft_u16 order[500]` as
-/// many items as it holds.
-fn frames(c: &str, size: impl Fn(&str) -> Option<i64>) -> Vec<(String, i64)> {
+/// declares at its top, using `layout` for each C type: a variable such as
+/// `*from` takes a `pointer`, and an array such as `croft_u16 order[500]`
+/// as many items as it holds. Each variable starts at a multiple of its
+/// alignment, as a compiler lays out a frame.
+fn frames(c: &str, pointer: Layout, layout: impl Fn(&str) -> Option<Layout>) -> Vec<FrameSize> {
     let lines: Vec<&str> = c.lines().collect();
     let mut frames = Vec::new();
 
@@ -272,20 +266,27 @@ fn frames(c: &str, size: impl Fn(&str) -> Option<i64>) -> Vec<(String, i64)> {
                 break;
             }
 
-            total += variable_size(variable, size(c_type).unwrap_or(0));
+            let item = layout(c_type).unwrap_or(Layout { size: 0, align: 1 });
+            let variable = variable_layout(variable, item, pointer);
+
+            total = round_up(total, variable.align) + variable.size;
         }
 
-        frames.push((name.trim_start_matches('*').to_string(), total));
+        frames.push(FrameSize {
+            function: name.trim_start_matches('*').to_string(),
+            bytes: total,
+        });
     }
 
     frames
 }
 
-/// The bytes a variable declared as `variable`, such as `t`, `*from` or
-/// `order[500]`, takes when one of its C type takes `item` bytes.
-fn variable_size(variable: &str, item: i64) -> i64 {
+/// How a variable declared as `variable`, such as `t`, `*from` or
+/// `order[500]`, sits in memory when one of its C type is laid out as
+/// `item`.
+fn variable_layout(variable: &str, item: Layout, pointer: Layout) -> Layout {
     if variable.starts_with('*') {
-        return POINTER_SIZE;
+        return pointer;
     }
 
     let Some((_, length)) = variable.split_once('[') else {
@@ -297,13 +298,37 @@ fn variable_size(variable: &str, item: i64) -> i64 {
         .and_then(|count| count.parse::<i64>().ok())
         .unwrap_or(1);
 
-    item * count
+    Layout::array(item, count)
 }
 
 /// Tests for working out function frame sizes.
 #[cfg(test)]
 mod tests {
-    use super::frames;
+    use super::{frames, FrameSize, Layout};
+
+    /// A two-byte pointer with no padding, as on the Z80 and 6502.
+    const POINTER: Layout = Layout { size: 2, align: 1 };
+
+    /// Lays out the C types the tests use as an 8-bit compiler does: each
+    /// takes its own size, with no padding.
+    fn packed(c_type: &str) -> Option<Layout> {
+        let size = match c_type {
+            "croft_int" => 4,
+            "croft_u16" => 2,
+            "croft_u8" => 1,
+            _ => return None,
+        };
+
+        Some(Layout { size, align: 1 })
+    }
+
+    /// A frame for `function` taking `bytes`.
+    fn frame(function: &str, bytes: i64) -> FrameSize {
+        FrameSize {
+            function: function.to_string(),
+            bytes,
+        }
+    }
 
     /// Each function's frame is the sum of the variables declared at its top.
     #[test]
@@ -311,15 +336,9 @@ mod tests {
         let c = "void Shop_open(croft_u8 p_day, croft_bool *out)\n{\n    croft_int t;\n    croft_u8 t_2;\n\n    t = 1;\n}\n\n\
                  static croft_bool croft_check(void)\n{\n    return 1;\n}\n";
 
-        let sizes = |c_type: &str| match c_type {
-            "croft_int" => Some(4),
-            "croft_u8" => Some(1),
-            _ => None,
-        };
-
         assert_eq!(
-            frames(c, sizes),
-            vec![("Shop_open".to_string(), 5), ("croft_check".to_string(), 0)]
+            frames(c, POINTER, packed),
+            vec![frame("Shop_open", 5), frame("croft_check", 0)]
         );
     }
 
@@ -330,18 +349,31 @@ mod tests {
         let c = "void Shop_sort(croft_list_int *out)\n{\n    croft_u16 index;\n    \
                  croft_u16 order[500];\n    croft_int keys[500];\n    croft_int *from;\n\n    index = 0;\n}\n";
 
-        let sizes = |c_type: &str| match c_type {
-            "croft_int" => Some(4),
-            "croft_u16" => Some(2),
-            _ => None,
+        assert_eq!(
+            frames(c, POINTER, packed),
+            vec![frame("Shop_sort", 2 + 1000 + 2000 + 2)]
+        );
+    }
+
+    /// On a machine that aligns values, each variable starts at a multiple
+    /// of its alignment, as on the 68000, where a byte before a number
+    /// leaves a byte of padding.
+    #[test]
+    fn pads_each_variable_to_its_alignment() {
+        let c = "void Shop_open(void)\n{\n    croft_u8 day;\n    croft_int t;\n    croft_int *from;\n\n    t = 1;\n}\n";
+
+        let aligned = |c_type: &str| {
+            packed(c_type).map(|layout| Layout {
+                align: layout.size.min(2),
+                ..layout
+            })
         };
 
+        let pointer = Layout { size: 4, align: 2 };
+
         assert_eq!(
-            frames(c, sizes),
-            vec![(
-                "Shop_sort".to_string(),
-                2 + 1000 + 2000 + super::POINTER_SIZE
-            )]
+            frames(c, pointer, aligned),
+            vec![frame("Shop_open", 1 + 1 + 4 + 4)]
         );
     }
 }

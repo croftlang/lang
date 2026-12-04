@@ -7,7 +7,10 @@ use croft_syntax::{Diagnostic, SourceId};
 use serde::Deserialize;
 use toml::Spanned;
 
-use super::{span_at, Manifest, TargetConfig, DEFAULT_BYTES_LENGTH, DEFAULT_STRINGS_LENGTH};
+use super::{
+    span_at, Manifest, TargetConfig, DEFAULT_ALIGNMENT, DEFAULT_BYTES_LENGTH, DEFAULT_POINTER_SIZE,
+    DEFAULT_STRINGS_LENGTH, DEFAULT_STRUCT_ALIGNMENT,
+};
 
 /// `croft.toml` as written, before it is turned into a `Manifest`.
 #[derive(Deserialize)]
@@ -39,6 +42,9 @@ struct RawTarget {
     debug: Option<bool>,
     bytes_length: Option<Spanned<i64>>,
     strings_length: Option<Spanned<i64>>,
+    pointer_size: Option<Spanned<i64>>,
+    alignment: Option<Spanned<i64>>,
+    struct_alignment: Option<Spanned<i64>>,
 }
 
 /// Reads `croft.toml` into a `Manifest`, keeping where each name was written.
@@ -80,6 +86,14 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
             debug: target.debug.unwrap_or(true),
             bytes_length: length(text, source, target.bytes_length.as_ref(), BYTES_LENGTH)?,
             strings_length: length(text, source, target.strings_length.as_ref(), STRINGS_LENGTH)?,
+            pointer_size: layout(text, source, target.pointer_size.as_ref(), POINTER_SIZE)?,
+            alignment: layout(text, source, target.alignment.as_ref(), ALIGNMENT)?,
+            struct_alignment: layout(
+                text,
+                source,
+                target.struct_alignment.as_ref(),
+                STRUCT_ALIGNMENT,
+            )?,
         });
     }
 
@@ -111,6 +125,66 @@ const STRINGS_LENGTH: LengthSetting = LengthSetting {
     default: DEFAULT_STRINGS_LENGTH,
     holds: "a string holds from 1 to 65535 characters",
 };
+
+/// A setting for how the target lays out memory, for `croft size`: its
+/// name in `croft.toml`, its default, the sizes it can be, and what it
+/// means, for the error.
+struct LayoutSetting {
+    name: &'static str,
+    default: u8,
+    allowed: &'static [u8],
+    means: &'static str,
+}
+
+/// `pointer_size`: the bytes a pointer takes.
+const POINTER_SIZE: LayoutSetting = LayoutSetting {
+    name: "pointer_size",
+    default: DEFAULT_POINTER_SIZE,
+    allowed: &[2, 4, 8],
+    means: "a pointer takes 2, 4 or 8 bytes",
+};
+
+/// `alignment`: the most bytes a value is aligned to.
+const ALIGNMENT: LayoutSetting = LayoutSetting {
+    name: "alignment",
+    default: DEFAULT_ALIGNMENT,
+    allowed: &[1, 2, 4, 8],
+    means: "values are aligned to 1, 2, 4 or 8 bytes",
+};
+
+/// `struct_alignment`: the least bytes a struct is aligned to.
+const STRUCT_ALIGNMENT: LayoutSetting = LayoutSetting {
+    name: "struct_alignment",
+    default: DEFAULT_STRUCT_ALIGNMENT,
+    allowed: &[1, 2, 4, 8],
+    means: "structs are aligned to 1, 2, 4 or 8 bytes",
+};
+
+/// A target's `pointer_size`, `alignment` or `struct_alignment`: one of
+/// the sizes the setting allows, or its default when it has none.
+fn layout(
+    text: &str,
+    source: SourceId,
+    written: Option<&Spanned<i64>>,
+    setting: LayoutSetting,
+) -> Result<u8, Diagnostic> {
+    let Some(written) = written else {
+        return Ok(setting.default);
+    };
+
+    match u8::try_from(*written.get_ref()) {
+        Ok(size) if setting.allowed.contains(&size) => Ok(size),
+        _ => Err(Diagnostic::new(
+            format!(
+                "`{}` is {}, but {}",
+                setting.name,
+                written.get_ref(),
+                setting.means
+            ),
+            span_at(text, written.span().start, source),
+        )),
+    }
+}
 
 /// A target's `bytes_length` or `strings_length`: from 1 to 65535, as a
 /// `Bytes` and a string count what they hold in 16 bits, or the default

@@ -115,12 +115,7 @@ impl<'a> Generator<'a> {
             }
         }
 
-        let sizes = Sizes::measure(
-            program,
-            &model,
-            i64::from(target_config.bytes_length),
-            i64::from(target_config.strings_length),
-        );
+        let sizes = Sizes::measure(program, &model, target_config);
 
         let mut generator = Generator {
             program,

@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use croft_analysis::standard::type_name;
-use croft_analysis::{Model, Program, Type};
+use croft_analysis::{Model, Program, TargetConfig, Type};
 use croft_syntax::ast::{ConstraintUse, TypeExpr};
 
 use super::bounds::unbounded;
@@ -31,6 +31,12 @@ pub struct Sizes {
     /// or `bytes_capacity` if that is more. A `Bytes` made by joining or
     /// growing others is never kept in more.
     pub bytes_largest: i64,
+    /// The bytes a pointer takes on the target, for `croft size`.
+    pub pointer_size: i64,
+    /// The most bytes a value is aligned to on the target, for `croft size`.
+    pub alignment: i64,
+    /// The least bytes a struct is aligned to on the target, for `croft size`.
+    pub struct_alignment: i64,
     /// The longest list of each item type any constraint allows.
     list_capacity: HashMap<Type, i64>,
     /// The most entries each type of map can hold.
@@ -41,19 +47,20 @@ pub struct Sizes {
 
 impl Sizes {
     /// Reads every `Length` in the program to work out its sizes. A `Bytes`
-    /// with none holds `bytes_length` values, and a string `strings_length`
-    /// characters.
-    pub fn measure(
-        program: &Program,
-        model: &Model,
-        bytes_length: i64,
-        strings_length: i64,
-    ) -> Sizes {
+    /// with none holds the target's `bytes_length` values, and a string its
+    /// `strings_length` characters.
+    pub fn measure(program: &Program, model: &Model, target: &TargetConfig) -> Sizes {
+        let bytes_length = i64::from(target.bytes_length);
+        let strings_length = i64::from(target.strings_length);
+
         let mut sizes = Sizes {
             string_capacity: strings_length,
             string_largest: strings_length,
             bytes_capacity: bytes_length,
             bytes_largest: bytes_length,
+            pointer_size: i64::from(target.pointer_size),
+            alignment: i64::from(target.alignment),
+            struct_alignment: i64::from(target.struct_alignment),
             list_capacity: HashMap::new(),
             map_capacity: HashMap::new(),
             set_capacity: HashMap::new(),

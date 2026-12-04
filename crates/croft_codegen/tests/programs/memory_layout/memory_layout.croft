@@ -1,0 +1,37 @@
+// Values whose sizes change with the target's alignment: a lone byte, a
+// byte before a number, a short string, and an enum carrying a number.
+context Layout
+
+value Flag {
+    on: Bool
+}
+
+value Mixed {
+    on: Bool
+    count: Int
+}
+
+value Named {
+    name: String where Length(0, 5)
+}
+
+enum Shape {
+    Dot
+    Circle(radius: Int)
+}
+
+value Holder {
+    on: Bool
+    shape: Shape
+}
+
+service Check {
+    fn run() = {
+        let flag = Flag { on: true }
+        let mixed = Mixed { on: flag.on, count: 3 }
+        let named = Named { name: "ferry" }
+        let holder = Holder { on: mixed.on, shape: Circle(radius: mixed.count) }
+        let shapes = [holder.shape, Dot]
+        let length = named.name.length + shapes.length
+    }
+}
