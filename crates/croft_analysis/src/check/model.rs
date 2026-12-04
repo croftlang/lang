@@ -124,6 +124,17 @@ impl<'a> Model<'a> {
         self.checker.identity_of(aggregate)
     }
 
+    /// The built-in field or method `name` of `receiver`, for editors to
+    /// describe, with what it gives back where used, when known.
+    pub fn built_in_member(
+        &self,
+        receiver: &Type,
+        name: &str,
+        result: Option<&Type>,
+    ) -> Option<crate::BuiltInMember> {
+        crate::built_in_member(receiver, name, result, &|entity| self.identity_of(entity))
+    }
+
     /// The repository that stores an aggregate, if its context has one.
     pub fn repository_for(&self, aggregate: &Resolved) -> Option<Resolved> {
         self.checker.repository_for(aggregate)
