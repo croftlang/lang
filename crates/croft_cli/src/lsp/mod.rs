@@ -1,6 +1,6 @@
 //! `croft lsp`: a language server, so editors can show errors as you type, what
-//! a name is on hover, where it is declared and what can be typed next, and
-//! can format a file.
+//! a name is on hover, where it is declared, what can be typed next and what
+//! a call takes, and can format a file.
 //!
 //! It speaks the language server protocol over stdin and stdout. A change
 //! to a file checks its project again, with the files open in the editor
@@ -12,6 +12,7 @@ mod completion;
 mod lookup;
 mod position;
 mod session;
+mod signature;
 mod standard;
 #[cfg(test)]
 mod tests;
@@ -27,13 +28,16 @@ use lsp_types::notification::{
     DidChangeTextDocument, DidCloseTextDocument, DidOpenTextDocument, DidSaveTextDocument,
     Notification as _, PublishDiagnostics,
 };
-use lsp_types::request::{Completion, Formatting, GotoDefinition, HoverRequest, Request as _};
+use lsp_types::request::{
+    Completion, Formatting, GotoDefinition, HoverRequest, Request as _, SignatureHelpRequest,
+};
 use lsp_types::{
     CompletionOptions, CompletionParams, CompletionResponse, Diagnostic, DiagnosticSeverity,
     DocumentFormattingParams, GotoDefinitionParams, GotoDefinitionResponse, Hover, HoverContents,
     HoverParams, HoverProviderCapability, InitializeParams, Location, MarkupContent, MarkupKind,
-    OneOf, PublishDiagnosticsParams, ServerCapabilities, TextDocumentPositionParams,
-    TextDocumentSyncCapability, TextDocumentSyncKind, TextEdit, Uri,
+    OneOf, PublishDiagnosticsParams, ServerCapabilities, SignatureHelp, SignatureHelpOptions,
+    SignatureHelpParams, TextDocumentPositionParams, TextDocumentSyncCapability,
+    TextDocumentSyncKind, TextEdit, Uri,
 };
 
 use self::lookup::Found;
@@ -55,6 +59,10 @@ pub fn run() -> Result<(), String> {
         completion_provider: Some(CompletionOptions {
             trigger_characters: Some(vec![".".to_string()]),
             ..CompletionOptions::default()
+        }),
+        signature_help_provider: Some(SignatureHelpOptions {
+            trigger_characters: Some(vec!["(".to_string(), ",".to_string()]),
+            ..SignatureHelpOptions::default()
         }),
         ..ServerCapabilities::default()
     };
@@ -160,6 +168,9 @@ impl Server<'_> {
                 .map(|p| serde_json::to_value(self.definition(&p.text_document_position_params))),
             Completion::METHOD => params::<CompletionParams>(request)
                 .map(|p| serde_json::to_value(self.complete(&p.text_document_position))),
+            SignatureHelpRequest::METHOD => params::<SignatureHelpParams>(request).map(|p| {
+                serde_json::to_value(self.signature_help(&p.text_document_position_params))
+            }),
             Formatting::METHOD => params::<DocumentFormattingParams>(request)
                 .map(|p| serde_json::to_value(self.format(&p.text_document.uri))),
             _ => {
@@ -330,6 +341,24 @@ impl Server<'_> {
         let (line, column) = from_position(text, at.position);
         let items = completion::complete(state, id, text, line, column);
         Some(CompletionResponse::Array(items))
+    }
+
+    /// What the call the cursor is in takes.
+    fn signature_help(&mut self, at: &TextDocumentPositionParams) -> Option<SignatureHelp> {
+        let path = uri_to_path(&at.text_document.uri)?;
+
+        // The standard library's files are only there to be read.
+        if standard::source_at(&path).is_some() {
+            return None;
+        }
+
+        let text = match self.session.open_text(&path) {
+            Some(text) => text,
+            None => &self.session.project_for(&path)?.file_at(&path)?.text,
+        };
+
+        let (line, column) = from_position(text, at.position);
+        signature::help(&mut self.session, &path, line, column)
     }
 
     /// The file laid out in the Croft style, as one edit replacing all of

@@ -270,8 +270,16 @@ fn members_of(state: &ProjectState, model: &Model, ty: &Type) -> Vec<CompletionI
             MemberKind::Operation => CompletionItemKind::METHOD,
         };
 
-        if !items.iter().any(|item| item.label == name) {
-            items.push(item(name, kind, &format!("built into `{ty}`"), "", 2));
+        if items.iter().any(|item| item.label == name) {
+            continue;
+        }
+
+        match model.built_in_member(ty, name, None) {
+            Some(member) => {
+                let about = lookup::about_built_in_member(&member, ty);
+                items.push(item(name, kind, &member.written(), &about, 2));
+            }
+            None => items.push(item(name, kind, &format!("built into `{ty}`"), "", 2)),
         }
     }
 

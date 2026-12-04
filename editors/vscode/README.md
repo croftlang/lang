@@ -4,7 +4,7 @@ Support for [Croft](https://croftlang.com), the domain-driven language that comp
 portable C89:
 
 - highlighting for `.croft` and `.cro` files, and for ` ```croft ` blocks in Markdown
-- errors as you type, hover, go to definition and completion, through `croft lsp`
+- errors as you type, hover, go to definition, completion and what a call takes as you type its arguments, through `croft lsp`
 - the Croft mark on Croft files, unless your file icon theme has its own
 
 ## Before you start

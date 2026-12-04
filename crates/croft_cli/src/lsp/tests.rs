@@ -517,3 +517,198 @@ fn an_error_named_inside_err_goes_to_the_error() {
         file.display()
     );
 }
+
+#[test]
+fn a_built_in_method_shows_what_it_takes_and_does() {
+    let path = logistics()
+        .canonicalize()
+        .unwrap()
+        .join("shipping/itinerary.croft");
+    let (session, _) = checked("shipping/itinerary.croft", None);
+    let state = session.project_for(&path).expect("checked");
+    let hover = hover_at(state, &path, "Load -> itinerary.legs.any(", "any");
+
+    assert!(hover.contains("fn any(test: Leg -> Bool): Bool"), "{hover}");
+    assert!(hover.contains("for at least one item"), "{hover}");
+    assert!(hover.contains("*A method of `List<Leg>`*"), "{hover}");
+
+    // What a lambda gives back is filled in from the call.
+    let hover = hover_at(state, &path, "Receive -> itinerary.legs.first.map(", "map");
+    assert!(
+        hover.contains("fn map(change: Leg -> Bool): Option<Bool>"),
+        "{hover}"
+    );
+
+    let hover = hover_at(state, &path, "if itinerary.legs.is_empty", "is_empty");
+    assert!(hover.contains("is_empty: Bool"), "{hover}");
+    assert!(hover.contains("Whether it has no items."), "{hover}");
+}
+
+#[test]
+fn a_method_from_a_standard_context_says_so() {
+    let text = "context Words {\n    import { split } from Std.Text\n\n    \
+                fn words(line: String): List<String> = line.split(\" \")\n}\n";
+
+    let folder = std::env::temp_dir().join(format!("croft-lsp-standard-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let path = folder.join("words.croft");
+    std::fs::write(&path, text).unwrap();
+
+    let mut session = Session::new(Some(folder.clone()));
+    session.refresh(&path).expect("the project loads");
+    let state = session.project_for(&path).expect("checked");
+    let hover = hover_at(state, &path, "line.split", "split");
+    let _ = std::fs::remove_dir_all(&folder);
+
+    assert!(
+        hover.contains("fn split(separator: String): List<String>"),
+        "{hover}"
+    );
+    assert!(
+        hover.contains("*A method of `String`, from `Std.Text`*"),
+        "{hover}"
+    );
+}
+
+/// A mistake in `croft.toml` leaves the bodies checked, so what's in them
+/// still has a hover.
+#[test]
+fn hovers_in_bodies_when_croft_toml_is_wrong() {
+    let toml = std::fs::read_to_string(logistics().join("croft.toml")).unwrap();
+    let broken = toml.replace("Clock = \"FixedClock\"\n", "");
+    assert_ne!(toml, broken);
+
+    let root = logistics().canonicalize().unwrap();
+    let path = root.join("shipping/booking.croft");
+    let mut session = Session::new(Some(root.clone()));
+    session.open(root.join("croft.toml"), broken);
+    session.refresh(&path).expect("the project loads");
+
+    let state = session.project_for(&path).expect("checked");
+    let messages: Vec<&str> = (state.diagnostics.iter())
+        .map(|d| d.message.as_str())
+        .collect();
+    assert!(
+        messages
+            .iter()
+            .any(|m| m.contains("no adapter for port `Clock`")),
+        "{messages:?}"
+    );
+
+    let hover = hover_at(state, &path, "completed_on: Clock.today()", "today");
+    assert!(hover.contains("fn today("), "{hover}");
+    assert!(hover.contains("*An operation of `Clock`"), "{hover}");
+}
+
+#[test]
+fn completes_built_in_methods_with_their_signature_and_doc() {
+    let original = std::fs::read_to_string(logistics().join("shipping/booking.croft")).unwrap();
+    let after =
+        "let place = delivery.last_location.map(location -> location.value).unwrap_or(\"?\")";
+    let typed = "place.";
+    let text = original.replacen(after, &format!("{after}\n    {typed}"), 1);
+    let (mut session, path) = checked("shipping/booking.croft", None);
+    session.open(path.clone(), text.clone());
+    session.refresh(&path).expect("the project loads");
+
+    let state = session.project_for(&path).expect("checked");
+    let file = state.file_at(&path).expect("booking.croft is checked");
+    let index = text
+        .lines()
+        .position(|l| l == format!("    {typed}"))
+        .unwrap();
+    let column = typed.chars().count() as u32 + 5;
+    let items = super::completion::complete(state, file.id, &text, index as u32 + 1, column);
+
+    let pad = items
+        .iter()
+        .find(|item| item.label == "pad_left")
+        .expect("pad_left");
+    assert_eq!(
+        pad.detail.as_deref(),
+        Some("fn pad_left(width: Int, fill: String): String")
+    );
+
+    let Some(lsp_types::Documentation::MarkupContent(doc)) = &pad.documentation else {
+        panic!("a doc");
+    };
+
+    assert!(doc.value.contains("`fill`, over and over"), "{}", doc.value);
+}
+
+/// The signature help for `typed`, written as a line of its own in
+/// `transport_text`, with the cursor at its `|`.
+fn signature_at(typed: &str) -> Option<lsp_types::SignatureHelp> {
+    let original = std::fs::read_to_string(logistics().join("shipping/booking.croft")).unwrap();
+    let after = "fn transport_text(delivery: Delivery): String = {";
+    let line = typed.replace('|', "");
+    let text = original.replacen(after, &format!("{after}\n    {line}"), 1);
+    let (mut session, path) = checked("shipping/booking.croft", None);
+    session.open(path.clone(), text.clone());
+    session.refresh(&path).expect("the project loads");
+
+    let index = text
+        .lines()
+        .position(|l| l == format!("    {line}"))
+        .unwrap();
+    let column = typed.find('|').unwrap() as u32 + 5;
+
+    super::signature::help(&mut session, &path, index as u32 + 1, column)
+}
+
+/// The label of the one signature, and the parameter picked out.
+fn shown(help: &lsp_types::SignatureHelp) -> (String, Option<String>) {
+    let signature = &help.signatures[0];
+    let parameters = signature.parameters.as_deref().unwrap_or_default();
+
+    let active = help
+        .active_parameter
+        .map(|index| match parameters[index as usize].label {
+            lsp_types::ParameterLabel::LabelOffsets([start, end]) => {
+                signature.label[start as usize..end as usize].to_string()
+            }
+            lsp_types::ParameterLabel::Simple(ref label) => label.clone(),
+        });
+
+    (signature.label.clone(), active)
+}
+
+#[test]
+fn shows_what_a_built_in_method_takes_while_it_is_typed() {
+    // Neither of these parses yet.
+    let help = signature_at("let n = [\"a\", \"b\"].fold(|").expect("a signature");
+    assert_eq!(
+        shown(&help),
+        (
+            "fn fold<A>(start: A, step: (A, String) -> A): A".to_string(),
+            Some("start: A".to_string())
+        )
+    );
+
+    let help = signature_at("let n = [\"a\", \"b\"].fold(0, (total, |").expect("a signature");
+    assert_eq!(shown(&help).1.as_deref(), Some("step: (A, String) -> A"));
+
+    let doc = match &help.signatures[0].documentation {
+        Some(lsp_types::Documentation::MarkupContent(doc)) => doc.value.clone(),
+        _ => String::new(),
+    };
+
+    assert!(doc.contains("Builds a total"), "{doc}");
+}
+
+#[test]
+fn shows_what_a_declared_function_takes() {
+    let help = signature_at("let t = routing_text(|").expect("a signature");
+    assert_eq!(
+        shown(&help),
+        (
+            "fn routing_text(status: RoutingStatus): String".to_string(),
+            Some("status: RoutingStatus".to_string())
+        )
+    );
+}
+
+#[test]
+fn shows_nothing_outside_a_call() {
+    assert_eq!(signature_at("let t = (1 + |"), None);
+}
