@@ -1,5 +1,6 @@
 //! Checking Croft programs: merging files, resolving names and checking declarations.
 
+pub mod builtin_member_docs;
 pub mod builtin_members;
 pub mod builtins;
 pub mod check;
@@ -12,6 +13,7 @@ pub mod standard;
 pub mod symbols;
 pub mod types;
 
+pub use builtin_member_docs::{built_in_member, BuiltInMember};
 pub use builtin_members::built_in_members;
 pub use builtins::built_in_doc;
 pub use check::{analyze, check, Analysis, Model, Operation, StorageShape, VariantInfo};

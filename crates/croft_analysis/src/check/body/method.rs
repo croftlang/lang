@@ -4,8 +4,9 @@
 use croft_syntax::ast::{Argument, Identifier};
 
 use super::BodyChecker;
+use crate::builtin_member_docs::method_standard;
 use crate::facts::MemberKind;
-use crate::standard::{ENCODING_CONTEXT, TEXT_CONTEXT};
+use crate::standard::TEXT_CONTEXT;
 use crate::symbols::SymbolKind;
 use crate::types::{Resolved, Type};
 
@@ -38,7 +39,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
                 // A name two standard contexts provide is checked against
                 // the one whose method `Bytes` has.
-                if let Some(standard) = bytes_standard(name) {
+                if let Some(standard) = method_standard(&Type::Bytes, name) {
                     self.checker
                         .check_standard_from(context, standard, name, span);
                 }
@@ -103,16 +104,6 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         self.check_arguments(arguments, &parameters, name, span, false);
 
         Some(result)
-    }
-}
-
-/// The standard context a method of `Bytes` called `name` is imported from,
-/// if it is imported at all.
-fn bytes_standard(name: &str) -> Option<&'static str> {
-    match name {
-        "to_text" => Some(TEXT_CONTEXT),
-        "to_hex" | "to_base64" | "crc16" | "crc32" => Some(ENCODING_CONTEXT),
-        _ => None,
     }
 }
 

@@ -211,6 +211,35 @@ impl Session {
         })
     }
 
+    /// The project `path` belongs to, checked with `text` in place of the
+    /// file's, if that text parses. Nothing is kept: the editor's text and
+    /// the last check stay as they were.
+    pub fn check_text(&mut self, path: &Path, text: String) -> Option<ProjectState> {
+        let id = self.id_for(path);
+
+        if parse(&text, id).is_err() {
+            return None;
+        }
+
+        let key = self.project_key(path);
+        let open = self.open.insert(path.to_path_buf(), text);
+        let parsed = self.last_parsed.remove(path);
+
+        let state = self.check(&key, path).ok();
+
+        match open {
+            Some(open) => self.open.insert(path.to_path_buf(), open),
+            None => self.open.remove(path),
+        };
+
+        match parsed {
+            Some(parsed) => self.last_parsed.insert(path.to_path_buf(), parsed),
+            None => self.last_parsed.remove(path),
+        };
+
+        state
+    }
+
     /// The text of a file open in the editor, saved or not.
     pub fn open_text(&self, path: &Path) -> Option<&str> {
         self.open.get(path).map(String::as_str)

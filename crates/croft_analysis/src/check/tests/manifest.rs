@@ -315,3 +315,31 @@ fn binds_a_programs_own_adapter_named_like_a_standard_one() {
 
     assert_eq!(errors, Vec::<String>::new());
 }
+
+/// A mistake in `croft.toml` says nothing about the program's bodies, so
+/// they're still checked: their errors are reported with it, and editors
+/// still know what each name in them is.
+#[test]
+fn checks_bodies_when_only_the_manifest_is_wrong() {
+    let source = GAME.replace(
+        "calls { Screen }\n} = Unit",
+        "calls { Screen }\n} = Screen.clear(1)",
+    );
+    let file = parse(&source, SourceId(0)).expect("valid syntax");
+    let manifest = Manifest::parse(&toml("[target.test]\nmain = \"Main.run\"\n"), SourceId(1))
+        .expect("a valid croft.toml");
+
+    let analysis = crate::analyze(vec![file], Some(manifest));
+    let errors: Vec<&str> = (analysis.diagnostics.iter())
+        .map(|e| e.message.as_str())
+        .collect();
+
+    assert!(
+        errors.contains(&"target `test` has no adapter for port `Screen`"),
+        "{errors:?}"
+    );
+    assert_eq!(errors.len(), 2, "{errors:?}");
+
+    let members = &analysis.program.facts.members;
+    assert!(members.iter().any(|m| m.name == "clear"), "{members:?}");
+}

@@ -4,7 +4,8 @@ use croft_analysis::standard::{standard_context_of, standard_names};
 use croft_analysis::symbols::{last_part, SymbolKind};
 use croft_analysis::types::{Resolved, Type};
 use croft_analysis::{
-    built_in_doc, BuiltinName, Context, LocalName, Member, MemberKind, Reference,
+    built_in_doc, BuiltInMember, BuiltinName, Context, LocalName, Member, MemberKind, Model,
+    Reference,
 };
 use croft_syntax::ast::{DomainDecl, Field, Identifier};
 use croft_syntax::{SourceId, Span};
@@ -287,6 +288,29 @@ pub fn hover(state: &ProjectState, found: &Found) -> Option<String> {
         }
         Found::Reference(reference) => (&reference.target, reference.name.as_str()),
         Found::Declaration(target, _) => (target, last_part(&target.name)),
+        Found::Member(member) if member.defined.is_none() && built_in(&member.receiver) => {
+            let model = Model::new(&state.analysis.program);
+            let found = model.built_in_member(&member.receiver, &member.name, Some(&member.ty));
+
+            if let Some(found) = found {
+                let about = about_built_in_member(&found, &member.receiver);
+                return Some(format!("```croft\n{}\n```\n\n{about}", found.written()));
+            }
+
+            let written = Written {
+                name: &member.name,
+                ty: Some(&member.ty),
+                kind: member.kind,
+                defined: None,
+            };
+
+            return Some(describe_member(
+                state,
+                written,
+                &format!("`{}`", member.receiver),
+                true,
+            ));
+        }
         Found::Member(member) => {
             let of = match &member.receiver {
                 Type::Named(owner) | Type::Port(owner) | Type::Repository(owner)
@@ -328,6 +352,56 @@ pub fn hover(state: &ProjectState, found: &Found) -> Option<String> {
     };
 
     describe(state, target, written)
+}
+
+/// The signature of something declared that can be called, on one line, and
+/// its doc comment: a function, a service's or port's operation, a command
+/// or a factory.
+pub fn declared_signature(state: &ProjectState, found: &Found) -> Option<(String, String)> {
+    let (span, kind, is_variant) = match found {
+        Found::Reference(reference) => {
+            let target = &reference.target;
+            let span = declaration_span(state, target, &reference.name)?;
+            let is_variant =
+                target.kind == SymbolKind::Enum && last_part(&target.name) != reference.name;
+            (span, target.kind, is_variant)
+        }
+        Found::Member(member) if member.kind == MemberKind::Operation => {
+            (member.defined?, SymbolKind::Function, false)
+        }
+        _ => return None,
+    };
+
+    let text = state.text(span.source)?;
+    let header = declaration_text(text, span.line, kind, is_variant);
+
+    if !header.contains('(') {
+        return None;
+    }
+
+    let header = (header.lines().map(str::trim))
+        .collect::<Vec<_>>()
+        .join(" ")
+        .replace("( ", "(")
+        .replace(", )", ")")
+        .replace(" )", ")");
+
+    Some((header, doc_above(text, span.line)))
+}
+
+/// What a built-in field or method does, and what it belongs to: its doc, and
+/// `*A method of `String`, from `Std.Text`*`.
+pub fn about_built_in_member(member: &BuiltInMember, receiver: &Type) -> String {
+    let what = match member.kind {
+        MemberKind::Field => "A field",
+        MemberKind::Operation => "A method",
+    };
+
+    let from = (member.from)
+        .map(|context| format!(", from `{context}`"))
+        .unwrap_or_default();
+
+    format!("{}\n\n*{what} of `{receiver}`{from}*", member.doc)
 }
 
 /// Whether a value of this type is one the language provides, whose methods

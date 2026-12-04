@@ -2,7 +2,7 @@
 
 Support for [Croft](https://croftlang.com) in Zed: highlighting, the outline panel, bracket
 matching, indentation and text objects for `.croft` and `.cro` files, and, through `croft lsp`,
-errors as you type, hover, go to definition and completion.
+errors as you type, hover, go to definition, completion and what a call takes as you type its arguments.
 
 Install it from Zed's extensions (`zed: extensions`, then search for Croft). The language
 server is the `croft` command, which the extension finds on your `PATH`, so
