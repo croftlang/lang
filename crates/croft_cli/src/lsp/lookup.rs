@@ -43,7 +43,8 @@ pub struct DeclaredMember<'a> {
     pub kind: MemberKind,
 }
 
-/// Every field and operation a context declares.
+/// Every field and operation a context declares, in its values, errors,
+/// enums' variants, aggregates, ports, adapters and repositories.
 pub fn declared_members<'a>(context: &'a Context) -> Vec<DeclaredMember<'a>> {
     let mut members = Vec::new();
     let at = context.name.name.as_str();
@@ -102,7 +103,11 @@ pub fn declared_members<'a>(context: &'a Context) -> Vec<DeclaredMember<'a>> {
     let ports = (context.ports.iter()).map(|p| (&p.name.name, &p.operations));
     let adapters = (context.adapters.iter()).map(|a| (&a.name.name, &a.operations));
 
-    for (owner, operations) in ports.chain(adapters) {
+    // A repository with no braces declares no operations of its own.
+    let repositories =
+        (context.repositories.iter()).filter_map(|r| Some((&r.name.name, r.operations.as_ref()?)));
+
+    for (owner, operations) in ports.chain(adapters).chain(repositories) {
         for operation in operations {
             members.push(DeclaredMember {
                 name: &operation.name,

@@ -2,10 +2,11 @@
 
 use std::collections::HashSet;
 
-use croft_syntax::ast::{ExprKind, FunctionDecl, PortDecl, RepositoryDecl};
+use croft_syntax::ast::{ExprKind, FunctionDecl, Parameter, PortDecl, RepositoryDecl};
 
 use super::constraints::ConstraintPlace;
 use super::{Checker, Resolved, Scope};
+use crate::facts::LocalName;
 use crate::symbols::SymbolKind;
 use crate::types::Type;
 
@@ -49,7 +50,8 @@ impl<'a> Checker<'a> {
 
             match &operation.parameters {
                 Some(parameters) => {
-                    self.check_parameters(scope, parameters, false, ConstraintPlace::Declaration)
+                    self.check_parameters(scope, parameters, false, ConstraintPlace::Declaration);
+                    self.note_parameters(scope, parameters);
                 }
                 None => self.error(
                     format!("`{}` needs brackets, even with no parameters", name.name),
@@ -72,6 +74,22 @@ impl<'a> Checker<'a> {
 
                 self.error(message, name.span);
             }
+        }
+    }
+
+    /// Notes each parameter of an operation declared by signature only, for
+    /// editors, as a body notes its own parameters.
+    fn note_parameters(&mut self, scope: &Scope, parameters: &[Parameter]) {
+        for parameter in parameters {
+            let ty = self.parameter_type(scope, parameter);
+            let name = &parameter.name;
+
+            self.facts.locals.push(LocalName {
+                span: name.span,
+                name: name.name.clone(),
+                ty,
+                defined: Some(name.span),
+            });
         }
     }
 

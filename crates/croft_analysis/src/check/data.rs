@@ -8,6 +8,7 @@ use croft_syntax::ast::{
 
 use super::constraints::ConstraintPlace;
 use super::{Checker, Scope};
+use crate::facts::{BuiltinName, Reference};
 use crate::program::{identifies, Context};
 use crate::symbols::SymbolKind;
 use crate::types::Type;
@@ -96,6 +97,8 @@ impl<'a> Checker<'a> {
                 self.error(message, variant.name.span);
             }
 
+            self.note_variant(scope, enum_decl, &variant.name);
+
             self.check_fields(scope, &variant.fields);
 
             for value in variant.fields.iter().filter_map(|f| f.value.as_ref()) {
@@ -123,11 +126,32 @@ impl<'a> Checker<'a> {
         }
     }
 
+    /// Notes a variant's own name where its enum declares it, for editors,
+    /// as naming its enum, the way a variant used elsewhere is noted.
+    fn note_variant(&self, scope: &Scope, enum_decl: &EnumDecl, variant: &Identifier) {
+        let Some(target) = self.lookup(&scope.context.name.name, &enum_decl.name.name) else {
+            return;
+        };
+
+        self.references.borrow_mut().push(Reference {
+            span: variant.span,
+            name: variant.name.clone(),
+            target,
+        });
+    }
+
     /// An identity is a distinct type built on `Int` or `String`.
     pub(super) fn check_identity(&mut self, scope: &Scope, identity: &IdentityDecl) {
         let base = identity.ty.path.text();
 
-        if base != "Int" && base != "String" {
+        if base == "Int" || base == "String" {
+            // Noted for editors, as a built-in type written anywhere else is.
+            self.facts.builtins.push(BuiltinName {
+                span: identity.ty.path.span(),
+                name: base,
+                from: None,
+            });
+        } else {
             let message = format!(
                 "identity `{}` must be an `Int` or a `String`",
                 identity.name.name
@@ -172,6 +196,8 @@ impl<'a> Checker<'a> {
                 self.error(message, span);
             }
             [found] => {
+                self.note_identity_owner(scope, &identity.owner, found);
+
                 let first = context
                     .identities
                     .iter()
@@ -196,6 +222,36 @@ impl<'a> Checker<'a> {
                 self.error(message, span);
             }
         }
+    }
+
+    /// Notes what `for` names in an identity, for editors: the aggregate or
+    /// entity, `found` as its context names it, and in `Room.Enemy` the
+    /// aggregate in front.
+    fn note_identity_owner(&self, scope: &Scope, owner: &Path, found: &str) {
+        let context = &scope.context.name.name;
+        let mut references = self.references.borrow_mut();
+
+        if let [outer, _] = owner.segments.as_slice() {
+            if let Some(target) = self.lookup(context, &outer.name) {
+                references.push(Reference {
+                    span: outer.span,
+                    name: outer.name.clone(),
+                    target,
+                });
+            }
+        }
+
+        let last = owner.last();
+
+        let Some(target) = self.lookup(context, found) else {
+            return;
+        };
+
+        references.push(Reference {
+            span: last.span,
+            name: last.name.clone(),
+            target,
+        });
     }
 }
 
