@@ -3,6 +3,7 @@
 //! A context is written inline, `context Dungeon { ... }`, or as a header line,
 //! `context Dungeon`, which claims the rest of the file.
 
+use super::types::ImportedList;
 use super::{ParseResult, Parser};
 use crate::ast::{ContextDecl, ContextItem, File, ImportDecl};
 use crate::keyword::Keyword;
@@ -108,7 +109,7 @@ impl Parser {
     pub(super) fn parse_import(&mut self) -> ParseResult<ImportDecl> {
         self.expect_keyword(Keyword::Import)?;
 
-        let names = self.parse_imported_names()?;
+        let names = self.parse_imported_names(ImportedList::Import)?;
 
         self.expect_word("from")?;
 

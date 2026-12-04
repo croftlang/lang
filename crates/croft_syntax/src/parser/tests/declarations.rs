@@ -412,3 +412,20 @@ fn keeps_every_name_written_with_dots() {
         vec!["Std.Time.Date", "hero.health", "Std.Time.days_between"]
     );
 }
+
+/// `from` written inside the braces, after one name, gets one error that
+/// says where it goes, not one for each word after it.
+#[test]
+fn explains_that_from_goes_after_the_braces() {
+    assert_eq!(
+        parse_error(
+            "domain Game {\n calls { Console as console, Files from Std.Files }\n} = Unit"
+        ),
+        "`from` goes after the `}` and applies to every port in the list: put `Files` in a `calls` of its own, `calls { Files } from Std.Files`"
+    );
+
+    assert_eq!(
+        parse_error("context Notes {\n import { Note, FileError from Std.Files } from Library\n}"),
+        "`from` goes after the `}` and applies to every name in the list: put `FileError` in an `import` of its own, `import { FileError } from Std.Files`"
+    );
+}

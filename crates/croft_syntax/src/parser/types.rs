@@ -3,7 +3,17 @@
 use super::{ParseResult, Parser};
 use crate::ast::{Field, Identifier, ImportedName, Parameter, Path, TypeExpr};
 use crate::keyword::Keyword;
+use crate::span::Diagnostic;
 use crate::token::TokenKind;
+
+/// Which list of names is being read, for what its errors say.
+#[derive(Clone, Copy)]
+pub(super) enum ImportedList {
+    /// `calls { Screen, Keyboard as keys } from Dungeon`
+    Calls,
+    /// `import { EnemyId, Room.EnemyDefeated } from Dungeon`
+    Import,
+}
 
 impl Parser {
     /// A name, possibly dotted: `Room.EnemyDefeated`.
@@ -33,12 +43,19 @@ impl Parser {
 
     /// `{ RoomId, Room.EnemyDefeated as Defeated }`, with optional commas: the
     /// names a `import` or `calls` brings in, each with an optional alias after `as`.
-    pub(super) fn parse_imported_names(&mut self) -> ParseResult<Vec<ImportedName>> {
+    pub(super) fn parse_imported_names(
+        &mut self,
+        list: ImportedList,
+    ) -> ParseResult<Vec<ImportedName>> {
         self.expect(&TokenKind::LeftBrace)?;
 
-        let mut names = Vec::new();
+        let mut names: Vec<ImportedName> = Vec::new();
 
         while !self.eat(&TokenKind::RightBrace) {
+            if let (true, Some(last)) = (self.check_word("from"), names.last()) {
+                return Err(self.misplaced_from(list, &last.path.text()));
+            }
+
             let path = self.parse_path()?;
             let mut alias = None;
 
@@ -52,6 +69,30 @@ impl Parser {
         }
 
         Ok(names)
+    }
+
+    /// The error for `from` written inside the braces after `name`, as in
+    /// `calls { Console, Files from Std.Files }`: a `from` comes after the
+    /// `}` and applies to every name in the list.
+    fn misplaced_from(&mut self, list: ImportedList, name: &str) -> Diagnostic {
+        let span = self.span();
+        self.advance();
+
+        let context = match self.parse_path() {
+            Ok(path) => path.text(),
+            Err(_) => "Context".to_string(),
+        };
+
+        let (word, what, article) = match list {
+            ImportedList::Calls => ("calls", "port", "a"),
+            ImportedList::Import => ("import", "name", "an"),
+        };
+
+        let message = format!(
+            "`from` goes after the `}}` and applies to every {what} in the list: put `{name}` in {article} `{word}` of its own, `{word} {{ {name} }} from {context}`"
+        );
+
+        Diagnostic::new(message, span)
     }
 
     /// A type: `Int`, `List<Room.Enemy>`, or `Decimal<2>` with a number.
