@@ -1151,3 +1151,108 @@ fn priced(): Std.Collections.Map<String, Std.Numbers.Decimal<2>> = [\"tea\": 1.2
     assert!(hover.contains("Decimal"), "{hover}");
     assert!(hover.contains("Std.Numbers"), "{hover}");
 }
+
+/// A variant's own name, where its enum declares it, shows the variant as it
+/// does where it's used, and goes to itself.
+#[test]
+fn a_variant_where_it_is_declared_shows_the_variant() {
+    let source = "context Shop {\n    enum Direction { North, South }\n\n    enum Discount {\n        Plain\n        // Off by a share.\n        Sale(percent: Int where Range(1, 90))\n    }\n\n    \
+                  fn first(): Discount = Discount.Plain\n}\n";
+
+    let (session, folder) = scratch("variant-declarations", &[("shop.croft", source)]);
+    let path = folder.0.join("shop.croft");
+    let state = session.project_for(&path).expect("checked");
+
+    let hover = hover_at(state, &path, "enum Direction", "South");
+    assert!(
+        hover.contains("*A variant of `Direction` in `Shop`*"),
+        "{hover}"
+    );
+
+    let hover = hover_at(state, &path, "        Plain", "Plain");
+    assert!(
+        hover.contains("*A variant of `Discount` in `Shop`*"),
+        "{hover}"
+    );
+
+    let hover = hover_at(state, &path, "Sale(percent", "Sale");
+    assert!(
+        hover.contains("Sale(percent: Int where Range(1, 90))"),
+        "{hover}"
+    );
+    assert!(hover.contains("Off by a share."), "{hover}");
+
+    let found = found_at(state, &path, "Sale(percent", "Sale").expect("found");
+    let (span, _) = lookup::definition(state, &found).expect("a definition");
+    assert_eq!((span.line, span.column), (7, 9));
+}
+
+/// In an identity's line, the aggregate or entity after `for` and the type
+/// it's built on show what they are.
+#[test]
+fn an_identity_line_shows_what_it_names() {
+    let source = "context Games {\n    identity BoardId for Board: Int where Range(1, 9)\n    \
+                  identity TileId for Board.Tile: String where Length(1, 4)\n\n    \
+                  // A board of tiles.\n    aggregate Board {\n        id: BoardId\n\n        \
+                  entity Tile {\n            id: TileId\n        }\n    }\n}\n";
+
+    let (session, folder) = scratch("identity-lines", &[("games.croft", source)]);
+    let path = folder.0.join("games.croft");
+    let state = session.project_for(&path).expect("checked");
+
+    let hover = hover_at(state, &path, "identity BoardId", "Board:");
+    assert!(hover.contains("aggregate Board"), "{hover}");
+    assert!(hover.contains("A board of tiles."), "{hover}");
+
+    let hover = hover_at(state, &path, "identity BoardId", "Int");
+    assert!(hover.contains("Int"), "{hover}");
+
+    let hover = hover_at(state, &path, "identity TileId", "Tile:");
+    assert!(hover.contains("entity Tile"), "{hover}");
+
+    let hover = hover_at(state, &path, "identity TileId", "Board.");
+    assert!(hover.contains("aggregate Board"), "{hover}");
+
+    let hover = hover_at(state, &path, "identity TileId", "String");
+    assert!(hover.contains("String"), "{hover}");
+
+    let found = found_at(state, &path, "identity BoardId", "Board:").expect("found");
+    let (span, _) = lookup::definition(state, &found).expect("a definition");
+    assert_eq!((span.line, span.column), (6, 15));
+}
+
+/// A repository's operations and the parameters of a port's or repository's
+/// operations, where they're declared.
+#[test]
+fn repository_operations_and_parameters_where_they_are_declared() {
+    let source = "context Shop {\n    identity ShelfId for Shelf: Int where Range(1, 99)\n\n    \
+                  aggregate Shelf {\n        id: ShelfId\n    }\n\n    \
+                  repository Shelves for Shelf {\n        // Finds a shelf.\n        \
+                  fn find(id: ShelfId): Result<Option<Shelf>, StorageError>\n    }\n\n    \
+                  port Clock {\n        fn after(seconds: Int): Int\n    }\n}\n";
+
+    let (session, folder) = scratch("repository-operations", &[("shop.croft", source)]);
+    let path = folder.0.join("shop.croft");
+    let state = session.project_for(&path).expect("checked");
+
+    let hover = hover_at(state, &path, "fn find", "find");
+    assert!(
+        hover.contains("fn find(id: ShelfId): Result<Option<Shelf>, StorageError>"),
+        "{hover}"
+    );
+    assert!(hover.contains("Finds a shelf."), "{hover}");
+    assert!(
+        hover.contains("*An operation of `Shelves` in `Shop`*"),
+        "{hover}"
+    );
+
+    let hover = hover_at(state, &path, "fn find", "id");
+    assert!(hover.contains("id: ShelfId"), "{hover}");
+
+    let hover = hover_at(state, &path, "fn after", "seconds");
+    assert!(hover.contains("seconds: Int"), "{hover}");
+
+    let found = found_at(state, &path, "fn find", "id").expect("found");
+    let (span, _) = lookup::definition(state, &found).expect("a definition");
+    assert_eq!((span.line, span.column), (10, 17));
+}
