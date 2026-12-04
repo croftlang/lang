@@ -712,3 +712,169 @@ fn shows_what_a_declared_function_takes() {
 fn shows_nothing_outside_a_call() {
     assert_eq!(signature_at("let t = (1 + |"), None);
 }
+
+/// A name in `export { ... }` is shown as the declaration it exports, and
+/// goes to it, as a name in `import { ... }` does.
+#[test]
+fn an_exported_name_shows_and_goes_to_its_declaration() {
+    let (session, path) = checked("routing/routing.croft", None);
+    let state = session.project_for(&path).expect("checked");
+    let line = "export { Edge, Path, find_path }";
+
+    let hover = hover_at(state, &path, line, "Edge");
+    assert!(hover.contains("value Edge {"), "{hover}");
+    assert!(hover.contains("*A value in `Routing`*"), "{hover}");
+
+    let hover = hover_at(state, &path, line, "find_path");
+    assert!(hover.contains("fn find_path("), "{hover}");
+
+    let file = definition_file(state, &path, line, "Edge");
+    assert!(file.ends_with("routing/routing.croft"), "{file:?}");
+
+    // A header context's export list, one name to a line.
+    let (session, path) = checked("shipping/shipping.croft", None);
+    let state = session.project_for(&path).expect("checked");
+    let hover = hover_at(state, &path, "    SAMPLE_CARGO,", "SAMPLE_CARGO");
+    assert!(
+        hover.contains("const SAMPLE_CARGO: TrackingId = 1"),
+        "{hover}"
+    );
+}
+
+/// A project of `files`, each a path and its text, written with a
+/// `croft.toml` to a folder of its own and checked. Gives the session and the folder, removed on drop.
+fn scratch(name: &str, files: &[(&str, &str)]) -> (Session, ScratchFolder) {
+    let folder = std::env::temp_dir().join(format!("croft-lsp-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+
+    // Without a `croft.toml`, each file would be a project of its own.
+    let manifest = (
+        "croft.toml",
+        "[package]\nname = \"scratch\"\nversion = \"0.1.0\"\n",
+    );
+
+    for (path, text) in files.iter().chain([&manifest]) {
+        let path = folder.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, text).unwrap();
+    }
+
+    let folder = ScratchFolder(folder.canonicalize().unwrap());
+    let mut session = Session::new(Some(folder.0.clone()));
+    let first = folder.0.join(files[0].0);
+    session.refresh(&first).expect("the project loads");
+
+    (session, folder)
+}
+
+/// A folder removed when the test ends.
+struct ScratchFolder(PathBuf);
+
+impl Drop for ScratchFolder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// A header line names the context, aggregate or service again in each of
+/// its files, and each one shows what it names.
+#[test]
+fn a_header_line_shows_what_it_names() {
+    let (session, path) = checked("shipping/cargo/commands.croft", None);
+    let state = session.project_for(&path).expect("checked");
+
+    let hover = hover_at(state, &path, "context Shipping", "Shipping");
+    assert!(hover.contains("*A context*"), "{hover}");
+
+    let hover = hover_at(state, &path, "aggregate Cargo", "Cargo");
+    assert!(hover.contains("aggregate Cargo"), "{hover}");
+    assert!(hover.contains("*An aggregate in `Shipping`*"), "{hover}");
+
+    let file = definition_file(state, &path, "aggregate Cargo", "Cargo");
+    assert!(file.ends_with("shipping/cargo/cargo.croft"), "{file:?}");
+
+    let hover = hover_at(state, &path, "emit Routed", "Routed");
+    assert!(hover.contains("event Routed"), "{hover}");
+
+    let (session, folder) = scratch(
+        "service-header",
+        &[
+            ("counter.croft", "context Ledger\n\nexport { Counter }\n\n// Counts.\nservice Counter\n\nfn one(): Int = 1\n"),
+            ("more.croft", "context Ledger\nservice Counter\n\nfn two(): Int = 2\n"),
+        ],
+    );
+
+    let path = folder.0.join("more.croft");
+    let state = session.project_for(&path).expect("checked");
+    let hover = hover_at(state, &path, "service Counter", "Counter");
+    assert!(hover.contains("fn two(): Int"), "{hover}");
+    assert!(hover.contains("Counts."), "{hover}");
+
+    let hover = hover_at(state, &path, "context Ledger", "Ledger");
+    assert!(hover.contains("*A context*"), "{hover}");
+}
+
+/// Names in `import { ... } from Std.Text` and the other built-in standard
+/// contexts say what they are, as they do where they're used.
+#[test]
+fn a_standard_import_shows_what_it_provides() {
+    let source = "context Words {\n    import { split, to_hex } from Std.Text\n    import { Map } from Std.Collections\n    import { max } from Std.Numbers\n\n    \
+                  fn words(line: String): List<String> = line.split(\" \")\n}\n";
+
+    let (session, folder) = scratch("standard-imports", &[("words.croft", source)]);
+    let path = folder.0.join("words.croft");
+    let state = session.project_for(&path).expect("checked");
+    let line = "import { split, to_hex } from Std.Text";
+
+    let hover = hover_at(state, &path, line, "split");
+    assert!(
+        hover.contains("fn split(separator: String): List<String>"),
+        "{hover}"
+    );
+    assert!(
+        hover.contains("*A method of `String`, from `Std.Text`*"),
+        "{hover}"
+    );
+
+    // `to_hex` from `Std.Text` is `Int`'s, not `Bytes`'s, which is `Std.Encoding`'s.
+    let hover = hover_at(state, &path, line, "to_hex");
+    assert!(
+        hover.contains("*A method of `Int`, from `Std.Text`*"),
+        "{hover}"
+    );
+    assert!(!hover.contains("`Bytes`"), "{hover}");
+
+    let hover = hover_at(state, &path, "import { Map }", "Map");
+    assert!(hover.contains("Map<K, V>"), "{hover}");
+
+    let hover = hover_at(state, &path, "import { max }", "max");
+    assert!(hover.contains("max"), "{hover}");
+}
+
+/// What `set` changes, the alias a port is called by, and the alias of an
+/// import each show what they name.
+#[test]
+fn set_targets_and_aliases_show_what_they_name() {
+    let tally = "context Ledger {\n    export { Tally, Counter }\n\n    // Keeps a total.\n    port Tally {\n        fn add(n: Int): Int\n    }\n\n    \
+                 service Counter {\n        calls { Tally as tally }\n\n        fn total(): Int = {\n            let sum: Int = 0\n            set sum = tally.add(1)\n            sum\n        }\n    }\n}\n";
+
+    let checks = "context Checks {\n    import { Counter as counter } from Ledger\n}\n";
+
+    let (session, folder) = scratch(
+        "aliases",
+        &[("ledger.croft", tally), ("checks.croft", checks)],
+    );
+    let path = folder.0.join("ledger.croft");
+    let state = session.project_for(&path).expect("checked");
+
+    let hover = hover_at(state, &path, "set sum", "sum");
+    assert!(hover.contains("sum: Int"), "{hover}");
+
+    let hover = hover_at(state, &path, "calls { Tally as tally }", "tally");
+    assert!(hover.contains("port Tally"), "{hover}");
+    assert!(hover.contains("Keeps a total."), "{hover}");
+
+    let path = folder.0.join("checks.croft");
+    let hover = hover_at(state, &path, "Counter as counter", "counter");
+    assert!(hover.contains("service Counter"), "{hover}");
+}

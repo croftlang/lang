@@ -5,7 +5,9 @@ use croft_syntax::Span;
 
 use super::leaks::repository_reason;
 use super::{Checker, Context, Scope};
-use crate::standard::{standard_contexts_of, standard_names, SHARED_FUNCTIONS};
+use crate::standard::{
+    standard_context_named, standard_contexts_of, standard_names, SHARED_FUNCTIONS,
+};
 use crate::symbols::{split_name, SymbolKind};
 use crate::types::Resolved;
 
@@ -29,7 +31,7 @@ impl<'a> Checker<'a> {
                 continue;
             }
 
-            if self.lookup(name, &text).is_none() {
+            let Some(target) = self.lookup(name, &text) else {
                 let message = format!(
                     "cannot export `{}`: context `{name}` does not declare it",
                     path.text()
@@ -37,7 +39,16 @@ impl<'a> Checker<'a> {
 
                 self.error(message, path.span());
                 continue;
-            }
+            };
+
+            // Editors show and go to what each exported name is, as for an import.
+            let last = path.last();
+
+            self.references.get_mut().push(crate::facts::Reference {
+                span: last.span,
+                name: last.name.clone(),
+                target,
+            });
 
             self.check_export_leaks(context, path);
         }
@@ -63,13 +74,23 @@ impl<'a> Checker<'a> {
         self.check_aliases(context, &from, names);
 
         if let Some(provided) = standard_names(&from) {
+            let standard = standard_context_named(&from);
+
             for name in names {
                 let text = name.path.text();
 
                 if !provided.contains(&text.as_str()) {
                     let message = format!("`{from}` does not provide `{text}`");
                     self.error(message, name.path.span());
+                    continue;
                 }
+
+                // Editors describe each name as the standard context gives it.
+                self.facts.builtins.push(crate::facts::BuiltinName {
+                    span: name.path.last().span,
+                    name: text,
+                    from: standard,
+                });
             }
 
             return;
@@ -117,6 +138,15 @@ impl<'a> Checker<'a> {
             match found {
                 Some(target) if self.is_exported(&from, &text) => {
                     let last = path.last();
+
+                    // The alias in `X as y` shows and goes to `X` too.
+                    if let Some(alias) = &name.alias {
+                        self.references.get_mut().push(crate::facts::Reference {
+                            span: alias.span,
+                            name: alias.name.clone(),
+                            target: target.clone(),
+                        });
+                    }
 
                     self.references.get_mut().push(crate::facts::Reference {
                         span: last.span,

@@ -92,6 +92,15 @@ impl<'a> Checker<'a> {
             return;
         };
 
+        // Editors show the port under the name the body calls it by.
+        if let Some(alias) = &called.name.alias {
+            self.references.get_mut().push(crate::facts::Reference {
+                span: alias.span,
+                name: alias.name.clone(),
+                target: found.clone(),
+            });
+        }
+
         if !matches!(found.kind, SymbolKind::Port | SymbolKind::Repository) {
             let actual = found.kind.describe();
             let message = format!("expected a port or repository, but `{text}` is {actual}");
