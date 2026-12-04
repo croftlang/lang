@@ -174,6 +174,10 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
     /// An aggregate is only copied this way inside its own commands and
     /// factories; elsewhere it changes by issuing a command.
     pub(super) fn with(&mut self, base: &Expr, fields: &[FieldValue]) -> Type {
+        if let Some(ty) = self.with_on_a_type(base, fields) {
+            return ty;
+        }
+
         let ty = self.expr(base, None);
 
         if let Type::Named(found) = &ty {
@@ -195,6 +199,25 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
         self.field_values(&ty, fields);
         ty
+    }
+
+    /// `Position with { x: 1 }`: `with` on a type's name rather than a value
+    /// of it, when what was meant is a new one, `Position { x: 1 }`.
+    fn with_on_a_type(&mut self, base: &Expr, fields: &[FieldValue]) -> Option<Type> {
+        let path = self.as_type_path(base)?;
+        let found = self.checker.resolve(&self.scope, &path)?;
+        let made = self.how_to_make(&found)?;
+
+        let message = format!(
+            "`with` copies a `{}` you already have; make a new one with {made}",
+            path.text()
+        );
+
+        self.error(message, base.span);
+
+        let ty = Type::Named(found);
+        self.field_values(&ty, fields);
+        Some(ty)
     }
 
     /// The instance a generic record makes: the one expected, or the one its
