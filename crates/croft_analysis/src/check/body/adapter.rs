@@ -19,6 +19,12 @@ impl<'a> Checker<'a> {
         let expected_operations = self.operations_of(&port);
 
         for operation in &adapter.operations {
+            let name = format!("{}.{}", adapter.name.name, operation.name.name);
+
+            if self.is_faulty(&scope.context.name.name, &name) {
+                continue;
+            }
+
             let Some(expected) = expected_operations
                 .iter()
                 .find(|op| op.name == operation.name.name)

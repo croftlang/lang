@@ -53,6 +53,10 @@ impl<'a> Checker<'a> {
             .iter()
             .filter(|f| f.type_parameters.is_empty())
         {
+            if self.is_faulty(&context.name.name, &function.name.name) {
+                continue;
+            }
+
             let kind = match function.kind {
                 FunctionKind::Service | FunctionKind::Domain => BodyKind::Service,
                 _ => BodyKind::Function,
@@ -95,6 +99,10 @@ impl<'a> Checker<'a> {
                 self.check_starting_values(scope, &owner, &record.fields);
             }
 
+            if self.is_faulty(&context.name.name, name) {
+                continue;
+            }
+
             for command in &aggregate.commands {
                 self.check_function_body(scope, BodyKind::Command(aggregate), command);
             }
@@ -119,7 +127,11 @@ impl<'a> Checker<'a> {
         }
 
         // A port operation's contract reads only its parameters.
-        for operation in context.ports.iter().flat_map(|port| &port.operations) {
+        let ports: Vec<_> = (context.ports.iter())
+            .filter(|port| !self.is_faulty(&context.name.name, &port.name.name))
+            .collect();
+
+        for operation in ports.into_iter().flat_map(|port| &port.operations) {
             let parameters = operation.parameters.as_deref().unwrap_or(&[]);
             let mut body = BodyChecker::new(self, scope, BodyKind::Function, Type::Bool);
             body.bind_parameters(parameters);

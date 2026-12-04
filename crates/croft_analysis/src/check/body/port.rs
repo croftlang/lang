@@ -55,6 +55,10 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             return Type::Unknown;
         };
 
+        if self.checker.is_faulty(&port.context, &port.name) {
+            return self.call_faulty(arguments);
+        }
+
         let parameters: Vec<(String, Type)> = (operation.parameters.iter().flatten())
             .map(|p| (p.name.name.clone(), self.checker.parameter_type(&scope, p)))
             .collect();

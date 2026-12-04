@@ -70,6 +70,11 @@ pub(crate) struct Checker<'a> {
     contexts: RefCell<Vec<crate::facts::ContextName>>,
     /// Arithmetic with no 32-bit answer, found in bodies and through calls.
     faults: RefCell<evaluate::Faults>,
+    /// The declarations with a mistake of their own, by context and full
+    /// name: a function, an aggregate or a port. Their bodies aren't checked
+    /// and a call to one gives back an unknown type, so the mistake isn't
+    /// reported again wherever it's used.
+    faulty: std::collections::HashSet<(String, String)>,
 }
 
 impl<'a> Checker<'a> {
@@ -81,6 +86,32 @@ impl<'a> Checker<'a> {
     /// Reports an error at `span`.
     fn error(&mut self, message: impl Into<String>, span: Span) {
         self.errors.push(Diagnostic::new(message, span));
+    }
+
+    /// Notes `name` in `context` as faulty when checking it reported
+    /// anything since there were `before` errors.
+    fn note_faulty(&mut self, context: &Context, name: &str, before: usize) {
+        if self.errors.len() > before {
+            self.faulty
+                .insert((context.name.name.clone(), name.to_string()));
+        }
+    }
+
+    /// Whether a declaration had a mistake of its own: it's faulty, it's
+    /// declared more than once, or it belongs to a faulty aggregate or port,
+    /// as `Room.Reset` belongs to `Room`.
+    fn is_faulty(&self, context: &str, name: &str) -> bool {
+        let owner = crate::symbols::split_name(name).map(|(owner, _)| owner);
+
+        let faulty = |name: &str| {
+            self.faulty
+                .contains(&(context.to_string(), name.to_string()))
+        };
+
+        let repeated =
+            (self.tables.get(context)).is_some_and(|table| table.repeated.contains(name));
+
+        repeated || faulty(name) || owner.is_some_and(faulty)
     }
 
     /// Checks every declaration in a context. Generic templates are checked
@@ -120,7 +151,9 @@ impl<'a> Checker<'a> {
         }
 
         for identity in &context.identities {
+            let before = self.errors.len();
             self.check_identity(&scope, identity);
+            self.note_faulty(context, &identity.name.name, before);
         }
 
         for constraint in &context.constraints {
@@ -128,16 +161,22 @@ impl<'a> Checker<'a> {
         }
 
         for aggregate in &context.aggregates {
+            let before = self.errors.len();
             self.check_aggregate(context, aggregate);
+            self.note_faulty(context, &aggregate.name.name, before);
         }
 
         for function in &context.functions {
+            let before = self.errors.len();
+
             if function.type_parameters.is_empty() {
                 let scope = self.instance_scope(context, &function.name.name);
                 self.check_function(&scope, function);
             } else {
                 self.check_type_parameters(&function.type_parameters);
             }
+
+            self.note_faulty(context, &function.name.name, before);
         }
 
         self.check_services(context);
@@ -147,7 +186,9 @@ impl<'a> Checker<'a> {
         }
 
         for port in &context.ports {
+            let before = self.errors.len();
             self.check_port(&scope, port);
+            self.note_faulty(context, &port.name.name, before);
         }
 
         for adapter in &context.adapters {

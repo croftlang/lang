@@ -24,10 +24,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
         let found = match receiver {
             Type::Unknown => {
-                for argument in arguments {
-                    self.expr(&argument.value, None);
-                }
-
+                self.unknown_arguments(arguments);
                 return Type::Unknown;
             }
             Type::Port(port) => return self.port_operation(port, method, arguments),

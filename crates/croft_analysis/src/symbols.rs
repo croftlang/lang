@@ -28,6 +28,8 @@ pub struct Symbol {
 #[derive(Debug, Default)]
 pub struct SymbolTable {
     pub symbols: HashMap<String, Symbol>,
+    /// The names declared more than once, which are reported once.
+    pub repeated: std::collections::HashSet<String>,
 }
 
 impl SymbolTable {
@@ -44,6 +46,7 @@ impl SymbolTable {
                 span,
             ));
 
+            self.repeated.insert(name);
             return;
         }
 
