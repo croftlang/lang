@@ -59,6 +59,7 @@ impl<'a> Model<'a> {
                 references: std::cell::RefCell::default(),
                 contexts: std::cell::RefCell::default(),
                 faults: std::cell::RefCell::default(),
+                faulty: Default::default(),
             },
         }
     }

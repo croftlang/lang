@@ -283,6 +283,10 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         arguments: &[Argument],
         span: Span,
     ) -> Type {
+        if self.checker.is_faulty(&found.context, &found.name) {
+            return self.call_faulty(arguments);
+        }
+
         let scope = self.checker.scope_of(found);
 
         let (parameters, result) = if found.kind == SymbolKind::Constraint {
@@ -333,5 +337,24 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         }
 
         result
+    }
+
+    /// A call to a declaration with a mistake of its own, already reported:
+    /// its arguments are checked on their own, and what it gives back is
+    /// unknown, so nothing that uses it is reported for the same mistake.
+    pub(super) fn call_faulty(&mut self, arguments: &[Argument]) -> Type {
+        self.unknown_arguments(arguments);
+        Type::Unknown
+    }
+
+    /// The arguments of a call to something unknown, each checked on its
+    /// own. A lambda among them is left alone: what it's given is unknown,
+    /// so it can't be checked, and it isn't a lambda in the wrong place.
+    pub(super) fn unknown_arguments(&mut self, arguments: &[Argument]) {
+        for argument in arguments {
+            if !matches!(argument.value.kind, croft_syntax::ast::ExprKind::Lambda(..)) {
+                self.expr(&argument.value, None);
+            }
+        }
     }
 }

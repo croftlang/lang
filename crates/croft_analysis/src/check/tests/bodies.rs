@@ -459,3 +459,64 @@ fn reports_a_wrong_result_at_the_value_given_back() {
         ]
     );
 }
+
+/// A mistake in one declaration doesn't hide mistakes in the bodies of
+/// others: every one is reported at once, as it would be after fixing it.
+#[test]
+fn reports_body_mistakes_alongside_a_declaration_mistake() {
+    let source = "context Map {\n\
+                  enum Direction { North, South }\n\
+                  value Spot { facing: Directon }\n\
+                  fn north(): Direction = Direction.Nope\n\
+                  }";
+
+    assert_eq!(
+        super::errors(source),
+        [
+            "cannot find a type named `Directon`",
+            "`Direction` has no variant `Nope`",
+        ]
+    );
+}
+
+/// The body of a declaration with a mistake of its own isn't checked, and a
+/// call to it isn't reported for the same mistake.
+#[test]
+fn reports_a_faulty_declaration_once() {
+    let source = "context Map {\n\
+                  fn count(n: Int): Nonsense = n\n\
+                  fn twice(n: Int): Int = count(n) + count(n)\n\
+                  fn wrong(): Int = \"three\"\n\
+                  }";
+
+    assert_eq!(
+        super::errors(source),
+        [
+            "cannot find a type named `Nonsense`",
+            "expected `Int`, found `String`",
+        ]
+    );
+}
+
+/// An identity whose type can't be found takes anything, so its uses aren't
+/// reported for the same mistake, and a lambda passed to something unknown
+/// isn't reported as a lambda in the wrong place.
+#[test]
+fn reports_nothing_more_for_a_faulty_identity_or_an_unknown_result() {
+    let source = "context Map {\n\
+                  identity SpotId for Spot: Inx\n\
+                  aggregate Spot { id: SpotId }\n\
+                  fn first(): SpotId = 1\n\
+                  error Small\n\
+                  fn count(n: Inx): Result<Int, Small> = Ok(1)\n\
+                  fn named(n: Int): Result<String, Small> = count(n).map(v -> \"n\")\n\
+                  }";
+
+    assert_eq!(
+        super::errors(source),
+        [
+            "identity `SpotId` must be an `Int` or a `String`",
+            "cannot find a type named `Inx`",
+        ]
+    );
+}

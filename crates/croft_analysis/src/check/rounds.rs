@@ -125,6 +125,7 @@ fn check_round(
         references: RefCell::default(),
         contexts: RefCell::default(),
         faults: RefCell::default(),
+        faulty: Default::default(),
     };
 
     for context in program.contexts.values() {
@@ -133,23 +134,20 @@ fn check_round(
 
     checker.check_domain();
 
-    // Bodies are checked when the declarations are sound, even if
-    // `croft.toml` isn't: its mistakes change nothing in them, and editors
-    // need what checking them finds.
-    let declarations_sound = checker.errors.is_empty();
-
     if let Some(manifest) = &program.manifest {
         checker.check_manifest(manifest);
     }
 
-    if declarations_sound {
-        for context in program.contexts.values() {
-            checker.check_bodies(context);
-        }
+    // Bodies are checked even when a declaration or `croft.toml` is wrong,
+    // so every mistake shows at once and editors know what each name is. A
+    // type that can't be found is unknown, and nothing unknown is reported
+    // again, so one mistake doesn't bring others with it.
+    for context in program.contexts.values() {
+        checker.check_bodies(context);
+    }
 
-        for (message, span) in checker.faults.get_mut().unreported() {
-            checker.error(message, span);
-        }
+    for (message, span) in checker.faults.get_mut().unreported() {
+        checker.error(message, span);
     }
 
     let Checker {

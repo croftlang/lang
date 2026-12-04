@@ -21,6 +21,14 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
     /// identity built on `Int`, so `const FIRST_ROOM: RoomId = 1` works, and
     /// any literal as a single-value type around its type.
     pub(super) fn accepts(&mut self, expected: &Type, found: &Type, value: &Expr) -> bool {
+        // An identity with a mistake of its own, already reported, takes
+        // anything, as an unknown type does.
+        if let Some(identity) = expected.named(&[crate::symbols::SymbolKind::Identity]) {
+            if self.checker.is_faulty(&identity.context, &identity.name) {
+                return true;
+            }
+        }
+
         let is_int_literal = matches!(value.kind, croft_syntax::ast::ExprKind::Int(_));
 
         if is_int_literal && found == &Type::Int && self.checker.is_int_identity(expected) {
