@@ -358,6 +358,44 @@ fn a_target_says_how_it_lays_out_memory() {
     }
 }
 
+/// A target may say how much memory the program has to fit in and which C
+/// compiler builds it, for `croft size`; neither has a default.
+#[test]
+fn a_target_says_its_memory_and_compiler() {
+    let text = "[package]\nname = \"game\"\n\n[target.desktop]\n\n[target.spectrum_48k]\nmemory = 32000\ncc = \"zcc +zx -compiler=sdcc\"\n";
+    let manifest = Manifest::parse(text, SourceId(1)).unwrap();
+    let desktop = manifest.target("desktop").unwrap();
+    let spectrum = manifest.target("spectrum_48k").unwrap();
+
+    assert_eq!((desktop.memory, desktop.cc.as_deref()), (None, None));
+    assert_eq!(
+        (spectrum.memory, spectrum.cc.as_deref()),
+        (Some(32000), Some("zcc +zx -compiler=sdcc"))
+    );
+
+    let wrong = [
+        (
+            "memory = 0",
+            "`memory` is 0, but it's the bytes the program has to fit in, from 1 to 4294967295",
+        ),
+        (
+            "memory = -1",
+            "`memory` is -1, but it's the bytes the program has to fit in, from 1 to 4294967295",
+        ),
+        (
+            "cc = \" \"",
+            "`cc` is empty, but it names the C compiler for this target, such as `cc = \"m68k-atari-mint-gcc\"`",
+        ),
+    ];
+
+    for (setting, message) in wrong {
+        let text = format!("[package]\nname = \"game\"\n\n[target.desktop]\n{setting}\n");
+        let error = Manifest::parse(&text, SourceId(1)).unwrap_err();
+
+        assert_eq!(error.message, message);
+    }
+}
+
 /// A program's own adapter keeps its name when a standard context has an
 /// adapter called the same, such as `SystemClock` in `Std.Time`: binding it
 /// doesn't bring the standard context, and its `Clock`, in.

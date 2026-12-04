@@ -1,5 +1,7 @@
 //! Generates portable C89 from a checked Croft program, for one target.
 
+/// Reading the generated C back, for the size report.
+mod c_source;
 /// Writing the C for function bodies.
 mod function;
 /// The state shared by everything generated for one program.
@@ -16,7 +18,7 @@ mod types;
 use croft_analysis::Program;
 
 pub use generator::Generator;
-pub use report::{size_report, Capacities, FrameSize, SizeReport, TypeSize};
+pub use report::{size_report, Capacities, FrameSize, SizeReport, Stack, TypeSize};
 
 /// One generated file: its name and its contents.
 pub struct GeneratedFile {

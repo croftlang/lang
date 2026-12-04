@@ -1,11 +1,13 @@
-//! `croft run`: compiles a project for one target, builds the C with the system's
-//! C compiler, and runs the program.
+//! `croft run`: compiles a project for one target, builds the C with the
+//! target's `cc` from `croft.toml` or else the system's C compiler, and runs
+//! the program.
 
 use std::env;
 use std::path::Path;
 use std::process::Command;
 
 use crate::compile::{self, Output};
+use crate::measure::{is_z88dk, quoted, shell};
 
 /// Optimised, strict C89 with every warning on, as the codegen tests build it.
 const FLAGS: [&str; 6] = [
@@ -32,8 +34,11 @@ pub fn run(arguments: &[String]) -> Result<i32, String> {
     let (path, target) = compile::parse_arguments(ours)?;
     let output = compile::write_c(&path, target)?;
 
-    // `CC` picks the compiler, as it does for make; `cc` is the usual name for it.
-    let compiler = env::var("CC").unwrap_or_else(|_| "cc".to_string());
+    // The target's `cc` picks the compiler; without one, `CC` does, as it
+    // does for make, and `cc` is the usual name for it.
+    let compiler = (output.cc.clone())
+        .or_else(|| env::var("CC").ok())
+        .unwrap_or_else(|| "cc".to_string());
 
     build_objects(&compiler, &output, &output.sources, true)?;
 
@@ -43,19 +48,20 @@ pub fn run(arguments: &[String]) -> Result<i32, String> {
 
     let file_name = format!("{}{}", output.name, env::consts::EXE_SUFFIX);
     let sources = output.sources.iter().chain(&output.native);
-    let mut link = Command::new(&compiler);
-
-    link.current_dir(&output.folder)
-        .args(sources.map(String::as_str).map(object))
-        .arg("-o")
-        .arg(&file_name);
+    let mut link: Vec<String> = sources.map(|source| quoted(&object(source))).collect();
+    link.push("-o".to_string());
+    link.push(quoted(&file_name));
 
     // A standard adapter's C can need a library, as `CurlHttp` needs libcurl.
     for name in &output.sources {
-        link.args(croft_std::links_for(name));
+        link.extend(
+            croft_std::links_for(name)
+                .iter()
+                .map(|library| library.to_string()),
+        );
     }
 
-    run_compiler(&compiler, &output, &mut link)?;
+    run_compiler(&compiler, &output, &link)?;
 
     let program = output.folder.join(&file_name);
     let ran = Command::new(&program)
@@ -75,22 +81,29 @@ fn build_objects(
     sources: &[String],
     strict: bool,
 ) -> Result<(), String> {
-    let mut build = Command::new(compiler);
+    let mut build: Vec<String> = Vec::new();
 
-    build.current_dir(&output.folder).args(FLAGS);
+    // z88dk's `zcc` takes options of its own, not GCC's.
+    if !is_z88dk(compiler) {
+        build.extend(FLAGS.iter().map(|flag| flag.to_string()));
 
-    if strict {
-        build.arg(WARNINGS_AS_ERRORS);
+        if strict {
+            build.push(WARNINGS_AS_ERRORS.to_string());
+        }
     }
 
-    build.arg("-c").args(sources);
+    build.push("-c".to_string());
+    build.extend(sources.iter().map(|source| quoted(source)));
 
-    run_compiler(compiler, output, &mut build)
+    run_compiler(compiler, output, &build)
 }
 
-/// Runs one step of the build, failing when the compiler does.
-fn run_compiler(compiler: &str, output: &Output, command: &mut Command) -> Result<(), String> {
-    let built = command
+/// Runs one step of the build, the compiler then `arguments`, through the
+/// shell so a target's `cc` can hold options of its own. Fails when the
+/// compiler does.
+fn run_compiler(compiler: &str, output: &Output, arguments: &[String]) -> Result<(), String> {
+    let built = shell(&format!("{compiler} {}", arguments.join(" ")))
+        .current_dir(&output.folder)
         .status()
         .map_err(|error| format!("cannot run the C compiler `{compiler}`: {error}"))?;
 

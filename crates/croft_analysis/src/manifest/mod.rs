@@ -83,6 +83,13 @@ pub struct TargetConfig {
     /// size`, even when its fields need less: 2 on the 68000.
     /// `struct_alignment`, or `DEFAULT_STRUCT_ALIGNMENT`.
     pub struct_alignment: u8,
+    /// The bytes of memory the program has to fit in on this target, for
+    /// `croft size`: `memory`, if the target sets it.
+    pub memory: Option<u32>,
+    /// The command that builds C for this target, such as
+    /// `m68k-atari-mint-gcc` or `zcc +zx -compiler=sdcc`, for `croft size`
+    /// to measure the program's code: `cc`, if the target sets it.
+    pub cc: Option<String>,
 }
 
 impl Manifest {
@@ -133,6 +140,8 @@ impl Manifest {
                 pointer_size: DEFAULT_POINTER_SIZE,
                 alignment: DEFAULT_ALIGNMENT,
                 struct_alignment: DEFAULT_STRUCT_ALIGNMENT,
+                memory: None,
+                cc: None,
             }],
         }
     }
