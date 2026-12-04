@@ -28,6 +28,8 @@ impl Context {
             repositories: Vec::new(),
             is_domain: false,
             is_standard: false,
+            parts: Vec::new(),
+            aggregate_parts: Vec::new(),
         }
     }
 
@@ -56,6 +58,8 @@ impl Context {
 
     /// Adds an aggregate, or joins it to one of the same name from another file.
     fn add_aggregate(&mut self, part: AggregateDecl) {
+        self.aggregate_parts.push(part.name.clone());
+
         let existing = self
             .aggregates
             .iter_mut()

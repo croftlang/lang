@@ -87,6 +87,14 @@ pub fn standard_names(context: &str) -> Option<&'static [&'static str]> {
         .map(|(_, names)| *names)
 }
 
+/// The standard context called `context`, as the compiler names it, if
+/// `context` is one of those whose names are built in.
+pub fn standard_context_named(context: &str) -> Option<&'static str> {
+    (STANDARD_CONTEXTS.iter())
+        .map(|(name, _)| *name)
+        .find(|name| *name == context)
+}
+
 /// The standard context that provides `name`, if one does: the first, when
 /// more than one does.
 pub fn standard_context_of(name: &str) -> Option<&'static str> {

@@ -1,11 +1,12 @@
 //! What is under the cursor, what to show on hover, and where it is declared.
 
+use croft_analysis::builtin_member_docs::method_standard;
 use croft_analysis::standard::{standard_context_of, standard_names};
 use croft_analysis::symbols::{last_part, SymbolKind};
 use croft_analysis::types::{Resolved, Type};
 use croft_analysis::{
-    built_in_doc, BuiltInMember, BuiltinName, Context, LocalName, Member, MemberKind, Model,
-    Reference,
+    built_in_doc, built_in_member, BuiltInMember, BuiltinName, Context, LocalName, Member,
+    MemberKind, Model, Reference,
 };
 use croft_syntax::ast::{DomainDecl, Field, Identifier};
 use croft_syntax::{SourceId, Span};
@@ -182,6 +183,29 @@ pub fn find_at(state: &ProjectState, id: SourceId, line: u32, column: u32) -> Op
         }
     }
 
+    // A service or aggregate written in parts names itself again at the top
+    // of each part's file: `service Booking`, `aggregate Cargo`.
+    for context in state.analysis.program.contexts.values() {
+        let services = context.services.iter().map(|service| &service.name);
+
+        for part in services.chain(&context.aggregate_parts) {
+            if !at(part.span, &part.name) {
+                continue;
+            }
+
+            let table = state.analysis.symbols.get(&context.name.name)?;
+            let symbol = table.get(&part.name)?;
+
+            let target = Resolved {
+                context: context.name.name.clone(),
+                name: part.name.clone(),
+                kind: symbol.kind,
+            };
+
+            return Some(Found::Declaration(target, part.span));
+        }
+    }
+
     let contexts = state.analysis.program.contexts.values();
 
     let member = (contexts.flat_map(declared_members))
@@ -203,7 +227,10 @@ fn is_domain(state: &ProjectState, context: &str) -> bool {
 /// Each place a context is named, and the name as written.
 fn context_names(state: &ProjectState) -> impl Iterator<Item = (String, Span)> + '_ {
     let program = &state.analysis.program;
-    let declared = (program.contexts.values()).map(|c| (c.name.name.clone(), c.name.span));
+    // Every part's own `context Shipping` line, the first part's included.
+    let declared = (program.contexts.values())
+        .flat_map(|c| std::iter::once(&c.name).chain(&c.parts))
+        .map(|name| (name.name.clone(), name.span));
 
     let used = (program.contexts.values())
         .flat_map(|c| &c.imports)
@@ -259,7 +286,12 @@ pub fn definition(state: &ProjectState, found: &Found) -> Option<(Span, usize)> 
             (None, _) => None,
         },
         Found::Member(member) => Some((member.defined?, member.name.chars().count())),
-        Found::Declaration(target, span) => Some((*span, last_part(&target.name).chars().count())),
+        // A header line such as `aggregate Cargo` goes to where it's declared first.
+        Found::Declaration(target, span) => {
+            let name = last_part(&target.name);
+            let declared = declaration_span(state, target, name).unwrap_or(*span);
+            Some((declared, name.chars().count()))
+        }
         Found::MemberDeclaration(member) => {
             Some((member.name.span, member.name.name.chars().count()))
         }
@@ -503,7 +535,10 @@ fn describe(state: &ProjectState, target: &Resolved, written: &str) -> Option<St
 /// as the standard context it is imported from, `from`, gives it.
 fn describe_builtin(name: &str, from: Option<&str>) -> Option<String> {
     let from = from.or_else(|| standard_context_of(name));
-    let (written, doc) = built_in_doc(name, from)?;
+
+    let Some((written, doc)) = built_in_doc(name, from) else {
+        return describe_imported_method(name, from?);
+    };
 
     let what = match from {
         Some(context) => format!("From `{context}`"),
@@ -511,6 +546,28 @@ fn describe_builtin(name: &str, from: Option<&str>) -> Option<String> {
     };
 
     Some(format!("```croft\n{written}\n```\n\n{doc}\n\n*{what}*"))
+}
+
+/// A method a standard context provides, as named in an import such as
+/// `import { split } from Std.Text`: each type it's a method of, from there.
+fn describe_imported_method(name: &str, from: &str) -> Option<String> {
+    let receivers = [
+        Type::String,
+        Type::Bytes,
+        Type::Int,
+        Type::list(Type::String),
+    ];
+
+    let described: Vec<String> = (receivers.iter())
+        .filter(|receiver| method_standard(receiver, name) == Some(from))
+        .filter_map(|receiver| {
+            let member = built_in_member(receiver, name, None, &|_| Type::Unknown)?;
+            let about = about_built_in_member(&member, receiver);
+            Some(format!("```croft\n{}\n```\n\n{about}", member.written()))
+        })
+        .collect();
+
+    (!described.is_empty()).then(|| described.join("\n\n---\n\n"))
 }
 
 /// A context: what it exports, or what a standard context provides.

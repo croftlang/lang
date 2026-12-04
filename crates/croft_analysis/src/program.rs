@@ -59,6 +59,12 @@ pub struct Context {
     /// Part of the standard library, such as `Std.Files`: it needs no place
     /// in the domain's `contexts`, and no arrow to be used.
     pub is_standard: bool,
+    /// The name of each part of the context, where its file names it, such
+    /// as each `context Shipping` header line. The first is `name`.
+    pub parts: Vec<Identifier>,
+    /// The name of each part of each aggregate, where its file names it,
+    /// such as an `aggregate Cargo` header line.
+    pub aggregate_parts: Vec<Identifier>,
 }
 
 impl Program {
@@ -86,6 +92,7 @@ impl Program {
                     context.doc = part.doc;
                 }
 
+                context.parts.push(part.name.clone());
                 context.add_items(part.items);
             }
         }

@@ -31,6 +31,17 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             return Type::Unit;
         };
 
+        let last = event.last();
+
+        self.checker
+            .references
+            .get_mut()
+            .push(crate::facts::Reference {
+                span: last.span,
+                name: last.name.clone(),
+                target: found.clone(),
+            });
+
         let declared = self.checker.fields_of(&found).unwrap_or(&[]);
 
         for field in declared.iter().filter(|field| field.value.is_none()) {

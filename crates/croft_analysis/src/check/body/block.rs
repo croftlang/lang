@@ -124,7 +124,11 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 found
             }
             BodyKind::Service => match self.local(&name.name) {
-                Some(local) if local.settable => Some(local.ty.clone()),
+                Some(local) if local.settable => {
+                    let (ty, defined) = (local.ty.clone(), local.defined);
+                    self.note_local(&name.name, &ty, name.span, defined);
+                    Some(ty)
+                }
                 _ => None,
             },
             _ => {
