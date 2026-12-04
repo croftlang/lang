@@ -132,11 +132,16 @@ fn check_round(
 
     checker.check_domain();
 
+    // Bodies are checked when the declarations are sound, even if
+    // `croft.toml` isn't: its mistakes change nothing in them, and editors
+    // need what checking them finds.
+    let declarations_sound = checker.errors.is_empty();
+
     if let Some(manifest) = &program.manifest {
         checker.check_manifest(manifest);
     }
 
-    if checker.errors.is_empty() {
+    if declarations_sound {
         for context in program.contexts.values() {
             checker.check_bodies(context);
         }
