@@ -38,12 +38,20 @@ impl<'a> Checker<'a> {
 
         for operation in &adapter.operations {
             match expected.iter().find(|op| op.name == operation.name.name) {
-                Some(expected) => self.check_adapter_operation(
-                    scope,
-                    operation,
-                    expected,
-                    &format!("{noun} `{}`", found.name),
-                ),
+                Some(expected) => {
+                    let before = self.errors.len();
+
+                    self.check_adapter_operation(
+                        scope,
+                        operation,
+                        expected,
+                        &format!("{noun} `{}`", found.name),
+                    );
+
+                    // An operation whose own types are wrong isn't checked again in its body.
+                    let name = format!("{}.{}", adapter.name.name, operation.name.name);
+                    self.note_faulty(scope.context, &name, before);
+                }
                 None => {
                     let message = format!(
                         "{noun} `{}` has no operation `{}`",
