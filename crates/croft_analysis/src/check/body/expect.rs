@@ -1,6 +1,6 @@
 //! Checking an expression against the type it must have.
 
-use croft_syntax::ast::{Expr, ExprKind};
+use croft_syntax::ast::{Expr, ExprKind, Statement};
 
 use super::BodyChecker;
 use crate::types::Type;
@@ -11,7 +11,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         let found = self.expr(value, Some(expected));
 
         if !self.accepts(expected, &found, value) {
-            self.error(mismatch(expected, &found), value.span);
+            self.error(mismatch(expected, &found), given_back(value).span);
         }
 
         found
@@ -41,6 +41,20 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         }
 
         self.checker.accepts(expected, found)
+    }
+}
+
+/// The value an expression gives back, where a wrong type is reported: the
+/// last line of a block, inside any blocks it is in, as other languages
+/// point at the value returned rather than the block's `{`.
+pub(super) fn given_back(value: &Expr) -> &Expr {
+    let ExprKind::Block(statements) = &value.kind else {
+        return value;
+    };
+
+    match statements.last() {
+        Some(Statement::Expr(last)) => given_back(last),
+        _ => value,
     }
 }
 

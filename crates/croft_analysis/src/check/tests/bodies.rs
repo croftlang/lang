@@ -426,3 +426,36 @@ fn reports_a_dotted_variant_that_does_not_exist() {
         "`Move` has no variant `Jump`",
     );
 }
+
+/// A body that gives back the wrong type is reported at the value it gives
+/// back, the last line of its block, as other languages do, not at its `{`.
+#[test]
+fn reports_a_wrong_result_at_the_value_given_back() {
+    let source = "context Words {\n\
+                  fn count(): Int = {\n\
+                  let words = [\"a\"]\n\
+                  words\n\
+                  }\n\
+                  fn first(): Int = {\n\
+                  let n = 1\n\
+                  {\n\
+                  \"one\"\n\
+                  }\n\
+                  }\n\
+                  }";
+
+    let file = croft_syntax::parse(source, croft_syntax::SourceId(0)).expect("valid syntax");
+    let errors = crate::check(vec![file], None).expect_err("two mistakes");
+
+    let found: Vec<(u32, u32, &str)> = (errors.iter())
+        .map(|e| (e.span.line, e.span.column, e.message.as_str()))
+        .collect();
+
+    assert_eq!(
+        found,
+        [
+            (4, 1, "expected `Int`, found `List<String>`"),
+            (9, 1, "expected `Int`, found `String`"),
+        ]
+    );
+}

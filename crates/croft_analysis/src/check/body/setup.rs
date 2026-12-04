@@ -72,7 +72,8 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             let found = self.expr(value, Some(&result));
 
             if !self.accepts(&result, &found, value) && !self.accepts(&inner, &found, value) {
-                self.error(super::expect::mismatch(&result, &found), value.span);
+                let at = super::expect::given_back(value).span;
+                self.error(super::expect::mismatch(&result, &found), at);
             }
         } else {
             self.expect(value, &result);
