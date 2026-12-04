@@ -186,6 +186,19 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
         self.check_arguments(arguments, &parameters, &command.name, command.span, true);
 
+        let names: Vec<&Identifier> = (command_decl.parameters.iter().flatten())
+            .map(|p| &p.name)
+            .collect();
+
+        let owner = Resolved {
+            context: aggregate.context.clone(),
+            name: format!("{}.{}", aggregate.name, command.name),
+            kind: crate::symbols::SymbolKind::Command,
+        };
+
+        let kind = crate::facts::MemberKind::Parameter;
+        self.note_argument_names(arguments, &names, &parameters, owner, kind);
+
         let name = command.name.clone();
         self.check_known_contract(command_decl, &scope, arguments, &name, command.span);
 

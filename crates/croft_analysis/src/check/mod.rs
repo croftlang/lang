@@ -65,6 +65,9 @@ pub(crate) struct Checker<'a> {
     /// Names resolved so far, with where each was written. `resolve` takes
     /// `&self`, so they are kept here until checking ends.
     references: RefCell<Vec<crate::facts::Reference>>,
+    /// Contexts named in front of names written in full, kept as
+    /// `references` are.
+    contexts: RefCell<Vec<crate::facts::ContextName>>,
     /// Arithmetic with no 32-bit answer, found in bodies and through calls.
     faults: RefCell<evaluate::Faults>,
 }

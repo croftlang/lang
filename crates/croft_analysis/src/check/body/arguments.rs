@@ -1,12 +1,43 @@
 //! Matching call arguments to parameters.
 
-use croft_syntax::ast::Argument;
+use croft_syntax::ast::{Argument, Identifier};
 use croft_syntax::Span;
 
 use super::BodyChecker;
-use crate::types::Type;
+use crate::facts::MemberKind;
+use crate::types::{Resolved, Type};
 
 impl<'c, 'a> BodyChecker<'c, 'a> {
+    /// Notes each named argument as the parameter or field it gives a value
+    /// for, for editors: `id` in `Bed.Open(id: 1)` is `Open`'s parameter.
+    /// `declared` is each parameter's or field's name where it's declared,
+    /// in the order of `parameters`, and `owner` what declares them.
+    pub(super) fn note_argument_names(
+        &mut self,
+        arguments: &[Argument],
+        declared: &[&Identifier],
+        parameters: &[(String, Type)],
+        owner: Resolved,
+        kind: MemberKind,
+    ) {
+        let owner = Type::Named(owner);
+
+        for name in arguments
+            .iter()
+            .filter_map(|argument| argument.name.as_ref())
+        {
+            let Some(index) = declared.iter().position(|d| d.name == name.name) else {
+                continue;
+            };
+
+            let ty = parameters
+                .get(index)
+                .map_or(Type::Unknown, |(_, ty)| ty.clone());
+            let defined = Some(declared[index].span);
+            self.note_member(name, &owner, &ty, kind, defined);
+        }
+    }
+
     /// Matches arguments, positional or named, to parameters, each exactly once.
     pub(super) fn check_arguments(
         &mut self,

@@ -55,6 +55,9 @@ pub struct Facts {
     /// Each built-in type, function or constraint named, such as the `Int`
     /// and the `Range` in `Int where Range(1, 9)`, for editors.
     pub builtins: Vec<BuiltinName>,
+    /// Each context named in front of a name written in full, such as the
+    /// `Std.Files` in `Std.Files.FileError`, for editors.
+    pub contexts: Vec<ContextName>,
     /// The name and type of each `let` with a `Length`, and the most that
     /// `Length` allows, which sizes lists, maps and strings as a field's does.
     pub let_lengths: Vec<(String, Type, i64)>,
@@ -72,6 +75,16 @@ pub struct BuiltinName {
     /// The standard context the name is imported from, when it is one that
     /// two provide, such as `from_hex`.
     pub from: Option<&'static str>,
+}
+
+/// A context named in front of a name written in full: `Ledger` in
+/// `Ledger.Counter.add_one()`, or `Std.Collections` in `Std.Collections.Map`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ContextName {
+    /// Where its first part is written.
+    pub span: Span,
+    /// Its name in full, with every part: `Std.Collections`.
+    pub name: String,
 }
 
 /// A name as written, such as the `Room` in `Room.Error`, and what it names.
@@ -126,9 +139,11 @@ pub struct Member {
     pub defined: Option<Span>,
 }
 
-/// Whether a member is a field or an operation.
+/// Whether a member is a field, an operation, or the parameter a named
+/// argument gives a value for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MemberKind {
     Field,
     Operation,
+    Parameter,
 }

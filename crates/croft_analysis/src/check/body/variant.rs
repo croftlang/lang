@@ -4,6 +4,7 @@ use croft_syntax::ast::Path;
 
 use super::BodyChecker;
 use crate::check::variant::Variant;
+use crate::facts::Reference;
 use crate::symbols::SymbolKind;
 use crate::types::Type;
 
@@ -55,6 +56,23 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
         let first = matches.next()?;
 
-        matches.next().is_none().then_some(first)
+        if matches.next().is_some() {
+            return None;
+        }
+
+        // The variant's own name, for editors: an included error is that
+        // error, and any other variant the enum that declares it.
+        let (_, variant) = &first;
+        let written = path.last();
+
+        let reference = Reference {
+            span: written.span,
+            name: written.name.clone(),
+            target: (variant.error.clone()).unwrap_or_else(|| variant.declared_in.clone()),
+        };
+
+        self.checker.references.borrow_mut().push(reference);
+
+        Some(first)
     }
 }

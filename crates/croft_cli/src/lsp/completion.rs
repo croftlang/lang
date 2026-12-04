@@ -267,6 +267,7 @@ fn members_of(state: &ProjectState, model: &Model, ty: &Type) -> Vec<CompletionI
     for (name, kind) in built_in_members(ty) {
         let kind = match kind {
             MemberKind::Field => CompletionItemKind::FIELD,
+            MemberKind::Parameter => CompletionItemKind::VARIABLE,
             MemberKind::Operation => CompletionItemKind::METHOD,
         };
 

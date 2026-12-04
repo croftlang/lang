@@ -77,10 +77,17 @@ impl<'a> Checker<'a> {
         }
 
         if let Some((_, expected)) = BUILTIN_TYPES.iter().find(|(builtin, _)| *builtin == name) {
+            // `Std.Collections.Map` is noted at `Map`, from its context,
+            // and `Std.Collections` as the context.
+            let from = (written != name)
+                .then(|| standard_context_of(&name))
+                .flatten();
+            self.note_context(scope, &ty.path);
+
             self.facts.builtins.push(BuiltinName {
-                span,
+                span: ty.path.last().span,
                 name: name.clone(),
-                from: None,
+                from,
             });
 
             if *expected != found {

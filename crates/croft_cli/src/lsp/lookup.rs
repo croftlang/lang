@@ -163,6 +163,11 @@ pub fn find_at(state: &ProjectState, id: SourceId, line: u32, column: u32) -> Op
         return Some(Found::Local(local));
     }
 
+    // Any part of `Std.Files` in `Std.Files.FileError` is the context.
+    if let Some(context) = facts.contexts.iter().find(|c| at(c.span, &c.name)) {
+        return Some(Found::Context(context.name.clone(), context.span));
+    }
+
     for (context, table) in &state.analysis.symbols {
         for (name, symbol) in &table.symbols {
             if at(symbol.span, last_part(name)) {
@@ -427,6 +432,7 @@ pub fn about_built_in_member(member: &BuiltInMember, receiver: &Type) -> String 
     let what = match member.kind {
         MemberKind::Field => "A field",
         MemberKind::Operation => "A method",
+        MemberKind::Parameter => "A parameter",
     };
 
     let from = (member.from)
@@ -457,27 +463,39 @@ fn describe_member(state: &ProjectState, member: Written, of: &str, method: bool
     let declared = member.defined.and_then(|span| {
         let text = state.text(span.source)?;
 
+        let line = text.lines().nth(span.line as usize - 1)?;
+
         let written = match member.kind {
-            MemberKind::Field => {
-                let line = text.lines().nth(span.line as usize - 1)?;
-                strip_comment(line).trim().to_string()
-            }
+            MemberKind::Field => strip_comment(line).trim().to_string(),
+            MemberKind::Parameter => parameter_text(line, span.column),
             MemberKind::Operation => declaration_text(text, span.line, SymbolKind::Function, false),
         };
 
-        Some((written, doc_above(text, span.line)))
+        // A parameter on its declaration's own line has no doc of its own:
+        // the comment above is the declaration's.
+        let alone = member.kind != MemberKind::Parameter || line.trim().starts_with(member.name);
+        let doc = if alone {
+            doc_above(text, span.line)
+        } else {
+            String::new()
+        };
+
+        Some((written, doc))
     });
 
     let unknown = Type::Unknown;
     let ty = member.ty.unwrap_or(&unknown);
 
     let (written, doc) = declared.unwrap_or_else(|| match member.kind {
-        MemberKind::Field => (format!("{}: {ty}", member.name), String::new()),
+        MemberKind::Field | MemberKind::Parameter => {
+            (format!("{}: {ty}", member.name), String::new())
+        }
         MemberKind::Operation => (format!("fn {}(…): {ty}", member.name), String::new()),
     });
 
     let what = match member.kind {
         MemberKind::Field => "A field",
+        MemberKind::Parameter => "A parameter",
         MemberKind::Operation if method => "A method",
         MemberKind::Operation => "An operation",
     };
@@ -826,6 +844,36 @@ fn service_outline(state: &ProjectState, target: &Resolved) -> Option<String> {
     lines.push("}".to_string());
 
     Some(lines.join("\n"))
+}
+
+/// A parameter as written from `column` (counted from 1) of `line`, up to
+/// the comma or bracket that ends it: `id: BedId` in `factory Open(id: BedId)`,
+/// with its `where` clause if it has one.
+fn parameter_text(line: &str, column: u32) -> String {
+    let start: usize = line
+        .chars()
+        .take(column as usize - 1)
+        .map(char::len_utf8)
+        .sum();
+    let Some(rest) = line.get(start..) else {
+        return String::new();
+    };
+
+    let rest = strip_comment(rest);
+    let mut depth = 0;
+
+    for (index, c) in rest.char_indices() {
+        match c {
+            '(' | '[' | '{' | '<' => depth += 1,
+            ',' | ')' | ']' | '}' | '>' | '=' if depth == 0 => {
+                return rest[..index].trim_end().to_string();
+            }
+            ')' | ']' | '}' | '>' => depth -= 1,
+            _ => {}
+        }
+    }
+
+    rest.trim_end().to_string()
 }
 
 /// A line without its `//` comment, ignoring `//` inside strings.

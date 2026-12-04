@@ -243,6 +243,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         }
 
         let error = self.checker.find_path(&self.scope, path);
+        self.checker.note_context(&self.scope, path);
 
         (self.checker.variants_of(named).into_iter()).any(|variant| {
             variant.name == *written && variant.error.is_some() && variant.error == error
