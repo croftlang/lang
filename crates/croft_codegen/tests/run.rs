@@ -1844,6 +1844,48 @@ fn splits_lists_at_matching_items() {
     assert_eq!(run("unchecked"), (Some(0), String::new()));
 }
 
+/// A string split into exactly as many parts or lines as a list of strings
+/// holds keeps them all. One more stops a checked build, rather than
+/// dropping the rest, and an unchecked one keeps the parts that fit.
+#[test]
+fn stops_when_a_string_splits_into_more_parts_than_a_list_holds() {
+    run_program("string_split_full");
+
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/string_split_full");
+
+    let run = |target: &str| {
+        let output = generate(&source, target, &format!("string_split_full_{target}"));
+        let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "split"]);
+
+        assert!(
+            built.status.success(),
+            "{}",
+            String::from_utf8_lossy(&built.stderr)
+        );
+
+        let ran = std::process::Command::new(output.join("split"))
+            .output()
+            .expect("it runs");
+
+        fs::remove_dir_all(output).ok();
+
+        (
+            ran.status.code(),
+            String::from_utf8_lossy(&ran.stderr).trim().to_string(),
+        )
+    };
+
+    let full = (Some(1), "a list is full".to_string());
+    assert_eq!(run("split"), full);
+    assert_eq!(run("lines"), full);
+    assert_eq!(run("unchecked_split"), (Some(0), String::new()));
+    assert_eq!(run("unchecked_lines"), (Some(0), String::new()));
+}
+
 /// A constraint whose arguments are only known while the program runs is
 /// checked on a `let`, on the value each `set` gives it, against the
 /// arguments as they were when it was named, and on a parameter whose

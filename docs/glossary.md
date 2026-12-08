@@ -227,7 +227,9 @@ program unless the target sets `checks = false`. Lists are kept the same way: a 
 result with a `Length` holds that many items, a literal holds as many as it
 has, `filter`, `map`, `drop`, `take`, `remove`, `reverse`, `sort` and
 `unique` no more than the list they come from, `add` and `insert` one more, `+` as many as both, `split`
-one more than its string has characters, `lines` as many, and `keys` and
+one more than its string has characters, `lines` as many, each no more than a list of strings with
+nothing to bound it (more parts than that stop the program unless the target sets `checks = false`,
+when the parts that fit are kept), and `keys` and
 `values` as many as the map holds, and a set's `items` as many as it holds. A list with nothing to bound it holds the
 longest `Length` on any list of the same items, or 16 if none has one. A
 `let` list, set or map that `set` changes must say its `Length`, as in

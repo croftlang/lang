@@ -149,15 +149,17 @@ impl<'g, 'a> Writer<'g, 'a> {
                 self.line(format!("{separator} = {value};"));
                 let item = if stable { part_type } else { owned };
                 // A string of n characters splits into at most n + 1 parts.
-                let parts = self.gen.list_type(item, self.gen.bound(bounded) + 1);
-                self.split(&text, &separator, &parts)
+                let most = self.gen.bound(bounded) + 1;
+                let parts = self.gen.list_type(item, most);
+                self.split(&text, &separator, &parts, most)
             }
             "lines" => {
                 let item = if stable { part_type } else { owned };
                 // Every line but an empty last one, which isn't kept, takes
                 // at least one character.
-                let lines = self.gen.list_type(item, self.gen.bound(bounded));
-                self.lines(&text, &lines)
+                let most = self.gen.bound(bounded);
+                let lines = self.gen.list_type(item, most);
+                self.lines(&text, &lines, most)
             }
             "index_of" => {
                 let part = part(self, 0);
@@ -226,8 +228,9 @@ impl<'g, 'a> Writer<'g, 'a> {
 
     /// `text.lines()`: each line, without its `\n` or `\r\n`, borrowed from
     /// `text` or copied, as the item type of `ty` says. A last line that
-    /// ends in `\n` has no empty line after it.
-    fn lines(&mut self, text: &str, ty: &Type) -> String {
+    /// ends in `\n` has no empty line after it. When `text` can have more
+    /// than `most` lines, more than the list holds stop a checked build.
+    fn lines(&mut self, text: &str, ty: &Type, most: i64) -> String {
         let item = list_item(ty).cloned().unwrap_or(Type::String);
         let lines = self.temp(ty);
         let at = self.raw_variable("at", "croft_u16");
@@ -250,14 +253,23 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         self.line(format!("{lines}.length++;"));
         self.close();
+
+        // Text left over is a line the list had no room for.
+        if most > capacity {
+            let full = self.full_message(ty, capacity, "a list is full");
+            self.line(format!("CROFT_CHECK({at} >= {text}.length, {full});"));
+        }
+
         self.clear_unused(&lines, ty);
 
         lines
     }
 
     /// `line.split(",")`: the parts between each separator, each borrowed
-    /// from `text` or copied, as the item type of `ty` says.
-    fn split(&mut self, text: &str, separator: &str, ty: &Type) -> String {
+    /// from `text` or copied, as the item type of `ty` says. When `text` can
+    /// have more than `most` parts, more than the list holds stop a checked
+    /// build.
+    fn split(&mut self, text: &str, separator: &str, ty: &Type, most: i64) -> String {
         let item = list_item(ty).cloned().unwrap_or(Type::String);
         let parts = self.temp(ty);
         let start = self.variable("start", &Type::Int);
@@ -293,6 +305,17 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.close();
         self.line(format!("{start} = {found} + {separator}.length;"));
         self.close();
+
+        // A separator found after the last part means one more part the
+        // list had no room for.
+        if most > capacity {
+            let full = self.full_message(ty, capacity, "a list is full");
+
+            self.line(format!(
+                "CROFT_CHECK({found} < 0 || {separator}.length == 0, {full});"
+            ));
+        }
+
         self.clear_unused(&parts, ty);
 
         parts
