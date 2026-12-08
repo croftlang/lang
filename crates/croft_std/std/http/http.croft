@@ -34,10 +34,13 @@ context Http {
   // `strings_length` are left out, as are any past the first 16. A header
   // that comes more than once, such as `set-cookie`, is kept once, its
   // values joined with `, ` in the order they came; a value that won't fit
-  // beside the ones before it is left out.
+  // beside the ones before it is left out. `cookies` keeps each
+  // `set-cookie` value on its own, in the order they came, leaving out any
+  // past the first 8 or longer than a string.
   value Response {
     status: Int where Range(0, 999)
     headers: Map<String, String> where Length(0, 16)
+    cookies: List<String> where Length(0, 8)
     body: Bytes
   }
 

@@ -490,12 +490,13 @@ takes a URL of up to 1024 characters and a map of up to 8 headers to send,
 `[:]` for none, and `post` and `put` take a body after them. Each gives a
 `Response` (its `status`, its `headers` as a map with names in
 lower case, leaving out any longer than a string and joining the values of a
-header that comes more than once with `, `, and its `body`) or an
+header that comes more than once with `, `, its `cookies`, each `set-cookie`
+value on its own in the order they came, up to 8, and its `body`) or an
 `HttpError`:
 `Unreachable`, `TimedOut` or `TooLarge`. Its `CurlHttp` adapter uses libcurl,
 which also handles HTTPS, so a program that binds it is linked with `-lcurl`.
 It follows at most 10 redirects (301, 302, 303, 307 and 308) and gives the
-last answer's status, headers and body. A 303 turns any request into a `get`
+last answer's status, headers, cookies and body. A 303 turns any request into a `get`
 and a 301 or 302 turns a `post` into one, each leaving the body behind; 307 and
 308 keep the method and the body. It speaks only http and https, redirects included: any other URL,
 such as `file:///etc/passwd`, and an eleventh redirect fail with `Unreachable`.

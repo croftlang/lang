@@ -65,7 +65,7 @@ fn serve(listener: TcpListener, count: usize) {
 /// Answers every request it gets, for as long as the test runs: `/moved`
 /// redirects to `/hello`, `/hello` answers "hello", and `/loop` redirects to
 /// itself until it has been asked 20 times, then answers "looped". Each
-/// answer has an `X-Step` header naming the step.
+/// answer has an `X-Step` header and a cookie naming the step.
 fn serve_redirects(listener: TcpListener) {
     let mut loops = 0;
 
@@ -101,17 +101,17 @@ fn serve_redirects(listener: TcpListener) {
     }
 }
 
-/// A redirect to `location`, with its own `X-Step` header.
+/// A redirect to `location`, with its own `X-Step` header and cookie.
 fn redirect(location: &str, step: &str) -> String {
     format!(
-        "HTTP/1.1 301 Moved Permanently\r\nLocation: {location}\r\nX-Step: {step}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        "HTTP/1.1 301 Moved Permanently\r\nLocation: {location}\r\nX-Step: {step}\r\nSet-Cookie: step={step}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
     )
 }
 
-/// A 200 answer with that body and `X-Step` header.
+/// A 200 answer with that body and `X-Step` header and cookie.
 fn answer(body: &str, step: &str) -> String {
     format!(
-        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nX-Step: {step}\r\nConnection: close\r\n\r\n{body}",
+        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nX-Step: {step}\r\nSet-Cookie: step={step}\r\nConnection: close\r\n\r\n{body}",
         body.len()
     )
 }
@@ -356,7 +356,7 @@ fn follows_few_redirects_keeps_the_last_headers_and_only_speaks_http() {
 
     assert_eq!(
         String::from_utf8_lossy(&ran.stdout),
-        "200\nhello\nfinal\nnone\n3\nunreachable\nunreachable\n"
+        "200\nhello\nfinal\nnone\n4\nstep=final\nunreachable\nunreachable\n"
     );
 
     assert!(ran.status.success());

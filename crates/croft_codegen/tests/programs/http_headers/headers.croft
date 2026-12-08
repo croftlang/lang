@@ -17,6 +17,7 @@ context Headers {
       Console.print(page.headers.get("x-long").unwrap_or("none"))
       Console.print(page.headers.get("set-cookie").unwrap_or("none"))
       Console.print(page.headers.get("x-full").unwrap_or("none"))
+      Console.print(page.cookies.join("|"))
       Unit
     }
   }

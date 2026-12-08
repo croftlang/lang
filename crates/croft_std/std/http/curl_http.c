@@ -84,27 +84,31 @@ static char lower(char c)
     return (char) (c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
 }
 
+/* Whether the first length characters of name, ignoring case, are the
+   known_length characters of known, which is in lower case. */
+static croft_bool same_name(const char *known, size_t known_length, const char *name, size_t length)
+{
+    size_t index = 0;
+
+    if (known_length != length) {
+        return 0;
+    }
+
+    while (index < length && known[index] == lower(name[index])) {
+        index++;
+    }
+
+    return index == length;
+}
+
 /* Where headers already keeps the header named by the first length
    characters of name, ignoring case, or headers->length when it doesn't. */
 static croft_u16 find_header(const croft_map_string_string *headers, const char *name, size_t length)
 {
     croft_u16 entry;
-    size_t index;
 
     for (entry = 0; entry < headers->length; entry++) {
-        const croft_string *key = &headers->keys[entry];
-
-        if (key->length != length) {
-            continue;
-        }
-
-        index = 0;
-
-        while (index < length && key->text[index] == lower(name[index])) {
-            index++;
-        }
-
-        if (index == length) {
+        if (same_name(headers->keys[entry].text, headers->keys[entry].length, name, length)) {
             return entry;
         }
     }
@@ -118,11 +122,14 @@ static croft_u16 find_header(const croft_map_string_string *headers, const char 
    ", " in the order they came, as fetch's Headers.get gives them. A header
    whose name or value is longer than a string is left out, rather than kept
    cut short, and so is a repeated value that won't fit beside the ones
-   before it. */
+   before it. Each set-cookie value is also kept on its own in cookies, in
+   the order they came, as fetch's Headers.getSetCookie gives them, up to
+   as many as cookies holds. */
 static size_t keep_header(char *data, size_t size, size_t count, void *user)
 {
     croft_result_Std_Http_Response_error *out = (croft_result_Std_Http_Response_error *) user;
     croft_map_string_string *headers;
+    croft_string *cookie;
     croft_string *value;
     size_t length = size * count;
     size_t colon = 0;
@@ -133,6 +140,7 @@ static size_t keep_header(char *data, size_t size, size_t count, void *user)
 
     if (starts_response(data, length)) {
         croft_clear(&out->value.headers, sizeof out->value.headers);
+        croft_clear(&out->value.cookies, sizeof out->value.cookies);
 
         return length;
     }
@@ -161,6 +169,18 @@ static size_t keep_header(char *data, size_t size, size_t count, void *user)
 
     if (colon > CROFT_STRING_CAPACITY || end - start > CROFT_STRING_CAPACITY) {
         return length;
+    }
+
+    if (same_name("set-cookie", 10, data, colon)
+        && out->value.cookies.length < sizeof out->value.cookies.items / sizeof out->value.cookies.items[0]) {
+        cookie = &out->value.cookies.items[out->value.cookies.length];
+
+        for (index = start; index < end; index++) {
+            cookie->text[index - start] = data[index];
+        }
+
+        cookie->length = (croft_u16) (end - start);
+        out->value.cookies.length++;
     }
 
     at = find_header(headers, data, colon);

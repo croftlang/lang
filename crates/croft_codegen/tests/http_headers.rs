@@ -15,9 +15,9 @@ use std::thread;
 use support::{compile, generate, has_c_compiler};
 
 /// Answers one request with a short header, a header whose name and one
-/// whose value are longer than the program's strings, a header that comes
-/// twice with its name written two ways, and one that comes twice with
-/// values too long to join into one string.
+/// whose value are longer than the program's strings, three cookies with
+/// the name written two ways and the middle one too long, and a header that
+/// comes twice with values too long to join into one string.
 fn serve(listener: TcpListener) {
     let (mut stream, _) = listener.accept().expect("a connection");
     let mut request = Vec::new();
@@ -30,10 +30,11 @@ fn serve(listener: TcpListener) {
 
     let reply = format!(
         "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nX-Short: short\r\nX-{}: v\r\n\
-         X-Long: {}\r\nSet-Cookie: a=1\r\nset-cookie: b=2\r\nX-Full: {}\r\n\
-         X-Full: {}\r\nConnection: close\r\n\r\nok",
+         X-Long: {}\r\nSet-Cookie: a=1\r\nSet-Cookie: long={}\r\nset-cookie: b=2\r\n\
+         X-Full: {}\r\nX-Full: {}\r\nConnection: close\r\n\r\nok",
         "n".repeat(1100),
         "v".repeat(1100),
+        "c".repeat(40),
         "f".repeat(20),
         "g".repeat(20)
     );
@@ -44,7 +45,8 @@ fn serve(listener: TcpListener) {
 /// A header whose name or value is longer than a string is left out, not
 /// cut short; the rest are kept. A header that comes more than once is kept
 /// once, its values joined with ", " in the order they came, and a value
-/// that won't fit beside the ones before it is left out.
+/// that won't fit beside the ones before it is left out. Each `set-cookie`
+/// value is also kept on its own in `cookies`, in the order they came.
 #[test]
 fn leaves_out_headers_longer_than_a_string_and_joins_repeated_ones() {
     if !has_c_compiler() {
@@ -99,7 +101,7 @@ fn leaves_out_headers_longer_than_a_string_and_joins_repeated_ones() {
     assert_eq!(
         String::from_utf8_lossy(&ran.stdout),
         "content-length,x-short,set-cookie,x-full,connection\nshort\nnone\na=1, b=2\n\
-         ffffffffffffffffffff\n"
+         ffffffffffffffffffff\na=1|b=2\n"
     );
 
     assert!(ran.status.success());
