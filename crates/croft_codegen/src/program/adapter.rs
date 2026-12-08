@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use croft_analysis::types::Resolved;
 use croft_analysis::Type;
-use croft_syntax::ast::ConstraintUse;
+use croft_syntax::ast::{ConstraintUse, ExprKind};
 
 use super::super::types::define::struct_definition;
 use super::constraints::CheckPlace;
@@ -180,6 +180,25 @@ impl<'a> Generator<'a> {
         }
 
         (state, out)
+    }
+
+    /// Whether `adapter`'s `operation` hands its parameters straight to
+    /// native C, which takes a string or `Bytes` of any length, rather than
+    /// working with them in Croft.
+    pub fn is_native_operation(&self, adapter: &Resolved, operation: &str) -> bool {
+        let context = &self.program.contexts[&adapter.context];
+
+        let decl = context
+            .adapters
+            .iter()
+            .find(|a| a.name.name == adapter.name);
+
+        let operation =
+            decl.and_then(|decl| (decl.operations.iter()).find(|op| op.name.name == operation));
+
+        let body = operation.and_then(|operation| operation.body.as_ref());
+
+        matches!(body.map(|body| &body.kind), Some(ExprKind::Native(..)))
     }
 
     /// Whether `adapter` was written for `repository` itself, giving the

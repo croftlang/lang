@@ -3744,3 +3744,95 @@ fn keeps_the_old_copy_when_a_save_fails() {
     assert_eq!(names, ["accoun1.dat", "note.txt", "program"]);
     fs::remove_dir_all(output).ok();
 }
+
+/// A string or `Bytes` longer than a parameter's size stops a checked build
+/// at the call, and is cut to that size when checks are off, so the body of a
+/// function, an adapter or a constraint never works with more than it was
+/// written for. A port the runtime supplies takes
+/// any length.
+#[test]
+fn checks_values_longer_than_their_parameters() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/long_arguments");
+    let mut programs = Vec::new();
+
+    for target in ["test", "unchecked"] {
+        let output = generate(&source, target, "long_arguments");
+        let built = compile(&output, &["croft_runtime.c", "program.c", "-o", target]);
+
+        assert!(
+            built.status.success(),
+            "{}",
+            String::from_utf8_lossy(&built.stderr)
+        );
+
+        programs.push(output.join(target));
+    }
+
+    let run = |program: &Path, case: &str| {
+        let ran = std::process::Command::new(program)
+            .arg(case)
+            .output()
+            .expect("it runs");
+
+        (
+            ran.status.code(),
+            String::from_utf8_lossy(&ran.stdout).trim().to_string(),
+            String::from_utf8_lossy(&ran.stderr).trim().to_string(),
+        )
+    };
+
+    let (checked, unchecked) = (&programs[0], &programs[1]);
+    let printed = |text: &str| (Some(0), text.to_string(), String::new());
+    let stopped = |message: &str| (Some(1), String::new(), message.to_string());
+    let fits = format!("1200000000\n{}", "x".repeat(20));
+
+    assert_eq!(run(checked, "fits"), printed(&fits));
+    assert_eq!(run(unchecked, "fits"), printed(&fits));
+
+    assert_eq!(
+        run(checked, "text"),
+        stopped("scaled: s is longer than 32 characters")
+    );
+    assert_eq!(run(unchecked, "text"), printed("1920000000"));
+
+    assert_eq!(
+        run(checked, "kept"),
+        stopped("keep: s is longer than 32 characters")
+    );
+    assert_eq!(run(unchecked, "kept"), printed(&"x".repeat(32)));
+
+    assert_eq!(
+        run(checked, "bytes"),
+        stopped("weigh: b is longer than 64 bytes")
+    );
+    assert_eq!(run(unchecked, "bytes"), printed("1920000000"));
+
+    assert_eq!(
+        run(checked, "adapter"),
+        stopped("CountedLog.weigh: text is longer than 32 characters")
+    );
+    assert_eq!(run(unchecked, "adapter"), printed("1920000000"));
+
+    assert_eq!(
+        run(checked, "limited"),
+        stopped("limited: s must satisfy Length(0, 10)")
+    );
+    assert_eq!(run(unchecked, "limited"), printed("2000000000"));
+
+    assert_eq!(
+        run(checked, "constraint"),
+        stopped("Wide: text is longer than 32 characters")
+    );
+    assert_eq!(run(unchecked, "constraint"), printed("40"));
+
+    assert_eq!(run(checked, "print"), printed(&"x".repeat(40)));
+    assert_eq!(run(unchecked, "print"), printed(&"x".repeat(40)));
+
+    for program in &programs {
+        fs::remove_dir_all(program.parent().unwrap()).ok();
+    }
+}

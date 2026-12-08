@@ -214,7 +214,9 @@ copying them, unless that string can change before the function returns. A
 string with nothing to bound it, such as a field with no `Length` or a
 `let` that is `set` again later, holds the target's `strings_length`, 32
 unless croft.toml sets it, whatever `Length`s the rest of the program has,
-and a parameter borrows what it is given, of any length. A string too long for where it
+and a parameter borrows what it is given, up to its `Length` or that size. An
+operation the runtime or native C supplies, such as `Console.print` or
+`Files.write`, takes a string or `Bytes` of any length. A string too long for where it
 goes is cut short; unless the target sets `checks = false`, that stops the
 program and says which field it was. `Bytes` are kept the same way: a field, variant field,
 parameter or result with a `Length` holds that many values, a literal holds

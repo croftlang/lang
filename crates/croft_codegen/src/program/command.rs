@@ -259,7 +259,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             .collect();
 
         let mut passed = vec![format!("&{value}")];
-        passed.extend(self.pass_all(&arguments, &rest));
+        passed.extend(self.pass_to_constraint(&arguments, &rest, &constraint.name));
 
         Some(self.call_into(&c_name(&constraint), passed, &Type::Bool))
     }

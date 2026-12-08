@@ -453,3 +453,44 @@ fn stops_at_a_byte_past_255_where_int_has_16_bits() {
         fs::remove_dir_all(z80).ok();
     }
 }
+
+/// The cases of the `long_arguments` program, the same as its desktop test
+/// in run.rs runs.
+const LONG_ARGUMENTS: [&str; 8] = [
+    "fits",
+    "text",
+    "kept",
+    "bytes",
+    "adapter",
+    "limited",
+    "constraint",
+    "print",
+];
+
+/// A string or `Bytes` longer than its parameter stops a checked build and
+/// is cut short in an unchecked one where `int` has 16 bits, as on the
+/// desktop.
+#[test]
+fn fits_long_values_to_their_parameters_where_int_has_16_bits() {
+    if !has_c_compiler() || !has_z88dk() {
+        eprintln!("skipping: no C compiler, or no docker with the {IMAGE} image");
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/long_arguments");
+
+    for target in ["test", "unchecked"] {
+        let desktop = generate(&source, target, &format!("long_arguments_{target}_desktop"));
+        let z80 = generate(&source, target, &format!("long_arguments_{target}_z88dk"));
+
+        let expected = run_on_desktop(&desktop, &LONG_ARGUMENTS);
+        let found = run_on_z88dk(&z80, &LONG_ARGUMENTS);
+
+        for ((case, expected), found) in LONG_ARGUMENTS.iter().zip(expected).zip(found) {
+            assert_eq!(found, expected, "{case} for the {target} target");
+        }
+
+        fs::remove_dir_all(desktop).ok();
+        fs::remove_dir_all(z80).ok();
+    }
+}

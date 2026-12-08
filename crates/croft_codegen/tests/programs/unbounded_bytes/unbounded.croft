@@ -20,8 +20,9 @@ context Packets {
         Err(WrongAnswer)
     }
 
-    // A `Bytes` parameter borrows what it is given, however long.
-    fn size_of(given: Bytes): Int = given.length
+    // A `Bytes` parameter borrows what it is given, up to its `Length`, without
+    // copying it.
+    fn size_of(given: Bytes where Length(0, 300)): Int = given.length
 
     service Check {
         fn run(): Result<Unit, WrongAnswer> {

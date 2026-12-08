@@ -22,8 +22,9 @@ context Notes {
         Err(WrongAnswer)
     }
 
-    // A string parameter borrows what it is given, however long.
-    fn size_of(given: String): Int = given.length
+    // A string parameter borrows what it is given, up to its `Length`, without
+    // copying it.
+    fn size_of(given: String where Length(0, 300)): Int = given.length
 
     service Check {
         fn run(): Result<Unit, WrongAnswer> {

@@ -166,10 +166,14 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         match found {
             Some(found) => {
-                let rest: Vec<(String, Type)> =
-                    self.gen.parameters_of(&found).into_iter().skip(1).collect();
-
+                let parameters = self.gen.parameters_of(&found);
+                let rest = parameters.get(1..).unwrap_or_default();
                 let mut passed = vec![self.pass(value.to_string(), ty)];
+
+                if let Some(first) = parameters.first() {
+                    passed[0] =
+                        self.fitted_to_constraint(passed[0].clone(), ty, first, &found.name);
+                }
 
                 for (index, (parameter, original)) in
                     rest.iter().zip(&constraint.arguments).enumerate()
@@ -183,9 +187,17 @@ impl<'g, 'a> Writer<'g, 'a> {
                     };
 
                     let one = match held_at(index) {
-                        Some(c) => self.pass(c, &parameter.1),
+                        Some(c) => {
+                            let from = self.bounded_type(&c, &parameter.1);
+                            let passed = self.pass(c, &parameter.1);
+                            self.fitted_to_constraint(passed, &from, parameter, &found.name)
+                        }
                         None => self
-                            .pass_all(&[argument], std::slice::from_ref(parameter))
+                            .pass_to_constraint(
+                                &[argument],
+                                std::slice::from_ref(parameter),
+                                &found.name,
+                            )
                             .remove(0),
                     };
 
