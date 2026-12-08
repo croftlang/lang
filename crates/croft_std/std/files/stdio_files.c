@@ -107,6 +107,26 @@ static croft_u16 open_error(void)
     return is_missing() ? CROFT_ERROR_Std_Files_NotFound : CROFT_ERROR_Std_Files_Unreadable;
 }
 
+#ifdef CROFT_HAS_FOLDERS
+/* Looks at `name`, a C string, with stat, which never opens anything:
+   opening a FIFO waits until something writes to it, and opening a device
+   may wait too, so neither may ever reach fopen. Gives 0 when stat fails,
+   with errno saying why, and otherwise 1, with `special` set when what's
+   there isn't a file or a folder. */
+static croft_bool stat_path(const char *name, croft_bool *special)
+{
+    struct stat info;
+
+    if (stat(name, &info) != 0) {
+        return 0;
+    }
+
+    *special = !S_ISREG(info.st_mode) && !S_ISDIR(info.st_mode);
+
+    return 1;
+}
+#endif
+
 /* Reads the whole file into the Bytes `into` writes, failing with NoRoom
    when it holds more than `most` bytes, or more than there is room for. */
 void croft_files_read(croft_string_view path, croft_int most, croft_bytes_writer *into, croft_result_unit_error *out)
@@ -392,7 +412,11 @@ void croft_files_append(croft_string_view path, croft_bytes_view data, croft_res
 void croft_files_exists(croft_string_view path, croft_bool *out)
 {
     char name[CROFT_PATH_CAPACITY + 1];
+#ifdef CROFT_HAS_FOLDERS
+    croft_bool special;
+#else
     FILE *file;
+#endif
 
     if (!to_path(path, name)) {
         *out = 0;
@@ -402,6 +426,18 @@ void croft_files_exists(croft_string_view path, croft_bool *out)
 
     errno = 0;
 
+#ifdef CROFT_HAS_FOLDERS
+    if (!stat_path(name, &special)) {
+        /* A file the program may not reach is still there. */
+        *out = !is_missing();
+
+        return;
+    }
+
+    /* Something that isn't a file or a folder, such as a FIFO, isn't a
+       file here either. */
+    *out = !special;
+#else
     file = fopen(name, "rb");
 
     if (file == 0) {
@@ -414,6 +450,7 @@ void croft_files_exists(croft_string_view path, croft_bool *out)
     *out = 1;
 
     fclose(file);
+#endif
 }
 
 void croft_files_remove(croft_string_view path, croft_result_unit_error *out)
@@ -580,12 +617,17 @@ void croft_files_read_part(croft_string_view path, croft_int offset, croft_int l
 }
 
 /* How many bytes the file holds, by seeking to its end: C89 has no other
-   way. A folder, which fopen may open on some machines, is Unreadable. */
+   way. A folder, which fopen may open on some machines, is Unreadable, and
+   so is anything else that isn't a file, such as a FIFO, where stat can
+   tell. */
 void croft_files_size(croft_string_view path, croft_result_int_error *out)
 {
     char name[CROFT_PATH_CAPACITY + 1];
     FILE *file;
     long end;
+#ifdef CROFT_HAS_FOLDERS
+    croft_bool special;
+#endif
 
     croft_clear(out, sizeof *out);
 
@@ -596,6 +638,20 @@ void croft_files_size(croft_string_view path, croft_result_int_error *out)
     }
 
     errno = 0;
+
+#ifdef CROFT_HAS_FOLDERS
+    if (!stat_path(name, &special)) {
+        fail(&out->error, open_error());
+
+        return;
+    }
+
+    if (special) {
+        fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
+
+        return;
+    }
+#endif
 
     file = fopen(name, "rb");
 

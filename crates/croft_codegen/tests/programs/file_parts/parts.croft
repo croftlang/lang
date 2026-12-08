@@ -3,7 +3,8 @@
 // many bytes the file holds, `part` prints three of them after the first
 // six, `long` how many of 100 there are after the first 50, more than a
 // `Bytes` without a `Length` holds, `past` how many there are past its end,
-// `rename` moves it to moved.txt, and `rename_to` moves short.txt to it.
+// `rename` moves it to moved.txt, `rename_to` moves short.txt to it, and
+// `exists` prints whether there's a file there.
 context Parts {
     export { Run }
 
@@ -40,6 +41,15 @@ context Parts {
             if operation == "rename_to" {
                 Files.rename("short.txt", path)?
                 Console.print("renamed")
+            }
+            if operation == "exists" {
+                let there = Files.exists(path)
+                if there {
+                    Console.print("true")
+                }
+                if !there {
+                    Console.print("false")
+                }
             }
         }
     }
