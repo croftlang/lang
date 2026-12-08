@@ -1,0 +1,15 @@
+[package]
+name = "long_results"
+
+[target.test]
+main = "Start.run"
+
+[target.test.adapters]
+Echo = "PlainEcho"
+
+[target.unchecked]
+main = "Start.run"
+checks = false
+
+[target.unchecked.adapters]
+Echo = "PlainEcho"

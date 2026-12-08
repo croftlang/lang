@@ -8,10 +8,10 @@ use croft_analysis::types::Resolved;
 use croft_analysis::Type;
 use croft_syntax::ast::ConstraintUse;
 
-use super::Writer;
+use super::{Returns, Writer};
 use crate::names::c_string;
 use crate::program::constraints::owner_aggregate;
-use crate::types::bounds::unbounded;
+use crate::types::bounds::{is_bytes, unbounded};
 use crate::types::constant::evaluate;
 
 /// The `Length` of the place whose value is being written: a list, set or
@@ -186,5 +186,50 @@ impl<'g, 'a> Writer<'g, 'a> {
             Some(length) => length.message.clone(),
             None => c_string(plain),
         }
+    }
+
+    /// The C string a checked build stops with when a string or `Bytes` of
+    /// type `from` doesn't fit `target`, of type `to`: `plain`, unless
+    /// `target` is the result. A result with a `Length` of its own names it,
+    /// and one with none names what gives it back and says how to give it a
+    /// `Length` long enough for `from`, since a caller sizes what it keeps
+    /// from the result's type.
+    pub fn too_long_message(&self, target: &str, from: &Type, to: &Type, plain: &str) -> String {
+        let Returns::Value(result) = &self.returns else {
+            return c_string(plain);
+        };
+
+        if self.label.is_empty() || !target.starts_with("(*out)") {
+            return c_string(plain);
+        }
+
+        let room = self.gen.bound(to);
+
+        let broken = (self.growing.as_ref())
+            .filter(|length| unbounded(&length.ty) == unbounded(to) && length.most <= room);
+
+        if let Some(length) = broken {
+            return length.message.clone();
+        }
+
+        let (unit, written) = if is_bytes(to) {
+            ("bytes", "Bytes")
+        } else {
+            ("characters", "String")
+        };
+
+        let longer = format!("{}: the result is longer than {room} {unit}", self.label);
+
+        // Only a result that is the string or `Bytes` itself takes the
+        // `Length` shown.
+        if target != "(*out)" || unbounded(result) != unbounded(to) {
+            return c_string(&longer);
+        }
+
+        let most = self.gen.bound(from);
+
+        c_string(&format!(
+            "{longer}: give the result a Length, such as `: {written} where Length(0, {most})`"
+        ))
     }
 }

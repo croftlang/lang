@@ -499,6 +499,20 @@ fn checks_long_values_against_constraints_where_int_has_16_bits() {
     runs_cases_as_on_the_desktop("constraint_views", &CONSTRAINT_VIEWS);
 }
 
+/// The cases of the `long_results` program, the same as its desktop test in
+/// run.rs runs.
+const LONG_RESULTS: [&str; 7] = [
+    "fits", "function", "bytes", "capped", "early", "service", "adapter",
+];
+
+/// A string or `Bytes` longer than its result stops a checked build naming
+/// what gave it back, and is cut short in an unchecked one, where `int` has
+/// 16 bits, as on the desktop.
+#[test]
+fn fits_long_values_to_their_results_where_int_has_16_bits() {
+    runs_cases_as_on_the_desktop("long_results", &LONG_RESULTS);
+}
+
 /// Runs each case of the program `name`, with its `test` and `unchecked`
 /// targets, on z88dk and on the desktop, and expects the same from both.
 fn runs_cases_as_on_the_desktop(name: &str, cases: &[&str]) {

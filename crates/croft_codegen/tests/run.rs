@@ -3837,6 +3837,91 @@ fn checks_values_longer_than_their_parameters() {
     }
 }
 
+/// A string or `Bytes` longer than a result's size stops a checked build
+/// naming what gave it back and how to give the result a `Length` that fits
+/// it, or the result's own `Length` when it has one, and is cut to that size
+/// when checks are off. Functions, early returns, services and adapters say
+/// the same.
+#[test]
+fn names_what_gives_back_a_value_longer_than_its_result() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/long_results");
+    let mut programs = Vec::new();
+
+    for target in ["test", "unchecked"] {
+        let output = generate(&source, target, "long_results");
+        let built = compile(&output, &["croft_runtime.c", "program.c", "-o", target]);
+
+        assert!(
+            built.status.success(),
+            "{}",
+            String::from_utf8_lossy(&built.stderr)
+        );
+
+        programs.push(output.join(target));
+    }
+
+    let run = |program: &Path, case: &str| {
+        let ran = std::process::Command::new(program)
+            .arg(case)
+            .output()
+            .expect("it runs");
+
+        (
+            ran.status.code(),
+            String::from_utf8_lossy(&ran.stdout).trim().to_string(),
+            String::from_utf8_lossy(&ran.stderr).trim().to_string(),
+        )
+    };
+
+    let (checked, unchecked) = (&programs[0], &programs[1]);
+    let printed = |text: &str| (Some(0), text.to_string(), String::new());
+    let stopped = |message: &str| (Some(1), String::new(), message.to_string());
+    let cut = "X".repeat(32);
+
+    let longer = |owner: &str| {
+        format!(
+            "{owner}: the result is longer than 32 characters: give the result a Length, \
+             such as `: String where Length(0, 100)`"
+        )
+    };
+
+    assert_eq!(run(checked, "fits"), printed(&"X".repeat(20)));
+    assert_eq!(run(unchecked, "fits"), printed(&"X".repeat(20)));
+
+    for (case, owner) in [
+        ("function", "shout"),
+        ("early", "early"),
+        ("service", "Notes.say"),
+        ("adapter", "PlainEcho.echo"),
+    ] {
+        assert_eq!(run(checked, case), stopped(&longer(owner)), "{case}");
+        assert_eq!(run(unchecked, case), printed(&cut), "{case}");
+    }
+
+    assert_eq!(
+        run(checked, "bytes"),
+        stopped(
+            "raw: the result is longer than 64 bytes: give the result a Length, \
+             such as `: Bytes where Length(0, 100)`"
+        )
+    );
+    assert_eq!(run(unchecked, "bytes"), printed("64"));
+
+    assert_eq!(
+        run(checked, "capped"),
+        stopped("capped: the result must satisfy Length(0, 36)")
+    );
+    assert_eq!(run(unchecked, "capped"), printed(&"X".repeat(36)));
+
+    for program in &programs {
+        fs::remove_dir_all(program.parent().unwrap()).ok();
+    }
+}
+
 /// A constraint reads the string or `Bytes` it checks where it is, at any
 /// length, wherever it's checked: on a parameter, a field, a `let` or a
 /// result, and in its arguments. What its body makes from it is as long as

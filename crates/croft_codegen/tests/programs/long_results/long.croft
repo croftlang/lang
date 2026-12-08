@@ -1,0 +1,72 @@
+// Gives back strings and `Bytes` longer than a result's size from a
+// function, a service, an adapter and an early return, picked by the first
+// argument. Each result keeps the target's size, so a checked build stops
+// naming what gave it back, and an unchecked one cuts it short.
+context Long {
+  import { repeat, to_bytes, to_upper } from Std.Text
+
+  port Echo {
+    fn echo(text: String where Length(0, 100)): String
+  }
+
+  adapter PlainEcho for Echo {
+    fn echo(text) = text
+  }
+
+  constraint Shouting(text: String) = text == text.to_upper()
+
+  fn shout(note: String where Length(0, 100), Shouting): String = note
+  fn raw(b: Bytes where Length(0, 100)): Bytes = b
+  fn capped(note: String where Length(0, 100)): String where Length(0, 36) = note
+
+  // Gives `note` back early unless it's empty.
+  fn early(note: String where Length(0, 100)): String = {
+    if note.length > 0 {
+      note
+    }
+    "empty"
+  }
+
+  service Notes {
+    fn say(note: String where Length(0, 100)): String = note
+  }
+
+  // How many characters to make for a case: one that fits a string, or more.
+  fn count_for(case: String): Int = {
+    if case == "fits" {
+      20
+    }
+    40
+  }
+
+  service Start {
+    fn run() {
+      calls { Arguments, Console, Echo }
+    } = {
+      let case = Arguments.all().first.unwrap_or("")
+      let note: String where Length(0, 100) = "X".repeat(count_for(case))
+      let bytes: Bytes where Length(0, 100) = "y".repeat(2 * count_for(case)).to_bytes()
+      if case == "fits" {
+        Console.print(shout(note))
+      }
+      if case == "function" {
+        Console.print(shout(note))
+      }
+      if case == "bytes" {
+        Console.print(raw(bytes).length.to_string())
+      }
+      if case == "capped" {
+        Console.print(capped(note))
+      }
+      if case == "early" {
+        Console.print(early(note))
+      }
+      if case == "service" {
+        Console.print(Notes.say(note))
+      }
+      if case == "adapter" {
+        Console.print(Echo.echo(note))
+      }
+    }
+  }
+}
