@@ -125,10 +125,11 @@ impl Known {
         Some(Known::Number { units, places })
     }
 
-    /// How many characters or items it holds, for `.length` and `Length`.
+    /// How many bytes or items it holds, for `.length` and `Length`: a
+    /// string counts its UTF-8 bytes, as the program does when it runs.
     pub(crate) fn length(&self) -> Option<Known> {
         let length = match self {
-            Known::Text(text) => text.chars().count(),
+            Known::Text(text) => text.len(),
             Known::List(items) => items.len(),
             _ => return None,
         };
@@ -422,8 +423,10 @@ mod tests {
         assert_eq!(Known::decimal("0.05").unwrap().describe(), "0.05");
     }
 
+    /// The program counts a string's UTF-8 bytes when it runs, so the
+    /// compiler does too.
     #[test]
-    fn length_counts_characters_not_bytes() {
-        assert_eq!(Known::Text("café".into()).length(), Some(Known::int(4)));
+    fn length_counts_bytes_not_characters() {
+        assert_eq!(Known::Text("café".into()).length(), Some(Known::int(5)));
     }
 }

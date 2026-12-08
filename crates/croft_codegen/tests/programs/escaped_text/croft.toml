@@ -1,0 +1,4 @@
+[package]
+name = "escaped_text"
+
+[target.test]

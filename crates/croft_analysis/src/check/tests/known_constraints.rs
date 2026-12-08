@@ -86,6 +86,17 @@ fn a_string_length_is_checked() {
     );
 }
 
+/// A string's length counts bytes, as the program counts them: `é` is two.
+#[test]
+fn a_string_length_counts_bytes() {
+    let source = clinic("fn admit(name: String where Length(1, 4)): String = name\n fn treat(): String = admit(\"café\")");
+
+    assert_error(
+        &source,
+        "`admit` is given `\"café\"` for `name`, which breaks `Length(1, 4)`",
+    );
+}
+
 #[test]
 fn each_item_of_a_known_list_is_checked() {
     let source = clinic(

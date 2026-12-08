@@ -144,7 +144,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                 // no value, so its value takes the least room.
                 let (c, given) = match &argument.value.kind {
                     ExprKind::String(text) if is_string(&inner) => {
-                        (None, self.gen.text_type(text.chars().count() as i64))
+                        (None, self.gen.text_type(text.len() as i64))
                     }
                     _ => {
                         let (c, bounded) = self.eval(&argument.value, Some(&inner));

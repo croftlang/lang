@@ -381,3 +381,26 @@ fn writes_out_values_with_debug_where_int_has_16_bits() {
     fs::remove_dir_all(desktop).ok();
     fs::remove_dir_all(z80).ok();
 }
+
+/// zsdcc reads `\?` and octal escapes as the desktop does, so text with
+/// trigraphs and UTF-8 prints the same bytes where `int` has 16 bits, and
+/// a string's bytes break the same `Length`.
+#[test]
+fn prints_text_as_written_where_int_has_16_bits() {
+    if !has_c_compiler() || !has_z88dk() {
+        eprintln!("skipping: no C compiler, or no docker with the {IMAGE} image");
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/escaped_text");
+    let desktop = generate(&source, "test", "escaped_text_z88dk_desktop");
+    let z80 = generate(&source, "test", "escaped_text_z88dk");
+
+    let expected = run_on_desktop(&desktop, &["x"]);
+    let found = run_on_z88dk(&z80, &["x"]);
+
+    assert_eq!(found, expected);
+    assert_eq!(found[0].0, Some(1));
+    fs::remove_dir_all(desktop).ok();
+    fs::remove_dir_all(z80).ok();
+}
