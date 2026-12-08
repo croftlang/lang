@@ -104,6 +104,16 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
             ));
         }
 
+        if let Some((first, second)) = same_file_name(&native) {
+            return Err(Diagnostic::new(
+                format!(
+                    "native files `{}` and `{}` would overwrite each other in `target/croft/{}`: rename one",
+                    first.name, second.name, target_name.name
+                ),
+                second.span,
+            ));
+        }
+
         targets.push(TargetConfig {
             name: target_name,
             main: target.main.as_ref().map(name),
@@ -213,6 +223,21 @@ fn generated_file(path: &str) -> Option<&'static str> {
     (GENERATED_FILES.into_iter())
         .chain(adapters)
         .find(|generated| generated.eq_ignore_ascii_case(file))
+}
+
+/// The first native file whose file name an earlier one already has, with
+/// that earlier one. Both are copied into the target's folder under their
+/// file names, so the second would overwrite the first. Names are compared
+/// whatever their case, as in `generated_file`.
+fn same_file_name(native: &[Identifier]) -> Option<(&Identifier, &Identifier)> {
+    native.iter().enumerate().find_map(|(at, second)| {
+        let name = file_name(&second.name);
+
+        native[..at]
+            .iter()
+            .find(|first| file_name(&first.name).eq_ignore_ascii_case(name))
+            .map(|first| (first, second))
+    })
 }
 
 /// The error for a package or target name that isn't plain.

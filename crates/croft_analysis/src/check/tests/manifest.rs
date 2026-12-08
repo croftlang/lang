@@ -583,3 +583,34 @@ fn native_files_cant_take_the_names_croft_writes() {
         assert_eq!((error.span.line, error.message), (6, message), "{text}");
     }
 }
+
+/// Native files are copied into one folder under their own names, so two
+/// with the same name in different folders would overwrite each other.
+/// The second is reported on its line, whatever its case, and the same name
+/// in two targets is fine, since each target has its own folder.
+#[test]
+fn native_files_in_a_target_have_different_names() {
+    let text = "[package]\nname = \"p\"\n\n[target.desktop]\nnative = [\"a/x.c\", \"b/y.c\"]\n\n[target.zx]\nnative = [\"zx/x.c\"]\n";
+    assert!(Manifest::parse(text, SourceId(1)).is_ok());
+
+    let wrong = [
+        ("a/x.c", "b/x.c"),
+        ("a/x.c", "b/X.C"),
+        ("x.c", "lib\\\\x.c"),
+        ("a/keys.h", "keys.h"),
+    ];
+
+    for (first, second) in wrong {
+        let text = format!(
+            "[package]\nname = \"p\"\n\n[target.desktop]\nnative = [\"{first}\", \"keys.c\",\n  \"{second}\"]\n"
+        );
+        let error = Manifest::parse(&text, SourceId(1)).unwrap_err();
+        let written = second.replace("\\\\", "\\");
+
+        let message = format!(
+            "native files `{first}` and `{written}` would overwrite each other in `target/croft/desktop`: rename one"
+        );
+
+        assert_eq!((error.span.line, error.message), (6, message), "{text}");
+    }
+}
