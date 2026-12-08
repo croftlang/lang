@@ -9,7 +9,7 @@ fn reports_a_value_that_holds_itself() {
     assert_error(
         &dungeon("value Node { next: Option<Node> }"),
         "value `Node` holds itself, so it has no known size, and every type needs one; \
-         hold an id instead of `Node`, such as a list of ids",
+         hold an index into a list instead of `Node`, such as `next: Option<Int>`",
     );
 }
 
@@ -18,7 +18,7 @@ fn reports_a_value_that_holds_itself_in_a_list() {
     assert_error(
         &dungeon("value Node { children: List<Node> }"),
         "value `Node` holds itself, so it has no known size, and every type needs one; \
-         hold an id instead of `Node`, such as a list of ids",
+         hold an index into a list instead of `Node`, such as `children: List<Int>`",
     );
 }
 
@@ -27,7 +27,7 @@ fn reports_a_single_value_type_that_holds_itself() {
     assert_error(
         &dungeon("value Id: Id"),
         "value `Id` holds itself, so it has no known size, and every type needs one; \
-         hold an id instead of `Id`, such as a list of ids",
+         hold an index into a list instead of `Id`, such as `value Id: Int`",
     );
 }
 
@@ -36,7 +36,7 @@ fn reports_an_enum_that_holds_itself() {
     assert_error(
         &dungeon("enum Tree {\n  Leaf\n  Branch(left: Tree, right: Tree)\n}"),
         "enum `Tree` holds itself, so it has no known size, and every type needs one; \
-         hold an id instead of `Tree`, such as a list of ids",
+         hold an index into a list instead of `Tree`, such as `left: Int`",
     );
 }
 
@@ -55,14 +55,14 @@ fn reports_types_that_hold_each_other_once() {
         &dungeon("value Ward { beds: List<Bed> }\nvalue Bed { ward: Ward }"),
         "value `Ward` goes round in a circle: `Ward` holds `Bed`, which holds `Ward`, \
          so they have no known size, and every type needs one; \
-         hold an id instead of one of them, such as a list of ids",
+         hold an index into a list instead of one of them, such as `beds: List<Int>`",
     );
 
     assert_error(
         &dungeon("value A: B\nvalue B: A"),
         "value `A` goes round in a circle: `A` holds `B`, which holds `A`, \
          so they have no known size, and every type needs one; \
-         hold an id instead of one of them, such as a list of ids",
+         hold an index into a list instead of one of them, such as `value A: Int`",
     );
 }
 
@@ -72,7 +72,7 @@ fn reports_a_circle_through_an_enum() {
         &dungeon("enum Shape {\n  Dot\n  Group(parts: Parts)\n}\nvalue Parts { all: List<Shape> }"),
         "enum `Shape` goes round in a circle: `Shape` holds `Parts`, which holds `Shape`, \
          so they have no known size, and every type needs one; \
-         hold an id instead of one of them, such as a list of ids",
+         hold an index into a list instead of one of them, such as `parts: Int`",
     );
 }
 
@@ -82,13 +82,13 @@ fn reports_enums_that_include_each_other() {
         &dungeon("enum Move {\n  include Turn\n  Stay\n}\nenum Turn {\n  include Move\n  Left\n}"),
         "enum `Move` goes round in a circle: `Move` holds `Turn`, which holds `Move`, \
          so they have no known size, and every type needs one; \
-         hold an id instead of one of them, such as a list of ids",
+         hold an index into a list instead of one of them",
     );
 
     assert_error(
         &dungeon("enum Move {\n  include Move\n  Stay\n}"),
         "enum `Move` holds itself, so it has no known size, and every type needs one; \
-         hold an id instead of `Move`, such as a list of ids",
+         hold an index into a list instead of `Move`",
     );
 }
 
@@ -104,7 +104,7 @@ fn reports_enums_of_errors_that_include_each_other() {
         &source,
         "enum `DoorError` goes round in a circle: `DoorError` holds `GateError`, \
          which holds `DoorError`, so they have no known size, and every type needs one; \
-         hold an id instead of one of them, such as a list of ids",
+         hold an index into a list instead of one of them",
     );
 }
 
@@ -116,7 +116,7 @@ fn reports_a_circle_through_a_generic_value_at_the_type_using_it() {
         &source,
         "value `Node` goes round in a circle: `Node` holds `Pair<Node>`, which holds `Node`, \
          so they have no known size, and every type needs one; \
-         hold an id instead of one of them, such as a list of ids",
+         hold an index into a list instead of one of them, such as `links: Int`",
     );
 }
 
@@ -125,7 +125,7 @@ fn reports_only_the_circle_and_not_what_holds_it() {
     assert_error(
         &dungeon("value Outer { inner: Node }\nvalue Node { next: Option<Node> }"),
         "value `Node` holds itself, so it has no known size, and every type needs one; \
-         hold an id instead of `Node`, such as a list of ids",
+         hold an index into a list instead of `Node`, such as `next: Option<Int>`",
     );
 }
 
@@ -139,7 +139,7 @@ fn reports_a_generic_value_that_holds_itself() {
     assert_error(
         &source,
         "value `Box<Int>` holds itself, so it has no known size, and every type needs one; \
-         hold an id instead of `Box<Int>`, such as a list of ids",
+         hold an index into a list instead of `Box<Int>`, such as `next: Option<Int>`",
     );
 }
 
@@ -159,6 +159,37 @@ fn reports_a_circle_across_contexts() {
     assert_error(
         source,
         "value `Ward` goes round in a circle: `Ward` holds `Beds.Bed`, which holds `Ward`, \
+         so they have no known size, and every type needs one; \
+         hold an index into a list instead of one of them, such as `beds: List<Int>`",
+    );
+}
+
+#[test]
+fn reports_an_entity_that_holds_itself() {
+    let source = "context Dungeon {\n\
+                    identity RoomId for Room: Int\n\
+                    identity EnemyId for Enemy: Int\n\
+                    aggregate Room {\n\
+                      id: RoomId\n\
+                      entity Enemy {\n\
+                        id: EnemyId\n\
+                        leader: Option<Enemy>\n\
+                      }\n\
+                    }\n\
+                  }";
+
+    assert_error(
+        source,
+        "entity `Room.Enemy` holds itself, so it has no known size, and every type needs one; \
+         hold an id instead of `Room.Enemy`, such as a list of ids",
+    );
+}
+
+#[test]
+fn tells_a_circle_through_an_aggregate_to_hold_an_id() {
+    assert_error(
+        &dungeon("aggregate Room { id: RoomId  doors: List<Door> }\nvalue Door { to: Room }"),
+        "aggregate `Room` goes round in a circle: `Room` holds `Door`, which holds `Room`, \
          so they have no known size, and every type needs one; \
          hold an id instead of one of them, such as a list of ids",
     );

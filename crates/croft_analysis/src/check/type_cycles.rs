@@ -2,13 +2,15 @@
 //! is kept whole inside whatever holds it, in a list, an option or a field
 //! alike, so a type that holds itself would need room for itself inside
 //! itself and has no size. Every type needs a known size, so the way round
-//! is to hold an id of the other one instead.
+//! is to hold an id of the other one instead, or, for a value with no
+//! identity, its index into a list.
 //!
 //! The fields of errors aren't followed: what an error can hold is checked
 //! on its own (`held_errors`), and one that holds itself is reported there.
 
 use std::collections::{HashMap, HashSet};
 
+use croft_syntax::ast::{Field, TypeExpr};
 use croft_syntax::Span;
 
 use super::{Checker, Scope};
@@ -59,7 +61,8 @@ impl<'a> Checker<'a> {
             reported.extend(circle.iter().cloned());
 
             if places.insert((span.source.0, span.line, span.column)) {
-                self.error(circle_message(&circle), span);
+                let message = self.circle_message(&circle);
+                self.error(message, span);
             }
         }
     }
@@ -208,6 +211,133 @@ impl<'a> Checker<'a> {
 
         false
     }
+
+    /// What to tell the user about `circle`. Names from another context than
+    /// the first are written in full.
+    fn circle_message(&self, circle: &[Resolved]) -> String {
+        let first = &circle[0];
+        let word = kind_word(first.kind);
+        let name = &first.name;
+        let advice = self.circle_advice(circle);
+
+        if circle.len() == 1 {
+            return format!(
+                "{word} `{name}` holds itself, so it has no known size, \
+                 and every type needs one; {advice}"
+            );
+        }
+
+        let named = |held: &Resolved| {
+            if held.context == first.context {
+                return format!("`{}`", held.name);
+            }
+
+            format!("`{}.{}`", held.context, held.name)
+        };
+
+        let steps: Vec<String> = circle.iter().chain(&circle[..1]).map(named).collect();
+
+        format!(
+            "{word} `{name}` goes round in a circle: {} holds {}, so they have no known size, \
+             and every type needs one; {advice}",
+            steps[0],
+            steps[1..].join(", which holds "),
+        )
+    }
+
+    /// What to hold instead, for the message about `circle`. An aggregate
+    /// or entity in it has an identity, so the way round is its id; values,
+    /// enums and events have none, so it's an index into a list, shown on
+    /// the first type's own field when there's one to show.
+    fn circle_advice(&self, circle: &[Resolved]) -> String {
+        let instead = match circle {
+            [only] => format!("`{}`", only.name),
+            _ => "one of them".to_string(),
+        };
+
+        let identified = (circle.iter())
+            .any(|held| matches!(held.kind, SymbolKind::Aggregate | SymbolKind::Entity));
+
+        if identified {
+            return format!("hold an id instead of {instead}, such as a list of ids");
+        }
+
+        let advice = format!("hold an index into a list instead of {instead}");
+        let next = &circle[1 % circle.len()];
+
+        match self.field_with_index(&circle[0], next) {
+            Some(field) => format!("{advice}, such as `{field}`"),
+            None => advice,
+        }
+    }
+
+    /// The first field of `named` that holds `next`, written with an `Int`
+    /// in its place: `next: Option<Int>` for `next: Option<Node>`, or
+    /// `value Id: Int` for a single-value type. `None` when `named` only
+    /// holds `next` through an `include` line.
+    fn field_with_index(&self, named: &Resolved, next: &Resolved) -> Option<String> {
+        let holds_next = |scope: &Scope, field: &Field| {
+            let mut held = Vec::new();
+            add_held(&self.lower_type(scope, &field.ty), &mut held);
+
+            held.contains(next)
+        };
+
+        if named.kind == SymbolKind::Enum {
+            return (self.variants_of(named).into_iter())
+                .filter(|variant| variant.error.is_none())
+                .find_map(|variant| {
+                    let field =
+                        (variant.fields.iter()).find(|field| holds_next(&variant.scope, field))?;
+                    let ty = self.with_index(&variant.scope, &field.ty, next);
+
+                    Some(format!("{}: {ty}", field.name.name))
+                });
+        }
+
+        let scope = self.scope_of(named);
+        let fields = self.fields_of(named)?;
+        let field = fields.iter().find(|field| holds_next(&scope, field))?;
+        let ty = self.with_index(&scope, &field.ty, next);
+
+        if self.is_single_value(named) {
+            return Some(format!("value {}: {ty}", named.name));
+        }
+
+        Some(format!("{}: {ty}", field.name.name))
+    }
+
+    /// `ty` as written, with `Int` wherever it names `next`.
+    fn with_index(&self, scope: &Scope, ty: &TypeExpr, next: &Resolved) -> String {
+        if self.lower_type(scope, ty) == Type::Named(next.clone()) {
+            return "Int".to_string();
+        }
+
+        let mut text = ty.path.text();
+
+        if let Some(number) = ty.number {
+            text.push_str(&format!("<{number}>"));
+        } else if !ty.arguments.is_empty() {
+            let arguments: Vec<String> = (ty.arguments.iter())
+                .map(|argument| self.with_index(scope, argument, next))
+                .collect();
+
+            text.push_str(&format!("<{}>", arguments.join(", ")));
+        }
+
+        text
+    }
+
+    /// Whether `named` is a value written around one value: `value Id: Int`.
+    fn is_single_value(&self, named: &Resolved) -> bool {
+        if named.kind != SymbolKind::Value {
+            return false;
+        }
+
+        let context = &self.program.contexts[&named.context];
+
+        (context.values.iter()).any(|value| value.name.name == named.name && value.single)
+    }
 }
 
 /// Adds each type of a held kind that `ty` keeps whole inside it, through
@@ -264,40 +394,6 @@ fn circle_from(
     let mut seen = HashSet::from([start.clone()]);
 
     follow(start, start, holds, &mut way, &mut seen).then_some(way)
-}
-
-/// What to tell the user about `circle`. Names from another context than
-/// the first are written in full.
-fn circle_message(circle: &[Resolved]) -> String {
-    let first = &circle[0];
-    let word = kind_word(first.kind);
-    let name = &first.name;
-
-    let advice = "and every type needs one; hold an id instead of";
-
-    if circle.len() == 1 {
-        return format!(
-            "{word} `{name}` holds itself, so it has no known size, \
-             {advice} `{name}`, such as a list of ids"
-        );
-    }
-
-    let named = |held: &Resolved| {
-        if held.context == first.context {
-            return format!("`{}`", held.name);
-        }
-
-        format!("`{}.{}`", held.context, held.name)
-    };
-
-    let steps: Vec<String> = circle.iter().chain(&circle[..1]).map(named).collect();
-
-    format!(
-        "{word} `{name}` goes round in a circle: {} holds {}, so they have no known size, \
-         {advice} one of them, such as a list of ids",
-        steps[0],
-        steps[1..].join(", which holds "),
-    )
 }
 
 /// The word a declaration of `kind` is written with.
