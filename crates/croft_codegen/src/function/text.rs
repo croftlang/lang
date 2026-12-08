@@ -1,10 +1,12 @@
 //! String and `Bytes` fields kept in a `croft_text_N` or `croft_bytes_N` of
 //! their own size: read where they are, and written with a check, when checks
-//! are on, that they fit.
+//! are on, that they fit. A whole number given to a field kept in a narrower
+//! C type is checked against the field's `Range` before it's cut down.
 
 use croft_analysis::types::Resolved;
 use croft_analysis::Type;
 
+use super::range::Span;
 use super::Writer;
 use crate::names::c_string;
 
@@ -63,8 +65,36 @@ impl<'g, 'a> Writer<'g, 'a> {
             // A list is already in the field's size: `value` made it so.
             Some(Type::SizedList(..)) => self.line(format!("{target} = {value};")),
             Some(kept) => self.store_text(&target, value, self.gen.bound(&kept), &label),
-            None => self.line(format!("{target} = {value};")),
+            None => {
+                self.check_before_narrowing(owner, field, value);
+                self.line(format!("{target} = {value};"));
+            }
         }
+    }
+
+    /// Checks `value`, a whole number given to field `field` of `owner`,
+    /// against the `Range` that keeps the field in a narrower C type, when
+    /// checks are on, before it's cut down to fit. A value known to be
+    /// inside that `Range` isn't checked.
+    fn check_before_narrowing(&mut self, owner: Option<&Resolved>, field: &str, value: &str) {
+        let Some(owner) = owner else { return };
+        let Some(range) = self.gen.field_range(owner, field) else {
+            return;
+        };
+
+        let known = (value.trim_end_matches('L').parse::<i64>().ok())
+            .map(|number| Span::new(number, number))
+            .or_else(|| self.ranges.get(value).copied());
+
+        if known.is_some_and(|known| known.low >= range.low && known.high <= range.high) {
+            return;
+        }
+
+        let Some(check) = self.gen.narrow_field_check(owner, field) else {
+            return;
+        };
+
+        self.checked_call(&format!("{check}({value});"));
     }
 
     /// Reads field `field` of `owner` at `place`.

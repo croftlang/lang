@@ -1,0 +1,5 @@
+[package]
+name = "narrow_fields"
+
+[target.test]
+main = "Start.run"

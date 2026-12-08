@@ -175,10 +175,20 @@ impl<'a> Generator<'a> {
         let fields = self.model.fields(named);
         let invariants = self.value_invariants(named);
 
+        // The `Range` that keeps a field in a narrower C type was checked
+        // before the value was cut down to fit, and the field can't hold
+        // anything past it.
+        let narrowing: Vec<Option<ConstraintUse>> = (fields.iter())
+            .map(|(field, _, _)| self.narrowing_range(named, field))
+            .collect();
+
+        let checked = |index: usize, constraint: &ConstraintUse| {
+            narrowing[index].as_ref() != Some(constraint)
+        };
+
         if invariants.is_empty()
-            && fields
-                .iter()
-                .all(|(_, _, field)| field.constraints.is_empty())
+            && (fields.iter().enumerate())
+                .all(|(index, (_, _, field))| !field.constraints.iter().any(|c| checked(index, c)))
         {
             return None;
         }
@@ -205,14 +215,14 @@ impl<'a> Generator<'a> {
             None => "p_value->".to_string(),
         };
 
-        for (field, field_type, decl) in &fields {
+        for (index, (field, field_type, decl)) in fields.iter().enumerate() {
             let mut place = format!("{holder}{field}");
 
             if let Some((byte, mask)) = self.flag_bit(named, field) {
                 place = format!("((p_value->croft_flags[{byte}] & {mask}) != 0)");
             }
 
-            for constraint in &decl.constraints {
+            for constraint in decl.constraints.iter().filter(|c| checked(index, c)) {
                 writer.check_constraint(
                     &place,
                     field_type,
@@ -240,6 +250,41 @@ impl<'a> Generator<'a> {
             writer,
             &self.signature(&name, &[], &[("value".to_string(), ty)], None),
         );
+
+        Some(name)
+    }
+
+    /// The function that checks a whole number given to field `field` of
+    /// `named`, before it's cut down to the narrower C type the field is
+    /// kept in, against the `Range` that decides that type: cut down, 356
+    /// given to a `croft_u8` would be 100. Generated once for each field.
+    pub fn narrow_field_check(&self, named: &Resolved, field: &str) -> Option<String> {
+        let range = self.narrowing_range(named, field)?;
+        let name = format!("croft_check_field_{}_{field}", c_name(named));
+        let parameters = [("value".to_string(), Type::Int)];
+        let signature = self.signature(&name, &[], &parameters, None);
+
+        let written = (self.checks.borrow().iter())
+            .any(|(prototype, _)| prototype.strip_suffix(';') == Some(signature.as_str()));
+
+        if written {
+            return Some(name);
+        }
+
+        let place = CheckPlace {
+            context: &named.context,
+            aggregate: owner_aggregate(named),
+            label: &named.name,
+        };
+
+        let mut writer = self.check_writer(&place);
+        writer.bind_parameters(&parameters);
+
+        let (value, _) = writer.lookup("value").expect("a bound parameter");
+        let what = format!("{}: {field}", named.name);
+        writer.check_constraint(&value, &Type::Int, &range, &what);
+
+        self.add_check(writer, &signature);
 
         Some(name)
     }

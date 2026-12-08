@@ -1045,6 +1045,60 @@ fn keeps_errors_in_the_fields_of_errors() {
     run_program("error_fields_of_errors");
 }
 
+/// A whole-number field whose `Range` fits a `croft_u8` or `croft_u16` is
+/// checked against that `Range` before a value is cut down to fit, however
+/// the field is filled: 356 cut down to a `croft_u8` would be 100 and pass.
+#[test]
+fn checks_narrow_fields_before_cutting_values_down() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/narrow_fields");
+    let output = generate(&source, "test", "narrow_fields");
+    let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let run = |argument: &str| {
+        let ran = std::process::Command::new(output.join("program"))
+            .arg(argument)
+            .output()
+            .expect("it runs");
+
+        (
+            ran.status.code(),
+            String::from_utf8_lossy(&ran.stderr).trim().to_string(),
+        )
+    };
+
+    assert_eq!(run("none"), (Some(0), String::new()));
+
+    let cases = [
+        ("literal", "Pos: y must satisfy Range(0, 100)"),
+        ("with", "Pos: y must satisfy Range(0, 100)"),
+        ("single", "Level: value must satisfy Range(0, 1000)"),
+        ("factory", "Board: points must satisfy Range(0, 100)"),
+        ("command", "Board: points must satisfy Range(0, 100)"),
+        ("entity", "Board.Piece: size must satisfy Range(0, 100)"),
+        ("event", "Board.Scored: points must satisfy Range(0, 100)"),
+    ];
+
+    for (argument, message) in cases {
+        assert_eq!(
+            run(argument),
+            (Some(1), message.to_string()),
+            "filling a field by {argument}"
+        );
+    }
+
+    fs::remove_dir_all(output).ok();
+}
+
 /// Each broken constraint stops the program with a message naming it, and a
 /// target that sets `checks = false` doesn't check.
 #[test]
