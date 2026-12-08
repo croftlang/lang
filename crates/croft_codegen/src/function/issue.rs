@@ -6,7 +6,7 @@ use croft_analysis::{Meaning, Type};
 use croft_syntax::ast::{Expr, ExprKind, FieldValue, Issue, Path};
 
 use super::{Into, Writer};
-use crate::names::{aggregate_kind, c_name, event_kind};
+use crate::names::{aggregate_kind, c_member_name, c_name, event_kind};
 
 impl<'g, 'a> Writer<'g, 'a> {
     /// Issues a command on an aggregate, given as a value or by its identity.
@@ -19,7 +19,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             _ => return "0".to_string(),
         };
 
-        let command = format!("{}_{}", c_name(&aggregate), issue.command.name);
+        let command = c_member_name(&aggregate, &issue.command.name);
         let parameters = self.gen.command_parameters(&aggregate, &issue.command.name);
         let aggregate_type = Type::Named(aggregate.clone());
         let label = format!("{}.{}", aggregate.name, issue.command.name);
@@ -49,14 +49,14 @@ impl<'g, 'a> Writer<'g, 'a> {
             return "0".to_string();
         };
 
-        let repository = c_name(&repository);
-        let (find, save) = (find.name, save.name);
+        let find = c_member_name(&repository, &find.name);
+        let save = c_member_name(&repository, &save.name);
         let changed_type = Type::result(aggregate_type, Type::Errors(Vec::new()));
         let found = self.temp(&changed_type);
         let changed = self.temp(&changed_type);
         let result = self.place_for(ty, into);
 
-        self.line(format!("{repository}_{find}({identity}, &{found});"));
+        self.line(format!("{find}({identity}, &{found});"));
         self.open(format!("if (!{found}.ok)"));
         self.line(format!("{result}.ok = 0;"));
         self.line(format!("{result}.error = {found}.error;"));
@@ -72,9 +72,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.line(format!("{result}.error = {changed}.error;"));
         self.close();
 
-        self.line(format!(
-            "else {repository}_{save}(&{changed}.value, &{result});"
-        ));
+        self.line(format!("else {save}(&{changed}.value, &{result});"));
 
         self.close();
 

@@ -7,7 +7,7 @@ use croft_syntax::ast::{BinaryOp, Expr, ExprKind};
 
 use super::call::gives_bytes;
 use super::Writer;
-use crate::names::{c_name, c_string};
+use crate::names::{c_member_name, c_string};
 use crate::types::bounds::{is_bytes, is_string};
 
 impl<'g, 'a> Writer<'g, 'a> {
@@ -153,7 +153,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                         && !self.gen.model.is_error(&Type::Named(owner.clone()))
                         && self.gen.c_type(&Type::Named(owner.clone())) == self.gen.c_type(ty) =>
                 {
-                    self.line(format!("{target}.tag = {}_{variant};", c_name(owner)));
+                    self.line(format!("{target}.tag = {};", c_member_name(owner, variant)));
                     self.note_result(target, ty);
                 }
                 _ => self.assign(target, value, ty),

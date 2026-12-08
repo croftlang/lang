@@ -8,6 +8,7 @@ use croft_syntax::ast::{ConstraintUse, Parameter};
 
 use crate::function::range::Span;
 use crate::function::Writer;
+use crate::names::c_parameter;
 use crate::types::bounds::{is_bytes, is_string};
 use crate::types::width::{declared_range, width_for};
 use crate::Generator;
@@ -63,12 +64,12 @@ impl<'a> Generator<'a> {
             // A borrowed string or `Bytes` never names its own C type, so a
             // long `Length` on one adds no type to the program.
             if is_string(ty) {
-                list.push(format!("croft_string_view p_{parameter}"));
+                list.push(format!("croft_string_view {}", c_parameter(parameter)));
                 continue;
             }
 
             if is_bytes(ty) {
-                list.push(format!("croft_bytes_view p_{parameter}"));
+                list.push(format!("croft_bytes_view {}", c_parameter(parameter)));
                 continue;
             }
 
@@ -80,9 +81,9 @@ impl<'a> Generator<'a> {
             };
 
             list.push(if self.is_scalar(ty) {
-                format!("{c_type} p_{parameter}")
+                format!("{c_type} {}", c_parameter(parameter))
             } else {
-                format!("const {c_type} *p_{parameter}")
+                format!("const {c_type} *{}", c_parameter(parameter))
             });
         }
 
@@ -135,14 +136,14 @@ impl<'g, 'a> Writer<'g, 'a> {
                 continue;
             };
 
-            self.note_range(&format!("p_{name}"), range);
+            self.note_range(&c_parameter(name), range);
         }
     }
 
     /// Makes each parameter's Croft name refer to its C parameter.
     pub fn bind_parameters(&mut self, parameters: &[(String, Type)]) {
         for (name, ty) in parameters {
-            let c = format!("p_{name}");
+            let c = c_parameter(name);
             self.parameter(&c);
 
             if is_string(ty) || is_bytes(ty) {

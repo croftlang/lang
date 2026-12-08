@@ -7,7 +7,7 @@ use croft_analysis::Type;
 use croft_syntax::ast::{Expr, MatchArm, Pattern};
 
 use super::Writer;
-use crate::names::{c_name, error_code};
+use crate::names::{c_field, c_member_name, c_name, error_code};
 
 /// A name a pattern binds, the C it refers to and its type.
 struct Binding {
@@ -211,7 +211,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                     let bindings = variant
                         .fields
                         .into_iter()
-                        .map(|(f, t)| (format!("{prefix}.{f}"), t))
+                        .map(|(f, t)| (format!("{prefix}.{}", c_field(&f)), t))
                         .collect();
 
                     return (
@@ -220,7 +220,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                     );
                 }
 
-                let tag = format!("{}_{name}", c_name(owner));
+                let tag = c_member_name(owner, name);
 
                 if self.gen.is_plain_enum(owner) {
                     return (format!("{subject} == {tag}"), Vec::new());
@@ -229,7 +229,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                 let bindings = variant
                     .fields
                     .into_iter()
-                    .map(|(f, t)| (format!("{subject}.as.{name}.{f}"), t))
+                    .map(|(f, t)| (format!("{subject}.as.{}.{}", c_field(name), c_field(&f)), t))
                     .collect();
 
                 (format!("{subject}.tag == {tag}"), bindings)

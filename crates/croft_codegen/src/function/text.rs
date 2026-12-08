@@ -8,7 +8,7 @@ use croft_analysis::Type;
 
 use super::range::Span;
 use super::Writer;
-use crate::names::c_string;
+use crate::names::{c_field, c_string};
 
 impl<'g, 'a> Writer<'g, 'a> {
     /// Writes `value`, any string, into the field at `place`. Text that
@@ -56,7 +56,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         let label = format!("{}: {field}", owner.map_or("", |o| o.name.as_str()));
-        let target = format!("{place}.{field}");
+        let target = format!("{place}.{}", c_field(field));
 
         match owner.and_then(|owner| self.gen.own_size(owner, field)) {
             Some(Type::SizedBytes(capacity)) => {
@@ -103,7 +103,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             return format!("(({place}.croft_flags[{byte}] & {mask}) != 0)");
         }
 
-        let place = format!("{place}.{field}");
+        let place = format!("{place}.{}", c_field(field));
 
         match owner.and_then(|owner| self.gen.own_size(owner, field)) {
             Some(kept) => self.typed(place, &kept),

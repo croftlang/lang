@@ -26,21 +26,90 @@ pub fn c_name(named: &Resolved) -> String {
     )
 }
 
-/// A Croft name as a C identifier: anything but letters, digits and `_` becomes
-/// `_`, and runs of them one, with none at the end.
+/// The C name for something `owner` declares inside it, such as an enum's
+/// variant, a command or a port's operation: `Ward_Bed_admit` for `admit` on
+/// `Bed`. It's the C name `Bed.admit` would get.
+pub fn c_member_name(owner: &Resolved, member: &str) -> String {
+    format!("{}_{}", c_name(owner), c_identifier(member))
+}
+
+/// A Croft name as a C identifier, different for every two names. ASCII
+/// letters, digits and `_` stay as they are, and `_0` starts a code for
+/// anything else: any other letter is `_0x`, its code in hex and `_` (`café`
+/// is `caf_0xe9_`), and a `_` written just before a `0` is `_0_`. A `.` and
+/// the brackets, commas and spaces of a generic instance's name become one
+/// `_`, with none at the end.
+///
+/// A `_` that stands for a `.` can't be read as a written one, because of how
+/// Croft names are written: a part before a `.` is in PascalCase, so it never
+/// holds `_`, and a part after one never starts with a digit, so it never
+/// starts a code either.
 fn c_identifier(name: &str) -> String {
     let mut out = String::new();
+    let mut separated = false;
+    let mut chars = name.chars().peekable();
 
-    for c in name.chars() {
-        if c.is_ascii_alphanumeric() || c == '_' {
-            out.push(c);
-        } else if !out.ends_with('_') {
+    while let Some(c) = chars.next() {
+        let is_separator = c.is_ascii() && !c.is_ascii_alphanumeric() && c != '_';
+
+        if is_separator {
+            separated = true;
+            continue;
+        }
+
+        if separated && !out.is_empty() {
             out.push('_');
+        }
+
+        separated = false;
+
+        match c {
+            '_' if chars.peek() == Some(&'0') => out.push_str("_0_"),
+            c if c.is_ascii() => out.push(c),
+            c => out.push_str(&format!("_0x{:x}_", u32::from(c))),
         }
     }
 
-    out.trim_end_matches('_').to_string()
+    out
 }
+
+/// The C name for a field, a variant's part in a union, a local or a
+/// parameter: the name as written when it's plain ASCII that C doesn't keep
+/// for itself, else `X_` and the name as `c_identifier` writes it (`int` is
+/// `X_int`, `día` is `X_d_0xed_a`). Names starting with `croft_` are kept for
+/// the compiler's own fields, such as `croft_flags`, so they're written that
+/// way too. Croft writes these names in snake_case or PascalCase, so no name
+/// as written starts with `X_`.
+pub fn c_field(name: &str) -> String {
+    let plain = name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+
+    if plain && !C_RESERVED.contains(&name) && !name.starts_with("croft_") {
+        return name.to_string();
+    }
+
+    format!("X_{}", c_identifier(name))
+}
+
+/// The C name for a parameter: `p_` and the name as `c_field` writes it.
+pub fn c_parameter(name: &str) -> String {
+    format!("p_{}", c_field(name))
+}
+
+/// The C name for a local: `v_` and the name as `c_field` writes it.
+pub fn c_local(name: &str) -> String {
+    format!("v_{}", c_field(name))
+}
+
+/// The words that can't name a field in C: C89's keywords, `inline` and
+/// `restrict`, which C99 compilers and z88dk keep too, and the names the
+/// standard headers may define as macros (`stdout` is one on z88dk, `errno` on
+/// macOS).
+const C_RESERVED: [&str; 38] = [
+    "auto", "break", "case", "char", "const", "continue", "default", "do", "double", "else",
+    "enum", "extern", "float", "for", "goto", "if", "int", "long", "register", "return", "short",
+    "signed", "sizeof", "static", "struct", "switch", "typedef", "union", "unsigned", "void",
+    "volatile", "while", "inline", "restrict", "errno", "stdin", "stdout", "stderr",
+];
 
 /// The C name for an error's code: `CROFT_ERROR_Dungeon_Room_NotFound`.
 pub fn error_code(error: &Resolved) -> String {
@@ -198,7 +267,68 @@ impl<'a> Generator<'a> {
 
 #[cfg(test)]
 mod tests {
-    use super::c_string;
+    use super::*;
+
+    /// A name of ASCII letters, digits, `_` and dots keeps the C name it
+    /// always had, which the standard adapters' C uses.
+    #[test]
+    fn keeps_plain_names() {
+        assert_eq!(c_identifier("Std.Time"), "Std_Time");
+        assert_eq!(c_identifier("Room.Enemy"), "Room_Enemy");
+        assert_eq!(c_identifier("Booking.set_up"), "Booking_set_up");
+
+        assert_eq!(
+            c_identifier("Pair<Int, Std.Time.Date>"),
+            "Pair_Int_Std_Time_Date"
+        );
+    }
+
+    /// Names that used to share a C name each get their own.
+    #[test]
+    fn gives_every_name_its_own_c_name() {
+        let names = [
+            "a",
+            "a_",
+            "a__",
+            "_a",
+            "set_up",
+            "setup",
+            "café",
+            "caf",
+            "caf_0xe9_",
+            "caf_0",
+            "Café",
+            "Caf",
+            "día",
+            "dia",
+            "d_a",
+            "d_0xed_a",
+            "é0",
+            "é_0",
+            "Pair<Int, Int>",
+        ];
+
+        let written: std::collections::HashSet<String> =
+            names.iter().map(|name| c_identifier(name)).collect();
+
+        assert_eq!(written.len(), names.len());
+        assert_eq!(c_identifier("a_"), "a_");
+        assert_eq!(c_identifier("café"), "caf_0xe9_");
+        assert_eq!(c_identifier("caf_0xe9_"), "caf_0_0xe9_");
+    }
+
+    /// A field named with one of C's own words, a letter past ASCII or the
+    /// compiler's `croft_` is written with `X_` in front; any other is as written.
+    #[test]
+    fn writes_fields_c_can_hold() {
+        assert_eq!(c_field("count"), "count");
+        assert_eq!(c_field("set_up"), "set_up");
+        assert_eq!(c_field("int"), "X_int");
+        assert_eq!(c_field("stdout"), "X_stdout");
+        assert_eq!(c_field("croft_flags"), "X_croft_flags");
+        assert_eq!(c_field("día"), "X_d_0xed_a");
+        assert_eq!(c_field("Café"), "X_Caf_0xe9_");
+    }
 
     #[test]
     fn escapes_quotes_backslashes_and_named_controls() {

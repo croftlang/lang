@@ -15,6 +15,13 @@ fn runs_values_enums_lists_and_strings() {
     run_program("values");
 }
 
+/// Fields named with C's own words, names ending in `_` and names with
+/// letters past ASCII, beside the names they used to share a C name with.
+#[test]
+fn gives_every_name_its_own_c_name() {
+    run_program("c_names");
+}
+
 /// A domain calling one function, printing through the built-in `Console`.
 #[test]
 fn prints_through_the_console() {

@@ -3,7 +3,7 @@
 use croft_analysis::types::Resolved;
 
 use super::define::struct_definition;
-use crate::names::c_name;
+use crate::names::{c_field, c_member_name, c_name};
 use crate::Generator;
 
 impl<'a> Generator<'a> {
@@ -13,7 +13,9 @@ impl<'a> Generator<'a> {
         let variants = self.variants(named);
 
         let tags: String = (variants.iter().enumerate())
-            .map(|(index, variant)| format!("#define {name}_{} {index}\n", variant.name))
+            .map(|(index, variant)| {
+                format!("#define {} {index}\n", c_member_name(named, &variant.name))
+            })
             .collect();
 
         if self.is_plain_enum(named) {
@@ -26,12 +28,12 @@ impl<'a> Generator<'a> {
             let fields: String = variant
                 .fields
                 .iter()
-                .map(|(f, ty)| format!("            {} {f};\n", self.c_type(ty)))
+                .map(|(f, ty)| format!("            {} {};\n", self.c_type(ty), c_field(f)))
                 .collect();
 
             cases.push_str(&format!(
                 "        struct {{\n{fields}        }} {};\n",
-                variant.name
+                c_field(&variant.name)
             ));
         }
 

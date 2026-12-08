@@ -3,6 +3,7 @@
 use croft_analysis::symbols::SymbolKind;
 use croft_analysis::Type;
 
+use crate::names::{c_field, c_member_name};
 use crate::types::bounds::list_item;
 use crate::Generator;
 
@@ -137,12 +138,12 @@ impl<'a> Generator<'a> {
                 for variant in self.variants(named) {
                     for (field, field_type) in &variant.fields {
                         let same = self.compare(
-                            &format!("a->as.{}.{field}", variant.name),
-                            &format!("b->as.{}.{field}", variant.name),
+                            &format!("a->as.{}.{}", c_field(&variant.name), c_field(field)),
+                            &format!("b->as.{}.{}", c_field(&variant.name), c_field(field)),
                             field_type,
                         );
 
-                        let tag = format!("{}_{}", crate::names::c_name(named), variant.name);
+                        let tag = c_member_name(named, &variant.name);
 
                         tests.push_str(&format!(
                             "    if (a->tag == {tag} && !{same}) {{\n        return 0;\n    }}\n"
@@ -163,11 +164,12 @@ impl<'a> Generator<'a> {
                     .map(
                         |(field, field_type, _)| match self.text_capacity(named, &field) {
                             Some(_) => format!(
-                            "croft_string_equal(CROFT_VIEW(a->{field}), CROFT_VIEW(b->{field}))"
-                        ),
+                                "croft_string_equal(CROFT_VIEW(a->{0}), CROFT_VIEW(b->{0}))",
+                                c_field(&field)
+                            ),
                             None => self.compare(
-                                &format!("a->{field}"),
-                                &format!("b->{field}"),
+                                &format!("a->{}", c_field(&field)),
+                                &format!("b->{}", c_field(&field)),
                                 &field_type,
                             ),
                         },

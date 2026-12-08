@@ -6,7 +6,7 @@ use croft_analysis::symbols::SymbolKind;
 use croft_analysis::Type;
 
 use super::width::int_width;
-use crate::names::c_name;
+use crate::names::{c_field, c_name};
 use crate::Generator;
 
 impl<'a> Generator<'a> {
@@ -117,7 +117,7 @@ impl<'a> Generator<'a> {
                 _ => {
                     let mut fields: Vec<String> = (self.struct_fields(named).into_iter())
                         .filter(|(name, _, _)| self.flag_bit(named, name).is_none())
-                        .map(|(name, _, c)| format!("    {c} {name};\n"))
+                        .map(|(name, _, c)| format!("    {c} {};\n", c_field(&name)))
                         .collect();
 
                     let flags = self.flag_bytes(named);
