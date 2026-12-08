@@ -168,6 +168,9 @@ pub fn shell(line: &str) -> Command {
 }
 
 /// `file` quoted for the shell when it holds anything but plain characters.
+/// `sh` reads nothing inside single quotes, so `$` and backticks stay as
+/// written, and a single quote in the name is closed, escaped and reopened.
+/// Windows' `cmd` has no single quotes, so there it's double quoted.
 pub fn quoted(file: &str) -> String {
     let plain = file
         .chars()
@@ -177,7 +180,11 @@ pub fn quoted(file: &str) -> String {
         return file.to_string();
     }
 
-    format!("\"{}\"", file.replace('"', "\\\""))
+    if cfg!(windows) {
+        return format!("\"{}\"", file.replace('"', "\\\""));
+    }
+
+    format!("'{}'", file.replace('\'', "'\\''"))
 }
 
 /// The sizes from GNU `size`'s table: a header naming `text`, `data` and
@@ -283,7 +290,8 @@ fn z88dk_sizes(map: &str) -> Option<Built> {
 #[cfg(test)]
 mod tests {
     use super::{
-        berkeley_sizes, float_library, is_z88dk, mach_o_sizes, size_tool, z88dk_sizes, Built,
+        berkeley_sizes, float_library, is_z88dk, mach_o_sizes, quoted, size_tool, z88dk_sizes,
+        Built,
     };
 
     /// Each compiler's `size` sits beside it, with the same prefix.
@@ -301,6 +309,20 @@ mod tests {
         assert_eq!(size_tool("clang -Os"), Some("size".to_string()));
         assert_eq!(size_tool("docker run gcc"), None);
         assert_eq!(size_tool("tcc"), None);
+    }
+
+    /// A file name reaches the shell as written: plain ones as they are,
+    /// anything else in single quotes, so `$`, backticks and quotes in it
+    /// mean nothing to the shell.
+    #[test]
+    #[cfg(not(windows))]
+    fn quotes_file_names_for_the_shell() {
+        assert_eq!(quoted("program.c"), "program.c");
+        assert_eq!(quoted("platform/z80-1_b.c"), "platform/z80-1_b.c");
+        assert_eq!(quoted("a$HOME-b"), "'a$HOME-b'");
+        assert_eq!(quoted("a`id`b"), "'a`id`b'");
+        assert_eq!(quoted("my prog"), "'my prog'");
+        assert_eq!(quoted("it's \"here\""), "'it'\\''s \"here\"'");
     }
 
     /// z88dk is found by its `zcc`, even run through Docker.

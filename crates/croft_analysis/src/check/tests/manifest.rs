@@ -488,3 +488,62 @@ fn checks_bodies_when_only_the_manifest_is_wrong() {
     let members = &analysis.program.facts.members;
     assert!(members.iter().any(|m| m.name == "clear"), "{members:?}");
 }
+
+/// The package name and target names end up in file names and in the shell
+/// line that builds the C, so they're ASCII letters, digits, `_` and `-`,
+/// and a native file's name is too, with `.` as well. Each mistake is
+/// reported on its line in `croft.toml`.
+#[test]
+fn names_in_the_file_are_plain() {
+    let text = "[package]\nname = \"ship-2_b\"\n\n[target.zx-48k_b]\nnative = [\"platform/desktop.c\", \"z80.h\"]\n";
+    let manifest = Manifest::parse(text, SourceId(1)).unwrap();
+
+    assert_eq!(manifest.name.name, "ship-2_b");
+    assert_eq!(manifest.target("zx-48k_b").unwrap().native.len(), 2);
+
+    let package = |name: &str| {
+        format!("`{name}` can't be the package name: use only ASCII letters, digits, `_` and `-`, not starting with `-`, such as `name = \"shipping\"`")
+    };
+
+    let target = |name: &str| {
+        format!("`{name}` can't be a target name: use only ASCII letters, digits, `_` and `-`, not starting with `-`, such as `[target.desktop]`")
+    };
+
+    let native = |path: &str| {
+        format!("native file `{path}` needs a name of ASCII letters, digits, `_`, `-` and `.`, not starting with `-` or `.`, such as `platform/desktop.c`")
+    };
+
+    let wrong = [
+        ("name = \"../../../x\"\n", 2, package("../../../x")),
+        ("name = \"a$HOME-b\"\n", 2, package("a$HOME-b")),
+        ("name = \"my prog\"\n", 2, package("my prog")),
+        ("name = \"-o\"\n", 2, package("-o")),
+        ("name = \"caf\u{e9}\"\n", 2, package("caf\u{e9}")),
+        (
+            "name = \"\"\n",
+            2,
+            "the package name is empty: use ASCII letters, digits, `_` and `-`, such as `name = \"shipping\"`".to_string(),
+        ),
+        ("name = \"p\"\n\n[target.\"a*/b\"]\n", 4, target("a*/b")),
+        ("name = \"p\"\n\n[target.\"../../../x\"]\n", 4, target("../../../x")),
+        ("name = \"p\"\n\n[target.-x]\n", 4, target("-x")),
+        (
+            "name = \"p\"\n\n[target.\"\"]\n",
+            4,
+            "the target name is empty: use ASCII letters, digits, `_` and `-`, such as `[target.desktop]`".to_string(),
+        ),
+        ("name = \"p\"\n\n[target.desktop]\nnative = [\".\"]\n", 5, native(".")),
+        ("name = \"p\"\n\n[target.desktop]\nnative = [\"lib/..\"]\n", 5, native("lib/..")),
+        ("name = \"p\"\n\n[target.desktop]\nnative = [\"a b.c\"]\n", 5, native("a b.c")),
+        ("name = \"p\"\n\n[target.desktop]\nnative = [\"c/$x.c\"]\n", 5, native("c/$x.c")),
+        ("name = \"p\"\n\n[target.desktop]\nnative = [\"-x.c\"]\n", 5, native("-x.c")),
+        ("name = \"p\"\n\n[target.desktop]\nnative = [\"lib/\"]\n", 5, native("lib/")),
+    ];
+
+    for (rest, line, message) in wrong {
+        let text = format!("[package]\n{rest}");
+        let error = Manifest::parse(&text, SourceId(1)).unwrap_err();
+
+        assert_eq!((error.span.line, error.message), (line, message), "{text}");
+    }
+}

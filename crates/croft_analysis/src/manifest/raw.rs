@@ -75,10 +75,25 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
     let mut targets = Vec::new();
 
     for (target_name, target) in &raw.target {
+        let target_name = name(target_name);
+
+        if !is_plain_name(&target_name.name) {
+            return Err(name_error(&target_name, TARGET_NAME));
+        }
+
+        let native: Vec<Identifier> = target.native.iter().map(name).collect();
+
+        if let Some(file) = native.iter().find(|file| !is_plain_file(&file.name)) {
+            return Err(Diagnostic::new(
+                format!("native file `{}` needs a name of ASCII letters, digits, `_`, `-` and `.`, not starting with `-` or `.`, such as `platform/desktop.c`", file.name),
+                file.span,
+            ));
+        }
+
         targets.push(TargetConfig {
-            name: name(target_name),
+            name: target_name,
             main: target.main.as_ref().map(name),
-            native: target.native.iter().map(name).collect(),
+            native,
             adapters: target
                 .adapters
                 .iter()
@@ -101,11 +116,85 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
         });
     }
 
+    let package_name = name(&raw.package.name);
+
+    if !is_plain_name(&package_name.name) {
+        return Err(name_error(&package_name, PACKAGE_NAME));
+    }
+
     Ok(Manifest {
-        name: name(&raw.package.name),
+        name: package_name,
         version: raw.package.version,
         targets,
     })
+}
+
+/// A name `croft.toml` gives, for the error when it isn't plain: what
+/// it's called with and without its article, and how a good one is written.
+struct NameSetting {
+    called: &'static str,
+    plainly: &'static str,
+    example: &'static str,
+}
+
+/// `name` in `[package]`.
+const PACKAGE_NAME: NameSetting = NameSetting {
+    called: "the package name",
+    plainly: "package name",
+    example: "`name = \"shipping\"`",
+};
+
+/// The `<name>` in `[target.<name>]`.
+const TARGET_NAME: NameSetting = NameSetting {
+    called: "a target name",
+    plainly: "target name",
+    example: "`[target.desktop]`",
+};
+
+/// Whether `name` can name the package or a target: ASCII letters, digits,
+/// `_` and `-`, not empty and not starting with `-`. Both end up in file
+/// names, a C comment and the shell line that builds the C, so nothing in
+/// them may mean anything there.
+fn is_plain_name(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with('-')
+        && name
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || "_-".contains(character))
+}
+
+/// Whether a native file's path ends in a plain file name: ASCII letters,
+/// digits, `_`, `-` and `.`, not starting with `-` or `.`. The file is copied
+/// beside the generated C under that name and handed to the C compiler on
+/// a shell line, so the name must mean nothing to the shell. The folders
+/// before it are only read, so they're left alone.
+fn is_plain_file(path: &str) -> bool {
+    let file = path.rsplit(['/', '\\']).next().unwrap_or_default();
+
+    !file.is_empty()
+        && !file.starts_with(['-', '.'])
+        && file
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || "_-.".contains(character))
+}
+
+/// The error for a package or target name that isn't plain.
+fn name_error(name: &Identifier, setting: NameSetting) -> Diagnostic {
+    if name.name.is_empty() {
+        let message = format!(
+            "the {} is empty: use ASCII letters, digits, `_` and `-`, such as {}",
+            setting.plainly, setting.example
+        );
+
+        return Diagnostic::new(message, name.span);
+    }
+
+    let message = format!(
+        "`{}` can't be {}: use only ASCII letters, digits, `_` and `-`, not starting with `-`, such as {}",
+        name.name, setting.called, setting.example
+    );
+
+    Diagnostic::new(message, name.span)
 }
 
 /// A setting for how much a value with no `Length` holds: its name in
