@@ -115,7 +115,7 @@ The best contribution is writing Croft:
 - [Rust](https://rustup.rs) stable, with `rustfmt` and `clippy`
 - A C compiler (`cc`), used by the tests to build the generated C
 - libcurl and its headers, for the `Std.Http` tests
-- [Node](https://nodejs.org), only if you work on the editor extensions
+- [Node](https://nodejs.org), only if you work on the editor extensions or `croft_wasm`
 - Git
 
 ### Project Structure

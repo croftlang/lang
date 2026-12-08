@@ -15,6 +15,18 @@ That writes `target/wasm32-unknown-unknown/wasm/croft_wasm.wasm`. The `wasm`
 profile in the workspace `Cargo.toml` optimises for size. The module imports
 nothing, so `WebAssembly.instantiate(bytes, {})` loads it.
 
+## Testing
+
+`cargo test -p croft_wasm` runs the requests natively. To run the built
+module the way a page does, with Node:
+
+```sh
+node crates/croft_wasm/tests/nesting.mjs target/wasm32-unknown-unknown/wasm/croft_wasm.wasm
+```
+
+It checks, compiles and formats code nested as deep as the parser allows, so
+it fails if that stops fitting the module's stack or the engine's.
+
 ## Exports
 
 There's no binding generator: the page talks to the module through four plain
