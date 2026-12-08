@@ -144,3 +144,22 @@ fn keeps_the_name_of_a_built_in_method() {
         ["`trim` is built in, so it can't be renamed"]
     );
 }
+
+/// The domain's body always finishes, so it can't loop. A service it calls can.
+#[test]
+fn keeps_loops_out_of_the_domain_body() {
+    let message = "only services and adapters can loop; use a list method such as `map` here";
+    let contract = "calls { Keyboard } from Dungeon";
+
+    let looping = game(
+        contract,
+        "loop {\n if Keyboard.pressed() == 0 {\n break\n }\n }",
+    );
+    assert_eq!(looping, [message]);
+
+    let counted = game(
+        contract,
+        "loop (let turn where Range(1, 3)) {\n Keyboard.pressed()\n }",
+    );
+    assert_eq!(counted, [message]);
+}
