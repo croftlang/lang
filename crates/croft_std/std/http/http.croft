@@ -67,7 +67,11 @@ context Http {
   }
 
   // Curl adapter through libcurl, which also handles HTTPS. It follows only
-  // http and https requests, following at most 10 redirects.
+  // http and https requests, following at most 10 redirects. A 303 turns any
+  // request into a GET and a 301 or 302 turns a POST into one, without the
+  // body; 307 and 308 keep both. The headers a request sets go only to its
+  // own origin: once a redirect leads to another scheme, host or port, none
+  // of them are sent again.
   adapter CurlHttp for Http {
     fn get(url, headers) = native croft_http_get(url, headers)
     fn post(url, headers, body) = native croft_http_post(url, headers, body)

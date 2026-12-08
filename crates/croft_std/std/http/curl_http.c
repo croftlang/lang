@@ -4,22 +4,58 @@
 #include "program.h"
 
 /* How many redirects a request follows before it fails with Unreachable. */
-#define CROFT_HTTP_REDIRECTS 10L
+#define CROFT_HTTP_REDIRECTS 10
+
+/* How long a request, redirects and all, may take before it fails with
+   TimedOut, in milliseconds. */
+#define CROFT_HTTP_TIMEOUT 30000L
 
 /* The most characters a URL can have, as the Http port allows. */
 #define CROFT_HTTP_URL_LENGTH 1024
 
+/* The methods the Http port sends. */
+typedef enum {
+    CROFT_HTTP_GET,
+    CROFT_HTTP_POST,
+    CROFT_HTTP_PUT,
+    CROFT_HTTP_DELETE
+} croft_http_method;
+
 /* Where libcurl puts the answer, and whether it ran out of room. */
 typedef struct {
+    CURL *curl;
     croft_bytes *body;
     croft_bool too_large;
 } croft_http_answer;
+
+/* The URL a response redirects to, when it's a redirect the adapter
+   follows: 301, 302, 303, 307 or 308 with a Location. Gives back 0
+   otherwise. libcurl owns the text until the next request. */
+static char *redirect_target(CURL *curl)
+{
+    long status = 0;
+    char *next = 0;
+
+    curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
+
+    if (status != 301 && status != 302 && status != 303 && status != 307 && status != 308) {
+        return 0;
+    }
+
+    curl_easy_getinfo(curl, CURLINFO_REDIRECT_URL, &next);
+
+    return next;
+}
 
 static size_t collect(char *data, size_t size, size_t count, void *user)
 {
     croft_http_answer *answer = (croft_http_answer *) user;
     size_t length = size * count;
     size_t index;
+
+    if (redirect_target(answer->curl) != 0) {
+        return length;
+    }
 
     for (index = 0; index < length; index++) {
         if (answer->body->length >= CROFT_BYTES_CAPACITY) {
@@ -220,7 +256,116 @@ static croft_bool copy_url(croft_string_view url, char *address)
     return 1;
 }
 
-static void request(const char *method, croft_string_view url, const croft_map_string_string *headers,
+/* Copies a URL libcurl gave back into address, ending it with a NUL.
+   Gives back 0 for a URL longer than the port allows. */
+static croft_bool copy_address(const char *url, char *address)
+{
+    size_t index;
+
+    for (index = 0; url[index] != '\0'; index++) {
+        if (index == CROFT_HTTP_URL_LENGTH) {
+            return 0;
+        }
+
+        address[index] = url[index];
+    }
+
+    address[index] = '\0';
+
+    return 1;
+}
+
+/* Whether one part of two parsed URLs is the same, ignoring case. A part
+   that's missing from either counts as different. */
+static croft_bool same_part(CURLU *first, CURLU *second, CURLUPart part, unsigned int flags)
+{
+    char *one = 0;
+    char *two = 0;
+    croft_bool same = 0;
+    size_t index;
+
+    if (curl_url_get(first, part, &one, flags) == CURLUE_OK
+        && curl_url_get(second, part, &two, flags) == CURLUE_OK) {
+        for (index = 0; one[index] != '\0' && two[index] != '\0'; index++) {
+            char a = one[index];
+            char b = two[index];
+
+            if ((a >= 'A' && a <= 'Z' ? a - 'A' + 'a' : a) != (b >= 'A' && b <= 'Z' ? b - 'A' + 'a' : b)) {
+                break;
+            }
+        }
+
+        same = one[index] == '\0' && two[index] == '\0';
+    }
+
+    curl_free(one);
+    curl_free(two);
+
+    return same;
+}
+
+/* Whether two URLs have the same origin: the same scheme, host and port,
+   with the scheme's own port when none is written. Two URLs libcurl can't
+   read count as different origins. */
+static croft_bool same_origin(const char *from, const char *to)
+{
+    CURLU *first = curl_url();
+    CURLU *second = curl_url();
+    croft_bool same = 0;
+
+    if (first != 0 && second != 0 && curl_url_set(first, CURLUPART_URL, from, 0) == CURLUE_OK
+        && curl_url_set(second, CURLUPART_URL, to, 0) == CURLUE_OK) {
+        same = same_part(first, second, CURLUPART_SCHEME, 0) && same_part(first, second, CURLUPART_HOST, 0)
+            && same_part(first, second, CURLUPART_PORT, CURLU_DEFAULT_PORT);
+    }
+
+    curl_url_cleanup(first);
+    curl_url_cleanup(second);
+
+    return same;
+}
+
+/* The method a redirect with that status asks for next: 303 turns any
+   method into GET, 301 and 302 turn POST into GET, and the rest keep it. */
+static croft_http_method redirected(croft_http_method method, long status)
+{
+    if (status == 303 || ((status == 301 || status == 302) && method == CROFT_HTTP_POST)) {
+        return CROFT_HTTP_GET;
+    }
+
+    return method;
+}
+
+/* Sets the URL, the method and, for POST and PUT, the body for the next
+   request on curl. */
+static void aim(CURL *curl, const char *address, croft_http_method method, const croft_bytes_view *body)
+{
+    curl_easy_setopt(curl, CURLOPT_URL, address);
+    curl_easy_setopt(curl, CURLOPT_HTTPGET, 1L);
+    curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, (char *) 0);
+
+    if (method == CROFT_HTTP_DELETE) {
+        curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, "DELETE");
+    }
+
+    if (method != CROFT_HTTP_POST && method != CROFT_HTTP_PUT) {
+        return;
+    }
+
+    curl_easy_setopt(curl, CURLOPT_POST, 1L);
+    curl_easy_setopt(curl, CURLOPT_POSTFIELDS, (const char *) body->items);
+    curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, (long) body->length);
+
+    if (method == CROFT_HTTP_PUT) {
+        curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, "PUT");
+    }
+}
+
+/* Sends a request and follows its redirects here rather than in libcurl,
+   which would keep PUT and DELETE through a 303 and send the program's
+   headers to whatever host a redirect names. A redirect to another origin
+   drops every header the program set, for the rest of the chain. */
+static void request(croft_http_method method, croft_string_view url, const croft_map_string_string *headers,
                     const croft_bytes_view *body, croft_result_Std_Http_Response_error *out)
 {
     char address[CROFT_HTTP_URL_LENGTH + 1];
@@ -230,7 +375,12 @@ static void request(const char *method, croft_string_view url, const croft_map_s
 
     CURL *curl;
     CURLcode code;
+    char *next;
+    double spent = 0;
+    long left = CROFT_HTTP_TIMEOUT;
     long status = 0;
+    int redirects = 0;
+    croft_bool keep_headers = 1;
 
     croft_clear(out, sizeof *out);
 
@@ -242,9 +392,6 @@ static void request(const char *method, croft_string_view url, const croft_map_s
         return;
     }
 
-    answer.body = &out->value.body;
-    answer.too_large = 0;
-
     curl = curl_easy_init();
 
     if (curl == 0) {
@@ -254,31 +401,66 @@ static void request(const char *method, croft_string_view url, const croft_map_s
         return;
     }
 
-    curl_easy_setopt(curl, CURLOPT_URL, address);
-    curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, method);
-    curl_easy_setopt(curl, CURLOPT_HTTPHEADER, lines);
-    curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
-    curl_easy_setopt(curl, CURLOPT_MAXREDIRS, CROFT_HTTP_REDIRECTS);
+    answer.curl = curl;
+    answer.body = &out->value.body;
+    answer.too_large = 0;
 
 #if LIBCURL_VERSION_NUM >= 0x075500
     curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "http,https");
-    curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, "http,https");
 #else
     curl_easy_setopt(curl, CURLOPT_PROTOCOLS, (long) (CURLPROTO_HTTP | CURLPROTO_HTTPS));
-    curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS, (long) (CURLPROTO_HTTP | CURLPROTO_HTTPS));
 #endif
-    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 30L);
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, collect);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, &answer);
     curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, keep_header);
     curl_easy_setopt(curl, CURLOPT_HEADERDATA, out);
 
-    if (body != 0) {
-        curl_easy_setopt(curl, CURLOPT_POSTFIELDS, (const char *) body->items);
-        curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, (long) body->length);
-    }
+    for (;;) {
+        aim(curl, address, method, body);
+        curl_easy_setopt(curl, CURLOPT_HTTPHEADER, keep_headers ? lines : (struct curl_slist *) 0);
+        curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, left);
 
-    code = curl_easy_perform(curl);
+        code = curl_easy_perform(curl);
+
+        if (code != CURLE_OK) {
+            break;
+        }
+
+        next = redirect_target(curl);
+
+        if (next == 0) {
+            break;
+        }
+
+        curl_easy_getinfo(curl, CURLINFO_TOTAL_TIME, &spent);
+        curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
+        left -= (long) (spent * 1000);
+
+        if (left <= 0) {
+            code = CURLE_OPERATION_TIMEDOUT;
+
+            break;
+        }
+
+        if (redirects == CROFT_HTTP_REDIRECTS) {
+            code = CURLE_TOO_MANY_REDIRECTS;
+
+            break;
+        }
+
+        if (!same_origin(address, next)) {
+            keep_headers = 0;
+        }
+
+        if (!copy_address(next, address)) {
+            code = CURLE_URL_MALFORMAT;
+
+            break;
+        }
+
+        method = redirected(method, status);
+        redirects++;
+    }
 
     curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
     curl_easy_cleanup(curl);
@@ -301,23 +483,23 @@ static void request(const char *method, croft_string_view url, const croft_map_s
 void croft_http_get(croft_string_view url, const croft_map_string_string *headers,
                     croft_result_Std_Http_Response_error *out)
 {
-    request("GET", url, headers, 0, out);
+    request(CROFT_HTTP_GET, url, headers, 0, out);
 }
 
 void croft_http_post(croft_string_view url, const croft_map_string_string *headers, croft_bytes_view body,
                      croft_result_Std_Http_Response_error *out)
 {
-    request("POST", url, headers, &body, out);
+    request(CROFT_HTTP_POST, url, headers, &body, out);
 }
 
 void croft_http_put(croft_string_view url, const croft_map_string_string *headers, croft_bytes_view body,
                     croft_result_Std_Http_Response_error *out)
 {
-    request("PUT", url, headers, &body, out);
+    request(CROFT_HTTP_PUT, url, headers, &body, out);
 }
 
 void croft_http_delete(croft_string_view url, const croft_map_string_string *headers,
                        croft_result_Std_Http_Response_error *out)
 {
-    request("DELETE", url, headers, 0, out);
+    request(CROFT_HTTP_DELETE, url, headers, 0, out);
 }

@@ -477,14 +477,16 @@ lower case, leaving out any longer than a string, and its `body`) or an
 `HttpError`:
 `Unreachable`, `TimedOut` or `TooLarge`. Its `CurlHttp` adapter uses libcurl,
 which also handles HTTPS, so a program that binds it is linked with `-lcurl`.
-It follows at most 10 redirects and gives the last answer's status, headers
-and body. It speaks only http and https, redirects included: any other URL,
+It follows at most 10 redirects (301, 302, 303, 307 and 308) and gives the
+last answer's status, headers and body. A 303 turns any request into a `get`
+and a 301 or 302 turns a `post` into one, each leaving the body behind; 307 and
+308 keep the method and the body. It speaks only http and https, redirects included: any other URL,
 such as `file:///etc/passwd`, and an eleventh redirect fail with `Unreachable`.
 A header whose name or value holds a carriage return, a line feed or a NUL,
 which could slip another header in, or whose name is empty or holds a colon,
 fails the request with `Unreachable` before anything is sent. The headers go
-with every redirect, except that libcurl leaves out `Authorization` and
-`Cookie` when a redirect leads to another host.
+only to the origin the program named: once a redirect leads to another
+scheme, host or port, none of them are sent again.
 `Std.Random` has the `Random` port, with `between(low, high)`, a whole number
 from `low` to `high` with both ends included, and the `SeededRandom` adapter:
 `Random = "SeededRandom"` in `croft.toml`. It is a xorshift32 generator,

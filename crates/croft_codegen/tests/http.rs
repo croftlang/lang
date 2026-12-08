@@ -164,10 +164,100 @@ fn serve_headers(listener: TcpListener, seen: Arc<Mutex<Vec<String>>>) {
     }
 }
 
+/// Answers every request it gets, for as long as the test runs, as one of two
+/// origins: `/to/CODE/same` redirects with that status to `/landed` here,
+/// `/to/CODE/other` to `/landed` on `other`, `/to/CODE/back` to
+/// `/to/CODE/home` on `other`, and `/to/CODE/home` to `/landed` on `other`.
+/// `/landed` answers with the request's method, its `X-` headers and its body.
+fn serve_hops(listener: TcpListener, other: String) {
+    for stream in listener.incoming() {
+        let mut stream = stream.expect("a connection");
+        let mut request = Vec::new();
+        let mut buffer = [0; 1024];
+
+        let (head, body) = loop {
+            let read = stream.read(&mut buffer).expect("a request");
+            request.extend_from_slice(&buffer[..read]);
+
+            let text = String::from_utf8_lossy(&request).to_string();
+
+            let Some(end) = text.find("\r\n\r\n") else {
+                if read == 0 {
+                    break (text, String::new());
+                }
+
+                continue;
+            };
+
+            let length = text
+                .lines()
+                .find_map(|line| {
+                    line.to_lowercase()
+                        .strip_prefix("content-length: ")
+                        .map(str::to_string)
+                })
+                .and_then(|length| length.trim().parse::<usize>().ok())
+                .unwrap_or(0);
+
+            if request.len() >= end + 4 + length {
+                break (
+                    text[..end].to_string(),
+                    text[end + 4..end + 4 + length].to_string(),
+                );
+            }
+        };
+
+        let mut words = head.split(' ');
+        let method = words.next().unwrap_or("");
+        let path: Vec<&str> = words.next().unwrap_or("").split('/').collect();
+
+        let reply = match path.as_slice() {
+            ["", "to", code, "same"] => moved(code, "/landed"),
+            ["", "to", code, "other"] => moved(code, &format!("http://{other}/landed")),
+            ["", "to", code, "back"] => moved(code, &format!("http://{other}/to/{code}/home")),
+            ["", "to", code, "home"] => moved(code, &format!("http://{other}/landed")),
+            _ => {
+                let headers: Vec<String> = (head.lines().skip(1))
+                    .filter(|line| line.to_lowercase().starts_with("x-"))
+                    .map(|line| line.replace(' ', ""))
+                    .collect();
+
+                let landed = format!("{method} [{}] ({body})", headers.join(","));
+
+                format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{landed}",
+                    landed.len()
+                )
+            }
+        };
+
+        stream.write_all(reply.as_bytes()).ok();
+    }
+}
+
+/// A redirect with that status to `location`.
+fn moved(code: &str, location: &str) -> String {
+    format!(
+        "HTTP/1.1 {code} Moved\r\nLocation: {location}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+    )
+}
+
 /// Builds the program of that name in `tests/programs`, with SERVER replaced
 /// by `address` in each of its files, and gives back the folder holding it.
 /// Gives back nothing where there is no C compiler or no libcurl headers.
 fn build(name: &str, files: &[&str], address: &str) -> Option<(PathBuf, PathBuf)> {
+    build_with(name, files, &[("SERVER", address)])
+}
+
+/// Builds the program of that name in `tests/programs`, with each word in
+/// `replacements` replaced by its text in each of its files, and gives back
+/// the folder holding it. Gives back nothing where there is no C compiler or
+/// no libcurl headers.
+fn build_with(
+    name: &str,
+    files: &[&str],
+    replacements: &[(&str, &str)],
+) -> Option<(PathBuf, PathBuf)> {
     if !has_c_compiler() {
         return None;
     }
@@ -180,8 +270,13 @@ fn build(name: &str, files: &[&str], address: &str) -> Option<(PathBuf, PathBuf)
     fs::create_dir_all(&folder).unwrap();
 
     for file in files {
-        let text = fs::read_to_string(source.join(file)).unwrap();
-        fs::write(folder.join(file), text.replace("SERVER", address)).unwrap();
+        let mut text = fs::read_to_string(source.join(file)).unwrap();
+
+        for (word, replacement) in replacements {
+            text = text.replace(word, replacement);
+        }
+
+        fs::write(folder.join(file), text).unwrap();
     }
 
     let output = generate(&folder, "test", name);
@@ -300,6 +395,55 @@ fn sends_headers_and_long_urls_and_refuses_headers_that_break_lines() {
     let seen = seen.lock().unwrap();
     assert_eq!(seen.len(), 3, "{seen:?}");
     assert!(seen.iter().all(|head| !head.contains("X-Evil")), "{seen:?}");
+
+    assert!(ran.status.success());
+    fs::remove_dir_all(output).ok();
+    fs::remove_dir_all(folder).ok();
+}
+
+/// 303 turns any method into GET and 301 or 302 turn POST into GET, each
+/// leaving the body behind; 307 and 308 keep both. Headers the program set
+/// go only to the origin it named, even when a later redirect comes back.
+#[test]
+fn follows_redirects_with_the_standard_methods_and_keeps_headers_to_one_origin() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("a free port");
+    let address = listener.local_addr().expect("an address").to_string();
+    let other_listener = TcpListener::bind("127.0.0.1:0").expect("a free port");
+    let other = other_listener.local_addr().expect("an address").to_string();
+
+    let Some((output, folder)) = build_with(
+        "http_redirect_methods",
+        &["croft.toml", "hops.croft"],
+        &[("SERVER", &address), ("OTHER", &other)],
+    ) else {
+        return;
+    };
+
+    // Both servers answer for as long as the test runs; they end with it.
+    let back = address.clone();
+    let there = other.clone();
+    thread::spawn(move || serve_hops(listener, there));
+    thread::spawn(move || serve_hops(other_listener, back));
+
+    let ran = std::process::Command::new(output.join("program"))
+        .output()
+        .expect("it runs");
+
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "GET [X-Key:k] ()\n\
+         GET [X-Key:k] ()\n\
+         DELETE [X-Key:k] ()\n\
+         PUT [X-Key:k] (data)\n\
+         GET [X-Key:k] ()\n\
+         GET [X-Key:k] ()\n\
+         POST [X-Key:k] (data)\n\
+         PUT [X-Key:k] (data)\n\
+         GET [] ()\n\
+         POST [] (data)\n\
+         DELETE [] ()\n\
+         POST [] (data)\n"
+    );
 
     assert!(ran.status.success());
     fs::remove_dir_all(output).ok();
