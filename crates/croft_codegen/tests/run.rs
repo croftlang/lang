@@ -691,6 +691,50 @@ fn finds_damaged_aggregates_in_files() {
     }
 }
 
+/// A key longer than the 8 characters a key holds stops the program, even
+/// with checks off, instead of being cut short into another aggregate's key.
+#[test]
+fn stops_on_a_key_too_long_to_keep() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/storage_keys");
+
+    for target in ["test", "unchecked"] {
+        let output = generate(&source, target, "storage_keys");
+        let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+        assert!(
+            built.status.success(),
+            "{}",
+            String::from_utf8_lossy(&built.stderr)
+        );
+
+        let run = |arguments: &[&str]| {
+            std::process::Command::new(output.join("program"))
+                .args(arguments)
+                .output()
+                .expect("it runs")
+        };
+
+        let fits = run(&[]);
+        assert_eq!(String::from_utf8_lossy(&fits.stdout), "1\n", "{target}");
+        assert!(fits.status.success(), "{target}");
+
+        let too_long = run(&["long"]);
+        assert_eq!(String::from_utf8_lossy(&too_long.stdout), "", "{target}");
+        assert_eq!(
+            String::from_utf8_lossy(&too_long.stderr),
+            "a key for `Boards` is longer than 8 characters: give `BoardId` a `Range` with fewer digits\n",
+            "{target}"
+        );
+        assert_eq!(too_long.status.code(), Some(1), "{target}");
+
+        fs::remove_dir_all(output).ok();
+    }
+}
+
 #[test]
 fn keeps_aggregates_through_adapters_of_the_programs_own() {
     run_program("repository_adapter");

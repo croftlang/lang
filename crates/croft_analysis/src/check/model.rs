@@ -4,7 +4,7 @@ use super::operations::Operation;
 use super::repository::StorageShape;
 use std::collections::HashMap;
 
-use croft_syntax::ast::{Field, Path, TypeExpr};
+use croft_syntax::ast::{Expr, Field, Path, TypeExpr};
 
 use super::{Checker, Scope};
 use crate::facts::Facts;
@@ -153,6 +153,18 @@ impl<'a> Model<'a> {
         let operations = self.checker.operations_of(repository);
         let operation = operations.iter().find(|op| op.name == operation)?;
         self.checker.storage_shape(&aggregate, operation)
+    }
+
+    /// The start of each key a repository kept through `Storage` saves its
+    /// aggregates under, such as `rooms` for `rooms12`.
+    pub fn storage_key_prefix(&self, repository: &Resolved) -> String {
+        self.checker.storage_key_prefix(repository)
+    }
+
+    /// The value of a whole-number expression made of literals and
+    /// constants, looked up from `context`.
+    pub fn whole_number(&self, context: &str, value: &Expr) -> Option<i64> {
+        self.checker.whole_number(&self.scope(context, None), value)
     }
 
     /// The find and save `issue ... on Room(id)` loads and saves through.
