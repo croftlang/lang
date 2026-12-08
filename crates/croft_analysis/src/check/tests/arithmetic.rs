@@ -1,6 +1,7 @@
 //! Arithmetic with no answer in 32 bits: a whole number has exactly 32 bits,
 //! so `+`, `-` and `*` past them, and `/` or `%` by zero, are errors when the
-//! values are known, and checked while running when they are not.
+//! values are known, and checked while running when they are not. So is a
+//! shift by an amount outside 0 to 31.
 
 use super::{assert_error, errors};
 
@@ -192,4 +193,39 @@ fn a_message_keeps_the_brackets_written() {
     let source = sums("fn rest(n: Int): Int = n % (2 - 2)");
 
     assert_error(&source, "`n % (2 - 2)` divides by zero");
+}
+
+#[test]
+fn a_known_shift_amount_outside_0_to_31_is_an_error() {
+    let source = sums(
+        "const BIG: Int = 40\n\
+         fn below(bits: Int): Int = bits >> (0 - 1)\n\
+         fn constant(bits: Int): Int = bits >> BIG\n\
+         fn sum(bits: Int): Int = bits << (50 + 20)\n\
+         fn negative(bits: Int): Int = bits << -1\n\
+         fn local(bits: Int): Int = {\n let by = BIG - 8\n bits >> by\n}",
+    );
+
+    assert_eq!(
+        errors(&source),
+        vec![
+            "can't shift by -1, only by 0 to 31",
+            "can't shift by 40, only by 0 to 31",
+            "can't shift by 70, only by 0 to 31",
+            "can't shift by -1, only by 0 to 31",
+            "can't shift by 32, only by 0 to 31",
+        ]
+    );
+}
+
+#[test]
+fn a_known_shift_amount_from_0_to_31_is_fine() {
+    let source = sums(
+        "const WIDE: Int = 31\n\
+         fn top(bits: Int): Int = bits << WIDE\n\
+         fn none(bits: Int): Int = bits >> (WIDE - 31)\n\
+         fn unknown(bits: Int, by: Int): Int = bits << by",
+    );
+
+    assert_eq!(errors(&source), Vec::<String>::new());
 }

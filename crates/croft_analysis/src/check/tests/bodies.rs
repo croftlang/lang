@@ -156,7 +156,7 @@ fn checks_bit_operators() {
 
     assert_error(
         &game("fn f(bits: Int): Int = bits << 32"),
-        "cannot shift by 32, only by 0 to 31",
+        "can't shift by 32, only by 0 to 31",
     );
 }
 

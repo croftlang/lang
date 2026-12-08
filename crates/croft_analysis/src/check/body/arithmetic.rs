@@ -2,7 +2,8 @@
 //! on every machine, and a `Decimal` keeps its smallest units in one, so `+`,
 //! `-` and `*` past them, and `/` or `%` by zero, would stop the program.
 //! When the values are known that is an error found by `croft check`, as is
-//! a `Std.Numbers` function such as `pow` with no answer.
+//! a `Std.Numbers` function such as `pow` with no answer, and a shift by a
+//! known amount outside 0 to 31.
 
 use croft_syntax::ast::{Argument, BinaryOp, Expr, ExprId, UnaryOp};
 use croft_syntax::Span;
@@ -11,7 +12,7 @@ use super::BodyChecker;
 use crate::check::known::{fault, fits, negate_fault, Known};
 use crate::check::numbers::{number_fault, stand_in};
 use crate::standard::standard_context_of;
-use crate::types::{Resolved, Type};
+use crate::types::{Resolved, Type, MAX_SHIFT};
 
 impl<'c, 'a> BodyChecker<'c, 'a> {
     /// Reports `whole`, `left op right` giving `ty`, when what it works out
@@ -70,6 +71,29 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
         if let Some(fault) = negate_fault(&operand) {
             self.report_fault(whole, &fault.describe(&whole.text()));
+        }
+    }
+
+    /// Reports a shift by `amount` when it's known and outside 0 to 31: C
+    /// leaves shifting by more than the bits there are, or by less than none,
+    /// undefined. The amount may be a literal, a constant or arithmetic on
+    /// them, such as `0 - 1` or `50 + 20`.
+    pub(super) fn check_known_shift(&mut self, amount: &Expr) {
+        let Some(Known::Number {
+            units: known,
+            places: 0,
+        }) = self.known_local_value(amount)
+        else {
+            return;
+        };
+
+        if (0..i128::from(MAX_SHIFT)).contains(&known) {
+            return;
+        }
+
+        if self.checker.faults.get_mut().report(amount.id) {
+            let message = format!("can't shift by {known}, only by 0 to {}", MAX_SHIFT - 1);
+            self.error(message, amount.span);
         }
     }
 
