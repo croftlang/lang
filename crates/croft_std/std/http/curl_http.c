@@ -78,13 +78,52 @@ static croft_bool starts_response(const char *data, size_t length)
         && data[3] == 'P' && data[4] == '/';
 }
 
+/* The lower case of an ASCII letter, and any other character as it is. */
+static char lower(char c)
+{
+    return (char) (c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
+}
+
+/* Where headers already keeps the header named by the first length
+   characters of name, ignoring case, or headers->length when it doesn't. */
+static croft_u16 find_header(const croft_map_string_string *headers, const char *name, size_t length)
+{
+    croft_u16 entry;
+    size_t index;
+
+    for (entry = 0; entry < headers->length; entry++) {
+        const croft_string *key = &headers->keys[entry];
+
+        if (key->length != length) {
+            continue;
+        }
+
+        index = 0;
+
+        while (index < length && key->text[index] == lower(name[index])) {
+            index++;
+        }
+
+        if (index == length) {
+            return entry;
+        }
+    }
+
+    return headers->length;
+}
+
 /* Each header line, "Name: value", kept with its name in lower case. A new
    status line starts the headers again, so only the last response's are kept.
-   A header whose name or value is longer than a string is left out, rather
-   than kept cut short. */
+   A header that comes more than once is kept once, its values joined with
+   ", " in the order they came, as fetch's Headers.get gives them. A header
+   whose name or value is longer than a string is left out, rather than kept
+   cut short, and so is a repeated value that won't fit beside the ones
+   before it. */
 static size_t keep_header(char *data, size_t size, size_t count, void *user)
 {
     croft_result_Std_Http_Response_error *out = (croft_result_Std_Http_Response_error *) user;
+    croft_map_string_string *headers;
+    croft_string *value;
     size_t length = size * count;
     size_t colon = 0;
     size_t start;
@@ -98,13 +137,13 @@ static size_t keep_header(char *data, size_t size, size_t count, void *user)
         return length;
     }
 
-    at = out->value.headers.length;
+    headers = &out->value.headers;
 
     while (colon < length && data[colon] != ':') {
         colon++;
     }
 
-    if (colon == length || at >= sizeof out->value.headers.keys / sizeof out->value.headers.keys[0]) {
+    if (colon == length) {
         return length;
     }
 
@@ -124,19 +163,41 @@ static size_t keep_header(char *data, size_t size, size_t count, void *user)
         return length;
     }
 
-    for (index = 0; index < colon; index++) {
-        char c = data[index];
-        out->value.headers.keys[at].text[index] = (char) (c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
+    at = find_header(headers, data, colon);
+
+    if (at < headers->length) {
+        value = &headers->values[at];
+
+        if (value->length + 2 + (end - start) > CROFT_STRING_CAPACITY) {
+            return length;
+        }
+
+        value->text[value->length++] = ',';
+        value->text[value->length++] = ' ';
+
+        for (index = start; index < end; index++) {
+            value->text[value->length++] = data[index];
+        }
+
+        return length;
     }
 
-    out->value.headers.keys[at].length = (croft_u16) colon;
+    if (at >= sizeof headers->keys / sizeof headers->keys[0]) {
+        return length;
+    }
+
+    for (index = 0; index < colon; index++) {
+        headers->keys[at].text[index] = lower(data[index]);
+    }
+
+    headers->keys[at].length = (croft_u16) colon;
 
     for (index = start; index < end; index++) {
-        out->value.headers.values[at].text[index - start] = data[index];
+        headers->values[at].text[index - start] = data[index];
     }
 
-    out->value.headers.values[at].length = (croft_u16) (end - start);
-    out->value.headers.length++;
+    headers->values[at].length = (croft_u16) (end - start);
+    headers->length++;
 
     return length;
 }

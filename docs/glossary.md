@@ -489,7 +489,8 @@ the new file keeps the old one's permissions.
 takes a URL of up to 1024 characters and a map of up to 8 headers to send,
 `[:]` for none, and `post` and `put` take a body after them. Each gives a
 `Response` (its `status`, its `headers` as a map with names in
-lower case, leaving out any longer than a string, and its `body`) or an
+lower case, leaving out any longer than a string and joining the values of a
+header that comes more than once with `, `, and its `body`) or an
 `HttpError`:
 `Unreachable`, `TimedOut` or `TooLarge`. Its `CurlHttp` adapter uses libcurl,
 which also handles HTTPS, so a program that binds it is linked with `-lcurl`.
