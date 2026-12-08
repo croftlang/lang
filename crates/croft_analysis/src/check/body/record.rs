@@ -5,26 +5,26 @@ use croft_syntax::ast::{Expr, FieldValue, Path};
 use super::no_field::FieldUse;
 use super::{BodyChecker, BodyKind};
 use crate::symbols::SymbolKind;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::types::{Resolved, Type};
 
 impl<'c, 'a> BodyChecker<'c, 'a> {
-    /// Checks each field value against the field it names in `ty`.
+    /// Checks each field value against the field it names in `ty`. A field
+    /// given again and again is reported once.
     pub(super) fn field_values(&mut self, ty: &Type, fields: &[FieldValue]) {
-        let mut seen = Vec::new();
+        let mut seen = HashSet::new();
+        let mut given_again = HashSet::new();
 
         for given in fields {
             let name = &given.name;
 
-            if seen.contains(&name.name) {
+            if !seen.insert(name.name.as_str()) && given_again.insert(name.name.as_str()) {
                 self.error(
                     format!("`{}` is given more than once", name.name),
                     name.span,
                 );
             }
-
-            seen.push(name.name.clone());
 
             let field_type = match ty {
                 Type::Named(named) => self.checker.field_type(named, &name.name),
