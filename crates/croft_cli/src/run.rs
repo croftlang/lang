@@ -4,7 +4,7 @@
 
 use std::env;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, ExitStatus};
 
 use crate::compile::{self, Output};
 use crate::measure::{float_library, is_z88dk, quoted, shell};
@@ -73,8 +73,60 @@ pub fn run(arguments: &[String]) -> Result<i32, String> {
         .status()
         .map_err(|error| format!("cannot run `{}`: {error}", program.display()))?;
 
-    // A program ended by a signal has no exit code; report it as a failure.
-    Ok(ran.code().unwrap_or(1))
+    Ok(exit_code(ran))
+}
+
+/// The exit code `croft run` passes on for the program's `status`. A program
+/// stopped by a signal has no exit code of its own, so this says which signal
+/// it was and gives 128 plus its number, as shells do.
+#[cfg(unix)]
+fn exit_code(status: ExitStatus) -> i32 {
+    use std::os::unix::process::ExitStatusExt;
+
+    if let Some(code) = status.code() {
+        return code;
+    }
+
+    let Some(signal) = status.signal() else {
+        return 1;
+    };
+
+    match signal_name(signal) {
+        Some(name) => eprintln!("error: the program stopped with signal {signal} ({name})"),
+        None => eprintln!("error: the program stopped with signal {signal}"),
+    }
+
+    128 + signal
+}
+
+/// The exit code `croft run` passes on for the program's `status`. Windows
+/// has no signals, so a missing code only means the program failed.
+#[cfg(not(unix))]
+fn exit_code(status: ExitStatus) -> i32 {
+    status.code().unwrap_or(1)
+}
+
+/// The name of a signal whose number is the same on Linux and macOS, so a
+/// number with a different meaning on each isn't named wrongly.
+#[cfg(unix)]
+fn signal_name(signal: i32) -> Option<&'static str> {
+    let name = match signal {
+        1 => "SIGHUP",
+        2 => "SIGINT",
+        3 => "SIGQUIT",
+        4 => "SIGILL",
+        5 => "SIGTRAP",
+        6 => "SIGABRT",
+        8 => "SIGFPE",
+        9 => "SIGKILL",
+        11 => "SIGSEGV",
+        13 => "SIGPIPE",
+        14 => "SIGALRM",
+        15 => "SIGTERM",
+        _ => return None,
+    };
+
+    Some(name)
 }
 
 /// Compiles C files in the output folder to object files beside them, with
