@@ -9,7 +9,7 @@ use crate::roles::{find_roles, Role};
 use crate::spacing::space_between;
 
 /// One level of indentation.
-const INDENT: &str = "    ";
+const INDENT: &str = "  ";
 
 /// The tokens and comment that start on one line of the source, or on
 /// lines held together by a string written across them.

@@ -8,7 +8,7 @@ use std::process::{Command, Output};
 const MESSY: &str = "context Greeter {\n  fn greet( ):String={\n\"Hello\"\n  }\n}\n";
 
 /// `MESSY` as `croft fmt` writes it.
-const TIDY: &str = "context Greeter {\n    fn greet(): String = {\n        \"Hello\"\n    }\n}\n";
+const TIDY: &str = "context Greeter {\n  fn greet(): String = {\n    \"Hello\"\n  }\n}\n";
 
 /// A fresh folder holding one source file with the given text.
 fn folder_with(name: &str, source: &str) -> PathBuf {

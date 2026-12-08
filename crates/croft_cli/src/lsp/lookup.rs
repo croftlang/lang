@@ -635,10 +635,7 @@ fn describe_context(state: &ProjectState, name: &str) -> Option<String> {
     let header = match domain {
         Some(domain) => domain_outline(domain),
         None if names.is_empty() => format!("context {name}"),
-        None => format!(
-            "context {name} {{\n    export {{ {} }}\n}}",
-            names.join(", ")
-        ),
+        None => format!("context {name} {{\n  export {{ {} }}\n}}", names.join(", ")),
     };
 
     let mut markdown = format!("```croft\n{header}\n```");
@@ -669,10 +666,10 @@ fn domain_outline(domain: &DomainDecl) -> String {
     let arrows = domain.relations.iter().flat_map(|(from, to)| [from, to]);
     let in_arrows: Vec<&str> = arrows.map(|name| name.name.as_str()).collect();
 
-    lines.push("    contexts {".to_string());
+    lines.push("  contexts {".to_string());
 
     for (from, to) in &domain.relations {
-        lines.push(format!("        {} -> {}", from.name, to.name));
+        lines.push(format!("    {} -> {}", from.name, to.name));
     }
 
     let mut alone: Vec<&str> = (domain.contexts.iter())
@@ -681,14 +678,14 @@ fn domain_outline(domain: &DomainDecl) -> String {
         .collect();
 
     alone.dedup();
-    lines.extend(alone.iter().map(|name| format!("        {name}")));
-    lines.push("    }".to_string());
+    lines.extend(alone.iter().map(|name| format!("    {name}")));
+    lines.push("  }".to_string());
 
     for import in &domain.imports {
         let names: Vec<String> = import.names.iter().map(|name| name.text()).collect();
 
         lines.push(format!(
-            "    import {{ {} }} from {}",
+            "  import {{ {} }} from {}",
             names.join(", "),
             import.from.text()
         ));
@@ -708,7 +705,7 @@ fn domain_outline(domain: &DomainDecl) -> String {
 
     for (from, names) in calls {
         let from = from.map(|from| format!(" from {from}")).unwrap_or_default();
-        lines.push(format!("    calls {{ {} }}{from}", names.join(", ")));
+        lines.push(format!("  calls {{ {} }}{from}", names.join(", ")));
     }
 
     lines.push("}".to_string());
@@ -820,7 +817,7 @@ fn aggregate_outline(state: &ProjectState, target: &Resolved) -> Option<String> 
     let records = (aggregate.errors.iter().chain(&aggregate.events)).map(|r| &r.name);
 
     for name in fields.chain(entities).chain(records) {
-        lines.extend(line_at(name).map(|line| format!("    {line}")));
+        lines.extend(line_at(name).map(|line| format!("  {line}")));
     }
 
     for command in aggregate.factories.iter().chain(&aggregate.commands) {
@@ -829,7 +826,7 @@ fn aggregate_outline(state: &ProjectState, target: &Resolved) -> Option<String> 
         };
 
         let written = declaration_text(text, command.name.span.line, SymbolKind::Command, false);
-        lines.extend(written.lines().map(|line| format!("    {line}")));
+        lines.extend(written.lines().map(|line| format!("  {line}")));
     }
 
     lines.push("}".to_string());
@@ -853,7 +850,7 @@ fn service_outline(state: &ProjectState, target: &Resolved) -> Option<String> {
 
         let line = operation.name.span.line;
         let written = declaration_text(text, line, SymbolKind::Operation, false);
-        lines.extend(written.lines().map(|line| format!("    {line}")));
+        lines.extend(written.lines().map(|line| format!("  {line}")));
     }
 
     lines.push("}".to_string());

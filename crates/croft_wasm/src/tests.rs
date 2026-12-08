@@ -162,7 +162,7 @@ fn format_lays_out_the_first_file() {
     }));
 
     assert_eq!(response["ok"], true, "{response}");
-    assert_eq!(response["text"], "context A {\n    fn f(): Int = 1\n}\n");
+    assert_eq!(response["text"], "context A {\n  fn f(): Int = 1\n}\n");
 }
 
 #[test]
