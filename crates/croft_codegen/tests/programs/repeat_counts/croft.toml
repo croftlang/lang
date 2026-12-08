@@ -1,0 +1,14 @@
+[package]
+name = "repeat_counts"
+
+# Strings hold 12 characters, so a few repeats fill one, and any count
+# still fits in an argument.
+[target.test]
+main = "Start.run"
+strings_length = 12
+
+# Without checks, repeated text too long for a string is cut short.
+[target.unchecked]
+main = "Start.run"
+strings_length = 12
+checks = false

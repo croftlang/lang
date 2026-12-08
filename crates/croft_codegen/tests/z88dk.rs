@@ -302,6 +302,43 @@ fn reads_nothing_at_the_ends_of_int_where_int_has_16_bits() {
     fs::remove_dir_all(z80).ok();
 }
 
+/// `repeat` and `pad_left` given a number at either end of `Int` give the
+/// same text, or stop with the same message, where `int` has 16 bits as on
+/// the desktop. Without checks, repeating stops once the string is full
+/// rather than going round the count's two billion times.
+#[test]
+fn repeats_and_pads_text_where_int_has_16_bits() {
+    if !has_c_compiler() || !has_z88dk() {
+        eprintln!("skipping: no C compiler, or no docker with the {IMAGE} image");
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/repeat_counts");
+    let cases = [
+        "repeat ab 6",
+        "repeat ab 7",
+        "repeat ab 2147483647",
+        "repeat ab -2147483648",
+        "pad ab -2147483648",
+        "pad ab 2147483647",
+    ];
+
+    for target in ["test", "unchecked"] {
+        let desktop = generate(&source, target, &format!("repeat_counts_{target}_desktop"));
+        let z80 = generate(&source, target, &format!("repeat_counts_{target}_z88dk"));
+
+        let expected = run_on_desktop(&desktop, &cases);
+        let found = run_on_z88dk(&z80, &cases);
+
+        for ((case, expected), found) in cases.iter().zip(expected).zip(found) {
+            assert_eq!(found, expected, "{case} for the {target} target");
+        }
+
+        fs::remove_dir_all(desktop).ok();
+        fs::remove_dir_all(z80).ok();
+    }
+}
+
 /// Each program's checks pass where `int` has 16 bits, as they do on the
 /// desktop.
 #[test]

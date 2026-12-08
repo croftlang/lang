@@ -1982,6 +1982,94 @@ fn works_out_narrow_numbers_as_if_they_had_32_bits() {
     run_program("narrow_numbers");
 }
 
+/// `repeat` and `pad_left` given any number up to either end of `Int` stop
+/// with checks on when the text doesn't fit, and cut it short with them off.
+/// Working out whether it fits never multiplies the count or takes the
+/// text's length from the width, so `-ftrapv`, which stops a program on any
+/// signed overflow, never fires.
+#[test]
+fn repeats_and_pads_text_by_any_number() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/repeat_counts");
+    let checked = generate(&source, "test", "repeat_counts");
+    let unchecked = generate(&source, "unchecked", "repeat_counts_unchecked");
+
+    for folder in [&checked, &unchecked] {
+        let built = compile(
+            folder,
+            &["-ftrapv", "croft_runtime.c", "program.c", "-o", "program"],
+        );
+
+        assert!(
+            built.status.success(),
+            "{}",
+            String::from_utf8_lossy(&built.stderr)
+        );
+    }
+
+    let run = |folder: &Path, arguments: &str| {
+        let ran = std::process::Command::new(folder.join("program"))
+            .args(arguments.split(' '))
+            .output()
+            .expect("it runs");
+
+        let printed = format!(
+            "{}{}",
+            String::from_utf8_lossy(&ran.stdout),
+            String::from_utf8_lossy(&ran.stderr)
+        );
+
+        (ran.status.code(), printed.trim().to_string())
+    };
+
+    let fits = |text: &str| (Some(0), text.to_string());
+    let too_long = (
+        Some(1),
+        "repeated text is longer than a string can hold".to_string(),
+    );
+    let padded_too_long = (
+        Some(1),
+        "padded text is longer than a string can hold".to_string(),
+    );
+
+    // What each gives with checks on, and with them off.
+    let cases = [
+        ("repeat ab 3", fits("ababab"), fits("ababab")),
+        ("repeat ab 6", fits("abababababab"), fits("abababababab")),
+        ("repeat ab 7", too_long.clone(), fits("abababababab")),
+        ("repeat abc 5", too_long.clone(), fits("abcabcabcabc")),
+        (
+            "repeat ab 1073741824",
+            too_long.clone(),
+            fits("abababababab"),
+        ),
+        (
+            "repeat ab 2147483647",
+            too_long.clone(),
+            fits("abababababab"),
+        ),
+        ("repeat ab -2147483648", fits(""), fits("")),
+        ("pad ab 5", fits("---ab"), fits("---ab")),
+        ("pad ab -2147483648", fits("ab"), fits("ab")),
+        ("pad ab 2147483647", padded_too_long, fits("------------")),
+    ];
+
+    for (arguments, with_checks, without_checks) in cases {
+        assert_eq!(run(&checked, arguments), with_checks, "{arguments}");
+        assert_eq!(
+            run(&unchecked, arguments),
+            without_checks,
+            "{arguments} without checks"
+        );
+    }
+
+    fs::remove_dir_all(checked).ok();
+    fs::remove_dir_all(unchecked).ok();
+}
+
 /// Whole numbers have exactly 32 bits. With checks on, arithmetic past them
 /// and dividing by zero stop the program; with them off the answer wraps
 /// around in 32 bits and dividing by zero gives 0. So it is for `pow`, which
