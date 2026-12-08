@@ -1,0 +1,46 @@
+// A byte worked out while the program runs, here from its first argument,
+// must be from 0 to 255 wherever it goes into `Bytes`: a literal, `add` or
+// `set`. Past that a checked build stops.
+context Packets {
+  export { Check }
+
+  import { to_int } from Std.Text
+
+  error WrongAnswer
+
+  fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+    if ok {
+      Ok(Unit)
+    }
+    Err(WrongAnswer)
+  }
+
+  // The given number, which every run wants as a byte, in the place it names.
+  service Check {
+    fn run(): Result<Unit, WrongAnswer> {
+      calls { Arguments }
+    } = {
+      let given = Arguments.all()
+      let place = given.first.unwrap_or("literal")
+      let number = given.get(1).unwrap_or("0").to_int().unwrap_or(0)
+      let low = (number % 256 + 256) % 256
+      if place == "literal" {
+        let made: Bytes = [0x44, number]
+        check(made.get(1) == Some(low))?
+      }
+      if place == "add" {
+        let made: Bytes = [0x44]
+        check(made.add(number).get(1) == Some(low))?
+      }
+      if place == "set" {
+        let made: Bytes = [0x44, 0]
+        check(made.set(1, number).get(1) == Some(low))?
+      }
+    }
+  }
+}
+
+domain Program {
+  contexts { Packets }
+  import { Check } from Packets
+} = Check.run()?

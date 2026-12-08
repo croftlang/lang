@@ -404,3 +404,44 @@ fn prints_text_as_written_where_int_has_16_bits() {
     fs::remove_dir_all(desktop).ok();
     fs::remove_dir_all(z80).ok();
 }
+
+/// The arguments for each run of the `byte_items` program, the same as its
+/// desktop test in run.rs gives.
+const BYTE_ITEMS: [&str; 9] = [
+    "literal 7",
+    "literal 300",
+    "literal -1",
+    "add 255",
+    "add 300",
+    "add -1",
+    "set 0",
+    "set 256",
+    "set -2147483648",
+];
+
+/// A byte past 255 stops a checked build, and keeps its low bits without
+/// checks, where `int` has 16 bits as on the desktop.
+#[test]
+fn stops_at_a_byte_past_255_where_int_has_16_bits() {
+    if !has_c_compiler() || !has_z88dk() {
+        eprintln!("skipping: no C compiler, or no docker with the {IMAGE} image");
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/byte_items");
+
+    for target in ["test", "unchecked"] {
+        let desktop = generate(&source, target, &format!("byte_items_{target}_desktop"));
+        let z80 = generate(&source, target, &format!("byte_items_{target}_z88dk"));
+
+        let expected = run_on_desktop(&desktop, &BYTE_ITEMS);
+        let found = run_on_z88dk(&z80, &BYTE_ITEMS);
+
+        for ((case, expected), found) in BYTE_ITEMS.iter().zip(expected).zip(found) {
+            assert_eq!(found, expected, "{case} for the {target} target");
+        }
+
+        fs::remove_dir_all(desktop).ok();
+        fs::remove_dir_all(z80).ok();
+    }
+}

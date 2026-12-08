@@ -39,12 +39,11 @@ impl<'g, 'a> Writer<'g, 'a> {
         format!("CROFT_BYTES_VIEW({c})")
     }
 
-    /// `[1, 2, 3]` as `Bytes`, in a size of exactly that many values.
+    /// `[1, 2, 3]` as `Bytes`, in a size of exactly that many values. An item
+    /// that may not be from 0 to 255 goes through `croft_byte`, which stops
+    /// a checked build there as `add` does, rather than keeping its low bits.
     pub fn bytes_literal(&mut self, items: &[Expr]) -> String {
-        let values: Vec<String> = items
-            .iter()
-            .map(|value| self.value(value, &Type::Int))
-            .collect();
+        let values: Vec<String> = items.iter().map(|value| self.byte_value(value)).collect();
 
         let ty = self.gen.bytes_type(values.len() as i64);
         let bytes = self.temp(&ty);
@@ -62,7 +61,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         for (index, value) in values.iter().take(capacity as usize).enumerate() {
-            self.line(format!("{bytes}.items[{index}] = (unsigned char) {value};"));
+            self.line(format!("{bytes}.items[{index}] = {value};"));
         }
 
         // `[]` still has room for one value. Setting it keeps gcc from
@@ -72,6 +71,22 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         bytes
+    }
+
+    /// `value` as an `unsigned char`: cast when it's known to be from 0 to
+    /// 255, and checked by `croft_byte` when it isn't.
+    fn byte_value(&mut self, value: &Expr) -> String {
+        let in_a_byte = self
+            .range_of(value)
+            .is_some_and(|range| range.low >= 0 && range.high <= 255);
+
+        let c = self.value(value, &Type::Int);
+
+        if in_a_byte {
+            return format!("(unsigned char) {c}");
+        }
+
+        format!("croft_byte({c})")
     }
 
     /// A method of `bytes`, a C value of type `bounded`. `add` gives back

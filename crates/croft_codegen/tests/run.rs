@@ -3345,3 +3345,70 @@ fn keeps_string_parts_inside_their_text() {
 
     fs::remove_dir_all(output).ok();
 }
+
+/// The runs of `byte_items`: where a byte goes into `Bytes`, the number given,
+/// and whether a checked build stops there.
+const BYTE_ITEMS: [(&str, bool); 9] = [
+    ("literal 7", false),
+    ("literal 300", true),
+    ("literal -1", true),
+    ("add 255", false),
+    ("add 300", true),
+    ("add -1", true),
+    ("set 0", false),
+    ("set 256", true),
+    ("set -2147483648", true),
+];
+
+/// A byte worked out while the program runs stops a checked build when it
+/// isn't from 0 to 255, in a literal as in `add` and `set`, and keeps only
+/// its low bits when the target turns checks off.
+#[test]
+fn stops_at_a_byte_past_255() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/byte_items");
+    let output = generate(&source, "test", "byte_items");
+    let unchecked_output = generate(&source, "unchecked", "byte_items_unchecked");
+
+    for folder in [&output, &unchecked_output] {
+        let built = compile(folder, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+        assert!(
+            built.status.success(),
+            "{}",
+            String::from_utf8_lossy(&built.stderr)
+        );
+    }
+
+    let run = |folder: &Path, case: &str| {
+        let ran = std::process::Command::new(folder.join("program"))
+            .args(case.split(' '))
+            .output()
+            .expect("it runs");
+
+        (
+            ran.status.code(),
+            String::from_utf8_lossy(&ran.stderr).trim().to_string(),
+        )
+    };
+
+    for (case, stops) in BYTE_ITEMS {
+        let expected = match stops {
+            true => (Some(1), "a byte is from 0 to 255".to_string()),
+            false => (Some(0), String::new()),
+        };
+
+        assert_eq!(run(&output, case), expected, "{case}");
+        assert_eq!(
+            run(&unchecked_output, case),
+            (Some(0), String::new()),
+            "{case}"
+        );
+    }
+
+    fs::remove_dir_all(output).ok();
+    fs::remove_dir_all(unchecked_output).ok();
+}

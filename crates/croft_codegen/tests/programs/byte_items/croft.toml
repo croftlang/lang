@@ -1,0 +1,10 @@
+[package]
+name = "byte_items"
+
+[target.test]
+main = "Check.run"
+
+# Without checks, a byte past 255 keeps only its low bits.
+[target.unchecked]
+main = "Check.run"
+checks = false

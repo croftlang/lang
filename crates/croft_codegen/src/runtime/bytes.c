@@ -68,13 +68,22 @@ croft_bool croft_bytes_get(croft_bytes_view bytes, croft_int index, croft_int *o
     return 1;
 }
 
+/* number as a byte: it must be from 0 to 255, and without checks only its
+   low 8 bits are kept. */
+unsigned char croft_byte(croft_int number)
+{
+    CROFT_CHECK(number >= 0 && number <= 255, "a byte is from 0 to 255");
+    return (unsigned char) number;
+}
+
 void croft_bytes_add(croft_bytes_view bytes, croft_int byte, unsigned char *out, croft_u16 *length, croft_u16 capacity)
 {
+    unsigned char kept;
     croft_bytes_copy(bytes, out, length, capacity);
-    CROFT_CHECK(byte >= 0 && byte <= 255, "a byte is from 0 to 255");
+    kept = croft_byte(byte);
     CROFT_CHECK(bytes.length < capacity, "bytes are full");
     if (bytes.length < capacity) {
-        out[*length] = (unsigned char) byte;
+        out[*length] = kept;
         (*length)++;
     }
 }
@@ -84,10 +93,11 @@ void croft_bytes_add(croft_bytes_view bytes, croft_int byte, unsigned char *out,
 void croft_bytes_set(croft_bytes_view bytes, croft_int index, croft_int byte, unsigned char *out, croft_u16 *length,
                      croft_u16 capacity)
 {
+    unsigned char kept;
     croft_bytes_copy(bytes, out, length, capacity);
-    CROFT_CHECK(byte >= 0 && byte <= 255, "a byte is from 0 to 255");
+    kept = croft_byte(byte);
     if (index >= 0 && index < (croft_int) *length) {
-        out[index] = (unsigned char) byte;
+        out[index] = kept;
     }
 }
 
