@@ -138,8 +138,21 @@ impl Sizes {
             sizes.bytes_largest = sizes.bytes_largest.max(*asked);
         }
 
-        sizes.bytes_largest = sizes.bytes_largest.min(i64::from(u16::MAX));
-        sizes.string_largest = sizes.string_largest.min(i64::from(u16::MAX));
+        // Every length is kept in 16 bits. `croft check` reports a longer
+        // `Length`, so this only keeps a size worked out some other way from
+        // wrapping.
+        let most = i64::from(u16::MAX);
+
+        sizes.bytes_largest = sizes.bytes_largest.min(most);
+        sizes.string_largest = sizes.string_largest.min(most);
+
+        let collections = (sizes.list_capacity.values_mut())
+            .chain(sizes.map_capacity.values_mut())
+            .chain(sizes.set_capacity.values_mut());
+
+        for capacity in collections {
+            *capacity = (*capacity).min(most);
+        }
 
         sizes
     }
