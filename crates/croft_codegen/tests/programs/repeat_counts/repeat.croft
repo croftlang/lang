@@ -1,0 +1,25 @@
+// Repeats or pads the text after the operation by the number after that,
+// such as `repeat ab 3` or `pad ab 5`, and prints it. The number comes from
+// the arguments, so it's only known while running, and it can be anywhere
+// in `Int`.
+context Repeats {
+  import { repeat, pad_left, to_int } from Std.Text
+
+  service Start {
+    fn run(): Unit {
+      calls { Arguments, Console }
+    } = {
+      let given = Arguments.all()
+      let operation = given.first.unwrap_or("")
+      let text = given.get(1).unwrap_or("")
+      let count = given.get(2).unwrap_or("0").to_int().unwrap_or(0)
+      if operation == "pad" {
+        Console.print(text.pad_left(count, "-"))
+      }
+      if operation == "repeat" {
+        Console.print(text.repeat(count))
+      }
+      Unit
+    }
+  }
+}

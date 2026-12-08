@@ -233,29 +233,32 @@ void croft_string_replace(croft_string_view text, croft_string_view from, croft_
     CROFT_CHECK(fits, "replaced text is longer than a string can hold");
 }
 
-/* Text written count times, one after another. */
+/* Text written count times, one after another, stopping once out is full.
+   Whether it fits compares count with how many times text fits, so a count
+   up to the end of croft_int is never multiplied. */
 void croft_string_repeat(croft_string_view text, croft_int count, char *out, croft_u16 *length, croft_u16 capacity)
 {
     croft_u16 kept = 0;
     croft_u16 index;
     croft_int round;
-    for (round = 0; round < count && text.length > 0; round++) {
+    for (round = 0; round < count && text.length > 0 && kept < capacity; round++) {
         for (index = 0; index < text.length && kept < capacity; index++) {
             out[kept++] = text.text[index];
         }
     }
     *length = kept;
-    CROFT_CHECK(count <= 0 || text.length == 0 || (croft_int) text.length * count <= (croft_int) capacity,
+    CROFT_CHECK(count <= 0 || text.length == 0 || count <= (croft_int) (capacity / text.length),
                 "repeated text is longer than a string can hold");
 }
 
 /* Text made width characters long with the characters of fill, over and
    over, before it or after it. Text already that long is kept as it is, and
-   an empty fill adds nothing. */
+   an empty fill adds nothing. The length is only taken from a width above
+   it, so a width at the bottom of croft_int doesn't go past it. */
 void croft_string_pad(croft_string_view text, croft_int width, croft_string_view fill, croft_bool before, char *out,
                       croft_u16 *length, croft_u16 capacity)
 {
-    croft_int missing = width - (croft_int) text.length;
+    croft_int missing = width > (croft_int) text.length ? width - (croft_int) text.length : 0;
     croft_int added;
     croft_u16 kept = 0;
     croft_u16 index;
