@@ -95,6 +95,9 @@ context Files {
   // name with its last character changed to `~`, or `!` for a name that
   // already ends in `~`, then renames that over the file, so a write that
   // fails part way, such as on a full disk, leaves the old file as it was.
+  // On a POSIX machine a file already at that name makes it fail with
+  // `Unreadable` and stays as it was, a symbolic link stays a link to the
+  // file that's written, and the file keeps its permissions.
   adapter StdioFiles for Files {
     fn read(path, most) = native croft_files_read(path, most)
     fn read_part(path, offset, length) = native croft_files_read_part(path, offset, length)

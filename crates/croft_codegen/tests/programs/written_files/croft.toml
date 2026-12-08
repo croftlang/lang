@@ -1,0 +1,5 @@
+[package]
+name = "written_files"
+
+[target.test.adapters]
+Files = "StdioFiles"

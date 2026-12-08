@@ -735,6 +735,104 @@ fn stops_on_a_key_too_long_to_keep() {
     }
 }
 
+/// `Files.write` never replaces a file already at its temporary name,
+/// writes through a symbolic link to the file it points to, leaving the
+/// link, and keeps the old file's permissions.
+#[cfg(unix)]
+#[test]
+fn writes_files_safely_beside_others() {
+    use std::os::unix::fs::{symlink, PermissionsExt};
+
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/written_files");
+    let output = generate(&source, "test", "written_files");
+
+    let built = compile(
+        &output,
+        &[
+            "croft_runtime.c",
+            "croft_files.c",
+            "program.c",
+            "-o",
+            "program",
+        ],
+    );
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    // A known umask, so a new file's permissions and a lost 0666 show.
+    let run = |path: &str| {
+        let ran = std::process::Command::new("sh")
+            .args(["-c", &format!("umask 022; exec ./program {path} new")])
+            .current_dir(&output)
+            .output()
+            .expect("it runs");
+
+        (
+            String::from_utf8_lossy(&ran.stdout).into_owned(),
+            String::from_utf8_lossy(&ran.stderr).into_owned(),
+        )
+    };
+
+    let written = ("written\n".to_string(), String::new());
+    let read = |name: &str| fs::read_to_string(output.join(name)).expect("a file");
+    let mode = |name: &str| {
+        fs::metadata(output.join(name))
+            .expect("a file")
+            .permissions()
+            .mode()
+            & 0o777
+    };
+
+    fs::write(output.join("note.txt"), "old").expect("a file");
+    fs::write(output.join("note.tx~"), "mine").expect("a file");
+    assert_eq!(
+        run("note.txt"),
+        (String::new(), "Std.Files.Unreadable\n".to_string())
+    );
+    assert_eq!(read("note.txt"), "old");
+    assert_eq!(read("note.tx~"), "mine");
+
+    fs::write(output.join("real.txt"), "old").expect("a file");
+    symlink("real.txt", output.join("link.txt")).expect("a link");
+    assert_eq!(run("link.txt"), written);
+    assert!(fs::symlink_metadata(output.join("link.txt"))
+        .expect("the link")
+        .file_type()
+        .is_symlink());
+    assert_eq!(read("real.txt"), "new");
+    assert!(!output.join("link.tx~").exists());
+    assert!(!output.join("real.tx~").exists());
+
+    symlink("gone.txt", output.join("dangling.txt")).expect("a link");
+    assert_eq!(
+        run("dangling.txt"),
+        (String::new(), "Std.Files.NotFound\n".to_string())
+    );
+    assert!(!output.join("gone.txt").exists());
+    assert!(fs::symlink_metadata(output.join("dangling.txt")).is_ok());
+
+    for kept in [0o600, 0o666] {
+        fs::write(output.join("secret.txt"), "old").expect("a file");
+        fs::set_permissions(output.join("secret.txt"), fs::Permissions::from_mode(kept))
+            .expect("permissions");
+        assert_eq!(run("secret.txt"), written);
+        assert_eq!(read("secret.txt"), "new");
+        assert_eq!(mode("secret.txt"), kept);
+    }
+
+    assert_eq!(run("fresh.txt"), written);
+    assert_eq!(mode("fresh.txt"), 0o644);
+    fs::remove_dir_all(output).ok();
+}
+
 #[test]
 fn keeps_aggregates_through_adapters_of_the_programs_own() {
     run_program("repository_adapter");

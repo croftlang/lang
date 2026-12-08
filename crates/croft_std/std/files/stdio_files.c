@@ -6,6 +6,17 @@
 #endif
 #endif
 
+/* POSIX machines can make a file only when nothing is there yet, follow
+   symbolic links and keep permissions, which `write` uses. The browser's
+   WASI machine and retro machines, MiNT among them, keep to C89's calls.
+   realpath is one of X/Open's. */
+#if (defined(__unix__) || defined(__unix) || defined(__APPLE__)) && !defined(__MINT__) && !defined(__wasi__)
+#define CROFT_HAS_POSIX_FILES
+#ifndef _XOPEN_SOURCE
+#define _XOPEN_SOURCE 500
+#endif
+#endif
+
 #include <errno.h>
 #include <stdio.h>
 #include <string.h>
@@ -18,6 +29,19 @@
 
 /* The longest path fopen is given. */
 #define CROFT_PATH_CAPACITY 255
+
+#ifdef CROFT_HAS_POSIX_FILES
+#include <fcntl.h>
+#include <limits.h>
+#include <stdlib.h>
+#include <unistd.h>
+
+/* The room `write` keeps for a path: the file a link points to may have a
+   longer path than the link. */
+#define CROFT_WRITE_PATH_CAPACITY PATH_MAX
+#else
+#define CROFT_WRITE_PATH_CAPACITY (CROFT_PATH_CAPACITY + 1)
+#endif
 
 /* A Croft string as a C string, for fopen. Gives 0 for a path longer than
    CROFT_PATH_CAPACITY, or with a NUL byte in it, which would end it early,
@@ -233,13 +257,74 @@ static croft_bool is_writable(const char *name)
     return 1;
 }
 
+#ifdef CROFT_HAS_POSIX_FILES
+/* Changes `name`, when it's a symbolic link, to the path of the file it
+   points to, so the file is replaced and the link stays. `scratch` has
+   room for PATH_MAX bytes. Gives 0, with errno set, for a link to nothing
+   or one it can't follow. */
+static croft_bool follow_link(char *name, char *scratch)
+{
+    struct stat info;
+
+    if (lstat(name, &info) != 0 || !S_ISLNK(info.st_mode)) {
+        return 1;
+    }
+
+    errno = 0;
+
+    if (realpath(name, scratch) == 0) {
+        return 0;
+    }
+
+    strcpy(name, scratch);
+
+    return 1;
+}
+
+/* Opens a new temporary file for writing, failing when anything is
+   already there, so it never replaces a file of the program's own. It
+   takes the permissions of the file at `name`, or a new file's usual ones
+   when there's none. */
+static FILE *open_temporary(const char *temporary, const char *name)
+{
+    struct stat info;
+    croft_bool kept = stat(name, &info) == 0;
+    mode_t mode = kept ? (mode_t) (info.st_mode & 0777) : (mode_t) 0666;
+    int handle;
+    FILE *file;
+
+    errno = 0;
+
+    handle = open(temporary, O_WRONLY | O_CREAT | O_EXCL, mode);
+
+    if (handle < 0) {
+        return 0;
+    }
+
+    /* open took the umask's bits away. A disk without permissions may
+       refuse them back, and the file is still written. */
+    if (kept) {
+        (void) fchmod(handle, mode);
+    }
+
+    file = fdopen(handle, "wb");
+
+    if (file == 0) {
+        close(handle);
+        remove(temporary);
+    }
+
+    return file;
+}
+#endif
+
 /* Writes the whole file into a temporary file beside it, then moves that
    over the file, so a write that fails part way, such as on a full disk,
    leaves the file as it was. */
 void croft_files_write(croft_string_view path, croft_bytes_view data, croft_result_unit_error *out)
 {
-    char name[CROFT_PATH_CAPACITY + 1];
-    char temporary[CROFT_PATH_CAPACITY + 1];
+    char name[CROFT_WRITE_PATH_CAPACITY];
+    char temporary[CROFT_WRITE_PATH_CAPACITY];
     FILE *file;
     size_t written;
 
@@ -250,6 +335,14 @@ void croft_files_write(croft_string_view path, croft_bytes_view data, croft_resu
 
         return;
     }
+
+#ifdef CROFT_HAS_POSIX_FILES
+    if (!follow_link(name, temporary)) {
+        fail(&out->error, open_error());
+
+        return;
+    }
+#endif
 
     if (!is_writable(name)) {
         fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
@@ -265,10 +358,15 @@ void croft_files_write(croft_string_view path, croft_bytes_view data, croft_resu
 
     errno = 0;
 
+#ifdef CROFT_HAS_POSIX_FILES
+    file = open_temporary(temporary, name);
+#else
     file = fopen(temporary, "wb");
+#endif
 
     if (file == 0) {
-        /* A folder on the way that isn't there makes it NotFound. */
+        /* A folder on the way that isn't there makes it NotFound, and a
+           file already at the temporary name Unreadable. */
         fail(&out->error, open_error());
 
         return;
