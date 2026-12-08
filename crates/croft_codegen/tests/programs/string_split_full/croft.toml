@@ -1,0 +1,19 @@
+[package]
+name = "string_split_full"
+
+[target.test]
+main = "Check.run"
+
+[target.split]
+main = "Check.split"
+
+[target.lines]
+main = "Check.lines"
+
+[target.unchecked_split]
+main = "Check.split"
+checks = false
+
+[target.unchecked_lines]
+main = "Check.lines"
+checks = false
