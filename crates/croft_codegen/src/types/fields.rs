@@ -13,7 +13,7 @@ use croft_syntax::ast::ConstraintUse;
 
 use super::bounds::list_item;
 use super::constant::evaluate;
-use super::width::int_width;
+use super::width::{declared_range, int_width, width_for};
 use crate::Generator;
 
 impl<'a> Generator<'a> {
@@ -76,6 +76,53 @@ impl<'a> Generator<'a> {
     /// than a `Bytes` with no `Length` holds: its own `Length`.
     pub fn bytes_field_capacity(&self, owner: &Resolved, field: &str) -> Option<i64> {
         self.kept_capacity(owner, field, &Type::Bytes)
+    }
+
+    /// The `Range` that keeps whole-number field `field` of `named` in a
+    /// narrower C type than `croft_int`, such as `croft_u8`, when it's kept
+    /// in one. A value given to the field is checked against it before it's
+    /// cut down to fit.
+    pub fn narrowing_range(&self, named: &Resolved, field: &str) -> Option<ConstraintUse> {
+        // An error keeps its whole numbers in `croft_int`, in `croft_error`.
+        if self.model.is_error(&Type::Named(named.clone())) {
+            return None;
+        }
+
+        let fields = self.model.fields(named);
+        let (_, ty, declared) = fields.into_iter().find(|(name, _, _)| name == field)?;
+
+        if ty != Type::Int || self.own_size(named, field).is_some() {
+            return None;
+        }
+
+        // The first `Range` with constant ends decides the C type.
+        let constraint = declared.constraints.iter().find(|constraint| {
+            self.range_of_constraint(&named.context, constraint)
+                .is_some()
+        })?;
+
+        let (low, high) = self.range_of_constraint(&named.context, constraint)?;
+
+        if width_for(low, high) == "croft_int" {
+            return None;
+        }
+
+        Some(constraint.clone())
+    }
+
+    /// The lowest and highest values `constraint` allows, when it's a
+    /// `Range` with constant ends.
+    pub fn range_of_constraint(
+        &self,
+        context: &str,
+        constraint: &ConstraintUse,
+    ) -> Option<(i64, i64)> {
+        declared_range(
+            self.program,
+            &self.model,
+            context,
+            std::slice::from_ref(constraint),
+        )
     }
 
     /// The type a field is kept in when it has a size of its own: a

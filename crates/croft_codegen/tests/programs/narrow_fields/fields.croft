@@ -1,0 +1,86 @@
+// A whole-number field whose `Range` fits a smaller C type is kept in it, so
+// each value is checked against its field's constraints before it's cut down
+// to fit. The argument picks which way a field is filled, and the value is
+// 356 or 65636 (100 more than a `croft_u8` or `croft_u16` holds), known only
+// while running: cut down, it would be 100 and pass.
+context Shapes
+
+import { to_int } from Std.Text
+
+value Pos {
+  x: Int
+  y: Int where Range(0, 100)
+}
+
+value Level: Int where Range(0, 1000)
+
+identity BoardId for Board: Int where Range(1, 9)
+identity PieceId for Board.Piece: Int
+
+aggregate Board {
+  id: BoardId
+  points: Int where Range(0, 100)
+  pieces: List<Piece> where Length(0, 2)
+
+  entity Piece {
+    id: PieceId
+    size: Int where Range(0, 100)
+  }
+
+  event Scored { points: Int where Range(0, 100) }
+
+  factory Open(id: BoardId, points: Int) = {
+    Board { id, points, pieces: [] }
+  }
+
+  command Add(more: Int) = {
+    set points = points + more
+  }
+
+  command Place(size: Int) = {
+    set pieces = pieces + [Piece { id: 1, size }]
+  }
+
+  command Score(points: Int) = {
+    emit Scored { points }
+  }
+}
+
+fn height(pos: Pos): Int = pos.y
+
+service Start {
+  fn run(): Result<Unit, Board.Error> {
+    calls { Arguments }
+  } = {
+    let given = Arguments.all()
+    let chosen = given.first.unwrap_or("")
+    let more = given.length - 1
+    let small = 356 + more
+    let large = 65636 + more
+    let base = Pos { x: 1, y: 2 }
+    let board = Board.Open(id: 1, points: 0)?
+
+    if chosen == "literal" {
+      let high = height(Pos { x: 1, y: small })
+    }
+    if chosen == "with" {
+      let high = height(base with { y: small })
+    }
+    if chosen == "single" {
+      let level = Level(large).value
+    }
+    if chosen == "factory" {
+      let opened = Board.Open(id: 2, points: small)?
+    }
+    if chosen == "command" {
+      let added = issue Add(more: small) on board?
+    }
+    if chosen == "entity" {
+      let placed = issue Place(size: small) on board?
+    }
+    if chosen == "event" {
+      let scored = issue Score(points: small) on board?
+    }
+    Ok(Unit)
+  }
+}
