@@ -3,20 +3,20 @@
 context Shipping
 
 export {
-    Booking,
-    Handling,
-    Tracking,
-    SAMPLE_CARGO,
-    TrackingId,
-    UnLocode,
-    VoyageNumber,
-    Day,
-    HandlingType,
-    HandlingActivity,
-    HandlingReport,
-    HandlingReports,
-    HandlingEventId,
-    Clock
+  Booking,
+  Handling,
+  Tracking,
+  SAMPLE_CARGO,
+  TrackingId,
+  UnLocode,
+  VoyageNumber,
+  Day,
+  HandlingType,
+  HandlingActivity,
+  HandlingReport,
+  HandlingReports,
+  HandlingEventId,
+  Clock
 }
 
 const MAX_LEGS: Int = 6
@@ -38,24 +38,24 @@ value Day: Int where Range(0, 3650)
 // Where the cargo must go, and when it must be there by. The customer
 // agrees this when booking; it changes only when they ask.
 value RouteSpecification {
-    origin: UnLocode
-    destination: UnLocode
-    arrival_deadline: Day
+  origin: UnLocode
+  destination: UnLocode
+  arrival_deadline: Day
 }
 
 // One voyage the cargo takes, from loading to unloading.
 value Leg {
-    voyage: VoyageNumber
-    load_at: UnLocode
-    unload_at: UnLocode
-    load_day: Day
-    unload_day: Day
+  voyage: VoyageNumber
+  load_at: UnLocode
+  unload_at: UnLocode
+  load_day: Day
+  unload_day: Day
 }
 
 // The legs planned for the cargo, in order. A cargo with no legs has not
 // been routed.
 value Itinerary {
-    legs: List<Leg> where Length(0, MAX_LEGS), each GoesSomewhere
+  legs: List<Leg> where Length(0, MAX_LEGS), each GoesSomewhere
 }
 
 enum HandlingType { Receive, Load, Unload, Claim }
@@ -63,18 +63,18 @@ enum HandlingType { Receive, Load, Unload, Claim }
 // What was done to a cargo, and where. Loading and unloading name the
 // voyage.
 value HandlingActivity {
-    kind: HandlingType
-    location: UnLocode
-    voyage: Option<VoyageNumber>
+  kind: HandlingType
+  location: UnLocode
+  voyage: Option<VoyageNumber>
 }
 
 // What a dock terminal reports: which cargo, and what was done to it. The
 // terminal numbers each report, and the number identifies the handling
 // event registered for it.
 value HandlingReport {
-    number: HandlingEventId
-    tracking_id: TrackingId
-    activity: HandlingActivity
+  number: HandlingEventId
+  tracking_id: TrackingId
+  activity: HandlingActivity
 }
 
 enum TransportStatus { NotReceived, InPort, OnboardCarrier, Claimed }
@@ -83,17 +83,17 @@ enum RoutingStatus { NotRouted, Routed, Misrouted }
 
 // Where the cargo is in its journey, worked out from how it was last handled.
 value Delivery {
-    transport_status: TransportStatus
-    last_location: Option<UnLocode>
-    current_voyage: Option<VoyageNumber>
-    misdirected: Bool
+  transport_status: TransportStatus
+  last_location: Option<UnLocode>
+  current_voyage: Option<VoyageNumber>
+  misdirected: Bool
 }
 
 constraint GoesSomewhere(leg: Leg) = leg.load_at != leg.unload_at && leg.load_day.value <= leg.unload_day.value
 
 // A cargo is only ever claimed where it was going.
 constraint ClaimedAtDestination(cargo: Cargo) =
-    cargo.delivery.transport_status != Claimed || cargo.delivery.last_location == Some(cargo.route.destination)
+  cargo.delivery.transport_status != Claimed || cargo.delivery.last_location == Some(cargo.route.destination)
 
 // Routing found no path that meets the route specification.
 error NoRoute

@@ -1,57 +1,57 @@
 // Std.Storage: where repositories store their aggregates.
 context Storage {
-    export {
-        Storage,
-        StorageError,
-        StorageFull,
-        StorageDamaged,
-        StorageUnavailable,
-        MemoryStorage,
-        FileStorage
-    }
+  export {
+    Storage,
+    StorageError,
+    StorageFull,
+    StorageDamaged,
+    StorageUnavailable,
+    MemoryStorage,
+    FileStorage
+  }
 
-    // There is no room left to save the aggregate.
-    error StorageFull
+  // There is no room left to save the aggregate.
+  error StorageFull
 
-    // What was saved can't be read back as this aggregate: it was written by
-    // a different version of the program, or the file is damaged, so a
-    // number doesn't fit its field, a tag or flag isn't one, or a constraint
-    // or invariant is broken.
-    error StorageDamaged
+  // What was saved can't be read back as this aggregate: it was written by
+  // a different version of the program, or the file is damaged, so a
+  // number doesn't fit its field, a tag or flag isn't one, or a constraint
+  // or invariant is broken.
+  error StorageDamaged
 
-    // The machine couldn't read or write the storage, for any other reason.
-    error StorageUnavailable
+  // The machine couldn't read or write the storage, for any other reason.
+  error StorageUnavailable
 
-    enum StorageError {
-        include StorageFull
-        include StorageDamaged
-        include StorageUnavailable
-    }
+  enum StorageError {
+    include StorageFull
+    include StorageDamaged
+    include StorageUnavailable
+  }
 
-    // Bytes kept under a key, such as `rooms12` for room 12. The key fits the
-    // eight characters of a FAT file name.
-    port Storage {
-        // What is kept under the key, or `None` when nothing is.
-        fn load(key: String where Length(1, 8)): Result<Option<Bytes>, StorageError>
+  // Bytes kept under a key, such as `rooms12` for room 12. The key fits the
+  // eight characters of a FAT file name.
+  port Storage {
+    // What is kept under the key, or `None` when nothing is.
+    fn load(key: String where Length(1, 8)): Result<Option<Bytes>, StorageError>
 
-        // Keeps the bytes under the key, replacing what was there.
-        fn save(key: String where Length(1, 8), data: Bytes): Result<Unit, StorageError>
+    // Keeps the bytes under the key, replacing what was there.
+    fn save(key: String where Length(1, 8), data: Bytes): Result<Unit, StorageError>
 
-        fn remove(key: String where Length(1, 8)): Result<Unit, StorageError>
-    }
+    fn remove(key: String where Length(1, 8)): Result<Unit, StorageError>
+  }
 
-    // Kept in memory while the program runs. The compiler writes its C.
-    adapter MemoryStorage for Storage {
-        fn load(key) = native croft_memory_storage_load(key)
-        fn save(key, data) = native croft_memory_storage_save(key, data)
-        fn remove(key) = native croft_memory_storage_remove(key)
-    }
+  // Kept in memory while the program runs. The compiler writes its C.
+  adapter MemoryStorage for Storage {
+    fn load(key) = native croft_memory_storage_load(key)
+    fn save(key, data) = native croft_memory_storage_save(key, data)
+    fn remove(key) = native croft_memory_storage_remove(key)
+  }
 
-    // A file for each key, such as `rooms12.dat`, through whatever adapter
-    // the target binds to `Files`. The compiler writes its C.
-    adapter FileStorage for Storage {
-        fn load(key) = native croft_file_storage_load(key)
-        fn save(key, data) = native croft_file_storage_save(key, data)
-        fn remove(key) = native croft_file_storage_remove(key)
-    }
+  // A file for each key, such as `rooms12.dat`, through whatever adapter
+  // the target binds to `Files`. The compiler writes its C.
+  adapter FileStorage for Storage {
+    fn load(key) = native croft_file_storage_load(key)
+    fn save(key, data) = native croft_file_storage_save(key, data)
+    fn remove(key) = native croft_file_storage_remove(key)
+  }
 }

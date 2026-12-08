@@ -5,29 +5,29 @@ context Shipping
 // part of the cargo, so a dock registering an event never waits for someone
 // rerouting the cargo, and the history of a busy cargo stays small.
 aggregate HandlingEvent {
-    id: HandlingEventId
-    tracking_id: TrackingId
-    activity: HandlingActivity
+  id: HandlingEventId
+  tracking_id: TrackingId
+  activity: HandlingActivity
+  completed_on: Day
+
+  event Registered { tracking_id: TrackingId  activity: HandlingActivity }
+
+  // Registering is the only thing that happens to a handling event; after
+  // that, it never changes.
+  factory Register(
+    id: HandlingEventId,
+    tracking_id: TrackingId,
+    activity: HandlingActivity,
     completed_on: Day
-
-    event Registered { tracking_id: TrackingId  activity: HandlingActivity }
-
-    // Registering is the only thing that happens to a handling event; after
-    // that, it never changes.
-    factory Register(
-        id: HandlingEventId,
-        tracking_id: TrackingId,
-        activity: HandlingActivity,
-        completed_on: Day
-    ) = {
-        emit Registered { tracking_id, activity }
-        HandlingEvent { id, tracking_id, activity, completed_on }
-    }
+  ) = {
+    emit Registered { tracking_id, activity }
+    HandlingEvent { id, tracking_id, activity, completed_on }
+  }
 }
 
 repository HandlingEvents for HandlingEvent
 
 // The cargo learns where it is from every event registered for it.
 policy UpdateDelivery when HandlingEvent.Registered {
-    issue RecordHandling(activity: event.activity) on Cargo(event.tracking_id)
+  issue RecordHandling(activity: event.activity) on Cargo(event.tracking_id)
 }

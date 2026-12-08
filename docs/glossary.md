@@ -41,7 +41,7 @@ The parts of a declaration, named on one function:
 
 ```croft
 fn greet(): String where Length(0, 11) = {
-    "Hello, World"
+  "Hello, World"
 }
 ```
 

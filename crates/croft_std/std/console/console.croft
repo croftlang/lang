@@ -1,48 +1,48 @@
 // Std.Console: the command line a program runs from.
 context Console {
-    export { Console, Arguments, Environment, Process }
+  export { Console, Arguments, Environment, Process }
 
-    // Text to and from whoever runs the program.
-    port Console {
-        // Prints the text and starts a new line.
-        fn print(text: String): Unit
+  // Text to and from whoever runs the program.
+  port Console {
+    // Prints the text and starts a new line.
+    fn print(text: String): Unit
 
-        // Prints the text and starts a new line on the error output, kept
-        // apart from what `print` writes.
-        fn print_error(text: String): Unit
+    // Prints the text and starts a new line on the error output, kept
+    // apart from what `print` writes.
+    fn print_error(text: String): Unit
 
-        // The next line of input, without its "\n" or "\r\n", or None at the
-        // end of the input. Targets with nothing to read give None. A line is
-        // never cut short with checks on: one longer than a string stops the
-        // program. With checks off, as much of it as a string holds is kept
-        // and the rest of that line is skipped.
-        fn read_line(): Option<String>
-    }
+    // The next line of input, without its "\n" or "\r\n", or None at the
+    // end of the input. Targets with nothing to read give None. A line is
+    // never cut short with checks on: one longer than a string stops the
+    // program. With checks off, as much of it as a string holds is kept
+    // and the rest of that line is skipped.
+    fn read_line(): Option<String>
+  }
 
-    // The words the program was run with, after its own name.
-    port Arguments {
-        // Each of them, in order. Targets without a command line, such as
-        // the ZX Spectrum, give an empty list. None is ever cut short: with
-        // checks on, an argument longer than a string, or more arguments
-        // than the list holds, stops the program.
-        fn all(): List<String>
-    }
+  // The words the program was run with, after its own name.
+  port Arguments {
+    // Each of them, in order. Targets without a command line, such as
+    // the ZX Spectrum, give an empty list. None is ever cut short: with
+    // checks on, an argument longer than a string, or more arguments
+    // than the list holds, stops the program.
+    fn all(): List<String>
+  }
 
-    // The variables the program was run with, such as HOME or PATH.
-    port Environment {
-        // The value of the variable with this name, or None when it isn't
-        // set. Targets without variables give None. A name that no variable
-        // can have, being empty, longer than 127 characters, or holding "="
-        // or a NUL byte, gives None. A value is never cut short with checks
-        // on: one longer than a string stops the program. With checks off,
-        // as much of it as a string holds is kept.
-        fn get(name: String): Option<String>
-    }
+  // The variables the program was run with, such as HOME or PATH.
+  port Environment {
+    // The value of the variable with this name, or None when it isn't
+    // set. Targets without variables give None. A name that no variable
+    // can have, being empty, longer than 127 characters, or holding "="
+    // or a NUL byte, gives None. A value is never cut short with checks
+    // on: one longer than a string stops the program. With checks off,
+    // as much of it as a string holds is kept.
+    fn get(name: String): Option<String>
+  }
 
-    // The running program itself.
-    port Process {
-        // Stops the program at once with this exit code: 0 for success,
-        // anything else for a failure. Nothing after the call runs.
-        fn exit(code: Int where Range(0, 255)): Unit
-    }
+  // The running program itself.
+  port Process {
+    // Stops the program at once with this exit code: 0 for success,
+    // anything else for a failure. Nothing after the call runs.
+    fn exit(code: Int where Range(0, 255)): Unit
+  }
 }

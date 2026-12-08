@@ -2,16 +2,16 @@
 // Domain-Driven Design. It books a cargo, routes it, registers what the
 // docks report about it, then prints where it is.
 domain Logistics {
-    // Shipping finds routes through Routing; Platform fills Shipping's ports.
-    contexts {
-        Routing -> Shipping
-        Shipping -> Platform
-    }
+  // Shipping finds routes through Routing; Platform fills Shipping's ports.
+  contexts {
+    Routing -> Shipping
+    Shipping -> Platform
+  }
 
-    import { Booking, Handling, Tracking, SAMPLE_CARGO } from Shipping
+  import { Booking, Handling, Tracking, SAMPLE_CARGO } from Shipping
 } = {
-    Booking.set_up()?
-    Booking.route(SAMPLE_CARGO)?
-    Handling.register_reports()?
-    Tracking.track(SAMPLE_CARGO)?
+  Booking.set_up()?
+  Booking.route(SAMPLE_CARGO)?
+  Handling.register_reports()?
+  Tracking.track(SAMPLE_CARGO)?
 }

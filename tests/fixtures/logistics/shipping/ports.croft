@@ -3,11 +3,11 @@ context Shipping
 
 // Reports from the dock terminals, one at a time.
 port HandlingReports {
-    fn next(): Option<HandlingReport>
+  fn next(): Option<HandlingReport>
 }
 
 port Clock {
-    fn today(): Day
+  fn today(): Day
 }
 
 repository Cargos for Cargo
