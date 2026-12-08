@@ -6,18 +6,42 @@
 #endif
 #endif
 
+/* POSIX machines can make a file only when nothing is there yet, follow
+   symbolic links and keep permissions, which `write` uses. The browser's
+   WASI machine and retro machines, MiNT among them, keep to C89's calls.
+   realpath is one of X/Open's. */
+#if (defined(__unix__) || defined(__unix) || defined(__APPLE__)) && !defined(__MINT__) && !defined(__wasi__)
+#define CROFT_HAS_POSIX_FILES
+#ifndef _XOPEN_SOURCE
+#define _XOPEN_SOURCE 500
+#endif
+#endif
+
 #include <errno.h>
 #include <stdio.h>
+#include <string.h>
 #include "program.h"
 
 #ifdef CROFT_HAS_FOLDERS
 #include <dirent.h>
-#include <string.h>
 #include <sys/stat.h>
 #endif
 
 /* The longest path fopen is given. */
 #define CROFT_PATH_CAPACITY 255
+
+#ifdef CROFT_HAS_POSIX_FILES
+#include <fcntl.h>
+#include <limits.h>
+#include <stdlib.h>
+#include <unistd.h>
+
+/* The room `write` keeps for a path: the file a link points to may have a
+   longer path than the link. */
+#define CROFT_WRITE_PATH_CAPACITY PATH_MAX
+#else
+#define CROFT_WRITE_PATH_CAPACITY (CROFT_PATH_CAPACITY + 1)
+#endif
 
 /* A Croft string as a C string, for fopen. Gives 0 for a path longer than
    CROFT_PATH_CAPACITY, or with a NUL byte in it, which would end it early,
@@ -167,9 +191,197 @@ static void put(croft_string_view path, croft_bytes_view data, const char *mode,
     out->ok = 1;
 }
 
+/* The temporary file a file is written to before it takes the file's place:
+   the same path with its last character changed to `~`, or to `!` when it
+   already is one. It keeps the path's length, so it fits wherever the path
+   does, even on a disk whose names have at most 8 and 3 characters, and
+   it's in the same folder, so rename can move it over the file. Gives 0 for
+   an empty path, and one ending in `/`, which can't name a file. */
+static croft_bool temporary_path(const char *name, char *out)
+{
+    size_t last = strlen(name);
+
+    if (last == 0 || name[last - 1] == '/') {
+        return 0;
+    }
+
+    last--;
+    strcpy(out, name);
+    out[last] = name[last] == '~' ? '!' : '~';
+
+    return 1;
+}
+
+/* Moves the finished temporary file over the file at `name`, failing with
+   Unreadable, and removing the temporary file, when it can't. Where rename
+   won't replace a file, as on Windows, the old file is removed first, but
+   only now that the new one is written in full. A machine with folders
+   never needs that, and there remove would also remove an empty folder at
+   `name`. */
+static void replace_with(const char *temporary, const char *name, croft_result_unit_error *out)
+{
+    if (rename(temporary, name) == 0) {
+        out->ok = 1;
+
+        return;
+    }
+
+#ifndef CROFT_HAS_FOLDERS
+    if (remove(name) == 0 && rename(temporary, name) == 0) {
+        out->ok = 1;
+
+        return;
+    }
+#endif
+
+    remove(temporary);
+    fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
+}
+
+/* Whether a file there may be written, without changing it: nothing there
+   may be, and a file the program may not write, or a folder, may not. */
+static croft_bool is_writable(const char *name)
+{
+    FILE *file;
+
+    errno = 0;
+
+    file = fopen(name, "r+b");
+
+    if (file == 0) {
+        return is_missing();
+    }
+
+    fclose(file);
+
+    return 1;
+}
+
+#ifdef CROFT_HAS_POSIX_FILES
+/* Changes `name`, when it's a symbolic link, to the path of the file it
+   points to, so the file is replaced and the link stays. `scratch` has
+   room for PATH_MAX bytes. Gives 0, with errno set, for a link to nothing
+   or one it can't follow. */
+static croft_bool follow_link(char *name, char *scratch)
+{
+    struct stat info;
+
+    if (lstat(name, &info) != 0 || !S_ISLNK(info.st_mode)) {
+        return 1;
+    }
+
+    errno = 0;
+
+    if (realpath(name, scratch) == 0) {
+        return 0;
+    }
+
+    strcpy(name, scratch);
+
+    return 1;
+}
+
+/* Opens a new temporary file for writing, failing when anything is
+   already there, so it never replaces a file of the program's own. It
+   takes the permissions of the file at `name`, or a new file's usual ones
+   when there's none. */
+static FILE *open_temporary(const char *temporary, const char *name)
+{
+    struct stat info;
+    croft_bool kept = stat(name, &info) == 0;
+    mode_t mode = kept ? (mode_t) (info.st_mode & 0777) : (mode_t) 0666;
+    int handle;
+    FILE *file;
+
+    errno = 0;
+
+    handle = open(temporary, O_WRONLY | O_CREAT | O_EXCL, mode);
+
+    if (handle < 0) {
+        return 0;
+    }
+
+    /* open took the umask's bits away. A disk without permissions may
+       refuse them back, and the file is still written. */
+    if (kept) {
+        (void) fchmod(handle, mode);
+    }
+
+    file = fdopen(handle, "wb");
+
+    if (file == 0) {
+        close(handle);
+        remove(temporary);
+    }
+
+    return file;
+}
+#endif
+
+/* Writes the whole file into a temporary file beside it, then moves that
+   over the file, so a write that fails part way, such as on a full disk,
+   leaves the file as it was. */
 void croft_files_write(croft_string_view path, croft_bytes_view data, croft_result_unit_error *out)
 {
-    put(path, data, "wb", out);
+    char name[CROFT_WRITE_PATH_CAPACITY];
+    char temporary[CROFT_WRITE_PATH_CAPACITY];
+    FILE *file;
+    size_t written;
+
+    croft_clear(out, sizeof *out);
+
+    if (!to_path(path, name)) {
+        fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
+
+        return;
+    }
+
+#ifdef CROFT_HAS_POSIX_FILES
+    if (!follow_link(name, temporary)) {
+        fail(&out->error, open_error());
+
+        return;
+    }
+#endif
+
+    if (!is_writable(name)) {
+        fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
+
+        return;
+    }
+
+    if (!temporary_path(name, temporary)) {
+        fail(&out->error, CROFT_ERROR_Std_Files_NotFound);
+
+        return;
+    }
+
+    errno = 0;
+
+#ifdef CROFT_HAS_POSIX_FILES
+    file = open_temporary(temporary, name);
+#else
+    file = fopen(temporary, "wb");
+#endif
+
+    if (file == 0) {
+        /* A folder on the way that isn't there makes it NotFound, and a
+           file already at the temporary name Unreadable. */
+        fail(&out->error, open_error());
+
+        return;
+    }
+
+    written = fwrite(data.items, 1, data.length, file);
+
+    if (fclose(file) != 0 || written != data.length) {
+        remove(temporary);
+        fail(&out->error, CROFT_ERROR_Std_Files_NoRoom);
+
+        return;
+    }
+
+    replace_with(temporary, name, out);
 }
 
 void croft_files_append(croft_string_view path, croft_bytes_view data, croft_result_unit_error *out)

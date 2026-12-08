@@ -1,0 +1,25 @@
+// Writes the last argument into the file the first names, so a failure
+// stops the program with the error's name, and prints `written`.
+context Notes {
+  export { Write }
+
+  import { Files, FileError } from Std.Files
+  import { to_bytes } from Std.Text
+
+  service Write {
+    fn run(): Result<Unit, FileError> {
+      calls { Files, Console, Arguments }
+    } = {
+      let arguments = Arguments.all()
+      let path = arguments.first.unwrap_or("")
+      let text = arguments.last.unwrap_or("")
+      Files.write(path, text.to_bytes())?
+      Console.print("written")
+    }
+  }
+}
+
+domain Program {
+  contexts { Notes }
+  import { Write } from Notes
+} = Write.run()?

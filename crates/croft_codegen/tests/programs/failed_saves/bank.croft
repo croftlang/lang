@@ -1,0 +1,62 @@
+// Saves an account through FileStorage and writes a note through
+// Files.write, as the first argument says: `first` makes them, `second`
+// replaces them, which the test runs where nothing can be written. Each
+// step then prints what's kept.
+context Bank {
+  export { Keep }
+
+  import { Files, FileError } from Std.Files
+  import { to_bytes, to_text } from Std.Text
+
+  identity AccountId for Account: Int where Range(1, 99)
+
+  aggregate Account {
+    id: AccountId
+    balance: Int
+
+    error NotFound
+
+    factory Open(id: AccountId, balance: Int) = Account { id, balance }
+  }
+
+  repository Accounts for Account
+
+  enum Failure {
+    include Account.Error
+    include StorageError
+    include FileError
+  }
+
+  service Keep {
+    fn run(): Result<Unit, Failure> {
+      calls { Accounts, Files, Console, Arguments }
+    } = {
+      let step = Arguments.all().first.unwrap_or("check")
+      if step == "first" {
+        Accounts.save(Account.Open(id: 1, balance: 500)?)?
+        Files.write("note.txt", "first".to_bytes())?
+        Console.print("saved")
+      }
+      if step == "second" {
+        let saved = match Accounts.save(Account.Open(id: 1, balance: 600)?) {
+          Ok(_) -> "account saved"
+          Err(error) -> "account not saved"
+        }
+        Console.print(saved)
+        let written = match Files.write("note.txt", "second".to_bytes()) {
+          Ok(_) -> "note written"
+          Err(error) -> "note not written"
+        }
+        Console.print(written)
+      }
+      let account = Accounts.find(1)?
+      Console.print(account.balance.to_string())
+      Console.print(Files.read("note.txt", 16)?.to_text())
+    }
+  }
+}
+
+domain Program {
+  contexts { Bank }
+  import { Keep } from Bank
+} = Keep.run()?
