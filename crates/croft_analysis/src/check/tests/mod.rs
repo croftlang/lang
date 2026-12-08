@@ -36,6 +36,7 @@ mod services;
 mod standard;
 mod starting_values;
 mod text;
+mod type_cycles;
 
 use croft_syntax::{parse, SourceId};
 

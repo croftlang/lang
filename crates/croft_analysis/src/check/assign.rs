@@ -27,22 +27,9 @@ impl<'a> Checker<'a> {
                     })
                     .collect()
             }
-            SymbolKind::Enum => {
-                let scope = super::Scope {
-                    context,
-                    aggregate: None,
-                    service: None,
-                    arguments: &[],
-                };
-
-                let decl = context.enums.iter().find(|e| e.name.name == named.name);
-                let includes = decl.into_iter().flat_map(|decl| &decl.includes);
-
-                includes
-                    .filter_map(|include| self.resolve(&scope, include))
-                    .flat_map(|included| self.error_members(&included))
-                    .collect()
-            }
+            SymbolKind::Enum => (self.includes_of(named).iter())
+                .flat_map(|included| self.error_members(included))
+                .collect(),
             _ => Vec::new(),
         }
     }
@@ -54,21 +41,7 @@ impl<'a> Checker<'a> {
         match named.kind {
             SymbolKind::Error | SymbolKind::ErrorSet => true,
             SymbolKind::Enum => {
-                let context = &self.program.contexts[&named.context];
-
-                let scope = super::Scope {
-                    context,
-                    aggregate: None,
-                    service: None,
-                    arguments: &[],
-                };
-
-                let decl = context.enums.iter().find(|e| e.name.name == named.name);
-                let includes = decl.into_iter().flat_map(|decl| &decl.includes);
-
-                includes
-                    .filter_map(|include| self.resolve(&scope, include))
-                    .any(|included| self.is_error_type(&included))
+                (self.includes_of(named).iter()).any(|included| self.is_error_type(included))
             }
             _ => false,
         }
@@ -150,17 +123,12 @@ impl<'a> Checker<'a> {
             return false;
         }
 
-        let scope = super::Scope {
-            context,
-            aggregate: None,
-            service: None,
-            arguments: &[],
-        };
+        let includes = self.includes_of(from);
 
-        decl.includes.iter().all(|include| {
-            self.resolve(&scope, include)
-                .is_some_and(|included| *to == included || self.includes_errors(to, &included))
-        })
+        // One left out for going round in a circle is taken by nothing.
+        includes.len() == decl.includes.len()
+            && (includes.iter())
+                .all(|included| to == included || self.includes_errors(to, included))
     }
 
     /// Whether the enum `to` names `from` in an `include`, itself or through
@@ -170,20 +138,7 @@ impl<'a> Checker<'a> {
             return false;
         }
 
-        let context = &self.program.contexts[&to.context];
-
-        let scope = super::Scope {
-            context,
-            aggregate: None,
-            service: None,
-            arguments: &[],
-        };
-
-        let decl = context.enums.iter().find(|e| e.name.name == to.name);
-        let includes = decl.into_iter().flat_map(|decl| &decl.includes);
-
-        includes
-            .filter_map(|include| self.resolve(&scope, include))
-            .any(|included| included == *from || self.includes_by_name(&included, from))
+        (self.includes_of(to).iter())
+            .any(|included| included == from || self.includes_by_name(included, from))
     }
 }

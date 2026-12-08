@@ -155,7 +155,10 @@ factories; elsewhere it changes by issuing a command.
 
 ### Field
 One named, typed part of a value, entity, aggregate or error:
-`arrives: Int where Range(0, MAX_DAY)`.
+`arrives: Int where Range(0, MAX_DAY)`. A field's value is kept whole inside
+the one holding it, in a list or option too, so a type can't hold itself,
+directly or through other types: every type needs a known size. It holds an
+id of the other one instead, such as `List<TrackingId>`.
 
 ### Enum
 A fixed set of named variants, which can carry data: `Held(days: Int)`.

@@ -46,10 +46,8 @@ impl<'a> Checker<'a> {
                 });
             }
 
-            for include in &decl.includes {
-                if let Some(included) = self.resolve(&scope, include) {
-                    variants.extend(self.variants_of(&included));
-                }
+            for included in self.includes_of(named) {
+                variants.extend(self.variants_of(&included));
             }
         } else {
             for error in self.error_members(named) {
