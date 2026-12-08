@@ -1,0 +1,44 @@
+// Sends each kind of request to a redirect through Std.Http and CurlHttp, and
+// prints what reached the end of it. The test replaces SERVER with the address
+// of a server it runs for the purpose, and OTHER with a second one, so a
+// redirect there goes to another origin.
+context Hops {
+  export { Talk }
+
+  import { Http, Response, HttpError, Unreachable, TimedOut, TooLarge } from Std.Http
+  import { to_bytes, to_text } from Std.Text
+
+  // What reached the end of the redirect, or the error's name.
+  fn landed(answer: Result<Response, HttpError>): String = match answer {
+    Ok(response) -> response.body.to_text()
+    Err(Unreachable) -> "unreachable"
+    Err(TimedOut) -> "timed out"
+    Err(TooLarge) -> "too large"
+  }
+
+  service Talk {
+    fn run() {
+      calls { Http, Console }
+    } = {
+      let key = ["X-Key": "k"]
+      let data = "data".to_bytes()
+      Console.print(landed(Http.post("http://SERVER/to/301/same", key, data)))
+      Console.print(landed(Http.post("http://SERVER/to/302/same", key, data)))
+      Console.print(landed(Http.delete("http://SERVER/to/301/same", key)))
+      Console.print(landed(Http.put("http://SERVER/to/302/same", key, data)))
+      Console.print(landed(Http.put("http://SERVER/to/303/same", key, data)))
+      Console.print(landed(Http.delete("http://SERVER/to/303/same", key)))
+      Console.print(landed(Http.post("http://SERVER/to/307/same", key, data)))
+      Console.print(landed(Http.put("http://SERVER/to/308/same", key, data)))
+      Console.print(landed(Http.get("http://SERVER/to/302/other", key)))
+      Console.print(landed(Http.post("http://SERVER/to/307/other", key, data)))
+      Console.print(landed(Http.delete("http://SERVER/to/308/other", key)))
+      Console.print(landed(Http.post("http://SERVER/to/307/back", key, data)))
+    }
+  }
+}
+
+domain Program {
+  contexts { Hops }
+  import { Talk } from Hops
+} = Talk.run()
