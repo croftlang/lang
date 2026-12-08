@@ -98,6 +98,32 @@ impl Manifest {
         raw::parse(text, source)
     }
 
+    /// The target named `target`, or the only one when there's just one.
+    /// Fails when there are several and none is named, listing them, or when
+    /// there are none, saying what to add.
+    pub fn choose_target(&self, target: Option<String>) -> Result<String, String> {
+        if let Some(target) = target {
+            return Ok(target);
+        }
+
+        let targets: Vec<&str> = self.targets.iter().map(|t| t.name.name.as_str()).collect();
+
+        let is_default = self.name.span.source == DEFAULT_MANIFEST_SOURCE;
+
+        match targets[..] {
+            [only] => Ok(only.to_string()),
+            [] if is_default => Err(
+                "there is nothing to run: declare a `domain`, or add a croft.toml whose target names a service with `main`"
+                    .to_string(),
+            ),
+            [] => Err("croft.toml has no targets: add one, such as `[target.desktop]`".to_string()),
+            _ => Err(format!(
+                "choose a target with `--target`; croft.toml has: {}",
+                targets.join(", ")
+            )),
+        }
+    }
+
     /// The target named `name`, if the file has one.
     pub fn target(&self, name: &str) -> Option<&TargetConfig> {
         self.targets.iter().find(|target| target.name.name == name)

@@ -3,8 +3,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use croft_analysis::{Manifest, Program, MANIFEST_FILE};
-use croft_syntax::{parse, Diagnostic, SourceId};
+use croft_analysis::{check_sources, Program, Source, MANIFEST_FILE};
+use croft_syntax::Diagnostic;
 
 /// A file of the project, and its text.
 pub struct SourceFile {
@@ -19,7 +19,6 @@ pub struct Project {
     pub folder: PathBuf,
     /// The source files, then `croft.toml` last when there is one.
     pub files: Vec<SourceFile>,
-    has_manifest: bool,
     /// What to call the program when there is no `croft.toml` and no domain:
     /// the folder's name, or the file's without its extension.
     fallback_name: String,
@@ -58,9 +57,7 @@ impl Project {
         }
 
         let manifest_path = folder.join(MANIFEST_FILE);
-        let has_manifest = manifest_path.is_file();
-
-        if has_manifest {
+        if manifest_path.is_file() {
             let text = fs::read_to_string(&manifest_path)
                 .map_err(|error| format!("cannot read `{}`: {error}", manifest_path.display()))?;
 
@@ -75,52 +72,26 @@ impl Project {
         Ok(Project {
             folder,
             files,
-            has_manifest,
             fallback_name,
         })
     }
 
-    /// Parses and checks every file as one program.
+    /// Parses and checks every file as one program (`check_sources`), each
+    /// named by its path from the project folder, so `croft.toml` is found
+    /// by its name.
     pub fn check(&self) -> Result<Program, Vec<Diagnostic>> {
-        let mut modules = Vec::new();
-        let mut errors = Vec::new();
-        let mut manifest = None;
-
-        for (index, file) in self.files.iter().enumerate() {
-            let source = SourceId(index as u32);
-
-            if self.has_manifest && index + 1 == self.files.len() {
-                match Manifest::parse(&file.text, source) {
-                    Ok(parsed) => manifest = Some(parsed),
-                    Err(error) => errors.push(error),
-                }
-
-                continue;
-            }
-
-            match parse(&file.text, source) {
-                Ok(module) => modules.push(module),
-                Err(error) => errors.push(error),
-            }
-        }
-
-        if !errors.is_empty() {
-            return Err(errors);
-        }
-
-        let manifest =
-            manifest.unwrap_or_else(|| Manifest::default_for(&modules, &self.fallback_name));
-
-        let mut program = croft_analysis::check(modules, Some(manifest))?;
-
-        program.sources = (self.files.iter())
+        let sources: Vec<Source> = (self.files.iter())
             .map(|file| {
                 let path = file.path.strip_prefix(&self.folder).unwrap_or(&file.path);
-                path.to_string_lossy().replace('\\', "/")
+
+                Source {
+                    name: path.to_string_lossy().replace('\\', "/"),
+                    text: file.text.clone(),
+                }
             })
             .collect();
 
-        Ok(program)
+        check_sources(&sources, &self.fallback_name)
     }
 }
 
