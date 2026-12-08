@@ -2320,8 +2320,13 @@ fn works_out_whole_numbers_in_32_bits() {
     let checked = generate(&source, "test", "arithmetic");
     let unchecked = generate(&source, "unchecked", "arithmetic_unchecked");
 
+    // `-ftrapv` stops the program on any signed overflow, which `-O2` could
+    // otherwise fold into an answer that happens to look right.
     for folder in [&checked, &unchecked] {
-        let built = compile(folder, &["croft_runtime.c", "program.c", "-o", "program"]);
+        let built = compile(
+            folder,
+            &["-ftrapv", "croft_runtime.c", "program.c", "-o", "program"],
+        );
 
         assert!(
             built.status.success(),
@@ -2361,6 +2366,13 @@ fn works_out_whole_numbers_in_32_bits() {
     let below_zero = (Some(1), "pow's exponent is below zero".to_string());
     let none = (Some(0), "none".to_string());
     let decimal_too_big = (Some(1), "a decimal doesn't fit in 32 bits".to_string());
+    let shift_past = (Some(1), "shift by less than 0 or more than 31".to_string());
+    let outside = |function: &str, parameter: &str, range: &str| {
+        (
+            Some(1),
+            format!("{function}: {parameter} must satisfy {range}"),
+        )
+    };
 
     // What each gives with checks on, and with them off.
     let cases = [
@@ -2473,6 +2485,34 @@ fn works_out_whole_numbers_in_32_bits() {
             "checked_multiply -65536 32768",
             (Some(0), "-2147483648".to_string()),
             "-2147483648",
+        ),
+        ("shift 1 40", shift_past.clone(), "256"),
+        ("shift 1 -1", shift_past.clone(), "-2147483648"),
+        ("shift_right -256 36", shift_past.clone(), "-16"),
+        (
+            "ranged_add 2000000000 2000000000",
+            outside("ranged_add", "a", "Range(0, 1000000000)"),
+            "-294967296",
+        ),
+        (
+            "ranged_multiply 65535 65535",
+            outside("ranged_multiply", "a", "Range(0, 46340)"),
+            "-131071",
+        ),
+        (
+            "ranged_negate -2147483648",
+            outside("ranged_negate", "a", "Range(-2147483647, 2147483647)"),
+            "-2147483648",
+        ),
+        (
+            "ranged_abs -2147483648",
+            outside("ranged_abs", "a", "Range(-2147483647, 2147483647)"),
+            "-2147483648",
+        ),
+        (
+            "ranged_get -5",
+            outside("ranged_get", "at", "Range(0, 1000)"),
+            "-1",
         ),
     ];
 

@@ -154,7 +154,7 @@ impl<'a> Generator<'a> {
 
     /// Whether this target checks constraints while the program runs: on
     /// unless its `croft.toml` section sets `checks = false`.
-    fn checks(&self) -> bool {
+    pub(crate) fn checks(&self) -> bool {
         (self.program.manifest.as_ref())
             .and_then(|manifest| manifest.target(&self.target))
             .is_none_or(|target| target.checks)
