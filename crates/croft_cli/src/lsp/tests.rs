@@ -214,6 +214,29 @@ fn a_standard_declaration_opens_a_file_of_its_own() {
     assert!(super::standard::source_at(&file).is_some());
 }
 
+/// Another user can't plant or change the standard files: their folder is
+/// a real folder of this user's, and nobody else can write in it.
+#[cfg(unix)]
+#[test]
+fn the_standard_files_are_in_a_private_folder() {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+
+    let (session, path) = checked("shipping/booking.croft", None);
+    let state = session.project_for(&path).expect("checked");
+    let file = definition_file(state, &path, "include StorageError", "StorageError");
+    let folder = file.parent().expect("a folder");
+    let metadata = std::fs::symlink_metadata(folder).expect("the folder is there");
+
+    assert!(metadata.is_dir(), "{folder:?}");
+    assert_eq!(metadata.permissions().mode() & 0o777, 0o700, "{folder:?}");
+
+    let mine = std::fs::metadata(std::env::current_exe().unwrap()).unwrap();
+    assert_eq!(metadata.uid(), mine.uid(), "{folder:?}");
+
+    let shared = std::env::temp_dir().join(format!("croft-{}-standard", env!("CARGO_PKG_VERSION")));
+    assert_ne!(folder, shared);
+}
+
 /// What is offered at the end of `typed`, written on a new line after `after`.
 fn completions(after: &str, typed: &str) -> Vec<String> {
     let original = std::fs::read_to_string(logistics().join("shipping/booking.croft")).unwrap();
