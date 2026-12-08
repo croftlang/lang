@@ -1226,6 +1226,47 @@ fn keeps_bytes_without_a_length_in_the_targets_size() {
     fs::remove_dir_all(unchecked_output).ok();
 }
 
+/// An index at either end of `Int` reads nothing from `Bytes`. The bounds
+/// checks never add to the index, so `-ftrapv`, which stops a program on any
+/// signed overflow, never fires.
+#[test]
+fn reads_nothing_at_the_ends_of_int() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/byte_index_ends");
+    let output = generate(&source, "test", "byte_index_ends");
+    let built = compile(
+        &output,
+        &["-ftrapv", "croft_runtime.c", "program.c", "-o", "program"],
+    );
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    for index in ["2147483647", "2147483646", "-2147483648", "4"] {
+        let ran = std::process::Command::new(output.join("program"))
+            .arg(index)
+            .output()
+            .expect("it runs");
+
+        assert_eq!(
+            (
+                ran.status.code(),
+                String::from_utf8_lossy(&ran.stderr).trim()
+            ),
+            (Some(0), ""),
+            "at {index}"
+        );
+    }
+
+    fs::remove_dir_all(output).ok();
+}
+
 /// A string with no `Length` holds the target's `strings_length`, however
 /// long a `Length` elsewhere is, and one with a `Length` longer than that is
 /// kept in a size of its own. A longer value going into one stops a checked

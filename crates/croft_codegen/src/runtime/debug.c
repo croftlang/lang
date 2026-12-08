@@ -5,11 +5,13 @@
    on a line of its own when it doesn't. */
 
 /* Writes count characters of text, or, while only measuring, counts them.
-   Each is written with fputc: z88dk's fwrite writes nothing to stderr. */
+   Each is written with fputc: z88dk's fwrite writes nothing to stderr. The
+   room left on the line is compared with count, as adding count to the
+   column could wrap on a 16-bit int. */
 void croft_debug_chars(croft_debug *debug, const char *text, croft_u16 count)
 {
     croft_u16 index;
-    if (debug->column + count > CROFT_DEBUG_WIDTH) {
+    if (debug->column > CROFT_DEBUG_WIDTH || count > CROFT_DEBUG_WIDTH - debug->column) {
         debug->too_long = 1;
         debug->column = CROFT_DEBUG_WIDTH + 1;
     } else {

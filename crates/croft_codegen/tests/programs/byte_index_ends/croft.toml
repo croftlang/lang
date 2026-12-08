@@ -1,0 +1,5 @@
+[package]
+name = "byte_index_ends"
+
+[target.test]
+main = "Check.run"

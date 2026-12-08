@@ -3,7 +3,10 @@
    A number is four bytes, least significant first; a length is two. Each
    gives back 0 when the bytes are full, or have run out. A save is written
    through a croft_bytes_writer, so it goes into Bytes of any size, and read
-   back from a croft_bytes_view. */
+   back from a croft_bytes_view. A writer's length never passes its capacity,
+   and a reader's place never passes the end, so the room left is found by
+   taking one from the other: adding to the length or the place instead
+   could wrap on a 16-bit int. */
 
 croft_bytes_writer croft_bytes_writer_to(unsigned char *items, croft_u16 *length, croft_u16 capacity)
 {
@@ -19,7 +22,7 @@ croft_bool croft_bytes_put_int(croft_bytes_writer *out, croft_int value)
 {
     unsigned long bits = (unsigned long) value;
     int index;
-    if (*out->length + 4 > out->capacity) {
+    if (out->capacity - *out->length < 4) {
         return 0;
     }
     for (index = 0; index < 4; index++) {
@@ -34,7 +37,7 @@ croft_bool croft_bytes_take_int(croft_bytes_view in, croft_u16 *at, croft_int *o
 {
     unsigned long bits = 0;
     int index;
-    if (*at + 4 > in.length) {
+    if (in.length - *at < 4) {
         return 0;
     }
     for (index = 3; index >= 0; index--) {
@@ -48,7 +51,7 @@ croft_bool croft_bytes_take_int(croft_bytes_view in, croft_u16 *at, croft_int *o
 
 croft_bool croft_bytes_put_byte(croft_bytes_writer *out, croft_u8 value)
 {
-    if (*out->length + 1 > out->capacity) {
+    if (out->capacity - *out->length < 1) {
         return 0;
     }
     out->items[*out->length] = value;
@@ -58,7 +61,7 @@ croft_bool croft_bytes_put_byte(croft_bytes_writer *out, croft_u8 value)
 
 croft_bool croft_bytes_take_byte(croft_bytes_view in, croft_u16 *at, croft_u8 *out)
 {
-    if (*at + 1 > in.length) {
+    if (in.length - *at < 1) {
         return 0;
     }
     *out = in.items[*at];
@@ -68,7 +71,7 @@ croft_bool croft_bytes_take_byte(croft_bytes_view in, croft_u16 *at, croft_u8 *o
 
 croft_bool croft_bytes_put_length(croft_bytes_writer *out, croft_u16 length)
 {
-    if (*out->length + 2 > out->capacity) {
+    if (out->capacity - *out->length < 2) {
         return 0;
     }
     out->items[*out->length] = (unsigned char) (length & 0xFF);
@@ -77,12 +80,15 @@ croft_bool croft_bytes_put_length(croft_bytes_writer *out, croft_u16 length)
     return 1;
 }
 
+/* The two bytes are read through a pointer: zsdcc, z88dk's compiler, makes
+   this more than twice as long when it indexes in.items after the check. */
 croft_bool croft_bytes_take_length(croft_bytes_view in, croft_u16 *at, croft_u16 *out)
 {
-    if (*at + 2 > in.length) {
+    const unsigned char *place = in.items + *at;
+    if (in.length - *at < 2) {
         return 0;
     }
-    *out = (croft_u16) (in.items[*at] | (in.items[*at + 1] << 8));
+    *out = (croft_u16) (place[0] | (place[1] << 8));
     *at = (croft_u16) (*at + 2);
     return 1;
 }
@@ -90,7 +96,7 @@ croft_bool croft_bytes_take_length(croft_bytes_view in, croft_u16 *at, croft_u16
 croft_bool croft_bytes_put_string(croft_bytes_writer *out, croft_string_view text)
 {
     croft_u16 index;
-    if (!croft_bytes_put_length(out, text.length) || *out->length + text.length > out->capacity) {
+    if (!croft_bytes_put_length(out, text.length) || text.length > out->capacity - *out->length) {
         return 0;
     }
     for (index = 0; index < text.length; index++) {
@@ -105,7 +111,7 @@ croft_bool croft_bytes_take_string(croft_bytes_view in, croft_u16 *at, char *tex
                                    croft_u16 capacity)
 {
     croft_u16 index;
-    if (!croft_bytes_take_length(in, at, length) || *length > capacity || *at + *length > in.length) {
+    if (!croft_bytes_take_length(in, at, length) || *length > capacity || *length > in.length - *at) {
         return 0;
     }
     for (index = 0; index < *length; index++) {
@@ -118,7 +124,7 @@ croft_bool croft_bytes_take_string(croft_bytes_view in, croft_u16 *at, char *tex
 croft_bool croft_bytes_put_bytes(croft_bytes_writer *out, croft_bytes_view bytes)
 {
     croft_u16 index;
-    if (!croft_bytes_put_length(out, bytes.length) || *out->length + bytes.length > out->capacity) {
+    if (!croft_bytes_put_length(out, bytes.length) || bytes.length > out->capacity - *out->length) {
         return 0;
     }
     for (index = 0; index < bytes.length; index++) {
@@ -132,7 +138,7 @@ croft_bool croft_bytes_take_bytes(croft_bytes_view in, croft_u16 *at, unsigned c
                                   croft_u16 capacity)
 {
     croft_u16 index;
-    if (!croft_bytes_take_length(in, at, length) || *length > capacity || *at + *length > in.length) {
+    if (!croft_bytes_take_length(in, at, length) || *length > capacity || *length > in.length - *at) {
         return 0;
     }
     for (index = 0; index < *length; index++) {

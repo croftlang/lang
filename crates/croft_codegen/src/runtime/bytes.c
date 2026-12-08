@@ -38,7 +38,8 @@ croft_bool croft_bytes_equal(croft_bytes_view a, croft_bytes_view b)
 }
 
 /* a and then b. The values of b are copied last to first, and a only when
-   it is somewhere else, so out may be where a is borrowed from. */
+   it is somewhere else, so out may be where a is borrowed from. The lengths
+   are compared without adding them: on a 16-bit int the sum could wrap. */
 void croft_bytes_join(croft_bytes_view a, croft_bytes_view b, unsigned char *out, croft_u16 *length, croft_u16 capacity)
 {
     croft_u16 index;
@@ -53,7 +54,8 @@ void croft_bytes_join(croft_bytes_view a, croft_bytes_view b, unsigned char *out
         }
     }
     *length = (croft_u16) (kept + added);
-    CROFT_CHECK(a.length + b.length <= capacity, "joined bytes are longer than bytes can hold");
+    CROFT_CHECK(a.length <= capacity && b.length <= capacity - a.length,
+                "joined bytes are longer than bytes can hold");
 }
 
 croft_bool croft_bytes_get(croft_bytes_view bytes, croft_int index, croft_int *out)
@@ -90,12 +92,14 @@ void croft_bytes_set(croft_bytes_view bytes, croft_int index, croft_int byte, un
 }
 
 /* The number from 0 to 65535 in the two bytes at index, the high byte first
-   when big is set. */
+   when big is set. The last place two bytes start at is found by taking 1
+   from the length, never by adding 1 to index, which overflows at the
+   largest Int. */
 croft_bool croft_bytes_get_u16(croft_bytes_view bytes, croft_int index, croft_bool big, croft_int *out)
 {
     croft_int first;
     croft_int second;
-    if (index < 0 || index + 1 >= (croft_int) bytes.length) {
+    if (index < 0 || index >= (croft_int) bytes.length - 1) {
         *out = 0;
         return 0;
     }
@@ -106,16 +110,18 @@ croft_bool croft_bytes_get_u16(croft_bytes_view bytes, croft_int index, croft_bo
 }
 
 /* The bytes with a number from 0 to 65535 added in two, the high byte first
-   when big is set. */
+   when big is set. The room left is found by taking the length from the
+   capacity, since adding 2 to the length could wrap on a 16-bit int. */
 void croft_bytes_add_u16(croft_bytes_view bytes, croft_int value, croft_bool big, unsigned char *out,
                          croft_u16 *length, croft_u16 capacity)
 {
     unsigned char high = (unsigned char) ((value >> 8) & 0xFF);
     unsigned char low = (unsigned char) (value & 0xFF);
+    croft_bool fits = bytes.length <= capacity && capacity - bytes.length >= 2;
     croft_bytes_copy(bytes, out, length, capacity);
     CROFT_CHECK(value >= 0 && value <= 65535, "a number in two bytes is from 0 to 65535");
-    CROFT_CHECK(bytes.length + 2 <= capacity, "bytes are full");
-    if (bytes.length + 2 <= capacity) {
+    CROFT_CHECK(fits, "bytes are full");
+    if (fits) {
         out[*length] = big ? high : low;
         out[*length + 1] = big ? low : high;
         *length = (croft_u16) (*length + 2);

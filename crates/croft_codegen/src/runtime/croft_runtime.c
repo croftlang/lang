@@ -96,14 +96,19 @@ void croft_string_join(croft_string_view a, croft_string_view b, char *out, crof
         }
     }
     *length = (croft_u16) (kept + added);
-    CROFT_CHECK(a.length + b.length <= capacity, "joined text is longer than a string can hold");
+    CROFT_CHECK(a.length <= capacity && b.length <= capacity - a.length,
+                "joined text is longer than a string can hold");
 }
 
+/* Where part first starts in text, at from or later, or -1. The last place
+   it can start is the length of text less the length of part, so from is
+   never added to, whatever it is. */
 croft_int croft_string_find(croft_string_view text, croft_string_view part, croft_int from)
 {
     croft_int start;
     croft_int index;
-    for (start = from < 0 ? 0 : from; start + part.length <= text.length; start++) {
+    croft_int last = (croft_int) text.length - (croft_int) part.length;
+    for (start = from < 0 ? 0 : from; start <= last; start++) {
         for (index = 0; index < part.length; index++) {
             if (text.text[start + index] != part.text[index]) {
                 break;
