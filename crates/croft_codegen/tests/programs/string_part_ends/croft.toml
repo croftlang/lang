@@ -1,0 +1,5 @@
+[package]
+name = "string_part_ends"
+
+[target.test]
+main = "Check.run"

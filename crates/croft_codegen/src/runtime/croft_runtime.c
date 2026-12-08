@@ -180,12 +180,18 @@ croft_string_view croft_string_trimmed(croft_string_view text)
     return trimmed;
 }
 
-/* The characters from start up to end, still borrowed from text. */
+/* The characters from start up to end, still borrowed from text. A start
+   past the end is moved back to the end, so the part is empty and points
+   at the end of text, never further on: C leaves a pointer further on
+   undefined, and on a 16-bit machine it wraps round the address space. */
 croft_string_view croft_string_part(croft_string_view text, croft_int start, croft_int end)
 {
     croft_string_view part;
     if (start < 0) {
         start = 0;
+    }
+    if (start > text.length) {
+        start = text.length;
     }
     if (end > text.length) {
         end = text.length;

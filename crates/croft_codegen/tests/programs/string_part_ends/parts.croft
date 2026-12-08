@@ -1,0 +1,37 @@
+// Parts of a string that start at or past its end are empty, and a part
+// that runs past the end stops there. The places are worked out from the
+// arguments, always to the same numbers, so the C can't fold them away.
+context Labels {
+  export { Check }
+
+  import { slice } from Std.Text
+
+  error WrongAnswer
+
+  fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+    if ok {
+      Ok(Unit)
+    }
+    Err(WrongAnswer)
+  }
+
+  service Check {
+    fn run(): Result<Unit, WrongAnswer> {
+      calls { Arguments }
+    } = {
+      let none = Arguments.all().length * 0
+      let code = "FIHEL"
+      check(code.slice(none + 2, none + 9) == "HEL")?
+      check(code.slice(none + 5, none + 9) == "")?
+      check(code.slice(none + 6, none + 9) == "")?
+      check(code.slice(none + 70000, none + 70002) == "")?
+      check(code.slice(none + 2147483646, none + 2147483647) == "")?
+      check(code.slice(none + 4, none + 1) == "")?
+    }
+  }
+}
+
+domain Program {
+  contexts { Labels }
+  import { Check } from Labels
+} = Check.run()?

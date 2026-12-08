@@ -3208,3 +3208,47 @@ fn writes_built_in_standard_types_with_their_context_in_front() {
 fn runs_standard_names_written_in_full_with_no_import() {
     run_program("qualified_standard_names");
 }
+
+/// Parts of a string that start at or past its end are empty, wherever the
+/// start is, up to the largest `Int`.
+#[test]
+fn takes_empty_parts_past_the_end_of_a_string() {
+    run_program("string_part_ends");
+}
+
+/// A part starting past the end of its text still points inside the text,
+/// at its end: C leaves a pointer more than one past the end of an array
+/// undefined, and on a 16-bit machine it wraps round the address space.
+#[test]
+fn keeps_string_parts_inside_their_text() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/string_part_ends");
+    let output = generate(&source, "test", "string_part_ends_harness");
+    let harness = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/harness/string_part_ends.c");
+    fs::copy(harness, output.join("parts.c")).unwrap();
+
+    let built = compile(
+        &output,
+        &["-I.", "parts.c", "croft_runtime.c", "-o", "parts"],
+    );
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let ran = std::process::Command::new(output.join("parts"))
+        .output()
+        .expect("the harness runs");
+
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "2 3\n5 0\n5 0\n5 0\n5 0\n"
+    );
+
+    fs::remove_dir_all(output).ok();
+}
