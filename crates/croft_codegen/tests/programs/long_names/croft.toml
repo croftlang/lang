@@ -1,0 +1,10 @@
+[package]
+name = "long_names"
+
+# Room in each string for a folder and a name too long to join into a path
+# StdioFiles can pass on.
+[target.test]
+strings_length = 300
+
+[target.test.adapters]
+Files = "StdioFiles"
