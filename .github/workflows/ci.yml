@@ -41,6 +41,13 @@ jobs:
       - name: Test
         run: cargo test --workspace
 
+      # The browser playground runs the compiler as WebAssembly, so check it
+      # still builds for the web.
+      - name: Build for WebAssembly
+        run: |
+          rustup target add wasm32-unknown-unknown
+          cargo build --profile wasm --target wasm32-unknown-unknown -p croft_wasm
+
   z88dk:
     name: z88dk, where int has 16 bits
     runs-on: ubuntu-latest

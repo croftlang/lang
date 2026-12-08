@@ -1,0 +1,58 @@
+//! Checking a program held in memory: its source files and its `croft.toml`,
+//! each a name and a text, so a caller without a file system can check one.
+
+use croft_syntax::{parse, Diagnostic, SourceId};
+
+use crate::{check, Manifest, Program, MANIFEST_FILE};
+
+/// A file of a program, and its text.
+#[derive(Debug, Clone)]
+pub struct Source {
+    /// Its name, such as `main.croft` or `engine/parser.croft`. A source
+    /// called `croft.toml` is the program's project file.
+    pub name: String,
+    /// What the file holds.
+    pub text: String,
+}
+
+/// Parses and checks `sources` as one program. Each source's `SourceId` is
+/// its place in the list, so diagnostics point back into it. The source
+/// called `croft.toml`, which comes last by convention, is read as the
+/// project file; without one, the program is given the default
+/// (`Manifest::default_for`), named `fallback_name` when it has no domain.
+/// The program's `sources` are the sources' names.
+pub fn check_sources(sources: &[Source], fallback_name: &str) -> Result<Program, Vec<Diagnostic>> {
+    let mut modules = Vec::new();
+    let mut errors = Vec::new();
+    let mut manifest = None;
+
+    for (index, file) in sources.iter().enumerate() {
+        let source = SourceId(index as u32);
+
+        if file.name == MANIFEST_FILE {
+            match Manifest::parse(&file.text, source) {
+                Ok(parsed) => manifest = Some(parsed),
+                Err(error) => errors.push(error),
+            }
+
+            continue;
+        }
+
+        match parse(&file.text, source) {
+            Ok(module) => modules.push(module),
+            Err(error) => errors.push(error),
+        }
+    }
+
+    if !errors.is_empty() {
+        return Err(errors);
+    }
+
+    let manifest = manifest.unwrap_or_else(|| Manifest::default_for(&modules, fallback_name));
+
+    let mut program = check(modules, Some(manifest))?;
+
+    program.sources = sources.iter().map(|file| file.name.clone()).collect();
+
+    Ok(program)
+}

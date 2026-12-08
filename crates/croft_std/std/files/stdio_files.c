@@ -1,5 +1,5 @@
 /* Std.Files through C89's stdio, for the StdioFiles adapter. */
-#if defined(__unix__) || defined(__unix) || defined(__APPLE__) || defined(__MINT__)
+#if defined(__unix__) || defined(__unix) || defined(__APPLE__) || defined(__MINT__) || defined(__wasi__)
 #define CROFT_HAS_FOLDERS
 #ifndef _POSIX_C_SOURCE
 #define _POSIX_C_SOURCE 1

@@ -117,8 +117,9 @@ fn write(path: &Path, contents: &str) -> Result<(), String> {
     fs::write(path, contents).map_err(|error| format!("cannot write `{}`: {error}", path.display()))
 }
 
-/// The target named with `--target`, or the only one when there is just one.
-/// Fails when the project has several and none is named, listing them.
+/// The target named with `--target`, or the only one when there is just one
+/// (`Manifest::choose_target`). Fails when the project has no croft.toml,
+/// naming its `folder`.
 pub fn choose_target(
     program: &croft_analysis::Program,
     target: Option<String>,
@@ -132,28 +133,5 @@ pub fn choose_target(
         ));
     };
 
-    if let Some(target) = target {
-        return Ok(target);
-    }
-
-    let targets: Vec<&str> = manifest
-        .targets
-        .iter()
-        .map(|t| t.name.name.as_str())
-        .collect();
-
-    let is_default = manifest.name.span.source == croft_analysis::DEFAULT_MANIFEST_SOURCE;
-
-    match targets[..] {
-        [only] => Ok(only.to_string()),
-        [] if is_default => Err(
-            "there is nothing to run: declare a `domain`, or add a croft.toml whose target names a service with `main`"
-                .to_string(),
-        ),
-        [] => Err("croft.toml has no targets: add one, such as `[target.desktop]`".to_string()),
-        _ => Err(format!(
-            "choose a target with `--target`; croft.toml has: {}",
-            targets.join(", ")
-        )),
-    }
+    manifest.choose_target(target)
 }

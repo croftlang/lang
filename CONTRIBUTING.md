@@ -128,7 +128,8 @@ croft/
 │   ├── croft_analysis/    # Merging files, name resolution and type checking
 │   ├── croft_codegen/     # C89 generation for one target
 │   ├── croft_format/      # The formatter, croft fmt
-│   └── croft_cli/         # The croft command and the language server
+│   ├── croft_cli/         # The croft command and the language server
+│   └── croft_wasm/        # The compiler as WebAssembly, for the browser
 ├── docs/
 │   ├── glossary.md        # The names of the language's parts
 │   └── reference/         # The language reference
