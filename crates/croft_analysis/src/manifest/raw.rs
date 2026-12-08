@@ -9,7 +9,7 @@ use toml::Spanned;
 
 use super::{
     span_at, Manifest, TargetConfig, DEFAULT_ALIGNMENT, DEFAULT_BYTES_LENGTH, DEFAULT_POINTER_SIZE,
-    DEFAULT_STRINGS_LENGTH, DEFAULT_STRUCT_ALIGNMENT,
+    DEFAULT_STRINGS_LENGTH, DEFAULT_STRUCT_ALIGNMENT, GENERATED_FILES,
 };
 
 /// `croft.toml` as written, before it is turned into a `Manifest`.
@@ -86,6 +86,20 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
         if let Some(file) = native.iter().find(|file| !is_plain_file(&file.name)) {
             return Err(Diagnostic::new(
                 format!("native file `{}` needs a name of ASCII letters, digits, `_`, `-` and `.`, not starting with `-` or `.`, such as `platform/desktop.c`", file.name),
+                file.span,
+            ));
+        }
+
+        let replacing = native
+            .iter()
+            .find_map(|file| generated_file(&file.name).map(|generated| (file, generated)));
+
+        if let Some((file, generated)) = replacing {
+            return Err(Diagnostic::new(
+                format!(
+                    "native file `{}` would replace Croft's own `{generated}` in `target/croft/{}`: rename it",
+                    file.name, target_name.name
+                ),
                 file.span,
             ));
         }
@@ -169,13 +183,36 @@ fn is_plain_name(name: &str) -> bool {
 /// a shell line, so the name must mean nothing to the shell. The folders
 /// before it are only read, so they're left alone.
 fn is_plain_file(path: &str) -> bool {
-    let file = path.rsplit(['/', '\\']).next().unwrap_or_default();
+    let file = file_name(path);
 
     !file.is_empty()
         && !file.starts_with(['-', '.'])
         && file
             .chars()
             .all(|character| character.is_ascii_alphanumeric() || "_-.".contains(character))
+}
+
+/// The file a native file's `path` is copied to in the target's folder:
+/// its last part, after any `/` or `\\`.
+fn file_name(path: &str) -> &str {
+    path.rsplit(['/', '\\']).next().unwrap_or_default()
+}
+
+/// The file Croft writes into a target's folder that a native file at
+/// `path` would replace, if any: the runtime and program C
+/// (`GENERATED_FILES`), or a standard adapter's C such as `croft_files.c`.
+/// Names are compared whatever their case, since macOS and Windows file
+/// systems don't tell `Program.c` from `program.c`.
+fn generated_file(path: &str) -> Option<&'static str> {
+    let file = file_name(path);
+
+    let adapters = (croft_std::CONTEXTS.iter())
+        .flat_map(|context| context.adapters)
+        .map(|adapter| adapter.file);
+
+    (GENERATED_FILES.into_iter())
+        .chain(adapters)
+        .find(|generated| generated.eq_ignore_ascii_case(file))
 }
 
 /// The error for a package or target name that isn't plain.

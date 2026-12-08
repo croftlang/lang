@@ -13,6 +13,13 @@ use croft_syntax::{Diagnostic, SourceId, Span};
 /// The project file's name.
 pub const MANIFEST_FILE: &str = "croft.toml";
 
+/// The files code generation writes into a target's folder for every
+/// program, in this order: the runtime's header and C, then the program's.
+/// A standard adapter's C, such as `croft_files.c`, is written there too
+/// (`croft_std`). A native file can't take any of these names, or copying it
+/// in would replace Croft's own.
+pub const GENERATED_FILES: [&str; 4] = ["croft.h", "croft_runtime.c", "program.h", "program.c"];
+
 /// The target a project without a `croft.toml` is built for.
 pub const DEFAULT_TARGET: &str = "desktop";
 

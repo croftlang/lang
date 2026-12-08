@@ -547,3 +547,39 @@ fn names_in_the_file_are_plain() {
         assert_eq!((error.span.line, error.message), (line, message), "{text}");
     }
 }
+
+/// A native file is copied into the target's folder under its own name, so
+/// one named like a file Croft writes there would replace Croft's own. It's
+/// reported on its line, whatever its case, since macOS and Windows file
+/// systems don't tell `Program.c` from `program.c`.
+#[test]
+fn native_files_cant_take_the_names_croft_writes() {
+    let text = "[package]\nname = \"p\"\n\n[target.desktop]\nnative = [\"lib/program_keys.c\", \"croft_keys.h\"]\n";
+    assert!(Manifest::parse(text, SourceId(1)).is_ok());
+
+    let wrong = [
+        ("program.c", "program.c"),
+        ("lib/Program.c", "program.c"),
+        ("lib\\\\PROGRAM.H", "program.h"),
+        ("platform/croft.h", "croft.h"),
+        ("croft_runtime.c", "croft_runtime.c"),
+        ("lib/croft_files.c", "croft_files.c"),
+        ("Croft_Http.c", "croft_http.c"),
+        ("croft_random.c", "croft_random.c"),
+        ("croft_time.c", "croft_time.c"),
+    ];
+
+    for (path, generated) in wrong {
+        let text = format!(
+            "[package]\nname = \"p\"\n\n[target.desktop]\nnative = [\"keys.c\",\n  \"{path}\"]\n"
+        );
+        let error = Manifest::parse(&text, SourceId(1)).unwrap_err();
+        let written = path.replace("\\\\", "\\");
+
+        let message = format!(
+            "native file `{written}` would replace Croft's own `{generated}` in `target/croft/desktop`: rename it"
+        );
+
+        assert_eq!((error.span.line, error.message), (6, message), "{text}");
+    }
+}
