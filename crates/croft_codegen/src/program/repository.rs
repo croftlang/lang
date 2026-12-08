@@ -8,7 +8,7 @@
 
 use croft_analysis::symbols::SymbolKind;
 use croft_analysis::types::Resolved;
-use croft_analysis::{StorageShape, Type};
+use croft_analysis::{StorageShape, Type, KEY_LENGTH};
 use croft_syntax::ast::ConstraintUse;
 
 use super::constraints::CheckPlace;
@@ -16,9 +16,6 @@ use super::layout::layout_hash;
 use super::serialize::Direction;
 use crate::names::{aggregate_kind, c_name, c_string, error_code};
 use crate::Generator;
-
-/// Keys fit the eight characters of a FAT file name.
-const KEY_LENGTH: usize = 8;
 
 /// The repository, aggregate and `Storage` adapter that one operation
 /// `Storage` provides works on.
@@ -49,6 +46,7 @@ impl<'a> Generator<'a> {
             };
 
             let handwritten = self.is_repository_adapter(&repository, storage);
+            let mut functions = String::new();
 
             for operation in self.model.operations_of(&repository) {
                 let parameters: Vec<(String, Type)> = (operation.parameters.iter())
@@ -101,8 +99,19 @@ impl<'a> Generator<'a> {
                     self.stored(&stored, shape)
                 };
 
-                out.push_str(&format!("{signature}\n{{\n{body}}}\n\n"));
+                functions.push_str(&format!("{signature}\n{{\n{body}}}\n\n"));
             }
+
+            // Kept once, however many of the functions make a key.
+            if functions.contains("croft_storage_key(") {
+                out.push_str(&format!(
+                    "static const char {}[] = {};\n\n",
+                    key_too_long_name(&repository),
+                    c_string(&self.key_too_long(&repository, &aggregate))
+                ));
+            }
+
+            out.push_str(&functions);
         }
 
         out
@@ -166,7 +175,8 @@ impl<'a> Generator<'a> {
         let aggregate_type = Type::Named(aggregate.clone());
         let hash = layout_hash(&self.layout(&aggregate_type));
         let field = self.identity_field(aggregate);
-        let prefix = c_string(&self.key_prefix(repository, aggregate));
+        let prefix = c_string(&self.model.storage_key_prefix(repository));
+        let too_long = key_too_long_name(repository);
         let storage = c_name(storage);
         let value = self.parameter_value(parameter);
 
@@ -207,7 +217,7 @@ impl<'a> Generator<'a> {
 
                 format!(
                     "    croft_string key;\n    {loaded} kept;\n    croft_u16 at = 0;\n    croft_int layout = 0;\n\n{check}    \
-                     croft_clear(out, sizeof *out);\n    croft_storage_key({prefix}, (croft_int) {value}, &key);\n    {storage}_load(CROFT_VIEW(key), &kept);\n    \
+                     croft_clear(out, sizeof *out);\n    croft_storage_key({prefix}, (croft_int) {value}, {too_long}, &key);\n    {storage}_load(CROFT_VIEW(key), &kept);\n    \
                      if (!kept.ok) {{\n        out->error = kept.error;\n        return;\n    }}\n    \
                      if (!kept.value.some) {{\n        {missing}\n    }}\n    \
                      if (!croft_bytes_take_int(CROFT_BYTES_VIEW(kept.value.value), &at, &layout) || layout != {hash}L\n        \
@@ -229,52 +239,35 @@ impl<'a> Generator<'a> {
                      croft_clear(out, sizeof *out);\n    writer = croft_bytes_writer_to(CROFT_BYTES_OUT(data));\n    \
                      if (!croft_bytes_put_int(&writer, {hash}L) || !croft_write_{serializer}(&{value}, &writer)) {{\n        \
                      out->error.code = {full};\n        return;\n    }}\n    \
-                     croft_storage_key({prefix}, (croft_int) {value}.{field}, &key);\n    {storage}_save(CROFT_VIEW(key), CROFT_BYTES_VIEW(data), &kept);\n    \
+                     croft_storage_key({prefix}, (croft_int) {value}.{field}, {too_long}, &key);\n    {storage}_save(CROFT_VIEW(key), CROFT_BYTES_VIEW(data), &kept);\n    \
                      if (!kept.ok) {{\n        out->error = kept.error;\n        return;\n    }}\n    \
                      out->ok = 1;\n    croft_events_keep({kind}, {key});\n"
                 )
             }
             StorageShape::Remove => format!(
                 "    croft_string key;\n    {written} kept;\n\n{check}    \
-                 croft_clear(out, sizeof *out);\n    croft_storage_key({prefix}, (croft_int) {value}, &key);\n    {storage}_remove(CROFT_VIEW(key), &kept);\n    \
+                 croft_clear(out, sizeof *out);\n    croft_storage_key({prefix}, (croft_int) {value}, {too_long}, &key);\n    {storage}_remove(CROFT_VIEW(key), &kept);\n    \
                  if (!kept.ok) {{\n        out->error = kept.error;\n        return;\n    }}\n    out->ok = 1;\n"
             ),
         }
     }
 
-    /// The start of each key: the repository's name in lower case, short
-    /// enough to leave room for the largest identity. A letter outside ASCII
-    /// is `?`, one byte, as keys have always been saved.
-    fn key_prefix(&self, repository: &Resolved, aggregate: &Resolved) -> String {
-        let digits = self.identity_digits(aggregate);
-        let room = KEY_LENGTH.saturating_sub(digits).max(1);
-
-        (repository.name.to_lowercase().chars())
-            .map(|c| if c.is_ascii() { c } else { '?' })
-            .take(room)
-            .collect()
-    }
-
-    /// How many digits the largest identity has, from its `Range`, or five
-    /// when it has none.
-    fn identity_digits(&self, aggregate: &Resolved) -> usize {
-        let Type::Named(identity) = self.model.identity_of(aggregate) else {
-            return 5;
+    /// What stops the program when an identity is too long for its key:
+    /// cutting the key short could save it over another aggregate's.
+    fn key_too_long(&self, repository: &Resolved, aggregate: &Resolved) -> String {
+        let identity = match self.model.identity_of(aggregate) {
+            Type::Named(identity) => format!("`{}`", identity.name),
+            _ => "its identity".to_string(),
         };
 
-        let context = &self.program.contexts[&identity.context];
-
-        let declared = context
-            .identities
-            .iter()
-            .find(|i| i.name.name == identity.name);
-
-        let range = declared.and_then(|decl| {
-            let range = decl.constraints.iter().find(|c| c.name.text() == "Range")?;
-            let high = range.arguments.last()?;
-            crate::types::constant::evaluate(self.program, &self.model, &identity.context, high)
-        });
-
-        range.map_or(5, |high| high.unsigned_abs().to_string().len())
+        format!(
+            "a key for `{}` is longer than {KEY_LENGTH} characters: give {identity} a `Range` with fewer digits",
+            repository.name
+        )
     }
+}
+
+/// The C name of the message `key_too_long` gives for a repository.
+fn key_too_long_name(repository: &Resolved) -> String {
+    format!("croft_key_too_long_{}", c_name(repository))
 }

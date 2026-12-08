@@ -218,7 +218,9 @@ croft_bool croft_bytes_take_string(croft_bytes_view in, croft_u16 *at, char *tex
 croft_bool croft_bytes_put_bytes(croft_bytes_writer *out, croft_bytes_view bytes);
 croft_bool croft_bytes_take_bytes(croft_bytes_view in, croft_u16 *at, unsigned char *items, croft_u16 *length,
                                   croft_u16 capacity);
-void croft_storage_key(const char *prefix, croft_int identity, croft_string *out);
+/* The most characters in a storage key, the KEY_LENGTH of croft_analysis. */
+#define CROFT_KEY_LENGTH 8
+void croft_storage_key(const char *prefix, croft_int identity, const char *too_long, croft_string *out);
 
 croft_bool croft_string_to_int(croft_string_view text, croft_int *out);
 

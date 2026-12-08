@@ -1,0 +1,49 @@
+// Keeps two boards in MemoryStorage, then finds the first. With no
+// arguments their identities are 7 and 8, whose keys fit. With any they're
+// 1234567890 and 1234567891, whose keys are longer than the 8 characters a
+// key holds and would be the same if they were cut short.
+context Game {
+  export { Keep }
+
+  identity BoardId for Board: Int
+
+  aggregate Board {
+    id: BoardId
+    points: Int
+
+    error NotFound
+
+    factory Open(id: BoardId, points: Int) = Board { id, points }
+  }
+
+  repository Boards for Board
+
+  enum GameError {
+    include Board.Error
+    include StorageError
+  }
+
+  service Keep {
+    fn run(): Result<Unit, GameError> {
+      calls { Boards, Console, Arguments }
+    } = {
+      if Arguments.all().length == 0 {
+        keep(7, 8)
+      }
+      keep(1234567890, 1234567891)
+    }
+
+    fn private keep(first: BoardId, second: BoardId): Result<Unit, GameError> {
+      calls { Boards, Console }
+    } = {
+      Boards.save(Board.Open(id: first, points: 1)?)?
+      Boards.save(Board.Open(id: second, points: 2)?)?
+      Console.print(Boards.find(first)?.points.to_string())
+    }
+  }
+}
+
+domain Program {
+  contexts { Game }
+  import { Keep } from Game
+} = Keep.run()?

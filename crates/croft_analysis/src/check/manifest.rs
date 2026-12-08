@@ -2,10 +2,12 @@
 //! adapter for every port each target needs.
 
 use crate::standard::{CONSOLE_CONTEXT, FILE_STORAGE, STORAGE_CONTEXT};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 use croft_syntax::ast::Identifier;
+use croft_syntax::Span;
 
+use super::storage_key::keys_can_meet;
 use super::{Checker, Resolved, Scope};
 use crate::manifest::{to_path, Manifest, TargetConfig};
 use crate::symbols::SymbolKind;
@@ -15,6 +17,7 @@ impl<'a> Checker<'a> {
     /// every port the services call.
     pub(super) fn check_manifest(&mut self, manifest: &Manifest) {
         let needed = self.ports_used_by_services();
+        let mut clashes = HashSet::new();
 
         for target in &manifest.targets {
             match &target.main {
@@ -27,6 +30,7 @@ impl<'a> Checker<'a> {
             }
 
             self.check_target(target, &needed);
+            self.check_storage_keys(target, &mut clashes);
         }
     }
 
@@ -250,6 +254,101 @@ impl<'a> Checker<'a> {
                 self.error(message, span);
             }
         }
+    }
+
+    /// No two repositories a target keeps through the same adapter for
+    /// `Storage` can save under the same key, or each would overwrite the
+    /// other's aggregates. Keys stay as they are, so saves made before still
+    /// load, and one of the two has to be renamed instead. Each pair in
+    /// `clashes` is reported once, at the later of the two, on the first
+    /// target it clashes on.
+    fn check_storage_keys(
+        &mut self,
+        target: &TargetConfig,
+        clashes: &mut HashSet<(Resolved, Resolved)>,
+    ) {
+        let mut kept: Vec<(Resolved, Resolved, String, Span)> = Vec::new();
+
+        for repository in self.all_of(SymbolKind::Repository) {
+            let Some(storage) = self.storage_of(target, &repository) else {
+                continue;
+            };
+
+            let Some(span) = self.repository_span(&repository) else {
+                continue;
+            };
+
+            let prefix = self.storage_key_prefix(&repository);
+            kept.push((repository, storage, prefix, span));
+        }
+
+        kept.sort_by_key(|(_, _, _, span)| (span.source.0, span.line, span.column));
+
+        for (index, (later, storage, prefix, span)) in kept.iter().enumerate() {
+            for (earlier, earlier_storage, earlier_prefix, _) in &kept[..index] {
+                if earlier_storage != storage || !keys_can_meet(earlier_prefix, prefix) {
+                    continue;
+                }
+
+                if !clashes.insert((earlier.clone(), later.clone())) {
+                    continue;
+                }
+
+                let shorter = if earlier_prefix.len() <= prefix.len() {
+                    earlier_prefix
+                } else {
+                    prefix
+                };
+
+                let message = format!(
+                    "`{}` and `{}` both keep their aggregates under keys that start `{shorter}` on target `{}`, so each would overwrite the other's: rename one so their first {} letters differ",
+                    earlier.name,
+                    later.name,
+                    target.name.name,
+                    shorter.chars().count()
+                );
+
+                self.error(message, *span);
+            }
+        }
+    }
+
+    /// The adapter for `Storage` a target keeps a repository's aggregates
+    /// through: the one it binds, or `MemoryStorage` when it binds none.
+    /// `None` for an adapter written for the repository itself, which keeps
+    /// them its own way, or one that doesn't resolve.
+    fn storage_of(&self, target: &TargetConfig, repository: &Resolved) -> Option<Resolved> {
+        let bound = (target.adapters.iter()).find(|(port, _)| {
+            self.find_quietly(port, SymbolKind::Repository).as_ref() == Some(repository)
+        });
+
+        let Some((_, name)) = bound else {
+            return self.lookup(STORAGE_CONTEXT, "MemoryStorage");
+        };
+
+        let adapter = self.find_quietly(name, SymbolKind::Adapter)?;
+        let context = &self.program.contexts[&adapter.context];
+        let decl = (context.adapters.iter()).find(|a| a.name.name == adapter.name)?;
+
+        let scope = Scope {
+            context,
+            aggregate: None,
+            service: None,
+            arguments: &[],
+        };
+
+        let port = self.find_path(&scope, &decl.port)?;
+
+        (port.context == STORAGE_CONTEXT && port.name == "Storage").then_some(adapter)
+    }
+
+    /// Where a repository's name is declared.
+    fn repository_span(&self, repository: &Resolved) -> Option<Span> {
+        let context = self.program.contexts.get(&repository.context)?;
+
+        (context.repositories.iter())
+            .find(|r| r.name.name == repository.name)
+            .map(|r| r.name.span)
     }
 
     /// A declaration of `kind` from any context, without reporting it when there is none.

@@ -179,6 +179,53 @@ fn keeps_repositories_in_memory_or_in_files() {
     );
 }
 
+/// A context keeping `Order`s in `Orders` and `Old`s in a second repository
+/// called `name` on line 13, whose identity is an `Int` followed by `range`.
+fn two_repositories(name: &str, range: &str) -> String {
+    format!(
+        "context Shop {{\n\
+         identity OrderId for Order: Int\n\
+         identity OldId for Old: Int{range}\n\
+         aggregate Order {{\n id: OrderId\n error NotFound\n }}\n\
+         aggregate Old {{\n id: OldId\n error NotFound\n }}\n\
+         repository Orders for Order\n\
+         repository {name} for Old\n\
+         service Main {{ fn run(): Unit = Unit }}\n}}"
+    )
+}
+
+#[test]
+fn reports_repositories_whose_keys_start_the_same() {
+    let clash = |shorter: &str, longer: &str| {
+        vec![format!("13: `Orders` and `{longer}` both keep their aggregates under keys that start `{shorter}` on target `test`, so each would overwrite the other's: rename one so their first {} letters differ", shorter.len())]
+    };
+
+    let archive = two_repositories("OrderArchive", "");
+
+    assert_eq!(check_source(&archive, ""), clash("ord", "OrderArchive"));
+
+    let in_files =
+        "Files = \"StdioFiles\"\nOrders = \"FileStorage\"\nOrderArchive = \"FileStorage\"\n";
+    assert_eq!(
+        check_source(&archive, in_files),
+        clash("ord", "OrderArchive")
+    );
+
+    let apart = "Files = \"StdioFiles\"\nOrderArchive = \"FileStorage\"\n";
+    assert_eq!(check_source(&archive, apart), Vec::<String>::new());
+
+    // A one digit identity leaves room for `orderar`, which no key of
+    // `Orders` starts with, but `ord1` and a number can be `ord` and one.
+    let short = two_repositories("OrderArchive", " where Range(1, 9)");
+    assert_eq!(check_source(&short, ""), Vec::<String>::new());
+
+    let numbered = two_repositories("Ord1", " where Range(1, 9)");
+    assert_eq!(check_source(&numbered, ""), clash("ord", "Ord1"));
+
+    let renamed = two_repositories("Archive", "");
+    assert_eq!(check_source(&renamed, ""), Vec::<String>::new());
+}
+
 #[test]
 fn keeps_in_storage_only_finds_saves_and_removes() {
     let shop = |operations: &str| {

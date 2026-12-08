@@ -32,6 +32,7 @@ mod resolve;
 mod rounds;
 mod saved_fields;
 mod services;
+mod storage_key;
 #[cfg(test)]
 mod tests;
 mod type_arguments;
@@ -52,6 +53,7 @@ pub use model::{Model, VariantInfo};
 pub use operations::Operation;
 pub use repository::StorageShape;
 pub(crate) use resolve::{Resolved, Scope};
+pub use storage_key::KEY_LENGTH;
 
 pub use rounds::{analyze, check, Analysis};
 
