@@ -261,11 +261,14 @@ impl<'g, 'a> Writer<'g, 'a> {
     }
 
     /// A shift. Left shifts go through `unsigned long`, so shifting a negative
-    /// number is defined in C, and keep only 32 bits. An amount that is not a constant is checked in
-    /// checked builds, since C leaves shifting by too much undefined.
+    /// number is defined in C, and keep only 32 bits. C leaves shifting by too
+    /// much undefined, so checked builds check the amount unless it's known
+    /// and from 0 to 31. `croft check` reports a known amount outside that,
+    /// but an amount it can't work out may still be one here.
     fn shift(&mut self, is_left: bool, left: &Expr, right: &Expr) -> String {
         let value = self.value(left, &Type::Int);
-        let constant = evaluate(self.gen.program, &self.gen.model, &self.context, right);
+        let constant = evaluate(self.gen.program, &self.gen.model, &self.context, right)
+            .filter(|amount| (0..MAX_SHIFT).contains(amount));
 
         let amount = match constant {
             Some(amount) => amount.to_string(),

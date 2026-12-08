@@ -4,7 +4,7 @@ use croft_syntax::ast::{BinaryOp, Expr, ExprKind, UnaryOp};
 
 use super::BodyChecker;
 use crate::facts::Meaning;
-use crate::types::{Type, MAX_SHIFT};
+use crate::types::Type;
 
 /// `2147483648`, which is a whole number only as `-2147483648`.
 const LOWEST_MAGNITUDE: i64 = 1 << 31;
@@ -228,15 +228,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             ShiftLeft | ShiftRight => {
                 self.expect(left, &Type::Int);
                 self.expect(right, &Type::Int);
-
-                if let ExprKind::Int(amount) = right.kind {
-                    if !(0..MAX_SHIFT).contains(&amount) {
-                        self.error(
-                            format!("cannot shift by {amount}, only by 0 to {}", MAX_SHIFT - 1),
-                            right.span,
-                        );
-                    }
-                }
+                self.check_known_shift(right);
 
                 Type::Int
             }

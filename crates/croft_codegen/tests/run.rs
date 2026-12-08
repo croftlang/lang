@@ -1102,6 +1102,11 @@ fn checks_rules_in_every_build_by_default() {
     );
 
     assert_eq!(
+        run("checked", "folded"),
+        (Some(1), "shift by less than 0 or more than 31".to_string())
+    );
+
+    assert_eq!(
         run("checked", "name"),
         (
             Some(1),
