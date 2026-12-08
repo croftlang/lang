@@ -2729,6 +2729,114 @@ fn works_out_whole_numbers_in_32_bits() {
         ),
         ("decimal_divide 1 3", (Some(0), "0.33".to_string()), "0.33"),
         ("decimal_divide 2 0", by_zero.clone(), "0.00"),
+        // Decimals with hundredths: rounding half to even, and the edges of
+        // 32 bits, rounding included.
+        (
+            "hundredths_multiply 0.05 0.10",
+            (Some(0), "0.00".to_string()),
+            "0.00",
+        ),
+        (
+            "hundredths_multiply 0.15 0.10",
+            (Some(0), "0.02".to_string()),
+            "0.02",
+        ),
+        (
+            "hundredths_multiply -0.15 0.10",
+            (Some(0), "-0.02".to_string()),
+            "-0.02",
+        ),
+        (
+            "hundredths_multiply 0.25 -0.10",
+            (Some(0), "-0.02".to_string()),
+            "-0.02",
+        ),
+        (
+            "hundredths_multiply 21474836.47 1.00",
+            (Some(0), "21474836.47".to_string()),
+            "21474836.47",
+        ),
+        (
+            "hundredths_multiply -21474836.48 1.00",
+            (Some(0), "-21474836.48".to_string()),
+            "-21474836.48",
+        ),
+        (
+            "hundredths_multiply -21474836.48 -1.00",
+            decimal_too_big.clone(),
+            "-21474836.48",
+        ),
+        (
+            "hundredths_multiply 3932.22 5461.25",
+            decimal_too_big.clone(),
+            "-21474836.48",
+        ),
+        (
+            "hundredths_multiply -3932.22 5461.25",
+            (Some(0), "-21474836.48".to_string()),
+            "-21474836.48",
+        ),
+        (
+            "hundredths_multiply 320.50 67004.17",
+            decimal_too_big.clone(),
+            "-21474836.48",
+        ),
+        (
+            "hundredths_multiply -320.50 67004.17",
+            (Some(0), "-21474836.48".to_string()),
+            "-21474836.48",
+        ),
+        (
+            "hundredths_multiply 5994.79 7164.50",
+            decimal_too_big.clone(),
+            "0.00",
+        ),
+        (
+            "hundredths_multiply 21474836.47 21474836.47",
+            decimal_too_big.clone(),
+            "9878424.78",
+        ),
+        (
+            "hundredths_divide 0.01 2.00",
+            (Some(0), "0.00".to_string()),
+            "0.00",
+        ),
+        (
+            "hundredths_divide 0.03 2.00",
+            (Some(0), "0.02".to_string()),
+            "0.02",
+        ),
+        (
+            "hundredths_divide -2.00 3.00",
+            (Some(0), "-0.67".to_string()),
+            "-0.67",
+        ),
+        (
+            "hundredths_divide 21474836.47 -1.00",
+            (Some(0), "-21474836.47".to_string()),
+            "-21474836.47",
+        ),
+        (
+            "hundredths_divide -21474836.48 1.00",
+            (Some(0), "-21474836.48".to_string()),
+            "-21474836.48",
+        ),
+        (
+            "hundredths_divide 8589934.59 0.40",
+            decimal_too_big.clone(),
+            "-21474836.48",
+        ),
+        (
+            "hundredths_divide -8589934.59 0.40",
+            (Some(0), "-21474836.48".to_string()),
+            "-21474836.48",
+        ),
+        (
+            "hundredths_divide 21474836.47 0.01",
+            decimal_too_big.clone(),
+            "-1.00",
+        ),
+        ("hundredths_divide 1.00 0.00", by_zero.clone(), "0.00"),
         ("clamp 50 0 10", (Some(0), "10".to_string()), "10"),
         ("clamp -5 0 10", (Some(0), "0".to_string()), "0"),
         ("clamp 5 10 0", low_above_high.clone(), "10"),

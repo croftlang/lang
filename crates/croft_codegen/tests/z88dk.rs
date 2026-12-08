@@ -110,7 +110,7 @@ const PROGRAMS: [&str; 26] = [
 
 /// The arguments for each run of the `arithmetic` program, the same as its
 /// desktop test in run.rs gives.
-const ARITHMETIC: [&str; 59] = [
+const ARITHMETIC: [&str; 81] = [
     "add 2147483646 1",
     "add 2147483647 1",
     "subtract -2147483648 1",
@@ -170,6 +170,28 @@ const ARITHMETIC: [&str; 59] = [
     "ranged_negate -2147483648",
     "ranged_abs -2147483648",
     "ranged_get -5",
+    "hundredths_multiply 0.05 0.10",
+    "hundredths_multiply 0.15 0.10",
+    "hundredths_multiply -0.15 0.10",
+    "hundredths_multiply 0.25 -0.10",
+    "hundredths_multiply 21474836.47 1.00",
+    "hundredths_multiply -21474836.48 1.00",
+    "hundredths_multiply -21474836.48 -1.00",
+    "hundredths_multiply 3932.22 5461.25",
+    "hundredths_multiply -3932.22 5461.25",
+    "hundredths_multiply 320.50 67004.17",
+    "hundredths_multiply -320.50 67004.17",
+    "hundredths_multiply 5994.79 7164.50",
+    "hundredths_multiply 21474836.47 21474836.47",
+    "hundredths_divide 0.01 2.00",
+    "hundredths_divide 0.03 2.00",
+    "hundredths_divide -2.00 3.00",
+    "hundredths_divide 21474836.47 -1.00",
+    "hundredths_divide -21474836.48 1.00",
+    "hundredths_divide 8589934.59 0.40",
+    "hundredths_divide -8589934.59 0.40",
+    "hundredths_divide 21474836.47 0.01",
+    "hundredths_divide 1.00 0.00",
 ];
 
 /// Whether docker runs and already has the z88dk image.

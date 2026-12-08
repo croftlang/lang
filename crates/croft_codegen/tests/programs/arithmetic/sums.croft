@@ -5,7 +5,7 @@
 // program when its checks are on.
 context Sums {
     import { Decimal, abs, clamp, pow, sign, checked_add, checked_subtract, checked_multiply } from Std.Numbers
-    import { starts_with, to_int } from Std.Text
+    import { starts_with, to_decimal, to_int } from Std.Text
 
     fn work_out(operation: String, a: Int, b: Int, c: Int): Int = {
         if operation == "add" {
@@ -124,6 +124,22 @@ context Sums {
         a
     }
 
+    fn hundredths(text: String): Decimal<2> = {
+        let read: Option<Decimal<2>> = text.to_decimal()
+        read.unwrap_or(0.00)
+    }
+
+    // Two decimals written with their hundredths, such as `0.15`, multiplied or
+    // divided, so the rounding and the edges of 32 bits can be reached.
+    fn work_out_hundredths(operation: String, a_text: String, b_text: String): Decimal<2> = {
+        let a: Decimal<2> = hundredths(a_text)
+        let b: Decimal<2> = hundredths(b_text)
+        if operation == "hundredths_divide" {
+            a / b
+        }
+        a * b
+    }
+
     // Checked arithmetic gives None past 32 bits, whatever the checks.
     fn work_out_checked(operation: String, a: Int, b: Int): Option<Int> = {
         if operation == "checked_add" {
@@ -150,13 +166,18 @@ context Sums {
             if operation.starts_with("checked") {
                 Console.print(work_out_checked(operation, a, b).map(n -> n.to_string()).unwrap_or("none"))
             }
+            if operation.starts_with("hundredths") {
+                let a_text = given.get(1).unwrap_or("0")
+                let b_text = given.get(2).unwrap_or("0")
+                Console.print(work_out_hundredths(operation, a_text, b_text).to_string())
+            }
             if operation.starts_with("small") {
                 Console.print(work_out_small(operation, a, b).to_string())
             }
             if operation.starts_with("ranged") {
                 Console.print(work_out_ranged(operation, a, b).to_string())
             }
-            let worked = operation.starts_with("checked") || operation.starts_with("ranged")
+            let worked = operation.starts_with("checked") || operation.starts_with("ranged") || operation.starts_with("hundredths")
             let other = !worked && !operation.starts_with("small")
             if !operation.starts_with("decimal") && other {
                 Console.print(work_out(operation, a, b, c).to_string())
