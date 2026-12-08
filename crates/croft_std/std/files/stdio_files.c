@@ -8,11 +8,11 @@
 
 #include <errno.h>
 #include <stdio.h>
+#include <string.h>
 #include "program.h"
 
 #ifdef CROFT_HAS_FOLDERS
 #include <dirent.h>
-#include <string.h>
 #include <sys/stat.h>
 #endif
 
@@ -167,9 +167,123 @@ static void put(croft_string_view path, croft_bytes_view data, const char *mode,
     out->ok = 1;
 }
 
+/* The temporary file a file is written to before it takes the file's place:
+   the same path with its last character changed to `~`, or to `!` when it
+   already is one. It keeps the path's length, so it fits wherever the path
+   does, even on a disk whose names have at most 8 and 3 characters, and
+   it's in the same folder, so rename can move it over the file. Gives 0 for
+   an empty path, and one ending in `/`, which can't name a file. */
+static croft_bool temporary_path(const char *name, char *out)
+{
+    size_t last = strlen(name);
+
+    if (last == 0 || name[last - 1] == '/') {
+        return 0;
+    }
+
+    last--;
+    strcpy(out, name);
+    out[last] = name[last] == '~' ? '!' : '~';
+
+    return 1;
+}
+
+/* Moves the finished temporary file over the file at `name`, failing with
+   Unreadable, and removing the temporary file, when it can't. Where rename
+   won't replace a file, as on Windows, the old file is removed first, but
+   only now that the new one is written in full. A machine with folders
+   never needs that, and there remove would also remove an empty folder at
+   `name`. */
+static void replace_with(const char *temporary, const char *name, croft_result_unit_error *out)
+{
+    if (rename(temporary, name) == 0) {
+        out->ok = 1;
+
+        return;
+    }
+
+#ifndef CROFT_HAS_FOLDERS
+    if (remove(name) == 0 && rename(temporary, name) == 0) {
+        out->ok = 1;
+
+        return;
+    }
+#endif
+
+    remove(temporary);
+    fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
+}
+
+/* Whether a file there may be written, without changing it: nothing there
+   may be, and a file the program may not write, or a folder, may not. */
+static croft_bool is_writable(const char *name)
+{
+    FILE *file;
+
+    errno = 0;
+
+    file = fopen(name, "r+b");
+
+    if (file == 0) {
+        return is_missing();
+    }
+
+    fclose(file);
+
+    return 1;
+}
+
+/* Writes the whole file into a temporary file beside it, then moves that
+   over the file, so a write that fails part way, such as on a full disk,
+   leaves the file as it was. */
 void croft_files_write(croft_string_view path, croft_bytes_view data, croft_result_unit_error *out)
 {
-    put(path, data, "wb", out);
+    char name[CROFT_PATH_CAPACITY + 1];
+    char temporary[CROFT_PATH_CAPACITY + 1];
+    FILE *file;
+    size_t written;
+
+    croft_clear(out, sizeof *out);
+
+    if (!to_path(path, name)) {
+        fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
+
+        return;
+    }
+
+    if (!is_writable(name)) {
+        fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
+
+        return;
+    }
+
+    if (!temporary_path(name, temporary)) {
+        fail(&out->error, CROFT_ERROR_Std_Files_NotFound);
+
+        return;
+    }
+
+    errno = 0;
+
+    file = fopen(temporary, "wb");
+
+    if (file == 0) {
+        /* A folder on the way that isn't there makes it NotFound. */
+        fail(&out->error, open_error());
+
+        return;
+    }
+
+    written = fwrite(data.items, 1, data.length, file);
+
+    if (fclose(file) != 0 || written != data.length) {
+        remove(temporary);
+        fail(&out->error, CROFT_ERROR_Std_Files_NoRoom);
+
+        return;
+    }
+
+    replace_with(temporary, name, out);
 }
 
 void croft_files_append(croft_string_view path, croft_bytes_view data, croft_result_unit_error *out)

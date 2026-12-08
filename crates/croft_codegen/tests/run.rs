@@ -3462,3 +3462,78 @@ fn stops_at_a_byte_past_255() {
     fs::remove_dir_all(output).ok();
     fs::remove_dir_all(unchecked_output).ok();
 }
+
+/// A save or a `Files.write` that fails part way, here because the program
+/// may write no bytes at all (`ulimit -f 0`), leaves the copy that was
+/// there before as it was, and no temporary file beside it.
+#[cfg(unix)]
+#[test]
+fn keeps_the_old_copy_when_a_save_fails() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/failed_saves");
+    let output = generate(&source, "test", "failed_saves");
+
+    let built = compile(
+        &output,
+        &[
+            "croft_runtime.c",
+            "croft_files.c",
+            "program.c",
+            "-o",
+            "program",
+        ],
+    );
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    // The shell ignores the signal a write past the limit sends, and the
+    // program it starts keeps ignoring it, so the write fails instead.
+    let run = |limit: &str, step: &str| {
+        let ran = std::process::Command::new("sh")
+            .args([
+                "-c",
+                &format!("trap '' XFSZ; ulimit -f {limit}; exec ./program {step}"),
+            ])
+            .current_dir(&output)
+            .output()
+            .expect("it runs");
+
+        (
+            String::from_utf8_lossy(&ran.stdout).into_owned(),
+            String::from_utf8_lossy(&ran.stderr).into_owned(),
+        )
+    };
+
+    let kept = |before: &str| (format!("{before}500\nfirst\n"), String::new());
+
+    assert_eq!(run("unlimited", "first"), kept("saved\n"));
+    assert_eq!(
+        run("0", "second"),
+        kept("account not saved\nnote not written\n")
+    );
+    assert_eq!(run("unlimited", "check"), kept(""));
+
+    let mut names: Vec<String> = fs::read_dir(&output)
+        .expect("the folder")
+        .map(|entry| {
+            entry
+                .expect("an entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .filter(|name| !name.ends_with(".c") && !name.ends_with(".h"))
+        .collect();
+
+    names.sort();
+
+    assert_eq!(names, ["accoun1.dat", "note.txt", "program"]);
+    fs::remove_dir_all(output).ok();
+}

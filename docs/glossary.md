@@ -474,6 +474,10 @@ that isn't there, and with `Unreadable` for a file that is there but can't be op
 which `exists` still finds; a machine whose C has no POSIX `ENOENT` can't
 tell the two apart and fails with `NotFound`. It never cuts a path short:
 one longer than 255 bytes, or with a NUL byte in it, fails with `Unreadable`.
+Its `write`, and so `FileStorage`'s saves, write the whole file beside it
+first, under the same name with its last character changed to `~` (`!` for
+a name that already ends in `~`), then rename that over the file, so a write
+that fails part way leaves the old file as it was.
 `Std.Http` has the `Http` port, with `get`, `post`, `put` and `delete`. Each
 takes a URL of up to 1024 characters and a map of up to 8 headers to send,
 `[:]` for none, and `post` and `put` take a body after them. Each gives a
