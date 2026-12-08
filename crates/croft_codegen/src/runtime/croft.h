@@ -193,6 +193,7 @@ croft_bool croft_bytes_copy(croft_bytes_view bytes, unsigned char *out, croft_u1
 croft_bool croft_bytes_equal(croft_bytes_view a, croft_bytes_view b);
 void croft_bytes_join(croft_bytes_view a, croft_bytes_view b, unsigned char *out, croft_u16 *length, croft_u16 capacity);
 croft_bool croft_bytes_get(croft_bytes_view bytes, croft_int index, croft_int *out);
+unsigned char croft_byte(croft_int number);
 void croft_bytes_add(croft_bytes_view bytes, croft_int byte, unsigned char *out, croft_u16 *length, croft_u16 capacity);
 void croft_bytes_set(croft_bytes_view bytes, croft_int index, croft_int byte, unsigned char *out, croft_u16 *length,
                      croft_u16 capacity);

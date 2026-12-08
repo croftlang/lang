@@ -276,6 +276,53 @@ fn checks_bytes() {
     );
 }
 
+/// A byte known without running the program, in a literal or given to `add`
+/// or `set`, must be from 0 to 255, and a number given to `add_u16` from 0 to
+/// 65535: C would keep only its low bits.
+#[test]
+fn checks_known_bytes() {
+    let shop = |body: &str| format!("context Shop {{\n const BIG: Int = 300\n {body}\n}}");
+
+    let source =
+        shop("fn f(data: Bytes): Bytes = [BIG - 45, 0] + data.add(255).set(0, 0).add_u16(65535)");
+    assert_eq!(errors(&source), Vec::<String>::new());
+
+    assert_error(
+        &shop("fn f(): Bytes = [1, BIG]"),
+        "a byte is from 0 to 255, found `BIG`, which is 300",
+    );
+
+    assert_error(
+        &shop("fn f(): Bytes = [-1]"),
+        "a byte is from 0 to 255, found -1",
+    );
+
+    assert_error(
+        &shop("fn f(): Bytes = [250 + 6]"),
+        "a byte is from 0 to 255, found `250 + 6`, which is 256",
+    );
+
+    assert_error(
+        &shop("fn f(): Bytes = {\n let most = BIG\n [most]\n }"),
+        "a byte is from 0 to 255, found `most`, which is 300",
+    );
+
+    assert_error(
+        &shop("fn f(data: Bytes): Bytes = data.add(BIG)"),
+        "a byte is from 0 to 255, found `BIG`, which is 300",
+    );
+
+    assert_error(
+        &shop("fn f(data: Bytes): Bytes = data.set(0, 256)"),
+        "a byte is from 0 to 255, found 256",
+    );
+
+    assert_error(
+        &shop("fn f(data: Bytes): Bytes = data.add_u16_be(65536)"),
+        "a number in two bytes is from 0 to 65535, found 65536",
+    );
+}
+
 #[test]
 fn handles_the_rest_of_a_match_with_a_wildcard() {
     let source = game("fn f(d: Direction): Int = match d {\n North -> 1\n _ -> 0\n}");
