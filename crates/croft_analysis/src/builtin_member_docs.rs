@@ -650,7 +650,12 @@ fn number_member(number: &Type, name: &str) -> Option<Found> {
             "The number in upper-case hex, with no prefix: `255.to_hex()` is `\"FF\"`. \
              One below zero is written as its 32 bits.",
         ),
-        (Type::Float, "to_string") => method(&[], "String", "The number in digits."),
+        (Type::Float, "to_string") => method(
+            &[],
+            "String",
+            "The number with six significant digits, such as `2.5`, and an exponent \
+             past them: `1.23457e+06`.",
+        ),
         (Type::Decimal(_), "to_string") => method(
             &[],
             "String",
