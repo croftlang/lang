@@ -1,0 +1,5 @@
+[package]
+name = "float_text"
+
+[target.test]
+main = "Check.run"

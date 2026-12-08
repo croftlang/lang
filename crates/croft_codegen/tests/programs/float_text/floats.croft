@@ -1,0 +1,26 @@
+// Float's to_string: six significant digits, as C's %g writes them, with
+// an exponent once the number is too big or too small for that.
+context Floats
+
+error WrongText
+
+fn check(text: String, expected: String): Result<Unit, WrongText> = {
+  if text == expected {
+    Ok(Unit)
+  }
+  Err(WrongText)
+}
+
+fn shown(number: Float): String = number.to_string()
+
+service Check {
+  fn run(): Result<Unit, WrongText> = {
+    check(shown(2.5), "2.5")?
+    check(shown(0.0 - 0.125), "-0.125")?
+    check(shown(2.5 + 0.25 * 2.0 - 1.0 / 4.0), "2.75")?
+    check(shown(0.0), "0")?
+    check(shown(1234567.0), "1.23457e+06")?
+    check(2.75.to_string(), "2.75")?
+    Ok(Unit)
+  }
+}

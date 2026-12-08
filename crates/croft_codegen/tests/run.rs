@@ -2438,6 +2438,12 @@ fn reads_numbers_only_as_far_as_int_reaches() {
     run_program("text_numbers");
 }
 
+/// Float's to_string, with six significant digits and an exponent past them.
+#[test]
+fn writes_floats_as_text() {
+    run_program("float_text");
+}
+
 /// Std.Text's code_at, from_code, to_hex, from_hex, to_decimal and trim,
 /// and a character code past 255 stopping the program.
 #[test]

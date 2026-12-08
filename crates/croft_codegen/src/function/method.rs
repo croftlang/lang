@@ -16,6 +16,10 @@ const INT_DIGITS: i64 = 11;
 /// The most characters a whole number takes in hexadecimal: its 32 bits.
 const HEX_DIGITS: i64 = 8;
 
+/// The most characters a `Float` takes as text, with six significant
+/// digits: `-1.23457e-308`.
+const FLOAT_DIGITS: i64 = 13;
+
 impl<'g, 'a> Writer<'g, 'a> {
     /// `receiver.name(arguments)`, chosen by the type of `receiver`.
     pub fn method(
@@ -75,6 +79,15 @@ impl<'g, 'a> Writer<'g, 'a> {
                 let digits = self.gen.text_type(INT_DIGITS);
                 let temp = self.temp(&digits);
                 self.line(format!("croft_int_to_string({number}, CROFT_OUT({temp}));"));
+                temp
+            }
+            Type::Float if name == "to_string" => {
+                let number = self.value(receiver, &Type::Float);
+                let digits = self.gen.text_type(FLOAT_DIGITS);
+                let temp = self.temp(&digits);
+                self.line(format!(
+                    "croft_float_to_string({number}, CROFT_OUT({temp}));"
+                ));
                 temp
             }
             Type::Int if name == "to_hex" => {

@@ -165,6 +165,21 @@ double croft_float_clamp(double number, double low, double high)
     return number < low ? low : number;
 }
 
+/* A Float as text with six significant digits, as printf's %g writes it:
+   2.5, -0.125 or 1.23457e+06. Characters past capacity are left out. */
+void croft_float_to_string(double value, char *out, croft_u16 *length, croft_u16 capacity)
+{
+    char digits[32];
+    croft_u16 count;
+    sprintf(digits, "%g", value);
+    count = 0;
+    while (digits[count] != '\0' && count < capacity) {
+        out[count] = digits[count];
+        count++;
+    }
+    *length = count;
+}
+
 /* The checked arithmetic of Std.Numbers: whether the answer fits in 32
    bits, with the answer written to out when it does and 0 when it doesn't.
    Whatever the checks, these never stop the program. */

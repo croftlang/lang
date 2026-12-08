@@ -105,6 +105,8 @@ impl<'a> Checker<'a> {
                 let message = "a repository can only store an aggregate of its own context";
                 self.error(message, repository.aggregate.span());
             }
+
+            self.check_saved_fields(&repository.name.name, found);
         }
 
         let Some(declared) = &repository.operations else {
