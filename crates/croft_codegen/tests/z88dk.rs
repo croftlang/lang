@@ -279,6 +279,29 @@ fn works_out_whole_numbers_in_32_bits_where_int_has_16_bits() {
     }
 }
 
+/// Reading `Bytes` at either end of `Int` gives nothing where `int` has 16
+/// bits, as it does on the desktop.
+#[test]
+fn reads_nothing_at_the_ends_of_int_where_int_has_16_bits() {
+    if !has_c_compiler() || !has_z88dk() {
+        eprintln!("skipping: no C compiler, or no docker with the {IMAGE} image");
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/byte_index_ends");
+    let desktop = generate(&source, "test", "byte_index_ends_z88dk_desktop");
+    let z80 = generate(&source, "test", "byte_index_ends_z88dk");
+    let cases = ["2147483647", "-2147483648", "4"];
+
+    let expected = run_on_desktop(&desktop, &cases);
+    let found = run_on_z88dk(&z80, &cases);
+
+    assert_eq!(found, expected);
+    assert!(found.iter().all(|(code, _)| *code == Some(0)), "{found:?}");
+    fs::remove_dir_all(desktop).ok();
+    fs::remove_dir_all(z80).ok();
+}
+
 /// Each program's checks pass where `int` has 16 bits, as they do on the
 /// desktop.
 #[test]
