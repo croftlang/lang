@@ -45,15 +45,38 @@ pub fn size(arguments: &[String]) -> Result<(), String> {
     print!("{}", render(&report, &whole, Style::for_stdout()));
 
     // Failing when the program doesn't fit lets a CI job catch it.
-    let total = total(&report, &whole);
+    fits(&report, &whole, &target)
+}
 
-    match whole.memory.map(i64::from) {
-        Some(memory) if total > memory => Err(format!(
+/// Whether the program fits the target's `memory`, when it has one. A
+/// stack with no limit can't fit any memory, so it fails too, naming the
+/// functions that call round in a loop.
+fn fits(report: &SizeReport, whole: &Whole, target: &str) -> Result<(), String> {
+    let Some(memory) = whole.memory.map(i64::from) else {
+        return Ok(());
+    };
+
+    if let Stack::Recursive { calls } = &report.stack {
+        let calls: Vec<String> = calls.iter().map(|call| format!("`{call}`")).collect();
+
+        return Err(format!(
+            "the program's stack on `{target}` has no limit, so it can't be checked against its \
+             memory of {memory}, since these calls go round in a loop: {}. Write it as a loop \
+             instead, so the stack has a size",
+            calls.join(" > ")
+        ));
+    }
+
+    let total = total(report, whole);
+
+    if total > memory {
+        return Err(format!(
             "the program takes {total} bytes on `{target}`, {} more than its memory of {memory}",
             total - memory
-        )),
-        _ => Ok(()),
+        ));
     }
+
+    Ok(())
 }
 
 /// The bytes the whole program takes: its code and static data, measured
