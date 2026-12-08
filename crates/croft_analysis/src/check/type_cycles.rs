@@ -186,6 +186,7 @@ impl<'a> Checker<'a> {
             aggregate: None,
             service: None,
             arguments: &[],
+            instance: None,
         };
 
         (decl.includes.iter())

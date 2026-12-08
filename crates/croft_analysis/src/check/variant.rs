@@ -34,6 +34,7 @@ impl<'a> Checker<'a> {
                 aggregate: None,
                 service: None,
                 arguments: &[],
+                instance: None,
             };
 
             for variant in &decl.variants {

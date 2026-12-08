@@ -55,16 +55,37 @@ pub struct TypeExpr {
 impl TypeExpr {
     /// The type as written, with one space after each comma: `Map<String, Int>`.
     pub fn text(&self) -> String {
-        let mut text = self.path.text();
+        let mut text = String::new();
+        self.write_text(&mut text);
+
+        text
+    }
+
+    /// Writes the type as written onto the end of `text`, into one string
+    /// however deep its type arguments nest.
+    fn write_text(&self, text: &mut String) {
+        text.push_str(&self.path.text());
 
         if let Some(number) = self.number {
             text.push_str(&format!("<{number}>"));
-        } else if !self.arguments.is_empty() {
-            let arguments: Vec<String> = self.arguments.iter().map(TypeExpr::text).collect();
-            text.push_str(&format!("<{}>", arguments.join(", ")));
+            return;
         }
 
-        text
+        if self.arguments.is_empty() {
+            return;
+        }
+
+        text.push('<');
+
+        for (index, argument) in self.arguments.iter().enumerate() {
+            if index > 0 {
+                text.push_str(", ");
+            }
+
+            argument.write_text(text);
+        }
+
+        text.push('>');
     }
 }
 

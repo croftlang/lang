@@ -135,6 +135,7 @@ impl<'a> Checker<'a> {
                 aggregate: None,
                 service: None,
                 arguments: &[],
+                instance: None,
             };
 
             if self.resolve(&scope, &decl.port).as_ref() != Some(&port) {
@@ -197,6 +198,7 @@ impl<'a> Checker<'a> {
             aggregate: None,
             service: None,
             arguments: &[],
+            instance: None,
         };
 
         let port = self.resolve(&scope, &decl.port);
@@ -335,6 +337,7 @@ impl<'a> Checker<'a> {
             aggregate: None,
             service: None,
             arguments: &[],
+            instance: None,
         };
 
         let port = self.find_path(&scope, &decl.port)?;

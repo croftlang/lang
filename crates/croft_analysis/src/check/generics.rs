@@ -35,27 +35,33 @@ impl<'a> Checker<'a> {
     }
 
     /// The instance of `template` for these type arguments, written out from
-    /// the template's context, or `None` once it has been asked for, to be
+    /// the template's context, or its name once it has been asked for, to be
     /// made in the next round. Every instance is made in the template's
     /// context, whoever uses it, so its body, fields and constraints mean
     /// what they mean there, and `Pair<Int, Int>` is one type everywhere.
+    /// `scope` is where it's asked for, inside another instance or not.
     pub(super) fn instance(
         &self,
+        scope: &Scope,
         template: &Resolved,
         arguments: Vec<TypeExpr>,
-    ) -> Option<Resolved> {
+    ) -> Result<Resolved, String> {
         let context = &template.context;
         let name = instance_name(&template.name, &arguments);
 
         if let Some(found) = self.lookup(context, &name) {
-            return Some(found);
+            return Ok(found);
         }
 
-        let request = Request {
+        let mut request = Request {
             context: context.clone(),
             template: template.name.clone(),
             arguments,
+            asked_by: scope.instance,
+            growth: 0,
         };
+
+        request.growth = self.growth(&request);
 
         let mut requests = self.requests.borrow_mut();
 
@@ -63,29 +69,66 @@ impl<'a> Checker<'a> {
             requests.push(request);
         }
 
-        None
+        Err(name)
     }
 
-    /// The type arguments the instance `name` in `context` was made for, or
-    /// none when it isn't an instance.
-    pub(super) fn instance_type_arguments(&self, context: &str, name: &str) -> &'a [TypeExpr] {
+    /// How many times the instances that led to `request` asked for a bigger
+    /// instance of a template they were made from, this request included.
+    /// Only an instance asking for a bigger one of its own kind, directly or
+    /// through others, can go on without end: a type nested by hand is asked
+    /// for by the code that writes it, and a chain of different templates
+    /// runs out of templates.
+    fn growth(&self, request: &Request) -> usize {
+        let instances = &self.program.instances;
+
+        let Some(asker) = request.asked_by.and_then(|index| instances.get(index)) else {
+            return 0;
+        };
+
+        let mut ancestor = Some(asker);
+
+        while let Some(found) = ancestor {
+            if found.context == request.context && found.template == request.template {
+                let bigger = request.name().len() > found.name().len();
+
+                return asker.growth + usize::from(bigger);
+            }
+
+            ancestor = found.asked_by.and_then(|index| instances.get(index));
+        }
+
+        asker.growth
+    }
+
+    /// Where the instance `name` in `context` is in the program's instances,
+    /// or none when it isn't an instance.
+    pub(super) fn instance_index(&self, context: &str, name: &str) -> Option<usize> {
         if !name.contains('<') {
-            return &[];
+            return None;
         }
 
         (self.program.instances.iter())
-            .find(|request| request.context == context && request.name() == name)
+            .position(|request| request.context == context && request.name() == name)
+    }
+
+    /// The type arguments the instance at `index` was made for, or none
+    /// outside an instance.
+    pub(super) fn instance_type_arguments(&self, index: Option<usize>) -> &'a [TypeExpr] {
+        (index.and_then(|index| self.program.instances.get(index)))
             .map_or(&[], |request| request.arguments.as_slice())
     }
 
     /// Where a declaration of `context` named `name` looks up its own names:
     /// the context, with the type arguments it was made for if it's an instance.
     pub(super) fn instance_scope(&self, context: &'a Context, name: &str) -> Scope<'a> {
+        let instance = self.instance_index(&context.name.name, name);
+
         Scope {
             context,
             aggregate: None,
             service: None,
-            arguments: self.instance_type_arguments(&context.name.name, name),
+            arguments: self.instance_type_arguments(instance),
+            instance,
         }
     }
 

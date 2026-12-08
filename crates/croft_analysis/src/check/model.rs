@@ -76,6 +76,7 @@ impl<'a> Model<'a> {
             aggregate: aggregate.map(|a| a.name.name.as_str()),
             service: None,
             arguments: (self.arguments.get(&context.name.name)).map_or(&[], Vec::as_slice),
+            instance: None,
         }
     }
 

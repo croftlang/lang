@@ -26,6 +26,7 @@ impl<'a> Checker<'a> {
                 aggregate: None,
                 service: Some(&part.name.name),
                 arguments: &[],
+                instance: None,
             };
 
             if part.operations.iter().all(|op| !op.calls.is_empty()) {

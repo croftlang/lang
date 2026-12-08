@@ -9,7 +9,7 @@ use croft_syntax::{Diagnostic, SourceId};
 
 use super::Checker;
 use crate::facts::Facts;
-use crate::generics::{instance_file, Request, MAX_ROUNDS};
+use crate::generics::{instance_file, Request, MAX_GROWTH};
 use crate::manifest::Manifest;
 use crate::program::Program;
 use crate::symbols::{build_table, SymbolTable};
@@ -36,7 +36,10 @@ pub struct Analysis {
 /// Checks the program like `check`, but keeps everything checking learned.
 /// Generic templates are checked through their instances, which are made in
 /// rounds: each round checks the program with the instances made so far, and
-/// the next adds those it asked for, until none are new.
+/// the next adds those it asked for, until none are new. A type nested by
+/// hand asks for all its instances in one round, however deep it is. Rounds
+/// stop early only when instances keep asking for bigger ones of their own
+/// kind, which would never end.
 pub fn analyze(files: Vec<File>, manifest: Option<Manifest>) -> Analysis {
     let mut files = files;
 
@@ -48,13 +51,18 @@ pub fn analyze(files: Vec<File>, manifest: Option<Manifest>) -> Analysis {
     crate::standard::add_standard_sources(&mut files, &bound);
 
     let mut made: Vec<Request> = Vec::new();
-    let mut last = None;
 
-    for _ in 0..MAX_ROUNDS {
-        let (analysis, requests) = check_round(files.clone(), manifest.clone(), &made);
+    loop {
+        let (mut analysis, requests) = check_round(files.clone(), manifest.clone(), &made);
         let new: Vec<Request> = requests.into_iter().filter(|r| !made.contains(r)).collect();
 
         if new.is_empty() {
+            return analysis;
+        }
+
+        if let Some(endless) = new.iter().find(|request| request.growth > MAX_GROWTH) {
+            analysis.diagnostics = vec![without_end(endless)];
+
             return analysis;
         }
 
@@ -67,26 +75,24 @@ pub fn analyze(files: Vec<File>, manifest: Option<Manifest>) -> Analysis {
 
             made.push(request);
         }
-
-        last = Some(analysis);
     }
+}
 
-    let example = made.last().map(Request::name).unwrap_or_default();
-    let message =
-        format!("generic types and functions ask for instances without end, such as `{example}`");
+/// The error for instances that keep asking for bigger ones, such as
+/// `request`, placed at the use that asked for it, inside the template that
+/// keeps asking: its type arguments are placed there.
+fn without_end(request: &Request) -> Diagnostic {
+    let message = format!(
+        "generic types and functions ask for instances without end, such as `{}`",
+        request.name()
+    );
 
-    // The last instance's type arguments are placed at the use that asked
-    // for it, inside the template that keeps asking.
-    let span = (made.last().into_iter())
-        .flat_map(|request| &request.arguments)
+    let span = (request.arguments.iter())
         .map(|argument| argument.path.span())
         .find(|span| span.line != 0)
         .unwrap_or_default();
 
-    let mut analysis = last.expect("at least one round");
-    analysis.diagnostics = vec![Diagnostic::new(message, span)];
-
-    analysis
+    Diagnostic::new(message, span)
 }
 
 /// Instances get source ids counting down from here, below the standard contexts'.

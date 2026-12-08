@@ -19,6 +19,7 @@ impl<'a> Checker<'a> {
             aggregate: None,
             service: None,
             arguments: &[],
+            instance: None,
         };
 
         for constant in &context.consts {
@@ -84,6 +85,7 @@ impl<'a> Checker<'a> {
                 aggregate: Some(&aggregate.name.name),
                 service: None,
                 arguments: &[],
+                instance: None,
             };
 
             let name = &aggregate.name.name;

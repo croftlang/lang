@@ -48,6 +48,7 @@ impl<'a> Checker<'a> {
             aggregate: None,
             service: None,
             arguments: &[],
+            instance: None,
         };
 
         let high = declared.and_then(|decl| {
@@ -106,6 +107,7 @@ impl<'a> Checker<'a> {
                     aggregate: None,
                     service: None,
                     arguments: &[],
+                    instance: None,
                 };
 
                 self.whole_number(&scope, &constant.value)
