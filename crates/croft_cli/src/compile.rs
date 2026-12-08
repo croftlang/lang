@@ -18,6 +18,9 @@ pub struct Output {
     pub native: Vec<String>,
     /// The command that builds C for the target, from its `cc` in `croft.toml`.
     pub cc: Option<String>,
+    /// Whether any value in the program is a `Float`, which z88dk builds
+    /// only with its floating point library.
+    pub uses_float: bool,
 }
 
 /// `croft compile`: writes C for one target and says where it went.
@@ -109,6 +112,7 @@ pub fn write_c(path: &Path, target: Option<String>) -> Result<Output, String> {
         folder,
         sources,
         native: native_sources,
+        uses_float: program.uses_float(),
     })
 }
 

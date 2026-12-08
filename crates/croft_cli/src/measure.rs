@@ -33,7 +33,9 @@ pub fn measure(output: &Output, cc: &str) -> Result<Built, String> {
 
     if is_z88dk(cc) {
         let program = format!("{PROGRAM_FILE}.bin");
-        build(output, cc, &format!("{} -m -o {program}", files.join(" ")))?;
+        let library = float_library(cc, output.uses_float).unwrap_or_default();
+        let arguments = format!("{} -m -o {program} {library}", files.join(" "));
+        build(output, cc, &arguments)?;
 
         let map = output.folder.join(format!("{PROGRAM_FILE}.map"));
         let text = fs::read_to_string(&map).map_err(|error| {
@@ -88,6 +90,14 @@ pub fn is_z88dk(cc: &str) -> bool {
             .file_name()
             .is_some_and(|name| name == "zcc")
     })
+}
+
+/// The option that links the library `cc` needs for a program's `Float`s,
+/// when it needs one. zsdcc calls z88dk's floating point library for every
+/// sum, product and comparison of a `double`, so without it a program with
+/// a `Float` doesn't link. Desktop compilers keep that in the C library.
+pub fn float_library(cc: &str, uses_float: bool) -> Option<&'static str> {
+    (uses_float && is_z88dk(cc)).then_some("-lm")
 }
 
 /// The `size` tool beside the compiler `cc` starts with:
@@ -272,7 +282,9 @@ fn z88dk_sizes(map: &str) -> Option<Built> {
 /// Tests for reading sizes from each toolchain.
 #[cfg(test)]
 mod tests {
-    use super::{berkeley_sizes, is_z88dk, mach_o_sizes, size_tool, z88dk_sizes, Built};
+    use super::{
+        berkeley_sizes, float_library, is_z88dk, mach_o_sizes, size_tool, z88dk_sizes, Built,
+    };
 
     /// Each compiler's `size` sits beside it, with the same prefix.
     #[test]
@@ -297,6 +309,16 @@ mod tests {
         assert!(is_z88dk("zcc +zx -compiler=sdcc"));
         assert!(is_z88dk("docker run --rm z88dk/z88dk zcc +zx"));
         assert!(!is_z88dk("m68k-atari-mint-gcc"));
+    }
+
+    /// z88dk links its floating point library for a program with a `Float`,
+    /// and other compilers keep floating point in their C library.
+    #[test]
+    fn links_z88dk_floating_point_only_for_a_float() {
+        assert_eq!(float_library("zcc +zx -compiler=sdcc", true), Some("-lm"));
+        assert_eq!(float_library("zcc +zx -compiler=sdcc", false), None);
+        assert_eq!(float_library("m68k-atari-mint-gcc", true), None);
+        assert_eq!(float_library("cc", true), None);
     }
 
     /// GNU `size` prints text, data and bss in a table.

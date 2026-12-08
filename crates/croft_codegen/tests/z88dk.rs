@@ -19,7 +19,8 @@
 //!
 //! The simulator passes no arguments, so the driver reads them as one line
 //! from the input, `echo "add 2147483647 1" | z88dk-ticks program.bin`, and
-//! the program's `main` is renamed so the driver can call it.
+//! the program's `main` is renamed so the driver can call it. A program
+//! with a `Float` links z88dk's floating point library too, with `-lm` last.
 
 // Shared with run.rs; this file uses only part of it.
 #[allow(dead_code)]
@@ -29,7 +30,7 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
-use support::{compile, generate, has_c_compiler};
+use support::{check_program, compile, generate, has_c_compiler};
 
 /// The image z88dk publishes, with zcc and z88dk-ticks.
 const IMAGE: &str = "z88dk/z88dk";
@@ -58,11 +59,11 @@ int main(void)
 }
 "#;
 
-/// Builds the C in `folder` as `program.bin` and runs it once for each line
-/// of `cases.txt`, keeping what the run printed in `printed_N` and how it
-/// exited in `exited_N`, for the line numbered N from 1.
+/// Builds the C in `folder` as `program.bin`, linking `LINKS`, and runs it
+/// once for each line of `cases.txt`, keeping what the run printed in
+/// `printed_N` and how it exited in `exited_N`, for the line numbered N from 1.
 const BUILD_AND_RUN: &str = "zcc +test -compiler=sdcc -Dmain=croft_program_main \
-     -o program.bin croft_runtime.c program.c driver.c || exit 1
+     -o program.bin croft_runtime.c program.c driver.c $LINKS || exit 1
 number=0
 while IFS= read -r line; do
   number=$((number + 1))
@@ -70,11 +71,15 @@ while IFS= read -r line; do
   echo $? > exited_$number
 done < cases.txt";
 
+/// The library zsdcc calls for every sum and comparison of a `Float`,
+/// which `croft run` and `croft size` link too when a program has one.
+const FLOAT_LIBRARY: &str = "-lm";
+
 /// The programs in `tests/programs` that need no files or network, and
 /// that zsdcc builds in a minute or two. `values`, `more_lists`, `more_text`,
 /// `bounded_lists`, `bounded_bytes` and `encoding` run too, but take zsdcc from several
 /// minutes to a quarter of an hour each.
-const PROGRAMS: [&str; 22] = [
+const PROGRAMS: [&str; 23] = [
     "borrowed_strings",
     "bounded_strings",
     "constraint_arguments",
@@ -83,6 +88,7 @@ const PROGRAMS: [&str; 22] = [
     "factories",
     "failing_constraints",
     "flags",
+    "floats",
     "game",
     "generic_contexts",
     "generics",
@@ -174,13 +180,20 @@ fn has_z88dk() -> bool {
 /// Builds the C in `folder` with zsdcc and runs it once for each of `cases`,
 /// giving how each run exited and what it printed.
 fn run_on_z88dk(folder: &Path, cases: &[&str]) -> Vec<(Option<i32>, String)> {
+    run_on_z88dk_linking(folder, "", cases)
+}
+
+/// Builds the C in `folder` with zsdcc, linking `links`, and runs it once
+/// for each of `cases`, giving how each run exited and what it printed.
+fn run_on_z88dk_linking(folder: &Path, links: &str, cases: &[&str]) -> Vec<(Option<i32>, String)> {
     fs::write(folder.join("driver.c"), DRIVER).expect("the driver");
     fs::write(folder.join("cases.txt"), cases.join("\n") + "\n").expect("the cases");
 
     let mount = format!("{}:/src", folder.display());
 
     let built = Command::new("docker")
-        .args(["run", "--rm", "-v", &mount, "-w", "/src", IMAGE])
+        .args(["run", "--rm", "-v", &mount, "-w", "/src"])
+        .args(["-e", &format!("LINKS={links}"), IMAGE])
         .args(["sh", "-c", BUILD_AND_RUN])
         .output()
         .expect("docker runs");
@@ -361,8 +374,15 @@ fn runs_programs_where_int_has_16_bits() {
     let programs = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs");
 
     for name in PROGRAMS {
-        let output = generate(&programs.join(name), "test", &format!("{name}_z88dk"));
-        let ran = run_on_z88dk(&output, &[""]);
+        let folder = programs.join(name);
+        let output = generate(&folder, "test", &format!("{name}_z88dk"));
+
+        let links = if check_program(&folder).uses_float() {
+            FLOAT_LIBRARY
+        } else {
+            ""
+        };
+        let ran = run_on_z88dk_linking(&output, links, &[""]);
 
         assert_eq!(ran[0].0, Some(0), "{name}: a check failed: {}", ran[0].1);
         fs::remove_dir_all(output).ok();

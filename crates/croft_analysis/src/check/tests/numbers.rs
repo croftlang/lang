@@ -3,7 +3,7 @@
 //! values they are worked out, so what they give is checked against
 //! constraints, and one with no answer in 32 bits is an error.
 
-use super::{assert_error, errors};
+use super::{assert_error, check_files, errors};
 
 /// A context with `extra` in it, and every number function imported.
 fn numbers(extra: &str) -> String {
@@ -214,4 +214,30 @@ fn powers_and_clamps_that_fit_are_accepted() {
     );
 
     assert_eq!(errors(&source), Vec::<String>::new());
+}
+
+#[test]
+fn a_float_written_as_a_type_is_used() {
+    let program = check_files(&[&numbers("fn half(number: Float): Int = 1")]).unwrap();
+
+    assert!(program.uses_float());
+}
+
+#[test]
+fn a_float_worked_out_is_used() {
+    let program = check_files(&[&numbers("fn f(): Bool = 2.5 * 2.0 > 4.0")]).unwrap();
+
+    assert!(program.uses_float());
+}
+
+#[test]
+fn whole_numbers_and_decimals_use_no_float() {
+    let source = numbers(
+        "fn a(): Int = pow(2, 3)\n\
+         fn b(): Decimal<2> = 2.50\n\
+         fn c(): Bool = b() > 1.25",
+    );
+    let program = check_files(&[&source]).unwrap();
+
+    assert!(!program.uses_float());
 }
