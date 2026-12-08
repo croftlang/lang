@@ -13,7 +13,9 @@ cargo build --profile wasm --target wasm32-unknown-unknown -p croft_wasm
 
 That writes `target/wasm32-unknown-unknown/wasm/croft_wasm.wasm`. The `wasm`
 profile in the workspace `Cargo.toml` optimises for size. The module imports
-nothing, so `WebAssembly.instantiate(bytes, {})` loads it.
+nothing, so `WebAssembly.instantiate(bytes, {})` loads it. `build.rs` gives it
+a 2 MiB stack, so code that recurses too deep runs out of the engine's stack
+first and throws a `RangeError` the page can catch.
 
 ## Testing
 
@@ -25,7 +27,8 @@ node crates/croft_wasm/tests/nesting.mjs target/wasm32-unknown-unknown/wasm/crof
 ```
 
 It checks, compiles and formats code nested as deep as the parser allows, so
-it fails if that stops fitting the module's stack or the engine's.
+it fails if that stops fitting the module's stack or the engine's, and checks
+the module's stack is still 2 MiB.
 
 ## Exports
 
