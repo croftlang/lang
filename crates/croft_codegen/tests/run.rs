@@ -462,7 +462,8 @@ fn sizes_reads_parts_of_and_renames_files() {
 }
 
 /// StdioFiles never opens a FIFO, where fopen would wait for something to
-/// write to it: `exists` gives false and `size` fails with `Unreadable`.
+/// write to it, or read from it: `exists` gives false, and every operation
+/// that would open it fails with `Unreadable`.
 #[cfg(unix)]
 #[test]
 fn never_opens_a_fifo() {
@@ -534,10 +535,14 @@ fn never_opens_a_fifo() {
     };
 
     assert_eq!(run("exists"), ("false\n".to_string(), String::new()));
-    assert_eq!(
-        run("size"),
-        (String::new(), "Std.Files.Unreadable\n".to_string())
-    );
+
+    for operation in ["size", "read", "part", "copy", "write", "append"] {
+        assert_eq!(
+            run(operation),
+            (String::new(), "Std.Files.Unreadable\n".to_string()),
+            "`{operation}` on the FIFO"
+        );
+    }
 
     fs::remove_dir_all(output).ok();
 }

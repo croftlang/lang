@@ -111,9 +111,9 @@ static croft_u16 open_error(void)
 /* Looks at `name`, a C string, with stat, which never opens anything:
    opening a FIFO waits until something writes to it, and opening a device
    may wait too, so neither may ever reach fopen. Gives 0 when stat fails,
-   with errno saying why, and otherwise 1, with `special` set when what's
-   there isn't a file or a folder. */
-static croft_bool stat_path(const char *name, croft_bool *special)
+   with errno saying why, and otherwise 1, with `file` set when what's
+   there is a file and `folder` when it's a folder. */
+static croft_bool stat_path(const char *name, croft_bool *file, croft_bool *folder)
 {
     struct stat info;
 
@@ -121,11 +121,34 @@ static croft_bool stat_path(const char *name, croft_bool *special)
         return 0;
     }
 
-    *special = !S_ISREG(info.st_mode) && !S_ISDIR(info.st_mode);
+    *file = S_ISREG(info.st_mode) ? 1 : 0;
+    *folder = S_ISDIR(info.st_mode) ? 1 : 0;
 
     return 1;
 }
 #endif
+
+/* Whether fopen may be given `name`: anything there that isn't a file,
+   such as a folder, a FIFO or a device, may not, since opening a FIFO or a
+   device can wait for ever. Nothing there may be, so fopen says why it
+   fails or makes the file. A machine without stat opens whatever's there. */
+static croft_bool may_open(const char *name)
+{
+#ifdef CROFT_HAS_FOLDERS
+    croft_bool file;
+    croft_bool folder;
+
+    if (!stat_path(name, &file, &folder)) {
+        return 1;
+    }
+
+    return file;
+#else
+    (void) name;
+
+    return 1;
+#endif
+}
 
 /* Reads the whole file into the Bytes `into` writes, failing with NoRoom
    when it holds more than `most` bytes, or more than there is room for. */
@@ -145,7 +168,7 @@ void croft_files_read(croft_string_view path, croft_int most, croft_bytes_writer
         room = most > 0 ? (croft_u16) most : 0;
     }
 
-    if (!to_path(path, name)) {
+    if (!to_path(path, name) || !may_open(name)) {
         fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
 
         return;
@@ -183,7 +206,7 @@ static void put(croft_string_view path, croft_bytes_view data, const char *mode,
 
     croft_clear(out, sizeof *out);
 
-    if (!to_path(path, name)) {
+    if (!to_path(path, name) || !may_open(name)) {
         fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
 
         return;
@@ -413,7 +436,8 @@ void croft_files_exists(croft_string_view path, croft_bool *out)
 {
     char name[CROFT_PATH_CAPACITY + 1];
 #ifdef CROFT_HAS_FOLDERS
-    croft_bool special;
+    croft_bool file;
+    croft_bool folder;
 #else
     FILE *file;
 #endif
@@ -427,7 +451,7 @@ void croft_files_exists(croft_string_view path, croft_bool *out)
     errno = 0;
 
 #ifdef CROFT_HAS_FOLDERS
-    if (!stat_path(name, &special)) {
+    if (!stat_path(name, &file, &folder)) {
         /* A file the program may not reach is still there. */
         *out = !is_missing();
 
@@ -436,7 +460,7 @@ void croft_files_exists(croft_string_view path, croft_bool *out)
 
     /* Something that isn't a file or a folder, such as a FIFO, isn't a
        file here either. */
-    *out = !special;
+    *out = file || folder;
 #else
     file = fopen(name, "rb");
 
@@ -497,7 +521,7 @@ void croft_files_copy(croft_string_view from, croft_string_view to, croft_result
 
     croft_clear(out, sizeof *out);
 
-    if (!to_path(from, name)) {
+    if (!to_path(from, name) || !may_open(name)) {
         fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
 
         return;
@@ -580,7 +604,7 @@ void croft_files_read_part(croft_string_view path, croft_int offset, croft_int l
         room = length > 0 ? (croft_u16) length : 0;
     }
 
-    if (!to_path(path, name)) {
+    if (!to_path(path, name) || !may_open(name)) {
         fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
 
         return;
@@ -626,7 +650,8 @@ void croft_files_size(croft_string_view path, croft_result_int_error *out)
     FILE *file;
     long end;
 #ifdef CROFT_HAS_FOLDERS
-    croft_bool special;
+    croft_bool regular;
+    croft_bool folder;
 #endif
 
     croft_clear(out, sizeof *out);
@@ -640,13 +665,13 @@ void croft_files_size(croft_string_view path, croft_result_int_error *out)
     errno = 0;
 
 #ifdef CROFT_HAS_FOLDERS
-    if (!stat_path(name, &special)) {
+    if (!stat_path(name, &regular, &folder)) {
         fail(&out->error, open_error());
 
         return;
     }
 
-    if (special) {
+    if (!regular) {
         fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
 
         return;
@@ -661,13 +686,6 @@ void croft_files_size(croft_string_view path, croft_result_int_error *out)
         return;
     }
 
-#ifdef CROFT_HAS_FOLDERS
-    if (is_folder_path(name)) {
-        fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
-        fclose(file);
-        return;
-    }
-#endif
     end = fseek(file, 0L, SEEK_END) == 0 ? ftell(file) : -1L;
 
     fclose(file);
