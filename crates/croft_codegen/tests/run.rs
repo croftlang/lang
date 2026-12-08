@@ -502,6 +502,9 @@ fn never_opens_a_fifo() {
 
     assert!(made.success(), "mkfifo made the FIFO");
 
+    // A file to copy onto the FIFO, so only the FIFO can make `copy_to` fail.
+    fs::write(output.join("short.txt"), "short").expect("a file");
+
     // Stopped after a few seconds, so a program waiting on the FIFO fails
     // the test instead of hanging it.
     let run = |operation: &str| {
@@ -536,7 +539,7 @@ fn never_opens_a_fifo() {
 
     assert_eq!(run("exists"), ("false\n".to_string(), String::new()));
 
-    for operation in ["size", "read", "part", "copy", "write", "append"] {
+    for operation in ["size", "read", "part", "copy", "copy_to", "write", "append"] {
         assert_eq!(
             run(operation),
             (String::new(), "Std.Files.Unreadable\n".to_string()),

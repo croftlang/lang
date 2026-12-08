@@ -103,7 +103,7 @@ context Files {
   // Where the machine has POSIX's stat, it never
   // opens anything that isn't a file, such as a FIFO or a device, which
   // could wait for ever: `read`, `read_part`, `size`, `write`, `append`
-  // and the file `copy` copies fail with `Unreadable` for one.
+  // and `copy`, from one or onto one, fail with `Unreadable` for it.
   adapter StdioFiles for Files {
     fn read(path, most) = native croft_files_read(path, most)
     fn read_part(path, offset, length) = native croft_files_read_part(path, offset, length)

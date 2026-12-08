@@ -521,6 +521,15 @@ void croft_files_copy(croft_string_view from, croft_string_view to, croft_result
 
     croft_clear(out, sizeof *out);
 
+    /* The copy's path is looked at first, so a FIFO or a device there is
+       refused before anything's opened. `name` holds one path at a time,
+       which keeps the stack small on 8-bit machines. */
+    if (!to_path(to, name) || !may_open(name)) {
+        fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
+
+        return;
+    }
+
     if (!to_path(from, name) || !may_open(name)) {
         fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
 

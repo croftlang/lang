@@ -5,8 +5,8 @@
 // `Bytes` without a `Length` holds, `past` how many there are past its end,
 // `rename` moves it to moved.txt, `rename_to` moves short.txt to it,
 // `exists` prints whether there's a file there, `read` prints how many
-// bytes it holds, `copy` copies it to copied.txt, and `write` and `append`
-// put an `x` in it.
+// bytes it holds, `copy` copies it to copied.txt, `copy_to` copies
+// short.txt to it, and `write` and `append` put an `x` in it.
 context Parts {
     export { Run }
 
@@ -59,6 +59,10 @@ context Parts {
             }
             if operation == "copy" {
                 Files.copy(path, "copied.txt")?
+                Console.print("copied")
+            }
+            if operation == "copy_to" {
+                Files.copy("short.txt", path)?
                 Console.print("copied")
             }
             if operation == "write" {
