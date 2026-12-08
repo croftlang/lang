@@ -54,7 +54,47 @@ pub fn decimal_bound(
 
 #[cfg(test)]
 mod tests {
-    use super::scaled;
+    use croft_analysis::{analyze, Model};
+    use croft_syntax::{parse, SourceId};
+
+    use super::{evaluate, scaled};
+
+    /// The value `evaluate` gives each constant in `source`, in order, even
+    /// when checking it finds mistakes.
+    fn values(source: &str) -> Vec<Option<i64>> {
+        let file = parse(source, SourceId(0)).expect("valid syntax");
+        let program = analyze(vec![file], None).program;
+        let model = Model::new(&program);
+
+        program.contexts["Sizes"]
+            .consts
+            .iter()
+            .map(|constant| evaluate(&program, &model, "Sizes", &constant.value))
+            .collect()
+    }
+
+    #[test]
+    fn gives_constants_that_go_round_in_a_circle_no_value() {
+        let source = "context Sizes\n\
+                      const WIDE: Int = TALL + 1\n\
+                      const TALL: Int = WIDE + 1\n\
+                      const SELF: Int = SELF\n\
+                      const LOW: Int = WIDE * 2\n\
+                      const SIX: Int = 2 * 3\n";
+
+        assert_eq!(values(source), vec![None, None, None, None, Some(6)]);
+    }
+
+    #[test]
+    fn follows_a_long_chain_of_constants() {
+        let mut source = String::from("context Sizes\nconst C0: Int = 1\n");
+
+        for at in 1..100 {
+            source.push_str(&format!("const C{at}: Int = C{} + 1\n", at - 1));
+        }
+
+        assert_eq!(values(&source).last(), Some(&Some(100)));
+    }
 
     #[test]
     fn a_literal_is_scaled_to_its_smallest_unit() {

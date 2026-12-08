@@ -154,6 +154,8 @@ fn check_round(
         checker.check_bodies(context);
     }
 
+    checker.check_cycles();
+
     for (message, span) in checker.faults.get_mut().unreported() {
         checker.error(message, span);
     }

@@ -8,6 +8,7 @@ mod calls;
 mod collections;
 mod constraint_types;
 mod context_generics;
+mod cycles;
 mod debug;
 mod declarations;
 mod domain;
