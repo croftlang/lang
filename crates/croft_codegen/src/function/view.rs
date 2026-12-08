@@ -22,7 +22,7 @@ impl<'g, 'a> Writer<'g, 'a> {
     pub fn bounded_view(&mut self, value: &Expr) -> (String, Type) {
         match &value.kind {
             ExprKind::String(text) => {
-                let length = text.chars().count();
+                let length = text.len();
 
                 (
                     format!("croft_string_view_from({}, {length})", c_string(text)),

@@ -243,11 +243,16 @@ impl<'a> Generator<'a> {
     }
 
     /// The start of each key: the repository's name in lower case, short
-    /// enough to leave room for the largest identity.
+    /// enough to leave room for the largest identity. A letter outside ASCII
+    /// is `?`, one byte, as keys have always been saved.
     fn key_prefix(&self, repository: &Resolved, aggregate: &Resolved) -> String {
         let digits = self.identity_digits(aggregate);
         let room = KEY_LENGTH.saturating_sub(digits).max(1);
-        repository.name.to_lowercase().chars().take(room).collect()
+
+        (repository.name.to_lowercase().chars())
+            .map(|c| if c.is_ascii() { c } else { '?' })
+            .take(room)
+            .collect()
     }
 
     /// How many digits the largest identity has, from its `Range`, or five

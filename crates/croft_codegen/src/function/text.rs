@@ -6,6 +6,7 @@ use croft_analysis::types::Resolved;
 use croft_analysis::Type;
 
 use super::Writer;
+use crate::names::c_string;
 
 impl<'g, 'a> Writer<'g, 'a> {
     /// Writes `value`, any string, into the field at `place`. Text that
@@ -17,9 +18,9 @@ impl<'g, 'a> Writer<'g, 'a> {
             "if (!croft_string_copy({value}, CROFT_OUT({place})))"
         ));
 
-        self.line(format!(
-            "CROFT_CHECK(0, \"{label} is longer than {capacity} characters\");"
-        ));
+        let message = c_string(&format!("{label} is longer than {capacity} characters"));
+
+        self.line(format!("CROFT_CHECK(0, {message});"));
 
         self.close();
     }
@@ -31,9 +32,9 @@ impl<'g, 'a> Writer<'g, 'a> {
             "if (!croft_bytes_copy(CROFT_BYTES_VIEW({value}), CROFT_BYTES_OUT({place})))"
         ));
 
-        self.line(format!(
-            "CROFT_CHECK(0, \"{label} holds at most {capacity} bytes\");"
-        ));
+        let message = c_string(&format!("{label} holds at most {capacity} bytes"));
+
+        self.line(format!("CROFT_CHECK(0, {message});"));
 
         self.close();
     }

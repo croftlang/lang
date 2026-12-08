@@ -57,19 +57,23 @@ pub fn aggregate_kind(aggregate: &Resolved) -> String {
     format!("CROFT_AGGREGATE_{}", c_name(aggregate))
 }
 
-/// Escapes text for a C string literal.
+/// Escapes text for a C string literal that holds the same bytes. Every
+/// byte outside printable ASCII is a 3-digit octal escape, so UTF-8 prints as
+/// written and the C stays ASCII, and `?` is `\?` so no `??/` is a trigraph.
 pub fn c_string(text: &str) -> String {
     let mut escaped = String::from("\"");
 
-    for c in text.chars() {
-        match c {
-            '"' => escaped.push_str("\\\""),
-            '\\' => escaped.push_str("\\\\"),
-            '\n' => escaped.push_str("\\n"),
-            '\r' => escaped.push_str("\\r"),
-            '\t' => escaped.push_str("\\t"),
-            c if c.is_ascii() && !c.is_ascii_control() => escaped.push(c),
-            _ => escaped.push('?'),
+    for byte in text.bytes() {
+        match byte {
+            b'"' => escaped.push_str("\\\""),
+            b'\\' => escaped.push_str("\\\\"),
+            b'?' => escaped.push_str("\\?"),
+            b'\n' => escaped.push_str("\\n"),
+            b'\r' => escaped.push_str("\\r"),
+            b'\t' => escaped.push_str("\\t"),
+            b' '..=b'~' => escaped.push(char::from(byte)),
+            // Always three digits, so a digit after it isn't read as part of it.
+            _ => escaped.push_str(&format!("\\{byte:03o}")),
         }
     }
 
@@ -189,5 +193,31 @@ impl<'a> Generator<'a> {
             .variants(named)
             .iter()
             .all(|variant| variant.fields.is_empty())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::c_string;
+
+    #[test]
+    fn escapes_quotes_backslashes_and_named_controls() {
+        assert_eq!(c_string("a\"b\\c\nd\re\tf"), r#""a\"b\\c\nd\re\tf""#);
+    }
+
+    #[test]
+    fn escapes_every_question_mark_so_no_trigraph_is_left() {
+        assert_eq!(c_string("a??/b ??= ?"), r#""a\?\?/b \?\?= \?""#);
+    }
+
+    #[test]
+    fn writes_bytes_outside_printable_ascii_as_three_octal_digits() {
+        assert_eq!(c_string("café1"), r#""caf\303\2511""#);
+        assert_eq!(c_string("\u{1}\u{7f}"), r#""\001\177""#);
+    }
+
+    #[test]
+    fn leaves_the_end_of_a_comment_alone_inside_a_string() {
+        assert_eq!(c_string("*/"), r#""*/""#);
     }
 }

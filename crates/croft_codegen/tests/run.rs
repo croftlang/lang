@@ -1438,6 +1438,52 @@ debug.croft:59: given.length = 3
     fs::remove_dir_all(output).ok();
 }
 
+/// Text with trigraphs, `*/`, quotes and UTF-8 builds under `-Werror` and
+/// prints as written. The C is plain ASCII, and a string's length counts
+/// bytes, as the program sees it when it runs.
+#[test]
+fn prints_text_as_written() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/escaped_text");
+    let output = generate(&source, "test", "escaped_text");
+    let program = fs::read_to_string(output.join("program.c")).expect("program.c");
+
+    assert!(program.is_ascii(), "{program}");
+
+    let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let ran = std::process::Command::new(output.join("program"))
+        .output()
+        .expect("the program runs");
+
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "a??/b and ??= and ??' done\nq\"b\\s */ end\ntab\there\ncafé ünï 日本\n日本/\n5\ncafé\n"
+    );
+    assert_eq!(ran.status.code(), Some(0));
+
+    let longer = std::process::Command::new(output.join("program"))
+        .arg("x")
+        .output()
+        .expect("the program runs");
+
+    assert_eq!(longer.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8_lossy(&longer.stderr).trim(),
+        "keep: name must satisfy Length(0, 5)"
+    );
+    fs::remove_dir_all(output).ok();
+}
+
 /// A target with `debug = false` can't be built while the program calls `debug`.
 #[test]
 fn a_target_that_turns_debug_off_is_not_built_with_one() {

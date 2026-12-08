@@ -161,7 +161,10 @@ fn string_member(name: &str, result: Option<&Type>) -> Option<Found> {
     let text = "text: String";
 
     Some(match name {
-        "length" => field("Int", "How many characters it has."),
+        "length" => field(
+            "Int",
+            "How many bytes it has in UTF-8: `\"café\".length` is 5.",
+        ),
         "is_empty" => field("Bool", "Whether it has no characters."),
         "contains" => method(&[&text], "Bool", "Whether `text` is somewhere in it."),
         "starts_with" => method(&[&text], "Bool", "Whether it starts with `text`."),

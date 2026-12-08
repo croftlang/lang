@@ -193,7 +193,8 @@ call with that error, which the caller handles like any other failure:
 
 ### Range and Length
 The built-in constraints. `Range(low, high)` limits a number. `Length(low, high)`
-limits the item count of a list or the character count of a string, and
+limits the item count of a list or the byte count of a string (UTF-8, so `é`
+counts 2), and
 `Length(n)` means exactly n. The compiler also uses them to decide memory size.
 A string, `Bytes`, list, map or set holds at most 65535, so a `Length` that asks
 for more is an error.

@@ -53,7 +53,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         // A literal is only written out when it is needed.
         if let ExprKind::String(text) = &argument.value.kind {
-            let length = text.chars().count();
+            let length = text.len();
 
             // A borrowed string, or else the literal, which stays put too.
             if let Type::Borrowed(bound) = item {
