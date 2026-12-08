@@ -84,13 +84,14 @@ impl<'a> Generator<'a> {
     }
 
     /// A list of at most `length` items: sized when that is less than the
-    /// shared size for lists of `item`. Like a string, it holds at least one.
+    /// shared size for lists of `item`. Like a string, it holds at least one,
+    /// and like any list, at most 65535.
     pub fn list_type(&self, item: Type, length: i64) -> Type {
         if length >= self.sizes.list_capacity(&item) {
             return Type::list(item);
         }
 
-        Type::SizedList(Box::new(item), length.max(1) as u16)
+        Type::SizedList(Box::new(item), length.clamp(1, i64::from(u16::MAX)) as u16)
     }
 
     /// The most items a list of `ty` holds.

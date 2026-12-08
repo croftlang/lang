@@ -21,6 +21,7 @@ mod generics;
 mod held_errors;
 mod import_aliases;
 mod known_constraints;
+mod length_limits;
 mod let_constraints;
 mod manifest;
 mod misspelt_contexts;
