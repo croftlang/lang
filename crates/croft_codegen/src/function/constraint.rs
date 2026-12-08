@@ -4,7 +4,7 @@
 use croft_analysis::symbols::SymbolKind;
 use croft_analysis::types::Resolved;
 use croft_analysis::{Meaning, Type};
-use croft_syntax::ast::{Argument, ConstraintUse, Expr, ExprKind};
+use croft_syntax::ast::{Argument, ConstraintUse, Expr, ExprKind, UnaryOp};
 
 use super::range::c_number;
 use super::{Into, Writer};
@@ -157,8 +157,12 @@ impl<'g, 'a> Writer<'g, 'a> {
             .map(|argument| self.reads_parameters(argument))
             .collect();
 
-        let known =
-            |index: usize| numbers[index].is_some() || held_at(index).is_some() || readable[index];
+        let known = |index: usize| {
+            numbers[index].is_some()
+                || held_at(index).is_some()
+                || readable[index]
+                || (*ty == Type::Float && written_number(&constraint.arguments[index]))
+        };
 
         if !(0..numbers.len()).all(known) {
             return None;
@@ -343,6 +347,17 @@ impl<'g, 'a> Writer<'g, 'a> {
     }
 }
 
+/// Whether `argument` is a number written out, such as the `60.5` of a
+/// `Float`'s `Range(0, 60.5)`: only whole numbers are worked out now, and
+/// C reads the rest as they're written.
+fn written_number(argument: &Expr) -> bool {
+    match &argument.kind {
+        ExprKind::Int(_) | ExprKind::Float(_) => true,
+        ExprKind::Unary(UnaryOp::Negate, operand) => written_number(operand),
+        _ => false,
+    }
+}
+
 /// One end of a `Range` or `Length`: a number known now, or C that reads it
 /// while the program runs.
 enum Bound {
@@ -399,10 +414,11 @@ fn names_in<'e>(value: &'e Expr, names: &mut Vec<&'e Expr>) {
 }
 
 /// The type a built-in constraint takes its arguments in, on a value of
-/// type `ty`: the `Decimal` itself for a `Range` on one, and else `Int`.
+/// type `ty`: the `Float` or `Decimal` itself for a `Range` on one, and else
+/// `Int`.
 fn builtin_argument_type(ty: &Type, constraint: &ConstraintUse) -> Type {
     match ty {
-        Type::Decimal(_) if constraint.name.text() == "Range" => ty.clone(),
+        Type::Float | Type::Decimal(_) if constraint.name.text() == "Range" => ty.clone(),
         _ => Type::Int,
     }
 }

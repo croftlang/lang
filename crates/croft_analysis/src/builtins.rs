@@ -76,10 +76,11 @@ pub fn built_in_doc(name: &str, from: Option<&str>) -> Option<(&'static str, &'s
              counts as success.",
         ),
         "Range" => (
-            "constraint Range(number: Int, low: Int, high: Int)",
-            "The number is from `low` to `high`, both included. On a field, \
-             `where Range(0, 100)` also sizes the number: it is kept in as few \
-             bytes as hold every value it allows.",
+            "constraint Range(number: Number, low: Number, high: Number)",
+            "The number is from `low` to `high`, both included. A `Float` or \
+             `Decimal` takes bounds of its own type or whole numbers. On an \
+             `Int` field, `where Range(0, 100)` also sizes the number: it is \
+             kept in as few bytes as hold every value it allows.",
         ),
         "Length" => (
             "constraint Length(items: String or List<T>, low: Int, high: Int)",

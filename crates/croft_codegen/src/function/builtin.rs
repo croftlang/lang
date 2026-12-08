@@ -177,9 +177,21 @@ impl<'g, 'a> Writer<'g, 'a> {
             }
             "debug" | "debug_stop" => self.debug(name, arguments, ty),
             "Range" => {
-                let number = value(self, 0, &Type::Int);
-                let low = value(self, 1, &Type::Int);
-                let high = value(self, 2, &Type::Int);
+                // A `Float` takes `Float` bounds; anything else is an `Int`.
+                let given = arguments
+                    .first()
+                    .map_or(Type::Int, |a| self.type_of(&a.value, None));
+
+                let bound = if given == Type::Float {
+                    Type::Float
+                } else {
+                    Type::Int
+                };
+
+                let number = value(self, 0, &bound);
+                let low = value(self, 1, &bound);
+                let high = value(self, 2, &bound);
+
                 format!("({number} >= {low} && {number} <= {high})")
             }
             "Length" => {

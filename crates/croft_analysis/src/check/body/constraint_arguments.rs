@@ -82,8 +82,8 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
     /// The type the constraint takes for its argument at `index`, after the
     /// value it checks, when one is known: a number for `Range`, of the
-    /// value's own type when that is a `Decimal`, and a whole number for
-    /// `Length`.
+    /// value's own type when that's a `Float` or a `Decimal`, and a whole
+    /// number for `Length`.
     fn constraint_argument_type(
         &self,
         constraint: &ConstraintUse,
@@ -92,7 +92,9 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
     ) -> Option<Type> {
         let Some(found) = self.checker.find_path(&self.scope, &constraint.name) else {
             return match constraint.name.text().as_str() {
-                "Range" if matches!(checked, Type::Decimal(_)) => Some(checked.clone()),
+                "Range" if matches!(checked, Type::Float | Type::Decimal(_)) => {
+                    Some(checked.clone())
+                }
                 "Range" | "Length" => Some(Type::Int),
                 _ => None,
             };
@@ -113,11 +115,11 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
     }
 
     /// Checks one argument against the type its constraint takes. A whole
-    /// number is a bound for a `Decimal` too.
-    fn expect_constraint_argument(&mut self, argument: &Expr, expected: &Type) {
+    /// number is a bound for a `Float` or a `Decimal` too.
+    pub(super) fn expect_constraint_argument(&mut self, argument: &Expr, expected: &Type) {
         let found = self.expr(argument, Some(expected));
 
-        if matches!(expected, Type::Decimal(_)) && found == Type::Int {
+        if matches!(expected, Type::Float | Type::Decimal(_)) && found == Type::Int {
             return;
         }
 

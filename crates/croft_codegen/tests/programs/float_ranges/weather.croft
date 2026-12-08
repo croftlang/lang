@@ -1,0 +1,48 @@
+// `-` on a `Float` keeps its decimal places, and a `Range` on a `Float`
+// takes bounds with decimal places too. Run with `hot`, it makes a reading
+// past its `Range`, which stops the program.
+context Weather
+
+error WrongAnswer
+error TooHot
+
+const COLDEST: Float = -40.5
+const HOTTEST: Float = 60.0
+
+value Reading { celsius: Float where Range(COLDEST, HOTTEST) }
+
+fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+  if ok {
+    Ok(Unit)
+  }
+  Err(WrongAnswer)
+}
+
+fn below(celsius: Float): Float = -celsius
+
+fn warm(celsius: Float where Range(0, 60.5) or TooHot): Result<Float, TooHot> = celsius
+
+fn mild(celsius: Float): Bool = Range(celsius, -5.5, 25)
+
+fn reading(celsius: Float): Reading = Reading { celsius: celsius }
+
+service Check {
+  fn run(): Result<Unit, WrongAnswer> {
+    calls { Arguments }
+  } = {
+    let frost = -1.5
+    check(frost < -1.25 && frost > -1.75)?
+    check(below(2.5) < -2.25 && below(2.5) > -2.75)?
+    check(-below(0.5) > 0.25)?
+    let chill: Float where Range(-0.75, 0.75) = below(0.5)
+    check(chill < -0.25)?
+    check(warm(60.25).is_ok && warm(60.75).is_err)?
+    check(warm(0.0).is_ok && warm(below(0.25)).is_err)?
+    check(mild(-5.25) && !mild(-5.75) && mild(25.0) && !mild(25.25))?
+    check(reading(below(40.25)).celsius < -40.0)?
+    if Arguments.all().first.unwrap_or("") == "hot" {
+      check(reading(below(-60.25)).celsius > 60.0)
+    }
+    Ok(Unit)
+  }
+}

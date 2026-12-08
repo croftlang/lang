@@ -6,6 +6,7 @@
 use croft_syntax::ast::Argument;
 use croft_syntax::Span;
 
+use super::expect::mismatch;
 use super::BodyChecker;
 use crate::check::export::imported_standard;
 use crate::check::known::Known;
@@ -123,10 +124,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 expected.cloned().unwrap_or(given)
             }
             "Range" => {
-                for index in 0..3 {
-                    self.one_argument(name, arguments, index, 3, span, Some(&Type::Int));
-                }
-
+                self.range_arguments(arguments, span);
                 Type::Bool
             }
             "Length" => {
@@ -201,6 +199,30 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
         let message = format!("a character code is from 0 to 255, found {units}");
         self.error(message, argument.value.span);
+    }
+
+    /// `Range(number, low, high)`: an `Int` between whole numbers, or a
+    /// `Float` between numbers of either kind.
+    fn range_arguments(&mut self, arguments: &[Argument], span: Span) {
+        let number = self.one_argument("Range", arguments, 0, 3, span, None);
+
+        if number == Type::Float {
+            for argument in arguments.iter().skip(1).take(2) {
+                self.expect_constraint_argument(&argument.value, &Type::Float);
+            }
+
+            return;
+        }
+
+        if let Some(first) = arguments.first() {
+            if !self.accepts(&Type::Int, &number, &first.value) {
+                self.error(mismatch(&Type::Int, &number), first.value.span);
+            }
+        }
+
+        for index in 1..3 {
+            self.one_argument("Range", arguments, index, 3, span, Some(&Type::Int));
+        }
     }
 
     /// Checks argument `index` of `count`, reporting a wrong count once.
