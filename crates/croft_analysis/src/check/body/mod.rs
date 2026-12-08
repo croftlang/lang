@@ -98,6 +98,9 @@ pub(super) struct BodyChecker<'c, 'a> {
     error: Option<Type>,
     /// Every name a `set` in the body changes, so their values are not taken as known.
     changed: std::collections::HashSet<String>,
+    /// Whether this is the domain's body. It's checked as a service, except
+    /// that it can't loop, so the program's top level always finishes.
+    domain: bool,
 }
 
 impl<'c, 'a> BodyChecker<'c, 'a> {
@@ -124,6 +127,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             result,
             error,
             changed: std::collections::HashSet::new(),
+            domain: false,
         }
     }
 

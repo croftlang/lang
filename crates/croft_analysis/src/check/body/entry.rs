@@ -191,6 +191,7 @@ impl<'a> Checker<'a> {
         }
 
         let mut body = BodyChecker::new(self, scope, kind, result.clone());
+        body.domain = function.kind == FunctionKind::Domain;
         body.bind_parameters(parameters);
         body.check_constraint_arguments(parameters);
 

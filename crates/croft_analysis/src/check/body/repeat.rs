@@ -7,14 +7,15 @@ use super::{BodyChecker, BodyKind};
 use crate::types::Type;
 
 impl<'c, 'a> BodyChecker<'c, 'a> {
-    /// `loop`, in services and adapters only, with an optional counter.
+    /// `loop`, in services and adapters only (not the domain's body), with an
+    /// optional counter.
     pub(super) fn check_loop(
         &mut self,
         counter: Option<&LoopCounter>,
         block: &Expr,
         span: Span,
     ) -> Type {
-        if !matches!(self.kind, BodyKind::Service | BodyKind::Adapter(_)) {
+        if self.domain || !matches!(self.kind, BodyKind::Service | BodyKind::Adapter(_)) {
             let message =
                 "only services and adapters can loop; use a list method such as `map` here";
             self.error(message, span);
