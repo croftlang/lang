@@ -2448,6 +2448,61 @@ fn copies_no_list_to_add_to_it() {
     fs::remove_dir_all(output).ok();
 }
 
+/// `set map = map.set(key, value)` and `set items = items.add(item)` on a
+/// set change the map or set being set: in a loop, from itself, and in a
+/// command.
+#[test]
+fn changes_a_map_or_set_in_place() {
+    run_program("changes_in_place");
+}
+
+/// Setting a key of the map being set, or adding to the set being set,
+/// copies no whole map or set, in a service or in a command.
+#[test]
+fn copies_no_map_or_set_to_change_it() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/changes_in_place");
+    let output = generate(&source, "test", "changes_in_place_c");
+    let program = fs::read_to_string(output.join("program.c")).expect("program.c");
+
+    let check = function_body(&program, "void Changes_Check_run(");
+
+    // Every map and set the service keeps, and no line copying one into another.
+    let kept: Vec<&str> = (check.lines())
+        .filter_map(|line| {
+            let line = line.trim();
+            line.strip_prefix("croft_map")
+                .or_else(|| line.strip_prefix("croft_set"))
+        })
+        .filter_map(|line| line.split_whitespace().nth(1)?.strip_suffix(';'))
+        .collect();
+
+    assert!(kept.len() >= 2, "{check}");
+
+    for line in check.lines() {
+        let copied = (line.trim().strip_suffix(';'))
+            .and_then(|line| line.split_once(" = "))
+            .is_some_and(|(to, from)| kept.contains(&to) && kept.contains(&from));
+
+        assert!(!copied, "{line}");
+    }
+
+    let stock = function_body(&program, "void Changes_Shelf_Stock(");
+
+    for copy in [
+        "= self.counts;",
+        "= self.tags;",
+        "self.counts = ",
+        "self.tags = ",
+    ] {
+        assert!(!stock.contains(copy), "{stock}");
+    }
+
+    assert!(stock.contains("self.counts.values["), "{stock}");
+    assert!(stock.contains("self.tags.items["), "{stock}");
+
+    fs::remove_dir_all(output).ok();
+}
+
 /// The C of the function whose definition starts with `start`, to its
 /// closing brace.
 fn function_body<'p>(program: &'p str, start: &str) -> &'p str {

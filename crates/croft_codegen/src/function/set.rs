@@ -100,6 +100,25 @@ impl<'g, 'a> Writer<'g, 'a> {
         list
     }
 
+    /// `set items = items.add(item)`, where `target` is `items`, a set of
+    /// type `ty` named `name`: the item is added to the set itself, with no
+    /// copy of it. Gives back whether `value` was this and so has been
+    /// written.
+    pub fn add_item_in_place(&mut self, target: &str, ty: &Type, name: &str, value: &Expr) -> bool {
+        let Type::Set(item) = ty else {
+            return false;
+        };
+
+        let Some([argument]) = self.method_on_itself(value, name, "add", ty) else {
+            return false;
+        };
+
+        let added = self.value(&argument.value, item);
+        self.set_add_in_place(target, &added, ty);
+
+        true
+    }
+
     /// Where `item` is in the set, or its length when it isn't there.
     fn set_find(&mut self, set: &str, item: &str, item_type: &Type) -> String {
         let index = self.index_variable();
