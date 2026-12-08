@@ -7,9 +7,20 @@ members = [
     "crates/croft_codegen",
     "crates/croft_format",
     "crates/croft_cli",
+    "crates/croft_wasm",
 ]
 
 [workspace.package]
 version = "0.4.8"
 edition = "2021"
 license = "MIT OR Apache-2.0"
+
+# Small WebAssembly for the browser:
+# cargo build --profile wasm --target wasm32-unknown-unknown -p croft_wasm
+[profile.wasm]
+inherits = "release"
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

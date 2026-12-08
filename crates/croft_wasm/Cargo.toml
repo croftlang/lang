@@ -1,0 +1,18 @@
+[package]
+name = "croft_wasm"
+description = "The Croft compiler as WebAssembly, for running it in a browser"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+croft_std = { path = "../croft_std" }
+croft_syntax = { path = "../croft_syntax" }
+croft_analysis = { path = "../croft_analysis" }
+croft_codegen = { path = "../croft_codegen" }
+croft_format = { path = "../croft_format" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
