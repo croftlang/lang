@@ -89,6 +89,11 @@ impl<'g, 'a> Writer<'g, 'a> {
             ExprKind::Block(statements) => {
                 self.block_into(statements, target, ty);
             }
+            // `with` changes the fields where they're kept.
+            ExprKind::With(base, fields) if self.changes_in_place(value, ty) => {
+                let made = self.type_of(value, Some(ty));
+                self.with_into(target, base, fields, &made);
+            }
             // A call or command writes its result straight into the target
             // when that has its C type.
             ExprKind::Call(callee, arguments) => {

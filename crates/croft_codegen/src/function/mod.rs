@@ -20,6 +20,8 @@ mod decimal;
 mod expression;
 /// `?` and `or`.
 mod failure;
+/// Records written straight into the place they're kept.
+mod in_place;
 /// Issuing commands and raising events.
 mod issue;
 /// The `Length` of the place a value is written to.
@@ -64,7 +66,7 @@ mod unused;
 mod view;
 
 pub(crate) use unused::mentions;
-/// Whether a name is read or set.
+/// Whether a name is read or set, and where guards are.
 mod usage;
 
 use std::collections::{HashMap, HashSet};

@@ -1,5 +1,5 @@
 //! Whether a name is read anywhere in some code, so a `let` that is never
-//! read needs no C variable.
+//! read needs no C variable, and whether some code holds a guard.
 
 use croft_syntax::ast::{Expr, ExprKind, Statement};
 
@@ -98,4 +98,49 @@ pub fn uses(value: &Expr, name: &str) -> bool {
 /// Whether `name` is read in any of `values`.
 fn any_uses<'e>(values: impl IntoIterator<Item = &'e Expr>, name: &str) -> bool {
     values.into_iter().any(|value| uses(value, name))
+}
+
+/// Whether `value` holds a guard anywhere, which can give back the
+/// function's value before the rest of it runs.
+pub fn has_guard(value: &Expr) -> bool {
+    match &value.kind {
+        ExprKind::If(..) => true,
+        ExprKind::Int(_)
+        | ExprKind::Float(_)
+        | ExprKind::String(_)
+        | ExprKind::Bool(_)
+        | ExprKind::Name(_)
+        | ExprKind::Break => false,
+        ExprKind::Field(inner, _)
+        | ExprKind::Unary(_, inner)
+        | ExprKind::Try(inner)
+        | ExprKind::Lambda(_, inner)
+        | ExprKind::Loop(_, inner) => has_guard(inner),
+        ExprKind::Call(callee, arguments) => {
+            has_guard(callee) || arguments.iter().any(|a| has_guard(&a.value))
+        }
+        ExprKind::Native(_, arguments) => arguments.iter().any(|a| has_guard(&a.value)),
+        ExprKind::Record(_, fields) | ExprKind::Emit(_, fields) => {
+            fields.iter().flat_map(|f| &f.value).any(has_guard)
+        }
+        ExprKind::With(base, fields) => {
+            has_guard(base) || fields.iter().flat_map(|f| &f.value).any(has_guard)
+        }
+        ExprKind::List(items) => items.iter().any(has_guard),
+        ExprKind::Map(entries) => entries.iter().any(|(k, v)| has_guard(k) || has_guard(v)),
+        ExprKind::Binary(_, left, right) | ExprKind::OrElse(left, right) => {
+            has_guard(left) || has_guard(right)
+        }
+        ExprKind::Match(subject, arms) => {
+            has_guard(subject) || arms.iter().any(|arm| has_guard(&arm.value))
+        }
+        ExprKind::Block(statements) => statements.iter().any(|statement| match statement {
+            Statement::Let { value, .. } | Statement::Set(_, value) | Statement::Expr(value) => {
+                has_guard(value)
+            }
+        }),
+        ExprKind::Issue(issue) => {
+            has_guard(&issue.target) || issue.arguments.iter().any(|a| has_guard(&a.value))
+        }
+    }
 }

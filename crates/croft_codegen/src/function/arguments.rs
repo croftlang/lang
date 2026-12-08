@@ -207,12 +207,9 @@ impl<'g, 'a> Writer<'g, 'a> {
             return c;
         }
 
-        match c
-            .strip_prefix("(*")
-            .and_then(|inner| inner.strip_suffix(')'))
-        {
-            Some(pointer) if !pointer.contains(['(', ')', '.', ' ']) => pointer.to_string(),
-            _ => format!("&{c}"),
+        match pointer_of(&c) {
+            Some(pointer) => pointer.to_string(),
+            None => format!("&{c}"),
         }
     }
 
@@ -236,4 +233,12 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.line(format!("{function}({});", passed.join(", ")));
         place
     }
+}
+
+/// The pointer `c` reads through, when it's just that: `p_state` for
+/// `(*p_state)`, and `out` for `(*out)`.
+pub fn pointer_of(c: &str) -> Option<&str> {
+    let pointer = c.strip_prefix("(*")?.strip_suffix(')')?;
+
+    (!pointer.contains(['(', ')', '.', ' '])).then_some(pointer)
 }

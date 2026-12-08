@@ -1,0 +1,10 @@
+[package]
+name = "records_in_place"
+
+[target.test]
+main = "Start.run"
+
+# The same program with its checks turned off.
+[target.unchecked]
+main = "Start.run"
+checks = false
