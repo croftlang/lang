@@ -166,11 +166,11 @@ fn an_aggregate_is_shown_with_what_it_holds() {
         "{hover}"
     );
 
-    assert!(hover.contains("\n    delivery: Delivery\n"), "{hover}");
+    assert!(hover.contains("\n  delivery: Delivery\n"), "{hover}");
 
     // Commands are written in another file, and shown without their bodies.
     assert!(
-        hover.contains("\n    command AssignToRoute(chosen: Itinerary)\n"),
+        hover.contains("\n  command AssignToRoute(chosen: Itinerary)\n"),
         "{hover}"
     );
 
@@ -178,7 +178,7 @@ fn an_aggregate_is_shown_with_what_it_holds() {
 
     // Factories come before commands, also without their bodies.
     assert!(
-        hover.contains("\n    factory Book(tracking_id: TrackingId, route: RouteSpecification)\n"),
+        hover.contains("\n  factory Book(tracking_id: TrackingId, route: RouteSpecification)\n"),
         "{hover}"
     );
 
@@ -333,11 +333,11 @@ fn a_built_in_port_is_shown_as_if_declared() {
     let text = text
         .replace(
             "} from Shipping\n",
-            "} from Shipping\n\n    calls { Console }\n",
+            "} from Shipping\n\n  calls { Console }\n",
         )
         .replace(
-            "    Tracking.track(SAMPLE_CARGO)?\n",
-            "    Tracking.track(SAMPLE_CARGO)?\n    Console.print(\"done\")\n",
+            "  Tracking.track(SAMPLE_CARGO)?\n",
+            "  Tracking.track(SAMPLE_CARGO)?\n  Console.print(\"done\")\n",
         );
 
     let (session, path) = checked("logistics.croft", Some(&text));
@@ -347,8 +347,8 @@ fn a_built_in_port_is_shown_as_if_declared() {
 
     assert!(
         hover.contains(
-            "port Console {\n    fn print(text: String): Unit\n    \
-             fn print_error(text: String): Unit\n    \
+            "port Console {\n  fn print(text: String): Unit\n  \
+             fn print_error(text: String): Unit\n  \
              fn read_line(): Option<String>\n}"
         ),
         "{hover}"
@@ -384,13 +384,11 @@ fn a_domain_is_shown_as_the_domain() {
     let hover = hover_at(state, &path, "domain Logistics", "Logistics");
 
     assert!(
-        hover.starts_with(
-            "```croft\ndomain Logistics {\n    contexts {\n        Routing -> Shipping\n"
-        ),
+        hover.starts_with("```croft\ndomain Logistics {\n  contexts {\n    Routing -> Shipping\n"),
         "{hover}"
     );
 
-    assert!(hover.contains("    import { Booking,"), "{hover}");
+    assert!(hover.contains("  import { Booking,"), "{hover}");
     assert!(
         hover.contains("A shipping company's cargo system"),
         "{hover}"
@@ -734,7 +732,7 @@ fn an_exported_name_shows_and_goes_to_its_declaration() {
     // A header context's export list, one name to a line.
     let (session, path) = checked("shipping/shipping.croft", None);
     let state = session.project_for(&path).expect("checked");
-    let hover = hover_at(state, &path, "    SAMPLE_CARGO,", "SAMPLE_CARGO");
+    let hover = hover_at(state, &path, "  SAMPLE_CARGO,", "SAMPLE_CARGO");
     assert!(
         hover.contains("const SAMPLE_CARGO: TrackingId = 1"),
         "{hover}"

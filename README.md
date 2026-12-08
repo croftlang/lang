@@ -40,7 +40,7 @@ domain Application {
 
   calls { Console }
 } = {
-  let output = greet() 
+  let output = greet()
 
   Console.print(output) // Hello, World
 }

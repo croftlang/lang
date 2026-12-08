@@ -66,6 +66,12 @@
           "description": "The `croft` command, which runs the language server with `croft lsp`. Set this when `croft` is not on your PATH."
         }
       }
+    },
+    "configurationDefaults": {
+      "[croft]": {
+        "editor.tabSize": 2,
+        "editor.insertSpaces": true
+      }
     }
   },
   "main": "./extension.js",
