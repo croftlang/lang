@@ -59,6 +59,13 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         let parameters = self.gen.parameters_of(found);
+
+        if found.kind == SymbolKind::Constraint {
+            let passed = self.pass_to_constraint(arguments, &parameters);
+
+            return self.call_constraint(found, passed, into);
+        }
+
         let passed = self.pass_all(arguments, &parameters, &found.name);
 
         if found.kind != SymbolKind::Operation {

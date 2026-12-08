@@ -127,6 +127,7 @@ impl<'a> Generator<'a> {
             // Reading tested the field's `Range` already, and testing a
             // narrow field again would compare it against what it can't hold.
             let read_range = (self.field_range(named, field)).map(|span| (span.low, span.high));
+            let field_type = self.kept_type(named, field, field_type);
 
             for constraint in decl.constraints.iter().filter(|c| c.error.is_none()) {
                 let range = declared_range(
@@ -140,7 +141,7 @@ impl<'a> Generator<'a> {
                     continue;
                 }
 
-                writer.require_constraint(&place, field_type, constraint);
+                writer.require_constraint(&place, &field_type, constraint);
             }
         }
 

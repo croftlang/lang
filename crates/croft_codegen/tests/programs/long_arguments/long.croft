@@ -1,6 +1,7 @@
-// Passes strings and `Bytes` longer than a parameter's size to functions and
-// an adapter and a constraint whose bodies rely on that size, picked by the first argument.
-// Each body's arithmetic fits the parameter's size and overflows past it.
+// Passes strings and `Bytes` longer than a parameter's size to functions, an
+// adapter and a constraint, picked by the first argument. Each body's
+// arithmetic fits the parameter's size and overflows past it: the functions
+// and the adapter rely on that size, and the constraint reads what it's given.
 context Long {
   import { repeat, to_bytes } from Std.Text
 

@@ -222,10 +222,12 @@ impl<'a> Generator<'a> {
                 place = format!("((p_value->croft_flags[{byte}] & {mask}) != 0)");
             }
 
+            let field_type = self.kept_type(named, field, field_type);
+
             for constraint in decl.constraints.iter().filter(|c| checked(index, c)) {
                 writer.check_constraint(
                     &place,
-                    field_type,
+                    &field_type,
                     constraint,
                     &format!("{}: {field}", named.name),
                 );

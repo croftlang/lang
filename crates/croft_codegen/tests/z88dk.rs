@@ -472,21 +472,53 @@ const LONG_ARGUMENTS: [&str; 8] = [
 /// desktop.
 #[test]
 fn fits_long_values_to_their_parameters_where_int_has_16_bits() {
+    runs_cases_as_on_the_desktop("long_arguments", &LONG_ARGUMENTS);
+}
+
+/// The cases of the `constraint_views` program, the same as its desktop
+/// test in run.rs runs.
+const CONSTRAINT_VIEWS: [&str; 12] = [
+    "shout",
+    "long_shout",
+    "quiet_shout",
+    "memo",
+    "quiet_memo",
+    "let",
+    "result",
+    "quiet_result",
+    "brief",
+    "begins",
+    "bytes",
+    "odd_bytes",
+];
+
+/// A constraint reads a string or `Bytes` longer than its parameter's size
+/// where it is, where `int` has 16 bits, as on the desktop.
+#[test]
+fn checks_long_values_against_constraints_where_int_has_16_bits() {
+    runs_cases_as_on_the_desktop("constraint_views", &CONSTRAINT_VIEWS);
+}
+
+/// Runs each case of the program `name`, with its `test` and `unchecked`
+/// targets, on z88dk and on the desktop, and expects the same from both.
+fn runs_cases_as_on_the_desktop(name: &str, cases: &[&str]) {
     if !has_c_compiler() || !has_z88dk() {
         eprintln!("skipping: no C compiler, or no docker with the {IMAGE} image");
         return;
     }
 
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/long_arguments");
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/programs")
+        .join(name);
 
     for target in ["test", "unchecked"] {
-        let desktop = generate(&source, target, &format!("long_arguments_{target}_desktop"));
-        let z80 = generate(&source, target, &format!("long_arguments_{target}_z88dk"));
+        let desktop = generate(&source, target, &format!("{name}_{target}_desktop"));
+        let z80 = generate(&source, target, &format!("{name}_{target}_z88dk"));
 
-        let expected = run_on_desktop(&desktop, &LONG_ARGUMENTS);
-        let found = run_on_z88dk(&z80, &LONG_ARGUMENTS);
+        let expected = run_on_desktop(&desktop, cases);
+        let found = run_on_z88dk(&z80, cases);
 
-        for ((case, expected), found) in LONG_ARGUMENTS.iter().zip(expected).zip(found) {
+        for ((case, expected), found) in cases.iter().zip(expected).zip(found) {
             assert_eq!(found, expected, "{case} for the {target} target");
         }
 

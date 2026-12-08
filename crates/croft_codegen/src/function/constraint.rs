@@ -7,8 +7,8 @@ use croft_analysis::{Meaning, Type};
 use croft_syntax::ast::{Argument, ConstraintUse, Expr, ExprKind};
 
 use super::range::c_number;
-use super::Writer;
-use crate::names::{c_name, c_string};
+use super::{Into, Writer};
+use crate::names::c_string;
 use crate::types::bounds::list_item;
 use crate::types::constant::{decimal_bound, evaluate};
 
@@ -168,12 +168,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             Some(found) => {
                 let parameters = self.gen.parameters_of(&found);
                 let rest = parameters.get(1..).unwrap_or_default();
-                let mut passed = vec![self.pass(value.to_string(), ty)];
-
-                if let Some(first) = parameters.first() {
-                    passed[0] =
-                        self.fitted_to_constraint(passed[0].clone(), ty, first, &found.name);
-                }
+                let mut passed = vec![(self.pass(value.to_string(), ty), ty.clone())];
 
                 for (index, (parameter, original)) in
                     rest.iter().zip(&constraint.arguments).enumerate()
@@ -188,23 +183,19 @@ impl<'g, 'a> Writer<'g, 'a> {
 
                     let one = match held_at(index) {
                         Some(c) => {
-                            let from = self.bounded_type(&c, &parameter.1);
-                            let passed = self.pass(c, &parameter.1);
-                            self.fitted_to_constraint(passed, &from, parameter, &found.name)
+                            let given = self.bounded_type(&c, &parameter.1);
+
+                            (self.pass(c, &parameter.1), given)
                         }
                         None => self
-                            .pass_to_constraint(
-                                &[argument],
-                                std::slice::from_ref(parameter),
-                                &found.name,
-                            )
+                            .pass_to_constraint(&[argument], std::slice::from_ref(parameter))
                             .remove(0),
                     };
 
                     passed.push(one);
                 }
 
-                Some(self.call_into(&c_name(&found), passed, &Type::Bool))
+                Some(self.call_constraint(&found, passed, None))
             }
             None => {
                 let bound = builtin_argument_type(ty, constraint);
@@ -235,6 +226,24 @@ impl<'g, 'a> Writer<'g, 'a> {
                 }
             }
         }
+    }
+
+    /// Calls `constraint` with `passed`, each argument's C and the type of
+    /// what it passes, giving back its result in `into` or a temporary. A
+    /// constraint reads a string or `Bytes` where it is, so one longer than
+    /// its parameter's size goes to a copy of the constraint written for
+    /// that length.
+    pub fn call_constraint(
+        &mut self,
+        constraint: &Resolved,
+        passed: Vec<(String, Type)>,
+        into: Into<'_>,
+    ) -> String {
+        let given: Vec<Type> = passed.iter().map(|(_, ty)| ty.clone()).collect();
+        let function = self.gen.constraint_function(constraint, &given);
+        let passed = passed.into_iter().map(|(c, _)| c).collect();
+
+        self.call_to(&function, passed, &Type::Bool, into)
     }
 
     /// The constraint declared with `constraint`'s name, or `None` for a

@@ -3747,9 +3747,9 @@ fn keeps_the_old_copy_when_a_save_fails() {
 
 /// A string or `Bytes` longer than a parameter's size stops a checked build
 /// at the call, and is cut to that size when checks are off, so the body of a
-/// function, an adapter or a constraint never works with more than it was
-/// written for. A port the runtime supplies takes
-/// any length.
+/// function or an adapter never works with more than it was written for. A
+/// port the runtime supplies takes any length, and so does a constraint,
+/// whose arithmetic on the length is checked for the length it's given.
 #[test]
 fn checks_values_longer_than_their_parameters() {
     if !has_c_compiler() {
@@ -3825,12 +3825,105 @@ fn checks_values_longer_than_their_parameters() {
 
     assert_eq!(
         run(checked, "constraint"),
-        stopped("Wide: text is longer than 32 characters")
+        stopped("a whole number doesn't fit in 32 bits")
     );
     assert_eq!(run(unchecked, "constraint"), printed("40"));
 
     assert_eq!(run(checked, "print"), printed(&"x".repeat(40)));
     assert_eq!(run(unchecked, "print"), printed(&"x".repeat(40)));
+
+    for program in &programs {
+        fs::remove_dir_all(program.parent().unwrap()).ok();
+    }
+}
+
+/// A constraint reads the string or `Bytes` it checks where it is, at any
+/// length, wherever it's checked: on a parameter, a field, a `let` or a
+/// result, and in its arguments. What its body makes from it is as long as
+/// it needs to be, and a `Length` on its own parameter is checked too.
+#[test]
+fn checks_long_values_against_constraints_in_place() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/constraint_views");
+    let mut programs = Vec::new();
+
+    for target in ["test", "unchecked"] {
+        let output = generate(&source, target, "constraint_views");
+        let built = compile(&output, &["croft_runtime.c", "program.c", "-o", target]);
+
+        assert!(
+            built.status.success(),
+            "{}",
+            String::from_utf8_lossy(&built.stderr)
+        );
+
+        programs.push(output.join(target));
+    }
+
+    let run = |program: &Path, case: &str| {
+        let ran = std::process::Command::new(program)
+            .arg(case)
+            .output()
+            .expect("it runs");
+
+        (
+            ran.status.code(),
+            String::from_utf8_lossy(&ran.stdout).trim().to_string(),
+            String::from_utf8_lossy(&ran.stderr).trim().to_string(),
+        )
+    };
+
+    let printed = |text: &str| (Some(0), text.to_string(), String::new());
+    let stopped = |message: &str| (Some(1), String::new(), message.to_string());
+    let loud = "A".repeat(42);
+    let quiet = format!("{loud}a");
+
+    let cases = [
+        ("shout", printed(&loud), printed(&loud)),
+        (
+            "long_shout",
+            stopped("shout: note must satisfy Length(0, 100)"),
+            printed(&"A".repeat(100)),
+        ),
+        (
+            "quiet_shout",
+            stopped("shout: note must satisfy Shouting"),
+            printed(&quiet),
+        ),
+        ("memo", printed(&loud), printed(&loud)),
+        (
+            "quiet_memo",
+            stopped("Memo: text must satisfy Shouting"),
+            printed(&quiet),
+        ),
+        ("let", printed(&loud), printed(&loud)),
+        ("result", printed(&loud), printed(&loud)),
+        (
+            "quiet_result",
+            stopped("echo: the result must satisfy Shouting"),
+            printed(&quiet),
+        ),
+        (
+            "brief",
+            stopped("Brief: text must satisfy Length(0, 10)"),
+            printed(&loud),
+        ),
+        ("begins", printed(&loud), printed(&loud)),
+        ("bytes", printed("84"), printed("84")),
+        (
+            "odd_bytes",
+            stopped("Start.run: let data must satisfy Even"),
+            printed("85"),
+        ),
+    ];
+
+    for (case, checked, unchecked) in cases {
+        assert_eq!(run(&programs[0], case), checked, "{case} with checks on");
+        assert_eq!(run(&programs[1], case), unchecked, "{case} with checks off");
+    }
 
     for program in &programs {
         fs::remove_dir_all(program.parent().unwrap()).ok();

@@ -1,0 +1,9 @@
+[package]
+name = "constraint_views"
+
+[target.test]
+main = "Start.run"
+
+[target.unchecked]
+main = "Start.run"
+checks = false

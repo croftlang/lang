@@ -215,7 +215,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                     (Type::Named(owner), name) => {
                         self.gen.held_range(self.gen.field_range(&owner, name)?)
                     }
-                    (ty, "length") => Some(Span::new(0, self.most_held(&ty)?)),
+                    (ty, "length") => Some(Span::new(0, self.most_held(&self.held_as(inner, ty))?)),
                     _ => None,
                 }
             }
@@ -232,6 +232,26 @@ impl<'g, 'a> Writer<'g, 'a> {
                     .filter(|span| span.fits_whole())
             }
             _ => None,
+        }
+    }
+
+    /// The type `value`, which the checker gave `ty`, is kept in, as far as
+    /// it's known before its C is written: a name's own bounded type, such as
+    /// a constraint's parameter that reads a longer string, and otherwise,
+    /// for a string or `Bytes`, the longest one the program has.
+    fn held_as(&self, value: &Expr, ty: Type) -> Type {
+        if let ExprKind::Name(name) = &value.kind {
+            if let Some((_, bounded)) = self.lookup(name) {
+                return bounded;
+            }
+        }
+
+        let sizes = &self.gen.sizes;
+
+        match ty {
+            Type::String => self.gen.text_type(sizes.string_largest),
+            Type::Bytes => self.gen.bytes_type(sizes.bytes_largest),
+            other => other,
         }
     }
 

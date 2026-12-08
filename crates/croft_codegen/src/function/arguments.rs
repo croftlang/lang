@@ -10,16 +10,13 @@ use crate::types::bounds::{is_bytes, is_string};
 /// each is fitted to its parameter's size first.
 #[derive(Clone, Copy)]
 enum Receiver<'r> {
-    /// C that takes any length: the runtime's own operations, and natives.
+    /// C that takes any length: the runtime's own operations, natives, and
+    /// constraints, which read what they're given where it is.
     AnyLength,
 
     /// A body written in Croft, named for messages, which checks its
     /// parameters' own `Length`s itself when checks are on.
     Body(&'r str),
-
-    /// A constraint, named for messages, which checks no `Length` of its
-    /// parameters.
-    Constraint(&'r str),
 }
 
 impl<'g, 'a> Writer<'g, 'a> {
@@ -59,7 +56,9 @@ impl<'g, 'a> Writer<'g, 'a> {
         parameters: &[(String, Type)],
         callee: &str,
     ) -> Vec<String> {
-        self.pass_each(arguments, parameters, Receiver::Body(callee))
+        let passed = self.pass_each(arguments, parameters, Receiver::Body(callee));
+
+        passed.into_iter().map(|(c, _)| c).collect()
     }
 
     /// Works out each argument, as `pass_all` does, for C that takes a string
@@ -70,27 +69,31 @@ impl<'g, 'a> Writer<'g, 'a> {
         arguments: &[Argument],
         parameters: &[(String, Type)],
     ) -> Vec<String> {
-        self.pass_each(arguments, parameters, Receiver::AnyLength)
+        let passed = self.pass_each(arguments, parameters, Receiver::AnyLength);
+
+        passed.into_iter().map(|(c, _)| c).collect()
     }
 
-    /// Works out each argument, as `pass_all` does, for `constraint`.
+    /// Works out each argument, as `pass_all` does, for a constraint, which
+    /// reads a string or `Bytes` where it is, however long. Each comes with
+    /// the type of what it passes, which picks the constraint's function.
     pub fn pass_to_constraint(
         &mut self,
         arguments: &[Argument],
         parameters: &[(String, Type)],
-        constraint: &str,
-    ) -> Vec<String> {
-        self.pass_each(arguments, parameters, Receiver::Constraint(constraint))
+    ) -> Vec<(String, Type)> {
+        self.pass_each(arguments, parameters, Receiver::AnyLength)
     }
 
     /// Works out and passes each argument, fitting strings and `Bytes` to
-    /// their parameters as `receiver` needs.
+    /// their parameters as `receiver` needs, with the type of what each one
+    /// passes: for a string or `Bytes`, the bounded type of what it borrows.
     fn pass_each(
         &mut self,
         arguments: &[Argument],
         parameters: &[(String, Type)],
         receiver: Receiver<'_>,
-    ) -> Vec<String> {
+    ) -> Vec<(String, Type)> {
         let names: Vec<String> = parameters.iter().map(|(name, _)| name.clone()).collect();
         let values = self.ordered(arguments, &names);
         let mut passed = Vec::new();
@@ -101,13 +104,16 @@ impl<'g, 'a> Writer<'g, 'a> {
             let passed_value = match value {
                 Some(value) if is_string(ty) || is_bytes(ty) => {
                     let (view, bounded) = self.view_and_type(value, ty);
-                    self.fitted(view, &bounded, parameter, receiver)
+                    let fitted = self.fitted(view, &bounded, parameter, receiver);
+
+                    (fitted, bounded)
                 }
                 Some(value) => {
                     let c = self.value(value, ty);
-                    self.pass(c, ty)
+
+                    (self.pass(c, ty), ty.clone())
                 }
-                None => "0".to_string(),
+                None => ("0".to_string(), ty.clone()),
             };
 
             passed.push(passed_value);
@@ -128,26 +134,13 @@ impl<'g, 'a> Writer<'g, 'a> {
         (self.bytes_view_of(&c), bounded)
     }
 
-    /// `view`, a value of type `from`, as `parameter` of `constraint` takes
-    /// it, fitted to the parameter's size as `fitted` does.
-    pub fn fitted_to_constraint(
-        &mut self,
-        view: String,
-        from: &Type,
-        parameter: &(String, Type),
-        constraint: &str,
-    ) -> String {
-        self.fitted(view, from, parameter, Receiver::Constraint(constraint))
-    }
-
     /// `view`, a value of type `from`, as `parameter` takes it in `receiver`.
     /// A body reads a string or `Bytes` parameter as no longer than its size:
     /// its arithmetic on the length, and its copies, are written for that
     /// size. So a longer value stops a checked build at the call, and is cut
-    /// to that size when checks are off. A function's or an operation's
-    /// parameter with a `Length` of its own is checked against it in the body,
-    /// which names the program's own rule, so only an unchecked build cuts it
-    /// here; a constraint checks no `Length` of its own, so the call does.
+    /// to that size when checks are off. A parameter with a `Length` of its
+    /// own is checked against it in the body, which names the program's own
+    /// rule, so only an unchecked build cuts it here.
     fn fitted(
         &mut self,
         view: String,
@@ -155,10 +148,8 @@ impl<'g, 'a> Writer<'g, 'a> {
         (name, ty): &(String, Type),
         receiver: Receiver<'_>,
     ) -> String {
-        let (callee, checked_in_body) = match receiver {
-            Receiver::AnyLength => return view,
-            Receiver::Body(callee) => (callee, self.gen.checks()),
-            Receiver::Constraint(constraint) => (constraint, false),
+        let Receiver::Body(callee) = receiver else {
+            return view;
         };
 
         if !is_string(ty) && !is_bytes(ty) {
@@ -172,6 +163,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         let shared = matches!(ty, Type::String | Type::Bytes);
+        let checked_in_body = self.gen.checks();
 
         if !shared && checked_in_body {
             return view;
