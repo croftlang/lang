@@ -10,7 +10,9 @@ portable C89:
 ## Before you start
 
 The language server is the `croft` command, so [install Croft](https://croftlang.com/install)
-first. If `croft` isn't on your `PATH`, set `croft.server.path` to it in your settings.
+first. If `croft` isn't on your `PATH`, set `croft.server.path` to it in your user settings.
+A workspace's `.vscode/settings.json` can't set it, so opening a project never runs a program
+that project names.
 
 New to Croft? Start with [Hello world](https://croftlang.com/learn/hello-world).
 
