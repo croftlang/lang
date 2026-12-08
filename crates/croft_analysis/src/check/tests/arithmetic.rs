@@ -179,6 +179,62 @@ fn a_decimal_literal_past_32_bits_of_hundredths_is_an_error() {
 }
 
 #[test]
+fn a_decimal_literal_too_long_to_work_out_is_an_error() {
+    let huge = format!("1{}.5", "0".repeat(400));
+
+    let source = sums(&format!(
+        "const PRICE: Decimal<2> = 99999999999999999999999999999999999999.5\n\
+         fn price(): Decimal<2> = 99999999999999999999999999999999999999.5\n\
+         fn bill(): Decimal<2> = {huge}\n\
+         value Bill {{ total: Decimal<2> where Range(0.00, {huge}) }}"
+    ));
+
+    assert_eq!(
+        errors(&source),
+        vec![
+            "`99999999999999999999999999999999999999.5` doesn't fit in 32 bits as a `Decimal<2>`"
+                .to_string(),
+            "`99999999999999999999999999999999999999.5` doesn't fit in 32 bits as a `Decimal<2>`"
+                .to_string(),
+            format!("`{huge}` doesn't fit in 32 bits as a `Decimal<2>`"),
+            format!("`{huge}` doesn't fit in 32 bits as a `Decimal<2>`"),
+        ]
+    );
+}
+
+#[test]
+fn a_decimal_literal_with_leading_zeros_fits() {
+    let source = sums("fn price(): Decimal<2> = 0000000000000000000000000000000000000000012.50");
+
+    assert_eq!(errors(&source), Vec::<String>::new());
+}
+
+#[test]
+fn a_float_literal_past_what_a_float_holds_is_an_error() {
+    let large = format!("1{}.5", "0".repeat(400));
+    let small = format!("0.{}1", "0".repeat(400));
+
+    let source = sums(&format!(
+        "fn large(): Float = {large}\n\
+         fn small(): Float = {small}\n\
+         fn tiny(): Float = 0.{}1\n\
+         fn zero(): Float = 0.{}",
+        "0".repeat(310),
+        "0".repeat(400)
+    ));
+
+    assert_eq!(
+        errors(&source),
+        vec![
+            format!("`{large}` is too large for a `Float`, which holds up to about 1.8e308"),
+            format!(
+                "`{small}` is too close to 0 for a `Float`, which holds nothing closer than about 4.9e-324: write `0.0` instead"
+            ),
+        ]
+    );
+}
+
+#[test]
 fn a_range_past_32_bits_is_an_error() {
     let source = sums("value Score { points: Int where Range(0, 4000000000) }");
 

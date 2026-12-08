@@ -11,6 +11,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
     /// `2.50` is a `Decimal<2>` where one is expected, and a `Float` anywhere else.
     pub(super) fn float(&mut self, text: &str, span: Span, expected: Option<&Type>) -> Type {
         let Some(Type::Decimal(places)) = expected else {
+            self.float_literal(text, span);
             return Type::Float;
         };
 
@@ -19,8 +20,11 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         if written > *places as usize {
             let message = format!("`{text}` has more than {places} decimal places");
             self.error(message, span);
+            return Type::Decimal(*places);
         }
 
+        // A literal too long for 128 bits gives no units at all, and is
+        // further still from fitting in 32.
         let units = Known::decimal(text).and_then(|known| match known {
             Known::Number {
                 units,
@@ -29,12 +33,38 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             _ => None,
         });
 
-        if units.is_some_and(|units| !fits(units)) {
+        if !units.is_some_and(fits) {
             let message = format!("`{text}` doesn't fit in 32 bits as a `Decimal<{places}>`");
             self.error(message, span);
         }
 
         Type::Decimal(*places)
+    }
+
+    /// Reports a `Float` literal a C `double` can't hold: one past its
+    /// largest value, or one so close to 0 that it would come out as 0.
+    fn float_literal(&mut self, text: &str, span: Span) {
+        let digits: String = text.chars().filter(|c| *c != '_').collect();
+
+        let Ok(number) = digits.parse::<f64>() else {
+            return;
+        };
+
+        if number.is_infinite() {
+            let message =
+                format!("`{text}` is too large for a `Float`, which holds up to about 1.8e308");
+            self.error(message, span);
+            return;
+        }
+
+        let written_zero = digits.chars().all(|c| c == '0' || c == '.');
+
+        if number == 0.0 && !written_zero {
+            let message = format!(
+                "`{text}` is too close to 0 for a `Float`, which holds nothing closer than about 4.9e-324: write `0.0` instead"
+            );
+            self.error(message, span);
+        }
     }
 
     /// Arithmetic where either side is a `Decimal`, or `None` if neither is.

@@ -59,7 +59,12 @@ impl<'g, 'a> Writer<'g, 'a> {
             ExprKind::Int(number) if ty == Type::Int => c_number(*number),
             ExprKind::Int(number) => format!("{number}L"),
             ExprKind::Float(text) => match ty {
-                Type::Decimal(places) => format!("{}L", scaled(text, places)),
+                Type::Decimal(places) => {
+                    let units = scaled(text, places)
+                        .expect("`croft check` reports a `Decimal` literal that doesn't fit");
+
+                    format!("{units}L")
+                }
                 _ => text.clone(),
             },
             ExprKind::Bool(flag) => (if *flag { "1" } else { "0" }).to_string(),

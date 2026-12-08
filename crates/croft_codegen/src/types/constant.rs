@@ -74,8 +74,10 @@ pub fn scale(places: u32) -> i64 {
     10_i64.pow(places)
 }
 
-/// A literal such as `2.5` as a whole number of the smallest unit: 250 for two places.
-pub fn scaled(text: &str, places: u32) -> i64 {
+/// A literal such as `2.5` as a whole number of the smallest unit: 250 for
+/// two places. `None` when that doesn't fit in the 32 bits a `Decimal` is
+/// kept in, which `croft check` reports.
+pub fn scaled(text: &str, places: u32) -> Option<i64> {
     let (whole, part) = text.split_once('.').unwrap_or((text, ""));
 
     let mut digits: String = whole
@@ -88,7 +90,9 @@ pub fn scaled(text: &str, places: u32) -> i64 {
         digits.push('0');
     }
 
-    digits.parse().unwrap_or(0)
+    let units: i64 = digits.parse().ok()?;
+
+    i32::try_from(units).ok().map(i64::from)
 }
 
 /// A `Range` bound for a `Decimal`: `0.5` or `10` as a whole number of its smallest unit.
@@ -100,10 +104,29 @@ pub fn decimal_bound(
     places: u32,
 ) -> Option<i64> {
     match &value.kind {
-        ExprKind::Float(text) => Some(scaled(text, places)),
+        ExprKind::Float(text) => scaled(text, places),
         ExprKind::Unary(UnaryOp::Negate, operand) => {
             Some(-decimal_bound(program, model, context, operand, places)?)
         }
         _ => evaluate(program, model, context, value)?.checked_mul(scale(places)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::scaled;
+
+    #[test]
+    fn a_literal_is_scaled_to_its_smallest_unit() {
+        assert_eq!(scaled("2.5", 2), Some(250));
+        assert_eq!(scaled("21474836.47", 2), Some(2147483647));
+        assert_eq!(scaled("000000000000000000000000000012.50", 2), Some(1250));
+    }
+
+    #[test]
+    fn a_literal_past_32_bits_has_no_value_rather_than_0() {
+        assert_eq!(scaled("21474836.48", 2), None);
+        assert_eq!(scaled("99999999999999999999999999999999999999.5", 2), None);
+        assert_eq!(scaled(&format!("1{}.5", "0".repeat(400)), 2), None);
     }
 }
