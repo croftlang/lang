@@ -1,5 +1,8 @@
 //! Whether a name is read anywhere in some code, so a `let` that is never
-//! read needs no C variable, and whether some code holds a guard.
+//! read needs no C variable, whether some code holds a guard, and which names
+//! some code `set`s.
+
+use std::collections::HashSet;
 
 use croft_syntax::ast::{Expr, ExprKind, Statement};
 
@@ -37,6 +40,101 @@ fn sets(value: &Expr, name: &str) -> bool {
         }
         ExprKind::Match(_, arms) => arms.iter().any(|arm| sets(&arm.value, name)),
         _ => false,
+    }
+}
+
+/// For each statement, the names it and every statement after it `set`,
+/// in the blocks inside them too: the first holds every name the
+/// statements set, the last only those the last one sets.
+pub fn set_from_each(statements: &[Statement]) -> Vec<HashSet<String>> {
+    let mut each = vec![HashSet::new(); statements.len()];
+    let mut after = HashSet::new();
+
+    for (index, statement) in statements.iter().enumerate().rev() {
+        names_set(statement, &mut after);
+        each[index] = after.clone();
+    }
+
+    each
+}
+
+/// Adds the names `statement`, or a block inside it, `set` to `names`.
+fn names_set(statement: &Statement, names: &mut HashSet<String>) {
+    match statement {
+        Statement::Set(target, value) => {
+            names.insert(target.name.clone());
+            names_set_in(value, names);
+        }
+        Statement::Let { value, .. } | Statement::Expr(value) => names_set_in(value, names),
+    }
+}
+
+/// Adds the names a block anywhere inside `value` `set`s to `names`.
+fn names_set_in(value: &Expr, names: &mut HashSet<String>) {
+    let mut inside = |value: &Expr| names_set_in(value, names);
+
+    match &value.kind {
+        ExprKind::Block(statements) => {
+            for statement in statements {
+                names_set(statement, names);
+            }
+        }
+        ExprKind::Name(_)
+        | ExprKind::Int(_)
+        | ExprKind::Float(_)
+        | ExprKind::String(_)
+        | ExprKind::Bool(_)
+        | ExprKind::Break => {}
+        ExprKind::Field(inner, _) | ExprKind::Unary(_, inner) | ExprKind::Try(inner) => {
+            inside(inner);
+        }
+        ExprKind::Call(callee, arguments) => {
+            inside(callee);
+            arguments
+                .iter()
+                .for_each(|argument| inside(&argument.value));
+        }
+        ExprKind::Native(_, arguments) => {
+            arguments
+                .iter()
+                .for_each(|argument| inside(&argument.value));
+        }
+        ExprKind::Record(_, fields) | ExprKind::Emit(_, fields) => {
+            fields
+                .iter()
+                .filter_map(|f| f.value.as_ref())
+                .for_each(inside);
+        }
+        ExprKind::With(base, fields) => {
+            inside(base);
+            fields
+                .iter()
+                .filter_map(|f| f.value.as_ref())
+                .for_each(inside);
+        }
+        ExprKind::List(items) => items.iter().for_each(inside),
+        ExprKind::Map(entries) => entries.iter().for_each(|(key, value)| {
+            inside(key);
+            inside(value);
+        }),
+        ExprKind::Binary(_, left, right)
+        | ExprKind::OrElse(left, right)
+        | ExprKind::If(left, right) => {
+            inside(left);
+            inside(right);
+        }
+        ExprKind::Lambda(_, body) | ExprKind::Loop(_, body) => inside(body),
+        ExprKind::Match(subject, arms) => {
+            inside(subject);
+            arms.iter().for_each(|arm| inside(&arm.value));
+        }
+        ExprKind::Issue(issue) => {
+            inside(&issue.target);
+            issue
+                .arguments
+                .iter()
+                .for_each(|argument| inside(&argument.value));
+        }
     }
 }
 

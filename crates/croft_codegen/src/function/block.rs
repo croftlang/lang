@@ -1,5 +1,7 @@
 //! Blocks and their statements: `let`, `set`, guards and loops.
 
+use std::collections::{HashMap, HashSet};
+
 use croft_analysis::{Meaning, Type};
 use croft_syntax::ast::{Argument, Expr, ExprKind, Statement};
 
@@ -31,8 +33,33 @@ impl<'g, 'a> Writer<'g, 'a> {
         // `let` or field its value.
         let outer = self.growing.clone();
 
+        // Nothing around a block keeps its value when it's a step, such as
+        // a loop's body, or when it's copied out as the function's result:
+        // every `let` in it is gone before the code around it carries on.
+        let keeps_nothing = *want == Type::Unit || into == Some("(*out)");
+
+        let around = match keeps_nothing {
+            true => std::mem::take(&mut self.changing),
+            false => Vec::new(),
+        };
+
+        let changing = usage::set_from_each(statements);
+        self.changing.push(HashSet::new());
+
+        // The names a `let` holds still while it's written, let go again
+        // once it's done.
+        let mut held = Vec::new();
+
         for (index, statement) in statements.iter().enumerate() {
             let is_last = index + 1 == statements.len();
+
+            for c in held.drain(..) {
+                self.stable.remove(&c);
+            }
+
+            if let Some(names) = self.changing.last_mut() {
+                *names = changing[index].clone();
+            }
 
             self.growing = match statement {
                 Statement::Let {
@@ -62,11 +89,12 @@ impl<'g, 'a> Writer<'g, 'a> {
 
                     // Its constraints' arguments are worked out once, here,
                     // and each later check reads them as they were.
-                    let held = (constraints.iter())
+                    let held_arguments = (constraints.iter())
                         .map(|constraint| self.hold_arguments(&ty, constraint))
                         .collect();
 
-                    self.let_arguments.insert(name.name.clone(), held);
+                    self.let_arguments.insert(name.name.clone(), held_arguments);
+                    held = self.hold_still(value);
 
                     if constraints.is_empty()
                         && !usage::statements_use(&statements[index + 1..], &name.name)
@@ -144,7 +172,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                         .and_then(|(_, owner)| owner.as_ref())
                         .and_then(|owner| self.gen.own_size(owner, &name.name));
 
-                    // Adding to the list, set or map being set needs no copy of it.
+                    // Adding to the list, set, map, string or `Bytes` being set needs no copy of it.
                     let place_type = match &kept_in_own_size {
                         Some(kept @ Type::SizedList(..)) => kept.clone(),
                         _ => ty.clone(),
@@ -154,11 +182,17 @@ impl<'g, 'a> Writer<'g, 'a> {
                     // an adapter's each time they're set.
                     let is_adapter_field = own.as_ref().is_some_and(|(_, owner)| owner.is_none());
 
-                    // A list, set or map changed in place is still checked
-                    // against its constraints.
+                    // A list, set, map, string or `Bytes` changed in place is still
+                    // checked against its constraints.
                     let in_place = self.append_in_place(&target, &place_type, &name.name, value)
                         || self.add_item_in_place(&target, &place_type, &name.name, value)
-                        || self.set_key_in_place(&target, &place_type, &name.name, value);
+                        || self.set_key_in_place(&target, &place_type, &name.name, value)
+                        || self.join_in_place(
+                            &target,
+                            (&ty, kept_in_own_size.as_ref()),
+                            &name.name,
+                            value,
+                        );
 
                     if in_place {
                         if own.is_none() {
@@ -217,6 +251,16 @@ impl<'g, 'a> Writer<'g, 'a> {
             }
         }
 
+        for c in held {
+            self.stable.remove(&c);
+        }
+
+        self.changing.pop();
+
+        if keeps_nothing {
+            self.changing = around;
+        }
+
         self.growing = outer;
         self.pop_scope();
 
@@ -231,6 +275,39 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         result
+    }
+
+    /// Marks each `let` name `value` reads, which nothing from here to the
+    /// end of this block or any block around it `set`s, as staying put, and
+    /// gives back their C names. A `let` made from `value` is kept no longer
+    /// than that, so parts split or sliced from their strings borrow from
+    /// them rather than being copied.
+    fn hold_still(&mut self, value: &Expr) -> Vec<String> {
+        let mut names: Vec<&String> = self.scopes.iter().flat_map(HashMap::keys).collect();
+        names.sort();
+        names.dedup();
+
+        let read: Vec<String> = (names.into_iter())
+            .filter(|name| usage::uses(value, name))
+            .filter(|name| !self.changing.iter().any(|set| set.contains(*name)))
+            .cloned()
+            .collect();
+
+        let mut held = Vec::new();
+
+        for name in read {
+            let Some((c, _)) = self.lookup(&name) else {
+                continue;
+            };
+
+            let is_variable = c.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_');
+
+            if is_variable && self.stable.insert(c.clone()) {
+                held.push(c);
+            }
+        }
+
+        held
     }
 
     /// Checks a `let` name against the constraints its `let` wrote, once it

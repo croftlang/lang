@@ -4532,3 +4532,134 @@ fn writes_records_in_place() {
     fs::remove_dir_all(output).ok();
     fs::remove_dir_all(unchecked_output).ok();
 }
+
+/// Adding to the end of the string or `Bytes` being set writes the new part
+/// straight onto its end, and parts read from it itself see it as it was.
+/// Split parts borrow from a string nothing sets while they're kept, and
+/// are copied from one that changes.
+#[test]
+fn adds_to_a_string_in_place() {
+    run_program("string_appends");
+}
+
+/// A string or `Bytes` grown in place past its room, its `let`'s `Length`
+/// or its field's room stops a checked build with the message copying it
+/// there gives, and an unchecked one keeps what fits.
+#[test]
+fn stops_a_string_grown_in_place_past_its_room() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/string_appends");
+
+    let run = |target: &str, argument: &str| {
+        let output = generate(
+            &source,
+            target,
+            &format!("string_appends_{target}_{argument}"),
+        );
+        let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+        assert!(
+            built.status.success(),
+            "{}",
+            String::from_utf8_lossy(&built.stderr)
+        );
+
+        let ran = std::process::Command::new(output.join("program"))
+            .arg(argument)
+            .output()
+            .expect("it runs");
+
+        fs::remove_dir_all(output).ok();
+
+        (
+            ran.status.code(),
+            String::from_utf8_lossy(&ran.stdout).trim().to_string(),
+            String::from_utf8_lossy(&ran.stderr).trim().to_string(),
+        )
+    };
+
+    let stopped = |message: &str| (Some(1), String::new(), message.to_string());
+
+    assert_eq!(
+        run("grow", "plain"),
+        stopped("text is longer than 32 characters")
+    );
+
+    assert_eq!(
+        run("grow", "short"),
+        stopped("Grow.run: let short must satisfy Length(0, 10)")
+    );
+
+    assert_eq!(
+        run("grow", "field"),
+        stopped("Note: text is longer than 12 characters")
+    );
+
+    assert_eq!(run("grow", "bytes"), stopped("bytes hold at most 64"));
+
+    assert_eq!(
+        run("grow", "marks"),
+        stopped("Note: marks holds at most 6 bytes")
+    );
+
+    let kept = |text: &str| (Some(0), text.to_string(), String::new());
+
+    assert_eq!(
+        run("grow_unchecked", "plain"),
+        kept("1,2,3,4,5,6,7,8,9,10,11,12,13,14")
+    );
+
+    assert_eq!(
+        run("grow_unchecked", "short"),
+        kept("1,2,3,4,5,6,7,8,9,10,11,12,13,14")
+    );
+
+    assert_eq!(run("grow_unchecked", "field"), kept("1.2.3.4.5.6."));
+    assert_eq!(run("grow_unchecked", "bytes"), kept("64"));
+    assert_eq!(run("grow_unchecked", "marks"), kept("6"));
+}
+
+/// `set text = text + ...` joins nothing into a new string or `Bytes` to
+/// copy back, in a service or a command, and a string nothing sets
+/// afterwards is split into parts that borrow from it.
+#[test]
+fn copies_no_string_to_add_to_it() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/string_appends");
+    let output = generate(&source, "test", "string_appends_c");
+    let program = fs::read_to_string(output.join("program.c")).expect("program.c");
+
+    let check = function_body(&program, "void Appending_Check_run(");
+    let joins = check.matches("croft_string_join(").count();
+
+    // Only `+`s that start with another string, or read the one being set,
+    // join: `text + text`, `short`'s two, `"x" + short` and the two that
+    // start with a number.
+    assert_eq!(joins, 6, "{check}");
+    assert!(check.contains("croft_string_append("), "{check}");
+
+    // Only `log + log` joins `Bytes`.
+    let bytes_joins = check.matches("croft_bytes_join(").count();
+    assert_eq!(bytes_joins, 1, "{check}");
+    assert!(check.contains("croft_bytes_append("), "{check}");
+
+    // `parts` borrows. `before`, `split`, `pieces` and `first` are copied,
+    // and so are the parts read outside a `let`: `short.slice(0, 1)` and
+    // the second `words.split(" ")`.
+    let borrowed = check.matches("] = croft_string_part(").count();
+    let copied = check
+        .matches("croft_string_copy(croft_string_part(")
+        .count();
+    assert_eq!((borrowed, copied), (1, 6), "{check}");
+
+    let write = function_body(&program, "void Appending_Note_Write(");
+    assert!(!write.contains("croft_string_join("), "{write}");
+    assert!(!write.contains("croft_text"), "{write}");
+
+    let mark = function_body(&program, "void Appending_Note_Mark(");
+    assert!(!mark.contains("croft_bytes_join("), "{mark}");
+
+    fs::remove_dir_all(output).ok();
+}

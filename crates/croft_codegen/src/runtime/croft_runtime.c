@@ -100,6 +100,17 @@ void croft_string_join(croft_string_view a, croft_string_view b, char *out, crof
                 "joined text is longer than a string can hold");
 }
 
+/* Adds text to the end of the string at out, which holds *length
+   characters and has room for capacity. What doesn't fit is left off, and
+   then it gives 0. */
+croft_bool croft_string_append(croft_string_view text, char *out, croft_u16 *length, croft_u16 capacity)
+{
+    croft_u16 added;
+    croft_bool fits = croft_string_copy(text, out + *length, &added, (croft_u16) (capacity - *length));
+    *length = (croft_u16) (*length + added);
+    return fits;
+}
+
 /* Where part first starts in text, at from or later, or -1. The last place
    it can start is the length of text less the length of part, so from is
    never added to, whatever it is. */

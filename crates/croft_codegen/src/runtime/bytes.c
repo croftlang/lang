@@ -23,6 +23,17 @@ croft_bool croft_bytes_copy(croft_bytes_view bytes, unsigned char *out, croft_u1
     return bytes.length <= capacity;
 }
 
+/* Adds bytes to the end of the Bytes at out, which holds *length values
+   and has room for capacity. What doesn't fit is left off, and then it
+   gives 0. */
+croft_bool croft_bytes_append(croft_bytes_view bytes, unsigned char *out, croft_u16 *length, croft_u16 capacity)
+{
+    croft_u16 added;
+    croft_bool fits = croft_bytes_copy(bytes, out + *length, &added, (croft_u16) (capacity - *length));
+    *length = (croft_u16) (*length + added);
+    return fits;
+}
+
 croft_bool croft_bytes_equal(croft_bytes_view a, croft_bytes_view b)
 {
     croft_u16 index;
