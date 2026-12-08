@@ -212,6 +212,80 @@ fn lists_the_names_in_a_folder() {
     fs::remove_dir_all(output).ok();
 }
 
+/// `Files.list` through StdioFiles never joins a folder and a name past the
+/// longest path it passes on: a folder whose path with a name in it is too
+/// long is `Unreadable`, like any path that's too long, and a name longer
+/// than a string holds is `NoRoom` before it's joined to anything. Only some
+/// file systems take a name over 255 bytes, so that part is skipped where
+/// one can't be made.
+#[test]
+fn lists_folders_with_long_names() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/long_names");
+    let output = generate(&source, "test", "long_names");
+
+    let built = compile(
+        &output,
+        &[
+            "croft_runtime.c",
+            "croft_files.c",
+            "program.c",
+            "-o",
+            "program",
+        ],
+    );
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let run = |folder: &str| {
+        std::process::Command::new(output.join("program"))
+            .arg(folder)
+            .current_dir(&output)
+            .output()
+            .expect("it runs")
+    };
+
+    // 200 + 1 + 4 bytes, well under the longest path.
+    let fits = "f".repeat(200);
+    fs::create_dir_all(output.join(&fits).join("docs")).expect("a folder");
+    fs::write(output.join(&fits).join("a.md"), "").expect("a file");
+
+    let listed = run(&fits);
+    assert_eq!(String::from_utf8_lossy(&listed.stderr), "");
+    assert_eq!(String::from_utf8_lossy(&listed.stdout), "a.md\ndocs/\n");
+    assert_eq!(listed.status.code(), Some(0));
+
+    // 200 + 1 + 100 bytes, past the longest path StdioFiles passes on.
+    let deep = "d".repeat(200);
+    fs::create_dir_all(output.join(&deep)).expect("a folder");
+    fs::write(output.join(&deep).join("n".repeat(100)), "").expect("a file");
+
+    let too_long = run(&deep);
+    assert_eq!(
+        String::from_utf8_lossy(&too_long.stderr),
+        "Std.Files.Unreadable\n"
+    );
+    assert_eq!(too_long.status.code(), Some(1));
+
+    // 600 bytes of UTF-8 in one name, which APFS takes and ext4 doesn't.
+    fs::create_dir_all(output.join("wide")).expect("a folder");
+
+    if fs::write(output.join("wide").join("日".repeat(200)), "").is_ok() {
+        let wide = run("wide");
+        assert_eq!(String::from_utf8_lossy(&wide.stderr), "Std.Files.NoRoom\n");
+        assert_eq!(wide.status.code(), Some(1));
+    }
+
+    fs::remove_dir_all(output).ok();
+}
+
 /// `Files.make_folder` makes each folder on the way and leaves one that is
 /// already there, and `Files.copy` copies a file longer than a `Bytes`
 /// holds; copying one that isn't there is `NotFound`.

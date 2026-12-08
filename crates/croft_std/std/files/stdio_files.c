@@ -493,24 +493,40 @@ void croft_files_make_folder(croft_string_view path, croft_result_unit_error *ou
 }
 
 #ifdef CROFT_HAS_FOLDERS
-/* Whether the entry called `name` in `folder`, a C string, is a folder. */
-static croft_bool is_folder(const char *folder, const char *name)
+/* The entry called `name`, `length` bytes long, in `folder`, both C strings,
+   as one path in `out`, which has room for CROFT_PATH_CAPACITY bytes and a
+   NUL. Gives 0 for a path longer than that, as to_path does, so a long name
+   is never written past the end of `out`. */
+static croft_bool join_path(const char *folder, const char *name, size_t length, char *out)
 {
-    char path[2 * CROFT_PATH_CAPACITY + 2];
+    size_t at = strlen(folder);
+    size_t separator = at > 0 && folder[at - 1] != '/' ? 1 : 0;
 
-    struct stat info;
+    out[0] = '\0';
 
-    size_t length = strlen(folder);
-
-    strcpy(path, folder);
-
-    if (length > 0 && folder[length - 1] != '/') {
-        strcat(path, "/");
+    if (at + separator + length > CROFT_PATH_CAPACITY) {
+        return 0;
     }
 
-    strcat(path, name);
+    memcpy(out, folder, at);
 
-    return stat(path, &info) == 0 && S_ISDIR(info.st_mode);
+    if (separator) {
+        out[at] = '/';
+        at++;
+    }
+
+    memcpy(out + at, name, length);
+    out[at + length] = '\0';
+
+    return 1;
+}
+
+/* Stops listing with `code`, leaving no names behind. */
+static void stop_listing(DIR *dir, croft_result_list_string_error *out, croft_u16 code)
+{
+    closedir(dir);
+    croft_clear(out, sizeof *out);
+    fail(&out->error, code);
 }
 
 /* Whether a comes before b, byte by byte, the shorter first when one starts
@@ -529,11 +545,15 @@ static croft_bool comes_before(const croft_string *a, const croft_string *b)
 }
 #endif
 
-/* Each name is put in order as it is read, so the list is always sorted. */
+/* Each name is put in order as it is read, so the list is always sorted. A
+   name longer than a string holds is NoRoom, and one whose path, joined to
+   the folder's, is longer than CROFT_PATH_CAPACITY is Unreadable, like any
+   path that's too long. */
 void croft_files_list(croft_string_view folder, croft_result_list_string_error *out)
 {
 #ifdef CROFT_HAS_FOLDERS
     char name[CROFT_PATH_CAPACITY + 1];
+    char path[CROFT_PATH_CAPACITY + 1];
     croft_u16 capacity = (croft_u16) (sizeof out->value.items / sizeof out->value.items[0]);
     croft_u16 room = (croft_u16) sizeof out->value.items[0].text;
     croft_string found;
@@ -568,12 +588,23 @@ void croft_files_list(croft_string_view folder, croft_result_list_string_error *
             continue;
         }
 
-        inner = is_folder(name, entry->d_name);
+        /* Checked before the name is joined to anything. */
+        if (out->value.length >= capacity || length > room) {
+            stop_listing(dir, out, CROFT_ERROR_Std_Files_NoRoom);
 
-        if (out->value.length >= capacity || length + inner > room) {
-            closedir(dir);
-            croft_clear(out, sizeof *out);
-            fail(&out->error, CROFT_ERROR_Std_Files_NoRoom);
+            return;
+        }
+
+        if (!join_path(name, entry->d_name, length, path)) {
+            stop_listing(dir, out, CROFT_ERROR_Std_Files_Unreadable);
+
+            return;
+        }
+
+        inner = is_folder_path(path);
+
+        if (length + inner > room) {
+            stop_listing(dir, out, CROFT_ERROR_Std_Files_NoRoom);
 
             return;
         }
