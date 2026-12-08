@@ -1354,6 +1354,19 @@ fn checks_rules_in_every_build_by_default() {
         (Some(1), "Beds.keep: bed must satisfy Made".to_string())
     );
 
+    assert_eq!(
+        run("checked", "event"),
+        (
+            Some(1),
+            "Bed.Changed: sheets must satisfy Range(0, 100000)".to_string()
+        )
+    );
+
+    assert_eq!(
+        run("checked", "event_custom"),
+        (Some(1), "Bed.Changed: turned must satisfy Even".to_string())
+    );
+
     assert_eq!(run("unchecked", "argument"), (Some(0), String::new()));
     assert_eq!(run("unchecked", "invariant"), (Some(0), String::new()));
     assert_eq!(run("unchecked", "error_with"), (Some(0), String::new()));
@@ -1365,6 +1378,8 @@ fn checks_rules_in_every_build_by_default() {
     assert_eq!(run("unchecked", "name"), (Some(0), String::new()));
     assert_eq!(run("unchecked", "port"), (Some(0), String::new()));
     assert_eq!(run("unchecked", "repository"), (Some(0), String::new()));
+    assert_eq!(run("unchecked", "event"), (Some(0), String::new()));
+    assert_eq!(run("unchecked", "event_custom"), (Some(0), String::new()));
     fs::remove_dir_all(output).ok();
     fs::remove_dir_all(unchecked_output).ok();
 }
