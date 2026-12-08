@@ -272,18 +272,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         let amount = match constant {
             Some(amount) => amount.to_string(),
-            None => {
-                let amount = self.value(right, &Type::Int);
-                let temp = self.temp(&Type::Int);
-                self.line(format!("{temp} = {amount};"));
-
-                self.line(format!(
-                    "CROFT_CHECK({temp} >= 0 && {temp} < {MAX_SHIFT}, \"shift by less than 0 or more than {}\");",
-                    MAX_SHIFT - 1
-                ));
-
-                temp
-            }
+            None => self.shift_amount(right),
         };
 
         let name = if is_left {
@@ -293,6 +282,32 @@ impl<'g, 'a> Writer<'g, 'a> {
         };
 
         format!("{name}({value}, {amount})")
+    }
+
+    /// A shift amount known only while running, kept in a variable. Checked
+    /// builds stop when it's outside 0 to 31. With checks off only its low 5
+    /// bits are kept, as Rust's release builds do, so shifting by 40 shifts
+    /// by 8 and shifting by -1 shifts by 31.
+    fn shift_amount(&mut self, right: &Expr) -> String {
+        let amount = self.value(right, &Type::Int);
+        let temp = self.temp(&Type::Int);
+        self.line(format!("{temp} = {amount};"));
+
+        if !self.gen.checks() {
+            self.line(format!(
+                "{temp} = (croft_int) ((unsigned long) {temp} & {}UL);",
+                MAX_SHIFT - 1
+            ));
+
+            return temp;
+        }
+
+        self.line(format!(
+            "CROFT_CHECK({temp} >= 0 && {temp} < {MAX_SHIFT}, \"shift by less than 0 or more than {}\");",
+            MAX_SHIFT - 1
+        ));
+
+        temp
     }
 
     /// The two sides of `+` on `Bytes`, as views, and the type with room

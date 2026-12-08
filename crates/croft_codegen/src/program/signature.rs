@@ -123,16 +123,19 @@ impl<'a> Generator<'a> {
 }
 
 impl<'g, 'a> Writer<'g, 'a> {
-    /// Records the values each whole-number parameter can be.
+    /// Records the values each whole-number parameter can be: its `Range`
+    /// when the target checks it, else what its C type holds.
     pub fn note_parameter_ranges(
         &mut self,
         parameters: &[(String, Type)],
         ranges: &[Option<Span>],
     ) {
         for ((name, _), range) in parameters.iter().zip(ranges) {
-            if let Some(range) = range {
-                self.note_range(&format!("p_{name}"), *range);
-            }
+            let Some(range) = range.and_then(|range| self.gen.held_range(range)) else {
+                continue;
+            };
+
+            self.note_range(&format!("p_{name}"), range);
         }
     }
 

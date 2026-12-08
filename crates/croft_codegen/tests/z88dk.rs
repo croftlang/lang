@@ -101,7 +101,7 @@ const PROGRAMS: [&str; 22] = [
 
 /// The arguments for each run of the `arithmetic` program, the same as its
 /// desktop test in run.rs gives.
-const ARITHMETIC: [&str; 51] = [
+const ARITHMETIC: [&str; 59] = [
     "add 2147483646 1",
     "add 2147483647 1",
     "subtract -2147483648 1",
@@ -153,6 +153,14 @@ const ARITHMETIC: [&str; 51] = [
     "checked_multiply 65536 32768",
     "checked_multiply -65536 32768",
     "decimal_clamp 0 3",
+    "shift 1 40",
+    "shift 1 -1",
+    "shift_right -256 36",
+    "ranged_add 2000000000 2000000000",
+    "ranged_multiply 65535 65535",
+    "ranged_negate -2147483648",
+    "ranged_abs -2147483648",
+    "ranged_get -5",
 ];
 
 /// Whether docker runs and already has the z88dk image.

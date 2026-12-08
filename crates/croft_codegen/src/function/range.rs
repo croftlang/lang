@@ -10,6 +10,11 @@
 //! ever one 32 bits can hold: arithmetic that may go past them is worked out
 //! by a runtime function that checks, or wraps around, so its result has no
 //! range.
+//!
+//! A `Range` on a parameter or a field counts only when the target checks
+//! it. With `checks = false` nothing does, so such a number can be anything
+//! the C type it's kept in holds, and arithmetic on it must never count on
+//! more: past 32 bits it wraps around, as Rust's release builds do.
 
 use croft_analysis::types::Resolved;
 use croft_analysis::{Meaning, Type};
@@ -18,7 +23,7 @@ use croft_syntax::ast::{BinaryOp, Expr, ExprKind, UnaryOp};
 use super::Writer;
 use crate::types::bounds::is_string;
 use crate::types::constant::evaluate;
-use crate::types::width::declared_range;
+use crate::types::width::{declared_range, width_for, width_range};
 
 /// The lowest value a C `int` holds on every machine: `INT_MIN` with 16
 /// bits, leaving out -32768, which one's complement machines cannot hold.
@@ -194,7 +199,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             ExprKind::Name(name) => match self.gen.facts.meaning(value.id) {
                 Some(Meaning::OwnField) => {
                     let owner = self.own.as_ref()?.owner.as_ref()?;
-                    self.gen.field_range(owner, name)
+                    self.gen.held_range(self.gen.field_range(owner, name)?)
                 }
                 _ => {
                     let (c, _) = self.lookup(name)?;
@@ -207,7 +212,9 @@ impl<'g, 'a> Writer<'g, 'a> {
                 }
 
                 match (self.type_of(inner, None), field.name.as_str()) {
-                    (Type::Named(owner), name) => self.gen.field_range(&owner, name),
+                    (Type::Named(owner), name) => {
+                        self.gen.held_range(self.gen.field_range(&owner, name)?)
+                    }
                     (ty, "length") => Some(Span::new(0, self.most_held(&ty)?)),
                     _ => None,
                 }
@@ -305,6 +312,21 @@ impl<'g, 'a> Writer<'g, 'a> {
 }
 
 impl<'a> crate::Generator<'a> {
+    /// The values a parameter or field whose `Range` allows `declared` can
+    /// really be. With checks on, each value is checked against it on the
+    /// way in, so it's `declared`. With them off nothing checks it, so it's
+    /// whatever the C type it's kept in holds, and nothing is known of one
+    /// kept in a `croft_int`.
+    pub fn held_range(&self, declared: Span) -> Option<Span> {
+        if self.checks() {
+            return Some(declared);
+        }
+
+        let (low, high) = width_range(width_for(declared.low, declared.high))?;
+
+        Some(Span::new(low, high))
+    }
+
     /// The values a whole-number field can hold, from its `Range`.
     pub fn field_range(&self, owner: &Resolved, field: &str) -> Option<Span> {
         let fields = self.model.fields(owner);

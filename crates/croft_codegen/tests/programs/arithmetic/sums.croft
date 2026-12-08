@@ -41,6 +41,9 @@ context Sums {
         if operation == "shift" {
             a << b
         }
+        if operation == "shift_right" {
+            a >> b
+        }
         if operation == "sum" {
             [a, b].sum(n -> n)
         }
@@ -63,6 +66,35 @@ context Sums {
             divide_by_negative(a, b)
         }
         remainder_small(a, b)
+    }
+
+    // Ranges a build with checks off doesn't check, so its arithmetic can't
+    // count on them: each answer wraps around in 32 bits as `+` does, and
+    // `get` still tests for an index below zero.
+    fn ranged_add(a: Int where Range(0, 1000000000), b: Int where Range(0, 1000000000)): Int = a + b
+
+    fn ranged_multiply(a: Int where Range(0, 46340), b: Int where Range(0, 46340)): Int = a * b
+
+    fn ranged_negate(a: Int where Range(-2147483647, 2147483647)): Int = -a
+
+    fn ranged_abs(a: Int where Range(-2147483647, 2147483647)): Int = abs(a)
+
+    fn ranged_get(at: Int where Range(0, 1000)): Int = [7, 8, 9].get(at).unwrap_or(-1)
+
+    fn work_out_ranged(operation: String, a: Int, b: Int): Int = {
+        if operation == "ranged_add" {
+            ranged_add(a, b)
+        }
+        if operation == "ranged_multiply" {
+            ranged_multiply(a, b)
+        }
+        if operation == "ranged_negate" {
+            ranged_negate(a)
+        }
+        if operation == "ranged_abs" {
+            ranged_abs(a)
+        }
+        ranged_get(a)
     }
 
     // Each whole number becomes a decimal of hundredths, which must fit in
@@ -121,7 +153,11 @@ context Sums {
             if operation.starts_with("small") {
                 Console.print(work_out_small(operation, a, b).to_string())
             }
-            let other = !operation.starts_with("checked") && !operation.starts_with("small")
+            if operation.starts_with("ranged") {
+                Console.print(work_out_ranged(operation, a, b).to_string())
+            }
+            let worked = operation.starts_with("checked") || operation.starts_with("ranged")
+            let other = !worked && !operation.starts_with("small")
             if !operation.starts_with("decimal") && other {
                 Console.print(work_out(operation, a, b, c).to_string())
             }

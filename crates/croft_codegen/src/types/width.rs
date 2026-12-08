@@ -54,3 +54,15 @@ pub fn width_for(low: i64, high: i64) -> &'static str {
         _ => "croft_int",
     }
 }
+
+/// Every value `width`, a C type `width_for` gives, can hold, or `None` for
+/// a `croft_int`, which holds every whole number.
+pub fn width_range(width: &str) -> Option<(i64, i64)> {
+    match width {
+        "croft_u8" => Some((0, 255)),
+        "croft_i8" => Some((-128, 127)),
+        "croft_i16" => Some((-32768, 32767)),
+        "croft_u16" => Some((0, 65535)),
+        _ => None,
+    }
+}
