@@ -512,10 +512,13 @@ fails the request with `Unreachable` before anything is sent. The headers go
 only to the origin the program named: once a redirect leads to another
 scheme, host or port, none of them are sent again.
 `Std.Random` has the `Random` port, with `between(low, high)`, a whole number
-from `low` to `high` with both ends included, and the `SeededRandom` adapter:
-`Random = "SeededRandom"` in `croft.toml`. It is a xorshift32 generator,
-seeded from C's `time` the first time it is used, so it is no good for
-anything secret. `low` above `high` breaks `between`'s contract.
+from `low` to `high` with both ends included, and two adapters. `SeededRandom`
+(`Random = "SeededRandom"` in `croft.toml`) is a xorshift32 generator, seeded
+from C's `time` and the process id the first time it's used, so it's no good
+for anything secret. `SystemRandom` reads the operating system's own random
+numbers (`arc4random_buf`, `getrandom`, WASI's `random_get` or `/dev/urandom`)
+and stops the program when there are none to read. `low` above `high` breaks
+`between`'s contract.
 `Std.Time` has the values `Date`, a `year` from 1 to 9999, `month` and `day`
 on the Gregorian calendar, only ever a day its month has, so 30 February and
 29 February 2025 are no date, and `Time`, an `hour`, `minute` and `second` on a

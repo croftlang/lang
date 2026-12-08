@@ -65,12 +65,28 @@ pub const CONTEXTS: [Context; 6] = [
     Context {
         name: "Std.Random",
         source: include_str!("../std/random/random.croft"),
-        adapters: &[Adapter {
-            name: "SeededRandom",
-            file: "croft_random.c",
-            c: include_str!("../std/random/seeded_random.c"),
-            links: &[],
-        }],
+        adapters: &[
+            Adapter {
+                name: "SeededRandom",
+                file: "croft_random.c",
+                c: concat!(
+                    include_str!("../std/random/seeded_random.c"),
+                    "\n",
+                    include_str!("../std/random/between.c")
+                ),
+                links: &[],
+            },
+            Adapter {
+                name: "SystemRandom",
+                file: "croft_system_random.c",
+                c: concat!(
+                    include_str!("../std/random/system_random.c"),
+                    "\n",
+                    include_str!("../std/random/between.c")
+                ),
+                links: &[],
+            },
+        ],
     },
     Context {
         name: "Std.Time",
@@ -187,6 +203,11 @@ mod tests {
             Some("croft_random.c")
         );
         assert!(links_for("croft_random.c").is_empty());
+        assert_eq!(
+            adapter("Std.Random", "SystemRandom").map(|a| a.file),
+            Some("croft_system_random.c")
+        );
+        assert!(links_for("croft_system_random.c").is_empty());
         assert!(links_for("program.c").is_empty());
     }
 }

@@ -6,7 +6,7 @@ mod support;
 
 use std::fs;
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use support::{compile, generate, has_c_compiler, run_program, run_program_at};
 
@@ -111,28 +111,21 @@ fn reads_and_writes_files() {
     fs::remove_dir_all(output).ok();
 }
 
-/// Std.Random through SeededRandom: thousands of rolls each land in their
-/// range, whole range included, and every side of a die comes up. With
-/// `low` above `high`, known only while running, the program stops.
-#[test]
-fn rolls_within_range() {
+/// Builds the `random` program for `target` in its own folder, called
+/// after `name`, with its adapter's C in `adapter` and any `extra` options
+/// for the C compiler. Gives the folder, and `None` without a C compiler.
+fn build_random(target: &str, name: &str, adapter: &str, extra: &[&str]) -> Option<PathBuf> {
     if !has_c_compiler() {
-        return;
+        return None;
     }
 
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/random");
-    let output = generate(&source, "test", "random");
+    let output = generate(&source, target, name);
 
-    let built = compile(
-        &output,
-        &[
-            "croft_runtime.c",
-            "croft_random.c",
-            "program.c",
-            "-o",
-            "program",
-        ],
-    );
+    let mut arguments = vec!["croft_runtime.c", adapter, "program.c", "-o", "program"];
+    arguments.extend_from_slice(extra);
+
+    let built = compile(&output, &arguments);
 
     assert!(
         built.status.success(),
@@ -140,28 +133,108 @@ fn rolls_within_range() {
         String::from_utf8_lossy(&built.stderr)
     );
 
-    let run = |arguments: &[&str]| {
-        std::process::Command::new(output.join("program"))
-            .args(arguments)
-            .output()
-            .expect("it runs")
-    };
+    Some(output)
+}
 
-    let rolled = run(&[]);
+/// Runs the program built in `folder` with `arguments`.
+fn run_in(folder: &Path, arguments: &[&str]) -> std::process::Output {
+    std::process::Command::new(folder.join("program"))
+        .args(arguments)
+        .output()
+        .expect("it runs")
+}
+
+/// Thousands of rolls each land in their range, whole range included, and
+/// every side of a die comes up. With `low` above `high`, known only while
+/// running, the program stops, naming `adapter`. Two runs straight after
+/// each other draw different numbers.
+fn rolls_through(folder: &Path, adapter: &str) {
+    let rolled = run_in(folder, &[]);
     assert_eq!(String::from_utf8_lossy(&rolled.stdout), "ok\n");
     assert!(rolled.status.success());
 
-    let once = run(&["4", "4"]);
+    let once = run_in(folder, &["4", "4"]);
     assert_eq!(String::from_utf8_lossy(&once.stdout), "4\n");
 
-    let reversed = run(&["6", "1"]);
+    let reversed = run_in(folder, &["6", "1"]);
     assert_eq!(reversed.status.code(), Some(1));
 
     assert_eq!(
         String::from_utf8_lossy(&reversed.stderr),
-        "SeededRandom.between: low <= high must hold\n"
+        format!("{adapter}.between: low <= high must hold\n")
     );
 
+    let first = run_in(folder, &["draw"]);
+    let second = run_in(folder, &["draw"]);
+
+    assert!(first.status.success());
+    assert_eq!(String::from_utf8_lossy(&first.stdout).split(' ').count(), 3);
+    assert_ne!(first.stdout, second.stdout);
+}
+
+/// Std.Random through SeededRandom, whose seed mixes in the process, so
+/// runs in the same second still differ.
+#[test]
+fn rolls_within_range() {
+    let Some(output) = build_random("test", "random", "croft_random.c", &[]) else {
+        return;
+    };
+
+    rolls_through(&output, "SeededRandom");
+    fs::remove_dir_all(output).ok();
+}
+
+/// Std.Random through SystemRandom, which reads the operating system's
+/// random numbers.
+#[test]
+fn rolls_through_the_system() {
+    let Some(output) = build_random("system", "random", "croft_system_random.c", &[]) else {
+        return;
+    };
+
+    rolls_through(&output, "SystemRandom");
+    fs::remove_dir_all(output).ok();
+}
+
+/// SystemRandom reads the file `CROFT_RANDOM_FILE` names when a build
+/// defines it, and stops the program when it can't read it, since it has
+/// no number to give.
+#[test]
+fn stops_when_the_system_has_no_random_numbers() {
+    let Some(output) = build_random(
+        "system",
+        "random_missing",
+        "croft_system_random.c",
+        &["-DCROFT_RANDOM_FILE=\"no_such_random_file\""],
+    ) else {
+        return;
+    };
+
+    let ran = run_in(&output, &["1", "6"]);
+    assert_eq!(ran.status.code(), Some(1));
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "");
+
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stderr),
+        "SystemRandom.between: can't read random numbers from the system\n"
+    );
+
+    fs::remove_dir_all(output).ok();
+
+    if !Path::new("/dev/urandom").exists() {
+        return;
+    }
+
+    let Some(output) = build_random(
+        "system",
+        "random_file",
+        "croft_system_random.c",
+        &["-DCROFT_RANDOM_FILE=\"/dev/urandom\""],
+    ) else {
+        return;
+    };
+
+    rolls_through(&output, "SystemRandom");
     fs::remove_dir_all(output).ok();
 }
 
