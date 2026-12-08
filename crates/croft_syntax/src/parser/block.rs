@@ -111,6 +111,11 @@ impl Parser {
     /// `Coins(count)`, `Item.Gold(amount)`, `None`, or a pattern for each
     /// field in the brackets, as in `Err(FileError.NotFound)`.
     fn parse_pattern(&mut self) -> ParseResult<Pattern> {
+        self.nested(Self::parse_pattern_inside)
+    }
+
+    /// A pattern, read one level deeper than the pattern around it.
+    fn parse_pattern_inside(&mut self) -> ParseResult<Pattern> {
         let path = self.parse_path()?;
         let mut arguments = Vec::new();
 
