@@ -432,3 +432,37 @@ fn code(found: Option<Result<Coin, Wrapped>>): Int = match found {
             (path
               (identifier)))
           (integer))))))
+
+================================================================================
+A value named uses outside a context map
+================================================================================
+
+context Shop {
+  fn count(uses: Int): Int = {
+    let more = uses + 1
+    more
+  }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (context_declaration
+    (type_identifier)
+    (declaration_list
+      (function_declaration
+        (identifier)
+        (parameters
+          (parameter
+            (identifier)
+            (type
+              (type_identifier))))
+        (type
+          (type_identifier))
+        (block
+          (let_statement
+            (identifier)
+            (binary_expression
+              (identifier)
+              (integer)))
+          (identifier))))))

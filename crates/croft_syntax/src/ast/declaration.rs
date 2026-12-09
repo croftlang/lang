@@ -161,6 +161,16 @@ pub struct ConstraintDecl {
     pub body: Expr,
 }
 
+/// `Scoring uses Dungeon` in a domain's `contexts`: Scoring is downstream of
+/// Dungeon, so Scoring may import what Dungeon exports.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ContextUse {
+    /// The context that uses the other, written first.
+    pub downstream: Identifier,
+    /// The context it uses, written after `uses`.
+    pub upstream: Identifier,
+}
+
 /// `domain Game { ... } = { ... }`: the whole program. It lists the contexts
 /// the domain is divided into, imports what they export, and its body runs first.
 #[derive(Debug, Clone, PartialEq)]
@@ -169,9 +179,8 @@ pub struct DomainDecl {
     pub name: Identifier,
     /// Every context named in `contexts`, once for each time it is written.
     pub contexts: Vec<Identifier>,
-    /// The context map: `Dungeon -> Scoring` means Scoring is downstream of
-    /// Dungeon, so Scoring may import what Dungeon exports.
-    pub relations: Vec<(Identifier, Identifier)>,
+    /// The context map: each `Scoring uses Dungeon` line, in the order written.
+    pub relations: Vec<ContextUse>,
     /// What it imports from contexts with `import { ... } from`.
     pub imports: Vec<ImportDecl>,
     /// The ports the body calls, as a service lists them.

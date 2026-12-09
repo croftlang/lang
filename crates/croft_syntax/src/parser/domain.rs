@@ -1,8 +1,9 @@
-//! `domain Game { contexts { Dungeon -> Scoring } import { ... } from X  calls { Keyboard } } = { ... }`
+//! `domain Game { contexts { Scoring uses Dungeon } import { ... } from X  calls { Keyboard } } = { ... }`
 
 use super::{ParseResult, Parser};
-use crate::ast::{DomainDecl, Identifier};
+use crate::ast::{ContextUse, DomainDecl, Identifier};
 use crate::keyword::Keyword;
+use crate::span::Diagnostic;
 use crate::token::TokenKind;
 
 impl Parser {
@@ -51,29 +52,87 @@ impl Parser {
         })
     }
 
-    /// `{ Dungeon -> Scoring  Dungeon -> Platform }`: each arrow goes from an
-    /// upstream context to one downstream of it.
+    /// `{ Scoring uses Dungeon  Platform uses Dungeon  Settings }`: each line
+    /// names a context, and with `uses` the context upstream of it.
     fn parse_context_map(
         &mut self,
         contexts: &mut Vec<Identifier>,
-        relations: &mut Vec<(Identifier, Identifier)>,
+        relations: &mut Vec<ContextUse>,
     ) -> ParseResult<()> {
         self.expect(&TokenKind::LeftBrace)?;
 
         while !self.eat(&TokenKind::RightBrace) {
-            let mut upstream = self.expect_identifier()?;
-            contexts.push(upstream.clone());
+            let downstream = self.expect_identifier()?;
 
-            while self.eat(&TokenKind::Arrow) {
-                let downstream = self.expect_identifier()?;
-                contexts.push(downstream.clone());
-                relations.push((upstream, downstream.clone()));
-                upstream = downstream;
+            if self.check(&TokenKind::Arrow) {
+                return Err(self.old_arrow(downstream));
+            }
+
+            contexts.push(downstream.clone());
+
+            if self.check_word("uses") {
+                self.advance();
+
+                let upstream = self.expect_identifier()?;
+                contexts.push(upstream.clone());
+
+                if self.check_word("uses") {
+                    return Err(self.chained_uses(&downstream, &upstream));
+                }
+
+                relations.push(ContextUse {
+                    downstream,
+                    upstream,
+                });
             }
 
             self.eat(&TokenKind::Comma);
         }
 
         Ok(())
+    }
+
+    /// `Routing -> Shipping`, the old way to write the map: the error shows
+    /// each arrow as the `uses` line that replaces it.
+    fn old_arrow(&mut self, first: Identifier) -> Diagnostic {
+        let span = self.span();
+        let mut chain = vec![first.name];
+
+        while self.eat(&TokenKind::Arrow) {
+            let Ok(next) = self.expect_identifier() else {
+                break;
+            };
+
+            chain.push(next.name);
+        }
+
+        let written = chain.join(" -> ");
+        let lines: Vec<String> = (chain.windows(2))
+            .map(|pair| format!("`{} uses {}`", pair[1], pair[0]))
+            .collect();
+        let message = format!(
+            "the context map names the context that uses another first: write {} instead of `{written}`",
+            lines.join(" and "),
+        );
+
+        Diagnostic::new(message, span)
+    }
+
+    /// `Reports uses Scoring uses Dungeon`: one `uses` per line.
+    fn chained_uses(&mut self, downstream: &Identifier, upstream: &Identifier) -> Diagnostic {
+        let span = self.span();
+        self.advance();
+
+        let next = match self.expect_identifier() {
+            Ok(next) => next.name,
+            Err(_) => "Other".to_string(),
+        };
+
+        let message = format!(
+            "write one `uses` per line: `{} uses {}` and `{} uses {next}`",
+            downstream.name, upstream.name, upstream.name,
+        );
+
+        Diagnostic::new(message, span)
     }
 }

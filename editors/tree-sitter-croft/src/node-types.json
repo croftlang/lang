@@ -1257,16 +1257,27 @@
   {
     "type": "context_relation",
     "named": true,
-    "fields": {},
-    "children": {
-      "multiple": true,
-      "required": true,
-      "types": [
-        {
-          "type": "type_identifier",
-          "named": true
-        }
-      ]
+    "fields": {
+      "downstream": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "type_identifier",
+            "named": true
+          }
+        ]
+      },
+      "upstream": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "type_identifier",
+            "named": true
+          }
+        ]
+      }
     }
   },
   {
@@ -5254,6 +5265,10 @@
   {
     "type": "type_identifier",
     "named": true
+  },
+  {
+    "type": "uses",
+    "named": false
   },
   {
     "type": "value",

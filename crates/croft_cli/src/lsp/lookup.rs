@@ -257,9 +257,9 @@ fn context_names(state: &ProjectState) -> impl Iterator<Item = (String, Span)> +
         .map(|from| (from.text(), from.span()));
 
     let listed = (program.domains.iter()).flat_map(|domain| {
-        let arrows = (domain.relations.iter()).flat_map(|(from, to)| [from, to]);
+        let uses = (domain.relations.iter()).flat_map(|uses| [&uses.downstream, &uses.upstream]);
 
-        (domain.contexts.iter().chain(arrows)).map(|name| (name.name.clone(), name.span))
+        (domain.contexts.iter().chain(uses)).map(|name| (name.name.clone(), name.span))
     });
 
     declared.chain(used).chain(called).chain(listed)
@@ -663,18 +663,21 @@ fn describe_context(state: &ProjectState, name: &str) -> Option<String> {
 /// uses and the ports it calls.
 fn domain_outline(domain: &DomainDecl) -> String {
     let mut lines = vec![format!("domain {} {{", domain.name.name)];
-    let arrows = domain.relations.iter().flat_map(|(from, to)| [from, to]);
-    let in_arrows: Vec<&str> = arrows.map(|name| name.name.as_str()).collect();
+    let uses = (domain.relations.iter()).flat_map(|uses| [&uses.downstream, &uses.upstream]);
+    let in_uses: Vec<&str> = uses.map(|name| name.name.as_str()).collect();
 
     lines.push("  contexts {".to_string());
 
-    for (from, to) in &domain.relations {
-        lines.push(format!("    {} -> {}", from.name, to.name));
+    for uses in &domain.relations {
+        lines.push(format!(
+            "    {} uses {}",
+            uses.downstream.name, uses.upstream.name
+        ));
     }
 
     let mut alone: Vec<&str> = (domain.contexts.iter())
         .map(|name| name.name.as_str())
-        .filter(|name| !in_arrows.contains(name))
+        .filter(|name| !in_uses.contains(name))
         .collect();
 
     alone.dedup();

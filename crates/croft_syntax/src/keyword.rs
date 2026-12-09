@@ -1,5 +1,5 @@
-//! Reserved words. Words such as `on`, `for`, `from`, `when`, `as`, `include`
-//! and `contexts` are only special in one place, so they stay identifiers and
+//! Reserved words. Words such as `on`, `for`, `from`, `when`, `as`, `include`,
+//! `contexts` and `uses` are only special in one place, so they stay identifiers and
 //! the parser checks for them where they are expected.
 
 /// A reserved word.

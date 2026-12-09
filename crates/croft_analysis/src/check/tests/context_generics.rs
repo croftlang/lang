@@ -163,7 +163,7 @@ fn makes_one_instance_for_every_context_and_the_domain() {
      }";
 
     let domain = "domain Program {\n\
-         contexts {\n Front -> Middle\n Middle -> Back\n Front -> Back\n }\n\
+         contexts {\n Middle uses Front\n Back uses Middle\n Back uses Front\n }\n\
          import { Pair, made } from Front\n\
          import { swap } from Middle\n\
          import { total } from Back\n\

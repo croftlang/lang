@@ -142,7 +142,7 @@ A domain with a context map
 
 domain Game {
     contexts {
-        Dungeon -> Scoring
+        Scoring uses Dungeon
         Shop
     }
     calls { Screen, Keyboard }
@@ -573,3 +573,34 @@ context Dungeon {
           (identifier)
           (parameters)
           (identifier))))))
+
+================================================================================
+A context map with several uses lines
+================================================================================
+
+domain Logistics {
+  contexts {
+    Shipping uses Routing, Billing uses Shipping
+    Platform uses Shipping
+    Reports
+  }
+} = Unit
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (domain_declaration
+    (type_identifier)
+    (context_map
+      (context_relation
+        (type_identifier)
+        (type_identifier))
+      (context_relation
+        (type_identifier)
+        (type_identifier))
+      (context_relation
+        (type_identifier)
+        (type_identifier))
+      (context_relation
+        (type_identifier)))
+    (identifier)))

@@ -4,8 +4,8 @@
 domain Logistics {
   // Shipping finds routes through Routing; Platform fills Shipping's ports.
   contexts {
-    Routing -> Shipping
-    Shipping -> Platform
+    Shipping uses Routing
+    Platform uses Shipping
   }
 
   import { Booking, Handling, Tracking, SAMPLE_CARGO } from Shipping
