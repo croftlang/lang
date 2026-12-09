@@ -1032,6 +1032,135 @@ fn writes_files_safely_beside_others() {
     fs::remove_dir_all(output).ok();
 }
 
+/// `Files.copy` leaves a file copied onto itself as it was, through any
+/// path, link or hard link to it, refuses a folder before it makes or
+/// changes anything at the copy's path, and writes a temporary file first,
+/// so a copy that fails part way leaves the file it would replace as it
+/// was. It writes through a symbolic link, leaving the link, and keeps the
+/// old file's permissions.
+#[cfg(unix)]
+#[test]
+fn copies_files_safely_onto_others() {
+    use std::os::unix::fs::{symlink, MetadataExt, PermissionsExt};
+
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/copied_files");
+    let output = generate(&source, "test", "copied_files");
+
+    let built = compile(
+        &output,
+        &[
+            "croft_runtime.c",
+            "croft_files.c",
+            "program.c",
+            "-o",
+            "program",
+        ],
+    );
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    // The shell ignores the signal a write past the limit sends, so the
+    // write fails instead, and a known umask shows a new file's permissions.
+    let run_limited = |limit: &str, from: &str, to: &str| {
+        let ran = std::process::Command::new("sh")
+            .args([
+                "-c",
+                &format!("trap '' XFSZ; ulimit -f {limit}; umask 022; exec ./program {from} {to}"),
+            ])
+            .current_dir(&output)
+            .output()
+            .expect("it runs");
+
+        (
+            String::from_utf8_lossy(&ran.stdout).into_owned(),
+            String::from_utf8_lossy(&ran.stderr).into_owned(),
+        )
+    };
+
+    let run = |from: &str, to: &str| run_limited("unlimited", from, to);
+    let copied = ("copied\n".to_string(), String::new());
+    let failed = |error: &str| (String::new(), format!("Std.Files.{error}\n"));
+    let read = |name: &str| fs::read_to_string(output.join(name)).expect("a file");
+    let mode = |name: &str| {
+        fs::metadata(output.join(name))
+            .expect("a file")
+            .permissions()
+            .mode()
+            & 0o777
+    };
+
+    fs::write(output.join("kept.txt"), "kept").expect("a file");
+    fs::hard_link(output.join("kept.txt"), output.join("hard.txt")).expect("a hard link");
+    symlink("kept.txt", output.join("link.txt")).expect("a link");
+
+    for to in ["kept.txt", "./kept.txt", "hard.txt", "link.txt"] {
+        assert_eq!(run("kept.txt", to), copied, "onto {to}");
+        assert_eq!(read("kept.txt"), "kept", "onto {to}");
+    }
+
+    assert_eq!(run("link.txt", "kept.txt"), copied);
+    assert_eq!(read("kept.txt"), "kept");
+    assert_eq!(
+        fs::metadata(output.join("kept.txt")).expect("a file").ino(),
+        fs::metadata(output.join("hard.txt")).expect("a file").ino()
+    );
+
+    fs::create_dir(output.join("folder")).expect("a folder");
+    assert_eq!(run("folder", "made.txt"), failed("Unreadable"));
+    assert!(!output.join("made.txt").exists());
+    fs::write(output.join("old.txt"), "old").expect("a file");
+    assert_eq!(run("folder", "old.txt"), failed("Unreadable"));
+    assert_eq!(read("old.txt"), "old");
+
+    assert_eq!(run_limited("0", "kept.txt", "old.txt"), failed("NoRoom"));
+    assert_eq!(read("old.txt"), "old");
+
+    fs::write(output.join("real.txt"), "old").expect("a file");
+    symlink("real.txt", output.join("to_real.txt")).expect("a link");
+    assert_eq!(run("kept.txt", "to_real.txt"), copied);
+    assert!(fs::symlink_metadata(output.join("to_real.txt"))
+        .expect("the link")
+        .file_type()
+        .is_symlink());
+    assert_eq!(read("real.txt"), "kept");
+
+    fs::write(output.join("secret.txt"), "old").expect("a file");
+    fs::set_permissions(output.join("secret.txt"), fs::Permissions::from_mode(0o600))
+        .expect("permissions");
+    assert_eq!(run("kept.txt", "secret.txt"), copied);
+    assert_eq!(read("secret.txt"), "kept");
+    assert_eq!(mode("secret.txt"), 0o600);
+
+    assert_eq!(run("kept.txt", "fresh.txt"), copied);
+    assert_eq!(read("fresh.txt"), "kept");
+    assert_eq!(mode("fresh.txt"), 0o644);
+
+    let mut names: Vec<String> = fs::read_dir(&output)
+        .expect("the folder")
+        .map(|entry| {
+            entry
+                .expect("an entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .filter(|name| name.ends_with('~') || name.ends_with('!'))
+        .collect();
+
+    names.sort();
+
+    assert!(names.is_empty(), "temporary files left: {names:?}");
+    fs::remove_dir_all(output).ok();
+}
+
 #[test]
 fn keeps_aggregates_through_adapters_of_the_programs_own() {
     run_program("repository_adapter");

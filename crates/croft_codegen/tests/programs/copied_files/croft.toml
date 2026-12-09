@@ -1,0 +1,5 @@
+[package]
+name = "copied_files"
+
+[target.test.adapters]
+Files = "StdioFiles"

@@ -74,8 +74,9 @@ context Files {
     fn make_folder(path: String): Result<Unit, FileError>
 
     // Copies the file, however large, replacing the copy or making it.
-    // Fails with `NotFound` when there is nothing to copy, or no folder
-    // to put the copy in.
+    // A file copied onto itself is left as it is. Fails with `NotFound`
+    // when there is nothing to copy, or no folder to put the copy in, and
+    // `Unreadable` for a folder, which it doesn't make a copy for.
     fn copy(from: String, to: String): Result<Unit, FileError>
 
     // Moves the file to `to`, which may be in another folder on the
@@ -99,7 +100,10 @@ context Files {
   // fails part way, such as on a full disk, leaves the old file as it was.
   // On a POSIX machine a file already at that name makes it fail with
   // `Unreadable` and stays as it was, a symbolic link stays a link to the
-  // file that's written, and the file keeps its permissions. Where the
+  // file that's written, and the file keeps its permissions. `copy` writes
+  // its copy the same way, so a copy onto the file it copies never empties
+  // it first, and on a POSIX machine it leaves the file as it is when the
+  // copy's path is that file, through any path, link or hard link. Where the
   // machine has POSIX's stat, it never opens anything that isn't a file,
   // such as a FIFO or a device, which could wait for ever: `read`,
   // `read_part`, `size`, `write`, `append` and `copy`, from one or onto

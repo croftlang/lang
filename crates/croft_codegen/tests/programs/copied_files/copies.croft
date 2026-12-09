@@ -1,0 +1,24 @@
+// Copies the file the first argument names to the path the last one names,
+// so a failure stops the program with the error's name, and prints `copied`.
+context Copies {
+  export { Copy }
+
+  import { Files, FileError } from Std.Files
+
+  service Copy {
+    fn run(): Result<Unit, FileError> {
+      calls { Files, Console, Arguments }
+    } = {
+      let arguments = Arguments.all()
+      let from = arguments.first.unwrap_or("")
+      let to = arguments.last.unwrap_or("")
+      Files.copy(from, to)?
+      Console.print("copied")
+    }
+  }
+}
+
+domain Program {
+  contexts { Copies }
+  import { Copy } from Copies
+} = Copy.run()?
