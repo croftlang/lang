@@ -460,3 +460,71 @@ fn explains_that_from_goes_after_the_braces() {
         "`from` goes after the `}` and applies to every name in the list: put `FileError` in an `import` of its own, `import { FileError } from Std.Files`"
     );
 }
+
+/// A body written without `=` reads as a contract block, so a statement in
+/// it gets a message that names the contract block and shows the `=`.
+#[test]
+fn explains_a_body_written_without_equals() {
+    let starts = [
+        "let y = x",
+        "set total = 1",
+        "emit Closed",
+        "issue cargo",
+        "loop {\n break\n }",
+        "break",
+        "if x > 1 { 1 }",
+    ];
+
+    for start in starts {
+        assert_eq!(
+            parse_error(&format!(
+                "context Shipping {{\n fn f(x: Int): Int {{\n {start}\n x\n }}\n}}"
+            )),
+            "`{ ... }` straight after the signature is the contract block, which holds constraints, not a body: write `fn f(...): Int = { ... }`",
+            "{start}"
+        );
+    }
+
+    assert_eq!(
+        parse_error("context Shipping {\n fn f(): Int where Range(1, 9) {\n let y = 1\n y\n }\n}"),
+        "`{ ... }` straight after the signature is the contract block, which holds constraints, not a body: write `fn f(): Int where Range(1, 9) = { ... }`"
+    );
+
+    assert_eq!(
+        parse_error(
+            "context Shipping {\n aggregate Cargo {\n id: Int\n event Closed\n command Close {\n emit Closed\n }\n }\n}"
+        ),
+        "`{ ... }` straight after the signature is the contract block, which holds constraints, not a body: write `command Close = { ... }`"
+    );
+}
+
+/// A private operation keeps `private` in the form the message shows.
+#[test]
+fn explains_a_private_body_written_without_equals() {
+    assert_eq!(
+        parse_error(
+            "context Shipping {\n service Run {\n private fn describe(x: Int): String {\n let y = x\n \"y\"\n }\n }\n}"
+        ),
+        "`{ ... }` straight after the signature is the contract block, which holds constraints, not a body: write `private fn describe(...): String = { ... }`"
+    );
+}
+
+/// When the contract block already holds lines, the body goes after it.
+#[test]
+fn explains_a_body_run_into_its_contract_block() {
+    assert_eq!(
+        parse_error(
+            "context Shipping {\n service Run {\n fn start(x: Int) {\n calls { Console }\n x > 0\n let y = x\n Console.print(\"y\")\n }\n }\n}"
+        ),
+        "`{ ... }` straight after the signature is the contract block, which holds constraints, not a body: end it before `let` and write the body after `=`: `fn start(...) { ... } = { ... }`"
+    );
+}
+
+/// A mistake in a contract line itself keeps its own message.
+#[test]
+fn keeps_the_message_for_a_broken_contract_line() {
+    assert_eq!(
+        parse_error("context Shipping {\n fn f(x: Int): Int {\n x >\n } = x\n}"),
+        "expected an expression, found `}`"
+    );
+}
