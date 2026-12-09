@@ -19,7 +19,8 @@ pub use builtin_member_docs::{built_in_member, BuiltInMember};
 pub use builtin_members::built_in_members;
 pub use builtins::built_in_doc;
 pub use check::{
-    analyze, check, Analysis, Model, Operation, StorageShape, VariantInfo, KEY_LENGTH,
+    analyze, check, whole_binary, whole_unary, Analysis, Model, Operation, StorageShape,
+    VariantInfo, KEY_LENGTH,
 };
 pub use diagnostics::{error_summary, render_diagnostic};
 pub use facts::{

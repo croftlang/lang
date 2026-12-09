@@ -72,6 +72,11 @@ impl<'a> Checker<'a> {
     /// never ending. `croft check` reports those circles, but it works out
     /// identity digits before it gets there, and code generation reads
     /// constants through here too.
+    ///
+    /// Each constant's value is kept once it's worked out, so one read many
+    /// times, such as `A` in `const B: Int = A + A`, is worked out once. It
+    /// doesn't depend on the way here: a constant that comes back round
+    /// on the way has no value, and nor has every constant in that circle.
     fn worked_out(
         &self,
         scope: &Scope,
@@ -80,11 +85,8 @@ impl<'a> Checker<'a> {
     ) -> Option<i64> {
         match &value.kind {
             ExprKind::Int(number) => Some(*number),
-            ExprKind::Unary(UnaryOp::Negate, operand) => {
-                whole(-self.worked_out(scope, operand, using)?)
-            }
-            ExprKind::Unary(UnaryOp::BitNot, operand) => {
-                Some(!self.worked_out(scope, operand, using)?)
+            ExprKind::Unary(op, operand) => {
+                whole_unary(*op, self.worked_out(scope, operand, using)?)
             }
             ExprKind::Binary(op, left, right) => {
                 let (left, right) = (
@@ -92,19 +94,7 @@ impl<'a> Checker<'a> {
                     self.worked_out(scope, right, using)?,
                 );
 
-                match op {
-                    BinaryOp::Add => whole(left.checked_add(right)?),
-                    BinaryOp::Subtract => whole(left.checked_sub(right)?),
-                    BinaryOp::Multiply => whole(left.checked_mul(right)?),
-                    BinaryOp::Divide => whole(left.checked_div(right)?),
-                    BinaryOp::Remainder => left.checked_rem(right),
-                    BinaryOp::BitAnd => Some(left & right),
-                    BinaryOp::BitOr => Some(left | right),
-                    BinaryOp::BitXor => Some(left ^ right),
-                    BinaryOp::ShiftLeft => shifted(left, right, i32::wrapping_shl),
-                    BinaryOp::ShiftRight => shifted(left, right, i32::wrapping_shr),
-                    _ => None,
-                }
+                whole_binary(*op, left, right)
             }
             ExprKind::Name(name) => {
                 let path = Path {
@@ -126,6 +116,10 @@ impl<'a> Checker<'a> {
                     return None;
                 }
 
+                if let Some(number) = self.constant_values.borrow().get(&named) {
+                    return *number;
+                }
+
                 let scope = Scope {
                     context: owner,
                     aggregate: None,
@@ -134,9 +128,11 @@ impl<'a> Checker<'a> {
                     instance: None,
                 };
 
-                using.push(named);
+                using.push(named.clone());
                 let number = self.worked_out(&scope, &constant.value, using);
                 using.pop();
+
+                self.constant_values.borrow_mut().insert(named, number);
 
                 number
             }
@@ -160,6 +156,34 @@ pub(super) fn keys_can_meet(first: &str, second: &str) -> bool {
     };
 
     rest.chars().all(|c| c.is_ascii_digit() || c == '-')
+}
+
+/// `op value` for a whole number, as `croft check` works it out, or `None`
+/// when it has no 32-bit answer or isn't arithmetic.
+pub fn whole_unary(op: UnaryOp, value: i64) -> Option<i64> {
+    match op {
+        UnaryOp::Negate => whole(-value),
+        UnaryOp::BitNot => Some(!value),
+        _ => None,
+    }
+}
+
+/// `left op right` for whole numbers, as `croft check` works it out, or
+/// `None` when it has no 32-bit answer or doesn't give a number.
+pub fn whole_binary(op: BinaryOp, left: i64, right: i64) -> Option<i64> {
+    match op {
+        BinaryOp::Add => whole(left.checked_add(right)?),
+        BinaryOp::Subtract => whole(left.checked_sub(right)?),
+        BinaryOp::Multiply => whole(left.checked_mul(right)?),
+        BinaryOp::Divide => whole(left.checked_div(right)?),
+        BinaryOp::Remainder => left.checked_rem(right),
+        BinaryOp::BitAnd => Some(left & right),
+        BinaryOp::BitOr => Some(left | right),
+        BinaryOp::BitXor => Some(left ^ right),
+        BinaryOp::ShiftLeft => shifted(left, right, i32::wrapping_shl),
+        BinaryOp::ShiftRight => shifted(left, right, i32::wrapping_shr),
+        _ => None,
+    }
 }
 
 /// `number` when it fits the 32 bits of an `Int`. Arithmetic that goes past

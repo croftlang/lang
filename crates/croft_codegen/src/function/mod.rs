@@ -149,6 +149,10 @@ pub struct Writer<'g, 'a> {
     /// C names holding a whole number whose values are known, such as a
     /// parameter with a `Range` or a `let` of a sum of two of them.
     pub(crate) ranges: HashMap<String, range::Span>,
+    /// What's known of each whole-number expression's values, so arithmetic
+    /// that reads a long sum doesn't work the whole sum out again. Names
+    /// and ranges coming or going forget it all.
+    known_ranges: std::cell::RefCell<HashMap<croft_syntax::ast::ExprId, Option<range::Known>>>,
     /// The constraints each `let` name in the body wrote, checked on its
     /// first value and on each value `set` gives it.
     let_constraints: HashMap<String, Vec<ConstraintUse>>,
@@ -189,6 +193,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             handed: Vec::new(),
             free: Vec::new(),
             ranges: HashMap::new(),
+            known_ranges: Default::default(),
             let_constraints: HashMap::new(),
             let_arguments: HashMap::new(),
             growing: None,

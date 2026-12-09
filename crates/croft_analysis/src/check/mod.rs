@@ -56,7 +56,7 @@ pub use model::{Model, VariantInfo};
 pub use operations::Operation;
 pub use repository::StorageShape;
 pub(crate) use resolve::{Resolved, Scope};
-pub use storage_key::KEY_LENGTH;
+pub use storage_key::{whole_binary, whole_unary, KEY_LENGTH};
 
 pub use rounds::{analyze, check, Analysis};
 
@@ -76,6 +76,9 @@ pub(crate) struct Checker<'a> {
     contexts: RefCell<Vec<crate::facts::ContextName>>,
     /// Arithmetic with no 32-bit answer, found in bodies and through calls.
     faults: RefCell<evaluate::Faults>,
+    /// The value of each constant worked out so far, by context and name,
+    /// so one read many times is worked out once.
+    constant_values: RefCell<HashMap<(String, String), Option<i64>>>,
     /// The declarations with a mistake of their own, by context and full
     /// name: a function, an aggregate or a port. Their bodies aren't checked
     /// and a call to one gives back an unknown type, so the mistake isn't
