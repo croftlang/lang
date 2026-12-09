@@ -58,6 +58,11 @@ impl Parser {
     fn parse_signature(&mut self, in_service: bool) -> ParseResult<FunctionDecl> {
         let doc = self.doc();
 
+        // `private` before `fn` was read by the service operation calling this.
+        let after_private = in_service
+            && (self.position.checked_sub(1))
+                .is_some_and(|before| self.tokens[before].kind == private_word());
+
         let kind = match self.advance().kind {
             TokenKind::Keyword(Keyword::Fn) => FunctionKind::Function,
             TokenKind::Keyword(Keyword::Translation) => FunctionKind::Translation,
@@ -84,7 +89,40 @@ impl Parser {
             return_constraints = self.parse_constraints()?;
         }
 
-        let (preconditions, calls) = self.parse_contract(parameters.as_mut())?;
+        let has_parameters = parameters.as_ref().is_some_and(|all| !all.is_empty());
+        let has_brackets = parameters.is_some();
+
+        let word = match kind {
+            FunctionKind::Translation => "translation",
+            FunctionKind::Command => "command",
+            FunctionKind::Factory => "factory",
+            _ => "fn",
+        };
+
+        let signature = || {
+            let private = if after_private { "private " } else { "" };
+            let mut text = format!("{private}{word} {}", name.name);
+
+            if has_parameters {
+                text.push_str("(...)");
+            } else if has_brackets {
+                text.push_str("()");
+            }
+
+            if let Some(ty) = &return_type {
+                text.push_str(&format!(": {}", ty.text()));
+            }
+
+            if !return_constraints.is_empty() {
+                let constraints: Vec<String> =
+                    return_constraints.iter().map(|c| c.text()).collect();
+                text.push_str(&format!(" where {}", constraints.join(", ")));
+            }
+
+            text
+        };
+
+        let (preconditions, calls) = self.parse_contract(parameters.as_mut(), signature)?;
 
         let body = if self.eat(&TokenKind::Equal) {
             Some(self.parse_expression()?)
@@ -170,4 +208,9 @@ impl Parser {
             body,
         })
     }
+}
+
+/// The word `private`, which is a name to the lexer.
+fn private_word() -> TokenKind {
+    TokenKind::Identifier("private".to_string())
 }

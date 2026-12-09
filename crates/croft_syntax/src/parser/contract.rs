@@ -11,9 +11,13 @@ impl Parser {
     /// A contract block, the braces between a signature and its body:
     /// contract lines such as `from != to`, constraints on parameters, and
     /// the ports the body `calls`, one per line. Left out when empty.
+    /// `signature` is the declaration as written up to the braces,
+    /// `fn f(...): Int`, for the message given when a body was written
+    /// there without `=`.
     pub(super) fn parse_contract(
         &mut self,
         mut parameters: Option<&mut Vec<Parameter>>,
+        signature: impl Fn() -> String,
     ) -> ParseResult<(Vec<Expr>, Vec<CalledPort>)> {
         let (mut preconditions, mut calls) = (Vec::new(), Vec::new());
 
@@ -21,8 +25,12 @@ impl Parser {
             return Ok((preconditions, calls));
         }
 
+        let mut lines = 0;
+
         while !self.eat(&TokenKind::RightBrace) {
             self.reject_uses()?;
+            self.reject_statement(lines, &signature)?;
+            lines += 1;
 
             if self.check_keyword(Keyword::Calls) {
                 calls.extend(self.parse_calls()?);
@@ -70,6 +78,43 @@ impl Parser {
             .collect();
 
         Ok(calls)
+    }
+
+    /// A statement only a body holds, such as `let` or `emit`, means the body
+    /// was written straight after the signature without `=`, so the braces
+    /// read as the contract block. `lines` counts the contract lines before it.
+    fn reject_statement(&self, lines: usize, signature: &impl Fn() -> String) -> ParseResult<()> {
+        let TokenKind::Keyword(keyword) = &self.peek().kind else {
+            return Ok(());
+        };
+
+        let statements = [
+            Keyword::Let,
+            Keyword::Set,
+            Keyword::Emit,
+            Keyword::Issue,
+            Keyword::Loop,
+            Keyword::Break,
+            Keyword::If,
+        ];
+
+        if !statements.contains(keyword) {
+            return Ok(());
+        }
+
+        let block = "`{ ... }` straight after the signature is the contract block, which holds constraints, not a body";
+        let signature = signature();
+
+        let message = if lines == 0 {
+            format!("{block}: write `{signature} = {{ ... }}`")
+        } else {
+            format!(
+                "{block}: end it before {} and write the body after `=`: `{signature} {{ ... }} = {{ ... }}`",
+                self.peek().kind.describe()
+            )
+        };
+
+        Err(Diagnostic::new(message, self.span()))
     }
 
     /// The ports a body calls were once listed with `uses`, so the old
