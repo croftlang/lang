@@ -5071,3 +5071,71 @@ fn stops_at_a_full_large_map() {
 fn keeps_the_order_of_a_map_after_a_remove() {
     run_program("map_order");
 }
+
+/// A literal longer than a string or `Bytes` with no `Length` holds keeps
+/// its own size in a `let` that nothing sets, in a loop and inside `Some`,
+/// so it's never cut short, checked or not. Passed to a
+/// parameter of the target's size, it stops a checked build at the call.
+#[test]
+fn keeps_long_literals_whole() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/long_literals");
+    let mut programs = Vec::new();
+
+    for target in ["test", "unchecked"] {
+        let output = generate(&source, target, "long_literals");
+        let built = compile(&output, &["croft_runtime.c", "program.c", "-o", target]);
+
+        assert!(
+            built.status.success(),
+            "{}",
+            String::from_utf8_lossy(&built.stderr)
+        );
+
+        programs.push(output.join(target));
+    }
+
+    let run = |program: &Path, case: &str| {
+        let ran = std::process::Command::new(program)
+            .arg(case)
+            .output()
+            .expect("it runs");
+
+        (
+            ran.status.code(),
+            String::from_utf8_lossy(&ran.stdout).trim().to_string(),
+            String::from_utf8_lossy(&ran.stderr).trim().to_string(),
+        )
+    };
+
+    let (checked, unchecked) = (&programs[0], &programs[1]);
+    let printed = |text: &str| (Some(0), text.to_string(), String::new());
+    let line = "Good evening, and welcome aboard the late ferry to the islands.";
+
+    for (case, expected) in [
+        ("let", format!("{line}\n63")),
+        ("loop", "63\n63".to_string()),
+        ("some", line.to_string()),
+        ("bytes", "70".to_string()),
+    ] {
+        assert_eq!(run(checked, case), printed(&expected), "{case}");
+        assert_eq!(run(unchecked, case), printed(&expected), "{case}");
+    }
+
+    assert_eq!(
+        run(checked, "argument"),
+        (
+            Some(1),
+            String::new(),
+            "Start.echo: text is longer than 32 characters".to_string()
+        )
+    );
+    assert_eq!(run(unchecked, "argument"), printed(&line[..32]));
+
+    for program in &programs {
+        fs::remove_dir_all(program.parent().unwrap()).ok();
+    }
+}

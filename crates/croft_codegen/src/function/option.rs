@@ -68,7 +68,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                 return temp;
             }
 
-            let literal = self.gen.text_type(length as i64);
+            let literal = self.gen.exact_text_type(length as i64);
             let ty = self.gen.keep_bound(&self.gen.wider(item, &literal), ty);
             let temp = self.temp(&ty);
 

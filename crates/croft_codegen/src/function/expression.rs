@@ -69,7 +69,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             },
             ExprKind::Bool(flag) => (if *flag { "1" } else { "0" }).to_string(),
             ExprKind::String(text) => {
-                let literal = self.gen.text_type(text.len() as i64);
+                let literal = self.gen.exact_text_type(text.len() as i64);
                 let temp = self.temp(&literal);
                 self.line(format!(
                     "croft_string_set({}, CROFT_OUT({temp}));",
@@ -198,7 +198,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                 c_string(text)
             ));
 
-            let literal = self.gen.text_type(text.len() as i64);
+            let literal = self.gen.exact_text_type(text.len() as i64);
             self.note_result(target, &literal);
 
             let room = self.gen.bound(ty);

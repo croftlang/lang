@@ -1,0 +1,42 @@
+// Literals longer than a string or `Bytes` with no `Length` holds, kept in a
+// `let` that nothing sets, picked by the first argument. A `let` keeps its
+// value's own size, so each prints in full, checked or not. Passed to a
+// parameter of the target's size, a literal stops a checked build at the call.
+context Long {
+  service Start {
+    fn run() {
+      calls { Arguments, Console }
+    } = {
+      let case = Arguments.all().first().unwrap_or("")
+      if case == "let" {
+        let line = "Good evening, and welcome aboard the late ferry to the islands."
+        Console.print(line)
+        Console.print(line.length().to_string())
+      }
+      if case == "loop" {
+        loop (let i where Range(1, 2)) {
+          let line = "Good evening, and welcome aboard the late ferry to the islands."
+          Console.print(line.length().to_string())
+        }
+      }
+      if case == "some" {
+        let held = Some("Good evening, and welcome aboard the late ferry to the islands.")
+        Console.print(held.unwrap_or(""))
+      }
+      if case == "bytes" {
+        let data: Bytes = [
+          1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
+          21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40,
+          41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60,
+          61, 62, 63, 64, 65, 66, 67, 68, 69, 70
+        ]
+        Console.print(data.length().to_string())
+      }
+      if case == "argument" {
+        Console.print(echo("Good evening, and welcome aboard the late ferry to the islands."))
+      }
+    }
+
+    private fn echo(text: String): String = text
+  }
+}

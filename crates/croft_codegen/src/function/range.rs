@@ -315,12 +315,17 @@ impl<'g, 'a> Writer<'g, 'a> {
     /// The type `value`, which the checker gave `ty`, is kept in, as far as
     /// it's known before its C is written: a name's own bounded type, such as
     /// a constraint's parameter that reads a longer string, and otherwise,
-    /// for a string or `Bytes`, the longest one the program has.
+    /// for a string or `Bytes`, the longest one the program has. A literal is
+    /// as long as it is, which may be longer still.
     fn held_as(&self, value: &Expr, ty: Type) -> Type {
         if let ExprKind::Name(name) = &value.kind {
             if let Some((_, bounded)) = self.lookup(name) {
                 return bounded;
             }
+        }
+
+        if let ExprKind::String(text) = &value.kind {
+            return self.gen.exact_text_type(text.len() as i64);
         }
 
         let sizes = &self.gen.sizes;

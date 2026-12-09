@@ -45,7 +45,7 @@ impl<'g, 'a> Writer<'g, 'a> {
     pub fn bytes_literal(&mut self, items: &[Expr]) -> String {
         let values: Vec<String> = items.iter().map(|value| self.byte_value(value)).collect();
 
-        let ty = self.gen.bytes_type(values.len() as i64);
+        let ty = self.gen.exact_bytes_type(values.len() as i64);
         let bytes = self.temp(&ty);
         let capacity = self.gen.bound(&ty);
 
