@@ -215,13 +215,15 @@ part of `split` or `lines` are no longer than the string they come from, a
 joined string is as long as both parts, `repeat` and `pad_left` as long as
 the `Range` of their count or width allows, and a function gives back a
 string as long as the longest it can return, and no longer than its result's
-`Length`, or the target's `strings_length` when it has none. Each part of `split` or
+`Length`, or the target's `strings_length` when it has none, unless every
+call to it is in sight (see Inferred size). Each part of `split` or
 `lines`, and the result of `trim` or `slice`, borrows its characters from the string it comes from rather than
 copying them, unless that string can change before the function returns. A
-string with nothing to bound it, such as a field or a `let` that is `set`
-again later with no `Length`, holds the target's `strings_length`, 32
-unless croft.toml sets it, whatever `Length`s the rest of the program has,
-and a parameter borrows what it is given, up to its `Length` or that size. An
+string with nothing to bound it, such as a field, holds the target's
+`strings_length`, 32 unless croft.toml sets it, whatever `Length`s the rest
+of the program has, and a parameter borrows what it is given, up to its
+`Length` or that size. A `let` that `set` changes, and a private function's
+result and parameters, are kept in their inferred size instead. An
 operation the runtime or native C supplies, such as `Console.print` or
 `Files.write`, takes a string or `Bytes` of any length, and so does a
 constraint: it reads the value it checks where it is, at whatever length that
@@ -251,6 +253,17 @@ keeps a hash index beside them, from 2 to 8 bytes for each entry it has room
 for, so finding a key takes about as long however many it holds; a smaller
 one goes through its keys in order, which is quicker at that size and needs
 no more memory. The index is never saved.
+
+### Inferred size
+The capacity the compiler works out for a `let`, a temporary or a private
+function's result or parameter from every value it can hold, when it has no
+`Length` of its own. A `Length` written by hand always wins.
+
+### Size hint
+A suggestion from `croft size` and the editor for a `Length`, `Range` or
+setting that would fit what a program actually holds, with the bytes it would
+save on a target. A size hint never changes the program; you write the
+`Length` yourself.
 
 ### Where
 Attaches constraints to a type, on a field, parameter, return type or `let`:
