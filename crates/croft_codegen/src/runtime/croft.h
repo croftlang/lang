@@ -150,6 +150,7 @@ croft_string_view croft_string_view_from(const char *text, croft_u16 length);
 croft_bool croft_string_copy(croft_string_view text, char *out, croft_u16 *length, croft_u16 capacity);
 croft_bool croft_string_equal(croft_string_view a, croft_string_view b);
 void croft_string_join(croft_string_view a, croft_string_view b, char *out, croft_u16 *length, croft_u16 capacity);
+croft_bool croft_string_append(croft_string_view text, char *out, croft_u16 *length, croft_u16 capacity);
 croft_int croft_string_find(croft_string_view text, croft_string_view part, croft_int from);
 croft_bool croft_string_starts_with(croft_string_view text, croft_string_view part);
 croft_bool croft_string_ends_with(croft_string_view text, croft_string_view part);
@@ -210,6 +211,7 @@ croft_bool croft_string_to_decimal(croft_string_view text, croft_int places, cro
 
 croft_bytes_view croft_bytes_view_from(const unsigned char *items, croft_u16 length);
 croft_bool croft_bytes_copy(croft_bytes_view bytes, unsigned char *out, croft_u16 *length, croft_u16 capacity);
+croft_bool croft_bytes_append(croft_bytes_view bytes, unsigned char *out, croft_u16 *length, croft_u16 capacity);
 croft_bool croft_bytes_equal(croft_bytes_view a, croft_bytes_view b);
 void croft_bytes_join(croft_bytes_view a, croft_bytes_view b, unsigned char *out, croft_u16 *length, croft_u16 capacity);
 croft_bool croft_bytes_get(croft_bytes_view bytes, croft_int index, croft_int *out);

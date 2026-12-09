@@ -1,0 +1,14 @@
+[package]
+name = "string_appends"
+
+[target.test]
+main = "Check.run"
+
+# Strings grown past their room, chosen by the program's arguments.
+[target.grow]
+main = "Grow.run"
+
+# The same, with checks turned off.
+[target.grow_unchecked]
+main = "Grow.run"
+checks = false

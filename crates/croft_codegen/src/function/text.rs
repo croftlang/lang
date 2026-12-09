@@ -1,14 +1,17 @@
 //! String and `Bytes` fields kept in a `croft_text_N` or `croft_bytes_N` of
 //! their own size: read where they are, and written with a check, when checks
 //! are on, that they fit. A whole number given to a field kept in a narrower
-//! C type is checked against the field's `Range` before it's cut down.
+//! C type is checked against the field's `Range` before it's cut down. Strings
+//! and `Bytes` added to in place are written the same way.
 
 use croft_analysis::types::Resolved;
 use croft_analysis::Type;
+use croft_syntax::ast::{BinaryOp, Expr, ExprKind};
 
 use super::range::Span;
-use super::Writer;
+use super::{usage, Writer};
 use crate::names::{c_field, c_string};
+use crate::types::bounds::{is_bytes, is_string};
 
 impl<'g, 'a> Writer<'g, 'a> {
     /// Writes `value`, any string, into the field at `place`. Text that
@@ -25,6 +28,89 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.line(format!("CROFT_CHECK(0, {message});"));
 
         self.close();
+    }
+
+    /// `set text = text + a + b` on a string or `Bytes`: `a`, then `b`,
+    /// written straight onto the end of `target`, the place `text` is kept
+    /// in, rather than joined into a new value and copied back. `ty` is the
+    /// type of `text`, and `kept` the size its field is kept in, if any.
+    /// Gives `false`, writing nothing, when `value` doesn't start with
+    /// `text +`, or when a later part reads `text`, which must see it as it
+    /// was.
+    pub fn join_in_place(
+        &mut self,
+        target: &str,
+        (ty, kept): (&Type, Option<&Type>),
+        name: &str,
+        value: &Expr,
+    ) -> bool {
+        let mut added = Vec::new();
+        let mut first = value;
+
+        while let ExprKind::Binary(BinaryOp::Add, left, right) = &first.kind {
+            added.push(&**right);
+            first = left;
+        }
+
+        let is_target = matches!(&first.kind, ExprKind::Name(read) if read == name);
+        let first_type = self.type_of(first, None);
+        let bytes = is_bytes(&first_type);
+
+        if !is_target || added.is_empty() || !(bytes || is_string(&first_type)) {
+            return false;
+        }
+
+        if added.iter().any(|part| usage::uses(part, name)) {
+            return false;
+        }
+
+        // A value kept as a view of another can't be added to.
+        if self.views.contains(target) || matches!(ty, Type::Borrowed(_)) {
+            return false;
+        }
+
+        // Too long for its room says what copying it there would say.
+        let message = match (kept, &self.own) {
+            (Some(kept), Some(own)) if is_string(kept) || is_bytes(kept) => {
+                let owner = own.owner.as_ref().map_or("", |owner| owner.name.as_str());
+                let room = self.gen.bound(kept);
+
+                match bytes {
+                    true => format!("{owner}: {name} holds at most {room} bytes"),
+                    false => format!("{owner}: {name} is longer than {room} characters"),
+                }
+            }
+            (Some(_), _) => return false,
+            (None, _) => {
+                let room = self.gen.bound(&self.bounded_type(target, ty));
+
+                match bytes {
+                    true => format!("bytes hold at most {room}"),
+                    false => format!("text is longer than {room} characters"),
+                }
+            }
+        };
+
+        let message = c_string(&message);
+
+        for part in added.into_iter().rev() {
+            let append = match bytes {
+                true => {
+                    let part = self.bytes_view(part);
+                    format!("croft_bytes_append({part}, CROFT_BYTES_OUT({target}))")
+                }
+                false => {
+                    let part = self.view(part);
+                    format!("croft_string_append({part}, CROFT_OUT({target}))")
+                }
+            };
+
+            self.open(format!("if (!{append})"));
+            self.line(format!("CROFT_CHECK(0, {message});"));
+            self.close();
+        }
+
+        true
     }
 
     /// Writes `value`, any `Bytes`, into the field at `place`. Values that

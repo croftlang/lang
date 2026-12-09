@@ -138,6 +138,10 @@ pub struct Writer<'g, 'a> {
     /// Temporaries that keep what was first written to them until the
     /// function returns, so a string can be borrowed from one.
     pub(crate) stable: HashSet<String>,
+    /// For each block being written, from the outermost in, the names its
+    /// statements from the one being written on `set`. A `let` name none of
+    /// them sets stays put while any `let` made now is kept.
+    changing: Vec<HashSet<String>>,
     /// Every temporary handed out, in order, with its C type.
     handed: Vec<(String, String)>,
     /// Temporaries nothing uses any more, by C type, to be handed out again.
@@ -181,6 +185,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             bounded: HashMap::new(),
             returned: None,
             stable: HashSet::new(),
+            changing: Vec::new(),
             handed: Vec::new(),
             free: Vec::new(),
             ranges: HashMap::new(),
