@@ -48,7 +48,7 @@ service Check {
   fn run(): Result<Unit, Failure> {
     calls { Arguments, Notes }
   } = {
-    let extra = Arguments.all().length
+    let extra = Arguments.all().length()
     let text = ""
     loop (let n where Range(1, 5 + extra)) {
       set text = text + n.to_string() + ","
@@ -64,12 +64,12 @@ service Check {
     check(short == "xabaab")?
     // Nothing sets `text` while its parts are kept.
     let parts = text.split(",")
-    check(parts.length == 11 && parts.get(4) == Some("5") && parts.last == Some(""))?
+    check(parts.length() == 11 && parts.get(4) == Some("5") && parts.last() == Some(""))?
     // `words` changes while `before` is kept.
     let words = "a b"
     let before = words.split(" ")
     set words = "x y z"
-    check(before == ["a", "b"] && words.split(" ").length == 3)?
+    check(before == ["a", "b"] && words.split(" ").length() == 3)?
     // `kept` is made in a block of its own, and kept while `source` changes.
     let source = "m,n"
     let kept = {
@@ -121,7 +121,7 @@ service Grow {
     calls { Arguments, Console, Notes }
   } = {
     let chosen = Arguments.all()
-    let count = chosen.length + 19
+    let count = chosen.length() + 19
     let plain = ""
     let short: String where Length(0, 10) = ""
     let data: Bytes = []
@@ -152,10 +152,10 @@ service Grow {
         issue Mark(mark: n) on Note(3)?
       }
       let found = Notes.find(3)?
-      Console.print(found.marks.length.to_string())
+      Console.print(found.marks.length().to_string())
     }
     if chosen.contains("bytes") {
-      Console.print(data.length.to_string())
+      Console.print(data.length().to_string())
     }
     Console.print(plain)
     Console.print(short)

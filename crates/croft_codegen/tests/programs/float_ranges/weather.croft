@@ -36,11 +36,11 @@ service Check {
     check(-below(0.5) > 0.25)?
     let chill: Float where Range(-0.75, 0.75) = below(0.5)
     check(chill < -0.25)?
-    check(warm(60.25).is_ok && warm(60.75).is_err)?
-    check(warm(0.0).is_ok && warm(below(0.25)).is_err)?
+    check(warm(60.25).is_ok() && warm(60.75).is_err())?
+    check(warm(0.0).is_ok() && warm(below(0.25)).is_err())?
     check(mild(-5.25) && !mild(-5.75) && mild(25.0) && !mild(25.25))?
     check(reading(below(40.25)).celsius < -40.0)?
-    if Arguments.all().first.unwrap_or("") == "hot" {
+    if Arguments.all().first().unwrap_or("") == "hot" {
       check(reading(below(-60.25)).celsius > 60.0)
     }
     Ok(Unit)

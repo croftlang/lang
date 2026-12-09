@@ -35,6 +35,23 @@ fn continues_a_chain_of_calls_across_lines() {
 }
 
 #[test]
+fn reads_a_method_without_arguments_as_a_call_with_empty_brackets() {
+    let body = function_body("fn f(names: List<String>): Int = names.length()");
+
+    let ExprKind::Call(callee, arguments) = body.kind else {
+        panic!("expected a call")
+    };
+
+    assert!(arguments.is_empty());
+    assert!(matches!(callee.kind, ExprKind::Field(_, ref name) if name.name == "length"));
+    assert_eq!(callee.text(), "names.length");
+
+    let body =
+        function_body("fn f(stock: Map<String, Int>): Bool = stock.keys().first().is_none()");
+    assert_eq!(body.text(), "stock.keys().first().is_none()");
+}
+
+#[test]
 fn reads_a_lambda_with_two_parameters() {
     let body = function_body("fn f(): Int = [1, 2].fold(0, (total, item) -> total + item)");
 
@@ -271,7 +288,7 @@ fn binds_bit_operators_tighter_than_comparisons() {
 
 #[test]
 fn reads_nested_type_arguments_ending_in_two_brackets() {
-    let body = function_body("fn f(rows: List<List<Int>>): Int = ~rows.length >> 1");
+    let body = function_body("fn f(rows: List<List<Int>>): Int = ~rows.length() >> 1");
 
     assert!(matches!(
         body.kind,

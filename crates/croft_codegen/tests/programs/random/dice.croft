@@ -34,7 +34,7 @@ context Dice {
           }
         }
       }
-      check(seen.length == sides)
+      check(seen.length() == sides)
     }
   }
 
@@ -56,13 +56,13 @@ context Dice {
       calls { Random, Arguments, Console }
     } = {
       let given = Arguments.all()
-      if given.length == 2 {
+      if given.length() == 2 {
         let low = given.get(0).unwrap_or("0").to_int().unwrap_or(0)
         let high = given.get(1).unwrap_or("0").to_int().unwrap_or(0)
         Console.print(Random.between(low, high).to_string())
         Ok(Unit)
       }
-      if given.length == 1 {
+      if given.length() == 1 {
         let first = Random.between(0, 2147483647).to_string()
         let second = Random.between(0, 2147483647).to_string()
         let third = Random.between(0, 2147483647).to_string()

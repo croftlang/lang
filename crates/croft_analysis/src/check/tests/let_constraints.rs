@@ -19,7 +19,7 @@ fn service(body: &str) -> String {
 fn a_list_that_set_changes_needs_a_length() {
     let body = "let items: List<Int> = []\n\
                 loop (let i where Range(0, 199)) {\n set items = items.add(i)\n }\n\
-                items.length";
+                items.length()";
 
     assert_error(
         &service(body),
@@ -30,7 +30,7 @@ fn a_list_that_set_changes_needs_a_length() {
 
 #[test]
 fn a_list_without_a_written_type_needs_a_length_too() {
-    let body = "let items = [1]\nset items = items.add(extra)\nitems.length";
+    let body = "let items = [1]\nset items = items.add(extra)\nitems.length()";
 
     assert_error(
         &service(body),
@@ -42,7 +42,7 @@ fn a_list_without_a_written_type_needs_a_length_too() {
 #[test]
 fn a_map_that_set_changes_needs_a_length() {
     let body =
-        "let counts: Map<Int, Int> = [1: 1]\nset counts = counts.set(extra, 1)\ncounts.length";
+        "let counts: Map<Int, Int> = [1: 1]\nset counts = counts.set(extra, 1)\ncounts.length()";
 
     assert_error(
         &service(body),
@@ -56,7 +56,7 @@ fn a_list_with_a_length_or_never_set_is_accepted() {
     let body = "let items: List<Int> where Length(0, 200) = []\n\
                 loop (let i where Range(0, 199)) {\n set items = items.add(i)\n }\n\
                 let fixed = [1, 2]\n\
-                items.length + fixed.length";
+                items.length() + fixed.length()";
 
     assert_eq!(errors(&service(body)), Vec::<String>::new());
 }
@@ -64,7 +64,7 @@ fn a_list_with_a_length_or_never_set_is_accepted() {
 #[test]
 fn a_first_value_that_breaks_a_constraint_is_an_error() {
     let body =
-        "let items: List<Int> where Length(1, 3) = []\nset items = items.add(1)\nitems.length";
+        "let items: List<Int> where Length(1, 3) = []\nset items = items.add(1)\nitems.length()";
 
     assert_error(
         &service(body),
@@ -75,7 +75,7 @@ fn a_first_value_that_breaks_a_constraint_is_an_error() {
 #[test]
 fn a_known_value_set_that_breaks_a_constraint_is_an_error() {
     let body =
-        "let items: List<Int> where Length(0, 3) = []\nset items = [1, 2, 3, 4]\nitems.length";
+        "let items: List<Int> where Length(0, 3) = []\nset items = [1, 2, 3, 4]\nitems.length()";
 
     assert_error(
         &service(body),
@@ -97,7 +97,7 @@ fn a_range_on_a_number_is_checked_too() {
 fn a_loop_that_adds_more_than_the_length_allows_is_an_error() {
     let body = "let items: List<Int> where Length(0, 100) = [7]\n\
                 loop (let i where Range(1, 100)) {\n set items = items.add(i)\n }\n\
-                items.length";
+                items.length()";
 
     assert_error(
         &service(body),
@@ -110,7 +110,7 @@ fn a_loop_that_adds_more_than_the_length_allows_is_an_error() {
 fn a_loop_that_can_stop_early_is_left_to_the_program() {
     let guarded = "let items: List<Int> where Length(0, 10) = []\n\
                    loop (let i where Range(1, 100)) {\n if i > extra {\n break\n }\n set items = items.add(i)\n }\n\
-                   items.length";
+                   items.length()";
 
     assert_eq!(errors(&service(guarded)), Vec::<String>::new());
 
@@ -118,14 +118,14 @@ fn a_loop_that_can_stop_early_is_left_to_the_program() {
     let emptied = "let items: List<Int> where Length(0, 10) = []\n\
                    loop (let i where Range(1, 100)) {\n set items = items.add(i)\n }\n\
                    set items = []\n\
-                   items.length";
+                   items.length()";
 
     assert_eq!(errors(&service(emptied)), Vec::<String>::new());
 }
 
 #[test]
 fn a_let_constraint_cannot_have_an_error() {
-    let body = "let items: List<Int> where Length(0, 3) or Missing = []\nitems.length";
+    let body = "let items: List<Int> where Length(0, 3) or Missing = []\nitems.length()";
 
     assert_error(
         &service(body),
@@ -137,7 +137,7 @@ fn a_let_constraint_cannot_have_an_error() {
 #[test]
 fn a_let_length_must_be_known_when_compiling() {
     let body =
-        "let items: List<Int> where Length(0, extra) = []\nset items = items.add(1)\nitems.length";
+        "let items: List<Int> where Length(0, extra) = []\nset items = items.add(1)\nitems.length()";
 
     assert_error(
         &service(body),

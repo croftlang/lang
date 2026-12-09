@@ -18,7 +18,7 @@ adapter ScriptedReports for HandlingReports {
   ]
 
   // Gives the next scripted report, then forgets it.
-  fn next() = match reports.first {
+  fn next() = match reports.first() {
     Some(report) -> {
       set reports = reports.drop(1)
       Some(report)

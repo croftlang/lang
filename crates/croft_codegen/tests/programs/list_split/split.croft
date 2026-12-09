@@ -38,14 +38,14 @@ service Check {
 
         // Through a function, into values.
         let found = clauses("open door and enter", ["and", "then"])
-        check(found.length == 2)?
+        check(found.length() == 2)?
         check(found.get(1) == Some(Clause { tokens: ["enter"] }))?
 
         // Separators side by side, first and last each leave an empty group.
         let numbers = [0, 1, 0, 0, 2, 3, 0]
         let parts = numbers.split(n -> n == 0)
         check(parts == [[], [1], [], [2, 3], []])?
-        check(parts.map(part -> part.length) == [0, 1, 0, 2, 0])?
+        check(parts.map(part -> part.length()) == [0, 1, 0, 2, 0])?
 
         // No separator gives the whole list back as one group.
         check([4, 5, 6].split(n -> n > 9) == [[4, 5, 6]])?
@@ -55,14 +55,14 @@ service Check {
         check(none.split(n -> n == 0) == [[]])?
 
         // A list only known while the program runs, at the shared size.
-        let given = Arguments.all().length + 7
+        let given = Arguments.all().length() + 7
         let counted: List<Int> where Length(0, 12) = []
         loop (let i where Range(1, given)) {
             set counted = counted.add(i)
         }
         let thirds = counted.split(n -> n % 3 == 0)
         check(thirds == [[1, 2], [4, 5], [7]])?
-        check(thirds.length == 3)
+        check(thirds.length() == 3)
     }
 
     // Seventeen groups from a list of sixteen separators, one more than a
@@ -71,12 +71,12 @@ service Check {
     fn full(): Result<Unit, WrongAnswer> {
         calls { Arguments }
     } = {
-        let count = Arguments.all().length + 15
+        let count = Arguments.all().length() + 15
         let zeros: List<Int> where Length(0, 16) = []
         loop (let i where Range(0, count)) {
             set zeros = zeros.add(0)
         }
         let groups = zeros.split(n -> n == 0)
-        check(groups.length == 16)
+        check(groups.length() == 16)
     }
 }

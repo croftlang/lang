@@ -29,13 +29,13 @@ fn words(line: String where Length(0, 12)): List<String> = line.trim().to_lower(
 
 fn second(line: String where Length(0, 12)): String = {
     let parts = line.split(" ")
-    parts.drop(1).first.unwrap_or("there is no second word")
+    parts.drop(1).first().unwrap_or("there is no second word")
 }
 
 fn read_command(line: String where Length(0, 12)): Command = {
     let parts = line.split(" ")
-    let noun = parts.drop(1).first.unwrap_or("")
-    if noun.is_empty {
+    let noun = parts.drop(1).first().unwrap_or("")
+    if noun.is_empty() {
         Command.Wait
     }
     Command.Take(noun: noun)
@@ -51,10 +51,10 @@ fn code(): String where Length(0, 10) = "ab"
 
 
 fn first_long(found: List<String>): Option<String> = {
-    if found.is_empty {
+    if found.is_empty() {
         None
     }
-    Some(found.first.unwrap_or("") + "!")
+    Some(found.first().unwrap_or("") + "!")
 }
 
 // Dots added in a loop to a `let` that `set` changes, kept in its `Length`.
@@ -69,17 +69,17 @@ service Dots {
 }
 
 // Parts borrowed from the line, kept in a field, passed on, and given back.
-fn labelled(line: String where Length(0, 12)): Label = Label { name: line.split(" ").last.unwrap_or("none") }
+fn labelled(line: String where Length(0, 12)): Label = Label { name: line.split(" ").last().unwrap_or("none") }
 
-fn last_word(line: String where Length(0, 12)): String = line.trim().split(" ").last.unwrap_or("")
+fn last_word(line: String where Length(0, 12)): String = line.trim().split(" ").last().unwrap_or("")
 
 fn greet(label: Label): String = "hello " + label.name + ", " + 42.to_string()
 
 service Check {
     fn run(): Result<Unit, WrongAnswer> = {
         let found = words("  Get LAMP ")
-        check(found.length == 2 && found.first.unwrap_or("") == "get")?
-        check(found.last.unwrap_or("") == "lamp")?
+        check(found.length() == 2 && found.first().unwrap_or("") == "get")?
+        check(found.last().unwrap_or("") == "lamp")?
         check(second("get lamp") == "lamp")?
         check(second("look") == "there is no second word")?
         check(noun_of(read_command("get key")) == "key")?
@@ -87,20 +87,20 @@ service Check {
         check(greet(Label { name: "bri" }) == "hello bri, 42")?
         check(shout("short") == "short!")?
         check(code() == "ab" && Dots.after("done", 3) == "done...")?
-        check(first_long(found).unwrap_or("") == "get!" && first_long([]).is_none)?
+        check(first_long(found).unwrap_or("") == "get!" && first_long([]).is_none())?
         let longer = ["a"].add("much longer than a")
-        check(longer.last.unwrap_or("") == "much longer than a")?
+        check(longer.last().unwrap_or("") == "much longer than a")?
         check(labelled("a key").name == "key" && last_word(" a lamp ") == "lamp")?
         check(greet(labelled("x bri")) == "hello bri, 42")?
         // Splitting what is set later copies the parts, so they keep their words.
         let said = "one two"
         let parts = said.split(" ")
         set said = "six ten"
-        check(parts.first.unwrap_or("") == "one" && said == "six ten")?
+        check(parts.first().unwrap_or("") == "one" && said == "six ten")?
         let label = "a"
         set label = "set to something longer"
         check(label == "set to something longer")?
-        let picked = match found.first {
+        let picked = match found.first() {
             Some(word) -> word
             None -> "a longer answer than any word"
         }

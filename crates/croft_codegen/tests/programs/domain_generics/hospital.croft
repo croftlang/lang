@@ -14,7 +14,7 @@ context Clinic {
 
     fn same<T>(item: T): T = item
 
-    fn first_or<T>(items: List<T>, fallback: T): T = items.first.unwrap_or(fallback)
+    fn first_or<T>(items: List<T>, fallback: T): T = items.first().unwrap_or(fallback)
 
     translation Pairs<T>(item: T, n: Int): Pair<T, Int> = Pair { first: item, second: double(n) }
 }

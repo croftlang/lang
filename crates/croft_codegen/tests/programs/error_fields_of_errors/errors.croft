@@ -97,7 +97,7 @@ fn door(n: Int): Result<Int, AnyDoor> = {
 fn door_value(n: Int): Int = match door(n) {
     Ok(k) -> k
     Err(AnyDoor(Locked)) -> 100
-    Err(AnyDoor(Blocked(reason, at))) -> at + reason.length
+    Err(AnyDoor(Blocked(reason, at))) -> at + reason.length()
     Err(AnyDoor(Jammed(turns))) -> turns * 1000
 }
 
@@ -118,7 +118,7 @@ fn board_value(n: Int): Int = match board(n) {
     Ok(k) -> k
     Err(OnBoard(Full)) -> 50
     Err(OnBoard(Taken(at))) -> at
-    Err(OnBoard(Lost(Blocked(reason, at)))) -> at * 10 + reason.length
+    Err(OnBoard(Lost(Blocked(reason, at)))) -> at * 10 + reason.length()
 }
 
 fn outer(n: Int): Result<Int, Outer> = {
@@ -149,7 +149,7 @@ service Start {
     fn start(): Result<Unit, WrongAnswer> {
         calls { Arguments }
     } = {
-        let zero = Arguments.all().length
+        let zero = Arguments.all().length()
 
         check(why(zero + 1) == 2)?
         check(why(zero + 7) == 7)?
@@ -183,7 +183,7 @@ service Start {
 
         let passed = match inner_of(zero + 3) {
             Ok(k) -> k
-            Err(Blocked(reason, at)) -> at + reason.length
+            Err(Blocked(reason, at)) -> at + reason.length()
         }
         check(passed == 19)?
     }

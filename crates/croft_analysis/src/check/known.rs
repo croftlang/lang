@@ -136,7 +136,7 @@ impl Known {
         Some(Known::Number { units, places })
     }
 
-    /// How many bytes or items it holds, for `.length` and `Length`: a
+    /// How many bytes or items it holds, for `length()` and `Length`: a
     /// string counts its UTF-8 bytes, as the program does when it runs.
     pub(crate) fn length(&self) -> Option<Known> {
         let length = match self {

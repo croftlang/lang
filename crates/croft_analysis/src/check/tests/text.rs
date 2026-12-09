@@ -95,7 +95,7 @@ fn reports_a_known_character_code_past_255() {
 #[test]
 fn needs_to_know_the_places_of_a_decimal() {
     assert_error(
-        &text("fn e(written: String): Bool = written.to_decimal().is_some"),
+        &text("fn e(written: String): Bool = written.to_decimal().is_some()"),
         "`to_decimal` gives an `Option<Decimal<N>>`, so it needs to go where one with known places is expected, such as `let price: Option<Decimal<2>> = text.to_decimal()`",
     );
 

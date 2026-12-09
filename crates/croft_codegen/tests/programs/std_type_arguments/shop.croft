@@ -52,5 +52,5 @@ domain Program {
 
     Console.print(kind().to_string())
     Console.print(days().to_string())
-    Console.print((boxed.item.length + boxed.count).to_string())
+    Console.print((boxed.item.length() + boxed.count).to_string())
 }

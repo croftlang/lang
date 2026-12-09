@@ -122,7 +122,7 @@ context Top {
             check(private() == 17)?
             check(results() == 7)?
             check(take(give()) == 5)?
-            check(give().item.length == 1 && give() == give())?
+            check(give().item.length() == 1 && give() == give())?
         }
     }
 }

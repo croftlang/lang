@@ -39,7 +39,7 @@ fn reports_only_the_circle_and_not_what_uses_it() {
 #[test]
 fn finds_a_constant_used_anywhere_in_a_value() {
     assert_error(
-        &dungeon("const NAMES: List<Int> = [1, 2 + NAMES.length]"),
+        &dungeon("const NAMES: List<Int> = [1, 2 + NAMES.length()]"),
         "constant `NAMES` uses itself, so it has no value; write it without `NAMES`",
     );
 }

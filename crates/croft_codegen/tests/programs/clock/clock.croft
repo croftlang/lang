@@ -20,9 +20,9 @@ service Show {
         }
         let chosen = Arguments.all()
         if chosen.contains("february") {
-            let leap = Date { year: 2025, month: 2, day: 28 + chosen.length }
+            let leap = Date { year: 2025, month: 2, day: 28 + chosen.length() }
         }
-        let last = add_days(Date { year: 9999, month: 12, day: 31 }, chosen.length)
+        let last = add_days(Date { year: 9999, month: 12, day: 31 }, chosen.length())
         Console.print(last.year.to_string())
     }
 }

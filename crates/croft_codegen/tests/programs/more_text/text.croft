@@ -37,7 +37,7 @@ service Check {
         check("lighthouse".index_of("house") == Some(5))?
         check("lighthouse".index_of("x") == None)?
         check("one\ntwo\r\nthree\n".lines() == ["one", "two", "three"])?
-        check("".lines().length == 0)?
+        check("".lines().length() == 0)?
         check("a\n\nb".lines() == ["a", "", "b"])?
         check(second_line("first\nsecond") == "second")?
         check("ab".repeat(3) == "ababab")?

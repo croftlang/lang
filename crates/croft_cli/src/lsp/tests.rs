@@ -563,15 +563,24 @@ fn a_built_in_method_shows_what_it_takes_and_does() {
     assert!(hover.contains("*A method of `List<Leg>`*"), "{hover}");
 
     // What a lambda gives back is filled in from the call.
-    let hover = hover_at(state, &path, "Receive -> itinerary.legs.first.map(", "map");
+    let hover = hover_at(
+        state,
+        &path,
+        "Receive -> itinerary.legs.first().map(",
+        "map",
+    );
     assert!(
         hover.contains("fn map(change: Leg -> Bool): Option<Bool>"),
         "{hover}"
     );
 
-    let hover = hover_at(state, &path, "if itinerary.legs.is_empty", "is_empty");
-    assert!(hover.contains("is_empty: Bool"), "{hover}");
+    let hover = hover_at(state, &path, "if itinerary.legs.is_empty()", "is_empty");
+    assert!(hover.contains("fn is_empty(): Bool"), "{hover}");
     assert!(hover.contains("Whether it has no items."), "{hover}");
+    assert!(hover.contains("*A method of `List<Leg>`*"), "{hover}");
+
+    let hover = hover_at(state, &path, "Receive -> itinerary.legs.first()", "first");
+    assert!(hover.contains("fn first(): Option<Leg>"), "{hover}");
 }
 
 #[test]
@@ -664,6 +673,25 @@ fn completes_built_in_methods_with_their_signature_and_doc() {
     };
 
     assert!(doc.value.contains("`fill`, over and over"), "{}", doc.value);
+
+    // A method that takes nothing goes in with its brackets.
+    let length = items
+        .iter()
+        .find(|item| item.label == "length")
+        .expect("length");
+    assert_eq!(length.detail.as_deref(), Some("fn length(): Int"));
+    assert_eq!(length.insert_text.as_deref(), Some("length()"));
+    assert_eq!(pad.insert_text, None);
+}
+
+#[test]
+fn completes_after_a_method_that_takes_nothing() {
+    let after = "Console.print(transport_text(cargo.delivery))";
+    let offered = completions(after, "cargo.itinerary.legs.first().");
+
+    for name in ["is_some", "map", "unwrap_or"] {
+        assert!(offered.iter().any(|o| o == name), "{name} in {offered:?}");
+    }
 }
 
 /// The signature help for `typed`, written as a line of its own in

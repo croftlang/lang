@@ -1,6 +1,7 @@
 //! Method calls: port operations through the target's adapter, repository
 //! operations, and the built-in methods of every other type.
 
+use croft_analysis::builtin_members::zero_argument_method;
 use croft_analysis::standard::CONSOLE_CONTEXT;
 use croft_analysis::types::Resolved;
 use croft_analysis::Type;
@@ -31,6 +32,10 @@ impl<'g, 'a> Writer<'g, 'a> {
         into: Into<'_>,
     ) -> String {
         let receiver_type = self.type_of(receiver, None);
+
+        if arguments.is_empty() && zero_argument_method(&receiver_type, name).is_some() {
+            return self.property(receiver, name);
+        }
 
         match &receiver_type {
             Type::Port(port) => self.port_call(port, name, arguments, ty, into),

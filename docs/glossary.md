@@ -440,7 +440,10 @@ Functions and methods every program has, with no import. Functions: `Some`,
 (`(total, item) -> total + item`), `split`, which gives the items between
 those its lambda gives back `true` for as one list each, empty ones included, and joining with `+`; a list of entities also has `get`, `contains`, `replace` and
 `remove` by identity. Options: `is_some`, `is_none`, `map`, `unwrap_or`.
-Results: `is_ok`, `is_err`, `map`, `map_err`, `unwrap_or`.
+Results: `is_ok`, `is_err`, `map`, `map_err`, `unwrap_or`. Every method is
+called with brackets, even one that takes nothing: `names.length()`,
+`found.is_none()`, `stock.keys()`. Only fields are read without them, such as
+`score.value` or a record's own fields.
 
 ### Map
 Keys, each with a value, imported with `import { Map } from Std.Collections`:

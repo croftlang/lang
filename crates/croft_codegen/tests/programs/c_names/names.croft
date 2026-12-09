@@ -139,7 +139,7 @@ service Check {
   fn run(): Result<Unit, Failure> {
     calls { Boxes, Arguments, Tally }
   } = {
-    let none = Arguments.all().length
+    let none = Arguments.all().length()
     check(a(none) == 1 && a_(none) == 2 && café(none) == 3 && caf(none) == 4)?
     let día = none + 8
     let dia = none + 9

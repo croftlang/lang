@@ -8,7 +8,7 @@ use super::{assert_error, errors};
 fn clinic(extra: &str) -> String {
     format!(
         "context Clinic {{\n\
-         constraint Short(text: String) = text.length < 10\n\
+         constraint Short(text: String) = text.length() < 10\n\
          constraint Overdose(mg: Int, max: Int) = mg <= max\n\
          identity PatientId for Patient: Int\n\
          aggregate Patient {{ id: PatientId }}\n\
@@ -82,10 +82,10 @@ fn a_constraint_on_a_loop_counter_is_checked_like_any_other() {
 
 #[test]
 fn each_checks_the_items_of_a_list() {
-    let source = clinic("fn count(names: List<Int> where each Short): Int = names.length");
+    let source = clinic("fn count(names: List<Int> where each Short): Int = names.length()");
     assert_error(&source, &short_on("an `Int`"));
 
-    let source = clinic("fn count(names: List<String> where each Short): Int = names.length");
+    let source = clinic("fn count(names: List<String> where each Short): Int = names.length()");
     assert_eq!(errors(&source), Vec::<String>::new());
 }
 
@@ -136,7 +136,7 @@ fn a_constraint_on_an_identitys_own_type_is_accepted() {
 #[test]
 fn a_constraint_that_takes_several_types_takes_any_of_them() {
     let source = clinic(
-        "constraint Fits(items: String or List<T>) = items.length < 10\n\
+        "constraint Fits(items: String or List<T>) = items.length() < 10\n\
          fn show(names: List<Int> where Fits, name: String where Fits): Int = 1",
     );
 

@@ -141,7 +141,8 @@ impl<'g, 'a> Writer<'g, 'a> {
         temp
     }
 
-    /// `inner.field`: a field, or a built-in property such as `length`.
+    /// `inner.field`: a field, or a built-in method that takes no arguments,
+    /// such as `inner.length()`, which `method` hands on here.
     pub fn property(&mut self, inner: &Expr, field: &str) -> String {
         let inner_type = self.type_of(inner, None);
 

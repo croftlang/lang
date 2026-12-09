@@ -16,8 +16,8 @@ fn checks_sets() {
         " fn f(seen: Set<Int> where Length(0, 8)): Bool = seen.add(3).remove(4).contains(3)\n \
          fn g(): Set<String> = [\"a\", \"b\"]\n \
          fn h(): Set<Int> = []\n \
-         fn i(seen: Set<Int>): Int = seen.length + seen.items.length\n \
-         fn j(seen: Set<Int>): Bool = seen.is_empty || seen == [1, 2]",
+         fn i(seen: Set<Int>): Int = seen.length() + seen.items().length()\n \
+         fn j(seen: Set<Int>): Bool = seen.is_empty() || seen == [1, 2]",
     );
 
     assert_eq!(errors(&source), Vec::<String>::new());
@@ -119,7 +119,7 @@ fn checks_fold() {
     );
 
     assert_error(
-        "context Shop {\n fn f(ids: List<Int>): Int = ids.fold([], (kept, id) -> kept).length\n}",
+        "context Shop {\n fn f(ids: List<Int>): Int = ids.fold([], (kept, id) -> kept).length()\n}",
         "an empty list to start `fold` with needs its type from where the result goes, \
          such as `let names: List<String> = items.fold([], ...)`",
     );
@@ -158,8 +158,8 @@ fn offers_the_members_of_sets_and_the_new_list_methods() {
 fn splits_a_list_at_matching_items() {
     let source = "context Shop {\n \
          fn f(words: List<String>): List<List<String>> = words.split(w -> w == \"and\")\n \
-         fn g(ids: List<Int>): Int = ids.split(id -> id == 0).length\n \
-         fn h(ids: List<Int>): List<Int> = ids.split(id -> id < 0).map(group -> group.length)\n}";
+         fn g(ids: List<Int>): Int = ids.split(id -> id == 0).length()\n \
+         fn h(ids: List<Int>): List<Int> = ids.split(id -> id < 0).map(group -> group.length())\n}";
 
     assert_eq!(errors(source), Vec::<String>::new());
     assert!(built_in_members(&Type::list(Type::Int))

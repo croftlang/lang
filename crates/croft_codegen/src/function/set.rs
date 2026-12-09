@@ -83,7 +83,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
     }
 
-    /// `set.items`: the set's items as a list, in the order they were added.
+    /// `set.items()`: the set's items as a list, in the order they were added.
     pub fn set_items(&mut self, set: &str, set_type: &Type, item: &Type) -> String {
         let items = self.gen.sizes.set_capacity(set_type);
         let list_type = self.gen.list_type(item.clone(), items);

@@ -49,7 +49,7 @@ service Check {
         calls { Arguments }
     } = {
         let given = Arguments.all()
-        let case = given.first.unwrap_or("")
+        let case = given.first().unwrap_or("")
         let number = given.get(1).unwrap_or("0").to_int().unwrap_or(0)
 
         // A constraint's arguments are read when the name is given its first
@@ -71,7 +71,7 @@ service Check {
         }
         if case == "each" {
             let low: List<Int> where each AtLeast(number) = [1, 2]
-            check(low.length == 2)?
+            check(low.length() == 2)?
             Ok(Unit)
         }
         if case == "text" {
@@ -102,7 +102,7 @@ service Check {
         check(above(number, 1) == 1)?
 
         let items: List<Int> where each AtLeast(number) = [1, 2]
-        check(items.length == 2)?
+        check(items.length() == 2)?
 
         let start = number.to_string()
         let code: String where StartsWith(start) = "0x"
@@ -114,7 +114,7 @@ service Check {
         check(price == 0.50)?
 
         // An argument that calls a port, worked out once.
-        let counted: Int where AtLeast(Arguments.all().length) = 2
+        let counted: Int where AtLeast(Arguments.all().length()) = 2
         check(counted == 2)?
 
         check(gap(number, number + STEP) == STEP)

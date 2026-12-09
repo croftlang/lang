@@ -31,7 +31,7 @@ context Bank {
     fn run(): Result<Unit, Failure> {
       calls { Accounts, Files, Console, Arguments }
     } = {
-      let step = Arguments.all().first.unwrap_or("check")
+      let step = Arguments.all().first().unwrap_or("check")
       if step == "first" {
         Accounts.save(Account.Open(id: 1, balance: 500)?)?
         Files.write("note.txt", "first".to_bytes())?

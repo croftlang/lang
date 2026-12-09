@@ -3,8 +3,8 @@ context Shipping
 
 // Whether the itinerary takes the cargo from its origin to its destination
 // in time.
-fn satisfies(itinerary: Itinerary, route: RouteSpecification): Bool = match itinerary.legs.first {
-  Some(first) -> match itinerary.legs.last {
+fn satisfies(itinerary: Itinerary, route: RouteSpecification): Bool = match itinerary.legs.first() {
+  Some(first) -> match itinerary.legs.last() {
     Some(last) -> first.load_at == route.origin && last.unload_at == route.destination && last.unload_day.value <= route.arrival_deadline.value
     None -> false
   }
@@ -12,7 +12,7 @@ fn satisfies(itinerary: Itinerary, route: RouteSpecification): Bool = match itin
 }
 
 fn routing_status(itinerary: Itinerary, route: RouteSpecification): RoutingStatus = {
-  if itinerary.legs.is_empty {
+  if itinerary.legs.is_empty() {
     NotRouted
   }
   if satisfies(itinerary, route) {
@@ -24,14 +24,14 @@ fn routing_status(itinerary: Itinerary, route: RouteSpecification): RoutingStatu
 // Whether the itinerary expects the cargo to be handled this way. Until the
 // cargo is routed, anything is expected.
 fn expects(itinerary: Itinerary, activity: HandlingActivity): Bool = {
-  if itinerary.legs.is_empty {
+  if itinerary.legs.is_empty() {
     true
   }
   match activity.kind {
-    Receive -> itinerary.legs.first.map(leg -> leg.load_at == activity.location).unwrap_or(false)
+    Receive -> itinerary.legs.first().map(leg -> leg.load_at == activity.location).unwrap_or(false)
     Load -> itinerary.legs.any(leg -> leg.load_at == activity.location && activity.voyage == Some(leg.voyage))
     Unload -> itinerary.legs.any(leg -> leg.unload_at == activity.location && activity.voyage == Some(leg.voyage))
-    Claim -> itinerary.legs.last.map(leg -> leg.unload_at == activity.location).unwrap_or(false)
+    Claim -> itinerary.legs.last().map(leg -> leg.unload_at == activity.location).unwrap_or(false)
   }
 }
 

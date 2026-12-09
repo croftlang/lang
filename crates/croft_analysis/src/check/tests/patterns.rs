@@ -55,7 +55,7 @@ fn names_one_error_inside_err_and_binds_the_rest() {
 fn binds_the_fields_of_the_error_it_names() {
     let arms = [
         "Ok(n) -> n",
-        "Err(Blocked(reason, at)) -> at + reason.length",
+        "Err(Blocked(reason, at)) -> at + reason.length()",
         "Err(DoorError.Locked) -> 0",
     ];
 

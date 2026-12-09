@@ -1,10 +1,12 @@
 //! Method calls: port operations, repositories, and the built-in methods of
 //! strings, numbers, lists, maps, sets, options and results.
 
-use croft_syntax::ast::{Argument, Identifier};
+use croft_syntax::ast::{Argument, Expr, Identifier};
 
+use super::property::receiver_text;
 use super::BodyChecker;
 use crate::builtin_member_docs::method_standard;
+use crate::builtin_members::zero_argument_method;
 use crate::facts::MemberKind;
 use crate::standard::TEXT_CONTEXT;
 use crate::symbols::SymbolKind;
@@ -14,13 +16,20 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
     /// The type of a method call, chosen by the receiver's type.
     pub(super) fn method(
         &mut self,
-        receiver: &Type,
+        (written, receiver): (&Expr, &Type),
         method: &Identifier,
         arguments: &[Argument],
         expected: Option<&Type>,
     ) -> Type {
         let name = method.name.as_str();
         let span = method.span;
+
+        if let Some(found) = zero_argument_method(receiver, name) {
+            self.fixed(name, arguments, &[], found.clone(), span);
+            self.note_member(method, receiver, &found, MemberKind::Operation, None);
+
+            return found;
+        }
 
         let found = match receiver {
             Type::Unknown => {
@@ -74,7 +83,15 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         };
 
         let Some(found) = found else {
-            self.error(format!("`{receiver}` has no method `{name}`"), span);
+            let message = match self.has_field(receiver, name) {
+                true => format!(
+                    "`{name}` is a field, so it takes no brackets: `{}.{name}`",
+                    receiver_text(written)
+                ),
+                false => format!("`{receiver}` has no method `{name}`"),
+            };
+
+            self.error(message, span);
             return Type::Unknown;
         };
 

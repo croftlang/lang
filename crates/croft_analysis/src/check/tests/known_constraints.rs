@@ -130,7 +130,7 @@ fn a_string_length_counts_bytes() {
 fn each_item_of_a_known_list_is_checked() {
     let source = clinic(
         "constraint Even(number: Int) = number % 2 == 0\n\
-         fn count(numbers: List<Int> where each Even): Int = numbers.length\n\
+         fn count(numbers: List<Int> where each Even): Int = numbers.length()\n\
          fn treat(): Int = count([2, 3])",
     );
 
@@ -380,11 +380,11 @@ fn a_function_body_is_worked_out_when_its_arguments_are_known() {
 #[test]
 fn a_contract_line_broken_by_known_arguments_is_an_error() {
     let source = clinic(
-        "fn average(numbers: List<Int>): Int {\n !numbers.is_empty\n} = numbers.sum(n -> n) / numbers.length\n\
+        "fn average(numbers: List<Int>): Int {\n !numbers.is_empty()\n} = numbers.sum(n -> n) / numbers.length()\n\
          fn treat(): Int = average([])",
     );
 
-    assert_error(&source, "`average([])` breaks `!numbers.is_empty`");
+    assert_error(&source, "`average([])` breaks `!numbers.is_empty()`");
 }
 
 #[test]

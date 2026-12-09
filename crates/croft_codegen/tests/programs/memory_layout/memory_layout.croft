@@ -32,6 +32,6 @@ service Check {
         let named = Named { name: "ferry" }
         let holder = Holder { on: mixed.on, shape: Circle(radius: mixed.count) }
         let shapes = [holder.shape, Dot]
-        let length = named.name.length + shapes.length
+        let length = named.name.length() + shapes.length()
     }
 }

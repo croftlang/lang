@@ -1,30 +1,33 @@
-//! The properties of built-in and declared types: `text.length`, `room.player`, `event.source`.
+//! The properties of built-in and declared types: `room.player`, `event.source`.
 
-use croft_syntax::ast::Identifier;
+use croft_syntax::ast::{Expr, ExprKind, Identifier};
 
 use super::no_field::FieldUse;
 use super::BodyChecker;
+use crate::builtin_members::zero_argument_method;
 use crate::facts::MemberKind;
 use crate::symbols::{name_parts, SymbolKind};
 use crate::types::Type;
 
 impl<'c, 'a> BodyChecker<'c, 'a> {
-    /// `text.length`, `enemies.is_empty`, `room.player`, `event.source`.
-    pub(super) fn property(&mut self, ty: &Type, field: &Identifier) -> Type {
+    /// `room.player`, `event.source`. A built-in method written without
+    /// brackets, such as `text.length`, is reported with the brackets put
+    /// in, and still gives back what the method does.
+    pub(super) fn property(&mut self, inner: &Expr, ty: &Type, field: &Identifier) -> Type {
         let name = field.name.as_str();
+
+        if let Some(found) = zero_argument_method(ty, name) {
+            let message = format!(
+                "`{name}` is a method, so it takes brackets: `{}.{name}()`",
+                receiver_text(inner)
+            );
+            self.error(message, field.span);
+
+            return found;
+        }
 
         let found = match (ty, name) {
             (Type::Unknown, _) => Some(Type::Unknown),
-            (Type::String | Type::Bytes | Type::List(_), "length") => Some(Type::Int),
-            (Type::String | Type::Bytes | Type::List(_), "is_empty") => Some(Type::Bool),
-            (Type::List(item), "first" | "last") => Some(Type::option((**item).clone())),
-            (Type::Map(..) | Type::Set(_), "length") => Some(Type::Int),
-            (Type::Map(..) | Type::Set(_), "is_empty") => Some(Type::Bool),
-            (Type::Set(item), "items") => Some(Type::list((**item).clone())),
-            (Type::Map(key, _), "keys") => Some(Type::list((**key).clone())),
-            (Type::Map(_, value), "values") => Some(Type::list((**value).clone())),
-            (Type::Option(_), "is_some" | "is_none") => Some(Type::Bool),
-            (Type::Result(..), "is_ok" | "is_err") => Some(Type::Bool),
             (Type::Named(named), "source") if named.kind == SymbolKind::Event => {
                 let aggregate = name_parts(&named.name)[0];
                 let aggregate = self.checker.lookup(&named.context, aggregate);
@@ -43,5 +46,27 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         self.note_member(field, ty, &found, MemberKind::Field, defined);
 
         found
+    }
+
+    /// Whether a value of `ty` has a field called `name`, read without
+    /// brackets: a declared type's own field or an event's `source`.
+    pub(super) fn has_field(&self, ty: &Type, name: &str) -> bool {
+        let Type::Named(named) = ty else {
+            return false;
+        };
+
+        (name == "source" && named.kind == SymbolKind::Event)
+            || self.checker.field_type(named, name).is_some()
+    }
+}
+
+/// The receiver as written, for a message that shows the call: `name` in
+/// `name.length()`, bracketed when it's an operator: `(a + b).length()`.
+pub(super) fn receiver_text(receiver: &Expr) -> String {
+    let text = receiver.text();
+
+    match receiver.kind {
+        ExprKind::Unary(..) | ExprKind::Binary(..) => format!("({text})"),
+        _ => text,
     }
 }

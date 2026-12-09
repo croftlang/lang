@@ -10,7 +10,7 @@ use std::process::{Command, Output};
 /// on the stack, so its stack grows with `LENGTH`.
 const SOURCE: &str = "\
 context Probe {
-  fn work(items: List<String> where Length(0, LENGTH)): Int = items.reverse().length
+  fn work(items: List<String> where Length(0, LENGTH)): Int = items.reverse().length()
 
   service Start {
     fn run(): Unit {

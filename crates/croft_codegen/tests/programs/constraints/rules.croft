@@ -73,7 +73,7 @@ context Clinic {
     // the three of `doses` below is what stops that list, not a full list.
     fn count(numbers: List<Int> where Length(0, 8)): Int {
         numbers where each Even
-    } = numbers.length
+    } = numbers.length()
 
     // Constraints that read another parameter, inline and through a
     // constraint of its own.
@@ -92,7 +92,7 @@ context Clinic {
     }
 
     adapter CountingPharmacy for Pharmacy {
-        fn dispense(given, taken) = given + taken.length
+        fn dispense(given, taken) = given + taken.length()
     }
 
     identity BedId for Bed: Int where Range(1, 9)
@@ -128,60 +128,60 @@ context Clinic {
         } = {
             let chosen = Arguments.all()
             if chosen.contains("argument") {
-                let healed = heal(chosen.length * 70)
+                let healed = heal(chosen.length() * 70)
             }
             if chosen.contains("result") {
-                let halved = half(chosen.length * 4 + 2)
+                let halved = half(chosen.length() * 4 + 2)
             }
             if chosen.contains("field") {
-                let dose = Dose { amount: chosen.length * 70 }
+                let dose = Dose { amount: chosen.length() * 70 }
             }
             if chosen.contains("invariant") {
-                let dosage = Dosage { least: chosen.length * 20, most: 10 }
+                let dosage = Dosage { least: chosen.length() * 20, most: 10 }
             }
             if chosen.contains("with") {
                 let usual = Dosage { least: 1, most: 10 }
-                let raised = usual with { least: chosen.length * 20 }
+                let raised = usual with { least: chosen.length() * 20 }
             }
             if chosen.contains("error") {
-                let overdose = Overdose { amount: chosen.length * 70, note: "too much" }
+                let overdose = Overdose { amount: chosen.length() * 70, note: "too much" }
             }
             if chosen.contains("error_with") {
                 let usual = Overdose { amount: 1, note: "fine" }
-                let raised = usual with { amount: chosen.length * 70 }
+                let raised = usual with { amount: chosen.length() * 70 }
             }
             if chosen.contains("variant") {
-                let remedy = Remedy.Pills(count: chosen.length * 20, label: "pills")
+                let remedy = Remedy.Pills(count: chosen.length() * 20, label: "pills")
             }
             if chosen.contains("variant_plain") {
-                let remedy: Remedy = Pills(chosen.length * 20, "pills")
+                let remedy: Remedy = Pills(chosen.length() * 20, "pills")
             }
             if chosen.contains("variant_text") {
                 let remedy = Remedy.Pills(count: 1, label: " ".trim())
             }
             if chosen.contains("variant_some") {
-                let maybe = Some(Remedy.Pills(count: chosen.length * 20, label: "pills"))
+                let maybe = Some(Remedy.Pills(count: chosen.length() * 20, label: "pills"))
             }
             if chosen.contains("variant_argument") {
-                let given = prescribe(Remedy.Pills(count: chosen.length * 20, label: "pills"))
+                let given = prescribe(Remedy.Pills(count: chosen.length() * 20, label: "pills"))
             }
             if chosen.contains("variant_error") {
-                let stocked = stock(chosen.length * 20)
+                let stocked = stock(chosen.length() * 20)
             }
             if chosen.contains("variant_included") {
-                let overdone = overdo(chosen.length * 70)
+                let overdone = overdo(chosen.length() * 70)
             }
             if chosen.contains("each") {
-                let counted = count([2, chosen.length * 2 + 1])
+                let counted = count([2, chosen.length() * 2 + 1])
             }
             if chosen.contains("contract") {
-                let moved = move_bed(chosen.length, chosen.length)
+                let moved = move_bed(chosen.length(), chosen.length())
             }
             if chosen.contains("score") {
-                let score = Score(chosen.length * 5000)
+                let score = Score(chosen.length() * 5000)
             }
             if chosen.contains("pay") {
-                let paid = pay(chosen.length * 120)
+                let paid = pay(chosen.length() * 120)
             }
             if chosen.contains("name") {
                 let patient = Patient { name: "Bartholomew".trim() }
@@ -192,44 +192,44 @@ context Clinic {
             if chosen.contains("let") {
                 let doses: List<Int> where Length(0, 3) = []
                 loop (let dose where Range(1, 5)) {
-                    if dose <= chosen.length * 5 {
+                    if dose <= chosen.length() * 5 {
                         set doses = doses.add(dose)
                     }
                 }
             }
             if chosen.contains("port") {
-                let dispensed = Pharmacy.dispense(chosen.length * 70, [2])
+                let dispensed = Pharmacy.dispense(chosen.length() * 70, [2])
             }
             if chosen.contains("port_each") {
-                let dispensed = Pharmacy.dispense(5, [2, chosen.length * 2 + 1])
+                let dispensed = Pharmacy.dispense(5, [2, chosen.length() * 2 + 1])
             }
             if chosen.contains("repository") {
-                let kept = match Bed.Strip(id: 1, sheets: chosen.length - 1) {
-                    Ok(bed) -> Beds.keep(bed).is_ok
+                let kept = match Bed.Strip(id: 1, sheets: chosen.length() - 1) {
+                    Ok(bed) -> Beds.keep(bed).is_ok()
                     Err(_) -> false
                 }
             }
             if chosen.contains("event") {
                 let changed = match Bed.Strip(id: 1, sheets: 1) {
-                    Ok(bed) -> (issue Change(more: chosen.length * 100000, turned: 2) on bed).is_ok
+                    Ok(bed) -> (issue Change(more: chosen.length() * 100000, turned: 2) on bed).is_ok()
                     Err(_) -> false
                 }
             }
             if chosen.contains("event_custom") {
                 let changed = match Bed.Strip(id: 1, sheets: 1) {
-                    Ok(bed) -> (issue Change(more: 1, turned: chosen.length * 2 + 1) on bed).is_ok
+                    Ok(bed) -> (issue Change(more: 1, turned: chosen.length() * 2 + 1) on bed).is_ok()
                     Err(_) -> false
                 }
             }
             if chosen.contains("between") {
-                let fine = span(chosen.length, chosen.length + 2, chosen.length + 1)
-                let wide = span(chosen.length, chosen.length + 2, chosen.length + 3)
+                let fine = span(chosen.length(), chosen.length() + 2, chosen.length() + 1)
+                let wide = span(chosen.length(), chosen.length() + 2, chosen.length() + 3)
             }
             if chosen.contains("backwards") {
-                let backwards = span(chosen.length, chosen.length - 1, chosen.length)
+                let backwards = span(chosen.length(), chosen.length() - 1, chosen.length())
             }
             if chosen.contains("shift") {
-                let shifted = 1 << chosen.length * 40
+                let shifted = 1 << chosen.length() * 40
             }
             if chosen.contains("folded") {
                 // Too deep for `croft check` to work out, so it's checked while running.
@@ -238,7 +238,7 @@ context Clinic {
             if chosen.contains("full") {
                 let few: List<Int> where Length(0, 8) = pair()
                 loop (let i where Range(1, 9)) {
-                    if i <= chosen.length + 9 {
+                    if i <= chosen.length() + 9 {
                         set few = few.add(i)
                     }
                 }

@@ -20,7 +20,7 @@ service Start {
         calls { Arguments, Console }
     } = {
         let chosen = Arguments.all()
-        let count = chosen.length + 2
+        let count = chosen.length() + 2
         let items: List<Int> where Length(0, 2) = []
         let seen: Set<Int> where Length(0, 2) = []
         let counts: Map<Int, Int> where Length(0, 2) = [:]
@@ -55,11 +55,11 @@ service Start {
             }
         }
         if chosen.contains("plain") {
-            Console.print(grow([chosen.length > 0, true]).length.to_string())
+            Console.print(grow([chosen.length() > 0, true]).length().to_string())
         }
         if chosen.contains("plain_set") {
-            Console.print(widen(["a", "b"], chosen.first.unwrap_or("c")).items.length.to_string())
+            Console.print(widen(["a", "b"], chosen.first().unwrap_or("c")).items().length().to_string())
         }
-        Console.print((items.length + seen.items.length + counts.length).to_string())
+        Console.print((items.length() + seen.items().length() + counts.length()).to_string())
     }
 }

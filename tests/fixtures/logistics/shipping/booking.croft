@@ -39,7 +39,7 @@ service Handling {
   fn register_reports(): Result<Unit, ShippingError> = {
     loop {
       let next = HandlingReports.next()
-      if next.is_none {
+      if next.is_none() {
         break
       }
       match next {

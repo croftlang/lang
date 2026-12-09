@@ -44,9 +44,9 @@ fn doubled_level(hero: Hero): Int = {
     big + doubled
 }
 
-fn scaled_length(word: String where Length(0, 8)): Int = word.length * 10000
+fn scaled_length(word: String where Length(0, 8)): Int = word.length() * 10000
 
-fn keeps(items: List<Int>, count: Int where Range(-3, 3)): Int = items.drop(count).length
+fn keeps(items: List<Int>, count: Int where Range(-3, 3)): Int = items.drop(count).length()
 
 // One below the highest whole number, so adding one always fits 32 bits.
 fn next(n: Int where Range(0, 2147483646)): Int = n + 1

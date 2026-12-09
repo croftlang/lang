@@ -38,11 +38,11 @@ service Check {
         }
 
         let sorted = in_order(numbers)
-        check(sorted.length == 500 && total(sorted) == total(numbers))?
+        check(sorted.length() == 500 && total(sorted) == total(numbers))?
         let ordered = by_key(entries)
-        check(ordered.length == 500)?
+        check(ordered.length() == 500)?
         let alphabetical = names(words)
-        check(alphabetical.length == 500)?
+        check(alphabetical.length() == 500)?
         loop (let i where Range(1, 499)) {
             let low = sorted.get(i - 1).unwrap_or(0)
             let high = sorted.get(i).unwrap_or(0)
@@ -52,7 +52,7 @@ service Check {
             check(before.key < after.key || (before.key == after.key && before.place < after.place))?
             let shorter = alphabetical.get(i - 1).unwrap_or("")
             let longer = alphabetical.get(i).unwrap_or("")
-            check(shorter.length <= longer.length)?
+            check(shorter.length() <= longer.length())?
         }
 
         check([2, 1].sort() == [1, 2] && [7].sort() == [7])?

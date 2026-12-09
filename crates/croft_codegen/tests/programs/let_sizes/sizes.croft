@@ -17,7 +17,7 @@ service Start {
     let data: Bytes where Length(0, 20) = "".to_bytes()
     let items: List<Int> where Length(0, 3) = []
     loop (let n where Range(1, 21)) {
-      if n > chosen.length * 21 {
+      if n > chosen.length() * 21 {
         break
       }
       if chosen.contains("text") && (n <= 12 || more) {
@@ -33,9 +33,9 @@ service Start {
         set items = items.add(n)
       }
     }
-    Console.print(text.length.to_string())
-    Console.print(short.length.to_string())
-    Console.print(data.length.to_string())
-    Console.print(items.length.to_string())
+    Console.print(text.length().to_string())
+    Console.print(short.length().to_string())
+    Console.print(data.length().to_string())
+    Console.print(items.length().to_string())
   }
 }

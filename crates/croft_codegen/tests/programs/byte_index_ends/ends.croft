@@ -19,7 +19,7 @@ context Packets {
       calls { Arguments }
     } = {
       let given = Arguments.all()
-      let index = given.first.unwrap_or("0").to_int().unwrap_or(0)
+      let index = given.first().unwrap_or("0").to_int().unwrap_or(0)
       let data: Bytes = [1, 2, 3, 4]
       check(data.get_u16(index) == None && data.get_u16_be(index) == None)?
       check(data.get(index) == None)?

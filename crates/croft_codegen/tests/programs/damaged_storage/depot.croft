@@ -181,7 +181,7 @@ context Depot {
             let sample = Crate.Sample(id: 12)?
             Crates.save(sample)?
             let data = Files.read("crates12.dat", 128)?
-            check(data.length == 79)?
+            check(data.length() == 79)?
             check(Crates.find(12)? == sample)?
 
             Files.write("crates12.dat", data.set(4, 0))?
@@ -247,7 +247,7 @@ context Depot {
             let gate = Gate.Sample(id: 3)?
             Gates.save(gate)?
             let kept = Files.read("gates3.dat", 32)?
-            check(kept.length == 21 && Gates.find(3)? == gate)?
+            check(kept.length() == 21 && Gates.find(3)? == gate)?
 
             Files.write("gates3.dat", kept.set(4, 7))?
             let flags = match Gates.find(3) { Ok(found) -> false  Err(error) -> is_damaged_gate(error) }
@@ -268,7 +268,7 @@ context Depot {
             let bin = Bin.Sample(id: 5)?
             Bins.save(bin)?
             let held = Files.read("bins5.dat", 32)?
-            check(held.length == 16 && held.get(8) == Some(1) && Bins.find(5)? == bin)?
+            check(held.length() == 16 && held.get(8) == Some(1) && Bins.find(5)? == bin)?
 
             Files.write("bins5.dat", held.set(8, 2))?
             let place = match Bins.find(5) { Ok(found) -> false  Err(error) -> is_damaged_bin(error) }

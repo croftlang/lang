@@ -16,6 +16,7 @@
 //! the C type it's kept in holds, and arithmetic on it must never count on
 //! more: past 32 bits it wraps around, as Rust's release builds do.
 
+use croft_analysis::builtin_members::zero_argument_method;
 use croft_analysis::types::Resolved;
 use croft_analysis::{whole_binary, whole_unary, Meaning, Type};
 use croft_syntax::ast::{BinaryOp, Expr, ExprKind, UnaryOp};
@@ -260,13 +261,29 @@ impl<'g, 'a> Writer<'g, 'a> {
                     return None;
                 }
 
-                match (self.type_of(inner, None), field.name.as_str()) {
-                    (Type::Named(owner), name) => {
-                        self.gen.held_range(self.gen.field_range(&owner, name)?)
-                    }
-                    (ty, "length") => Some(Span::new(0, self.most_held(&self.held_as(inner, ty))?)),
-                    _ => None,
+                let Type::Named(owner) = self.type_of(inner, None) else {
+                    return None;
+                };
+
+                self.gen
+                    .held_range(self.gen.field_range(&owner, &field.name)?)
+            }
+            ExprKind::Call(callee, arguments) if arguments.is_empty() => {
+                if self.gen.facts.meaning(value.id) != Some(&Meaning::Method) {
+                    return None;
                 }
+
+                let ExprKind::Field(inner, method) = &callee.kind else {
+                    return None;
+                };
+
+                let ty = self.type_of(inner, None);
+
+                if method.name != "length" || zero_argument_method(&ty, "length").is_none() {
+                    return None;
+                }
+
+                Some(Span::new(0, self.most_held(&self.held_as(inner, ty))?))
             }
             ExprKind::Unary(UnaryOp::Negate, operand) => {
                 let inner = self.range_of(operand)?;

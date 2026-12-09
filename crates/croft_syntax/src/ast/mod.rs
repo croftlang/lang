@@ -123,7 +123,7 @@ impl ConstraintUse {
 
 impl Expr {
     /// The expression as written, for messages and `debug`: `MAX_ENEMIES - 1`,
-    /// `!numbers.is_empty` or `dose with { mg: 500 }`. Blocks, matches and
+    /// `!numbers.is_empty()` or `dose with { mg: 500 }`. Blocks, matches and
     /// the like are `...`. The
     /// tree keeps no brackets, so they are put back wherever the operators
     /// need them: `n % (2 - 2)`.

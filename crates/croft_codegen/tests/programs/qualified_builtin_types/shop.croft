@@ -36,7 +36,7 @@ context Shop {
     }
 
     // How many of `items` there are.
-    fn count(items: Std.Collections.Set<Int>): Int = items.length
+    fn count(items: Std.Collections.Set<Int>): Int = items.length()
 
     // A map of one name to `amount`.
     fn single(amount: Int): Std.Collections.Map<String, Int> = ["a": amount]
@@ -67,8 +67,8 @@ context Shop {
             check(single(4).get("a").unwrap_or(0) == 4)?
             check(stock.prices.get("tea").unwrap_or(0) == price)?
             check(stock.seen.contains(2))?
-            check(tally.counts.length == 20 && tally.counts.get(20).unwrap_or(0) == 20)?
-            check(held.item.length + held.count == 4 && plain == held)?
+            check(tally.counts.length() == 20 && tally.counts.get(20).unwrap_or(0) == 20)?
+            check(held.item.length() + held.count == 4 && plain == held)?
         }
     }
 }

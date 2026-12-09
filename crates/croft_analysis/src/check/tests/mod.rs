@@ -40,6 +40,7 @@ mod standard;
 mod starting_values;
 mod text;
 mod type_cycles;
+mod zero_argument_methods;
 
 use croft_syntax::{parse, SourceId};
 

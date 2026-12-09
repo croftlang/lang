@@ -81,13 +81,13 @@ fn check(holds: Bool): Result<Unit, WrongAnswer> = {
 service Check {
     fn run(): Result<Unit, Failure> = {
         let opened = Pack.Open(id: 1)?
-        check(opened.latest.length + opened.pair.length + opened.seen.length + opened.marks.length == 0)?
+        check(opened.latest.length() + opened.pair.length() + opened.seen.length() + opened.marks.length() == 0)?
         let swapped = (issue Swap(numbers: [7]) on opened)?
         check(swapped.latest == [7])?
         let given = Pack.From(id: 2, numbers: [3])?
         check(given.latest == [3] && given.pair == [1])?
         let emptied_pack = (issue Empty() on given)?
-        check(emptied_pack.latest.length + emptied_pack.pair.length + emptied_pack.seen.length == 0)?
+        check(emptied_pack.latest.length() + emptied_pack.pair.length() + emptied_pack.seen.length() == 0)?
         let filtered = (issue Filter(numbers: [5]) on emptied_pack)?
         check(filtered.latest == [5])?
         let taken = (issue Take(numbers: [6]) on filtered)?
@@ -96,7 +96,7 @@ service Check {
         check(unique.latest == [8])?
         let doubled = (issue Double(numbers: [4]) on unique)?
         check(doubled.latest == [8])?
-        check(cut(emptied(tray([2])), [9]).items == [9] && emptied(tray([2])).items.length == 0)?
+        check(cut(emptied(tray([2])), [9]).items == [9] && emptied(tray([2])).items.length() == 0)?
         check(single([4]) == [4])?
         Ok(Unit)
     }

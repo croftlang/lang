@@ -44,7 +44,7 @@ context Routing {
   }
 
   fn with_one_change(edges: List<Edge>, start: String, end: String, deadline: Int): Option<Path> =
-    match edges.find(first -> first.from_node == start && onward(edges, first, end, deadline).is_some) {
+    match edges.find(first -> first.from_node == start && onward(edges, first, end, deadline).is_some()) {
       Some(first) -> onward(edges, first, end, deadline).map(next -> Path { edges: [first, next] })
       None -> None
     }

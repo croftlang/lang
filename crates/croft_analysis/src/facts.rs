@@ -135,7 +135,7 @@ pub struct Member {
     pub ty: Type,
     pub kind: MemberKind,
     /// Where it is declared. `None` for what the language provides, such as
-    /// `text.length` or `Rooms.find(id)`.
+    /// `text.length()` or `Rooms.find(id)`.
     pub defined: Option<Span>,
 }
 

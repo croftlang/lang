@@ -242,7 +242,7 @@ fn checks_imports_from_standard_contexts() {
         "`Std.Text` does not provide `shout`",
     );
 
-    let source = "context Shop {\n import { to_upper } from Std.Text\n fn f(names: List<String>): Bool = names.contains(\"A\") && names.length > 0\n fn g(name: String): String = name.to_upper()\n}";
+    let source = "context Shop {\n import { to_upper } from Std.Text\n fn f(names: List<String>): Bool = names.contains(\"A\") && names.length() > 0\n fn g(name: String): String = name.to_upper()\n}";
     assert_eq!(errors(source), Vec::<String>::new());
 }
 
@@ -367,7 +367,7 @@ fn checks_single_value_types() {
 
 #[test]
 fn checks_maps() {
-    let source = "context Shop {\n import { Map } from Std.Collections\n fn f(stock: Map<String, Int> where Length(0, 8)): Option<Int> = stock.set(\"key\", 1).get(\"key\")\n fn g(): Map<Int, Bool> = [:]\n fn h(): Int = [\"a\": 1].keys.length\n}";
+    let source = "context Shop {\n import { Map } from Std.Collections\n fn f(stock: Map<String, Int> where Length(0, 8)): Option<Int> = stock.set(\"key\", 1).get(\"key\")\n fn g(): Map<Int, Bool> = [:]\n fn h(): Int = [\"a\": 1].keys().length()\n}";
     assert_eq!(errors(source), Vec::<String>::new());
 
     assert_error(
@@ -381,7 +381,7 @@ fn checks_maps() {
     );
 
     assert_error(
-        "context Shop {\n import { Map } from Std.Collections\n fn f(): Int = [:].length\n}",
+        "context Shop {\n import { Map } from Std.Collections\n fn f(): Int = [:].length()\n}",
         "an empty map needs its type from where it goes, such as `let stock: Map<String, Int> = [:]`",
     );
 }
@@ -397,7 +397,7 @@ fn checks_generics_through_their_instances() {
     );
 
     assert_error(
-        "context Shop {\n fn first<Item>(items: List<Item>): Option<Item> = items.first\n}",
+        "context Shop {\n fn first<Item>(items: List<Item>): Option<Item> = items.first()\n}",
         "a type parameter is a single capital letter, such as `T`, not `Item`",
     );
 
@@ -449,7 +449,7 @@ fn checks_the_newer_text_list_and_result_methods() {
         "expected `String`, found `Int`",
     );
 
-    let source = "context Shop {\n error Late\n fn f(r: Result<Int, Late>): Bool = r.is_ok && r.map(n -> n + 1).unwrap_or(0) > 1\n}";
+    let source = "context Shop {\n error Late\n fn f(r: Result<Int, Late>): Bool = r.is_ok() && r.map(n -> n + 1).unwrap_or(0) > 1\n}";
     assert_eq!(errors(source), Vec::<String>::new());
 
     assert_error(
@@ -466,7 +466,7 @@ fn calls_methods_and_reads_fields_on_constants() {
 
     let source = game(&format!(
         "{constants}fn label(): String = BIG.to_string()\n\
-         fn sum(): Int = START.x + START.x.to_string().length + NAME.trim().length"
+         fn sum(): Int = START.x + START.x.to_string().length() + NAME.trim().length()"
     ));
     assert_eq!(errors(&source), Vec::<String>::new());
 

@@ -10,7 +10,7 @@ fn reading(imports: &str, body: &str) -> String {
          export {{ Parser, Direction, Unreadable }}\n\
          enum Direction {{ North, South }}\n\
          error Unreadable\n\
-         service Parser {{\n fn count(text: String): Int = text.length\n}}\n\
+         service Parser {{\n fn count(text: String): Int = text.length()\n}}\n\
          }}\n\
          context Reading {{\n\
          import {{ {imports} }} from Parsing\n\
@@ -57,7 +57,7 @@ fn uses_an_error_imported_under_a_lowercase_name() {
 fn reads_a_local_before_a_term_of_the_same_name() {
     let source = reading(
         "Parser as parser",
-        "fn size(): Int = {\n let parser = \"abc\"\n parser.length\n}",
+        "fn size(): Int = {\n let parser = \"abc\"\n parser.length()\n}",
     );
 
     assert_eq!(errors(&source), Vec::<String>::new());
@@ -77,7 +77,7 @@ fn still_says_a_lowercase_service_name_alone_is_no_value() {
 fn still_says_a_function_is_no_value_before_a_dot() {
     let source = "context Reading {\n\
                   fn add(a: Int, b: Int): Int = a + b\n\
-                  fn size(): Int = add.length\n\
+                  fn size(): Int = add.length()\n\
                   }";
 
     assert_error(source, "`add` is a function, not a value");
