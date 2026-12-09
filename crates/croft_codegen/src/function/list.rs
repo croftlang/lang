@@ -526,7 +526,8 @@ impl<'g, 'a> Writer<'g, 'a> {
 
     /// `sort` and `sort_by`: a copy in order, numbers by size and strings
     /// byte by byte, or by what the lambda gives each item. Items that are
-    /// the same keep their order. A merge sort puts the items' places in
+    /// the same keep their order. Whole numbers are copied, then sorted
+    /// where they are. Otherwise a merge sort puts the items' places in
     /// order, so each item is copied once, however long it is; `sort_by`
     /// works out each item's key once, first.
     fn sort(&mut self, list: &str, item: &Type, arguments: &[Argument], ty: &Type) -> String {
@@ -535,10 +536,24 @@ impl<'g, 'a> Writer<'g, 'a> {
         // Written as a number, the list's own capacity, so `croft size` can
         // count the arrays in the function's stack frame.
         let capacity = self.gen.capacity(ty).to_string();
+        let each = format!("for ({index} = 0; {index} < {list}.length; {index}++)");
+
+        if arguments.is_empty() && self.gen.sorts_in_place(item) {
+            let room = self.array_variable("room", &self.gen.c_type(item), &capacity);
+            let sort = self.gen.sort_in_place_for(item);
+
+            self.line(format!("{sorted}.length = {list}.length;"));
+            self.open(&each);
+            self.line(format!("{sorted}.items[{index}] = {list}.items[{index}];"));
+            self.close();
+            self.line(format!("{sort}({sorted}.items, {sorted}.length, {room});"));
+            self.clear_unused(&sorted, ty);
+
+            return sorted;
+        }
+
         let order = self.array_variable("order", "croft_u16", &capacity);
         let room = self.array_variable("room", "croft_u16", &capacity);
-
-        let each = format!("for ({index} = 0; {index} < {list}.length; {index}++)");
 
         let keys = if arguments.is_empty() {
             format!("({} *) {list}.items", self.gen.c_type(item))

@@ -33,8 +33,7 @@ pub struct Generator<'a> {
     /// Types `debug` writes with a function of their own, and those
     /// functions' names.
     pub(crate) debugged: RefCell<(Vec<Type>, HashSet<String>)>,
-    /// Sort functions asked for: each one's name, C item type, and test that
-    /// one item comes before another.
+    /// Sort functions asked for: each one's name, signature and body.
     pub(crate) sorts: RefCell<Vec<(String, String, String)>>,
     /// Debug-build constraint checks: each one's prototype and definition.
     pub(crate) checks: RefCell<Vec<(String, String)>>,
