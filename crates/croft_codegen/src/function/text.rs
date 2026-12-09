@@ -69,29 +69,31 @@ impl<'g, 'a> Writer<'g, 'a> {
             return false;
         }
 
-        // Too long for its room says what copying it there would say.
+        // Too long for its room says what copying it there would say, naming
+        // a `let` kept in the size its `Length` gives it.
         let message = match (kept, &self.own) {
             (Some(kept), Some(own)) if is_string(kept) || is_bytes(kept) => {
                 let owner = own.owner.as_ref().map_or("", |owner| owner.name.as_str());
                 let room = self.gen.bound(kept);
 
-                match bytes {
+                c_string(&match bytes {
                     true => format!("{owner}: {name} holds at most {room} bytes"),
                     false => format!("{owner}: {name} is longer than {room} characters"),
-                }
+                })
             }
             (Some(_), _) => return false,
             (None, _) => {
-                let room = self.gen.bound(&self.bounded_type(target, ty));
+                let to = self.bounded_type(target, ty);
+                let room = self.gen.bound(&to);
 
-                match bytes {
+                let plain = match bytes {
                     true => format!("bytes hold at most {room}"),
                     false => format!("text is longer than {room} characters"),
-                }
+                };
+
+                self.too_long_message(target, &first_type, &to, &plain)
             }
         };
-
-        let message = c_string(&message);
 
         for part in added.into_iter().rev() {
             let append = match bytes {

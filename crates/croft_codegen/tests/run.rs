@@ -4808,10 +4808,8 @@ fn stops_a_string_grown_in_place_past_its_room() {
         kept("1,2,3,4,5,6,7,8,9,10,11,12,13,14")
     );
 
-    assert_eq!(
-        run("grow_unchecked", "short"),
-        kept("1,2,3,4,5,6,7,8,9,10,11,12,13,14")
-    );
+    // Kept in the 10 characters its `Length` gives it, like the field below.
+    assert_eq!(run("grow_unchecked", "short"), kept("1,2,3,4,5,"));
 
     assert_eq!(run("grow_unchecked", "field"), kept("1.2.3.4.5.6."));
     assert_eq!(run("grow_unchecked", "bytes"), kept("64"));
