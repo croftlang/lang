@@ -26,7 +26,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
                 (
                     format!("croft_string_view_from({}, {length})", c_string(text)),
-                    self.gen.text_type(length as i64),
+                    self.gen.exact_text_type(length as i64),
                 )
             }
             ExprKind::Name(name) => match self.lookup(name) {

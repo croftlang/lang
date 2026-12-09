@@ -69,6 +69,29 @@ impl<'a> Generator<'a> {
         Type::Text(length as u16)
     }
 
+    /// A string of exactly `length` characters, such as a literal: like
+    /// `text_type`, but kept in a size of its own even past the longest
+    /// `Length` in the program, since it's known to need that much. Every
+    /// length is kept in 16 bits, so at most 65535.
+    pub fn exact_text_type(&self, length: i64) -> Type {
+        if length <= self.sizes.string_largest {
+            return self.text_type(length);
+        }
+
+        Type::Text(length.min(i64::from(u16::MAX)) as u16)
+    }
+
+    /// `Bytes` of exactly `length` values, such as `[1, 2, 3]`: like
+    /// `bytes_type`, but kept in a size of its own even past the longest
+    /// `Length` in the program, and at most 65535.
+    pub fn exact_bytes_type(&self, length: i64) -> Type {
+        if length <= self.sizes.bytes_largest {
+            return self.bytes_type(length);
+        }
+
+        Type::SizedBytes(length.min(i64::from(u16::MAX)) as u16)
+    }
+
     /// `Bytes` of at most `length` values: a full `Bytes` when that is the
     /// size a `Bytes` with no `Length` has, and a size of its own, shorter or
     /// longer, otherwise. None is kept in more than the most any `Bytes` can
@@ -166,11 +189,13 @@ impl<'a> Generator<'a> {
 
         match (a, b) {
             (Type::Borrowed(a), Type::Borrowed(b)) => Type::Borrowed((*a).max(*b)),
+            // Each already has the room it needs, even a literal longer
+            // than any `Length`, so the wider one keeps all of it.
             (a, b) if is_string(a) && is_string(b) => {
-                self.text_type(self.bound(a).max(self.bound(b)))
+                self.exact_text_type(self.bound(a).max(self.bound(b)))
             }
             (a, b) if is_bytes(a) && is_bytes(b) => {
-                self.bytes_type(self.bound(a).max(self.bound(b)))
+                self.exact_bytes_type(self.bound(a).max(self.bound(b)))
             }
             (Type::Option(a), Type::Option(b)) => Type::option(self.wider(a, b)),
             (Type::Map(ak, av), Type::Map(bk, bv)) => {
