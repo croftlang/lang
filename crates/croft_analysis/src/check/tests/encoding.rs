@@ -67,7 +67,7 @@ fn takes_text_to_decode_and_nothing_to_encode() {
         errors(source),
         [
             "expected `String`, found `Bytes`",
-            "`to_hex` takes 0 arguments, found 1",
+            "`to_hex` takes no arguments, not 1",
         ]
     );
 }

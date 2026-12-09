@@ -39,6 +39,8 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
     }
 
     /// Matches arguments, positional or named, to parameters, each exactly once.
+    /// Each kind of mistake is reported once per call, however many arguments
+    /// repeat it, so a call with thousands of arguments gives one error.
     pub(super) fn check_arguments(
         &mut self,
         arguments: &[Argument],
@@ -48,7 +50,10 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         require_names: bool,
     ) {
         let mut given = vec![false; parameters.len()];
+        let mut given_again = vec![false; parameters.len()];
         let mut position = 0;
+        let mut unnamed_reported = false;
+        let mut too_many_reported = false;
 
         for argument in arguments {
             let index = match &argument.name {
@@ -56,10 +61,11 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                     .iter()
                     .position(|(parameter, _)| parameter == &name.name),
                 None => {
-                    if require_names {
+                    if require_names && !unnamed_reported {
                         let message =
                             format!("arguments to `{callee}` are always named: `name: value`");
                         self.error(message, argument.value.span);
+                        unnamed_reported = true;
                     }
 
                     position += 1;
@@ -74,25 +80,22 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                         format!("`{callee}` has no parameter `{}`", name.name),
                         name.span,
                     );
-                } else {
-                    let message = format!(
-                        "`{callee}` takes {} arguments, found {}",
-                        parameters.len(),
-                        arguments.len()
-                    );
-
+                } else if !too_many_reported {
+                    let message = too_many(callee, parameters.len(), arguments.len());
                     self.error(message, argument.value.span);
+                    too_many_reported = true;
                 }
 
                 self.expr(&argument.value, None);
                 continue;
             };
 
-            if given[index] {
+            if given[index] && !given_again[index] {
                 self.error(
                     format!("`{}` is given more than once", parameters[index].0),
                     argument.value.span,
                 );
+                given_again[index] = true;
             }
 
             given[index] = true;
@@ -104,5 +107,15 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 self.error(format!("`{callee}` needs a value for `{name}`"), span);
             }
         }
+    }
+}
+
+/// The message for a call to `callee`, which takes `count` arguments, given
+/// `found`: "`weigh` takes 1 argument, not 4".
+fn too_many(callee: &str, count: usize, found: usize) -> String {
+    match count {
+        0 => format!("`{callee}` takes no arguments, not {found}"),
+        1 => format!("`{callee}` takes 1 argument, not {found}"),
+        _ => format!("`{callee}` takes {count} arguments, not {found}"),
     }
 }
