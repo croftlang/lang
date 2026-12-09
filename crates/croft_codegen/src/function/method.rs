@@ -36,7 +36,8 @@ impl<'g, 'a> Writer<'g, 'a> {
             Type::Port(port) => self.port_call(port, name, arguments, ty, into),
             Type::Repository(repository) => {
                 let parameters = self.gen.operation_parameters(repository, name);
-                let passed = self.pass_all(arguments, &parameters);
+                let label = format!("{}.{name}", repository.name);
+                let passed = self.pass_all(arguments, &parameters, &label);
                 let function = format!("{}_{name}", c_name(repository));
                 self.call_to(&function, passed, ty, into)
             }
@@ -138,7 +139,14 @@ impl<'g, 'a> Writer<'g, 'a> {
         };
 
         let parameters = self.gen.operation_parameters(port, name);
-        let passed = self.pass_all(arguments, &parameters);
+
+        let passed = if self.gen.is_native_operation(&adapter, name) {
+            self.pass_any_length(arguments, &parameters)
+        } else {
+            let label = format!("{}.{name}", adapter.name);
+            self.pass_all(arguments, &parameters, &label)
+        };
+
         let result = self.gen.operation_result(port, name);
         let result = self.gen.keep_bound(&result, ty);
 
@@ -166,7 +174,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         let parameters = self.gen.operation_parameters(port, name);
-        let passed = self.pass_all(arguments, &parameters);
+        let passed = self.pass_any_length(arguments, &parameters);
         let passed = self.check_builtin_arguments(port, name, &parameters, passed);
 
         match (port.name.as_str(), name) {

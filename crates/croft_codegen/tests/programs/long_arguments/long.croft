@@ -1,0 +1,66 @@
+// Passes strings and `Bytes` longer than a parameter's size to functions, an
+// adapter and a constraint, picked by the first argument. Each body's
+// arithmetic fits the parameter's size and overflows past it: the functions
+// and the adapter rely on that size, and the constraint reads what it's given.
+context Long {
+  import { repeat, to_bytes } from Std.Text
+
+  port Log {
+    fn weigh(text: String): Int
+  }
+
+  adapter CountedLog for Log {
+    fn weigh(text) = text.length * 60000000
+  }
+
+  constraint Wide(text: String) = text.length * 60000000 > 0
+
+  fn scaled(s: String): Int = s.length * 60000000
+  fn keep(s: String): String = s
+  fn weigh(b: Bytes): Int = b.length * 30000000
+  fn limited(s: String where Length(0, 10)): Int = s.length * 200000000
+
+  // How many characters to make for a case: one that fits a string, or more.
+  fn count_for(case: String): Int = {
+    if case == "fits" {
+      20
+    }
+    40
+  }
+
+  service Start {
+    fn run() {
+      calls { Arguments, Console, Log }
+    } = {
+      let case = Arguments.all().first.unwrap_or("")
+      let text: String where Length(0, 100) = "x".repeat(count_for(case))
+      let bytes: Bytes where Length(0, 100) = "y".repeat(2 * count_for(case)).to_bytes()
+      if case == "fits" {
+        Console.print(scaled(text).to_string())
+        Console.print(keep(text))
+      }
+      if case == "text" {
+        Console.print(scaled(text).to_string())
+      }
+      if case == "kept" {
+        Console.print(keep(text))
+      }
+      if case == "bytes" {
+        Console.print(weigh(bytes).to_string())
+      }
+      if case == "adapter" {
+        Console.print(Log.weigh(text).to_string())
+      }
+      if case == "limited" {
+        Console.print(limited(text).to_string())
+      }
+      if case == "constraint" {
+        let wide: String where Length(0, 100), Wide = text
+        Console.print(wide.length.to_string())
+      }
+      if case == "print" {
+        Console.print(text)
+      }
+    }
+  }
+}

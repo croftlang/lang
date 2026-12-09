@@ -258,10 +258,10 @@ impl<'g, 'a> Writer<'g, 'a> {
             })
             .collect();
 
-        let mut passed = vec![format!("&{value}")];
-        passed.extend(self.pass_all(&arguments, &rest));
+        let mut passed = vec![(format!("&{value}"), Type::Named(found.clone()))];
+        passed.extend(self.pass_to_constraint(&arguments, &rest));
 
-        Some(self.call_into(&c_name(&constraint), passed, &Type::Bool))
+        Some(self.call_constraint(&constraint, passed, None))
     }
 
     /// Gives each event a factory raised its source and key, which only

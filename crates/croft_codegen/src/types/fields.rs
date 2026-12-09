@@ -139,6 +139,17 @@ impl<'a> Generator<'a> {
         self.list_field_type(owner, field)
     }
 
+    /// The type a string or `Bytes` field of `owner`, of type `ty`, is kept
+    /// in: its own size when it has one, so a constraint on it knows how
+    /// long it can be. Any other field's type is `ty`.
+    pub fn kept_type(&self, owner: &Resolved, field: &str, ty: &Type) -> Type {
+        if !matches!(ty, Type::String | Type::Bytes) {
+            return ty.clone();
+        }
+
+        self.own_size(owner, field).unwrap_or_else(|| ty.clone())
+    }
+
     /// The type a list field is kept in when its `Length` allows fewer items
     /// than every other list of its items holds.
     fn list_field_type(&self, owner: &Resolved, field: &str) -> Option<Type> {

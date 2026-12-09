@@ -11,6 +11,7 @@ use super::constraints::CheckPlace;
 
 use crate::function::{Returns, Writer};
 use crate::names::{c_name, c_string};
+use crate::types::bounds::{is_bytes, is_string};
 use crate::Generator;
 
 /// How many times `settle_results` writes every function before giving up.
@@ -72,9 +73,116 @@ impl<'a> Generator<'a> {
         self.results.borrow_mut().clear();
     }
 
+    /// The C function that checks `constraint` against arguments of the
+    /// `given` types. A constraint reads a string or `Bytes` where it is, so
+    /// its length is whatever the value's is: one longer than its parameter's
+    /// size goes to a copy of the constraint written for that length, named
+    /// for it, such as `Notes_Shouting_100`, so what its body makes from it
+    /// has room and its arithmetic on the length is checked for it. A copy
+    /// whose C would be the same as the constraint's own isn't written, and
+    /// each other one is written once, with the rest of the program.
+    pub fn constraint_function(&self, constraint: &Resolved, given: &[Type]) -> String {
+        let declared = self.parameters_of(constraint);
+        let mut parameters = declared.clone();
+        let mut lengths = Vec::new();
+        let mut longer = false;
+
+        for ((_, ty), given) in parameters.iter_mut().zip(given) {
+            if !is_string(ty) && !is_bytes(ty) {
+                continue;
+            }
+
+            let room = self.bound(ty);
+            let length = self.bound(given);
+
+            if (is_string(given) || is_bytes(given)) && length > room {
+                *ty = if is_string(ty) {
+                    self.text_type(length)
+                } else {
+                    self.bytes_type(length)
+                };
+
+                longer = true;
+            }
+
+            lengths.push(self.bound(ty).to_string());
+        }
+
+        let own = c_name(constraint);
+
+        if !longer {
+            return own;
+        }
+
+        let name = format!("{own}_{}", lengths.join("_"));
+        let decided = self.constraint_copies.borrow().1.get(&name).copied();
+
+        // A copy being written counts as needed, should it call itself.
+        if let Some(needed) = decided {
+            return if needed { name } else { own };
+        }
+
+        (self.constraint_copies.borrow_mut().1).insert(name.clone(), true);
+
+        let copy = self.function_as(constraint, &name, parameters.clone(), &mut Vec::new());
+        let same = self.function_as(constraint, &name, declared, &mut Vec::new());
+        let needed = copy.0 != same.0;
+
+        let mut copies = self.constraint_copies.borrow_mut();
+        copies.1.insert(name.clone(), needed);
+
+        if !needed {
+            return own;
+        }
+
+        copies
+            .0
+            .push((constraint.clone(), name.clone(), parameters));
+
+        name
+    }
+
+    /// Every copy of a constraint `constraint_function` asked for, including
+    /// those they ask for in turn.
+    pub fn constraint_copies(&self, prototypes: &mut Vec<String>) -> String {
+        let mut out = String::new();
+        let mut index = 0;
+
+        loop {
+            let next = self.constraint_copies.borrow().0.get(index).cloned();
+            let Some((constraint, name, parameters)) = next else {
+                break;
+            };
+
+            index += 1;
+            out.push_str(
+                &self
+                    .function_as(&constraint, &name, parameters, prototypes)
+                    .0,
+            );
+        }
+
+        out
+    }
+
     /// A function as C, and what its body was seen to give back.
     fn function(&self, found: &Resolved, prototypes: &mut Vec<String>) -> (String, Option<Type>) {
+        self.function_as(found, &c_name(found), self.parameters_of(found), prototypes)
+    }
+
+    /// A function as C, named `name` and taking `parameters`, and what its
+    /// body was seen to give back. A constraint checks the `Length`s on its
+    /// own parameters when checks are on, as a function does: it reads what
+    /// it's given at any length, so nothing else does.
+    fn function_as(
+        &self,
+        found: &Resolved,
+        name: &str,
+        parameters: Vec<(String, Type)>,
+        prototypes: &mut Vec<String>,
+    ) -> (String, Option<Type>) {
         let context = &self.program.contexts[&found.context];
+        let lengths: Vec<Vec<ConstraintUse>>;
 
         let (result, declared, preconditions, body, constraints, return_constraints) = if found.kind
             == SymbolKind::Constraint
@@ -87,12 +195,16 @@ impl<'a> Generator<'a> {
                 return (String::new(), None);
             };
 
+            lengths = (decl.parameters.iter())
+                .map(|parameter| self.lengths_in(&found.context, &parameter.constraints))
+                .collect();
+
             (
                 Type::Bool,
                 Type::Bool,
                 &[][..],
                 Some(&decl.body),
-                Vec::new(),
+                lengths.iter().map(Vec::as_slice).collect::<Vec<_>>(),
                 &[][..],
             )
         } else {
@@ -125,10 +237,8 @@ impl<'a> Generator<'a> {
             )
         };
 
-        let parameters = self.parameters_of(found);
         let ranges = self.parameter_ranges(&found.context, &parameters, &constraints);
-        let signature =
-            self.ranged_signature(&c_name(found), &[], &parameters, &ranges, Some(&result));
+        let signature = self.ranged_signature(name, &[], &parameters, &ranges, Some(&result));
         prototypes.push(format!("{signature};"));
 
         let mut writer = Writer::new(self, &found.context, Returns::Value(result.clone()));
@@ -148,6 +258,7 @@ impl<'a> Generator<'a> {
             .map(|((name, ty), constraints)| (name.clone(), ty.clone(), constraints))
             .collect();
 
+        // Every copy of a constraint shares one check of its arguments.
         if let Some(call) = self.argument_check(&c_name(found), &place, &checked) {
             writer.checked_call(&call);
         }
@@ -160,9 +271,7 @@ impl<'a> Generator<'a> {
             let value =
                 writer.growing_into(length, |writer| writer.value_into("(*out)", body, &result));
 
-            if let Some(check) =
-                self.result_check(&c_name(found), &place, &result, return_constraints)
-            {
+            if let Some(check) = self.result_check(name, &place, &result, return_constraints) {
                 let passed = writer.pass(value.clone(), &result);
                 writer.checked_call(&format!("{check}({passed});"));
             }
@@ -174,6 +283,22 @@ impl<'a> Generator<'a> {
             (writer.returned.clone()).map(|returned| self.narrower(&returned, &declared));
 
         (writer.finish(&signature), returned)
+    }
+}
+
+impl<'a> Generator<'a> {
+    /// The built-in `Length`s among `constraints`, written in `context`, on
+    /// the value itself rather than each item.
+    fn lengths_in(&self, context: &str, constraints: &[ConstraintUse]) -> Vec<ConstraintUse> {
+        (constraints.iter())
+            .filter(|constraint| !constraint.each && constraint.name.text() == "Length")
+            .filter(|constraint| {
+                let found = self.model.resolve(context, None, &constraint.name);
+
+                !found.is_some_and(|found| found.kind == SymbolKind::Constraint)
+            })
+            .cloned()
+            .collect()
     }
 }
 

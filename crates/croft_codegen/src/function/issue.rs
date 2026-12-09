@@ -22,11 +22,12 @@ impl<'g, 'a> Writer<'g, 'a> {
         let command = format!("{}_{}", c_name(&aggregate), issue.command.name);
         let parameters = self.gen.command_parameters(&aggregate, &issue.command.name);
         let aggregate_type = Type::Named(aggregate.clone());
+        let label = format!("{}.{}", aggregate.name, issue.command.name);
 
         if !by_identity {
             let target = self.value(&issue.target, &aggregate_type);
             let mut passed = vec![format!("&{target}")];
-            passed.extend(self.pass_all(&issue.arguments, &parameters));
+            passed.extend(self.pass_all(&issue.arguments, &parameters, &label));
             return self.call_to(&command, passed, ty, into);
         }
 
@@ -63,7 +64,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.open("else");
 
         let mut passed = vec![format!("&{found}.value")];
-        passed.extend(self.pass_all(&issue.arguments, &parameters));
+        passed.extend(self.pass_all(&issue.arguments, &parameters, &label));
         passed.push(format!("&{changed}"));
         self.line(format!("{command}({});", passed.join(", ")));
         self.open(format!("if (!{changed}.ok)"));

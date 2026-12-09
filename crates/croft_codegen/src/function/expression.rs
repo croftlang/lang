@@ -199,9 +199,10 @@ impl<'g, 'a> Writer<'g, 'a> {
             let room = self.gen.bound(ty);
 
             if text.len() as i64 > room {
-                self.line(format!(
-                    "CROFT_CHECK(0, \"text is longer than {room} characters\");"
-                ));
+                let plain = format!("text is longer than {room} characters");
+                let message = self.too_long_message(target, &literal, ty, &plain);
+
+                self.line(format!("CROFT_CHECK(0, {message});"));
             }
 
             return;
@@ -281,12 +282,13 @@ impl<'g, 'a> Writer<'g, 'a> {
                     return;
                 }
 
+                let plain = format!("text is longer than {room} characters");
+                let message = self.too_long_message(target, from, to, &plain);
+
                 self.open(format!(
                     "if (!croft_string_copy({view}, CROFT_OUT({target})))"
                 ));
-                self.line(format!(
-                    "CROFT_CHECK(0, \"text is longer than {room} characters\");"
-                ));
+                self.line(format!("CROFT_CHECK(0, {message});"));
 
                 self.close();
             }
@@ -301,10 +303,13 @@ impl<'g, 'a> Writer<'g, 'a> {
                     return;
                 }
 
+                let plain = format!("bytes hold at most {room}");
+                let message = self.too_long_message(target, from, to, &plain);
+
                 self.open(format!(
                     "if (!croft_bytes_copy({view}, CROFT_BYTES_OUT({target})))"
                 ));
-                self.line(format!("CROFT_CHECK(0, \"bytes hold at most {room}\");"));
+                self.line(format!("CROFT_CHECK(0, {message});"));
 
                 self.close();
             }

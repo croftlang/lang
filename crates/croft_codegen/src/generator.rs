@@ -50,7 +50,15 @@ pub struct Generator<'a> {
     /// strings worked out from its body. One that isn't here gives back
     /// its declared type.
     pub(crate) results: RefCell<HashMap<Resolved, Type>>,
+    /// Copies of constraints for strings and `Bytes` longer than their
+    /// parameters, in the order first asked for, and whether each name
+    /// looked at needs its copy written.
+    pub(crate) constraint_copies: RefCell<(Vec<ConstraintCopy>, HashMap<String, bool>)>,
 }
+
+/// A copy of a constraint written for longer strings or `Bytes`: the
+/// constraint, the copy's C name, and its parameters.
+pub(crate) type ConstraintCopy = (Resolved, String, Vec<(String, Type)>);
 
 impl<'a> Generator<'a> {
     /// Reads the target's port bindings from `croft.toml` and finds what runs first.
@@ -137,6 +145,7 @@ impl<'a> Generator<'a> {
             byte_sizes: RefCell::default(),
             natives: RefCell::default(),
             results: RefCell::default(),
+            constraint_copies: RefCell::default(),
         };
 
         generator.make_room_for_storage();
@@ -197,6 +206,7 @@ pub(crate) struct SavedState {
     texts: std::collections::BTreeSet<i64>,
     byte_sizes: std::collections::BTreeSet<i64>,
     natives: Vec<(String, String)>,
+    constraint_copies: (Vec<ConstraintCopy>, HashMap<String, bool>),
 }
 
 impl<'a> Generator<'a> {
@@ -213,6 +223,7 @@ impl<'a> Generator<'a> {
             texts: self.texts.borrow().clone(),
             byte_sizes: self.byte_sizes.borrow().clone(),
             natives: self.natives.borrow().clone(),
+            constraint_copies: self.constraint_copies.borrow().clone(),
         }
     }
 
@@ -228,6 +239,7 @@ impl<'a> Generator<'a> {
         *self.texts.borrow_mut() = saved.texts.clone();
         *self.byte_sizes.borrow_mut() = saved.byte_sizes.clone();
         *self.natives.borrow_mut() = saved.natives.clone();
+        *self.constraint_copies.borrow_mut() = saved.constraint_copies.clone();
     }
 }
 
