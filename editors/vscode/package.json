@@ -63,7 +63,8 @@
         "croft.server.path": {
           "type": "string",
           "default": "croft",
-          "description": "The `croft` command, which runs the language server with `croft lsp`. Set this when `croft` is not on your PATH."
+          "scope": "machine",
+          "description": "The `croft` command, which runs the language server with `croft lsp`. Set this in your user settings when `croft` isn't on your PATH. A workspace's settings can't change it, since it chooses a program to run."
         }
       }
     },
@@ -72,6 +73,15 @@
         "editor.tabSize": 2,
         "editor.insertSpaces": true
       }
+    }
+  },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "The language server is always the `croft` command from your user settings, never one a workspace names.",
+      "restrictedConfigurations": [
+        "croft.server.path"
+      ]
     }
   },
   "main": "./extension.js",
