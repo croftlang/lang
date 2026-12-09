@@ -420,7 +420,7 @@ fn a_built_in_constraint_or_function_says_what_it_does() {
         "Range",
     );
     assert!(
-        hover.contains("constraint Range(number: Int, low: Int, high: Int)"),
+        hover.contains("constraint Range(number: Number, low: Number, high: Number)"),
         "{hover}"
     );
 

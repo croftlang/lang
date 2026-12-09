@@ -77,6 +77,35 @@ fn a_decimal_range_is_checked() {
 }
 
 #[test]
+fn a_float_range_takes_float_bounds_and_is_checked() {
+    let source = "context Weather {\n\
+                  value Reading { celsius: Float where Range(-40.5, 60.0) }\n\
+                  fn warm(celsius: Float where Range(0, 60.5)): Float = celsius\n\
+                  fn read(): Reading = Reading { celsius: 61.5 }\n\
+                  fn cold(): Float = warm(-0.5)\n\
+                  fn fine(): Float = warm(-0.0) + warm(60.5)\n}";
+
+    assert_eq!(
+        errors(source),
+        vec![
+            "`Reading` is given `61.5` for `celsius`, which breaks `Range(-40.5, 60.0)`"
+                .to_string(),
+            "`warm` is given `-0.5` for `celsius`, which breaks `Range(0, 60.5)`".to_string(),
+        ]
+    );
+}
+
+#[test]
+fn the_range_function_takes_floats() {
+    let source = "context Weather {\n\
+                  fn mild(celsius: Float): Bool = Range(celsius, -5.5, 25)\n\
+                  fn whole(count: Int): Bool = Range(count, 0, 9)\n\
+                  fn wrong(count: Int): Bool = Range(count, 0, 9.5)\n}";
+
+    assert_error(source, "expected `Int`, found `Float`");
+}
+
+#[test]
 fn a_string_length_is_checked() {
     let source = clinic("fn admit(name: String where Length(1, 8)): String = name\n fn treat(): String = admit(\"Bartholomew\")");
 

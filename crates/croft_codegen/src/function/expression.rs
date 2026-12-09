@@ -128,8 +128,13 @@ impl<'g, 'a> Writer<'g, 'a> {
 
     /// `-operand`, which goes past 32 bits only for the lowest whole number.
     /// A constant is written as its value, so the lowest can be written at
-    /// all; one whose range leaves out the lowest is plain C.
+    /// all; one whose range leaves out the lowest is plain C, and so is a
+    /// `Float`, which can't go past its own end by negating.
     fn negate(&mut self, whole: &Expr, operand: &Expr, ty: &Type) -> String {
+        if *ty == Type::Float {
+            return format!("(-{})", self.value(operand, ty));
+        }
+
         if *ty == Type::Int {
             if let Some(constant) =
                 evaluate(self.gen.program, &self.gen.model, &self.context, whole)

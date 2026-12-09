@@ -1,0 +1,5 @@
+[package]
+name = "float_ranges"
+
+[target.test]
+main = "Check.run"

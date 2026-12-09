@@ -4020,3 +4020,36 @@ fn checks_long_values_against_constraints_in_place() {
 fn works_out_floats() {
     run_program("floats");
 }
+
+/// `-` on a `Float` keeps its decimal places, and a `Range` on a `Float`
+/// takes bounds with them: broken on a field, it stops the program.
+#[test]
+fn negates_and_ranges_floats() {
+    run_program("float_ranges");
+
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/float_ranges");
+    let output = generate(&source, "test", "float_ranges_hot");
+    let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let ran = std::process::Command::new(output.join("program"))
+        .arg("hot")
+        .output()
+        .expect("it runs");
+
+    assert_eq!(ran.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stderr).trim(),
+        "Reading: celsius must satisfy Range(COLDEST, HOTTEST)"
+    );
+    fs::remove_dir_all(output).ok();
+}
