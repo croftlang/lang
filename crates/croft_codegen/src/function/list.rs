@@ -6,6 +6,7 @@ use croft_analysis::{Meaning, Type};
 use croft_syntax::ast::{Argument, BinaryOp, Expr, ExprKind};
 
 use super::Writer;
+use crate::names::c_field;
 use crate::types::bounds::{is_bytes, list_item, unbounded};
 
 impl<'g, 'a> Writer<'g, 'a> {
@@ -573,12 +574,12 @@ impl<'g, 'a> Writer<'g, 'a> {
         sorted
     }
 
-    /// The identity field of an entity, and its type.
+    /// The C name of an entity's identity field, and its type.
     fn identity_field(&self, item: &Type) -> Option<(String, Type)> {
         let entity = item.named(&[SymbolKind::Entity])?;
         let fields = self.gen.model.fields(entity);
         let (name, ty, _) = fields.into_iter().find(|(_, _, field)| field.is_identity)?;
-        Some((name, ty))
+        Some((c_field(&name), ty))
     }
 
     /// `[a, b, c]`: a list of exactly these items, with room for no more.

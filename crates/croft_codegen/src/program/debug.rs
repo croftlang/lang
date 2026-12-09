@@ -7,7 +7,7 @@ use croft_analysis::symbols::{name_parts, SymbolKind};
 use croft_analysis::types::Resolved;
 use croft_analysis::Type;
 
-use crate::names::{c_name, c_string, error_code};
+use crate::names::{c_field, c_member_name, c_name, c_string, error_code};
 use crate::Generator;
 
 impl<'a> Generator<'a> {
@@ -161,7 +161,7 @@ impl<'a> Generator<'a> {
 
         for variant in self.variants(named) {
             let written = format!("{}.{}", named.name, variant.name);
-            let test = format!("{tag} == {}_{}", c_name(named), variant.name);
+            let test = format!("{tag} == {}", c_member_name(named, &variant.name));
 
             if variant.fields.is_empty() {
                 out.push_str(&format!(
@@ -173,7 +173,7 @@ impl<'a> Generator<'a> {
 
             let fields: Vec<(String, String, Type)> = (variant.fields.iter())
                 .map(|(field, ty)| {
-                    let place = format!("v->as.{}.{field}", variant.name);
+                    let place = format!("v->as.{}.{}", c_field(&variant.name), c_field(field));
                     (field.clone(), place, ty.clone())
                 })
                 .collect();
@@ -199,7 +199,7 @@ impl<'a> Generator<'a> {
             .map(|(field, field_type, _)| {
                 let place = match self.flag_bit(named, &field) {
                     Some((byte, mask)) => format!("((v->croft_flags[{byte}] & {mask}) != 0)"),
-                    None => format!("v->{field}"),
+                    None => format!("v->{}", c_field(&field)),
                 };
 
                 (field, place, field_type)
@@ -252,8 +252,8 @@ impl<'a> Generator<'a> {
             let fields: Vec<(String, String, Type)> = (fields.into_iter())
                 .map(|(field, field_type)| {
                     let place = match self.kept_error(&field_type) {
-                        Some(_) => format!("(*(const croft_error *) &{held}.{field})"),
-                        None => format!("{held}.{field}"),
+                        Some(_) => format!("(*(const croft_error *) &{held}.{})", c_field(&field)),
+                        None => format!("{held}.{}", c_field(&field)),
                     };
 
                     (field, place, field_type)

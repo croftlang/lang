@@ -9,7 +9,7 @@ use croft_syntax::ast::{AggregateDecl, FunctionDecl, Invariant};
 
 use super::constraints::CheckPlace;
 use crate::function::{OwnFields, Returns, Writer};
-use crate::names::{c_name, event_kind};
+use crate::names::{c_member_name, c_name, event_kind};
 use crate::Generator;
 
 impl<'a> Generator<'a> {
@@ -55,7 +55,7 @@ impl<'a> Generator<'a> {
         let result = Type::result(aggregate_type.clone(), Type::Errors(Vec::new()));
         let parameters = self.command_parameters(found, &command.name.name);
         let leading = [format!("const {} *p_self", self.c_type(&aggregate_type))];
-        let name = format!("{}_{}", c_name(found), command.name.name);
+        let name = c_member_name(found, &command.name.name);
 
         let declared: Vec<&[croft_syntax::ast::ConstraintUse]> = (command.parameters.iter())
             .flatten()
@@ -150,7 +150,7 @@ impl<'a> Generator<'a> {
         let aggregate_type = Type::Named(found.clone());
         let result = Type::result(aggregate_type.clone(), Type::Errors(Vec::new()));
         let parameters = self.factory_parameters(found, &factory.name.name);
-        let name = format!("{}_{}", c_name(found), factory.name.name);
+        let name = c_member_name(found, &factory.name.name);
         let signature = self.signature(&name, &[], &parameters, Some(&result));
         prototypes.push(format!("{signature};"));
 

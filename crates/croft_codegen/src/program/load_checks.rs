@@ -10,7 +10,7 @@ use croft_analysis::Type;
 use croft_syntax::ast::ConstraintUse;
 
 use crate::function::{Returns, Writer};
-use crate::names::c_name;
+use crate::names::{c_field, c_member_name};
 use crate::program::constraints::owner_aggregate;
 use crate::types::bounds::{is_bytes, is_string};
 use crate::types::width::declared_range;
@@ -118,7 +118,7 @@ impl<'a> Generator<'a> {
         let mut writer = self.load_writer(named);
 
         for (field, field_type, decl) in &fields {
-            let mut place = format!("p_value->{field}");
+            let mut place = format!("p_value->{}", c_field(field));
 
             if let Some((byte, mask)) = self.flag_bit(named, field) {
                 place = format!("((p_value->croft_flags[{byte}] & {mask}) != 0)");
@@ -187,13 +187,12 @@ impl<'a> Generator<'a> {
 
             any = true;
             writer.open(format!(
-                "if (p_value->tag == {}_{})",
-                c_name(named),
-                variant.name
+                "if (p_value->tag == {})",
+                c_member_name(named, &variant.name)
             ));
 
             for (field, ty, constraints) in constrained {
-                let place = format!("p_value->as.{}.{field}", variant.name);
+                let place = format!("p_value->as.{}.{}", c_field(&variant.name), c_field(field));
 
                 for constraint in constraints.iter().filter(|c| c.error.is_none()) {
                     writer.require_constraint(&place, ty, constraint);

@@ -10,7 +10,7 @@ use croft_analysis::types::Resolved;
 use croft_analysis::{Type, VariantInfo};
 
 use super::define::struct_definition;
-use crate::names::{c_name, error_code};
+use crate::names::{c_field, c_name, error_code};
 use crate::Generator;
 
 impl<'a> Generator<'a> {
@@ -169,7 +169,7 @@ impl<'a> Generator<'a> {
 
         for (field, ty) in fields {
             let Some((kept, members)) = self.kept_error(ty) else {
-                body.push_str(&format!("    {} {field};\n", self.c_type(ty)));
+                body.push_str(&format!("    {} {};\n", self.c_type(ty), c_field(field)));
                 continue;
             };
 
@@ -181,7 +181,7 @@ impl<'a> Generator<'a> {
                 out.push_str(&self.error_struct(&kept, &members));
             }
 
-            body.push_str(&format!("    {kept} {field};\n"));
+            body.push_str(&format!("    {kept} {};\n", c_field(field)));
         }
 
         out.push_str(&struct_definition(&name, &body));

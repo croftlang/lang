@@ -5,7 +5,7 @@
 use croft_analysis::symbols::SymbolKind;
 
 use crate::function::{Returns, Writer};
-use crate::names::c_name;
+use crate::names::{c_field, c_name};
 use crate::types::constant::evaluate;
 use crate::Generator;
 
@@ -77,7 +77,7 @@ impl<'a> Generator<'a> {
             for field in &decl.fields {
                 let Some(value) = &field.value else { continue };
                 let ty = self.model.lower_type(&adapter.context, None, &field.ty);
-                let target = format!("{}_state.{}", c_name(adapter), field.name.name);
+                let target = format!("{}_state.{}", c_name(adapter), c_field(&field.name.name));
                 let what = format!("{}: {}", adapter.name, field.name.name);
 
                 let length = writer.place_length(&what, &field.constraints, &ty);

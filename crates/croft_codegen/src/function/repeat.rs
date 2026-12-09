@@ -5,6 +5,7 @@ use croft_syntax::ast::{Expr, ExprKind, LoopCounter};
 
 use super::range::{Span, WHOLE_HIGH};
 use super::Writer;
+use crate::names::c_local;
 use crate::types::width::width_for;
 
 impl<'g, 'a> Writer<'g, 'a> {
@@ -37,7 +38,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                     .map(|a| self.value(a, &Type::Int))
                     .collect();
 
-                let base = format!("v_{}", counter.name.name);
+                let base = c_local(&counter.name.name);
 
                 // When its bounds are known the counter is kept in the
                 // smallest type that holds them, and one past the last, which

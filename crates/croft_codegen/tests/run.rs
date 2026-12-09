@@ -15,6 +15,32 @@ fn runs_values_enums_lists_and_strings() {
     run_program("values");
 }
 
+/// Fields named with C's own words, names ending in `_` and names with
+/// letters past ASCII, beside the names they used to share a C name with.
+#[test]
+fn gives_every_name_its_own_c_name() {
+    run_program("c_names");
+}
+
+/// The C written for names with letters past ASCII is ASCII only: gcc and
+/// z88dk can't build a name like `croft_check_field_Names_Box_año`, though
+/// clang can.
+#[test]
+fn writes_c_names_in_ascii() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/c_names");
+    let output = generate(&source, "test", "c_names_ascii");
+
+    for file in ["program.c", "program.h"] {
+        let written = fs::read_to_string(output.join(file)).unwrap();
+
+        let past_ascii: Vec<&str> = (written.lines()).filter(|line| !line.is_ascii()).collect();
+
+        assert!(past_ascii.is_empty(), "{file}: {past_ascii:#?}");
+    }
+
+    fs::remove_dir_all(output).ok();
+}
+
 /// A domain calling one function, printing through the built-in `Console`.
 #[test]
 fn prints_through_the_console() {

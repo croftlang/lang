@@ -6,6 +6,7 @@ use croft_analysis::types::Resolved;
 use croft_analysis::Type;
 use croft_syntax::ast::{ConstraintUse, ExprKind};
 
+use crate::names::c_field;
 use crate::Generator;
 
 /// `ty` with `bytes` for its `Bytes`, alone or as what an `Option` or a
@@ -215,13 +216,13 @@ impl<'a> Generator<'a> {
         }
     }
 
-    /// The name of an aggregate's identity field.
+    /// The C name of an aggregate's identity field.
     pub fn identity_field(&self, aggregate: &Resolved) -> String {
         let fields = self.model.fields(aggregate);
 
         fields
             .into_iter()
             .find(|(_, _, f)| f.is_identity)
-            .map_or("id".to_string(), |(name, _, _)| name)
+            .map_or("id".to_string(), |(name, _, _)| c_field(&name))
     }
 }

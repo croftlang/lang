@@ -7,7 +7,7 @@ use croft_analysis::{Meaning, Type};
 use croft_syntax::ast::Expr;
 
 use super::Writer;
-use crate::names::{c_name, error_code};
+use crate::names::{c_field, c_member_name, c_name, error_code};
 use crate::types::bounds::{is_bytes, is_string, list_item};
 
 impl<'g, 'a> Writer<'g, 'a> {
@@ -57,7 +57,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         match &self.own {
-            Some(own) => format!("{}{name}", own.prefix),
+            Some(own) => format!("{}{}", own.prefix, c_field(name)),
             None => name.to_string(),
         }
     }
@@ -129,7 +129,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             return self.error_value(&error);
         }
 
-        let tag = format!("{}_{variant}", c_name(owner));
+        let tag = c_member_name(owner, variant);
 
         if self.gen.is_plain_enum(owner) {
             return tag;
@@ -198,11 +198,11 @@ impl<'g, 'a> Writer<'g, 'a> {
                 // Only one error has fields of its own to read; the checker
                 // has an enum of errors matched first.
                 let Some(fields) = self.gen.error_fields(&c, &inner_type) else {
-                    return format!("{c}.{field}");
+                    return format!("{c}.{}", c_field(field));
                 };
 
                 let Type::Named(error) = &inner_type else {
-                    return format!("{c}.{field}");
+                    return format!("{c}.{}", c_field(field));
                 };
 
                 let field_type = (self.field_types(error).into_iter())
@@ -216,7 +216,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                 let owner = owner.clone();
                 self.read_field(Some(&owner), &c, field)
             }
-            _ => format!("{c}.{field}"),
+            _ => format!("{c}.{}", c_field(field)),
         }
     }
 }

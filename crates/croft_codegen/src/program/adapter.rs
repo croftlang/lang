@@ -10,7 +10,7 @@ use croft_syntax::ast::{ConstraintUse, ExprKind};
 use super::super::types::define::struct_definition;
 use super::constraints::CheckPlace;
 use crate::function::{OwnFields, Returns, Writer};
-use crate::names::c_name;
+use crate::names::{c_field, c_member_name, c_name, c_parameter};
 use crate::Generator;
 
 impl<'a> Generator<'a> {
@@ -68,7 +68,7 @@ impl<'a> Generator<'a> {
             if !fields.is_empty() {
                 let members: String = fields
                     .iter()
-                    .map(|(f, ty)| format!("    {} {f};\n", self.c_type(ty)))
+                    .map(|(f, ty)| format!("    {} {};\n", self.c_type(ty), c_field(f)))
                     .collect();
 
                 state.push_str(&struct_definition(&format!("{name}_fields"), &members));
@@ -91,7 +91,7 @@ impl<'a> Generator<'a> {
                 let parameters = self.operation_parameters(port, &operation.name.name);
 
                 let signature = self.signature(
-                    &format!("{name}_{}", operation.name.name),
+                    &c_member_name(adapter, &operation.name.name),
                     &[],
                     &parameters,
                     Some(&result),
@@ -125,7 +125,7 @@ impl<'a> Generator<'a> {
 
                 writer.bind_parameters(&renamed);
 
-                let function = format!("{name}_{}", operation.name.name);
+                let function = c_member_name(adapter, &operation.name.name);
                 let signature = self.signature(&function, &[], &renamed, Some(&result));
                 let label = format!("{}.{}", adapter.name, operation.name.name);
 
@@ -145,7 +145,7 @@ impl<'a> Generator<'a> {
                         .map(|((n, ty), constraints)| (n.clone(), ty.clone(), constraints))
                         .collect();
 
-                let passed: Vec<String> = renamed.iter().map(|(n, _)| format!("p_{n}")).collect();
+                let passed: Vec<String> = renamed.iter().map(|(n, _)| c_parameter(n)).collect();
 
                 if let Some(call) = self.operation_check(&function, &place, &checked, &passed) {
                     writer.checked_call(&call);

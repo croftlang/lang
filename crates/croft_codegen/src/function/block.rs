@@ -4,6 +4,7 @@ use croft_analysis::Type;
 use croft_syntax::ast::{Expr, ExprKind, Statement};
 
 use super::{usage, Returns, Writer};
+use crate::names::c_local;
 use crate::types::width::width_for;
 
 impl<'g, 'a> Writer<'g, 'a> {
@@ -88,7 +89,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                     if let Some(range) = range {
                         let c = self.value(value, &ty);
                         let width = width_for(range.low, range.high);
-                        let variable = self.raw_variable(&format!("v_{}", name.name), width);
+                        let variable = self.raw_variable(&c_local(&name.name), width);
 
                         self.line(format!("{variable} = {c};"));
                         self.note_range(&variable, range);
@@ -120,7 +121,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                         continue;
                     }
 
-                    let variable = self.variable(&format!("v_{}", name.name), &ty);
+                    let variable = self.variable(&c_local(&name.name), &ty);
                     self.line(format!("{variable} = {c};"));
                     self.bind(&name.name, variable, ty);
                     self.check_let(&name.name);

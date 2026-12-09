@@ -5,7 +5,7 @@ use croft_analysis::Type;
 use croft_syntax::ast::{Argument, FieldValue};
 
 use super::{Into, Writer};
-use crate::names::{c_name, error_code};
+use crate::names::{c_field, c_member_name, c_name, error_code};
 
 impl<'g, 'a> Writer<'g, 'a> {
     /// `Position { x: 10, y: 20 }`, or an error with fields. A field left out
@@ -144,7 +144,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                     Some(writer.value(value, &field_type))
                 }
                 Some(value) => {
-                    writer.assign(&format!("{target}.{name}"), value, &field_type);
+                    writer.assign(&format!("{target}.{}", c_field(name)), value, &field_type);
                     None
                 }
                 None if kept_in_own_size.is_some() => Some(writer.read_name(name)),
@@ -166,7 +166,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             };
 
             if let Some((_, members)) = kept {
-                self.copy_error(&format!("{target}.{name}"), &value, &members);
+                self.copy_error(&format!("{target}.{}", c_field(name)), &value, &members);
                 continue;
             }
 
@@ -212,15 +212,15 @@ impl<'g, 'a> Writer<'g, 'a> {
             (temp, prefix)
         } else {
             let temp = self.place_for(ty, into);
-            self.line(format!("{temp}.tag = {}_{variant};", c_name(owner)));
+            self.line(format!("{temp}.tag = {};", c_member_name(owner, variant)));
 
-            let prefix = format!("{temp}.as.{variant}");
+            let prefix = format!("{temp}.as.{}", c_field(variant));
             (temp, prefix)
         };
 
         for ((name, field_type), value) in info.fields.iter().zip(values) {
             let Some(value) = value else { continue };
-            let place = format!("{prefix}.{name}");
+            let place = format!("{prefix}.{}", c_field(name));
 
             // A string kept in its own size is checked, by name, to fit.
             if let Type::Text(capacity) = field_type {

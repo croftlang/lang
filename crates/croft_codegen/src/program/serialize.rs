@@ -17,7 +17,7 @@ use croft_analysis::types::Resolved;
 use croft_analysis::Type;
 
 use super::layout::saved_errors;
-use crate::names::{c_name, error_code};
+use crate::names::{c_field, c_member_name, c_name, error_code};
 use crate::Generator;
 
 /// A struct field a number is read into: the C type it is kept in, and
@@ -209,11 +209,12 @@ impl<'a> Generator<'a> {
                 );
 
                 for variant in self.variants(named) {
-                    let tag = format!("{}_{}", c_name(named), variant.name);
+                    let tag = c_member_name(named, &variant.name);
                     let (mut fields_write, mut fields_read) = (String::new(), String::new());
 
                     for (field, field_type) in &variant.fields {
-                        let place = format!("value->as.{}.{field}", variant.name);
+                        let place =
+                            format!("value->as.{}.{}", c_field(&variant.name), c_field(field));
                         let (w, r) =
                             self.serialize_value(&place, field_type, None, "        ", direction);
                         fields_write.push_str(&w);
@@ -267,7 +268,7 @@ impl<'a> Generator<'a> {
                     if self.flag_bit(named, &field).is_some() {
                         continue;
                     }
-                    let place = format!("value->{field}");
+                    let place = format!("value->{}", c_field(&field));
 
                     if self.text_capacity(named, &field).is_some() {
                         write.push_str(&format!(
@@ -354,7 +355,7 @@ impl<'a> Generator<'a> {
             let (mut fields_write, mut fields_read) = (String::new(), String::new());
 
             for (field, ty) in &fields {
-                let field_place = format!("{place}.fields.{}.{field}", c_name(&error));
+                let field_place = format!("{place}.fields.{}.{}", c_name(&error), c_field(field));
                 let c_type = self.c_type(ty);
 
                 let kept = Field {

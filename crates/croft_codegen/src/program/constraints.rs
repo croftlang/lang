@@ -11,7 +11,7 @@ use croft_analysis::{Type, VariantInfo};
 use croft_syntax::ast::{ConstraintUse, Expr, Invariant};
 
 use crate::function::{Returns, Writer};
-use crate::names::{c_name, c_string};
+use crate::names::{c_field, c_member_name, c_name, c_parameter, c_string};
 use crate::Generator;
 
 /// Where a check's constraints are looked up, and how its messages name things.
@@ -41,7 +41,7 @@ impl<'a> Generator<'a> {
         parameters: &[(String, Type, &[ConstraintUse])],
     ) -> Option<String> {
         let arguments: Vec<String> = (parameters.iter())
-            .map(|(name, _, _)| format!("p_{name}"))
+            .map(|(name, _, _)| c_parameter(name))
             .collect();
 
         self.operation_check(function, place, parameters, &arguments)
@@ -216,7 +216,7 @@ impl<'a> Generator<'a> {
         };
 
         for (index, (field, field_type, decl)) in fields.iter().enumerate() {
-            let mut place = format!("{holder}{field}");
+            let mut place = format!("{holder}{}", c_field(field));
 
             if let Some((byte, mask)) = self.flag_bit(named, field) {
                 place = format!("((p_value->croft_flags[{byte}] & {mask}) != 0)");
@@ -262,7 +262,7 @@ impl<'a> Generator<'a> {
     /// given to a `croft_u8` would be 100. Generated once for each field.
     pub fn narrow_field_check(&self, named: &Resolved, field: &str) -> Option<String> {
         let range = self.narrowing_range(named, field)?;
-        let name = format!("croft_check_field_{}_{field}", c_name(named));
+        let name = format!("croft_check_field_{}_{}", c_name(named), c_field(field));
         let parameters = [("value".to_string(), Type::Int)];
         let signature = self.signature(&name, &[], &parameters, None);
 
@@ -335,10 +335,13 @@ impl<'a> Generator<'a> {
                 format!("p_value->fields.{error}."),
             )
         } else {
-            (ty.clone(), format!("p_value->as.{}.", variant.name))
+            (
+                ty.clone(),
+                format!("p_value->as.{}.", c_field(&variant.name)),
+            )
         };
 
-        let name = format!("croft_check_{}_{}", c_name(owner), variant.name);
+        let name = format!("croft_check_{}", c_member_name(owner, &variant.name));
         let parameters = [("value".to_string(), held)];
         let signature = self.signature(&name, &[], &parameters, None);
         let call = format!("{name}(&{value});");
@@ -364,7 +367,7 @@ impl<'a> Generator<'a> {
         for (field, field_type, constraints) in constrained {
             for constraint in constraints {
                 writer.check_constraint(
-                    &format!("{holder}{field}"),
+                    &format!("{holder}{}", c_field(field)),
                     field_type,
                     constraint,
                     &format!("{label}: {field}"),

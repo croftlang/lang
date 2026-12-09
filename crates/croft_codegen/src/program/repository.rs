@@ -14,7 +14,7 @@ use croft_syntax::ast::ConstraintUse;
 use super::constraints::CheckPlace;
 use super::layout::layout_hash;
 use super::serialize::Direction;
-use crate::names::{aggregate_kind, c_name, c_string, error_code};
+use crate::names::{aggregate_kind, c_member_name, c_name, c_parameter, c_string, error_code};
 use crate::Generator;
 
 /// The repository, aggregate and `Storage` adapter that one operation
@@ -53,7 +53,7 @@ impl<'a> Generator<'a> {
                     .map(|(name, ty, _)| (name.clone(), ty.clone()))
                     .collect();
 
-                let function = format!("{}_{}", c_name(&repository), operation.name);
+                let function = c_member_name(&repository, &operation.name);
                 let signature =
                     self.signature(&function, &[], &parameters, Some(&operation.result));
                 prototypes.push(format!("{signature};"));
@@ -120,9 +120,9 @@ impl<'a> Generator<'a> {
     /// How C reads a parameter: by value, or through its pointer.
     fn parameter_value(&self, (name, ty): &(String, Type)) -> String {
         if self.is_scalar(ty) {
-            format!("p_{name}")
+            c_parameter(name)
         } else {
-            format!("(*p_{name})")
+            format!("(*{})", c_parameter(name))
         }
     }
 
@@ -138,14 +138,14 @@ impl<'a> Generator<'a> {
     ) -> String {
         let mut passed: Vec<String> = parameters
             .iter()
-            .map(|(name, _)| format!("p_{name}"))
+            .map(|(name, _)| c_parameter(name))
             .collect();
 
         passed.push("out".to_string());
 
         let call = format!(
-            "    {}_{operation}({});\n",
-            c_name(adapter),
+            "    {}({});\n",
+            c_member_name(adapter, operation),
             passed.join(", ")
         );
 

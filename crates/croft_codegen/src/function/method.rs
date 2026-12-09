@@ -7,7 +7,7 @@ use croft_analysis::Type;
 use croft_syntax::ast::{Argument, ConstraintUse, Expr, ExprKind};
 
 use super::{Into, Writer};
-use crate::names::c_name;
+use crate::names::c_member_name;
 use crate::program::constraints::CheckPlace;
 
 /// The most characters a whole number takes as text: `-2147483648`.
@@ -38,7 +38,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                 let parameters = self.gen.operation_parameters(repository, name);
                 let label = format!("{}.{name}", repository.name);
                 let passed = self.pass_all(arguments, &parameters, &label);
-                let function = format!("{}_{name}", c_name(repository));
+                let function = c_member_name(repository, name);
                 self.call_to(&function, passed, ty, into)
             }
             Type::String => {
@@ -150,12 +150,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         let result = self.gen.operation_result(port, name);
         let result = self.gen.keep_bound(&result, ty);
 
-        self.call_to(
-            &format!("{}_{name}", c_name(&adapter)),
-            passed,
-            &result,
-            into,
-        )
+        self.call_to(&c_member_name(&adapter, name), passed, &result, into)
     }
 
     /// An operation of `Console`, `Arguments`, `Environment` or `Process`,
@@ -231,7 +226,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             label: &label,
         };
 
-        let function = format!("{}_{name}", c_name(port));
+        let function = c_member_name(port, name);
 
         if let Some(call) = self
             .gen
