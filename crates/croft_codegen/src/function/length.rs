@@ -195,7 +195,8 @@ impl<'g, 'a> Writer<'g, 'a> {
     /// `Length` of its own names it,
     /// and one with none names what gives it back and says how to give it a
     /// `Length` long enough for `from`, since a caller sizes what it keeps
-    /// from the result's type.
+    /// from the result's type. It never suggests a size that's no longer
+    /// than the room that ran out.
     pub fn too_long_message(&self, target: &str, from: &Type, to: &Type, plain: &str) -> String {
         let room = self.gen.bound(to);
 
@@ -235,6 +236,12 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         let most = self.gen.bound(from);
+
+        // No more than the room that just ran out would fail as well, so
+        // with no longer size known, the message suggests none.
+        if most <= room {
+            return c_string(&longer);
+        }
 
         c_string(&format!(
             "{longer}: give the result a Length, such as `: {written} where Length(0, {most})`"

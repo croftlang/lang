@@ -205,7 +205,11 @@ impl<'g, 'a> Writer<'g, 'a> {
 
             if text.len() as i64 > room {
                 let plain = format!("text is longer than {room} characters");
-                let message = self.too_long_message(target, &literal, ty, &plain);
+
+                // The message asks for room for the whole literal, even one
+                // longer than any string the program keeps.
+                let whole = Type::Text(text.len().min(usize::from(u16::MAX)) as u16);
+                let message = self.too_long_message(target, &whole, ty, &plain);
 
                 self.line(format!("CROFT_CHECK(0, {message});"));
             }

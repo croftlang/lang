@@ -1,7 +1,7 @@
 // Gives back strings and `Bytes` longer than a result's size from a
-// function, a service, an adapter and an early return, picked by the first
-// argument. Each result keeps the target's size, so a checked build stops
-// naming what gave it back, and an unchecked one cuts it short.
+// function, a service, an adapter, an early return and a literal, picked by
+// the first argument. Each result keeps the target's size, so a checked
+// build stops naming what gave it back, and an unchecked one cuts it short.
 context Long {
   import { repeat, to_bytes, to_upper } from Std.Text
 
@@ -25,6 +25,15 @@ context Long {
       note
     }
     "empty"
+  }
+
+  // Gives back a literal longer than any `Length` in the program, asked for
+  // by name, or a short one.
+  fn greeting(case: String): String = {
+    if case == "literal" {
+      "Good evening, and welcome aboard the late ferry to the islands. Please keep your tickets ready for the crew."
+    }
+    "Hi"
   }
 
   service Notes {
@@ -60,6 +69,9 @@ context Long {
       }
       if case == "early" {
         Console.print(early(note))
+      }
+      if case == "literal" {
+        Console.print(greeting(case))
       }
       if case == "service" {
         Console.print(Notes.say(note))
