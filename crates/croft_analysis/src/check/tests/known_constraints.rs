@@ -647,3 +647,56 @@ fn values_made_with_their_fields_and_guards_are_worked_out_through_calls() {
         "`next(Day { number: 7 })` calls `inner(14)`, whose `n` breaks `Range(0, 10)`",
     );
 }
+
+/// A context with a `Note` whose `text` has no `Length`, and a function
+/// making one with `text`.
+fn notes(text: &str) -> String {
+    format!(
+        "context Notes {{\n\
+         value Note {{ text: String }}\n\
+         value Page {{ text: String where Length(0, 100) }}\n\
+         fn note(): Note = Note {{ text: \"{text}\" }}\n\
+         fn page(): Page = Page {{ text: \"{text}\" }}\n}}"
+    )
+}
+
+#[test]
+fn a_field_given_a_literal_longer_than_a_string_holds_is_an_error() {
+    let text = "Good evening, and welcome aboard the late ferry to the islands.";
+
+    assert_error(
+        &notes(text),
+        "`Note` is given 63 characters for `text`, more than the 32 a `String` holds, so it \
+         would always be cut short: give the field a `Length`, such as \
+         `text: String where Length(0, 63)`",
+    );
+}
+
+#[test]
+fn a_field_given_a_literal_that_fits_is_accepted() {
+    assert_eq!(errors(&notes("Good evening")), Vec::<String>::new());
+}
+
+/// With a `croft.toml`, the target whose strings are shortest is named.
+#[test]
+fn names_the_target_a_field_literal_is_too_long_for() {
+    let toml = "[package]\nname = \"notes\"\n\n[target.desktop]\n\n[target.spectrum_48k]\nstrings_length = 16\n";
+    let manifest = crate::Manifest::parse(toml, croft_syntax::SourceId(1)).expect("valid");
+    let file = croft_syntax::parse(&notes("Rotterdam to Hamburg"), croft_syntax::SourceId(0))
+        .expect("valid syntax");
+
+    let errors: Vec<String> = match crate::check(vec![file], Some(manifest)) {
+        Ok(_) => Vec::new(),
+        Err(errors) => errors.into_iter().map(|error| error.message).collect(),
+    };
+
+    // The targets have nothing to run, which is reported too.
+    assert_eq!(
+        errors.first().map(String::as_str),
+        Some(
+            "`Note` is given 20 characters for `text`, more than the 16 a `String` holds on \
+             `spectrum_48k`, so it would always be cut short: give the field a `Length`, such \
+             as `text: String where Length(0, 20)`"
+        )
+    );
+}
