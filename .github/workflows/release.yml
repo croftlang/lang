@@ -20,12 +20,18 @@ on:
 env:
   CARGO_TERM_COLOR: always
 
+# Each job asks for only what it needs, so a job added later starts with nothing.
+permissions: {}
+
 jobs:
   build:
     name: build ${{ matrix.name }}
     if: github.event_name != 'workflow_dispatch'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+
+    permissions:
+      contents: read
 
     strategy:
       fail-fast: false
@@ -49,9 +55,9 @@ jobs:
             targets: x86_64-pc-windows-msvc
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
 
       - name: Add the targets
         shell: bash
@@ -61,10 +67,10 @@ jobs:
         if: contains(matrix.targets, 'musl')
         run: sudo apt-get update && sudo apt-get install -y musl-tools
 
-      - uses: mlugg/setup-zig@v2
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         if: matrix.zig
 
-      - uses: taiki-e/install-action@v2
+      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
         if: matrix.zig
         with:
           tool: cargo-zigbuild
@@ -135,7 +141,7 @@ jobs:
             "./croft-$target/croft" check hello.croft
           done
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: croft-${{ matrix.name }}
           path: dist/*
@@ -145,6 +151,9 @@ jobs:
     name: package the VS Code extension
     runs-on: ubuntu-latest
 
+    permissions:
+      contents: read
+
     defaults:
       run:
         working-directory: editors/vscode
@@ -152,9 +161,9 @@ jobs:
     steps:
       # Run by hand, this packages the extension on main at the given tag's
       # version, since an older tag may predate the extension being publishable.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
 
@@ -167,10 +176,12 @@ jobs:
           TAG: ${{ inputs.tag || github.ref_name }}
         run: npm version "${TAG#v}" --no-git-tag-version --allow-same-version
 
+      # vsce and ovsx are pinned to exact versions, here and when publishing,
+      # so a new release of either can't run with the job's OIDC token.
       - name: Package
-        run: npx --yes @vscode/vsce@4 package --out ../../croft.vsix
+        run: npx --yes @vscode/vsce@4.1.1 package --out ../../croft.vsix
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: croft-vscode
           path: croft.vsix
@@ -186,7 +197,7 @@ jobs:
       contents: write
 
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: dist
           merge-multiple: true
@@ -215,16 +226,16 @@ jobs:
       id-token: write
 
     steps:
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: croft-vscode
 
       - name: Publish to the VS Code Marketplace
-        run: npx --yes @vscode/vsce@4 publish --oidc --packagePath croft.vsix
+        run: npx --yes @vscode/vsce@4.1.1 publish --oidc --packagePath croft.vsix
 
       - name: Publish to Open VSX
         env:
@@ -235,4 +246,4 @@ jobs:
             exit 0
           fi
 
-          npx --yes ovsx@0 publish croft.vsix
+          npx --yes ovsx@0.10.12 publish croft.vsix

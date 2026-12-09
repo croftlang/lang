@@ -12,23 +12,29 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
 
+# Each job asks for only what it needs, so a job added later starts with nothing.
+permissions: {}
+
 jobs:
   check:
     name: fmt, clippy and tests
     runs-on: ubuntu-latest
 
+    permissions:
+      contents: read
+
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # The generated C is built with cc, and the Std.Http test links libcurl.
       - name: Install libcurl
         run: sudo apt-get update && sudo apt-get install -y libcurl4-openssl-dev
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           components: rustfmt, clippy
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       - name: Format
         run: cargo fmt --all --check
@@ -48,7 +54,7 @@ jobs:
           rustup target add wasm32-unknown-unknown
           cargo build --profile wasm --target wasm32-unknown-unknown -p croft_wasm
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
 
@@ -61,17 +67,27 @@ jobs:
     name: z88dk, where int has 16 bits
     runs-on: ubuntu-latest
 
+    permissions:
+      contents: read
+
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       # The tests build the generated C with z88dk's zsdcc and run it in
       # z88dk-ticks, so a whole number is worked out where int has 16 bits.
+      # The image is pinned by digest and tagged with the name the tests use,
+      # so a new z88dk build can't change what CI runs. To move it on, take
+      # the digest `docker pull z88dk/z88dk` prints.
       - name: Pull z88dk
-        run: docker pull z88dk/z88dk
+        env:
+          IMAGE: z88dk/z88dk@sha256:afa2ae61f9c9a6cd98d6bbc78086b27661b0a8f445c035745c5bad8a0485f1c6
+        run: |
+          docker pull "$IMAGE"
+          docker tag "$IMAGE" z88dk/z88dk
 
       - name: Test
         run: cargo test -p croft_codegen --test z88dk
