@@ -542,3 +542,55 @@ fn records_the_types_an_adapter_operation_writes() {
     assert_eq!(in_adapter.target.name, "Verb");
     assert_eq!(in_adapter.target.context, "Engine");
 }
+
+/// An adapter fills in a port's operation, so the operation's constraints
+/// belong on the port, where callers can see them. A contract block on the
+/// adapter's operation would never be checked.
+#[test]
+fn an_adapter_operation_has_no_contract_block() {
+    let dice = |operation: &str| {
+        dungeon(&format!(
+            "port Dice {{\n fn roll(sides: Int): Int\n}}\n\
+             adapter TestDice for Dice {{\n{operation}\n}}"
+        ))
+    };
+
+    assert_eq!(
+        errors(&dice("fn roll(sides) {\n sides > 1\n} = sides")),
+        vec!["an adapter operation can't have a contract block: put `sides > 1` on `roll` in port `Dice`"]
+    );
+
+    assert_eq!(
+        errors(&dice("fn roll(sides) {\n sides where Range(2, 20)\n} = sides")),
+        vec!["an adapter operation can't have a contract block: put `sides where Range(2, 20)` on `roll` in port `Dice`"]
+    );
+
+    assert_eq!(
+        errors(&dice("fn roll(sides) {\n calls { Console }\n} = sides")),
+        vec!["only a service can call ports"]
+    );
+
+    // The body is still checked.
+    assert_eq!(
+        errors(&dice("fn roll(sides) {\n sides > 1\n} = \"six\"")),
+        vec![
+            "an adapter operation can't have a contract block: put `sides > 1` on `roll` in port `Dice`",
+            "expected `Int`, found `String`",
+        ]
+    );
+}
+
+/// A repository's operations can't have a contract either, so there's
+/// nowhere to move one to.
+#[test]
+fn a_repository_adapter_operation_has_no_contract_block() {
+    let source = dungeon(
+        "repository Rooms for Room {\n fn first(id: RoomId): Result<Room, StorageError>\n}\n\
+         adapter TestRooms for Rooms {\n fn first(id) {\n id == id\n} = Ok(Room { id })\n}",
+    );
+
+    assert_eq!(
+        errors(&source),
+        vec!["an adapter operation can't have a contract block, and repository `Rooms` can't have one either: check `id == id` before calling `first`"]
+    );
+}
