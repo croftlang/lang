@@ -270,6 +270,6 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             path.span(),
         )?;
 
-        self.checker.instance(template, arguments)
+        self.checker.instance(&self.scope, template, arguments).ok()
     }
 }

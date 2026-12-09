@@ -66,7 +66,10 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             return Type::Unknown;
         };
 
-        let Some(instance) = self.checker.instance(template, arguments_types) else {
+        let Ok(instance) = self
+            .checker
+            .instance(&self.scope, template, arguments_types)
+        else {
             return Type::Unknown;
         };
 

@@ -29,6 +29,12 @@ pub struct Request {
     /// The types written in for the template's type parameters, written out
     /// from `context`.
     pub arguments: Vec<TypeExpr>,
+    /// Where the instance that asked for this one is in the program's
+    /// instances, or none when code written by hand asked for it.
+    pub asked_by: Option<usize>,
+    /// How many times the instances that led here asked for a bigger
+    /// instance of a template they were made from.
+    pub growth: usize,
 }
 
 /// Two requests are the same when they make the same instance of the same
@@ -58,6 +64,8 @@ pub fn is_type_parameter_name(name: &str) -> bool {
     name.len() == 1 && name.starts_with(|c: char| c.is_ascii_uppercase())
 }
 
-/// How many rounds of making instances there can be before the program is
-/// taken to ask for them without end, as `Box<T>` holding a `Box<Box<T>>` would.
-pub const MAX_ROUNDS: usize = 8;
+/// How many times instances asking for instances may ask for a bigger
+/// instance of a template they were made from before the program is taken to
+/// ask for them without end, as `fn grow<T>` calling `grow<Box<T>>` would.
+/// Types written by hand never count, however deep they're nested.
+pub const MAX_GROWTH: usize = 8;

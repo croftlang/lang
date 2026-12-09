@@ -278,6 +278,7 @@ impl<'a> Checker<'a> {
             aggregate: None,
             service: None,
             arguments: &[],
+            instance: None,
         };
 
         for name in names {

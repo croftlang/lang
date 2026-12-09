@@ -10,12 +10,22 @@ use crate::types::{Type, MAX_PLACES};
 
 impl<'a> Checker<'a> {
     /// The type a written type stands for. Names that don't resolve were
-    /// already reported, so they become `Unknown`.
+    /// already reported, so they become `Unknown`, and so does an instance
+    /// still to be made.
     pub(super) fn lower_type(&self, scope: &Scope, ty: &TypeExpr) -> Type {
+        self.lower(scope, ty, false)
+    }
+
+    /// The type a written type stands for, with an instance asked for in
+    /// this round standing for itself when `asked` is set, so a type
+    /// argument written inside another, as in `Pair<Pair<Int>>`, can be
+    /// written out before its instance is made. Then a type nested by hand
+    /// asks for all its instances in one round, not one round per level.
+    fn lower(&self, scope: &Scope, ty: &TypeExpr, asked: bool) -> Type {
         let argument = |index: usize| {
             ty.arguments
                 .get(index)
-                .map_or(Type::Unknown, |argument| self.lower_type(scope, argument))
+                .map_or(Type::Unknown, |argument| self.lower(scope, argument, asked))
         };
 
         match type_name(&ty.path).as_str() {
@@ -41,10 +51,22 @@ impl<'a> Checker<'a> {
                     Type::Unknown
                 }
                 Some(found) if self.generic_value(&found).is_some() => {
-                    let instance = (self.arguments_for_instance(scope, &found, &ty.arguments))
-                        .and_then(|arguments| self.instance(&found, arguments));
+                    let Some(arguments) = self.arguments_for_instance(scope, &found, &ty.arguments)
+                    else {
+                        return Type::Unknown;
+                    };
 
-                    instance.map_or(Type::Unknown, Type::Named)
+                    let name = match self.instance(scope, &found, arguments) {
+                        Ok(instance) => return Type::Named(instance),
+                        Err(name) => name,
+                    };
+
+                    // An instance made already but missing can't be made.
+                    if !asked || self.instance_index(&found.context, &name).is_some() {
+                        return Type::Unknown;
+                    }
+
+                    Type::Named(Resolved { name, ..found })
                 }
                 Some(found) if found.kind.is_type() => Type::Named(found),
                 _ => Type::Unknown,
@@ -68,9 +90,9 @@ impl<'a> Checker<'a> {
         (arguments.iter())
             .map(|argument| {
                 let written =
-                    self.type_expr_of(&self.lower_type(scope, argument), &template.context)?;
+                    self.type_expr_of(&self.lower(scope, argument, true), &template.context)?;
 
-                if written.text() == argument.text() {
+                if reads_the_same(&written, argument) {
                     return Some(argument.clone());
                 }
 
@@ -99,7 +121,8 @@ impl<'a> Checker<'a> {
                 .map(|a| a.name.name.as_str())
         });
 
-        let arguments = self.instance_type_arguments(&named.context, &named.name);
+        let instance = self.instance_index(&named.context, &named.name);
+        let arguments = self.instance_type_arguments(instance);
 
         // An operation sees the other operations of its service.
         let service = match named.kind {
@@ -116,6 +139,7 @@ impl<'a> Checker<'a> {
             aggregate,
             service,
             arguments,
+            instance,
         }
     }
 
@@ -204,4 +228,18 @@ pub(super) fn placed_at(mut ty: TypeExpr, span: Span) -> TypeExpr {
         .collect();
 
     ty
+}
+
+/// Whether two written types read the same, wherever each was written.
+/// Unlike comparing their text, it doesn't build a string for each level of
+/// a deeply nested type.
+fn reads_the_same(one: &TypeExpr, other: &TypeExpr) -> bool {
+    let (names, other_names) = (&one.path.segments, &other.path.segments);
+
+    one.number == other.number
+        && names.len() == other_names.len()
+        && (names.iter().zip(other_names)).all(|(name, other)| name.name == other.name)
+        && one.arguments.len() == other.arguments.len()
+        && (one.arguments.iter().zip(&other.arguments))
+            .all(|(one, other)| reads_the_same(one, other))
 }

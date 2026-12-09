@@ -142,9 +142,92 @@ fn reports_instances_without_end_where_the_template_asks_for_them() {
     assert_eq!(
         found,
         vec![(
-            "generic types and functions ask for instances without end, such as `Box<Box<Box<Box<Int>>>>`"
+            "generic types and functions ask for instances without end, such as `grow<Box<Box<Box<Box<Box<Box<Box<Box<Box<Int>>>>>>>>>>`"
                 .to_string(),
             7
         )]
     );
+}
+
+/// A context whose `run` takes `Pair` written `depth` levels deep by hand.
+fn written_pairs(depth: usize) -> String {
+    let ty = format!("{}Int{}", "Pair<".repeat(depth), ">".repeat(depth));
+
+    format!("context Lib {{\n  value Pair<T> {{ a: T  b: T }}\n  fn run(p: {ty}): Int = 1\n}}")
+}
+
+/// A type written by hand ends however deep it's nested, so it's never
+/// taken to ask for instances without end.
+#[test]
+fn accepts_an_instance_written_deep_by_hand() {
+    assert_eq!(errors(&written_pairs(24)), Vec::<String>::new());
+}
+
+/// A chain of generic functions, each calling the next, makes one instance
+/// each and ends, however long it is.
+#[test]
+fn accepts_a_long_chain_of_generic_functions() {
+    let mut source = String::from("context Lib {\n");
+
+    for step in 1..=12 {
+        source.push_str(&format!(
+            "  fn step{step}<T>(x: T): T = step{}(x)\n",
+            step + 1
+        ));
+    }
+
+    source.push_str("  fn step13<T>(x: T): T = x\n  fn run(): Int = step1(5)\n}");
+
+    assert_eq!(errors(&source), Vec::<String>::new());
+}
+
+/// An instance that asks for a bigger instance of its own template only a
+/// few times, and then for the same one again, ends.
+#[test]
+fn accepts_an_instance_that_asks_for_a_bigger_one_once() {
+    let source = "context Lib {\n\
+                  value Box<T> { item: T }\n\
+                  fn wrap<T>(x: T, n: Int): Int = {\n\
+                      if n == 0 {\n\
+                          0\n\
+                      }\n\
+                      wrap(Box { item: 1 }, n - 1)\n\
+                  }\n\
+                  fn run(): Int = wrap(true, 3)\n\
+                  }";
+
+    assert_eq!(errors(source), Vec::<String>::new());
+}
+
+/// Instances that ask for bigger ones of their own kind through another
+/// template, or through a field, still don't end.
+#[test]
+fn reports_instances_without_end_through_another_template_or_a_field() {
+    let through_another = "context Lib {\n\
+                           value Box<T> { item: T }\n\
+                           fn ping<T>(x: T, n: Int): Int = {\n\
+                               if n == 0 {\n\
+                                   0\n\
+                               }\n\
+                               pong(Box { item: x }, n - 1)\n\
+                           }\n\
+                           fn pong<T>(x: T, n: Int): Int = ping(x, n)\n\
+                           fn run(): Int = ping(1, 3)\n\
+                           }";
+
+    let through_a_field = "context Lib {\n\
+                           value Box<T> { item: T }\n\
+                           value Chain<T> { item: T  next: Option<Chain<Box<T>>> }\n\
+                           fn run(chain: Chain<Int>): Int = chain.item\n\
+                           }";
+
+    for source in [through_another, through_a_field] {
+        let found = errors(source);
+
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(
+            found[0].contains("ask for instances without end"),
+            "{found:?}"
+        );
+    }
 }

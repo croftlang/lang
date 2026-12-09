@@ -29,6 +29,9 @@ pub(crate) struct Scope<'a> {
     /// The type arguments of the generic instance being checked, written out
     /// in full from the caller, or none outside an instance.
     pub arguments: &'a [TypeExpr],
+    /// Where the generic instance being checked is in the program's
+    /// instances, or none outside an instance.
+    pub instance: Option<usize>,
 }
 
 impl<'a> Checker<'a> {

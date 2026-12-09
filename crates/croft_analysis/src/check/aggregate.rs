@@ -15,6 +15,7 @@ impl<'a> Checker<'a> {
             aggregate: Some(&aggregate.name.name),
             service: None,
             arguments: &[],
+            instance: None,
         };
 
         self.check_fields(&scope, &aggregate.fields);
