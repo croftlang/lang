@@ -93,9 +93,11 @@ impl<'g, 'a> Writer<'g, 'a> {
     /// value written where its type is declared, then goes back.
     pub fn in_context<T>(&mut self, context: &str, write: impl FnOnce(&mut Self) -> T) -> T {
         let previous = std::mem::replace(&mut self.context, context.to_string());
+        self.forget_ranges();
         let result = write(self);
 
         self.context = previous;
+        self.forget_ranges();
         result
     }
 

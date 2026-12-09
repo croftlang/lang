@@ -131,6 +131,7 @@ fn check_round(
         references: RefCell::default(),
         contexts: RefCell::default(),
         faults: RefCell::default(),
+        constant_values: RefCell::default(),
         faulty: Default::default(),
     };
 

@@ -4880,3 +4880,56 @@ fn copies_no_string_to_add_to_it() {
 
     fs::remove_dir_all(output).ok();
 }
+
+/// A 2007-term sum of a ranged number, in nine bracketed chains so it stays
+/// inside the nesting limit, and 41 constants that each read the next one
+/// twice. Working each out again wherever it's read made the C take minutes,
+/// or years for the constants, to write; it now takes well under a second.
+#[test]
+fn writes_long_sums_and_constants_that_read_each_other_quickly() {
+    let folder = std::env::temp_dir().join(format!("croft_long_sums_{}", std::process::id()));
+    fs::create_dir_all(&folder).unwrap();
+
+    let chain = vec!["x"; 223].join(" + ");
+    let sum = vec![format!("({chain})"); 9].join(" + ");
+
+    let mut constants = String::from("const SQUARE_40: Int = 1\n");
+
+    for at in 0..40 {
+        let next = at + 1;
+        constants.push_str(&format!(
+            "const SQUARE_{at}: Int = SQUARE_{next} * SQUARE_{next}\n"
+        ));
+    }
+
+    let source = format!(
+        "context Sums\n\n\
+         error WrongAnswer\n\n\
+         {constants}\n\
+         fn sum(x: Int where Range(0, 9)): Int = {sum} + SQUARE_0\n\n\
+         fn check(ok: Bool): Result<Unit, WrongAnswer> = {{\n  \
+           if ok {{\n    Ok(Unit)\n  }}\n  \
+           Err(WrongAnswer)\n\
+         }}\n\n\
+         service Check {{\n  \
+           fn run(): Result<Unit, WrongAnswer> = check(sum(9) == 18064)\n\
+         }}\n"
+    );
+
+    fs::write(folder.join("sums.croft"), source).unwrap();
+    fs::write(
+        folder.join("croft.toml"),
+        "[package]\nname = \"long_sums\"\n\n[target.test]\nmain = \"Check.run\"\n",
+    )
+    .unwrap();
+
+    let started = std::time::Instant::now();
+    let output = generate(&folder, "test", "long_sums");
+    let took = started.elapsed();
+
+    assert!(took.as_secs() < 10, "writing the C took {took:?}");
+    fs::remove_dir_all(output).ok();
+
+    run_program_at(&folder, "long_sums");
+    fs::remove_dir_all(folder).ok();
+}

@@ -205,6 +205,7 @@ impl<'g, 'a> Writer<'g, 'a> {
     pub fn bind(&mut self, name: &str, c: String, ty: Type) {
         let c = self.typed(c, &ty);
 
+        self.forget_ranges();
         self.scopes
             .last_mut()
             .expect("a scope")
@@ -232,11 +233,13 @@ impl<'g, 'a> Writer<'g, 'a> {
 
     /// Starts a new innermost scope.
     pub fn push_scope(&mut self) {
+        self.forget_ranges();
         self.scopes.push(HashMap::new());
     }
 
     /// Ends the innermost scope, and the names it held.
     pub fn pop_scope(&mut self) {
+        self.forget_ranges();
         self.scopes.pop();
     }
 }

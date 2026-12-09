@@ -97,6 +97,31 @@ mod tests {
     }
 
     #[test]
+    fn gives_no_value_whichever_constant_in_a_circle_is_read_first() {
+        let source = "context Sizes\n\
+                      const OUTSIDE: Int = INSIDE + 1\n\
+                      const INSIDE: Int = AROUND\n\
+                      const AROUND: Int = INSIDE\n\
+                      const AFTER: Int = AROUND + OUTSIDE\n";
+
+        assert_eq!(values(source), vec![None, None, None, None]);
+    }
+
+    #[test]
+    fn works_out_each_constant_once_however_often_it_is_read() {
+        let mut source = String::from("context Sizes\n");
+
+        for at in 0..64 {
+            let next = at + 1;
+            source.push_str(&format!("const C{at}: Int = C{next} * C{next}\n"));
+        }
+
+        source.push_str("const C64: Int = 1\n");
+
+        assert_eq!(values(&source).first(), Some(&Some(1)));
+    }
+
+    #[test]
     fn a_literal_is_scaled_to_its_smallest_unit() {
         assert_eq!(scaled("2.5", 2), Some(250));
         assert_eq!(scaled("21474836.47", 2), Some(2147483647));

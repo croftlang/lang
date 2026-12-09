@@ -17,7 +17,7 @@
 //! more: past 32 bits it wraps around, as Rust's release builds do.
 
 use croft_analysis::types::Resolved;
-use croft_analysis::{Meaning, Type};
+use croft_analysis::{whole_binary, whole_unary, Meaning, Type};
 use croft_syntax::ast::{BinaryOp, Expr, ExprKind, UnaryOp};
 
 use super::Writer;
@@ -137,6 +137,14 @@ impl Span {
     }
 }
 
+/// What's known of a whole-number expression's values: their range, and
+/// the one value it has when it's worked out as the program is compiled.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Known {
+    span: Span,
+    constant: Option<i64>,
+}
+
 /// The range of `left op right`, for an operator giving a number.
 pub fn combine(op: BinaryOp, left: Span, right: Span) -> Option<Span> {
     use BinaryOp::*;
@@ -187,15 +195,56 @@ pub fn combine(op: BinaryOp, left: Span, right: Span) -> Option<Span> {
 impl<'g, 'a> Writer<'g, 'a> {
     /// The values a whole-number expression can be, when they are known.
     pub fn range_of(&self, value: &Expr) -> Option<Span> {
-        if let Some(constant) = evaluate(self.gen.program, &self.gen.model, &self.context, value) {
-            return Some(Span::new(constant, constant));
+        Some(self.known(value)?.span)
+    }
+
+    /// What's known of `value`, worked out once for each expression until
+    /// names or ranges change, so a sum of a thousand terms is read once
+    /// rather than again for every `+` in it.
+    fn known(&self, value: &Expr) -> Option<Known> {
+        if let Some(known) = self.known_ranges.borrow().get(&value.id) {
+            return *known;
+        }
+
+        let known = self.work_out_known(value);
+        self.known_ranges.borrow_mut().insert(value.id, known);
+
+        known
+    }
+
+    /// The one value `value` has, when it's made of literals and constants.
+    fn constant(&self, value: &Expr) -> Option<i64> {
+        self.known(value)?.constant
+    }
+
+    /// What's known of `value`, from what's known of the expressions in it.
+    /// Its value is worked out as `croft check` works it out, one operator
+    /// at a time.
+    fn work_out_known(&self, value: &Expr) -> Option<Known> {
+        let constant = match &value.kind {
+            ExprKind::Int(number) => Some(*number),
+            ExprKind::Name(_) => evaluate(self.gen.program, &self.gen.model, &self.context, value),
+            ExprKind::Unary(op, operand) => {
+                (self.constant(operand)).and_then(|operand| whole_unary(*op, operand))
+            }
+            ExprKind::Binary(op, left, right) => (self.constant(left))
+                .zip(self.constant(right))
+                .and_then(|(left, right)| whole_binary(*op, left, right)),
+            _ => None,
+        };
+
+        if let Some(constant) = constant {
+            return Some(Known {
+                span: Span::new(constant, constant),
+                constant: Some(constant),
+            });
         }
 
         if self.type_of(value, None) != Type::Int {
             return None;
         }
 
-        match &value.kind {
+        let span = match &value.kind {
             ExprKind::Name(name) => match self.gen.facts.meaning(value.id) {
                 Some(Meaning::OwnField) => {
                     let owner = self.own.as_ref()?.owner.as_ref()?;
@@ -232,7 +281,18 @@ impl<'g, 'a> Writer<'g, 'a> {
                     .filter(|span| span.fits_whole())
             }
             _ => None,
-        }
+        };
+
+        span.map(|span| Known {
+            span,
+            constant: None,
+        })
+    }
+
+    /// Forgets what's known of every expression, when a name or the range
+    /// of a C variable changes what it would be.
+    pub(super) fn forget_ranges(&self) {
+        self.known_ranges.borrow_mut().clear();
     }
 
     /// The type `value`, which the checker gave `ty`, is kept in, as far as
@@ -327,6 +387,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
     /// Records the values a C variable or parameter can hold.
     pub fn note_range(&mut self, c: &str, range: Span) {
+        self.forget_ranges();
         self.ranges.insert(c.to_string(), range);
     }
 }
