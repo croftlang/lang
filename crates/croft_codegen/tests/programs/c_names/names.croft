@@ -1,8 +1,14 @@
 // Names C keeps for itself, names ending in `_` and names with letters past
 // ASCII, beside the names they used to share a C name with. A box is saved,
 // changed by a command, found again, matched and written with `debug`, so
-// every place a field's C name goes is built.
+// every place a field's C name goes is built. A narrow field, an event's
+// fields and a constraint's parameters are checked with names like these too.
 context Names
+
+import { to_upper } from Std.Text
+
+constraint Under(int: Int, máximo: Int) = int < máximo
+constraint Loud(char: String) = char == char.to_upper()
 
 error WrongAnswer
 
@@ -42,8 +48,15 @@ aggregate Box {
   croft_flags: Int
   stdout: Int
   errno: Int
+  año: Int where Range(0, 200)
+  long: String where Length(0, 40), Loud
 
   error NotFound
+
+  event Turned {
+    for: Int where Range(0, 100000)
+    día: Int where Under(10)
+  }
 
   factory Pack(id: BoxId, int: Int where Range(0, 99)) = Box {
     id,
@@ -57,13 +70,17 @@ aggregate Box {
     dia: 9,
     croft_flags: 10,
     stdout: 11,
-    errno: 12
+    errno: 12,
+    año: 13,
+    long: "LOUD"
   }
 
   command Turn(for: Int where Range(0, 99)) = {
     set int = for
     set do = true
     set return = Kind.Café
+    set año = año + for
+    emit Turned { for, día: for }
   }
 }
 
@@ -149,7 +166,8 @@ service Check {
     issue Turn(for: none + 7) on Box(3)?
     let found = Boxes.find(3)?
     check(found.int == 7 && found.do && found.return == Kind.Café)?
-    check(found != box && found.día == 8)?
+    check(found != box && found.día == 8 && found.año == 20 && found.long == "LOUD")?
+    check(Under(none + 1, 2) && !Under(none + 2, 2) && Loud(box.long))?
     Unit
   }
 }

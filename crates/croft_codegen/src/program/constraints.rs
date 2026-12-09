@@ -262,7 +262,7 @@ impl<'a> Generator<'a> {
     /// given to a `croft_u8` would be 100. Generated once for each field.
     pub fn narrow_field_check(&self, named: &Resolved, field: &str) -> Option<String> {
         let range = self.narrowing_range(named, field)?;
-        let name = format!("croft_check_field_{}_{field}", c_name(named));
+        let name = format!("croft_check_field_{}_{}", c_name(named), c_field(field));
         let parameters = [("value".to_string(), Type::Int)];
         let signature = self.signature(&name, &[], &parameters, None);
 
