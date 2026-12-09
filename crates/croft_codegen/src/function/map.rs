@@ -133,7 +133,31 @@ impl<'g, 'a> Writer<'g, 'a> {
         index
     }
 
-    /// Sets a key's value in `map`, adding the key when it isn't there.
+    /// `set map = map.set(key, value)`, where `target` is `map`, a map of
+    /// type `ty` named `name`: the key's value is set in the map itself,
+    /// with no copy of it. Gives back whether `value` was this and so has
+    /// been written.
+    pub fn set_key_in_place(&mut self, target: &str, ty: &Type, name: &str, value: &Expr) -> bool {
+        let Type::Map(key, item) = ty else {
+            return false;
+        };
+
+        let Some([key_argument, value_argument]) = self.method_on_itself(value, name, "set", ty)
+        else {
+            return false;
+        };
+
+        let k = self.value(&key_argument.value, key);
+        let v = self.value(&value_argument.value, item);
+        self.map_set_in_place(target, &k, &v, ty);
+
+        true
+    }
+
+    /// Sets a key's value in `map`, adding the key when it isn't there. A
+    /// checked build stops when the map is full. The value is written
+    /// before the length grows, so a value read from the map itself (its
+    /// length) is read as it was.
     fn map_set_in_place(&mut self, map: &str, key: &str, value: &str, ty: &Type) {
         let Type::Map(key_type, _) = ty else {
             return;
@@ -141,20 +165,18 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         let capacity = self.gen.sizes.map_capacity(ty);
         let index = self.map_find(map, key, key_type);
+        let full = self.full_message(ty, capacity, "a map is full");
 
-        self.open(format!(
-            "if ({index} == {map}.length && {map}.length < {capacity})"
-        ));
+        // Found, or not found with room left.
+        self.line(format!("CROFT_CHECK({index} < {capacity}, {full});"));
+        self.open(format!("if ({index} < {capacity})"));
+        self.line(format!("{map}.values[{index}] = {value};"));
 
+        self.open(format!("if ({index} == {map}.length)"));
         self.line(format!("{map}.keys[{index}] = {key};"));
         self.line(format!("{map}.length++;"));
         self.close();
 
-        let full = self.full_message(ty, capacity, "a map is full");
-        self.line(format!("CROFT_CHECK({index} < {map}.length, {full});"));
-
-        self.open(format!("if ({index} < {map}.length)"));
-        self.line(format!("{map}.values[{index}] = {value};"));
         self.close();
     }
 }

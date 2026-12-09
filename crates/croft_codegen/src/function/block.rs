@@ -1,7 +1,7 @@
 //! Blocks and their statements: `let`, `set`, guards and loops.
 
-use croft_analysis::Type;
-use croft_syntax::ast::{Expr, ExprKind, Statement};
+use croft_analysis::{Meaning, Type};
+use croft_syntax::ast::{Argument, Expr, ExprKind, Statement};
 
 use super::{usage, Returns, Writer};
 use crate::names::c_local;
@@ -144,7 +144,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                         .and_then(|(_, owner)| owner.as_ref())
                         .and_then(|owner| self.gen.own_size(owner, &name.name));
 
-                    // Adding to the list being set needs no copy of it.
+                    // Adding to the list, set or map being set needs no copy of it.
                     let place_type = match &kept_in_own_size {
                         Some(kept @ Type::SizedList(..)) => kept.clone(),
                         _ => ty.clone(),
@@ -154,8 +154,13 @@ impl<'g, 'a> Writer<'g, 'a> {
                     // an adapter's each time they're set.
                     let is_adapter_field = own.as_ref().is_some_and(|(_, owner)| owner.is_none());
 
-                    // A `let` added to in place is still checked against its constraints.
-                    if self.append_in_place(&target, &place_type, &name.name, value) {
+                    // A list, set or map changed in place is still checked
+                    // against its constraints.
+                    let in_place = self.append_in_place(&target, &place_type, &name.name, value)
+                        || self.add_item_in_place(&target, &place_type, &name.name, value)
+                        || self.set_key_in_place(&target, &place_type, &name.name, value);
+
+                    if in_place {
                         if own.is_none() {
                             self.check_let(&name.name);
                         }
@@ -286,6 +291,37 @@ impl<'g, 'a> Writer<'g, 'a> {
             .map_or(Type::Unknown, |(_, ty)| ty.clone());
 
         (self.local_or_field(name), ty)
+    }
+
+    /// The arguments of `value` when it calls the built-in method `method` on
+    /// `name`, the name being set, read as a whole value of type `ty`.
+    pub(super) fn method_on_itself<'e>(
+        &self,
+        value: &'e Expr,
+        name: &str,
+        method: &str,
+        ty: &Type,
+    ) -> Option<&'e [Argument]> {
+        let ExprKind::Call(callee, arguments) = &value.kind else {
+            return None;
+        };
+
+        let ExprKind::Field(receiver, called) = &callee.kind else {
+            return None;
+        };
+
+        let is_method = matches!(self.gen.facts.meaning(value.id), Some(Meaning::Method));
+        let is_itself = matches!(&receiver.kind, ExprKind::Name(read) if read == name);
+
+        if !is_method || called.name != method || !is_itself {
+            return None;
+        }
+
+        if self.type_of(receiver, None) != *ty {
+            return None;
+        }
+
+        Some(arguments)
     }
 
     /// A guard: when the block gives back a value, the function returns it;
