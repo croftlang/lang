@@ -33,7 +33,7 @@ context Game {
       keep(1234567890, 1234567891)
     }
 
-    fn private keep(first: BoardId, second: BoardId): Result<Unit, GameError> {
+    private fn keep(first: BoardId, second: BoardId): Result<Unit, GameError> {
       calls { Boards, Console }
     } = {
       Boards.save(Board.Open(id: first, points: 1)?)?

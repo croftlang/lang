@@ -354,7 +354,7 @@ What a service does, written with `fn` inside it: it lists the ports it
 uses in `calls` in its contract block, loads aggregates, issues commands and
 calls ports. Called with its service in front, `Booking.route(SAMPLE_CARGO)?`, from another
 service's operation or the domain; an operation names the others in its own
-service without it. `fn private register(...)` can only be called by the
+service without it. `private fn register(...)` can only be called by the
 other operations of its own service. An operation that calls another in its
 own service lists every port that one calls. Ports, adapters and
 repositories have operations too, written the same way.

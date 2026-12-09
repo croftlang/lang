@@ -11,7 +11,7 @@ const GAME: &str = "context Game {\n\
     adapter TestScreen for Screen {\n fn clear() = Unit\n}\n\
     adapter TestClock for Clock {\n fn tick() = Unit\n}\n\
     service Main { fn run(): Unit {\n calls { Screen }\n} = Unit }\n\
-    service Turn { fn run(count: Int): Unit = Unit\n fn private reset(): Unit = Unit }\n}";
+    service Turn { fn run(count: Int): Unit = Unit\n private fn reset(): Unit = Unit }\n}";
 
 /// Checks the game with a `croft.toml`, giving each error with its line in the file.
 fn check_with(toml: &str) -> Vec<String> {

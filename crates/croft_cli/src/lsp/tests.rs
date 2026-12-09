@@ -71,6 +71,14 @@ fn a_called_port_goes_to_its_port() {
 }
 
 #[test]
+fn a_private_operation_shows_private_before_fn() {
+    let (session, path) = checked("shipping/booking.croft", None);
+    let state = session.project_for(&path).expect("checked");
+    let hover = hover_at(state, &path, "Some(report) ->", "register");
+    assert!(hover.contains("private fn register("), "{hover}");
+}
+
+#[test]
 fn a_file_that_stops_parsing_keeps_its_last_tree() {
     let (mut session, path) = checked("shipping/booking.croft", None);
     let broken = std::fs::read_to_string(&path).unwrap() + "\nfn broken(";
@@ -314,7 +322,7 @@ fn offers_only_the_words_the_parser_reads() {
     let offered = completions("Console.print(transport_text(cargo.delivery))", "");
 
     for word in [
-        "from", "as", "on", "for", "in", "when", "include", "contexts",
+        "from", "as", "on", "for", "in", "when", "include", "contexts", "private",
     ] {
         assert!(offered.iter().any(|o| o == word), "{word} in {offered:?}");
     }

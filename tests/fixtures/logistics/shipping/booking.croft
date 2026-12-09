@@ -50,7 +50,7 @@ service Handling {
   }
 
   // Registers what a dock reported, dated today. The cargo must exist.
-  fn private register(report: HandlingReport): Result<Unit, ShippingError> {
+  private fn register(report: HandlingReport): Result<Unit, ShippingError> {
     calls { Cargos, HandlingEvents, Clock }
   } = {
     let cargo = Cargos.find(report.tracking_id)?

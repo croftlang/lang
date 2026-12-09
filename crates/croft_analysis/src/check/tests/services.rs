@@ -17,7 +17,7 @@ fn arcade(extra: &str) -> String {
 /// A service whose `play` calls its private `draw`, which clears the screen.
 const GAME: &str = "service Game {\n\
                     fn play() {\n calls { Screen }\n} = draw()\n\
-                    fn private draw() {\n calls { Screen }\n} = Screen.clear()\n\
+                    private fn draw() {\n calls { Screen }\n} = Screen.clear()\n\
                     }";
 
 #[test]
@@ -95,7 +95,7 @@ fn gives_operations_the_calls_their_service_lists() {
 fn lists_the_ports_of_another_operation_it_calls() {
     let source = arcade(
         "service Game {\n fn play() {\n calls { Clock }\n} = draw()\n\
-         fn private draw() {\n calls { Screen }\n} = Screen.clear()\n}",
+         private fn draw() {\n calls { Screen }\n} = Screen.clear()\n}",
     );
 
     assert_error(
@@ -115,12 +115,12 @@ fn lists_the_ports_of_another_operation_it_calls() {
 fn joins_a_service_written_in_several_files() {
     let first = "context Arcade\nexport { Game }\nport Screen {\n fn clear(): Unit\n}\n\
                  service Game\ncalls { Screen }\nfn play() = draw()\n";
-    let second = "context Arcade\nservice Game\nfn private draw() {\n calls { Screen }\n} = Screen.clear()\n";
+    let second = "context Arcade\nservice Game\nprivate fn draw() {\n calls { Screen }\n} = Screen.clear()\n";
 
     assert!(check_files(&[first, second]).is_ok());
 
     // Each file's `calls` are its own.
-    let second = "context Arcade\nservice Game\nfn private draw() = Screen.clear()\n";
+    let second = "context Arcade\nservice Game\nprivate fn draw() = Screen.clear()\n";
     assert_eq!(
         check_files(&[first, second]).err().unwrap(),
         ["can't find `Screen.clear` here"]

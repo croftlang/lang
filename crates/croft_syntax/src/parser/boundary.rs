@@ -60,6 +60,8 @@ impl Parser {
         let (mut fields, mut operations) = (Vec::new(), Vec::new());
 
         while !self.eat(&TokenKind::RightBrace) {
+            self.reject_private()?;
+
             if self.check_keyword(Keyword::Fn) {
                 operations.push(self.parse_operation()?);
             } else {
@@ -78,6 +80,8 @@ impl Parser {
 
     /// An operation of a port, adapter or repository, written with `fn`.
     fn parse_operation(&mut self) -> ParseResult<FunctionDecl> {
+        self.reject_private()?;
+
         if !self.check_keyword(Keyword::Fn) {
             return Err(self.unexpected("`fn`"));
         }

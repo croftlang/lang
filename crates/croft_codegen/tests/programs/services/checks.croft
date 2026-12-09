@@ -31,7 +31,7 @@ service Checks {
     }
 
     // Calls another operation of its own service by its own name.
-    fn private first_double(amount: Int): Int = double(amount) * 2
+    private fn first_double(amount: Int): Int = double(amount) * 2
 
     fn double(amount: Int): Int = amount * 2
 }

@@ -35,7 +35,7 @@ pub struct FunctionDecl {
     /// The ports a service operation or domain calls: `calls { Screen, Keyboard }`.
     pub calls: Vec<CalledPort>,
     pub body: Option<Expr>,
-    /// `fn private describe(...)`: only the service's own operations can call it.
+    /// `private fn describe(...)`: only the service's own operations can call it.
     pub is_private: bool,
 }
 

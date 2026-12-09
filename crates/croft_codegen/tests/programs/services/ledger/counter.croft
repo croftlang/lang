@@ -25,5 +25,5 @@ service Counter {
         add_once(amount)
     }
 
-    fn private add_once(amount: Int): Int = Tally.add(amount)
+    private fn add_once(amount: Int): Int = Tally.add(amount)
 }
