@@ -129,5 +129,14 @@ fn follows_a_value_that_holds_itself_once() {
         "value Tree { leaves: List<Tree>  weight: Float }",
     );
 
-    assert_error(&source, &float_in("tree", ", as `Tree.weight` does"));
+    // The circle is its own error; this one is only that following it ends.
+    assert_eq!(
+        errors(&source),
+        vec![
+            float_in("tree", ", as `Tree.weight` does"),
+            "value `Tree` holds itself, so it has no known size, and every type needs one; \
+             hold an index into a list instead of `Tree`, such as `leaves: List<Int>`"
+                .to_string(),
+        ]
+    );
 }

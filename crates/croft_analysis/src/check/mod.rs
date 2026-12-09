@@ -36,6 +36,7 @@ mod storage_key;
 #[cfg(test)]
 mod tests;
 mod type_arguments;
+mod type_cycles;
 mod types;
 mod variant;
 
