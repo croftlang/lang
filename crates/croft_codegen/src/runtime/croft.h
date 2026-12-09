@@ -106,7 +106,13 @@ typedef struct {
 #define CROFT_SHIFT_RIGHT(value, amount) \
     ((croft_int) ((value) < 0 ? ~(~(value) >> (amount)) : (value) >> (amount)))
 
-/* Stops the program when a contract is broken. */
+/* Stops the program when a contract is broken. GCC and Clang are told it
+   never comes back, which they can't see from program.c: after a check
+   they then know it passed, so the code past it can skip a second test
+   and loops can be vectorised. */
+#if defined(__GNUC__)
+__attribute__((noreturn))
+#endif
 void croft_fail(const char *message);
 
 /* Whether the constraints the compiler could not work out are checked while
