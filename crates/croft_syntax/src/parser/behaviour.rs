@@ -15,18 +15,47 @@ impl Parser {
     }
 
     /// One operation of a service: `fn take(...) = ...`, or
-    /// `fn private describe(...) = ...` for one only the service's own
+    /// `private fn describe(...) = ...` for one only the service's own
     /// operations can call.
     pub(super) fn parse_service_operation(&mut self) -> ParseResult<FunctionDecl> {
+        // A doc comment sits on the first word, which is `private` when there is one.
+        let doc = self.doc();
+        let is_private = self.check_word("private");
+
+        if is_private {
+            self.advance();
+        }
+
         let mut operation = self.parse_signature(true)?;
+        operation.doc = doc;
         operation.kind = FunctionKind::Service;
+        operation.is_private = is_private;
 
         Ok(operation)
     }
 
-    /// A function, command, factory, translation or operation. `private`
-    /// after `fn` is only allowed when `private_allowed` says so.
-    fn parse_signature(&mut self, private_allowed: bool) -> ParseResult<FunctionDecl> {
+    /// `private` in front of a function, command, factory, translation or
+    /// operation that isn't a service's, where it means nothing.
+    pub(super) fn reject_private(&self) -> ParseResult<()> {
+        let function = matches!(
+            self.peek_nth(1).kind,
+            TokenKind::Keyword(
+                Keyword::Fn | Keyword::Translation | Keyword::Command | Keyword::Factory
+            )
+        );
+
+        if !self.check_word("private") || !function {
+            return Ok(());
+        }
+
+        let message = "only a service's operations can be private";
+        Err(Diagnostic::new(message, self.span()))
+    }
+
+    /// A function, command, factory, translation or operation. `in_service`
+    /// says whether it is a service's operation, which decides what the old
+    /// `fn private name` form is told.
+    fn parse_signature(&mut self, in_service: bool) -> ParseResult<FunctionDecl> {
         let doc = self.doc();
 
         let kind = match self.advance().kind {
@@ -37,20 +66,7 @@ impl Parser {
             _ => unreachable!("only called on a function keyword"),
         };
 
-        // `fn private(...)` is a function called `private`; only a name
-        // after it makes `private` say who can call it.
-        let is_private = kind == FunctionKind::Function
-            && self.check_word("private")
-            && matches!(self.peek_nth(1).kind, TokenKind::Identifier(_));
-
-        if is_private && !private_allowed {
-            let message = "only a service's operations can be private";
-            return Err(Diagnostic::new(message, self.span()));
-        }
-
-        if is_private {
-            self.advance();
-        }
+        self.reject_private_after_fn(kind, in_service)?;
 
         let name = self.expect_identifier()?;
         let type_parameters = self.parse_type_parameters()?;
@@ -87,8 +103,30 @@ impl Parser {
             preconditions,
             calls,
             body,
-            is_private,
+            is_private: false,
         })
+    }
+
+    /// `private` was once written after `fn`, `fn private describe(...)`, so
+    /// that form gets an error that shows the new one. `fn private(...)` is
+    /// still a function called `private`: only a name after it is the old form.
+    fn reject_private_after_fn(&self, kind: FunctionKind, in_service: bool) -> ParseResult<()> {
+        let old_form = kind == FunctionKind::Function
+            && self.check_word("private")
+            && matches!(self.peek_nth(1).kind, TokenKind::Identifier(_));
+
+        if !old_form {
+            return Ok(());
+        }
+
+        let message = match &self.peek_nth(1).kind {
+            TokenKind::Identifier(name) if in_service => {
+                format!("`private` comes before `fn`: `private fn {name}`")
+            }
+            _ => "only a service's operations can be private".to_string(),
+        };
+
+        Err(Diagnostic::new(message, self.span()))
     }
 
     /// `policy DropLootOnDefeat when Room.EnemyDefeated { ... }`

@@ -62,17 +62,11 @@ impl Parser {
                 let calls = self.parse_calls()?;
                 self.add_service_calls(service, calls, span)
             }
-            TokenKind::Keyword(Keyword::Fn) => {
-                let operation = self.parse_service_operation()?;
-
-                if let Some(parameter) = operation.type_parameters.first() {
-                    let message = "a service's operations can't be generic";
-                    return Err(Diagnostic::new(message, parameter.span));
-                }
-
-                service.operations.push(operation);
-
-                Ok(())
+            TokenKind::Keyword(Keyword::Fn) => self.parse_service_function(service),
+            _ if self.check_word("private")
+                && self.peek_nth(1).kind == TokenKind::Keyword(Keyword::Fn) =>
+            {
+                self.parse_service_function(service)
             }
             TokenKind::EndOfFile => Err(self.unexpected("`}`")),
             _ => {
@@ -81,6 +75,20 @@ impl Parser {
                 Err(Diagnostic::new(message, self.span()))
             }
         }
+    }
+
+    /// One operation of the service, `fn take(...)` or `private fn take(...)`.
+    fn parse_service_function(&mut self, service: &mut ServiceDecl) -> ParseResult<()> {
+        let operation = self.parse_service_operation()?;
+
+        if let Some(parameter) = operation.type_parameters.first() {
+            let message = "a service's operations can't be generic";
+            return Err(Diagnostic::new(message, parameter.span));
+        }
+
+        service.operations.push(operation);
+
+        Ok(())
     }
 
     /// Adds `calls` to the service, which lists them once, before its operations.

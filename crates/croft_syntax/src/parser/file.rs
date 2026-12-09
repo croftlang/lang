@@ -71,6 +71,7 @@ impl Parser {
     /// braced too.
     fn parse_context_item(&mut self, braced: bool) -> ParseResult<ContextItem> {
         self.reject_old_term_list()?;
+        self.reject_private()?;
 
         let TokenKind::Keyword(keyword) = self.peek().kind else {
             return Err(self.unexpected("a declaration"));

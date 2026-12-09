@@ -64,8 +64,6 @@ module.exports = grammar({
     [$.calls_clause],
     // `Err(other` in a pattern: a binding, or a pattern of its own.
     [$.pattern, $._name],
-    // `fn private` then `(`: a function called `private`, or `private` before the name.
-    [$.function_declaration, $._name],
   ],
 
   rules: {
@@ -281,7 +279,7 @@ module.exports = grammar({
       field('name', $._type_name),
       '{',
       optional($.calls_clause),
-      repeat($.function_declaration),
+      repeat($._service_operation),
       '}',
     ),
 
@@ -290,15 +288,23 @@ module.exports = grammar({
       'service',
       field('name', $._type_name),
       optional($.calls_clause),
-      repeat($.function_declaration),
+      repeat($._service_operation),
     )),
 
-    // Anything with a signature. Only the name is required. `fn private take`
-    // is an operation only its own service calls; `fn private(...)` is a
-    // function called `private`.
-    function_declaration: $ => prec.right(seq(
+    // One operation of a service: `fn take(...) = ...`, or
+    // `private fn describe(...) = ...` for one only its own service calls.
+    _service_operation: $ => choice(
+      $.function_declaration,
+      alias($._private_function, $.function_declaration),
+    ),
+
+    _private_function: $ => seq(field('visibility', 'private'), $._signature),
+
+    // Anything with a signature. Only the name is required.
+    function_declaration: $ => $._signature,
+
+    _signature: $ => prec.right(seq(
       field('kind', choice('fn', 'translation', 'command', 'factory')),
-      optional(field('visibility', 'private')),
       field('name', $._name),
       optional(field('type_parameters', $.type_parameters)),
       optional(field('parameters', $.parameters)),
@@ -596,15 +602,13 @@ module.exports = grammar({
     // Names and literals.
 
     // A name. `event` and `error` are names too, outside their declarations.
-    // `from` is a keyword only after `use { ... }` and `calls { ... }`, and
-    // `private` only after `fn`; elsewhere, such as a parameter called
-    // `from`, each is a name.
+    // `from` is a keyword only after `import { ... }` and `calls { ... }`;
+    // elsewhere, such as a parameter called `from`, it's a name.
     _name: $ => choice(
       $.identifier,
       alias('event', $.identifier),
       alias('error', $.identifier),
       alias('from', $.identifier),
-      alias('private', $.identifier),
     ),
 
     _type_name: $ => typeName($),

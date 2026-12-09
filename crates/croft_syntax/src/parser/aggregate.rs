@@ -50,6 +50,8 @@ impl Parser {
 
     /// One member of an aggregate, added to the list it belongs in.
     fn parse_aggregate_member(&mut self, aggregate: &mut AggregateDecl) -> ParseResult<()> {
+        self.reject_private()?;
+
         let misplaced = self
             .misplaced_in_aggregate()
             .or_else(|| self.identity_in_fields(Some(&aggregate.name.name)));

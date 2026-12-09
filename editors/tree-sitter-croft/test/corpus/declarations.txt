@@ -430,7 +430,7 @@ context Dungeon {
 
         fn take(id: Int) = describe(id)
 
-        fn private describe(id: Int) {
+        private fn describe(id: Int) {
             calls { Console as console }
         } = console.print("Room")
     }
@@ -504,7 +504,7 @@ calls { Rooms }
 
 fn look() = Unit
 
-fn private take(id: Int) = Unit
+private fn take(id: Int) = Unit
 
 --------------------------------------------------------------------------------
 
@@ -530,3 +530,46 @@ fn private take(id: Int) = Unit
             (type
               (type_identifier))))
         (identifier)))))
+
+================================================================================
+Private comes before fn, and is a name everywhere else
+================================================================================
+
+context Dungeon {
+  aggregate Room {
+    private: Int
+  }
+
+  service Movement {
+    fn look(private: Int) = Unit
+
+    private fn private() = Unit
+  }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (context_declaration
+    (type_identifier)
+    (declaration_list
+      (aggregate_declaration
+        (type_identifier)
+        (field_declaration
+          (identifier)
+          (type
+            (type_identifier))))
+      (service_declaration
+        (type_identifier)
+        (function_declaration
+          (identifier)
+          (parameters
+            (parameter
+              (identifier)
+              (type
+                (type_identifier))))
+          (identifier))
+        (function_declaration
+          (identifier)
+          (parameters)
+          (identifier))))))

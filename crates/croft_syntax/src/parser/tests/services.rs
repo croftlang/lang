@@ -7,7 +7,8 @@ use crate::ast::{ContextItem, FunctionKind};
 fn reads_a_service_with_calls_and_operations() {
     let source = "context Dungeon {\n    service Movement {\n        calls { Rooms, Console as console }\n\n        \
                   fn take(id: RoomId) = describe(id)\n\n        \
-                  fn private describe(id: RoomId) {\n            calls { Console }\n        } = Unit\n    }\n}";
+                  private fn describe(id: RoomId) {
+            calls { Console }\n        } = Unit\n    }\n}";
     let file = parse_ok(source);
 
     let [ContextItem::Service(service)] = &only_context(&file).items[..] else {
@@ -35,7 +36,8 @@ fn reads_a_service_with_calls_and_operations() {
 #[test]
 fn reads_a_service_header_that_claims_the_rest_of_the_file() {
     let source = "context World\nservice Movement\ncalls { Rooms }\n\n\
-                  // Looks around.\nfn look() = Unit\n\nfn private take(id: Int) = Unit\n";
+                  // Looks around.\nfn look() = Unit\n\n\
+                  // Takes it.\nprivate fn take(id: Int) = Unit\n";
     let file = parse_ok(source);
 
     let [ContextItem::Service(service)] = &only_context(&file).items[..] else {
@@ -46,6 +48,22 @@ fn reads_a_service_header_that_claims_the_rest_of_the_file() {
     assert_eq!(service.operations.len(), 2);
     assert_eq!(service.operations[0].doc, ["Looks around."]);
     assert!(service.operations[1].is_private);
+    assert_eq!(service.operations[1].doc, ["Takes it."]);
+}
+
+#[test]
+fn shows_private_before_fn_when_written_after_it() {
+    assert_eq!(
+        parse_error(
+            "context Dungeon {\n    service Movement {\n        fn private describe(id: RoomId) = Unit\n    }\n}"
+        ),
+        "`private` comes before `fn`: `private fn describe`"
+    );
+
+    assert_eq!(
+        parse_error("context World\nservice Movement\n\nfn private take(id: Int) = Unit\n"),
+        "`private` comes before `fn`: `private fn take`"
+    );
 }
 
 #[test]
@@ -109,14 +127,37 @@ fn reports_a_service_written_wrongly() {
 }
 
 #[test]
-fn allows_private_only_on_a_service_operation() {
-    assert_eq!(
-        parse_error("context Dungeon {\n    fn private helper() = Unit\n}"),
-        "only a service's operations can be private"
-    );
+fn reads_a_private_operation_called_private() {
+    let source =
+        "context Dungeon {\n    service Movement {\n        private fn private() = Unit\n    }\n}";
+    let file = parse_ok(source);
 
-    assert_eq!(
-        parse_error("context Dungeon {\n    port Screen {\n        fn private clear()\n    }\n}"),
-        "only a service's operations can be private"
-    );
+    let [ContextItem::Service(service)] = &only_context(&file).items[..] else {
+        panic!("expected a service")
+    };
+
+    assert_eq!(service.operations[0].name.name, "private");
+    assert!(service.operations[0].is_private);
+}
+
+#[test]
+fn allows_private_only_on_a_service_operation() {
+    let sources = [
+        "context Dungeon {\n    private fn helper() = Unit\n}",
+        "context Dungeon {\n    private translation helper() = Unit\n}",
+        "context Dungeon {\n    port Screen {\n        private fn clear()\n    }\n}",
+        "context Dungeon {\n    adapter Lcd for Screen {\n        private fn clear() = Unit\n    }\n}",
+        "context Dungeon {\n    repository Rooms for Room {\n        private fn find(id: Int): Room\n    }\n}",
+        "context Dungeon {\n    aggregate Room {\n        id: RoomId\n        private command Enter() = Unit\n    }\n}",
+        "context Dungeon {\n    fn private helper() = Unit\n}",
+        "context Dungeon {\n    port Screen {\n        fn private clear()\n    }\n}",
+    ];
+
+    for source in sources {
+        assert_eq!(
+            parse_error(source),
+            "only a service's operations can be private",
+            "{source}"
+        );
+    }
 }
