@@ -547,6 +547,14 @@ fn never_opens_a_fifo() {
         );
     }
 
+    // `write` moves a new file over the path: the FIFO must still be there.
+    let pipe = fs::symlink_metadata(output.join("pipe")).expect("the FIFO");
+
+    assert!(
+        std::os::unix::fs::FileTypeExt::is_fifo(&pipe.file_type()),
+        "the FIFO is still a FIFO"
+    );
+
     fs::remove_dir_all(output).ok();
 }
 

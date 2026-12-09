@@ -282,10 +282,16 @@ static void replace_with(const char *temporary, const char *name, croft_result_u
 }
 
 /* Whether a file there may be written, without changing it: nothing there
-   may be, and a file the program may not write, or a folder, may not. */
+   may be, and a file the program may not write, or a folder, may not.
+   Neither may a FIFO or a device, which fopen could wait on for ever and
+   the rename would replace with a file. */
 static croft_bool is_writable(const char *name)
 {
     FILE *file;
+
+    if (!may_open(name)) {
+        return 0;
+    }
 
     errno = 0;
 

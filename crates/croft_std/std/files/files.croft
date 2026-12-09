@@ -99,11 +99,11 @@ context Files {
   // fails part way, such as on a full disk, leaves the old file as it was.
   // On a POSIX machine a file already at that name makes it fail with
   // `Unreadable` and stays as it was, a symbolic link stays a link to the
-  // file that's written, and the file keeps its permissions.
-  // Where the machine has POSIX's stat, it never
-  // opens anything that isn't a file, such as a FIFO or a device, which
-  // could wait for ever: `read`, `read_part`, `size`, `write`, `append`
-  // and `copy`, from one or onto one, fail with `Unreadable` for it.
+  // file that's written, and the file keeps its permissions. Where the
+  // machine has POSIX's stat, it never opens anything that isn't a file,
+  // such as a FIFO or a device, which could wait for ever: `read`,
+  // `read_part`, `size`, `write`, `append` and `copy`, from one or onto
+  // one, fail with `Unreadable` for it, and `write` leaves it as it was.
   adapter StdioFiles for Files {
     fn read(path, most) = native croft_files_read(path, most)
     fn read_part(path, offset, length) = native croft_files_read_part(path, offset, length)
