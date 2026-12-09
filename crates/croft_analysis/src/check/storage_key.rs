@@ -63,14 +63,33 @@ impl<'a> Checker<'a> {
     /// constants, looked up from `scope`, or `None` when it isn't one or
     /// goes past the 32 bits of an `Int`.
     pub(super) fn whole_number(&self, scope: &Scope, value: &Expr) -> Option<i64> {
+        self.worked_out(scope, value, &mut Vec::new())
+    }
+
+    /// The value of `value`, like `whole_number`. `using` holds the context
+    /// and name of each constant whose value is being worked out on the way
+    /// here, so one that comes back round to itself has no value instead of
+    /// never ending. `croft check` reports those circles, but it works out
+    /// identity digits before it gets there, and code generation reads
+    /// constants through here too.
+    fn worked_out(
+        &self,
+        scope: &Scope,
+        value: &Expr,
+        using: &mut Vec<(String, String)>,
+    ) -> Option<i64> {
         match &value.kind {
             ExprKind::Int(number) => Some(*number),
-            ExprKind::Unary(UnaryOp::Negate, operand) => whole(-self.whole_number(scope, operand)?),
-            ExprKind::Unary(UnaryOp::BitNot, operand) => Some(!self.whole_number(scope, operand)?),
+            ExprKind::Unary(UnaryOp::Negate, operand) => {
+                whole(-self.worked_out(scope, operand, using)?)
+            }
+            ExprKind::Unary(UnaryOp::BitNot, operand) => {
+                Some(!self.worked_out(scope, operand, using)?)
+            }
             ExprKind::Binary(op, left, right) => {
                 let (left, right) = (
-                    self.whole_number(scope, left)?,
-                    self.whole_number(scope, right)?,
+                    self.worked_out(scope, left, using)?,
+                    self.worked_out(scope, right, using)?,
                 );
 
                 match op {
@@ -101,6 +120,11 @@ impl<'a> Checker<'a> {
 
                 let owner = &self.program.contexts[&found.context];
                 let constant = owner.consts.iter().find(|c| c.name.name == found.name)?;
+                let named = (found.context, found.name);
+
+                if using.contains(&named) {
+                    return None;
+                }
 
                 let scope = Scope {
                     context: owner,
@@ -110,7 +134,11 @@ impl<'a> Checker<'a> {
                     instance: None,
                 };
 
-                self.whole_number(&scope, &constant.value)
+                using.push(named);
+                let number = self.worked_out(&scope, &constant.value, using);
+                using.pop();
+
+                number
             }
             _ => None,
         }

@@ -1,6 +1,7 @@
 //! Constants and constraints that go round in a circle: each needs the
 //! next to be worked out, and the last needs the first.
 
+use super::manifest::check_source;
 use super::{assert_error, dungeon, errors};
 
 #[test]
@@ -96,4 +97,25 @@ fn accepts_constraints_that_call_functions_that_call_themselves() {
     );
 
     assert_eq!(errors(&source), Vec::<String>::new());
+}
+
+#[test]
+fn reports_a_circle_in_the_range_of_an_identity_a_repository_saves() {
+    let source = "context Shop {\n\
+                  const TOP: Int = MOST + 1\n\
+                  const MOST: Int = TOP\n\
+                  identity ShelfId for Shelf: Int where Range(1, TOP)\n\
+                  aggregate Shelf {\n id: ShelfId\n error NotFound\n factory Open(id: ShelfId) = Shelf { id }\n }\n\
+                  enum ShopError {\n include Shelf.Error\n include StorageError\n }\n\
+                  repository Shelves for Shelf\n\
+                  service Main { fn run(): Result<Unit, ShopError> {\n calls { Shelves }\n} = Shelves.save(Shelf.Open(id: 1)?) }\n}";
+
+    assert_eq!(
+        check_source(source, ""),
+        vec![
+            "2: constant `TOP` goes round in a circle: `TOP` uses `MOST`, which uses `TOP`, \
+             so it has no value; write one of them without the one it uses"
+                .to_string()
+        ],
+    );
 }
