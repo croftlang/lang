@@ -4390,3 +4390,90 @@ fn negates_and_ranges_floats() {
     );
     fs::remove_dir_all(output).ok();
 }
+
+/// The checks a `set` makes when its new value is copied over the old one,
+/// each broken by one argument, for a `with` and for a call that write
+/// straight into the `let`.
+const RECORDS_IN_PLACE: [(&str, &str); 9] = [
+    ("invariant", "State must satisfy Calm"),
+    ("invariant_call", "State must satisfy Calm"),
+    ("length", "State: first is longer than 8 characters"),
+    ("length_call", "State: first is longer than 8 characters"),
+    ("let", "Start.run: let span must satisfy Narrow"),
+    ("let_call", "Start.run: let span must satisfy Narrow"),
+    ("range", "State: level must satisfy Range(0, 200)"),
+    ("range_call", "State: level must satisfy Range(0, 200)"),
+    ("list", "State: seen must satisfy Length(0, 6)"),
+];
+
+/// `set state = step(state, n)` hands `step` the `let` itself to write its
+/// result into, and `step`'s `with` changes the fields there, so neither
+/// side copies the whole value. Every value still reads as it was before
+/// the `set`, and every check the copying way makes still stops the program.
+#[test]
+fn writes_records_in_place() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/records_in_place");
+    let output = generate(&source, "test", "records_in_place");
+    let program = fs::read_to_string(output.join("program.c")).expect("the program");
+
+    let step = (program.lines())
+        .find(|line| line.trim_start().starts_with("Moves_step(&"))
+        .expect("a call to `step`");
+
+    let arguments: Vec<&str> = (step.trim().trim_end_matches(");"))
+        .trim_start_matches("Moves_step(")
+        .split(", ")
+        .collect();
+
+    assert_eq!(arguments.first(), arguments.last(), "{step}");
+
+    let body = (program.split("void Moves_step(").nth(1))
+        .and_then(|rest| rest.split("\n}\n").next())
+        .expect("the body of `step`");
+
+    assert!(!body.contains("Moves_State t"), "{body}");
+
+    let unchecked_output = generate(&source, "unchecked", "records_in_place");
+
+    for folder in [&output, &unchecked_output] {
+        let built = compile(folder, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+        assert!(
+            built.status.success(),
+            "{}",
+            String::from_utf8_lossy(&built.stderr)
+        );
+    }
+
+    let run = |folder: &Path, case: &str| {
+        let ran = std::process::Command::new(folder.join("program"))
+            .args([case].into_iter().filter(|case| !case.is_empty()))
+            .output()
+            .expect("it runs");
+
+        (
+            ran.status.code(),
+            String::from_utf8_lossy(&ran.stderr).trim().to_string(),
+        )
+    };
+
+    assert_eq!(run(&output, ""), (Some(0), String::new()));
+    assert_eq!(run(&unchecked_output, ""), (Some(0), String::new()));
+
+    for (case, message) in RECORDS_IN_PLACE {
+        assert_eq!(run(&output, case), (Some(1), message.to_string()), "{case}");
+
+        assert_eq!(
+            run(&unchecked_output, case),
+            (Some(0), String::new()),
+            "{case}"
+        );
+    }
+
+    fs::remove_dir_all(output).ok();
+    fs::remove_dir_all(unchecked_output).ok();
+}

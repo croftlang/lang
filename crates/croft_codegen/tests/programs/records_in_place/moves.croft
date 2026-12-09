@@ -1,0 +1,184 @@
+// `with` and calls write straight into the `let` a `set` changes, where
+// that's safe, and still read every value as it was before the `set`. Each
+// failing case is chosen by an argument and breaks one rule the copying way
+// checks, so the test sees each check still stop the program.
+context Moves
+
+import { trim } from Std.Text
+
+constraint Calm(state: State) = state.score < 1000
+
+constraint Narrow(span: Span) = span.high - span.low < 100
+
+value Span {
+  low: Int
+  high: Int
+}
+
+value State {
+  score: Int
+  level: Int where Range(0, 200)
+  first: String where Length(0, 8)
+  second: String where Length(0, 8)
+  lit: Bool = true
+  dark: Bool = false
+  seen: List<Int> where Length(0, 6)
+  span: Span
+
+  invariant Calm
+}
+
+fn step(state: State, n: Int): State =
+  state with { score: state.score + n * state.level, level: state.level % 7 + 1 }
+
+// Swaps its two strings and its two flags, so each must be read before
+// either is written.
+fn swapped(state: State): State =
+  state with { first: state.second, second: state.first, lit: state.dark, dark: state.lit }
+
+// Called with either argument as the `set` target.
+fn merged(into: State, from: State): State = into with { score: from.score, first: from.first }
+
+fn shuffled(state: State): State = {
+  let old = state.first
+  let level = state.level
+  state with { first: state.second, second: old, level: level + 1 }
+}
+
+// A guard gives back its value early, so its result can't be written over
+// the value it reads.
+fn flipped(state: State, flip: Bool): State = {
+  if flip {
+    State {
+      score: state.level
+      level: state.score
+      first: state.second
+      second: state.first
+      seen: state.seen
+      span: state.span
+    }
+  }
+  state
+}
+
+fn seen_more(state: State, n: Int): State = state with { seen: state.seen.add(n) }
+
+fn widened(state: State, by: Int): State =
+  state with { span: state.span with { high: state.span.high + by } }
+
+fn leveled(state: State, level: Int): State = state with { level }
+
+fn named(state: State, name: String): State = state with { first: name }
+
+fn stretched(span: Span, by: Int): Span = span with { high: span.high + by }
+
+error WrongAnswer
+
+fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+  if ok {
+    Ok(Unit)
+  }
+  Err(WrongAnswer)
+}
+
+service Start {
+  fn run(): Result<Unit, WrongAnswer> {
+    calls { Arguments }
+  } = {
+    let chosen = Arguments.all()
+    let extra = chosen.length
+    let none = extra - extra
+    let state = State {
+      score: 1 + none
+      level: 2
+      first: "one"
+      second: "two"
+      seen: [1]
+      span: Span { low: 0, high: 1 }
+    }
+
+    set state = step(state, 3)
+    check(state.score == 7 && state.level == 3 && state.first == "one")?
+
+    set state = swapped(state)
+    check(state.first == "two" && state.second == "one" && !state.lit && state.dark)?
+
+    set state =
+      state with { first: state.second, second: state.first, lit: state.dark, dark: state.lit }
+    check(state.first == "one" && state.second == "two" && state.lit && !state.dark)?
+
+    let other = State {
+      score: 50
+      level: 1
+      first: "other"
+      second: "x"
+      seen: []
+      span: Span { low: 5, high: 6 }
+    }
+
+    set state = merged(state, other)
+    check(state.score == 50 && state.first == "other" && state.level == 3)?
+
+    set other = merged(state, other)
+    check(other.score == 50 && other.first == "other" && other.second == "two")?
+    check(other.level == 3 && other.span.low == 0)?
+
+    set other = step(State { score: 1, level: 1, first: "", second: "", seen: [], span: other.span }, 1)
+    check(other.score == 2 && other.level == 2 && other.span.high == 1)?
+
+    set state = shuffled(state)
+    check(state.first == "two" && state.second == "other" && state.level == 4)?
+
+    set state = flipped(state, none == 0)
+    check(state.score == 4 && state.level == 50)?
+    check(state.first == "other" && state.second == "two" && state.lit && !state.dark)?
+
+    set state = seen_more(state, 9)
+    check(state.seen.length == 2 && state.seen.contains(9))?
+
+    set state = state with { seen: state.seen.add(state.score) }
+    check(state.seen.length == 3 && state.seen.contains(4))?
+
+    set state = widened(state, 4)
+    check(state.span.high == 5 && state.span.low == 0)?
+
+    set state = leveled(state, 7)
+    set state = named(state, state.second)
+    check(state.level == 7 && state.first == "two" && state.score == 4)?
+
+    let span: Span where Narrow = Span { low: 0, high: 1 }
+    set span = stretched(span, 2)
+    set span = span with { low: span.high }
+    check(span.low == 3 && span.high == 3)?
+
+    if chosen.contains("invariant") {
+      set state = state with { score: extra * 1000 }
+    }
+    if chosen.contains("invariant_call") {
+      set state = step(state, extra * 1000)
+    }
+    if chosen.contains("length") {
+      set state = state with { first: "Bartholomew".trim() }
+    }
+    if chosen.contains("length_call") {
+      set state = named(state, "Bartholomew".trim())
+    }
+    if chosen.contains("let") {
+      set span = span with { high: extra * 1000 }
+    }
+    if chosen.contains("let_call") {
+      set span = stretched(span, extra * 1000)
+    }
+    if chosen.contains("range") {
+      set state = state with { level: extra * 300 }
+    }
+    if chosen.contains("range_call") {
+      set state = leveled(state, extra * 300)
+    }
+    if chosen.contains("list") {
+      loop (let n where Range(1, 9)) {
+        set state = state with { seen: state.seen.add(n) }
+      }
+    }
+  }
+}

@@ -167,6 +167,14 @@ impl<'g, 'a> Writer<'g, 'a> {
                         continue;
                     }
 
+                    // A `with` or a call that may write over the `let` it reads
+                    // writes straight into it, and is checked the same.
+                    if own.is_none() && self.writes_straight_into(&target, &name.name, value, &ty) {
+                        self.value_into(&target, value, &ty);
+                        self.check_let(&name.name);
+                        continue;
+                    }
+
                     // Any string or `Bytes` can be written into a field of its own size.
                     let c = match &kept_in_own_size {
                         Some(Type::SizedBytes(_)) => self.eval(value, None).0,
