@@ -4014,3 +4014,9 @@ fn checks_long_values_against_constraints_in_place() {
         fs::remove_dir_all(program.parent().unwrap()).ok();
     }
 }
+
+/// Float sums, products, quotients, comparisons and the number functions.
+#[test]
+fn works_out_floats() {
+    run_program("floats");
+}

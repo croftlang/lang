@@ -72,6 +72,15 @@ pub struct Context {
 }
 
 impl Program {
+    /// Whether any value in the program is a `Float`, written as a type or
+    /// worked out, such as `2.5 * 2.0`. A Z80 compiler then needs its
+    /// floating point library to build the C.
+    pub fn uses_float(&self) -> bool {
+        let written = (self.facts.builtins.iter()).any(|builtin| builtin.name == "Float");
+
+        written || (self.facts.types.values()).any(|ty| *ty == crate::types::Type::Float)
+    }
+
     /// Merges the parsed files into one program, joining the parts of each
     /// context and aggregate.
     pub fn from_files(files: Vec<File>) -> Program {

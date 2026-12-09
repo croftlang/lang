@@ -1,0 +1,29 @@
+// Float sums, products, quotients and comparisons. zsdcc calls its
+// floating point library for each, so on z88dk the program only links
+// with that library.
+context Floats
+
+import { clamp, max, min } from Std.Numbers
+
+error WrongAnswer
+
+fn halve(number: Float): Float = number / 2.0
+
+fn near(found: Float, expected: Float): Result<Unit, WrongAnswer> = {
+  if found > expected - 0.001 && found < expected + 0.001 {
+    Ok(Unit)
+  }
+  Err(WrongAnswer)
+}
+
+service Check {
+  fn run(): Result<Unit, WrongAnswer> = {
+    near(halve(5.0), 2.5)?
+    near(halve(2.5) + 0.25 * 2.0 - 1.0 / 4.0, 1.5)?
+    near(1.0 - halve(7.0), 0.0 - 2.5)?
+    near(max(halve(3.0), 2.5), 2.5)?
+    near(min(halve(3.0), 2.5), 1.5)?
+    near(clamp(halve(15.0), 0.0, 5.0), 5.0)?
+    Ok(Unit)
+  }
+}
