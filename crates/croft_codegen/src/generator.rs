@@ -8,7 +8,9 @@ use croft_analysis::types::Resolved;
 use croft_analysis::{Facts, Model, Program, Type};
 
 use crate::program::serialize::Serializer;
+use crate::types::memory::Layout;
 use crate::types::sizes::Sizes;
+use crate::value_sizes::ValueSizes;
 
 /// Generates the C for one program on one target.
 pub struct Generator<'a> {
@@ -55,6 +57,12 @@ pub struct Generator<'a> {
     /// parameters, in the order first asked for, and whether each name
     /// looked at needs its copy written.
     pub(crate) constraint_copies: RefCell<(Vec<ConstraintCopy>, HashMap<String, bool>)>,
+    /// The size each `let` was kept in, by where its name is written, for
+    /// the editor's hover.
+    pub(crate) noted_sizes: RefCell<ValueSizes>,
+    /// How each type sits in memory, once worked out. Sizes are settled
+    /// before anything asks, so each type's layout never changes.
+    pub(crate) layouts: RefCell<HashMap<Type, Layout>>,
 }
 
 /// A copy of a constraint written for longer strings or `Bytes`: the
@@ -148,6 +156,8 @@ impl<'a> Generator<'a> {
             natives: RefCell::default(),
             results: RefCell::default(),
             constraint_copies: RefCell::default(),
+            noted_sizes: RefCell::default(),
+            layouts: RefCell::default(),
         };
 
         generator.make_room_for_storage();

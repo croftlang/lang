@@ -151,8 +151,20 @@ impl<'a> Generator<'a> {
         Some(layout)
     }
 
-    /// How a value of `ty` sits in memory.
+    /// How a value of `ty` sits in memory, worked out once for each type.
     pub fn memory_layout(&self, ty: &Type) -> Layout {
+        if let Some(layout) = self.layouts.borrow().get(ty) {
+            return *layout;
+        }
+
+        let layout = self.measure_layout(ty);
+        self.layouts.borrow_mut().insert(ty.clone(), layout);
+
+        layout
+    }
+
+    /// How a value of `ty` sits in memory, worked out from its parts.
+    fn measure_layout(&self, ty: &Type) -> Layout {
         let ty = self.canonical(ty);
 
         match &ty {

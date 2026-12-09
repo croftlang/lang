@@ -1,0 +1,252 @@
+//! What a value holds on each target in `croft.toml`, for hover: how many
+//! characters or items, the bytes it takes and where its size comes from.
+//! One line when every target agrees, one per group of targets that don't.
+//!
+//! Sizes come from generating the program's C for each target (never
+//! compiling it), once per check of the project, and only when the project
+//! checks with no errors, since nothing can be generated otherwise.
+
+use croft_analysis::TargetConfig;
+use croft_codegen::{value_sizes, Holds, SizeSource, ValueSize, ValueSizes};
+use croft_syntax::Span;
+
+use super::session::ProjectState;
+
+/// Each target's name and the sizes on it, in the order `croft.toml` lists
+/// them. Targets whose C can't be generated are left out.
+pub type TargetSizes = Vec<(String, ValueSizes)>;
+
+/// Works out the sizes on every target of a project that checks cleanly.
+pub fn measure(state: &ProjectState) -> TargetSizes {
+    let program = &state.analysis.program;
+
+    if !state.diagnostics.is_empty() {
+        return Vec::new();
+    }
+
+    let Some(manifest) = &program.manifest else {
+        return Vec::new();
+    };
+
+    // Targets that size everything the same way share one measuring.
+    let mut distinct: Vec<(Settings, &str)> = Vec::new();
+
+    for target in &manifest.targets {
+        let own = settings_of(target);
+
+        if !distinct.iter().any(|(kept, _)| *kept == own) {
+            distinct.push((own, &target.name.name));
+        }
+    }
+
+    // Each target is measured on a thread of its own, so a project with
+    // two kinds of target takes no longer than one.
+    let measured: Vec<(Settings, Option<ValueSizes>)> = std::thread::scope(|scope| {
+        let running: Vec<_> = (distinct.into_iter())
+            .map(|(own, name)| (own, scope.spawn(move || value_sizes(program, name).ok())))
+            .collect();
+
+        // A panic in code generation mustn't stop the server.
+        (running.into_iter())
+            .map(|(own, thread)| (own, thread.join().ok().flatten()))
+            .collect()
+    });
+
+    // In the order croft.toml lists them, which `targets` doesn't keep.
+    let mut targets: Vec<&TargetConfig> = manifest.targets.iter().collect();
+    targets.sort_by_key(|target| (target.name.span.line, target.name.span.column));
+
+    (targets.into_iter())
+        .filter_map(|target| {
+            let own = settings_of(target);
+            let (_, sizes) = measured.iter().find(|(kept, _)| *kept == own)?;
+
+            Some((target.name.name.clone(), sizes.clone()?))
+        })
+        .collect()
+}
+
+/// What a target sets that can change a value's size: its starting
+/// service, adapters, checks and every size and layout setting.
+type Settings = (
+    Option<String>,
+    Vec<(String, String)>,
+    (bool, bool),
+    (u16, u16),
+    (u8, u8, u8),
+);
+
+/// The settings of `target` that can change a value's size.
+fn settings_of(target: &TargetConfig) -> Settings {
+    let adapters = (target.adapters.iter())
+        .map(|(port, adapter)| (port.name.clone(), adapter.name.clone()))
+        .collect();
+
+    (
+        target.main.as_ref().map(|main| main.name.clone()),
+        adapters,
+        (target.checks, target.debug),
+        (target.bytes_length, target.strings_length),
+        (
+            target.pointer_size,
+            target.alignment,
+            target.struct_alignment,
+        ),
+    )
+}
+
+/// Markdown lines for the size of the `let`, parameter, field or function
+/// declared at `declared`, on every target, or nothing when it has none.
+pub fn describe_size(state: &ProjectState, declared: Span) -> Option<String> {
+    let targets = state.sizes();
+
+    let found: Vec<(&str, &ValueSize)> = (targets.iter())
+        .filter_map(|(target, sizes)| Some((target.as_str(), sizes.get(declared)?)))
+        .collect();
+
+    if found.is_empty() {
+        return None;
+    }
+
+    let mut lines = grouped(&found, size_line);
+
+    let owners: Vec<(&str, &(String, i64))> = (found.iter())
+        .filter_map(|(target, size)| Some((*target, size.owner.as_ref()?)))
+        .collect();
+
+    if let Some((_, (owner, _))) = owners.first() {
+        lines.push(owner_line(owner, &owners, targets.len()));
+    }
+
+    Some(lines.join("  \n"))
+}
+
+/// One line per group of targets on which `line` reads the same, in the
+/// order the targets are listed: `(every target)` at the end when there's
+/// one group, or `on desktop and atari_st` after what it holds otherwise.
+fn grouped<'a>(
+    found: &[(&'a str, &'a ValueSize)],
+    line: impl Fn(&ValueSize) -> SizeLine,
+) -> Vec<String> {
+    let mut groups: Vec<(SizeLine, Vec<&str>)> = Vec::new();
+
+    for (target, size) in found {
+        let written = line(size);
+
+        match groups.iter_mut().find(|(kept, _)| *kept == written) {
+            Some((_, targets)) => targets.push(target),
+            None => groups.push((written, vec![target])),
+        }
+    }
+
+    if let [(SizeLine { what, from }, _)] = groups.as_slice() {
+        let every = if found.len() > 1 {
+            " (every target)"
+        } else {
+            ""
+        };
+
+        return vec![match from {
+            Some(from) => format!("{what}, {from}{every}"),
+            None => format!("{what}{every}"),
+        }];
+    }
+
+    (groups.into_iter())
+        .map(|(SizeLine { what, from }, targets)| {
+            let on = listed(&targets);
+
+            match from {
+                Some(from) => format!("{what} on {on}, {from}"),
+                None => format!("{what} on {on}"),
+            }
+        })
+        .collect()
+}
+
+/// One line about a size, before the targets it's on are named.
+#[derive(PartialEq)]
+struct SizeLine {
+    /// What it holds and takes, such as `up to 40 characters, 42 bytes`.
+    what: String,
+    /// Where that comes from, such as `from your Length`, if anywhere.
+    from: Option<String>,
+}
+
+/// What a value holds and takes, and where that comes from.
+fn size_line(size: &ValueSize) -> SizeLine {
+    let bytes = match (size.borrowed, size.bytes) {
+        (true, bytes) => format!("borrowed ({})", count(bytes, "byte")),
+        // A `Bool` packed into its owner's flags.
+        (false, 0) => "1 bit".to_string(),
+        (false, bytes) => count(bytes, "byte"),
+    };
+
+    let what = match size.holds {
+        Some(Holds::Characters(n)) => format!("up to {}, {bytes}", count(n, "character")),
+        Some(Holds::Values(n)) => format!("up to {}, {bytes}", count(n, "value")),
+        Some(Holds::Items(n)) => format!("{}, {bytes}", count(n, "item")),
+        None => bytes,
+    };
+
+    let from = match &size.from {
+        SizeSource::Written if size.holds.is_some() => Some("from your Length".to_string()),
+        SizeSource::Written => Some("from your Range".to_string()),
+        SizeSource::Value => Some("from the value".to_string()),
+        SizeSource::Body => Some("from the body".to_string()),
+        SizeSource::Inferred => Some("inferred size".to_string()),
+        SizeSource::Default { setting, reason } => Some(match reason {
+            Some(reason) => format!("from {setting} ({reason})"),
+            None => format!("from {setting}"),
+        }),
+        SizeSource::Shared(ty) => Some(format!("from the longest `{ty}` Length")),
+        SizeSource::Type => None,
+    };
+
+    SizeLine { what, from }
+}
+
+/// What a field's owner takes in all: `Note takes 77 bytes (every target)`,
+/// or `Note takes 109 bytes on desktop, 77 on spectrum_48k`.
+fn owner_line(owner: &str, owners: &[(&str, &(String, i64))], targets: usize) -> String {
+    let mut groups: Vec<(i64, Vec<&str>)> = Vec::new();
+
+    for (target, (_, bytes)) in owners {
+        match groups.iter_mut().find(|(kept, _)| kept == bytes) {
+            Some((_, targets)) => targets.push(target),
+            None => groups.push((*bytes, vec![target])),
+        }
+    }
+
+    if let [(bytes, _)] = groups.as_slice() {
+        let every = if targets > 1 { " (every target)" } else { "" };
+        return format!("{owner} takes {}{every}", count(*bytes, "byte"));
+    }
+
+    let parts: Vec<String> = (groups.iter().enumerate())
+        .map(|(index, (bytes, targets))| match index {
+            0 => format!("{} on {}", count(*bytes, "byte"), listed(targets)),
+            _ => format!("{bytes} on {}", listed(targets)),
+        })
+        .collect();
+
+    format!("{owner} takes {}", parts.join(", "))
+}
+
+/// `n` of `thing`, with an `s` unless there's one.
+fn count(n: i64, thing: &str) -> String {
+    match n {
+        1 => format!("1 {thing}"),
+        n => format!("{n} {thing}s"),
+    }
+}
+
+/// Target names as a list: `desktop`, `desktop and atari_st`, or
+/// `desktop, atari_st and spectrum_48k`.
+fn listed(targets: &[&str]) -> String {
+    match targets {
+        [] => String::new(),
+        [only] => only.to_string(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    }
+}

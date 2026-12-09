@@ -15,7 +15,7 @@ use crate::Generator;
 
 impl<'a> Generator<'a> {
     /// The Croft type of each parameter, each bounded by its `Length`.
-    pub(super) fn lower_parameters(
+    pub(crate) fn lower_parameters(
         &self,
         context: &str,
         aggregate: Option<&str>,

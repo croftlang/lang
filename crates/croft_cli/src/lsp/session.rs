@@ -6,6 +6,7 @@
 //! changes. A file that no longer parses keeps its last good syntax tree, so
 //! hover and go to definition keep working while it is being edited.
 
+use std::cell::OnceCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -13,6 +14,7 @@ use croft_analysis::{Analysis, Manifest, MANIFEST_FILE};
 use croft_syntax::ast::File;
 use croft_syntax::{parse, Diagnostic, SourceId};
 
+use super::sizes::{self, TargetSizes};
 use crate::project::Project;
 
 /// A file as it was checked: its syntax tree came from `text`.
@@ -28,9 +30,17 @@ pub struct ProjectState {
     pub files: Vec<CheckedFile>,
     /// Syntax errors, then what checking found.
     pub diagnostics: Vec<Diagnostic>,
+    /// What values hold on each target, worked out the first time a hover
+    /// asks, and kept until the project is checked again.
+    sizes: OnceCell<TargetSizes>,
 }
 
 impl ProjectState {
+    /// What values hold on each target, worked out once for this check.
+    pub fn sizes(&self) -> &TargetSizes {
+        self.sizes.get_or_init(|| sizes::measure(self))
+    }
+
     /// The checked file with source id `id`.
     pub fn file(&self, id: SourceId) -> Option<&CheckedFile> {
         self.files.iter().find(|file| file.id == id)
@@ -208,6 +218,7 @@ impl Session {
             analysis,
             files,
             diagnostics,
+            sizes: OnceCell::new(),
         })
     }
 

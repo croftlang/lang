@@ -13,6 +13,7 @@ mod lookup;
 mod position;
 mod session;
 mod signature;
+mod sizes;
 mod standard;
 #[cfg(test)]
 mod tests;

@@ -811,7 +811,10 @@ fn scratch(name: &str, files: &[(&str, &str)]) -> (Session, ScratchFolder) {
         "[package]\nname = \"scratch\"\nversion = \"0.1.0\"\n",
     );
 
-    for (path, text) in files.iter().chain([&manifest]) {
+    let has_manifest = files.iter().any(|(path, _)| *path == "croft.toml");
+    let manifest = (!has_manifest).then_some(&manifest);
+
+    for (path, text) in files.iter().chain(manifest) {
         let path = folder.join(path);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, text).unwrap();
@@ -1355,4 +1358,154 @@ fn debug_shows_what_it_does() {
 
     let hover = hover_at(state, &path, "debug_stop(mg)", "debug_stop");
     assert!(hover.contains("fn debug_stop(value: T): T"), "{hover}");
+}
+
+/// Targets that keep strings of different sizes: 64 characters on
+/// `desktop` and `atari_st`, and the default 32 on `spectrum_48k`.
+const TARGETS: &str = "[package]\nname = \"notes\"\nversion = \"0.1.0\"\n\n\
+                       [target.desktop]\nmain = \"Start.run\"\nstrings_length = 64\n\n\
+                       [target.atari_st]\nmain = \"Start.run\"\nstrings_length = 64\n\n\
+                       [target.spectrum_48k]\nmain = \"Start.run\"\n";
+
+/// A program with sized fields, `let`s, parameters and results.
+const NOTES: &str = "context Notes
+
+value Note {
+  text: String where Length(0, 40)
+  tag: String
+  count: Int where Range(0, 200)
+}
+
+fn label(): String = \"Hi \" + \"there\"
+
+fn shout(words: String): String = words + \"!\"
+
+service Start {
+  fn run(): Unit {
+    calls { Console }
+  } = {
+    let greeting = \"Good evening\"
+    let names: List<String> where Length(0, 12) = []
+    set names = names.add(greeting)
+    let note = Note { text: \"a\", tag: \"b\", count: 3 }
+    Console.print(shout(greeting) + label())
+    Console.print(names.length().to_string() + note.tag)
+  }
+}
+";
+
+/// Hovering a field shows what it holds, the bytes it takes and where its
+/// size comes from on every target, one line when they agree, and what its
+/// type takes in all.
+#[test]
+fn a_field_shows_its_size_on_every_target() {
+    let (session, folder) = scratch(
+        "field-sizes",
+        &[("notes.croft", NOTES), ("croft.toml", TARGETS)],
+    );
+    let path = folder.0.join("notes.croft");
+    let state = session.project_for(&path).expect("checked");
+
+    let hover = hover_at(state, &path, "text: String where", "text");
+    assert!(
+        hover.contains("up to 40 characters, 42 bytes, from your Length (every target)"),
+        "{hover}"
+    );
+    assert!(
+        hover.contains("Note takes 109 bytes on desktop and atari_st, 77 on spectrum_48k"),
+        "{hover}"
+    );
+
+    let hover = hover_at(state, &path, "tag: String", "tag");
+    assert!(
+        hover
+            .contains("up to 64 characters, 66 bytes on desktop and atari_st, from strings_length"),
+        "{hover}"
+    );
+    assert!(
+        hover.contains("up to 32 characters, 34 bytes on spectrum_48k, from strings_length"),
+        "{hover}"
+    );
+
+    let hover = hover_at(state, &path, "count: Int", "count");
+    assert!(
+        hover.contains("1 byte, from your Range (every target)"),
+        "{hover}"
+    );
+
+    // A field used after a value shows the same.
+    let hover = hover_at(state, &path, "+ note.tag", "tag");
+    assert!(
+        hover.contains("up to 32 characters, 34 bytes on spectrum_48k, from strings_length"),
+        "{hover}"
+    );
+}
+
+/// Hovering a `let`, a parameter or a function shows the size of the value,
+/// the view a parameter is borrowed through, or the result.
+#[test]
+fn lets_parameters_and_results_show_their_sizes() {
+    let (session, folder) = scratch(
+        "value-sizes",
+        &[("notes.croft", NOTES), ("croft.toml", TARGETS)],
+    );
+    let path = folder.0.join("notes.croft");
+    let state = session.project_for(&path).expect("checked");
+
+    let hover = hover_at(state, &path, "let greeting", "greeting");
+    assert!(
+        hover.contains("up to 12 characters, 14 bytes, from the value (every target)"),
+        "{hover}"
+    );
+
+    // Where it's used shows the same as where it's declared.
+    let hover = hover_at(state, &path, "shout(greeting)", "greeting");
+    assert!(hover.contains("up to 12 characters, 14 bytes"), "{hover}");
+
+    let hover = hover_at(state, &path, "let names", "names");
+    assert!(
+        hover.contains("12 items, 794 bytes on desktop and atari_st, from your Length"),
+        "{hover}"
+    );
+    assert!(
+        hover.contains("12 items, 410 bytes on spectrum_48k, from your Length"),
+        "{hover}"
+    );
+
+    let hover = hover_at(state, &path, "fn label()", "label");
+    assert!(
+        hover.contains("up to 8 characters, 10 bytes, from the body (every target)"),
+        "{hover}"
+    );
+
+    let hover = hover_at(state, &path, "shout(greeting)", "shout");
+    assert!(
+        hover.contains("up to 32 characters, 34 bytes on spectrum_48k, from strings_length"),
+        "{hover}"
+    );
+
+    let hover = hover_at(state, &path, "fn shout(words", "words");
+    assert!(
+        hover.contains(
+            "up to 64 characters, borrowed (4 bytes) on desktop and atari_st, from strings_length"
+        ),
+        "{hover}"
+    );
+}
+
+/// A project that doesn't check shows no sizes, since nothing can be
+/// generated for it, but still shows the rest.
+#[test]
+fn a_project_with_errors_shows_no_sizes() {
+    let broken = NOTES.replace("count: 3", "count: 300");
+    let (session, folder) = scratch(
+        "broken-sizes",
+        &[("notes.croft", &broken), ("croft.toml", TARGETS)],
+    );
+    let path = folder.0.join("notes.croft");
+    let state = session.project_for(&path).expect("checked");
+
+    let hover = hover_at(state, &path, "let greeting", "greeting");
+    assert!(hover.contains("greeting: String"), "{hover}");
+    assert!(!hover.contains("bytes"), "{hover}");
 }

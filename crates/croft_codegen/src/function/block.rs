@@ -120,6 +120,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                         let variable = self.raw_variable(&c_local(&name.name), width);
 
                         self.line(format!("{variable} = {c};"));
+                        self.gen.note_number_size(name.span, width);
                         self.note_range(&variable, range);
                         self.bind(&name.name, variable, ty);
                         self.check_let(&name.name);
@@ -141,6 +142,8 @@ impl<'g, 'a> Writer<'g, 'a> {
                         let kept = self.gen.keep_bound(&bounded, &ty);
                         (self.convert(c, &bounded, &kept), kept)
                     };
+
+                    (self.gen).note_let_size(&self.context, name.span, &ty, constraints, set_later);
 
                     // A temporary made just now for this value becomes the
                     // name itself, rather than being copied into another.
