@@ -1,0 +1,5 @@
+[package]
+name = "sorting_numbers"
+
+[target.test]
+main = "Check.run"

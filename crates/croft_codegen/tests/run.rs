@@ -3272,9 +3272,17 @@ fn sorts_long_lists_in_a_stable_order() {
     run_program("sorting");
 }
 
+/// sort on whole numbers and decimals, which sorts them where they are, on
+/// lists of every length up to 40, matching sort_by.
+#[test]
+fn sorts_numbers_where_they_are() {
+    run_program("sorting_numbers");
+}
+
 /// Sorting calls one merge sort function for each C item type, shared by
 /// every list of those items, and copies each item once: no item is moved
-/// along a list one place at a time.
+/// along a list one place at a time. Whole numbers are sorted where they
+/// are, with no list of places.
 #[test]
 fn sorts_with_one_merge_sort_function_for_each_item_type() {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/sorting");
@@ -3282,6 +3290,7 @@ fn sorts_with_one_merge_sort_function_for_each_item_type() {
     let c = fs::read_to_string(output.join("program.c")).expect("program.c");
 
     for name in [
+        "croft_sort_int",
         "croft_order_int",
         "croft_order_double",
         "croft_order_string",
@@ -3290,12 +3299,21 @@ fn sorts_with_one_merge_sort_function_for_each_item_type() {
         assert_eq!(c.matches(&definition).count(), 1, "{name}: {c}");
     }
 
-    let start = c.find("void Sorting_by_key(").expect("by_key");
-    let body = &c[start..start + c[start..].find("\n}\n").expect("its end")];
+    let body = |name: &str| {
+        let start = c.find(&format!("void {name}(")).expect(name);
+        c[start..start + c[start..].find("\n}\n").expect("its end")].to_string()
+    };
 
-    assert!(body.contains("croft_order_int(keys, "), "{body}");
-    assert!(!body.contains("while"), "{body}");
+    let by_key = body("Sorting_by_key");
+
+    assert!(by_key.contains("croft_order_int(keys, "), "{by_key}");
+    assert!(!by_key.contains("while"), "{by_key}");
     assert!(!c.contains("held"), "{c}");
+
+    let in_order = body("Sorting_in_order");
+
+    assert!(in_order.contains("croft_sort_int("), "{in_order}");
+    assert!(!in_order.contains("croft_u16 order"), "{in_order}");
 
     fs::remove_dir_all(output).ok();
 }
@@ -3303,19 +3321,25 @@ fn sorts_with_one_merge_sort_function_for_each_item_type() {
 /// `croft size` counts the arrays a sort keeps in its function's frame:
 /// two of item places and, for `sort_by`, one of keys, each as long as the
 /// list. `by_key` sorts a list of 500 three-byte entries, so its frame holds
-/// the list, an index, 2000 bytes of places and 2000 of keys.
+/// the list, an index, 2000 bytes of places and 2000 of keys. Whole numbers
+/// sorted where they are take no more: `in_order` keeps the sorted list and
+/// 2000 bytes of room, as long as the two lists of places would be.
 #[test]
 fn counts_the_arrays_a_sort_takes_in_the_frame() {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/sorting");
     let program = support::check_program(&source);
     let report = croft_codegen::size_report(&program, "test").expect("a report");
 
-    let frame = report
-        .frames
-        .iter()
-        .find(|frame| frame.function == "Sorting_by_key");
+    let frame = |function: &str| {
+        report
+            .frames
+            .iter()
+            .find(|frame| frame.function == function)
+            .map(|frame| frame.bytes)
+    };
 
-    assert_eq!(frame.map(|frame| frame.bytes), Some(5504), "{report:?}");
+    assert_eq!(frame("Sorting_by_key"), Some(5504), "{report:?}");
+    assert_eq!(frame("Sorting_in_order"), Some(4004), "{report:?}");
 }
 
 /// `croft size` lays values out as the target says: packed with 2-byte

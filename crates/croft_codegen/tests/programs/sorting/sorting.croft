@@ -20,6 +20,8 @@ fn check(ok: Bool): Result<Unit, WrongAnswer> = {
 
 fn total(numbers: List<Int> where Length(0, 500)): Int = numbers.sum(n -> n)
 
+fn in_order(numbers: List<Int> where Length(0, 500)): List<Int> = numbers.sort()
+
 fn by_key(entries: List<Entry> where Length(0, 500)): List<Entry> = entries.sort_by(e -> e.key)
 
 fn names(words: List<String> where Length(0, 500)): List<String> = words.sort()
@@ -35,7 +37,7 @@ service Check {
             set words = words.add("w".repeat((i * 13) % 7))
         }
 
-        let sorted = numbers.sort()
+        let sorted = in_order(numbers)
         check(sorted.length == 500 && total(sorted) == total(numbers))?
         let ordered = by_key(entries)
         check(ordered.length == 500)?

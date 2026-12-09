@@ -1,0 +1,39 @@
+// Whole numbers and decimals are sorted where they are: short runs put in
+// order one item at a time, then merged. Lists of every length up to 40,
+// some with repeats and negatives, cover each run and each merge, checked
+// against sort_by, which sorts the items' places instead.
+context Numbers
+
+import { Decimal } from Std.Numbers
+
+error WrongAnswer
+
+fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+  if ok {
+    Ok(Unit)
+  }
+  Err(WrongAnswer)
+}
+
+fn in_order(numbers: List<Int> where Length(0, 40)): List<Int> = numbers.sort()
+
+fn by_place(numbers: List<Int> where Length(0, 40)): List<Int> = numbers.sort_by(n -> n)
+
+service Check {
+  fn run(): Result<Unit, WrongAnswer> = {
+    loop (let size where Range(0, 40)) {
+      let numbers: List<Int> where Length(0, 40) = []
+      loop (let i where Range(1, size)) {
+        set numbers = numbers.add((i * 37) % 11 - 5)
+      }
+      check(in_order(numbers) == by_place(numbers))?
+      check(in_order(numbers.reverse()) == by_place(numbers))?
+      check(in_order(by_place(numbers)) == by_place(numbers))?
+    }
+
+    check([2, 1].sort() == [1, 2] && [7].sort() == [7])?
+    check([2147483647, -2147483647, 0, -1].sort() == [-2147483647, -1, 0, 2147483647])?
+    let prices: List<Decimal<2>> = [2.50, 0.75, -1.25, 0.75]
+    check(prices.sort() == [-1.25, 0.75, 0.75, 2.50])
+  }
+}
