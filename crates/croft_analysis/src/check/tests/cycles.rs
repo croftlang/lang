@@ -89,14 +89,18 @@ fn reports_a_constant_and_a_constraint_that_use_each_other() {
 }
 
 #[test]
-fn accepts_constraints_that_call_functions_that_call_themselves() {
+fn reports_a_function_that_calls_itself_and_not_the_constraint_calling_it() {
     let source = dungeon(
         "fn halves(x: Int): Int = { if x < 2 { 0 } 1 + halves(x / 2) }\n\
          constraint Even(x: Int) = halves(x) >= 0 && Small(x)\n\
          constraint Small(x: Int) = x < 100",
     );
 
-    assert_eq!(errors(&source), Vec::<String>::new());
+    assert_error(
+        &source,
+        "function `halves` calls itself, so the stack it needs has no known size, \
+         and every program's stack needs one; use a loop instead",
+    );
 }
 
 #[test]

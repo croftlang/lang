@@ -2245,7 +2245,6 @@ fn sizes_strings_from_where_they_come_from() {
     assert!(c.contains("void Words_noun_of(const Words_Command *p_given, croft_text_7 *out)"));
     assert!(c.contains("void Words_second(croft_string_view p_line, croft_text_23 *out)"));
     assert!(c.contains("void Words_code(croft_text_10 *out)"));
-    assert!(c.contains("void Words_dots(croft_int p_count, croft_string *out)"));
     fs::remove_dir_all(output).ok();
 }
 

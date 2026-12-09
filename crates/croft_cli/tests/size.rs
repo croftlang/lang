@@ -1,5 +1,5 @@
-//! `croft size` on small projects written to a temporary folder: what it
-//! prints about the whole program and when it fails, for a CI job to catch.
+//! `croft size` on small projects written to a temporary folder: when it
+//! fails, for a CI job to catch.
 //! None of them set `cc`, so no C compiler is needed.
 
 use std::fs;
@@ -65,37 +65,26 @@ fn croft_size(folder: &PathBuf, target: &str) -> Output {
         .expect("croft runs")
 }
 
-/// A target with `memory` can't fit a stack with no limit, so `croft size`
-/// fails and names the functions that call round in a loop, in order.
+/// A function that calls itself is a `croft check` error, so `croft size`
+/// stops there on every target, with or without `memory`, naming it.
 #[test]
-fn fails_when_a_target_with_memory_has_recursion() {
-    let folder = project("recursion_memory", RECURSIVE);
+fn stops_at_a_function_that_calls_itself() {
+    let folder = project("recursion", RECURSIVE);
 
-    let output = croft_size(&folder, "small");
-    let errors = String::from_utf8_lossy(&output.stderr).into_owned();
+    for target in ["small", "desktop"] {
+        let output = croft_size(&folder, target);
+        let errors = String::from_utf8_lossy(&output.stderr).into_owned();
+
+        assert_eq!(output.status.code(), Some(1), "{errors}");
+        assert!(output.stdout.is_empty(), "{errors}");
+        assert!(
+            errors.contains(
+                "error: function `down` calls itself, so the stack it needs has no known size, \
+                 and every program's stack needs one; use a loop instead"
+            ),
+            "{errors}"
+        );
+    }
 
     fs::remove_dir_all(&folder).ok();
-
-    assert_eq!(output.status.code(), Some(1), "{errors}");
-    assert_eq!(
-        errors,
-        "error: the program's stack on `small` has no limit, so it can't be checked against \
-         its memory of 32000, since these calls go round in a loop: `Count_down` > \
-         `Count_down`. Write it as a loop instead, so the stack has a size\n"
-    );
-}
-
-/// With no `memory` there's nothing to fit, so a stack with no limit is
-/// only a note in the report.
-#[test]
-fn reports_recursion_without_failing_when_there_is_no_memory() {
-    let folder = project("recursion_no_memory", RECURSIVE);
-
-    let output = croft_size(&folder, "desktop");
-    let printed = String::from_utf8_lossy(&output.stdout).into_owned();
-
-    fs::remove_dir_all(&folder).ok();
-
-    assert!(output.status.success(), "{printed}");
-    assert!(printed.contains("these calls go round in a loop: Count_down > Count_down."));
 }
