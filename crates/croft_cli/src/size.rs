@@ -316,7 +316,7 @@ fn unranged_numbers(report: &SizeReport, style: Style) -> String {
 mod tests {
     use croft_codegen::{Capacities, FrameSize, SizeReport, Stack, TypeSize};
 
-    use super::{render, Whole};
+    use super::{fits, render, Whole};
     use crate::measure::Built;
     use crate::style::Style;
 
@@ -455,5 +455,33 @@ Set memory in croft.toml to check the program fits.
 ";
 
         assert!(printed.contains(expected), "{printed}");
+    }
+
+    /// `croft check` stops a function calling itself before the report is
+    /// made, but a stack with no limit still can't fit a target's `memory`,
+    /// so `fits` fails on one, naming the calls in order.
+    #[test]
+    fn fails_when_a_target_with_memory_has_a_stack_with_no_limit() {
+        let mut report = report();
+        report.stack = Stack::Recursive {
+            calls: vec!["Count_down".to_string(), "Count_down".to_string()],
+        };
+
+        assert_eq!(
+            fits(&report, &built(32000), "small"),
+            Err(
+                "the program's stack on `small` has no limit, so it can't be checked against \
+                 its memory of 32000, since these calls go round in a loop: `Count_down` > \
+                 `Count_down`. Write it as a loop instead, so the stack has a size"
+                    .to_string()
+            )
+        );
+
+        let whole = Whole {
+            memory: None,
+            ..built(32000)
+        };
+
+        assert_eq!(fits(&report, &whole, "desktop"), Ok(()));
     }
 }

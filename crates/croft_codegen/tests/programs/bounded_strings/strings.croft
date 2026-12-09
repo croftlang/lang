@@ -49,18 +49,23 @@ fn noun_of(given: Command): String = match given {
 // A result as long as the longest thing it gives back, or its own `Length`.
 fn code(): String where Length(0, 10) = "ab"
 
-fn dots(count: Int): String = {
-    if count <= 0 {
-        "done"
-    }
-    dots(count - 1) + "."
-}
 
 fn first_long(found: List<String>): Option<String> = {
     if found.is_empty {
         None
     }
     Some(found.first.unwrap_or("") + "!")
+}
+
+// Dots added in a loop to a `let` that `set` changes, kept in its `Length`.
+service Dots {
+    fn after(word: String, count: Int): String where Length(0, 10) = {
+        let text: String where Length(0, 10) = word
+        loop (let i where Range(1, count)) {
+            set text = text + "."
+        }
+        text
+    }
 }
 
 // Parts borrowed from the line, kept in a field, passed on, and given back.
@@ -81,7 +86,7 @@ service Check {
         check(noun_of(read_command("look")) == "nothing")?
         check(greet(Label { name: "bri" }) == "hello bri, 42")?
         check(shout("short") == "short!")?
-        check(code() == "ab" && dots(3) == "done...")?
+        check(code() == "ab" && Dots.after("done", 3) == "done...")?
         check(first_long(found).unwrap_or("") == "get!" && first_long([]).is_none)?
         let longer = ["a"].add("much longer than a")
         check(longer.last.unwrap_or("") == "much longer than a")?

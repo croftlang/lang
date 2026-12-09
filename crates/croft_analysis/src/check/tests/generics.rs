@@ -182,9 +182,10 @@ fn accepts_a_long_chain_of_generic_functions() {
 }
 
 /// An instance that asks for a bigger instance of its own template only a
-/// few times, and then for the same one again, ends.
+/// few times, and then for the same one again, ends: the only mistake left
+/// is the instance that calls itself.
 #[test]
-fn accepts_an_instance_that_asks_for_a_bigger_one_once() {
+fn ends_an_instance_that_asks_for_a_bigger_one_once() {
     let source = "context Lib {\n\
                   value Box<T> { item: T }\n\
                   fn wrap<T>(x: T, n: Int): Int = {\n\
@@ -196,7 +197,14 @@ fn accepts_an_instance_that_asks_for_a_bigger_one_once() {
                   fn run(): Int = wrap(true, 3)\n\
                   }";
 
-    assert_eq!(errors(source), Vec::<String>::new());
+    assert_eq!(
+        errors(source),
+        vec![
+            "function `wrap<Box<Int>>` calls itself, so the stack it needs has no known size, \
+             and every program's stack needs one; use a loop instead"
+                .to_string()
+        ],
+    );
 }
 
 /// Instances that ask for bigger ones of their own kind through another

@@ -2,7 +2,8 @@
 //! and a constraint's body may use other constants and constraints, but
 //! never, through them, themselves: a constant like that has no value, and
 //! checking a constraint like that never ends. Calls to functions aren't
-//! followed, since a function may call itself.
+//! followed here: a circle through one is reported with the other calls
+//! that go round (`recursion`).
 
 use std::collections::{HashMap, HashSet};
 

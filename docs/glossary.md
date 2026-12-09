@@ -339,9 +339,12 @@ own service lists every port that one calls. Ports, adapters and
 repositories have operations too, written the same way.
 
 ### Body
-Everything after `=`: one expression, or a code block. Bodies are expressions with no `else`. Domain bodies
-(commands, functions, constraints, translations) have no loops, so they
-always finish; list methods such as `map` and `sum` do their iterating.
+Everything after `=`: one expression, or a code block. Bodies are expressions with no `else`.
+No body calls itself, directly or through others: each call needs room on
+the stack, so with no calls going round in a circle every program's stack has
+a known size, and a loop does the same work. Domain bodies (commands,
+functions, constraints, translations) have no loops, so they always finish;
+list methods such as `map` and `sum` do their iterating.
 
 ### Let
 Names a value that never changes. Works in every body.

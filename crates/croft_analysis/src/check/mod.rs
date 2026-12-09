@@ -28,6 +28,7 @@ mod names;
 mod numbers;
 mod operations;
 mod ports;
+mod recursion;
 mod repository;
 mod resolve;
 mod rounds;

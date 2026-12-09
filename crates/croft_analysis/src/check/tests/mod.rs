@@ -31,6 +31,7 @@ mod numbers;
 mod pattern_prefixes;
 mod patterns;
 mod qualified_types;
+mod recursion;
 mod references;
 mod results;
 mod saved_fields;
