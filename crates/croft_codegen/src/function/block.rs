@@ -127,6 +127,9 @@ impl<'g, 'a> Writer<'g, 'a> {
                     }
 
                     let (c, ty) = if set_later {
+                        // Its `Length` sizes what it's kept in, as a field's or a
+                        // parameter's does, so it has room for every value `set` gives it.
+                        let ty = self.gen.parameter_type(&self.context, ty, constraints);
                         let c = self.value(value, &ty);
 
                         // What it holds changes, so nothing may borrow from it.

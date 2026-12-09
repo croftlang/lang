@@ -3513,6 +3513,73 @@ fn names_the_let_a_growing_step_breaks() {
     fs::remove_dir_all(unchecked_output).ok();
 }
 
+/// A `let` that `set` changes is kept in the size its `Length` gives it,
+/// longer or shorter than the target's own, so it holds every value its
+/// `Length` allows. One more stops a checked build, naming the `let` where
+/// its own room runs out, and is cut short in an unchecked one.
+#[test]
+fn keeps_a_set_let_in_the_size_its_length_gives() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/let_sizes");
+    let checked_output = generate(&source, "test", "let_sizes");
+    let unchecked_output = generate(&source, "unchecked", "let_sizes_unchecked");
+
+    for output in [&checked_output, &unchecked_output] {
+        let built = compile(output, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+        assert!(
+            built.status.success(),
+            "{}",
+            String::from_utf8_lossy(&built.stderr)
+        );
+    }
+
+    let run = |output: &Path, arguments: &str| {
+        let ran = std::process::Command::new(output.join("program"))
+            .args(arguments.split(' '))
+            .output()
+            .expect("it runs");
+
+        (
+            ran.status.code(),
+            String::from_utf8_lossy(&ran.stdout).trim().to_string(),
+            String::from_utf8_lossy(&ran.stderr).trim().to_string(),
+        )
+    };
+
+    let filled = (Some(0), "12\n4\n20\n3".to_string(), String::new());
+    assert_eq!(run(&checked_output, "text short data items"), filled);
+    assert_eq!(run(&unchecked_output, "text short data items"), filled);
+
+    let broken = |name: &str, most: i64| {
+        (
+            Some(1),
+            String::new(),
+            format!("Start.run: let {name} must satisfy Length(0, {most})"),
+        )
+    };
+
+    assert_eq!(run(&checked_output, "short more"), broken("short", 4));
+    assert_eq!(run(&checked_output, "items more"), broken("items", 3));
+
+    // The longest string and `Bytes` in the program stop where they're joined.
+    assert_eq!(run(&checked_output, "text more").0, Some(1));
+    assert_eq!(run(&checked_output, "data more").0, Some(1));
+
+    let cut = |printed: &str| (Some(0), printed.to_string(), String::new());
+
+    assert_eq!(run(&unchecked_output, "text more"), cut("12\n0\n0\n0"));
+    assert_eq!(run(&unchecked_output, "short more"), cut("0\n4\n0\n0"));
+    assert_eq!(run(&unchecked_output, "data more"), cut("0\n0\n20\n0"));
+    assert_eq!(run(&unchecked_output, "items more"), cut("0\n0\n0\n3"));
+
+    fs::remove_dir_all(checked_output).ok();
+    fs::remove_dir_all(unchecked_output).ok();
+}
+
 /// A result, field or `let` grown, copied or given a list literal past its
 /// `Length` stops a checked build with the message the result, field or
 /// `let` check gives, for functions, services, values, `with`, factories,

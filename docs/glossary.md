@@ -207,8 +207,8 @@ for more is an error.
 
 ### Capacity
 How much a string, list or `Bytes` can hold, fixed when the program is
-compiled. A string field, variant field, parameter or result with a `Length`
-constraint holds that many characters. A string the program builds holds as
+compiled. A string field, variant field, parameter, result or `let` that `set`
+changes with a `Length` constraint holds that many characters. A string the program builds holds as
 many as it can need: a literal is as long as it is, `trim`, `slice` and each
 part of `split` or `lines` are no longer than the string they come from, a
 joined string is as long as both parts, `repeat` and `pad_left` as long as
@@ -217,8 +217,8 @@ string as long as the longest it can return, and no longer than its result's
 `Length`, or the target's `strings_length` when it has none. Each part of `split` or
 `lines`, and the result of `trim` or `slice`, borrows its characters from the string it comes from rather than
 copying them, unless that string can change before the function returns. A
-string with nothing to bound it, such as a field with no `Length` or a
-`let` that is `set` again later, holds the target's `strings_length`, 32
+string with nothing to bound it, such as a field or a `let` that is `set`
+again later with no `Length`, holds the target's `strings_length`, 32
 unless croft.toml sets it, whatever `Length`s the rest of the program has,
 and a parameter borrows what it is given, up to its `Length` or that size. An
 operation the runtime or native C supplies, such as `Console.print` or
@@ -227,15 +227,15 @@ constraint: it reads the value it checks where it is, at whatever length that
 value has, and a `Length` on its own parameter is checked like any other. A string too long for where it
 goes is cut short; unless the target sets `checks = false`, that stops the
 program and says which field it was. `Bytes` are kept the same way: a field, variant field,
-parameter or result with a `Length` holds that many values, a literal holds
+parameter, result or `let` that `set` changes with a `Length` holds that many values, a literal holds
 as many as it has, `slice` and `set` no more than it came from, `add` one
 more, `add_u16` two more, `+` as many as both, and
 `to_bytes` as many as the string has characters, and `Files.read(path, most)`
 as many as `most`. A `Bytes` with nothing to bound it holds the target's
 `bytes_length`, 64 unless croft.toml sets it, whatever `Length`s the rest of
 the program has; a longer one going into it is cut short, and stops the
-program unless the target sets `checks = false`. Lists are kept the same way: a field, variant field, parameter or
-result with a `Length` holds that many items, a literal holds as many as it
+program unless the target sets `checks = false`. Lists are kept the same way: a field, variant field, parameter,
+result or `let` that `set` changes with a `Length` holds that many items, a literal holds as many as it
 has, `filter`, `map`, `drop`, `take`, `remove`, `reverse`, `sort` and
 `unique` no more than the list they come from, `add` and `insert` one more, `+` as many as both, `split`
 one more than its string has characters, `lines` as many, each no more than a list of strings with
