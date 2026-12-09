@@ -437,6 +437,9 @@ fn sizes_reads_parts_of_and_renames_files() {
     assert_eq!(run("size", "empty.txt"), printed("0"));
     assert_eq!(run("size", "missing.txt"), failed("NotFound"));
     assert_eq!(run("size", "folder"), failed("Unreadable"));
+    assert_eq!(run("exists", "hello.txt"), printed("true"));
+    assert_eq!(run("exists", "folder"), printed("true"));
+    assert_eq!(run("exists", "missing.txt"), printed("false"));
 
     assert_eq!(run("part", "hello.txt"), printed("wor"));
     assert_eq!(run("part", "short.txt"), printed("wo"));
@@ -454,6 +457,103 @@ fn sizes_reads_parts_of_and_renames_files() {
     );
     assert_eq!(run("rename", "missing.txt"), failed("NotFound"));
     assert_eq!(run("rename_to", "missing/inner.txt"), failed("NotFound"));
+
+    fs::remove_dir_all(output).ok();
+}
+
+/// StdioFiles never opens a FIFO, where fopen would wait for something to
+/// write to it, or read from it: `exists` gives false, and every operation
+/// that would open it fails with `Unreadable`.
+#[cfg(unix)]
+#[test]
+fn never_opens_a_fifo() {
+    use std::process::{Command, Stdio};
+    use std::thread::sleep;
+    use std::time::{Duration, Instant};
+
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/file_parts");
+    let output = generate(&source, "test", "file_parts_fifo");
+
+    let built = compile(
+        &output,
+        &[
+            "croft_runtime.c",
+            "croft_files.c",
+            "program.c",
+            "-o",
+            "program",
+        ],
+    );
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let made = Command::new("mkfifo")
+        .arg(output.join("pipe"))
+        .status()
+        .expect("mkfifo runs");
+
+    assert!(made.success(), "mkfifo made the FIFO");
+
+    // A file to copy onto the FIFO, so only the FIFO can make `copy_to` fail.
+    fs::write(output.join("short.txt"), "short").expect("a file");
+
+    // Stopped after a few seconds, so a program waiting on the FIFO fails
+    // the test instead of hanging it.
+    let run = |operation: &str| {
+        let mut child = Command::new(output.join("program"))
+            .args([operation, "pipe"])
+            .current_dir(&output)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("it runs");
+
+        let started = Instant::now();
+
+        while child.try_wait().expect("it can be waited on").is_none() {
+            if started.elapsed() > Duration::from_secs(10) {
+                child.kill().ok();
+                child.wait().ok();
+
+                panic!("`{operation}` waited on the FIFO");
+            }
+
+            sleep(Duration::from_millis(20));
+        }
+
+        let ran = child.wait_with_output().expect("its output");
+
+        (
+            String::from_utf8_lossy(&ran.stdout).into_owned(),
+            String::from_utf8_lossy(&ran.stderr).into_owned(),
+        )
+    };
+
+    assert_eq!(run("exists"), ("false\n".to_string(), String::new()));
+
+    for operation in ["size", "read", "part", "copy", "copy_to", "write", "append"] {
+        assert_eq!(
+            run(operation),
+            (String::new(), "Std.Files.Unreadable\n".to_string()),
+            "`{operation}` on the FIFO"
+        );
+    }
+
+    // `write` moves a new file over the path: the FIFO must still be there.
+    let pipe = fs::symlink_metadata(output.join("pipe")).expect("the FIFO");
+
+    assert!(
+        std::os::unix::fs::FileTypeExt::is_fifo(&pipe.file_type()),
+        "the FIFO is still a FIFO"
+    );
 
     fs::remove_dir_all(output).ok();
 }

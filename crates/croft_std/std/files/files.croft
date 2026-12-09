@@ -44,7 +44,8 @@ context Files {
 
     // How many bytes the file holds, however many that is. Fails with
     // `NoRoom` for one of more than 2147483647 bytes, and `Unreadable`
-    // for a folder.
+    // for a folder or anything else that isn't a file, such as a FIFO,
+    // which it doesn't open.
     fn size(path: String): Result<Int, FileError>
 
     // Replaces the file, or makes it. Fails with `NotFound` when the
@@ -56,7 +57,8 @@ context Files {
     fn append(path: String, data: Bytes): Result<Unit, FileError>
 
     // Whether there is a file at that path, even one the program may
-    // not read.
+    // not read. Anything there that isn't a file or a folder, such as a
+    // FIFO, gives `false` without being opened.
     fn exists(path: String): Bool
 
     fn remove(path: String): Result<Unit, FileError>
@@ -97,7 +99,11 @@ context Files {
   // fails part way, such as on a full disk, leaves the old file as it was.
   // On a POSIX machine a file already at that name makes it fail with
   // `Unreadable` and stays as it was, a symbolic link stays a link to the
-  // file that's written, and the file keeps its permissions.
+  // file that's written, and the file keeps its permissions. Where the
+  // machine has POSIX's stat, it never opens anything that isn't a file,
+  // such as a FIFO or a device, which could wait for ever: `read`,
+  // `read_part`, `size`, `write`, `append` and `copy`, from one or onto
+  // one, fail with `Unreadable` for it, and `write` leaves it as it was.
   adapter StdioFiles for Files {
     fn read(path, most) = native croft_files_read(path, most)
     fn read_part(path, offset, length) = native croft_files_read_part(path, offset, length)

@@ -3,12 +3,15 @@
 // many bytes the file holds, `part` prints three of them after the first
 // six, `long` how many of 100 there are after the first 50, more than a
 // `Bytes` without a `Length` holds, `past` how many there are past its end,
-// `rename` moves it to moved.txt, and `rename_to` moves short.txt to it.
+// `rename` moves it to moved.txt, `rename_to` moves short.txt to it,
+// `exists` prints whether there's a file there, `read` prints how many
+// bytes it holds, `copy` copies it to copied.txt, `copy_to` copies
+// short.txt to it, and `write` and `append` put an `x` in it.
 context Parts {
     export { Run }
 
     import { Files, FileError } from Std.Files
-    import { to_text } from Std.Text
+    import { to_bytes, to_text } from Std.Text
 
     service Run {
         fn run(): Result<Unit, FileError> {
@@ -40,6 +43,35 @@ context Parts {
             if operation == "rename_to" {
                 Files.rename("short.txt", path)?
                 Console.print("renamed")
+            }
+            if operation == "exists" {
+                let there = Files.exists(path)
+                if there {
+                    Console.print("true")
+                }
+                if !there {
+                    Console.print("false")
+                }
+            }
+            if operation == "read" {
+                let data = Files.read(path, 64)?
+                Console.print(data.length.to_string())
+            }
+            if operation == "copy" {
+                Files.copy(path, "copied.txt")?
+                Console.print("copied")
+            }
+            if operation == "copy_to" {
+                Files.copy("short.txt", path)?
+                Console.print("copied")
+            }
+            if operation == "write" {
+                Files.write(path, "x".to_bytes())?
+                Console.print("written")
+            }
+            if operation == "append" {
+                Files.append(path, "x".to_bytes())?
+                Console.print("appended")
             }
         }
     }
