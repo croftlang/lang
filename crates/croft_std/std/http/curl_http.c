@@ -558,6 +558,11 @@ static void request(croft_http_method method, croft_string_view url, const croft
     } else {
         out->ok = 1;
         out->value.status = status;
+#ifdef CROFT_INDEX_croft_map_string_string
+        /* A program with a large Map<String, String> keeps a hash index
+           beside the entries, which keep_header filled without it. */
+        CROFT_INDEX_croft_map_string_string(&out->value.headers);
+#endif
     }
 }
 

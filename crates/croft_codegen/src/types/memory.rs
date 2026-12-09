@@ -91,10 +91,19 @@ impl<'a> Generator<'a> {
         }
     }
 
-    /// A length and `count` of `item` after it, as strings, bytes, lists
-    /// and sets keep what they hold.
+    /// A length and `count` of `item` after it, as strings, bytes and
+    /// lists keep what they hold.
     fn counted(&self, item: Layout, count: i64) -> Layout {
         self.record([self.scalar(2), Layout::array(item, count)])
+    }
+
+    /// The slots of a large map's or set's hash index, or nothing for a
+    /// small one.
+    fn index_layout(&self, ty: &Type) -> Option<Layout> {
+        let index = self.sizes.index(ty)?;
+        let entry = if index.entry == "croft_u8" { 1 } else { 2 };
+
+        Some(Layout::array(self.scalar(entry), index.slots))
     }
 
     /// How `croft_event` sits in memory, as `event_definition` writes it:
@@ -164,13 +173,28 @@ impl<'a> Generator<'a> {
                 let map = Type::map((**key).clone(), (**value).clone());
                 let capacity = self.sizes.map_capacity(&map);
 
-                self.record([
-                    self.scalar(2),
-                    Layout::array(self.memory_layout(key), capacity),
-                    Layout::array(self.memory_layout(value), capacity),
-                ])
+                self.record(
+                    [
+                        self.scalar(2),
+                        Layout::array(self.memory_layout(key), capacity),
+                        Layout::array(self.memory_layout(value), capacity),
+                    ]
+                    .into_iter()
+                    .chain(self.index_layout(&map)),
+                )
             }
-            Type::Set(item) => self.counted(self.memory_layout(item), self.sizes.set_capacity(&ty)),
+            Type::Set(item) => {
+                let capacity = self.sizes.set_capacity(&ty);
+
+                self.record(
+                    [
+                        self.scalar(2),
+                        Layout::array(self.memory_layout(item), capacity),
+                    ]
+                    .into_iter()
+                    .chain(self.index_layout(&ty)),
+                )
+            }
             Type::Option(item) => self.record([self.scalar(1), self.memory_layout(item)]),
             Type::Result(value, error) => self.record([
                 self.scalar(1),

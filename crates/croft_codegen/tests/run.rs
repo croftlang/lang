@@ -4960,3 +4960,105 @@ fn writes_decimal_arithmetic_into_the_program() {
     assert!(!program.contains("void croft_decimal_to_string(croft_int value"));
     fs::remove_dir_all(output).ok();
 }
+
+/// Maps and sets with room for more than 32 entries find keys through a
+/// hash index kept beside their entries: keys whose hashes point to the
+/// same slot, keys removed from the middle of such a run, a full map,
+/// string, record and enum keys, and a map read back from `Storage`, whose
+/// index isn't saved but filled again from the entries read.
+#[test]
+fn finds_keys_of_large_maps_and_sets_through_a_hash_index() {
+    run_program("hashed_collections");
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/hashed_collections");
+    let output = generate(&source, "test", "hashed_collections_c");
+    let header = fs::read_to_string(output.join("program.h")).expect("program.h");
+    let program = fs::read_to_string(output.join("program.c")).expect("program.c");
+
+    // A map with room for 64 entries has 128 slots, each a byte; a set with
+    // room for 300 has 1024, each two.
+    assert!(header.contains("croft_u8 slots[128];"), "{header}");
+    assert!(header.contains("croft_u16 slots[1024];"), "{header}");
+
+    let check = function_body(&program, "void Hashed_Check_colliding(");
+    assert!(check.contains("CROFT_SLOT("), "{check}");
+
+    let read = function_body(
+        &program,
+        "croft_read_map_int_int(croft_bytes_view in, croft_u16 *at, croft_map_int_int *value)\n{",
+    );
+    assert!(read.contains("croft_index_map_int_int(value);"), "{read}");
+
+    fs::remove_dir_all(output).ok();
+}
+
+/// Maps and sets with room for 32 entries or fewer keep no hash index and
+/// no hash functions, so on an 8-bit machine they cost what they did.
+#[test]
+fn keeps_no_hash_index_for_small_maps_and_sets() {
+    for name in ["collections", "small_collections"] {
+        let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/programs")
+            .join(name);
+        let output = generate(&source, "test", &format!("{name}_unindexed"));
+
+        for file in ["program.h", "program.c", "croft_runtime.c"] {
+            let c = fs::read_to_string(output.join(file)).expect(file);
+
+            for word in ["slots", "CROFT_SLOT(", "croft_index_", "_hash"] {
+                assert!(!c.contains(word), "{name}: {file} has {word}");
+            }
+        }
+
+        fs::remove_dir_all(output).ok();
+    }
+}
+
+/// One key more than a large map's `Length` allows stops a checked build
+/// with the `let`'s rule. Unchecked, the map keeps the 64 keys it has room
+/// for, and still finds them.
+#[test]
+fn stops_at_a_full_large_map() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/hashed_collections");
+
+    let run = |target: &str| {
+        let output = generate(&source, target, &format!("hashed_collections_{target}"));
+        let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+        assert!(
+            built.status.success(),
+            "{target}: {}",
+            String::from_utf8_lossy(&built.stderr)
+        );
+
+        let ran = std::process::Command::new(output.join("program"))
+            .output()
+            .expect("it runs");
+
+        fs::remove_dir_all(output).ok();
+
+        (
+            ran.status.code(),
+            String::from_utf8_lossy(&ran.stdout).trim().to_string(),
+            String::from_utf8_lossy(&ran.stderr).trim().to_string(),
+        )
+    };
+
+    assert_eq!(
+        run("full"),
+        (
+            Some(1),
+            String::new(),
+            "Overfill.run: let marks must satisfy Length(0, 64)".to_string()
+        )
+    );
+
+    assert_eq!(
+        run("full_unchecked"),
+        (Some(0), "64 yes no".to_string(), String::new())
+    );
+}

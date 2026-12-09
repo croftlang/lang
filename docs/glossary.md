@@ -245,7 +245,11 @@ when the parts that fit are kept), and `keys` and
 longest `Length` on any list of the same items, or 16 if none has one. A
 `let` list, set or map that `set` changes must say its `Length`, as in
 `let items: List<Int> where Length(0, 200) = []`, since nothing else says
-how much it can grow.
+how much it can grow. A map or set with room for more than 32 entries also
+keeps a hash index beside them, from 2 to 8 bytes for each entry it has room
+for, so finding a key takes about as long however many it holds; a smaller
+one goes through its keys in order, which is quicker at that size and needs
+no more memory. The index is never saved.
 
 ### Where
 Attaches constraints to a type, on a field, parameter, return type or `let`:

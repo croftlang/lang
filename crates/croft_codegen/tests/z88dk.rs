@@ -606,3 +606,29 @@ fn runs_cases_as_on_the_desktop(name: &str, cases: &[&str]) {
         fs::remove_dir_all(z80).ok();
     }
 }
+
+/// Large maps and sets find keys through their hash index where `int` has
+/// 16 bits and `long` 32, and a full one unchecked keeps the keys it has
+/// room for, as on the desktop.
+#[test]
+fn finds_keys_through_a_hash_index_where_int_has_16_bits() {
+    if !has_c_compiler() || !has_z88dk() {
+        eprintln!("skipping: no C compiler, or no docker with the {IMAGE} image");
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/hashed_collections");
+    let checks = generate(&source, "test", "hashed_collections_z88dk");
+    let ran = run_on_z88dk(&checks, &[""]);
+
+    assert_eq!(ran[0].0, Some(0), "a check failed: {}", ran[0].1);
+
+    let desktop = generate(&source, "full_unchecked", "hashed_full_z88dk_desktop");
+    let z80 = generate(&source, "full_unchecked", "hashed_full_z88dk");
+
+    assert_eq!(run_on_z88dk(&z80, &[""]), run_on_desktop(&desktop, &[""]));
+
+    for output in [checks, desktop, z80] {
+        fs::remove_dir_all(output).ok();
+    }
+}

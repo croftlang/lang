@@ -1,0 +1,188 @@
+// Maps and sets with room for more than 32 entries, which find keys through
+// a hash index beside their entries: keys whose hashes point to the same
+// slot (89, 233, 322 and 466 to the first of a 64-entry map's 128 slots,
+// 144 and 288 to the last, so the run wraps round), keys removed from the
+// middle of such a run, a full map, keys of several kinds, and a map saved
+// and read back, whose index is filled again from its entries.
+context Hashed
+
+import { Map, Set } from Std.Collections
+
+error WrongAnswer
+
+value Spot {
+  x: Int
+  y: Int
+  name: String where Length(0, 8)
+}
+
+enum Place {
+  Shelf(row: Int)
+  Floor
+}
+
+identity BoardId for Board: Int where Range(1, 9)
+
+aggregate Board {
+  id: BoardId
+  marks: Map<Int, Int> where Length(0, 64)
+
+  error NotFound
+
+  factory Open(id: BoardId) = Board { id, marks: [:] }
+
+  command Mark(at: Int) = {
+    set marks = marks.set(at, marks.length)
+  }
+}
+
+repository Boards for Board
+
+enum Failure {
+  include WrongAnswer
+  include Board.Error
+  include StorageError
+}
+
+fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+  if ok {
+    Ok(Unit)
+  }
+  Err(WrongAnswer)
+}
+
+fn keys_in_a_run(count: Int): Map<Int, Int> where Length(0, 64) = [
+  144 + count: 1,
+  288: 2,
+  89: 3,
+  233: 4,
+  322: 5,
+  466: 6,
+]
+
+fn yes(ok: Bool): String = {
+  if ok {
+    "yes"
+  }
+  "no"
+}
+
+service Check {
+  fn run(): Result<Unit, Failure> {
+    calls { Arguments, Boards }
+  } = {
+    // Zero, but not known until the program runs.
+    let count = Arguments.all().length
+    colliding(count)?
+    removing(count)?
+    full(count)?
+    words(count)?
+    numbers(count)?
+    kinds(count)?
+    saved(count)
+  }
+
+  fn colliding(count: Int): Result<Unit, WrongAnswer> = {
+    let marks = keys_in_a_run(count)
+    check(marks.get(144) == Some(1) && marks.get(288) == Some(2) && marks.get(89) == Some(3))?
+    check(marks.get(466) == Some(6) && !marks.contains(610 + count) && !marks.contains(377))?
+    check(marks.keys == [144, 288, 89, 233, 322, 466] && marks.values == [1, 2, 3, 4, 5, 6])?
+    let changed = marks.set(233, 40)
+    check(changed.length == 6 && changed.get(233) == Some(40) && marks.get(233) == Some(4))
+  }
+
+  // Removing keys from the middle of the run leaves the rest found, and the
+  // last key, moved into the gap, too.
+  fn removing(count: Int): Result<Unit, WrongAnswer> = {
+    let marks = keys_in_a_run(count)
+    let fewer = marks.remove(288 + count).remove(89)
+    check(fewer.length == 4 && !fewer.contains(288) && !fewer.contains(89))?
+    check(fewer.get(144) == Some(1) && fewer.get(233) == Some(4) && fewer.get(322) == Some(5))?
+    check(fewer.get(466) == Some(6) && fewer.remove(9) == fewer)?
+    check(fewer.set(89, 7).get(89) == Some(7) && fewer.set(89, 7).length == 5)?
+    check(marks.length == 6 && marks.get(288) == Some(2))?
+    let first_gone = marks.remove(144 + count)
+    check(first_gone.keys == [466, 288, 89, 233, 322] && first_gone.get(466) == Some(6))
+  }
+
+  fn full(count: Int): Result<Unit, WrongAnswer> = {
+    // Full, a key it holds can still be set, and one it doesn't is looked
+    // for until an empty slot.
+    let full: Map<Int, Int> where Length(0, 64) = [:]
+    loop (let i where Range(1, 64)) {
+      set full = full.set(i * 1000 + count, i)
+    }
+    check(full.length == 64 && full.get(1000) == Some(1) && full.get(64000) == Some(64))?
+    check(!full.contains(65000) && !full.contains(0))?
+    set full = full.set(1000, 7)
+    check(full.length == 64 && full.get(1000) == Some(7))?
+    check(full.remove(1000).set(65000, 8).get(65000) == Some(8))
+  }
+
+  fn words(count: Int): Result<Unit, WrongAnswer> = {
+    let words: Map<String, Int> where Length(0, 40) = [:]
+    loop (let i where Range(1, 40)) {
+      set words = words.set("w" + (i + count).to_string(), i)
+    }
+    check(words.length == 40 && words.get("w17") == Some(17) && !words.contains("w41"))?
+    check(words.keys.get(0) == Some("w1") && words.keys.get(39) == Some("w40"))?
+    let same: Map<String, Int> where Length(0, 40) = ["x": 1, "y": 2]
+    check(same == ["y": 2, "x": 1] && same != ["x": 2, "y": 1])
+  }
+
+  fn numbers(count: Int): Result<Unit, WrongAnswer> = {
+    let seen: Set<Int> where Length(0, 300) = []
+    loop (let i where Range(0, 299)) {
+      set seen = seen.add((i * 7) % 300 + count)
+    }
+    check(seen.length == 300 && seen.contains(0) && seen.contains(299) && !seen.contains(300))?
+    check(seen.items.get(1) == Some(7) && seen.add(5).length == 300)?
+    let smaller = seen.remove(7 + count)
+    check(smaller.length == 299 && !smaller.contains(7) && smaller.contains(14))?
+    check(smaller.items.get(1) == Some(14) && smaller.add(7).items.get(299) == Some(7))
+  }
+
+  fn kinds(count: Int): Result<Unit, WrongAnswer> = {
+    let spots: Set<Spot> where Length(0, 40) = []
+    loop (let i where Range(1, 40)) {
+      set spots = spots.add(Spot { x: i % 5, y: i / 5, name: "s" })
+    }
+    set spots = spots.add(Spot { x: 1 + count, y: 0, name: "s" })
+    check(spots.length == 40 && spots.contains(Spot { x: 0, y: 8, name: "s" }))?
+    check(!spots.contains(Spot { x: 0, y: 8, name: "t" }))?
+
+    let places: Set<Place> where Length(0, 40) = [Place.Floor]
+    loop (let i where Range(1, 39)) {
+      set places = places.add(Place.Shelf(i + count))
+    }
+    check(places.length == 40 && places.contains(Place.Shelf(39)) && places.contains(Place.Floor))?
+    check(!places.contains(Place.Shelf(40)))
+  }
+
+  fn saved(count: Int): Result<Unit, Failure> {
+    calls { Boards }
+  } = {
+    let board = Board.Open(id: 1)?
+    Boards.save(board)?
+    loop (let i where Range(1, 40)) {
+      issue Mark(at: i * 89 + count) on Board(1)?
+    }
+    let found = Boards.find(1)?
+    check(found.marks.length == 40 && found.marks.get(89) == Some(0))?
+    check(found.marks.get(40 * 89) == Some(39) && !found.marks.contains(41 * 89))
+  }
+}
+
+service Overfill {
+  fn run(): Unit {
+    calls { Arguments, Console }
+  } = {
+    let count = Arguments.all().length
+    let marks: Map<Int, Int> where Length(0, 64) = [:]
+    loop (let i where Range(1, 65)) {
+      set marks = marks.set(i * 1000 + count, i)
+    }
+    let kept = marks.length.to_string() + " " + yes(marks.contains(64000 + count))
+    Console.print(kept + " " + yes(marks.contains(65000 + count)))
+  }
+}

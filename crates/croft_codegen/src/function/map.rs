@@ -1,11 +1,13 @@
 //! Maps in C: a length, and keys and values side by side, as many as the
-//! longest `Length` constraint on that type of map allows. Lookups go
-//! through the keys in order, which is quick for the small maps a domain
-//! keeps and needs no hashing on an 8-bit machine.
+//! longest `Length` constraint on that type of map allows. A small map's
+//! lookups go through the keys in order, which is quick for the small maps a
+//! domain keeps and needs no hashing on an 8-bit machine; a large one also
+//! keeps a hash index (see `find.rs`).
 
 use croft_analysis::Type;
 use croft_syntax::ast::{Argument, Expr};
 
+use super::find::Found;
 use super::Writer;
 
 impl<'g, 'a> Writer<'g, 'a> {
@@ -16,7 +18,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         };
 
         let map = self.temp(ty);
-        self.line(format!("{map}.length = 0;"));
+        self.make_empty(&map, ty);
 
         for (entry_key, entry_value) in entries {
             let k = self.value(entry_key, key);
@@ -50,7 +52,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         match name {
             "get" | "contains" => {
-                let index = self.map_find(map, &k, key);
+                let index = self.map_find(map, &k, key, &map_type).index;
 
                 if name == "contains" {
                     return format!("({index} < {map}.length)");
@@ -76,7 +78,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                 let copy = self.temp(&map_type);
                 self.line(format!("{copy} = {map};"));
 
-                let index = self.map_find(&copy, &k, key);
+                let index = self.map_find(&copy, &k, key, &map_type).index;
                 self.open(format!("if ({index} < {copy}.length)"));
                 self.line(format!("{copy}.length--;"));
 
@@ -88,6 +90,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                     "{copy}.values[{index}] = {copy}.values[{copy}.length];"
                 ));
 
+                self.fill_index(&copy, &map_type);
                 self.close();
 
                 copy
@@ -116,21 +119,10 @@ impl<'g, 'a> Writer<'g, 'a> {
         list
     }
 
-    /// Where `key` is in the map, or its length when it isn't there.
-    fn map_find(&mut self, map: &str, key: &str, key_type: &Type) -> String {
-        let index = self.index_variable();
-        let same = self.equal(&format!("{map}.keys[{index}]"), key, key_type);
-
-        self.open(format!(
-            "for ({index} = 0; {index} < {map}.length; {index}++)"
-        ));
-
-        self.open(format!("if ({same})"));
-        self.line("break;");
-        self.close();
-        self.close();
-
-        index
+    /// Where `key` is in `map`, a map of `ty`, or its length when it isn't
+    /// there.
+    fn map_find(&mut self, map: &str, key: &str, key_type: &Type, ty: &Type) -> Found {
+        self.find_entry(map, "keys", key, key_type, ty)
     }
 
     /// `set map = map.set(key, value)`, where `target` is `map`, a map of
@@ -164,7 +156,8 @@ impl<'g, 'a> Writer<'g, 'a> {
         };
 
         let capacity = self.gen.sizes.map_capacity(ty);
-        let index = self.map_find(map, key, key_type);
+        let found = self.map_find(map, key, key_type, ty);
+        let index = found.index.clone();
         let full = self.full_message(ty, capacity, "a map is full");
 
         // Found, or not found with room left.
@@ -175,6 +168,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.open(format!("if ({index} == {map}.length)"));
         self.line(format!("{map}.keys[{index}] = {key};"));
         self.line(format!("{map}.length++;"));
+        self.note_added(map, &found, ty);
         self.close();
 
         self.close();

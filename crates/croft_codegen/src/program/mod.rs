@@ -19,6 +19,8 @@ mod equality;
 mod events;
 /// Functions, translations, services and constraints.
 mod functions;
+/// Hash indexes for large maps and sets.
+mod hashing;
 /// Saved value sizes and layout hashes.
 mod layout;
 /// What a value read back from `Storage` must hold.
@@ -82,6 +84,27 @@ impl<'a> Generator<'a> {
         let debugs = self.debug_functions(&mut prototypes);
         let sorts = self.sort_functions(&mut prototypes);
         let (check_prototypes, checks) = self.check_functions();
+        let standard_natives = self.standard_natives();
+
+        let reached: String = standard_natives
+            .iter()
+            .map(|file| file.contents.as_str())
+            .collect();
+
+        let written = [
+            &functions,
+            &commands,
+            &events,
+            &adapters,
+            &repositories,
+            &serializers,
+            &storage,
+            &main,
+            &copies,
+            &reached,
+        ];
+
+        let indexes = self.index_functions(&written, &mut prototypes);
         let types = self.type_definitions();
         let natives = self.native_prototypes();
 
@@ -97,7 +120,7 @@ impl<'a> Generator<'a> {
         );
 
         let source = format!(
-            "{globals}\n{adapter_state}{init}{checks}{equalities}{debugs}{sorts}{functions}{copies}{commands}{events}{storage}{adapters}{serializers}{repositories}{error_names}{main}"
+            "{globals}\n{adapter_state}{init}{checks}{equalities}{indexes}{debugs}{sorts}{functions}{copies}{commands}{events}{storage}{adapters}{serializers}{repositories}{error_names}{main}"
         );
 
         let runtime_header = RUNTIME_HEADER
@@ -120,13 +143,6 @@ impl<'a> Generator<'a> {
                     "/* Off: the target sets `checks = false`. */"
                 },
             );
-
-        let standard_natives = self.standard_natives();
-
-        let reached: String = standard_natives
-            .iter()
-            .map(|file| file.contents.as_str())
-            .collect();
 
         let [runtime_header_file, runtime_file, header_file, source_file] =
             croft_analysis::manifest::GENERATED_FILES;

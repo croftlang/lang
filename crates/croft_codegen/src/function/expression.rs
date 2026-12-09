@@ -217,7 +217,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             if matches!(ty, Type::Option(_)) {
                 self.line(format!("croft_clear(&{target}, sizeof {target});"));
             } else {
-                self.line(format!("{target}.length = 0;"));
+                self.make_empty(target, ty);
                 self.clear_unused(target, ty);
             }
 
@@ -383,6 +383,9 @@ impl<'g, 'a> Writer<'g, 'a> {
             }
             _ => self.line(format!("{target} = {source};")),
         }
+
+        // A large map or set copied entry by entry needs its index filled.
+        self.fill_index(target, to);
 
         // A list, set or map copied item by item has room past its length.
         self.clear_unused(target, to);

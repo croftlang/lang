@@ -80,6 +80,19 @@ croft_bool croft_string_equal(croft_string_view a, croft_string_view b)
     return 1;
 }
 
+/* A hash of text's characters, the same for any two equal strings, for a
+   large map's or set's hash index: each character is added to the hash so
+   far times 33, which an 8-bit machine does with a shift and an add. */
+unsigned long croft_string_hash(croft_string_view text)
+{
+    unsigned long hash = 5381;
+    croft_u16 index;
+    for (index = 0; index < text.length; index++) {
+        hash = (hash << 5) + hash + (unsigned char) text.text[index];
+    }
+    return hash;
+}
+
 /* Either part may be the characters of out itself, so b is copied first,
    from the end, when a is already in place. */
 void croft_string_join(croft_string_view a, croft_string_view b, char *out, croft_u16 *length, croft_u16 capacity)
@@ -407,6 +420,22 @@ static int croft_hex_digit(char character)
         return character - 'a' + 10;
     }
     return -1;
+}
+
+/* A hash of a number's bytes, the same for any two equal numbers: 0 and
+   -0 are equal but differ in their bytes, so every zero hashes to 0. */
+unsigned long croft_float_hash(double value)
+{
+    const unsigned char *bytes = (const unsigned char *) &value;
+    unsigned long hash = 5381;
+    unsigned int index;
+    if (value == 0) {
+        return 0;
+    }
+    for (index = 0; index < sizeof value; index++) {
+        hash = (hash << 5) + hash + bytes[index];
+    }
+    return hash;
 }
 
 /* A Float as text with six significant digits, as printf's %g writes it:

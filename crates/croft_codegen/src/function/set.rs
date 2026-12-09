@@ -1,12 +1,14 @@
 //! Sets in C: a length and the items, as many as the longest `Length`
 //! constraint on that type of set allows, kept in the order they were added.
-//! Like a map's keys, finding an item goes through them in order, which is
-//! quick for the small sets a domain keeps and needs no hashing on an 8-bit
-//! machine.
+//! Like a map's keys, finding an item in a small set goes through them in
+//! order, which is quick for the small sets a domain keeps and needs no
+//! hashing on an 8-bit machine; a large one also keeps a hash index (see
+//! `find.rs`).
 
 use croft_analysis::Type;
 use croft_syntax::ast::{Argument, Expr};
 
+use super::find::Found;
 use super::Writer;
 
 impl<'g, 'a> Writer<'g, 'a> {
@@ -17,7 +19,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         };
 
         let set = self.temp(ty);
-        self.line(format!("{set}.length = 0;"));
+        self.make_empty(&set, ty);
 
         for value in items {
             let added = self.value(value, item);
@@ -46,7 +48,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         match name {
             "contains" => {
-                let index = self.set_find(set, &given, item);
+                let index = self.set_find(set, &given, item, &set_type).index;
                 format!("({index} < {set}.length)")
             }
             "add" => {
@@ -61,7 +63,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
                 // The items after it move down one place, so the rest keep
                 // their order.
-                let index = self.set_find(&copy, &given, item);
+                let index = self.set_find(&copy, &given, item, &set_type).index;
                 self.open(format!("if ({index} < {copy}.length)"));
                 self.line(format!("{copy}.length--;"));
 
@@ -72,6 +74,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                 ));
 
                 self.close();
+                self.fill_index(&copy, &set_type);
                 self.close();
 
                 copy
@@ -119,21 +122,10 @@ impl<'g, 'a> Writer<'g, 'a> {
         true
     }
 
-    /// Where `item` is in the set, or its length when it isn't there.
-    fn set_find(&mut self, set: &str, item: &str, item_type: &Type) -> String {
-        let index = self.index_variable();
-        let same = self.equal(&format!("{set}.items[{index}]"), item, item_type);
-
-        self.open(format!(
-            "for ({index} = 0; {index} < {set}.length; {index}++)"
-        ));
-
-        self.open(format!("if ({same})"));
-        self.line("break;");
-        self.close();
-        self.close();
-
-        index
+    /// Where `item` is in `set`, a set of `ty`, or its length when it isn't
+    /// there.
+    fn set_find(&mut self, set: &str, item: &str, item_type: &Type, ty: &Type) -> Found {
+        self.find_entry(set, "items", item, item_type, ty)
     }
 
     /// Adds `item` to the end of `set` when it isn't there already. A checked
@@ -144,7 +136,8 @@ impl<'g, 'a> Writer<'g, 'a> {
         };
 
         let capacity = self.gen.sizes.set_capacity(ty);
-        let index = self.set_find(set, item, item_type);
+        let found = self.set_find(set, item, item_type, ty);
+        let index = found.index.clone();
         let full = self.full_message(ty, capacity, "a set is full");
 
         self.line(format!(
@@ -157,6 +150,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         self.line(format!("{set}.items[{index}] = {item};"));
         self.line(format!("{set}.length++;"));
+        self.note_added(set, &found, ty);
         self.close();
     }
 }

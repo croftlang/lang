@@ -13,6 +13,52 @@ use super::constant::evaluate;
 /// How many items a list, set or map holds when no `Length` constraint says otherwise.
 pub const DEFAULT_LIST_CAPACITY: i64 = 16;
 
+/// Maps and sets with room for more than this many entries find a key
+/// through a hash index. Smaller ones go through their keys in order, which
+/// is quicker at that size and takes no more memory or code on an 8-bit
+/// machine.
+pub const INDEXED_ABOVE: i64 = 32;
+
+/// The hash index of a map or set with room for more than `INDEXED_ABOVE`
+/// entries: `slots` places, each holding an entry's place + 1, or 0 when
+/// it's empty. It's kept beside the entries, which stay in the order they
+/// were added, and it's never saved.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Index {
+    /// How many slots: a power of two, at least twice the room for entries
+    /// where that fits in a `croft_u16`'s count, so a key looked for is
+    /// soon found or an empty slot is reached.
+    pub slots: i64,
+    /// How far `CROFT_SLOT` shifts a 32-bit hash down to give a slot.
+    pub shift: u32,
+    /// The C type of each slot: `croft_u8` when every place + 1 fits one.
+    pub entry: &'static str,
+}
+
+impl Index {
+    /// The index for a map or set with room for `capacity` entries, or
+    /// `None` when it's small enough to go through its keys in order.
+    pub fn for_capacity(capacity: i64) -> Option<Index> {
+        if capacity <= INDEXED_ABOVE {
+            return None;
+        }
+
+        let slots = (capacity * 2).min(65536) as u64;
+        let slots = slots.next_power_of_two().min(65536);
+        let entry = if capacity <= 255 {
+            "croft_u8"
+        } else {
+            "croft_u16"
+        };
+
+        Some(Index {
+            slots: slots as i64,
+            shift: 32 - slots.trailing_zeros(),
+            entry,
+        })
+    }
+}
+
 /// The capacities of strings, bytes, lists, sets and maps for one program.
 pub struct Sizes {
     /// How many characters a string with no `Length` of its own holds: the
@@ -247,6 +293,16 @@ impl Sizes {
             .get(&unbounded(set))
             .copied()
             .unwrap_or(DEFAULT_LIST_CAPACITY)
+    }
+
+    /// The hash index a map or set of this type keeps, or `None` for a small
+    /// one, or any other type.
+    pub fn index(&self, ty: &Type) -> Option<Index> {
+        match ty {
+            Type::Map(..) => Index::for_capacity(self.map_capacity(ty)),
+            Type::Set(_) => Index::for_capacity(self.set_capacity(ty)),
+            _ => None,
+        }
     }
 
     /// The most items a list of this item type can hold.
