@@ -561,6 +561,23 @@ fn fits_long_values_to_their_results_where_int_has_16_bits() {
     runs_cases_as_on_the_desktop("long_results", &LONG_RESULTS);
 }
 
+/// The cases of the `let_sizes` program, the same as its desktop test in
+/// run.rs runs.
+const LET_SIZES: [&str; 5] = [
+    "text short data items",
+    "text more",
+    "short more",
+    "data more",
+    "items more",
+];
+
+/// A `let` that `set` changes holds every value its `Length` allows where
+/// `int` has 16 bits, as on the desktop.
+#[test]
+fn keeps_a_set_let_in_the_size_its_length_gives_where_int_has_16_bits() {
+    runs_cases_as_on_the_desktop("let_sizes", &LET_SIZES);
+}
+
 /// Runs each case of the program `name`, with its `test` and `unchecked`
 /// targets, on z88dk and on the desktop, and expects the same from both.
 fn runs_cases_as_on_the_desktop(name: &str, cases: &[&str]) {

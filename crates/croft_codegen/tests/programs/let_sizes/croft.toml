@@ -1,0 +1,14 @@
+[package]
+name = "let_sizes"
+
+[target.test]
+main = "Start.run"
+strings_length = 8
+bytes_length = 16
+
+# The same program with its checks turned off.
+[target.unchecked]
+main = "Start.run"
+strings_length = 8
+bytes_length = 16
+checks = false

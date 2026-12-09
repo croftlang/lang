@@ -189,12 +189,25 @@ impl<'g, 'a> Writer<'g, 'a> {
     }
 
     /// The C string a checked build stops with when a string or `Bytes` of
-    /// type `from` doesn't fit `target`, of type `to`: `plain`, unless
-    /// `target` is the result. A result with a `Length` of its own names it,
+    /// type `from` doesn't fit `target`, of type `to`: `plain`, unless the
+    /// `let` or field being written has a `Length` that much room can't
+    /// hold, which it names, or `target` is the result. A result with a
+    /// `Length` of its own names it,
     /// and one with none names what gives it back and says how to give it a
     /// `Length` long enough for `from`, since a caller sizes what it keeps
     /// from the result's type.
     pub fn too_long_message(&self, target: &str, from: &Type, to: &Type, plain: &str) -> String {
+        let room = self.gen.bound(to);
+
+        // A `let` or field kept in the size its `Length` gives it is too
+        // short for a value that breaks that `Length`, so the message names it.
+        let broken = (self.growing.as_ref())
+            .filter(|length| unbounded(&length.ty) == unbounded(to) && length.most <= room);
+
+        if let (Some(length), false) = (broken, target.starts_with("(*out)")) {
+            return length.message.clone();
+        }
+
         let Returns::Value(result) = &self.returns else {
             return c_string(plain);
         };
@@ -202,11 +215,6 @@ impl<'g, 'a> Writer<'g, 'a> {
         if self.label.is_empty() || !target.starts_with("(*out)") {
             return c_string(plain);
         }
-
-        let room = self.gen.bound(to);
-
-        let broken = (self.growing.as_ref())
-            .filter(|length| unbounded(&length.ty) == unbounded(to) && length.most <= room);
 
         if let Some(length) = broken {
             return length.message.clone();
