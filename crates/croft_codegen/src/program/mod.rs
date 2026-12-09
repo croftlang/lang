@@ -122,13 +122,16 @@ impl<'a> Generator<'a> {
             .map(|file| file.contents.as_str())
             .collect();
 
+        let [runtime_header_file, runtime_file, header_file, source_file] =
+            croft_analysis::manifest::GENERATED_FILES;
+
         let mut files = vec![
             GeneratedFile {
-                name: "croft.h".to_string(),
+                name: runtime_header_file.to_string(),
                 contents: runtime_header,
             },
             GeneratedFile {
-                name: "croft_runtime.c".to_string(),
+                name: runtime_file.to_string(),
                 // `croft_fail` is always kept: `CROFT_CHECK` in croft.h calls it.
                 contents: runtime::trim_runtime(
                     RUNTIME_SOURCE,
@@ -139,11 +142,11 @@ impl<'a> Generator<'a> {
                 ),
             },
             GeneratedFile {
-                name: "program.h".to_string(),
+                name: header_file.to_string(),
                 contents: header,
             },
             GeneratedFile {
-                name: "program.c".to_string(),
+                name: source_file.to_string(),
                 contents: source,
             },
         ];
