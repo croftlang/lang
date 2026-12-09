@@ -40,6 +40,8 @@ mod string;
 mod type_path;
 mod variant;
 
+pub(super) use let_constraints::children;
+
 use std::collections::HashMap;
 
 use croft_syntax::ast::{AdapterDecl, AggregateDecl, Identifier};

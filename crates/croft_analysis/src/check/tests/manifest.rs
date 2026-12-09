@@ -132,7 +132,7 @@ fn check_shop(adapters: &str) -> Vec<String> {
 
 /// Checks `source` with a `croft.toml` whose test target runs `Main` and
 /// binds `adapters`.
-fn check_source(source: &str, adapters: &str) -> Vec<String> {
+pub(super) fn check_source(source: &str, adapters: &str) -> Vec<String> {
     let text = toml(&format!(
         "[target.test]\nmain = \"Main.run\"\n\n[target.test.adapters]\n{adapters}"
     ));

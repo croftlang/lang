@@ -388,7 +388,7 @@ fn field_values(fields: &[FieldValue]) -> Vec<&Expr> {
 }
 
 /// The expressions directly inside `value`, apart from the statements of a block.
-fn children(value: &Expr) -> Vec<&Expr> {
+pub(in crate::check) fn children(value: &Expr) -> Vec<&Expr> {
     match &value.kind {
         ExprKind::Field(inner, _)
         | ExprKind::Unary(_, inner)
