@@ -45,13 +45,18 @@ const RUNTIME_HEADER: &str = include_str!("../runtime/croft.h");
 /// The runtime's C source, before unused functions are left out.
 const RUNTIME_SOURCE: &str = concat!(
     include_str!("../runtime/croft_runtime.c"),
-    include_str!("../runtime/arithmetic.c"),
     include_str!("../runtime/decimal.c"),
     include_str!("../runtime/bytes.c"),
     include_str!("../runtime/saving.c"),
     include_str!("../runtime/encoding.c"),
     include_str!("../runtime/debug.c")
 );
+/// The whole-number arithmetic the runtime gives, written into `program.c`
+/// rather than `croft_runtime.c`: a C compiler only inlines a function
+/// whose body it can see, and `croft_int_add` in a loop is worth inlining.
+/// The functions keep their names and prototypes in croft.h, so runtime
+/// functions still call them, and an 8-bit build has each one once.
+const ARITHMETIC_SOURCE: &str = include_str!("../runtime/arithmetic.c");
 
 impl<'a> Generator<'a> {
     /// Every generated file: the header, the program's C file and the C
@@ -91,7 +96,7 @@ impl<'a> Generator<'a> {
         );
 
         let source = format!(
-            "{banner}#include \"program.h\"\n\n{globals}\n{adapter_state}{init}{checks}{equalities}{debugs}{sorts}{functions}{copies}{commands}{events}{storage}{adapters}{serializers}{repositories}{error_names}{main}"
+            "{globals}\n{adapter_state}{init}{checks}{equalities}{debugs}{sorts}{functions}{copies}{commands}{events}{storage}{adapters}{serializers}{repositories}{error_names}{main}"
         );
 
         let runtime_header = RUNTIME_HEADER
@@ -125,6 +130,21 @@ impl<'a> Generator<'a> {
         let [runtime_header_file, runtime_file, header_file, source_file] =
             croft_analysis::manifest::GENERATED_FILES;
 
+        // `croft_fail` is always kept: `CROFT_CHECK` in croft.h calls it.
+        let [runtime_source, mut arithmetic]: [String; 2] = runtime::trim_parts(
+            &[RUNTIME_SOURCE, ARITHMETIC_SOURCE],
+            &runtime::with_macros(
+                RUNTIME_HEADER,
+                &format!("croft_fail\n{header}{source}{reached}"),
+            ),
+        )
+        .try_into()
+        .expect("a trimmed text for each part");
+
+        if !arithmetic.is_empty() {
+            arithmetic.push('\n');
+        }
+
         let mut files = vec![
             GeneratedFile {
                 name: runtime_header_file.to_string(),
@@ -132,14 +152,7 @@ impl<'a> Generator<'a> {
             },
             GeneratedFile {
                 name: runtime_file.to_string(),
-                // `croft_fail` is always kept: `CROFT_CHECK` in croft.h calls it.
-                contents: runtime::trim_runtime(
-                    RUNTIME_SOURCE,
-                    &runtime::with_macros(
-                        RUNTIME_HEADER,
-                        &format!("croft_fail\n{header}{source}{reached}"),
-                    ),
-                ),
+                contents: runtime_source,
             },
             GeneratedFile {
                 name: header_file.to_string(),
@@ -147,7 +160,7 @@ impl<'a> Generator<'a> {
             },
             GeneratedFile {
                 name: source_file.to_string(),
-                contents: source,
+                contents: format!("{banner}#include \"{header_file}\"\n\n{arithmetic}{source}"),
             },
         ];
 

@@ -1,9 +1,10 @@
-
 /* Whole numbers: exactly 32 bits on every machine. Arithmetic past them
    stops the program when checks are on, and wraps around in 32 bits when
    they are off; dividing by zero stops it, or gives 0. The work is done in
    unsigned numbers, where C says what happens past the end, and never in
-   signed ones, where it does not. */
+   signed ones, where it does not. These functions are written into the
+   program's own C file, not the runtime's, so the C compiler can inline
+   them where they're called, as in a loop that adds up. */
 
 /* The number whose 32 bits are the low 32 bits of bits, without relying on
    the compiler to wrap a number too big for a croft_int. */
@@ -163,21 +164,6 @@ double croft_float_clamp(double number, double low, double high)
         number = high;
     }
     return number < low ? low : number;
-}
-
-/* A Float as text with six significant digits, as printf's %g writes it:
-   2.5, -0.125 or 1.23457e+06. Characters past capacity are left out. */
-void croft_float_to_string(double value, char *out, croft_u16 *length, croft_u16 capacity)
-{
-    char digits[32];
-    croft_u16 count;
-    sprintf(digits, "%g", value);
-    count = 0;
-    while (digits[count] != '\0' && count < capacity) {
-        out[count] = digits[count];
-        count++;
-    }
-    *length = count;
 }
 
 /* The checked arithmetic of Std.Numbers: whether the answer fits in 32

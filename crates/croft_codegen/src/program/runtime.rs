@@ -12,8 +12,18 @@ struct Piece<'r> {
 
 /// The runtime source with every function that `program` doesn't reach,
 /// directly or through other runtime functions, left out.
+#[cfg(test)]
 pub fn trim_runtime(runtime: &str, program: &str) -> String {
-    let (preamble, pieces) = split_functions(runtime);
+    trim_parts(&[runtime], program).remove(0)
+}
+
+/// Each part of the runtime with every function that `program` doesn't
+/// reach left out. A function in one part can call one in another, so
+/// what's reached is worked out over every part at once.
+pub fn trim_parts(parts: &[&str], program: &str) -> Vec<String> {
+    let split: Vec<(String, Vec<Piece<'_>>)> =
+        parts.iter().map(|part| split_functions(part)).collect();
+    let pieces: Vec<&Piece<'_>> = split.iter().flat_map(|(_, pieces)| pieces).collect();
     let mut kept = vec![false; pieces.len()];
     let mut reached = vec![program.to_string()];
 
@@ -33,15 +43,22 @@ pub fn trim_runtime(runtime: &str, program: &str) -> String {
         }
     }
 
-    let mut source = preamble;
+    let mut kept = kept.into_iter();
 
-    for (piece, keep) in pieces.iter().zip(kept) {
-        if keep {
-            source.push_str(&piece.text);
-        }
-    }
+    split
+        .iter()
+        .map(|(preamble, pieces)| {
+            let mut source = preamble.clone();
 
-    source
+            for (piece, keep) in pieces.iter().zip(kept.by_ref()) {
+                if keep {
+                    source.push_str(&piece.text);
+                }
+            }
+
+            source
+        })
+        .collect()
 }
 
 /// `program` and the body of each macro in `header` that it uses, such as
@@ -134,7 +151,7 @@ fn is_comment_or_blank(line: &str) -> bool {
 /// Tests for leaving out runtime functions the program never calls.
 #[cfg(test)]
 mod tests {
-    use super::trim_runtime;
+    use super::{trim_parts, trim_runtime};
 
     /// A small runtime: one function used directly, one through it, and one
     /// never called.
@@ -151,5 +168,23 @@ mod tests {
         assert!(trimmed.contains("/* Used by both. */"));
         assert!(!trimmed.contains("croft_unused"));
         assert!(!trimmed.contains("Never called"));
+    }
+
+    /// A function kept in one part keeps what it calls in another, and each
+    /// part gives back only its own functions.
+    #[test]
+    fn keeps_what_one_part_calls_in_another() {
+        let other = "int croft_called(void)\n{\n    return 3;\n}\n\nint croft_left(void)\n{\n    return 4;\n}\n";
+        let trimmed = trim_parts(&[RUNTIME, other], "x = croft_called() + croft_used();");
+        assert!(trimmed[0].contains("int croft_used(void)"));
+        assert!(!trimmed[0].contains("croft_called(void)"));
+        assert!(trimmed[1].contains("int croft_called(void)"));
+        assert!(!trimmed[1].contains("croft_left"));
+
+        let through = "int croft_through(void)\n{\n    return croft_used();\n}\n";
+        let trimmed = trim_parts(&[RUNTIME, through], "x = croft_through();");
+        assert!(trimmed[0].contains("int croft_used(void)"));
+        assert!(trimmed[0].contains("static int helper(void)"));
+        assert!(trimmed[1].contains("int croft_through(void)"));
     }
 }
