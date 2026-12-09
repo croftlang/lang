@@ -14,6 +14,8 @@ mod program;
 mod report;
 /// C type definitions and sizes.
 mod types;
+/// How much each value holds on a target, for the editor's hover.
+mod value_sizes;
 
 use croft_analysis::Program;
 
@@ -21,6 +23,7 @@ pub use generator::Generator;
 pub use report::{
     generate_with_report, size_report, Capacities, FrameSize, SizeReport, Stack, TypeSize,
 };
+pub use value_sizes::{value_sizes, Holds, SizeSource, ValueSize, ValueSizes};
 
 /// One generated file: its name and its contents.
 pub struct GeneratedFile {

@@ -305,6 +305,19 @@ impl Sizes {
         }
     }
 
+    /// Whether some `Length` sizes every list of this item type with none
+    /// of its own, rather than the default.
+    pub fn has_list_length(&self, item: &Type) -> bool {
+        self.list_capacity.contains_key(&unbounded(item))
+    }
+
+    /// Whether some `Length` sizes every map or set of this type with none
+    /// of its own, rather than the default.
+    pub fn has_length(&self, ty: &Type) -> bool {
+        let ty = unbounded(ty);
+        self.map_capacity.contains_key(&ty) || self.set_capacity.contains_key(&ty)
+    }
+
     /// The most items a list of this item type can hold.
     pub fn list_capacity(&self, item: &Type) -> i64 {
         self.list_capacity

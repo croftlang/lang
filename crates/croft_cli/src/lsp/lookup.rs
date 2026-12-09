@@ -12,6 +12,7 @@ use croft_syntax::ast::{DomainDecl, Field, Identifier};
 use croft_syntax::{SourceId, Span};
 
 use super::session::ProjectState;
+use super::sizes::describe_size;
 
 /// Something with a name under the cursor.
 pub enum Found<'a> {
@@ -324,8 +325,44 @@ pub fn definition(state: &ProjectState, found: &Found) -> Option<(Span, usize)> 
     }
 }
 
-/// Markdown for hovering over the thing under the cursor.
+/// Markdown for hovering over the thing under the cursor: what it is, and
+/// for a `let`, parameter, field or function, what it holds on each target.
 pub fn hover(state: &ProjectState, found: &Found) -> Option<String> {
+    let markdown = described(state, found)?;
+
+    let Some(size) = declared_at(state, found).and_then(|span| describe_size(state, span)) else {
+        return Some(markdown);
+    };
+
+    // The size goes straight under the declaration, before its doc.
+    let Some(end) = markdown.find("\n```").map(|at| at + "\n```".len()) else {
+        return Some(format!("{markdown}\n\n{size}"));
+    };
+
+    Some(format!(
+        "{}\n\n{size}{}",
+        &markdown[..end],
+        &markdown[end..]
+    ))
+}
+
+/// Where the name under the cursor is declared, for finding its size: a
+/// `let` or parameter, a field, or a function for its result.
+fn declared_at(state: &ProjectState, found: &Found) -> Option<Span> {
+    match found {
+        Found::Local(local) => local.defined,
+        Found::Reference(reference) => declaration_span(state, &reference.target, &reference.name),
+        Found::Declaration(target, span) => {
+            Some(declaration_span(state, target, last_part(&target.name)).unwrap_or(*span))
+        }
+        Found::Member(member) => member.defined,
+        Found::MemberDeclaration(member) => Some(member.name.span),
+        Found::Context(..) | Found::Builtin(_) => None,
+    }
+}
+
+/// Markdown for what the thing under the cursor is.
+fn described(state: &ProjectState, found: &Found) -> Option<String> {
     let (target, written) = match found {
         Found::Local(local) => {
             let mut text = format!("```croft\n{}: {}\n```", local.name, local.ty);
