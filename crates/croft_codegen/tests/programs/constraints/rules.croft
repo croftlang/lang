@@ -103,7 +103,18 @@ context Clinic {
         id: BedId
         sheets: Int where Range(0, 4)
 
+        // An event's fields keep their constraints, however wide the field
+        // is kept in C.
+        event Changed {
+            sheets: Int where Range(0, 100000)
+            turned: Int where Even
+        }
+
         factory Strip(id: BedId, sheets: Int) = Bed { id, sheets }
+
+        command Change(more: Int, turned: Int) = {
+            emit Changed { sheets: sheets + more, turned }
+        }
     }
 
     // `Storage` saves a bed, after checking it against the constraint.
@@ -195,6 +206,18 @@ context Clinic {
             if chosen.contains("repository") {
                 let kept = match Bed.Strip(id: 1, sheets: chosen.length - 1) {
                     Ok(bed) -> Beds.keep(bed).is_ok
+                    Err(_) -> false
+                }
+            }
+            if chosen.contains("event") {
+                let changed = match Bed.Strip(id: 1, sheets: 1) {
+                    Ok(bed) -> (issue Change(more: chosen.length * 100000, turned: 2) on bed).is_ok
+                    Err(_) -> false
+                }
+            }
+            if chosen.contains("event_custom") {
+                let changed = match Bed.Strip(id: 1, sheets: 1) {
+                    Ok(bed) -> (issue Change(more: 1, turned: chosen.length * 2 + 1) on bed).is_ok
                     Err(_) -> false
                 }
             }

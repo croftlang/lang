@@ -101,8 +101,9 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
     }
 
-    /// `emit EnemyDamaged { ... }`: queued until its aggregate is saved, and
-    /// handed to policies once the service ends.
+    /// `emit EnemyDamaged { ... }`: checked against its fields' constraints
+    /// when checks are on, queued until its aggregate is saved, and handed
+    /// to policies once the service ends.
     pub fn emit(&mut self, event: &Path, fields: &[FieldValue]) -> String {
         let Some(aggregate) = self.aggregate.clone() else {
             return "0".to_string();
@@ -129,6 +130,10 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.in_context(&context, |writer| {
             writer.set_event_fields(&found, &target, &starting)
         });
+
+        // An event's fields keep their constraints, as a value's do, so the
+        // event is checked once it's filled in, before it's queued.
+        self.check_fields(&target, &Type::Named(found.clone()));
 
         let owner = Resolved {
             context: self.context.clone(),
