@@ -154,6 +154,14 @@ cargo test -p croft_codegen
 The `croft_codegen` tests generate C for small programs, build it with `cc` in
 strict C89 mode with every warning as an error, and run it.
 
+```sh
+# Build that C with AddressSanitizer and UndefinedBehaviorSanitizer too.
+CROFT_SANITIZE=1 ASAN_OPTIONS=detect_leaks=0 cargo test -p croft_codegen
+```
+
+CI runs this on Linux. It also builds every test program with checks on and
+with `checks = false` and runs each once, failing on any sanitizer report.
+
 ### Code Quality
 
 ```sh

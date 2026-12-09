@@ -17,6 +17,34 @@ pub const FLAGS: [&str; 7] = [
     "-O2",
 ];
 
+/// What `compile` adds when `CROFT_SANITIZE=1`: AddressSanitizer and
+/// UndefinedBehaviorSanitizer, stopping at the first report, at `-O1` so a
+/// report names the line it came from.
+pub const SANITIZER_FLAGS: [&str; 5] = [
+    "-O1",
+    "-g",
+    "-fsanitize=address,undefined",
+    "-fno-sanitize-recover=all",
+    "-fno-omit-frame-pointer",
+];
+
+/// What macOS also needs. With AddressSanitizer on, its headers no longer
+/// turn `sprintf` into the checked builtin, so they warn that it's
+/// deprecated; and `-g` there writes a `.dSYM` folder beside the program,
+/// which the tests that list a folder's files don't expect.
+#[cfg(target_os = "macos")]
+const PLATFORM_SANITIZER_FLAGS: [&str; 2] = ["-g0", "-Wno-deprecated-declarations"];
+
+/// What other systems also need: nothing.
+#[cfg(not(target_os = "macos"))]
+const PLATFORM_SANITIZER_FLAGS: [&str; 0] = [];
+
+/// Whether the tests build C with the sanitizers, which `CROFT_SANITIZE=1`
+/// asks for. It's off by default: a sanitized build takes a few times as long.
+pub fn sanitizing() -> bool {
+    std::env::var("CROFT_SANITIZE").is_ok_and(|value| value == "1")
+}
+
 /// Every source file in a folder and the folders inside it, sorted by path.
 pub fn source_files(folder: &Path) -> Vec<PathBuf> {
     let mut found = Vec::new();
@@ -92,10 +120,19 @@ pub fn has_c_compiler() -> bool {
         .is_ok_and(|o| o.status.success())
 }
 
-/// Runs `cc` in a folder with the strict C89 flags and the given arguments.
+/// Runs `cc` in a folder with the strict C89 flags and the given arguments,
+/// and with the sanitizers when `sanitizing` says so.
 pub fn compile(folder: &Path, extra: &[&str]) -> std::process::Output {
+    let mut sanitizer: Vec<&str> = Vec::new();
+
+    if sanitizing() {
+        sanitizer.extend(SANITIZER_FLAGS);
+        sanitizer.extend(PLATFORM_SANITIZER_FLAGS);
+    }
+
     Command::new("cc")
         .args(FLAGS)
+        .args(sanitizer)
         .args(extra)
         .current_dir(folder)
         .output()

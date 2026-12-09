@@ -91,3 +91,30 @@ jobs:
 
       - name: Test
         run: cargo test -p croft_codegen --test z88dk
+
+  sanitizers:
+    name: sanitizers on the generated C
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install libcurl
+        run: sudo apt-get update && sudo apt-get install -y libcurl4-openssl-dev
+
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      # Every codegen test builds its C with AddressSanitizer and
+      # UndefinedBehaviorSanitizer, so the programs run with the arguments
+      # and input the tests give them, and sanitizers.rs also runs every
+      # program with checks on and off. Any report fails the test.
+      - name: Test
+        env:
+          CROFT_SANITIZE: "1"
+          ASAN_OPTIONS: detect_leaks=0
+        run: cargo test -p croft_codegen
