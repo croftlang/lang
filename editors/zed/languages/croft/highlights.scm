@@ -104,6 +104,7 @@
   "repository"
   "for"
   "contexts"
+  "uses"
   "calls"
   "let"
   "set"
