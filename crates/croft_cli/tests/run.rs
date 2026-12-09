@@ -144,6 +144,19 @@ void read_key(croft_int *out)
 }
 ";
 
+/// The native function for `NativeKeyboard`, stopping the program with
+/// `SIGSEGV` once it has read the key.
+const CRASHING_KEYS_C: &str = "\
+#include <signal.h>
+#include \"program.h\"
+
+void read_key(croft_int *out)
+{
+    *out = 7;
+    raise(SIGSEGV);
+}
+";
+
 /// Whether a C compiler named `cc` is installed.
 fn has_c_compiler() -> bool {
     Command::new("cc")
@@ -414,5 +427,29 @@ fn builds_optimised_with_warnings_as_errors_except_in_native_c() {
 
     assert!(has(ours, "-Werror"), "{ours}");
     assert!(!has(native, "-Werror"), "{native}");
+    fs::remove_dir_all(folder).ok();
+}
+
+#[cfg(unix)]
+#[test]
+fn says_which_signal_stopped_the_program() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let folder = project_with("signal", NATIVE_KEYBOARD, Some(NATIVE_MANIFEST));
+    fs::write(folder.join("keys.c"), CRASHING_KEYS_C).unwrap();
+
+    let ran = croft_run(&folder, &[]);
+
+    // As shells do: 128 plus the signal's number, 11 for `SIGSEGV`.
+    assert_eq!(ran.status.code(), Some(139), "{}", errors(&ran));
+    assert!(
+        errors(&ran).ends_with("error: the program stopped with signal 11 (SIGSEGV)\n"),
+        "{}",
+        errors(&ran)
+    );
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "");
+
     fs::remove_dir_all(folder).ok();
 }
