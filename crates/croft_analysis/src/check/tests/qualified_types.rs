@@ -24,7 +24,7 @@ fn takes_a_built_in_standard_type_with_its_context_in_front_wherever_a_type_is_w
              prices: Std.Collections.Map<String, Std.Numbers.Decimal<2>> where Length(0, 20)\n\
              seen: Std.Collections.Set<Int>\n\
          }\n\
-         fn count(items: Std.Collections.Set<Int>): Int = items.length\n\
+         fn count(items: Std.Collections.Set<Int>): Int = items.length()\n\
          fn single(amount: Int): Std.Collections.Map<String, Int> = [\"a\": amount]\n\
          fn boxed(items: Std.Collections.Set<Int>): Box<Std.Collections.Set<Int>> =\n\
              Box { item: items, count: 1 }\n\
@@ -33,7 +33,7 @@ fn takes_a_built_in_standard_type_with_its_context_in_front_wherever_a_type_is_w
              let price: Std.Numbers.Decimal<2> = 1.25\n\
              let stock = Stock { prices: [\"tea\": price], seen: [1, 2] }\n\
              let plain: Box<Set<Int>> = boxed(stock.seen)\n\
-             m.get(\"a\").unwrap_or(0) + count(stock.seen) + single(4).length + plain.count\n\
+             m.get(\"a\").unwrap_or(0) + count(stock.seen) + single(4).length() + plain.count\n\
          }";
 
     assert_eq!(errors(&shop(items)), Vec::<String>::new());
@@ -66,10 +66,10 @@ fn takes_a_built_in_standard_type_with_its_context_in_front_from_the_domain() {
 #[test]
 fn takes_a_built_in_standard_type_with_its_context_in_front_without_an_import() {
     let source = "context Shop {\n\
-         fn f(seen: Std.Collections.Set<Int>, price: Std.Numbers.Decimal<2>): Int = seen.length\n\
+         fn f(seen: Std.Collections.Set<Int>, price: Std.Numbers.Decimal<2>): Int = seen.length()\n\
          fn g(): Int = {\n\
              let m: Std.Collections.Map<String, Int> = [\"a\": 5]\n\
-             m.length\n\
+             m.length()\n\
          }\n\
      }";
 

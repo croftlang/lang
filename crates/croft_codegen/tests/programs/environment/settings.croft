@@ -12,7 +12,7 @@ context Settings {
                 match names.get(index) {
                     Some(name) -> match Environment.get(name) {
                         Some(found) -> {
-                            Console.print(found.length.to_string())
+                            Console.print(found.length().to_string())
                             Console.print(found)
                         }
                         None -> Console.print("unset")

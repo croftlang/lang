@@ -53,8 +53,8 @@ service Start {
     calls { Arguments }
   } = {
     let given = Arguments.all()
-    let chosen = given.first.unwrap_or("")
-    let more = given.length - 1
+    let chosen = given.first().unwrap_or("")
+    let more = given.length() - 1
     let small = 356 + more
     let large = 65636 + more
     let base = Pos { x: 1, y: 2 }

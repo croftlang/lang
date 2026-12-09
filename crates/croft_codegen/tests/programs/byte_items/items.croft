@@ -21,7 +21,7 @@ context Packets {
       calls { Arguments }
     } = {
       let given = Arguments.all()
-      let place = given.first.unwrap_or("literal")
+      let place = given.first().unwrap_or("literal")
       let number = given.get(1).unwrap_or("0").to_int().unwrap_or(0)
       let low = (number % 256 + 256) % 256
       if place == "literal" {

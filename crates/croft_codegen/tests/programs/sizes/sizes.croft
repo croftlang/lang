@@ -22,7 +22,7 @@ aggregate Truck {
 
     // A command's parameter sizes the list too.
     command Load(crates: List<Crate> where Length(0, 6)) = {
-        set loaded = crates.length
+        set loaded = crates.length()
     }
 }
 
@@ -40,7 +40,7 @@ fn check(ok: Bool): Result<Unit, WrongAnswer> = {
 
 service Start {
     fn run(): Result<Unit, WrongAnswer> = {
-        check(timetable().length == 5)?
+        check(timetable().length() == 5)?
         check(timetable().sum(stop -> stop.code) == 15)?
         let crates = [Crate { weight: 1 }, Crate { weight: 2 }, Crate { weight: 3 }, Crate { weight: 4 }]
         let truck = Truck.Park(id: 1)?

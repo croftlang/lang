@@ -9,7 +9,7 @@ context Pages {
         fn run(): Result<Unit, FileError> {
             calls { Files, Console, Arguments }
         } = {
-            let folder = Arguments.all().first.unwrap_or(".")
+            let folder = Arguments.all().first().unwrap_or(".")
             let names = Files.list(folder)?
             loop (let index where Range(0, 15)) {
                 match names.get(index) {

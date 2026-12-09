@@ -103,7 +103,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
     }
 
-    /// `map.keys` or `map.values`, as a list with room for every entry.
+    /// `map.keys()` or `map.values()`, as a list with room for every entry.
     pub fn map_list(&mut self, map: &str, map_type: &Type, item: &Type, field: &str) -> String {
         let entries = self.gen.sizes.map_capacity(map_type);
         let list_type = self.gen.list_type(item.clone(), entries);

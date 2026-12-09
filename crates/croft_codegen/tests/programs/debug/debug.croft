@@ -56,7 +56,7 @@ service Start {
         let stronger = dose with { mg: 500 }
         let other = dose with { name: "ibuprofen" }
         let given = debug([dose, stronger, other])
-        debug_stop(given.length)
+        debug_stop(given.length())
         debug(1)
         Ok(Unit)
     }

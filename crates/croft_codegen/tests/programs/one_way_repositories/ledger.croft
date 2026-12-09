@@ -60,7 +60,7 @@ context Books {
         } = {
             Ledgers.keep(Ledger.Open(id: 3, balance: 40)?)?
             let page = Archives.find(2)?
-            check(page.is_none)
+            check(page.is_none())
         }
     }
 }

@@ -34,7 +34,7 @@ service Check {
         check(high == [7, 8, 9])?
 
         // An argument only known while the program runs.
-        let start = evens.length
+        let start = evens.length()
         let later: List<Int> where Length(0, 10) = []
         loop (let i where Range(0, 9), AtLeast(start)) {
             set later = later.add(i)
@@ -43,13 +43,13 @@ service Check {
 
         // An argument that calls a port, worked out once before the loop.
         let given: List<Int> where Length(0, 10) = []
-        loop (let i where Range(0, 9), AtLeast(Arguments.all().length + 8)) {
+        loop (let i where Range(0, 9), AtLeast(Arguments.all().length() + 8)) {
             set given = given.add(i)
         }
         check(given == [8, 9])?
 
         // A `Range` whose end is only known while the program runs.
-        let top = high.length
+        let top = high.length()
         let first: List<Int> where Length(0, 10) = []
         loop (let i where Range(0, top), Even) {
             set first = first.add(i)
@@ -95,6 +95,6 @@ service Check {
         loop (let i where Range(0, 3), AtLeast(10)) {
             set none = none.add(i)
         }
-        check(none.length == 0)
+        check(none.length() == 0)
     }
 }

@@ -11,8 +11,8 @@ context Notes {
       calls { Files, Console, Arguments }
     } = {
       let arguments = Arguments.all()
-      let path = arguments.first.unwrap_or("")
-      let text = arguments.last.unwrap_or("")
+      let path = arguments.first().unwrap_or("")
+      let text = arguments.last().unwrap_or("")
       Files.write(path, text.to_bytes())?
       Console.print("written")
     }

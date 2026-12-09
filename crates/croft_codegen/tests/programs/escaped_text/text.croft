@@ -21,9 +21,9 @@ domain Program {
   Console.print("tab\there")
   Console.print("café ünï 日本")
   Console.print("日本/")
-  Console.print("café".length.to_string())
+  Console.print("café".length().to_string())
   Console.print(keep("café").name)
-  if Arguments.all().length > 0 {
-    Console.print(keep("café" + Arguments.all().length.to_string()).name)
+  if Arguments.all().length() > 0 {
+    Console.print(keep("café" + Arguments.all().length().to_string()).name)
   }
 }

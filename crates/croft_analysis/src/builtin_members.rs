@@ -8,6 +8,51 @@ use crate::facts::MemberKind;
 use crate::symbols::SymbolKind;
 use crate::types::Type;
 
+/// What the built-in method `name` of `ty` gives back when it takes no
+/// arguments, such as `Int` for `text.length()` or `List<K>` for
+/// `map.keys()`. These are methods, so they're written with brackets.
+/// Strings, bytes and lists code generation keeps in their own size count as
+/// the type they hold.
+pub fn zero_argument_method(ty: &Type, name: &str) -> Option<Type> {
+    let found = match (ty, name) {
+        (
+            Type::String
+            | Type::Text(_)
+            | Type::Borrowed(_)
+            | Type::Bytes
+            | Type::SizedBytes(_)
+            | Type::List(_)
+            | Type::SizedList(..)
+            | Type::Map(..)
+            | Type::Set(_),
+            "length",
+        ) => Type::Int,
+        (
+            Type::String
+            | Type::Text(_)
+            | Type::Borrowed(_)
+            | Type::Bytes
+            | Type::SizedBytes(_)
+            | Type::List(_)
+            | Type::SizedList(..)
+            | Type::Map(..)
+            | Type::Set(_),
+            "is_empty",
+        ) => Type::Bool,
+        (Type::List(item) | Type::SizedList(item, _), "first" | "last") => {
+            Type::option((**item).clone())
+        }
+        (Type::Set(item), "items") => Type::list((**item).clone()),
+        (Type::Map(key, _), "keys") => Type::list((**key).clone()),
+        (Type::Map(_, value), "values") => Type::list((**value).clone()),
+        (Type::Option(_), "is_some" | "is_none") => Type::Bool,
+        (Type::Result(..), "is_ok" | "is_err") => Type::Bool,
+        _ => return None,
+    };
+
+    Some(found)
+}
+
 /// The built-in fields and methods of a type.
 pub fn built_in_members(ty: &Type) -> Vec<(&'static str, MemberKind)> {
     use MemberKind::{Field, Operation};
@@ -17,61 +62,53 @@ pub fn built_in_members(ty: &Type) -> Vec<(&'static str, MemberKind)> {
         |names: &[&'static str]| names.iter().map(|n| (*n, Operation)).collect::<Vec<_>>();
 
     let mut members = match ty {
-        Type::String => {
-            let mut members = fields(&["length", "is_empty"]);
-
-            members.extend(methods(&[
-                "contains",
-                "starts_with",
-                "ends_with",
-                "to_upper",
-                "to_lower",
-                "trim",
-                "slice",
-                "split",
-                "to_int",
-                "to_decimal",
-                "to_bytes",
-                "code_at",
-                "index_of",
-                "replace",
-                "lines",
-                "repeat",
-                "pad_left",
-                "pad_right",
-                "percent_encode",
-                "percent_decode",
-            ]));
-
-            members
-        }
-        Type::Bytes => {
-            let mut members = fields(&["length", "is_empty"]);
-            members.extend(methods(&[
-                "get",
-                "set",
-                "add",
-                "slice",
-                "get_u16",
-                "get_u16_be",
-                "add_u16",
-                "add_u16_be",
-                "to_text",
-                "to_hex",
-                "to_base64",
-                "crc16",
-                "crc32",
-            ]));
-            members
-        }
+        Type::String => methods(&[
+            "length",
+            "is_empty",
+            "contains",
+            "starts_with",
+            "ends_with",
+            "to_upper",
+            "to_lower",
+            "trim",
+            "slice",
+            "split",
+            "to_int",
+            "to_decimal",
+            "to_bytes",
+            "code_at",
+            "index_of",
+            "replace",
+            "lines",
+            "repeat",
+            "pad_left",
+            "pad_right",
+            "percent_encode",
+            "percent_decode",
+        ]),
+        Type::Bytes => methods(&[
+            "length",
+            "is_empty",
+            "get",
+            "set",
+            "add",
+            "slice",
+            "get_u16",
+            "get_u16_be",
+            "add_u16",
+            "add_u16_be",
+            "to_text",
+            "to_hex",
+            "to_base64",
+            "crc16",
+            "crc32",
+        ]),
         Type::List(item) => {
-            let mut members = fields(&["length", "is_empty", "first", "last"]);
-
-            members.extend(methods(&[
-                "contains", "get", "add", "drop", "take", "filter", "all", "any", "count", "find",
-                "sum", "min_by", "max_by", "map", "reverse", "sort_by", "unique", "insert", "fold",
-                "split",
-            ]));
+            let mut members = methods(&[
+                "length", "is_empty", "first", "last", "contains", "get", "add", "drop", "take",
+                "filter", "all", "any", "count", "find", "sum", "min_by", "max_by", "map",
+                "reverse", "sort_by", "unique", "insert", "fold", "split",
+            ]);
 
             if item.named(&[SymbolKind::Entity]).is_some() {
                 members.extend(methods(&["remove", "replace"]));
@@ -89,26 +126,12 @@ pub fn built_in_members(ty: &Type) -> Vec<(&'static str, MemberKind)> {
 
             members
         }
-        Type::Map(..) => {
-            let mut members = fields(&["length", "is_empty", "keys", "values"]);
-            members.extend(methods(&["get", "set", "remove", "contains"]));
-            members
-        }
-        Type::Set(_) => {
-            let mut members = fields(&["length", "is_empty", "items"]);
-            members.extend(methods(&["add", "remove", "contains"]));
-            members
-        }
-        Type::Option(_) => {
-            let mut members = fields(&["is_some", "is_none"]);
-            members.extend(methods(&["map", "unwrap_or"]));
-            members
-        }
-        Type::Result(..) => {
-            let mut members = fields(&["is_ok", "is_err"]);
-            members.extend(methods(&["map", "map_err", "unwrap_or"]));
-            members
-        }
+        Type::Map(..) => methods(&[
+            "length", "is_empty", "keys", "values", "get", "set", "remove", "contains",
+        ]),
+        Type::Set(_) => methods(&["length", "is_empty", "items", "add", "remove", "contains"]),
+        Type::Option(_) => methods(&["is_some", "is_none", "map", "unwrap_or"]),
+        Type::Result(..) => methods(&["is_ok", "is_err", "map", "map_err", "unwrap_or"]),
         Type::Int => methods(&["to_string", "to_hex"]),
         Type::Float => methods(&["to_string"]),
         Type::Decimal(_) => methods(&["to_string", "round"]),

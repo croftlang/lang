@@ -74,7 +74,7 @@ context Shop {
             calls { Shelves, Tills }
         } = {
             let nothing = Shelves.find(4)?
-            check(nothing.is_none)?
+            check(nothing.is_none())?
             Shelves.keep(Shelf.Stock(id: 4, stock: 10)?)?
             let kept = Shelves.find(4)?
             check(kept.map(shelf -> shelf.stock).unwrap_or(0) == 10)?
@@ -90,7 +90,7 @@ context Shop {
             Tills.save(Till.Open(id: 1, cash: 20)?)?
             Tills.save(Till.Open(id: 2, cash: 80)?)?
             let rich = Tills.holding_over(50)?
-            check(rich.length == 1)
+            check(rich.length() == 1)
         }
     }
 }

@@ -41,7 +41,7 @@ fn suggests_the_standard_context_a_misspelt_type_meant() {
 #[test]
 fn suggests_the_standard_context_a_misspelt_built_in_type_meant() {
     assert_error(
-        "context Shop {\n fn f(prices: Std.Colections.Map<String, Int>): Int = prices.length\n}",
+        "context Shop {\n fn f(prices: Std.Colections.Map<String, Int>): Int = prices.length()\n}",
         "there's no standard context `Std.Colections`; did you mean `Std.Collections`?",
     );
 }

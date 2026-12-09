@@ -31,7 +31,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
         self.note(Some(value.id), Meaning::Property);
 
-        self.property(&ty, field)
+        self.property(inner, &ty, field)
     }
 
     /// A dotted expression whose first name is not a value in scope is a path to a declaration.

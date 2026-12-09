@@ -6,6 +6,7 @@
 //! earlier version of the file. Names are matched by what they are called,
 //! and locals by roughly where they are, so that this still works.
 
+use croft_analysis::builtin_members::zero_argument_method;
 use croft_analysis::symbols::{name_parts, split_name, SymbolKind};
 use croft_analysis::types::{Resolved, Type};
 use croft_analysis::{built_in_members, MemberKind, Model};
@@ -71,6 +72,10 @@ pub fn complete(
     let Some(receiver) = typed.strip_suffix('.') else {
         return in_scope(state, &model, context, id, line);
     };
+
+    // A method that takes nothing reads like a field in a chain:
+    // `stock.keys().` offers what a list has.
+    let receiver = receiver.replace("()", "");
 
     let chain: Vec<&str> = receiver
         .rsplit(|c: char| !is_word_char(c) && c != '.')
@@ -201,7 +206,8 @@ fn path(names: &[&str]) -> Path {
     Path { segments }
 }
 
-/// The type of a field of a value of type `ty`.
+/// The type of a field of a value of type `ty`, or what a built-in method
+/// that takes nothing gives back, such as `keys` of a map.
 fn field_type(state: &ProjectState, model: &Model, ty: &Type, name: &str) -> Option<Type> {
     let members = &state.analysis.program.facts.members;
 
@@ -209,6 +215,10 @@ fn field_type(state: &ProjectState, model: &Model, ty: &Type, name: &str) -> Opt
         .find(|m| m.name == name && m.receiver == *ty && m.kind == MemberKind::Field)
     {
         return Some(member.ty.clone());
+    }
+
+    if let Some(found) = zero_argument_method(ty, name) {
+        return Some(found);
     }
 
     let Type::Named(named) = ty else {
@@ -280,7 +290,14 @@ fn members_of(state: &ProjectState, model: &Model, ty: &Type) -> Vec<CompletionI
         match model.built_in_member(ty, name, None) {
             Some(member) => {
                 let about = lookup::about_built_in_member(&member, ty);
-                items.push(item(name, kind, &member.written(), &about, 2));
+                let mut offered = item(name, kind, &member.written(), &about, 2);
+
+                // A method that takes nothing is written with its brackets.
+                if member.kind == MemberKind::Operation && member.parameters.is_empty() {
+                    offered.insert_text = Some(format!("{name}()"));
+                }
+
+                items.push(offered);
             }
             None => items.push(item(name, kind, &format!("built into `{ty}`"), "", 2)),
         }

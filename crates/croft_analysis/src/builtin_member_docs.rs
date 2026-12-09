@@ -161,11 +161,12 @@ fn string_member(name: &str, result: Option<&Type>) -> Option<Found> {
     let text = "text: String";
 
     Some(match name {
-        "length" => field(
+        "length" => method(
+            &[],
             "Int",
-            "How many bytes it has in UTF-8: `\"café\".length` is 5.",
+            "How many bytes it has in UTF-8: `\"café\".length()` is 5.",
         ),
-        "is_empty" => field("Bool", "Whether it has no characters."),
+        "is_empty" => method(&[], "Bool", "Whether it has no characters."),
         "contains" => method(&[&text], "Bool", "Whether `text` is somewhere in it."),
         "starts_with" => method(&[&text], "Bool", "Whether it starts with `text`."),
         "ends_with" => method(&[&text], "Bool", "Whether it ends with `text`."),
@@ -267,8 +268,8 @@ fn bytes_member(name: &str) -> Option<Found> {
     let place = "place: Int";
 
     Some(match name {
-        "length" => field("Int", "How many bytes there are."),
-        "is_empty" => field("Bool", "Whether there are no bytes."),
+        "length" => method(&[], "Int", "How many bytes there are."),
+        "is_empty" => method(&[], "Bool", "Whether there are no bytes."),
         "get" => method(
             &[&place],
             "Option<Int>",
@@ -350,10 +351,14 @@ fn list_member(
     let entity = (item.named(&[SymbolKind::Entity])).map(|e| format!("id: {}", identity(e)));
 
     Some(match (name, &entity) {
-        ("length", _) => field("Int", "How many items it has."),
-        ("is_empty", _) => field("Bool", "Whether it has no items."),
-        ("first", _) => field(&maybe, "The first item. `None` when the list is empty."),
-        ("last", _) => field(&maybe, "The last item. `None` when the list is empty."),
+        ("length", _) => method(&[], "Int", "How many items it has."),
+        ("is_empty", _) => method(&[], "Bool", "Whether it has no items."),
+        ("first", _) => method(
+            &[],
+            &maybe,
+            "The first item. `None` when the list is empty.",
+        ),
+        ("last", _) => method(&[], &maybe, "The last item. `None` when the list is empty."),
         ("contains", Some(id)) => method(
             &[id],
             "Bool",
@@ -520,13 +525,15 @@ fn map_member(key: &Type, value: &Type, name: &str) -> Option<Found> {
     let k = format!("key: {key}");
 
     Some(match name {
-        "length" => field("Int", "How many keys it has."),
-        "is_empty" => field("Bool", "Whether it has no keys."),
-        "keys" => field(
+        "length" => method(&[], "Int", "How many keys it has."),
+        "is_empty" => method(&[], "Bool", "Whether it has no keys."),
+        "keys" => method(
+            &[],
             Type::list(key.clone()),
             "Its keys, in the order they were added.",
         ),
-        "values" => field(
+        "values" => method(
+            &[],
             Type::list(value.clone()),
             "The value of each key, in the order the keys were added.",
         ),
@@ -555,9 +562,10 @@ fn set_member(item: &Type, name: &str) -> Option<Found> {
     let i = format!("item: {item}");
 
     Some(match name {
-        "length" => field("Int", "How many items it has."),
-        "is_empty" => field("Bool", "Whether it has no items."),
-        "items" => field(
+        "length" => method(&[], "Int", "How many items it has."),
+        "is_empty" => method(&[], "Bool", "Whether it has no items."),
+        "items" => method(
+            &[],
             Type::list(item.clone()),
             "Its items, in the order they were added.",
         ),
@@ -574,8 +582,8 @@ fn set_member(item: &Type, name: &str) -> Option<Found> {
 
 fn option_member(item: &Type, name: &str, result: Option<&Type>) -> Option<Found> {
     Some(match name {
-        "is_some" => field("Bool", "Whether it holds a value."),
-        "is_none" => field("Bool", "Whether it's `None`."),
+        "is_some" => method(&[], "Bool", "Whether it holds a value."),
+        "is_none" => method(&[], "Bool", "Whether it's `None`."),
         "map" => {
             let mapped = match result {
                 Some(Type::Option(mapped)) if !mapped.is_unknown() => Some(mapped.to_string()),
@@ -603,8 +611,8 @@ fn option_member(item: &Type, name: &str, result: Option<&Type>) -> Option<Found
 
 fn result_member(value: &Type, error: &Type, name: &str, result: Option<&Type>) -> Option<Found> {
     Some(match name {
-        "is_ok" => field("Bool", "Whether it succeeded."),
-        "is_err" => field("Bool", "Whether it failed."),
+        "is_ok" => method(&[], "Bool", "Whether it succeeded."),
+        "is_err" => method(&[], "Bool", "Whether it failed."),
         "map" => {
             let mapped = match result {
                 Some(Type::Result(mapped, _)) if !mapped.is_unknown() => Some(mapped.to_string()),
@@ -772,7 +780,7 @@ mod tests {
         assert_eq!(get.written(), "fn get(place: Int): Option<String>");
         assert_eq!(
             member(&words, "length", None).unwrap().written(),
-            "length: Int"
+            "fn length(): Int"
         );
     }
 

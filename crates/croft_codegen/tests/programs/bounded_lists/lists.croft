@@ -45,7 +45,7 @@ enum Failure {
 // of items holds 40.
 fn total(weights: List<Int> where Length(0, 40)): Int = weights.sum(w -> w)
 
-fn everything(items: List<Item> where Length(0, 40)): Int = items.length
+fn everything(items: List<Item> where Length(0, 40)): Int = items.length()
 
 fn check(ok: Bool): Result<Unit, WrongAnswer> = {
     if ok {
@@ -78,26 +78,26 @@ service Check {
     } = {
         let kit = Kit { items: starter(), weights: [3, 9] }
         check(kit.items == [Item.Rope, Item.Lamp] && kit.weights.get(1) == Some(9))?
-        check(with_flask([Item.Map]) == [Item.Map, Item.Flask] && with_flask([]).length == 1)?
-        check(coins_of(Bag.Pouch(coins: [5, 6])) == [5, 6] && coins_of(Bag.Empty).is_empty)?
+        check(with_flask([Item.Map]) == [Item.Map, Item.Flask] && with_flask([]).length() == 1)?
+        check(coins_of(Bag.Pouch(coins: [5, 6])) == [5, 6] && coins_of(Bag.Empty).is_empty())?
         check(heavy([3, 9, 12]) == [9, 12] && doubled([1, 2]) == [2, 4])?
         check(joined([1, 2]) == [1, 2, 7, 8, 9] && joined([]) == [7, 8, 9])?
-        check(words("up the ma") == ["up", "the", "ma"] && words("").length == 1)?
+        check(words("up the ma") == ["up", "the", "ma"] && words("").length() == 1)?
         // A short list goes where a long one is wanted, and back.
         let one = [1]
         let grown = one.add(2).add(3)
-        check(total(grown) == 6 && grown.length == 3)?
+        check(total(grown) == 6 && grown.length() == 3)?
         let copied = kit with { weights: grown }
         check(copied.weights == [1, 2, 3] && total(copied.weights) == 6)?
         check(everything(kit.items + [Item.Map]) == 3)?
         let kept: List<Int> where Length(0, 10) = [1]
         set kept = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-        check(kept.length == 10 && kept.drop(8) == [9, 10])?
+        check(kept.length() == 10 && kept.drop(8) == [9, 10])?
         let log: List<Int> where Length(0, 7) = []
         set log = log + grown
         set log = log + log
         set log = [0] + log
-        check(log == [0, 1, 2, 3, 1, 2, 3] && log.reverse().first == Some(3))?
+        check(log == [0, 1, 2, 3, 1, 2, 3] && log.reverse().first() == Some(3))?
         // Saved and found again, in a field of its own size.
         let pack = Pack.Open(id: 3)?
         Packs.save(pack)?

@@ -65,7 +65,7 @@ fn keeps_the_callers_private_type_from_the_rest_of_the_template_context() {
 fn passes_the_callers_private_type_on_to_a_third_contexts_generic() {
     let util = "context Util {\n export { both }\n fn pair<T>(a: T, b: T): List<T> = [a, b]\n fn both<T>(item: T): List<T> = pair(item, item)\n}";
     let maths = "context Maths {\n export { wrap }\n import { both } from Util\n fn wrap<T>(item: T): List<T> = both(item)\n}";
-    let shop = "context Shop {\n import { wrap } from Maths\n enum Kind { Small, Large }\n fn total(): Int = match wrap(Kind.Large).first.unwrap_or(Kind.Small) {\n Kind.Small -> 1\n Kind.Large -> 2\n }\n}";
+    let shop = "context Shop {\n import { wrap } from Maths\n enum Kind { Small, Large }\n fn total(): Int = match wrap(Kind.Large).first().unwrap_or(Kind.Small) {\n Kind.Small -> 1\n Kind.Large -> 2\n }\n}";
 
     assert_eq!(
         check_files(&[util, maths, shop]).err().unwrap_or_default(),
@@ -375,7 +375,7 @@ fn still_asks_a_template_to_import_what_it_writes_itself() {
          calls { Console }\n\
      } = {\n\
          let seen: Set<Int> = [1]\n\
-         Console.print(keep(seen, seen).length.to_string())\n\
+         Console.print(keep(seen, seen).length().to_string())\n\
      }";
 
     assert_eq!(

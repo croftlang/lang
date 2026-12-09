@@ -27,7 +27,7 @@ context Game {
     fn run(): Result<Unit, GameError> {
       calls { Boards, Console, Arguments }
     } = {
-      if Arguments.all().length == 0 {
+      if Arguments.all().length() == 0 {
         keep(7, 8)
       }
       keep(1234567890, 1234567891)

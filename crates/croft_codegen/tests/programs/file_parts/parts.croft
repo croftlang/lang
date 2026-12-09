@@ -18,8 +18,8 @@ context Parts {
             calls { Files, Console, Arguments }
         } = {
             let arguments = Arguments.all()
-            let operation = arguments.first.unwrap_or("size")
-            let path = arguments.last.unwrap_or("")
+            let operation = arguments.first().unwrap_or("size")
+            let path = arguments.last().unwrap_or("")
             if operation == "size" {
                 let size = Files.size(path)?
                 Console.print(size.to_string())
@@ -30,11 +30,11 @@ context Parts {
             }
             if operation == "long" {
                 let part = Files.read_part(path, 50, 100)?
-                Console.print(part.length.to_string())
+                Console.print(part.length().to_string())
             }
             if operation == "past" {
                 let part = Files.read_part(path, 100, 3)?
-                Console.print(part.length.to_string())
+                Console.print(part.length().to_string())
             }
             if operation == "rename" {
                 Files.rename(path, "moved.txt")?
@@ -55,7 +55,7 @@ context Parts {
             }
             if operation == "read" {
                 let data = Files.read(path, 64)?
-                Console.print(data.length.to_string())
+                Console.print(data.length().to_string())
             }
             if operation == "copy" {
                 Files.copy(path, "copied.txt")?

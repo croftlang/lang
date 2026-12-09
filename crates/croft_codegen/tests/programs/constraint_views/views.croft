@@ -5,9 +5,9 @@ context Views {
   import { repeat, to_upper, to_bytes, starts_with } from Std.Text
 
   constraint Shouting(text: String) = text == text.to_upper()
-  constraint Brief(text: String where Length(0, 10)) = text.length > 0
+  constraint Brief(text: String where Length(0, 10)) = text.length() > 0
   constraint Begins(text: String, start: String) = text.starts_with(start)
-  constraint Even(data: Bytes) = data.length % 2 == 0
+  constraint Even(data: Bytes) = data.length() % 2 == 0
 
   value Memo {
     text: String where Length(0, 100), Shouting
@@ -29,7 +29,7 @@ context Views {
     fn run() {
       calls { Arguments, Console }
     } = {
-      let case = Arguments.all().first.unwrap_or("")
+      let case = Arguments.all().first().unwrap_or("")
       let loud: String where Length(0, 120) = "A".repeat(size_for(case))
       let quiet: String where Length(0, 121) = loud + "a"
       if case == "shout" || case == "long_shout" {
@@ -64,11 +64,11 @@ context Views {
       }
       if case == "bytes" {
         let data: Bytes where Length(0, 241), Even = (loud + loud).to_bytes()
-        Console.print(data.length.to_string())
+        Console.print(data.length().to_string())
       }
       if case == "odd_bytes" {
         let data: Bytes where Length(0, 241), Even = (loud + quiet).to_bytes()
-        Console.print(data.length.to_string())
+        Console.print(data.length().to_string())
       }
     }
   }

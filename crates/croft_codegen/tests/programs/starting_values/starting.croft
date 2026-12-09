@@ -74,7 +74,7 @@ service OpenAndSave {
     } = {
         let board = Board.Open(id: id)?
         check(board.lives == 3 && board.facing == South && !board.welcomed)?
-        let tile = match board.tiles.first {
+        let tile = match board.tiles.first() {
             Some(found) -> found.lit && found.label == "floor"
             None -> false
         }
@@ -93,7 +93,7 @@ service Start {
         check(climbing.y == 1)?
 
         let shelf: Shelf<Int> = Shelf { name: "top" }
-        check(shelf.items.length == 0 && shelf.name == "top")?
+        check(shelf.items.length() == 0 && shelf.name == "top")?
 
         let refused = match blocked(4) {
             Ok(done) -> false

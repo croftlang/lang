@@ -49,14 +49,14 @@ fn check(ok: Bool): Result<Unit, WrongAnswer> = {
 fn small(count: Int): Map<String, Int> = ["d": 4 + count, "a": 1, "c": 3, "e": 5, "b": 2]
 
 // The keys one after another, which is how a program walks a map.
-fn walk(map: Map<String, Int>): String = map.keys.fold("", (all, key) -> all + key)
+fn walk(map: Map<String, Int>): String = map.keys().fold("", (all, key) -> all + key)
 
 service Check {
   fn run(): Result<Unit, Failure> {
     calls { Arguments, Shelves }
   } = {
     // Zero, but not known until the program runs.
-    let count = Arguments.all().length
+    let count = Arguments.all().length()
     few(count)?
     many(count)?
     saved(count)
@@ -65,21 +65,21 @@ service Check {
   fn few(count: Int): Result<Unit, WrongAnswer> = {
     let map = small(count)
     let first_gone = map.remove("d")
-    check(first_gone.keys == ["a", "c", "e", "b"] && first_gone.values == [1, 3, 5, 2])?
+    check(first_gone.keys() == ["a", "c", "e", "b"] && first_gone.values() == [1, 3, 5, 2])?
     check(walk(first_gone) == "aceb" && first_gone.get("b") == Some(2))?
 
     let middle_gone = map.remove("c")
-    check(middle_gone.keys == ["d", "a", "e", "b"] && middle_gone.values == [4, 1, 5, 2])?
+    check(middle_gone.keys() == ["d", "a", "e", "b"] && middle_gone.values() == [4, 1, 5, 2])?
 
     let last_gone = map.remove("b")
-    check(last_gone.keys == ["d", "a", "c", "e"] && last_gone.values == [4, 1, 3, 5])?
+    check(last_gone.keys() == ["d", "a", "c", "e"] && last_gone.values() == [4, 1, 3, 5])?
 
     let all_gone = map.remove("d").remove("e").remove("a").remove("b").remove("c")
-    check(all_gone.is_empty && walk(all_gone.set("f", 6).set("g", 7)) == "fg")?
+    check(all_gone.is_empty() && walk(all_gone.set("f", 6).set("g", 7)) == "fg")?
 
     // A key added again goes to the end; one set again stays where it is.
     let again = first_gone.set("d", 9).set("a", 8)
-    check(again.keys == ["a", "c", "e", "b", "d"] && again.values == [8, 3, 5, 2, 9])
+    check(again.keys() == ["a", "c", "e", "b", "d"] && again.values() == [8, 3, 5, 2, 9])
   }
 
   fn many(count: Int): Result<Unit, WrongAnswer> = {
@@ -88,12 +88,12 @@ service Check {
       set map = map.set(i * 89 + count, i)
     }
     set map = map.remove(89 + count).remove(20 * 89).remove(40 * 89)
-    check(map.length == 37 && map.keys.get(0) == Some(2 * 89) && map.keys.get(36) == Some(39 * 89))?
-    check(map.keys.get(17) == Some(19 * 89) && map.keys.get(18) == Some(21 * 89))?
-    check(map.values.get(0) == Some(2) && map.values.get(36) == Some(39))?
+    check(map.length() == 37 && map.keys().get(0) == Some(2 * 89) && map.keys().get(36) == Some(39 * 89))?
+    check(map.keys().get(17) == Some(19 * 89) && map.keys().get(18) == Some(21 * 89))?
+    check(map.values().get(0) == Some(2) && map.values().get(36) == Some(39))?
     check(!map.contains(89) && !map.contains(20 * 89) && !map.contains(40 * 89))?
-    let found = map.keys.count(key -> map.get(key) == Some(key / 89))
-    check(found == 37 && map.set(89, 1).keys.get(37) == Some(89))
+    let found = map.keys().count(key -> map.get(key) == Some(key / 89))
+    check(found == 37 && map.set(89, 1).keys().get(37) == Some(89))
   }
 
   fn saved(count: Int): Result<Unit, Failure> {
@@ -108,8 +108,8 @@ service Check {
     issue Take(at: 4) on Shelf(1)?
     issue Take(at: 6) on Shelf(1)?
     let found = Shelves.find(1)?
-    check(found.few.keys == [2, 3, 5] && found.few.values == [4, 6, 10])?
-    check(found.many.keys == [2, 3, 5] && found.many.values == [4, 6, 10])?
+    check(found.few.keys() == [2, 3, 5] && found.few.values() == [4, 6, 10])?
+    check(found.many.keys() == [2, 3, 5] && found.many.values() == [4, 6, 10])?
     check(found.many.get(5) == Some(10) && !found.many.contains(4))
   }
 }

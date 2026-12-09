@@ -21,7 +21,7 @@ context Long {
 
   // Gives `note` back early unless it's empty.
   fn early(note: String where Length(0, 100)): String = {
-    if note.length > 0 {
+    if note.length() > 0 {
       note
     }
     "empty"
@@ -43,7 +43,7 @@ context Long {
     fn run() {
       calls { Arguments, Console, Echo }
     } = {
-      let case = Arguments.all().first.unwrap_or("")
+      let case = Arguments.all().first().unwrap_or("")
       let note: String where Length(0, 100) = "X".repeat(count_for(case))
       let bytes: Bytes where Length(0, 100) = "y".repeat(2 * count_for(case)).to_bytes()
       if case == "fits" {
@@ -53,7 +53,7 @@ context Long {
         Console.print(shout(note))
       }
       if case == "bytes" {
-        Console.print(raw(bytes).length.to_string())
+        Console.print(raw(bytes).length().to_string())
       }
       if case == "capped" {
         Console.print(capped(note))

@@ -48,7 +48,7 @@ service Start {
     fn run(): Result<Unit, WrongAnswer> {
         calls { Arguments }
     } = {
-        let seven = Arguments.all().length + 7
+        let seven = Arguments.all().length() + 7
 
         check(Blocked { reason: "door", at: seven, spot: Spot { x: 1, y: 2 } }.at == 7)?
 

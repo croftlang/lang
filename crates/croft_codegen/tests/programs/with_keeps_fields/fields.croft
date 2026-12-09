@@ -80,7 +80,7 @@ service Start {
     fn run(): Result<Unit, GameError> {
         calls { Arguments, Boards }
     } = {
-        let ten = Arguments.all().length + 10
+        let ten = Arguments.all().length() + 10
         let start = Box { a: ten, b: 20, c: 40, facing: East, name: "moved" }
 
         let changed = start with { b: 30 }
@@ -94,7 +94,7 @@ service Start {
 
         let shelf: Shelf<Int> = Shelf { items: [ten, 5], count: 9, item: 6 }
         let restocked = shelf with { item: 8 }
-        check(restocked.items.length == 2 && restocked.count == 9 && restocked.item == 8)?
+        check(restocked.items.length() == 2 && restocked.count == 9 && restocked.item == 8)?
 
         let window = Window { low: ten, high: ten + 5 }
         let raised = window with { high: ten + 6 }

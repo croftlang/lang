@@ -19,7 +19,7 @@ context Labels {
     fn run(): Result<Unit, WrongAnswer> {
       calls { Arguments }
     } = {
-      let none = Arguments.all().length * 0
+      let none = Arguments.all().length() * 0
       let code = "FIHEL"
       check(code.slice(none + 2, none + 9) == "HEL")?
       check(code.slice(none + 5, none + 9) == "")?

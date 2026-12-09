@@ -39,9 +39,9 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             }
 
             if self.as_type_path(callee).is_none() {
-                let receiver = self.expr(receiver, None);
+                let receiver_type = self.expr(receiver, None);
                 self.note(Some(id), Meaning::Method);
-                return self.method(&receiver, method, arguments, expected);
+                return self.method((receiver, &receiver_type), method, arguments, expected);
             }
         }
 

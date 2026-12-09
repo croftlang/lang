@@ -22,7 +22,7 @@ fn service(body: &str) -> String {
 
 #[test]
 fn a_list_let_longer_than_a_list_can_be_is_an_error() {
-    let body = "let items: List<Int> where Length(0, 70000) = []\nitems.length";
+    let body = "let items: List<Int> where Length(0, 70000) = []\nitems.length()";
 
     assert_error(
         &service(body),
@@ -43,7 +43,7 @@ fn a_map_field_longer_than_a_map_can_be_is_an_error() {
 
 #[test]
 fn a_set_parameter_longer_than_a_set_can_be_is_an_error() {
-    let source = shipping("fn count(seen: Set<Int> where Length(0, 100000)): Int = seen.length");
+    let source = shipping("fn count(seen: Set<Int> where Length(0, 100000)): Int = seen.length()");
 
     assert_error(
         &source,
@@ -63,7 +63,7 @@ fn a_result_longer_than_a_list_can_be_is_an_error() {
 
 #[test]
 fn a_length_from_a_constant_is_worked_out() {
-    let body = "let legs: List<Int> where Length(0, MOST_LEGS) = []\nlegs.length";
+    let body = "let legs: List<Int> where Length(0, MOST_LEGS) = []\nlegs.length()";
 
     assert_error(
         &service(body),
@@ -74,7 +74,7 @@ fn a_length_from_a_constant_is_worked_out() {
 
 #[test]
 fn an_exact_length_longer_than_a_list_can_be_is_an_error() {
-    let source = shipping("fn count(legs: List<Int> where Length(70000)): Int = legs.length");
+    let source = shipping("fn count(legs: List<Int> where Length(70000)): Int = legs.length()");
 
     assert_error(
         &source,
@@ -106,7 +106,7 @@ fn strings_and_bytes_longer_than_they_can_be_are_errors() {
 #[test]
 fn each_length_on_the_items_of_a_list_is_limited_too() {
     let source =
-        shipping("fn count(names: List<String> where each Length(0, 70000)): Int = names.length");
+        shipping("fn count(names: List<String> where each Length(0, 70000)): Int = names.length()");
 
     assert_error(
         &source,
@@ -119,7 +119,7 @@ fn each_length_on_the_items_of_a_list_is_limited_too() {
 fn a_length_of_65535_fits() {
     let body = "let items: List<Int> where Length(0, 65535) = []\n\
                 let text: String where Length(0, 65535) = \"\"\n\
-                items.length + text.length";
+                items.length() + text.length()";
 
     assert_eq!(errors(&service(body)), Vec::<String>::new());
 }

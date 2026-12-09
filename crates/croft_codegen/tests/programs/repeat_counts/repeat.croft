@@ -10,7 +10,7 @@ context Repeats {
       calls { Arguments, Console }
     } = {
       let given = Arguments.all()
-      let operation = given.first.unwrap_or("")
+      let operation = given.first().unwrap_or("")
       let text = given.get(1).unwrap_or("")
       let count = given.get(2).unwrap_or("0").to_int().unwrap_or(0)
       if operation == "pad" {

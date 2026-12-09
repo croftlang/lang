@@ -28,6 +28,6 @@ service Check {
         check(ORIGIN.x + ORIGIN.y == 7)?
         check(ORIGIN.x.to_string() == "3")?
         check(NAME.trim() == "croft")?
-        check(NAME.length == 9)
+        check(NAME.length() == 9)
     }
 }

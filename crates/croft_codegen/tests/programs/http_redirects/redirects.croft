@@ -29,7 +29,7 @@ context Fetch {
             Console.print(page.body.to_text())
             Console.print(page.headers.get("x-step").unwrap_or("none"))
             Console.print(page.headers.get("location").unwrap_or("none"))
-            Console.print(page.headers.length.to_string())
+            Console.print(page.headers.length().to_string())
             Console.print(page.cookies.join(","))
             Console.print(outcome(Http.get("http://SERVER/loop", [:])))
             Console.print(outcome(Http.get("file:///etc/passwd", [:])))

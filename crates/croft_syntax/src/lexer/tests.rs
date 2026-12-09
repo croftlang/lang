@@ -31,7 +31,7 @@ fn reads_keywords_and_identifiers() {
 #[test]
 fn reads_numbers() {
     assert_eq!(
-        token_kinds("999_999 0x4F 2.5 list.length"),
+        token_kinds("999_999 0x4F 2.5 list.length()"),
         vec![
             TokenKind::Int(999_999),
             TokenKind::Int(0x4F),
@@ -39,6 +39,8 @@ fn reads_numbers() {
             TokenKind::Identifier("list".into()),
             TokenKind::Dot,
             TokenKind::Identifier("length".into()),
+            TokenKind::LeftParen,
+            TokenKind::RightParen,
             TokenKind::EndOfFile,
         ]
     );

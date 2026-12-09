@@ -10,8 +10,8 @@ context Copies {
       calls { Files, Console, Arguments }
     } = {
       let arguments = Arguments.all()
-      let from = arguments.first.unwrap_or("")
-      let to = arguments.last.unwrap_or("")
+      let from = arguments.first().unwrap_or("")
+      let to = arguments.last().unwrap_or("")
       Files.copy(from, to)?
       Console.print("copied")
     }

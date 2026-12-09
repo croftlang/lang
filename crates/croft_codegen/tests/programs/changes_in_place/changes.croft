@@ -20,7 +20,7 @@ aggregate Shelf {
 
   command Stock(name: String) = {
     set counts = counts.set(name, counts.get(name).unwrap_or(0) + 1)
-    set counts = counts.set(name.to_upper(), counts.length)
+    set counts = counts.set(name.to_upper(), counts.length())
     set tags = tags.add(name)
     set tags = tags.add(name)
   }
@@ -49,25 +49,25 @@ service Check {
     loop (let i where Range(0, 99)) {
       set squares = squares.set(i, i * i)
     }
-    check(squares.length == 100 && squares.get(99) == Some(9801))?
+    check(squares.length() == 100 && squares.get(99) == Some(9801))?
     // From the map itself: its length as a new key's value, and a value it
     // already holds.
-    set squares = squares.set(squares.length, squares.length)
-    check(squares.length == 101 && squares.get(100) == Some(100))?
-    set squares = squares.set(5, squares.get(5).unwrap_or(0) + squares.length)
-    check(squares.length == 101 && squares.get(5) == Some(126))?
+    set squares = squares.set(squares.length(), squares.length())
+    check(squares.length() == 101 && squares.get(100) == Some(100))?
+    set squares = squares.set(5, squares.get(5).unwrap_or(0) + squares.length())
+    check(squares.length() == 101 && squares.get(5) == Some(126))?
     let seen: Set<Int> where Length(0, 50) = []
     loop (let i where Range(0, 99)) {
       set seen = seen.add(i % 40)
     }
-    check(seen.items.length == 40 && seen.items.get(39) == Some(39))?
-    set seen = seen.add(seen.items.length)
-    check(seen.items.length == 41 && seen.contains(40))?
+    check(seen.items().length() == 40 && seen.items().get(39) == Some(39))?
+    set seen = seen.add(seen.items().length())
+    check(seen.items().length() == 41 && seen.contains(40))?
     let shelf = Shelf.Open(id: 2)?
     Shelves.save(shelf)?
     issue Stock(name: "lamp") on Shelf(2)?
     let found = Shelves.find(2)?
-    check(found.counts.length == 3 && found.counts.get("lamp") == Some(1))?
-    check(found.counts.get("LAMP") == Some(2) && found.tags.items == ["old", "lamp"])
+    check(found.counts.length() == 3 && found.counts.get("lamp") == Some(1))?
+    check(found.counts.get("LAMP") == Some(2) && found.tags.items() == ["old", "lamp"])
   }
 }

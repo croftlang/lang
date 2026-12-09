@@ -86,7 +86,7 @@ service Start {
     calls { Arguments }
   } = {
     let chosen = Arguments.all()
-    let extra = chosen.length
+    let extra = chosen.length()
     let none = extra - extra
     let state = State {
       score: 1 + none
@@ -134,10 +134,10 @@ service Start {
     check(state.first == "other" && state.second == "two" && state.lit && !state.dark)?
 
     set state = seen_more(state, 9)
-    check(state.seen.length == 2 && state.seen.contains(9))?
+    check(state.seen.length() == 2 && state.seen.contains(9))?
 
     set state = state with { seen: state.seen.add(state.score) }
-    check(state.seen.length == 3 && state.seen.contains(4))?
+    check(state.seen.length() == 3 && state.seen.contains(4))?
 
     set state = widened(state, 4)
     check(state.span.high == 5 && state.span.low == 0)?

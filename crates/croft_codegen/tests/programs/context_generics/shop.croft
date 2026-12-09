@@ -16,7 +16,7 @@ context Maths {
         tag.n
     }
 
-    fn first_or<T>(items: List<T>, fallback: T): T = items.first.unwrap_or(fallback)
+    fn first_or<T>(items: List<T>, fallback: T): T = items.first().unwrap_or(fallback)
 
     value Box<T> {
         item: T

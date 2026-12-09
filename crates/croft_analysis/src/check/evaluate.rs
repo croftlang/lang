@@ -199,21 +199,6 @@ impl<'a> Checker<'a> {
                 None if name == "None" => Some(Known::Option(None)),
                 None => self.constant_value(scope, &expr_path(value)?, depth),
             },
-            ExprKind::Field(receiver, member) if member.name == "length" => {
-                known(receiver)?.length()
-            }
-            ExprKind::Field(receiver, member) if member.name == "is_empty" => {
-                let length = known(receiver)?.length()?;
-
-                Known::binary(BinaryOp::Equal, length, Known::int(0))
-            }
-            ExprKind::Field(receiver, member) if is_option_field(&member.name) => {
-                let Known::Option(held) = known(receiver)? else {
-                    return None;
-                };
-
-                Some(Known::Bool(held.is_some() == (member.name == "is_some")))
-            }
             ExprKind::Field(receiver, member) => match known(receiver) {
                 Some(record) => record.field(&member.name),
                 None => self.constant_value(scope, &expr_path(value)?, depth),
@@ -261,6 +246,10 @@ impl<'a> Checker<'a> {
             ExprKind::Call(callee, arguments) => {
                 if let Some(held) = self.known_unwrap_or(callee, arguments, &known) {
                     return Some(held);
+                }
+
+                if let Some(answer) = known_zero_argument_method(callee, arguments, &known) {
+                    return Some(answer);
                 }
 
                 let path = expr_path(callee)?;
@@ -564,9 +553,33 @@ fn is_pure_function(found: &Resolved) -> bool {
     matches!(found.kind, SymbolKind::Function | SymbolKind::Translation)
 }
 
-/// Whether `name` is a field every option has: `is_some` or `is_none`.
-fn is_option_field(name: &str) -> bool {
-    matches!(name, "is_some" | "is_none")
+/// What `receiver.length()`, `is_empty()`, `is_some()` or `is_none()`
+/// gives, when `callee` is one of those methods on a known value.
+fn known_zero_argument_method(
+    callee: &Expr,
+    arguments: &[Argument],
+    known: &dyn Fn(&Expr) -> Option<Known>,
+) -> Option<Known> {
+    let (ExprKind::Field(receiver, method), []) = (&callee.kind, arguments) else {
+        return None;
+    };
+
+    match method.name.as_str() {
+        "length" => known(receiver)?.length(),
+        "is_empty" => {
+            let length = known(receiver)?.length()?;
+
+            Known::binary(BinaryOp::Equal, length, Known::int(0))
+        }
+        "is_some" | "is_none" => {
+            let Known::Option(held) = known(receiver)? else {
+                return None;
+            };
+
+            Some(Known::Bool(held.is_some() == (method.name == "is_some")))
+        }
+        _ => None,
+    }
 }
 
 /// `Range(low, high)`, `Length(exactly)` and `Length(low, high)`.

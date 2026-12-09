@@ -12,8 +12,8 @@ context Probe {
             calls { Files, Console, Arguments }
         } = {
             let arguments = Arguments.all()
-            let operation = arguments.first.unwrap_or("read")
-            let path = arguments.last.unwrap_or("")
+            let operation = arguments.first().unwrap_or("read")
+            let path = arguments.last().unwrap_or("")
             if Files.exists(path) {
                 Console.print("there")
             }

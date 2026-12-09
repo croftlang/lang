@@ -1968,7 +1968,7 @@ debug.croft:58: [dose, stronger, other] = [
     Dose { mg: 500, name: "aspirin", given: true, checked: false },
     Dose { mg: 250, name: "ibuprofen", given: true, checked: false }
 ]
-debug.croft:59: given.length = 3
+debug.croft:59: given.length() = 3
 "#;
 
     assert_eq!(String::from_utf8_lossy(&ran.stderr), expected);

@@ -270,7 +270,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
     }
 
     /// Checks each constraint written as a line of `function`'s contract,
-    /// such as `!numbers.is_empty`, against the arguments that are known. One
+    /// such as `!numbers.is_empty()`, against the arguments that are known. One
     /// with an error, `mg > 0 or Refused`, is a failure the caller handles, so
     /// it is left to the program.
     pub(super) fn check_known_contract(

@@ -184,7 +184,7 @@ service S
 fn run(): Int = {
     let items: List<Int> where Length(0, 200), each Positive = []
     let left where Range(0, 9) = 3
-    items.length
+    items.length()
 }
 
 --------------------------------------------------------------------------------
@@ -228,9 +228,11 @@ fn run(): Int = {
                   (integer)
                   (integer))))
             (integer))
-          (field_expression
-            (identifier)
-            (field_identifier)))))))
+          (call_expression
+            (field_expression
+              (identifier)
+              (field_identifier))
+            (arguments)))))))
 
 ================================================================================
 A lambda with its parameters in brackets, beside a name in brackets
@@ -466,3 +468,49 @@ context Shop {
               (identifier)
               (integer)))
           (identifier))))))
+
+================================================================================
+A method that takes nothing has empty brackets, a field has none
+================================================================================
+
+context A
+fn f(stock: Map<String, Int>, at: Pos): Bool = stock.keys().is_empty() && at.x > 0
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (context_declaration
+    (type_identifier)
+    (function_declaration
+      (identifier)
+      (parameters
+        (parameter
+          (identifier)
+          (type
+            (type_identifier)
+            (type_arguments
+              (type
+                (type_identifier))
+              (type
+                (type_identifier)))))
+        (parameter
+          (identifier)
+          (type
+            (type_identifier))))
+      (type
+        (type_identifier))
+      (binary_expression
+        (call_expression
+          (field_expression
+            (call_expression
+              (field_expression
+                (identifier)
+                (field_identifier))
+              (arguments))
+            (field_identifier))
+          (arguments))
+        (binary_expression
+          (field_expression
+            (identifier)
+            (field_identifier))
+          (integer))))))

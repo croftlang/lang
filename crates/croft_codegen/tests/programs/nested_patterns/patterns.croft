@@ -62,7 +62,7 @@ fn read(n: Int): Result<Int, FileError> = {
 fn door(n: Int): Int = match open(n) {
     Ok(k) -> k
     Err(Locked) -> 100
-    Err(DoorError.Blocked(reason, at)) -> at + reason.length
+    Err(DoorError.Blocked(reason, at)) -> at + reason.length()
 }
 
 // One error named, and the rest bound by a later arm.
@@ -126,7 +126,7 @@ fn deep(n: Int): Int = match found(n) {
     Some(Ok(Gold(amount))) -> amount
     Some(Ok(Copper)) -> 1
     Some(Err(Locked)) -> 2
-    Some(Err(DoorError.Blocked(reason, at))) -> at + reason.length
+    Some(Err(DoorError.Blocked(reason, at))) -> at + reason.length()
     None -> 9
 }
 
@@ -173,7 +173,7 @@ service Start {
     fn run(): Result<Unit, WrongAnswer> {
         calls { Arguments }
     } = {
-        let zero = Arguments.all().length
+        let zero = Arguments.all().length()
 
         check(door(zero + 1) == 100)?
         check(door(zero + 2) == 24)?

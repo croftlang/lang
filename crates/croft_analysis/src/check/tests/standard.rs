@@ -57,7 +57,7 @@ fn reads_a_file_of_at_most_a_known_size() {
     );
 
     let measured = "let first = Files.read(\"notes.txt\", 16)?\n\
-                    let data = Files.read(\"notes.txt\", first.length)?";
+                    let data = Files.read(\"notes.txt\", first.length())?";
 
     assert_error(
         &read(measured),
