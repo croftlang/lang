@@ -9,7 +9,7 @@ use croft_analysis::{Program, Type};
 
 use crate::c_source::{self, Declaration, Function};
 use crate::types::memory::{round_up, Layout};
-use crate::Generator;
+use crate::{GeneratedFile, Generator};
 
 /// How many of the largest function frames the report lists.
 const FRAMES_SHOWN: usize = 10;
@@ -66,9 +66,14 @@ pub struct FrameSize {
 /// along the chain of calls from `main` whose frames add up to the most.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Stack {
-    /// The deepest chain: the bytes its frames take, and its functions from
-    /// `main` on.
-    Deepest { bytes: i64, calls: Vec<String> },
+    /// The deepest chain: the bytes its frames take, its functions from
+    /// `main` on, and the one whose own frame takes the most, if any takes
+    /// some.
+    Deepest {
+        bytes: i64,
+        calls: Vec<String>,
+        largest: Option<FrameSize>,
+    },
     /// A function calls itself, directly or through others, so the stack
     /// has no limit: the functions round the loop, the first again at the end.
     Recursive { calls: Vec<String> },
@@ -88,6 +93,18 @@ pub struct Capacities {
 
 /// The report for one target.
 pub fn size_report(program: &Program, target: &str) -> Result<SizeReport, String> {
+    let (_, report) = generate_with_report(program, target)?;
+
+    Ok(report)
+}
+
+/// The C files for one target, and the report on them, from one pass, so
+/// `croft compile` and `croft run` can check the stack for little more
+/// than writing the C costs.
+pub fn generate_with_report(
+    program: &Program,
+    target: &str,
+) -> Result<(Vec<GeneratedFile>, SizeReport), String> {
     let generator = Generator::new(program, target)?;
     let files = generator.generate()?;
 
@@ -110,7 +127,7 @@ pub fn size_report(program: &Program, target: &str) -> Result<SizeReport, String
     let layout = |c_type: &str| generator.c_type_layout(c_type);
     let frames = frames(&functions, pointer, &counts, layout);
 
-    Ok(SizeReport {
+    let report = SizeReport {
         target: target.to_string(),
         pointer_size: generator.sizes.pointer_size,
         alignment: generator.sizes.alignment,
@@ -123,7 +140,9 @@ pub fn size_report(program: &Program, target: &str) -> Result<SizeReport, String
         bytes: generator.bytes_capacities(),
         lists: generator.list_capacities(),
         unranged_numbers: generator.unranged_numbers(),
-    })
+    };
+
+    Ok((files, report))
 }
 
 impl<'a> Generator<'a> {
@@ -360,25 +379,45 @@ fn deepest_stack(functions: &[Function], frames: &[FrameSize]) -> Stack {
         open: Vec::new(),
     };
 
-    let mut found = Stack::Deepest {
-        bytes: 0,
-        calls: Vec::new(),
-    };
+    let mut found: (i64, Vec<String>) = (0, Vec::new());
 
     for start in starts {
         match walk.deepest_from(start) {
             Err(calls) => return Stack::Recursive { calls },
-            Ok((bytes, calls)) => {
-                let deeper = matches!(&found, Stack::Deepest { bytes: most, .. } if bytes > *most);
-
-                if deeper {
-                    found = Stack::Deepest { bytes, calls };
-                }
-            }
+            Ok(chain) if chain.0 > found.0 => found = chain,
+            Ok(_) => {}
         }
     }
 
-    found
+    let (bytes_taken, calls) = found;
+
+    Stack::Deepest {
+        bytes: bytes_taken,
+        largest: largest_on(&calls, &bytes),
+        calls,
+    }
+}
+
+/// The function on a chain of `calls` whose own frame takes the most, the
+/// first of them on a tie, or nothing when none takes any.
+fn largest_on(calls: &[String], bytes: &HashMap<&str, i64>) -> Option<FrameSize> {
+    let mut largest: Option<FrameSize> = None;
+
+    for function in calls {
+        let taken = bytes.get(function.as_str()).copied().unwrap_or(0);
+        let larger = largest
+            .as_ref()
+            .map_or(taken > 0, |most| taken > most.bytes);
+
+        if larger {
+            largest = Some(FrameSize {
+                function: function.clone(),
+                bytes: taken,
+            });
+        }
+    }
+
+    largest
 }
 
 /// A walk through the calls between functions, remembering the deepest
@@ -554,6 +593,7 @@ mod tests {
                     "Shop_open".to_string(),
                     "Shop_count".to_string()
                 ],
+                largest: Some(frame("Shop_open", 4)),
             }
         );
     }

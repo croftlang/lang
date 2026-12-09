@@ -8,6 +8,7 @@ mod measure;
 mod project;
 mod run;
 mod size;
+mod stack;
 mod style;
 mod table;
 
@@ -24,7 +25,8 @@ croft - a domain language that compiles to portable C
 Usage:
     croft check [path]      Check the source files in a folder (default: .)
     croft compile [path] [--target <name>]
-                        Check, then write C for one target to target/croft/<name>
+                        Check, then write C for one target to target/croft/<name>,
+                        failing when its stack is over the target's stack
     croft run [path] [--target <name>] [-- arguments]
                         Compile, build the C with the target's cc (else $CC,
                         else cc), and run it

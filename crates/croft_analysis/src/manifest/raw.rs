@@ -46,6 +46,7 @@ struct RawTarget {
     alignment: Option<Spanned<i64>>,
     struct_alignment: Option<Spanned<i64>>,
     memory: Option<Spanned<i64>>,
+    stack: Option<Spanned<i64>>,
     cc: Option<Spanned<String>>,
 }
 
@@ -135,7 +136,8 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
                 target.struct_alignment.as_ref(),
                 STRUCT_ALIGNMENT,
             )?,
-            memory: memory(text, source, target.memory.as_ref())?,
+            memory: bytes(text, source, target.memory.as_ref(), MEMORY)?,
+            stack: bytes(text, source, target.stack.as_ref(), STACK)?,
             cc: compiler(text, source, target.cc.as_ref())?,
         });
     }
@@ -341,12 +343,32 @@ fn layout(
     }
 }
 
-/// A target's `memory`: the bytes the program has to fit in, more than
-/// none, or nothing when it has none.
-fn memory(
+/// A setting that's a number of bytes: its name in `croft.toml` and what
+/// the bytes are, for the error.
+struct BytesSetting {
+    name: &'static str,
+    means: &'static str,
+}
+
+/// `memory`: the bytes the whole program has to fit in.
+const MEMORY: BytesSetting = BytesSetting {
+    name: "memory",
+    means: "the bytes the program has to fit in",
+};
+
+/// `stack`: the bytes the program's stack may take.
+const STACK: BytesSetting = BytesSetting {
+    name: "stack",
+    means: "the bytes the program's stack may take",
+};
+
+/// A target's `memory` or `stack`: a number of bytes, more than none, or
+/// nothing when it has none.
+fn bytes(
     text: &str,
     source: SourceId,
     written: Option<&Spanned<i64>>,
+    setting: BytesSetting,
 ) -> Result<Option<u32>, Diagnostic> {
     let Some(written) = written else {
         return Ok(None);
@@ -356,8 +378,10 @@ fn memory(
         Ok(bytes) if bytes > 0 => Ok(Some(bytes)),
         _ => Err(Diagnostic::new(
             format!(
-                "`memory` is {}, but it's the bytes the program has to fit in, from 1 to 4294967295",
-                written.get_ref()
+                "`{}` is {}, but it's {}, from 1 to 4294967295",
+                setting.name,
+                written.get_ref(),
+                setting.means
             ),
             span_at(text, written.span().start, source),
         )),

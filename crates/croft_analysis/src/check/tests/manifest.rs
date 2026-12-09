@@ -614,3 +614,35 @@ fn native_files_in_a_target_have_different_names() {
         assert_eq!((error.span.line, error.message), (6, message), "{text}");
     }
 }
+
+/// A target may say how many bytes its stack may take; one that doesn't
+/// gets 1 MiB, the smallest main stack of the desktops.
+#[test]
+fn a_target_says_how_much_stack_it_has() {
+    let text =
+        "[package]\nname = \"game\"\n\n[target.desktop]\n\n[target.spectrum_48k]\nstack = 2048\n";
+    let manifest = Manifest::parse(text, SourceId(1)).unwrap();
+    let desktop = manifest.target("desktop").unwrap();
+    let spectrum = manifest.target("spectrum_48k").unwrap();
+
+    assert_eq!((desktop.stack, desktop.stack_limit()), (None, 1_048_576));
+    assert_eq!((spectrum.stack, spectrum.stack_limit()), (Some(2048), 2048));
+
+    let wrong = [
+        (
+            "stack = 0",
+            "`stack` is 0, but it's the bytes the program's stack may take, from 1 to 4294967295",
+        ),
+        (
+            "stack = 4294967296",
+            "`stack` is 4294967296, but it's the bytes the program's stack may take, from 1 to 4294967295",
+        ),
+    ];
+
+    for (setting, message) in wrong {
+        let text = format!("[package]\nname = \"game\"\n\n[target.desktop]\n{setting}\n");
+        let error = Manifest::parse(&text, SourceId(1)).unwrap_err();
+
+        assert_eq!(error.message, message);
+    }
+}

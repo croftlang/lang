@@ -6,6 +6,7 @@ use croft_codegen::{Capacities, SizeReport, Stack};
 use crate::compile::{choose_target, parse_arguments, write_c};
 use crate::load_and_check;
 use crate::measure::{measure, Built};
+use crate::stack::{self, StackLimit};
 use crate::style::Style;
 use crate::table::{Align, Table};
 
@@ -22,6 +23,8 @@ pub struct Whole {
     pub built: Option<Built>,
     /// The target's `memory`, if it has one.
     pub memory: Option<u32>,
+    /// The bytes the target's stack may take.
+    pub stack: StackLimit,
 }
 
 /// `croft size`: prints the report for one target.
@@ -40,7 +43,12 @@ pub fn size(arguments: &[String]) -> Result<(), String> {
         None => None,
     };
 
-    let whole = Whole { cc, built, memory };
+    let whole = Whole {
+        cc,
+        built,
+        memory,
+        stack: StackLimit::of(config),
+    };
 
     print!("{}", render(&report, &whole, Style::for_stdout()));
 
@@ -48,10 +56,13 @@ pub fn size(arguments: &[String]) -> Result<(), String> {
     fits(&report, &whole, &target)
 }
 
-/// Whether the program fits the target's `memory`, when it has one. A
-/// stack with no limit can't fit any memory, so it fails too, naming the
-/// functions that call round in a loop.
+/// Whether the program's deepest stack fits the target's stack, and the
+/// whole program its `memory`, when it has one. A stack with no limit can't
+/// fit any memory, so it fails too, naming the functions that call round in
+/// a loop.
 fn fits(report: &SizeReport, whole: &Whole, target: &str) -> Result<(), String> {
+    stack::fits(&report.stack, whole.stack, target)?;
+
     let Some(memory) = whole.memory.map(i64::from) else {
         return Ok(());
     };
@@ -169,7 +180,7 @@ fn program(report: &SizeReport, whole: &Whole, style: Style) -> String {
     }
 
     match &report.stack {
-        Stack::Deepest { bytes, calls } => {
+        Stack::Deepest { bytes, calls, .. } => {
             table.row(vec!["Deepest stack".to_string(), bytes.to_string()]);
 
             if !calls.is_empty() {
@@ -209,6 +220,25 @@ fn program(report: &SizeReport, whole: &Whole, style: Style) -> String {
             }
         }
         None => notes.push("Set memory in croft.toml to check the program fits.".to_string()),
+    }
+
+    let most = i64::from(whole.stack.bytes);
+    table.row(vec!["Stack".to_string(), most.to_string()]);
+
+    if let Stack::Deepest { bytes, .. } = &report.stack {
+        match *bytes > most {
+            true => table.row(vec![
+                "Stack over by".to_string(),
+                (bytes - most).to_string(),
+            ]),
+            false => table.row(vec!["Stack free".to_string(), (most - bytes).to_string()]),
+        }
+    }
+
+    if !whole.stack.set {
+        notes.push(
+            "Stack is the default for a target that doesn't set stack in croft.toml.".to_string(),
+        );
     }
 
     let notes: String = (notes.iter()).map(|note| style.dim(note) + "\n").collect();
@@ -318,6 +348,7 @@ mod tests {
 
     use super::{fits, render, Whole};
     use crate::measure::Built;
+    use crate::stack::StackLimit;
     use crate::style::Style;
 
     /// A report for a small shop on an Atari ST.
@@ -347,6 +378,10 @@ mod tests {
             stack: Stack::Deepest {
                 bytes: 2416,
                 calls: vec!["main".to_string(), "Shop_restock".to_string()],
+                largest: Some(FrameSize {
+                    function: "Shop_restock".to_string(),
+                    bytes: 2410,
+                }),
             },
             strings: Capacities {
                 default: 32,
@@ -376,6 +411,10 @@ mod tests {
                 bss: 3000,
             }),
             memory: Some(memory),
+            stack: StackLimit {
+                bytes: 4096,
+                set: true,
+            },
         }
     }
 
@@ -394,6 +433,8 @@ Deepest stack    2416
 Total           26416
 Memory          30000
 Free             3584
+Stack            4096
+Stack free       1680
 Code and static data from building with `m68k-atari-mint-gcc`, C library included.
 Deepest stack: main > Shop_restock, counting each function's own variables, not return addresses.
 
@@ -434,6 +475,10 @@ Each takes 4 bytes. Range(0, 255) makes one take 1.
             cc: None,
             built: None,
             memory: None,
+            stack: StackLimit {
+                bytes: 1 << 20,
+                set: false,
+            },
         };
 
         let mut report = report();
@@ -449,9 +494,11 @@ Code                           not built
 Static data                          340
 Deepest stack                   no limit
 Total, without code or stack         340
+Stack                            1048576
 Set cc in croft.toml to build the program and measure its code; static data here leaves out the C library's.
 The stack has no limit, since these calls go round in a loop: Shop_count > Shop_count.
 Set memory in croft.toml to check the program fits.
+Stack is the default for a target that doesn't set stack in croft.toml.
 ";
 
         assert!(printed.contains(expected), "{printed}");
@@ -483,5 +530,34 @@ Set memory in croft.toml to check the program fits.
         };
 
         assert_eq!(fits(&report, &whole, "desktop"), Ok(()));
+    }
+
+    /// A deepest stack over the target's stack shows by how much, and
+    /// `fits` fails on it even when the program fits its `memory`.
+    #[test]
+    fn fails_when_the_deepest_stack_is_over_the_targets_stack() {
+        let whole = Whole {
+            stack: StackLimit {
+                bytes: 2000,
+                set: true,
+            },
+            ..built(30000)
+        };
+
+        let printed = render(&report(), &whole, Style::plain());
+
+        assert!(
+            printed.contains("Stack            2000\nStack over by     416\n"),
+            "{printed}"
+        );
+
+        let message = fits(&report(), &whole, "atari_st").unwrap_err();
+
+        assert!(
+            message.starts_with(
+                "the deepest stack on `atari_st` takes at least 2416 bytes, 416 more than its stack of 2000"
+            ),
+            "{message}"
+        );
     }
 }
