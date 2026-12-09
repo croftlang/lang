@@ -228,8 +228,6 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             ShiftLeft | ShiftRight => {
                 self.expect(left, &Type::Int);
                 self.expect(right, &Type::Int);
-                self.check_known_shift(right);
-
                 Type::Int
             }
         }
