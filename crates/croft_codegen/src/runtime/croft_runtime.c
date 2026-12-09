@@ -398,6 +398,21 @@ static int croft_hex_digit(char character)
     return -1;
 }
 
+/* A Float as text with six significant digits, as printf's %g writes it:
+   2.5, -0.125 or 1.23457e+06. Characters past capacity are left out. */
+void croft_float_to_string(double value, char *out, croft_u16 *length, croft_u16 capacity)
+{
+    char digits[32];
+    croft_u16 count;
+    sprintf(digits, "%g", value);
+    count = 0;
+    while (digits[count] != '\0' && count < capacity) {
+        out[count] = digits[count];
+        count++;
+    }
+    *length = count;
+}
+
 /* A whole number written in hexadecimal, with no prefix or sign, read as
    the 32 bits of an Int, so FFFFFFFF is -1. Text that isn't one, or needs
    more than 32 bits, gives 0. */

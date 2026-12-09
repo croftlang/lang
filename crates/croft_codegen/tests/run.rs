@@ -2573,6 +2573,36 @@ fn repeats_and_pads_text_by_any_number() {
     fs::remove_dir_all(unchecked).ok();
 }
 
+/// The whole-number arithmetic a program uses is written into its own
+/// `program.c`, so the C compiler can inline `croft_int_add` and the rest in
+/// a loop, while the runtime keeps everything else. Functions the program
+/// doesn't use stay out of both files.
+#[test]
+fn writes_whole_number_arithmetic_into_the_program() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/arithmetic");
+    let output = generate(&source, "test", "arithmetic_in_program");
+    let program = fs::read_to_string(output.join("program.c")).unwrap();
+    let runtime = fs::read_to_string(output.join("croft_runtime.c")).unwrap();
+
+    for function in [
+        "croft_int croft_int_add(croft_int a, croft_int b)\n{",
+        "croft_int croft_int_divide(croft_int a, croft_int b)\n{",
+        "croft_int croft_int_from_bits(unsigned long bits)\n{",
+        "croft_int croft_decimal_add(croft_int a, croft_int b)\n{",
+    ] {
+        assert!(program.contains(function), "program.c lacks {function}");
+        assert!(
+            !runtime.contains(function),
+            "croft_runtime.c has {function}"
+        );
+    }
+
+    assert!(runtime.contains("croft_decimal_multiply(croft_int a"));
+    assert!(!program.contains("croft_float_clamp"));
+    assert!(!runtime.contains("croft_float_clamp"));
+    fs::remove_dir_all(output).ok();
+}
+
 /// Whole numbers have exactly 32 bits. With checks on, arithmetic past them
 /// and dividing by zero stop the program; with them off the answer wraps
 /// around in 32 bits and dividing by zero gives 0. So it is for `pow`, which
