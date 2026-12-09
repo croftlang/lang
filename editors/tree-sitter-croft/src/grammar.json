@@ -1451,7 +1451,7 @@
           "type": "REPEAT",
           "content": {
             "type": "SYMBOL",
-            "name": "function_declaration"
+            "name": "_service_operation"
           }
         },
         {
@@ -1494,13 +1494,52 @@
             "type": "REPEAT",
             "content": {
               "type": "SYMBOL",
-              "name": "function_declaration"
+              "name": "_service_operation"
             }
           }
         ]
       }
     },
+    "_service_operation": {
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "SYMBOL",
+          "name": "function_declaration"
+        },
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "SYMBOL",
+            "name": "_private_function"
+          },
+          "named": true,
+          "value": "function_declaration"
+        }
+      ]
+    },
+    "_private_function": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "FIELD",
+          "name": "visibility",
+          "content": {
+            "type": "STRING",
+            "value": "private"
+          }
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_signature"
+        }
+      ]
+    },
     "function_declaration": {
+      "type": "SYMBOL",
+      "name": "_signature"
+    },
+    "_signature": {
       "type": "PREC_RIGHT",
       "value": 0,
       "content": {
@@ -1530,22 +1569,6 @@
                 }
               ]
             }
-          },
-          {
-            "type": "CHOICE",
-            "members": [
-              {
-                "type": "FIELD",
-                "name": "visibility",
-                "content": {
-                  "type": "STRING",
-                  "value": "private"
-                }
-              },
-              {
-                "type": "BLANK"
-              }
-            ]
           },
           {
             "type": "FIELD",
@@ -4643,15 +4666,6 @@
           },
           "named": true,
           "value": "identifier"
-        },
-        {
-          "type": "ALIAS",
-          "content": {
-            "type": "STRING",
-            "value": "private"
-          },
-          "named": true,
-          "value": "identifier"
         }
       ]
     },
@@ -4798,10 +4812,6 @@
     ],
     [
       "pattern",
-      "_name"
-    ],
-    [
-      "function_declaration",
       "_name"
     ]
   ],

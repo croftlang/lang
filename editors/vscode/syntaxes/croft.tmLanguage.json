@@ -73,10 +73,10 @@
           }
         },
         {
-          "match": "\\b(fn)\\s+(private)\\s+([A-Za-z_]\\w*)",
+          "match": "\\b(private)\\s+(fn)\\s+([A-Za-z_]\\w*)",
           "captures": {
-            "1": { "name": "storage.type.croft" },
-            "2": { "name": "storage.modifier.croft" },
+            "1": { "name": "storage.modifier.croft" },
+            "2": { "name": "storage.type.croft" },
             "3": { "name": "entity.name.function.croft" }
           }
         },
