@@ -18,6 +18,19 @@ typedef long croft_int;
 #define CROFT_INT_MAX ((croft_int) 2147483647L)
 #define CROFT_INT_MIN (-CROFT_INT_MAX - 1)
 
+/* An unsigned type of at least 64 bits, where the compiler has one: an
+   unsigned long that wide, as on most 64-bit desktops, or a C99 compiler's
+   unsigned long long. Multiplying and dividing decimals use it to work out
+   a 64-bit product in one step; without it they go a byte at a time. C89
+   has no long long, so a build with -std=c89 only gets the first, and an
+   8-bit or 16-bit machine (16-bit int) never gets the second: there it's a
+   library routine that costs more code than it saves time. */
+#if ULONG_MAX > 0xFFFFFFFFUL
+#define CROFT_WIDE unsigned long
+#elif defined(ULLONG_MAX) && INT_MAX > 32767 && defined(__STDC_VERSION__) && __STDC_VERSION__ >= 199901L
+#define CROFT_WIDE unsigned long long
+#endif
+
 typedef unsigned char croft_bool;
 typedef unsigned char croft_unit;
 typedef unsigned char croft_u8;

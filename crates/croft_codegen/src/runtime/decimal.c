@@ -24,11 +24,24 @@ static unsigned long divide_even(unsigned long n, unsigned long d)
 }
 
 /* x * y / d rounded half to even, for magnitudes below 2 to the 32 and a d
-   from 1 to 2 to the 31. No step needs more than 32 bits: the product is
-   made as eight bytes, then divided a bit at a time. *over is set when the
-   answer needs more than 32 bits, and its low 32 bits are given back. */
+   from 1 to 2 to the 31. *over is set when the answer needs more than 32
+   bits, and its low 32 bits are given back. With a CROFT_WIDE type the
+   product fits in it, so the machine's own multiply and divide do the work.
+   Without one, as on 8-bit machines, no step needs more than 32 bits: the
+   product is made as eight bytes, then divided a bit at a time. Both give
+   the same answer. */
 static unsigned long multiply_divide(unsigned long x, unsigned long y, unsigned long d, croft_bool *over)
 {
+#ifdef CROFT_WIDE
+    CROFT_WIDE product = (CROFT_WIDE) x * y;
+    CROFT_WIDE quotient = product / d;
+    CROFT_WIDE remainder = product % d;
+    if (remainder > d - remainder || (remainder == d - remainder && (quotient & 1U))) {
+        quotient++;
+    }
+    *over = quotient > 0xFFFFFFFFUL;
+    return (unsigned long) (quotient & 0xFFFFFFFFUL);
+#else
     unsigned char product[8];
     unsigned long carry;
     unsigned long remainder = 0;
@@ -67,6 +80,7 @@ static unsigned long multiply_divide(unsigned long x, unsigned long y, unsigned 
         quotient = (quotient + 1UL) & 0xFFFFFFFFUL;
     }
     return quotient;
+#endif
 }
 
 croft_int croft_divide_even(croft_int numerator, croft_int denominator)
