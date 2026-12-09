@@ -1,0 +1,5 @@
+[package]
+name = "map_order"
+
+[target.test]
+main = "Check.run"

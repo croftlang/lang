@@ -5062,3 +5062,12 @@ fn stops_at_a_full_large_map() {
         (Some(0), "64 yes no".to_string(), String::new())
     );
 }
+
+/// Removing a key from a map keeps the other keys in the order they were
+/// added, from the start, the middle and the end, in a small map and in a
+/// large one with a hash index, which still finds every key it holds. A map
+/// saved and read back keeps that order too.
+#[test]
+fn keeps_the_order_of_a_map_after_a_remove() {
+    run_program("map_order");
+}
