@@ -607,11 +607,13 @@ impl<'g, 'a> Writer<'g, 'a> {
             return "0".to_string();
         };
 
-        // An empty list holds no strings.
+        // An empty list holds no strings, and a list of literals has room
+        // for the longest of them.
         let ty = if items.is_empty() {
             self.gen.narrowest(ty)
         } else {
-            self.gen.list_type(item.clone(), items.len() as i64)
+            let item = self.room_for_literals(items.iter(), item);
+            self.gen.list_type(item, items.len() as i64)
         };
 
         let list = self.temp(&ty);

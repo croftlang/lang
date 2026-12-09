@@ -66,14 +66,14 @@ impl<'g, 'a> Writer<'g, 'a> {
             return self.call_constraint(found, passed, into);
         }
 
-        let passed = self.pass_all(arguments, &parameters, &found.name);
+        let passed = self.pass_to(arguments, &parameters, found);
+
+        let result = match self.gen.result_of(found) {
+            Some(result) => self.gen.keep_bound(&result, ty),
+            None => ty.clone(),
+        };
 
         if found.kind != SymbolKind::Operation {
-            let result = match self.gen.result_of(found) {
-                Some(result) => self.gen.keep_bound(&result, ty),
-                None => ty.clone(),
-            };
-
             return self.call_to(&c_name(found), passed, &result, into);
         }
 
@@ -82,7 +82,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         let mark = self.raw_variable("mark", "croft_u16");
         self.line(format!("{mark} = croft_events_mark();"));
 
-        let result = self.call_to(&c_name(found), passed, ty, into);
+        let result = self.call_to(&c_name(found), passed, &result, into);
 
         self.line(format!("croft_events_dispatch_from({mark});"));
 

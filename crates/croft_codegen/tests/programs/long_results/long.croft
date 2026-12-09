@@ -2,7 +2,11 @@
 // function, a service, an adapter, an early return and a literal, picked by
 // the first argument. Each result keeps the target's size, so a checked
 // build stops naming what gave it back, and an unchecked one cuts it short.
+// The functions are exported, so their results keep their declared size
+// rather than an inferred one.
 context Long {
+  export { shout, raw, capped, early, greeting }
+
   import { repeat, to_bytes, to_upper } from Std.Text
 
   port Echo {

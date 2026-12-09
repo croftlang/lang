@@ -24,6 +24,8 @@ mod failure;
 mod find;
 /// Records written straight into the place they're kept.
 mod in_place;
+/// `let`s kept in their inferred size.
+mod inferred;
 /// Issuing commands and raising events.
 mod issue;
 /// The `Length` of the place a value is written to.
@@ -166,6 +168,12 @@ pub struct Writer<'g, 'a> {
     /// written, so a step that grows it past that says so rather than only
     /// that a list is full.
     growing: Option<TargetLength>,
+    /// Each `let` name kept in its inferred size, so a round of
+    /// `settle_sizes` notes what each `set` gives it.
+    tracked_lets: HashMap<String, inferred::TrackedLet>,
+    /// The C name of the function being written, when it's a function,
+    /// translation or operation, for messages about its stack frame.
+    pub function: String,
 }
 
 impl<'g, 'a> Writer<'g, 'a> {
@@ -199,6 +207,8 @@ impl<'g, 'a> Writer<'g, 'a> {
             let_constraints: HashMap::new(),
             let_arguments: HashMap::new(),
             growing: None,
+            tracked_lets: HashMap::new(),
+            function: String::new(),
         }
     }
 }

@@ -1,9 +1,11 @@
 //! Putting call arguments in parameter order, and passing them the C way.
 
+use croft_analysis::types::Resolved;
 use croft_analysis::Type;
 use croft_syntax::ast::{Argument, Expr};
 
 use super::{Into, Writer};
+use crate::program::inference::{TooLong, TooLongPlace, MOST_HELD};
 use crate::types::bounds::{is_bytes, is_string};
 
 /// What a call passes its strings and `Bytes` to, which decides whether
@@ -56,9 +58,71 @@ impl<'g, 'a> Writer<'g, 'a> {
         parameters: &[(String, Type)],
         callee: &str,
     ) -> Vec<String> {
-        let passed = self.pass_each(arguments, parameters, Receiver::Body(callee));
+        let passed = self.pass_each(arguments, parameters, Receiver::Body(callee), None);
 
         passed.into_iter().map(|(c, _)| c).collect()
+    }
+
+    /// Works out each argument for `function`, as `pass_all` does, and
+    /// notes each string or `Bytes` given to a parameter whose size is
+    /// inferred from its calls, for the next round of `settle_sizes`.
+    pub fn pass_to(
+        &mut self,
+        arguments: &[Argument],
+        parameters: &[(String, Type)],
+        function: &Resolved,
+    ) -> Vec<String> {
+        let measured =
+            (self.gen.settling.get() && self.gen.infers_sizes(function)).then_some(function);
+        let passed = self.pass_each(
+            arguments,
+            parameters,
+            Receiver::Body(&function.name),
+            measured,
+        );
+
+        passed.into_iter().map(|(c, _)| c).collect()
+    }
+
+    /// Notes `given`, the type of what a call passes to the parameter at
+    /// `index` of `function`, and whether making it asked for more than any
+    /// string or `Bytes` holds, which `asked` counts.
+    fn see_parameter(
+        &self,
+        function: &Resolved,
+        index: usize,
+        (name, _): &(String, Type),
+        given: &Type,
+        asked: (i64, i64),
+    ) {
+        if !is_string(given) && !is_bytes(given) {
+            return;
+        }
+
+        self.gen.see_argument(function, index, given);
+
+        let bytes = is_bytes(given);
+        let most = if bytes { asked.1 } else { asked.0 };
+
+        if most <= MOST_HELD {
+            return;
+        }
+
+        let Some(parameter) = (self.gen.function_decl(function))
+            .and_then(|decl| decl.parameters.as_ref()?.get(index))
+        else {
+            return;
+        };
+
+        self.gen.see_too_long(TooLong {
+            span: parameter.name.span,
+            place: TooLongPlace::Parameter {
+                function: function.name.clone(),
+                name: name.clone(),
+            },
+            asked: most,
+            bytes,
+        });
     }
 
     /// Works out each argument, as `pass_all` does, for C that takes a string
@@ -69,7 +133,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         arguments: &[Argument],
         parameters: &[(String, Type)],
     ) -> Vec<String> {
-        let passed = self.pass_each(arguments, parameters, Receiver::AnyLength);
+        let passed = self.pass_each(arguments, parameters, Receiver::AnyLength, None);
 
         passed.into_iter().map(|(c, _)| c).collect()
     }
@@ -82,28 +146,38 @@ impl<'g, 'a> Writer<'g, 'a> {
         arguments: &[Argument],
         parameters: &[(String, Type)],
     ) -> Vec<(String, Type)> {
-        self.pass_each(arguments, parameters, Receiver::AnyLength)
+        self.pass_each(arguments, parameters, Receiver::AnyLength, None)
     }
 
     /// Works out and passes each argument, fitting strings and `Bytes` to
     /// their parameters as `receiver` needs, with the type of what each one
     /// passes: for a string or `Bytes`, the bounded type of what it borrows.
+    /// Each string or `Bytes` passed is noted for `measured`, a function
+    /// whose parameters get inferred sizes, when there is one.
     fn pass_each(
         &mut self,
         arguments: &[Argument],
         parameters: &[(String, Type)],
         receiver: Receiver<'_>,
+        measured: Option<&Resolved>,
     ) -> Vec<(String, Type)> {
         let names: Vec<String> = parameters.iter().map(|(name, _)| name.clone()).collect();
         let values = self.ordered(arguments, &names);
         let mut passed = Vec::new();
 
-        for (parameter, value) in parameters.iter().zip(values) {
+        for (index, (parameter, value)) in parameters.iter().zip(values).enumerate() {
             let ty = &parameter.1;
 
             let passed_value = match value {
                 Some(value) if is_string(ty) || is_bytes(ty) => {
+                    let before = self.gen.start_asking();
                     let (view, bounded) = self.view_and_type(value, ty);
+                    let asked = self.gen.asked_since(before);
+
+                    if let Some(function) = measured {
+                        self.see_parameter(function, index, parameter, &bounded, asked);
+                    }
+
                     let fitted = self.fitted(view, &bounded, parameter, receiver);
 
                     (fitted, bounded)

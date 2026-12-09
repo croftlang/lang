@@ -1370,6 +1370,8 @@ const TARGETS: &str = "[package]\nname = \"notes\"\nversion = \"0.1.0\"\n\n\
 /// A program with sized fields, `let`s, parameters and results.
 const NOTES: &str = "context Notes
 
+export { label, shout }
+
 value Note {
   text: String where Length(0, 40)
   tag: String
@@ -1390,7 +1392,10 @@ service Start {
     let note = Note { text: \"a\", tag: \"b\", count: 3 }
     Console.print(shout(greeting) + label())
     Console.print(names.length().to_string() + note.tag)
+    Console.print(echo(greeting))
   }
+
+  private fn echo(text: String): String = text
 }
 ";
 
@@ -1489,6 +1494,20 @@ fn lets_parameters_and_results_show_their_sizes() {
         hover.contains(
             "up to 64 characters, borrowed (4 bytes) on desktop and atari_st, from strings_length"
         ),
+        "{hover}"
+    );
+
+    // A private function's parameter and result are kept in their
+    // inferred size: the longest any call passes, and what it gives back.
+    let hover = hover_at(state, &path, "fn echo(text", "text");
+    assert!(
+        hover.contains("up to 12 characters, borrowed (4 bytes), inferred size (every target)"),
+        "{hover}"
+    );
+
+    let hover = hover_at(state, &path, "fn echo(text", "echo");
+    assert!(
+        hover.contains("up to 12 characters, 14 bytes, inferred size (every target)"),
         "{hover}"
     );
 }

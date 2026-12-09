@@ -8,6 +8,7 @@ use croft_syntax::ast::{Expr, MatchArm, Pattern};
 
 use super::Writer;
 use crate::names::{c_field, c_member_name, c_name, error_code};
+use crate::types::bounds::is_string;
 
 /// A name a pattern binds, the C it refers to and its type.
 struct Binding {
@@ -31,10 +32,49 @@ impl<'g, 'a> Writer<'g, 'a> {
             return "0".to_string();
         }
 
+        // An arm giving back a literal longer than the type holds keeps it
+        // whole: the value is kept in room for the longest literal.
+        let ty = &self.room_for_literals(arms.iter().map(|arm| &arm.value), ty);
+
         let result = self.temp(ty);
         self.arms(subject, arms, ty, Some(&result));
 
         result
+    }
+
+    /// `ty`, a string's type, alone or in an `Option`, with room for the
+    /// longest string literal among `values` when that's longer than it
+    /// holds. Any other type is `ty`.
+    pub(super) fn room_for_literals<'e>(
+        &self,
+        values: impl Iterator<Item = &'e Expr>,
+        ty: &Type,
+    ) -> Type {
+        let longest = values
+            .filter_map(|value| match &value.kind {
+                croft_syntax::ast::ExprKind::String(text) => Some(text.len() as i64),
+                _ => None,
+            })
+            .max();
+
+        let Some(longest) = longest else {
+            return ty.clone();
+        };
+
+        match ty {
+            Type::Option(item) => Type::option(self.room_for_literals_in(item, longest)),
+            ty => self.room_for_literals_in(ty, longest),
+        }
+    }
+
+    /// `ty` with room for a literal of `longest` characters, when it's a
+    /// string that holds fewer.
+    fn room_for_literals_in(&self, ty: &Type, longest: i64) -> Type {
+        if !is_string(ty) || longest <= self.gen.bound(ty) {
+            return ty.clone();
+        }
+
+        self.gen.wider(ty, &self.gen.exact_text_type(longest))
     }
 
     /// A `match` whose arms each write their value straight into `target`.

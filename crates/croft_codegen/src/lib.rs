@@ -21,7 +21,8 @@ use croft_analysis::Program;
 
 pub use generator::Generator;
 pub use report::{
-    generate_with_report, size_report, Capacities, FrameSize, SizeReport, Stack, TypeSize,
+    generate_with_report, size_report, Capacities, FrameSize, InferredValue, SizeReport, Stack,
+    TypeSize,
 };
 pub use value_sizes::{value_sizes, Holds, SizeSource, ValueSize, ValueSizes};
 

@@ -320,7 +320,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         (
             self.bytes_view_of(&left),
             self.bytes_view_of(&right),
-            self.gen.bytes_type(length),
+            self.gen.joined_bytes_type(length),
         )
     }
 
@@ -398,7 +398,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         match op {
             BinaryOp::Add => {
                 let length = self.gen.bound(&left_type) + self.gen.bound(&right_type);
-                let joined = self.gen.text_type(length);
+                let joined = self.gen.joined_text_type(length);
                 let temp = self.temp(&joined);
                 self.line(format!(
                     "croft_string_join({left}, {right}, CROFT_OUT({temp}));"

@@ -37,12 +37,12 @@ context Packets {
                 let cut = Packet { body: page.body.slice(0, chosen.length() * 9) }
                 check(cut.body.length() == 8)?
             }
-            // A `let` that `set` changes keeps room for a `Bytes` with no
-            // `Length`.
+            // A `let` that `set` changes keeps room for every value it's
+            // given, its inferred size: here, as many as `page.body` holds.
             let kept: Bytes = []
             if chosen.contains("set") {
                 set kept = page.body.slice(0, chosen.length() * 9)
-                check(kept.length() == 8)?
+                check(kept.length() == 9)?
             }
         }
     }

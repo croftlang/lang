@@ -31,6 +31,35 @@ pub fn statements_set(statements: &[Statement], name: &str) -> bool {
     })
 }
 
+/// Whether a `set name = ...` whose value reads `name` itself sits in a loop
+/// or a lambda among these statements, so `name` can grow each time round
+/// with no end the compiler can see.
+pub fn sets_from_itself_in_loop(statements: &[Statement], name: &str) -> bool {
+    statements_grow(statements, name, false)
+}
+
+/// Whether one of these statements, inside a loop when `in_loop`, sets
+/// `name` from itself, as `sets_from_itself_in_loop` says.
+fn statements_grow(statements: &[Statement], name: &str, in_loop: bool) -> bool {
+    statements.iter().any(|statement| match statement {
+        Statement::Set(target, value) => {
+            (in_loop && target.name == name && uses(value, name)) || grows_in(value, name, in_loop)
+        }
+        Statement::Let { value, .. } | Statement::Expr(value) => grows_in(value, name, in_loop),
+    })
+}
+
+/// Whether a block inside `value` sets `name` from itself in a loop.
+fn grows_in(value: &Expr, name: &str, in_loop: bool) -> bool {
+    match &value.kind {
+        ExprKind::Block(statements) => statements_grow(statements, name, in_loop),
+        ExprKind::If(_, body) => grows_in(body, name, in_loop),
+        ExprKind::Loop(_, body) | ExprKind::Lambda(_, body) => grows_in(body, name, true),
+        ExprKind::Match(_, arms) => arms.iter().any(|arm| grows_in(&arm.value, name, in_loop)),
+        _ => false,
+    }
+}
+
 /// Whether `value`, or a block inside it, `set`s `name`.
 fn sets(value: &Expr, name: &str) -> bool {
     match &value.kind {
