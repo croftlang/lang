@@ -79,13 +79,15 @@ function chain(operator) {
   return Array(MOST_NESTING + 1).fill("x").join(operator);
 }
 
-// A program whose `f` has `signature` and `body`.
+// A program whose `f` has `signature` and `body`, and a `same` for it to call.
 function program(signature, body) {
   return `context Deep {
   import { to_upper } from Std.Text
   export { f }
 
   ${signature} = ${body}
+
+  fn same(x: Int): Int = x
 }
 
 domain Application {
@@ -115,7 +117,7 @@ const programs = {
     `fn f(x: Int): ${deep("List<", ">", MOST_NESTING, "Int")}`,
     deep("[", "]", MOST_NESTING, "x"),
   ),
-  calls: program("fn f(x: Int): Int", deep("f(", ")", MOST_NESTING / 2, "x")),
+  calls: program("fn f(x: Int): Int", deep("same(", ")", MOST_NESTING / 2, "x")),
   "a chain of `+`": program("fn f(x: Int): Int", chain(" + ")),
   "a chain of `*`": program("fn f(x: Int): Int", chain(" * ")),
   "a chain of `&&`": program("fn f(x: Bool): Bool", chain(" && ")),
