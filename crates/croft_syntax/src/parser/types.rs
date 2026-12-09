@@ -97,6 +97,11 @@ impl Parser {
 
     /// A type: `Int`, `List<Room.Enemy>`, or `Decimal<2>` with a number.
     pub(super) fn parse_type(&mut self) -> ParseResult<TypeExpr> {
+        self.nested(Self::parse_type_inside)
+    }
+
+    /// A type, read one level deeper than the type around it.
+    fn parse_type_inside(&mut self) -> ParseResult<TypeExpr> {
         let path = self.parse_path()?;
         let mut arguments = Vec::new();
         let mut number = None;

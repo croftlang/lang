@@ -11,6 +11,7 @@ mod data;
 mod domain;
 mod expression;
 mod file;
+mod nesting;
 mod placement;
 mod postfix;
 mod primary;
@@ -37,6 +38,8 @@ pub fn parse(source: &str, source_id: SourceId) -> Result<File, Diagnostic> {
         allow_records: true,
         source_id,
         next_expr: 0,
+        depth: 0,
+        deepest: 0,
     }
     .parse_file()?;
 
@@ -92,6 +95,10 @@ pub(crate) struct Parser {
     source_id: SourceId,
     /// The index the next expression's id gets.
     next_expr: u32,
+    /// How many levels deep the parser is reading.
+    depth: usize,
+    /// The deepest level reached since the current measure started.
+    deepest: usize,
 }
 
 impl Parser {

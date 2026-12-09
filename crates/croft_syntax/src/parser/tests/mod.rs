@@ -3,6 +3,7 @@
 mod declarations;
 mod expressions;
 mod fixtures;
+mod nesting;
 mod services;
 
 use crate::ast::{ContextDecl, ContextItem, Expr, File, Statement};

@@ -11,12 +11,23 @@ use crate::token::TokenKind;
 impl Parser {
     /// A whole expression, `or` included.
     pub(super) fn parse_expression(&mut self) -> ParseResult<Expr> {
-        let mut value = self.parse_or_operand()?;
+        self.nested(Self::parse_or_chain)
+    }
+
+    /// Operands joined by `or`, one level deeper for each `or`.
+    fn parse_or_chain(&mut self) -> ParseResult<Expr> {
+        let (mut value, mut height) = self.measured(Self::parse_or_operand)?;
+        let mut links = 0;
 
         while self.check_keyword(Keyword::Or) && !self.peek().newline_before {
-            self.advance();
+            let link = self.advance();
 
-            let fallback = self.parse_or_operand()?;
+            let (fallback, fallback_height) = self.measured(Self::parse_or_operand)?;
+
+            height = height.max(fallback_height) + 1;
+            links += 1;
+            self.lengthen_chain(height, links, &link)?;
+
             let span = value.span;
             value = self.make_expr(ExprKind::OrElse(Box::new(value), Box::new(fallback)), span);
         }
@@ -30,17 +41,25 @@ impl Parser {
     }
 
     /// Binary operators that bind at least as tightly as `min_precedence`.
+    /// Each operator in a chain makes the tree one level deeper.
     fn parse_binary(&mut self, min_precedence: u8) -> ParseResult<Expr> {
-        let mut left = self.parse_unary()?;
+        let (mut left, mut height) = self.measured(Self::parse_unary)?;
+        let mut links = 0;
 
         while let Some((op, precedence)) = self.binary_operator() {
             if precedence < min_precedence {
                 break;
             }
 
-            self.advance();
+            let link = self.advance();
 
-            let right = self.parse_binary(precedence + 1)?;
+            let (right, right_height) =
+                self.measured(|parser| parser.parse_binary(precedence + 1))?;
+
+            height = height.max(right_height) + 1;
+            links += 1;
+            self.lengthen_chain(height, links, &link)?;
+
             let span = left.span;
             left = self.make_expr(ExprKind::Binary(op, Box::new(left), Box::new(right)), span);
         }
@@ -91,9 +110,10 @@ impl Parser {
             _ => return self.parse_postfix(true),
         };
 
-        self.advance();
-
-        let operand = self.parse_unary()?;
+        let operand = self.nested(|parser| {
+            parser.advance();
+            parser.parse_unary()
+        })?;
 
         Ok(self.make_expr(ExprKind::Unary(op, Box::new(operand)), span))
     }

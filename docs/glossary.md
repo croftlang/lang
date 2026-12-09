@@ -88,7 +88,9 @@ field, parameter or return type.
 ### Expression
 Code that works out to a value: `1 + 2`, `cargo.route`, `"Hello, World"`,
 a `match`, a call. In Croft nearly everything is an expression, `if` and
-`loop` included.
+`loop` included. An expression, type or pattern can't nest more than 256
+levels deep: each bracket, block, guard and sign counts a level, and so does
+each operator, call or field in a chain. Deeper code is a `croft check` error.
 
 ### Literal
 A value written out in full: `30`, `2.50`, `"CNHKG"`, `true`, `[a, b]`, `[]`,
