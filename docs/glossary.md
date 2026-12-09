@@ -107,7 +107,8 @@ Anything in braces. Each kind holds different things:
   the last. A body, a guard and a loop each hold one:
   `if hit_points == 0 { Defeated }`.
 - A contract block sits between a signature and `=`, and holds
-  constraints, on parameters or on lines of their own, and `calls`.
+  constraints, on parameters or on lines of their own, and `calls`. See
+  Contract block.
 - A field block holds the fields of a value, entity, aggregate, error or
   event: `value Pair<A, B> { first: A  second: B }`.
 - A field value block gives fields their values when making or copying
@@ -278,20 +279,36 @@ directly, never inside a list, option or value, and never the error itself.
 
 ### Contract
 What a piece of code needs and what it promises, written before its body:
-the constraints on its parameters, after each type or in the braces between
-the signature and `=` (`deadline where Range(0, 3650)`, or a line of its own
-such as `from != to`), and, for a service's operations, `calls`; the `where` constraints on
-its result; and, for an aggregate, its invariants. The braces are left out
-when there is nothing to say. A contract states domain
+the constraints on its parameters, after each type or in its contract block
+(`deadline where Range(0, 3650)`, or a line of its own such as `from != to`),
+and, for a service's operations, `calls`; the `where` constraints on its
+result; and, for an aggregate, its invariants. A contract states domain
 rules once, where they apply, names
 failures in the ubiquitous language, keeps bodies simple, and tells the
 compiler how much memory data needs.
+
+### Contract block
+The braces between a signature and `=`, holding the parts of a contract
+that don't go in the signature: constraints on parameters, contract lines
+such as `from != to`, and `calls`. It's left out when there's nothing to say.
+
+```croft
+fn unload(weight_kg: Int, to: UnLocode, from: UnLocode): Int {
+  weight_kg where Range(1, 5000)
+  from != to
+} = weight_kg
+```
+
+A service's own `calls`, before its first operation, are the default
+contract for its operations: one that lists its own `calls` in its contract
+block can only narrow them. The domain's contract block holds the context
+map, its imports and its `calls`.
 
 ## Behaviour
 
 ### Factory
 The only way to make a new aggregate. Declared inside it, with an optional
-contract and a body that gives back the aggregate:
+contract block and a body that gives back the aggregate:
 `factory Book(tracking_id: TrackingId, route: RouteSpecification) = Cargo { ... }`.
 Called from the aggregate's own context with named arguments,
 `Cargo.Book(tracking_id: SAMPLE_CARGO, route: route)?`, it gives back a `Result`
@@ -299,7 +316,7 @@ with the aggregate's errors. The new aggregate must meet its invariants.
 
 ### Command
 The only way to change an aggregate. Declared inside it, with an optional
-contract and a body.
+contract block and a body.
 
 ### Issue
 Sends a command to one aggregate: `issue AssignToRoute(...) on cargo` for a value
@@ -325,17 +342,17 @@ type, a function or operation gives back `Unit`.
 ### Service
 The outer layer, where the program meets the world: a named group of
 operations, `service Booking { fn set_up() = ... }`. A service holds no
-state of its own. It may list `calls` before its first operation, for the
-operations that list none of their own; an operation that does list its own
-may only narrow them. In a file with a context header, `service Booking` as
-a header line claims the rest of the file, and a service can be split
-across files that way; each file's `calls` apply only to the operations in
-that file.
+state of its own. It may list `calls` before its first operation, the
+default contract for its operations: one that lists no `calls` of its own
+gets these, and one that does may only narrow them in its contract block.
+In a file with a context header, `service Booking` as a header line claims
+the rest of the file, and a service can be split across files that way;
+each file's `calls` apply only to the operations in that file.
 
 ### Operation
 What a service does, written with `fn` inside it: it lists the ports it
-uses in `calls`, loads aggregates, issues commands and calls ports. Called
-with its service in front, `Booking.route(SAMPLE_CARGO)?`, from another
+uses in `calls` in its contract block, loads aggregates, issues commands and
+calls ports. Called with its service in front, `Booking.route(SAMPLE_CARGO)?`, from another
 service's operation or the domain; an operation names the others in its own
 service without it. `fn private register(...)` can only be called by the
 other operations of its own service. An operation that calls another in its
@@ -655,9 +672,9 @@ instead of the domain. A project without one runs its domain on one
 
 ### Domain
 The whole program: `domain Logistics { ... } = { ... }`, one per program, outside
-every context. Like a function, it has a contract and a body. The contract
-holds the context map, imports what the body needs from the contexts with
-`import`, and names the ports it calls with `calls`. The body runs
+every context. Like a function, it has a contract block and a body. The
+contract block holds the context map, imports what the body needs from the
+contexts with `import`, and names the ports it calls with `calls`. The body runs
 first: it sets up each context's starting data through services those
 contexts export, then runs the program. It ends with `Unit`, and can pass
 up any error with `?`; the program then prints the error's name on
