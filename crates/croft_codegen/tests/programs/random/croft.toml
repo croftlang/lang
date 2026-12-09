@@ -3,3 +3,7 @@ name = "random"
 
 [target.test.adapters]
 Random = "SeededRandom"
+
+# The same rolls through the operating system's random numbers.
+[target.system.adapters]
+Random = "SystemRandom"

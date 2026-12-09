@@ -1,6 +1,6 @@
 // Std.Random: whole numbers picked at random.
 context Random {
-  export { Random, SeededRandom }
+  export { Random, SeededRandom, SystemRandom }
 
   port Random {
     // A whole number from `low` to `high`, both included. A `low` above
@@ -11,11 +11,21 @@ context Random {
     }
   }
 
-  // A xorshift32 generator, seeded once from C's `time` the first time it
-  // is used, so each run gives different numbers. A machine without a
-  // clock gives the same numbers each run. Fine for games and samples;
-  // never for passwords, keys or anything secret.
+  // A xorshift32 generator, seeded the first time it's used from C's
+  // `time` and, where there are processes, the process id, so runs in the
+  // same second still differ. A machine with neither gives the same
+  // numbers each run. Fine for games and samples; never for passwords,
+  // keys or anything secret.
   adapter SeededRandom for Random {
+    fn between(low, high) = native croft_random_between(low, high)
+  }
+
+  // Numbers from the operating system's own source of randomness, the one
+  // its keys and passwords come from: `arc4random_buf` on macOS and the
+  // BSDs, `getrandom` on Linux, `random_get` on WASI, and the file
+  // `/dev/urandom` elsewhere. A machine with none of those, such as an
+  // 8-bit one, stops the program the first time it draws a number.
+  adapter SystemRandom for Random {
     fn between(low, high) = native croft_random_between(low, high)
   }
 }
