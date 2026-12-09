@@ -51,6 +51,9 @@ impl<'a> Checker<'a> {
                     // An operation whose own types are wrong isn't checked again in its body.
                     let name = format!("{}.{}", adapter.name.name, operation.name.name);
                     self.note_faulty(scope.context, &name, before);
+
+                    // Its body is still checked: the port gives it every type.
+                    self.check_no_contract(operation, noun, &found.name);
                 }
                 None => {
                     let message = format!(
@@ -134,6 +137,51 @@ impl<'a> Checker<'a> {
             );
 
             self.error(message, written.path.span());
+        }
+    }
+
+    /// An adapter operation fills in its port's operation, so it has no
+    /// contract block of its own: its constraints go on the port, where
+    /// callers keep them, and only a service calls ports. A repository's
+    /// operations take no contract lines, so those are for the caller to check.
+    fn check_no_contract(&mut self, operation: &FunctionDecl, noun: &str, owner: &str) {
+        let name = &operation.name.name;
+
+        let put = |rule: String| {
+            format!("an adapter operation can't have a contract block: put `{rule}` on `{name}` in {noun} `{owner}`")
+        };
+
+        for line in &operation.preconditions {
+            let message = if noun == "repository" {
+                format!(
+                    "an adapter operation can't have a contract block, and repository `{owner}` can't have one either: check `{}` before calling `{name}`",
+                    line.text()
+                )
+            } else {
+                put(line.text())
+            };
+
+            self.error(message, line.span);
+        }
+
+        for parameter in operation.parameters.iter().flatten() {
+            for again in &parameter.named_in_contract {
+                let at = (again.span.line, again.span.column);
+
+                // The first constraint written after the name in the block.
+                let Some(constraint) = (parameter.constraints.iter())
+                    .find(|c| (c.name.span().line, c.name.span().column) > at)
+                else {
+                    continue;
+                };
+
+                let rule = format!("{} where {}", again.name, constraint.text());
+                self.error(put(rule), again.span);
+            }
+        }
+
+        if let Some(called) = operation.calls.first() {
+            self.error("only a service can call ports", called.name.path.span());
         }
     }
 
