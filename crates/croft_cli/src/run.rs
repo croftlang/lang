@@ -33,6 +33,7 @@ pub fn run(arguments: &[String]) -> Result<i32, String> {
 
     let (path, target) = compile::parse_arguments(ours)?;
     let output = compile::write_c(&path, target)?;
+    output.fits_stack()?;
 
     // The target's `cc` picks the compiler; without one, `CC` does, as it
     // does for make, and `cc` is the usual name for it.

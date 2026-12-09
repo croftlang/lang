@@ -3,7 +3,10 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use croft_codegen::Stack;
+
 use crate::load_and_check;
+use crate::stack::StackLimit;
 
 /// What `croft compile` wrote for one target.
 pub struct Output {
@@ -21,12 +24,27 @@ pub struct Output {
     /// Whether any value in the program is a `Float`, which z88dk builds
     /// only with its floating point library.
     pub uses_float: bool,
+    /// The deepest stack the program's C takes, as `croft size` works it out.
+    pub stack: Stack,
+    /// The bytes the target's stack may take.
+    pub stack_limit: StackLimit,
 }
 
-/// `croft compile`: writes C for one target and says where it went.
+impl Output {
+    /// Whether the program's deepest stack fits the target's, failing
+    /// with what to change when it doesn't (`stack::fits`).
+    pub fn fits_stack(&self) -> Result<(), String> {
+        crate::stack::fits(&self.stack, self.stack_limit, &self.target)
+    }
+}
+
+/// `croft compile`: writes C for one target and says where it went, then
+/// fails when the program's stack is over the target's, so a build can't
+/// go on to make a program that runs out of it.
 pub fn compile(arguments: &[String]) -> Result<(), String> {
     let (path, target) = parse_arguments(arguments)?;
     let output = write_c(&path, target)?;
+    output.fits_stack()?;
 
     println!(
         "Wrote C for target `{}` to {}",
@@ -64,14 +82,16 @@ pub fn parse_arguments(arguments: &[String]) -> Result<(PathBuf, Option<String>)
     Ok((path.unwrap_or_else(|| PathBuf::from(".")), target))
 }
 
-/// Checks the project at `path`, then writes its C for `target` to `target/croft/<target>`.
+/// Checks the project at `path`, then writes its C for `target` to
+/// `target/croft/<target>`, working out its deepest stack on the way. It
+/// doesn't check that stack: `croft size` writes C too, and reports it.
 pub fn write_c(path: &Path, target: Option<String>) -> Result<Output, String> {
     let (project, program) = load_and_check(path)?;
 
     let target = choose_target(&program, target, &project.folder)?;
     let manifest = program.manifest.as_ref().ok_or("croft.toml is missing")?;
 
-    let files = croft_codegen::generate(&program, &target)?;
+    let (files, report) = croft_codegen::generate_with_report(&program, &target)?;
     let folder = project.folder.join("target").join("croft").join(&target);
     fs::create_dir_all(&folder)
         .map_err(|error| format!("cannot create `{}`: {error}", folder.display()))?;
@@ -101,9 +121,8 @@ pub fn write_c(path: &Path, target: Option<String>) -> Result<Output, String> {
         }
     }
 
-    let cc = manifest
-        .target(&target)
-        .and_then(|config| config.cc.clone());
+    let config = manifest.target(&target);
+    let cc = config.and_then(|config| config.cc.clone());
 
     Ok(Output {
         name: manifest.name.name.clone(),
@@ -113,6 +132,8 @@ pub fn write_c(path: &Path, target: Option<String>) -> Result<Output, String> {
         sources,
         native: native_sources,
         uses_float: program.uses_float(),
+        stack: report.stack,
+        stack_limit: StackLimit::of(config),
     })
 }
 

@@ -43,6 +43,11 @@ pub const DEFAULT_ALIGNMENT: u8 = 1;
 /// `struct_alignment`: one, so a struct is aligned only as its fields need.
 pub const DEFAULT_STRUCT_ALIGNMENT: u8 = 1;
 
+/// The bytes the stack may take when the target doesn't set `stack`: 1 MiB,
+/// the main thread's stack on Windows, the smallest of the desktops. Linux
+/// and macOS give 8 MiB, so a program that fits here fits there too.
+pub const DEFAULT_STACK: u32 = 1 << 20;
+
 /// Where the names of the default project file are said to be written. It is
 /// no file's id: project files count up from 0 and standard contexts count
 /// down from the top, so errors about the default can be told apart.
@@ -93,6 +98,11 @@ pub struct TargetConfig {
     /// The bytes of memory the program has to fit in on this target, for
     /// `croft size`: `memory`, if the target sets it.
     pub memory: Option<u32>,
+    /// The bytes the program's stack may take on this target: `stack`, if
+    /// the target sets it. `croft compile`, `croft run` and `croft size`
+    /// fail when the deepest stack they work out is over it, or over
+    /// `DEFAULT_STACK` when it's left out (`stack_limit`).
+    pub stack: Option<u32>,
     /// The command that builds C for this target, such as
     /// `m68k-atari-mint-gcc` or `zcc +zx -compiler=sdcc`, for `croft size`
     /// to measure the program's code: `cc`, if the target sets it.
@@ -174,9 +184,18 @@ impl Manifest {
                 alignment: DEFAULT_ALIGNMENT,
                 struct_alignment: DEFAULT_STRUCT_ALIGNMENT,
                 memory: None,
+                stack: None,
                 cc: None,
             }],
         }
+    }
+}
+
+impl TargetConfig {
+    /// The bytes the program's stack may take on this target: its `stack`,
+    /// or `DEFAULT_STACK` when it has none.
+    pub fn stack_limit(&self) -> u32 {
+        self.stack.unwrap_or(DEFAULT_STACK)
     }
 }
 
