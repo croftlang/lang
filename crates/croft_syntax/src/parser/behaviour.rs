@@ -8,7 +8,8 @@ use crate::token::TokenKind;
 
 impl Parser {
     /// Anything with a signature: a name, parameters, a return type with
-    /// constraints, a contract in braces and a body after `=`. Only the name is required.
+    /// constraints, a contract block and a body after `=`. Only the name is
+    /// required.
     pub(super) fn parse_function(&mut self) -> ParseResult<FunctionDecl> {
         self.parse_signature(false)
     }

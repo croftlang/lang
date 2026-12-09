@@ -1,4 +1,4 @@
-//! A contract: the braces between a signature and its body.
+//! A contract block: the braces between a signature and its body.
 
 use super::types::ImportedList;
 use super::{ParseResult, Parser};
@@ -8,9 +8,9 @@ use crate::span::Diagnostic;
 use crate::token::TokenKind;
 
 impl Parser {
-    /// The braces between a signature and its body: contract lines such as
-    /// `from != to`, constraints on parameters, and the ports the body `calls`,
-    /// one per line. Left out when empty.
+    /// A contract block, the braces between a signature and its body:
+    /// contract lines such as `from != to`, constraints on parameters, and
+    /// the ports the body `calls`, one per line. Left out when empty.
     pub(super) fn parse_contract(
         &mut self,
         mut parameters: Option<&mut Vec<Parameter>>,
