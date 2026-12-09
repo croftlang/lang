@@ -24,17 +24,19 @@ impl<'a> Generator<'a> {
                 let capacity = self.sizes.map_capacity(ty);
 
                 format!(
-                    "    croft_u16 length;\n    {} keys[{capacity}];\n    {} values[{capacity}];\n",
+                    "    croft_u16 length;\n    {} keys[{capacity}];\n    {} values[{capacity}];\n{}",
                     self.c_type(key),
-                    self.c_type(value)
+                    self.c_type(value),
+                    self.index_field(ty)
                 )
             }
             Type::Set(item) => {
                 let capacity = self.sizes.set_capacity(ty);
 
                 format!(
-                    "    croft_u16 length;\n    {} items[{capacity}];\n",
-                    self.c_type(item)
+                    "    croft_u16 length;\n    {} items[{capacity}];\n{}",
+                    self.c_type(item),
+                    self.index_field(ty)
                 )
             }
             Type::Option(item) => {
@@ -51,5 +53,14 @@ impl<'a> Generator<'a> {
         };
 
         struct_definition(&name, &fields)
+    }
+
+    /// The `slots` of a large map's or set's hash index, or nothing for a
+    /// small one.
+    fn index_field(&self, ty: &Type) -> String {
+        match self.sizes.index(ty) {
+            Some(index) => format!("    {} slots[{}];\n", index.entry, index.slots),
+            None => String::new(),
+        }
     }
 }

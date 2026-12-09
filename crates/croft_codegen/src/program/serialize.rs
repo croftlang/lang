@@ -111,6 +111,13 @@ impl<'a> Generator<'a> {
                 }
             }
 
+            // A large map's or set's index isn't saved: it's filled again
+            // from the entries read, so saves made before there was one
+            // still load.
+            if self.sizes.index(&ty).is_some() {
+                read_body.push_str(&format!("    {}(value);\n", self.index_function(&ty)));
+            }
+
             bodies.push_str(&format!(
                 "{read}\n{{\n    croft_int number = 0;\n\n{read_body}    (void) number;\n    return 1;\n}}\n\n"
             ));

@@ -106,6 +106,13 @@ typedef struct {
 #define CROFT_SHIFT_RIGHT(value, amount) \
     ((croft_int) ((value) < 0 ? ~(~(value) >> (amount)) : (value) >> (amount)))
 
+/* The slot a key's hash points to first in a large map's or set's hash
+   index of 1 << (32 - shift) slots: the top bits of the hash's low 32 bits
+   times 2654435761 (Knuth's multiplier), so keys that are close together,
+   or that differ only in their high bits, land far apart. */
+#define CROFT_SLOT(hash, shift) \
+    ((croft_u16) ((((unsigned long) (hash) * 2654435761UL) & 0xFFFFFFFFUL) >> (shift)))
+
 /* Stops the program when a contract is broken. GCC and Clang are told it
    never comes back, which they can't see from program.c: after a check
    they then know it passed, so the code past it can skip a second test
@@ -149,6 +156,7 @@ void croft_string_set(const char *text, char *out, croft_u16 *length, croft_u16 
 croft_string_view croft_string_view_from(const char *text, croft_u16 length);
 croft_bool croft_string_copy(croft_string_view text, char *out, croft_u16 *length, croft_u16 capacity);
 croft_bool croft_string_equal(croft_string_view a, croft_string_view b);
+unsigned long croft_string_hash(croft_string_view text);
 void croft_string_join(croft_string_view a, croft_string_view b, char *out, croft_u16 *length, croft_u16 capacity);
 croft_bool croft_string_append(croft_string_view text, char *out, croft_u16 *length, croft_u16 capacity);
 croft_int croft_string_find(croft_string_view text, croft_string_view part, croft_int from);
@@ -192,6 +200,7 @@ croft_int croft_int_pow(croft_int base, croft_int exponent);
 croft_int croft_int_clamp(croft_int number, croft_int low, croft_int high);
 double croft_float_clamp(double number, double low, double high);
 void croft_float_to_string(double value, char *out, croft_u16 *length, croft_u16 capacity);
+unsigned long croft_float_hash(double value);
 croft_bool croft_int_checked_add(croft_int a, croft_int b, croft_int *out);
 croft_bool croft_int_checked_subtract(croft_int a, croft_int b, croft_int *out);
 croft_bool croft_int_checked_multiply(croft_int a, croft_int b, croft_int *out);
@@ -213,6 +222,7 @@ croft_bytes_view croft_bytes_view_from(const unsigned char *items, croft_u16 len
 croft_bool croft_bytes_copy(croft_bytes_view bytes, unsigned char *out, croft_u16 *length, croft_u16 capacity);
 croft_bool croft_bytes_append(croft_bytes_view bytes, unsigned char *out, croft_u16 *length, croft_u16 capacity);
 croft_bool croft_bytes_equal(croft_bytes_view a, croft_bytes_view b);
+unsigned long croft_bytes_hash(croft_bytes_view bytes);
 void croft_bytes_join(croft_bytes_view a, croft_bytes_view b, unsigned char *out, croft_u16 *length, croft_u16 capacity);
 croft_bool croft_bytes_get(croft_bytes_view bytes, croft_int index, croft_int *out);
 unsigned char croft_byte(croft_int number);

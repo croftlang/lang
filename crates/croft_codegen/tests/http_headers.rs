@@ -49,6 +49,31 @@ fn serve(listener: TcpListener) {
 /// value is also kept on its own in `cookies`, in the order they came.
 #[test]
 fn leaves_out_headers_longer_than_a_string_and_joins_repeated_ones() {
+    print_headers("http_headers", |text| text);
+}
+
+/// The headers in a program whose maps of strings have room for more than
+/// 32 entries, and so a hash index, which CurlHttp fills once it has kept
+/// them: each is found by name as in a program with small maps.
+#[test]
+fn finds_headers_in_a_map_with_a_hash_index() {
+    print_headers("http_headers_indexed", |text| {
+        text.replace(
+            "import { join } from Std.Text",
+            "import { join } from Std.Text\n  import { Map } from Std.Collections",
+        )
+        .replace(
+            "      let page = Http.get(\"http://SERVER/headers\", [:])?",
+            "      let page = Http.get(\"http://SERVER/headers\", [:])?\n      \
+             let wide: Map<String, String> where Length(0, 40) = page.headers\n      \
+             set wide = wide.set(\"x-short\", wide.get(\"x-short\").unwrap_or(\"none\"))",
+        )
+    });
+}
+
+/// Builds the `http_headers` program, after `change` on its source, as
+/// `name`, runs it against `serve`, and checks what it prints.
+fn print_headers(name: &str, change: fn(String) -> String) {
     if !has_c_compiler() {
         return;
     }
@@ -56,16 +81,15 @@ fn leaves_out_headers_longer_than_a_string_and_joins_repeated_ones() {
     let listener = TcpListener::bind("127.0.0.1:0").expect("a free port");
     let address = listener.local_addr().expect("an address").to_string();
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/http_headers");
-    let folder =
-        std::env::temp_dir().join(format!("croft_http_headers_source_{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("croft_{name}_source_{}", std::process::id()));
     fs::create_dir_all(&folder).unwrap();
 
-    for name in ["croft.toml", "headers.croft"] {
-        let text = fs::read_to_string(source.join(name)).unwrap();
-        fs::write(folder.join(name), text.replace("SERVER", &address)).unwrap();
+    for file in ["croft.toml", "headers.croft"] {
+        let text = fs::read_to_string(source.join(file)).unwrap();
+        fs::write(folder.join(file), change(text).replace("SERVER", &address)).unwrap();
     }
 
-    let output = generate(&folder, "test", "http_headers");
+    let output = generate(&folder, "test", name);
 
     let built = compile(
         &output,

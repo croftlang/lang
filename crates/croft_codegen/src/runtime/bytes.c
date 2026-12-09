@@ -48,6 +48,18 @@ croft_bool croft_bytes_equal(croft_bytes_view a, croft_bytes_view b)
     return 1;
 }
 
+/* A hash of bytes' values, the same for any two equal Bytes, as
+   croft_string_hash gives for text. */
+unsigned long croft_bytes_hash(croft_bytes_view bytes)
+{
+    unsigned long hash = 5381;
+    croft_u16 index;
+    for (index = 0; index < bytes.length; index++) {
+        hash = (hash << 5) + hash + bytes.items[index];
+    }
+    return hash;
+}
+
 /* a and then b. The values of b are copied last to first, and a only when
    it is somewhere else, so out may be where a is borrowed from. The lengths
    are compared without adding them: on a 16-bit int the sum could wrap. */
