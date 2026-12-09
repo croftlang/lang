@@ -4522,6 +4522,20 @@ fn names_what_gives_back_a_value_longer_than_its_result() {
     );
     assert_eq!(run(unchecked, "bytes"), printed("64"));
 
+    // A literal suggests room for all of it, though it's longer than any
+    // `Length` in the program.
+    assert_eq!(
+        run(checked, "literal"),
+        stopped(
+            "greeting: the result is longer than 32 characters: give the result a Length, \
+             such as `: String where Length(0, 108)`"
+        )
+    );
+    assert_eq!(
+        run(unchecked, "literal"),
+        printed("Good evening, and welcome aboard")
+    );
+
     assert_eq!(
         run(checked, "capped"),
         stopped("capped: the result must satisfy Length(0, 36)")
