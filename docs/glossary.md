@@ -681,10 +681,11 @@ up any error with `?`; the program then prints the error's name on
 standard error and stops with exit code 1.
 
 ### Context map
-The `contexts` block of the domain: every context, and arrows from upstream
-to downstream, `Routing -> Shipping`. A context may only import from contexts
-directly upstream of it, and the arrows may not go round in a circle. A
-context with no relationships is written on its own.
+The `contexts` block of the domain: every context, and which contexts each one
+uses, downstream first: `Shipping uses Routing` says `Shipping` is downstream
+of `Routing`. A context may only import from contexts it uses directly, and
+the `uses` lines may not go round in a circle. A context with no relationships
+is written on its own.
 
 ### Main
 A service's operation a target runs instead of the domain, named by `main`

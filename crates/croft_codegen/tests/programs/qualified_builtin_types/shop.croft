@@ -74,7 +74,7 @@ context Shop {
 }
 
 domain Program {
-    contexts { Lib -> Shop }
+    contexts { Shop uses Lib }
     import { Check, Stock } from Shop
     import { Box, twin } from Lib
     import { Map } from Std.Collections

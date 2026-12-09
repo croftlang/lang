@@ -99,14 +99,14 @@ fn a_service_calls_a_port_from_a_context_upstream_of_it() {
          service Play { fn run(): Int {\n calls { Keyboard as keys } from Dungeon\n} = keys.pressed() }\n\
          }";
 
-    let upstream = "domain Game {\n contexts { Dungeon -> Arcade }\n} = Unit";
+    let upstream = "domain Game {\n contexts { Arcade uses Dungeon }\n} = Unit";
     assert!(check_files(&[DUNGEON, arcade, upstream]).is_ok());
 
     let unrelated = "domain Game {\n contexts { Dungeon, Arcade }\n} = Unit";
     let found = check_files(&[DUNGEON, arcade, unrelated]).err().unwrap();
     assert_eq!(
         found,
-        ["`Arcade` uses `Dungeon`, so `contexts` needs `Dungeon -> Arcade`"]
+        ["`Arcade` can't use `Dungeon` until `contexts` says so: add `Arcade uses Dungeon`"]
     );
 }
 
@@ -128,7 +128,7 @@ fn uses_a_name_given_with_as_in_place_of_the_declared_one() {
          service Start { fn run(): Unit = Welcome.run() }\n\
          fn to(moved: Moved): Int = moved.to\n\
          }";
-    let domain = "domain Game {\n contexts { Dungeon -> Scoring }\n} = Unit";
+    let domain = "domain Game {\n contexts { Scoring uses Dungeon }\n} = Unit";
     assert!(check_files(&[DUNGEON, scoring, domain]).is_ok());
 
     let declared = scoring.replace("= Welcome.run()", "= Greet.run()");

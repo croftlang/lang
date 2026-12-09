@@ -132,19 +132,50 @@ fn reads_a_domain() {
 
 #[test]
 fn reads_a_context_map() {
-    let source = "domain Game {\n    contexts {\n        Dungeon -> Scoring -> Reports\n        Settings\n    }\n} = Unit";
+    let source = "domain Game {\n  contexts {\n    Scoring uses Dungeon\n    Reports uses Scoring, Settings\n  }\n} = Unit";
     let file = parse_ok(source);
     let domain = &file.domains[0];
     let names: Vec<&str> = domain.contexts.iter().map(|c| c.name.as_str()).collect();
-    assert_eq!(names, ["Dungeon", "Scoring", "Reports", "Settings"]);
+    assert_eq!(
+        names,
+        ["Scoring", "Dungeon", "Reports", "Scoring", "Settings"]
+    );
 
-    let arrows: Vec<(&str, &str)> = domain
-        .relations
-        .iter()
-        .map(|(a, b)| (a.name.as_str(), b.name.as_str()))
+    let uses: Vec<(&str, &str)> = (domain.relations.iter())
+        .map(|uses| (uses.downstream.name.as_str(), uses.upstream.name.as_str()))
         .collect();
 
-    assert_eq!(arrows, [("Dungeon", "Scoring"), ("Scoring", "Reports")]);
+    assert_eq!(uses, [("Scoring", "Dungeon"), ("Reports", "Scoring")]);
+}
+
+#[test]
+fn rejects_an_arrow_in_a_context_map() {
+    let source = "domain Logistics {\n  contexts {\n    Routing -> Shipping\n  }\n} = Unit";
+
+    assert_eq!(
+        parse_error(source),
+        "the context map names the context that uses another first: write `Shipping uses Routing` instead of `Routing -> Shipping`"
+    );
+}
+
+#[test]
+fn rejects_a_chain_of_arrows_in_a_context_map() {
+    let source = "domain Logistics {\n  contexts { Routing -> Shipping -> Platform }\n} = Unit";
+
+    assert_eq!(
+        parse_error(source),
+        "the context map names the context that uses another first: write `Shipping uses Routing` and `Platform uses Shipping` instead of `Routing -> Shipping -> Platform`"
+    );
+}
+
+#[test]
+fn rejects_a_chain_of_uses_in_a_context_map() {
+    let source = "domain Logistics {\n  contexts { Platform uses Shipping uses Routing }\n} = Unit";
+
+    assert_eq!(
+        parse_error(source),
+        "write one `uses` per line: `Platform uses Shipping` and `Shipping uses Routing`"
+    );
 }
 
 #[test]

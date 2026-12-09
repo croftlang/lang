@@ -18,8 +18,8 @@ use super::lookup::{self, declared_members};
 use super::session::ProjectState;
 
 /// Words with a meaning in one place only, which the lexer leaves as names.
-const CONTEXTUAL_WORDS: [&str; 9] = [
-    "from", "as", "on", "for", "in", "when", "include", "contexts", "private",
+const CONTEXTUAL_WORDS: [&str; 10] = [
+    "from", "as", "on", "for", "in", "when", "include", "contexts", "uses", "private",
 ];
 
 /// The built-in types, offered anywhere.

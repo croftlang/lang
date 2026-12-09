@@ -49,7 +49,7 @@ fn lets_a_context_import_only_from_contexts_upstream_of_it() {
         SHOP,
         STOCK,
         TILL,
-        &domain("Shop -> Till, Stock", "Open.run()?")
+        &domain("Till uses Shop, Stock", "Open.run()?")
     ])
     .is_ok());
 
@@ -64,24 +64,64 @@ fn lets_a_context_import_only_from_contexts_upstream_of_it() {
 
     assert_eq!(
         errors,
-        vec!["`Till` uses `Shop`, so `contexts` needs `Shop -> Till`"]
+        vec!["`Till` can't use `Shop` until `contexts` says so: add `Till uses Shop`"]
     );
 }
 
 #[test]
-fn reports_arrows_that_go_round_in_a_circle() {
+fn reports_uses_lines_that_go_round_in_a_circle() {
     let errors = check_files(&[
         SHOP,
         STOCK,
         TILL,
-        &domain("Shop -> Till -> Stock -> Shop", "Open.run()?"),
+        &domain(
+            "Till uses Shop, Stock uses Till, Shop uses Stock",
+            "Open.run()?",
+        ),
     ])
     .err()
     .unwrap();
 
     assert_eq!(
         errors,
-        vec!["the arrows in `contexts` go round in a circle through `Shop`"]
+        vec!["the `uses` lines in `contexts` go round in a circle through `Shop`"]
+    );
+}
+
+#[test]
+fn keeps_the_direction_of_uses() {
+    let errors = check_files(&[
+        SHOP,
+        STOCK,
+        TILL,
+        &domain("Shop uses Till, Stock", "Open.run()?"),
+    ])
+    .err()
+    .unwrap();
+
+    assert_eq!(
+        errors,
+        vec!["`Till` can't use `Shop` until `contexts` says so: add `Till uses Shop`"]
+    );
+}
+
+#[test]
+fn reports_a_context_that_uses_itself() {
+    let errors = check_files(&[
+        SHOP,
+        STOCK,
+        TILL,
+        &domain("Till uses Shop, Stock uses Stock", "Open.run()?"),
+    ])
+    .err()
+    .unwrap();
+
+    assert_eq!(
+        errors,
+        vec![
+            "the `uses` lines in `contexts` go round in a circle through `Stock`",
+            "context `Stock` can't use itself",
+        ]
     );
 }
 

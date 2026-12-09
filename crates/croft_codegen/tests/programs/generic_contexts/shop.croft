@@ -129,11 +129,11 @@ context Top {
 
 domain Shop {
     contexts {
-        Ward -> Lib
-        Lib -> Mid
-        Ward -> Mid
-        Mid -> Top
-        Lib -> Top
+        Lib uses Ward
+        Mid uses Lib
+        Mid uses Ward
+        Top uses Mid
+        Top uses Lib
     }
     import { Check } from Top
     calls { Console }

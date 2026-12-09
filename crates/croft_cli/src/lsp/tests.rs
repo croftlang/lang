@@ -349,7 +349,7 @@ fn a_context_shows_what_it_exports_and_goes_to_its_declaration() {
         "{hover}"
     );
 
-    let hover = hover_at(state, &path, "Routing -> Shipping", "Routing");
+    let hover = hover_at(state, &path, "Shipping uses Routing", "Routing");
     assert!(hover.contains("context Routing"), "{hover}");
     assert!(hover.contains("Used by `Shipping`"), "{hover}");
 
@@ -415,7 +415,8 @@ fn a_domain_is_shown_as_the_domain() {
     let hover = hover_at(state, &path, "domain Logistics", "Logistics");
 
     assert!(
-        hover.starts_with("```croft\ndomain Logistics {\n  contexts {\n    Routing -> Shipping\n"),
+        hover
+            .starts_with("```croft\ndomain Logistics {\n  contexts {\n    Shipping uses Routing\n"),
         "{hover}"
     );
 

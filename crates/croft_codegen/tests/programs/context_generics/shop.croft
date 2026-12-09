@@ -44,7 +44,7 @@ context Shop {
 }
 
 domain Program {
-    contexts { Maths -> Shop }
+    contexts { Shop uses Maths }
     import { total, boxed, secret } from Shop
     calls { Console }
 } = {

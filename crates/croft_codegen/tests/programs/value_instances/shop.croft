@@ -62,9 +62,9 @@ context Back {
 
 domain Program {
     contexts {
-        Front -> Middle
-        Middle -> Back
-        Front -> Back
+        Middle uses Front
+        Back uses Middle
+        Back uses Front
     }
     import { Pair, made } from Front
     import { swap } from Middle

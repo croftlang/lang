@@ -61,7 +61,7 @@ pub struct Context {
     /// Made from the `domain`: its `import` lines, and one service, its body.
     pub is_domain: bool,
     /// Part of the standard library, such as `Std.Files`: it needs no place
-    /// in the domain's `contexts`, and no arrow to be used.
+    /// in the domain's `contexts`, and no `uses` line to be used.
     pub is_standard: bool,
     /// The name of each part of the context, where its file names it, such
     /// as each `context Shipping` header line. The first is `name`.

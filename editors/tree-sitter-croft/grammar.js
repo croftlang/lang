@@ -123,7 +123,7 @@ module.exports = grammar({
 
     path: $ => prec.right(seq($._name, repeat(seq('.', $._name)))),
 
-    // `domain Game { contexts { ... } use { ... } from X  calls { Screen } } = { ... }`
+    // `domain Game { contexts { ... } import { ... } from X  calls { Screen } } = { ... }`
     domain_declaration: $ => prec.right(seq(
       'domain',
       field('name', $._type_name),
@@ -134,12 +134,13 @@ module.exports = grammar({
       field('body', $._expression),
     )),
 
-    // `contexts { Dungeon -> Scoring  Dungeon -> Platform }`, or one context on its own: `contexts { Shop }`
+    // `contexts { Scoring uses Dungeon  Platform uses Dungeon }`, or one context on its own: `contexts { Shop }`
     context_map: $ => seq('contexts', '{', repeat(seq($.context_relation, optional(','))), '}'),
 
+    // `Scoring uses Dungeon`: the downstream context first, then the one it uses.
     context_relation: $ => seq(
-      typeName($),
-      repeat(seq('->', typeName($))),
+      field('downstream', typeName($)),
+      optional(seq('uses', field('upstream', typeName($)))),
     ),
 
     // Data.

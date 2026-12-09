@@ -1,6 +1,6 @@
 //! The domain: one per program, and its context map. Every context is in the
-//! map, a context only uses contexts upstream of it, and the arrows form no
-//! cycle.
+//! map, a context only uses contexts upstream of it, and the `uses` lines form
+//! no cycle.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
@@ -92,23 +92,25 @@ impl<'a> Checker<'a> {
     fn check_relations(&mut self, domain: &DomainDecl) {
         let mut upstream: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
 
-        for (from, to) in &domain.relations {
-            if from.name == to.name {
+        for relation in &domain.relations {
+            let (downstream, used) = (&relation.downstream, &relation.upstream);
+
+            if downstream.name == used.name {
                 self.error(
-                    format!("context `{}` cannot be upstream of itself", from.name),
-                    to.span,
+                    format!("context `{}` can't use itself", downstream.name),
+                    used.span,
                 );
             }
 
             upstream
-                .entry(to.name.as_str())
+                .entry(downstream.name.as_str())
                 .or_default()
-                .insert(from.name.as_str());
+                .insert(used.name.as_str());
         }
 
         if let Some(context) = first_in_cycle(&upstream) {
             let message =
-                format!("the arrows in `contexts` go round in a circle through `{context}`");
+                format!("the `uses` lines in `contexts` go round in a circle through `{context}`");
             self.error(message, domain.name.span);
         }
 
@@ -136,17 +138,18 @@ impl<'a> Checker<'a> {
                 .is_some_and(|set| set.contains(from));
 
             if self.is_context(from) && !allowed {
-                let message =
-                    format!("`{context}` uses `{from}`, so `contexts` needs `{from} -> {context}`");
+                let message = format!(
+                    "`{context}` can't use `{from}` until `contexts` says so: add `{context} uses {from}`"
+                );
                 self.error(message, from_path.span());
             }
         }
     }
 }
 
-/// A context the arrows lead back to, if any do.
+/// A context the `uses` lines lead back to, if any do.
 fn first_in_cycle<'n>(upstream: &BTreeMap<&'n str, BTreeSet<&'n str>>) -> Option<&'n str> {
-    /// Follows the arrows upstream from `node`, giving back the first context
+    /// Follows the `uses` lines upstream from `node`, giving back the first context
     /// reached twice on the current path.
     fn visit<'n>(
         node: &'n str,

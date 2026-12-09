@@ -128,9 +128,14 @@
           "captures": { "1": { "name": "keyword.other.include.croft" } }
         },
         {
-          "comment": "contexts { Dungeon -> Scoring }, inside a domain",
+          "comment": "contexts { Scoring uses Dungeon }, inside a domain",
           "match": "\\b(contexts)(?=\\s*\\{)",
           "captures": { "1": { "name": "keyword.other.contexts.croft" } }
+        },
+        {
+          "comment": "Scoring uses Dungeon, a line of a domain's contexts",
+          "match": "(?<=[A-Za-z0-9_] )(uses)(?= +[A-Z])",
+          "captures": { "1": { "name": "keyword.other.uses.croft" } }
         }
       ]
     },

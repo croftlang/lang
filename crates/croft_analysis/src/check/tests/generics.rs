@@ -54,7 +54,7 @@ fn copies_matches_and_nests_instances_filled_with_imported_types() {
 fn passes_instances_filled_with_imported_types_between_contexts() {
     let back = "context Back {\n export { counted }\n import { made, total } from Front\n fn counted(): Int = {\n let pair = made(2)\n total(pair) + pair.first.count\n }\n}";
 
-    let hospital = "domain Hospital {\n contexts { Ward -> Front -> Back }\n import { Pair } from Front\n import { Beds } from Ward\n} = {\n let pair: Pair<Beds, Int> = Pair { first: Beds { count: 7 }, second: 1 }\n Unit\n}";
+    let hospital = "domain Hospital {\n contexts { Front uses Ward, Back uses Front }\n import { Pair } from Front\n import { Beds } from Ward\n} = {\n let pair: Pair<Beds, Int> = Pair { first: Beds { count: 7 }, second: 1 }\n Unit\n}";
 
     let checked = check_files(&[WARD, &front("1"), back, hospital]);
 
