@@ -513,17 +513,42 @@ void croft_files_remove(croft_string_view path, croft_result_unit_error *out)
     out->ok = 1;
 }
 
-/* How much of a file is copied at a time: little, for 8-bit machines. */
-#define CROFT_COPY_CHUNK 128
+#ifdef CROFT_HAS_POSIX_FILES
+/* Whether `name` is the file `source` describes, through another path, a
+   symbolic link or a hard link. */
+static croft_bool is_same_file(const struct stat *source, const char *name)
+{
+    struct stat info;
 
+    if (stat(name, &info) != 0) {
+        return 0;
+    }
+
+    return info.st_dev == source->st_dev && info.st_ino == source->st_ino;
+}
+#endif
+
+/* Copies the file into a temporary file beside the copy, then moves that
+   over the copy, so a copy that fails part way, such as on a full disk,
+   leaves the file it would replace as it was, and a file copied onto
+   itself is never emptied first. A folder is refused before anything's
+   made at the copy's path. Where stat can tell that the copy's path is
+   the file itself, the file's left alone. */
 void croft_files_copy(croft_string_view from, croft_string_view to, croft_result_unit_error *out)
 {
-    char name[CROFT_PATH_CAPACITY + 1];
-    unsigned char chunk[CROFT_COPY_CHUNK];
+    char name[CROFT_WRITE_PATH_CAPACITY];
+    /* The temporary file's path, and then each part of the file as it's
+       copied, so 8-bit machines keep one buffer fewer on the stack. */
+    char scratch[CROFT_WRITE_PATH_CAPACITY];
     FILE *source;
     FILE *copy;
     size_t count;
     croft_bool written = 1;
+    croft_u16 failure = 0;
+#ifdef CROFT_HAS_FOLDERS
+    struct stat info;
+    croft_bool known;
+#endif
 
     croft_clear(out, sizeof *out);
 
@@ -542,6 +567,16 @@ void croft_files_copy(croft_string_view from, croft_string_view to, croft_result
         return;
     }
 
+#ifdef CROFT_HAS_FOLDERS
+    known = stat(name, &info) == 0;
+
+    if (known && S_ISDIR(info.st_mode)) {
+        fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
+
+        return;
+    }
+#endif
+
     errno = 0;
     source = fopen(name, "rb");
 
@@ -558,37 +593,81 @@ void croft_files_copy(croft_string_view from, croft_string_view to, croft_result
         return;
     }
 
-    errno = 0;
+#ifdef CROFT_HAS_POSIX_FILES
+    if (known && is_same_file(&info, name)) {
+        fclose(source);
+        out->ok = 1;
 
-    copy = fopen(name, "wb");
+        return;
+    }
 
-    if (copy == 0) {
+    if (!follow_link(name, scratch)) {
         /* Worked out before fclose, which may change errno. */
         fail(&out->error, open_error());
         fclose(source);
 
         return;
     }
+#endif
 
-    while (written && (count = fread(chunk, 1, CROFT_COPY_CHUNK, source)) > 0) {
-        written = fwrite(chunk, 1, count, copy) == count;
+    if (!is_writable(name)) {
+        fclose(source);
+        fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
+
+        return;
+    }
+
+    if (!temporary_path(name, scratch)) {
+        fclose(source);
+        fail(&out->error, CROFT_ERROR_Std_Files_NotFound);
+
+        return;
+    }
+
+    errno = 0;
+
+#ifdef CROFT_HAS_POSIX_FILES
+    copy = open_temporary(scratch, name);
+#else
+    copy = fopen(scratch, "wb");
+#endif
+
+    if (copy == 0) {
+        /* A folder on the way that isn't there makes it NotFound, and a
+           file already at the temporary name Unreadable. */
+        fail(&out->error, open_error());
+        fclose(source);
+
+        return;
+    }
+
+    while (written && (count = fread(scratch, 1, sizeof scratch, source)) > 0) {
+        written = fwrite(scratch, 1, count, copy) == count;
     }
 
     if (ferror(source)) {
-        fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
+        failure = CROFT_ERROR_Std_Files_Unreadable;
     } else if (!written) {
-        fail(&out->error, CROFT_ERROR_Std_Files_NoRoom);
-    } else {
-        out->ok = 1;
+        failure = CROFT_ERROR_Std_Files_NoRoom;
     }
 
     fclose(source);
 
-    if (fclose(copy) != 0 && out->ok) {
-        out->ok = 0;
-
-        fail(&out->error, CROFT_ERROR_Std_Files_NoRoom);
+    if (fclose(copy) != 0 && failure == 0) {
+        failure = CROFT_ERROR_Std_Files_NoRoom;
     }
+
+    /* The file's parts took the temporary file's path's place. */
+    temporary_path(name, scratch);
+
+    if (failure != 0) {
+        remove(scratch);
+        fail(&out->error, failure);
+
+        return;
+    }
+
+    replace_with(scratch, name, out);
 }
 
 #ifdef CROFT_HAS_FOLDERS
