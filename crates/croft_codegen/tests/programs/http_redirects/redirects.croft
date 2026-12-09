@@ -5,7 +5,7 @@ context Fetch {
     export { Talk }
 
     import { Http, Response, HttpError, Unreachable, TimedOut, TooLarge } from Std.Http
-    import { to_text } from Std.Text
+    import { join, to_text } from Std.Text
 
     // What a request came to: the error's name, or "answered".
     fn outcome(answer: Result<Response, HttpError>): String = match answer {
@@ -30,6 +30,7 @@ context Fetch {
             Console.print(page.headers.get("x-step").unwrap_or("none"))
             Console.print(page.headers.get("location").unwrap_or("none"))
             Console.print(page.headers.length.to_string())
+            Console.print(page.cookies.join(","))
             Console.print(outcome(Http.get("http://SERVER/loop", [:])))
             Console.print(outcome(Http.get("file:///etc/passwd", [:])))
             Unit
