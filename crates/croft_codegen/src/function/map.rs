@@ -1,5 +1,6 @@
-//! Maps in C: a length, and keys and values side by side, as many as the
-//! longest `Length` constraint on that type of map allows. A small map's
+//! Maps in C: a length, and keys and values side by side in the order the
+//! keys were added, as many as the longest `Length` constraint on that type
+//! of map allows. A small map's
 //! lookups go through the keys in order, which is quick for the small maps a
 //! domain keeps and needs no hashing on an 8-bit machine; a large one also
 //! keeps a hash index (see `find.rs`).
@@ -78,18 +79,21 @@ impl<'g, 'a> Writer<'g, 'a> {
                 let copy = self.temp(&map_type);
                 self.line(format!("{copy} = {map};"));
 
+                // The entries after it move down one place, so the rest keep
+                // the order they were added in, as a set's items do.
                 let index = self.map_find(&copy, &k, key, &map_type).index;
                 self.open(format!("if ({index} < {copy}.length)"));
                 self.line(format!("{copy}.length--;"));
 
-                self.line(format!(
-                    "{copy}.keys[{index}] = {copy}.keys[{copy}.length];"
-                ));
+                self.open(format!("for (; {index} < {copy}.length; {index}++)"));
+
+                self.line(format!("{copy}.keys[{index}] = {copy}.keys[{index} + 1];"));
 
                 self.line(format!(
-                    "{copy}.values[{index}] = {copy}.values[{copy}.length];"
+                    "{copy}.values[{index}] = {copy}.values[{index} + 1];"
                 ));
 
+                self.close();
                 self.fill_index(&copy, &map_type);
                 self.close();
 

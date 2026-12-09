@@ -92,7 +92,7 @@ service Check {
   }
 
   // Removing keys from the middle of the run leaves the rest found, and the
-  // last key, moved into the gap, too.
+  // keys after the gap, moved down one place, too.
   fn removing(count: Int): Result<Unit, WrongAnswer> = {
     let marks = keys_in_a_run(count)
     let fewer = marks.remove(288 + count).remove(89)
@@ -102,7 +102,7 @@ service Check {
     check(fewer.set(89, 7).get(89) == Some(7) && fewer.set(89, 7).length == 5)?
     check(marks.length == 6 && marks.get(288) == Some(2))?
     let first_gone = marks.remove(144 + count)
-    check(first_gone.keys == [466, 288, 89, 233, 322] && first_gone.get(466) == Some(6))
+    check(first_gone.keys == [288, 89, 233, 322, 466] && first_gone.get(466) == Some(6))
   }
 
   fn full(count: Int): Result<Unit, WrongAnswer> = {

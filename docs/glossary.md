@@ -429,10 +429,13 @@ Results: `is_ok`, `is_err`, `map`, `map_err`, `unwrap_or`.
 Keys, each with a value, imported with `import { Map } from Std.Collections`:
 `let berths: Map<String, Int> = ["CNHKG": 4, "FIHEL": 2]`, or `[:]` when empty.
 `get` gives an `Option` of a key's value, `set` and `remove` give a changed
-copy, and `contains`, `length`, `is_empty`, `keys` and `values` read it. Two
-maps are equal when they hold the same keys with the same values, in any
-order. A map holds as many entries as the largest `Length` constraint on its
-type allows, 16 when there is none.
+copy, and `contains`, `length`, `is_empty`, `keys` and `values` read it.
+`keys` and `values` come out in the order the keys were added, also after a
+map is saved and read back: setting a key it already has keeps its place, and
+removing one moves the keys after it down one place. Two maps are equal when
+they hold the same keys with the same values, in any order. A map holds as
+many entries as the largest `Length` constraint on its type allows, 16 when
+there is none.
 
 ### Set
 Items of one type, each held once, imported with `import { Set } from

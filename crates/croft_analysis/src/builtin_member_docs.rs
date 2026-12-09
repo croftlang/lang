@@ -522,8 +522,14 @@ fn map_member(key: &Type, value: &Type, name: &str) -> Option<Found> {
     Some(match name {
         "length" => field("Int", "How many keys it has."),
         "is_empty" => field("Bool", "Whether it has no keys."),
-        "keys" => field(Type::list(key.clone()), "Its keys."),
-        "values" => field(Type::list(value.clone()), "The value of each key."),
+        "keys" => field(
+            Type::list(key.clone()),
+            "Its keys, in the order they were added.",
+        ),
+        "values" => field(
+            Type::list(value.clone()),
+            "The value of each key, in the order the keys were added.",
+        ),
         "get" => method(
             &[&k],
             Type::option(value.clone()),
@@ -534,7 +540,11 @@ fn map_member(key: &Type, value: &Type, name: &str) -> Option<Found> {
             &map,
             "A copy with `key` given `value`.",
         ),
-        "remove" => method(&[&k], &map, "A copy without `key`."),
+        "remove" => method(
+            &[&k],
+            &map,
+            "A copy without `key`. The other keys keep their order.",
+        ),
         "contains" => method(&[&k], "Bool", "Whether it has `key`."),
         _ => return None,
     })
