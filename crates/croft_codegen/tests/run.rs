@@ -5211,3 +5211,57 @@ fn keeps_values_in_their_inferred_size() {
     fs::remove_dir_all(checked_output).ok();
     fs::remove_dir_all(unchecked_output).ok();
 }
+
+/// A `let` that nothing sets is kept in its written `Length` when its value
+/// can be longer: a checked build stops on a longer value with the `let`'s
+/// own message, and an unchecked one cuts it short to the `Length`.
+#[test]
+fn keeps_a_let_in_its_written_length() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/written_lengths");
+    let checked_output = generate(&source, "test", "written_lengths");
+    let unchecked_output = generate(&source, "unchecked", "written_lengths_unchecked");
+
+    for output in [&checked_output, &unchecked_output] {
+        let built = compile(output, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+        assert!(
+            built.status.success(),
+            "{}",
+            String::from_utf8_lossy(&built.stderr)
+        );
+    }
+
+    let run = |output: &Path, word: &str| {
+        let ran = std::process::Command::new(output.join("program"))
+            .arg(word)
+            .output()
+            .expect("it runs");
+
+        (
+            ran.status.code(),
+            String::from_utf8_lossy(&ran.stdout).to_string(),
+            String::from_utf8_lossy(&ran.stderr).to_string(),
+        )
+    };
+
+    let fits = (Some(0), "abc...!\n7\n".to_string(), String::new());
+    assert_eq!(run(&checked_output, "abc"), fits);
+    assert_eq!(run(&unchecked_output, "abc"), fits);
+
+    let stopped = run(&checked_output, "abcdefghijkl");
+    assert_eq!(stopped.0, Some(1));
+    assert_eq!(
+        stopped.2,
+        "Start.run: let more must satisfy Length(0, 10)\n"
+    );
+
+    let cut = (Some(0), "abcdefghij\n10\n".to_string(), String::new());
+    assert_eq!(run(&unchecked_output, "abcdefghijkl"), cut);
+
+    fs::remove_dir_all(checked_output).ok();
+    fs::remove_dir_all(unchecked_output).ok();
+}

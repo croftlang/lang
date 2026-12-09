@@ -176,3 +176,25 @@ fn a_let_longer_than_any_string_is_a_build_error() {
 
     fs::remove_dir_all(folder).ok();
 }
+
+/// A `let` that nothing sets, given a value that can be longer than its
+/// written `Length`, is kept in that `Length`: a written `Length` is the
+/// most it holds.
+#[test]
+fn a_let_never_set_is_kept_in_its_written_length() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/written_lengths");
+    let program = check_program(&folder);
+    let sizes = value_sizes(&program, "test").expect("sizes");
+
+    let span = Span {
+        source: croft_syntax::SourceId(0),
+        line: 12,
+        column: 11,
+    };
+    let size = sizes.get(span).cloned().expect("a size for `more`");
+
+    assert_eq!(
+        (size.holds, size.from),
+        (Some(Holds::Characters(10)), SizeSource::Written)
+    );
+}

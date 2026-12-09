@@ -13,7 +13,7 @@ use crate::program::inference::{
     is_inferable, TooLong, TooLongPlace, MOST_HELD, SET_FROM_ITSELF, STILL_GROWING,
 };
 use crate::report::InferredValue;
-use crate::types::bounds::is_bytes;
+use crate::types::bounds::{is_bytes, is_string, list_item};
 use crate::value_sizes::{key, SizeSource};
 
 /// A `let` whose size is worked out from every value `set` gives it.
@@ -117,6 +117,39 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.note_inferred(&name.name, &widest, from);
 
         widest
+    }
+
+    /// The type a `let` that nothing sets is kept in: `kept`, its value's
+    /// own size, unless its written `Length` is less. A written `Length` is
+    /// the most it holds, so the value is checked against it as it's kept
+    /// (or cut short with checks off); only a smaller proven size wins
+    /// over a `Length`. A list keeps its items' own sizes, since only an
+    /// `each Length` says what those hold.
+    pub(super) fn within_written_length(
+        &self,
+        kept: Type,
+        checked: &Type,
+        constraints: &[ConstraintUse],
+    ) -> Type {
+        let Some(most) = self.gen.length_bound(&self.context, constraints) else {
+            return kept;
+        };
+
+        if let Some(item) = list_item(&kept) {
+            if self.gen.capacity(&kept) <= most {
+                return kept;
+            }
+
+            return self.gen.list_type(item.clone(), most);
+        }
+
+        if !(is_string(&kept) || is_bytes(&kept)) || self.gen.bound(&kept) <= most {
+            return kept;
+        }
+
+        let declared = (self.gen).parameter_type(&self.context, checked.clone(), constraints);
+
+        self.gen.narrower(&kept, &declared)
     }
 
     /// Notes a `let` kept in its inferred size, `kept`, which `from` gave

@@ -145,6 +145,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                     } else {
                         let (c, bounded) = self.eval(value, Some(&ty));
                         let kept = self.gen.keep_bound(&bounded, &ty);
+                        let kept = self.within_written_length(kept, &ty, constraints);
                         (self.convert(c, &bounded, &kept), kept)
                     };
 
