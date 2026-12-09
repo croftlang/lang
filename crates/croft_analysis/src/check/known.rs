@@ -5,6 +5,8 @@ use std::cmp::Ordering;
 
 use croft_syntax::ast::{BinaryOp, UnaryOp};
 
+use crate::types::MAX_SHIFT;
+
 /// The lowest whole number: an `Int` has exactly 32 bits on every machine.
 pub(crate) const INT_LOW: i128 = i32::MIN as i128;
 /// The highest whole number.
@@ -55,6 +57,8 @@ pub(crate) enum Outcome {
     ExponentBelowZero,
     /// `clamp` with its low above its high.
     LowAboveHigh,
+    /// `<<` or `>>` by this amount, outside 0 to 31.
+    ShiftsTooFar(i128),
     /// A call, made with known arguments in the body of the function called,
     /// whose argument for `parameter` breaks `constraint`.
     BreaksConstraint {
@@ -96,6 +100,13 @@ impl Fault {
             Outcome::LowAboveHigh => {
                 format!("`{written}` works out `{operation}`, which has a low above its high")
             }
+            Outcome::ShiftsTooFar(amount) if written == operation => {
+                format!("can't shift by {amount}, only by 0 to {}", MAX_SHIFT - 1)
+            }
+            Outcome::ShiftsTooFar(amount) => format!(
+                "`{written}` can't shift by {amount}, only by 0 to {}, in `{operation}`",
+                MAX_SHIFT - 1
+            ),
             Outcome::BreaksConstraint {
                 parameter,
                 constraint,
@@ -267,7 +278,7 @@ pub(crate) fn fits(units: i128) -> bool {
 
 /// What `left op right`, on two known whole numbers, does that has no
 /// answer in 32 bits, if anything: `+`, `-` and `*` past them, `/` of the
-/// lowest number by -1, or `/` and `%` by zero.
+/// lowest number by -1, `/` and `%` by zero, or a shift outside 0 to 31.
 pub(crate) fn fault(op: BinaryOp, left: &Known, right: &Known) -> Option<Fault> {
     let (
         Known::Number {
@@ -289,6 +300,15 @@ pub(crate) fn fault(op: BinaryOp, left: &Known, right: &Known) -> Option<Fault> 
         return Some(Fault {
             operation,
             outcome: Outcome::DividesByZero,
+        });
+    }
+
+    if matches!(op, BinaryOp::ShiftLeft | BinaryOp::ShiftRight) {
+        let in_range = (0..i128::from(MAX_SHIFT)).contains(b);
+
+        return (!in_range).then_some(Fault {
+            operation,
+            outcome: Outcome::ShiftsTooFar(*b),
         });
     }
 

@@ -118,6 +118,50 @@ fn a_call_with_known_arguments_that_divides_by_zero_is_an_error() {
 }
 
 #[test]
+fn a_call_with_known_arguments_that_shifts_too_far_is_an_error() {
+    let source = sums(
+        "fn up(n: Int): Int = 1 << n\n\
+         fn down(n: Int): Int = 256 >> n\n\
+         fn far(): Int = up(40)\n\
+         fn below(): Int = up(-1)\n\
+         fn past(): Int = down(32)\n\
+         fn under(): Int = down(0 - 3)",
+    );
+
+    assert_eq!(
+        errors(&source),
+        vec![
+            "`up(40)` can't shift by 40, only by 0 to 31, in `1 << 40`",
+            "`up(-1)` can't shift by -1, only by 0 to 31, in `1 << -1`",
+            "`down(32)` can't shift by 32, only by 0 to 31, in `256 >> 32`",
+            "`down(-3)` can't shift by -3, only by 0 to 31, in `256 >> -3`",
+        ]
+    );
+}
+
+#[test]
+fn a_call_with_known_arguments_that_shifts_from_0_to_31_is_fine() {
+    let source = sums(
+        "fn up(n: Int): Int = 1 << n\n\
+         fn down(n: Int): Int = 256 >> n\n\
+         fn top(): Int = up(31)\n\
+         fn none(): Int = down(0)",
+    );
+
+    assert_eq!(errors(&source), Vec::<String>::new());
+}
+
+#[test]
+fn a_shift_too_far_in_a_body_is_not_reported_again_at_each_call() {
+    let source = sums(
+        "fn up(bits: Int): Int = bits << 40\n\
+         fn again(): Int = up(1)",
+    );
+
+    assert_error(&source, "can't shift by 40, only by 0 to 31");
+}
+
+#[test]
 fn a_call_with_known_arguments_past_32_bits_is_an_error() {
     let source = sums("fn grow(a: Int): Int = a * 100000\n fn grown(): Int = grow(grow(1))");
 

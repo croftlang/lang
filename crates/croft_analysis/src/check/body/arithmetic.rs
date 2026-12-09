@@ -17,7 +17,8 @@ use crate::types::{Resolved, Type, MAX_SHIFT};
 impl<'c, 'a> BodyChecker<'c, 'a> {
     /// Reports `whole`, `left op right` giving `ty`, when what it works out
     /// is known and has no answer: by zero whenever the right side is known
-    /// to be zero, and otherwise when both sides are known.
+    /// to be zero, a shift whenever its amount is known to be outside 0 to
+    /// 31, and otherwise when both sides are known.
     pub(super) fn check_known_arithmetic(
         &mut self,
         whole: &Expr,
@@ -25,6 +26,11 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         ty: &Type,
     ) {
         use BinaryOp::*;
+
+        if matches!(op, ShiftLeft | ShiftRight) {
+            self.check_known_shift(whole, right);
+            return;
+        }
 
         if !matches!(op, Add | Subtract | Multiply | Divide | Remainder) {
             return;
@@ -77,8 +83,10 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
     /// Reports a shift by `amount` when it's known and outside 0 to 31: C
     /// leaves shifting by more than the bits there are, or by less than none,
     /// undefined. The amount may be a literal, a constant or arithmetic on
-    /// them, such as `0 - 1` or `50 + 20`.
-    pub(super) fn check_known_shift(&mut self, amount: &Expr) {
+    /// them, such as `0 - 1` or `50 + 20`. It's reported once, for `whole`,
+    /// the shift, so a call that works out the same shift doesn't report it
+    /// again.
+    fn check_known_shift(&mut self, whole: &Expr, amount: &Expr) {
         let Some(Known::Number {
             units: known,
             places: 0,
@@ -91,7 +99,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             return;
         }
 
-        if self.checker.faults.get_mut().report(amount.id) {
+        if self.checker.faults.get_mut().report(whole.id) {
             let message = format!("can't shift by {known}, only by 0 to {}", MAX_SHIFT - 1);
             self.error(message, amount.span);
         }
