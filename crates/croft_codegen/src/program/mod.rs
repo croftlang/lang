@@ -51,9 +51,10 @@ const RUNTIME_SOURCE: &str = concat!(
     include_str!("../runtime/encoding.c"),
     include_str!("../runtime/debug.c")
 );
-/// The whole-number arithmetic the runtime gives, written into `program.c`
-/// rather than `croft_runtime.c`: a C compiler only inlines a function
-/// whose body it can see, and `croft_int_add` in a loop is worth inlining.
+/// The whole-number and decimal arithmetic the runtime gives, written into
+/// `program.c` rather than `croft_runtime.c`: a C compiler only inlines a
+/// function whose body it can see, and `croft_int_add` or
+/// `croft_decimal_multiply` in a loop is worth inlining.
 /// The functions keep their names and prototypes in croft.h, so runtime
 /// functions still call them, and an 8-bit build has each one once.
 const ARITHMETIC_SOURCE: &str = include_str!("../runtime/arithmetic.c");

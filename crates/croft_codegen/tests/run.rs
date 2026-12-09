@@ -2780,7 +2780,7 @@ fn writes_whole_number_arithmetic_into_the_program() {
         );
     }
 
-    assert!(runtime.contains("croft_decimal_multiply(croft_int a"));
+    assert!(runtime.contains("croft_decimal_to_string(croft_int value"));
     assert!(!program.contains("croft_float_clamp"));
     assert!(!runtime.contains("croft_float_clamp"));
     fs::remove_dir_all(output).ok();
@@ -4932,4 +4932,31 @@ fn writes_long_sums_and_constants_that_read_each_other_quickly() {
 
     run_program_at(&folder, "long_sums");
     fs::remove_dir_all(folder).ok();
+}
+
+/// The decimal arithmetic a program uses is written into its own
+/// `program.c` beside the whole-number arithmetic, so the C compiler can
+/// inline a multiply or a divide in a loop. Turning a decimal into text or
+/// back isn't done in a loop, so it stays in the runtime.
+#[test]
+fn writes_decimal_arithmetic_into_the_program() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/arithmetic");
+    let output = generate(&source, "test", "decimal_arithmetic_in_program");
+    let program = fs::read_to_string(output.join("program.c")).unwrap();
+    let runtime = fs::read_to_string(output.join("croft_runtime.c")).unwrap();
+
+    for function in [
+        "croft_int croft_decimal_multiply(croft_int a, croft_int b, croft_int scale)\n{",
+        "croft_int croft_decimal_divide(croft_int a, croft_int b, croft_int scale)\n{",
+    ] {
+        assert!(program.contains(function), "program.c lacks {function}");
+        assert!(
+            !runtime.contains(function),
+            "croft_runtime.c has {function}"
+        );
+    }
+
+    assert!(runtime.contains("void croft_decimal_to_string(croft_int value"));
+    assert!(!program.contains("void croft_decimal_to_string(croft_int value"));
+    fs::remove_dir_all(output).ok();
 }
