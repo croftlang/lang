@@ -3372,9 +3372,10 @@ fn counts_the_arrays_a_sort_takes_in_the_frame() {
 }
 
 /// `croft size` lays values out as the target says: packed with 2-byte
-/// pointers by default, and on the 68000 with values of 2 bytes or more at
-/// even addresses and every struct an even size. The 68000 sizes are what
-/// m68k-atari-mint-gcc gives for the generated C.
+/// pointers when its settings say so, and on the 68000, which its compiler
+/// names, with values of 2 bytes or more at even addresses and every struct
+/// an even size. The 68000 sizes are what m68k-atari-mint-gcc gives for the
+/// generated C.
 #[test]
 fn lays_out_values_as_the_target_says() {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/memory_layout");

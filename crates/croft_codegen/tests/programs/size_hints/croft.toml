@@ -3,3 +3,8 @@ name = "size_hints"
 
 [target.test]
 main = "Start.run"
+# Laid out as on the Z80, so the sizes the tests expect don't depend on the
+# machine running them.
+pointer_size = 2
+alignment = 1
+struct_alignment = 1

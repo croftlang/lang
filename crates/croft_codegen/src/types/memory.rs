@@ -1,8 +1,7 @@
 //! How many bytes each C type takes, for `croft size`. Worked out from the
-//! target's `pointer_size`, `alignment` and `struct_alignment` in
-//! `croft.toml`: by default two-byte pointers and no padding, as an 8-bit
-//! compiler lays them out. A C compiler may still lay things out its own
-//! way, so treat it as a guide.
+//! target's `pointer_size`, `alignment` and `struct_alignment`, which come
+//! from its C compiler unless `croft.toml` sets them. A C compiler may still
+//! lay things out its own way, so treat it as a guide.
 
 use croft_analysis::symbols::SymbolKind;
 use croft_analysis::types::Resolved;

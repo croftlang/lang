@@ -4,9 +4,17 @@ name = "inferred_sizes"
 [target.test]
 main = "Start.run"
 strings_length = 8
+# Laid out as on the Z80, so the sizes the tests expect don't depend on the
+# machine running them.
+pointer_size = 2
+alignment = 1
+struct_alignment = 1
 
 # The same program with its checks turned off.
 [target.unchecked]
 main = "Start.run"
 strings_length = 8
 checks = false
+pointer_size = 2
+alignment = 1
+struct_alignment = 1

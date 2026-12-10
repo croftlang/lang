@@ -4,6 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use croft_analysis::manifest::LayoutSource;
 use croft_analysis::symbols::SymbolKind;
 use croft_analysis::{Program, Type};
 
@@ -19,12 +20,15 @@ const FRAMES_SHOWN: usize = 10;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SizeReport {
     pub target: String,
-    /// The bytes a pointer takes, from the target's `pointer_size`.
+    /// The bytes a pointer takes on the target.
     pub pointer_size: i64,
-    /// The most bytes a value is aligned to, from the target's `alignment`.
+    /// The most bytes a value is aligned to on the target.
     pub alignment: i64,
-    /// The least bytes a struct is aligned to, from `struct_alignment`.
+    /// The least bytes a struct is aligned to on the target.
     pub struct_alignment: i64,
+    /// Where the three sizes above come from: the target's compiler or
+    /// its settings in `croft.toml`.
+    pub layout_source: LayoutSource,
     /// Each aggregate, entity and value, largest first.
     pub types: Vec<TypeSize>,
     /// The functions whose own variables take the most stack, largest first.
@@ -150,6 +154,12 @@ pub(crate) fn generate_with_defaults(
     defaults: Defaults,
 ) -> Result<(Vec<GeneratedFile>, SizeReport), String> {
     let generator = Generator::with_defaults(program, target, defaults)?;
+
+    // The generator found the target, so the manifest has it.
+    let layout_source = (program.manifest.as_ref())
+        .and_then(|manifest| manifest.target(target))
+        .map(|config| config.layout_source.clone())
+        .ok_or_else(|| format!("croft.toml has no target `{target}`"))?;
     let files = generator.generate()?;
 
     let c: Vec<&str> = (files.iter())
@@ -176,6 +186,7 @@ pub(crate) fn generate_with_defaults(
         pointer_size: generator.sizes.pointer_size,
         alignment: generator.sizes.alignment,
         struct_alignment: generator.sizes.struct_alignment,
+        layout_source,
         types: generator.type_sizes(),
         frames: largest_frames(&frames),
         static_data: variables_size(&globals, pointer, &counts, layout),

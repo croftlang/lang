@@ -66,13 +66,17 @@ domain Notebook {
 }
 ";
 
-/// A `croft.toml` with a target that has `memory`, and one that doesn't.
+/// A `croft.toml` with a target that has `memory`, laid out as a Z80, and
+/// one that doesn't.
 const MANIFEST: &str = "\
 [package]
 name = \"counter\"
 
 [target.small]
 memory = 32000
+pointer_size = 2
+alignment = 1
+struct_alignment = 1
 
 [target.desktop]
 ";
@@ -142,6 +146,26 @@ Size hints would save about 39 bytes on small (";
 
     assert!(printed.contains(expected), "{printed}");
     assert!(printed.contains(" free now).\n"), "{printed}");
+
+    fs::remove_dir_all(&folder).ok();
+}
+
+/// A target that sets no layout and no `cc` is sized as the machine
+/// running Croft, and `croft size` says the layout comes from `cc`.
+#[cfg(target_pointer_width = "64")]
+#[test]
+fn sizes_a_desktop_as_its_compiler_lays_out_memory() {
+    let folder = project("layout", NOTES);
+    let output = croft_size(&folder, "desktop");
+    let printed = String::from_utf8_lossy(&output.stdout).into_owned();
+
+    assert!(
+        printed.contains(
+            "\n8-byte pointers, values aligned to 8 bytes, from the default compiler, `cc`. \
+             You can change the layout with pointer_size, alignment and struct_alignment in croft.toml.\n"
+        ),
+        "{printed}"
+    );
 
     fs::remove_dir_all(&folder).ok();
 }

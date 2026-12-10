@@ -1534,11 +1534,13 @@ fn debug_shows_what_it_does() {
 }
 
 /// Targets that keep strings of different sizes: 64 characters on
-/// `desktop` and `atari_st`, and the default 32 on `spectrum_48k`.
+/// `desktop` and `atari_st`, and the default 32 on `spectrum_48k`. Neither
+/// `desktop` nor `atari_st` names a compiler, so both are laid out as this
+/// machine, while z88dk gives `spectrum_48k` 2-byte pointers.
 const TARGETS: &str = "[package]\nname = \"notes\"\nversion = \"0.1.0\"\n\n\
                        [target.desktop]\nmain = \"Start.run\"\nstrings_length = 64\n\n\
                        [target.atari_st]\nmain = \"Start.run\"\nstrings_length = 64\n\n\
-                       [target.spectrum_48k]\nmain = \"Start.run\"\n";
+                       [target.spectrum_48k]\nmain = \"Start.run\"\ncc = \"zcc +zx\"\n";
 
 /// A program with sized fields, `let`s, parameters and results.
 const NOTES: &str = "context Notes
@@ -1590,7 +1592,7 @@ fn a_field_shows_its_size_on_every_target() {
         "{hover}"
     );
     assert!(
-        hover.contains("Note takes 109 bytes on desktop and atari_st, 77 on spectrum_48k"),
+        hover.contains("Note takes 110 bytes on desktop and atari_st, 77 on spectrum_48k"),
         "{hover}"
     );
 
@@ -1665,7 +1667,7 @@ fn lets_parameters_and_results_show_their_sizes() {
     let hover = hover_at(state, &path, "fn shout(words", "words");
     assert!(
         hover.contains(
-            "up to 64 characters, borrowed (4 bytes) on desktop and atari_st, from strings_length"
+            "up to 64 characters, borrowed (16 bytes) on desktop and atari_st, from strings_length"
         ),
         "{hover}"
     );
@@ -1674,13 +1676,41 @@ fn lets_parameters_and_results_show_their_sizes() {
     // inferred size: the longest any call passes, and what it gives back.
     let hover = hover_at(state, &path, "fn echo(text", "text");
     assert!(
-        hover.contains("up to 12 characters, borrowed (4 bytes), inferred size (every target)"),
+        hover.contains(
+            "up to 12 characters, borrowed (16 bytes) on desktop and atari_st, inferred size"
+        ),
+        "{hover}"
+    );
+    assert!(
+        hover.contains("up to 12 characters, borrowed (4 bytes) on spectrum_48k, inferred size"),
         "{hover}"
     );
 
     let hover = hover_at(state, &path, "fn echo(text", "echo");
     assert!(
         hover.contains("up to 12 characters, 14 bytes, inferred size (every target)"),
+        "{hover}"
+    );
+}
+
+/// A target with no `cc` and no layout settings is sized as the machine
+/// running Croft, so a 64-bit desktop's borrowed string is an 8-byte
+/// pointer and its length, padded to 16 bytes.
+#[cfg(target_pointer_width = "64")]
+#[test]
+fn a_desktop_is_sized_with_its_compilers_pointers() {
+    let manifest = "[package]\nname = \"notes\"\nversion = \"0.1.0\"\n\n\
+                    [target.desktop]\nmain = \"Start.run\"\n";
+    let (session, folder) = scratch(
+        "desktop-pointers",
+        &[("notes.croft", NOTES), ("croft.toml", manifest)],
+    );
+    let path = folder.0.join("notes.croft");
+    let state = session.project_for(&path).expect("checked");
+
+    let hover = hover_at(state, &path, "fn shout(words", "words");
+    assert!(
+        hover.contains("up to 32 characters, borrowed (16 bytes), from strings_length"),
         "{hover}"
     );
 }
@@ -1707,9 +1737,14 @@ fn a_project_with_errors_shows_no_sizes() {
 /// them.
 #[test]
 fn size_hints_show_once_when_every_target_agrees() {
+    // Every target laid out alike, so only `strings_length` tells them apart.
+    let targets = TARGETS.replace(
+        "strings_length = 64\n",
+        "strings_length = 64\ncc = \"zcc\"\n",
+    );
     let (session, folder) = scratch(
         "size-hints",
-        &[("notes.croft", NOTES), ("croft.toml", TARGETS)],
+        &[("notes.croft", NOTES), ("croft.toml", &targets)],
     );
     let path = folder.0.join("notes.croft");
     let state = session.project_for(&path).expect("checked");

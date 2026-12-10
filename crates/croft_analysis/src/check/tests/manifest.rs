@@ -2,7 +2,7 @@
 
 use croft_syntax::{parse, SourceId};
 
-use crate::manifest::Manifest;
+use crate::manifest::{LayoutSource, Manifest, TargetConfig};
 
 /// A context with two ports, an adapter for each, and two services.
 const GAME: &str = "context Game {\n\
@@ -354,27 +354,39 @@ fn a_target_sizes_strings_without_a_length() {
     }
 }
 
-/// A target says how it lays out memory for `croft size`: 2-byte pointers
-/// and no padding unless it sets `pointer_size`, `alignment` and
-/// `struct_alignment`, each to a size a machine uses.
+/// A target lays out memory as its C compiler does, for `croft size` and
+/// hover sizes, and each of `pointer_size`, `alignment` and
+/// `struct_alignment` it sets wins over the compiler's, one at a time.
 #[test]
 fn a_target_says_how_it_lays_out_memory() {
-    let text = "[package]\nname = \"game\"\n\n[target.desktop]\n\n[target.atari_st]\npointer_size = 4\nalignment = 2\nstruct_alignment = 2\n";
+    let text = "[package]\nname = \"game\"\n\n[target.desktop]\n\n[target.atari_st]\npointer_size = 4\nalignment = 2\nstruct_alignment = 2\n\n[target.mixed]\ncc = \"m68k-atari-mint-gcc -O2\"\npointer_size = 8\n";
     let manifest = Manifest::parse(text, SourceId(1)).unwrap();
     let desktop = manifest.target("desktop").unwrap();
     let atari = manifest.target("atari_st").unwrap();
+    let mixed = manifest.target("mixed").unwrap();
 
+    assert_eq!(layout_of(desktop), host());
     assert_eq!(
-        (
-            desktop.pointer_size,
-            desktop.alignment,
-            desktop.struct_alignment
-        ),
-        (2, 1, 1)
+        desktop.layout_source,
+        LayoutSource {
+            compiler: None,
+            known: true,
+            written: Vec::new(),
+        }
     );
+    assert_eq!(layout_of(atari), (4, 2, 2));
     assert_eq!(
-        (atari.pointer_size, atari.alignment, atari.struct_alignment),
-        (4, 2, 2)
+        atari.layout_source.written,
+        ["pointer_size", "alignment", "struct_alignment"]
+    );
+    assert_eq!(layout_of(mixed), (8, 2, 2));
+    assert_eq!(
+        mixed.layout_source,
+        LayoutSource {
+            compiler: Some("m68k-atari-mint-gcc".to_string()),
+            known: true,
+            written: vec!["pointer_size"],
+        }
     );
 
     let wrong = [
@@ -402,6 +414,92 @@ fn a_target_says_how_it_lays_out_memory() {
 
         assert_eq!(error.message, message);
     }
+}
+
+/// A target's layout as `(pointer_size, alignment, struct_alignment)`.
+fn layout_of(target: &TargetConfig) -> (u8, u8, u8) {
+    (
+        target.pointer_size,
+        target.alignment,
+        target.struct_alignment,
+    )
+}
+
+/// How the machine running the tests lays out memory, worked out apart
+/// from the compiler's code: a pointer, a 64-bit number's alignment, and
+/// a C struct holding one byte.
+fn host() -> (u8, u8, u8) {
+    /// A C struct holding one byte, aligned as the host's C compiler would.
+    #[repr(C)]
+    struct OneByte(u8);
+
+    (
+        std::mem::size_of::<usize>() as u8,
+        std::mem::align_of::<u64>() as u8,
+        std::mem::align_of::<OneByte>() as u8,
+    )
+}
+
+/// The host's own compilers, under any name or path and with any flags,
+/// lay out memory as the machine Croft runs on does. Cross-compilers are
+/// known by the machine at the front of their name or their `--target`,
+/// and a compiler Croft doesn't know gets a Z80's layout. Each layout was
+/// checked against the compiler's own `sizeof`.
+#[test]
+fn a_target_lays_out_memory_as_its_compiler_does() {
+    let host = host();
+
+    let compilers = [
+        ("cc", Some(host)),
+        (
+            "cc $(sdl2-config --cflags --libs) -Wno-unused-command-line-argument",
+            Some(host),
+        ),
+        ("clang -O2", Some(host)),
+        ("/usr/bin/gcc -std=c89", Some(host)),
+        ("gcc-13", Some(host)),
+        ("aarch64-apple-darwin23-clang", Some((8, 8, 1))),
+        ("CC=gcc ccache gcc", Some(host)),
+        ("m68k-atari-mint-gcc -O2", Some((4, 2, 2))),
+        ("~/opt/cross-mint/bin/m68k-atari-mint-gcc", Some((4, 2, 2))),
+        ("m68k-elf-gcc", Some((4, 2, 2))),
+        ("zcc +zx -compiler=sdcc -SO3", Some((2, 1, 1))),
+        ("sdcc -mz80", Some((2, 1, 1))),
+        (
+            "docker run --rm -v \"$PWD\":/src -w /src z88dk/z88dk zcc +zx",
+            Some((2, 1, 1)),
+        ),
+        ("x86_64-w64-mingw32-gcc", Some((8, 8, 1))),
+        ("aarch64-linux-gnu-gcc", Some((8, 8, 1))),
+        ("i686-linux-gnu-gcc", Some((4, 4, 1))),
+        ("i686-w64-mingw32-gcc", Some((4, 8, 1))),
+        ("arm-none-eabi-gcc", Some((4, 8, 1))),
+        ("clang --target=wasm32-wasi", Some((4, 8, 1))),
+        ("clang -target wasm32-unknown-wasi -O2", Some((4, 8, 1))),
+        ("tcc-6502", None),
+        ("vbcc", None),
+    ];
+
+    for (cc, expected) in compilers {
+        let text = format!("[package]\nname = \"game\"\n\n[target.desktop]\ncc = {cc:?}\n");
+        let manifest = Manifest::parse(&text, SourceId(1)).unwrap();
+        let target = manifest.target("desktop").unwrap();
+
+        assert_eq!(target.layout_source.known, expected.is_some(), "{cc}");
+        assert_eq!(layout_of(target), expected.unwrap_or((2, 1, 1)), "{cc}");
+    }
+}
+
+/// The 64-bit machines Croft is built on lay out memory as clang and gcc
+/// do there: 8-byte pointers, 8-byte numbers on 8-byte boundaries, and no
+/// padding in a struct of one byte.
+#[cfg(target_pointer_width = "64")]
+#[test]
+fn a_target_without_a_compiler_is_laid_out_as_a_64_bit_desktop() {
+    let text = "[package]\nname = \"game\"\n\n[target.desktop]\n";
+    let manifest = Manifest::parse(text, SourceId(1)).unwrap();
+
+    assert_eq!(layout_of(manifest.target("desktop").unwrap()), (8, 8, 1));
 }
 
 /// A target may say how much memory the program has to fit in and which C
