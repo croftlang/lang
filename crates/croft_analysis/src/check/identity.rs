@@ -1,5 +1,7 @@
 //! Identities: the types that tell entities and aggregates apart.
 
+use croft_syntax::ast::ConstraintUse;
+
 use super::{Checker, Resolved};
 use crate::symbols::SymbolKind;
 use crate::types::Type;
@@ -27,6 +29,21 @@ impl<'a> Checker<'a> {
         };
 
         self.lower_type(&self.scope_of(aggregate), &identity.ty)
+    }
+
+    /// The whole number an identity built on `Int` holds, as `Int`, and its
+    /// constraints. Only those can be made from a number or read with
+    /// `.value`: the C keeps every identity as a whole number.
+    pub(crate) fn identity_inner(&self, named: &Resolved) -> Option<(Type, &'a [ConstraintUse])> {
+        let scope = self.scope_of(named);
+
+        let identity = (scope.context.identities.iter())
+            .find(|i| i.name.name == named.name && i.ty.path.text() == "Int")?;
+
+        Some((
+            self.lower_type(&scope, &identity.ty),
+            identity.constraints.as_slice(),
+        ))
     }
 
     /// The type a single-value type holds, such as `Int` for

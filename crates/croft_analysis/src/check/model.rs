@@ -4,7 +4,7 @@ use super::operations::Operation;
 use super::repository::StorageShape;
 use std::collections::HashMap;
 
-use croft_syntax::ast::{Expr, Field, Path, TypeExpr};
+use croft_syntax::ast::{ConstraintUse, Expr, Field, Path, TypeExpr};
 
 use super::evaluate::Bindings;
 use super::{Checker, Scope};
@@ -117,6 +117,11 @@ impl<'a> Model<'a> {
     /// The type a single-value type holds, such as `Int` for `Score`.
     pub fn single_value_inner(&self, ty: &Type) -> Option<Type> {
         self.checker.single_value_inner(ty)
+    }
+
+    /// The type an identity is built on, and its constraints.
+    pub fn identity_inner(&self, named: &Resolved) -> Option<(Type, &'a [ConstraintUse])> {
+        self.checker.identity_inner(named)
     }
 
     /// What an adapter for `port`, a port or a repository, provides.

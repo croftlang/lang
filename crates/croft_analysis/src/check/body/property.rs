@@ -33,6 +33,10 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 let aggregate = self.checker.lookup(&named.context, aggregate);
                 aggregate.map(|aggregate| self.checker.identity_of(&aggregate))
             }
+            // An identity built on `Int` reads its number with `value`.
+            (Type::Named(named), "value") if named.kind == SymbolKind::Identity => {
+                (self.checker.identity_inner(named)).map(|(inner, _)| inner)
+            }
             (Type::Named(named), _) => self.checker.field_type(named, name),
             _ => None,
         };
@@ -56,6 +60,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         };
 
         (name == "source" && named.kind == SymbolKind::Event)
+            || (name == "value" && self.checker.identity_inner(named).is_some())
             || self.checker.field_type(named, name).is_some()
     }
 }

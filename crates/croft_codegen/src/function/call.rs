@@ -58,6 +58,10 @@ impl<'g, 'a> Writer<'g, 'a> {
             return self.wrap_single_value(value, ty);
         }
 
+        if found.kind == SymbolKind::Identity {
+            return self.make_identity(found, arguments, ty);
+        }
+
         let parameters = self.gen.parameters_of(found);
 
         if found.kind == SymbolKind::Constraint {
@@ -87,6 +91,39 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.line(format!("croft_events_dispatch_from({mark});"));
 
         result
+    }
+
+    /// `TrackingId(number)`: the number, checked against the identity's
+    /// constraints while it's still the value it was worked out as, before
+    /// it's kept in the identity's own type.
+    fn make_identity(&mut self, found: &Resolved, arguments: &[Argument], ty: &Type) -> String {
+        let Some((inner, constraints)) = self.gen.model.identity_inner(found) else {
+            return "0".to_string();
+        };
+
+        let Some(argument) = arguments.first() else {
+            return "0".to_string();
+        };
+
+        let value = self.value(&argument.value, &inner);
+        let held = self.temp(&inner);
+        self.line(format!("{held} = {value};"));
+
+        // Named as a single-value type's check is: `TrackingId: value`.
+        let what = format!("{}: value", found.name);
+        let context = std::mem::replace(&mut self.context, found.context.clone());
+
+        for constraint in constraints {
+            self.check_constraint(&held, &inner, constraint, &what);
+        }
+
+        self.context = context;
+
+        if self.gen.c_type(&inner) == self.gen.c_type(ty) {
+            return held;
+        }
+
+        format!("(({}) {held})", self.gen.c_type(ty))
     }
 
     /// `native zx_cls()`: arguments as Croft passes them, and a pointer for the

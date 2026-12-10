@@ -5376,3 +5376,50 @@ fn checks_constants_croft_check_cant_work_out() {
         fs::remove_dir_all(folder).ok();
     }
 }
+
+/// An identity made from a number worked out while the program runs, in its
+/// own context, is checked against its `Range` then, and another context
+/// reads its number with `.value`.
+#[test]
+fn makes_identities_from_numbers() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/identity_numbers");
+    let output = generate(&source, "test", "identity_numbers");
+    let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let cases = [
+        (vec!["a"], Some(0), "Invoice for cargo 300\n", ""),
+        (vec!["a", "b", "c"], Some(0), "Invoice for cargo 900\n", ""),
+        (
+            vec!["a", "b", "c", "d"],
+            Some(1),
+            "",
+            "TrackingId: value must satisfy Range(1, 999)\n",
+        ),
+    ];
+
+    for (arguments, code, printed, message) in cases {
+        let ran = run_in(&output, &arguments);
+
+        assert_eq!(
+            (
+                ran.status.code(),
+                String::from_utf8_lossy(&ran.stdout).as_ref(),
+                String::from_utf8_lossy(&ran.stderr).as_ref(),
+            ),
+            (code, printed, message),
+            "{arguments:?}"
+        );
+    }
+
+    fs::remove_dir_all(output).ok();
+}
