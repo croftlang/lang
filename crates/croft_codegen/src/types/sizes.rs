@@ -178,6 +178,11 @@ impl Sizes {
                 }
             }
 
+            // So does one on a constant.
+            for constant in &context.consts {
+                fields.push((&constant.ty, &constant.constraints, None));
+            }
+
             for (ty, constraints, aggregate) in fields {
                 sizes.add(program, model, name, aggregate, ty, constraints);
             }

@@ -7,6 +7,7 @@ mod bodies;
 mod boundary;
 mod calls;
 mod collections;
+mod const_constraints;
 mod constraint_argument_names;
 mod constraint_types;
 mod context_generics;

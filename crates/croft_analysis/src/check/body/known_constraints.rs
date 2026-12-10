@@ -2,8 +2,8 @@
 //! constraints they must keep, so a broken one is found by `croft check`.
 
 use croft_syntax::ast::{
-    Argument, ConstraintUse, Expr, ExprId, ExprKind, Field, FieldValue, FunctionDecl, Parameter,
-    Statement,
+    Argument, ConstDecl, ConstraintUse, Expr, ExprId, ExprKind, Field, FieldValue, FunctionDecl,
+    Parameter, Statement,
 };
 
 use super::BodyChecker;
@@ -158,6 +158,40 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         );
 
         self.error(message, value.span);
+    }
+
+    /// Checks a constant's constraints: each on the type it checks, with
+    /// arguments of the types it takes, and kept by the constant's value
+    /// when that's known, as it nearly always is.
+    pub(super) fn check_constant_constraints(&mut self, constant: &ConstDecl, ty: &Type) {
+        for constraint in &constant.constraints {
+            self.check_arguments_of(constraint, ty);
+        }
+
+        let Some(known) =
+            (self.checker).known_value(&self.scope, &Bindings::new(), &constant.value)
+        else {
+            return;
+        };
+
+        // `check_constraints` reports one with `or`, which can't fail here.
+        for constraint in constant.constraints.iter().filter(|c| c.error.is_none()) {
+            let keeps =
+                (self.checker).keeps_constraint(&self.scope, &Bindings::new(), constraint, &known);
+
+            if keeps != Some(false) {
+                continue;
+            }
+
+            let message = format!(
+                "`{}` is `{}`, which breaks `{}`",
+                constant.name.name,
+                known.describe(),
+                constraint.text()
+            );
+
+            self.error(message, constant.value.span);
+        }
     }
 
     /// Reports each invariant of the value `ty` that `value`, a record or

@@ -24,8 +24,10 @@ impl<'a> Checker<'a> {
 
         for constant in &context.consts {
             let ty = self.lower_type(&scope, &constant.ty);
-            BodyChecker::new(self, scope, BodyKind::Constant, ty.clone())
-                .expect(&constant.value, &ty);
+            let mut body = BodyChecker::new(self, scope, BodyKind::Constant, ty.clone());
+
+            body.expect(&constant.value, &ty);
+            body.check_constant_constraints(constant, &ty);
         }
 
         // A generic template's starting values are checked in each instance.

@@ -6,6 +6,7 @@ use std::collections::HashMap;
 
 use croft_syntax::ast::{Expr, Field, Path, TypeExpr};
 
+use super::evaluate::Bindings;
 use super::{Checker, Scope};
 use crate::facts::Facts;
 use crate::program::Program;
@@ -167,6 +168,15 @@ impl<'a> Model<'a> {
     /// constants, looked up from `context`.
     pub fn whole_number(&self, context: &str, value: &Expr) -> Option<i64> {
         self.checker.whole_number(&self.scope(context, None), value)
+    }
+
+    /// Whether `value`, looked up from `context`, is known when the program
+    /// is compiled, so `croft check` has checked it against its constraints.
+    pub fn is_known(&self, context: &str, value: &Expr) -> bool {
+        let scope = self.scope(context, None);
+        (self.checker)
+            .known_value(&scope, &Bindings::new(), value)
+            .is_some()
     }
 
     /// The find and save `issue ... on Room(id)` loads and saves through.

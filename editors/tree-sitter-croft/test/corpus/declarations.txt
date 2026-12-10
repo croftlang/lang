@@ -825,3 +825,43 @@ domain Logistics {
       (context_relation
         (type_identifier)))
     (identifier)))
+
+================================================================================
+A constant can take constraints
+================================================================================
+
+context Shipping {
+  const MAX_LEGS: Int where Range(1, 9) = 3
+  const INTRO: String where Length(0, 400) = "Cargo booked."
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (context_declaration
+    (type_identifier)
+    (declaration_list
+      (const_declaration
+        (identifier)
+        (type
+          (type_identifier))
+        (where_clause
+          (constraint_use
+            (path
+              (identifier))
+            (arguments
+              (integer)
+              (integer))))
+        (integer))
+      (const_declaration
+        (identifier)
+        (type
+          (type_identifier))
+        (where_clause
+          (constraint_use
+            (path
+              (identifier))
+            (arguments
+              (integer)
+              (integer))))
+        (string)))))

@@ -106,7 +106,7 @@ With no return type it is `Unit`.
 ### Type
 What kind of thing a value is: `Int`, `String`, `List<Leg>`, `Cargo`. A
 type can be followed by `where` and constraints wherever it appears on a
-field, parameter or return type.
+field, parameter, return type, `let` or constant.
 
 ### Expression
 Code that works out to a value: `1 + 2`, `cargo.route`, `"Hello, World"`,
@@ -189,7 +189,11 @@ no identity, its index into a list, such as `next: Option<Int>`.
 A fixed set of named variants, which can carry data: `Held(days: Int)`.
 
 ### Const
-A named value fixed at compile time, in UPPER_SNAKE_CASE.
+A named value fixed at compile time, in UPPER_SNAKE_CASE. It can take
+constraints like a field: `const MAX_LEGS: Int where Range(1, 9) = 3`. Its value
+is known when the program is compiled, so `croft check` reports one that breaks
+them. A `Length` on a string, `Bytes` or list constant also says how much room
+it's kept in.
 
 ### Identity
 A distinct type whose only job is to tell entities apart. A `TrackingId` can
@@ -290,7 +294,8 @@ save on a target. A size hint never changes the program; you write the
 `Length` yourself.
 
 ### Where
-Attaches constraints to a type, on a field, parameter, return type or `let`:
+Attaches constraints to a type, on a field, parameter, return type, `let` or
+constant:
 `deadline: Int where Range(0, 3650)`.
 
 ### Each

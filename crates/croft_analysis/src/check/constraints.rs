@@ -29,6 +29,8 @@ pub(super) enum ConstraintPlace {
     /// A `let` name in a body, which must keep its constraints whatever
     /// `set` changes it to.
     Let,
+    /// A constant, whose value is known when the program is compiled.
+    Constant,
 }
 
 impl ConstraintPlace {
@@ -46,6 +48,9 @@ impl ConstraintPlace {
                 Some("a loop counter only takes the values its constraints allow")
             }
             ConstraintPlace::Let => Some("a `let` name has nowhere to fail"),
+            ConstraintPlace::Constant => {
+                Some("a constant's value is known when the program is compiled")
+            }
         }
     }
 }

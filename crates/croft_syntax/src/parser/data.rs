@@ -119,7 +119,7 @@ impl Parser {
         })
     }
 
-    /// `const MAX_ENEMIES: Int = 16`
+    /// `const MAX_ENEMIES: Int where Range(1, 99) = 16`
     pub(super) fn parse_const(&mut self) -> ParseResult<ConstDecl> {
         let doc = self.doc();
 
@@ -130,6 +130,7 @@ impl Parser {
         self.expect(&TokenKind::Colon)?;
 
         let ty = self.parse_type()?;
+        let constraints = self.parse_constraints()?;
 
         self.expect(&TokenKind::Equal)?;
 
@@ -139,6 +140,7 @@ impl Parser {
             doc,
             name,
             ty,
+            constraints,
             value,
         })
     }

@@ -3,6 +3,8 @@
 //! also gives adapters' fields their starting values.
 
 use croft_analysis::symbols::SymbolKind;
+use croft_analysis::types::Resolved;
+use croft_analysis::Type;
 
 use crate::function::{Returns, Writer};
 use crate::names::{c_field, c_name};
@@ -22,7 +24,7 @@ impl<'a> Generator<'a> {
                 continue;
             };
 
-            let ty = self.model.lower_type(&found.context, None, &constant.ty);
+            let ty = self.constant_type(&found);
             let name = c_name(&found);
 
             if self.is_scalar(&ty) {
@@ -37,8 +39,23 @@ impl<'a> Generator<'a> {
             globals.push_str(&format!("{} {name};\n", self.c_type(&ty)));
             writer.context = found.context.clone();
 
-            let value = writer.value(&constant.value, &ty);
+            // A value longer than the constant's `Length` is reported as breaking it.
+            let written = self.model.lower_type(&found.context, None, &constant.ty);
+            let length = writer.place_length(&found.name, &constant.constraints, &written);
+            let value = writer.growing_into(length, |writer| writer.value(&constant.value, &ty));
+
             writer.line(format!("{name} = {value};"));
+
+            // `croft check` has checked a value it could work out.
+            if self.model.is_known(&found.context, &constant.value) {
+                continue;
+            }
+
+            let target = writer.typed(name, &ty);
+
+            for constraint in &constant.constraints {
+                writer.check_constraint(&target, &ty, constraint, &found.name);
+            }
         }
 
         self.adapter_starting_values(&mut writer);
@@ -48,6 +65,19 @@ impl<'a> Generator<'a> {
         }
 
         (defines, globals, writer.finish("void croft_init(void)"))
+    }
+
+    /// The type a constant is kept in: its written type, sized by its
+    /// `Length` when it's a string, `Bytes` or list.
+    pub fn constant_type(&self, found: &Resolved) -> Type {
+        let context = &self.program.contexts[&found.context];
+
+        let Some(constant) = context.consts.iter().find(|c| c.name.name == found.name) else {
+            return Type::Unknown;
+        };
+
+        let ty = self.model.lower_type(&found.context, None, &constant.ty);
+        self.parameter_type(&found.context, ty, &constant.constraints)
     }
 
     /// Sets the fields of each adapter the target uses, for a port, a

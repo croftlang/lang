@@ -5298,3 +5298,81 @@ fn keeps_a_let_in_its_written_length() {
     fs::remove_dir_all(checked_output).ok();
     fs::remove_dir_all(unchecked_output).ok();
 }
+
+/// Constants with constraints: a `Length` sizes a string or list constant,
+/// so text longer than a string holds is kept whole.
+#[test]
+fn keeps_constants_in_their_lengths() {
+    run_program("constant_constraints");
+}
+
+/// A constant whose value `croft check` can't work out is checked against
+/// its constraints when the program starts, with the constraint's message.
+/// Unchecked, a string too long for its `Length` is cut short.
+#[test]
+fn checks_constants_croft_check_cant_work_out() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let program = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/constant_constraints");
+    let source = fs::read_to_string(program.join("constants.croft")).unwrap();
+
+    let cases = [
+        (
+            "total",
+            "Range(0, 200)",
+            "Range(0, 100)",
+            "TOTAL must satisfy Range(0, 100)",
+            "",
+        ),
+        (
+            "code",
+            "Length(0, 8) = ",
+            "Length(0, 6) = ",
+            "CODE must satisfy Length(0, 6)",
+            "Constants.WrongAnswer",
+        ),
+    ];
+
+    for (name, from, to, checked, unchecked) in cases {
+        let folder = std::env::temp_dir().join(format!(
+            "croft_constant_constraints_{name}_{}",
+            std::process::id()
+        ));
+
+        fs::create_dir_all(&folder).unwrap();
+        fs::copy(program.join("croft.toml"), folder.join("croft.toml")).unwrap();
+        fs::write(folder.join("constants.croft"), source.replace(from, to)).unwrap();
+
+        for (target, message) in [("test", checked), ("unchecked", unchecked)] {
+            let output = generate(&folder, target, &format!("constant_constraints_{name}"));
+            let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+            assert!(
+                built.status.success(),
+                "{}",
+                String::from_utf8_lossy(&built.stderr)
+            );
+
+            let ran = std::process::Command::new(output.join("program"))
+                .output()
+                .expect("it runs");
+
+            let code = if message.is_empty() { 0 } else { 1 };
+
+            assert_eq!(
+                (
+                    ran.status.code(),
+                    String::from_utf8_lossy(&ran.stderr).trim()
+                ),
+                (Some(code), message),
+                "{name} on {target}"
+            );
+
+            fs::remove_dir_all(output).ok();
+        }
+
+        fs::remove_dir_all(folder).ok();
+    }
+}
