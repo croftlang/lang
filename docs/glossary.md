@@ -27,12 +27,13 @@ header file, such as the `program.h` Croft writes.
 ### Export
 The braced list of terms a context lets other contexts import:
 `export { Edge, Path }`. A service has one too, listing the operations other
-services may call: `export { set_up, route }`, written first, before its
-`calls`. Anything a context or a service doesn't export is private to it, and
+services may call: `export { set_up, route }`. Either can go anywhere among
+the declarations or operations, and `croft fmt` moves it to the top, where
+it goes by convention. Anything a context or a service doesn't export is private to it, and
 one with no `export` exports nothing. Another context reaches an operation
 only when its context exports the service and the service exports the
-operation. Each file's part of a context or a service may have its own
-`export`, and they join; a name can only be exported once. Aggregates are never exported, nor anything inside
+operation. A context or a service may list `export` more than once, in one
+file or in each file's part, and the lists join; a name can only be exported once. Aggregates are never exported, nor anything inside
 them but their events, nor their repositories, nor anything whose fields or
 signature hold one. Other contexts know an aggregate by its identity, its
 errors through an enum its own context exports:
@@ -329,8 +330,7 @@ fn unload(weight_kg: Int, to: UnLocode, from: UnLocode): Int {
 } = weight_kg
 ```
 
-A service's own `calls`, before its first operation, are the default
-contract for its operations: one that lists its own `calls` in its contract
+A service's own `calls` are the default contract for its operations: one that lists its own `calls` in its contract
 block can only narrow them. The domain's contract block holds the context
 map, its imports and its `calls`.
 
@@ -373,9 +373,12 @@ type, a function or operation gives back `Unit`.
 The outer layer, where the program meets the world: a named group of
 operations, `service Booking { fn set_up() = ... }`. A service holds no
 state of its own. It lists the operations other services may call in its
-`export`, first (see Export). It may list `calls` before its first operation, the
-default contract for its operations: one that lists no `calls` of its own
-gets these, and one that does may only narrow them in its contract block.
+`export` (see Export). It may list `calls`, the default contract for its
+operations: one that lists no `calls` of its own gets these, and one that
+does may only narrow them in its contract block. A service may list `calls`
+more than once, and the lists join. Its `export` and `calls` can go anywhere
+among its operations; `croft fmt` puts `export` first, then `calls`, then
+the operations.
 It can be written with a [header line](#header-line). When it's split
 across files, each file's `calls` apply only to the operations in that file.
 

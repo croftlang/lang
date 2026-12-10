@@ -69,6 +69,58 @@ fn reads_a_service_with_no_export() {
 }
 
 #[test]
+fn reads_export_and_calls_anywhere_among_the_operations() {
+    let braced =
+        "context Dungeon {\n  service Movement {\n    fn look() = Unit\n    calls { Rooms }\n    \
+                  fn take(id: Int) = Unit\n    export { take }\n  }\n}";
+    let header = "context Dungeon\nservice Movement\n\nfn look() = Unit\ncalls { Rooms }\n\n\
+                  fn take(id: Int) = Unit\nexport { take }\n";
+
+    for source in [braced, header] {
+        let file = parse_ok(source);
+
+        let [ContextItem::Service(service)] = &only_context(&file).items[..] else {
+            panic!("expected a service")
+        };
+
+        let exports: Vec<&str> = (service.exports.iter())
+            .map(|name| name.name.as_str())
+            .collect();
+        let names: Vec<&str> = (service.operations.iter())
+            .map(|operation| operation.name.name.as_str())
+            .collect();
+
+        assert_eq!(exports, ["take"], "{source}");
+        assert_eq!(service.calls.len(), 1, "{source}");
+        assert_eq!(names, ["look", "take"], "{source}");
+    }
+}
+
+#[test]
+fn joins_a_services_export_and_calls_written_more_than_once() {
+    let source = "context Dungeon {\n  service Movement {\n    export { look }\n    \
+                  calls { Console as console }\n    fn look() = Unit\n    export { take }\n    \
+                  calls { Files } from Std.Files\n    fn take() = Unit\n  }\n}";
+    let file = parse_ok(source);
+
+    let [ContextItem::Service(service)] = &only_context(&file).items[..] else {
+        panic!("expected a service")
+    };
+
+    let exports: Vec<&str> = (service.exports.iter())
+        .map(|name| name.name.as_str())
+        .collect();
+    let calls: Vec<String> = (service.calls.iter())
+        .map(|port| port.name.path.text())
+        .collect();
+
+    assert_eq!(exports, ["look", "take"]);
+    assert_eq!(calls, ["Console", "Files"]);
+    assert!(service.calls[0].from.is_none());
+    assert!(service.calls[1].from.is_some());
+}
+
+#[test]
 fn shows_the_export_for_a_private_operation() {
     let message = "`private` is gone: `Movement`'s operations are private unless its `export` \
                    lists them, so drop `private` and leave `describe` out of `export { ... }`";
@@ -130,44 +182,9 @@ fn reports_a_service_written_wrongly() {
 
     assert_eq!(
         parse_error(
-            "context Dungeon {\n    service Movement {\n        calls { Rooms }\n        export { look }\n        fn look() = Unit\n    }\n}"
-        ),
-        "a service lists its `export` first, before its `calls` and operations"
-    );
-
-    assert_eq!(
-        parse_error(
-            "context Dungeon {\n    service Movement {\n        fn look() = Unit\n        export { look }\n    }\n}"
-        ),
-        "a service lists its `export` first, before its `calls` and operations"
-    );
-
-    assert_eq!(
-        parse_error(
-            "context Dungeon {\n    service Movement {\n        export { look }\n        export { take }\n    }\n}"
-        ),
-        "`Movement` already lists its `export`: put `take` in it too"
-    );
-
-    assert_eq!(
-        parse_error(
             "context Dungeon {\n    service Movement {\n        export { Movement.look }\n        fn look() = Unit\n    }\n}"
         ),
         "a service exports its operations by their own names: `export { look }`"
-    );
-
-    assert_eq!(
-        parse_error(
-            "context Dungeon {\n    service Movement {\n        fn look() = Unit\n        calls { Rooms }\n    }\n}"
-        ),
-        "a service lists its `calls` before its first operation"
-    );
-
-    assert_eq!(
-        parse_error(
-            "context Dungeon {\n    service Movement {\n        calls { Rooms }\n        calls { Screen }\n    }\n}"
-        ),
-        "`Movement` already lists its `calls`"
     );
 
     assert_eq!(

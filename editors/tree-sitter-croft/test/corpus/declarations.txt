@@ -500,6 +500,101 @@ context Dungeon {
         (identifier)))))
 
 ================================================================================
+A service with its export and calls among its operations
+================================================================================
+
+context Dungeon {
+  service Movement {
+    fn look() = Unit
+    calls { Rooms }
+    fn take(id: Int) = Unit
+    export { take }
+    calls { Files } from Std.Files
+  }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (context_declaration
+    (type_identifier)
+    (declaration_list
+      (service_declaration
+        (type_identifier)
+        (function_declaration
+          (identifier)
+          (parameters)
+          (identifier))
+        (calls_clause
+          (import_list
+            (imported_name
+              (path
+                (identifier)))))
+        (function_declaration
+          (identifier)
+          (parameters
+            (parameter
+              (identifier)
+              (type
+                (type_identifier))))
+          (identifier))
+        (export_declaration
+          (path_list
+            (path
+              (identifier))))
+        (calls_clause
+          (import_list
+            (imported_name
+              (path
+                (identifier))))
+          (path
+            (identifier)
+            (identifier)))))))
+
+================================================================================
+A service header with its export and calls after its operations
+================================================================================
+
+context World
+service Movement
+
+fn look() = Unit
+
+export { look }
+calls { Rooms }
+
+fn take(id: Int) = Unit
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (context_declaration
+    (type_identifier)
+    (service_declaration
+      (type_identifier)
+      (function_declaration
+        (identifier)
+        (parameters)
+        (identifier))
+      (export_declaration
+        (path_list
+          (path
+            (identifier))))
+      (calls_clause
+        (import_list
+          (imported_name
+            (path
+              (identifier)))))
+      (function_declaration
+        (identifier)
+        (parameters
+          (parameter
+            (identifier)
+            (type
+              (type_identifier))))
+        (identifier)))))
+
+================================================================================
 A service header claims the rest of the file
 ================================================================================
 

@@ -275,15 +275,13 @@ module.exports = grammar({
     // Functions and behaviour.
 
     // `service Movement { export { take }  calls { Rooms }  fn take(...) = ... }`:
-    // the operations other services may call, its `calls` for operations
-    // that list none, then its operations.
+    // its operations, the ones other services may call, and its `calls` for
+    // operations that list none. `croft fmt` puts `export` and `calls` first.
     service_declaration: $ => seq(
       'service',
       field('name', $._type_name),
       '{',
-      optional($.export_declaration),
-      optional($.calls_clause),
-      repeat($.function_declaration),
+      repeat($._service_member),
       '}',
     ),
 
@@ -291,10 +289,15 @@ module.exports = grammar({
     _service_header: $ => prec.right(seq(
       'service',
       field('name', $._type_name),
-      optional($.export_declaration),
-      optional($.calls_clause),
-      repeat($.function_declaration),
+      repeat($._service_member),
     )),
+
+    // What a service holds, in any order.
+    _service_member: $ => choice(
+      $.export_declaration,
+      $.calls_clause,
+      $.function_declaration,
+    ),
 
     // Anything with a signature. Only the name is required.
     function_declaration: $ => $._signature,

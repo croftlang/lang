@@ -152,6 +152,250 @@ fn formats_an_empty_file_as_empty() {
     assert_eq!(formatted("\n\n"), "");
 }
 
+/// Checks that `source` formats to `expected`, and that `expected` stays
+/// as it is.
+fn formats_to(source: &str, expected: &str) {
+    assert_eq!(formatted(source), expected);
+    assert_eq!(formatted(expected), expected);
+}
+
+#[test]
+fn moves_a_contexts_export_to_the_top_with_its_comments() {
+    let source = r#"context Routing {
+  value Edge { from: Int  to: Int }
+
+  // What other contexts see.
+  export { Edge } // just the one
+}
+"#;
+
+    let expected = r#"context Routing {
+  // What other contexts see.
+  export { Edge } // just the one
+
+  value Edge { from: Int  to: Int }
+}
+"#;
+
+    formats_to(source, expected);
+}
+
+#[test]
+fn moves_a_contexts_export_up_under_its_header_line() {
+    let source = r#"// Finding paths.
+context Routing
+
+import { Clock } from Time
+
+fn shortest(): Int = 1
+
+export {
+  shortest,
+  Edge,
+}
+
+value Edge { from: Int  to: Int }
+"#;
+
+    let expected = r#"// Finding paths.
+context Routing
+
+export {
+  shortest,
+  Edge,
+}
+
+import { Clock } from Time
+
+fn shortest(): Int = 1
+
+value Edge { from: Int  to: Int }
+"#;
+
+    formats_to(source, expected);
+}
+
+#[test]
+fn puts_a_services_export_first_then_its_calls() {
+    let source = r#"context Dungeon {
+  service Movement {
+    fn look() = Unit
+
+    // The rooms it reads.
+    calls { Rooms }
+
+    // Takes something.
+    fn take(id: Int) = Unit
+    export { take, look }
+  }
+}
+"#;
+
+    let expected = r#"context Dungeon {
+  service Movement {
+    export { take, look }
+    // The rooms it reads.
+    calls { Rooms }
+
+    fn look() = Unit
+
+    // Takes something.
+    fn take(id: Int) = Unit
+  }
+}
+"#;
+
+    formats_to(source, expected);
+}
+
+#[test]
+fn puts_a_services_lists_first_under_its_header_line() {
+    let source = r#"context Dungeon
+service Movement
+
+// Looks around.
+fn look() = Unit
+
+calls { Rooms }
+export { look }
+"#;
+
+    let expected = r#"context Dungeon
+service Movement
+
+export { look }
+calls { Rooms }
+
+// Looks around.
+fn look() = Unit
+"#;
+
+    formats_to(source, expected);
+}
+
+#[test]
+fn keeps_every_export_and_calls_in_the_order_written() {
+    let source = r#"context Dungeon {
+  service Movement {
+    calls { Console as console }
+    fn look() = Unit
+    export { look }
+    calls { Files } from Std.Files
+    export { take }
+    fn take() = Unit
+  }
+}
+"#;
+
+    let expected = r#"context Dungeon {
+  service Movement {
+    export { look }
+    export { take }
+    calls { Console as console }
+    calls { Files } from Std.Files
+
+    fn look() = Unit
+    fn take() = Unit
+  }
+}
+"#;
+
+    formats_to(source, expected);
+}
+
+#[test]
+fn orders_a_context_and_the_services_inside_it() {
+    let source = r#"context Dungeon {
+  service Movement {
+    fn look() = Unit
+    export { look }
+  }
+
+  export { Movement }
+}
+"#;
+
+    let expected = r#"context Dungeon {
+  export { Movement }
+
+  service Movement {
+    export { look }
+
+    fn look() = Unit
+  }
+}
+"#;
+
+    formats_to(source, expected);
+}
+
+#[test]
+fn orders_a_context_and_a_service_split_by_header_lines() {
+    let source = r#"context Dungeon
+
+value Spot { x: Int }
+export { Movement, Spot }
+
+// Moves about.
+service Movement
+
+fn look() = Unit
+export { look }
+"#;
+
+    let expected = r#"context Dungeon
+
+export { Movement, Spot }
+
+value Spot { x: Int }
+
+// Moves about.
+service Movement
+
+export { look }
+
+fn look() = Unit
+"#;
+
+    formats_to(source, expected);
+}
+
+#[test]
+fn leaves_a_comment_with_a_blank_line_under_it_where_it_is() {
+    let source = r#"context Dungeon {
+  value Spot { x: Int }
+
+  // Values.
+
+  export { Spot }
+  // The rest.
+  const MOST: Int = 3
+}
+"#;
+
+    let expected = r#"context Dungeon {
+  export { Spot }
+
+  value Spot { x: Int }
+
+  // Values.
+
+  // The rest.
+  const MOST: Int = 3
+}
+"#;
+
+    formats_to(source, expected);
+}
+
+#[test]
+fn leaves_an_export_sharing_a_line_where_it_is() {
+    let source =
+        "context Dungeon {\n  service Movement { fn look() = Unit\n    export { look } }\n}\n";
+
+    formats_to(source, source);
+}
+
 /// Every Croft file in the repository, from the examples to the standard library.
 fn repository_sources() -> Vec<PathBuf> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
