@@ -13,5 +13,7 @@ aggregate Cargo {
 fn track(number: Int): TrackingId = TrackingId(number * 300)
 
 service Booking {
+  export { book }
+
   fn book(count: Int): TrackingId = track(count)
 }
