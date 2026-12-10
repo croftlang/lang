@@ -461,7 +461,10 @@ names, at any depth: `Err(NotFound) -> 2` handles one error, and
 `Some(Ok(Coins(count)))` one variant inside two others. Arms are tried in
 order, so a later `Err(other)` handles the errors left. Anything in front of a
 variant names the type matched there, written any way that type can be:
-`Coin.Copper` or `Shop.Coin.Copper`, but not `Purse.Copper`.
+`Coin.Copper` or `Shop.Coin.Copper`, but not `Purse.Copper`. An error is made
+with braces, so its pattern can name its fields in braces too, in any order:
+`Blocked { reason, at: when }` binds `reason`, and binds `at` to `when`. It
+names every field, or leaves the braces out.
 
 ### `?` and `or`
 How failure is handled. `?` passes a failure up when the body's error type

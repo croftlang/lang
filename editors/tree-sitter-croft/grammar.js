@@ -544,13 +544,25 @@ module.exports = grammar({
     // a pattern for each field in the brackets: `Err(FileError.NotFound)`.
     // A plain name there is a binding here; the compiler reads it as a
     // variant when the field's type has one by that name, as in `Err(NotFound)`.
+    // An error's fields can be named in braces instead: `Blocked { reason, at }`.
     pattern: $ => seq(
       field('name', $.path),
-      optional(seq(
-        '(',
-        repeat(seq(choice(prec(1, nameAs($, 'binding')), field('argument', $.pattern)), optional(','))),
-        ')',
+      optional(choice(
+        seq(
+          '(',
+          repeat(seq(choice(prec(1, nameAs($, 'binding')), field('argument', $.pattern)), optional(','))),
+          ')',
+        ),
+        field('fields', $.field_patterns),
       )),
+    ),
+
+    // `{ reason, at: when }`: each field binds its own name, or what comes after `:`.
+    field_patterns: $ => seq('{', repeat(seq($.field_pattern, optional(','))), '}'),
+
+    field_pattern: $ => seq(
+      field('name', fieldName($)),
+      optional(seq(':', choice(prec(1, nameAs($, 'binding')), field('pattern', $.pattern)))),
     ),
 
     // `loop { ... }` or `loop (let i where Range(0, 99)) { ... }`

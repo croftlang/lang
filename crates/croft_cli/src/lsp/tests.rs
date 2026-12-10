@@ -967,6 +967,50 @@ fn a_split_adapter_shows_every_part() {
     assert!(file.ends_with("fixed.croft"), "{file:?}");
 }
 
+/// The fields a pattern names in braces, `Blocked { reason: why, at }`,
+/// show the error's field and go to where it's declared.
+#[test]
+fn a_pattern_in_braces_shows_each_field() {
+    let (session, folder) = scratch(
+        "record-pattern",
+        &[
+            (
+                "errors.croft",
+                "context Doors\n\n// Something's in the way.\nerror Blocked { reason: String, at: Int }\n",
+            ),
+            (
+                "open.croft",
+                "context Doors\n\nfn open(): Result<Int, Blocked> = Ok(1)\n\n\
+                 fn tried(): Int = match open() {\n  Ok(n) -> n\n  Err(Blocked { reason: why, at }) -> at + why.length()\n}\n",
+            ),
+        ],
+    );
+
+    let path = folder.0.join("open.croft");
+    let state = session.project_for(&path).expect("checked");
+    assert!(
+        state.analysis.diagnostics.is_empty(),
+        "{:?}",
+        state.analysis.diagnostics
+    );
+
+    let line = "Err(Blocked { reason: why, at })";
+
+    for word in ["reason", "at }"] {
+        let hover = hover_at(state, &path, line, word);
+        assert!(hover.contains("Blocked"), "{word}: {hover}");
+
+        let file = definition_file(state, &path, line, word);
+        assert!(file.ends_with("errors.croft"), "{word}: {file:?}");
+    }
+
+    let hover = hover_at(state, &path, line, "reason");
+    assert!(hover.contains("reason: String"), "{hover}");
+
+    let hover = hover_at(state, &path, line, "at }");
+    assert!(hover.contains("at: Int"), "{hover}");
+}
+
 /// Names in `import { ... } from Std.Text` and the other built-in standard
 /// contexts say what they are, as they do where they're used.
 #[test]

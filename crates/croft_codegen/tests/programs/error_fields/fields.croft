@@ -75,6 +75,19 @@ service Start {
         }
         check(enemy == 369)?
 
+        // The same errors taken apart by name, in any order and renamed.
+        let taken = match fail(seven + 2) {
+            Ok(n) -> n
+            Err(Blocked { spot, tries: count, at, reason }) -> at * 1000 + spot.y * 10 + count + reason.length()
+        }
+        check(taken == 9118)?
+
+        let named = match missing(seven - 5) {
+            Ok(n) -> n
+            Err(Board.EnemyMissing { spot, enemy }) -> enemy * 100 + spot.x
+        }
+        check(named == 204)?
+
         let changed = moved(blocked)
         check(changed.at == 12 && changed.tries == 9 && changed.reason == "gate")?
         check(changed.spot.x == 5 && changed.spot.y == 7)?

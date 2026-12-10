@@ -502,3 +502,13 @@ fn puts_back_the_indentation_of_every_file_in_the_repository() {
         );
     }
 }
+
+#[test]
+fn spaces_a_pattern_that_names_fields_in_braces() {
+    let source = "context A {\nfn f(): Int = match door() {\nErr(Blocked{reason:why,at}) -> at\nErr(Locked{}) -> 0\n}\n}\n";
+
+    let expected = "context A {\n  fn f(): Int = match door() {\n    Err(Blocked { reason: why, at }) -> at\n    Err(Locked {}) -> 0\n  }\n}\n";
+
+    assert_eq!(formatted(source), expected);
+    assert_eq!(formatted(expected), expected);
+}

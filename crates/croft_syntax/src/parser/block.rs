@@ -1,7 +1,7 @@
 //! Blocks, statements, guards and `match`.
 
 use super::{ParseResult, Parser};
-use crate::ast::{Expr, ExprKind, MatchArm, Pattern, Statement};
+use crate::ast::{Expr, ExprKind, FieldPattern, MatchArm, Path, Pattern, Statement};
 use crate::keyword::Keyword;
 use crate::token::TokenKind;
 
@@ -118,14 +118,49 @@ impl Parser {
     fn parse_pattern_inside(&mut self) -> ParseResult<Pattern> {
         let path = self.parse_path()?;
         let mut arguments = Vec::new();
+        let mut fields = None;
 
         if self.eat(&TokenKind::LeftParen) {
             while !self.eat(&TokenKind::RightParen) {
                 arguments.push(self.parse_pattern()?);
                 self.end_item(&TokenKind::RightParen, "patterns")?;
             }
+        } else if self.check(&TokenKind::LeftBrace) {
+            fields = Some(self.parse_field_patterns()?);
         }
 
-        Ok(Pattern { path, arguments })
+        Ok(Pattern {
+            path,
+            arguments,
+            fields,
+        })
+    }
+
+    /// `{ reason, at: when }`: the fields a pattern names in braces, each
+    /// bound to its own name or to the pattern after its `:`.
+    fn parse_field_patterns(&mut self) -> ParseResult<Vec<FieldPattern>> {
+        self.expect(&TokenKind::LeftBrace)?;
+
+        let mut fields = Vec::new();
+
+        while !self.eat(&TokenKind::RightBrace) {
+            let name = self.expect_field_name()?;
+
+            let pattern = match self.eat(&TokenKind::Colon) {
+                true => self.parse_pattern()?,
+                false => Pattern {
+                    path: Path {
+                        segments: vec![name.clone()],
+                    },
+                    arguments: Vec::new(),
+                    fields: None,
+                },
+            };
+
+            fields.push(FieldPattern { name, pattern });
+            self.end_item(&TokenKind::RightBrace, "fields")?;
+        }
+
+        Ok(fields)
     }
 }

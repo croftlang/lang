@@ -2,7 +2,7 @@
 //! for each of its fields, or `_` for the rest. Together the arms handle
 //! every value, and each arm handles something the arms above it don't.
 
-use croft_syntax::ast::{Expr, Identifier, MatchArm, Path, Pattern};
+use croft_syntax::ast::{Expr, FieldPattern, Identifier, MatchArm, Path, Pattern};
 
 use super::coverage::Shape;
 use super::BodyChecker;
@@ -102,7 +102,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             );
         }
 
-        if !arm.pattern.arguments.is_empty() {
+        if !arm.pattern.arguments.is_empty() || arm.pattern.fields.is_some() {
             self.error(
                 "`_` stands for several variants, so it can't name their fields",
                 span,
@@ -140,7 +140,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         let written = pattern.path.last();
 
         if ty.is_unknown() {
-            bind_unknown(&pattern.arguments, bindings);
+            bind_unknown(pattern, bindings);
             return None;
         }
 
@@ -162,9 +162,13 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 pattern.path.span(),
             );
 
-            bind_unknown(&pattern.arguments, bindings);
+            bind_unknown(pattern, bindings);
             return None;
         };
+
+        if let Some(given) = &pattern.fields {
+            return self.named_fields_shape(ty, written, given, &fields, bindings);
+        }
 
         let count = pattern.arguments.len();
 
@@ -196,6 +200,131 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         }
 
         Some(Shape::Variant(written.name.clone(), shapes))
+    }
+
+    /// What a pattern that names its variant's fields in braces matches,
+    /// `Blocked { reason, at: when }`, adding the names it binds to
+    /// `bindings`. Only an error is made with braces, so only an error's
+    /// pattern takes them, and it names every field or none.
+    fn named_fields_shape(
+        &mut self,
+        ty: &Type,
+        written: &Identifier,
+        given: &[FieldPattern],
+        types: &[Type],
+        bindings: &mut Vec<(Identifier, Type)>,
+    ) -> Option<Shape> {
+        let (names, error) = self.variant_field_names(ty, &written.name);
+
+        let Some(error) = error else {
+            let message = match names.is_empty() {
+                true => format!(
+                    "`{0}` has no fields, so its pattern is just `{0}`",
+                    written.name
+                ),
+                false => format!(
+                    "`{0}` is made with brackets, so its pattern takes them too: `{0}({1})`",
+                    written.name,
+                    names.join(", ")
+                ),
+            };
+
+            self.error(message, written.span);
+
+            for field in given {
+                bind_unknown_field(field, bindings);
+            }
+
+            return Some(Shape::Variant(
+                written.name.clone(),
+                vec![Shape::Any; names.len()],
+            ));
+        };
+
+        let error = Type::Named(error);
+        let mut shapes = vec![Shape::Any; names.len()];
+        let mut named = vec![false; names.len()];
+        let mut known = true;
+
+        for field in given {
+            let name = &field.name;
+
+            let Some(index) = names.iter().position(|n| *n == name.name) else {
+                self.error(
+                    format!("`{}` has no field `{}`", written.name, name.name),
+                    name.span,
+                );
+
+                bind_unknown_field(field, bindings);
+                continue;
+            };
+
+            if named[index] {
+                self.error(
+                    format!("`{}` is given more than once", name.name),
+                    name.span,
+                );
+                bind_unknown_field(field, bindings);
+                continue;
+            }
+
+            named[index] = true;
+
+            let field_type = types.get(index).cloned().unwrap_or(Type::Unknown);
+            let defined = self.field_span(&error, &name.name);
+            let kind = crate::facts::MemberKind::Field;
+            self.note_member(name, &error, &field_type, kind, defined);
+
+            match self.argument_shape(&field_type, &field.pattern, bindings) {
+                Some(shape) => shapes[index] = shape,
+                None => known = false,
+            }
+        }
+
+        let left_out: Vec<String> = (names.iter().zip(&named))
+            .filter(|(_, named)| !**named)
+            .map(|(name, _)| name.clone())
+            .collect();
+
+        if !given.is_empty() && !left_out.is_empty() {
+            let message = format!(
+                "this pattern leaves out {}: name every field, or write `{}` on its own",
+                quote_and(&left_out),
+                written.name
+            );
+
+            self.error(message, written.span);
+        }
+
+        if !known {
+            return None;
+        }
+
+        Some(Shape::Variant(written.name.clone(), shapes))
+    }
+
+    /// The names of the fields of `ty`'s variant `name`, in the order
+    /// they're declared, and the error the variant stands for, when it's one.
+    fn variant_field_names(&self, ty: &Type, name: &str) -> (Vec<String>, Option<Resolved>) {
+        match ty {
+            Type::Option(_) if name == "Some" => (vec!["value".into()], None),
+            Type::Result(..) if name == "Ok" => (vec!["value".into()], None),
+            Type::Result(..) if name == "Err" => (vec!["error".into()], None),
+            Type::Named(named) => {
+                let variants = self.checker.variants_of(named);
+
+                let Some(variant) = variants.into_iter().find(|v| v.name == name) else {
+                    return (Vec::new(), None);
+                };
+
+                let names = (variant.fields.iter())
+                    .map(|field| field.name.name.clone())
+                    .collect();
+
+                (names, variant.error)
+            }
+            _ => (Vec::new(), None),
+        }
     }
 
     /// Why the part of a pattern written in front of its variant is wrong,
@@ -360,13 +489,16 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 /// The pattern that matches every variant not handled above it.
 const WILDCARD: &str = "_";
 
-/// Binds every plain name among `arguments`, and inside them, to an
-/// unknown type, so an arm whose pattern is wrong reports nothing more.
-fn bind_unknown(arguments: &[Pattern], bindings: &mut Vec<(Identifier, Type)>) {
-    for argument in arguments {
-        match argument.plain_name() {
+/// Binds every plain name inside `pattern`'s brackets or braces, at any
+/// depth, to an unknown type, so an arm whose pattern is wrong reports
+/// nothing more.
+fn bind_unknown(pattern: &Pattern, bindings: &mut Vec<(Identifier, Type)>) {
+    let fields = pattern.fields.iter().flatten().map(|field| &field.pattern);
+
+    for inner in pattern.arguments.iter().chain(fields) {
+        match inner.plain_name() {
             Some(name) => bindings.push((name.clone(), Type::Unknown)),
-            None => bind_unknown(&argument.arguments, bindings),
+            None => bind_unknown(inner, bindings),
         }
     }
 }
@@ -383,6 +515,25 @@ fn front_of(path: &Path) -> Option<Path> {
     Some(Path {
         segments: front.to_vec(),
     })
+}
+
+/// Binds the name a field in a pattern's braces binds, or every name inside
+/// the pattern after its `:`, to an unknown type.
+fn bind_unknown_field(field: &FieldPattern, bindings: &mut Vec<(Identifier, Type)>) {
+    match field.pattern.plain_name() {
+        Some(name) => bindings.push((name.clone(), Type::Unknown)),
+        None => bind_unknown(&field.pattern, bindings),
+    }
+}
+
+/// Each name in backticks, joined with commas and a last `and`.
+fn quote_and(names: &[String]) -> String {
+    let quoted: Vec<String> = names.iter().map(|name| format!("`{name}`")).collect();
+
+    match quoted.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+        _ => quoted.join(""),
+    }
 }
 
 /// Each name in backticks, joined with commas.
