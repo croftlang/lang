@@ -49,8 +49,8 @@ is called as `parser.count(text)`.
 
 ### Context level
 Declared directly inside a context rather than inside an aggregate. Values,
-enums, constants, constraints, identities, functions, policies, services,
-ports and repositories live at context level.
+enums, errors, constants, constraints, identities, functions, translations,
+policies, services, ports, adapters and repositories live at context level.
 
 ## Syntax
 
@@ -133,7 +133,7 @@ Anything in braces. Each kind holds different things:
 - A variant block holds an enum's variants.
 - A match block holds a `match`'s arms.
 - A declaration block holds the declarations inside a context, aggregate,
-  port, repository or adapter.
+  service, port, repository or adapter.
 - A term block lists the terms a context exports or imports:
   `import { Edge, Path } from Routing`.
 - The contexts block is the domain's context map.
@@ -302,8 +302,12 @@ program runs otherwise, unless the target sets `checks = false`, and checked
 whenever Storage reads one back.
 
 ### Error
-A named way that working with an aggregate can fail, optionally with fields:
-`error NoSuchCargo { tracking_id: TrackingId }`. Errors are part of the domain;
+A named way that something can fail, optionally with fields:
+`error NoSuchCargo { tracking_id: TrackingId }`. An aggregate declares the
+errors its commands and factories fail with. A context can declare errors too,
+for its functions, services and ports: `Std.Files` declares `NotFound`,
+`NoRoom` and `Unreadable`, and gathers them in the enum `FileError` that its
+`Files` port fails with. Errors are part of the domain;
 messages shown to the customer are not. A field can hold another error, an
 error set or an enum of errors, `error Refused { why: Cargo.Error }`, but only
 directly, never inside a list, option or value, and never the error itself.
@@ -409,7 +413,7 @@ Names a value that never changes. Works in every body.
 `[a, b, c]` makes a list of exactly those items, and `[]` an empty one,
 whose item type comes from where it is used.
 
-### Set
+### Set statement
 Changes an aggregate's field in a command, an adapter's field, or a
 service's own `let` name. Not allowed anywhere else. A `let` name keeps the
 constraints its `let` wrote whatever `set` changes it to.
@@ -490,7 +494,7 @@ they hold the same keys with the same values, in any order. A map holds as
 many entries as the largest `Length` constraint on its type allows, 16 when
 there is none.
 
-### Set
+### Set type
 Items of one type, each held once, imported with `import { Set } from
 Std.Collections`: `let seen: Set<Int> = [3, 1]`, or `[]` when empty, where a
 set is expected. `add` and `remove` give a changed copy, and `contains`,
@@ -530,7 +534,7 @@ A standard name can also be written in full, with its context in front,
 the value it is called on picks the context; `from_hex` means what the
 context imports it from, and a context can't import it from both.
 Each file of a context sees what any of them imports. Standard contexts need
-no arrow in the domain's `contexts`.
+no place in the domain's `contexts`, and no `uses` line.
 
 Some standard contexts are written in Croft and join the program when it
 imports from them or writes one of their names in full, such as
