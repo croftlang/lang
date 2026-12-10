@@ -137,6 +137,58 @@ repository Rooms for Room
         (identifier)))))
 
 ================================================================================
+A repository with its own operations
+================================================================================
+
+context Shop
+
+repository Shelves for Shelf {
+    fn find(id: ShelfId): Result<Option<Shelf>, StorageError>
+    fn keep(shelf: Shelf): Result<Unit, StorageError>
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (context_declaration
+    (type_identifier)
+    (repository_declaration
+      (type_identifier)
+      (path
+        (identifier))
+      (function_declaration
+        (identifier)
+        (parameters
+          (parameter
+            (identifier)
+            (type
+              (type_identifier))))
+        (type
+          (type_identifier)
+          (type_arguments
+            (type
+              (type_identifier)
+              (type_arguments
+                (type
+                  (type_identifier))))
+            (type
+              (type_identifier)))))
+      (function_declaration
+        (identifier)
+        (parameters
+          (parameter
+            (identifier)
+            (type
+              (type_identifier))))
+        (type
+          (type_identifier)
+          (type_arguments
+            (type
+              (type_identifier))
+            (type
+              (type_identifier))))))))
+
+================================================================================
 A domain with a context map
 ================================================================================
 
