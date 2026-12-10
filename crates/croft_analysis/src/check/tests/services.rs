@@ -83,6 +83,29 @@ fn exports_only_operations_the_service_declares() {
     );
 }
 
+#[test]
+fn reads_a_services_export_and_calls_anywhere_among_its_operations() {
+    let first = "context Arcade\nport Screen {\n fn clear(): Unit\n}\nexport { Game }\n\
+                 service Game\nfn play() = draw()\nexport { play }\ncalls { Screen }\n";
+    let second = "context Arcade\nservice Game\nfn draw() = Screen.clear()\n\
+                  calls { Screen }\nexport { draw }\n";
+    let domain = "domain Fun {\n contexts { Arcade }\n import { Game } from Arcade\n} = {\n Game.play()\n Game.draw()\n}";
+
+    assert!(check_files(&[first, second, domain]).is_ok());
+
+    // Lists written twice join, and a name in both is still reported.
+    assert_eq!(
+        errors(&arcade(
+            "service Game {\n fn play() = Screen.clear()\n calls { Screen }\n export { play }\n \
+             calls { Screen }\n export { play }\n}"
+        )),
+        [
+            "`Screen` is already in `calls`",
+            "`play` is already in `Game`'s `export`"
+        ]
+    );
+}
+
 /// A context's `export` takes each name once too, across all its files.
 #[test]
 fn exports_each_name_from_a_context_once() {
