@@ -83,6 +83,7 @@ service Check {
         check(heavy([3, 9, 12]) == [9, 12] && doubled([1, 2]) == [2, 4])?
         check(joined([1, 2]) == [1, 2, 7, 8, 9] && joined([]) == [7, 8, 9])?
         check(words("up the ma") == ["up", "the", "ma"] && words("").length() == 1)?
+        check((words("up the") + ["ma"]).length() == 3)?
         // A short list goes where a long one is wanted, and back.
         let one = [1]
         let grown = one.add(2).add(3)

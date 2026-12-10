@@ -2325,6 +2325,44 @@ fn keeps_lists_in_the_size_they_can_need() {
     run_program("bounded_lists");
 }
 
+/// A list literal joined to a list takes that list's items when its
+/// literals fit them, and one compared with a list of strings is read
+/// item by item in place, so no list is copied to make their items match.
+#[test]
+fn copies_no_list_to_match_a_list_literal() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/bounded_lists");
+    let output = generate(&source, "test", "bounded_lists_literals_c");
+    let program = fs::read_to_string(output.join("program.c")).expect("program.c");
+    let check = function_body(&program, "void Packing_Check_run(");
+
+    // `words("up the") + ["ma"]`: the words' items, whole.
+    assert!(check.contains("croft_list1_text_9 "), "{check}");
+    assert!(!check.contains("croft_list11_string "), "{check}");
+
+    // `words("up the ma") == ["up", "the", "ma"]`: no list of the literals.
+    assert!(!check.contains("croft_list3_string "), "{check}");
+    assert!(
+        check.contains(".length == 3 && croft_string_equal(CROFT_VIEW("),
+        "{check}"
+    );
+
+    fs::remove_dir_all(output).ok();
+
+    // A list whose items are those of a list of the literals shares their
+    // equality function, which is less code than reading each item.
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/appends");
+    let output = generate(&source, "test", "appends_literals_c");
+    let program = fs::read_to_string(output.join("program.c")).expect("program.c");
+
+    assert!(program.contains("croft_equal_list_string("), "{program}");
+    assert!(
+        !program.contains(".length == 6 && croft_string_equal("),
+        "{program}"
+    );
+
+    fs::remove_dir_all(output).ok();
+}
+
 /// A list field, parameter or result with a `Length` below the longest is a
 /// `croft_listN_...`, one with nothing to bound it a full `croft_list_...`,
 /// and lists of any size share one equality function for their items.
