@@ -67,8 +67,8 @@ impl Parser {
     }
 
     /// One declaration in a context. `braced` says whether the context is in
-    /// braces, since an aggregate or service inside a braced context must be
-    /// braced too.
+    /// braces, since an aggregate, service or adapter inside a braced context
+    /// must be braced too.
     fn parse_context_item(&mut self, braced: bool) -> ParseResult<ContextItem> {
         self.reject_old_term_list()?;
         self.reject_private()?;
@@ -94,7 +94,7 @@ impl Parser {
             Keyword::Service => ContextItem::Service(self.parse_service(braced)?),
             Keyword::Policy => ContextItem::Policy(self.parse_policy()?),
             Keyword::Port => ContextItem::Port(self.parse_port()?),
-            Keyword::Adapter => ContextItem::Adapter(self.parse_adapter()?),
+            Keyword::Adapter => ContextItem::Adapter(self.parse_adapter(braced)?),
             Keyword::Repository => ContextItem::Repository(self.parse_repository()?),
             _ => {
                 return Err(self

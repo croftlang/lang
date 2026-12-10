@@ -68,7 +68,8 @@ pub struct PortDecl {
     pub operations: Vec<FunctionDecl>,
 }
 
-/// `adapter SpectrumScreen for Screen { ... }`
+/// `adapter SpectrumScreen for Screen { ... }`, or the part of one written in
+/// a single file under an `adapter SpectrumScreen for Screen` header line.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AdapterDecl {
     pub doc: Vec<String>,

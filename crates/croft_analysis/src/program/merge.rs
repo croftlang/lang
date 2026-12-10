@@ -1,9 +1,9 @@
-//! Joining the parts of a context, an aggregate and a service, written in
-//! different files.
+//! Joining the parts of a context, an aggregate, a service and an adapter,
+//! written in different files.
 
 use croft_syntax::ast::*;
 
-use super::Context;
+use super::{AdapterPart, Context};
 
 impl Context {
     /// An empty context named `name`.
@@ -30,6 +30,7 @@ impl Context {
             is_standard: false,
             parts: Vec::new(),
             aggregate_parts: Vec::new(),
+            adapter_parts: Vec::new(),
         }
     }
 
@@ -50,7 +51,7 @@ impl Context {
                 ContextItem::Service(part) => self.add_service(part),
                 ContextItem::Policy(policy) => self.policies.push(policy),
                 ContextItem::Port(port) => self.ports.push(port),
-                ContextItem::Adapter(adapter) => self.adapters.push(adapter),
+                ContextItem::Adapter(part) => self.add_adapter(part),
                 ContextItem::Repository(repository) => self.repositories.push(repository),
             }
         }
@@ -81,6 +82,30 @@ impl Context {
         aggregate.events.extend(part.events);
         aggregate.commands.extend(part.commands);
         aggregate.factories.extend(part.factories);
+    }
+
+    /// Adds an adapter, or joins it to one of the same name from another
+    /// file. The first part's port is the adapter's; checking reports any
+    /// part that names a different one.
+    fn add_adapter(&mut self, part: AdapterDecl) {
+        self.adapter_parts.push(AdapterPart {
+            name: part.name.clone(),
+            port: part.port.clone(),
+        });
+
+        let existing = (self.adapters.iter_mut()).find(|a| a.name.name == part.name.name);
+
+        let Some(adapter) = existing else {
+            self.adapters.push(part);
+            return;
+        };
+
+        if adapter.doc.is_empty() {
+            adapter.doc = part.doc;
+        }
+
+        adapter.fields.extend(part.fields);
+        adapter.operations.extend(part.operations);
     }
 
     /// Adds one file's part of a service. Each operation joins the context's

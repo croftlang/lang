@@ -30,7 +30,10 @@ fn reads_an_aggregate_header_as_the_rest_of_the_file() {
 #[test]
 fn needs_braces_for_an_aggregate_inside_a_braced_context() {
     let message = parse_error("context Dungeon {\n    aggregate Room\n    error NotFound\n}");
-    assert_eq!(message, "expected `{`, found `error`");
+    assert_eq!(
+        message,
+        "an aggregate inside a braced context must be braced too: `aggregate Room { ... }`"
+    );
 }
 
 #[test]

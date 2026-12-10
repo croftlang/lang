@@ -875,6 +875,56 @@ fn a_header_line_shows_what_it_names() {
     assert!(hover.contains("*A context*"), "{hover}");
 }
 
+/// An adapter written as a header line, and split across files, shows all
+/// of itself from any part, and each part's header line goes to the first.
+#[test]
+fn a_split_adapter_shows_every_part() {
+    let (session, folder) = scratch(
+        "adapter-header-line",
+        &[
+            (
+                "clock.croft",
+                "context Time\n\nport Clock {\n  fn now(): Int\n  fn later(): Int\n}\n",
+            ),
+            (
+                "fixed.croft",
+                "context Time\n\n// Always the same time.\nadapter Frozen for Clock\n\nstart: Int = 3\n\nfn now() = start\n",
+            ),
+            (
+                "more.croft",
+                "context Time\nadapter Frozen for Clock\n\nfn later(): Int = start + 1\n",
+            ),
+        ],
+    );
+
+    let path = folder.0.join("more.croft");
+    let state = session.project_for(&path).expect("checked");
+    assert!(
+        state.analysis.diagnostics.is_empty(),
+        "{:?}",
+        state.analysis.diagnostics
+    );
+
+    let hover = hover_at(state, &path, "adapter Frozen", "Frozen");
+
+    let outline = "adapter Frozen for Clock {\n  start: Int = 3\n  fn now()\n  fn later(): Int\n}";
+    assert!(hover.contains(outline), "{hover}");
+    assert!(hover.contains("Always the same time."), "{hover}");
+    assert!(hover.contains("*An adapter in `Time`*"), "{hover}");
+
+    let file = definition_file(state, &path, "adapter Frozen", "Frozen");
+    assert!(file.ends_with("fixed.croft"), "{file:?}");
+
+    let file = definition_file(state, &path, "adapter Frozen for Clock", "Clock");
+    assert!(file.ends_with("clock.croft"), "{file:?}");
+
+    let hover = hover_at(state, &path, "start + 1", "start");
+    assert!(hover.contains("start: Int"), "{hover}");
+
+    let file = definition_file(state, &path, "start + 1", "start");
+    assert!(file.ends_with("fixed.croft"), "{file:?}");
+}
+
 /// Names in `import { ... } from Std.Text` and the other built-in standard
 /// contexts say what they are, as they do where they're used.
 #[test]

@@ -532,6 +532,68 @@ private fn take(id: Int) = Unit
         (identifier)))))
 
 ================================================================================
+An adapter header line claims the rest of the file
+================================================================================
+
+context Time
+adapter FixedClock for Clock
+
+start: Int = 3
+
+fn now() = start
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (context_declaration
+    (type_identifier)
+    (adapter_declaration
+      (type_identifier)
+      (path
+        (identifier))
+      (field_declaration
+        (identifier)
+        (type
+          (type_identifier))
+        (integer))
+      (function_declaration
+        (identifier)
+        (parameters)
+        (identifier)))))
+
+================================================================================
+A braced adapter after a context header line
+================================================================================
+
+context Time
+
+adapter FixedClock for Clock {
+  fn now() = 3
+}
+
+fn later(): Int = 4
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (context_declaration
+    (type_identifier)
+    (adapter_declaration
+      (type_identifier)
+      (path
+        (identifier))
+      (function_declaration
+        (identifier)
+        (parameters)
+        (integer)))
+    (function_declaration
+      (identifier)
+      (parameters)
+      (type
+        (type_identifier))
+      (integer))))
+
+================================================================================
 Private comes before fn, and is a name everywhere else
 ================================================================================
 

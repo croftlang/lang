@@ -117,6 +117,29 @@ fn keeps_files_without_braces_at_the_left() {
 }
 
 #[test]
+fn keeps_an_adapter_header_line_at_the_left() {
+    let source =
+        "context Time\n\nadapter FixedClock for Clock\n\n  start:Int=3\n\n    fn now()=start\n";
+
+    let expected =
+        "context Time\n\nadapter FixedClock for Clock\n\nstart: Int = 3\n\nfn now() = start\n";
+
+    assert_eq!(formatted(source), expected);
+    assert_eq!(formatted(expected), expected);
+}
+
+#[test]
+fn keeps_a_braced_adapter_braced() {
+    let source =
+        "context Time\n\nadapter FixedClock for Clock {\nstart: Int = 3\nfn now() = start\n}\n";
+
+    let expected =
+        "context Time\n\nadapter FixedClock for Clock {\n  start: Int = 3\n  fn now() = start\n}\n";
+
+    assert_eq!(formatted(source), expected);
+}
+
+#[test]
 fn refuses_a_file_that_does_not_parse() {
     let error = format_source("context A {\n").unwrap_err();
 
