@@ -135,6 +135,17 @@ pub fn render(report: &SizeReport, whole: &Whole, hints: &[SizeHint], style: Sty
 
 /// The target, and the memory layout the sizes are worked out for.
 fn title(report: &SizeReport, style: Style) -> String {
+    format!(
+        "Sizes for {}, in bytes\n{}\n",
+        style.name(&report.target),
+        style.dim(&layout_note(report))
+    )
+}
+
+/// The memory layout the sizes are worked out for, and where it comes
+/// from: the target's compiler, croft.toml, or a Z80's when Croft doesn't
+/// know the compiler.
+fn layout_note(report: &SizeReport) -> String {
     let pointers = format!("{}-byte pointers", report.pointer_size);
 
     let padding = match (report.alignment, report.struct_alignment) {
@@ -144,13 +155,36 @@ fn title(report: &SizeReport, style: Style) -> String {
         (values, structs) => format!("values aligned to {values} bytes, structs to {structs}"),
     };
 
-    format!(
-        "Sizes for {}, in bytes\n{}\n",
-        style.name(&report.target),
-        style.dim(&format!(
-            "{pointers}, {padding} (pointer_size, alignment and struct_alignment in croft.toml)."
-        ))
-    )
+    let layout = format!("{pointers}, {padding}");
+    let source = &report.layout_source;
+
+    let compiler = match &source.compiler {
+        Some(compiler) => format!("the compiler `{compiler}`"),
+        None => "the default compiler, `cc`".to_string(),
+    };
+
+    let change = "You can change the layout with pointer_size, alignment and struct_alignment in croft.toml.";
+    let unknown = format!("Croft doesn't know how {compiler} lays out memory");
+
+    // The settings croft.toml writes, as words: `pointer_size` is the
+    // pointer size.
+    let written: Vec<String> = (source.written.iter())
+        .map(|setting| setting.replace('_', " "))
+        .collect();
+
+    let set = match written.as_slice() {
+        [one] => format!("The {one} is set in croft.toml"),
+        [first, second] => format!("The {first} and {second} are set in croft.toml"),
+        _ => String::new(),
+    };
+
+    match (written.len(), source.known) {
+        (3, _) => format!("{layout}, as set in croft.toml."),
+        (0, true) => format!("{layout}, from {compiler}. {change}"),
+        (0, false) => format!("{layout}. {unknown}, so it assumes a Z80's layout. {change}"),
+        (_, true) => format!("{layout}. {set}, and the rest comes from {compiler}."),
+        (_, false) => format!("{layout}. {set}. {unknown}, so the rest is a Z80's."),
+    }
 }
 
 /// The memory the whole program takes: its code, its static data and its
@@ -410,6 +444,7 @@ fn size_hints(report: &SizeReport, whole: &Whole, hints: &[SizeHint], style: Sty
 /// Tests for printing the report.
 #[cfg(test)]
 mod tests {
+    use croft_analysis::manifest::LayoutSource;
     use croft_codegen::{Capacities, FrameSize, SizeReport, Stack, TypeSize};
 
     use super::{fits, render, Whole};
@@ -424,6 +459,11 @@ mod tests {
             pointer_size: 4,
             alignment: 2,
             struct_alignment: 2,
+            layout_source: LayoutSource {
+                compiler: Some("m68k-atari-mint-gcc".to_string()),
+                known: true,
+                written: vec!["pointer_size", "alignment", "struct_alignment"],
+            },
             types: vec![
                 TypeSize {
                     name: "Shop.Shelf".to_string(),
@@ -490,7 +530,7 @@ mod tests {
     fn prints_each_part_as_a_table() {
         let expected = "\
 Sizes for atari_st, in bytes
-4-byte pointers, values aligned to 2 bytes, structs to 2 (pointer_size, alignment and struct_alignment in croft.toml).
+4-byte pointers, values aligned to 2 bytes, structs to 2, as set in croft.toml.
 
 Program         Bytes
 Code            20000
@@ -525,6 +565,82 @@ A string with no Length holds strings_length characters, and a Bytes holds bytes
     }
 
     /// A program larger than the target's `memory` says by how much.
+    /// The line under the title says where the layout comes from: the
+    /// target's compiler, croft.toml, or a Z80's when Croft doesn't know
+    /// the compiler.
+    #[test]
+    fn says_where_the_memory_layout_comes_from() {
+        let layouts = [
+            (
+                (8, 8, 1),
+                None,
+                true,
+                vec![],
+                "8-byte pointers, values aligned to 8 bytes, from the default compiler, `cc`. You can change the layout with pointer_size, alignment and struct_alignment in croft.toml.",
+            ),
+            (
+                (4, 2, 2),
+                Some("m68k-atari-mint-gcc"),
+                true,
+                vec![],
+                "4-byte pointers, values aligned to 2 bytes, structs to 2, from the compiler `m68k-atari-mint-gcc`. You can change the layout with pointer_size, alignment and struct_alignment in croft.toml.",
+            ),
+            (
+                (2, 1, 1),
+                Some("zcc"),
+                true,
+                vec![],
+                "2-byte pointers, no padding, from the compiler `zcc`. You can change the layout with pointer_size, alignment and struct_alignment in croft.toml.",
+            ),
+            (
+                (8, 2, 2),
+                Some("m68k-atari-mint-gcc"),
+                true,
+                vec!["pointer_size"],
+                "8-byte pointers, values aligned to 2 bytes, structs to 2. The pointer size is set in croft.toml, and the rest comes from the compiler `m68k-atari-mint-gcc`.",
+            ),
+            (
+                (8, 8, 1),
+                None,
+                true,
+                vec!["pointer_size", "alignment"],
+                "8-byte pointers, values aligned to 8 bytes. The pointer size and alignment are set in croft.toml, and the rest comes from the default compiler, `cc`.",
+            ),
+            (
+                (2, 1, 1),
+                Some("vbcc"),
+                false,
+                vec![],
+                "2-byte pointers, no padding. Croft doesn't know how the compiler `vbcc` lays out memory, so it assumes a Z80's layout. You can change the layout with pointer_size, alignment and struct_alignment in croft.toml.",
+            ),
+            (
+                (4, 1, 1),
+                Some("vbcc"),
+                false,
+                vec!["pointer_size"],
+                "4-byte pointers, no padding. The pointer size is set in croft.toml. Croft doesn't know how the compiler `vbcc` lays out memory, so the rest is a Z80's.",
+            ),
+        ];
+
+        for ((pointer_size, alignment, struct_alignment), compiler, known, written, expected) in
+            layouts
+        {
+            let mut report = report();
+            report.pointer_size = pointer_size;
+            report.alignment = alignment;
+            report.struct_alignment = struct_alignment;
+            report.layout_source = LayoutSource {
+                compiler: compiler.map(str::to_string),
+                known,
+                written,
+            };
+
+            let printed = render(&report, &built(30000), &[], Style::plain());
+
+            assert_eq!(printed.lines().nth(1), Some(expected));
+        }
+    }
+
     #[test]
     fn says_how_far_a_program_is_over_its_memory() {
         let printed = render(&report(), &built(26000), &[], Style::plain());

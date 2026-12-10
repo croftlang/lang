@@ -3,7 +3,10 @@
 //! functions. The program runs its `domain`, unless a target names a service
 //! to run instead with `main`.
 
+mod layout;
 mod raw;
+
+pub use layout::{compiler_layout, Layout, LayoutSource};
 
 use croft_syntax::ast::{File, Identifier, Path};
 
@@ -30,18 +33,6 @@ pub const DEFAULT_BYTES_LENGTH: u16 = 64;
 /// How many characters a string with no `Length` holds when the target
 /// doesn't set `strings_length`.
 pub const DEFAULT_STRINGS_LENGTH: u16 = 32;
-
-/// The bytes a pointer takes when the target doesn't set `pointer_size`:
-/// two, as on the Z80 and 6502.
-pub const DEFAULT_POINTER_SIZE: u8 = 2;
-
-/// The most bytes a value is aligned to when the target doesn't set
-/// `alignment`: one, so nothing is padded, as on the Z80 and 6502.
-pub const DEFAULT_ALIGNMENT: u8 = 1;
-
-/// The least bytes a struct is aligned to when the target doesn't set
-/// `struct_alignment`: one, so a struct is aligned only as its fields need.
-pub const DEFAULT_STRUCT_ALIGNMENT: u8 = 1;
 
 /// The bytes the stack may take when the target doesn't set `stack`: 1 MiB,
 /// the main thread's stack on Windows, the smallest of the desktops. Linux
@@ -84,17 +75,20 @@ pub struct TargetConfig {
     /// How many characters a string with no `Length` of its own holds on
     /// this target: `strings_length`, or `DEFAULT_STRINGS_LENGTH`.
     pub strings_length: u16,
-    /// The bytes a pointer takes on this target, for `croft size`:
-    /// `pointer_size`, or `DEFAULT_POINTER_SIZE`.
+    /// The bytes a pointer takes on this target, for `croft size` and
+    /// hover sizes: `pointer_size`, or what its compiler uses
+    /// (`compiler_layout`).
     pub pointer_size: u8,
-    /// The most bytes a value is aligned to on this target, for `croft
-    /// size`: a value starts at a multiple of its own size or this,
-    /// whichever is less. `alignment`, or `DEFAULT_ALIGNMENT`.
+    /// The most bytes a value is aligned to on this target: a value starts
+    /// at a multiple of its own size or this, whichever is less.
+    /// `alignment`, or what its compiler uses.
     pub alignment: u8,
-    /// The least bytes a struct is aligned to on this target, for `croft
-    /// size`, even when its fields need less: 2 on the 68000.
-    /// `struct_alignment`, or `DEFAULT_STRUCT_ALIGNMENT`.
+    /// The least bytes a struct is aligned to on this target, even when its
+    /// fields need less: 2 on the 68000. `struct_alignment`, or what its
+    /// compiler uses.
     pub struct_alignment: u8,
+    /// Where the three sizes above come from, for `croft size` to say.
+    pub layout_source: LayoutSource,
     /// The bytes of memory the program has to fit in on this target, for
     /// `croft size`: `memory`, if the target sets it.
     pub memory: Option<u32>,
@@ -168,6 +162,9 @@ impl Manifest {
             };
         };
 
+        // Built with the default compiler, `cc`, so laid out as this machine.
+        let host = Layout::host();
+
         Manifest {
             name: named(&to_snake_case(&domain.name.name)),
             version: Some("0.1.0".to_string()),
@@ -180,9 +177,14 @@ impl Manifest {
                 debug: true,
                 bytes_length: DEFAULT_BYTES_LENGTH,
                 strings_length: DEFAULT_STRINGS_LENGTH,
-                pointer_size: DEFAULT_POINTER_SIZE,
-                alignment: DEFAULT_ALIGNMENT,
-                struct_alignment: DEFAULT_STRUCT_ALIGNMENT,
+                pointer_size: host.pointer_size,
+                alignment: host.alignment,
+                struct_alignment: host.struct_alignment,
+                layout_source: LayoutSource {
+                    compiler: None,
+                    known: true,
+                    written: Vec::new(),
+                },
                 memory: None,
                 stack: None,
                 cc: None,

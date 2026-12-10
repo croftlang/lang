@@ -8,8 +8,8 @@ use serde::Deserialize;
 use toml::Spanned;
 
 use super::{
-    span_at, Manifest, TargetConfig, DEFAULT_ALIGNMENT, DEFAULT_BYTES_LENGTH, DEFAULT_POINTER_SIZE,
-    DEFAULT_STRINGS_LENGTH, DEFAULT_STRUCT_ALIGNMENT, GENERATED_FILES,
+    compiler_layout, span_at, Layout, LayoutSource, Manifest, TargetConfig, DEFAULT_BYTES_LENGTH,
+    DEFAULT_STRINGS_LENGTH, GENERATED_FILES,
 };
 
 /// `croft.toml` as written, before it is turned into a `Manifest`.
@@ -115,6 +115,9 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
             ));
         }
 
+        let cc = compiler(text, source, target.cc.as_ref())?;
+        let (layout_of_target, layout_source) = target_layout(text, source, target, cc.as_deref())?;
+
         targets.push(TargetConfig {
             name: target_name,
             main: target.main.as_ref().map(name),
@@ -128,17 +131,13 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
             debug: target.debug.unwrap_or(true),
             bytes_length: length(text, source, target.bytes_length.as_ref(), BYTES_LENGTH)?,
             strings_length: length(text, source, target.strings_length.as_ref(), STRINGS_LENGTH)?,
-            pointer_size: layout(text, source, target.pointer_size.as_ref(), POINTER_SIZE)?,
-            alignment: layout(text, source, target.alignment.as_ref(), ALIGNMENT)?,
-            struct_alignment: layout(
-                text,
-                source,
-                target.struct_alignment.as_ref(),
-                STRUCT_ALIGNMENT,
-            )?,
+            pointer_size: layout_of_target.pointer_size,
+            alignment: layout_of_target.alignment,
+            struct_alignment: layout_of_target.struct_alignment,
+            layout_source,
             memory: bytes(text, source, target.memory.as_ref(), MEMORY)?,
             stack: bytes(text, source, target.stack.as_ref(), STACK)?,
-            cc: compiler(text, source, target.cc.as_ref())?,
+            cc,
         });
     }
 
@@ -284,11 +283,10 @@ const STRINGS_LENGTH: LengthSetting = LengthSetting {
 };
 
 /// A setting for how the target lays out memory, for `croft size`: its
-/// name in `croft.toml`, its default, the sizes it can be, and what it
-/// means, for the error.
+/// name in `croft.toml`, the sizes it can be, and what it means, for the
+/// error. Left out, it's what the target's compiler uses.
 struct LayoutSetting {
     name: &'static str,
-    default: u8,
     allowed: &'static [u8],
     means: &'static str,
 }
@@ -296,7 +294,6 @@ struct LayoutSetting {
 /// `pointer_size`: the bytes a pointer takes.
 const POINTER_SIZE: LayoutSetting = LayoutSetting {
     name: "pointer_size",
-    default: DEFAULT_POINTER_SIZE,
     allowed: &[2, 4, 8],
     means: "a pointer takes 2, 4 or 8 bytes",
 };
@@ -304,7 +301,6 @@ const POINTER_SIZE: LayoutSetting = LayoutSetting {
 /// `alignment`: the most bytes a value is aligned to.
 const ALIGNMENT: LayoutSetting = LayoutSetting {
     name: "alignment",
-    default: DEFAULT_ALIGNMENT,
     allowed: &[1, 2, 4, 8],
     means: "values are aligned to 1, 2, 4 or 8 bytes",
 };
@@ -312,25 +308,24 @@ const ALIGNMENT: LayoutSetting = LayoutSetting {
 /// `struct_alignment`: the least bytes a struct is aligned to.
 const STRUCT_ALIGNMENT: LayoutSetting = LayoutSetting {
     name: "struct_alignment",
-    default: DEFAULT_STRUCT_ALIGNMENT,
     allowed: &[1, 2, 4, 8],
     means: "structs are aligned to 1, 2, 4 or 8 bytes",
 };
 
 /// A target's `pointer_size`, `alignment` or `struct_alignment`: one of
-/// the sizes the setting allows, or its default when it has none.
+/// the sizes the setting allows, or nothing when it has none.
 fn layout(
     text: &str,
     source: SourceId,
     written: Option<&Spanned<i64>>,
-    setting: LayoutSetting,
-) -> Result<u8, Diagnostic> {
+    setting: &LayoutSetting,
+) -> Result<Option<u8>, Diagnostic> {
     let Some(written) = written else {
-        return Ok(setting.default);
+        return Ok(None);
     };
 
     match u8::try_from(*written.get_ref()) {
-        Ok(size) if setting.allowed.contains(&size) => Ok(size),
+        Ok(size) if setting.allowed.contains(&size) => Ok(Some(size)),
         _ => Err(Diagnostic::new(
             format!(
                 "`{}` is {}, but {}",
@@ -341,6 +336,51 @@ fn layout(
             span_at(text, written.span().start, source),
         )),
     }
+}
+
+/// How a target lays out memory, and where that comes from: each layout
+/// setting it writes, and what its compiler uses for the rest, or a Z80's
+/// when Croft doesn't know the compiler.
+fn target_layout(
+    text: &str,
+    source: SourceId,
+    target: &RawTarget,
+    cc: Option<&str>,
+) -> Result<(Layout, LayoutSource), Diagnostic> {
+    let (compiler, from_compiler) = compiler_layout(cc);
+    let otherwise = from_compiler.unwrap_or(Layout::Z80);
+
+    let pointer_size = layout(text, source, target.pointer_size.as_ref(), &POINTER_SIZE)?;
+    let alignment = layout(text, source, target.alignment.as_ref(), &ALIGNMENT)?;
+    let struct_alignment = layout(
+        text,
+        source,
+        target.struct_alignment.as_ref(),
+        &STRUCT_ALIGNMENT,
+    )?;
+
+    let written = [
+        (POINTER_SIZE.name, pointer_size),
+        (ALIGNMENT.name, alignment),
+        (STRUCT_ALIGNMENT.name, struct_alignment),
+    ];
+
+    let layout = Layout {
+        pointer_size: pointer_size.unwrap_or(otherwise.pointer_size),
+        alignment: alignment.unwrap_or(otherwise.alignment),
+        struct_alignment: struct_alignment.unwrap_or(otherwise.struct_alignment),
+    };
+
+    let source = LayoutSource {
+        compiler,
+        known: from_compiler.is_some(),
+        written: (written.into_iter())
+            .filter(|(_, size)| size.is_some())
+            .map(|(name, _)| name)
+            .collect(),
+    };
+
+    Ok((layout, source))
 }
 
 /// A setting that's a number of bytes: its name in `croft.toml` and what
