@@ -17,6 +17,8 @@ context Hops {
   }
 
   service Talk {
+    export { run }
+
     fn run() {
       calls { Http, Console }
     } = {

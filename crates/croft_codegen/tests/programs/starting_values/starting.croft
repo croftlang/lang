@@ -69,6 +69,8 @@ fn blocked(at: Int): Result<Unit, Blocked> = Err(Blocked { at })
 // Opens a board with every starting value and saves it. Its Opened event
 // reaches the policy when this service ends.
 service OpenAndSave {
+    export { run }
+
     fn run(id: BoardId): Result<Unit, GameError> {
         calls { Boards }
     } = {

@@ -73,14 +73,6 @@
           }
         },
         {
-          "match": "\\b(private)\\s+(fn)\\s+([A-Za-z_]\\w*)",
-          "captures": {
-            "1": { "name": "storage.modifier.croft" },
-            "2": { "name": "storage.type.croft" },
-            "3": { "name": "entity.name.function.croft" }
-          }
-        },
-        {
           "match": "\\b(command|factory|policy|constraint|fn)\\s+([A-Za-z_]\\w*)",
           "captures": {
             "1": { "name": "storage.type.croft" },

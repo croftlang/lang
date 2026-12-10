@@ -1462,6 +1462,18 @@
           "members": [
             {
               "type": "SYMBOL",
+              "name": "export_declaration"
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
+        },
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SYMBOL",
               "name": "calls_clause"
             },
             {
@@ -1473,7 +1485,7 @@
           "type": "REPEAT",
           "content": {
             "type": "SYMBOL",
-            "name": "_service_operation"
+            "name": "function_declaration"
           }
         },
         {
@@ -1505,6 +1517,18 @@
             "members": [
               {
                 "type": "SYMBOL",
+                "name": "export_declaration"
+              },
+              {
+                "type": "BLANK"
+              }
+            ]
+          },
+          {
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "SYMBOL",
                 "name": "calls_clause"
               },
               {
@@ -1516,46 +1540,11 @@
             "type": "REPEAT",
             "content": {
               "type": "SYMBOL",
-              "name": "_service_operation"
+              "name": "function_declaration"
             }
           }
         ]
       }
-    },
-    "_service_operation": {
-      "type": "CHOICE",
-      "members": [
-        {
-          "type": "SYMBOL",
-          "name": "function_declaration"
-        },
-        {
-          "type": "ALIAS",
-          "content": {
-            "type": "SYMBOL",
-            "name": "_private_function"
-          },
-          "named": true,
-          "value": "function_declaration"
-        }
-      ]
-    },
-    "_private_function": {
-      "type": "SEQ",
-      "members": [
-        {
-          "type": "FIELD",
-          "name": "visibility",
-          "content": {
-            "type": "STRING",
-            "value": "private"
-          }
-        },
-        {
-          "type": "SYMBOL",
-          "name": "_signature"
-        }
-      ]
     },
     "function_declaration": {
       "type": "SYMBOL",

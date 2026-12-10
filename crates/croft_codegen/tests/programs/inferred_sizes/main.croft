@@ -68,14 +68,14 @@ service Start {
     Console.print(report)
   }
 
-  private fn greeting(n: Int): String = {
+  fn greeting(n: Int): String = {
     if n > 99 {
       "Hi"
     }
     "Good evening, and welcome aboard the late ferry to the islands."
   }
 
-  private fn show(text: String) {
+  fn show(text: String) {
     calls { Console }
   } = {
     Console.print(text)

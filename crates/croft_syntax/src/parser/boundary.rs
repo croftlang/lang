@@ -1,5 +1,6 @@
 //! Ports, adapters and repositories: where the domain meets the outside world.
 
+use super::behaviour::Owner;
 use super::{ParseResult, Parser};
 use crate::ast::{AdapterDecl, FunctionDecl, FunctionKind, PortDecl, RepositoryDecl};
 use crate::keyword::Keyword;
@@ -78,7 +79,7 @@ impl Parser {
         let (mut fields, mut operations) = (Vec::new(), Vec::new());
 
         while !self.check(&end) {
-            self.reject_private()?;
+            self.reject_private(Owner::Other)?;
 
             match self.peek().kind {
                 TokenKind::Keyword(Keyword::Fn) => operations.push(self.parse_operation()?),
@@ -106,13 +107,13 @@ impl Parser {
 
     /// An operation of a port, adapter or repository, written with `fn`.
     fn parse_operation(&mut self) -> ParseResult<FunctionDecl> {
-        self.reject_private()?;
+        self.reject_private(Owner::Other)?;
 
         if !self.check_keyword(Keyword::Fn) {
             return Err(self.unexpected("`fn`"));
         }
 
-        let mut operation = self.parse_function()?;
+        let mut operation = self.parse_function(Owner::Other)?;
         operation.kind = FunctionKind::Operation;
 
         Ok(operation)

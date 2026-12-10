@@ -1,15 +1,16 @@
 //! Services: the operations where the program meets the world.
 
+use super::behaviour::Owner;
 use super::{ParseResult, Parser};
-use crate::ast::{CalledPort, ServiceDecl};
+use crate::ast::{CalledPort, Identifier, Path, ServiceDecl};
 use crate::keyword::Keyword;
 use crate::span::Diagnostic;
 use crate::token::TokenKind;
 
 impl Parser {
     /// A service in braces or, in a file with a context header, as a header
-    /// line that claims the rest of the file. Its `calls`, if any, come
-    /// first, then its operations, each written with `fn`.
+    /// line that claims the rest of the file. Its `export`, if any, comes
+    /// first, then its `calls`, then its operations, each written with `fn`.
     pub(super) fn parse_service(&mut self, context_braced: bool) -> ParseResult<ServiceDecl> {
         let doc = self.doc();
 
@@ -39,11 +40,24 @@ impl Parser {
         let mut service = ServiceDecl {
             doc,
             name,
+            exports: Vec::new(),
             calls: Vec::new(),
             operations: Vec::new(),
         };
 
+        let mut exported = false;
+
         while !self.check(&end) {
+            if self.check_keyword(Keyword::Export) {
+                let span = self.span();
+                self.advance();
+
+                let paths = self.parse_path_list()?;
+                self.add_service_exports(&mut service, exported, paths, span)?;
+                exported = true;
+                continue;
+            }
+
             self.parse_service_member(&mut service)?;
         }
 
@@ -55,6 +69,7 @@ impl Parser {
     /// The service's `calls`, before its first operation, or one operation.
     fn parse_service_member(&mut self, service: &mut ServiceDecl) -> ParseResult<()> {
         self.reject_uses()?;
+        self.reject_private(Owner::Service(&service.name.name))?;
 
         match self.peek().kind {
             TokenKind::Keyword(Keyword::Calls) => {
@@ -63,23 +78,18 @@ impl Parser {
                 self.add_service_calls(service, calls, span)
             }
             TokenKind::Keyword(Keyword::Fn) => self.parse_service_function(service),
-            _ if self.check_word("private")
-                && self.peek_nth(1).kind == TokenKind::Keyword(Keyword::Fn) =>
-            {
-                self.parse_service_function(service)
-            }
             TokenKind::EndOfFile => Err(self.unexpected("`}`")),
             _ => {
                 let message =
-                    "a service holds only its `calls` and its operations, each written with `fn`";
+                    "a service holds its `export`, its `calls` and its operations, each written with `fn`";
                 Err(Diagnostic::new(message, self.span()))
             }
         }
     }
 
-    /// One operation of the service, `fn take(...)` or `private fn take(...)`.
+    /// One operation of the service, `fn take(...)`.
     fn parse_service_function(&mut self, service: &mut ServiceDecl) -> ParseResult<()> {
-        let operation = self.parse_service_operation()?;
+        let operation = self.parse_service_operation(&service.name.name)?;
 
         if let Some(parameter) = operation.type_parameters.first() {
             let message = "a service's operations can't be generic";
@@ -109,6 +119,50 @@ impl Parser {
         }
 
         service.calls = calls;
+
+        Ok(())
+    }
+
+    /// Adds `export { ... }` to the service, which lists it once, before its
+    /// `calls` and operations. `exported` says whether it already has one.
+    /// Each name is one of its operations, written as the service names it.
+    fn add_service_exports(
+        &mut self,
+        service: &mut ServiceDecl,
+        exported: bool,
+        paths: Vec<Path>,
+        span: crate::span::Span,
+    ) -> ParseResult<()> {
+        if !service.calls.is_empty() || !service.operations.is_empty() {
+            let message = "a service lists its `export` first, before its `calls` and operations";
+            return Err(Diagnostic::new(message, span));
+        }
+
+        if exported {
+            let message = match paths.first() {
+                Some(first) => format!(
+                    "`{}` already lists its `export`: put `{}` in it too",
+                    service.name.name,
+                    first.text()
+                ),
+                None => format!("`{}` already lists its `export`", service.name.name),
+            };
+
+            return Err(Diagnostic::new(message, span));
+        }
+
+        for path in paths {
+            let [name] = path.segments.as_slice() else {
+                let message = format!(
+                    "a service exports its operations by their own names: `export {{ {} }}`",
+                    path.last().name
+                );
+
+                return Err(Diagnostic::new(message, path.span()));
+            };
+
+            service.exports.push(Identifier::clone(name));
+        }
 
         Ok(())
     }

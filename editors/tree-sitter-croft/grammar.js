@@ -274,14 +274,16 @@ module.exports = grammar({
 
     // Functions and behaviour.
 
-    // `service Movement { calls { Rooms }  fn take(...) = ... }`: its `calls`
-    // for operations that list none, then its operations.
+    // `service Movement { export { take }  calls { Rooms }  fn take(...) = ... }`:
+    // the operations other services may call, its `calls` for operations
+    // that list none, then its operations.
     service_declaration: $ => seq(
       'service',
       field('name', $._type_name),
       '{',
+      optional($.export_declaration),
       optional($.calls_clause),
-      repeat($._service_operation),
+      repeat($.function_declaration),
       '}',
     ),
 
@@ -289,18 +291,10 @@ module.exports = grammar({
     _service_header: $ => prec.right(seq(
       'service',
       field('name', $._type_name),
+      optional($.export_declaration),
       optional($.calls_clause),
-      repeat($._service_operation),
+      repeat($.function_declaration),
     )),
-
-    // One operation of a service: `fn take(...) = ...`, or
-    // `private fn describe(...) = ...` for one only its own service calls.
-    _service_operation: $ => choice(
-      $.function_declaration,
-      alias($._private_function, $.function_declaration),
-    ),
-
-    _private_function: $ => seq(field('visibility', 'private'), $._signature),
 
     // Anything with a signature. Only the name is required.
     function_declaration: $ => $._signature,

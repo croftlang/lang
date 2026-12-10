@@ -1,4 +1,4 @@
-//! Services: calling their operations, private operations, and the `calls`
+//! Services: calling their operations, what each exports, and the `calls`
 //! each operation lists.
 
 use super::{assert_error, check_files, errors};
@@ -14,10 +14,11 @@ fn arcade(extra: &str) -> String {
     )
 }
 
-/// A service whose `play` calls its private `draw`, which clears the screen.
+/// A service that exports `play`, which calls `draw`, which clears the screen.
 const GAME: &str = "service Game {\n\
+                    export { play }\n\
                     fn play() {\n calls { Screen }\n} = draw()\n\
-                    private fn draw() {\n calls { Screen }\n} = Screen.clear()\n\
+                    fn draw() {\n calls { Screen }\n} = Screen.clear()\n\
                     }";
 
 #[test]
@@ -38,17 +39,80 @@ fn calls_an_operation_of_another_context() {
         "domain Fun {\n contexts { Arcade }\n import { Game } from Arcade\n} = Game.draw()";
     assert_eq!(
         check_files(&[&arcade(GAME), domain]).err().unwrap(),
-        ["`draw` is private to `Game`, so only its own operations can call it"]
+        [UNEXPORTED_DRAW]
     );
 }
 
+/// What calling `Game.draw` from outside `Game` is told.
+const UNEXPORTED_DRAW: &str = "`draw` isn't exported from `Game`, so only `Game`'s own \
+                               operations can call it: add it to `Game`'s `export`";
+
 #[test]
-fn keeps_a_private_operation_to_its_own_service() {
+fn keeps_an_unexported_operation_to_its_own_service() {
     assert_error(
         &arcade(&format!(
             "{GAME}\nservice Turns {{\n fn take() = Game.draw()\n}}"
         )),
-        "`draw` is private to `Game`, so only its own operations can call it",
+        UNEXPORTED_DRAW,
+    );
+
+    // A service with no `export` exports nothing, like a context.
+    assert_error(
+        &arcade(
+            "service Game {\n fn play() = Unit\n}\nservice Turns {\n fn take() = Game.play()\n}",
+        ),
+        "`play` isn't exported from `Game`, so only `Game`'s own operations can call it: \
+         add it to `Game`'s `export`",
+    );
+}
+
+#[test]
+fn exports_only_operations_the_service_declares() {
+    assert_eq!(
+        errors(&arcade(
+            "service Game {\n export { play, nope }\n fn play() = Unit\n}"
+        )),
+        ["can't export `nope`: `Game` has no operation called `nope`"]
+    );
+
+    assert_eq!(
+        errors(&arcade(
+            "service Game {\n export { play, play }\n fn play() = Unit\n}"
+        )),
+        ["`play` is already in `Game`'s `export`"]
+    );
+}
+
+/// A context's `export` takes each name once too, across all its files.
+#[test]
+fn exports_each_name_from_a_context_once() {
+    let first = "context Arcade\nexport { Game }\nservice Game\nfn play() = Unit\n";
+    let second = "context Arcade\nexport { Game }\n";
+
+    assert_eq!(
+        check_files(&[first, second]).err().unwrap(),
+        ["`Game` is already in `Arcade`'s `export`"]
+    );
+}
+
+#[test]
+fn reaches_another_context_only_through_both_exports() {
+    // `Arcade` exports `Game`, but `Game` doesn't export `draw`.
+    let domain =
+        "domain Fun {\n contexts { Arcade }\n import { Game } from Arcade\n} = Arcade.Game.draw()";
+    assert_eq!(
+        check_files(&[&arcade(GAME), domain]).err().unwrap(),
+        [UNEXPORTED_DRAW]
+    );
+
+    // `Game` exports `play`, but `Arcade` doesn't export `Game`.
+    let hidden =
+        "context Arcade {\n port Screen {\n fn clear(): Unit\n}\n".to_string() + GAME + "\n}";
+    let domain =
+        "domain Fun {\n contexts { Arcade }\n import { Game } from Arcade\n} = Game.play()";
+    assert_eq!(
+        check_files(&[&hidden, domain]).err().unwrap(),
+        ["context `Arcade` does not export `Game`"]
     );
 }
 
@@ -95,7 +159,7 @@ fn gives_operations_the_calls_their_service_lists() {
 fn lists_the_ports_of_another_operation_it_calls() {
     let source = arcade(
         "service Game {\n fn play() {\n calls { Clock }\n} = draw()\n\
-         private fn draw() {\n calls { Screen }\n} = Screen.clear()\n}",
+         fn draw() {\n calls { Screen }\n} = Screen.clear()\n}",
     );
 
     assert_error(
@@ -114,13 +178,25 @@ fn lists_the_ports_of_another_operation_it_calls() {
 #[test]
 fn joins_a_service_written_in_several_files() {
     let first = "context Arcade\nexport { Game }\nport Screen {\n fn clear(): Unit\n}\n\
-                 service Game\ncalls { Screen }\nfn play() = draw()\n";
-    let second = "context Arcade\nservice Game\nprivate fn draw() {\n calls { Screen }\n} = Screen.clear()\n";
+                 service Game\nexport { play }\ncalls { Screen }\nfn play() = draw()\n";
+    let second =
+        "context Arcade\nservice Game\nfn draw() {\n calls { Screen }\n} = Screen.clear()\n";
 
     assert!(check_files(&[first, second]).is_ok());
 
+    // Each file may export its own operations, and the lists join.
+    let second = "context Arcade\nservice Game\nexport { draw }\nfn draw() {\n calls { Screen }\n} = Screen.clear()\n";
+    let domain = "domain Fun {\n contexts { Arcade }\n import { Game } from Arcade\n} = {\n Game.play()\n Game.draw()\n}";
+    assert!(check_files(&[first, second, domain]).is_ok());
+
+    let second = "context Arcade\nservice Game\nexport { play }\nfn draw() {\n calls { Screen }\n} = Screen.clear()\n";
+    assert_eq!(
+        check_files(&[first, second]).err().unwrap(),
+        ["`play` is already in `Game`'s `export`"]
+    );
+
     // Each file's `calls` are its own.
-    let second = "context Arcade\nservice Game\nprivate fn draw() = Screen.clear()\n";
+    let second = "context Arcade\nservice Game\nfn draw() = Screen.clear()\n";
     assert_eq!(
         check_files(&[first, second]).err().unwrap(),
         ["can't find `Screen.clear` here"]

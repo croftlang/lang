@@ -8,6 +8,8 @@ context Headers {
   import { join } from Std.Text
 
   service Show {
+    export { run }
+
     fn run(): Result<Unit, HttpError> {
       calls { Http, Console }
     } = {

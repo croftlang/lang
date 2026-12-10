@@ -48,7 +48,8 @@ impl<'a> Checker<'a> {
     }
 
     /// Whether `context` exports `name`. An exported service's operations
-    /// are exported with it; calling a private one is reported where it's called.
+    /// are exported with it; calling one its service doesn't export is
+    /// reported where it's called.
     pub(super) fn is_exported(&self, context: &str, name: &str) -> bool {
         let Some(found) = self.program.contexts.get(context) else {
             return false;

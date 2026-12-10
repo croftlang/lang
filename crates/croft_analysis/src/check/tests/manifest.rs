@@ -11,7 +11,7 @@ const GAME: &str = "context Game {\n\
     adapter TestScreen for Screen {\n fn clear() = Unit\n}\n\
     adapter TestClock for Clock {\n fn tick() = Unit\n}\n\
     service Main { fn run(): Unit {\n calls { Screen }\n} = Unit }\n\
-    service Turn { fn run(count: Int): Unit = Unit\n private fn reset(): Unit = Unit }\n}";
+    service Turn { fn run(count: Int): Unit = Unit\n fn reset(): Unit = Unit }\n}";
 
 /// Checks the game with a `croft.toml`, giving each error with its line in the file.
 fn check_with(toml: &str) -> Vec<String> {
@@ -85,7 +85,7 @@ fn checks_what_each_target_runs() {
 }
 
 #[test]
-fn main_names_an_operation_others_can_call() {
+fn main_names_any_operation() {
     let adapters = "\n[target.test.adapters]\nScreen = \"TestScreen\"\n";
 
     let file = toml(&format!("[target.test]\nmain = \"Main\"\n{adapters}"));
@@ -94,11 +94,10 @@ fn main_names_an_operation_others_can_call() {
         vec!["5: `main` names an operation, such as `Main.run`, not the service `Main`"]
     );
 
+    // `main` is where the program starts, not a caller, so it may name an
+    // operation its service doesn't export.
     let file = toml(&format!("[target.test]\nmain = \"Turn.reset\"\n{adapters}"));
-    assert_eq!(
-        check_with(&file),
-        vec!["5: `Turn.reset` is private, so it can't be `main`"]
-    );
+    assert_eq!(check_with(&file), Vec::<String>::new());
 }
 
 #[test]

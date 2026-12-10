@@ -6,6 +6,8 @@ context Pages {
     import { Files, FileError } from Std.Files
 
     service Show {
+        export { run }
+
         fn run(): Result<Unit, FileError> {
             calls { Files, Console, Arguments }
         } = {

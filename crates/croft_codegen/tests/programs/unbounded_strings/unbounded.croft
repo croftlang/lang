@@ -27,6 +27,8 @@ context Notes {
     fn size_of(given: String where Length(0, 300)): Int = given.length()
 
     service Check {
+        export { run }
+
         fn run(): Result<Unit, WrongAnswer> {
             calls { Arguments }
         } = {

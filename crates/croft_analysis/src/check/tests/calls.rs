@@ -8,7 +8,7 @@ const DUNGEON: &str = "context Dungeon {\n\
      port Keyboard {\n fn pressed(): Int\n}\n\
      identity RoomId for Room: Int\n\
      aggregate Room {\n id: RoomId\n event Moved { to: Int }\n}\n\
-     service Greet { fn run(): Unit {\n calls { Console }\n} = Console.print(\"hello\") }\n\
+     service Greet {\n export { run }\n fn run(): Unit {\n calls { Console }\n} = Console.print(\"hello\") }\n\
      }";
 
 /// The program with `domain` as its domain.

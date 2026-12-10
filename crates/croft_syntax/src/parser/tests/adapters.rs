@@ -55,7 +55,7 @@ fn reports_an_adapter_written_wrongly() {
 
     assert_eq!(
         parse_error("context Time\nadapter FixedClock for Clock\n\nfn private now() = 3\n"),
-        "only a service's operations can be private"
+        "`private` is gone, so drop it: a context's or a service's `export` decides what other code can call"
     );
 
     assert_eq!(

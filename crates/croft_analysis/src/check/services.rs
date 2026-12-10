@@ -12,6 +12,48 @@ use crate::symbols::{last_part, split_name, SymbolKind};
 use crate::types::Resolved;
 
 impl<'a> Checker<'a> {
+    /// Each name in a service's `export` is one of its operations, listed
+    /// once across every part of the service. Editors show and go to the
+    /// operation each name exports.
+    pub(super) fn check_service_exports(&mut self, context: &'a Context) {
+        let mut seen: Vec<(&str, &str)> = Vec::new();
+
+        for part in &context.services {
+            let service = part.name.name.as_str();
+
+            for name in &part.exports {
+                let full = format!("{service}.{}", name.name);
+
+                let Some(target) = (self.lookup(&context.name.name, &full))
+                    .filter(|found| found.kind == SymbolKind::Operation)
+                else {
+                    let message = format!(
+                        "can't export `{}`: `{service}` has no operation called `{}`",
+                        name.name, name.name
+                    );
+
+                    self.error(message, name.span);
+                    continue;
+                };
+
+                if seen.contains(&(service, name.name.as_str())) {
+                    let message = format!("`{}` is already in `{service}`'s `export`", name.name);
+
+                    self.error(message, name.span);
+                    continue;
+                }
+
+                seen.push((service, name.name.as_str()));
+
+                self.references.get_mut().push(Reference {
+                    span: name.span,
+                    name: name.name.clone(),
+                    target,
+                });
+            }
+        }
+    }
+
     /// An operation that lists its own `calls` in a part that lists `calls`
     /// too may only narrow them. A part's `calls` that no operation takes
     /// are still checked, since nothing else would check them.

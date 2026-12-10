@@ -421,16 +421,17 @@ context Arcade {
               (string))))))))
 
 ================================================================================
-A service with shared calls and a private operation
+A service with an export, shared calls and an operation it keeps
 ================================================================================
 
 context Dungeon {
     service Movement {
+        export { take }
         calls { Console as console }
 
         fn take(id: Int) = describe(id)
 
-        private fn describe(id: Int) {
+        fn describe(id: Int) {
             calls { Console as console }
         } = console.print("Room")
     }
@@ -446,6 +447,10 @@ context Dungeon {
     (declaration_list
       (service_declaration
         (type_identifier)
+        (export_declaration
+          (path_list
+            (path
+              (identifier))))
         (calls_clause
           (import_list
             (imported_name
@@ -500,11 +505,12 @@ A service header claims the rest of the file
 
 context World
 service Movement
+export { look, take }
 calls { Rooms }
 
 fn look() = Unit
 
-private fn take(id: Int) = Unit
+fn take(id: Int) = Unit
 
 --------------------------------------------------------------------------------
 
@@ -513,6 +519,12 @@ private fn take(id: Int) = Unit
     (type_identifier)
     (service_declaration
       (type_identifier)
+      (export_declaration
+        (path_list
+          (path
+            (identifier))
+          (path
+            (identifier))))
       (calls_clause
         (import_list
           (imported_name
@@ -594,7 +606,7 @@ fn later(): Int = 4
       (integer))))
 
 ================================================================================
-Private comes before fn, and is a name everywhere else
+Private is a name like any other
 ================================================================================
 
 context Dungeon {
@@ -605,7 +617,7 @@ context Dungeon {
   service Movement {
     fn look(private: Int) = Unit
 
-    private fn private() = Unit
+    fn private() = Unit
   }
 }
 

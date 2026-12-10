@@ -37,6 +37,6 @@ context Long {
       }
     }
 
-    private fn echo(text: String): String = text
+    fn echo(text: String): String = text
   }
 }

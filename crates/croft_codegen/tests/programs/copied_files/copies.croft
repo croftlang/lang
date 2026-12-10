@@ -6,6 +6,8 @@ context Copies {
   import { Files, FileError } from Std.Files
 
   service Copy {
+    export { run }
+
     fn run(): Result<Unit, FileError> {
       calls { Files, Console, Arguments }
     } = {

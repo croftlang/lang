@@ -120,7 +120,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 self.call_declared(&found, arguments, span)
             }
             SymbolKind::Operation if matches!(self.kind, BodyKind::Service) => {
-                self.check_private_call(&found, span);
+                self.check_unexported_call(&found, span);
                 self.call_declared(&found, arguments, span)
             }
             SymbolKind::Operation => {
@@ -178,25 +178,23 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         }
     }
 
-    /// A private operation can only be called by the other operations of
-    /// its own service.
-    fn check_private_call(&mut self, found: &Resolved, span: Span) {
+    /// An operation its service doesn't export can only be called by the
+    /// other operations of that service.
+    fn check_unexported_call(&mut self, found: &Resolved, span: Span) {
         let Some((service, operation)) = split_name(&found.name) else {
             return;
         };
 
         let scope = self.checker.scope_of(found);
-
-        let is_private = (scope.context.functions.iter())
-            .find(|f| f.name.name == found.name)
-            .is_some_and(|f| f.is_private);
+        let exported = scope.context.exports_operation(&found.name);
 
         let is_own =
             found.context == self.scope.context.name.name && self.scope.service == Some(service);
 
-        if is_private && !is_own {
+        if !exported && !is_own {
             let message = format!(
-                "`{operation}` is private to `{service}`, so only its own operations can call it"
+                "`{operation}` isn't exported from `{service}`, so only `{service}`'s own \
+                 operations can call it: add it to `{service}`'s `export`"
             );
 
             self.error(message, span);

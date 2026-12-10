@@ -71,11 +71,40 @@ fn a_called_port_goes_to_its_port() {
 }
 
 #[test]
-fn a_private_operation_shows_private_before_fn() {
+fn a_service_shows_what_it_exports() {
     let (session, path) = checked("shipping/booking.croft", None);
     let state = session.project_for(&path).expect("checked");
+    let hover = hover_at(state, &path, "service Handling", "Handling");
+    assert!(
+        hover.starts_with(
+            "```croft\nservice Handling {\n  export { register_reports }\n  fn register_reports("
+        ),
+        "{hover}"
+    );
+
     let hover = hover_at(state, &path, "Some(report) ->", "register");
-    assert!(hover.contains("private fn register("), "{hover}");
+    assert!(hover.contains("fn register("), "{hover}");
+}
+
+#[test]
+fn a_name_a_service_exports_goes_to_its_operation() {
+    let (session, path) = checked("shipping/booking.croft", None);
+    let state = session.project_for(&path).expect("checked");
+    let line = "export { register_reports }";
+
+    let hover = hover_at(state, &path, line, "register_reports");
+    assert!(hover.contains("fn register_reports()"), "{hover}");
+
+    let found = found_at(state, &path, line, "register_reports").expect("found");
+    let (span, _) = lookup::definition(state, &found).expect("a definition");
+    assert_eq!(span.line, path_line(&path, "fn register_reports("));
+}
+
+/// The line, counted from 1, of the first line of `path` that contains `text`.
+fn path_line(path: &Path, text: &str) -> u32 {
+    let source = std::fs::read_to_string(path).unwrap();
+    let index = source.lines().position(|l| l.contains(text)).unwrap();
+    index as u32 + 1
 }
 
 #[test]
@@ -270,6 +299,19 @@ fn completions(after: &str, typed: &str) -> Vec<String> {
         .collect()
 }
 
+/// Another service is offered only the operations a service exports, while
+/// the service's own operations see them all.
+#[test]
+fn offers_only_the_operations_a_service_exports() {
+    let offered = completions("Console.print(transport_text(cargo.delivery))", "Handling.");
+    assert_eq!(offered, ["register_reports"]);
+
+    let offered = completions("let cargo = Cargos.find(report.tracking_id)?", "Handling.");
+    let mut offered = offered;
+    offered.sort();
+    assert_eq!(offered, ["register", "register_reports"]);
+}
+
 #[test]
 fn completes_what_comes_after_a_dot() {
     let after = "Console.print(transport_text(cargo.delivery))";
@@ -322,12 +364,12 @@ fn offers_only_the_words_the_parser_reads() {
     let offered = completions("Console.print(transport_text(cargo.delivery))", "");
 
     for word in [
-        "from", "as", "on", "for", "in", "when", "include", "contexts", "private",
+        "from", "as", "on", "for", "in", "when", "include", "contexts", "uses",
     ] {
         assert!(offered.iter().any(|o| o == word), "{word} in {offered:?}");
     }
 
-    for word in ["start", "target"] {
+    for word in ["start", "target", "private"] {
         assert!(!offered.iter().any(|o| o == word), "{word} in {offered:?}");
     }
 }
@@ -1202,6 +1244,7 @@ export { Counter }
 
 // Counts.
 service Counter {
+    export { one }
     fn one(): Int = 1
 }
 ";
@@ -1445,7 +1488,7 @@ service Start {
     Console.print(echo(greeting))
   }
 
-  private fn echo(text: String): String = text
+  fn echo(text: String): String = text
 }
 ";
 

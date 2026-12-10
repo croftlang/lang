@@ -117,6 +117,8 @@ context Top {
     }
 
     service Check {
+        export { run }
+
         fn run(): Result<Unit, WrongAnswer> = {
             check(own() == 3)?
             check(private() == 17)?

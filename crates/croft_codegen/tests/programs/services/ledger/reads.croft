@@ -1,6 +1,7 @@
 // The second file of `Counter`, under a header, with its own `calls`.
 context Ledger
 service Counter
+export { total, add_one }
 calls { Tally as tally }
 
 // The total so far, by adding nothing.

@@ -35,7 +35,8 @@ impl<'a> Checker<'a> {
     }
 
     /// A target's `main` names a service's operation, which runs instead of
-    /// the domain, so it takes no parameters and isn't private.
+    /// the domain, so it takes no parameters. It's where the program starts,
+    /// not a caller, so it may name one its service doesn't export.
     fn check_main(&mut self, main: &Identifier) {
         if let Some(service) = self.find_quietly(main, SymbolKind::Service) {
             let example = self.first_operation(&service).unwrap_or("run");
@@ -60,11 +61,6 @@ impl<'a> Checker<'a> {
         let Some(decl) = (context.functions.iter()).find(|f| f.name.name == operation.name) else {
             return;
         };
-
-        if decl.is_private {
-            let message = format!("`{}` is private, so it can't be `main`", main.name);
-            self.error(message, main.span);
-        }
 
         if decl.parameters.as_ref().is_some_and(|p| !p.is_empty()) {
             self.error(

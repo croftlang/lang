@@ -18,6 +18,7 @@ adapter CountingTally for Tally {
 
 // Adds to the tally, each time through a private operation.
 service Counter {
+    export { add_twice }
     calls { Tally }
 
     fn add_twice(amount: Int): Int = {
@@ -25,5 +26,5 @@ service Counter {
         add_once(amount)
     }
 
-    private fn add_once(amount: Int): Int = Tally.add(amount)
+    fn add_once(amount: Int): Int = Tally.add(amount)
 }

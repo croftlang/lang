@@ -26,6 +26,8 @@ context Ward {
     }
 
     service Admit {
+        export { run }
+
         fn run(count: Int): Result<Int, WardError> = {
             let bed = Bed.Open(id: 1)?
             let filled = issue Fill on bed?
@@ -34,6 +36,8 @@ context Ward {
     }
 
     service Total {
+        export { run }
+
         fn run(count: Int): Result<Int, HospitalError> = Admit.run(count)? + 1
     }
 }

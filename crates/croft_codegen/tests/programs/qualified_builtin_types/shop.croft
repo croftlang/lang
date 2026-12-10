@@ -53,6 +53,8 @@ context Shop {
     }
 
     service Check {
+        export { run }
+
         fn run(): Result<Unit, WrongAnswer> = {
             let m: Std.Collections.Map<String, Int> = ["a": 5]
             let seen: Std.Collections.Set<Int> = [1, 2, 3]

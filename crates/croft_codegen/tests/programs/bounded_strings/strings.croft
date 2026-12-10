@@ -59,6 +59,8 @@ fn first_long(found: List<String>): Option<String> = {
 
 // Dots added in a loop to a `let` that `set` changes, kept in its `Length`.
 service Dots {
+    export { after }
+
     fn after(word: String, count: Int): String where Length(0, 10) = {
         let text: String where Length(0, 10) = word
         loop (let i where Range(1, count)) {

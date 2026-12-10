@@ -10,7 +10,7 @@ fn reading(imports: &str, body: &str) -> String {
          export {{ Parser, Direction, Unreadable }}\n\
          enum Direction {{ North, South }}\n\
          error Unreadable\n\
-         service Parser {{\n fn count(text: String): Int = text.length()\n}}\n\
+         service Parser {{\n export {{ count }}\n fn count(text: String): Int = text.length()\n}}\n\
          }}\n\
          context Reading {{\n\
          import {{ {imports} }} from Parsing\n\

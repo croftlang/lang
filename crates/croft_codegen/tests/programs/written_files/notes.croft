@@ -7,6 +7,8 @@ context Notes {
   import { to_bytes } from Std.Text
 
   service Write {
+    export { run }
+
     fn run(): Result<Unit, FileError> {
       calls { Files, Console, Arguments }
     } = {

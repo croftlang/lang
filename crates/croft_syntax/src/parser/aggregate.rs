@@ -1,6 +1,7 @@
 //! Aggregates and what they declare: fields, entities, invariants, errors,
 //! events, commands and factories.
 
+use super::behaviour::Owner;
 use super::{ParseResult, Parser};
 use crate::ast::{AggregateDecl, Invariant, RecordDecl};
 use crate::keyword::Keyword;
@@ -56,7 +57,7 @@ impl Parser {
 
     /// One member of an aggregate, added to the list it belongs in.
     fn parse_aggregate_member(&mut self, aggregate: &mut AggregateDecl) -> ParseResult<()> {
-        self.reject_private()?;
+        self.reject_private(Owner::Other)?;
 
         let misplaced = self
             .misplaced_in_aggregate()
@@ -79,9 +80,11 @@ impl Parser {
             TokenKind::Keyword(Keyword::Event) if self.peek_nth(1).kind != TokenKind::Colon => {
                 aggregate.events.push(self.parse_record(Keyword::Event)?)
             }
-            TokenKind::Keyword(Keyword::Command) => aggregate.commands.push(self.parse_function()?),
+            TokenKind::Keyword(Keyword::Command) => {
+                aggregate.commands.push(self.parse_function(Owner::Other)?)
+            }
             TokenKind::Keyword(Keyword::Factory) => {
-                aggregate.factories.push(self.parse_function()?)
+                aggregate.factories.push(self.parse_function(Owner::Other)?)
             }
             TokenKind::EndOfFile => return Err(self.unexpected("`}`")),
             _ => aggregate.fields.push(self.parse_field()?),

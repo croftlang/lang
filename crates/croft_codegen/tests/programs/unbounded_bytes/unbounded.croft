@@ -25,6 +25,8 @@ context Packets {
     fn size_of(given: Bytes where Length(0, 300)): Int = given.length()
 
     service Check {
+        export { run }
+
         fn run(): Result<Unit, WrongAnswer> {
             calls { Arguments }
         } = {

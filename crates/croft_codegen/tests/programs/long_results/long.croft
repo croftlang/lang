@@ -41,6 +41,8 @@ context Long {
   }
 
   service Notes {
+    export { say }
+
     fn say(note: String where Length(0, 100)): String = note
   }
 

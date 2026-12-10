@@ -20,6 +20,8 @@ context Splitting {
   fn repeated(piece: String, count: Int, last: String): String = piece.repeat(count) + last
 
   service Check {
+    export { run }
+
     // Parts and lines that just fit, and a last line ending in a newline,
     // which has no empty line after it.
     fn run(): Result<Unit, WrongAnswer> {

@@ -19,6 +19,8 @@ context Count {
   }
 
   service Start {
+    export { run }
+
     fn run(): Int = down(10)
   }
 }
@@ -50,6 +52,8 @@ context Notes {
   }
 
   service Start {
+    export { run }
+
     fn run(): Int = note_for(3).text.length()
   }
 }

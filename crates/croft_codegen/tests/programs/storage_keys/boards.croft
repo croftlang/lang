@@ -24,6 +24,8 @@ context Game {
   }
 
   service Keep {
+    export { run }
+
     fn run(): Result<Unit, GameError> {
       calls { Boards, Console, Arguments }
     } = {
@@ -33,7 +35,7 @@ context Game {
       keep(1234567890, 1234567891)
     }
 
-    private fn keep(first: BoardId, second: BoardId): Result<Unit, GameError> {
+    fn keep(first: BoardId, second: BoardId): Result<Unit, GameError> {
       calls { Boards, Console }
     } = {
       Boards.save(Board.Open(id: first, points: 1)?)?

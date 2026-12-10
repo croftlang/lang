@@ -19,8 +19,8 @@ use super::lookup::{self, declared_members};
 use super::session::ProjectState;
 
 /// Words with a meaning in one place only, which the lexer leaves as names.
-const CONTEXTUAL_WORDS: [&str; 10] = [
-    "from", "as", "on", "for", "in", "when", "include", "contexts", "uses", "private",
+const CONTEXTUAL_WORDS: [&str; 9] = [
+    "from", "as", "on", "for", "in", "when", "include", "contexts", "uses",
 ];
 
 /// The built-in types, offered anywhere.
@@ -96,7 +96,10 @@ pub fn complete(
 
     match target(state, &model, context, &chain, at) {
         Some(Target::Value(ty)) => members_of(state, &model, &ty),
-        Some(Target::Declaration(declaration)) => inside(state, &model, &declaration),
+        Some(Target::Declaration(declaration)) => {
+            let within = enclosing_service(state, context, id, line);
+            inside(state, &model, &declaration, within.as_deref())
+        }
         None => Vec::new(),
     }
 }
@@ -320,9 +323,36 @@ fn port_operation_doc(state: &ProjectState, port: &Resolved, name: &str) -> Stri
     operation.map_or(String::new(), |operation| operation.doc.join("\n"))
 }
 
+/// The service whose operation the cursor, on `line` of the file `id` in
+/// `context`, is in: the last declaration to start above it, when that's an
+/// operation. Written as `Context.Service`.
+fn enclosing_service(
+    state: &ProjectState,
+    context: &str,
+    id: SourceId,
+    line: u32,
+) -> Option<String> {
+    let table = state.analysis.symbols.get(context)?;
+
+    let (name, symbol) = (table.symbols.iter())
+        .filter(|(_, s)| s.span.source == id && s.span.line <= line)
+        .max_by_key(|(_, s)| s.span.line)?;
+
+    let (service, _) = split_name(name).filter(|_| symbol.kind == SymbolKind::Operation)?;
+
+    Some(format!("{context}.{service}"))
+}
+
 /// What can follow a declaration's name and a `.`: an enum's variants, an
-/// aggregate's entities, errors, events and commands, or a service's operations.
-fn inside(state: &ProjectState, model: &Model, declaration: &Resolved) -> Vec<CompletionItem> {
+/// aggregate's entities, errors, events and commands, or a service's
+/// operations. Outside the service, `within` another or none, only the
+/// operations it exports are offered, since only those can be called.
+fn inside(
+    state: &ProjectState,
+    model: &Model,
+    declaration: &Resolved,
+    within: Option<&str>,
+) -> Vec<CompletionItem> {
     use SymbolKind::*;
 
     match declaration.kind {
@@ -356,10 +386,23 @@ fn inside(state: &ProjectState, model: &Model, declaration: &Resolved) -> Vec<Co
             let prefix = format!("{}.", declaration.name);
             let mut items = Vec::new();
 
+            let own = within == Some(&format!("{}.{}", declaration.context, declaration.name));
+            let program = &state.analysis.program;
+            let exported = |name: &str| {
+                (program.contexts.get(&declaration.context))
+                    .is_some_and(|context| context.exports_operation(name))
+            };
+
             for (name, symbol) in &table.symbols {
                 let Some(member) = name.strip_prefix(&prefix) else {
                     continue;
                 };
+
+                let hidden = symbol.kind == Operation && !own && !exported(name);
+
+                if hidden {
+                    continue;
+                }
 
                 let target = Resolved {
                     context: declaration.context.clone(),

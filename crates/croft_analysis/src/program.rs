@@ -83,6 +83,22 @@ pub struct AdapterPart {
     pub port: Path,
 }
 
+impl Context {
+    /// Whether the operation `full`, written with its service in front as
+    /// `Game.play`, is in an `export` of any part of its service, so other
+    /// services can call it.
+    pub fn exports_operation(&self, full: &str) -> bool {
+        let Some((service, operation)) = crate::symbols::split_name(full) else {
+            return false;
+        };
+
+        (self.services.iter())
+            .filter(|part| part.name.name == service)
+            .flat_map(|part| &part.exports)
+            .any(|name| name.name == operation)
+    }
+}
+
 impl Program {
     /// Whether any value in the program is a `Float`, written as a type or
     /// worked out, such as `2.5 * 2.0`. A Z80 compiler then needs its

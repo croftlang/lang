@@ -149,7 +149,6 @@ impl Context {
             preconditions: Vec::new(),
             calls: domain.calls.clone(),
             body: Some(domain.body.clone()),
-            is_private: false,
         });
 
         context

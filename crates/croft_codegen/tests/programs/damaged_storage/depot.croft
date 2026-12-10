@@ -175,6 +175,8 @@ context Depot {
 
 
     service Check {
+        export { run }
+
         fn run(): Result<Unit, Failure> {
             calls { Crates, Gates, Bins, Files, Console }
         } = {

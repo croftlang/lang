@@ -16,6 +16,8 @@ context Labels {
   }
 
   service Check {
+    export { run }
+
     fn run(): Result<Unit, WrongAnswer> {
       calls { Arguments }
     } = {

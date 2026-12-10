@@ -3,6 +3,7 @@
 //! A context is written inline, `context Dungeon { ... }`, or as a header line,
 //! `context Dungeon`, which claims the rest of the file.
 
+use super::behaviour::Owner;
 use super::types::ImportedList;
 use super::{ParseResult, Parser};
 use crate::ast::{ContextDecl, ContextItem, File, ImportDecl};
@@ -56,7 +57,7 @@ impl Parser {
                 return Err(self.unexpected("`}`"));
             }
 
-            items.push(self.parse_context_item(braced)?);
+            items.push(self.parse_context_item(&name.name, braced)?);
         }
 
         if braced {
@@ -66,12 +67,12 @@ impl Parser {
         Ok(ContextDecl { doc, name, items })
     }
 
-    /// One declaration in a context. `braced` says whether the context is in
-    /// braces, since an aggregate, service or adapter inside a braced context
-    /// must be braced too.
-    fn parse_context_item(&mut self, braced: bool) -> ParseResult<ContextItem> {
+    /// One declaration in the context `context`. `braced` says whether the
+    /// context is in braces, since an aggregate, service or adapter inside a
+    /// braced context must be braced too.
+    fn parse_context_item(&mut self, context: &str, braced: bool) -> ParseResult<ContextItem> {
         self.reject_old_term_list()?;
-        self.reject_private()?;
+        self.reject_private(Owner::Context(context))?;
 
         let TokenKind::Keyword(keyword) = self.peek().kind else {
             return Err(self.unexpected("a declaration"));
@@ -90,7 +91,9 @@ impl Parser {
             Keyword::Identity => ContextItem::Identity(self.parse_identity()?),
             Keyword::Constraint => ContextItem::Constraint(self.parse_constraint()?),
             Keyword::Aggregate => ContextItem::Aggregate(self.parse_aggregate(braced)?),
-            Keyword::Fn | Keyword::Translation => ContextItem::Function(self.parse_function()?),
+            Keyword::Fn | Keyword::Translation => {
+                ContextItem::Function(self.parse_function(Owner::Context(context))?)
+            }
             Keyword::Service => ContextItem::Service(self.parse_service(braced)?),
             Keyword::Policy => ContextItem::Policy(self.parse_policy()?),
             Keyword::Port => ContextItem::Port(self.parse_port()?),

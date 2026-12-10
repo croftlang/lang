@@ -14,6 +14,8 @@ context Parts {
     import { to_bytes, to_text } from Std.Text
 
     service Run {
+        export { run }
+
         fn run(): Result<Unit, FileError> {
             calls { Files, Console, Arguments }
         } = {

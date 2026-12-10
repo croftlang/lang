@@ -21,6 +21,8 @@ context Dice {
   // Every roll of a die with `sides` sides, `count` times, is on the die,
   // and each side comes up at least once.
   service RollDie {
+    export { run }
+
     fn run(sides: Int, count: Int): Result<Unit, Wrong> {
       calls { Random }
     } = {
@@ -40,6 +42,8 @@ context Dice {
 
   // Every roll between `low` and `high` lands between them.
   service RollBetween {
+    export { run }
+
     fn run(low: Int, high: Int): Result<Unit, Wrong> {
       calls { Random }
     } = {
@@ -52,6 +56,8 @@ context Dice {
   }
 
   service Roll {
+    export { run }
+
     fn run(): Result<Unit, Wrong> {
       calls { Random, Arguments, Console }
     } = {

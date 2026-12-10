@@ -918,9 +918,16 @@ fn service_outline(state: &ProjectState, target: &Resolved) -> Option<String> {
     let context = state.analysis.program.contexts.get(&target.context)?;
     let mut lines = vec![format!("service {} {{", target.name)];
 
-    let operations = (context.services.iter())
-        .filter(|part| part.name.name == target.name)
-        .flat_map(|part| &part.operations);
+    let parts = || (context.services.iter()).filter(|part| part.name.name == target.name);
+    let exports: Vec<&str> = (parts().flat_map(|part| &part.exports))
+        .map(|name| name.name.as_str())
+        .collect();
+
+    if !exports.is_empty() {
+        lines.push(format!("  export {{ {} }}", exports.join(", ")));
+    }
+
+    let operations = parts().flat_map(|part| &part.operations);
 
     for operation in operations {
         let Some(text) = state.text(operation.name.span.source) else {

@@ -26,7 +26,13 @@ header file, such as the `program.h` Croft writes.
 
 ### Export
 The braced list of terms a context lets other contexts import:
-`export { Edge, Path }`. Aggregates are never exported, nor anything inside
+`export { Edge, Path }`. A service has one too, listing the operations other
+services may call: `export { set_up, route }`, written first, before its
+`calls`. Anything a context or a service doesn't export is private to it, and
+one with no `export` exports nothing. Another context reaches an operation
+only when its context exports the service and the service exports the
+operation. Each file's part of a context or a service may have its own
+`export`, and they join; a name can only be exported once. Aggregates are never exported, nor anything inside
 them but their events, nor their repositories, nor anything whose fields or
 signature hold one. Other contexts know an aggregate by its identity, its
 errors through an enum its own context exports:
@@ -233,8 +239,8 @@ copying them, unless that string can change before the function returns. A
 string with nothing to bound it, such as a field, holds the target's
 `strings_length`, 32 unless croft.toml sets it, whatever `Length`s the rest
 of the program has, and a parameter borrows what it is given, up to its
-`Length` or that size. A `let` that `set` changes, and a private function's
-result and parameters, are kept in their inferred size instead. An
+`Length` or that size. A `let` that `set` changes, and the result and parameters
+of a function or operation that isn't exported, are kept in their inferred size instead. An
 operation the runtime or native C supplies, such as `Console.print` or
 `Files.write`, takes a string or `Bytes` of any length, and so does a
 constraint: it reads the value it checks where it is, at whatever length that
@@ -266,8 +272,8 @@ one goes through its keys in order, which is quicker at that size and needs
 no more memory. The index is never saved.
 
 ### Inferred size
-The capacity the compiler works out for a `let`, a temporary or a private
-function's result or parameter from every value it can hold, when it has no
+The capacity the compiler works out for a `let`, a temporary, or the result
+or a parameter of a function or operation that isn't exported, from every value it can hold, when it has no
 `Length` of its own. A `Length` written by hand always wins.
 
 ### Size hint
@@ -366,7 +372,8 @@ type, a function or operation gives back `Unit`.
 ### Service
 The outer layer, where the program meets the world: a named group of
 operations, `service Booking { fn set_up() = ... }`. A service holds no
-state of its own. It may list `calls` before its first operation, the
+state of its own. It lists the operations other services may call in its
+`export`, first (see Export). It may list `calls` before its first operation, the
 default contract for its operations: one that lists no `calls` of its own
 gets these, and one that does may only narrow them in its contract block.
 It can be written with a [header line](#header-line). When it's split
@@ -377,8 +384,8 @@ What a service does, written with `fn` inside it: it lists the ports it
 uses in `calls` in its contract block, loads aggregates, issues commands and
 calls ports. Called with its service in front, `Booking.route(SAMPLE_CARGO)?`, from another
 service's operation or the domain; an operation names the others in its own
-service without it. `private fn register(...)` can only be called by the
-other operations of its own service. An operation that calls another in its
+service without it. One its service doesn't export can only be called by
+the other operations of its own service. An operation that calls another in its
 own service lists every port that one calls. Ports, adapters and
 repositories have operations too, written the same way.
 
@@ -719,8 +726,9 @@ is written on its own.
 ### Main
 A service's operation a target runs instead of the domain, named by `main`
 under that target in `croft.toml` with its service in front, such as
-`main = "Checks.run"` for a test entry point. It takes no parameters and
-isn't private.
+`main = "Checks.run"` for a test entry point. It takes no parameters. It
+doesn't have to be in its service's `export`, since it's where the program
+starts rather than a caller.
 
 ### Target
 A machine to build for, such as `spectrum_48k`, `atari_st`, `desktop` or `test`.
