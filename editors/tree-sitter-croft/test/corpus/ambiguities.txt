@@ -514,3 +514,53 @@ fn f(stock: Map<String, Int>, at: Pos): Bool = stock.keys().is_empty() && at.x >
             (identifier)
             (field_identifier))
           (integer))))))
+
+================================================================================
+A pattern that names an error's fields in braces
+================================================================================
+
+context Doors {
+  fn tried(): Int = match open() {
+    Err(Blocked { reason: why, at, cause: NotFound }) -> at
+    Blocked {} -> 0
+  }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (context_declaration
+    (type_identifier)
+    (declaration_list
+      (function_declaration
+        (identifier)
+        (parameters)
+        (type
+          (type_identifier))
+        (match_expression
+          (call_expression
+            (identifier)
+            (arguments))
+          (match_arm
+            (pattern
+              (path
+                (identifier))
+              (pattern
+                (path
+                  (identifier))
+                (field_patterns
+                  (field_pattern
+                    (field_identifier)
+                    (binding))
+                  (field_pattern
+                    (field_identifier))
+                  (field_pattern
+                    (field_identifier)
+                    (binding)))))
+            (identifier))
+          (match_arm
+            (pattern
+              (path
+                (identifier))
+              (field_patterns))
+            (integer)))))))

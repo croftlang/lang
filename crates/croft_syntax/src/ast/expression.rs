@@ -110,7 +110,8 @@ pub struct MatchArm {
     pub value: Expr,
 }
 
-/// `Coins(count)`, `Item.Gold(amount)`, `None` or `Err(FileError.NotFound)`.
+/// `Coins(count)`, `Item.Gold(amount)`, `None`, `Err(FileError.NotFound)`
+/// or `Blocked { reason, at }`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Pattern {
     pub path: Path,
@@ -119,18 +120,30 @@ pub struct Pattern {
     /// variant by that name: `count` in `Coins(count)`, but `NotFound` in
     /// `Err(NotFound)`.
     pub arguments: Vec<Pattern>,
+    /// The fields named in braces after it, in the order written, as in
+    /// `Blocked { reason, at: 3 }`. Nothing when it has no braces.
+    pub fields: Option<Vec<FieldPattern>>,
 }
 
 impl Pattern {
     /// The name, when the pattern is one plain name with nothing in
-    /// brackets after it, such as `count` or `NotFound`.
+    /// brackets or braces after it, such as `count` or `NotFound`.
     pub fn plain_name(&self) -> Option<&Identifier> {
-        if self.path.segments.len() != 1 || !self.arguments.is_empty() {
+        if self.path.segments.len() != 1 || !self.arguments.is_empty() || self.fields.is_some() {
             return None;
         }
 
         self.path.segments.first()
     }
+}
+
+/// One field named in a pattern's braces: `reason` in `Blocked { reason }`,
+/// which binds the field to its own name, or `reason: why`, which binds it
+/// to `why`. After the `:` goes any pattern, as in `cause: NotFound`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FieldPattern {
+    pub name: Identifier,
+    pub pattern: Pattern,
 }
 
 /// An operator written before its one operand.

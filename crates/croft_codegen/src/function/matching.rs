@@ -1,6 +1,6 @@
 //! `match`, written as a chain of `if`s so a `break` inside an arm still
 //! ends the loop around it. A last arm of `_` is the final `else`. A
-//! pattern inside another's brackets adds its own test with `&&`.
+//! pattern inside another's brackets or braces adds its own test with `&&`.
 
 use croft_analysis::symbols::SymbolKind;
 use croft_analysis::Type;
@@ -182,7 +182,20 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         let in_error = self.gen.model.is_error(ty);
 
-        for (argument, (c, field_type)) in pattern.arguments.iter().zip(fields) {
+        // Patterns in brackets go by place, and those in braces by name.
+        let inner: Vec<(&Pattern, (String, Type))> = match &pattern.fields {
+            Some(given) => (given.iter())
+                .filter_map(|field| {
+                    let (_, c, ty) = fields.iter().find(|(name, ..)| *name == field.name.name)?;
+                    Some((&field.pattern, (c.clone(), ty.clone())))
+                })
+                .collect(),
+            None => (pattern.arguments.iter())
+                .zip(fields.into_iter().map(|(_, c, ty)| (c, ty)))
+                .collect(),
+        };
+
+        for (argument, (c, field_type)) in inner {
             match argument.plain_name() {
                 Some(name) if !self.has_variant(&field_type, &name.name) => {
                     bindings.push(Binding {
@@ -216,26 +229,34 @@ impl<'g, 'a> Writer<'g, 'a> {
     }
 
     /// The test that `subject`, of type `ty`, is its variant `name`, and
-    /// the C and type of each of that variant's fields.
+    /// the name, C and type of each of that variant's fields.
     fn variant_test(
         &mut self,
         subject: &str,
         ty: &Type,
         name: &str,
-    ) -> (String, Vec<(String, Type)>) {
+    ) -> (String, Vec<(String, String, Type)>) {
         match ty {
             Type::Option(item) if name == "Some" => (
                 format!("{subject}.some"),
-                vec![(format!("{subject}.value"), (**item).clone())],
+                vec![("value".into(), format!("{subject}.value"), (**item).clone())],
             ),
             Type::Option(_) => (format!("!{subject}.some"), Vec::new()),
             Type::Result(value, _) if name == "Ok" => (
                 format!("{subject}.ok"),
-                vec![(format!("{subject}.value"), (**value).clone())],
+                vec![(
+                    "value".into(),
+                    format!("{subject}.value"),
+                    (**value).clone(),
+                )],
             ),
             Type::Result(_, error) => (
                 format!("!{subject}.ok"),
-                vec![(format!("{subject}.error"), (**error).clone())],
+                vec![(
+                    "error".into(),
+                    format!("{subject}.error"),
+                    (**error).clone(),
+                )],
             ),
             Type::Named(owner) => {
                 let variants = self.gen.variants(owner);
@@ -251,7 +272,10 @@ impl<'g, 'a> Writer<'g, 'a> {
                     let bindings = variant
                         .fields
                         .into_iter()
-                        .map(|(f, t)| (format!("{prefix}.{}", c_field(&f)), t))
+                        .map(|(f, t)| {
+                            let c = format!("{prefix}.{}", c_field(&f));
+                            (f, c, t)
+                        })
                         .collect();
 
                     return (
@@ -269,7 +293,10 @@ impl<'g, 'a> Writer<'g, 'a> {
                 let bindings = variant
                     .fields
                     .into_iter()
-                    .map(|(f, t)| (format!("{subject}.as.{}.{}", c_field(name), c_field(&f)), t))
+                    .map(|(f, t)| {
+                        let c = format!("{subject}.as.{}.{}", c_field(name), c_field(&f));
+                        (f, c, t)
+                    })
                     .collect();
 
                 (format!("{subject}.tag == {tag}"), bindings)

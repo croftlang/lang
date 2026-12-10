@@ -180,6 +180,45 @@ fn reads_a_pattern_inside_a_patterns_brackets() {
 }
 
 #[test]
+fn reads_a_pattern_that_names_fields_in_braces() {
+    let body = function_body(
+        "fn f(): Int = match found {\n    Err(Blocked { at, reason: why }) -> at\n    Blocked {} -> 0\n}",
+    );
+
+    let ExprKind::Match(_, arms) = body.kind else {
+        panic!("expected a match")
+    };
+
+    let inner = &arms[0].pattern.arguments[0];
+    let fields = inner.fields.as_ref().expect("fields in braces");
+    let named: Vec<(&str, &str)> = (fields.iter())
+        .map(|field| {
+            (
+                field.name.name.as_str(),
+                field.pattern.path.last().name.as_str(),
+            )
+        })
+        .collect();
+
+    assert_eq!(named, vec![("at", "at"), ("reason", "why")]);
+    assert!(inner.plain_name().is_none());
+    assert_eq!(arms[1].pattern.fields.as_ref().map(Vec::len), Some(0));
+    assert!(arms[0].pattern.fields.is_none());
+}
+
+#[test]
+fn needs_a_comma_between_fields_of_a_pattern_on_the_same_line() {
+    let message = parse_error(
+        "context Test {\nfn f(): Int = match found {\n    Blocked { at  reason } -> at\n}\n}",
+    );
+
+    assert_eq!(
+        message,
+        "fields on the same line are separated by commas: `Blocked { at, reason } -> at`"
+    );
+}
+
+#[test]
 fn reads_event_as_a_name_in_a_policy() {
     let body = statements("issue DropTreasure(at: event.at) on Room(event.source)");
     assert_eq!(body.len(), 1);
