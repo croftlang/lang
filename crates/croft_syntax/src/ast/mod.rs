@@ -3,10 +3,12 @@
 mod declaration;
 mod expression;
 mod function;
+mod visit;
 
 pub use declaration::*;
 pub use expression::*;
 pub use function::*;
+pub use visit::each_constraint_use;
 
 use crate::span::Span;
 
@@ -95,17 +97,29 @@ impl TypeExpr {
 pub struct ConstraintUse {
     pub each: bool,
     pub name: Path,
+    /// The arguments after the value it checks. Analysis puts named ones in
+    /// the order of the constraint's parameters, so they're read by place.
     pub arguments: Vec<Expr>,
+    /// The name written before each argument, if any: `high` in
+    /// `Range(low: 0, high: 99)`. One for each of `arguments`.
+    pub names: Vec<Option<Identifier>>,
     /// The error after `or`: `where Overdose(4000) or Overdosed`. A broken
     /// constraint with one fails the call with it; one without is a mistake.
     pub error: Option<Expr>,
 }
 
 impl ConstraintUse {
-    /// The constraint as written, for messages: `Range(1, 50)` or `each Alive`.
+    /// The constraint as written, for messages: `Range(1, 50)`,
+    /// `Range(low: 1, high: 50)` or `each Alive`.
     pub fn text(&self) -> String {
         let name = self.name.text();
-        let arguments: Vec<String> = self.arguments.iter().map(Expr::text).collect();
+        let names = self.names.iter().chain(std::iter::repeat(&None));
+        let arguments: Vec<String> = (self.arguments.iter().zip(names))
+            .map(|(argument, name)| match name {
+                Some(name) => format!("{}: {}", name.name, argument.text()),
+                None => argument.text(),
+            })
+            .collect();
 
         let call = if arguments.is_empty() {
             name

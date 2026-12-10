@@ -40,23 +40,24 @@ impl Parser {
         }
     }
 
-    /// `Range(1, 20)` or just `Alive`.
+    /// `Range(1, 20)`, `Range(low: 1, high: 20)` or just `Alive`.
     pub(super) fn parse_constraint_use(&mut self) -> ParseResult<ConstraintUse> {
         let name = self.parse_path()?;
         let mut arguments = Vec::new();
+        let mut names = Vec::new();
 
         if self.check(&TokenKind::LeftParen) && !self.peek().newline_before {
-            arguments = self
-                .parse_arguments()?
-                .into_iter()
-                .map(|a| a.value)
-                .collect();
+            for argument in self.parse_arguments()? {
+                arguments.push(argument.value);
+                names.push(argument.name);
+            }
         }
 
         Ok(ConstraintUse {
             each: false,
             name,
             arguments,
+            names,
             error: None,
         })
     }

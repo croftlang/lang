@@ -2539,6 +2539,10 @@ fn checks_constraints_whose_arguments_are_only_known_while_running() {
             "Check.run: let cost must satisfy Range(0, number)",
         ),
         ("gap 0", "gap: high must satisfy AtLeast(low + STEP)"),
+        (
+            "named 5",
+            "inside: number must satisfy Between(low: low, high: low + 2)",
+        ),
         ("field 5", "Code: text must satisfy StartsWith(PREFIX)"),
         (
             "result 5",
