@@ -1,0 +1,17 @@
+// An identity made from a number worked out while the program runs, in its
+// own context, and checked against its `Range` then.
+context Shipping
+
+export { TrackingId, Booking }
+
+identity TrackingId for Cargo: Int where Range(1, 999)
+
+aggregate Cargo {
+  id: TrackingId
+}
+
+fn track(number: Int): TrackingId = TrackingId(number * 300)
+
+service Booking {
+  fn book(count: Int): TrackingId = track(count)
+}

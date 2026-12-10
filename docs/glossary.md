@@ -199,7 +199,10 @@ it's kept in.
 A distinct type whose only job is to tell entities apart. A `TrackingId` can
 never be used where a `HandlingEventId` is expected. Each names what it
 identifies, `identity TrackingId for Cargo: Int`, and that aggregate or entity
-holds it in one field.
+holds it in one field. An identity comes from a whole-number literal, a port,
+or code in its own context that makes one built on `Int` from a number:
+`TrackingId(number)`, checked against its constraints. Any context reads that
+number with `.value`.
 
 ### Entity
 Something with an identity that stays the same while its other fields change.

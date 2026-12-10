@@ -216,6 +216,8 @@ impl<'g, 'a> Writer<'g, 'a> {
                 let place = self.read_field(None, &fields, field);
                 self.error_field_value(place, &field_type)
             }
+            // An identity is kept as the value it's built on.
+            (Type::Named(owner), "value") if owner.kind == SymbolKind::Identity => c,
             (Type::Named(owner), _) => {
                 let owner = owner.clone();
                 self.read_field(Some(&owner), &c, field)

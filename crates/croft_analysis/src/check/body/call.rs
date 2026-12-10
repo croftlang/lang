@@ -158,6 +158,9 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                     Type::Unknown
                 }
             },
+            SymbolKind::Identity if self.checker.identity_inner(&found).is_some() => {
+                self.make_identity(found, arguments, span)
+            }
             SymbolKind::Aggregate => {
                 let message = format!(
                     "an aggregate is loaded by issuing a command: `issue Command on {name}(id)`"
@@ -176,6 +179,41 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 Type::Unknown
             }
         }
+    }
+
+    /// `TrackingId(number)`: an identity made from a value of the type it's
+    /// built on, which only its own context can do. A known value is checked
+    /// against its constraints, as a single-value type's is.
+    fn make_identity(&mut self, found: Resolved, arguments: &[Argument], span: Span) -> Type {
+        if found.context != self.scope.context.name.name || self.domain {
+            let here = if self.domain {
+                "the domain"
+            } else {
+                "this context"
+            };
+
+            let message = format!(
+                "only `{context}` can make a `{name}`, so {here} has to get one from `{context}`",
+                context = found.context,
+                name = found.name
+            );
+
+            self.error(message, span);
+            return Type::Unknown;
+        }
+
+        let Some((inner, constraints)) = self.checker.identity_inner(&found) else {
+            return Type::Unknown;
+        };
+
+        let parameters = [("value".to_string(), inner)];
+        self.check_arguments(arguments, &parameters, &found.name, span, false);
+
+        let owner = self.checker.scope_of(&found);
+        let constraints = [("value", constraints)];
+        self.check_known_arguments(arguments, &constraints, &owner, &found.name);
+
+        Type::Named(found)
     }
 
     /// An operation its service doesn't export can only be called by the

@@ -1740,3 +1740,23 @@ fn a_constant_shows_its_constraints() {
     let hover = hover_at(state, &path, "Range(0, MOST)", "MOST");
     assert!(hover.contains("const MOST: Int = 9"), "{hover}");
 }
+
+/// An identity's `value` is the number it's built on, and its hover says so.
+#[test]
+fn an_identity_value_shows_its_type() {
+    let source = "context Shipping {\n  \
+                  identity TrackingId for Cargo: Int where Range(1, 999)\n  \
+                  aggregate Cargo { id: TrackingId }\n\n  \
+                  fn next(id: TrackingId): TrackingId = TrackingId(id.value + 1)\n}\n";
+
+    let (session, folder) = scratch("identity-value", &[("shipping.croft", source)]);
+    let path = folder.0.join("shipping.croft");
+    let state = session.project_for(&path).expect("checked");
+
+    let hover = hover_at(state, &path, "id.value + 1", "value");
+    assert!(hover.contains("value: Int"), "{hover}");
+    assert!(hover.contains("*A field of `TrackingId`*"), "{hover}");
+
+    let hover = hover_at(state, &path, "= TrackingId(id.value", "TrackingId");
+    assert!(hover.contains("identity TrackingId for Cargo"), "{hover}");
+}

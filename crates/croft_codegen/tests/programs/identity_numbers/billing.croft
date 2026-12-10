@@ -1,0 +1,13 @@
+// Another context reads an identity's number with `.value`.
+context Billing
+
+import { TrackingId, Booking } from Shipping
+
+service Invoice {
+  calls { Console, Arguments }
+
+  fn run() = {
+    let id = Booking.book(Arguments.all().length())
+    Console.print("Invoice for cargo " + id.value.to_string())
+  }
+}
