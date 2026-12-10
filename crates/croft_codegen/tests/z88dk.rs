@@ -29,6 +29,8 @@ mod support;
 use std::fs;
 use std::path::Path;
 use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Mutex;
 
 use support::{check_program, compile, generate, has_c_compiler};
 
@@ -402,20 +404,44 @@ fn runs_programs_where_int_has_16_bits() {
 
     let programs = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs");
 
-    for name in PROGRAMS {
-        let folder = programs.join(name);
-        let output = generate(&folder, "test", &format!("{name}_z88dk"));
+    // zsdcc takes minutes over some programs, so they're built a few at a
+    // time; `CROFT_Z88DK_JOBS` sets how many, such as 1 on a busy machine.
+    let jobs = std::env::var("CROFT_Z88DK_JOBS")
+        .ok()
+        .and_then(|jobs| jobs.parse().ok())
+        .unwrap_or_else(|| std::thread::available_parallelism().map_or(2, |n| n.get()))
+        .max(1);
 
-        let links = if check_program(&folder).uses_float() {
-            FLOAT_LIBRARY
-        } else {
-            ""
-        };
-        let ran = run_on_z88dk_linking(&output, links, &[""]);
+    let next = AtomicUsize::new(0);
+    let failures = Mutex::new(Vec::new());
 
-        assert_eq!(ran[0].0, Some(0), "{name}: a check failed: {}", ran[0].1);
-        fs::remove_dir_all(output).ok();
-    }
+    std::thread::scope(|scope| {
+        for _ in 0..jobs {
+            scope.spawn(|| {
+                while let Some(name) = PROGRAMS.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    let folder = programs.join(name);
+                    let output = generate(&folder, "test", &format!("{name}_z88dk"));
+
+                    let links = if check_program(&folder).uses_float() {
+                        FLOAT_LIBRARY
+                    } else {
+                        ""
+                    };
+                    let ran = run_on_z88dk_linking(&output, links, &[""]);
+
+                    if ran[0].0 != Some(0) {
+                        let failed = format!("{name}: a check failed: {}", ran[0].1);
+                        failures.lock().expect("the failures").push(failed);
+                    }
+
+                    fs::remove_dir_all(output).ok();
+                }
+            });
+        }
+    });
+
+    let failures = failures.into_inner().expect("the failures");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 /// `debug` writes the same values, laid out the same way, where `int` has
