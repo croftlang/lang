@@ -258,3 +258,57 @@ fn a_let_never_set_is_kept_in_its_written_length() {
         (Some(Holds::Characters(10)), SizeSource::Written)
     );
 }
+
+/// Something that gives back `Unit` has no size, and a record `let` that
+/// `set` changes is sized by its type alone, never by a setting.
+#[test]
+fn unit_results_have_no_size_and_record_lets_name_no_setting() {
+    let folder = std::env::temp_dir().join(format!("croft_unit_sizes_{}", std::process::id()));
+    fs::create_dir_all(&folder).unwrap();
+
+    fs::write(
+        folder.join("croft.toml"),
+        "[package]\nname = \"unit_sizes\"\n\n[target.test]\nmain = \"Start.run\"\n",
+    )
+    .unwrap();
+
+    let source = "context Port\n\n\
+                  value Spot { x: Int, y: Int }\n\n\
+                  service Start {\n\
+                  \x20 fn run() {\n\
+                  \x20   calls { Console }\n\
+                  \x20 } = {\n\
+                  \x20   let spot = Spot { x: 1, y: 2 }\n\
+                  \x20   set spot = spot with { x: 3 }\n\
+                  \x20   Console.print(spot.x.to_string())\n\
+                  \x20   tell()\n\
+                  \x20 }\n\n\
+                  \x20 fn tell() {\n\
+                  \x20   calls { Console }\n\
+                  \x20 } = Console.print(\"x\")\n\
+                  }\n";
+
+    fs::write(folder.join("main.croft"), source).unwrap();
+
+    let program = check_program(&folder);
+    let sizes = value_sizes(&program, "test").expect("sizes");
+
+    let at = |line: u32, column: u32| {
+        let span = Span {
+            source: croft_syntax::SourceId(0),
+            line,
+            column,
+        };
+
+        sizes.get(span).cloned().map(|size| (size.bytes, size.from))
+    };
+
+    // `run` and `tell` give back `Unit`.
+    assert_eq!(at(6, 6), None);
+    assert_eq!(at(15, 6), None);
+
+    // `spot` takes its 8 bytes.
+    assert_eq!(at(9, 9), Some((8, SizeSource::Type)));
+
+    fs::remove_dir_all(folder).ok();
+}
