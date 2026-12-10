@@ -7,14 +7,14 @@
 //! checks with no errors, since nothing can be generated otherwise.
 
 use croft_analysis::TargetConfig;
-use croft_codegen::{value_sizes, Holds, SizeSource, ValueSize, ValueSizes};
+use croft_codegen::{sizes_and_hints, Holds, SizeHint, SizeSource, ValueSize, ValueSizes};
 use croft_syntax::Span;
 
 use super::session::ProjectState;
 
-/// Each target's name and the sizes on it, in the order `croft.toml` lists
-/// them. Targets whose C can't be generated are left out.
-pub type TargetSizes = Vec<(String, ValueSizes)>;
+/// Each target's name, the sizes on it and its size hints, in the order
+/// `croft.toml` lists them. Targets whose C can't be generated are left out.
+pub type TargetSizes = Vec<(String, ValueSizes, Vec<SizeHint>)>;
 
 /// Works out the sizes on every target of a project that checks cleanly.
 pub fn measure(state: &ProjectState) -> TargetSizes {
@@ -41,14 +41,19 @@ pub fn measure(state: &ProjectState) -> TargetSizes {
 
     // Each target is measured on a thread of its own, so a project with
     // two kinds of target takes no longer than one.
-    let measured: Vec<(Settings, Option<ValueSizes>)> = std::thread::scope(|scope| {
+    type Measured<'n> = (&'n str, Option<(ValueSizes, Vec<SizeHint>)>);
+
+    let measured: Vec<(Settings, Measured)> = std::thread::scope(|scope| {
         let running: Vec<_> = (distinct.into_iter())
-            .map(|(own, name)| (own, scope.spawn(move || value_sizes(program, name).ok())))
+            .map(|(own, name)| {
+                let thread = scope.spawn(move || sizes_and_hints(program, name).ok());
+                (own, name, thread)
+            })
             .collect();
 
         // A panic in code generation mustn't stop the server.
         (running.into_iter())
-            .map(|(own, thread)| (own, thread.join().ok().flatten()))
+            .map(|(own, name, thread)| (own, (name, thread.join().ok().flatten())))
             .collect()
     });
 
@@ -56,12 +61,26 @@ pub fn measure(state: &ProjectState) -> TargetSizes {
     let mut targets: Vec<&TargetConfig> = manifest.targets.iter().collect();
     targets.sort_by_key(|target| (target.name.span.line, target.name.span.column));
 
+    let settings_lines: Vec<_> = (manifest.targets.iter())
+        .map(|target| target.name.span)
+        .collect();
+
     (targets.into_iter())
         .filter_map(|target| {
             let own = settings_of(target);
-            let (_, sizes) = measured.iter().find(|(kept, _)| *kept == own)?;
+            let (_, (measuring, found)) = measured.iter().find(|(kept, _)| *kept == own)?;
+            let (sizes, hints) = found.clone()?;
 
-            Some((target.name.name.clone(), sizes.clone()?))
+            // A target measured with another that has the same settings
+            // shares its size hints, apart from a setting, which is written
+            // under the target that was measured.
+            let shared = *measuring != target.name.name;
+
+            let hints = (hints.into_iter())
+                .filter(|hint| !shared || !settings_lines.contains(&hint.span))
+                .collect();
+
+            Some((target.name.name.clone(), sizes, hints))
         })
         .collect()
 }
@@ -101,7 +120,7 @@ pub fn describe_size(state: &ProjectState, declared: Span) -> Option<String> {
     let targets = state.sizes();
 
     let found: Vec<(&str, &ValueSize)> = (targets.iter())
-        .filter_map(|(target, sizes)| Some((target.as_str(), sizes.get(declared)?)))
+        .filter_map(|(target, sizes, _)| Some((target.as_str(), sizes.get(declared)?)))
         .collect();
 
     if found.is_empty() {
@@ -243,7 +262,7 @@ fn count(n: i64, thing: &str) -> String {
 
 /// Target names as a list: `desktop`, `desktop and atari_st`, or
 /// `desktop, atari_st and spectrum_48k`.
-fn listed(targets: &[&str]) -> String {
+pub(super) fn listed(targets: &[&str]) -> String {
     match targets {
         [] => String::new(),
         [only] => only.to_string(),

@@ -261,6 +261,49 @@ impl<'a> Generator<'a> {
         }
     }
 
+    /// The bytes a value of `owner`, a value, entity, aggregate, event or
+    /// enum, would take with its field `field`, of variant `variant` for an
+    /// enum, laid out as `layout`: what a size hint on the field leaves.
+    pub(crate) fn resized(
+        &self,
+        owner: &Resolved,
+        variant: Option<&str>,
+        field: &str,
+        layout: Layout,
+    ) -> i64 {
+        let swap = |name: &str, kept: Layout| match name == field {
+            true => layout,
+            false => kept,
+        };
+
+        if let Some(variant) = variant {
+            let cases: Vec<Layout> = (self.variants(owner).into_iter())
+                .filter(|v| !v.fields.is_empty())
+                .map(|v| {
+                    self.record(v.fields.iter().map(|(name, ty)| match v.name == variant {
+                        true => swap(name, self.memory_layout(ty)),
+                        false => self.memory_layout(ty),
+                    }))
+                })
+                .chain([self.scalar(1)])
+                .collect();
+
+            return self.record([self.scalar(1), self.union(cases)]).size;
+        }
+
+        let fields = (self.struct_fields(owner).into_iter())
+            .filter(|(name, _, _)| self.flag_bit(owner, name).is_none())
+            .map(|(name, ty, c)| {
+                let kept = self.c_layout(&c).unwrap_or_else(|| self.memory_layout(&ty));
+                swap(&name, kept)
+            });
+
+        let flags = self.flag_bytes(owner) as i64;
+        let flags = (flags > 0).then(|| Layout::array(self.scalar(1), flags));
+
+        self.record(fields.chain(flags)).size
+    }
+
     /// The layout of an error that can be any of `members`: its code and a
     /// union with room for the fields of each, as `error_struct` writes it.
     /// A field that holds another error takes only the room its own errors

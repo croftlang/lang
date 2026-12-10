@@ -68,6 +68,10 @@ pub struct ValueSize {
     pub from: SizeSource,
     /// For a field: the type it's a field of, and the bytes one takes.
     pub owner: Option<(String, i64)>,
+    /// The most characters, and `Bytes` values, any string or `Bytes` it
+    /// holds itself can hold, such as each item of a `List<String>`; not
+    /// those inside a value or record it holds. Size hints read it.
+    pub(crate) inside: (Option<i64>, Option<i64>),
 }
 
 /// The size of everything sized in a program on one target, by where its
@@ -82,6 +86,11 @@ impl ValueSizes {
     /// result) whose name is declared at `span`.
     pub fn get(&self, span: Span) -> Option<&ValueSize> {
         self.sizes.get(&key(span))
+    }
+
+    /// Every size kept, with the source, line and column of its name.
+    pub(crate) fn all(&self) -> impl Iterator<Item = (&(u32, u32, u32), &ValueSize)> {
+        self.sizes.iter()
     }
 
     /// Keeps `size` for the name at `span`. When one name has several sizes,
@@ -119,28 +128,35 @@ pub(crate) fn key(span: Span) -> (u32, u32, u32) {
 /// holds on `target`, found by generating its C without compiling it.
 pub fn value_sizes(program: &Program, target: &str) -> Result<ValueSizes, String> {
     let generator = Generator::new(program, target)?;
-    generator.settle_sizes();
 
-    // Only the sizes the last pass keeps count: those noted while results
-    // were still being worked out may be wider.
-    generator.noted_sizes.take();
-
-    // Every body a `let` can be written in, without the rest of the C.
-    let mut prototypes = Vec::new();
-    generator.constants();
-    generator.functions(&mut prototypes);
-    generator.commands(&mut prototypes);
-    generator.events(&mut prototypes);
-    generator.adapters(&mut prototypes);
-    generator.main_function();
-
-    let mut sizes = generator.noted_sizes.take();
-    generator.declared_sizes(&mut sizes);
-
-    Ok(sizes)
+    Ok(generator.final_sizes())
 }
 
 impl<'a> Generator<'a> {
+    /// Works out every inferred size, then writes every body once more to
+    /// note the size each value is kept in, as `value_sizes` gives them.
+    pub(crate) fn final_sizes(&self) -> ValueSizes {
+        self.settle_sizes();
+
+        // Only the sizes the last pass keeps count: those noted while results
+        // were still being worked out may be wider.
+        self.noted_sizes.take();
+
+        // Every body a `let` can be written in, without the rest of the C.
+        let mut prototypes = Vec::new();
+        self.constants();
+        self.functions(&mut prototypes);
+        self.commands(&mut prototypes);
+        self.events(&mut prototypes);
+        self.adapters(&mut prototypes);
+        self.main_function();
+
+        let mut sizes = self.noted_sizes.take();
+        self.declared_sizes(&mut sizes);
+
+        sizes
+    }
+
     /// What a value of `ty` holds and the bytes it takes, with `from` for
     /// a string, `Bytes` or list that has a size of its own, and the
     /// target's default or the shared size for one that doesn't.
@@ -151,11 +167,12 @@ impl<'a> Generator<'a> {
             borrowed: false,
             from: self.source_of(ty, from),
             owner: None,
+            inside: (self.inside(ty, false), self.inside(ty, true)),
         }
     }
 
     /// What a value of `ty` holds, looking inside an `Option`.
-    fn holds(&self, ty: &Type) -> Option<Holds> {
+    pub(crate) fn holds(&self, ty: &Type) -> Option<Holds> {
         match ty {
             Type::Option(item) => self.holds(item),
             ty if is_string(ty) => Some(Holds::Characters(self.bound(ty))),
@@ -163,6 +180,24 @@ impl<'a> Generator<'a> {
             Type::List(_) | Type::SizedList(..) => Some(Holds::Items(self.capacity(ty))),
             Type::Map(..) => Some(Holds::Items(self.sizes.map_capacity(ty))),
             Type::Set(_) => Some(Holds::Items(self.sizes.set_capacity(ty))),
+            _ => None,
+        }
+    }
+
+    /// The most any string, or with `bytes` any `Bytes`, that a value of
+    /// `ty` holds itself can hold: in a list, set, map, `Option` or
+    /// `Result` too, but not inside a value or record.
+    pub(crate) fn inside(&self, ty: &Type, bytes: bool) -> Option<i64> {
+        match ty {
+            ty if is_string(ty) => (!bytes).then(|| self.bound(ty)),
+            ty if is_bytes(ty) => bytes.then(|| self.bound(ty)),
+            Type::List(item) | Type::SizedList(item, _) | Type::Set(item) | Type::Option(item) => {
+                self.inside(item, bytes)
+            }
+            Type::Map(a, b) | Type::Result(a, b) => {
+                let (a, b) = (self.inside(a, bytes), self.inside(b, bytes));
+                a.max(b)
+            }
             _ => None,
         }
     }
@@ -260,6 +295,7 @@ impl<'a> Generator<'a> {
             borrowed: false,
             from: SizeSource::Value,
             owner: None,
+            inside: (None, None),
         };
 
         self.noted_sizes.borrow_mut().note(span, size);

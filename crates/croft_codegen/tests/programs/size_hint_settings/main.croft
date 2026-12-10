@@ -1,0 +1,49 @@
+// A program whose every string is a literal, so strings can be kept in
+// fewer characters than the target's default. Its harbours are saved, and
+// its berths come from an adapter's literals.
+context Settings
+
+export { Start }
+
+value Berth {
+  name: String
+}
+
+port Berths {
+  fn all(): List<Berth>
+}
+
+adapter Quayside for Berths {
+  fn all() = [Berth { name: "North" }, Berth { name: "Old quay" }]
+}
+
+identity HarbourId for Harbour: Int where Range(1, 9)
+
+aggregate Harbour {
+  id: HarbourId
+  name: String
+
+  error NotFound
+
+  factory Open(id: HarbourId) = Harbour { id, name: "Leith" }
+}
+
+repository Harbours for Harbour
+
+enum Failure {
+  include Harbour.Error
+  include StorageError
+}
+
+service Start {
+  fn run(): Result<Unit, Failure> {
+    calls { Berths, Harbours, Console }
+  } = {
+    let harbour = Harbour.Open(id: 3)?
+    Harbours.save(harbour)?
+    let berths = Berths.all()
+    Console.print(berths.get(1).map(berth -> berth.name).unwrap_or("none"))
+    Console.print(harbour.name)
+    Ok(Unit)
+  }
+}

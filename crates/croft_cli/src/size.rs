@@ -1,7 +1,7 @@
 //! `croft size`: checks a project, then prints how much memory the whole
 //! program and its types and functions take on one target, as tables.
 
-use croft_codegen::{Capacities, SizeReport, Stack};
+use croft_codegen::{Capacities, SizeHint, SizeReport, Stack};
 
 use crate::compile::{choose_target, parse_arguments, write_c};
 use crate::load_and_check;
@@ -13,6 +13,9 @@ use crate::table::{Align, Table};
 /// How many sizes a `Length` asks for are listed one by one before they're
 /// summed up as a count and a range.
 const SIZES_LISTED: usize = 4;
+
+/// How many size hints are listed before the rest are only counted.
+const HINTS_LISTED: usize = 20;
 
 /// What the target says about the whole program, from `croft.toml`, and
 /// what building it there measured.
@@ -33,6 +36,7 @@ pub fn size(arguments: &[String]) -> Result<(), String> {
     let (_, program) = load_and_check(&path)?;
     let target = choose_target(&program, target, &path)?;
     let report = croft_codegen::size_report(&program, &target)?;
+    let hints = croft_codegen::size_hints(&program, &target)?;
 
     let config = (program.manifest.as_ref()).and_then(|manifest| manifest.target(&target));
     let cc = config.and_then(|config| config.cc.clone());
@@ -50,7 +54,7 @@ pub fn size(arguments: &[String]) -> Result<(), String> {
         stack: StackLimit::of(config),
     };
 
-    print!("{}", render(&report, &whole, Style::for_stdout()));
+    print!("{}", render(&report, &whole, &hints, Style::for_stdout()));
 
     // Failing when the program doesn't fit lets a CI job catch it.
     fits(&report, &whole, &target)
@@ -109,7 +113,7 @@ fn total(report: &SizeReport, whole: &Whole) -> i64 {
 
 /// The report as text: a title, then a table for each part, each part
 /// after a blank line.
-pub fn render(report: &SizeReport, whole: &Whole, style: Style) -> String {
+pub fn render(report: &SizeReport, whole: &Whole, hints: &[SizeHint], style: Style) -> String {
     let mut parts = vec![title(report, style), program(report, whole, style)];
 
     if !report.types.is_empty() {
@@ -122,8 +126,8 @@ pub fn render(report: &SizeReport, whole: &Whole, style: Style) -> String {
 
     parts.push(capacities(report, style));
 
-    if !report.unranged_numbers.is_empty() {
-        parts.push(unranged_numbers(report, style));
+    if !hints.is_empty() {
+        parts.push(size_hints(report, whole, hints, style));
     }
 
     parts.join("\n")
@@ -330,15 +334,69 @@ fn capacity_row(name: &str, capacities: &Capacities) -> Vec<String> {
     ]
 }
 
-/// Whole-number fields that a `Range` would shrink.
-fn unranged_numbers(report: &SizeReport, style: Style) -> String {
-    let mut table = Table::new(&[("Int fields with no Range", Align::Left)]);
+/// Each size hint for the target, most saved first, after those that keep
+/// a value whole: where to write it, what it saves and the text to write.
+fn size_hints(report: &SizeReport, whole: &Whole, hints: &[SizeHint], style: Style) -> String {
+    let noted = hints.iter().any(|hint| !hint.notes.is_empty());
 
-    for field in &report.unranged_numbers {
-        table.row(vec![field.clone()]);
+    let mut columns = vec![
+        ("Size hints", Align::Left),
+        ("Saves", Align::Right),
+        ("Write", Align::Left),
+    ];
+
+    if noted {
+        columns.push(("Note", Align::Left));
     }
 
-    table.render(style) + &style.dim("Each takes 4 bytes. Range(0, 255) makes one take 1.") + "\n"
+    let mut table = Table::new(&columns);
+
+    for hint in hints.iter().take(HINTS_LISTED) {
+        let mut cells = vec![
+            hint.place.clone(),
+            hint.saves.to_string(),
+            hint.write.clone(),
+        ];
+
+        if noted {
+            cells.push(hint.notes.join(", "));
+        }
+
+        table.row(cells);
+    }
+
+    if hints.len() > HINTS_LISTED {
+        let mut cells = vec![format!("... {} more", hints.len() - HINTS_LISTED)];
+        cells.resize(columns.len(), String::new());
+        table.row(cells);
+    }
+
+    // A setting saves bytes in the same values as the fields kept in its
+    // size, so it isn't counted again.
+    let saved: i64 = (hints.iter())
+        .filter(|hint| !hint.is_setting())
+        .map(|hint| hint.saves.max(0))
+        .sum();
+
+    let room = match whole.memory.map(i64::from) {
+        Some(memory) if memory >= total(report, whole) => {
+            format!(" ({} free now)", memory - total(report, whole))
+        }
+        Some(memory) => format!(" (over by {} now)", total(report, whole) - memory),
+        None => String::new(),
+    };
+
+    let notes = [
+        format!(
+            "Size hints would save about {saved} bytes on {}{room}.",
+            report.target
+        ),
+        "A field saves that much in each value of its type, a result in each place it's kept, and a setting in all.".to_string(),
+    ];
+
+    let notes: String = (notes.iter()).map(|note| style.dim(note) + "\n").collect();
+
+    table.render(style) + &notes
 }
 
 /// Tests for printing the report.
@@ -398,7 +456,6 @@ mod tests {
                     sized: vec![20],
                 },
             )],
-            unranged_numbers: vec!["Till.cash".to_string()],
         }
     }
 
@@ -451,19 +508,18 @@ Capacity                 No Length   In memory   With a Length
 String, characters              32          34   5 sizes, 11 to 2000
 List<Shop.Item>, items          16          66   20
 With no Length, a string holds strings_length and a Bytes bytes_length, from croft.toml.
-
-Int fields with no Range
-Till.cash
-Each takes 4 bytes. Range(0, 255) makes one take 1.
 ";
 
-        assert_eq!(render(&report(), &built(30000), Style::plain()), expected);
+        assert_eq!(
+            render(&report(), &built(30000), &[], Style::plain()),
+            expected
+        );
     }
 
     /// A program larger than the target's `memory` says by how much.
     #[test]
     fn says_how_far_a_program_is_over_its_memory() {
-        let printed = render(&report(), &built(26000), Style::plain());
+        let printed = render(&report(), &built(26000), &[], Style::plain());
 
         assert!(printed.contains("Memory          26000\nOver by           416\n"));
     }
@@ -487,7 +543,7 @@ Each takes 4 bytes. Range(0, 255) makes one take 1.
             calls: vec!["Shop_count".to_string(), "Shop_count".to_string()],
         };
 
-        let printed = render(&report, &whole, Style::plain());
+        let printed = render(&report, &whole, &[], Style::plain());
 
         let expected = "\
 Program                            Bytes
@@ -545,7 +601,7 @@ Stack is the default for a target that doesn't set stack in croft.toml.
             ..built(30000)
         };
 
-        let printed = render(&report(), &whole, Style::plain());
+        let printed = render(&report(), &whole, &[], Style::plain());
 
         assert!(
             printed.contains("Stack            2000\nStack over by     416\n"),

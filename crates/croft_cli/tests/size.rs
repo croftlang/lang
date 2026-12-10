@@ -31,6 +31,37 @@ domain Counter {
 }
 ";
 
+/// A program whose notes only ever hold literals, so a size hint can
+/// suggest a shorter `Length` for each field.
+const NOTES: &str = "\
+context Notes {
+  export { Start }
+
+  value Note {
+    text: String
+    tag: String where Length(0, 20)
+  }
+
+  fn note_for(n: Int): Note = {
+    if n > 2 {
+      Note { text: \"Leith\", tag: \"quay\" }
+    }
+    Note { text: \"Rotterdam\", tag: \"dock\" }
+  }
+
+  service Start {
+    fn run(): Int = note_for(3).text.length()
+  }
+}
+
+domain Notebook {
+  contexts { Notes }
+  import { Start } from Notes
+} = {
+  let left = Start.run()
+}
+";
+
 /// A `croft.toml` with a target that has `memory`, and one that doesn't.
 const MANIFEST: &str = "\
 [package]
@@ -85,6 +116,28 @@ fn stops_at_a_function_that_calls_itself() {
             "{errors}"
         );
     }
+
+    fs::remove_dir_all(&folder).ok();
+}
+
+/// `croft size` lists the target's size hints, most saved first, with
+/// where each goes, the bytes it saves and the text to write, then what
+/// they'd save in all against the memory free now.
+#[test]
+fn lists_the_size_hints_for_the_target() {
+    let folder = project("hints", NOTES);
+    let output = croft_size(&folder, "small");
+    let printed = String::from_utf8_lossy(&output.stdout).into_owned();
+
+    let expected = "\
+Size hints     Saves   Write                             Note
+croft.toml:4      46   strings_length = 9
+app.croft:5       23   text: String where Length(0, 9)
+app.croft:6       16   tag: String where Length(0, 4)    smaller than your Length
+Size hints would save about 39 bytes on small (";
+
+    assert!(printed.contains(expected), "{printed}");
+    assert!(printed.contains(" free now).\n"), "{printed}");
 
     fs::remove_dir_all(&folder).ok();
 }

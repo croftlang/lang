@@ -40,6 +40,8 @@ mod map;
 mod matching;
 /// Method calls.
 mod method;
+/// Noting what fields are given, for size hints.
+mod observe;
 /// Operators.
 mod operator;
 /// Option methods.

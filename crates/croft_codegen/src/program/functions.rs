@@ -253,6 +253,12 @@ impl<'a> Generator<'a> {
             false => self.narrower(&returned, &declared),
         });
 
+        if is_own && self.watching() {
+            if let Some(returned) = &writer.returned {
+                self.observe_result(found, returned);
+            }
+        }
+
         if is_own {
             self.see_function(found, returned.as_ref(), asked, inferred);
             self.note_function(found, &parameters, &result);

@@ -1,0 +1,8 @@
+[package]
+name = "size_hint_settings"
+
+[target.test]
+main = "Start.run"
+
+[target.test.adapters]
+Berths = "Quayside"

@@ -1528,3 +1528,64 @@ fn a_project_with_errors_shows_no_sizes() {
     assert!(hover.contains("greeting: String"), "{hover}");
     assert!(!hover.contains("bytes"), "{hover}");
 }
+
+/// Size hints show on the line of the field they're for: once when every
+/// target agrees, and once for each group of targets that don't, naming
+/// them.
+#[test]
+fn size_hints_show_once_when_every_target_agrees() {
+    let (session, folder) = scratch(
+        "size-hints",
+        &[("notes.croft", NOTES), ("croft.toml", TARGETS)],
+    );
+    let path = folder.0.join("notes.croft");
+    let state = session.project_for(&path).expect("checked");
+
+    let messages: Vec<(u32, String)> = (super::hints::hint_messages(state).into_iter())
+        .map(|(span, message)| (span.line, message))
+        .collect();
+
+    assert!(
+        messages.contains(&(
+            6,
+            "size hint: `Note.text` never holds more than 1 character; `Length(0, 1)` instead \
+             of `Length(0, 40)` would save 39 bytes per `Note`"
+                .to_string()
+        )),
+        "{messages:#?}"
+    );
+    assert!(
+        messages.contains(&(
+            7,
+            "size hint: `Note.tag` never holds more than 1 character on `desktop` and \
+             `atari_st`; `Length(0, 1)` would save 63 bytes per `Note`"
+                .to_string()
+        )),
+        "{messages:#?}"
+    );
+    assert!(
+        messages.contains(&(
+            7,
+            "size hint: `Note.tag` never holds more than 1 character on `spectrum_48k`; \
+             `Length(0, 1)` would save 31 bytes per `Note`"
+                .to_string()
+        )),
+        "{messages:#?}"
+    );
+    assert_eq!(messages.len(), 3, "{messages:#?}");
+}
+
+/// A project with errors gets no size hints, since nothing can be written
+/// for it.
+#[test]
+fn a_project_with_errors_gets_no_size_hints() {
+    let broken = NOTES.replace("count: 3", "count: 300");
+    let (session, folder) = scratch(
+        "broken-hints",
+        &[("notes.croft", &broken), ("croft.toml", TARGETS)],
+    );
+    let path = folder.0.join("notes.croft");
+    let state = session.project_for(&path).expect("checked");
+
+    assert!(super::hints::hint_messages(state).is_empty());
+}

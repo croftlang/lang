@@ -96,6 +96,8 @@ impl<'g, 'a> Writer<'g, 'a> {
                 None => self.read_name(field),
             };
 
+            let site = given.value.as_ref();
+            self.observe_field(event, field, &field_type, site, given.name.span);
             self.write_field(Some(event), target, field, &value);
         }
     }

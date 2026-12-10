@@ -1,0 +1,5 @@
+[package]
+name = "size_hints"
+
+[target.test]
+main = "Start.run"
