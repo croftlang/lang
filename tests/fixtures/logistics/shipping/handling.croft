@@ -28,6 +28,6 @@ aggregate HandlingEvent {
 repository HandlingEvents for HandlingEvent
 
 // The cargo learns where it is from every event registered for it.
-policy UpdateDelivery when HandlingEvent.Registered {
+policy UpdateDelivery when HandlingEvent.Registered = {
   issue RecordHandling(activity: event.activity) on Cargo(event.tracking_id)
 }

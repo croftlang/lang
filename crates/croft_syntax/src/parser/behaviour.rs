@@ -147,7 +147,7 @@ impl Parser {
         Err(Diagnostic::new(owner.private_message(name), self.span()))
     }
 
-    /// `policy DropLootOnDefeat when Room.EnemyDefeated { ... }`
+    /// `policy DropLootOnDefeat when Room.EnemyDefeated = { ... }`
     pub(super) fn parse_policy(&mut self) -> ParseResult<PolicyDecl> {
         let doc = self.doc();
 
@@ -158,7 +158,21 @@ impl Parser {
         self.expect_word("when")?;
 
         let event = self.parse_path()?;
-        let body = self.parse_block()?;
+
+        // A policy's body was once written straight after its event.
+        if self.check(&TokenKind::LeftBrace) {
+            let message = format!(
+                "a policy's body goes after `=`: `policy {} when {} = {{ ... }}`",
+                name.name,
+                event.text()
+            );
+
+            return Err(Diagnostic::new(message, self.span()));
+        }
+
+        self.expect(&TokenKind::Equal)?;
+
+        let body = self.parse_expression()?;
 
         Ok(PolicyDecl {
             doc,

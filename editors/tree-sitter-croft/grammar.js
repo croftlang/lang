@@ -344,13 +344,14 @@ module.exports = grammar({
       optional(seq('from', field('from', $.path))),
     ),
 
-    // `policy DropLoot when Room.EnemyDefeated { ... }`
+    // `policy DropLoot when Room.EnemyDefeated = { ... }`
     policy_declaration: $ => seq(
       'policy',
       field('name', $._type_name),
       'when',
       field('event', $.path),
-      field('body', $.block),
+      '=',
+      field('body', $._expression),
     ),
 
     // Ports, adapters and repositories.

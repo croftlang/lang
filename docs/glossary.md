@@ -377,7 +377,7 @@ not kept.
 
 ### Policy
 A reaction to an event that issues a command, often in another aggregate or
-context: `policy UpdateDelivery when HandlingEvent.Registered { ... }`.
+context: `policy UpdateDelivery when HandlingEvent.Registered = { ... }`.
 
 ### Function
 A pure calculation that doesn't belong to one value or aggregate:
