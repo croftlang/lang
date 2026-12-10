@@ -1,10 +1,11 @@
 //! Operators: arithmetic, bits, comparison, `&&`, `||` and equality.
 
 use croft_analysis::Type;
-use croft_syntax::ast::{BinaryOp, Expr};
+use croft_syntax::ast::{BinaryOp, Expr, ExprKind};
 
 use super::range::{combine, is_atom, Span, WHOLE_LOW};
 use super::Writer;
+use crate::names::c_string;
 use crate::types::bounds::{is_bytes, is_string, list_item};
 use crate::types::constant::evaluate;
 
@@ -327,8 +328,7 @@ impl<'g, 'a> Writer<'g, 'a> {
     /// `first + second` on lists: the items of both, in a list with room
     /// for the strings of either, and for as many items as both hold.
     fn join_lists(&mut self, left: &Expr, right: &Expr, ty: &Type) -> String {
-        let (first, first_type) = self.eval(left, Some(ty));
-        let (second, second_type) = self.eval(right, Some(ty));
+        let ((first, first_type), (second, second_type)) = self.list_pair(left, right, Some(ty));
         let wider = self.gen.wider(&first_type, &second_type);
         let length = self.gen.capacity(&first_type) + self.gen.capacity(&second_type);
 
@@ -369,12 +369,131 @@ impl<'g, 'a> Writer<'g, 'a> {
         temp
     }
 
+    /// `list == ["a", "b"]`, where `list` is already worked out as `c`, of
+    /// type `ty`, read as its length and then each item in place against
+    /// each of `texts`, the string literals of `literal`. That's only when a
+    /// list of the literals would hold other items than `list`, so comparing
+    /// the two would copy one side item by item to match the other. Lists
+    /// whose items match share one equality function instead, which is less
+    /// code than reading each item in place.
+    fn equal_to_literals(
+        &mut self,
+        (c, ty): (&str, &Type),
+        literal: &Expr,
+        texts: &[&String],
+    ) -> Option<String> {
+        let ExprKind::List(items) = &literal.kind else {
+            return None;
+        };
+
+        let item = list_item(ty).filter(|item| is_string(item))?;
+
+        // What a list of the literals would hold, made on its own.
+        let made = self.type_of(literal, None);
+        let made = self.room_for_literals(items.iter(), list_item(&made)?);
+
+        if self.gen.c_type(&made) == self.gen.c_type(item) {
+            return None;
+        }
+
+        let borrowed = matches!(item, Type::Borrowed(_));
+        let mut tests = vec![format!("{c}.length == {}", texts.len())];
+
+        for (index, text) in texts.iter().enumerate() {
+            let item = format!("{c}.items[{index}]");
+
+            let item = match borrowed {
+                true => item,
+                false => format!("CROFT_VIEW({item})"),
+            };
+
+            tests.push(format!(
+                "croft_string_equal({item}, croft_string_view_from({}, {}))",
+                c_string(text),
+                text.len()
+            ));
+        }
+
+        Some(format!("({})", tests.join(" && ")))
+    }
+
+    /// Both sides of a list operator, worked out left first, as C and
+    /// their types. A list of string literals on either side, such as
+    /// `["a", "b"]`, is made with the other side's items when each literal
+    /// fits them, so neither side is copied item by item to match the
+    /// other. A list of literals does nothing when it's made, so the other
+    /// side can be worked out first.
+    fn list_pair(
+        &mut self,
+        left: &Expr,
+        right: &Expr,
+        want: Option<&Type>,
+    ) -> ((String, Type), (String, Type)) {
+        if string_literals(left).is_some() && string_literals(right).is_none() {
+            let second = self.eval(right, want);
+            let first = self.list_beside(left, &second.1, want);
+
+            return (first, second);
+        }
+
+        let first = self.eval(left, want);
+        let second = self.list_beside(right, &first.1, want);
+
+        (first, second)
+    }
+
+    /// `value` as C and its type: a list of string literals with the items
+    /// of `beside`, a list type, when each literal fits them without a
+    /// check, and otherwise as it's worked out anywhere.
+    fn list_beside(&mut self, value: &Expr, beside: &Type, want: Option<&Type>) -> (String, Type) {
+        let (Some(texts), Some(item)) = (string_literals(value), list_item(beside)) else {
+            return self.eval(value, want);
+        };
+
+        // A borrowed string has no room of its own to write a literal into.
+        let fits = matches!(item, Type::String | Type::Text(_))
+            && (texts.iter()).all(|text| text.len() as i64 <= self.gen.bound(item));
+
+        let ExprKind::List(items) = &value.kind else {
+            return self.eval(value, want);
+        };
+
+        if items.is_empty() || !fits {
+            return self.eval(value, want);
+        }
+
+        let ty = self.gen.list_type(item.clone(), items.len() as i64);
+        let list = self.temp(&ty);
+        self.fill_list(&list, items, &ty);
+
+        (list, ty)
+    }
+
     /// `first == second` on lists, whatever their sizes. Only when their
     /// items differ in the bounds of their strings is one copied, into a
     /// list that has room for either.
     fn equal_lists(&mut self, left: &Expr, right: &Expr) -> String {
-        let (first, first_type) = self.eval(left, None);
-        let (second, second_type) = self.eval(right, None);
+        let literal = match (string_literals(left), string_literals(right)) {
+            (None, Some(texts)) => Some((left, right, texts)),
+            (Some(texts), None) => Some((right, left, texts)),
+            _ => None,
+        };
+
+        // A list of literals does nothing when it's made, and which side
+        // comes first makes no difference to `==`.
+        let ((first, first_type), (second, second_type)) = match literal {
+            Some((list, literal, texts)) => {
+                let (c, ty) = self.eval(list, None);
+
+                if let Some(equal) = self.equal_to_literals((&c, &ty), literal, &texts) {
+                    return equal;
+                }
+
+                let made = self.list_beside(literal, &ty, None);
+                ((c, ty), made)
+            }
+            None => self.list_pair(left, right, None),
+        };
 
         let item_of = |writer: &Self, ty: &Type| list_item(ty).map(|item| writer.gen.c_type(item));
 
@@ -409,4 +528,19 @@ impl<'g, 'a> Writer<'g, 'a> {
             _ => format!("croft_string_equal({left}, {right})"),
         }
     }
+}
+
+/// The string literals of `value` when it's a list of nothing else, such
+/// as `["a", "b"]`, which does nothing when it's made.
+fn string_literals(value: &Expr) -> Option<Vec<&String>> {
+    let ExprKind::List(items) = &value.kind else {
+        return None;
+    };
+
+    (items.iter())
+        .map(|item| match &item.kind {
+            ExprKind::String(text) => Some(text),
+            _ => None,
+        })
+        .collect()
 }
