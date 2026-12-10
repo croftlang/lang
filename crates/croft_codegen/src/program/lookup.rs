@@ -198,7 +198,7 @@ impl<'a> Generator<'a> {
 
     /// The name a `Length` among `constraints` gives as its most, such as
     /// `most` in `Length(0, most)`.
-    fn length_names(constraints: &[ConstraintUse]) -> Option<&str> {
+    pub(crate) fn length_names(constraints: &[ConstraintUse]) -> Option<&str> {
         let length = (constraints.iter()).find(|c| !c.each && c.name.text() == "Length")?;
 
         match &length.arguments.last()?.kind {

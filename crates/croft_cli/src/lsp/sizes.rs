@@ -197,7 +197,7 @@ fn size_line(size: &ValueSize) -> SizeLine {
     let bytes = match (size.borrowed, size.bytes) {
         (true, bytes) => format!("borrowed ({})", count(bytes, "byte")),
         // A `Bool` packed into its owner's flags.
-        (false, 0) => "1 bit".to_string(),
+        (false, 0) => "1 bit, packed with other Bool fields".to_string(),
         (false, bytes) => count(bytes, "byte"),
     };
 
@@ -219,6 +219,12 @@ fn size_line(size: &ValueSize) -> SizeLine {
             None => format!("from {setting}"),
         }),
         SizeSource::Shared(ty) => Some(format!("from the longest Length on any `{ty}`")),
+        SizeSource::LargestCall(parameter) => {
+            Some(format!("from the largest `{parameter}` a call passes"))
+        }
+        SizeSource::Variants(count) => Some(format!("one of {}", count_of(*count, "variant"))),
+        SizeSource::LargestVariant => Some("its largest variant and a tag".to_string()),
+        SizeSource::RangeOn(name) => Some(format!("from the Range on `{name}`")),
         SizeSource::Type => None,
     };
 
@@ -250,6 +256,12 @@ fn owner_line(owner: &str, owners: &[(&str, &(String, i64))], targets: usize) ->
         .collect();
 
     format!("{owner} takes {}", parts.join(", "))
+}
+
+/// `n` of `thing`, with an `s` unless there's one, for a count kept as a
+/// `usize`.
+fn count_of(n: usize, thing: &str) -> String {
+    count(i64::try_from(n).unwrap_or(i64::MAX), thing)
 }
 
 /// `n` of `thing`, with an `s` unless there's one.

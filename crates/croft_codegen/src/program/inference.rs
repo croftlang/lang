@@ -361,14 +361,25 @@ impl<'a> Generator<'a> {
             return self.default_source(item, reason);
         }
 
-        let setting = match is_bytes(ty) {
-            true => "bytes_length",
-            false => "strings_length",
-        };
+        let reason = reason.map(str::to_string);
 
-        SizeSource::Default {
-            setting: setting.to_string(),
-            reason: reason.map(str::to_string),
+        if is_bytes(ty) || is_string(ty) {
+            let setting = match is_bytes(ty) {
+                true => "bytes_length",
+                false => "strings_length",
+            };
+
+            return SizeSource::Default {
+                setting: setting.to_string(),
+                reason,
+            };
+        }
+
+        // A collection's default is the list size, or the longest `Length`
+        // on any of its type; anything else is sized by its type alone.
+        match self.source_of(ty, SizeSource::Type) {
+            SizeSource::Default { setting, .. } => SizeSource::Default { setting, reason },
+            other => other,
         }
     }
 

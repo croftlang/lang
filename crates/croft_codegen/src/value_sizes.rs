@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use croft_analysis::symbols::SymbolKind;
 use croft_analysis::types::Resolved;
 use croft_analysis::{Program, Type};
-use croft_syntax::ast::{ConstraintUse, FunctionDecl, Parameter};
+use croft_syntax::ast::{AdapterDecl, ConstraintUse, FunctionDecl, Parameter};
 use croft_syntax::Span;
 
 use crate::types::bounds::{is_bytes, is_string};
@@ -48,6 +48,19 @@ pub enum SizeSource {
     /// The longest `Length` on any other value of the same type, such as
     /// `List<Phrase>`, which every one with no `Length` of its own shares.
     Shared(String),
+    /// The most any call asks for through the parameter named here, as
+    /// `most` sizes what `Files.read(path, most)` gives back, when that's
+    /// more than the target's default.
+    LargestCall(String),
+    /// An enum whose variants carry nothing, kept as a number: how many
+    /// variants it has.
+    Variants(usize),
+    /// An enum whose variants carry fields: room for the largest of them,
+    /// and a tag saying which it is.
+    LargestVariant,
+    /// The `Range` on the identity or single-value type named here, which
+    /// lets its number take fewer bytes than an `Int`.
+    RangeOn(String),
     /// Nothing sizes it but its type, as for a record or a plain `Int`.
     Type,
 }
@@ -162,9 +175,10 @@ impl<'a> Generator<'a> {
     /// target's default or the shared size for one that doesn't.
     pub(crate) fn value_size(&self, ty: &Type, from: SizeSource) -> ValueSize {
         ValueSize {
-            holds: self.holds(ty),
+            holds: self.shown_holds(ty),
             bytes: self.memory_size(ty),
-            borrowed: false,
+            // A `let` kept as a view into another string borrows it.
+            borrowed: matches!(ty, Type::Borrowed(_)),
             from: self.source_of(ty, from),
             owner: None,
             inside: (self.inside(ty, false), self.inside(ty, true)),
@@ -181,6 +195,15 @@ impl<'a> Generator<'a> {
             Type::Map(..) => Some(Holds::Items(self.sizes.map_capacity(ty))),
             Type::Set(_) => Some(Holds::Items(self.sizes.set_capacity(ty))),
             _ => None,
+        }
+    }
+
+    /// What a value of `ty` holds, as hover shows it: looking inside a
+    /// `Result` too, as `Files.read` gives back its `Bytes` in one.
+    fn shown_holds(&self, ty: &Type) -> Option<Holds> {
+        match ty {
+            Type::Result(value, _) => self.holds(value),
+            ty => self.holds(ty),
         }
     }
 
@@ -204,11 +227,16 @@ impl<'a> Generator<'a> {
 
     /// Where the size of a value of `ty` comes from: `sized`, when it's
     /// kept in a size of its own, or else the size every such value shares.
-    fn source_of(&self, ty: &Type, sized: SizeSource) -> SizeSource {
+    pub(crate) fn source_of(&self, ty: &Type, sized: SizeSource) -> SizeSource {
         // A size written by hand always wins, even one that's the same as
         // the default, and a default kept because inference gave up says why.
-        if matches!(sized, SizeSource::Written | SizeSource::Default { .. }) {
-            return sized;
+        // Only a value that holds something has a default to keep.
+        let holds = self.shown_holds(ty).is_some();
+
+        match &sized {
+            SizeSource::Written | SizeSource::LargestCall(_) => return sized,
+            SizeSource::Default { .. } if holds => return sized,
+            _ => {}
         }
 
         let default = |setting: &str| SizeSource::Default {
@@ -217,7 +245,7 @@ impl<'a> Generator<'a> {
         };
 
         match ty {
-            Type::Option(item) => self.source_of(item, sized),
+            Type::Option(item) | Type::Result(item, _) if holds => self.source_of(item, sized),
             Type::String => default("strings_length"),
             Type::Bytes => default("bytes_length"),
             Type::List(item) if self.sizes.has_list_length(item) => {
@@ -227,7 +255,36 @@ impl<'a> Generator<'a> {
                 SizeSource::Shared(ty.to_string())
             }
             Type::List(_) | Type::Map(..) | Type::Set(_) => default("the default list size"),
-            ty if self.holds(ty).is_some() => sized,
+            _ if holds => sized,
+            Type::Named(named) => self.named_source(named),
+            _ => SizeSource::Type,
+        }
+    }
+
+    /// Why a value of the type `named` takes the bytes it does, when that
+    /// isn't plain: an enum's variants, or the `Range` that narrows an
+    /// identity's or single-value type's number.
+    fn named_source(&self, named: &Resolved) -> SizeSource {
+        let ty = Type::Named(named.clone());
+
+        match named.kind {
+            SymbolKind::Enum if self.model.is_error(&ty) => SizeSource::Type,
+            SymbolKind::Enum if self.is_plain_enum(named) => {
+                SizeSource::Variants(self.variants(named).len())
+            }
+            SymbolKind::Enum => SizeSource::LargestVariant,
+            SymbolKind::Identity if self.memory_size(&ty) < 4 => {
+                SizeSource::RangeOn(named.name.clone())
+            }
+            SymbolKind::Value if self.model.single_value_inner(&ty) == Some(Type::Int) => {
+                let narrow = (self.struct_fields(named).into_iter())
+                    .any(|(_, _, c_type)| c_type != "croft_int");
+
+                match narrow {
+                    true => SizeSource::RangeOn(named.name.clone()),
+                    false => SizeSource::Type,
+                }
+            }
             _ => SizeSource::Type,
         }
     }
@@ -235,6 +292,11 @@ impl<'a> Generator<'a> {
     /// Notes that the `let` or function result declared at `span` is kept
     /// as `ty`, sized from `from` when it's kept in a size of its own.
     pub(crate) fn note_size(&self, span: Span, ty: &Type, from: SizeSource) {
+        // `Unit` has nothing worth sizing.
+        if *ty == Type::Unit {
+            return;
+        }
+
         let size = self.value_size(ty, from);
         self.noted_sizes.borrow_mut().note(span, size);
     }
@@ -250,6 +312,11 @@ impl<'a> Generator<'a> {
         } else if !self.is_scalar(ty) {
             size.bytes = self.sizes.pointer_size;
             size.borrowed = true;
+        }
+
+        // A pointer's size has nothing to do with what the value is.
+        if size.borrowed && size.holds.is_none() {
+            size.from = SizeSource::Type;
         }
 
         size
@@ -327,30 +394,110 @@ impl<'a> Generator<'a> {
                 let found = self.model.lookup(name, &port.name.name);
 
                 for operation in &port.operations {
-                    self.parameter_sizes(name, None, operation.parameters.as_deref(), sizes);
+                    // Native code takes every whole number as an `Int`.
+                    let parameters = operation.parameters.as_deref();
+                    self.parameter_sizes(name, None, parameters, false, sizes);
 
                     if let Some(port) = &found {
-                        let result = self.operation_result(port, &operation.name.name);
-                        let from = written_source(&operation.return_constraints);
-                        sizes.note_missing(operation.name.span, self.value_size(&result, from));
+                        if let Some(size) = self.operation_size(port, operation) {
+                            sizes.note_missing(operation.name.span, size);
+                        }
                     }
                 }
             }
 
             for adapter in &context.adapters {
-                for operation in &adapter.operations {
-                    self.parameter_sizes(name, None, operation.parameters.as_deref(), sizes);
-                }
+                self.adapter_sizes(name, adapter, sizes);
             }
 
             for aggregate in &context.aggregates {
                 let scope = Some(aggregate.name.name.as_str());
 
                 for command in aggregate.commands.iter().chain(&aggregate.factories) {
-                    self.parameter_sizes(name, scope, command.parameters.as_deref(), sizes);
+                    let parameters = command.parameters.as_deref();
+                    self.parameter_sizes(name, scope, parameters, self.narrows(), sizes);
                 }
             }
         }
+    }
+
+    /// What a port operation gives back and the bytes it takes, or nothing
+    /// when it gives back `Unit`. A result whose `Length` names a parameter
+    /// is kept in the most any call asks for, or the target's default.
+    fn operation_size(&self, port: &Resolved, operation: &FunctionDecl) -> Option<ValueSize> {
+        let result = self.operation_result(port, &operation.name.name);
+
+        if result == Type::Unit {
+            return None;
+        }
+
+        let parameters = operation.parameters.as_deref().unwrap_or(&[]);
+        let named = (Self::length_names(&operation.return_constraints))
+            .filter(|named| parameters.iter().any(|p| p.name.name == *named));
+
+        let from = match named {
+            Some(named) => {
+                let key = (port.clone(), operation.name.name.clone());
+                let asked = self.facts.result_lengths.get(&key).copied().unwrap_or(0);
+
+                match asked > self.sizes.bytes_capacity {
+                    true => SizeSource::LargestCall(named.to_string()),
+                    false => SizeSource::Type,
+                }
+            }
+            None => written_source(&operation.return_constraints),
+        };
+
+        Some(self.value_size(&result, from))
+    }
+
+    /// Adds the sizes of an adapter's operations: each parameter and result
+    /// is passed as the port's, whatever the adapter writes, so it shows
+    /// what the port's shows.
+    fn adapter_sizes(&self, context: &str, adapter: &AdapterDecl, sizes: &mut ValueSizes) {
+        let Some(port) = self.model.resolve(context, None, &adapter.port) else {
+            return;
+        };
+
+        let declared = (self.program.contexts.get(&port.context))
+            .and_then(|scope| scope.ports.iter().find(|p| p.name.name == port.name));
+
+        let Some(declared) = declared else {
+            return;
+        };
+
+        for operation in &adapter.operations {
+            let Some(own) =
+                (declared.operations.iter()).find(|o| o.name.name == operation.name.name)
+            else {
+                continue;
+            };
+
+            // The port's parameters, sized where the port is declared.
+            let mut port_sizes = ValueSizes::default();
+            let parameters = own.parameters.as_deref();
+            self.parameter_sizes(&port.context, None, parameters, false, &mut port_sizes);
+
+            let written = operation.parameters.iter().flatten();
+            let mirrored = own.parameters.iter().flatten();
+
+            for (parameter, mirror) in written.zip(mirrored) {
+                if let Some(size) = port_sizes.get(mirror.name.span) {
+                    sizes.sizes.insert(key(parameter.name.span), size.clone());
+                }
+            }
+
+            if let Some(size) = self.operation_size(&port, own) {
+                sizes.sizes.insert(key(operation.name.span), size);
+            }
+        }
+    }
+
+    /// Whether a function's or command's `Range` narrows the C type its
+    /// parameter is passed in: only when the target doesn't check
+    /// constraints, since a check must see the number as it was given.
+    fn narrows(&self) -> bool {
+        !self.checks()
     }
 
     /// Adds the size of each field of `named` and what one `named` takes.
@@ -434,7 +581,8 @@ impl<'a> Generator<'a> {
         found: Option<&Resolved>,
         sizes: &mut ValueSizes,
     ) {
-        self.parameter_sizes(context, aggregate, function.parameters.as_deref(), sizes);
+        let parameters = function.parameters.as_deref();
+        self.parameter_sizes(context, aggregate, parameters, self.narrows(), sizes);
 
         if function.return_type.is_none() || !function.type_parameters.is_empty() {
             return;
@@ -456,16 +604,24 @@ impl<'a> Generator<'a> {
         };
 
         let ty = returned.unwrap_or(declared);
+
+        // `Unit` has nothing worth sizing.
+        if ty == Type::Unit {
+            return;
+        }
+
         sizes.note_missing(function.name.span, self.value_size(&ty, from));
     }
 
     /// Adds the size of each parameter: what it holds, and the view or
-    /// pointer it's passed as.
+    /// pointer it's passed as. A whole number is passed in the type its
+    /// `Range` fits only when `narrows` says so.
     fn parameter_sizes(
         &self,
         context: &str,
         aggregate: Option<&str>,
         parameters: Option<&[Parameter]>,
+        narrows: bool,
         sizes: &mut ValueSizes,
     ) {
         let parameters = parameters.unwrap_or(&[]);
@@ -474,12 +630,17 @@ impl<'a> Generator<'a> {
         for (parameter, (_, ty)) in parameters.iter().zip(lowered) {
             let mut size = self.parameter_size(&ty, written_source(&parameter.constraints));
 
-            let range = (ty == Type::Int)
+            let range = (narrows && ty == Type::Int)
                 .then(|| declared_range(self.program, &self.model, context, &parameter.constraints))
                 .flatten();
 
             if let Some((low, high)) = range {
                 size.bytes = self.c_layout(width_for(low, high)).map_or(4, |l| l.size);
+            }
+
+            // A `Range` that doesn't narrow it isn't where its size comes from.
+            if ty == Type::Int && size.bytes == 4 {
+                size.from = SizeSource::Type;
             }
 
             sizes.note_missing(parameter.name.span, size);

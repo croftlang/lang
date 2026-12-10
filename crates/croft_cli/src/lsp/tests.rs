@@ -1804,3 +1804,212 @@ fn an_identity_value_shows_its_type() {
     let hover = hover_at(state, &path, "= TrackingId(id.value", "TrackingId");
     assert!(hover.contains("identity TrackingId for Cargo"), "{hover}");
 }
+
+/// Two targets that differ only in whether they check constraints, so a
+/// parameter's `Range` narrows it on one of them.
+const CHECKED_AND_NOT: &str = "[package]\nname = \"kinds\"\nversion = \"0.1.0\"\n\n\
+                               [target.desktop]\nmain = \"Start.run\"\npointer_size = 8\nalignment = 8\n\n\
+                               [target.desktop.adapters]\nSay = \"QuietSay\"\n\n\
+                               [target.unchecked]\nmain = \"Start.run\"\npointer_size = 8\nalignment = 8\nchecks = false\n\n\
+                               [target.unchecked.adapters]\nSay = \"QuietSay\"\n";
+
+/// A program with a value of every kind a hover sizes: enums with and
+/// without fields, an identity, packed flags, a port and an adapter whose
+/// parameters have no types written, and operations that give back `Unit`.
+const KINDS: &str = "context Probe
+
+export { level, shade, Spot }
+
+import { trim } from Std.Text
+
+value Spot { x: Int, y: Int }
+
+value Flags { lit: Bool, shut: Bool }
+
+enum Direction { North, East, South, West }
+
+enum Shape {
+  Dot
+  Circle(radius: Int)
+  Box(width: Int, height: Int)
+}
+
+identity CrateId for Crate: Int where Range(1, 9)
+
+aggregate Crate {
+  id: CrateId
+}
+
+port Say {
+  fn write(text: String where Length(0, 40))
+  fn go(direction: Int where Range(0, 3), at: Spot): Int
+  fn take(most: Int where Range(1, 100)): Bytes where Length(0, most)
+}
+
+adapter QuietSay for Say {
+  fn write(text) = native quiet_write(text)
+  fn go(direction, at) = native quiet_go(direction, at)
+  fn take(most) = native quiet_take(most)
+}
+
+fn level(step: Int where Range(0, 99)): Int = step + 1
+
+fn shade(shape: Shape, facing: Direction): Int = match shape {
+  Shape.Dot -> 0
+  Shape.Circle(radius) -> radius
+  Shape.Box(width, height) -> width * height
+}
+
+service Start {
+  fn run() {
+    calls { Console, Say }
+  } = {
+    let spot = Spot { x: 1, y: 2 }
+    set spot = spot with { x: 3 }
+    let shape = Shape.Circle(4)
+    let trimmed = \" hi \".trim()
+    Console.print(trimmed)
+    Say.write(\"a\")
+    Console.print(Say.go(level(1), spot).to_string() + shade(shape, Direction.North).to_string())
+    Console.print(Say.take(100).length().to_string())
+    tell()
+  }
+
+  fn tell() {
+    calls { Console }
+  } = Console.print(\"x\")
+}
+";
+
+/// The hover for `word` in `KINDS`, on the first line containing `line`.
+fn kinds_hover(name: &str, line: &str, word: &str) -> String {
+    let (session, folder) = scratch(
+        name,
+        &[("kinds.croft", KINDS), ("croft.toml", CHECKED_AND_NOT)],
+    );
+    let path = folder.0.join("kinds.croft");
+    let state = session.project_for(&path).expect("checked");
+
+    hover_at(state, &path, line, word)
+}
+
+/// Something that gives back `Unit` has no size worth showing.
+#[test]
+fn a_unit_result_shows_no_size() {
+    for (line, word) in [
+        ("Console.print(trimmed)", "print"),
+        ("fn write(text: String", "write"),
+        ("fn write(text)", "write"),
+        ("fn tell()", "tell"),
+        ("    tell()", "tell"),
+    ] {
+        let hover = kinds_hover("unit-results", line, word);
+        assert!(!hover.contains("byte"), "{word}: {hover}");
+    }
+}
+
+/// An adapter's parameter written without a type shows what the port's
+/// parameter shows: the C function takes the port's types.
+#[test]
+fn an_adapter_parameter_shows_the_ports_size() {
+    let hover = kinds_hover("adapter-text", "fn write(text)", "text");
+    assert!(
+        hover.contains("up to 40 characters, borrowed (16 bytes), from your Length (every target)"),
+        "{hover}"
+    );
+
+    let hover = kinds_hover("adapter-number", "fn go(direction, at)", "direction");
+    assert!(hover.contains("4 bytes (every target)"), "{hover}");
+
+    let hover = kinds_hover("adapter-record", "fn go(direction, at)", "at");
+    assert!(
+        hover.contains("borrowed (8 bytes) (every target)"),
+        "{hover}"
+    );
+}
+
+/// A port operation's parameter is passed as a whole `Int` whatever its
+/// `Range`, since native code never sees narrow types, and a function's
+/// is narrowed only on a target that doesn't check constraints.
+#[test]
+fn a_parameter_range_narrows_only_what_c_narrows() {
+    let hover = kinds_hover("port-range", "fn go(direction: Int", "direction");
+    assert!(hover.contains("4 bytes (every target)"), "{hover}");
+
+    let hover = kinds_hover("function-range", "fn level(step", "step");
+    assert!(hover.contains("4 bytes on desktop"), "{hover}");
+    assert!(
+        hover.contains("1 byte on unchecked, from your Range"),
+        "{hover}"
+    );
+}
+
+/// A record kept in a `let` that `set` changes takes its bytes, with no
+/// setting named, since nothing but its type sizes it.
+#[test]
+fn a_record_let_names_no_setting() {
+    let hover = kinds_hover("record-let", "let spot", "spot");
+    assert!(hover.contains("8 bytes (every target)"), "{hover}");
+    assert!(!hover.contains("from"), "{hover}");
+}
+
+/// An enum's size says where it comes from: one byte for an enum whose
+/// variants carry nothing, or room for its largest variant and the tag.
+#[test]
+fn an_enum_size_says_why() {
+    let hover = kinds_hover("plain-enum", "facing: Direction", "facing");
+    assert!(
+        hover.contains("1 byte, one of 4 variants (every target)"),
+        "{hover}"
+    );
+
+    let hover = kinds_hover("enum-with-fields", "let shape", "shape");
+    assert!(
+        hover.contains("12 bytes, its largest variant and a tag (every target)"),
+        "{hover}"
+    );
+
+    // A parameter passed by pointer takes the pointer, whatever it points to.
+    let hover = kinds_hover("borrowed-enum", "fn shade(shape", "shape");
+    assert!(
+        hover.contains("borrowed (8 bytes) (every target)"),
+        "{hover}"
+    );
+    assert!(!hover.contains("variant"), "{hover}");
+}
+
+/// An identity, a packed `Bool` and a `let` that borrows its text say why
+/// they're as small as they are.
+#[test]
+fn small_sizes_say_why() {
+    let hover = kinds_hover("identity-size", "  id: CrateId", "id");
+    assert!(
+        hover.contains("1 byte, from the Range on `CrateId` (every target)"),
+        "{hover}"
+    );
+
+    let hover = kinds_hover("packed-bool", "value Flags", "lit");
+    assert!(
+        hover.contains("1 bit, packed with other Bool fields (every target)"),
+        "{hover}"
+    );
+
+    let hover = kinds_hover("borrowed-let", "let trimmed", "trimmed");
+    assert!(
+        hover.contains("up to 4 characters, borrowed (16 bytes), from the value (every target)"),
+        "{hover}"
+    );
+}
+
+/// A port operation's result sized by a parameter is kept in the most any
+/// call asks for, and says so.
+#[test]
+fn a_result_sized_by_a_parameter_names_it() {
+    let hover = kinds_hover("result-per-call", "fn take(most: Int", "take");
+    assert!(
+        hover.contains(
+            "up to 100 values, 102 bytes, from the largest `most` a call passes (every target)"
+        ),
+        "{hover}"
+    );
+}
