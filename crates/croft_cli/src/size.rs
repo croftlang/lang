@@ -226,23 +226,29 @@ fn program(report: &SizeReport, whole: &Whole, style: Style) -> String {
         None => notes.push("Set memory in croft.toml to check the program fits.".to_string()),
     }
 
-    let most = i64::from(whole.stack.bytes);
-    table.row(vec!["Stack".to_string(), most.to_string()]);
+    // A target whose memory is smaller than the default stack is limited by
+    // its memory, so the default stack would only be a misleading number.
+    let memory_limits_stack = (whole.memory).is_some_and(|memory| memory <= whole.stack.bytes);
 
-    if let Stack::Deepest { bytes, .. } = &report.stack {
-        match *bytes > most {
-            true => table.row(vec![
-                "Stack over by".to_string(),
-                (bytes - most).to_string(),
-            ]),
-            false => table.row(vec!["Stack free".to_string(), (most - bytes).to_string()]),
+    if whole.stack.set || !memory_limits_stack {
+        let most = i64::from(whole.stack.bytes);
+        table.row(vec!["Stack".to_string(), most.to_string()]);
+
+        if let Stack::Deepest { bytes, .. } = &report.stack {
+            match *bytes > most {
+                true => table.row(vec![
+                    "Stack over by".to_string(),
+                    (bytes - most).to_string(),
+                ]),
+                false => table.row(vec!["Stack free".to_string(), (most - bytes).to_string()]),
+            }
         }
-    }
 
-    if !whole.stack.set {
-        notes.push(
-            "This target doesn't set stack in croft.toml, so Stack is the default.".to_string(),
-        );
+        if !whole.stack.set {
+            notes.push(
+                "This target doesn't set stack in croft.toml, so Stack is the default.".to_string(),
+            );
+        }
     }
 
     let notes: String = (notes.iter()).map(|note| style.dim(note) + "\n").collect();
@@ -561,6 +567,25 @@ This target doesn't set stack in croft.toml, so Stack is the default.
 ";
 
         assert!(printed.contains(expected), "{printed}");
+    }
+
+    /// A target with a `memory` smaller than the default stack and no
+    /// `stack` of its own, such as a Spectrum, shows no Stack rows: its
+    /// memory is the limit, and the default would only mislead.
+    #[test]
+    fn shows_no_stack_rows_where_memory_is_the_limit() {
+        let mut whole = built(32000);
+        whole.stack = StackLimit {
+            bytes: 1 << 20,
+            set: false,
+        };
+
+        let printed = render(&report(), &whole, &[], Style::plain());
+
+        assert!(printed.contains("Free             5584\n"), "{printed}");
+        assert!(!printed.contains("Stack  "), "{printed}");
+        assert!(!printed.contains("Stack free"), "{printed}");
+        assert!(!printed.contains("so Stack is the default"), "{printed}");
     }
 
     /// `croft check` stops a function calling itself before the report is
