@@ -46,11 +46,11 @@ pub struct SizeHint {
     pub place: String,
     /// The exact text to write there, such as `text: String where Length(0, 48)`.
     pub write: String,
-    /// The bytes it saves on the target: for a field, in each value of its
-    /// type; for a result, in each place it's kept; for a setting, in all.
+    /// The bytes it saves on the target. For a field or a result, that's in
+    /// each value; for a setting, it's the whole program.
     /// Less than nothing for a size hint that keeps a value whole.
     pub saves: i64,
-    /// Short notes for a table, such as `smaller than your Length`.
+    /// Short notes for a table, such as `lowers your Length`.
     pub notes: Vec<String>,
     sentence: Sentence,
 }
@@ -146,14 +146,13 @@ impl SizeHint {
 
                 if let Some(adapter) = adapter {
                     message += &format!(
-                        ". `{length}` holds today's values only: they come from `{adapter}`"
+                        ". That's exactly what `{adapter}` has now, so adding a value there means raising it"
                     );
                 }
 
                 if *saved {
                     message += &format!(
-                        ". `{owner}` is saved, so saves holding a longer `{field}` would no \
-                         longer load"
+                        ". `{owner}` is saved, so older saves with a longer `{field}` won't load"
                     );
                 }
 
@@ -168,7 +167,7 @@ impl SizeHint {
                 length,
             } => format!(
                 "`{subject}` can be given {} ({at}), more than the {room} a `{kind}` holds{on}, \
-                 so it would be cut short; `{length}` would keep it",
+                 so it's cut short; `{length}` keeps it whole",
                 held(*given)
             ),
             Sentence::Range {
@@ -191,7 +190,7 @@ impl SizeHint {
             }
             Sentence::ResultSmaller { subject, most } => format!(
                 "`{subject}` never gives back more than {}{on}; `{write}` would save {saves} \
-                 wherever it's kept",
+                 in each copy",
                 held(*most)
             ),
             Sentence::ResultBigger {
@@ -201,7 +200,7 @@ impl SizeHint {
                 kind,
             } => format!(
                 "`{subject}` can give back {}, more than the {room} a `{kind}` holds{on}, so \
-                 it's cut short; `{write}` would keep it",
+                 it's cut short; `{write}` keeps it whole",
                 held(*given)
             ),
             Sentence::Setting {
@@ -689,15 +688,15 @@ impl<'a> Generator<'a> {
         let mut notes = Vec::new();
 
         if has_length {
-            notes.push("smaller than your Length".to_string());
+            notes.push("lowers your Length".to_string());
         }
 
         if adapter.is_some() {
-            notes.push("holds today's values only".to_string());
+            notes.push("no room to add more".to_string());
         }
 
         if this.saved {
-            notes.push("saved".to_string());
+            notes.push("changes the save format".to_string());
         }
 
         Some(SizeHint {
@@ -788,7 +787,7 @@ impl<'a> Generator<'a> {
         let mut notes = Vec::new();
 
         if written.is_some() {
-            notes.push("smaller than your Range".to_string());
+            notes.push("lowers your Range".to_string());
         }
 
         Some(SizeHint {
@@ -931,7 +930,7 @@ impl<'a> Generator<'a> {
                 }
 
                 if has_length {
-                    notes.push("smaller than your Length".to_string());
+                    notes.push("lowers your Length".to_string());
                 }
 
                 hints.push(SizeHint {

@@ -218,7 +218,7 @@ fn size_line(size: &ValueSize) -> SizeLine {
             Some(reason) => format!("from {setting} ({reason})"),
             None => format!("from {setting}"),
         }),
-        SizeSource::Shared(ty) => Some(format!("from the longest `{ty}` Length")),
+        SizeSource::Shared(ty) => Some(format!("from the longest Length on any `{ty}`")),
         SizeSource::Type => None,
     };
 
