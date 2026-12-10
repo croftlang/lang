@@ -1,0 +1,36 @@
+// Constants with constraints. A `Length` sizes a string or list constant,
+// so text longer than a string holds is kept whole, and a value `croft check`
+// can't work out is checked when the program starts.
+context Constants
+
+import { ends_with, repeat } from Std.Text
+
+error WrongAnswer
+
+constraint Small(count: Int) = count < 10
+
+const MAX_N: Int where Range(0, 9) = 3
+const FEW: Int where Small = MAX_N + 1
+const INTRO: String where Length(0, 100) =
+  "Lamps, rope, lanterns and charts of every coast, sold by the shelf."
+const SIZES: List<Int> where Length(1, 40), each Range(1, 9) = [1, 2, 3, 4, 5, 6, 7, 8, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9]
+const TOTAL: Int where Range(0, 200) = [50, 60, 25].fold(0, (all, size) -> all + size)
+const CODE: String where Length(0, 8) = "AB".repeat(FEW)
+
+fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+  if ok {
+    Ok(Unit)
+  }
+  Err(WrongAnswer)
+}
+
+service Check {
+  fn run(): Result<Unit, WrongAnswer> = {
+    check(MAX_N + FEW == 7)?
+    check(INTRO.length() == 67)?
+    check(INTRO.ends_with("by the shelf."))?
+    check(SIZES.length() == 19)?
+    check(TOTAL == 135)?
+    check(CODE == "ABABABAB")
+  }
+}

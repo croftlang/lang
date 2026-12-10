@@ -1,0 +1,9 @@
+[package]
+name = "constant_constraints"
+
+[target.test]
+main = "Check.run"
+
+[target.unchecked]
+main = "Check.run"
+checks = false

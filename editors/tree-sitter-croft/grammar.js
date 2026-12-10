@@ -198,6 +198,7 @@ module.exports = grammar({
       field('name', $.identifier),
       ':',
       field('type', $.type),
+      optional(field('constraints', $.where_clause)),
       '=',
       field('value', $._expression),
     )),

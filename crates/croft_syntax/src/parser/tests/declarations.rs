@@ -531,3 +531,16 @@ fn keeps_the_message_for_a_broken_contract_line() {
         "expected an expression, found `}`"
     );
 }
+
+/// A constant takes constraints after its type, like a field.
+#[test]
+fn reads_a_constant_with_constraints() {
+    let file = parse_ok("context Shop {\n const MAX_N: Int where Range(0, 9) = 3\n}");
+
+    let [ContextItem::Const(constant)] = &only_context(&file).items[..] else {
+        panic!("expected a constant")
+    };
+
+    let written: Vec<String> = constant.constraints.iter().map(|c| c.text()).collect();
+    assert_eq!(written, vec!["Range(0, 9)"]);
+}

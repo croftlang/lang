@@ -1718,3 +1718,25 @@ fn a_project_with_errors_gets_no_size_hints() {
 
     assert!(super::hints::hint_messages(state).is_empty());
 }
+
+/// A constant's hover shows the constraints written on it, and a name in
+/// them says what it is.
+#[test]
+fn a_constant_shows_its_constraints() {
+    let source = "context Shop {\n  const MOST: Int = 9\n  \
+                  const MAX_N: Int where Range(0, MOST) = 3\n\n  \
+                  fn twice(): Int = MAX_N * 2\n}\n";
+
+    let (session, folder) = scratch("constant-constraints", &[("shop.croft", source)]);
+    let path = folder.0.join("shop.croft");
+    let state = session.project_for(&path).expect("checked");
+
+    let hover = hover_at(state, &path, "MAX_N * 2", "MAX_N");
+    assert!(
+        hover.contains("const MAX_N: Int where Range(0, MOST) = 3"),
+        "{hover}"
+    );
+
+    let hover = hover_at(state, &path, "Range(0, MOST)", "MOST");
+    assert!(hover.contains("const MOST: Int = 9"), "{hover}");
+}

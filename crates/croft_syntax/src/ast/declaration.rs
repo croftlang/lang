@@ -132,12 +132,13 @@ pub struct EnumDecl {
     pub variants: Vec<RecordDecl>,
 }
 
-/// `const MAX_ENEMIES: Int = 16`
+/// `const MAX_ENEMIES: Int where Range(1, 99) = 16`
 #[derive(Debug, Clone, PartialEq)]
 pub struct ConstDecl {
     pub doc: Vec<String>,
     pub name: Identifier,
     pub ty: TypeExpr,
+    pub constraints: Vec<ConstraintUse>,
     pub value: Expr,
 }
 

@@ -15,7 +15,10 @@ impl<'g, 'a> Writer<'g, 'a> {
     /// local name or an own field.
     pub fn name(&mut self, value: &Expr, name: &str, ty: &Type) -> String {
         match self.gen.facts.meaning(value.id).cloned() {
-            Some(Meaning::Const(constant)) => c_name(&constant),
+            Some(Meaning::Const(constant)) => {
+                let kept = self.gen.constant_type(&constant);
+                self.typed(c_name(&constant), &kept)
+            }
             Some(Meaning::Error(error)) => self.error_value(&error),
             Some(Meaning::Variant(owner, variant, error)) => {
                 self.variant_value(&owner, &variant, error.as_ref(), ty)

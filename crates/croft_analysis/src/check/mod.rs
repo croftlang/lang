@@ -52,6 +52,7 @@ use crate::facts::{Facts, Meaning};
 use crate::generics::Request;
 use crate::program::{Context, Program};
 use crate::symbols::SymbolTable;
+use constraints::ConstraintPlace;
 
 pub use model::{Model, VariantInfo};
 pub use operations::Operation;
@@ -201,6 +202,9 @@ impl<'a> Checker<'a> {
 
         for constant in &context.consts {
             self.check_type(&scope, &constant.ty, false);
+
+            let place = ConstraintPlace::Constant;
+            self.check_constraints(&scope, &constant.constraints, Some(&constant.ty), place);
         }
 
         for identity in &context.identities {
