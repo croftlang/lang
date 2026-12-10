@@ -133,7 +133,7 @@ fn lists_the_size_hints_for_the_target() {
 Size hints     Saves   Write                             Note
 croft.toml:4      46   strings_length = 9
 app.croft:5       23   text: String where Length(0, 9)
-app.croft:6       16   tag: String where Length(0, 4)    smaller than your Length
+app.croft:6       16   tag: String where Length(0, 4)    lowers your Length
 Size hints would save about 39 bytes on small (";
 
     assert!(printed.contains(expected), "{printed}");

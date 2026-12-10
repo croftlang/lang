@@ -35,7 +35,7 @@ pub const SET_FROM_ITSELF: &str = "set from itself in a loop";
 
 /// Why a size still growing after `GIVE_UP_AFTER` rounds keeps the
 /// target's default.
-pub const STILL_GROWING: &str = "still growing after 10 rounds";
+pub const STILL_GROWING: &str = "its size keeps growing through calls";
 
 /// The sizes worked out so far, which the next round is written with.
 #[derive(Debug, Default, Clone, PartialEq)]

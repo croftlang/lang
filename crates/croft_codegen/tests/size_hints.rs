@@ -55,7 +55,7 @@ fn a_field_with_a_length_is_listed_as_smaller_than_it() {
     let hint = hint_on("size_hints", 10).expect("a size hint for `title`");
 
     assert_eq!(hint.write, "title: String where Length(1, 4)");
-    assert_eq!(hint.notes, vec!["smaller than your Length".to_string()]);
+    assert_eq!(hint.notes, vec!["lowers your Length".to_string()]);
     assert_eq!(
         hint.message(None),
         "`Note.title` never holds more than 4 characters; `Length(1, 4)` instead of \
@@ -111,7 +111,7 @@ fn a_field_given_more_than_it_holds_gets_a_bigger_length() {
         said(first),
         Some((
             "`Note.route` can be given 43 characters (main.croft:37), more than the 32 a \
-             `String` holds, so it would be cut short; `Length(0, 43)` would keep it"
+             `String` holds, so it's cut short; `Length(0, 43)` keeps it whole"
                 .to_string(),
             "route: String where Length(0, 43)".to_string(),
             -11
@@ -142,7 +142,7 @@ fn an_exported_result_gets_the_most_its_body_gives_back() {
         said(hint_on("size_hints", 22)),
         Some((
             "`Hints.summary` never gives back more than 8 characters; `: String where \
-             Length(0, 8)` would save 42 bytes wherever it's kept"
+             Length(0, 8)` would save 42 bytes in each copy"
                 .to_string(),
             ": String where Length(0, 8)".to_string(),
             42
@@ -167,22 +167,22 @@ fn a_saved_types_size_hint_warns_about_older_saves() {
     assert_eq!(
         hint.message(None),
         "`Harbour.name` never holds more than 5 characters; `Length(0, 5)` would save 27 bytes \
-         per `Harbour`. `Harbour` is saved, so saves holding a longer `name` would no longer load"
+         per `Harbour`. `Harbour` is saved, so older saves with a longer `name` won't load"
     );
 }
 
-/// A size worked out from a Croft adapter's literals holds today's values
-/// only (decision 10a).
+/// A size worked out from a Croft adapter's literals has no room for more
+/// values (decision 10a).
 #[test]
-fn a_size_from_an_adapters_literals_holds_todays_values_only() {
+fn a_size_from_an_adapters_literals_has_no_room_for_more() {
     let hint = hint_on("size_hint_settings", 9).expect("a size hint for `Berth.name`");
 
     assert_eq!(
         hint.message(None),
         "`Berth.name` never holds more than 8 characters; `Length(0, 8)` would save 24 bytes \
-         per `Berth`. `Length(0, 8)` holds today's values only: they come from `Quayside`"
+         per `Berth`. That's exactly what `Quayside` has now, so adding a value there means raising it"
     );
-    assert_eq!(hint.notes, vec!["holds today's values only".to_string()]);
+    assert_eq!(hint.notes, vec!["no room to add more".to_string()]);
 }
 
 /// When every string kept in the default size is known, `strings_length`

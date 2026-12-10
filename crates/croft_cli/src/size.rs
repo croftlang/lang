@@ -169,7 +169,7 @@ fn program(report: &SizeReport, whole: &Whole, style: Style) -> String {
                 (built.data + built.bss).to_string(),
             ]);
             notes.push(format!(
-                "Code and static data from building with `{cc}`, C library included."
+                "Code and static data are measured by building with `{cc}`, and include the C library."
             ));
         }
         _ => {
@@ -179,7 +179,7 @@ fn program(report: &SizeReport, whole: &Whole, style: Style) -> String {
                 report.static_data.to_string(),
             ]);
             left_out.push("code");
-            notes.push("Set cc in croft.toml to build the program and measure its code; static data here leaves out the C library's.".to_string());
+            notes.push("Code isn't measured until you set cc in croft.toml. Static data here doesn't include the C library.".to_string());
         }
     }
 
@@ -189,7 +189,7 @@ fn program(report: &SizeReport, whole: &Whole, style: Style) -> String {
 
             if !calls.is_empty() {
                 notes.push(format!(
-                    "Deepest stack: {}, counting each function's own variables, not return addresses.",
+                    "Deepest stack: {}. It counts the variables in each function, but not return addresses.",
                     calls.join(" > ")
                 ));
             }
@@ -198,7 +198,7 @@ fn program(report: &SizeReport, whole: &Whole, style: Style) -> String {
             table.row(vec!["Deepest stack".to_string(), "no limit".to_string()]);
             left_out.push("stack");
             notes.push(format!(
-                "The stack has no limit, since these calls go round in a loop: {}.",
+                "These calls go round in a loop, so the stack has no limit: {}.",
                 calls.join(" > ")
             ));
         }
@@ -241,7 +241,7 @@ fn program(report: &SizeReport, whole: &Whole, style: Style) -> String {
 
     if !whole.stack.set {
         notes.push(
-            "Stack is the default for a target that doesn't set stack in croft.toml.".to_string(),
+            "This target doesn't set stack in croft.toml, so Stack is the default.".to_string(),
         );
     }
 
@@ -284,7 +284,9 @@ fn frames(report: &SizeReport, style: Style) -> String {
     }
 
     table.render(style)
-        + &style.dim("Counts each function's own variables, not those of the functions it calls.")
+        + &style.dim(
+            "Each frame is one function's variables. It doesn't include the functions it calls.",
+        )
         + "\n"
 }
 
@@ -308,7 +310,7 @@ fn capacities(report: &SizeReport, style: Style) -> String {
     }
 
     table.render(style)
-        + &style.dim("With no Length, a string holds strings_length and a Bytes bytes_length, from croft.toml.")
+        + &style.dim("A string with no Length holds strings_length characters, and a Bytes holds bytes_length values. Both are set in croft.toml.")
         + "\n"
 }
 
@@ -391,7 +393,7 @@ fn size_hints(report: &SizeReport, whole: &Whole, hints: &[SizeHint], style: Sty
             "Size hints would save about {saved} bytes on {}{room}.",
             report.target
         ),
-        "A field saves that much in each value of its type, a result in each place it's kept, and a setting in all.".to_string(),
+        "For fields and results, Saves is the bytes saved in each value. For settings, it's the whole program.".to_string(),
     ];
 
     let notes: String = (notes.iter()).map(|note| style.dim(note) + "\n").collect();
@@ -493,8 +495,8 @@ Memory          30000
 Free             3584
 Stack            4096
 Stack free       1680
-Code and static data from building with `m68k-atari-mint-gcc`, C library included.
-Deepest stack: main > Shop_restock, counting each function's own variables, not return addresses.
+Code and static data are measured by building with `m68k-atari-mint-gcc`, and include the C library.
+Deepest stack: main > Shop_restock. It counts the variables in each function, but not return addresses.
 
 Types        In memory   Stored
 Shop.Shelf        1200      904
@@ -502,12 +504,12 @@ Shop.Price           4
 
 Largest stack frames   Bytes
 Shop_restock            2410
-Counts each function's own variables, not those of the functions it calls.
+Each frame is one function's variables. It doesn't include the functions it calls.
 
 Capacity                 No Length   In memory   With a Length
 String, characters              32          34   5 sizes, 11 to 2000
 List<Shop.Item>, items          16          66   20
-With no Length, a string holds strings_length and a Bytes bytes_length, from croft.toml.
+A string with no Length holds strings_length characters, and a Bytes holds bytes_length values. Both are set in croft.toml.
 ";
 
         assert_eq!(
@@ -552,10 +554,10 @@ Static data                          340
 Deepest stack                   no limit
 Total, without code or stack         340
 Stack                            1048576
-Set cc in croft.toml to build the program and measure its code; static data here leaves out the C library's.
-The stack has no limit, since these calls go round in a loop: Shop_count > Shop_count.
+Code isn't measured until you set cc in croft.toml. Static data here doesn't include the C library.
+These calls go round in a loop, so the stack has no limit: Shop_count > Shop_count.
 Set memory in croft.toml to check the program fits.
-Stack is the default for a target that doesn't set stack in croft.toml.
+This target doesn't set stack in croft.toml, so Stack is the default.
 ";
 
         assert!(printed.contains(expected), "{printed}");
