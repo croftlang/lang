@@ -58,6 +58,7 @@ impl Parser {
             }
 
             items.push(self.parse_context_item(&name.name, braced)?);
+            self.end_item(&end, "declarations")?;
         }
 
         if braced {

@@ -896,3 +896,134 @@ context Shipping {
                 (field_expression
                   (identifier)
                   (field_identifier))))))))))
+
+================================================================================
+A comma after any member in braces
+================================================================================
+
+context Shop {
+  aggregate Shelf {
+    id: ShelfId,
+    stock: Int where Range(0, 99),
+    invariant Stocked,
+    command Sell(count: Int) = Unit,
+  },
+  adapter ListFeed for Feed {
+    left: Int = 3,
+    fn next() = left,
+  },
+  port Feed {
+    fn next(): Int,
+  },
+  service Selling {
+    calls { Shelves },
+    fn sell(from: Int, to: Int) {
+      from != to,
+      to where Range(0, 9),
+    } = Unit,
+  },
+}
+
+domain Store {
+  contexts { Shop },
+  calls { Console },
+} = Unit
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (context_declaration
+    (type_identifier)
+    (declaration_list
+      (aggregate_declaration
+        (type_identifier)
+        (field_declaration
+          (identifier)
+          (type
+            (type_identifier)))
+        (field_declaration
+          (identifier)
+          (type
+            (type_identifier))
+          (where_clause
+            (constraint_use
+              (path
+                (identifier))
+              (arguments
+                (integer)
+                (integer)))))
+        (invariant
+          (constraint_use
+            (path
+              (identifier))))
+        (function_declaration
+          (identifier)
+          (parameters
+            (parameter
+              (identifier)
+              (type
+                (type_identifier))))
+          (identifier)))
+      (adapter_declaration
+        (type_identifier)
+        (path
+          (identifier))
+        (field_declaration
+          (identifier)
+          (type
+            (type_identifier))
+          (integer))
+        (function_declaration
+          (identifier)
+          (parameters)
+          (identifier)))
+      (port_declaration
+        (type_identifier)
+        (function_declaration
+          (identifier)
+          (parameters)
+          (type
+            (type_identifier))))
+      (service_declaration
+        (type_identifier)
+        (calls_clause
+          (import_list
+            (imported_name
+              (path
+                (identifier)))))
+        (function_declaration
+          (identifier)
+          (parameters
+            (parameter
+              (identifier)
+              (type
+                (type_identifier)))
+            (parameter
+              (identifier)
+              (type
+                (type_identifier))))
+          (contract
+            (binary_expression
+              (identifier)
+              (identifier))
+            (parameter_constraint
+              (identifier)
+              (where_clause
+                (constraint_use
+                  (path
+                    (identifier))
+                  (arguments
+                    (integer)
+                    (integer))))))
+          (identifier)))))
+  (domain_declaration
+    (type_identifier)
+    (context_map
+      (context_relation
+        (type_identifier)))
+    (calls_clause
+      (import_list
+        (imported_name
+          (path
+            (identifier)))))
+    (identifier)))

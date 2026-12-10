@@ -15,7 +15,7 @@ const MATHS: &str = "context Maths {\n\
          let tag = Tag { n: double(n) }\n\
          item\n\
      }\n\
-     value Box<T> { item: T  size: Int }\n\
+     value Box<T> { item: T, size: Int }\n\
  }";
 
 /// The errors checking `MATHS` reports with a `Shop` context that has `items`.
@@ -78,8 +78,8 @@ fn passes_the_callers_private_type_on_to_a_third_contexts_generic() {
 const FRONT: &str = "context Front {\n\
      export { Pair, Box, made }\n\
      const LIMIT: Int = 10\n\
-     value Pair<A, B> { first: A  second: B }\n\
-     value Box<T> { item: T  count: Int where Range(0, LIMIT) }\n\
+     value Pair<A, B> { first: A, second: B }\n\
+     value Box<T> { item: T, count: Int where Range(0, LIMIT) }\n\
      fn made(): Pair<Int, Int> = Pair { first: 3, second: 4 }\n\
  }";
 
@@ -255,7 +255,7 @@ fn standard_errors(items: &str) -> Vec<String> {
          import {{ Date }} from Std.Time\n\
          import {{ Map }} from Std.Collections\n\
          fn twin<T>(item: T): T = item\n\
-         value Box<T> {{ item: T  count: Int }}\n\
+         value Box<T> {{ item: T, count: Int }}\n\
          {items}\n\
          }}"
     );
@@ -293,7 +293,7 @@ fn takes_a_standard_type_as_a_type_argument_from_the_domain() {
     let maths = "context Maths {\n\
          export { twin, Box }\n\
          fn twin<T>(item: T): T = item\n\
-         value Box<T> { item: T  count: Int }\n\
+         value Box<T> { item: T, count: Int }\n\
      }";
 
     let domain = "domain Program {\n\
@@ -330,7 +330,7 @@ fn places_a_worked_out_type_argument_at_the_use_that_works_it_out() {
         "context Shop {{\n\
          import {{ FileError }} from Std.Files\n\
          fn twin<T>(item: T): T = item\n\
-         value Box<T> {{ item: T  count: Int }}\n\
+         value Box<T> {{ item: T, count: Int }}\n\
          {items}\n\
          }}"
     );

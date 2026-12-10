@@ -6,7 +6,7 @@ context Game
 
 identity BoardId for Board: Int where Range(1, 9)
 
-value Spot { x: Int  y: Int }
+value Spot { x: Int, y: Int }
 
 error WrongAnswer
 

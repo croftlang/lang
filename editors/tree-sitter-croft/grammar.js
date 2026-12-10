@@ -81,7 +81,7 @@ module.exports = grammar({
       prec.right(seq(
         'context',
         field('name', $._type_name),
-        repeat($._context_item),
+        repeat(seq($._context_item, optional(','))),
         optional(choice(
           alias($._aggregate_header, $.aggregate_declaration),
           alias($._service_header, $.service_declaration),
@@ -90,7 +90,7 @@ module.exports = grammar({
       )),
     ),
 
-    declaration_list: $ => seq('{', repeat($._context_item), '}'),
+    declaration_list: $ => seq('{', repeat(seq($._context_item, optional(','))), '}'),
 
     _context_item: $ => choice(
       $.export_declaration,
@@ -124,18 +124,18 @@ module.exports = grammar({
 
     path: $ => prec.right(seq($._name, repeat(seq('.', $._name)))),
 
-    // `domain Game { contexts { ... } import { ... } from X  calls { Screen } } = { ... }`
+    // `domain Game { contexts { ... }, import { ... } from X, calls { Screen } } = { ... }`
     domain_declaration: $ => prec.right(seq(
       'domain',
       field('name', $._type_name),
       '{',
-      repeat(choice($.context_map, $.import_declaration, $.calls_clause)),
+      repeat(seq(choice($.context_map, $.import_declaration, $.calls_clause), optional(','))),
       '}',
       '=',
       field('body', $._expression),
     )),
 
-    // `contexts { Scoring uses Dungeon  Platform uses Dungeon }`, or one context on its own: `contexts { Shop }`
+    // `contexts { Scoring uses Dungeon, Platform uses Dungeon }`, or one context on its own: `contexts { Shop }`
     context_map: $ => seq('contexts', '{', repeat(seq($.context_relation, optional(','))), '}'),
 
     // `Scoring uses Dungeon`: the downstream context first, then the one it uses.
@@ -146,7 +146,7 @@ module.exports = grammar({
 
     // Data.
 
-    // `value Position { x: Int  y: Int }` or `value Score: Int where Range(0, 999)`
+    // `value Position { x: Int, y: Int }` or `value Score: Int where Range(0, 999)`
     value_declaration: $ => seq(
       'value',
       field('name', $._type_name),
@@ -159,7 +159,7 @@ module.exports = grammar({
 
     entity_declaration: $ => seq('entity', field('name', $._type_name), field('body', $.record_body)),
 
-    // Fields and invariants, separated by commas or just spaces.
+    // Fields and invariants, separated by commas or new lines.
     record_body: $ => seq('{', repeat(seq(choice($.field_declaration, $.invariant), optional(','))), '}'),
 
     // `id: RoomId` or `hit_points: Int where Range(0, 100)`
@@ -220,12 +220,12 @@ module.exports = grammar({
       'aggregate',
       field('name', $._type_name),
       '{',
-      repeat($._aggregate_member),
+      repeat(seq($._aggregate_member, optional(','))),
       '}',
     ),
 
     // `aggregate Room` after a context header: the rest of the file is its members.
-    _aggregate_header: $ => prec.right(seq('aggregate', field('name', $._type_name), repeat($._aggregate_member))),
+    _aggregate_header: $ => prec.right(seq('aggregate', field('name', $._type_name), repeat(seq($._aggregate_member, optional(','))))),
 
     _aggregate_member: $ => choice(
       $.entity_declaration,
@@ -282,7 +282,7 @@ module.exports = grammar({
       'service',
       field('name', $._type_name),
       '{',
-      repeat($._service_member),
+      repeat(seq($._service_member, optional(','))),
       '}',
     ),
 
@@ -290,7 +290,7 @@ module.exports = grammar({
     _service_header: $ => prec.right(seq(
       'service',
       field('name', $._type_name),
-      repeat($._service_member),
+      repeat(seq($._service_member, optional(','))),
     )),
 
     // What a service holds, in any order.
@@ -332,7 +332,7 @@ module.exports = grammar({
     ),
 
     // Constraints, on a parameter or on their own line, and the ports a body `calls`.
-    contract: $ => seq('{', repeat(choice($.calls_clause, $.parameter_constraint, $._expression)), '}'),
+    contract: $ => seq('{', repeat(seq(choice($.calls_clause, $.parameter_constraint, $._expression), optional(','))), '}'),
 
     // `damage where Range(1, 20)`, in a contract.
     parameter_constraint: $ => seq(field('name', $._name), field('constraints', $.where_clause)),
@@ -356,7 +356,7 @@ module.exports = grammar({
 
     // Ports, adapters and repositories.
 
-    port_declaration: $ => seq('port', field('name', $._type_name), '{', repeat($.function_declaration), '}'),
+    port_declaration: $ => seq('port', field('name', $._type_name), '{', repeat(seq($.function_declaration, optional(','))), '}'),
 
     // `adapter SpectrumScreen for Screen { ... }`
     adapter_declaration: $ => seq(
@@ -365,7 +365,7 @@ module.exports = grammar({
       'for',
       field('port', $.path),
       '{',
-      repeat(choice($.function_declaration, $.field_declaration)),
+      repeat(seq(choice($.function_declaration, $.field_declaration), optional(','))),
       '}',
     ),
 
@@ -376,7 +376,7 @@ module.exports = grammar({
       field('name', $._type_name),
       'for',
       field('port', $.path),
-      repeat(choice($.function_declaration, $.field_declaration)),
+      repeat(seq(choice($.function_declaration, $.field_declaration), optional(','))),
     )),
 
     // `repository Rooms for Room`, or with the operations it gives:

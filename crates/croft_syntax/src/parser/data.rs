@@ -34,8 +34,9 @@ impl Parser {
                 invariants.push(self.parse_invariant()?);
             } else {
                 fields.push(self.parse_field()?);
-                self.eat(&TokenKind::Comma);
             }
+
+            self.end_item(&TokenKind::RightBrace, "fields")?;
         }
 
         Ok(ValueDecl {
@@ -78,7 +79,7 @@ impl Parser {
         })
     }
 
-    /// `enum Item { include Room.Error  Coins(count: Int)  Flask }`: variants,
+    /// `enum Item { include Room.Error, Coins(count: Int), Flask }`: variants,
     /// each with optional fields, and any `include` lines.
     pub(super) fn parse_enum(&mut self) -> ParseResult<EnumDecl> {
         let doc = self.doc();
@@ -95,6 +96,7 @@ impl Parser {
             if self.check_word("include") {
                 self.advance();
                 includes.push(self.parse_path()?);
+                self.end_item(&TokenKind::RightBrace, "variants")?;
                 continue;
             }
 
@@ -108,7 +110,7 @@ impl Parser {
             };
 
             variants.push(RecordDecl { doc, name, fields });
-            self.eat(&TokenKind::Comma);
+            self.end_item(&TokenKind::RightBrace, "variants")?;
         }
 
         Ok(EnumDecl {

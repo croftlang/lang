@@ -1,6 +1,7 @@
 //! Parser tests, and the helpers they share.
 
 mod adapters;
+mod commas;
 mod declarations;
 mod expressions;
 mod fixtures;

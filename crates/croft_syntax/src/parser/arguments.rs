@@ -52,7 +52,7 @@ impl Parser {
             };
 
             values.push(FieldValue { name, value });
-            self.eat(&TokenKind::Comma);
+            self.end_item(&TokenKind::RightBrace, "fields")?;
         }
 
         Ok(values)

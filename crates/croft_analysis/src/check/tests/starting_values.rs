@@ -6,7 +6,7 @@ use super::{assert_error, dungeon, errors};
 #[test]
 fn leaves_out_a_field_with_a_starting_value() {
     let source = dungeon(
-        "value Speed { x: Int  y: Int = 0 }\n\
+        "value Speed { x: Int, y: Int = 0 }\n\
          fn walk(): Speed = Speed { x: 1 }\n\
          fn climb(): Speed = Speed { x: 0, y: 1 }",
     );
@@ -17,7 +17,7 @@ fn leaves_out_a_field_with_a_starting_value() {
 #[test]
 fn still_needs_the_fields_without_one() {
     let source = dungeon(
-        "value Speed { x: Int  y: Int = 0 }\n\
+        "value Speed { x: Int, y: Int = 0 }\n\
          fn stand(): Speed = Speed { y: 1 }",
     );
 
@@ -49,7 +49,7 @@ fn reads_constants_but_not_other_fields() {
 
     assert_eq!(errors(&source), Vec::<String>::new());
 
-    let source = dungeon("value Lives { most: Int  count: Int = most }");
+    let source = dungeon("value Lives { most: Int, count: Int = most }");
     assert_error(&source, "can't find `most` here");
 }
 
@@ -88,7 +88,7 @@ fn gives_events_and_errors_starting_values() {
 #[test]
 fn gives_generic_values_starting_values() {
     let source = dungeon(
-        "value Shelf<T> { items: List<T> where Length(0, 4) = []  name: String }\n\
+        "value Shelf<T> { items: List<T> where Length(0, 4) = [], name: String }\n\
          fn empty(): Shelf<Int> = Shelf { name: \"top\" }",
     );
 
@@ -97,7 +97,7 @@ fn gives_generic_values_starting_values() {
 
 #[test]
 fn explains_that_variant_fields_have_no_starting_values() {
-    let source = dungeon("enum Item { Coins(count: Int = 1)  Flask }");
+    let source = dungeon("enum Item { Coins(count: Int = 1), Flask }");
 
     assert_error(
         &source,

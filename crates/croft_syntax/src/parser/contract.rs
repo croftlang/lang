@@ -39,6 +39,8 @@ impl Parser {
             } else {
                 preconditions.push(self.parse_expression()?);
             }
+
+            self.end_item(&TokenKind::RightBrace, "contract lines")?;
         }
 
         Ok((preconditions, calls))

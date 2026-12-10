@@ -187,59 +187,59 @@ context Depot {
             check(Crates.find(12)? == sample)?
 
             Files.write("crates12.dat", data.set(4, 0))?
-            let id = match Crates.find(12) { Ok(found) -> false  Err(error) -> is_damaged(error) }
+            let id = match Crates.find(12) { Ok(found) -> false, Err(error) -> is_damaged(error) }
             check(id)?
 
             Files.write("crates12.dat", data.set(8, 201))?
-            let range = match Crates.find(12) { Ok(found) -> false  Err(error) -> is_damaged(error) }
+            let range = match Crates.find(12) { Ok(found) -> false, Err(error) -> is_damaged(error) }
             check(range)?
 
             Files.write("crates12.dat", data.set(9, 1))?
-            let wide = match Crates.find(12) { Ok(found) -> false  Err(error) -> is_damaged(error) }
+            let wide = match Crates.find(12) { Ok(found) -> false, Err(error) -> is_damaged(error) }
             check(wide)?
 
             Files.write("crates12.dat", data.set(14, 1))?
-            let wider = match Crates.find(12) { Ok(found) -> false  Err(error) -> is_damaged(error) }
+            let wider = match Crates.find(12) { Ok(found) -> false, Err(error) -> is_damaged(error) }
             check(wider)?
 
             Files.write("crates12.dat", data.set(16, 3))?
-            let colour = match Crates.find(12) { Ok(found) -> false  Err(error) -> is_damaged(error) }
+            let colour = match Crates.find(12) { Ok(found) -> false, Err(error) -> is_damaged(error) }
             check(colour)?
 
             Files.write("crates12.dat", data.set(20, 2))?
-            let tag = match Crates.find(12) { Ok(found) -> false  Err(error) -> is_damaged(error) }
+            let tag = match Crates.find(12) { Ok(found) -> false, Err(error) -> is_damaged(error) }
             check(tag)?
 
             Files.write("crates12.dat", data.set(24, 95))?
-            let percent = match Crates.find(12) { Ok(found) -> false  Err(error) -> is_damaged(error) }
+            let percent = match Crates.find(12) { Ok(found) -> false, Err(error) -> is_damaged(error) }
             check(percent)?
 
             Files.write("crates12.dat", data.set(28, 2))?
-            let sealed = match Crates.find(12) { Ok(found) -> false  Err(error) -> is_damaged(error) }
+            let sealed = match Crates.find(12) { Ok(found) -> false, Err(error) -> is_damaged(error) }
             check(sealed)?
 
             Files.write("crates12.dat", data.set(32, 2))?
-            let best = match Crates.find(12) { Ok(found) -> false  Err(error) -> is_damaged(error) }
+            let best = match Crates.find(12) { Ok(found) -> false, Err(error) -> is_damaged(error) }
             check(best)?
 
             Files.write("crates12.dat", data.set(40, 5))?
-            let even = match Crates.find(12) { Ok(found) -> false  Err(error) -> is_damaged(error) }
+            let even = match Crates.find(12) { Ok(found) -> false, Err(error) -> is_damaged(error) }
             check(even)?
 
             Files.write("crates12.dat", data.set(46, 10))?
-            let scores = match Crates.find(12) { Ok(found) -> false  Err(error) -> is_damaged(error) }
+            let scores = match Crates.find(12) { Ok(found) -> false, Err(error) -> is_damaged(error) }
             check(scores)?
 
             Files.write("crates12.dat", data.set(69, 97))?
-            let keys = match Crates.find(12) { Ok(found) -> false  Err(error) -> is_damaged(error) }
+            let keys = match Crates.find(12) { Ok(found) -> false, Err(error) -> is_damaged(error) }
             check(keys)?
 
             Files.write("crates12.dat", data.set(74, 1).slice(0, 77))?
-            let name = match Crates.find(12) { Ok(found) -> false  Err(error) -> is_damaged(error) }
+            let name = match Crates.find(12) { Ok(found) -> false, Err(error) -> is_damaged(error) }
             check(name)?
 
             Files.write("crates12.dat", data.set(12, 231).set(13, 3))?
-            let calm = match Crates.find(12) { Ok(found) -> false  Err(error) -> is_damaged(error) }
+            let calm = match Crates.find(12) { Ok(found) -> false, Err(error) -> is_damaged(error) }
             check(calm)?
 
             Files.write("crates12.dat", data.set(8, 200))?
@@ -252,15 +252,15 @@ context Depot {
             check(kept.length() == 21 && Gates.find(3)? == gate)?
 
             Files.write("gates3.dat", kept.set(4, 7))?
-            let flags = match Gates.find(3) { Ok(found) -> false  Err(error) -> is_damaged_gate(error) }
+            let flags = match Gates.find(3) { Ok(found) -> false, Err(error) -> is_damaged_gate(error) }
             check(flags)?
 
             Files.write("gates3.dat", kept.set(9, 2))?
-            let plain = match Gates.find(3) { Ok(found) -> false  Err(error) -> is_damaged_gate(error) }
+            let plain = match Gates.find(3) { Ok(found) -> false, Err(error) -> is_damaged_gate(error) }
             check(plain)?
 
             Files.write("gates3.dat", kept.set(13, 5))?
-            let span = match Gates.find(3) { Ok(found) -> false  Err(error) -> is_damaged_gate(error) }
+            let span = match Gates.find(3) { Ok(found) -> false, Err(error) -> is_damaged_gate(error) }
             check(span)?
 
             Files.write("gates3.dat", kept.set(4, 1))?
@@ -273,11 +273,11 @@ context Depot {
             check(held.length() == 16 && held.get(8) == Some(1) && Bins.find(5)? == bin)?
 
             Files.write("bins5.dat", held.set(8, 2))?
-            let place = match Bins.find(5) { Ok(found) -> false  Err(error) -> is_damaged_bin(error) }
+            let place = match Bins.find(5) { Ok(found) -> false, Err(error) -> is_damaged_bin(error) }
             check(place)?
 
             Files.write("bins5.dat", held.set(11, 255))?
-            let below = match Bins.find(5) { Ok(found) -> false  Err(error) -> is_damaged_bin(error) }
+            let below = match Bins.find(5) { Ok(found) -> false, Err(error) -> is_damaged_bin(error) }
             check(below)?
             Files.remove("bins5.dat")?
 

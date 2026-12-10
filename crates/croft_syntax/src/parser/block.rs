@@ -102,7 +102,7 @@ impl Parser {
 
             let value = self.with_records(true, Self::parse_expression)?;
             arms.push(MatchArm { pattern, value });
-            self.eat(&TokenKind::Comma);
+            self.end_item(&TokenKind::RightBrace, "arms")?;
         }
 
         Ok(self.make_expr(ExprKind::Match(Box::new(subject), arms), span))
@@ -122,7 +122,7 @@ impl Parser {
         if self.eat(&TokenKind::LeftParen) {
             while !self.eat(&TokenKind::RightParen) {
                 arguments.push(self.parse_pattern()?);
-                self.eat(&TokenKind::Comma);
+                self.end_item(&TokenKind::RightParen, "patterns")?;
             }
         }
 

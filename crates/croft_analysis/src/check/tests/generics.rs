@@ -11,7 +11,7 @@ const WARD: &str = "context Ward {\n export { Beds, Room }\n value Beds { count:
 fn front(body: &str) -> String {
     format!(
         "context Front {{\n export {{ beds, made, total, Pair }}\n import {{ Beds, Room }} from Ward\n \
-         value Pair<A, B> {{ first: A  second: B }}\n \
+         value Pair<A, B> {{ first: A, second: B }}\n \
          value Box<T> {{ item: T }}\n \
          fn made(count: Int): Pair<Beds, Int> = Pair {{ first: Beds {{ count: count }}, second: 1 }}\n \
          fn total(pair: Pair<Beds, Int>): Int = pair.first.count + pair.second\n \
@@ -63,7 +63,7 @@ fn passes_instances_filled_with_imported_types_between_contexts() {
 
 #[test]
 fn reports_an_unknown_value_given_to_a_generic_once() {
-    let source = "context Shop {\n value Pair<A, B> { first: A  second: B }\n fn same<T>(item: T): T = item\n \
+    let source = "context Shop {\n value Pair<A, B> { first: A, second: B }\n fn same<T>(item: T): T = item\n \
                   fn f(): Int = {\n let pair = Pair { first: nope, second: 1 }\n let other = same(nope)\n 1\n }\n}";
 
     assert_eq!(
@@ -74,7 +74,7 @@ fn reports_an_unknown_value_given_to_a_generic_once() {
 
 #[test]
 fn reports_an_unknown_type_argument_once() {
-    let source = "context Shop {\n value Pair<A, B> { first: A  second: B }\n \
+    let source = "context Shop {\n value Pair<A, B> { first: A, second: B }\n \
                   fn f(): Int = {\n let pair: Pair<Nope, Int> = Pair { first: 1, second: 1 }\n \
                   let other = Pair { first: pair, second: 1 }\n 1\n }\n}";
 
@@ -153,7 +153,7 @@ fn reports_instances_without_end_where_the_template_asks_for_them() {
 fn written_pairs(depth: usize) -> String {
     let ty = format!("{}Int{}", "Pair<".repeat(depth), ">".repeat(depth));
 
-    format!("context Lib {{\n  value Pair<T> {{ a: T  b: T }}\n  fn run(p: {ty}): Int = 1\n}}")
+    format!("context Lib {{\n  value Pair<T> {{ a: T, b: T }}\n  fn run(p: {ty}): Int = 1\n}}")
 }
 
 /// A type written by hand ends however deep it's nested, so it's never
@@ -225,7 +225,7 @@ fn reports_instances_without_end_through_another_template_or_a_field() {
 
     let through_a_field = "context Lib {\n\
                            value Box<T> { item: T }\n\
-                           value Chain<T> { item: T  next: Option<Chain<Box<T>>> }\n\
+                           value Chain<T> { item: T, next: Option<Chain<Box<T>>> }\n\
                            fn run(chain: Chain<Int>): Int = chain.item\n\
                            }";
 

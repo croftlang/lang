@@ -12,7 +12,7 @@ fn shop(items: &str) -> String {
          export {{ Box }}\n\
          import {{ Map, Set }} from Std.Collections\n\
          import {{ Decimal }} from Std.Numbers\n\
-         value Box<T> {{ item: T  count: Int }}\n\
+         value Box<T> {{ item: T, count: Int }}\n\
          {items}\n\
          }}"
     )
@@ -44,7 +44,7 @@ fn takes_a_built_in_standard_type_with_its_context_in_front_from_the_domain() {
     let maths = "context Maths {\n\
          export { twin, Box }\n\
          fn twin<T>(item: T): T = item\n\
-         value Box<T> { item: T  count: Int }\n\
+         value Box<T> { item: T, count: Int }\n\
      }";
 
     let domain = "domain Program {\n\
@@ -237,7 +237,7 @@ fn takes_a_standard_type_the_caller_imported_as_a_type_argument() {
     let maths = "context Maths {\n\
          export { twin, Box }\n\
          fn twin<T>(item: T): T = item\n\
-         value Box<T> { item: T  count: Int }\n\
+         value Box<T> { item: T, count: Int }\n\
      }";
 
     let domain = "domain Program {\n\

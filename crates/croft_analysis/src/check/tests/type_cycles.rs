@@ -43,7 +43,7 @@ fn reports_an_enum_that_holds_itself() {
 #[test]
 fn reports_an_aggregate_that_holds_itself() {
     assert_error(
-        &dungeon("aggregate Room { id: RoomId  next: Option<Room> }"),
+        &dungeon("aggregate Room { id: RoomId, next: Option<Room> }"),
         "aggregate `Room` holds itself, so it has no known size, and every type needs one; \
          hold an id instead of `Room`, such as a list of ids",
     );
@@ -110,7 +110,7 @@ fn reports_enums_of_errors_that_include_each_other() {
 
 #[test]
 fn reports_a_circle_through_a_generic_value_at_the_type_using_it() {
-    let source = dungeon("value Pair<T> { first: T  second: T }\nvalue Node { links: Pair<Node> }");
+    let source = dungeon("value Pair<T> { first: T, second: T }\nvalue Node { links: Pair<Node> }");
 
     assert_error(
         &source,
@@ -132,7 +132,7 @@ fn reports_only_the_circle_and_not_what_holds_it() {
 #[test]
 fn reports_a_generic_value_that_holds_itself() {
     let source = dungeon(
-        "value Box<T> { item: T  next: Option<Box<T>> }\n\
+        "value Box<T> { item: T, next: Option<Box<T>> }\n\
          fn first(box: Box<Int>): Int = box.item",
     );
 
@@ -188,7 +188,7 @@ fn reports_an_entity_that_holds_itself() {
 #[test]
 fn tells_a_circle_through_an_aggregate_to_hold_an_id() {
     assert_error(
-        &dungeon("aggregate Room { id: RoomId  doors: List<Door> }\nvalue Door { to: Room }"),
+        &dungeon("aggregate Room { id: RoomId, doors: List<Door> }\nvalue Door { to: Room }"),
         "aggregate `Room` goes round in a circle: `Room` holds `Door`, which holds `Room`, \
          so they have no known size, and every type needs one; \
          hold an id instead of one of them, such as a list of ids",
@@ -197,7 +197,7 @@ fn tells_a_circle_through_an_aggregate_to_hold_an_id() {
 
 #[test]
 fn accepts_a_type_that_holds_ids_of_its_own_kind() {
-    let source = dungeon("aggregate Room { id: RoomId  exits: List<RoomId> }");
+    let source = dungeon("aggregate Room { id: RoomId, exits: List<RoomId> }");
 
     assert_eq!(errors(&source), Vec::<String>::new());
 }
@@ -216,8 +216,8 @@ fn accepts_enums_that_include_the_same_enum() {
 #[test]
 fn accepts_a_type_held_twice_by_another() {
     let source = dungeon(
-        "value Line { from: Position  to: Position }\n\
-         value Path { lines: List<Line>  start: Position }",
+        "value Line { from: Position, to: Position }\n\
+         value Path { lines: List<Line>, start: Position }",
     );
 
     assert_eq!(errors(&source), Vec::<String>::new());

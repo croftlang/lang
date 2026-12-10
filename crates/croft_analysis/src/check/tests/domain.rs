@@ -251,7 +251,7 @@ fn lets_the_domain_body_pass_up_an_enum_of_errors_that_has_none_yet() {
 }
 
 /// A context with a generic function, value and translation, all exported.
-const GENERIC_CLINIC: &str = "context Clinic {\n export { same, Pair, Pairs }\n fn double(n: Int): Int = n * 2\n fn same<T>(item: T): T = item\n value Pair<A, B> { first: A  second: B }\n translation Pairs<T>(item: T): Pair<T, Int> = Pair { first: item, second: double(1) }\n}";
+const GENERIC_CLINIC: &str = "context Clinic {\n export { same, Pair, Pairs }\n fn double(n: Int): Int = n * 2\n fn same<T>(item: T): T = item\n value Pair<A, B> { first: A, second: B }\n translation Pairs<T>(item: T): Pair<T, Int> = Pair { first: item, second: double(1) }\n}";
 
 /// The errors checking `GENERIC_CLINIC` reports with a domain that runs `body`.
 fn generic_clinic_errors(body: &str) -> Vec<String> {

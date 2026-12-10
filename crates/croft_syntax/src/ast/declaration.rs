@@ -84,7 +84,7 @@ pub struct CalledPort {
 pub struct ValueDecl {
     pub doc: Vec<String>,
     pub name: Identifier,
-    /// `A` and `B` in `value Pair<A, B> { first: A  second: B }`.
+    /// `A` and `B` in `value Pair<A, B> { first: A, second: B }`.
     pub type_parameters: Vec<Identifier>,
     pub fields: Vec<Field>,
     pub invariants: Vec<Invariant>,

@@ -48,6 +48,7 @@ impl Parser {
 
         while !self.check(&end) {
             self.parse_service_member(&mut service)?;
+            self.end_item(&end, "operations")?;
         }
 
         self.advance();

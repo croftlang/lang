@@ -24,7 +24,6 @@ struct SourceLine {
 
 /// A bracket that has been opened and not yet closed.
 struct OpenBracket {
-    kind: TokenKind,
     /// The indentation of the line it was opened on.
     indent: usize,
 }
@@ -66,26 +65,15 @@ pub(crate) fn lay_out(source: &str, tokenized: &TokenizedSource) -> String {
 
         output.push_str(&INDENT.repeat(indent));
 
-        let open_at_start = open.len();
-
         for index in line.tokens.clone() {
             if index > line.tokens.start {
-                // Only a bracket opened on this line holds fields written side by side.
-                let inside = open
-                    .last()
-                    .filter(|_| open.len() > open_at_start)
-                    .map(|bracket| &bracket.kind);
-
-                output.push_str(space_between(tokens, &roles, index - 1, index, inside));
+                output.push_str(space_between(tokens, &roles, index - 1, index));
             }
 
             output.push_str(texts[index]);
 
             if is_opener(&tokens[index].kind) {
-                open.push(OpenBracket {
-                    kind: tokens[index].kind.clone(),
-                    indent,
-                });
+                open.push(OpenBracket { indent });
             } else if is_closer(&tokens[index].kind) {
                 open.pop();
             }

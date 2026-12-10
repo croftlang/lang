@@ -35,7 +35,7 @@ impl Parser {
 
         while !self.eat(&TokenKind::RightBrace) {
             paths.push(self.parse_path()?);
-            self.eat(&TokenKind::Comma);
+            self.end_item(&TokenKind::RightBrace, "names")?;
         }
 
         Ok(paths)
@@ -64,8 +64,12 @@ impl Parser {
                 alias = Some(self.expect_identifier()?);
             }
 
+            if self.check_word("from") && !self.peek().newline_before {
+                return Err(self.misplaced_from(list, &path.text()));
+            }
+
             names.push(ImportedName { path, alias });
-            self.eat(&TokenKind::Comma);
+            self.end_item(&TokenKind::RightBrace, "names")?;
         }
 
         Ok(names)
@@ -169,7 +173,7 @@ impl Parser {
         })
     }
 
-    /// Fields in braces, separated by commas or just spaces.
+    /// Fields in braces, separated by commas or new lines.
     pub(super) fn parse_field_block(&mut self) -> ParseResult<Vec<Field>> {
         self.expect(&TokenKind::LeftBrace)?;
 
@@ -177,7 +181,7 @@ impl Parser {
 
         while !self.eat(&TokenKind::RightBrace) {
             fields.push(self.parse_field()?);
-            self.eat(&TokenKind::Comma);
+            self.end_item(&TokenKind::RightBrace, "fields")?;
         }
 
         Ok(fields)
@@ -191,7 +195,7 @@ impl Parser {
 
         while !self.eat(&TokenKind::RightParen) {
             fields.push(self.parse_field()?);
-            self.eat(&TokenKind::Comma);
+            self.end_item(&TokenKind::RightParen, "fields")?;
         }
 
         Ok(fields)
