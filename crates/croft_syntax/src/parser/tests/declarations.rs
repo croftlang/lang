@@ -544,3 +544,26 @@ fn reads_a_constant_with_constraints() {
     let written: Vec<String> = constant.constraints.iter().map(|c| c.text()).collect();
     assert_eq!(written, vec!["Range(0, 9)"]);
 }
+
+/// A policy's body runs, so it goes after `=` like every other body.
+#[test]
+fn reads_a_policy_body_after_equals() {
+    let source = "context Shipping {\n policy Notify when Cargo.Delivered = {\n Unit\n }\n}";
+    let file = parse_ok(source);
+
+    let [ContextItem::Policy(policy)] = &only_context(&file).items[..] else {
+        panic!("expected a policy")
+    };
+
+    assert_eq!(policy.name.name, "Notify");
+    assert_eq!(policy.event.text(), "Cargo.Delivered");
+}
+
+/// The old form, with the body straight after the event, shows the new one.
+#[test]
+fn shows_the_new_form_for_a_policy_without_equals() {
+    assert_eq!(
+        parse_error("context Shipping {\n policy Notify when Cargo.Delivered {\n Unit\n }\n}"),
+        "a policy's body goes after `=`: `policy Notify when Cargo.Delivered = { ... }`"
+    );
+}

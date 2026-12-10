@@ -54,7 +54,7 @@ pub struct ServiceDecl {
     pub operations: Vec<FunctionDecl>,
 }
 
-/// `policy DropLootOnDefeat when Room.EnemyDefeated { ... }`
+/// `policy DropLootOnDefeat when Room.EnemyDefeated = { ... }`
 #[derive(Debug, Clone, PartialEq)]
 pub struct PolicyDecl {
     pub doc: Vec<String>,

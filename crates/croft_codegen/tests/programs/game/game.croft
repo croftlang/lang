@@ -31,7 +31,7 @@ aggregate Board {
 
 repository Boards for Board
 
-policy BonusOnScore when Board.Scored {
+policy BonusOnScore when Board.Scored = {
     issue AddBonus on Board(event.source)
 }
 

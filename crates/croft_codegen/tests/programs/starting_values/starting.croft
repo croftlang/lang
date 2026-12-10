@@ -46,7 +46,7 @@ aggregate Board {
 
 repository Boards for Board
 
-policy WelcomeOnOpen when Board.Opened {
+policy WelcomeOnOpen when Board.Opened = {
     issue Welcome(lives: event.lives, note: event.note) on Board(event.source)
 }
 

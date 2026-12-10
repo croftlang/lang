@@ -865,3 +865,34 @@ context Shipping {
               (integer)
               (integer))))
         (string)))))
+
+================================================================================
+A policy's body goes after =
+================================================================================
+
+context Shipping {
+  policy Notify when Cargo.Delivered = {
+    issue Close on Billing(event.source)
+  }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (context_declaration
+    (type_identifier)
+    (declaration_list
+      (policy_declaration
+        (type_identifier)
+        (path
+          (identifier)
+          (identifier))
+        (block
+          (issue_expression
+            (identifier)
+            (call_expression
+              (identifier)
+              (arguments
+                (field_expression
+                  (identifier)
+                  (field_identifier))))))))))
