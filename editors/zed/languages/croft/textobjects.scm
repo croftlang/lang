@@ -9,8 +9,10 @@
   (entity_declaration)
   (value_declaration)
   (enum_declaration)
+  (service_declaration)
   (port_declaration)
   (adapter_declaration)
+  (repository_declaration)
 ] @class.around
 
 (comment)+ @comment.around

@@ -21,3 +21,4 @@
 (aggregate_declaration (field_declaration name: (_) @name) @item)
 (value_declaration (record_body (field_declaration name: (_) @name) @item))
 (entity_declaration (record_body (field_declaration name: (_) @name) @item))
+(adapter_declaration (field_declaration name: (_) @name) @item)
