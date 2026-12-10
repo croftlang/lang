@@ -129,7 +129,7 @@ impl<'a> Checker<'a> {
 
                 (context.functions.iter())
                     .filter(|function| function.name.name.starts_with(&prefix))
-                    .filter(|function| !function.is_private)
+                    .filter(|function| context.exports_operation(&function.name.name))
                     .flat_map(|function| signature_places(scope, function, None))
                     .collect()
             }

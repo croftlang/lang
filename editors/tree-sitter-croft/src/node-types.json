@@ -2383,16 +2383,6 @@
             "named": true
           }
         ]
-      },
-      "visibility": {
-        "multiple": false,
-        "required": false,
-        "types": [
-          {
-            "type": "private",
-            "named": false
-          }
-        ]
       }
     }
   },
@@ -4304,6 +4294,10 @@
           "named": true
         },
         {
+          "type": "export_declaration",
+          "named": true
+        },
+        {
           "type": "function_declaration",
           "named": true
         }
@@ -5236,10 +5230,6 @@
   },
   {
     "type": "port",
-    "named": false
-  },
-  {
-    "type": "private",
     "named": false
   },
   {

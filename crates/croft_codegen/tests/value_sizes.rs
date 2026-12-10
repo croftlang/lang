@@ -98,11 +98,12 @@ fn a_let_with_a_length_is_kept_in_its_longest_value() {
     );
 }
 
-/// A private function's result holds the longest its body gives back.
+/// An operation its service doesn't export is private, so its result
+/// holds the longest its body gives back.
 #[test]
-fn a_private_result_holds_what_its_body_gives_back() {
+fn an_unexported_operations_result_holds_what_its_body_gives_back() {
     assert_eq!(
-        holds_and_from(span_of("private fn ", "greeting")),
+        holds_and_from(span_of("fn ", "greeting")),
         (Some(Holds::Characters(63)), SizeSource::Inferred)
     );
 }
@@ -116,15 +117,74 @@ fn a_function_not_exported_counts_as_private() {
     );
 }
 
-/// A private function's parameter holds the longest any call passes, and
+/// An unexported operation's parameter holds the longest any call passes, and
 /// takes only a view's bytes.
 #[test]
-fn a_private_parameter_holds_the_longest_argument() {
+fn an_unexported_parameter_holds_the_longest_argument() {
     let size = size_at(span_of("show(", "text"));
 
     assert_eq!(size.holds, Some(Holds::Characters(59)));
     assert_eq!(size.from, SizeSource::Inferred);
     assert_eq!(size.bytes, 4);
+}
+
+/// An operation its service exports can be called from other services, so
+/// its result keeps the target's default, while one it doesn't export is
+/// sized from its body.
+#[test]
+fn an_exported_operations_result_keeps_the_default() {
+    let folder = std::env::temp_dir().join(format!("croft_exported_{}", std::process::id()));
+    fs::create_dir_all(&folder).unwrap();
+
+    fs::write(
+        folder.join("croft.toml"),
+        "[package]\nname = \"exported\"\n\n[target.test]\nmain = \"Start.run\"\n",
+    )
+    .unwrap();
+
+    let source = "context Port\n\n\
+                  service Harbour {\n\
+                  \x20 export { notice }\n\n\
+                  \x20 fn notice(): String = quiet()\n\n\
+                  \x20 fn quiet(): String = \"Quiet\"\n\
+                  }\n\n\
+                  service Start {\n\
+                  \x20 fn run() {\n\
+                  \x20   calls { Console }\n\
+                  \x20 } = Console.print(Harbour.notice())\n\
+                  }\n";
+
+    fs::write(folder.join("main.croft"), source).unwrap();
+
+    let program = check_program(&folder);
+    let sizes = value_sizes(&program, "test").expect("sizes");
+
+    let at = |line: u32, column: u32| {
+        let span = Span {
+            source: croft_syntax::SourceId(0),
+            line,
+            column,
+        };
+
+        sizes.get(span).cloned().map(|size| (size.holds, size.from))
+    };
+
+    assert_eq!(
+        at(6, 6),
+        Some((
+            Some(Holds::Characters(32)),
+            SizeSource::Default {
+                setting: "strings_length".to_string(),
+                reason: None,
+            }
+        ))
+    );
+    assert_eq!(
+        at(8, 6),
+        Some((Some(Holds::Characters(5)), SizeSource::Inferred))
+    );
+
+    fs::remove_dir_all(folder).ok();
 }
 
 /// A value whose inferred size is more than any string holds is a build
@@ -150,7 +210,7 @@ fn a_let_longer_than_any_string_is_a_build_error() {
          \x20 } = {\n\
          \x20   twice(\"x\".repeat(Arguments.all().length()))\n\
          \x20 }\n\n\
-         \x20 private fn twice(a: String where Length(0, 40000)) {\n\
+         \x20 fn twice(a: String where Length(0, 40000)) {\n\
          \x20   calls { Console }\n\
          \x20 } = {\n\
          \x20   let report = \"\"\n\

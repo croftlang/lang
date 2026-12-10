@@ -8,6 +8,8 @@ context Echo {
     import { to_int } from Std.Text
 
     service Repeat {
+        export { run }
+
         fn run(): Unit {
             calls { Console, Arguments, Process }
         } = {

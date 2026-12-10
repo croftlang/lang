@@ -206,7 +206,7 @@ fn never_exports_what_holds_an_aggregate() {
     let leaks = [
         (
             "Enter",
-            "service Enter { fn run(room: Room): Unit = Unit }",
+            "service Enter {\n export { run }\n fn run(room: Room): Unit = Unit\n }",
             "parameter `room` names aggregate `Room`",
         ),
         (
@@ -216,12 +216,12 @@ fn never_exports_what_holds_an_aggregate() {
         ),
         (
             "Open",
-            "service Open { fn run(): Result<Unit, Room.Error> = Ok(Unit) }",
+            "service Open {\n export { run }\n fn run(): Result<Unit, Room.Error> = Ok(Unit)\n }",
             "its result names `Room.Error` of aggregate `Room`",
         ),
         (
             "Unlock",
-            "service Unlock { fn run(): Result<Unit, Room.Locked> = Ok(Unit) }",
+            "service Unlock {\n export { run }\n fn run(): Result<Unit, Room.Locked> = Ok(Unit)\n }",
             "its result names `Room.Locked` of aggregate `Room`",
         ),
         (
@@ -283,9 +283,18 @@ fn never_exports_what_holds_an_aggregate() {
         );
     }
 
+    // An operation its service doesn't export stays inside the context, so
+    // it may take the aggregate.
+    let kept = "export { Enter }\n\
+                service Enter {\n export { run }\n fn run(id: RoomId): Unit = Unit\n fn enter(room: Room): Unit = Unit\n }";
+    assert_eq!(
+        errors(&dungeon(&format!("{kept}\n{ROOM}"))),
+        Vec::<String>::new()
+    );
+
     let shared = "export { Enter, DungeonError, Room.Entered }\n\
                   enum DungeonError {\n include Room.Error\n }\n\
-                  service Enter { fn run(room: RoomId): Result<Unit, DungeonError> = Ok(Unit) }";
+                  service Enter {\n export { run }\n fn run(room: RoomId): Result<Unit, DungeonError> = Ok(Unit)\n }";
     assert_eq!(
         errors(&dungeon(&format!("{shared}\n{ROOM}"))),
         Vec::<String>::new()

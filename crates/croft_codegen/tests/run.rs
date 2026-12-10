@@ -1329,9 +1329,9 @@ fn makes_aggregates_through_factories() {
     run_program("factories");
 }
 
-/// A service split across two files, with `calls` for each file, private
-/// operations, and operations called from another context, in full and
-/// through an import.
+/// A service split across two files, with `calls` and an `export` for each
+/// file, operations it keeps to itself, and operations called from another
+/// context, in full and through an import.
 #[test]
 fn runs_the_operations_of_services() {
     run_program("services");

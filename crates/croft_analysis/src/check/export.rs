@@ -16,9 +16,18 @@ impl<'a> Checker<'a> {
     /// an aggregate out, by name or through what it exports.
     pub(super) fn check_exports(&mut self, context: &'a Context) {
         let name = &context.name.name;
+        let mut seen: Vec<String> = Vec::new();
 
         for path in &context.exports {
             let text = path.text();
+
+            if seen.contains(&text) {
+                let message = format!("`{text}` is already in `{name}`'s `export`");
+                self.error(message, path.span());
+                continue;
+            }
+
+            seen.push(text.clone());
 
             if let Some(aggregate) = self.owning_aggregate(name, &text) {
                 let message = format!(

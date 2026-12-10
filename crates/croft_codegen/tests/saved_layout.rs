@@ -50,6 +50,8 @@ fn program(include: &str, extra: &str) -> String {
     }}
 
     service Check {{
+        export {{ run }}
+
         fn run(): Result<Unit, Failure> {{
             calls {{ Bins }}
         }} = {{

@@ -21,6 +21,8 @@ context Send {
     }
 
     service Talk {
+        export { run }
+
         fn run(): Result<Unit, HttpError> {
             calls { Http, Console }
         } = {

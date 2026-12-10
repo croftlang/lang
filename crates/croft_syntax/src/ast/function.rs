@@ -35,8 +35,6 @@ pub struct FunctionDecl {
     /// The ports a service operation or domain calls: `calls { Screen, Keyboard }`.
     pub calls: Vec<CalledPort>,
     pub body: Option<Expr>,
-    /// `private fn describe(...)`: only the service's own operations can call it.
-    pub is_private: bool,
 }
 
 /// `service Movement { fn take(...) = ... }`, or the part of one written in a
@@ -45,6 +43,10 @@ pub struct FunctionDecl {
 pub struct ServiceDecl {
     pub doc: Vec<String>,
     pub name: Identifier,
+    /// The operations this part lets other services call: `export { play,
+    /// start }` before its `calls`. The parts of a service written in
+    /// different files each list their own, and they join.
+    pub exports: Vec<Identifier>,
     /// The ports this part's operations call when they don't list their own:
     /// `calls { Rooms, Screen }` before the first operation.
     pub calls: Vec<CalledPort>,

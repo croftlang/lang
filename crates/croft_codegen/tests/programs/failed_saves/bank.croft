@@ -28,6 +28,8 @@ context Bank {
   }
 
   service Keep {
+    export { run }
+
     fn run(): Result<Unit, Failure> {
       calls { Accounts, Files, Console, Arguments }
     } = {

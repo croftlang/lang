@@ -8,6 +8,8 @@ context Probe {
     import { to_bytes } from Std.Text
 
     service Open {
+        export { run }
+
         fn run(): Result<Unit, FileError> {
             calls { Files, Console, Arguments }
         } = {

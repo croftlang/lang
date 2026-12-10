@@ -7,6 +7,8 @@ context Fetch {
     import { to_bytes, to_text } from Std.Text
 
     service Talk {
+        export { run }
+
         fn run(): Result<Unit, HttpError> {
             calls { Http, Console }
         } = {

@@ -17,6 +17,8 @@ context Packets {
 
   // The given number, which every run wants as a byte, in the place it names.
   service Check {
+    export { run }
+
     fn run(): Result<Unit, WrongAnswer> {
       calls { Arguments }
     } = {

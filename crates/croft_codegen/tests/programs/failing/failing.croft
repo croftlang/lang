@@ -5,6 +5,8 @@ context Shop {
     error Closed
 
     service Open {
+        export { run }
+
         fn run(): Result<Unit, Closed> = Err(Closed)
     }
 }

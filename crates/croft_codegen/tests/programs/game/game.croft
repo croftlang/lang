@@ -49,6 +49,8 @@ fn check(ok: Bool): Result<Unit, WrongAnswer> = {
 }
 
 service Play {
+    export { run }
+
     fn run(board: Board): Result<Unit, GameError> {
         calls { Boards }
     } = {
@@ -62,6 +64,8 @@ service Play {
 // Changes a board but never saves it, so its Scored event must not reach
 // the policy when this service ends.
 service Tamper {
+    export { run }
+
     fn run(board: Board): Result<Unit, GameError> = {
         let changed = issue Score(amount: 10) on board?
         check(changed.points == board.points + 10)?

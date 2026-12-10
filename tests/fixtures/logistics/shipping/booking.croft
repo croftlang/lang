@@ -10,6 +10,7 @@ enum ShippingError {
 
 // Books cargo and plans its route.
 service Booking {
+  export { set_up, route }
   calls { Cargos }
 
   // Books a cargo from Hong Kong to Helsinki, due in 30 days. It starts
@@ -33,6 +34,7 @@ service Booking {
 
 // Registers what the dock terminals report.
 service Handling {
+  export { register_reports }
   calls { HandlingReports, Cargos, HandlingEvents, Clock }
 
   // Registers every report from the dock terminals until they have no more.
@@ -50,7 +52,7 @@ service Handling {
   }
 
   // Registers what a dock reported, dated today. The cargo must exist.
-  private fn register(report: HandlingReport): Result<Unit, ShippingError> {
+  fn register(report: HandlingReport): Result<Unit, ShippingError> {
     calls { Cargos, HandlingEvents, Clock }
   } = {
     let cargo = Cargos.find(report.tracking_id)?
@@ -66,6 +68,8 @@ service Handling {
 
 // Answers customers asking after their cargo.
 service Tracking {
+  export { track }
+
   // Prints where the cargo is, for a customer asking after it.
   fn track(tracking_id: TrackingId): Result<Unit, ShippingError> {
     calls { Cargos, Console }

@@ -36,6 +36,8 @@ fn count_three(number: Int): Int = {
 
 // A service's result, grown in a block after a `let` of its own.
 service Gather {
+    export { run }
+
     fn run(number: Int): List<Int> where Length(0, 2) = {
         let first = [number]
         first.add(number).add(number)

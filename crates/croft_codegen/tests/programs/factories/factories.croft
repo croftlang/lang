@@ -59,6 +59,8 @@ fn is_past_target(error: Board.Error): Bool = match error {
 
 // Makes a board and saves it, so its Opened event is kept.
 service OpenAndSave {
+    export { run }
+
     fn run(id: BoardId): Result<Unit, GameError> {
         calls { Boards }
     } = {
@@ -69,6 +71,8 @@ service OpenAndSave {
 
 // Makes a board but never saves it, so its Opened event is dropped.
 service OpenOnly {
+    export { run }
+
     fn run(id: BoardId): Result<Unit, GameError> = {
         let board = Board.Open(id: id, points: 0, target: 5)?
         check(board.target == 5)?

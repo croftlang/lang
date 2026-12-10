@@ -501,14 +501,14 @@ fn explains_a_body_written_without_equals() {
     );
 }
 
-/// A private operation keeps `private` in the form the message shows.
+/// An operation's form in the message is written as in its service.
 #[test]
-fn explains_a_private_body_written_without_equals() {
+fn explains_an_operation_body_written_without_equals() {
     assert_eq!(
         parse_error(
-            "context Shipping {\n service Run {\n private fn describe(x: Int): String {\n let y = x\n \"y\"\n }\n }\n}"
+            "context Shipping {\n service Run {\n fn describe(x: Int): String {\n let y = x\n \"y\"\n }\n }\n}"
         ),
-        "`{ ... }` straight after the signature is the contract block, which holds constraints, not a body: write `private fn describe(...): String = { ... }`"
+        "`{ ... }` straight after the signature is the contract block, which holds constraints, not a body: write `fn describe(...): String = { ... }`"
     );
 }
 

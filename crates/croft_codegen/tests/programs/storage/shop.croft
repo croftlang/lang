@@ -106,6 +106,8 @@ context Shop {
     }
 
     service Check {
+        export { run }
+
         fn run(): Result<Unit, Failure> {
             calls { Shelves, Files, Console }
         } = {

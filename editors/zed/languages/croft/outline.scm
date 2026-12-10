@@ -13,7 +13,7 @@
 (identity_declaration "identity" @context name: (_) @name) @item
 (constraint_declaration "constraint" @context name: (_) @name) @item
 (service_declaration "service" @context name: (_) @name) @item
-(function_declaration visibility: _? @context kind: _ @context name: (_) @name) @item
+(function_declaration kind: _ @context name: (_) @name) @item
 (policy_declaration "policy" @context name: (_) @name) @item
 (port_declaration "port" @context name: (_) @name) @item
 (adapter_declaration "adapter" @context name: (_) @name "for" @context port: (_) @context) @item

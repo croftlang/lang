@@ -9,34 +9,25 @@ use crate::token::TokenKind;
 impl Parser {
     /// Anything with a signature: a name, parameters, a return type with
     /// constraints, a contract block and a body after `=`. Only the name is
-    /// required.
-    pub(super) fn parse_function(&mut self) -> ParseResult<FunctionDecl> {
-        self.parse_signature(false)
+    /// required. `owner` says what it belongs to, for the message about the
+    /// old `private`.
+    pub(super) fn parse_function(&mut self, owner: Owner) -> ParseResult<FunctionDecl> {
+        self.reject_private(owner)?;
+        self.parse_signature(owner)
     }
 
-    /// One operation of a service: `fn take(...) = ...`, or
-    /// `private fn describe(...) = ...` for one only the service's own
-    /// operations can call.
-    pub(super) fn parse_service_operation(&mut self) -> ParseResult<FunctionDecl> {
-        // A doc comment sits on the first word, which is `private` when there is one.
-        let doc = self.doc();
-        let is_private = self.check_word("private");
-
-        if is_private {
-            self.advance();
-        }
-
-        let mut operation = self.parse_signature(true)?;
-        operation.doc = doc;
+    /// One operation of the service `service`: `fn take(...) = ...`.
+    pub(super) fn parse_service_operation(&mut self, service: &str) -> ParseResult<FunctionDecl> {
+        let mut operation = self.parse_function(Owner::Service(service))?;
         operation.kind = FunctionKind::Service;
-        operation.is_private = is_private;
 
         Ok(operation)
     }
 
     /// `private` in front of a function, command, factory, translation or
-    /// operation that isn't a service's, where it means nothing.
-    pub(super) fn reject_private(&self) -> ParseResult<()> {
+    /// operation. It once kept a service's operation to its own service,
+    /// which its `export` now decides, so it gets an error saying so.
+    pub(super) fn reject_private(&self, owner: Owner) -> ParseResult<()> {
         let function = matches!(
             self.peek_nth(1).kind,
             TokenKind::Keyword(
@@ -48,20 +39,18 @@ impl Parser {
             return Ok(());
         }
 
-        let message = "only a service's operations can be private";
-        Err(Diagnostic::new(message, self.span()))
+        let name = match &self.peek_nth(2).kind {
+            TokenKind::Identifier(name) => name.clone(),
+            _ => "it".to_string(),
+        };
+
+        Err(Diagnostic::new(owner.private_message(&name), self.span()))
     }
 
-    /// A function, command, factory, translation or operation. `in_service`
-    /// says whether it is a service's operation, which decides what the old
-    /// `fn private name` form is told.
-    fn parse_signature(&mut self, in_service: bool) -> ParseResult<FunctionDecl> {
+    /// A function, command, factory, translation or operation. `owner`
+    /// decides what the old `fn private name` form is told.
+    fn parse_signature(&mut self, owner: Owner) -> ParseResult<FunctionDecl> {
         let doc = self.doc();
-
-        // `private` before `fn` was read by the service operation calling this.
-        let after_private = in_service
-            && (self.position.checked_sub(1))
-                .is_some_and(|before| self.tokens[before].kind == private_word());
 
         let kind = match self.advance().kind {
             TokenKind::Keyword(Keyword::Fn) => FunctionKind::Function,
@@ -71,7 +60,7 @@ impl Parser {
             _ => unreachable!("only called on a function keyword"),
         };
 
-        self.reject_private_after_fn(kind, in_service)?;
+        self.reject_private_after_fn(kind, owner)?;
 
         let name = self.expect_identifier()?;
         let type_parameters = self.parse_type_parameters()?;
@@ -100,8 +89,7 @@ impl Parser {
         };
 
         let signature = || {
-            let private = if after_private { "private " } else { "" };
-            let mut text = format!("{private}{word} {}", name.name);
+            let mut text = format!("{word} {}", name.name);
 
             if has_parameters {
                 text.push_str("(...)");
@@ -141,30 +129,22 @@ impl Parser {
             preconditions,
             calls,
             body,
-            is_private: false,
         })
     }
 
-    /// `private` was once written after `fn`, `fn private describe(...)`, so
-    /// that form gets an error that shows the new one. `fn private(...)` is
+    /// `private` was once also written after `fn`, `fn private describe(...)`,
+    /// so that form gets the same error as `private fn`. `fn private(...)` is
     /// still a function called `private`: only a name after it is the old form.
-    fn reject_private_after_fn(&self, kind: FunctionKind, in_service: bool) -> ParseResult<()> {
+    fn reject_private_after_fn(&self, kind: FunctionKind, owner: Owner) -> ParseResult<()> {
         let old_form = kind == FunctionKind::Function
             && self.check_word("private")
             && matches!(self.peek_nth(1).kind, TokenKind::Identifier(_));
 
-        if !old_form {
+        let (true, TokenKind::Identifier(name)) = (old_form, &self.peek_nth(1).kind) else {
             return Ok(());
-        }
-
-        let message = match &self.peek_nth(1).kind {
-            TokenKind::Identifier(name) if in_service => {
-                format!("`private` comes before `fn`: `private fn {name}`")
-            }
-            _ => "only a service's operations can be private".to_string(),
         };
 
-        Err(Diagnostic::new(message, self.span()))
+        Err(Diagnostic::new(owner.private_message(name), self.span()))
     }
 
     /// `policy DropLootOnDefeat when Room.EnemyDefeated { ... }`
@@ -210,7 +190,34 @@ impl Parser {
     }
 }
 
-/// The word `private`, which is a name to the lexer.
-fn private_word() -> TokenKind {
-    TokenKind::Identifier("private".to_string())
+/// What a function, command or operation belongs to, which decides what
+/// the old `private` in front of it is told.
+#[derive(Clone, Copy)]
+pub(super) enum Owner<'a> {
+    /// An operation of the service with this name.
+    Service(&'a str),
+    /// A function or translation of the context with this name.
+    Context(&'a str),
+    /// A command, factory, or an operation of a port, adapter or repository.
+    Other,
+}
+
+impl Owner<'_> {
+    /// The error for `private` written on `name`, saying what to do now.
+    fn private_message(self, name: &str) -> String {
+        let (owner, what) = match self {
+            Owner::Service(service) => (service, "operations"),
+            Owner::Context(context) => (context, "functions"),
+            Owner::Other => {
+                return "`private` is gone, so drop it: a context's or a service's `export` \
+                        decides what other code can call"
+                    .to_string();
+            }
+        };
+
+        format!(
+            "`private` is gone: `{owner}`'s {what} are private unless its `export` lists \
+             them, so drop `private` and leave `{name}` out of `export {{ ... }}`"
+        )
+    }
 }

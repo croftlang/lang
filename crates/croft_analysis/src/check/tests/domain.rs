@@ -3,7 +3,7 @@
 use super::check_files;
 
 /// A context that exports a service that fails.
-const SHOP: &str = "context Shop {\n export { Open }\n error Closed\n service Open { fn run(): Result<Unit, Closed> = Err(Closed) }\n}";
+const SHOP: &str = "context Shop {\n export { Open }\n error Closed\n service Open {\n export { run }\n fn run(): Result<Unit, Closed> = Err(Closed) }\n}";
 /// A context with an aggregate and nothing exported.
 const STOCK: &str =
     "context Stock {\n identity ItemId for Item: Int\n aggregate Item { id: ItemId }\n}";

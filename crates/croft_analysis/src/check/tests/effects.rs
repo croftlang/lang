@@ -233,7 +233,7 @@ fn an_enum_that_includes_an_empty_error_set_passes_it_up() {
              command Seal = {{\n Unit\n }}\n }}\n\
              aggregate Crate {{\n id: CrateId\n }}\n\
              enum StoreError {{\n {enum_body}\n }}\n\
-             service Count {{ fn run(): Result<Int, StoreError> = {{\n\
+             service Count {{\n export {{ run }}\n fn run(): Result<Int, StoreError> = {{\n\
              let pack = Pack.Open(id: 1)?\n let sealed = issue Seal on pack?\n 1\n }} }}\n\
              enum ShopError {{\n include StoreError\n }}\n\
              service Total {{ fn run(): Result<Int, ShopError> = Count.run()? + 1 }}\n\

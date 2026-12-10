@@ -7,6 +7,8 @@ context Paths {
     import { to_bytes, to_text } from Std.Text
 
     service Write {
+        export { run }
+
         fn run(): Result<Unit, FileError> {
             calls { Files, Console, Arguments }
         } = {

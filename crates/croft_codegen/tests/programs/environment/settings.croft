@@ -4,6 +4,8 @@ context Settings {
     export { Show }
 
     service Show {
+        export { run }
+
         fn run(): Unit {
             calls { Console, Arguments, Environment }
         } = {

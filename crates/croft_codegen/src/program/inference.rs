@@ -319,18 +319,11 @@ impl<'a> Generator<'a> {
     }
 
     /// Whether every call to `function` is in sight, so its result and
-    /// parameters get inferred sizes: a `private fn`, or a context's
-    /// function that its `export` doesn't list (decisions 1a and 2a).
+    /// parameters get inferred sizes: a service's operation that its
+    /// `export` doesn't list, or a context's function that its `export`
+    /// doesn't list (decisions 1a and 2a).
     pub fn is_private(&self, function: &Resolved) -> bool {
-        let Some(decl) = self.function_decl(function) else {
-            return false;
-        };
-
-        if decl.is_private {
-            return true;
-        }
-
-        if function.kind != SymbolKind::Function {
+        if self.function_decl(function).is_none() {
             return false;
         }
 
@@ -338,10 +331,17 @@ impl<'a> Generator<'a> {
             return false;
         };
 
-        // A generic's instance is exported when the generic is.
-        let name = function.name.split('<').next().unwrap_or(&function.name);
+        match function.kind {
+            SymbolKind::Operation => !context.exports_operation(&function.name),
+            SymbolKind::Function => {
+                // A generic's instance is exported when the generic is.
+                let name = function.name.split('<').next().unwrap_or(&function.name);
 
-        !(context.exports.iter()).any(|path| path.text() == name || path.text() == function.name)
+                !(context.exports.iter())
+                    .any(|path| path.text() == name || path.text() == function.name)
+            }
+            _ => false,
+        }
     }
 
     /// How many characters or values a string or `Bytes` of `ty` holds,

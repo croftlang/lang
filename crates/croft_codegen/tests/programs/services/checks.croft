@@ -13,6 +13,8 @@ fn check(ok: Bool): Result<Unit, WrongAnswer> = {
 }
 
 service Sums {
+    export { seven }
+
     // Twice three, then one more.
     fn seven(): Int = {
         Counter.add_twice(3)
@@ -31,7 +33,7 @@ service Checks {
     }
 
     // Calls another operation of its own service by its own name.
-    private fn first_double(amount: Int): Int = double(amount) * 2
+    fn first_double(amount: Int): Int = double(amount) * 2
 
     fn double(amount: Int): Int = amount * 2
 }

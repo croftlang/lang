@@ -211,6 +211,7 @@ impl<'a> Checker<'a> {
         }
 
         self.check_services(context);
+        self.check_service_exports(context);
 
         for policy in &context.policies {
             self.check_policy(&scope, policy);
