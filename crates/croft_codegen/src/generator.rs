@@ -10,8 +10,9 @@ use croft_analysis::{Facts, Model, Program, Type};
 use crate::program::inference::{Inferred, Seen};
 use crate::program::serialize::Serializer;
 use crate::report::InferredValue;
+use crate::size_hints::Observed;
 use crate::types::memory::Layout;
-use crate::types::sizes::Sizes;
+use crate::types::sizes::{Sizes, DEFAULT_LIST_CAPACITY};
 use crate::value_sizes::{SizeSource, ValueSizes};
 
 /// Generates the C for one program on one target.
@@ -91,6 +92,24 @@ pub struct Generator<'a> {
     /// Each `let` kept in its inferred size in the final C, with the
     /// function it's in, so a stack too deep can name the largest.
     pub(crate) inferred_values: RefCell<Vec<InferredValue>>,
+    /// Whether writing notes each value given to a field and what each
+    /// function's body gives back, for size hints.
+    pub(crate) observing: Cell<bool>,
+    /// What writing saw while `observing`.
+    pub(crate) observed: RefCell<Observed>,
+}
+
+/// The target's defaults for values with no `Length`, set apart from
+/// `croft.toml`: size hints move them to find which sizes come from them,
+/// and try the `strings_length` a hint suggests.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Defaults {
+    /// In place of the target's `strings_length`.
+    pub strings_length: Option<u16>,
+    /// In place of the target's `bytes_length`.
+    pub bytes_length: Option<u16>,
+    /// In place of the items a list, set or map with no `Length` holds.
+    pub list: Option<i64>,
 }
 
 /// A copy of a constraint written for longer strings or `Bytes`: the
@@ -100,6 +119,15 @@ pub(crate) type ConstraintCopy = (Resolved, String, Vec<(String, Type)>);
 impl<'a> Generator<'a> {
     /// Reads the target's port bindings from `croft.toml` and finds what runs first.
     pub fn new(program: &'a Program, target: &str) -> Result<Generator<'a>, String> {
+        Generator::with_defaults(program, target, Defaults::default())
+    }
+
+    /// A generator as `new` makes, with `defaults` in place of the target's.
+    pub(crate) fn with_defaults(
+        program: &'a Program,
+        target: &str,
+        defaults: Defaults,
+    ) -> Result<Generator<'a>, String> {
         let model = Model::new(program);
 
         let Some(manifest) = &program.manifest else {
@@ -160,7 +188,13 @@ impl<'a> Generator<'a> {
             }
         }
 
-        let sizes = Sizes::measure(program, &model, target_config);
+        let mut target_config = target_config.clone();
+        target_config.strings_length =
+            (defaults.strings_length).unwrap_or(target_config.strings_length);
+        target_config.bytes_length = (defaults.bytes_length).unwrap_or(target_config.bytes_length);
+
+        let default_list = defaults.list.unwrap_or(DEFAULT_LIST_CAPACITY);
+        let sizes = Sizes::measure(program, &model, &target_config, default_list);
 
         let mut generator = Generator {
             program,
@@ -194,6 +228,8 @@ impl<'a> Generator<'a> {
             settling: Cell::default(),
             let_sources: RefCell::default(),
             inferred_values: RefCell::default(),
+            observing: Cell::default(),
+            observed: RefCell::default(),
         };
 
         generator.make_room_for_storage();

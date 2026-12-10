@@ -30,7 +30,10 @@ impl<'g, 'a> Writer<'g, 'a> {
                 )
             }
             ExprKind::Name(name) => match self.lookup(name) {
-                Some((c, ty)) if self.views.contains(&c) => (c, ty),
+                Some((c, ty)) if self.views.contains(&c) => {
+                    self.note_evaluated(value, &ty);
+                    (c, ty)
+                }
                 _ => {
                     let (c, ty) = self.eval(value, Some(&Type::String));
 
@@ -100,12 +103,14 @@ impl<'g, 'a> Writer<'g, 'a> {
                 let made = self.type_of(value, Some(ty));
                 let c = self.call(value, callee, arguments, &made, Some((target, ty)));
                 let from = self.bounded_type(&c, &made);
+                self.note_evaluated(value, &from);
                 self.store(target, c, &from, ty);
             }
             // A native's `Bytes` are written straight into a target of their
             // size.
             ExprKind::Native(function, arguments) if gives_bytes(ty) => {
                 let c = self.native_into(&function.name, arguments, Some(ty), Some((target, ty)));
+                self.note_evaluated(value, ty);
                 self.store(target, c, ty, ty);
             }
             // Joined text goes straight into a target with room for all of it.

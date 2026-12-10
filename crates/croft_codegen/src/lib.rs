@@ -12,6 +12,8 @@ mod names;
 mod program;
 /// The memory size report.
 mod report;
+/// Suggested sizes, and the bytes they'd save, for `croft size` and the editor.
+mod size_hints;
 /// C type definitions and sizes.
 mod types;
 /// How much each value holds on a target, for the editor's hover.
@@ -24,6 +26,7 @@ pub use report::{
     generate_with_report, size_report, Capacities, FrameSize, InferredValue, SizeReport, Stack,
     TypeSize,
 };
+pub use size_hints::{size_hints, sizes_and_hints, SizeHint};
 pub use value_sizes::{value_sizes, Holds, SizeSource, ValueSize, ValueSizes};
 
 /// One generated file: its name and its contents.

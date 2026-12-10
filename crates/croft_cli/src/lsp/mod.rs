@@ -9,6 +9,7 @@
 //! asks something.
 
 mod completion;
+mod hints;
 mod lookup;
 mod position;
 mod session;
@@ -81,6 +82,7 @@ pub fn run() -> Result<(), String> {
         connection: &connection,
         session: Session::new(workspace_root(&params)),
         changed: HashSet::new(),
+        hinted: HashSet::new(),
     };
 
     server.serve()?;
@@ -106,6 +108,10 @@ struct Server<'a> {
     session: Session,
     /// Files changed since their projects were last checked.
     changed: HashSet<PathBuf>,
+    /// Projects whose next check sends their size hints too: those a file
+    /// was opened or saved in. Working them out writes the program for
+    /// every target, so typing doesn't wait for it.
+    hinted: HashSet<PathBuf>,
 }
 
 impl Server<'_> {
@@ -152,8 +158,11 @@ impl Server<'_> {
         let mut checked = HashSet::new();
 
         for path in std::mem::take(&mut self.changed) {
-            if checked.insert(self.session.project_key(&path)) {
-                self.refresh(&path);
+            let key = self.session.project_key(&path);
+
+            if checked.insert(key.clone()) {
+                let hints = self.hinted.remove(&key);
+                self.refresh(&path, hints);
             }
         }
     }
@@ -198,6 +207,12 @@ impl Server<'_> {
     fn notification(&mut self, notification: Notification) {
         let method = notification.method.clone();
 
+        // Opening or saving a file sends its project's size hints.
+        let hinted = matches!(
+            method.as_str(),
+            DidOpenTextDocument::METHOD | DidSaveTextDocument::METHOD
+        );
+
         let changed = match method.as_str() {
             DidOpenTextDocument::METHOD => notification_params::<DidOpenTextDocument>(notification)
                 .and_then(|p| {
@@ -227,17 +242,27 @@ impl Server<'_> {
 
         // The standard library's files are only there to be read.
         if let Some(path) = changed.filter(|path| standard::source_at(path).is_none()) {
+            if hinted {
+                self.hinted.insert(self.session.project_key(&path));
+            }
+
             self.changed.insert(path);
         }
     }
 
-    /// Checks the project a file belongs to again, and sends its errors.
-    fn refresh(&mut self, path: &Path) {
+    /// Checks the project a file belongs to again, and sends its errors,
+    /// and with `hints` its size hints, when it has no errors.
+    fn refresh(&mut self, path: &Path, hints: bool) {
         let Ok(key) = self.session.refresh(path) else {
             return;
         };
 
         let state = &self.session.projects[&key];
+
+        let hints = match hints && state.diagnostics.is_empty() {
+            true => hints::hint_messages(state),
+            false => Vec::new(),
+        };
 
         for file in &state.files {
             let Some(uri) = path_to_uri(&file.path) else {
@@ -246,15 +271,26 @@ impl Server<'_> {
 
             let text = self.session.current_text(file);
 
-            let diagnostics = state
-                .diagnostics
-                .iter()
+            let errors = (state.diagnostics.iter())
                 .filter(|diagnostic| diagnostic.span.source == file.id)
-                .map(|diagnostic| Diagnostic {
-                    range: word_range(text, diagnostic.span),
-                    severity: Some(DiagnosticSeverity::ERROR),
+                .map(|diagnostic| {
+                    (
+                        diagnostic.span,
+                        &diagnostic.message,
+                        DiagnosticSeverity::ERROR,
+                    )
+                });
+
+            let hinted = (hints.iter())
+                .filter(|(span, _)| span.source == file.id)
+                .map(|(span, message)| (*span, message, DiagnosticSeverity::HINT));
+
+            let diagnostics = (errors.chain(hinted))
+                .map(|(span, message, severity)| Diagnostic {
+                    range: word_range(text, span),
+                    severity: Some(severity),
                     source: Some("croft".to_string()),
-                    message: diagnostic.message.clone(),
+                    message: message.clone(),
                     ..Diagnostic::default()
                 })
                 .collect();

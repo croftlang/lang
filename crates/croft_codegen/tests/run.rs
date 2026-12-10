@@ -2188,8 +2188,7 @@ fn packs_bool_fields_into_bits() {
     fs::remove_dir_all(output).ok();
 }
 
-/// `croft size`: what each kept type takes, the largest frames, what sizes
-/// working strings, and whole numbers that a Range would shrink.
+/// `croft size`: what each kept type takes and the largest frames.
 #[test]
 fn reports_sizes_for_a_target() {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/repository_operations");
@@ -2203,14 +2202,6 @@ fn reports_sizes_for_a_target() {
         "{report:?}"
     );
     assert!(!report.frames.is_empty(), "{report:?}");
-    assert!(
-        report.unranged_numbers.contains(&"Till.cash".to_string()),
-        "{report:?}"
-    );
-    assert!(
-        !report.unranged_numbers.contains(&"Shelf.stock".to_string()),
-        "{report:?}"
-    );
 }
 
 /// Strings get the room they can need, and keep their values through

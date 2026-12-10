@@ -83,6 +83,10 @@ pub struct Sizes {
     pub alignment: i64,
     /// The least bytes a struct is aligned to on the target, for `croft size`.
     pub struct_alignment: i64,
+    /// How many items a list, set or map with no `Length` holds:
+    /// `DEFAULT_LIST_CAPACITY`, unless size hints moved it to see which
+    /// sizes come from it.
+    pub default_list: i64,
     /// The longest list of each item type any constraint allows.
     list_capacity: HashMap<Type, i64>,
     /// The most entries each type of map can hold.
@@ -95,7 +99,12 @@ impl Sizes {
     /// Reads every `Length` in the program to work out its sizes. A `Bytes`
     /// with none holds the target's `bytes_length` values, and a string its
     /// `strings_length` characters.
-    pub fn measure(program: &Program, model: &Model, target: &TargetConfig) -> Sizes {
+    pub fn measure(
+        program: &Program,
+        model: &Model,
+        target: &TargetConfig,
+        default_list: i64,
+    ) -> Sizes {
         let bytes_length = i64::from(target.bytes_length);
         let strings_length = i64::from(target.strings_length);
 
@@ -107,6 +116,7 @@ impl Sizes {
             pointer_size: i64::from(target.pointer_size),
             alignment: i64::from(target.alignment),
             struct_alignment: i64::from(target.struct_alignment),
+            default_list,
             list_capacity: HashMap::new(),
             map_capacity: HashMap::new(),
             set_capacity: HashMap::new(),
@@ -258,7 +268,7 @@ impl Sizes {
                     let list = self
                         .list_capacity
                         .entry((**item).clone())
-                        .or_insert(DEFAULT_LIST_CAPACITY);
+                        .or_insert(self.default_list);
 
                     *list = (*list).max(longest);
                 }
@@ -271,7 +281,7 @@ impl Sizes {
                 let list = self
                     .list_capacity
                     .entry((**item).clone())
-                    .or_insert(DEFAULT_LIST_CAPACITY);
+                    .or_insert(self.default_list);
 
                 *list = (*list).max(longest);
             }
@@ -284,7 +294,7 @@ impl Sizes {
         self.map_capacity
             .get(&unbounded(map))
             .copied()
-            .unwrap_or(DEFAULT_LIST_CAPACITY)
+            .unwrap_or(self.default_list)
     }
 
     /// The most items a set of this type can hold.
@@ -292,7 +302,7 @@ impl Sizes {
         self.set_capacity
             .get(&unbounded(set))
             .copied()
-            .unwrap_or(DEFAULT_LIST_CAPACITY)
+            .unwrap_or(self.default_list)
     }
 
     /// The hash index a map or set of this type keeps, or `None` for a small
@@ -323,6 +333,6 @@ impl Sizes {
         self.list_capacity
             .get(&unbounded(item))
             .copied()
-            .unwrap_or(DEFAULT_LIST_CAPACITY)
+            .unwrap_or(self.default_list)
     }
 }

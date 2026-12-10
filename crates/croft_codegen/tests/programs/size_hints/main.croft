@@ -1,0 +1,72 @@
+// Fields, results and settings a size hint can suggest a size for. Every
+// value a `Note` gets is a literal or a join of them, except `body`, which
+// comes from the program's arguments, so its size isn't known.
+context Hints
+
+export { Start, summary, Note }
+
+value Note {
+  text: String
+  title: String where Length(1, 40)
+  body: String
+  stops: List<String>
+  count: Int
+  route: String
+}
+
+enum Stop {
+  Quay(name: String)
+  Anchorage
+}
+
+fn summary(n: Int): String where Length(0, 50) = {
+  if n > 3 {
+    "long one"
+  }
+  "total"
+}
+
+fn note_for(n: Int, typed: String): Note = {
+  if n > 2 {
+    Note {
+      text: "Leith"
+      title: "Quay"
+      body: typed
+      stops: ["Leith", "Rotterdam"]
+      count: 3
+      route: "Rotterdam to Hamburg " + "by the late ferry boat"
+    }
+  }
+  Note {
+    text: "Rotterdam harbour"
+    title: "Dock"
+    body: typed
+    stops: []
+    count: 7
+    route: "Leith"
+  }
+}
+
+fn stop_for(n: Int): Stop = {
+  if n > 1 {
+    Stop.Anchorage
+  }
+  Stop.Quay(name: "Leith")
+}
+
+service Start {
+  fn run(): Unit {
+    calls { Arguments, Console }
+  } = {
+    let all = Arguments.all()
+    let n = all.length()
+    let note = note_for(n, all.get(0).unwrap_or(""))
+    let stop = stop_for(n)
+    Console.print(note.text + note.title + note.route + summary(n))
+    Console.print(note.count.to_string())
+    match stop {
+      Stop.Quay(name) -> Console.print(name)
+      Stop.Anchorage -> Console.print("anchored")
+    }
+  }
+}

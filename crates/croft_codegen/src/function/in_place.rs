@@ -46,6 +46,8 @@ impl<'g, 'a> Writer<'g, 'a> {
                     .map_or(Type::Unknown, |(_, ty)| ty.clone());
 
                 let value = self.ready_field(&named, &name, given.value.as_ref(), &field_type);
+                let site = given.value.as_ref();
+                self.observe_field(&named, &name, &field_type, site, given.name.span);
                 (name, value)
             })
             .collect();

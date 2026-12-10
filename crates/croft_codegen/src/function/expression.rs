@@ -46,6 +46,7 @@ impl<'g, 'a> Writer<'g, 'a> {
     pub fn eval(&mut self, value: &Expr, want: Option<&Type>) -> (String, Type) {
         let (c, ty) = self.eval_unbounded(value, want);
         let ty = self.bounded_type(&c, &ty);
+        self.note_evaluated(value, &ty);
 
         (c, ty)
     }

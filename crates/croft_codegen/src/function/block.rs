@@ -211,6 +211,10 @@ impl<'g, 'a> Writer<'g, 'a> {
                         );
 
                     if in_place {
+                        if let Some((_, Some(owner))) = &own {
+                            self.observe_unknown_field(owner, &name.name, value.span);
+                        }
+
                         if own.is_none() {
                             self.check_let(&name.name);
                         }
@@ -241,6 +245,10 @@ impl<'g, 'a> Writer<'g, 'a> {
                     match own {
                         Some((prefix, owner)) => {
                             self.write_field(owner.as_ref(), &prefix, &name.name, &c);
+
+                            if let Some(owner) = &owner {
+                                self.observe_field(owner, &name.name, &ty, Some(value), value.span);
+                            }
 
                             if is_adapter_field {
                                 self.check_adapter_field(&name.name, &target, &ty);

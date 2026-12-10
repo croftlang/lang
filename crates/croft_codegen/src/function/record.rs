@@ -157,6 +157,11 @@ impl<'g, 'a> Writer<'g, 'a> {
                 }
             });
 
+            if let Some(owner) = owner {
+                let site = given.value.as_ref();
+                self.observe_field(owner, name, &field_type, site, given.name.span);
+            }
+
             // A value assigned in place is already in its field.
             let Some(value) = value else { continue };
 
@@ -229,6 +234,10 @@ impl<'g, 'a> Writer<'g, 'a> {
                 let c = self.view(value);
                 let label = format!("{}.{variant}: {name}", owner.name);
                 self.store_text(&place, &c, i64::from(*capacity), &label);
+                if !is_error {
+                    self.observe_field(owner, name, field_type, Some(value), value.span);
+                }
+
                 continue;
             }
 
@@ -246,6 +255,10 @@ impl<'g, 'a> Writer<'g, 'a> {
             }
 
             self.assign(&place, value, field_type);
+
+            if !is_error {
+                self.observe_field(owner, name, field_type, Some(value), value.span);
+            }
         }
 
         self.check_variant(&temp, owner, &info, ty);

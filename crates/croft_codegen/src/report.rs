@@ -8,6 +8,7 @@ use croft_analysis::symbols::SymbolKind;
 use croft_analysis::{Program, Type};
 
 use crate::c_source::{self, Declaration, Function};
+use crate::generator::Defaults;
 use crate::types::memory::{round_up, Layout};
 use crate::{GeneratedFile, Generator};
 
@@ -39,9 +40,17 @@ pub struct SizeReport {
     pub bytes: Option<Capacities>,
     /// How many items lists of each item type hold, by list type.
     pub lists: Vec<(String, Capacities)>,
-    /// Whole-number fields with no `Range`, each kept in four bytes, as
-    /// `Type.field`.
-    pub unranged_numbers: Vec<String>,
+}
+
+impl SizeReport {
+    /// The bytes the program's own data takes: its static data and its
+    /// deepest stack, or nothing when the stack has no limit.
+    pub fn data_bytes(&self) -> Option<i64> {
+        match &self.stack {
+            Stack::Deepest { bytes, .. } => Some(self.static_data + bytes),
+            Stack::Recursive { .. } => None,
+        }
+    }
 }
 
 /// The bytes one aggregate, entity or value takes.
@@ -130,7 +139,17 @@ pub fn generate_with_report(
     program: &Program,
     target: &str,
 ) -> Result<(Vec<GeneratedFile>, SizeReport), String> {
-    let generator = Generator::new(program, target)?;
+    generate_with_defaults(program, target, Defaults::default())
+}
+
+/// The C files and report for one target, as `generate_with_report` gives
+/// them, with `defaults` in place of the target's own.
+pub(crate) fn generate_with_defaults(
+    program: &Program,
+    target: &str,
+    defaults: Defaults,
+) -> Result<(Vec<GeneratedFile>, SizeReport), String> {
+    let generator = Generator::with_defaults(program, target, defaults)?;
     let files = generator.generate()?;
 
     let c: Vec<&str> = (files.iter())
@@ -167,7 +186,6 @@ pub fn generate_with_report(
         strings: generator.string_capacities(),
         bytes: generator.bytes_capacities(),
         lists: generator.list_capacities(),
-        unranged_numbers: generator.unranged_numbers(),
     };
 
     Ok((files, report))
@@ -266,27 +284,6 @@ impl<'a> Generator<'a> {
                 (name, capacities)
             })
             .collect()
-    }
-
-    /// Whole-number fields with no `Range`, each kept in four bytes.
-    fn unranged_numbers(&self) -> Vec<String> {
-        let mut fields = Vec::new();
-
-        for kind in [SymbolKind::Aggregate, SymbolKind::Entity, SymbolKind::Value] {
-            for named in self.model.all(kind) {
-                if named.context.starts_with("Std.") {
-                    continue;
-                }
-
-                for (field, ty, c) in self.struct_fields(&named) {
-                    if ty == Type::Int && c == "croft_int" {
-                        fields.push(format!("{}.{field}", named.name));
-                    }
-                }
-            }
-        }
-
-        fields
     }
 }
 
