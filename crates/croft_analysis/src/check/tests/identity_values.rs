@@ -76,5 +76,5 @@ fn only_an_identity_built_on_int_is_made_from_a_number() {
                   aggregate Port { id: Code }\n\
                   fn code(text: String): Code = Code(text)\n}";
 
-    assert_error(source, "`Code` is an identity, so it cannot be called");
+    assert_error(source, "`Code` is an identity, so it can't be called");
 }
