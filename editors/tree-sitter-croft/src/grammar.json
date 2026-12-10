@@ -111,6 +111,15 @@
                         },
                         "named": true,
                         "value": "service_declaration"
+                      },
+                      {
+                        "type": "ALIAS",
+                        "content": {
+                          "type": "SYMBOL",
+                          "name": "_adapter_header"
+                        },
+                        "named": true,
+                        "value": "adapter_declaration"
                       }
                     ]
                   },
@@ -2053,6 +2062,55 @@
           "value": "}"
         }
       ]
+    },
+    "_adapter_header": {
+      "type": "PREC_RIGHT",
+      "value": 0,
+      "content": {
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "STRING",
+            "value": "adapter"
+          },
+          {
+            "type": "FIELD",
+            "name": "name",
+            "content": {
+              "type": "SYMBOL",
+              "name": "_type_name"
+            }
+          },
+          {
+            "type": "STRING",
+            "value": "for"
+          },
+          {
+            "type": "FIELD",
+            "name": "port",
+            "content": {
+              "type": "SYMBOL",
+              "name": "path"
+            }
+          },
+          {
+            "type": "REPEAT",
+            "content": {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "SYMBOL",
+                  "name": "function_declaration"
+                },
+                {
+                  "type": "SYMBOL",
+                  "name": "field_declaration"
+                }
+              ]
+            }
+          }
+        ]
+      }
     },
     "repository_declaration": {
       "type": "SEQ",

@@ -74,8 +74,8 @@ module.exports = grammar({
     // Files and contexts.
 
     // `context Dungeon { ... }`, or `context Dungeon` as a header line that
-    // claims the rest of the file. A header can end with an `aggregate` or
-    // `service` header.
+    // claims the rest of the file. A header line can be followed by an
+    // `aggregate`, `service` or `adapter` header line.
     context_declaration: $ => choice(
       seq('context', field('name', $._type_name), field('body', $.declaration_list)),
       prec.right(seq(
@@ -85,6 +85,7 @@ module.exports = grammar({
         optional(choice(
           alias($._aggregate_header, $.aggregate_declaration),
           alias($._service_header, $.service_declaration),
+          alias($._adapter_header, $.adapter_declaration),
         )),
       )),
     ),
@@ -368,6 +369,16 @@ module.exports = grammar({
       repeat(choice($.function_declaration, $.field_declaration)),
       '}',
     ),
+
+    // `adapter FixedClock for Clock` after a context header line: the rest of the
+    // file is its fields and operations.
+    _adapter_header: $ => prec.right(seq(
+      'adapter',
+      field('name', $._type_name),
+      'for',
+      field('port', $.path),
+      repeat(choice($.function_declaration, $.field_declaration)),
+    )),
 
     // `repository Rooms for Room`
     repository_declaration: $ => seq(

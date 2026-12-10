@@ -1,10 +1,11 @@
 //! The whole program, with every file's part of a context merged into one.
 //!
-//! A context may be split across files with `context Dungeon` headers, an
-//! aggregate with `aggregate Room` headers, and a service with `service
-//! Movement` headers. Parts with the same name are joined here, so the checks
-//! never need to know which file a declaration came from. A service's `calls`
-//! are the exception: they apply only to the operations in the same part.
+//! A context may be split across files with `context Dungeon` header lines,
+//! an aggregate with `aggregate Room` header lines, a service with `service
+//! Movement` header lines, and an adapter with `adapter FixedClock for Clock`
+//! header lines. Parts with the same name are joined here, so the checks
+//! never need to know which file a declaration came from. A service's `calls` are
+//! the exception: they apply only to the operations in the same part.
 
 mod merge;
 
@@ -69,6 +70,17 @@ pub struct Context {
     /// The name of each part of each aggregate, where its file names it,
     /// such as an `aggregate Cargo` header line.
     pub aggregate_parts: Vec<Identifier>,
+    /// Each part of each adapter, where its file names it, such as an
+    /// `adapter FixedClock for Clock` header line, with the port that part
+    /// names. Every part must name the same one.
+    pub adapter_parts: Vec<AdapterPart>,
+}
+
+/// One part of an adapter as its file names it: `adapter FixedClock for Clock`.
+#[derive(Debug)]
+pub struct AdapterPart {
+    pub name: Identifier,
+    pub port: Path,
 }
 
 impl Program {

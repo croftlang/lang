@@ -31,9 +31,11 @@ impl Parser {
     }
 
     /// `adapter SpectrumScreen for Screen { ... }`: fields and operations, like
-    /// an aggregate's members, not a body. Which targets use it is chosen in
-    /// `croft.toml`.
-    pub(super) fn parse_adapter(&mut self) -> ParseResult<AdapterDecl> {
+    /// an aggregate's members, not a body. In a file with a context header line it
+    /// can also be a header line, `adapter SpectrumScreen for Screen`, that
+    /// claims the rest of the file, as a service can. Which targets use it is
+    /// chosen in `croft.toml`.
+    pub(super) fn parse_adapter(&mut self, context_braced: bool) -> ParseResult<AdapterDecl> {
         let doc = self.doc();
 
         self.expect_keyword(Keyword::Adapter)?;
@@ -55,19 +57,43 @@ impl Parser {
             return Err(Diagnostic::new(message, self.span()));
         }
 
-        self.expect(&TokenKind::LeftBrace)?;
+        let braced = self.eat(&TokenKind::LeftBrace);
+
+        if context_braced && !braced {
+            let message = format!(
+                "an adapter inside a braced context must be braced too: `adapter {} for {} {{ ... }}`",
+                name.name,
+                port.text()
+            );
+
+            return Err(Diagnostic::new(message, name.span));
+        }
+
+        let end = if braced {
+            TokenKind::RightBrace
+        } else {
+            TokenKind::EndOfFile
+        };
 
         let (mut fields, mut operations) = (Vec::new(), Vec::new());
 
-        while !self.eat(&TokenKind::RightBrace) {
+        while !self.check(&end) {
             self.reject_private()?;
 
-            if self.check_keyword(Keyword::Fn) {
-                operations.push(self.parse_operation()?);
-            } else {
-                fields.push(self.parse_field()?);
+            match self.peek().kind {
+                TokenKind::Keyword(Keyword::Fn) => operations.push(self.parse_operation()?),
+                // A field may be named like a keyword, `error: Int`.
+                TokenKind::Keyword(_) if self.peek_nth(1).kind != TokenKind::Colon => {
+                    let message =
+                        "an adapter holds only its fields and its operations, each written with `fn`";
+                    return Err(Diagnostic::new(message, self.span()));
+                }
+                TokenKind::EndOfFile => return Err(self.unexpected("`}`")),
+                _ => fields.push(self.parse_field()?),
             }
         }
+
+        self.advance();
 
         Ok(AdapterDecl {
             doc,

@@ -12,7 +12,17 @@ Eric Evans' *Domain-Driven Design*. It is the test fixture in
 
 ### Context
 A bounded context: a named boundary inside which every term has one meaning.
-Everything in Croft is declared inside a context.
+Everything in Croft is declared inside a context. It's written in braces or
+with a [header line](#header-line), and can be split across files.
+
+### Header line
+A line at the top of a file, such as `service Booking`, that declares a
+context, service, aggregate or adapter without braces. Everything below it
+belongs to it, to the end of the file. A context's header line comes first;
+a service's, aggregate's or adapter's comes after it, one per file. Each can
+be split across files by starting each file with the same header lines.
+Ports, repositories, values and the rest are always braced. It's not a C
+header file, such as the `program.h` Croft writes.
 
 ### Export
 The braced list of terms a context lets other contexts import:
@@ -181,7 +191,8 @@ Entities only exist inside the aggregate that owns them.
 ### Aggregate
 The consistency boundary around one or more entities and values. It owns its
 entities, invariants, errors, events, factories and commands. It is only made
-by its own factories and only changed by its own commands.
+by its own factories and only changed by its own commands. It can be
+written with a [header line](#header-line).
 
 ## Constraints and invariants
 
@@ -358,9 +369,8 @@ operations, `service Booking { fn set_up() = ... }`. A service holds no
 state of its own. It may list `calls` before its first operation, the
 default contract for its operations: one that lists no `calls` of its own
 gets these, and one that does may only narrow them in its contract block.
-In a file with a context header, `service Booking` as a header line claims
-the rest of the file, and a service can be split across files that way;
-each file's `calls` apply only to the operations in that file.
+It can be written with a [header line](#header-line). When it's split
+across files, each file's `calls` apply only to the operations in that file.
 
 ### Operation
 What a service does, written with `fn` inside it: it lists the ports it
@@ -642,6 +652,9 @@ Every target supplies it, through C's `exit`.
 Implements a port, usually in a `Platform` context: `adapter FixedClock for
 Clock { ... }`. Must provide every operation the port declares. Which
 targets use it is chosen in `croft.toml`, so one adapter can serve several.
+It can be written with a [header line](#header-line),
+`adapter FixedClock for Clock`, and every part of a split adapter names the
+same port.
 
 ### Starting value
 What a field holds when it is left out, written after its type and

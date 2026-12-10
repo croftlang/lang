@@ -194,12 +194,14 @@ pub fn find_at(state: &ProjectState, id: SourceId, line: u32, column: u32) -> Op
         }
     }
 
-    // A service or aggregate written in parts names itself again at the top
-    // of each part's file: `service Booking`, `aggregate Cargo`.
+    // A service, aggregate or adapter written in parts names itself again at
+    // the top of each part's file: `service Booking`, `aggregate Cargo`,
+    // `adapter FixedClock for Clock`.
     for context in state.analysis.program.contexts.values() {
         let services = context.services.iter().map(|service| &service.name);
+        let adapters = context.adapter_parts.iter().map(|part| &part.name);
 
-        for part in services.chain(&context.aggregate_parts) {
+        for part in services.chain(&context.aggregate_parts).chain(adapters) {
             if !at(part.span, &part.name) {
                 continue;
             }
@@ -572,6 +574,7 @@ fn describe(state: &ProjectState, target: &Resolved, written: &str) -> Option<St
     let header = match target.kind {
         SymbolKind::Aggregate => aggregate_outline(state, target)?,
         SymbolKind::Service => service_outline(state, target)?,
+        SymbolKind::Adapter => adapter_outline(state, target)?,
         kind => declaration_text(text, span.line, kind, is_variant),
     };
 
@@ -866,6 +869,42 @@ fn aggregate_outline(state: &ProjectState, target: &Resolved) -> Option<String> 
         };
 
         let written = declaration_text(text, command.name.span.line, SymbolKind::Command, false);
+        lines.extend(written.lines().map(|line| format!("  {line}")));
+    }
+
+    lines.push("}".to_string());
+
+    Some(lines.join("\n"))
+}
+
+/// An adapter with its fields and its operations' signatures, from every
+/// file it is written in.
+fn adapter_outline(state: &ProjectState, target: &Resolved) -> Option<String> {
+    let context = state.analysis.program.contexts.get(&target.context)?;
+    let adapter = (context.adapters.iter()).find(|a| a.name.name == target.name)?;
+
+    let mut lines = vec![format!(
+        "adapter {} for {} {{",
+        target.name,
+        adapter.port.text()
+    )];
+
+    for field in &adapter.fields {
+        let Some(text) = state.text(field.name.span.source) else {
+            continue;
+        };
+
+        let line = text.lines().nth(field.name.span.line as usize - 1)?;
+        lines.push(format!("  {}", strip_comment(line).trim()));
+    }
+
+    for operation in &adapter.operations {
+        let Some(text) = state.text(operation.name.span.source) else {
+            continue;
+        };
+
+        let line = operation.name.span.line;
+        let written = declaration_text(text, line, SymbolKind::Operation, false);
         lines.extend(written.lines().map(|line| format!("  {line}")));
     }
 
