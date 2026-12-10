@@ -4,6 +4,7 @@
 use super::{ParseResult, Parser};
 use crate::ast::{AggregateDecl, Invariant, RecordDecl};
 use crate::keyword::Keyword;
+use crate::span::Diagnostic;
 use crate::token::TokenKind;
 
 impl Parser {
@@ -15,17 +16,22 @@ impl Parser {
         self.expect_keyword(Keyword::Aggregate)?;
 
         let name = self.expect_identifier()?;
-        let braced = context_braced || self.check(&TokenKind::LeftBrace);
+        let braced = self.eat(&TokenKind::LeftBrace);
+
+        if context_braced && !braced {
+            let message = format!(
+                "an aggregate inside a braced context must be braced too: `aggregate {} {{ ... }}`",
+                name.name
+            );
+
+            return Err(Diagnostic::new(message, name.span));
+        }
 
         let end = if braced {
             TokenKind::RightBrace
         } else {
             TokenKind::EndOfFile
         };
-
-        if braced {
-            self.expect(&TokenKind::LeftBrace)?;
-        }
 
         let mut aggregate = AggregateDecl {
             doc,
