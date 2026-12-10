@@ -20,6 +20,8 @@ constraint AtLeast(number: Int, low: Int) = number >= low
 
 constraint StartsWith(text: String, start: String) = text.starts_with(start)
 
+constraint Between(number: Int, low: Int, high: Int) = number >= low && number <= high
+
 fn check(holds: Bool): Result<Unit, WrongAnswer> = {
     if holds {
         Ok(Unit)
@@ -37,6 +39,10 @@ fn coded(text: String): String where StartsWith(PREFIX) = text
 
 // A parameter's constraint that reads another parameter and a constant.
 fn gap(low: Int, high: Int where AtLeast(low + STEP)): Int = high - low
+
+// A parameter's constraint whose arguments are named, in another order than
+// its parameters: `low` is still the first.
+fn inside(low: Int, number: Int where Between(high: low + 2, low: low)): Int = number - low
 
 // A `let` whose constraint reads a parameter.
 fn above(low: Int, number: Int): Int = {
@@ -89,6 +95,10 @@ service Check {
             check(gap(number, number + 1) == 1)?
             Ok(Unit)
         }
+        if case == "named" {
+            check(inside(1, number) == number - 1)?
+            Ok(Unit)
+        }
         if case == "field" {
             let broken = Code { text: number.to_string() }
             check(broken.text != "")?
@@ -116,6 +126,8 @@ service Check {
         // An argument that calls a port, worked out once.
         let counted: Int where AtLeast(Arguments.all().length()) = 2
         check(counted == 2)?
+
+        check(inside(number, number + 1) == 1)?
 
         check(gap(number, number + STEP) == STEP)
     }

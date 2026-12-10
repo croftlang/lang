@@ -89,6 +89,12 @@ operations by signature only.
 One named input in a signature, with its type and any constraints:
 `deadline: Int where Range(0, 3650)`. A function with none still writes `()`.
 
+A call gives its arguments by place, `add(2, 3)`, or names every one,
+`add(b: 3, a: 2)`, in any order. It can't mix the two. Factories and commands
+always name their arguments, since they're the domain's own sentences:
+`issue Steer(heading: 90) on voyage`. A constraint's arguments follow the same
+rule, and their names leave out the value it checks: `Range(low: 0, high: 99)`.
+
 ### Type parameter
 A single capital letter in angle brackets after a name, standing for a type
 chosen at each use: the `T` in `first_or<T>`. See Generic.

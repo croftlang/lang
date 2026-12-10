@@ -74,6 +74,12 @@ pub fn built_in_member(
     result: Option<&Type>,
     identity: &dyn Fn(&Resolved) -> Type,
 ) -> Option<BuiltInMember> {
+    if let Type::Named(named) = receiver {
+        if named.kind == SymbolKind::Constraint && named.context.is_empty() {
+            return constraint_parameter(&named.name, name);
+        }
+    }
+
     let known = result.filter(|ty| !ty.is_unknown());
 
     let found = match receiver {
@@ -110,6 +116,32 @@ pub fn built_in_member(
         result,
         doc,
         from: method_standard(receiver, name),
+    })
+}
+
+/// A parameter of the built-in constraint `constraint` that a named
+/// argument gives a value for: `low` in `Range(low: 0, high: 99)`.
+fn constraint_parameter(constraint: &str, name: &str) -> Option<BuiltInMember> {
+    let (name, result, doc) = match (constraint, name) {
+        ("Range", "low") => ("low", "Number", "The smallest number allowed, itself included."),
+        ("Range", "high") => ("high", "Number", "The largest number allowed, itself included."),
+        ("Length", "low") => ("low", "Int", "The fewest characters or items allowed."),
+        ("Length", "high") => (
+            "high",
+            "Int",
+            "The most characters or items allowed. On a field, it's also how many the field has room for.",
+        ),
+        _ => return None,
+    };
+
+    Some(BuiltInMember {
+        name,
+        kind: MemberKind::Parameter,
+        generics: Vec::new(),
+        parameters: Vec::new(),
+        result: result.to_string(),
+        doc,
+        from: None,
     })
 }
 

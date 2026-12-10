@@ -8,6 +8,7 @@ mod behaviour;
 mod body;
 mod boundary;
 mod calls;
+mod constraint_names;
 mod constraints;
 mod cycles;
 mod data;
@@ -87,6 +88,27 @@ pub(crate) struct Checker<'a> {
 }
 
 impl<'a> Checker<'a> {
+    /// A checker for `program`, with each context's names and the errors
+    /// found while listing them.
+    fn new(
+        program: &'a Program,
+        tables: HashMap<String, SymbolTable>,
+        errors: Vec<Diagnostic>,
+    ) -> Checker<'a> {
+        Checker {
+            program,
+            tables,
+            errors,
+            facts: Facts::default(),
+            requests: RefCell::default(),
+            references: RefCell::default(),
+            contexts: RefCell::default(),
+            faults: RefCell::default(),
+            constant_values: RefCell::default(),
+            faulty: Default::default(),
+        }
+    }
+
     /// Records what an expression refers to, for code generation.
     fn record(&mut self, id: croft_syntax::ast::ExprId, meaning: Meaning) {
         self.facts.meanings.insert(id, meaning);

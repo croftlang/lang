@@ -1152,6 +1152,42 @@ fn a_named_argument_shows_what_it_fills() {
     assert_eq!(span.line, 33, "the parameter's line");
 }
 
+/// A named argument to a constraint shows the parameter it gives a value
+/// for: a declared constraint's as declared, and `Range`'s from the compiler.
+#[test]
+fn a_named_argument_to_a_constraint_shows_its_parameter() {
+    let source = "context Stock
+
+constraint Between(number: Int, low: Int, high: Int) = number >= low && number <= high
+
+value Shelf {
+    count: Int where Between(high: 9, low: 1)
+    size: Int where Range(high: 99, low: 0)
+}
+";
+
+    let (session, folder) = scratch("constraint-arguments", &[("stock.croft", source)]);
+    let path = folder.0.join("stock.croft");
+    let state = session.project_for(&path).expect("checked");
+    assert!(state.diagnostics.is_empty(), "{:?}", state.diagnostics);
+
+    let line = "count: Int where Between(high: 9";
+    let hover = hover_at(state, &path, line, "high:");
+    assert!(hover.contains("```croft\nhigh: Int\n```"), "{hover}");
+    assert!(
+        hover.contains("*A parameter of `Between` in `Stock`*"),
+        "{hover}"
+    );
+
+    let found = found_at(state, &path, line, "low:").expect("low is found");
+    let (span, _) = lookup::definition(state, &found).expect("a definition");
+    assert_eq!(span.line, 3, "the constraint's line");
+
+    let hover = hover_at(state, &path, "size: Int where Range(", "low:");
+    assert!(hover.contains("```croft\nlow: Number\n```"), "{hover}");
+    assert!(hover.contains("*A parameter of `Range`*"), "{hover}");
+}
+
 /// A command's parameter and a port operation's, named where they're given.
 #[test]
 fn a_named_argument_to_a_command_or_port_shows_its_parameter() {

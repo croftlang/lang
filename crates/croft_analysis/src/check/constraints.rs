@@ -136,6 +136,11 @@ impl<'a> Checker<'a> {
             self.error(message, used.name.span());
         }
 
+        if used.names.iter().any(Option::is_some) {
+            self.check_constraint_names(scope, used);
+            return;
+        }
+
         let found = used.arguments.len();
 
         if !expected.contains(&found) {

@@ -1,14 +1,12 @@
 //! Checking a program in rounds, each adding the generic instances the one
 //! before asked for, until a round asks for none that are new.
 
-use std::cell::RefCell;
 use std::collections::HashMap;
 
 use croft_syntax::ast::File;
 use croft_syntax::{Diagnostic, SourceId};
 
 use super::Checker;
-use crate::facts::Facts;
 use crate::generics::{instance_file, Request, MAX_GROWTH};
 use crate::manifest::Manifest;
 use crate::program::Program;
@@ -49,6 +47,7 @@ pub fn analyze(files: Vec<File>, manifest: Option<Manifest>) -> Analysis {
         .collect();
 
     crate::standard::add_standard_sources(&mut files, &bound);
+    super::constraint_names::order_constraint_arguments(&mut files, &manifest);
 
     let mut made: Vec<Request> = Vec::new();
 
@@ -122,18 +121,7 @@ fn check_round(
         .map(|(name, context)| (name.clone(), build_table(context, &mut errors)))
         .collect();
 
-    let mut checker = Checker {
-        program: &program,
-        tables,
-        errors,
-        facts: Facts::default(),
-        requests: RefCell::default(),
-        references: RefCell::default(),
-        contexts: RefCell::default(),
-        faults: RefCell::default(),
-        constant_values: RefCell::default(),
-        faulty: Default::default(),
-    };
+    let mut checker = Checker::new(&program, tables, errors);
 
     for context in program.contexts.values() {
         checker.check_context(context);
