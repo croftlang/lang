@@ -3,6 +3,7 @@
 
 mod adapter;
 mod arguments;
+pub(super) use arguments::{is_mixed, mixed, too_many};
 mod arithmetic;
 mod block;
 mod builtin;

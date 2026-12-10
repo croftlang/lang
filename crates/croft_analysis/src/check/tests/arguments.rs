@@ -83,3 +83,67 @@ fn reports_a_field_given_again_and_again_once() {
 
     assert_eq!(errors(&source), ["`x` is given more than once"]);
 }
+
+/// A call with some arguments named and some not, in either order.
+fn mixed_call(call: &str) -> Vec<(u32, u32, String)> {
+    let source = format!(
+        "context Shipping {{\n\
+         enum Pay {{\n Coins(count: Int, extra: Int)\n Free\n }}\n\
+         fn add(a: Int, b: Int): Int = a + b\n\
+         fn paid(): Pay = {call}\n\
+         fn sum(): Int = add(1, 2) + add(b: 2, a: 1)\n\
+         }}"
+    );
+
+    placed_errors(&source)
+}
+
+#[test]
+fn a_named_argument_after_a_positional_one_is_an_error() {
+    let errors = mixed_call("{\n let total = add(2, b: 3)\n Pay.Free\n }");
+
+    assert_eq!(
+        errors,
+        [(
+            8,
+            21,
+            "name every argument to `add` or none of them: `add(a: 2, b: 3)`".to_string()
+        )]
+    );
+}
+
+#[test]
+fn a_positional_argument_after_a_named_one_is_an_error() {
+    let errors = mixed_call("Pay.Coins(count: 1, 2)");
+
+    assert_eq!(
+        errors,
+        [(
+            7,
+            38,
+            "name every argument to `Pay.Coins` or none of them: `Pay.Coins(count: 1, extra: 2)`"
+                .to_string()
+        )]
+    );
+}
+
+#[test]
+fn a_mix_that_doesnt_fit_the_parameters_shows_no_call() {
+    let errors = mixed_call("Pay.Coins(count: 1, 2, 3)");
+
+    assert_eq!(
+        errors,
+        [(
+            7,
+            38,
+            "name every argument to `Pay.Coins` or none of them".to_string()
+        )]
+    );
+}
+
+#[test]
+fn arguments_all_named_or_all_by_place_are_accepted() {
+    let errors = mixed_call("Pay.Coins(extra: 2, count: 1)");
+
+    assert_eq!(errors, []);
+}
