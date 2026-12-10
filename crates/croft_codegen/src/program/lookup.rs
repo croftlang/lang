@@ -54,7 +54,15 @@ impl<'a> Generator<'a> {
                 .and_then(|f| f.parameters.as_deref())
         };
 
-        self.lower_parameters(&found.context, None, parameters.unwrap_or(&[]))
+        let lowered = self.lower_parameters(&found.context, None, parameters.unwrap_or(&[]));
+
+        if found.kind == SymbolKind::Constraint {
+            return lowered;
+        }
+
+        (lowered.into_iter().enumerate())
+            .map(|(index, (name, ty))| (name, self.inferred_parameter(found, index, ty)))
+            .collect()
     }
 
     /// Parameters of a port operation, each bounded by its `Length`.
@@ -114,10 +122,15 @@ impl<'a> Generator<'a> {
         }
     }
 
-    /// What a function or translation gives back, when its strings have
-    /// bounds: a `Length` on its result, or what its body was found to give.
+    /// What a function, translation or private operation gives back, when
+    /// its strings have bounds: a `Length` on its result, or what its body
+    /// was found to give.
     pub fn result_of(&self, found: &Resolved) -> Option<Type> {
-        if !matches!(found.kind, SymbolKind::Function | SymbolKind::Translation) {
+        let private_operation = found.kind == SymbolKind::Operation && self.is_private(found);
+
+        if !matches!(found.kind, SymbolKind::Function | SymbolKind::Translation)
+            && !private_operation
+        {
             return None;
         }
 

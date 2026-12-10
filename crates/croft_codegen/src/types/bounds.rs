@@ -8,6 +8,7 @@
 
 use croft_analysis::Type;
 
+use crate::program::inference::MOST_HELD;
 use crate::Generator;
 
 /// Whether a value of `ty` is a string, of any size.
@@ -60,7 +61,7 @@ impl<'a> Generator<'a> {
     /// or longer, otherwise. None is kept in more than the most any string
     /// can need, and as C has no empty arrays, each holds at least one.
     pub fn text_type(&self, length: i64) -> Type {
-        let length = length.min(self.sizes.string_largest).max(1);
+        let length = length.min(self.rough_text()).max(1);
 
         if length == self.sizes.string_capacity {
             return Type::String;
@@ -72,24 +73,55 @@ impl<'a> Generator<'a> {
     /// A string of exactly `length` characters, such as a literal: like
     /// `text_type`, but kept in a size of its own even past the longest
     /// `Length` in the program, since it's known to need that much. Every
-    /// length is kept in 16 bits, so at most 65535.
+    /// length is kept in 16 bits, so at most 65535. It counts towards the
+    /// longest string the program has, and the most a rough one can need.
     pub fn exact_text_type(&self, length: i64) -> Type {
-        if length <= self.sizes.string_largest {
+        self.ask_literal(length, false);
+        self.sized_text(length)
+    }
+
+    /// A string of exactly `length` characters made by joining others, as
+    /// `exact_text_type` gives it. It counts towards the longest string the
+    /// program has, but not the most a rough one can need, so a rough
+    /// string joined to more can't grow its own bound.
+    pub fn joined_text_type(&self, length: i64) -> Type {
+        self.ask(length, false);
+        self.sized_text(length)
+    }
+
+    /// A string of exactly `length` characters, of its own size past what a
+    /// rough one can need.
+    fn sized_text(&self, length: i64) -> Type {
+        if length <= self.rough_text() {
             return self.text_type(length);
         }
 
-        Type::Text(length.min(i64::from(u16::MAX)) as u16)
+        Type::Text(length.min(MOST_HELD) as u16)
     }
 
     /// `Bytes` of exactly `length` values, such as `[1, 2, 3]`: like
     /// `bytes_type`, but kept in a size of its own even past the longest
     /// `Length` in the program, and at most 65535.
     pub fn exact_bytes_type(&self, length: i64) -> Type {
-        if length <= self.sizes.bytes_largest {
+        self.ask_literal(length, true);
+        self.sized_bytes(length)
+    }
+
+    /// `Bytes` of exactly `length` values made by joining others, as
+    /// `joined_text_type` makes a string.
+    pub fn joined_bytes_type(&self, length: i64) -> Type {
+        self.ask(length, true);
+        self.sized_bytes(length)
+    }
+
+    /// `Bytes` of exactly `length` values, of their own size past what
+    /// rough ones can need.
+    fn sized_bytes(&self, length: i64) -> Type {
+        if length <= self.rough_bytes() {
             return self.bytes_type(length);
         }
 
-        Type::SizedBytes(length.min(i64::from(u16::MAX)) as u16)
+        Type::SizedBytes(length.min(MOST_HELD) as u16)
     }
 
     /// `Bytes` of at most `length` values: a full `Bytes` when that is the
@@ -97,7 +129,7 @@ impl<'a> Generator<'a> {
     /// longer, otherwise. None is kept in more than the most any `Bytes` can
     /// need, and like a string, each holds at least one.
     pub fn bytes_type(&self, length: i64) -> Type {
-        let length = length.min(self.sizes.bytes_largest).max(1);
+        let length = length.min(self.rough_bytes()).max(1);
 
         if length == self.sizes.bytes_capacity {
             return Type::Bytes;
@@ -152,7 +184,7 @@ impl<'a> Generator<'a> {
     /// leaves the function, or is written to, needs.
     pub fn owned_type(&self, ty: &Type) -> Type {
         match ty {
-            Type::Borrowed(length) => self.text_type(i64::from(*length)),
+            Type::Borrowed(length) => self.joined_text_type(i64::from(*length)),
             Type::List(item) | Type::SizedList(item, _) => {
                 self.with_item(ty, self.owned_type(item))
             }
@@ -192,10 +224,10 @@ impl<'a> Generator<'a> {
             // Each already has the room it needs, even a literal longer
             // than any `Length`, so the wider one keeps all of it.
             (a, b) if is_string(a) && is_string(b) => {
-                self.exact_text_type(self.bound(a).max(self.bound(b)))
+                self.joined_text_type(self.bound(a).max(self.bound(b)))
             }
             (a, b) if is_bytes(a) && is_bytes(b) => {
-                self.exact_bytes_type(self.bound(a).max(self.bound(b)))
+                self.joined_bytes_type(self.bound(a).max(self.bound(b)))
             }
             (Type::Option(a), Type::Option(b)) => Type::option(self.wider(a, b)),
             (Type::Map(ak, av), Type::Map(bk, bv)) => {

@@ -1,0 +1,83 @@
+// Values with no `Length` of their own kept in their inferred size: a `let`
+// that `set` changes, a private function's result and parameter, a context
+// function that isn't exported, text joined from literals, a list of
+// literals and a `match` whose arms give literals. The target
+// keeps strings in 8 characters, so each line is longer than a string with
+// no `Length` holds, and none is cut short or stops the program, checked or
+// not. The program's arguments decide which values are given, so nothing is
+// worked out before it runs. A `let` with a `Length` longer than every value
+// it's given is kept in the longest of those, and a string set from itself
+// in a loop keeps the target's 8.
+context Inferred
+
+enum Stop {
+  Leith
+  Hamburg
+}
+
+fn stop_for(n: Int): Stop = {
+  if n > 9 {
+    Stop.Hamburg
+  }
+  Stop.Leith
+}
+
+fn welcome(n: Int): String = {
+  if n > 99 {
+    "never"
+  }
+  "Welcome to the harbour master's office"
+}
+
+service Start {
+  fn run(): Unit {
+    calls { Arguments, Console }
+  } = {
+    let n = Arguments.all().length()
+    let name = "Bo"
+    if n > 0 {
+      set name = "Bartholomew Fitzwilliam of the Western Isles"
+    }
+    Console.print(name)
+    Console.print(greeting(n))
+    show("Good evening, and welcome aboard the late ferry " + n.to_string())
+    Console.print(welcome(n))
+    Console.print("Leith to Rotterdam" + ", then on to Hamburg")
+    let route = "Leith"
+    set route = route + " to Rotterdam"
+    set route = route + " to Hamburg"
+    Console.print(route)
+    let label: String where Length(0, 100) = "Leith"
+    if n > 5 {
+      set label = "Hamburg"
+    }
+    Console.print(label)
+    let notes = ["Leith has the longest quay on the whole of the east coast", "Hi"]
+    Console.print(notes.get(n - 1).unwrap_or(""))
+    let greeting = match stop_for(n) {
+      Stop.Leith -> "Welcome to Leith, where the late ferry ties up for the night."
+      Stop.Hamburg -> "Hi"
+    }
+    Console.print(greeting)
+    let report = ""
+    loop (let i where Range(1, 9)) {
+      if i <= n * 3 {
+        set report = report + "ab"
+      }
+    }
+    Console.print(report)
+  }
+
+  private fn greeting(n: Int): String = {
+    if n > 99 {
+      "Hi"
+    }
+    "Good evening, and welcome aboard the late ferry to the islands."
+  }
+
+  private fn show(text: String) {
+    calls { Console }
+  } = {
+    Console.print(text)
+  }
+}

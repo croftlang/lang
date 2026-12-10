@@ -39,12 +39,12 @@ context Notes {
                 let cut = Note { text: page.text }
                 check(cut.text.length() == 8)?
             }
-            // A `let` that `set` changes keeps room for a string with no
-            // `Length`.
+            // A `let` that `set` changes keeps room for every value it's
+            // given, its inferred size: as long as the longest string here.
             let kept = ""
             if chosen.contains("set") {
                 set kept = "ab".repeat(chosen.length() * 9)
-                check(kept.length() == 8)?
+                check(kept.length() == 18 * chosen.length())?
             }
         }
     }

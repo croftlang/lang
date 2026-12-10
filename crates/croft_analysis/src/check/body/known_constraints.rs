@@ -116,6 +116,45 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         let given = format!("`{}` is given", named.name);
 
         self.check_known_value(value, &field.constraints, &owner, &given, &field.name.name);
+        self.check_field_room(named, field, value);
+    }
+
+    /// Reports a string field with no `Length` given known text longer than
+    /// a string with no `Length` holds on some target, so it would always
+    /// be cut short there or stop the program. The target named is the one
+    /// whose strings are shortest.
+    fn check_field_room(&mut self, named: &Resolved, field: &Field, value: &Expr) {
+        let has_length = (field.constraints.iter())
+            .any(|constraint| !constraint.each && constraint.name.text() == "Length");
+
+        if has_length || field.ty.path.text() != "String" || !field.ty.arguments.is_empty() {
+            return;
+        }
+
+        let Some(Known::Text(text)) = self.known_local_value(value) else {
+            return;
+        };
+
+        let (room, target) = self.checker.shortest_strings();
+        let length = text.len();
+
+        if length <= room {
+            return;
+        }
+
+        let on = match target {
+            Some(target) => format!(" on `{target}`"),
+            None => String::new(),
+        };
+
+        let message = format!(
+            "`{}` is given {length} characters for `{}`, more than the {room} a `String` \
+             holds{on}, so it would always be cut short: give the field a `Length`, such as \
+             `{}: String where Length(0, {length})`",
+            named.name, field.name.name, field.name.name
+        );
+
+        self.error(message, value.span);
     }
 
     /// Reports each invariant of the value `ty` that `value`, a record or

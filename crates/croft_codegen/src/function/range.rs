@@ -328,11 +328,9 @@ impl<'g, 'a> Writer<'g, 'a> {
             return self.gen.exact_text_type(text.len() as i64);
         }
 
-        let sizes = &self.gen.sizes;
-
         match ty {
-            Type::String => self.gen.text_type(sizes.string_largest),
-            Type::Bytes => self.gen.bytes_type(sizes.bytes_largest),
+            Type::String => Type::Text(self.gen.longest_text() as u16),
+            Type::Bytes => Type::SizedBytes(self.gen.longest_bytes() as u16),
             other => other,
         }
     }

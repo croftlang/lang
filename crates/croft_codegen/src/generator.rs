@@ -1,16 +1,18 @@
 //! The state shared by everything generated for one program and target.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 
 use croft_analysis::symbols::{split_name, SymbolKind};
 use croft_analysis::types::Resolved;
 use croft_analysis::{Facts, Model, Program, Type};
 
+use crate::program::inference::{Inferred, Seen};
 use crate::program::serialize::Serializer;
+use crate::report::InferredValue;
 use crate::types::memory::Layout;
 use crate::types::sizes::Sizes;
-use crate::value_sizes::ValueSizes;
+use crate::value_sizes::{SizeSource, ValueSizes};
 
 /// Generates the C for one program on one target.
 pub struct Generator<'a> {
@@ -63,6 +65,32 @@ pub struct Generator<'a> {
     /// How each type sits in memory, once worked out. Sizes are settled
     /// before anything asks, so each type's layout never changes.
     pub(crate) layouts: RefCell<HashMap<Type, Layout>>,
+    /// The inferred sizes of `let`s, parameters and the longest string and
+    /// `Bytes`, worked out in rounds by `settle_sizes` and read while the C
+    /// is written.
+    pub(crate) inferred: RefCell<Inferred>,
+    /// What writing the program saw this round: every value given to each
+    /// `let` and parameter that gets an inferred size, and the longest
+    /// literals and joins.
+    pub(crate) seen: RefCell<Seen>,
+    /// The most characters and `Bytes` values a literal or a join asked for
+    /// since `start_asking`, before anything cut them to 65535.
+    pub(crate) asked: Cell<(i64, i64)>,
+    /// The most characters and `Bytes` values a literal or a join asked for
+    /// in the round being written.
+    pub(crate) longest_asked: Cell<(i64, i64)>,
+    /// The most characters and `Bytes` values a literal had in the round
+    /// being written.
+    pub(crate) literals_asked: Cell<(i64, i64)>,
+    /// Whether `settle_sizes` is writing a round, whose C is thrown away.
+    pub(crate) settling: Cell<bool>,
+    /// Where the size of each `let` that `set` changes comes from, by where
+    /// its name is declared: its inferred size, its `Length`, or the
+    /// target's default with why.
+    pub(crate) let_sources: RefCell<HashMap<(u32, u32, u32), SizeSource>>,
+    /// Each `let` kept in its inferred size in the final C, with the
+    /// function it's in, so a stack too deep can name the largest.
+    pub(crate) inferred_values: RefCell<Vec<InferredValue>>,
 }
 
 /// A copy of a constraint written for longer strings or `Bytes`: the
@@ -158,6 +186,14 @@ impl<'a> Generator<'a> {
             constraint_copies: RefCell::default(),
             noted_sizes: RefCell::default(),
             layouts: RefCell::default(),
+            inferred: RefCell::default(),
+            seen: RefCell::default(),
+            asked: Cell::default(),
+            longest_asked: Cell::default(),
+            literals_asked: Cell::default(),
+            settling: Cell::default(),
+            let_sources: RefCell::default(),
+            inferred_values: RefCell::default(),
         };
 
         generator.make_room_for_storage();
@@ -206,7 +242,7 @@ impl<'a> Generator<'a> {
 }
 
 /// What writing functions adds to a `Generator`, saved so a round of
-/// `settle_results` leaves no trace.
+/// `settle_sizes` leaves no trace.
 pub(crate) struct SavedState {
     serialized: (Vec<Serializer>, HashSet<Serializer>),
     used_types: (Vec<Type>, HashSet<Type>),

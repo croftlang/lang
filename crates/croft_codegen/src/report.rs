@@ -73,10 +73,35 @@ pub enum Stack {
         bytes: i64,
         calls: Vec<String>,
         largest: Option<FrameSize>,
+        /// The `let` kept in its inferred size that takes the most of the
+        /// largest frame, when it holds more than the target's default.
+        inferred: Option<InferredValue>,
     },
     /// A function calls itself, directly or through others, so the stack
     /// has no limit: the functions round the loop, the first again at the end.
     Recursive { calls: Vec<String> },
+}
+
+/// A `let` kept in its inferred size in a generated C function, so a stack
+/// too deep for the target can name it and the `Length` that would shrink it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InferredValue {
+    /// The C function it's in, as stack frames name them.
+    pub function: String,
+    /// The `let`'s name.
+    pub name: String,
+    /// The characters or `Bytes` values it holds.
+    pub holds: i64,
+    /// The bytes it takes.
+    pub bytes: i64,
+    /// What a string or `Bytes` with no `Length` holds on the target.
+    pub default: i64,
+    /// Whether it's `Bytes` rather than a string.
+    pub is_bytes: bool,
+    /// The value, as written, that gave it its size.
+    pub from: String,
+    /// Its first value, as written, or `...` when long.
+    pub first: String,
 }
 
 /// How much one kind of string, `Bytes` or list holds: the target's default
@@ -135,7 +160,10 @@ pub fn generate_with_report(
         types: generator.type_sizes(),
         frames: largest_frames(&frames),
         static_data: variables_size(&globals, pointer, &counts, layout),
-        stack: deepest_stack(&functions, &frames),
+        stack: with_inferred(
+            deepest_stack(&functions, &frames),
+            &generator.inferred_values.borrow(),
+        ),
         strings: generator.string_capacities(),
         bytes: generator.bytes_capacities(),
         lists: generator.list_capacities(),
@@ -395,6 +423,34 @@ fn deepest_stack(functions: &[Function], frames: &[FrameSize]) -> Stack {
         bytes: bytes_taken,
         largest: largest_on(&calls, &bytes),
         calls,
+        inferred: None,
+    }
+}
+
+/// `stack` with the `let` in its largest frame that takes the most and is
+/// kept in an inferred size longer than the target's default, among
+/// `inferred`.
+fn with_inferred(stack: Stack, inferred: &[InferredValue]) -> Stack {
+    let Stack::Deepest {
+        bytes,
+        calls,
+        largest: Some(largest),
+        ..
+    } = stack
+    else {
+        return stack;
+    };
+
+    let found = (inferred.iter())
+        .filter(|value| value.function == largest.function && value.holds > value.default)
+        .max_by_key(|value| value.bytes)
+        .cloned();
+
+    Stack::Deepest {
+        bytes,
+        calls,
+        largest: Some(largest),
+        inferred: found,
     }
 }
 
@@ -594,6 +650,7 @@ mod tests {
                     "Shop_count".to_string()
                 ],
                 largest: Some(frame("Shop_open", 4)),
+                inferred: None,
             }
         );
     }

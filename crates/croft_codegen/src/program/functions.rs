@@ -1,21 +1,18 @@
 //! Functions, translations, services and constraints.
 
-use std::collections::HashMap;
-
 use croft_analysis::symbols::SymbolKind;
 use croft_analysis::types::Resolved;
 use croft_analysis::Type;
 use croft_syntax::ast::{ConstraintUse, Expr, ExprKind};
 
 use super::constraints::CheckPlace;
+use super::inference::{is_inferable, TooLong, TooLongPlace, MOST_HELD};
 
 use crate::function::{Returns, Writer};
 use crate::names::{c_name, c_string};
 use crate::types::bounds::{is_bytes, is_string};
+use crate::value_sizes::SizeSource;
 use crate::Generator;
-
-/// How many times `settle_results` writes every function before giving up.
-const RESULT_ROUNDS: usize = 8;
 
 impl<'a> Generator<'a> {
     /// Every function, translation, service and constraint, as C.
@@ -34,43 +31,6 @@ impl<'a> Generator<'a> {
         }
 
         out
-    }
-
-    /// Works out what each function and translation gives back, so a short
-    /// string comes back in a short string. Each round writes every function
-    /// with the results the last round found, starting from their declared
-    /// types, until no result changes. A result is only ever narrowed to
-    /// what its body gives, so every round's results are safe to use.
-    pub fn settle_results(&self) {
-        let saved = self.save_state();
-
-        for _ in 0..RESULT_ROUNDS {
-            let mut found = HashMap::new();
-
-            for kind in [SymbolKind::Function, SymbolKind::Translation] {
-                for function in self.model.all(kind) {
-                    if self.has_result_length(&function) {
-                        continue;
-                    }
-
-                    if let (_, Some(returned)) = self.function(&function, &mut Vec::new()) {
-                        found.insert(function, returned);
-                    }
-                }
-            }
-
-            self.restore_state(&saved);
-
-            if found == *self.results.borrow() {
-                return;
-            }
-
-            *self.results.borrow_mut() = found;
-        }
-
-        // Still changing, as recursion can make it: every result keeps its
-        // declared type.
-        self.results.borrow_mut().clear();
     }
 
     /// The C function that checks `constraint` against arguments of the
@@ -243,6 +203,7 @@ impl<'a> Generator<'a> {
 
         let mut writer = Writer::new(self, &found.context, Returns::Value(result.clone()));
         writer.label = found.name.clone();
+        writer.function = name.to_string();
         writer.bind_parameters(&parameters);
         writer.note_parameter_ranges(&parameters, &ranges);
 
@@ -266,6 +227,8 @@ impl<'a> Generator<'a> {
         writer.constraint_failures(&checked);
         writer.preconditions(preconditions, &found.name);
 
+        let before = self.start_asking();
+
         if let Some(body) = body {
             let length = writer.result_length(&found.context, return_constraints, &result);
             let value =
@@ -277,12 +240,108 @@ impl<'a> Generator<'a> {
             }
         }
 
-        // A result is never kept in more than its declared type holds, so a
-        // string result with no `Length` stays the target's size.
-        let returned =
-            (writer.returned.clone()).map(|returned| self.narrower(&returned, &declared));
+        let asked = self.asked_since(before);
+        let is_own = name == c_name(found) && found.kind != SymbolKind::Constraint;
+        let inferred = is_own && self.infers_result(found);
+
+        // A result every call is in sight of keeps all its body gives back,
+        // its inferred size. Any other is never kept in more than its
+        // declared type holds, so a string result with no `Length` stays the
+        // target's size.
+        let returned = (writer.returned.clone()).map(|returned| match inferred {
+            true => returned,
+            false => self.narrower(&returned, &declared),
+        });
+
+        if is_own {
+            self.see_function(found, returned.as_ref(), asked, inferred);
+            self.note_function(found, &parameters, &result);
+        }
 
         (writer.finish(&signature), returned)
+    }
+
+    /// Whether `function`'s result gets an inferred size: a private
+    /// function's or operation's with no `Length`, whose body gives it a
+    /// string or `Bytes`. A translation's result is part of what it means.
+    fn infers_result(&self, function: &Resolved) -> bool {
+        self.infers_sizes(function) && !self.has_result_length(function)
+    }
+
+    /// Notes what the body of `function` gave back, `returned`, for the
+    /// next round of `settle_sizes`, and whether it asked for more than any
+    /// string or `Bytes` holds, which `asked` counts.
+    fn see_function(
+        &self,
+        function: &Resolved,
+        returned: Option<&Type>,
+        asked: (i64, i64),
+        inferred: bool,
+    ) {
+        if !self.settling.get() {
+            return;
+        }
+
+        let kept = match function.kind {
+            SymbolKind::Function | SymbolKind::Translation => !self.has_result_length(function),
+            _ => inferred,
+        };
+
+        let Some(returned) = returned.filter(|_| kept) else {
+            return;
+        };
+
+        self.see_result(function, returned);
+
+        let bytes = is_bytes(returned);
+        let most = if bytes { asked.1 } else { asked.0 };
+
+        if !inferred || !is_inferable(returned) || most <= MOST_HELD {
+            return;
+        }
+
+        let Some(decl) = self.function_decl(function) else {
+            return;
+        };
+
+        self.see_too_long(TooLong {
+            span: decl.name.span,
+            place: TooLongPlace::Result {
+                function: function.name.clone(),
+            },
+            asked: most,
+            bytes,
+        });
+    }
+
+    /// Notes the inferred size of each of `function`'s parameters and of its
+    /// result, for hover. What a signature says of the rest is read from it.
+    fn note_function(&self, function: &Resolved, parameters: &[(String, Type)], result: &Type) {
+        if self.settling.get() || !self.infers_sizes(function) {
+            return;
+        }
+
+        let Some(decl) = self.function_decl(function) else {
+            return;
+        };
+
+        let inferred = self.inferred.borrow().parameters.clone();
+        let written = decl.parameters.iter().flatten();
+
+        for (index, ((_, ty), parameter)) in parameters.iter().zip(written).enumerate() {
+            if !inferred.contains_key(&(function.clone(), index)) {
+                continue;
+            }
+
+            let size = self.parameter_size(ty, SizeSource::Inferred);
+            self.noted_sizes
+                .borrow_mut()
+                .note(parameter.name.span, size);
+        }
+
+        if self.results.borrow().contains_key(function) && !self.has_result_length(function) {
+            self.note_size(decl.name.span, result, SizeSource::Inferred);
+        }
     }
 }
 

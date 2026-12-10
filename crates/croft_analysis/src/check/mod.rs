@@ -97,6 +97,27 @@ impl<'a> Checker<'a> {
         self.errors.push(Diagnostic::new(message, span));
     }
 
+    /// The fewest characters a string with no `Length` holds on any
+    /// target, and that target's name: its `strings_length`, or 12 when it
+    /// keeps aggregates in storage, as each file name needs. With no
+    /// targets, a string's default.
+    fn shortest_strings(&self) -> (usize, Option<String>) {
+        let stored =
+            (self.program.contexts.values()).any(|context| !context.repositories.is_empty());
+        let room = |strings: u16| match stored {
+            true => usize::from(strings.max(12)),
+            false => usize::from(strings),
+        };
+
+        let targets = (self.program.manifest.iter()).flat_map(|manifest| &manifest.targets);
+        let shortest = targets.min_by_key(|target| target.strings_length);
+
+        match shortest {
+            Some(target) => (room(target.strings_length), Some(target.name.name.clone())),
+            None => (room(crate::manifest::DEFAULT_STRINGS_LENGTH), None),
+        }
+    }
+
     /// Notes `name` in `context` as faulty when checking it reported
     /// anything since there were `before` errors.
     fn note_faulty(&mut self, context: &Context, name: &str, before: usize) {

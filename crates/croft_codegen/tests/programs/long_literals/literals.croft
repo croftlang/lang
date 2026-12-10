@@ -1,7 +1,7 @@
 // Literals longer than a string or `Bytes` with no `Length` holds, kept in a
 // `let` that nothing sets, picked by the first argument. A `let` keeps its
-// value's own size, so each prints in full, checked or not. Passed to a
-// parameter of the target's size, a literal stops a checked build at the call.
+// value's own size, so each prints in full, checked or not, and so does a
+// private function's parameter, which keeps its inferred size.
 context Long {
   service Start {
     fn run() {

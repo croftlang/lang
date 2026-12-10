@@ -113,7 +113,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                 let (left, left_type) = self.bounded_view(left);
                 let (right, right_type) = self.bounded_view(right);
                 let length = self.gen.bound(&left_type) + self.gen.bound(&right_type);
-                let joined = self.gen.text_type(length);
+                let joined = self.gen.joined_text_type(length);
 
                 if self.gen.bound(&joined) <= self.gen.bound(ty) {
                     self.line(format!(

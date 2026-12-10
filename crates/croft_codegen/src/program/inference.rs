@@ -1,0 +1,507 @@
+//! Inferred sizes: the most a `let` that `set` changes, or a private
+//! function's result or parameter, can hold, worked out from every value it
+//! can be given, and the longest string or `Bytes` a literal or a join
+//! makes. Each round writes the whole program with the sizes the last round
+//! found and notes what every such value was given, until nothing changes.
+//! A `Length` written by hand always wins, and anything still growing after
+//! a few rounds falls back to the target's default.
+
+use std::collections::{HashMap, HashSet};
+
+use croft_analysis::symbols::SymbolKind;
+use croft_analysis::types::Resolved;
+use croft_analysis::Type;
+use croft_syntax::ast::{ExprId, FunctionDecl};
+use croft_syntax::span::Span;
+
+use crate::names::source_place;
+use crate::types::bounds::{is_bytes, is_string};
+use crate::value_sizes::SizeSource;
+use crate::Generator;
+
+/// The rounds after which a size still changing falls back to the target's
+/// default, so the rest can settle.
+const GIVE_UP_AFTER: usize = 10;
+
+/// The most rounds `settle_sizes` writes.
+const MOST_ROUNDS: usize = 16;
+
+/// The most characters or `Bytes` values any value holds: lengths are kept
+/// in 16 bits.
+pub const MOST_HELD: i64 = u16::MAX as i64;
+
+/// Why a `let` that `set` changes keeps the target's default size.
+pub const SET_FROM_ITSELF: &str = "set from itself in a loop";
+
+/// Why a size still growing after `GIVE_UP_AFTER` rounds keeps the
+/// target's default.
+pub const STILL_GROWING: &str = "still growing after 10 rounds";
+
+/// The sizes worked out so far, which the next round is written with.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct Inferred {
+    /// Each `let` that `set` changes, by its first value's id: the widest
+    /// value it was given.
+    pub lets: HashMap<ExprId, Type>,
+    /// The value, as written, that gave each tracked `let` its widest.
+    pub lets_from: HashMap<ExprId, String>,
+    /// Each private string or `Bytes` parameter with no `Length`, by its
+    /// function and place: the widest argument any call passes.
+    pub parameters: HashMap<(Resolved, usize), Type>,
+    /// The most characters and `Bytes` values a join makes.
+    pub longest: (i64, i64),
+    /// The most characters and `Bytes` values a literal has.
+    pub literals: (i64, i64),
+    /// `let`s whose size kept changing, which keep the target's default.
+    pub given_up_lets: HashSet<ExprId>,
+    /// Parameters whose size kept changing, which keep their declared type.
+    pub given_up_parameters: HashSet<(Resolved, usize)>,
+    /// Results whose size kept changing, which keep their declared type.
+    pub given_up_results: HashSet<Resolved>,
+    /// Values the last round found would need more than any string or
+    /// `Bytes` can hold.
+    pub too_long: Vec<TooLong>,
+}
+
+/// What one round of writing the program saw.
+#[derive(Debug, Default)]
+pub struct Seen {
+    /// The widest value each tracked `let` was given.
+    pub lets: HashMap<ExprId, Type>,
+    /// The value, as written, that gave each tracked `let` its widest.
+    pub lets_from: HashMap<ExprId, String>,
+    /// The widest argument each private parameter was given.
+    pub parameters: HashMap<(Resolved, usize), Type>,
+    /// What each function's body gave back.
+    pub results: HashMap<Resolved, Type>,
+    /// Values asked to hold more than any string or `Bytes` can.
+    pub too_long: Vec<TooLong>,
+}
+
+/// A value whose inferred size is more than any string or `Bytes` holds.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TooLong {
+    /// Where its name is declared.
+    pub span: Span,
+    /// What it is, which decides the message.
+    pub place: TooLongPlace,
+    /// How many characters or values it was asked to hold.
+    pub asked: i64,
+    /// Whether it's `Bytes` rather than a string.
+    pub bytes: bool,
+}
+
+/// The kind of value that's too long, with the names its message uses.
+#[derive(Debug, Clone, PartialEq)]
+pub enum TooLongPlace {
+    /// A `let`, with the text of its first value.
+    Let { name: String, first: String },
+    /// A function's result, named as `Start.greeting`.
+    Result { function: String },
+    /// A parameter of a function.
+    Parameter { function: String, name: String },
+}
+
+impl<'a> Generator<'a> {
+    /// Works out every inferred size, as described at the top of this
+    /// file, leaving the generator as it was apart from them.
+    pub fn settle_sizes(&self) {
+        let saved = self.save_state();
+        self.settling.set(true);
+
+        let mut settled = false;
+
+        for round in 0..MOST_ROUNDS {
+            *self.seen.borrow_mut() = Seen::default();
+            self.longest_asked.set((0, 0));
+            self.literals_asked.set((0, 0));
+
+            self.write_bodies();
+            self.restore_state(&saved);
+
+            let seen = self.seen.take();
+            let current = self.inferred.borrow().clone();
+            let mut next = self.next_sizes(&current, &seen);
+            let mut results = seen.results;
+
+            for given_up in &current.given_up_results {
+                results.remove(given_up);
+            }
+
+            if next == current && results == *self.results.borrow() {
+                settled = true;
+                break;
+            }
+
+            if round + 1 >= GIVE_UP_AFTER {
+                give_up_changing(&current, &mut next, &mut results, &self.results.borrow());
+            }
+
+            *self.inferred.borrow_mut() = next;
+            *self.results.borrow_mut() = results;
+        }
+
+        // Still changing: the longest string any value can be is no longer
+        // known, so it's the most any string holds.
+        if !settled {
+            self.inferred.borrow_mut().longest = (MOST_HELD, MOST_HELD);
+        }
+
+        self.settling.set(false);
+        *self.seen.borrow_mut() = Seen::default();
+    }
+
+    /// The sizes the next round is written with, from what this one saw.
+    fn next_sizes(&self, current: &Inferred, seen: &Seen) -> Inferred {
+        let mut lets = seen.lets.clone();
+        let mut parameters = seen.parameters.clone();
+        let mut lets_from = seen.lets_from.clone();
+
+        lets.retain(|key, _| !current.given_up_lets.contains(key));
+        lets_from.retain(|key, _| lets.contains_key(key));
+        parameters.retain(|key, _| !current.given_up_parameters.contains(key));
+
+        let (text, bytes) = self.longest_asked.get();
+        let literals = self.literals_asked.get();
+
+        Inferred {
+            lets,
+            lets_from,
+            parameters,
+            longest: (text.min(MOST_HELD), bytes.min(MOST_HELD)),
+            literals: (literals.0.min(MOST_HELD), literals.1.min(MOST_HELD)),
+            given_up_lets: current.given_up_lets.clone(),
+            given_up_parameters: current.given_up_parameters.clone(),
+            given_up_results: current.given_up_results.clone(),
+            too_long: seen.too_long.clone(),
+        }
+    }
+
+    /// The errors for every value whose inferred size is more than any
+    /// string or `Bytes` can hold, each naming where it's declared and the
+    /// `Length` to give it instead.
+    pub(crate) fn too_long_errors(&self) -> Result<(), String> {
+        let mut too_long = self.inferred.borrow().too_long.clone();
+
+        if too_long.is_empty() {
+            return Ok(());
+        }
+
+        too_long.sort_by_key(|value| (value.span.source.0, value.span.line, value.span.column));
+        too_long.dedup_by(|a, b| a.span == b.span);
+
+        let messages: Vec<String> = (too_long.iter())
+            .map(|value| {
+                format!(
+                    "{}: {}",
+                    source_place(self.program, value.span),
+                    too_long_message(value)
+                )
+            })
+            .collect();
+
+        Err(messages.join("\n"))
+    }
+
+    /// Notes `given`, a value given to the `let` whose first value is
+    /// `key`, written as `from`.
+    pub(crate) fn see_let(&self, key: ExprId, given: &Type, from: String) {
+        let mut seen = self.seen.borrow_mut();
+
+        let widest = match seen.lets.get(&key) {
+            Some(earlier) => self.wider(earlier, given),
+            None => given.clone(),
+        };
+
+        let wider = match seen.lets.get(&key) {
+            Some(earlier) => self.held(given) > self.held(earlier),
+            None => true,
+        };
+
+        if wider {
+            seen.lets_from.insert(key, from);
+        }
+
+        seen.lets.insert(key, widest);
+    }
+
+    /// The widest value the `let` whose first value is `key` was given so
+    /// far this round.
+    pub(crate) fn seen_let(&self, key: ExprId) -> Option<Type> {
+        self.seen.borrow().lets.get(&key).cloned()
+    }
+
+    /// Notes `given`, an argument passed to the parameter at `index` of
+    /// `function`.
+    pub(crate) fn see_argument(&self, function: &Resolved, index: usize, given: &Type) {
+        let mut seen = self.seen.borrow_mut();
+        let key = (function.clone(), index);
+        let widest = match seen.parameters.get(&key) {
+            Some(earlier) => self.wider(earlier, given),
+            None => given.clone(),
+        };
+
+        seen.parameters.insert(key, widest);
+    }
+
+    /// Notes `returned`, what the body of `function` gave back.
+    pub(crate) fn see_result(&self, function: &Resolved, returned: &Type) {
+        let mut seen = self.seen.borrow_mut();
+        let widest = match seen.results.get(function) {
+            Some(earlier) => self.wider(earlier, returned),
+            None => returned.clone(),
+        };
+
+        seen.results.insert(function.clone(), widest);
+    }
+
+    /// Notes a value that needs more than any string or `Bytes` holds.
+    pub(crate) fn see_too_long(&self, too_long: TooLong) {
+        self.seen.borrow_mut().too_long.push(too_long);
+    }
+
+    /// Starts counting the characters and values literals and joins ask
+    /// for, giving back what was counted before, for `asked_since`.
+    pub(crate) fn start_asking(&self) -> (i64, i64) {
+        self.asked.replace((0, 0))
+    }
+
+    /// The most characters and values literals and joins asked for since
+    /// `start_asking` gave back `before`, which is counted again.
+    pub(crate) fn asked_since(&self, before: (i64, i64)) -> (i64, i64) {
+        let asked = self.asked.get();
+        self.asked
+            .set((before.0.max(asked.0), before.1.max(asked.1)));
+
+        asked
+    }
+
+    /// Notes that a join makes `length` characters, or `Bytes` values when
+    /// `bytes`.
+    pub(crate) fn ask(&self, length: i64, bytes: bool) {
+        self.asked.set(longer(self.asked.get(), length, bytes));
+        self.longest_asked
+            .set(longer(self.longest_asked.get(), length, bytes));
+    }
+
+    /// Notes that a literal has `length` characters, or `Bytes` values when
+    /// `bytes`.
+    pub(crate) fn ask_literal(&self, length: i64, bytes: bool) {
+        self.asked.set(longer(self.asked.get(), length, bytes));
+        self.literals_asked
+            .set(longer(self.literals_asked.get(), length, bytes));
+    }
+
+    /// The most characters a string worked out only roughly can need, such
+    /// as `repeat` with a count of any size: the longest `Length`, the
+    /// target's `strings_length`, or the longest literal. Joins don't count
+    /// here, so a rough string joined to more can't grow its own bound.
+    pub fn rough_text(&self) -> i64 {
+        (self.sizes.string_largest).max(self.inferred.borrow().literals.0)
+    }
+
+    /// The most values `Bytes` worked out only roughly can need, as
+    /// `rough_text` for strings.
+    pub fn rough_bytes(&self) -> i64 {
+        (self.sizes.bytes_largest).max(self.inferred.borrow().literals.1)
+    }
+
+    /// The most characters any string in the program can need: the most a
+    /// rough one can, or the longest join.
+    pub fn longest_text(&self) -> i64 {
+        self.rough_text().max(self.inferred.borrow().longest.0)
+    }
+
+    /// The most values any `Bytes` in the program can need, as
+    /// `longest_text` for strings.
+    pub fn longest_bytes(&self) -> i64 {
+        self.rough_bytes().max(self.inferred.borrow().longest.1)
+    }
+
+    /// Whether every call to `function` is in sight, so its result and
+    /// parameters get inferred sizes: a `private fn`, or a context's
+    /// function that its `export` doesn't list (decisions 1a and 2a).
+    pub fn is_private(&self, function: &Resolved) -> bool {
+        let Some(decl) = self.function_decl(function) else {
+            return false;
+        };
+
+        if decl.is_private {
+            return true;
+        }
+
+        if function.kind != SymbolKind::Function {
+            return false;
+        }
+
+        let Some(context) = self.program.contexts.get(&function.context) else {
+            return false;
+        };
+
+        // A generic's instance is exported when the generic is.
+        let name = function.name.split('<').next().unwrap_or(&function.name);
+
+        !(context.exports.iter()).any(|path| path.text() == name || path.text() == function.name)
+    }
+
+    /// How many characters or values a string or `Bytes` of `ty` holds,
+    /// alone or in an `Option`, or 0 for anything else.
+    fn held(&self, ty: &Type) -> i64 {
+        match ty {
+            Type::Option(item) => self.held(item),
+            ty if is_string(ty) || is_bytes(ty) => self.bound(ty),
+            _ => 0,
+        }
+    }
+
+    /// The target's default size for a value of `ty`, a string or `Bytes`
+    /// alone or in an `Option`, with why inference gave up on it, if it did.
+    pub(crate) fn default_source(&self, ty: &Type, reason: Option<&str>) -> SizeSource {
+        if let Type::Option(item) = ty {
+            return self.default_source(item, reason);
+        }
+
+        let setting = match is_bytes(ty) {
+            true => "bytes_length",
+            false => "strings_length",
+        };
+
+        SizeSource::Default {
+            setting: setting.to_string(),
+            reason: reason.map(str::to_string),
+        }
+    }
+
+    /// Whether `function`'s parameters, and its result when it has no
+    /// `Length`, get inferred sizes: a private function or operation. A
+    /// translation's are part of what it means, so they never do.
+    pub fn infers_sizes(&self, function: &Resolved) -> bool {
+        matches!(function.kind, SymbolKind::Function | SymbolKind::Operation)
+            && self.is_private(function)
+    }
+
+    /// The declaration of a function, translation or operation.
+    pub fn function_decl(&self, function: &Resolved) -> Option<&'a FunctionDecl> {
+        (self.program.contexts.get(&function.context))?
+            .functions
+            .iter()
+            .find(|decl| decl.name.name == function.name)
+    }
+
+    /// The type the parameter at `index` of `function` is kept in: the
+    /// widest argument any call passes, when it's a private string or
+    /// `Bytes` with no `Length` that every call is known for, or else
+    /// `declared`.
+    pub(crate) fn inferred_parameter(
+        &self,
+        function: &Resolved,
+        index: usize,
+        declared: Type,
+    ) -> Type {
+        if !matches!(declared, Type::String | Type::Bytes) || !self.infers_sizes(function) {
+            return declared;
+        }
+
+        let has_length = (self.function_decl(function))
+            .and_then(|decl| decl.parameters.as_ref()?.get(index))
+            .is_some_and(|parameter| {
+                (self.length_bound(&function.context, &parameter.constraints)).is_some()
+            });
+
+        if has_length {
+            return declared;
+        }
+
+        let inferred = self.inferred.borrow();
+        let key = (function.clone(), index);
+
+        match inferred.parameters.get(&key) {
+            Some(widest) if !inferred.given_up_parameters.contains(&key) => self.owned_type(widest),
+            _ => declared,
+        }
+    }
+}
+
+/// `asked` with `length` counted, as characters or as `Bytes` values when
+/// `bytes`.
+fn longer((text, values): (i64, i64), length: i64, bytes: bool) -> (i64, i64) {
+    match bytes {
+        true => (text, values.max(length)),
+        false => (text.max(length), values),
+    }
+}
+
+/// Moves every size that changed between `current` and `next`, or
+/// `results` and `before`, to the sizes given up on, so the rest settle.
+fn give_up_changing(
+    current: &Inferred,
+    next: &mut Inferred,
+    results: &mut HashMap<Resolved, Type>,
+    before: &HashMap<Resolved, Type>,
+) {
+    let lets: Vec<ExprId> = (next.lets.iter())
+        .filter(|(key, ty)| current.lets.get(key) != Some(ty))
+        .map(|(key, _)| *key)
+        .collect();
+
+    for key in lets {
+        next.lets.remove(&key);
+        next.given_up_lets.insert(key);
+    }
+
+    let parameters: Vec<(Resolved, usize)> = (next.parameters.iter())
+        .filter(|(key, ty)| current.parameters.get(key) != Some(ty))
+        .map(|(key, _)| key.clone())
+        .collect();
+
+    for key in parameters {
+        next.parameters.remove(&key);
+        next.given_up_parameters.insert(key);
+    }
+
+    let changed: Vec<Resolved> = (results.iter())
+        .filter(|(key, ty)| before.get(key) != Some(ty))
+        .map(|(key, _)| key.clone())
+        .collect();
+
+    for key in changed {
+        results.remove(&key);
+        next.given_up_results.insert(key);
+    }
+}
+
+/// What a value too long for any string or `Bytes` is told: how much it
+/// can hold, the most there is, and the `Length` that would keep it.
+fn too_long_message(value: &TooLong) -> String {
+    let (unit, kind, written) = match value.bytes {
+        true => ("values", "any `Bytes`", "Bytes"),
+        false => ("characters", "any string", "String"),
+    };
+
+    let asked = value.asked;
+
+    match &value.place {
+        TooLongPlace::Let { name, first } => format!(
+            "`{name}` can hold {asked} {unit}, more than {kind} can ({MOST_HELD}): give it a \
+             `Length`, such as `let {name}: {written} where Length(0, 4000) = {first}`"
+        ),
+        TooLongPlace::Result { function } => format!(
+            "`{function}` can give back {asked} {unit}, more than {kind} can ({MOST_HELD}): \
+             give the result a `Length`, such as `: {written} where Length(0, 4000)`"
+        ),
+        TooLongPlace::Parameter { function, name } => format!(
+            "`{name}` in `{function}` can be given {asked} {unit}, more than {kind} can \
+             ({MOST_HELD}): give it a `Length`, such as `{name}: {written} where Length(0, 4000)`"
+        ),
+    }
+}
+
+/// Whether a type is a string or `Bytes`, the values an inferred size is
+/// worked out for, alone or as what an `Option` holds.
+pub fn is_inferable(ty: &Type) -> bool {
+    match ty {
+        Type::Option(item) => is_inferable(item),
+        Type::String | Type::Text(_) | Type::Borrowed(_) => true,
+        ty => is_bytes(ty),
+    }
+}

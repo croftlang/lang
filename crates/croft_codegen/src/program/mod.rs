@@ -21,6 +21,8 @@ mod events;
 mod functions;
 /// Hash indexes for large maps and sets.
 mod hashing;
+/// Inferred sizes, worked out in rounds.
+pub(crate) mod inference;
 /// Saved value sizes and layout hashes.
 mod layout;
 /// What a value read back from `Storage` must hold.
@@ -65,7 +67,9 @@ impl<'a> Generator<'a> {
     /// Every generated file: the header, the program's C file and the C
     /// for any standard adapters the target binds.
     pub fn generate(&self) -> Result<Vec<GeneratedFile>, String> {
-        self.settle_results();
+        self.settle_sizes();
+        self.too_long_errors()?;
+        self.inferred_values.borrow_mut().clear();
 
         let mut prototypes = Vec::new();
         let (defines, globals, init) = self.constants();
@@ -184,6 +188,21 @@ impl<'a> Generator<'a> {
         files.extend(standard_natives);
 
         Ok(files)
+    }
+
+    /// Writes every body in the program and throws the C away, for a round
+    /// of `settle_sizes` to see what each value is given.
+    pub(crate) fn write_bodies(&self) {
+        let mut prototypes = Vec::new();
+
+        self.constants();
+        self.functions(&mut prototypes);
+        self.commands(&mut prototypes);
+        self.events(&mut prototypes);
+        self.adapters(&mut prototypes);
+        self.repositories(&mut prototypes);
+        self.main_function();
+        self.constraint_copies(&mut prototypes);
     }
 
     /// Whether this target checks constraints while the program runs: on

@@ -382,6 +382,7 @@ mod tests {
                     function: "Shop_restock".to_string(),
                     bytes: 2410,
                 }),
+                inferred: None,
             },
             strings: Capacities {
                 default: 32,

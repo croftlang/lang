@@ -65,17 +65,17 @@ pub struct Sizes {
     /// target's `strings_length`. A string with a `Length`, shorter or
     /// longer, is kept in a size of its own.
     pub string_capacity: i64,
-    /// The most characters any string can need: the longest `Length` on
-    /// one, or `string_capacity` if that is more. A string made by joining
-    /// others is never kept in more.
+    /// The most characters a string can need, from the program's `Length`s:
+    /// the longest `Length` on one, or `string_capacity` if that is more.
+    /// Literals and joins can be longer (`Generator::longest_text`).
     pub string_largest: i64,
     /// How many values a `Bytes` with no `Length` of its own holds: the
     /// target's `bytes_length`. A `Bytes` with a `Length`, shorter or longer,
     /// is kept in a size of its own.
     pub bytes_capacity: i64,
-    /// The most values any `Bytes` can need: the longest `Length` on one,
-    /// or `bytes_capacity` if that is more. A `Bytes` made by joining or
-    /// growing others is never kept in more.
+    /// The most values a `Bytes` can need, from the program's `Length`s:
+    /// the longest `Length` on one, or `bytes_capacity` if that is more.
+    /// Literals and joins can be longer (`Generator::longest_bytes`).
     pub bytes_largest: i64,
     /// The bytes a pointer takes on the target, for `croft size`.
     pub pointer_size: i64,

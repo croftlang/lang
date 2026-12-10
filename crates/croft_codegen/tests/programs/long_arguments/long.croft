@@ -2,7 +2,11 @@
 // adapter and a constraint, picked by the first argument. Each body's
 // arithmetic fits the parameter's size and overflows past it: the functions
 // and the adapter rely on that size, and the constraint reads what it's given.
+// The functions are exported, so their parameters keep their declared size
+// rather than an inferred one.
 context Long {
+  export { scaled, keep, weigh, limited }
+
   import { repeat, to_bytes } from Std.Text
 
   port Log {

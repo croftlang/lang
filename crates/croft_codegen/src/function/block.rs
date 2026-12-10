@@ -128,10 +128,15 @@ impl<'g, 'a> Writer<'g, 'a> {
                     }
 
                     let (c, ty) = if set_later {
-                        // Its `Length` sizes what it's kept in, as a field's or a
-                        // parameter's does, so it has room for every value `set` gives it.
-                        let ty = self.gen.parameter_type(&self.context, ty, constraints);
-                        let c = self.value(value, &ty);
+                        // Kept in its inferred size, the widest value `set`
+                        // gives it, or in what its `Length` gives it.
+                        let rest = &statements[index + 1..];
+                        let ty = self.set_let_type(name, value, rest, &ty, constraints);
+
+                        let c = match self.gen.settling.get() {
+                            true => self.measured_first(&name.name, value, &ty),
+                            false => self.value(value, &ty),
+                        };
 
                         // What it holds changes, so nothing may borrow from it.
                         self.stable.remove(&c);
@@ -140,6 +145,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                     } else {
                         let (c, bounded) = self.eval(value, Some(&ty));
                         let kept = self.gen.keep_bound(&bounded, &ty);
+                        let kept = self.within_written_length(kept, &ty, constraints);
                         (self.convert(c, &bounded, &kept), kept)
                     };
 
@@ -161,6 +167,10 @@ impl<'g, 'a> Writer<'g, 'a> {
                     self.check_let(&name.name);
                 }
                 Statement::Set(name, value) => {
+                    if self.measured_set(&name.name, value) {
+                        continue;
+                    }
+
                     let (target, ty) = self.set_target(&name.name);
 
                     let own = self

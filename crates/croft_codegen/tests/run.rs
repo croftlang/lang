@@ -1638,13 +1638,8 @@ fn checks_rules_in_every_build_by_default() {
         )
     );
 
-    assert_eq!(
-        run("checked", "join"),
-        (
-            Some(1),
-            "joined text is longer than a string can hold".to_string()
-        )
-    );
+    // Joined text is kept in a size of its own, however long.
+    assert_eq!(run("checked", "join"), (Some(0), String::new()));
 
     assert_eq!(
         run("checked", "let"),
@@ -1712,10 +1707,11 @@ fn checks_rules_in_every_build_by_default() {
     fs::remove_dir_all(unchecked_output).ok();
 }
 
-/// A `Bytes` with no `Length` holds the target's `bytes_length`, however long
-/// a `Length` elsewhere is, and one with a `Length` longer than that is kept
-/// in a size of its own. A longer value going into one stops a checked build,
-/// and is cut short when the target turns checks off.
+/// A `Bytes` field with no `Length` holds the target's `bytes_length`,
+/// however long a `Length` elsewhere is, and one with a `Length` longer than
+/// that is kept in a size of its own. A longer value going into one stops a
+/// checked build, and is cut short when the target turns checks off. A
+/// `let` that `set` changes keeps its inferred size instead.
 #[test]
 fn keeps_bytes_without_a_length_in_the_targets_size() {
     if !has_c_compiler() {
@@ -1760,7 +1756,7 @@ fn keeps_bytes_without_a_length_in_the_targets_size() {
     let stopped = (Some(1), "bytes hold at most 8".to_string());
     assert_eq!(run(&output, "none"), (Some(0), String::new()));
     assert_eq!(run(&output, "long"), stopped);
-    assert_eq!(run(&output, "set"), stopped);
+    assert_eq!(run(&output, "set"), (Some(0), String::new()));
 
     for argument in ["none", "long", "set"] {
         assert_eq!(run(&unchecked_output, argument), (Some(0), String::new()));
@@ -1811,10 +1807,11 @@ fn reads_nothing_at_the_ends_of_int() {
     fs::remove_dir_all(output).ok();
 }
 
-/// A string with no `Length` holds the target's `strings_length`, however
-/// long a `Length` elsewhere is, and one with a `Length` longer than that is
-/// kept in a size of its own. A longer value going into one stops a checked
-/// build, and is cut short when the target turns checks off.
+/// A string field with no `Length` holds the target's `strings_length`,
+/// however long a `Length` elsewhere is, and one with a `Length` longer than
+/// that is kept in a size of its own. A longer value going into one stops a
+/// checked build, and is cut short when the target turns checks off. A
+/// `let` that `set` changes keeps its inferred size instead.
 #[test]
 fn keeps_strings_without_a_length_in_the_targets_size() {
     if !has_c_compiler() {
@@ -1860,7 +1857,7 @@ fn keeps_strings_without_a_length_in_the_targets_size() {
     let stopped = (Some(1), "text is longer than 8 characters".to_string());
     assert_eq!(run(&output, "none"), (Some(0), String::new()));
     assert_eq!(run(&output, "long"), stopped);
-    assert_eq!(run(&output, "set"), stopped);
+    assert_eq!(run(&output, "set"), (Some(0), String::new()));
 
     for argument in ["none", "long", "set"] {
         assert_eq!(run(&unchecked_output, argument), (Some(0), String::new()));
@@ -5088,8 +5085,8 @@ fn keeps_the_order_of_a_map_after_a_remove() {
 
 /// A literal longer than a string or `Bytes` with no `Length` holds keeps
 /// its own size in a `let` that nothing sets, in a loop and inside `Some`,
-/// so it's never cut short, checked or not. Passed to a
-/// parameter of the target's size, it stops a checked build at the call.
+/// so it's never cut short, checked or not, and so does a private
+/// function's parameter it's passed to.
 #[test]
 fn keeps_long_literals_whole() {
     if !has_c_compiler() {
@@ -5134,22 +5131,137 @@ fn keeps_long_literals_whole() {
         ("loop", "63\n63".to_string()),
         ("some", line.to_string()),
         ("bytes", "70".to_string()),
+        ("argument", line.to_string()),
     ] {
         assert_eq!(run(checked, case), printed(&expected), "{case}");
         assert_eq!(run(unchecked, case), printed(&expected), "{case}");
     }
 
-    assert_eq!(
-        run(checked, "argument"),
-        (
-            Some(1),
-            String::new(),
-            "Start.echo: text is longer than 32 characters".to_string()
-        )
-    );
-    assert_eq!(run(unchecked, "argument"), printed(&line[..32]));
-
     for program in &programs {
         fs::remove_dir_all(program.parent().unwrap()).ok();
     }
+}
+
+/// A `let` that `set` changes, a private function's result and parameter,
+/// a context function that isn't exported, text joined from literals, a
+/// list of literals and a `match` giving literals are kept in their inferred size, so none is cut to the 8 characters a
+/// string with no `Length` holds, checked or not. A string set from itself
+/// in a loop has no end the compiler can see, so it keeps the target's 8
+/// and stops a checked build past them.
+#[test]
+fn keeps_values_in_their_inferred_size() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/inferred_sizes");
+    let checked_output = generate(&source, "test", "inferred_sizes");
+    let unchecked_output = generate(&source, "unchecked", "inferred_sizes_unchecked");
+
+    for output in [&checked_output, &unchecked_output] {
+        let built = compile(output, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+        assert!(
+            built.status.success(),
+            "{}",
+            String::from_utf8_lossy(&built.stderr)
+        );
+    }
+
+    let run = |output: &Path, arguments: &[&str]| {
+        let ran = std::process::Command::new(output.join("program"))
+            .args(arguments)
+            .output()
+            .expect("it runs");
+
+        (
+            ran.status.code(),
+            String::from_utf8_lossy(&ran.stdout).to_string(),
+            String::from_utf8_lossy(&ran.stderr).to_string(),
+        )
+    };
+
+    let whole = "Bartholomew Fitzwilliam of the Western Isles\n\
+                 Good evening, and welcome aboard the late ferry to the islands.\n\
+                 Good evening, and welcome aboard the late ferry 1\n\
+                 Welcome to the harbour master's office\n\
+                 Leith to Rotterdam, then on to Hamburg\n\
+                 Leith to Rotterdam to Hamburg\n\
+                 Leith\n\
+                 Leith has the longest quay on the whole of the east coast\n\
+                 Welcome to Leith, where the late ferry ties up for the night.\n";
+
+    let fits = (Some(0), format!("{whole}ababab\n"), String::new());
+    assert_eq!(run(&checked_output, &["a"]), fits);
+    assert_eq!(run(&unchecked_output, &["a"]), fits);
+
+    let stopped = run(&checked_output, &["a", "b"]);
+    assert_eq!(stopped.0, Some(1));
+    assert_eq!(stopped.2, "text is longer than 8 characters\n");
+
+    let cut = run(&unchecked_output, &["a", "b"]);
+    assert_eq!(cut.0, Some(0));
+    assert!(
+        cut.1
+            .ends_with("Welcome to Leith, where the late ferry ties up for the night.\nabababab\n"),
+        "{}",
+        cut.1
+    );
+
+    fs::remove_dir_all(checked_output).ok();
+    fs::remove_dir_all(unchecked_output).ok();
+}
+
+/// A `let` that nothing sets is kept in its written `Length` when its value
+/// can be longer: a checked build stops on a longer value with the `let`'s
+/// own message, and an unchecked one cuts it short to the `Length`.
+#[test]
+fn keeps_a_let_in_its_written_length() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/written_lengths");
+    let checked_output = generate(&source, "test", "written_lengths");
+    let unchecked_output = generate(&source, "unchecked", "written_lengths_unchecked");
+
+    for output in [&checked_output, &unchecked_output] {
+        let built = compile(output, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+        assert!(
+            built.status.success(),
+            "{}",
+            String::from_utf8_lossy(&built.stderr)
+        );
+    }
+
+    let run = |output: &Path, word: &str| {
+        let ran = std::process::Command::new(output.join("program"))
+            .arg(word)
+            .output()
+            .expect("it runs");
+
+        (
+            ran.status.code(),
+            String::from_utf8_lossy(&ran.stdout).to_string(),
+            String::from_utf8_lossy(&ran.stderr).to_string(),
+        )
+    };
+
+    let fits = (Some(0), "abc...!\n7\n".to_string(), String::new());
+    assert_eq!(run(&checked_output, "abc"), fits);
+    assert_eq!(run(&unchecked_output, "abc"), fits);
+
+    let stopped = run(&checked_output, "abcdefghijkl");
+    assert_eq!(stopped.0, Some(1));
+    assert_eq!(
+        stopped.2,
+        "Start.run: let more must satisfy Length(0, 10)\n"
+    );
+
+    let cut = (Some(0), "abcdefghij\n10\n".to_string(), String::new());
+    assert_eq!(run(&unchecked_output, "abcdefghijkl"), cut);
+
+    fs::remove_dir_all(checked_output).ok();
+    fs::remove_dir_all(unchecked_output).ok();
 }

@@ -4,7 +4,7 @@
 //! so a program that would run out of stack fails before it's built.
 
 use croft_analysis::{TargetConfig, DEFAULT_STACK};
-use croft_codegen::Stack;
+use croft_codegen::{InferredValue, Stack};
 
 /// The bytes a target's stack may take, and whether the target said so
 /// itself or got the default.
@@ -38,6 +38,7 @@ pub fn fits(stack: &Stack, limit: StackLimit, target: &str) -> Result<(), String
         bytes,
         calls,
         largest,
+        inferred,
     } = stack
     else {
         return Ok(());
@@ -63,26 +64,55 @@ pub fn fits(stack: &Stack, limit: StackLimit, target: &str) -> Result<(), String
         ),
     };
 
-    let (largest, smaller) = match largest {
-        Some(frame) => (
+    let (largest, smaller) = match (largest, inferred) {
+        (Some(frame), Some(value)) => (
             format!(", where `{}` alone takes {}", frame.function, frame.bytes),
-            format!("Make the values in `{}` smaller", frame.function),
+            inferred_sentence(value),
         ),
-        None => (String::new(), "Make the values on it smaller".to_string()),
+        (Some(frame), None) => (
+            format!(", where `{}` alone takes {}", frame.function, frame.bytes),
+            format!(
+                "Make the values in `{}` smaller, such as with a shorter `Length`",
+                frame.function
+            ),
+        ),
+        _ => (
+            String::new(),
+            "Make the values on it smaller, such as with a shorter `Length`".to_string(),
+        ),
     };
 
     Err(format!(
         "the deepest stack on `{target}` takes at least {bytes} bytes, {} more than {whose}: \
-         {}{largest}. {smaller}, such as with a shorter `Length`, or {raise}",
+         {}{largest}. {smaller}, or {raise}",
         bytes - most,
         calls.join(" > "),
     ))
 }
 
+/// What a stack too deep says about the `let` in its largest frame kept in
+/// an inferred size longer than the target's default: how much it holds,
+/// what gave it that, and the `Length` that would shrink it.
+fn inferred_sentence(value: &InferredValue) -> String {
+    let (unit, written) = match value.is_bytes {
+        true => ("values", "Bytes"),
+        false => ("characters", "String"),
+    };
+
+    format!(
+        "`{name}` can hold {holds} {unit} (inferred size, from `{from}`): give it a `Length`, \
+         such as `let {name}: {written} where Length(0, 1000) = {first}`",
+        name = value.name,
+        holds = value.holds,
+        from = value.from,
+        first = value.first,
+    )
+}
+
 /// Tests for checking the stack against its limit.
 #[cfg(test)]
 mod tests {
-    use croft_codegen::{FrameSize, Stack};
+    use croft_codegen::{FrameSize, InferredValue, Stack};
 
     use super::{fits, StackLimit};
 
@@ -96,6 +126,7 @@ mod tests {
                 function: "Shop_restock".to_string(),
                 bytes: 5990,
             }),
+            inferred: None,
         }
     }
 
@@ -148,6 +179,54 @@ mod tests {
                  has room"
             ),
             "{message}"
+        );
+    }
+
+    /// A stack too deep because of a `let` kept in its inferred size names
+    /// the `let`, what gave it that size, and the `Length` to give it.
+    #[test]
+    fn names_a_let_kept_in_its_inferred_size() {
+        let Stack::Deepest {
+            bytes,
+            calls,
+            largest,
+            ..
+        } = stack()
+        else {
+            unreachable!();
+        };
+
+        let stack = Stack::Deepest {
+            bytes,
+            calls,
+            largest,
+            inferred: Some(InferredValue {
+                function: "Shop_restock".to_string(),
+                name: "report".to_string(),
+                holds: 4200,
+                bytes: 4202,
+                default: 32,
+                is_bytes: false,
+                from: "header + body".to_string(),
+                first: "\"\"".to_string(),
+            }),
+        };
+
+        let limit = StackLimit {
+            bytes: 4000,
+            set: true,
+        };
+
+        assert_eq!(
+            fits(&stack, limit, "small"),
+            Err(
+                "the deepest stack on `small` takes at least 6000 bytes, 2000 more than its \
+                 stack of 4000: `main` > `Shop_restock`, where `Shop_restock` alone takes \
+                 5990. `report` can hold 4200 characters (inferred size, from `header + \
+                 body`): give it a `Length`, such as `let report: String where Length(0, \
+                 1000) = \"\"`, or raise `stack` under `[target.small]` in croft.toml"
+                    .to_string()
+            )
         );
     }
 }

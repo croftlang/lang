@@ -111,7 +111,7 @@ impl ValueSizes {
 }
 
 /// The map key for a span: its source, line and column.
-fn key(span: Span) -> (u32, u32, u32) {
+pub(crate) fn key(span: Span) -> (u32, u32, u32) {
     (span.source.0, span.line, span.column)
 }
 
@@ -119,7 +119,7 @@ fn key(span: Span) -> (u32, u32, u32) {
 /// holds on `target`, found by generating its C without compiling it.
 pub fn value_sizes(program: &Program, target: &str) -> Result<ValueSizes, String> {
     let generator = Generator::new(program, target)?;
-    generator.settle_results();
+    generator.settle_sizes();
 
     // Only the sizes the last pass keeps count: those noted while results
     // were still being worked out may be wider.
@@ -171,8 +171,8 @@ impl<'a> Generator<'a> {
     /// kept in a size of its own, or else the size every such value shares.
     fn source_of(&self, ty: &Type, sized: SizeSource) -> SizeSource {
         // A size written by hand always wins, even one that's the same as
-        // the default.
-        if sized == SizeSource::Written {
+        // the default, and a default kept because inference gave up says why.
+        if matches!(sized, SizeSource::Written | SizeSource::Default { .. }) {
             return sized;
         }
 
@@ -206,7 +206,7 @@ impl<'a> Generator<'a> {
 
     /// What a parameter of `ty` holds, and the view or pointer it's passed
     /// as: a number is passed as itself.
-    fn parameter_size(&self, ty: &Type, from: SizeSource) -> ValueSize {
+    pub(crate) fn parameter_size(&self, ty: &Type, from: SizeSource) -> ValueSize {
         let mut size = self.value_size(ty, from);
 
         if is_string(ty) || is_bytes(ty) {
@@ -242,6 +242,9 @@ impl<'a> Generator<'a> {
             true => written_source(constraints),
             false => SizeSource::Value,
         };
+
+        // A `let` that `set` changes says where its inferred size came from.
+        let from = (self.let_sources.borrow().get(&key(span)).cloned()).unwrap_or(from);
 
         self.note_size(span, ty, from);
     }
