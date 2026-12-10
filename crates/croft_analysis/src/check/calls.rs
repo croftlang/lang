@@ -77,7 +77,7 @@ impl<'a> Checker<'a> {
                         Some(context) => {
                             format!("`{text}` needs `from {context}`: add `calls {{ {text} }} from {context}` as a `calls` of its own, or write its full name, `{context}.{text}`")
                         }
-                        None => format!("cannot find a port or repository named `{text}`"),
+                        None => format!("can't find a port or repository named `{text}`"),
                     };
 
                     self.error(message, path.span());

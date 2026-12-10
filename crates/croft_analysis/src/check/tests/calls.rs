@@ -66,13 +66,13 @@ fn checks_what_calls_brings_in_from_a_context() {
     );
 
     let unexported = game("calls { Screen } from Dungeon", "Unit");
-    assert_eq!(unexported, ["context `Dungeon` does not export `Screen`"]);
+    assert_eq!(unexported, ["context `Dungeon` doesn't export `Screen`"]);
 
     let unlisted = program(
         "context Arcade {}\n\
          domain Game {\n contexts { Dungeon, Arcade }\n calls { Keyboard } from Arcade\n} = Unit",
     );
-    assert_eq!(unlisted, ["context `Arcade` does not export `Keyboard`"]);
+    assert_eq!(unlisted, ["context `Arcade` doesn't export `Keyboard`"]);
 }
 
 #[test]

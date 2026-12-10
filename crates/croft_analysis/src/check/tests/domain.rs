@@ -27,7 +27,7 @@ fn reports_a_context_left_out_of_the_domain() {
 
     assert_eq!(
         errors,
-        vec!["context `Stock` is not in the `contexts` of domain `Market`"]
+        vec!["context `Stock` isn't in the `contexts` of domain `Market`"]
     );
 }
 
@@ -37,7 +37,7 @@ fn reports_an_unknown_context() {
         .err()
         .unwrap();
 
-    assert_eq!(errors, vec!["cannot find a context named `Till`"]);
+    assert_eq!(errors, vec!["can't find a context named `Till`"]);
 }
 
 /// A context that uses `Shop`.
@@ -151,7 +151,7 @@ fn lets_the_domain_pass_up_any_error_but_not_reach_inside_contexts() {
     let market =
         "domain Market {\n contexts { Shop, Stock }\n import { Closed } from Shop\n} = Unit";
     let errors = check_files(&[SHOP, STOCK, market]).err().unwrap();
-    assert_eq!(errors, vec!["context `Shop` does not export `Closed`"]);
+    assert_eq!(errors, vec!["context `Shop` doesn't export `Closed`"]);
 }
 
 /// A context whose functions give back an `Int`, fail with an error, or fail
@@ -289,6 +289,6 @@ fn lets_the_domain_body_call_a_generic_translation() {
 fn reports_an_unknown_type_argument_in_the_domain_body() {
     assert_eq!(
         generic_clinic_errors("let pair: Pair<Nope, Int> = Pair { first: 1, second: 2 }\n Unit"),
-        vec!["cannot find a type named `Nope`"]
+        vec!["can't find a type named `Nope`"]
     );
 }

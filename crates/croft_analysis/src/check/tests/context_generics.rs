@@ -57,7 +57,7 @@ fn keeps_the_callers_private_type_from_the_rest_of_the_template_context() {
 
     assert_eq!(
         check_files(&[&maths, shop]).err().unwrap_or_default(),
-        vec!["cannot find a type named `Shop.Secret`"]
+        vec!["can't find a type named `Shop.Secret`"]
     );
 }
 

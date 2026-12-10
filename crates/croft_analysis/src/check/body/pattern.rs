@@ -170,9 +170,9 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
         if count != 0 && count != fields.len() {
             let message = format!(
-                "`{}` has {} fields, but the pattern names {count}",
+                "`{}` has {}, but the pattern names {count}",
                 pattern.path.text(),
-                fields.len()
+                crate::naming::counted(fields.len(), "field")
             );
 
             self.error(message, pattern.path.span());

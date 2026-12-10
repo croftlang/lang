@@ -149,11 +149,11 @@ pub fn standard_context_exporting(name: &str) -> Option<&'static str> {
     })
 }
 
-/// "cannot find ..." for a name that wasn't found, or the import it needs
+/// "can't find ..." for a name that wasn't found, or the import it needs
 /// when a standard context exports it.
 pub fn not_found_message(expected: &str, name: &str) -> String {
     match standard_context_exporting(name) {
         Some(context) => format!("`{name}` needs `import {{ {name} }} from {context}`"),
-        None => format!("cannot find {expected} named `{name}`"),
+        None => format!("can't find {expected} named `{name}`"),
     }
 }

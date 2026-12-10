@@ -50,7 +50,7 @@ fn checks_bytes_methods_against_their_own_context() {
     // isn't enough, and `to_hex` on Bytes needs Std.Encoding.
     assert_error(
         "context Codes {\n import { to_text } from Std.Encoding\n}",
-        "`Std.Encoding` does not provide `to_text`",
+        "`Std.Encoding` doesn't provide `to_text`",
     );
 
     assert_error(

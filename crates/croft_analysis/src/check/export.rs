@@ -42,7 +42,7 @@ impl<'a> Checker<'a> {
 
             let Some(target) = self.lookup(name, &text) else {
                 let message = format!(
-                    "cannot export `{}`: context `{name}` does not declare it",
+                    "can't export `{}`: context `{name}` doesn't declare it",
                     path.text()
                 );
 
@@ -89,7 +89,7 @@ impl<'a> Checker<'a> {
                 let text = name.path.text();
 
                 if !provided.contains(&text.as_str()) {
-                    let message = format!("`{from}` does not provide `{text}`");
+                    let message = format!("`{from}` doesn't provide `{text}`");
                     self.error(message, name.path.span());
                     continue;
                 }
@@ -106,13 +106,13 @@ impl<'a> Checker<'a> {
         }
 
         if from == context.name.name {
-            self.error(format!("context `{from}` cannot import from itself"), span);
+            self.error(format!("context `{from}` can't import from itself"), span);
             return;
         }
 
         if !self.program.contexts.contains_key(&from) {
             let message = (self.wrong_context_message(&from))
-                .unwrap_or_else(|| format!("cannot find a context named `{from}`"));
+                .unwrap_or_else(|| format!("can't find a context named `{from}`"));
 
             self.error(message, span);
             return;
@@ -164,7 +164,7 @@ impl<'a> Checker<'a> {
                     });
                 }
                 _ => {
-                    let message = format!("context `{from}` does not export `{text}`");
+                    let message = format!("context `{from}` doesn't export `{text}`");
                     self.error(message, path.span());
                 }
             }

@@ -72,7 +72,7 @@ pub fn run(arguments: &[String]) -> Result<i32, String> {
     let ran = Command::new(&program)
         .args(theirs)
         .status()
-        .map_err(|error| format!("cannot run `{}`: {error}", program.display()))?;
+        .map_err(|error| format!("can't run `{}`: {error}", program.display()))?;
 
     Ok(exit_code(ran))
 }
@@ -162,11 +162,11 @@ fn run_compiler(compiler: &str, output: &Output, arguments: &[String]) -> Result
     let built = shell(&format!("{compiler} {}", arguments.join(" ")))
         .current_dir(&output.folder)
         .status()
-        .map_err(|error| format!("cannot run the C compiler `{compiler}`: {error}"))?;
+        .map_err(|error| format!("can't run the C compiler `{compiler}`: {error}"))?;
 
     if !built.success() {
         return Err(format!(
-            "the C compiler `{compiler}` could not build the C in {}",
+            "the C compiler `{compiler}` couldn't build the C in {}",
             output.folder.display()
         ));
     }

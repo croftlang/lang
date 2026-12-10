@@ -66,7 +66,7 @@ impl<'a> Checker<'a> {
 
         for (name, span) in clashes {
             self.error(
-                format!("`{name}` is a built-in type and cannot be declared again"),
+                format!("`{name}` is a built-in type and can't be declared again"),
                 span,
             );
         }

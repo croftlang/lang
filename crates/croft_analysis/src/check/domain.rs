@@ -40,7 +40,7 @@ impl<'a> Checker<'a> {
         for context in &domain.contexts {
             if listed.insert(context.name.as_str()) && !self.is_context(&context.name) {
                 self.error(
-                    format!("cannot find a context named `{}`", context.name),
+                    format!("can't find a context named `{}`", context.name),
                     context.span,
                 );
             }
@@ -53,7 +53,7 @@ impl<'a> Checker<'a> {
 
         for name in missing {
             let message = format!(
-                "context `{name}` is not in the `contexts` of domain `{}`",
+                "context `{name}` isn't in the `contexts` of domain `{}`",
                 domain.name.name
             );
 

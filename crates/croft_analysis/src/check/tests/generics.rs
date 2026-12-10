@@ -78,7 +78,7 @@ fn reports_an_unknown_type_argument_once() {
                   fn f(): Int = {\n let pair: Pair<Nope, Int> = Pair { first: 1, second: 1 }\n \
                   let other = Pair { first: pair, second: 1 }\n 1\n }\n}";
 
-    assert_eq!(errors(source), vec!["cannot find a type named `Nope`"]);
+    assert_eq!(errors(source), vec!["can't find a type named `Nope`"]);
 }
 
 #[test]
@@ -104,14 +104,14 @@ fn reports_the_type_arguments_a_let_leaves_out_where_its_written() {
 
     assert_eq!(
         front_errors(body),
-        vec!["`Box` takes 1 type arguments, for `Box<T>`, found 0"]
+        vec!["`Box` takes 1 type argument, for `Box<T>`, found 0"]
     );
 
     let body = "let two: Box<Int, Int> = Box { item: 3 }\n two.item";
 
     assert_eq!(
         front_errors(body),
-        vec!["`Box` takes 1 type arguments, for `Box<T>`, found 2"]
+        vec!["`Box` takes 1 type argument, for `Box<T>`, found 2"]
     );
 }
 

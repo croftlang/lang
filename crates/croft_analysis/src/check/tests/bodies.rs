@@ -239,7 +239,7 @@ fn checks_imports_from_standard_contexts() {
 
     assert_error(
         "context Shop {\n import { shout } from Std.Text\n}",
-        "`Std.Text` does not provide `shout`",
+        "`Std.Text` doesn't provide `shout`",
     );
 
     let source = "context Shop {\n import { to_upper } from Std.Text\n fn f(names: List<String>): Bool = names.contains(\"A\") && names.length() > 0\n fn g(name: String): String = name.to_upper()\n}";
@@ -272,7 +272,7 @@ fn checks_bytes() {
 
     assert_error(
         "context Shop {\n fn f(data: Bytes): Bytes = data - data\n}",
-        "cannot do arithmetic on `Bytes`",
+        "can't do arithmetic on `Bytes`",
     );
 }
 
@@ -356,7 +356,7 @@ fn checks_single_value_types() {
 
     assert_error(
         "context Shop {\n value Score: Int\n fn f(score: Score): Score = score + 1\n}",
-        "cannot do arithmetic on `Score`",
+        "can't do arithmetic on `Score`",
     );
 
     assert_error(
@@ -403,13 +403,13 @@ fn checks_generics_through_their_instances() {
 
     assert_error(
         "context Shop {\n fn none<T>(): Option<T> = None\n fn f(): Int = {\n let x = none()\n 0\n }\n}",
-        "cannot work out `T` for `none` from what it is given",
+        "can't work out `T` for `none` from what it's given",
     );
 
     // A template's body is checked as each instance, so a mistake shows when it is used.
     assert_error(
         "context Shop {\n fn twice<T>(x: T): T = x + x\n fn f(): Bool = twice(true)\n}",
-        "cannot do arithmetic on `Bool`",
+        "can't do arithmetic on `Bool`",
     );
 }
 
@@ -540,7 +540,7 @@ fn reports_body_mistakes_alongside_a_declaration_mistake() {
     assert_eq!(
         super::errors(source),
         [
-            "cannot find a type named `Directon`",
+            "can't find a type named `Directon`",
             "`Direction` has no variant `Nope`",
         ]
     );
@@ -559,7 +559,7 @@ fn reports_a_faulty_declaration_once() {
     assert_eq!(
         super::errors(source),
         [
-            "cannot find a type named `Nonsense`",
+            "can't find a type named `Nonsense`",
             "expected `Int`, found `String`",
         ]
     );
@@ -583,7 +583,7 @@ fn reports_nothing_more_for_a_faulty_identity_or_an_unknown_result() {
         super::errors(source),
         [
             "identity `SpotId` must be an `Int` or a `String`",
-            "cannot find a type named `Inx`",
+            "can't find a type named `Inx`",
         ]
     );
 }

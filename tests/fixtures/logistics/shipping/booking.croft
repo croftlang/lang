@@ -40,13 +40,9 @@ service Handling {
   // Registers every report from the dock terminals until they have no more.
   fn register_reports(): Result<Unit, ShippingError> = {
     loop {
-      let next = HandlingReports.next()
-      if next.is_none() {
-        break
-      }
-      match next {
+      match HandlingReports.next() {
         Some(report) -> register(report)?
-        None -> Unit
+        None -> break
       }
     }
   }

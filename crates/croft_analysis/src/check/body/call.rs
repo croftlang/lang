@@ -169,7 +169,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             }
             kind => {
                 self.error(
-                    format!("`{name}` is {}, so it cannot be called", kind.describe()),
+                    format!("`{name}` is {}, so it can't be called", kind.describe()),
                     span,
                 );
 

@@ -47,7 +47,7 @@ pub fn format(arguments: &[String]) -> Result<(), String> {
 
     if failed > 0 {
         eprintln!(
-            "\n{failed} file{} could not be formatted",
+            "\n{failed} file{} couldn't be formatted",
             crate::plural(failed)
         );
         return Err(String::new());
@@ -64,7 +64,7 @@ pub fn format(arguments: &[String]) -> Result<(), String> {
 /// it was not formatted already.
 fn format_file(path: &Path, only_check: bool) -> Result<bool, String> {
     let text = fs::read_to_string(path)
-        .map_err(|error| format!("cannot read `{}`: {error}", path.display()))?;
+        .map_err(|error| format!("can't read `{}`: {error}", path.display()))?;
 
     let formatted = format_source(&text).map_err(|diagnostic| {
         format!(
@@ -82,7 +82,7 @@ fn format_file(path: &Path, only_check: bool) -> Result<bool, String> {
 
     if !only_check {
         fs::write(path, formatted)
-            .map_err(|error| format!("cannot write `{}`: {error}", path.display()))?;
+            .map_err(|error| format!("can't write `{}`: {error}", path.display()))?;
     }
 
     Ok(true)

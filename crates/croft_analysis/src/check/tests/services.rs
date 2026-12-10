@@ -135,7 +135,7 @@ fn reaches_another_context_only_through_both_exports() {
         "domain Fun {\n contexts { Arcade }\n import { Game } from Arcade\n} = Game.play()";
     assert_eq!(
         check_files(&[&hidden, domain]).err().unwrap(),
-        ["context `Arcade` does not export `Game`"]
+        ["context `Arcade` doesn't export `Game`"]
     );
 }
 

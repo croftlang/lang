@@ -377,12 +377,14 @@ module.exports = grammar({
       repeat(choice($.function_declaration, $.field_declaration)),
     )),
 
-    // `repository Rooms for Room`
+    // `repository Rooms for Room`, or with the operations it gives:
+    // `repository Rooms for Room { fn find(id: RoomId): ... }`
     repository_declaration: $ => seq(
       'repository',
       field('name', $._type_name),
       'for',
       field('aggregate', $.path),
+      optional(seq('{', repeat($.function_declaration), '}')),
     ),
 
     // Types.

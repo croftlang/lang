@@ -140,8 +140,8 @@ impl<'a> Checker<'a> {
 
         if !expected.contains(&found) {
             let expected: Vec<String> = expected.iter().map(|count| count.to_string()).collect();
-            let expected = expected.join(" or ");
-            let message = format!("`{name}` takes {expected} arguments here, found {found}");
+            let expected = crate::naming::counted(expected.join(" or "), "argument");
+            let message = format!("`{name}` takes {expected} here, found {found}");
             self.error(message, used.name.span());
         }
     }

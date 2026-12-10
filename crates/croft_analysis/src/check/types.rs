@@ -91,7 +91,8 @@ impl<'a> Checker<'a> {
             });
 
             if *expected != found {
-                let message = format!("`{written}` takes {expected} type arguments, found {found}");
+                let expected = crate::naming::counted(expected, "type argument");
+                let message = format!("`{written}` takes {expected}, found {found}");
                 self.error(message, span);
                 return;
             }
@@ -131,8 +132,8 @@ impl<'a> Checker<'a> {
                     .collect();
 
                 let message = format!(
-                    "`{name}` takes {} type arguments, for `{name}<{}>`, found {found}",
-                    parameters.len(),
+                    "`{name}` takes {}, for `{name}<{}>`, found {found}",
+                    crate::naming::counted(parameters.len(), "type argument"),
                     parameters.join(", ")
                 );
 

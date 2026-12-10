@@ -28,7 +28,7 @@ impl Project {
     /// Reads the project at `path`: a folder, or a single source file.
     pub fn load(path: &Path) -> Result<Project, String> {
         let metadata = fs::metadata(path)
-            .map_err(|error| format!("cannot open `{}`: {error}", path.display()))?;
+            .map_err(|error| format!("can't open `{}`: {error}", path.display()))?;
 
         let folder = if metadata.is_file() {
             path.parent()
@@ -52,14 +52,14 @@ impl Project {
 
         for path in paths {
             let text = fs::read_to_string(&path)
-                .map_err(|error| format!("cannot read `{}`: {error}", path.display()))?;
+                .map_err(|error| format!("can't read `{}`: {error}", path.display()))?;
             files.push(SourceFile { path, text });
         }
 
         let manifest_path = folder.join(MANIFEST_FILE);
         if manifest_path.is_file() {
             let text = fs::read_to_string(&manifest_path)
-                .map_err(|error| format!("cannot read `{}`: {error}", manifest_path.display()))?;
+                .map_err(|error| format!("can't read `{}`: {error}", manifest_path.display()))?;
 
             files.push(SourceFile {
                 path: manifest_path,
@@ -115,7 +115,7 @@ fn fallback_name(path: &Path, is_file: bool) -> String {
 /// folder and the folders inside it, sorted.
 pub fn source_paths(path: &Path) -> Result<Vec<PathBuf>, String> {
     let metadata =
-        fs::metadata(path).map_err(|error| format!("cannot open `{}`: {error}", path.display()))?;
+        fs::metadata(path).map_err(|error| format!("can't open `{}`: {error}", path.display()))?;
 
     if metadata.is_file() {
         return Ok(vec![path.to_path_buf()]);
@@ -124,7 +124,7 @@ pub fn source_paths(path: &Path) -> Result<Vec<PathBuf>, String> {
     let mut paths = Vec::new();
 
     find_source_files(path, &mut paths)
-        .map_err(|error| format!("cannot read `{}`: {error}", path.display()))?;
+        .map_err(|error| format!("can't read `{}`: {error}", path.display()))?;
 
     paths.sort();
 

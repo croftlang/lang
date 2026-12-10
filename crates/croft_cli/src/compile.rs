@@ -94,7 +94,7 @@ pub fn write_c(path: &Path, target: Option<String>) -> Result<Output, String> {
     let (files, report) = croft_codegen::generate_with_report(&program, &target)?;
     let folder = project.folder.join("target").join("croft").join(&target);
     fs::create_dir_all(&folder)
-        .map_err(|error| format!("cannot create `{}`: {error}", folder.display()))?;
+        .map_err(|error| format!("can't create `{}`: {error}", folder.display()))?;
 
     let mut sources = Vec::new();
 
@@ -112,7 +112,7 @@ pub fn write_c(path: &Path, target: Option<String>) -> Result<Output, String> {
         let source = project.folder.join(&native.name);
         let name = Path::new(&native.name).file_name().unwrap_or_default();
         fs::copy(&source, folder.join(name))
-            .map_err(|error| format!("cannot copy native file `{}`: {error}", source.display()))?;
+            .map_err(|error| format!("can't copy native file `{}`: {error}", source.display()))?;
 
         let name = name.to_string_lossy().into_owned();
 
@@ -139,7 +139,7 @@ pub fn write_c(path: &Path, target: Option<String>) -> Result<Output, String> {
 
 /// Writes `contents` to the file at `path`.
 fn write(path: &Path, contents: &str) -> Result<(), String> {
-    fs::write(path, contents).map_err(|error| format!("cannot write `{}`: {error}", path.display()))
+    fs::write(path, contents).map_err(|error| format!("can't write `{}`: {error}", path.display()))
 }
 
 /// The target named with `--target`, or the only one when there is just one

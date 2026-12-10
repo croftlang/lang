@@ -97,7 +97,7 @@ impl<'a> Checker<'a> {
                 .any(|op| op.name.name == expected.name)
             {
                 let message = format!(
-                    "adapter `{}` does not provide `{}` from {noun} `{}`",
+                    "adapter `{}` doesn't provide `{}` from {noun} `{}`",
                     adapter.name.name, expected.name, found.name
                 );
 
@@ -154,8 +154,9 @@ impl<'a> Checker<'a> {
 
         if parameters.len() != wanted {
             let message = format!(
-                "`{}` takes {wanted} parameters in {port}, found {}",
+                "`{}` takes {} in {port}, found {}",
                 name.name,
+                crate::naming::counted(wanted, "parameter"),
                 parameters.len()
             );
 

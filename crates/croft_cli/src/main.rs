@@ -35,7 +35,7 @@ Usage:
                         functions take on a target
     croft fmt [path] [--check]
                         Lay out the source files in the Croft style, or with
-                        --check, list the ones that are not
+                        --check, list the ones that aren't
     croft lsp               Run the language server, for editors
     croft help              Show this message
     croft version           Show the version

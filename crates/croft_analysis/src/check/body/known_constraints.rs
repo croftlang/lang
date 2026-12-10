@@ -148,10 +148,13 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         };
 
         let message = format!(
-            "`{}` is given {length} characters for `{}`, more than the {room} a `String` \
+            "`{}` is given {} for `{}`, more than the {room} a `String` \
              holds{on}, so it would always be cut short: give the field a `Length`, such as \
              `{}: String where Length(0, {length})`",
-            named.name, field.name.name, field.name.name
+            named.name,
+            crate::naming::counted(length, "character"),
+            field.name.name,
+            field.name.name
         );
 
         self.error(message, value.span);

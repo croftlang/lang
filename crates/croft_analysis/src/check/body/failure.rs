@@ -67,10 +67,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
     pub(super) fn check_error_passes(&mut self, error: &Type, span: Span) {
         match self.error.clone() {
             None if !matches!(self.kind, BodyKind::Policy) => {
-                self.error(
-                    "this body cannot fail: give it a `Result` return type",
-                    span,
-                );
+                self.error("this body can't fail: give it a `Result` return type", span);
             }
             Some(own) if !self.checker.accepts(&own, error) => {
                 let missing = match error {

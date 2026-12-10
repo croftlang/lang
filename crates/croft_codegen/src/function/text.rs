@@ -23,7 +23,8 @@ impl<'g, 'a> Writer<'g, 'a> {
             "if (!croft_string_copy({value}, CROFT_OUT({place})))"
         ));
 
-        let message = c_string(&format!("{label} is longer than {capacity} characters"));
+        let longer = croft_analysis::naming::counted(capacity, "character");
+        let message = c_string(&format!("{label} is longer than {longer}"));
 
         self.line(format!("CROFT_CHECK(0, {message});"));
 
@@ -77,8 +78,14 @@ impl<'g, 'a> Writer<'g, 'a> {
                 let room = self.gen.bound(kept);
 
                 c_string(&match bytes {
-                    true => format!("{owner}: {name} holds at most {room} bytes"),
-                    false => format!("{owner}: {name} is longer than {room} characters"),
+                    true => format!(
+                        "{owner}: {name} holds at most {}",
+                        croft_analysis::naming::counted(room, "byte")
+                    ),
+                    false => format!(
+                        "{owner}: {name} is longer than {}",
+                        croft_analysis::naming::counted(room, "character")
+                    ),
                 })
             }
             (Some(_), _) => return false,
@@ -88,7 +95,10 @@ impl<'g, 'a> Writer<'g, 'a> {
 
                 let plain = match bytes {
                     true => format!("bytes hold at most {room}"),
-                    false => format!("text is longer than {room} characters"),
+                    false => format!(
+                        "text is longer than {}",
+                        croft_analysis::naming::counted(room, "character")
+                    ),
                 };
 
                 self.too_long_message(target, &first_type, &to, &plain)
@@ -122,7 +132,8 @@ impl<'g, 'a> Writer<'g, 'a> {
             "if (!croft_bytes_copy(CROFT_BYTES_VIEW({value}), CROFT_BYTES_OUT({place})))"
         ));
 
-        let message = c_string(&format!("{label} holds at most {capacity} bytes"));
+        let most = croft_analysis::naming::counted(capacity, "byte");
+        let message = c_string(&format!("{label} holds at most {most}"));
 
         self.line(format!("CROFT_CHECK(0, {message});"));
 

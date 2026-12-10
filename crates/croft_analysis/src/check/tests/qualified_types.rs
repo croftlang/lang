@@ -134,7 +134,7 @@ fn names_the_types_a_built_in_standard_context_has() {
 fn reports_a_type_it_cannot_find_once_even_with_type_arguments() {
     assert_error(
         &shop("fn f(prices: Shop.Missing<String, Int>): Int = 0"),
-        "cannot find a type named `Shop.Missing`",
+        "can't find a type named `Shop.Missing`",
     );
 }
 

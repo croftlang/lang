@@ -39,7 +39,7 @@ fn checks_failures_are_handled_and_can_be_passed_up() {
 
     assert_error(
         &game(service),
-        "this `Result` is not handled: add `?`, or `or` and an error",
+        "this `Result` isn't handled: add `?`, or `or` and an error",
     );
 
     let service =
@@ -47,7 +47,7 @@ fn checks_failures_are_handled_and_can_be_passed_up() {
 
     assert_error(
         &game(service),
-        "this body cannot fail: give it a `Result` return type",
+        "this body can't fail: give it a `Result` return type",
     );
 
     let service = "service Play { fn run(id: RoomId): Result<Unit, Room.Error> {\n calls { Rooms }\n} = {\n issue Heal(amount: 1) on Room(id)?\n} }";

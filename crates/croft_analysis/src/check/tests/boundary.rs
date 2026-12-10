@@ -19,7 +19,7 @@ fn checks_adapters_provide_their_port() {
 
     assert_error(
         &with_adapter("fn clear() = Unit"),
-        "adapter `TestScreen` does not provide `draw` from port `Screen`",
+        "adapter `TestScreen` doesn't provide `draw` from port `Screen`",
     );
 
     let extra = format!("{complete}\nfn beep() = Unit");
@@ -33,7 +33,7 @@ fn checks_adapters_provide_their_port() {
 
     assert_error(
         &with_adapter(wrong),
-        "`draw` takes 1 parameters in port `Screen`, found 0",
+        "`draw` takes 1 parameter in port `Screen`, found 0",
     );
 }
 
@@ -74,12 +74,12 @@ fn checks_export_and_import() {
 
     assert_eq!(
         checked("Position").err().unwrap(),
-        vec!["context `Dungeon` does not export `Position`"]
+        vec!["context `Dungeon` doesn't export `Position`"]
     );
 
     assert_error(
         &super::dungeon("export { Door }"),
-        "cannot export `Door`: context `Dungeon` does not declare it",
+        "can't export `Door`: context `Dungeon` doesn't declare it",
     );
 }
 
@@ -481,12 +481,12 @@ fn checks_the_types_an_adapter_operation_writes() {
 
     assert_error(
         &with_adapter("fn clear(): Unit = Unit\nfn draw(at: Spot): Unit = Unit"),
-        "cannot find a type named `Spot`",
+        "can't find a type named `Spot`",
     );
 
     assert_error(
         &with_adapter("fn clear(): List<Spot> = []\nfn draw(at) = Unit"),
-        "cannot find a type named `Spot`",
+        "can't find a type named `Spot`",
     );
 
     assert_error(
@@ -514,7 +514,7 @@ fn an_adapter_writes_only_types_its_context_can_name() {
     let found = super::check_files(&[engine, game])
         .err()
         .unwrap_or_default();
-    assert_eq!(found, ["cannot find a type named `Verb`"]);
+    assert_eq!(found, ["can't find a type named `Verb`"]);
 }
 
 /// A type an adapter operation writes is recorded, so editors show it and

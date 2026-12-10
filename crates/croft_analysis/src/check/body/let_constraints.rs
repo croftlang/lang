@@ -258,9 +258,11 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             }
 
             let message = format!(
-                "this loop runs {times} times and adds to `{}` each time, so it ends up \
-                 with at least {least} items, more than `{}` allows",
+                "this loop runs {} and adds to `{}` each time, so it ends up \
+                 with at least {}, more than `{}` allows",
+                crate::naming::counted(times, "time"),
                 name.name,
+                crate::naming::counted(least, "item"),
                 length.text()
             );
 

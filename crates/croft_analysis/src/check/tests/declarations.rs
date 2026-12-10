@@ -11,7 +11,7 @@ fn accepts_the_small_dungeon() {
 fn reports_unknown_and_wrong_kinds_of_type() {
     assert_error(
         &dungeon("value Door { at: Place }"),
-        "cannot find a type named `Place`",
+        "can't find a type named `Place`",
     );
 
     let source = dungeon("const MAX: Int = 3\nvalue Door { at: MAX }");
@@ -22,7 +22,7 @@ fn reports_unknown_and_wrong_kinds_of_type() {
 fn checks_type_arguments_of_built_in_types() {
     assert_error(
         &dungeon("value Door { keys: List }"),
-        "`List` takes 1 type arguments, found 0",
+        "`List` takes 1 type argument, found 0",
     );
 
     assert_error(
@@ -40,7 +40,7 @@ fn checks_constraint_arguments_and_each() {
         "constraint Wide(width: Int, low: Int) = width > low\nvalue Door { width: Int where Wide }",
     );
 
-    assert_error(&source, "`Wide` takes 1 arguments here, found 0");
+    assert_error(&source, "`Wide` takes 1 argument here, found 0");
 
     assert_error(
         &dungeon("value Door { width: Int where each Range(1, 2) }"),

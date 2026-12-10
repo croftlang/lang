@@ -205,7 +205,7 @@ impl<'a> Checker<'a> {
 
         if !is_storage && port.as_ref() != Some(repository) {
             let message = format!(
-                "`{}` is not an adapter for `Storage` or for `{}`, so it can't keep its aggregates",
+                "`{}` isn't an adapter for `Storage` or for `{}`, so it can't keep its aggregates",
                 adapter.name, repository.name
             );
 
