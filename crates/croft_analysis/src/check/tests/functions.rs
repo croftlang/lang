@@ -48,6 +48,6 @@ fn checks_names_are_written_in_the_right_case() {
 
     assert_error(
         &dungeon("value Int { x: Int }"),
-        "`Int` is a built-in type and cannot be declared again",
+        "`Int` is a built-in type and can't be declared again",
     );
 }

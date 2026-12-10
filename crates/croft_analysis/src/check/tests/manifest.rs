@@ -77,7 +77,7 @@ fn checks_what_each_target_runs() {
 
     assert_eq!(
         check_with(&file),
-        vec!["5: cannot find an operation named `Start`"]
+        vec!["5: can't find an operation named `Start`"]
     );
 
     let file = toml("[target.test.adapters]\nScreen = \"TestScreen\"\n");
@@ -169,12 +169,12 @@ fn keeps_repositories_in_memory_or_in_files() {
 
     assert_eq!(
         check_shop("Shelves = \"StdioFiles\"\nFiles = \"StdioFiles\"\n"),
-        vec!["8: `StdioFiles` is not an adapter for `Storage` or for `Shelves`, so it can't keep its aggregates"]
+        vec!["8: `StdioFiles` isn't an adapter for `Storage` or for `Shelves`, so it can't keep its aggregates"]
     );
 
     assert_eq!(
         check_shop("Shelves = \"Cloud\"\n"),
-        vec!["8: cannot find an adapter named `Cloud`"]
+        vec!["8: can't find an adapter named `Cloud`"]
     );
 }
 

@@ -63,12 +63,12 @@ impl Parser {
         let message = match keyword {
             // Explained by `identity_in_fields`, which entities and values share.
             Keyword::Identity => return None,
-            Keyword::Aggregate => "aggregates do not nest; declare each aggregate in the \
+            Keyword::Aggregate => "aggregates don't nest; declare each aggregate in the \
                                         context and refer to another by its identity"
                 .to_string(),
             _ => format!(
                 "`{}` is declared in the context, not inside an aggregate; an aggregate holds \
-                 fields, entities, invariants, errors, events and commands",
+                 fields, entities, invariants, errors, events, commands and factories",
                 keyword.as_str()
             ),
         };

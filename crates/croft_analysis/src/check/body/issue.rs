@@ -22,7 +22,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
         if matches!(self.kind, BodyKind::Factory(_)) {
             self.error(
-                "a factory cannot issue commands; it only makes its own aggregate",
+                "a factory can't issue commands; it only makes its own aggregate",
                 span,
             );
         }

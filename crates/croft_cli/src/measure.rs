@@ -40,7 +40,7 @@ pub fn measure(output: &Output, cc: &str) -> Result<Built, String> {
         let map = output.folder.join(format!("{PROGRAM_FILE}.map"));
         let text = fs::read_to_string(&map).map_err(|error| {
             format!(
-                "cannot read the map `{}` from `{cc}`: {error}",
+                "can't read the map `{}` from `{cc}`: {error}",
                 map.display()
             )
         })?;
@@ -79,7 +79,7 @@ pub fn measure(output: &Output, cc: &str) -> Result<Built, String> {
     let sections = tool_output(output, &size_tool, &["-m", PROGRAM_FILE])?;
 
     mach_o_sizes(&sections)
-        .ok_or_else(|| format!("cannot read what `{size_tool}` printed:\n{sizes}"))
+        .ok_or_else(|| format!("can't read what `{size_tool}` printed:\n{sizes}"))
 }
 
 /// Whether `cc` runs z88dk's `zcc`, perhaps through another command such
@@ -120,14 +120,14 @@ fn build(output: &Output, cc: &str, arguments: &str) -> Result<(), String> {
     let built = shell(&line)
         .current_dir(&output.folder)
         .output()
-        .map_err(|error| format!("cannot run `{cc}`: {error}"))?;
+        .map_err(|error| format!("can't run `{cc}`: {error}"))?;
 
     if built.status.success() {
         return Ok(());
     }
 
     Err(format!(
-        "`{cc}` could not build the C in {}:\n{}{}",
+        "`{cc}` couldn't build the C in {}:\n{}{}",
         output.folder.display(),
         String::from_utf8_lossy(&built.stdout),
         String::from_utf8_lossy(&built.stderr)
@@ -140,7 +140,7 @@ fn tool_output(output: &Output, tool: &str, arguments: &[&str]) -> Result<String
         .args(arguments)
         .current_dir(&output.folder)
         .output()
-        .map_err(|error| format!("cannot run `{tool}`: {error}"))?;
+        .map_err(|error| format!("can't run `{tool}`: {error}"))?;
 
     if !ran.status.success() {
         return Err(format!(

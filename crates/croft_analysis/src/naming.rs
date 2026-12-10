@@ -1,5 +1,13 @@
-//! Naming conventions: converting a name to snake_case, and checking which
-//! case a name is in.
+//! Naming conventions: converting a name to snake_case, checking which
+//! case a name is in, and counting things in messages.
+
+/// A count and what it counts, for messages: `1 argument`, `2 arguments`.
+pub fn counted(count: impl std::fmt::Display, noun: &str) -> String {
+    match count.to_string().as_str() {
+        "1" => format!("1 {noun}"),
+        count => format!("{count} {noun}s"),
+    }
+}
 
 /// Converts `InvoiceRepository` to `invoice_repository`.
 pub fn to_snake_case(name: &str) -> String {

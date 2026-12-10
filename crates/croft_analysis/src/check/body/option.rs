@@ -82,10 +82,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         };
 
         if written.len() != parameters.len() {
-            let count = match parameters.len() {
-                1 => "1 parameter".to_string(),
-                count => format!("{count} parameters"),
-            };
+            let count = crate::naming::counted(parameters.len(), "parameter");
 
             let message = format!(
                 "the lambda passed to `{name}` takes {count}, such as `{example}`, found {}",

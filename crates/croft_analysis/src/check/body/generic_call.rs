@@ -105,7 +105,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 None if given_unknown => return None,
                 None => {
                     let message = format!(
-                        "cannot work out `{}` for `{}` from what it is given",
+                        "can't work out `{}` for `{}` from what it's given",
                         parameter.name, template.name
                     );
 

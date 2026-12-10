@@ -245,7 +245,7 @@ fn explains_that_an_identity_field_needs_no_marker() {
 fn explains_that_a_service_belongs_in_the_context() {
     assert_eq!(
         parse_error("context Shop {\n aggregate Cart {\n service Checkout { fn run() = Unit }\n }\n}"),
-        "`service` is declared in the context, not inside an aggregate; an aggregate holds fields, entities, invariants, errors, events and commands"
+        "`service` is declared in the context, not inside an aggregate; an aggregate holds fields, entities, invariants, errors, events, commands and factories"
     );
 }
 
@@ -253,7 +253,7 @@ fn explains_that_a_service_belongs_in_the_context() {
 fn explains_that_aggregates_do_not_nest() {
     assert_eq!(
         parse_error("context Shop {\n aggregate Cart {\n aggregate Line {}\n }\n}"),
-        "aggregates do not nest; declare each aggregate in the context and refer to another by its identity"
+        "aggregates don't nest; declare each aggregate in the context and refer to another by its identity"
     );
 }
 
@@ -397,7 +397,7 @@ fn adds_rules_written_in_a_contract_to_their_parameter() {
 fn reports_rules_in_a_contract_for_a_name_that_is_not_a_parameter() {
     assert_eq!(
         parse_error("context Dungeon {\n fn f(a: Int): Int {\n b where Even\n } = a\n}"),
-        "`b` is not a parameter, so it can't have constraints here"
+        "`b` isn't a parameter, so it can't have constraints here"
     );
 }
 

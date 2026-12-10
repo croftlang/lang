@@ -145,7 +145,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 let ty = self.expr(operand, expected);
 
                 if !ty.is_number() {
-                    self.error(format!("cannot negate `{ty}`"), operand.span);
+                    self.error(format!("can't negate `{ty}`"), operand.span);
                 }
 
                 ty
@@ -184,7 +184,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 let ty = self.expr(left, None);
 
                 if !ty.is_number() && !self.checker.is_int_identity(&ty) {
-                    self.error(format!("cannot compare `{ty}` by size"), left.span);
+                    self.error(format!("can't compare `{ty}` by size"), left.span);
                 }
 
                 self.expect(right, &ty);
@@ -212,7 +212,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 let joins = op == Add && matches!(ty, Type::String | Type::Bytes | Type::List(_));
 
                 if !ty.is_number() && !joins {
-                    self.error(format!("cannot do arithmetic on `{ty}`"), left.span);
+                    self.error(format!("can't do arithmetic on `{ty}`"), left.span);
                     return Type::Unknown;
                 }
 

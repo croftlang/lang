@@ -41,7 +41,7 @@ impl<'a> Checker<'a> {
             1 => found.pop(),
             0 => {
                 let message = (self.wrong_context_message(&text))
-                    .unwrap_or_else(|| format!("cannot find {expected} named `{text}`"));
+                    .unwrap_or_else(|| format!("can't find {expected} named `{text}`"));
 
                 self.error(message, path.span());
 

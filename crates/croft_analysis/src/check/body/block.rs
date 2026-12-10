@@ -146,7 +146,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             }
             None => {
                 self.error(
-                    format!("`set` cannot change `{}` here", name.name),
+                    format!("`set` can't change `{}` here", name.name),
                     name.span,
                 );
 
@@ -173,7 +173,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         let is_policy = matches!(self.kind, BodyKind::Policy);
 
         if matches!(ty, Type::Result(..)) && !is_last && !is_policy && !self.is_debug(value) {
-            let message = "this `Result` is not handled: add `?`, or `or` and an error";
+            let message = "this `Result` isn't handled: add `?`, or `or` and an error";
             self.error(message, value.span);
         }
 

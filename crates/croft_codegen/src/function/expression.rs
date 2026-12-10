@@ -205,7 +205,10 @@ impl<'g, 'a> Writer<'g, 'a> {
             let room = self.gen.bound(ty);
 
             if text.len() as i64 > room {
-                let plain = format!("text is longer than {room} characters");
+                let plain = format!(
+                    "text is longer than {}",
+                    croft_analysis::naming::counted(room, "character")
+                );
 
                 // The message asks for room for the whole literal, even one
                 // longer than any string the program keeps.
@@ -292,7 +295,10 @@ impl<'g, 'a> Writer<'g, 'a> {
                     return;
                 }
 
-                let plain = format!("text is longer than {room} characters");
+                let plain = format!(
+                    "text is longer than {}",
+                    croft_analysis::naming::counted(room, "character")
+                );
                 let message = self.too_long_message(target, from, to, &plain);
 
                 self.open(format!(
@@ -411,7 +417,10 @@ impl<'g, 'a> Writer<'g, 'a> {
         let length = if self.gen.capacity(from) <= room {
             format!("{source}.length")
         } else {
-            let plain = format!("a list holds at most {room} items");
+            let plain = format!(
+                "a list holds at most {}",
+                croft_analysis::naming::counted(room, "item")
+            );
             let message = self.full_message(to, room, &plain);
             self.line(format!(
                 "CROFT_CHECK({source}.length <= {room}, {message});"

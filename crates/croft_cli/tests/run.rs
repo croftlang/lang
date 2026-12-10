@@ -280,7 +280,7 @@ fn reports_a_c_compiler_that_fails() {
     let errors = String::from_utf8_lossy(&ran.stderr);
 
     assert!(
-        errors.contains("the C compiler `false` could not build"),
+        errors.contains("the C compiler `false` couldn't build"),
         "{errors}"
     );
 

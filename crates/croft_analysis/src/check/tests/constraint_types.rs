@@ -77,7 +77,7 @@ fn a_constraint_on_a_loop_counter_is_checked_like_any_other() {
         "service Count { fn run(): Unit = {\n loop (let row where Range(0, 9), Nowhere) {\n break\n }\n} }",
     );
 
-    assert_error(&source, "cannot find a constraint named `Nowhere`");
+    assert_error(&source, "can't find a constraint named `Nowhere`");
 }
 
 #[test]

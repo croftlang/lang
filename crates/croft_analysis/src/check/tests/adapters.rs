@@ -62,7 +62,7 @@ fn checks_the_parts_of_a_split_adapter_together() {
         [(
             1,
             2,
-            "adapter `FixedClock` does not provide `later` from port `Clock`".to_string()
+            "adapter `FixedClock` doesn't provide `later` from port `Clock`".to_string()
         )]
     );
 

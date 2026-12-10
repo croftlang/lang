@@ -147,7 +147,7 @@ impl Parser {
             }
             None => {
                 let message = format!(
-                    "`{}` is not a parameter, so it can't have constraints here",
+                    "`{}` isn't a parameter, so it can't have constraints here",
                     name.name
                 );
 

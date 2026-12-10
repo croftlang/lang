@@ -640,7 +640,10 @@ impl<'g, 'a> Writer<'g, 'a> {
         ));
 
         if items.len() as i64 > capacity {
-            let plain = format!("a list has more than {capacity} items");
+            let plain = format!(
+                "a list has more than {}",
+                croft_analysis::naming::counted(capacity, "item")
+            );
             let full = self.full_message(ty, capacity, &plain);
 
             self.line(format!("CROFT_CHECK(0, {full});"));

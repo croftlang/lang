@@ -33,7 +33,7 @@ fn names_the_import_a_standard_name_needs() {
 #[test]
 fn reports_a_name_a_standard_context_does_not_export() {
     let source = NOTES.replace("NotFound }", "Missing }");
-    assert_error(&source, "context `Std.Files` does not export `Missing`");
+    assert_error(&source, "context `Std.Files` doesn't export `Missing`");
 }
 
 /// `Files.read` says the most it reads, which sizes its result, so a

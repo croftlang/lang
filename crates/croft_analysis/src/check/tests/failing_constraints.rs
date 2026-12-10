@@ -41,7 +41,7 @@ fn the_error_must_be_one_the_function_can_fail_with() {
 
     assert_error(
         &source,
-        "this body cannot fail: give it a `Result` return type",
+        "this body can't fail: give it a `Result` return type",
     );
 }
 
