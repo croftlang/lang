@@ -20,9 +20,9 @@ value Box {
     name: String where Length(0, 8) = "box"
 }
 
-value Outer { inner: Box = Box {}  label: String = "start" }
+value Outer { inner: Box = Box {}, label: String = "start" }
 
-value Shelf<T> { items: List<T> where Length(0, 4) = []  count: Int = 1  item: T }
+value Shelf<T> { items: List<T> where Length(0, 4) = [], count: Int = 1, item: T }
 
 constraint Ordered(window: Window) = window.low <= window.high
 

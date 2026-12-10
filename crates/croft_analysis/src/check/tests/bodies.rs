@@ -11,7 +11,7 @@ fn game(extra: &str) -> String {
          identity RoomId for Room: Int where Range(1, 20)\n\
          identity EnemyId for Enemy: Int where Range(0, 9)\n\
          enum Direction {{ North, South }}\n\
-         value Position {{ x: Int  y: Int }}\n\
+         value Position {{ x: Int, y: Int }}\n\
          aggregate Room {{\n\
              id: RoomId\n\
              lives: Int\n\
@@ -388,11 +388,11 @@ fn checks_maps() {
 
 #[test]
 fn checks_generics_through_their_instances() {
-    let source = "context Shop {\n value Pair<A, B> { first: A  second: B }\n fn swap<A, B>(pair: Pair<A, B>): Pair<B, A> = Pair { first: pair.second, second: pair.first }\n fn f(): Pair<String, Int> = swap(Pair { first: 1, second: \"a\" })\n}";
+    let source = "context Shop {\n value Pair<A, B> { first: A, second: B }\n fn swap<A, B>(pair: Pair<A, B>): Pair<B, A> = Pair { first: pair.second, second: pair.first }\n fn f(): Pair<String, Int> = swap(Pair { first: 1, second: \"a\" })\n}";
     assert_eq!(errors(source), Vec::<String>::new());
 
     assert_error(
-        "context Shop {\n value Pair<A, B> { first: A  second: B }\n fn f(pair: Pair<Int>): Int = 0\n}",
+        "context Shop {\n value Pair<A, B> { first: A, second: B }\n fn f(pair: Pair<Int>): Int = 0\n}",
         "`Pair` takes 2 type arguments, for `Pair<A, B>`, found 1",
     );
 

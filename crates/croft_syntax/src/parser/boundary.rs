@@ -22,6 +22,7 @@ impl Parser {
 
         while !self.eat(&TokenKind::RightBrace) {
             operations.push(self.parse_operation()?);
+            self.end_item(&TokenKind::RightBrace, "operations")?;
         }
 
         Ok(PortDecl {
@@ -92,6 +93,8 @@ impl Parser {
                 TokenKind::EndOfFile => return Err(self.unexpected("`}`")),
                 _ => fields.push(self.parse_field()?),
             }
+
+            self.end_item(&end, "operations")?;
         }
 
         self.advance();
@@ -143,6 +146,7 @@ impl Parser {
 
             while !self.eat(&TokenKind::RightBrace) {
                 operations.push(self.parse_operation()?);
+                self.end_item(&TokenKind::RightBrace, "operations")?;
             }
 
             Some(operations)

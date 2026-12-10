@@ -57,11 +57,13 @@ fn spaces_patterns_inside_a_patterns_brackets() {
 }
 
 #[test]
-fn keeps_two_spaces_between_fields_written_without_commas() {
+fn adds_commas_between_items_on_the_same_line() {
     let source =
-        "context A {\nvalue Pair<A, B> { first: A second: B }\nvalue Point { x: Int, y: Int }\n}\n";
+        "context A {\nvalue Pair<A, B> { first: A  second: B }\nvalue Point { x: Int, y: Int }\n\
+                  fn f(p: Pair<Int, Int>): Int = match p { Pair(a b) -> a }\n}\n";
 
-    let expected = "context A {\n  value Pair<A, B> { first: A  second: B }\n  value Point { x: Int, y: Int }\n}\n";
+    let expected = "context A {\n  value Pair<A, B> { first: A, second: B }\n  value Point { x: Int, y: Int }\n  \
+                    fn f(p: Pair<Int, Int>): Int = match p { Pair(a, b) -> a }\n}\n";
 
     assert_eq!(formatted(source), expected);
 }
@@ -162,7 +164,7 @@ fn formats_to(source: &str, expected: &str) {
 #[test]
 fn moves_a_contexts_export_to_the_top_with_its_comments() {
     let source = r#"context Routing {
-  value Edge { from: Int  to: Int }
+  value Edge { from: Int, to: Int }
 
   // What other contexts see.
   export { Edge } // just the one
@@ -173,7 +175,7 @@ fn moves_a_contexts_export_to_the_top_with_its_comments() {
   // What other contexts see.
   export { Edge } // just the one
 
-  value Edge { from: Int  to: Int }
+  value Edge { from: Int, to: Int }
 }
 "#;
 
@@ -194,7 +196,7 @@ export {
   Edge,
 }
 
-value Edge { from: Int  to: Int }
+value Edge { from: Int, to: Int }
 "#;
 
     let expected = r#"// Finding paths.
@@ -209,7 +211,7 @@ import { Clock } from Time
 
 fn shortest(): Int = 1
 
-value Edge { from: Int  to: Int }
+value Edge { from: Int, to: Int }
 "#;
 
     formats_to(source, expected);

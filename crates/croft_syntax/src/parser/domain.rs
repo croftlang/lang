@@ -1,4 +1,4 @@
-//! `domain Game { contexts { Scoring uses Dungeon } import { ... } from X  calls { Keyboard } } = { ... }`
+//! `domain Game { contexts { Scoring uses Dungeon }, import { ... } from X, calls { Keyboard } } = { ... }`
 
 use super::{ParseResult, Parser};
 use crate::ast::{ContextUse, DomainDecl, Identifier};
@@ -35,6 +35,8 @@ impl Parser {
             } else {
                 return Err(self.unexpected("`contexts`, `import` or `calls`"));
             }
+
+            self.end_item(&TokenKind::RightBrace, "items")?;
         }
 
         self.expect(&TokenKind::Equal)?;
@@ -52,7 +54,7 @@ impl Parser {
         })
     }
 
-    /// `{ Scoring uses Dungeon  Platform uses Dungeon  Settings }`: each line
+    /// `{ Scoring uses Dungeon, Platform uses Dungeon, Settings }`: each item
     /// names a context, and with `uses` the context upstream of it.
     fn parse_context_map(
         &mut self,
@@ -86,7 +88,7 @@ impl Parser {
                 });
             }
 
-            self.eat(&TokenKind::Comma);
+            self.end_item(&TokenKind::RightBrace, "contexts")?;
         }
 
         Ok(())

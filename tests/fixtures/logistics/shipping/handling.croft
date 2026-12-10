@@ -10,7 +10,7 @@ aggregate HandlingEvent {
   activity: HandlingActivity
   completed_on: Day
 
-  event Registered { tracking_id: TrackingId  activity: HandlingActivity }
+  event Registered { tracking_id: TrackingId, activity: HandlingActivity }
 
   // Registering is the only thing that happens to a handling event; after
   // that, it never changes.

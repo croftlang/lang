@@ -142,9 +142,62 @@ impl Parser {
         Diagnostic::new(format!("expected {expected}, found {found}"), self.span())
     }
 
+    /// Ends one item of a list that `close` ends, such as a field in braces:
+    /// reads the comma after it, if any. Without one, the next item must
+    /// start on a new line, since items on the same line are separated by
+    /// commas. `items` names them in the message, unless the next item is
+    /// plainly a field (`name:`).
+    pub(super) fn end_item(&mut self, close: &TokenKind, items: &str) -> ParseResult<()> {
+        if self.eat(&TokenKind::Comma)
+            || self.check(close)
+            || self.check(&TokenKind::EndOfFile)
+            || self.peek().newline_before
+        {
+            return Ok(());
+        }
+
+        let items = if self.is_identifier() && self.peek_nth(1).kind == TokenKind::Colon {
+            "fields"
+        } else {
+            items
+        };
+
+        self.missing_comma = Some(self.span());
+
+        let message = match self.line_with_comma() {
+            Some(line) => format!("{items} on the same line are separated by commas: `{line}`"),
+            None => format!("{items} on the same line are separated by commas"),
+        };
+
+        Err(Diagnostic::new(message, self.span()))
+    }
+
+    /// The line the next token is on, with a comma written before it, or
+    /// nothing when the line is too long to quote.
+    fn line_with_comma(&self) -> Option<String> {
+        let span = self.span();
+        let line = self
+            .source
+            .lines()
+            .nth(span.line.checked_sub(1)? as usize)?;
+        let fixed = with_comma_before(line, span.column)?;
+        let fixed = fixed.trim();
+
+        (fixed.chars().count() <= 100).then(|| fixed.to_string())
+    }
+
     /// Turns the `>>` ahead into `>`, as if its first `>` had been read.
     pub(super) fn split_shift_right(&mut self) {
         let index = self.position.min(self.tokens.len() - 1);
         self.tokens[index].kind = TokenKind::Greater;
     }
+}
+
+/// `line` with a comma after the item that ends before the 1-based character
+/// `column`, and one space between it and the item that starts there.
+pub(super) fn with_comma_before(line: &str, column: u32) -> Option<String> {
+    let start = line.char_indices().nth(column.checked_sub(1)? as usize)?.0;
+    let before = line[..start].trim_end();
+
+    Some(format!("{before}, {}", &line[start..]))
 }

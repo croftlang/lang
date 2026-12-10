@@ -133,7 +133,7 @@ Anything in braces. Each kind holds different things:
   constraints, on parameters or on lines of their own, and `calls`. See
   Contract block.
 - A field block holds the fields of a value, entity, aggregate, error or
-  event: `value Pair<A, B> { first: A  second: B }`.
+  event: `value Pair<A, B> { first: A, second: B }`.
 - A field value block gives fields their values when making or copying
   one: `Cargo { ... }`, `route with { destination: "NLRTM" }`.
 - A variant block holds an enum's variants.
@@ -144,6 +144,12 @@ Anything in braces. Each kind holds different things:
   `import { Edge, Path } from Routing`.
 - The contexts block is the domain's context map.
 
+Every block except a code block is a list, and so are brackets. Items on the
+same line are separated by commas: `value Pair<A, B> { first: A, second: B }`,
+`Coins(count, extra) -> count + extra`. Inside braces a new line separates
+them too, so a field block over several lines needs no commas, though a comma
+at the end of a line is fine.
+
 ## Data
 
 ### Value
@@ -152,7 +158,7 @@ and never changed. Made with its type name, `RouteSpecification { origin: "CNHKG
 
 ### Generic
 A value or function written once for many types, with type parameters that
-are single capital letters: `value Pair<A, B> { first: A  second: B }`,
+are single capital letters: `value Pair<A, B> { first: A, second: B }`,
 `fn first_or<T>(items: List<T>, fallback: T): T`. Each use with different
 types is an instance, such as `Pair<Int, String>` or `first_or<TrackingId>`, which
 the compiler makes and checks as if it had been written out by hand, so a

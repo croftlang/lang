@@ -48,6 +48,7 @@ impl Parser {
 
         while !self.check(&end) {
             self.parse_aggregate_member(&mut aggregate)?;
+            self.end_item(&end, "declarations")?;
         }
 
         self.advance();
@@ -108,7 +109,7 @@ impl Parser {
         Ok(Invariant { constraint, error })
     }
 
-    /// An error or event: `event EnemyDamaged { enemy_id: EnemyId  remaining: Int }`.
+    /// An error or event: `event EnemyDamaged { enemy_id: EnemyId, remaining: Int }`.
     pub(super) fn parse_record(&mut self, keyword: Keyword) -> ParseResult<RecordDecl> {
         let doc = self.doc();
 

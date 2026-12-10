@@ -71,7 +71,7 @@ fn checks_identities_of_values_entities_and_aggregates() {
         "aggregate `Room` needs a field of its identity: `id: RoomId`",
     );
 
-    let source = dungeon("aggregate Room { id: RoomId  copy: RoomId }");
+    let source = dungeon("aggregate Room { id: RoomId, copy: RoomId }");
 
     assert_error(
         &source,
@@ -97,9 +97,9 @@ fn checks_identities_of_values_entities_and_aggregates() {
 fn finds_identity_fields_by_their_type_whatever_they_are_called() {
     let source = dungeon(
         "identity HallId for Hall: Int\n\
-         aggregate Hall { key: HallId  next_room: RoomId }\n\
+         aggregate Hall { key: HallId, next_room: RoomId }\n\
          identity EnemyId for Room.Enemy: Int\n\
-         aggregate Room {\n number: RoomId\n entity Enemy { tag: EnemyId  lives: Int }\n}",
+         aggregate Room {\n number: RoomId\n entity Enemy { tag: EnemyId, lives: Int }\n}",
     );
 
     assert_eq!(errors(&source), Vec::<String>::new());

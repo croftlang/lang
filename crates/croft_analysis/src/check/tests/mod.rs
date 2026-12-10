@@ -87,7 +87,7 @@ fn dungeon(extra: &str) -> String {
     format!(
         "context Dungeon {{\n\
          identity RoomId for Room: Int where Range(1, 20)\n\
-         value Position {{ x: Int  y: Int }}\n\
+         value Position {{ x: Int, y: Int }}\n\
          {room}\n\
          {extra}\n}}"
     )

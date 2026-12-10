@@ -13,7 +13,7 @@ fn doors(extra: &str) -> String {
          error Blocked {{ at: Int }}\n\
          enum DoorError {{\n include Locked\n include Blocked\n Jammed(inner: Locked)\n }}\n\
          error Wrapped {{ inner: Locked }}\n\
-         error Carried {{ inner: Wrapped  note: Int }}\n\
+         error Carried {{ inner: Wrapped, note: Int }}\n\
          error AnyDoor {{ inner: DoorError }}\n\
          error InRoom {{ inner: Room.Error }}\n\
          {extra}"

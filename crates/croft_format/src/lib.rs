@@ -8,6 +8,10 @@
 //! numbers were written. The one thing it moves is a context's `export`
 //! and a service's `export` and `calls`, which go to the top.
 //!
+//! Two items written on one line without a comma between them, as fields
+//! once were (`{ x: Int  y: Int }`), get one, since that's the only way the
+//! file parses now.
+//!
 //! A file that does not parse is not formatted. Before giving the result
 //! back, the formatter reads it again and checks that it has the same
 //! tokens, line breaks and comments as the file it was given.
@@ -21,12 +25,13 @@ mod tests;
 
 use croft_syntax::lexer::{tokenize_with_comments, TokenizedSource};
 use croft_syntax::token::TokenKind;
-use croft_syntax::{parse, Diagnostic, SourceId, Span};
+use croft_syntax::{add_missing_commas, parse, Diagnostic, SourceId, Span};
 
-/// Formats one source file. Fails with the parser's error when the file
-/// does not parse.
+/// Formats one source file, adding any comma missing between two items on
+/// one line. Fails with the parser's error when the file doesn't parse.
 pub fn format_source(source: &str) -> Result<String, Diagnostic> {
     let source_id = SourceId(0);
+    let source = &add_missing_commas(source);
 
     parse(source, source_id)?;
 

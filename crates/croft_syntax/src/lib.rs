@@ -7,7 +7,7 @@ pub mod parser;
 pub mod span;
 pub mod token;
 
-pub use parser::parse;
+pub use parser::{add_missing_commas, parse};
 pub use span::{Diagnostic, SourceId, Span};
 
 /// The extensions of Croft source files: `.croft`, and `.cro` for machines

@@ -60,7 +60,7 @@ fn looks_inside_collections_and_options() {
 
 #[test]
 fn looks_inside_values_enums_errors_and_entities() {
-    let extra = "value Spot { x: Int  y: Float }\n\
+    let extra = "value Spot { x: Int, y: Float }\n\
                  enum Shape {\n Dot\n Circle(radius: Float)\n }\n\
                  error Torn { by: Float }\n\
                  value Tries { last: Result<Int, Broke> }";
@@ -80,7 +80,7 @@ fn looks_inside_values_enums_errors_and_entities() {
 
     let entity = dungeon(
         "aggregate Room {\n id: RoomId\n chairs: List<Chair>\n \
-         entity Chair { id: ChairId  height: Float }\n }\n\
+         entity Chair { id: ChairId, height: Float }\n }\n\
          identity ChairId for Room.Chair: Int\n\
          repository Rooms for Room",
     );
@@ -95,7 +95,7 @@ fn looks_inside_values_enums_errors_and_entities() {
 fn looks_inside_generic_values() {
     let source = saved(
         "pair: Pair<Int, Float>\n plain: Pair<Int, Int>",
-        "value Pair<A, B> { first: A  second: B }",
+        "value Pair<A, B> { first: A, second: B }",
     );
 
     assert_error(
@@ -109,7 +109,7 @@ fn leaves_unsaved_floats_and_results_alone() {
     let source = dungeon(
         "aggregate Room {\n id: RoomId\n weight: Float\n outcome: Result<Int, Broke>\n }\n\
          error Broke\n\
-         value Spot { x: Float  last: Result<Int, Broke> }",
+         value Spot { x: Float, last: Result<Int, Broke> }",
     );
 
     assert_eq!(errors(&source), Vec::<String>::new());
@@ -126,7 +126,7 @@ fn leaves_unsaved_floats_and_results_alone() {
 fn follows_a_value_that_holds_itself_once() {
     let source = saved(
         "tree: Tree",
-        "value Tree { leaves: List<Tree>  weight: Float }",
+        "value Tree { leaves: List<Tree>, weight: Float }",
     );
 
     // The circle is its own error; this one is only that following it ends.

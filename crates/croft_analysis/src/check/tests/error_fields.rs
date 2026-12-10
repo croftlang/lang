@@ -6,8 +6,8 @@ use super::{assert_error, dungeon, errors};
 /// A context with an error of its own, errors in `Room`, and an enum of both.
 fn doors(extra: &str) -> String {
     dungeon(&format!(
-        "aggregate Room {{\n id: RoomId\n error EnemyMissing {{ enemy: Int  at: Int }}\n error Locked {{ at: Int }}\n error Gone\n }}\n\
-         error Blocked {{ reason: String  at: Int }}\n\
+        "aggregate Room {{\n id: RoomId\n error EnemyMissing {{ enemy: Int, at: Int }}\n error Locked {{ at: Int }}\n error Gone\n }}\n\
+         error Blocked {{ reason: String, at: Int }}\n\
          enum DoorError {{\n include Room.Error\n include Blocked\n }}\n\
          {extra}"
     ))
