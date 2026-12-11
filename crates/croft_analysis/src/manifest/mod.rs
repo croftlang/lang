@@ -42,6 +42,8 @@ pub const DEFAULT_SERVER_SETTINGS: ServerSettings = ServerSettings {
     idle: 60,
     send: 30,
     body_length: 16384,
+    path_length: 1024,
+    query_length: 1024,
     processes: Processes::Count(1),
 };
 
@@ -56,7 +58,8 @@ pub enum Processes {
 
 /// A target's `[target.<name>.server]` table: how long, in seconds, a
 /// client gets before `Std.Http`'s server gives up on it, how many bytes a
-/// response's body holds, and how many processes it runs in.
+/// response's body and characters a request's path and query hold, and how
+/// many processes it runs in.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ServerSettings {
     /// `request_timeout`: to send a whole request.
@@ -68,6 +71,12 @@ pub struct ServerSettings {
     /// `body_length`: the most bytes a `Response`'s body holds, the value
     /// of `Std.Http`'s `BODY_LENGTH`.
     pub body_length: u16,
+    /// `path_length`: the most characters a `Request`'s path holds, the
+    /// value of `Std.Http`'s `PATH_LENGTH`.
+    pub path_length: u16,
+    /// `query_length`: the most characters a `Request`'s query holds, the
+    /// value of `Std.Http`'s `QUERY_LENGTH`.
+    pub query_length: u16,
     /// `processes`: how many processes the server runs in.
     pub processes: Processes,
 }

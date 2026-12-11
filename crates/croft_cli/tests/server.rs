@@ -282,3 +282,27 @@ fn runs_in_as_many_processes_as_the_target_says() {
 
     assert_eq!(processes, 2, "{}", String::from_utf8_lossy(&running.stdout));
 }
+
+/// A target's `path_length` is the longest path a request may have: a
+/// longer one gets 414, and a shorter one is answered.
+#[test]
+fn refuses_paths_longer_than_path_length() {
+    let source: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/server");
+    let Some(server) = serving::start_target(&source, "server_path_length", "short", &[]) else {
+        return;
+    };
+
+    let long = exchange(
+        &server,
+        "GET /seventeen-chars! HTTP/1.1\r\nConnection: close\r\n\r\n",
+    );
+
+    assert!(long.starts_with("HTTP/1.1 414 "), "{long}");
+
+    let short = exchange(
+        &server,
+        "GET /sixteen-chars!! HTTP/1.1\r\nConnection: close\r\n\r\n",
+    );
+
+    assert!(short.starts_with("HTTP/1.1 200 OK\r\n"), "{short}");
+}

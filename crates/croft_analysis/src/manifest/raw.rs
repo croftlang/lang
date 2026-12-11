@@ -61,6 +61,8 @@ struct RawServer {
     idle_timeout: Option<Spanned<i64>>,
     send_timeout: Option<Spanned<i64>>,
     body_length: Option<Spanned<i64>>,
+    path_length: Option<Spanned<i64>>,
+    query_length: Option<Spanned<i64>>,
     processes: Option<Spanned<toml::Value>>,
 }
 
@@ -333,6 +335,18 @@ const BODY_LENGTH: LengthSetting = LengthSetting {
     holds: "a response's body holds from 1 to 65535 bytes",
 };
 
+const PATH_LENGTH: LengthSetting = LengthSetting {
+    name: "path_length",
+    default: DEFAULT_SERVER_SETTINGS.path_length,
+    holds: "a request's path holds from 1 to 65535 characters",
+};
+
+const QUERY_LENGTH: LengthSetting = LengthSetting {
+    name: "query_length",
+    default: DEFAULT_SERVER_SETTINGS.query_length,
+    holds: "a request's query holds from 1 to 65535 characters",
+};
+
 /// The timeouts and body length a target's `server` table sets, or the
 /// defaults.
 fn server_settings(
@@ -354,6 +368,8 @@ fn server_settings(
         idle: length(text, source, server.idle_timeout.as_ref(), IDLE_TIMEOUT)?,
         send: length(text, source, server.send_timeout.as_ref(), SEND_TIMEOUT)?,
         body_length: length(text, source, server.body_length.as_ref(), BODY_LENGTH)?,
+        path_length: length(text, source, server.path_length.as_ref(), PATH_LENGTH)?,
+        query_length: length(text, source, server.query_length.as_ref(), QUERY_LENGTH)?,
         processes: processes(text, source, server.processes.as_ref())?,
     })
 }

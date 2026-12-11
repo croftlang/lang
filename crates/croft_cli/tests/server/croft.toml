@@ -27,3 +27,15 @@ Server = "SocketServer"
 [target.processes.server]
 body_length = 4096
 processes = 2
+
+# The same server, taking paths of up to 16 characters.
+[target.short]
+main = "Echo.run"
+tasks = 8
+
+[target.short.adapters]
+Server = "SocketServer"
+
+[target.short.server]
+body_length = 4096
+path_length = 16

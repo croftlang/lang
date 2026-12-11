@@ -8,6 +8,8 @@ context Http {
     TimedOut,
     TooLarge,
     BODY_LENGTH,
+    PATH_LENGTH,
+    QUERY_LENGTH,
     CurlHttp,
     Server,
     Connection,
@@ -44,6 +46,12 @@ context Http {
   // `body_length` in its `server` table in `croft.toml`; `croft check`
   // reads this value.
   const BODY_LENGTH: Int = 16384
+
+  // The most characters a request's path holds, and its query. A target
+  // sets them with `path_length` and `query_length` in its `server` table
+  // in `croft.toml`; `croft check` reads these values.
+  const PATH_LENGTH: Int = 1024
+  const QUERY_LENGTH: Int = 1024
 
   // The response from the server containing its status, headers, and the
   // body (following redirects). Headers longer than the target's
@@ -114,8 +122,8 @@ context Http {
   value Request {
     connection: Connection
     method: Method
-    path: String where Length(1, 1024)
-    query: String where Length(0, 1024)
+    path: String where Length(1, PATH_LENGTH)
+    query: String where Length(0, QUERY_LENGTH)
     headers: Map<String, String> where Length(0, 16)
     body: Bytes
   }
