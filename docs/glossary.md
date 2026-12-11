@@ -463,6 +463,13 @@ An operation started by `spawn`, running beside the operation that started
 it and any other tasks. Tasks take turns: a task pauses just before each
 port call, in its own operation or in any operation it calls, and the next
 task gets a turn. Plain functions never pause, since they can't call ports.
+A check that fails inside a task, such as a value too long for its place,
+ends only that task: its message is printed, the events it raised in that
+turn are dropped, and its slot is freed, while the other tasks carry on.
+Adapters let go of what the task was using: `SocketServer` answers 500 if
+nothing was sent yet and closes the task's connection, and `StdioFiles`
+closes its open files. Once it finishes, a program in which a task failed
+exits with status 1.
 
 ### Task slot
 Room for one task. Each target has a fixed number of them, set with `tasks`
@@ -654,7 +661,8 @@ lower case, leaving out any longer than a string and joining the values of a
 header that comes more than once with `, `, its `cookies`, each `set-cookie`
 value on its own in the order they came, up to 8, and its `body`) or an
 `HttpError`:
-`Unreachable`, `TimedOut` or `TooLarge`. Its `CurlHttp` adapter uses libcurl,
+`Unreachable`, `TimedOut` or `TooLarge`, which means the body is longer than
+`BODY_LENGTH` bytes. Its `CurlHttp` adapter uses libcurl,
 which also handles HTTPS, so a program that binds it is linked with `-lcurl`.
 It follows at most 10 redirects (301, 302, 303, 307 and 308) and gives the
 last answer's status, headers, cookies and body. A 303 turns any request into a `get`
