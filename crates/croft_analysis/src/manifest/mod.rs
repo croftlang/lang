@@ -33,6 +33,27 @@ pub const DEFAULT_BYTES_LENGTH: u16 = 64;
 /// How many tasks can run at once on a target that doesn't set `tasks`.
 pub const DEFAULT_TASKS: u16 = 16;
 
+/// How long, in seconds, a server's client gets to send a request, to start
+/// the next one on an open connection, and to take an answer, when the
+/// target's `server` table doesn't say.
+pub const DEFAULT_SERVER_TIMEOUTS: ServerTimeouts = ServerTimeouts {
+    request: 30,
+    idle: 60,
+    send: 30,
+};
+
+/// A target's `[target.<name>.server]` table: how long, in seconds, a
+/// client gets before `Std.Http`'s server gives up on it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ServerTimeouts {
+    /// `request_timeout`: to send a whole request.
+    pub request: u16,
+    /// `idle_timeout`: to start the next request on an open connection.
+    pub idle: u16,
+    /// `send_timeout`: to take an answer.
+    pub send: u16,
+}
+
 /// How many characters a string with no `Length` holds when the target
 /// doesn't set `strings_length`.
 pub const DEFAULT_STRINGS_LENGTH: u16 = 32;
@@ -81,6 +102,8 @@ pub struct TargetConfig {
     /// How many tasks `spawn` can have running at once on this target: its
     /// task slots, `tasks`, or `DEFAULT_TASKS`.
     pub tasks: u16,
+    /// How long a server's client gets, from the target's `server` table.
+    pub server: ServerTimeouts,
     /// The bytes a pointer takes on this target, for `croft size` and
     /// hover sizes: `pointer_size`, or what its compiler uses
     /// (`compiler_layout`).
@@ -184,6 +207,7 @@ impl Manifest {
                 bytes_length: DEFAULT_BYTES_LENGTH,
                 strings_length: DEFAULT_STRINGS_LENGTH,
                 tasks: DEFAULT_TASKS,
+                server: DEFAULT_SERVER_TIMEOUTS,
                 pointer_size: host.pointer_size,
                 alignment: host.alignment,
                 struct_alignment: host.struct_alignment,

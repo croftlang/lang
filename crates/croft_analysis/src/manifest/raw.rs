@@ -8,8 +8,9 @@ use serde::Deserialize;
 use toml::Spanned;
 
 use super::{
-    compiler_layout, span_at, Layout, LayoutSource, Manifest, TargetConfig, DEFAULT_BYTES_LENGTH,
-    DEFAULT_STRINGS_LENGTH, DEFAULT_TASKS, GENERATED_FILES,
+    compiler_layout, span_at, Layout, LayoutSource, Manifest, ServerTimeouts, TargetConfig,
+    DEFAULT_BYTES_LENGTH, DEFAULT_SERVER_TIMEOUTS, DEFAULT_STRINGS_LENGTH, DEFAULT_TASKS,
+    GENERATED_FILES,
 };
 
 /// `croft.toml` as written, before it is turned into a `Manifest`.
@@ -43,12 +44,22 @@ struct RawTarget {
     bytes_length: Option<Spanned<i64>>,
     strings_length: Option<Spanned<i64>>,
     tasks: Option<Spanned<i64>>,
+    server: Option<RawServer>,
     pointer_size: Option<Spanned<i64>>,
     alignment: Option<Spanned<i64>>,
     struct_alignment: Option<Spanned<i64>>,
     memory: Option<Spanned<i64>>,
     stack: Option<Spanned<i64>>,
     cc: Option<Spanned<String>>,
+}
+
+/// One `[target.<name>.server]` table, as written.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawServer {
+    request_timeout: Option<Spanned<i64>>,
+    idle_timeout: Option<Spanned<i64>>,
+    send_timeout: Option<Spanned<i64>>,
 }
 
 /// Reads `croft.toml` into a `Manifest`, keeping where each name was written.
@@ -133,6 +144,7 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
             bytes_length: length(text, source, target.bytes_length.as_ref(), BYTES_LENGTH)?,
             strings_length: length(text, source, target.strings_length.as_ref(), STRINGS_LENGTH)?,
             tasks: length(text, source, target.tasks.as_ref(), TASKS)?,
+            server: server_timeouts(text, source, target.server.as_ref())?,
             pointer_size: layout_of_target.pointer_size,
             alignment: layout_of_target.alignment,
             struct_alignment: layout_of_target.struct_alignment,
@@ -290,6 +302,50 @@ const TASKS: LengthSetting = LengthSetting {
     default: DEFAULT_TASKS,
     holds: "a target runs from 1 to 65535 tasks at once",
 };
+
+/// `request_timeout`: how long a client gets to send a whole request.
+const REQUEST_TIMEOUT: LengthSetting = LengthSetting {
+    name: "request_timeout",
+    default: DEFAULT_SERVER_TIMEOUTS.request,
+    holds: "a timeout is from 1 to 65535 seconds",
+};
+
+/// `idle_timeout`: how long an open connection may wait for its next
+/// request.
+const IDLE_TIMEOUT: LengthSetting = LengthSetting {
+    name: "idle_timeout",
+    default: DEFAULT_SERVER_TIMEOUTS.idle,
+    holds: "a timeout is from 1 to 65535 seconds",
+};
+
+/// `send_timeout`: how long a client gets to take an answer.
+const SEND_TIMEOUT: LengthSetting = LengthSetting {
+    name: "send_timeout",
+    default: DEFAULT_SERVER_TIMEOUTS.send,
+    holds: "a timeout is from 1 to 65535 seconds",
+};
+
+/// The timeouts a target's `server` table sets, or the defaults.
+fn server_timeouts(
+    text: &str,
+    source: SourceId,
+    server: Option<&RawServer>,
+) -> Result<ServerTimeouts, Diagnostic> {
+    let Some(server) = server else {
+        return Ok(DEFAULT_SERVER_TIMEOUTS);
+    };
+
+    Ok(ServerTimeouts {
+        request: length(
+            text,
+            source,
+            server.request_timeout.as_ref(),
+            REQUEST_TIMEOUT,
+        )?,
+        idle: length(text, source, server.idle_timeout.as_ref(), IDLE_TIMEOUT)?,
+        send: length(text, source, server.send_timeout.as_ref(), SEND_TIMEOUT)?,
+    })
+}
 
 /// A setting for how the target lays out memory, for `croft size`: its
 /// name in `croft.toml`, the sizes it can be, and what it means, for the
