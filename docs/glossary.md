@@ -478,15 +478,20 @@ the program uses `spawn` or a channel. Today's scheduler gives each task a
 turn in order, on one core.
 
 ### Channel
-A queue of values that tasks pass to each other, declared in a context with
-the type it holds and how many it holds at once:
+A queue of messages, the values that tasks pass to each other, declared in a
+context with the type of message it holds and how many it holds at once:
 `channel Orders: Order where Length(0, 8)`. A service lists it in `calls`
-like a port. `Orders.send(order)` adds a value at the back, and
-`Orders.receive()` takes the value at the front as an `Option`. When the
-channel is full, `send` waits until a task takes something out. When it's
-empty, `receive` waits until a task sends something, and gives back `None`
-once no task is left that could. A `send` that would wait with no task left
+like a port. `Orders.send(order)` adds a message at the back, and
+`Orders.receive()` takes the message at the front as an `Option`. When the
+channel is full, `send` waits until a task takes a message out. When it's
+empty, `receive` waits until a task sends one, and gives back `None` once
+no task is left that could. A `send` that would wait with no task left
 that could make room stops the program.
+
+### Message
+A value sent through a channel. Each task that receives one gets its own
+copy, so tasks still share nothing. A message isn't an event: events are
+raised by aggregates for policies, and they never go through a channel.
 
 ### Guard
 An `if` without `else`. When its condition holds and its block gives back a
