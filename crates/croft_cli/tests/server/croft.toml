@@ -1,0 +1,15 @@
+[package]
+name = "server"
+
+# Short timeouts, so the tests for slow clients don't take long.
+[target.desktop]
+main = "Echo.run"
+tasks = 8
+
+[target.desktop.adapters]
+Server = "SocketServer"
+
+[target.desktop.server]
+request_timeout = 1
+idle_timeout = 2
+send_timeout = 1

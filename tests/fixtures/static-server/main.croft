@@ -1,0 +1,115 @@
+// A static file server: it answers each GET or HEAD request with the file
+// at the request's path, inside the folder it serves. A path that ends in
+// `/` gets that folder's `index.html`, and so does a folder named without
+// the `/`. It knows the MIME types a website uses, and answers a path that
+// would leave the folder with 400.
+context Static {
+  import { Connection, Request, Response, Method } from Std.Http
+  import { FileError } from Std.Files
+  import { contains, ends_with, split, starts_with, to_int } from Std.Text
+  import { percent_decode } from Std.Encoding
+
+  // A request's path, once percent-decoded, that stays inside the folder:
+  // it starts with `/`, and has no `..` or backslash in it. `Files` itself
+  // refuses a path with a NUL in it.
+  constraint SafePath(path: String) =
+    path.starts_with("/") && !path.contains("..") && !path.contains("\\")
+
+  // A path that would leave the folder.
+  error UnsafePath
+
+  service Serve {
+    calls { Console, Arguments }
+    calls { Server } from Std.Http
+    calls { Files } from Std.Files
+
+    // Listens on the port given as the first argument, 8080 when there's
+    // none, and serves the folder given as the second, `public` when
+    // there's none.
+    fn run() = {
+      let given = Arguments.all()
+      let port_number = given.first().unwrap_or("8080").to_int().unwrap_or(8080)
+      let folder = given.get(1).unwrap_or("public")
+      match Server.listen(port_number) {
+        Ok(_) -> Console.print("serving " + folder + " on port " + port_number.to_string())
+        Err(_) -> Console.print("can't listen on port " + port_number.to_string())
+      }
+      loop {
+        match Server.accept() {
+          Some(connection) -> spawn serve(connection, folder)
+          None -> break
+        }
+      }
+    }
+
+    // Answers each request on `connection` until it closes.
+    fn serve(connection: Connection, folder: String) = loop {
+      match Server.read(connection) {
+        Some(request) -> Server.respond(request, answer(request, folder))
+        None -> break
+      }
+    }
+
+    // The answer to `request`: the file it asks for, or why not.
+    fn answer(request: Request, folder: String): Response = {
+      if request.method != Get && request.method != Head {
+        empty(405) with { headers: ["allow": "GET, HEAD"] }
+      }
+      match request.path.percent_decode() {
+        Some(decoded) -> match file_for(decoded) {
+          Ok(path) -> read_file(folder + path)
+          Err(_) -> empty(400)
+        }
+        None -> empty(400)
+      }
+    }
+
+    // The file at `path`, or that folder's `index.html` when `path` names
+    // a folder: reading a folder fails with `NotFound` on some machines
+    // and `Unreadable` on others. A file larger than a response's body
+    // gets 500.
+    fn read_file(path: String): Response = match Files.read(path, 16384) {
+      Ok(body) -> Response { status: 200, headers: ["content-type": mime_type(path)], cookies: [], body: body }
+      Err(NoRoom) -> empty(500)
+      Err(_) -> match Files.read(path + "/index.html", 16384) {
+        Ok(body) -> Response { status: 200, headers: ["content-type": "text/html; charset=utf-8"], cookies: [], body: body }
+        Err(_) -> empty(404)
+      }
+    }
+  }
+
+  // The file a request's path names, with `index.html` added after a `/`.
+  fn file_for(path: String where SafePath or UnsafePath): Result<String, UnsafePath> = {
+    if path.ends_with("/") {
+      Ok(path + "index.html")
+    }
+    Ok(path)
+  }
+
+  // An answer with `status` and no body.
+  fn empty(status: Int where Range(100, 599)): Response =
+    Response { status: status, headers: [:], cookies: [], body: [] }
+
+  // The MIME type for a file, from its name's extension.
+  fn mime_type(path: String): String = {
+    let types = [
+      ".html": "text/html; charset=utf-8",
+      ".css": "text/css; charset=utf-8",
+      ".js": "text/javascript; charset=utf-8",
+      ".mjs": "text/javascript; charset=utf-8",
+      ".json": "application/json",
+      ".txt": "text/plain; charset=utf-8",
+      ".svg": "image/svg+xml",
+      ".png": "image/png",
+      ".jpg": "image/jpeg",
+      ".jpeg": "image/jpeg",
+      ".gif": "image/gif",
+      ".webp": "image/webp",
+      ".ico": "image/x-icon",
+      ".woff2": "font/woff2",
+      ".wasm": "application/wasm",
+    ]
+    let parts = path.split(".")
+    types.get("." + parts.get(parts.length() - 1).unwrap_or("")).unwrap_or("application/octet-stream")
+  }
+}

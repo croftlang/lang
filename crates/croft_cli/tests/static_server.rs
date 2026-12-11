@@ -1,0 +1,110 @@
+//! The static file server in `tests/fixtures/static-server`, a Croft
+//! program built on `Std.Http`'s `Server` and `Std.Files`'s `Files`,
+//! serving its `public` folder over real sockets.
+
+#![cfg(unix)]
+
+mod serving;
+
+use std::fs;
+use std::path::Path;
+
+use serving::{exchange, Running};
+
+/// Starts the static server for the test `name`, serving `public`.
+fn start(name: &str) -> Option<Running> {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/static-server");
+
+    serving::start(&source, &format!("static_{name}"), &["public"])
+}
+
+/// What the server answers to `GET path`, on a connection of its own.
+fn get(server: &Running, path: &str) -> String {
+    exchange(
+        server,
+        &format!("GET {path} HTTP/1.1\r\nHost: here\r\nConnection: close\r\n\r\n"),
+    )
+}
+
+#[test]
+fn serves_files_with_their_mime_types() {
+    let Some(server) = start("files") else {
+        return;
+    };
+
+    let home = get(&server, "/");
+
+    assert!(home.starts_with("HTTP/1.1 200 OK\r\n"), "{home}");
+    assert!(
+        home.contains("content-type: text/html; charset=utf-8\r\n"),
+        "{home}"
+    );
+    assert!(home.ends_with("<p>Home</p>\n"), "{home}");
+
+    let styles = get(&server, "/styles.css");
+
+    assert!(
+        styles.contains("content-type: text/css; charset=utf-8\r\n"),
+        "{styles}"
+    );
+    assert!(styles.ends_with("body { color: green; }\n"), "{styles}");
+}
+
+/// A folder's `index.html` answers for the folder, with or without its
+/// last `/`.
+#[test]
+fn serves_a_folder_from_its_index() {
+    let Some(server) = start("folders") else {
+        return;
+    };
+
+    for path in ["/docs/", "/docs"] {
+        let docs = get(&server, path);
+
+        assert!(docs.starts_with("HTTP/1.1 200 OK\r\n"), "{path}: {docs}");
+        assert!(docs.ends_with("<p>Docs</p>\n"), "{path}: {docs}");
+    }
+}
+
+/// A path that would leave the folder gets 400, however it's spelled, and
+/// one that names nothing gets 404.
+#[test]
+fn refuses_paths_outside_the_folder() {
+    let Some(server) = start("paths") else {
+        return;
+    };
+
+    for path in [
+        "/../croft.toml",
+        "/docs/../../croft.toml",
+        "/%2e%2e/croft.toml",
+        "/a\\b",
+    ] {
+        let answer = get(&server, path);
+
+        assert!(answer.starts_with("HTTP/1.1 400 "), "{path}: {answer}");
+    }
+
+    assert!(get(&server, "/missing.html").starts_with("HTTP/1.1 404 "));
+}
+
+/// Only GET and HEAD are served, and a file too large for a response's
+/// body, until bodies stream, gets 500.
+#[test]
+fn answers_what_it_cant_serve() {
+    let Some(server) = start("limits") else {
+        return;
+    };
+
+    let posted = exchange(
+        &server,
+        "POST / HTTP/1.1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+    );
+
+    assert!(posted.starts_with("HTTP/1.1 405 "), "{posted}");
+    assert!(posted.contains("allow: GET, HEAD\r\n"), "{posted}");
+
+    fs::write(server.folder.join("public/large.bin"), vec![b'a'; 20000]).unwrap();
+
+    assert!(get(&server, "/large.bin").starts_with("HTTP/1.1 500 "));
+}

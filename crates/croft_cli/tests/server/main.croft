@@ -1,0 +1,55 @@
+// A server that answers each request with what it read: the method, the
+// path, the query, the `x-name` header and the body. It listens on the
+// port given as its first argument.
+context Site {
+  import { Connection, Request, Response, Method } from Std.Http
+  import { join, to_bytes, to_int, to_text } from Std.Text
+
+  service Echo {
+    calls { Console, Arguments }
+    calls { Server } from Std.Http
+
+    fn run() = {
+      let port_number = Arguments.all().first().unwrap_or("8080").to_int().unwrap_or(8080)
+      match Server.listen(port_number) {
+        Ok(_) -> Console.print("listening")
+        Err(_) -> Console.print("can't listen")
+      }
+      loop {
+        match Server.accept() {
+          Some(connection) -> spawn serve(connection)
+          None -> break
+        }
+      }
+    }
+
+    fn serve(connection: Connection) = loop {
+      match Server.read(connection) {
+        Some(request) -> Server.respond(request, echo(request))
+        None -> break
+      }
+    }
+  }
+
+  // The answer to `request`: what it read, one part to a line.
+  fn echo(request: Request): Response = {
+    let name = request.headers.get("x-name").unwrap_or("-")
+    let lines = [method_name(request.method), request.path, request.query, name, request.body.to_text()]
+    Response {
+      status: 200,
+      headers: ["content-type": "text/plain"],
+      cookies: ["seen=yes", "again=no"],
+      body: lines.join("\n").to_bytes(),
+    }
+  }
+
+  fn method_name(method: Method): String = match method {
+    Get -> "GET"
+    Head -> "HEAD"
+    Post -> "POST"
+    Put -> "PUT"
+    Patch -> "PATCH"
+    Delete -> "DELETE"
+    Options -> "OPTIONS"
+  }
+}
