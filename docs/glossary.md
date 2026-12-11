@@ -306,10 +306,21 @@ save on a target. A size hint never changes the program; you write the
 Attaches constraints to a type, on a field, parameter, return type, `let` or
 constant:
 `deadline: Int where Range(0, 3650)`.
+A type argument can have one constraint of its own, inside the angle
+brackets: `List<String where Length(0, 8)>`, `Option<Int where Range(1, 99)>`
+or `Map<String where Length(0, 64), String where Length(0, 256)>`. It applies
+to every item, key or value of that type, to the value inside a `Some`, an
+`Ok` or an `Err`, and to each place a generic declaration uses its type
+parameter, so `Pair<String where Length(0, 8), Int>` is an instance of its
+own. A `Length` there sizes those items, so they take no more room than it
+allows. Only one constraint fits inside the brackets, since a comma there
+starts the next type argument: a list can add more with `each`, and any type
+can use a constraint of its own that checks several things.
 
 ### Each
 Applies a constraint to every item in a list: `where Length(0, MAX_LEGS), each GoesSomewhere`.
-For constraints about being in that list, not about the item itself.
+`each Length(0, 8)` sizes the items as well, the same as writing
+`List<String where Length(0, 8)>`.
 
 ### Invariant
 A constraint on a value or an aggregate as a whole, declared inside it. An
@@ -661,7 +672,8 @@ the new file keeps the old one's permissions.
 takes a URL of up to 1024 characters and a map of up to 8 headers to send,
 `[:]` for none, and `post` and `put` take a body after them. Each gives a
 `Response` (its `status`, its `headers` as a map with names in
-lower case, leaving out any longer than a string and joining the values of a
+lower case, leaving out a name longer than 64 characters or a value longer than
+`HEADER_LENGTH`, and joining the values of a
 header that comes more than once with `, `, its `cookies`, each `set-cookie`
 value on its own in the order they came, up to 8, and its `body`) or an
 `HttpError`:
@@ -714,7 +726,11 @@ characters and its `query` up to `QUERY_LENGTH`, which the target's
 `path_length` and `query_length` set, 1024 each when it doesn't say. A
 request with a longer path or query gets 414 from the adapter. A server
 that only needs short URLs can lower them, so each request takes less
-memory. A server uses more than one core when its target sets `processes`
+memory. Every header map in `Std.Http`, on a `Request`, on a `Response` and
+in the client's requests, holds names of up to 64 characters and values of
+up to `HEADER_LENGTH`, which the target's `header_length` sets under the
+same table, 256 when it doesn't say. The adapter leaves out a request's
+header that's longer, and a `Response` with one fails its check. A server uses more than one core when its target sets `processes`
 under the same table, such as `processes = 8`, or `processes = "cores"` for
 one on each core: `Server.listen` opens the port, then starts that many
 worker processes, which each carry on from there with their own tasks and
