@@ -97,6 +97,7 @@ impl Parser {
             Keyword::Issue,
             Keyword::Loop,
             Keyword::Break,
+            Keyword::Spawn,
             Keyword::If,
         ];
 

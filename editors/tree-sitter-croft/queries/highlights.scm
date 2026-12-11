@@ -108,6 +108,7 @@
   "let"
   "set"
   "loop"
+  "spawn"
   "emit"
   "issue"
   "on"

@@ -125,6 +125,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             }
             ExprKind::Loop(counter, block) => self.check_loop(counter.as_ref(), block, span),
             ExprKind::Break => self.check_break(span),
+            ExprKind::Spawn(call) => self.check_spawn(call, span),
         }
     }
 

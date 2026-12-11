@@ -32,6 +32,7 @@ pub enum Keyword {
     Set,
     Loop,
     Break,
+    Spawn,
     Emit,
     Issue,
     If,
@@ -47,7 +48,7 @@ pub enum Keyword {
 }
 
 /// Each reserved word as written, and the keyword it reads as.
-const KEYWORDS: [(&str, Keyword); 39] = [
+const KEYWORDS: [(&str, Keyword); 40] = [
     ("context", Keyword::Context),
     ("domain", Keyword::Domain),
     ("export", Keyword::Export),
@@ -74,6 +75,7 @@ const KEYWORDS: [(&str, Keyword); 39] = [
     ("let", Keyword::Let),
     ("loop", Keyword::Loop),
     ("break", Keyword::Break),
+    ("spawn", Keyword::Spawn),
     ("set", Keyword::Set),
     ("emit", Keyword::Emit),
     ("issue", Keyword::Issue),

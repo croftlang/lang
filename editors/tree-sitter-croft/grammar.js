@@ -43,7 +43,7 @@ const KEYWORDS = [
   'context', 'domain', 'export', 'import', 'value', 'entity', 'aggregate',
   'identity', 'enum', 'const', 'constraint', 'invariant', 'error', 'event',
   'command', 'factory', 'policy', 'fn', 'service', 'port', 'adapter', 'repository',
-  'translation', 'let', 'set', 'loop', 'break', 'emit', 'issue', 'if',
+  'translation', 'let', 'set', 'loop', 'break', 'spawn', 'emit', 'issue', 'if',
   'match', 'with', 'where', 'each', 'calls', 'native', 'or', 'true', 'false',
 ];
 
@@ -423,6 +423,7 @@ module.exports = grammar({
       $.match_expression,
       $.loop_expression,
       $.break_expression,
+      $.spawn_expression,
       $.issue_expression,
       $.emit_expression,
       $.native_call,
@@ -571,6 +572,9 @@ module.exports = grammar({
     loop_counter: $ => seq('(', 'let', field('name', $._name), field('constraints', $.where_clause), ')'),
 
     break_expression: _ => 'break',
+
+    // `spawn answer(request)`: starts an operation as a task of its own.
+    spawn_expression: $ => prec.right(seq('spawn', field('call', $._expression))),
 
     // `issue Attack(enemy_id: target, damage: 5) on room`. A `?` after the
     // target applies to the issue.

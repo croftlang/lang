@@ -564,3 +564,41 @@ context Doors {
                 (identifier))
               (field_patterns))
             (integer)))))))
+
+================================================================================
+`spawn` takes the whole call after it, the service's name included
+================================================================================
+
+context Office {
+  service Desk {
+    fn open() = {
+      spawn note("a")
+      spawn Notes.note("b")
+    }
+  }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (context_declaration
+    (type_identifier)
+    (declaration_list
+      (service_declaration
+        (type_identifier)
+        (function_declaration
+          (identifier)
+          (parameters)
+          (block
+            (spawn_expression
+              (call_expression
+                (identifier)
+                (arguments
+                  (string))))
+            (spawn_expression
+              (call_expression
+                (field_expression
+                  (identifier)
+                  (field_identifier))
+                (arguments
+                  (string))))))))))

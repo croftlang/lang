@@ -1,6 +1,6 @@
 //! What the checker learned about each expression, kept for code generation.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use croft_syntax::ast::ExprId;
 use croft_syntax::Span;
@@ -40,6 +40,9 @@ pub enum Meaning {
 #[derive(Debug, Default)]
 pub struct Facts {
     pub types: HashMap<ExprId, Type>,
+    /// Every operation a `spawn` starts, so code generation writes it as a
+    /// task too.
+    pub spawned: HashSet<Resolved>,
     pub meanings: HashMap<ExprId, Meaning>,
     /// The type a value was written to have, where that differs from its own,
     /// as with the `Int` in `let price: Decimal<2> = 3`.

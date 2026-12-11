@@ -2582,6 +2582,10 @@
         },
         {
           "type": "SYMBOL",
+          "name": "spawn_expression"
+        },
+        {
+          "type": "SYMBOL",
           "name": "issue_expression"
         },
         {
@@ -3386,6 +3390,15 @@
                   "type": "ALIAS",
                   "content": {
                     "type": "STRING",
+                    "value": "spawn"
+                  },
+                  "named": true,
+                  "value": "field_identifier"
+                },
+                {
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "STRING",
                     "value": "emit"
                   },
                   "named": true,
@@ -3981,6 +3994,15 @@
                   "content": {
                     "type": "STRING",
                     "value": "break"
+                  },
+                  "named": true,
+                  "value": "field_identifier"
+                },
+                {
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "STRING",
+                    "value": "spawn"
                   },
                   "named": true,
                   "value": "field_identifier"
@@ -4806,6 +4828,15 @@
                 "type": "ALIAS",
                 "content": {
                   "type": "STRING",
+                  "value": "spawn"
+                },
+                "named": true,
+                "value": "field_identifier"
+              },
+              {
+                "type": "ALIAS",
+                "content": {
+                  "type": "STRING",
                   "value": "emit"
                 },
                 "named": true,
@@ -5050,6 +5081,27 @@
     "break_expression": {
       "type": "STRING",
       "value": "break"
+    },
+    "spawn_expression": {
+      "type": "PREC_RIGHT",
+      "value": 0,
+      "content": {
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "STRING",
+            "value": "spawn"
+          },
+          {
+            "type": "FIELD",
+            "name": "call",
+            "content": {
+              "type": "SYMBOL",
+              "name": "_expression"
+            }
+          }
+        ]
+      }
     },
     "issue_expression": {
       "type": "PREC",

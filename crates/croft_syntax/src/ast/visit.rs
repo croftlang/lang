@@ -152,6 +152,7 @@ fn in_expr(value: &mut Expr, each: &mut dyn FnMut(&mut ConstraintUse)) {
         ExprKind::Field(inner, _)
         | ExprKind::Unary(_, inner)
         | ExprKind::Try(inner)
+        | ExprKind::Spawn(inner)
         | ExprKind::Lambda(_, inner) => in_expr(inner, each),
         ExprKind::Call(callee, arguments) => {
             in_expr(callee, each);

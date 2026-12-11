@@ -513,7 +513,10 @@ fn changed_in(value: &Expr, changed: &mut HashSet<String>) {
 
     match &value.kind {
         ExprKind::Block(statements) => changed_names(statements, changed),
-        ExprKind::Loop(_, body) | ExprKind::Lambda(_, body) | ExprKind::Try(body) => each(body),
+        ExprKind::Loop(_, body)
+        | ExprKind::Lambda(_, body)
+        | ExprKind::Try(body)
+        | ExprKind::Spawn(body) => each(body),
         ExprKind::Unary(_, inner) | ExprKind::Field(inner, _) => each(inner),
         ExprKind::If(condition, body) => {
             each(condition);

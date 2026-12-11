@@ -34,6 +34,7 @@ pub fn renumber(
         ExprKind::Field(inner, _)
         | ExprKind::Unary(_, inner)
         | ExprKind::Try(inner)
+        | ExprKind::Spawn(inner)
         | ExprKind::Lambda(_, inner) => each(inner),
         ExprKind::Call(callee, arguments) => {
             each(callee);
