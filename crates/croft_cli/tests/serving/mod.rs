@@ -65,6 +65,16 @@ fn copy_folder(from: &Path, to: &Path) {
 /// `name`, and runs it with a free port as its first argument, followed by
 /// `arguments`. None when there's no C compiler.
 pub fn start(source: &Path, name: &str, arguments: &[&str]) -> Option<Running> {
+    start_target(source, name, "desktop", arguments)
+}
+
+/// The same, for the target named `target`.
+pub fn start_target(
+    source: &Path,
+    name: &str,
+    target: &str,
+    arguments: &[&str],
+) -> Option<Running> {
     if !has_c_compiler() {
         eprintln!("skipping: no C compiler named `cc`");
         return None;
@@ -86,6 +96,7 @@ pub fn start(source: &Path, name: &str, arguments: &[&str]) -> Option<Running> {
         .current_dir(&folder)
         .arg("run")
         .arg(".")
+        .args(["--target", target])
         .arg("--")
         .arg(port.to_string())
         .args(arguments)

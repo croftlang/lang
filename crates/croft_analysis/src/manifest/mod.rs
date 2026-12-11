@@ -42,11 +42,21 @@ pub const DEFAULT_SERVER_SETTINGS: ServerSettings = ServerSettings {
     idle: 60,
     send: 30,
     body_length: 16384,
+    processes: Processes::Count(1),
 };
 
+/// How many processes a server runs in: a number, or one on each core.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Processes {
+    /// `processes = 8`.
+    Count(u16),
+    /// `processes = "cores"`: one on each core the machine has.
+    Cores,
+}
+
 /// A target's `[target.<name>.server]` table: how long, in seconds, a
-/// client gets before `Std.Http`'s server gives up on it, and how many
-/// bytes a response's body holds.
+/// client gets before `Std.Http`'s server gives up on it, how many bytes a
+/// response's body holds, and how many processes it runs in.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ServerSettings {
     /// `request_timeout`: to send a whole request.
@@ -58,6 +68,8 @@ pub struct ServerSettings {
     /// `body_length`: the most bytes a `Response`'s body holds, the value
     /// of `Std.Http`'s `BODY_LENGTH`.
     pub body_length: u16,
+    /// `processes`: how many processes the server runs in.
+    pub processes: Processes,
 }
 
 /// How many characters a string with no `Length` holds when the target

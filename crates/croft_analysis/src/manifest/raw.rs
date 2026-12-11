@@ -8,9 +8,9 @@ use serde::Deserialize;
 use toml::Spanned;
 
 use super::{
-    compiler_layout, span_at, Layout, LayoutSource, Manifest, ServerSettings, TargetConfig,
-    DEFAULT_BYTES_LENGTH, DEFAULT_SERVER_SETTINGS, DEFAULT_STRINGS_LENGTH, DEFAULT_TASKS,
-    GENERATED_FILES,
+    compiler_layout, span_at, Layout, LayoutSource, Manifest, Processes, ServerSettings,
+    TargetConfig, DEFAULT_BYTES_LENGTH, DEFAULT_SERVER_SETTINGS, DEFAULT_STRINGS_LENGTH,
+    DEFAULT_TASKS, GENERATED_FILES,
 };
 
 /// `croft.toml` as written, before it is turned into a `Manifest`.
@@ -61,6 +61,7 @@ struct RawServer {
     idle_timeout: Option<Spanned<i64>>,
     send_timeout: Option<Spanned<i64>>,
     body_length: Option<Spanned<i64>>,
+    processes: Option<Spanned<toml::Value>>,
 }
 
 /// Reads `croft.toml` into a `Manifest`, keeping where each name was written.
@@ -353,7 +354,37 @@ fn server_settings(
         idle: length(text, source, server.idle_timeout.as_ref(), IDLE_TIMEOUT)?,
         send: length(text, source, server.send_timeout.as_ref(), SEND_TIMEOUT)?,
         body_length: length(text, source, server.body_length.as_ref(), BODY_LENGTH)?,
+        processes: processes(text, source, server.processes.as_ref())?,
     })
+}
+
+/// The most processes a server runs in.
+const MOST_PROCESSES: i64 = 1024;
+
+/// A server's `processes`: from 1 to 1024, or `"cores"` for one on each
+/// core, or 1 when the target doesn't say.
+fn processes(
+    text: &str,
+    source: SourceId,
+    written: Option<&Spanned<toml::Value>>,
+) -> Result<Processes, Diagnostic> {
+    let Some(written) = written else {
+        return Ok(DEFAULT_SERVER_SETTINGS.processes);
+    };
+
+    match written.get_ref() {
+        toml::Value::Integer(count) if (1..=MOST_PROCESSES).contains(count) => {
+            Ok(Processes::Count(*count as u16))
+        }
+        toml::Value::String(name) if name == "cores" => Ok(Processes::Cores),
+        other => Err(Diagnostic::new(
+            format!(
+                "`processes` is {other}, but a server runs in from 1 to {MOST_PROCESSES} processes, \
+                 or in \"cores\" for one on each core"
+            ),
+            span_at(text, written.span().start, source),
+        )),
+    }
 }
 
 /// A setting for how the target lays out memory, for `croft size`: its

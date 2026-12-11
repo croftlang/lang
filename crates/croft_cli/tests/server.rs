@@ -10,6 +10,7 @@ mod serving;
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::time::{Duration, Instant};
 
 use serving::{connect, exchange, read_all, read_answer, Running};
@@ -252,4 +253,32 @@ fn answers_500_when_a_check_fails_and_goes_on() {
 
     assert!(next.starts_with("HTTP/1.1 200 OK\r\n"), "{next}");
     assert!(next.ends_with("\r\n\r\nxxx"), "{next}");
+}
+
+/// A target with `processes = 2` runs the server in two processes, which
+/// both answer requests on the one port.
+#[test]
+fn runs_in_as_many_processes_as_the_target_says() {
+    let source: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/server");
+    let Some(server) = serving::start_target(&source, "server_processes", "processes", &[]) else {
+        return;
+    };
+
+    for index in 0..20 {
+        let answer = exchange(
+            &server,
+            &format!("GET /large?{index} HTTP/1.1\r\nConnection: close\r\n\r\n"),
+        );
+
+        assert!(answer.starts_with("HTTP/1.1 200 OK\r\n"), "{answer}");
+        assert!(answer.ends_with(&"x".repeat(index)), "{answer}");
+    }
+
+    let running = Command::new("pgrep")
+        .args(["-f", &format!("croft/processes/server {}", server.port)])
+        .output()
+        .expect("pgrep runs");
+    let processes = String::from_utf8_lossy(&running.stdout).lines().count();
+
+    assert_eq!(processes, 2, "{}", String::from_utf8_lossy(&running.stdout));
 }

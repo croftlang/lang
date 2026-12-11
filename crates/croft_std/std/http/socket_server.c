@@ -26,6 +26,18 @@
 #include <unistd.h>
 #include "program.h"
 
+/* A server in several processes on Linux opens the port in each with
+   SO_REUSEPORT, and has each stop when the first does. glibc hides
+   SO_REUSEPORT from a strict C89 build, so it comes from the kernel's own
+   header, which has the right value for each kind of machine. */
+#if defined(CROFT_SERVER_PROCESSES) && defined(__linux__)
+#ifndef SO_REUSEPORT
+#include <asm/socket.h>
+#endif
+#define CROFT_SHARES_PORT
+#include <sys/prctl.h>
+#endif
+
 /* The machine's sendfile, which sends a file to a socket without its bytes
    passing through the program: Linux's or macOS's. Other machines read the
    file in parts and send each. */
@@ -305,10 +317,107 @@ static void refuse(connection *open, int status)
     close_connection(open);
 }
 
-void croft_server_listen(croft_int port_number, croft_result_unit_error *out)
+/* Opens a socket listening on `port_number` on every network interface,
+   giving it back, or -1 with `error` set to why not. A server running in
+   several processes on Linux opens one in each, with SO_REUSEPORT, so the
+   kernel spreads connections between them. */
+static int open_port(croft_int port_number, croft_u16 *error)
 {
     struct sockaddr_in address;
+    int opened = socket(AF_INET, SOCK_STREAM, 0);
     int yes = 1;
+
+    if (opened < 0) {
+        *error = CROFT_ERROR_Std_Http_CantListen;
+        return -1;
+    }
+
+    setsockopt(opened, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof yes);
+#if defined(CROFT_SERVER_PROCESSES) && defined(CROFT_SHARES_PORT)
+    setsockopt(opened, SOL_SOCKET, SO_REUSEPORT, &yes, sizeof yes);
+#endif
+
+    memset(&address, 0, sizeof address);
+    address.sin_family = AF_INET;
+    address.sin_addr.s_addr = htonl(INADDR_ANY);
+    address.sin_port = htons((unsigned short) port_number);
+
+    if (bind(opened, (struct sockaddr *) &address, sizeof address) != 0
+        || listen(opened, SOMAXCONN) != 0) {
+        *error = errno == EADDRINUSE ? CROFT_ERROR_Std_Http_PortInUse : CROFT_ERROR_Std_Http_CantListen;
+        close(opened);
+        return -1;
+    }
+
+    without_blocking(opened);
+    return opened;
+}
+
+#ifdef CROFT_SERVER_PROCESSES
+/* How many processes the server runs in: the target's `processes`, or one
+   on each core the machine has. */
+static long process_count(void)
+{
+    long count = CROFT_SERVER_PROCESSES;
+
+#ifdef _SC_NPROCESSORS_ONLN
+    if (count == 0) {
+        count = sysconf(_SC_NPROCESSORS_ONLN);
+    }
+#endif
+
+    return count < 1 ? 1 : count;
+}
+
+/* Forks the program into as many processes as the target says, once the
+   port is open. Each new one carries on from `listen` with tasks and
+   memory of its own. On Linux each opens the port again, and stops when
+   the first process does. Elsewhere they share the first one's listening
+   socket. What was printed before is flushed first, so it comes out once. */
+static void run_in_processes(croft_int port_number)
+{
+    long count = process_count();
+    long index;
+    pid_t child;
+#ifdef CROFT_SHARES_PORT
+    croft_u16 error;
+    int own;
+#endif
+
+    fflush(stdout);
+    fflush(stderr);
+
+    for (index = 1; index < count; index++) {
+        child = fork();
+
+        if (child < 0) {
+            return;
+        }
+
+        if (child == 0) {
+#ifdef CROFT_TASK_SLOTS
+            croft_tasks_forked();
+#endif
+#ifdef CROFT_SHARES_PORT
+            prctl(PR_SET_PDEATHSIG, SIGTERM);
+            own = open_port(port_number, &error);
+
+            if (own >= 0) {
+                close(listening);
+                listening = own;
+            }
+#else
+            (void) port_number;
+#endif
+            return;
+        }
+    }
+}
+#endif
+
+void croft_server_listen(croft_int port_number, croft_result_unit_error *out)
+{
+    croft_u16 error = 0;
 
     start();
     croft_clear(out, sizeof *out);
@@ -318,29 +427,17 @@ void croft_server_listen(croft_int port_number, croft_result_unit_error *out)
         listening = -1;
     }
 
-    listening = socket(AF_INET, SOCK_STREAM, 0);
+    listening = open_port(port_number, &error);
 
     if (listening < 0) {
-        out->error.code = CROFT_ERROR_Std_Http_CantListen;
+        out->error.code = error;
         return;
     }
 
-    setsockopt(listening, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof yes);
+#ifdef CROFT_SERVER_PROCESSES
+    run_in_processes(port_number);
+#endif
 
-    memset(&address, 0, sizeof address);
-    address.sin_family = AF_INET;
-    address.sin_addr.s_addr = htonl(INADDR_ANY);
-    address.sin_port = htons((unsigned short) port_number);
-
-    if (bind(listening, (struct sockaddr *) &address, sizeof address) != 0
-        || listen(listening, SOMAXCONN) != 0) {
-        out->error.code = errno == EADDRINUSE ? CROFT_ERROR_Std_Http_PortInUse : CROFT_ERROR_Std_Http_CantListen;
-        close(listening);
-        listening = -1;
-        return;
-    }
-
-    without_blocking(listening);
     out->ok = 1;
 }
 

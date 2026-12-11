@@ -46,6 +46,8 @@ mod sorting;
 /// The scheduler and tasks.
 mod tasks;
 
+use croft_analysis::manifest::Processes;
+
 use crate::{GeneratedFile, Generator};
 
 /// The runtime header, `croft.h`.
@@ -279,6 +281,19 @@ impl<'a> Generator<'a> {
                 "/* The server's timeouts in milliseconds, from the target's `server` table. */\n#define CROFT_SERVER_REQUEST_TIMEOUT {}000UL\n#define CROFT_SERVER_IDLE_TIMEOUT {}000UL\n#define CROFT_SERVER_SEND_TIMEOUT {}000UL\n",
                 timeouts.request, timeouts.idle, timeouts.send
             ));
+
+            // How many processes the server runs in, 0 for one on each core.
+            let processes = match self.server.processes {
+                Processes::Count(1) => None,
+                Processes::Count(count) => Some(count),
+                Processes::Cores => Some(0),
+            };
+
+            if let Some(processes) = processes {
+                out.push_str(&format!(
+                    "/* How many processes the server runs in, from the target's `server` table: 0 for one on each core. */\n#define CROFT_SERVER_PROCESSES {processes}\n"
+                ));
+            }
         }
 
         out

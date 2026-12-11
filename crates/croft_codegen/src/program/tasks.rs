@@ -57,15 +57,18 @@ croft_bool croft_tasks_wait_socket(int socket, int events);
 croft_bool croft_tasks_wait_until(int socket, int events, croft_ms deadline);";
 
 /// What `program.h` gives native adapter functions when the program spawns
-/// tasks, so an adapter can let go of what a failed task was using.
-const FAILURE_INTERFACE: &str = "\
+/// tasks, so an adapter can let go of what a failed task was using, and can
+/// fork the program.
+const TASK_SLOTS_INTERFACE: &str = "\
 /* A check that fails inside a task ends only that task. An adapter that
    keeps something for a task, such as a connection or an open file, notes
    croft_tasks_slot when the task takes it, and has croft_tasks_when_failed
    call it back with that slot when the task fails, to let go of it. */
 typedef void (*croft_tasks_failure)(int slot);
 void croft_tasks_when_failed(croft_tasks_failure let_go);
-int croft_tasks_slot(void);";
+int croft_tasks_slot(void);
+/* An adapter that forks the program calls this in each new process. */
+void croft_tasks_forked(void);";
 
 /// How `croft_fail` is written in the runtime, and how it's written in a
 /// program that spawns tasks: it ends the failing task instead of the
@@ -124,7 +127,7 @@ impl<'a> Generator<'a> {
         }
 
         prototypes.push("void croft_tasks_finish(void);".to_string());
-        prototypes.push(FAILURE_INTERFACE.to_string());
+        prototypes.push(TASK_SLOTS_INTERFACE.to_string());
         prototypes.push(format!(
             "/* How many tasks can run at once: the target's task slots. */\n#define CROFT_TASK_SLOTS {}",
             self.task_slots

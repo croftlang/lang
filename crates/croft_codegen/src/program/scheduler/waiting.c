@@ -249,3 +249,18 @@ static void croft_tasks_ready(int timeout)
    unused function. */
 #define croft_tasks_call_done() (croft_tasks_current->calling = 0)
 
+/* Called in a process just forked from this one, such as a server running
+   in several: the scheduler watches sockets through an epoll of its own,
+   since the one it was forked with is shared with the process it came
+   from. A kqueue isn't kept across a fork at all. */
+void croft_tasks_forked(void)
+{
+#if defined(CROFT_HAS_EPOLL)
+    if (croft_tasks_queue >= 0) {
+        close(croft_tasks_queue);
+    }
+#endif
+#if defined(CROFT_HAS_EPOLL) || defined(CROFT_HAS_KQUEUE)
+    croft_tasks_queue = -1;
+#endif
+}

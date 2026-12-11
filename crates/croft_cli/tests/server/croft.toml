@@ -15,3 +15,15 @@ request_timeout = 1
 idle_timeout = 2
 send_timeout = 1
 body_length = 4096
+
+# The same server in two processes.
+[target.processes]
+main = "Echo.run"
+tasks = 8
+
+[target.processes.adapters]
+Server = "SocketServer"
+
+[target.processes.server]
+body_length = 4096
+processes = 2
