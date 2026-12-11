@@ -737,12 +737,16 @@ void croft_files_read_part(croft_string_view path, croft_int offset, croft_int l
 /* How many bytes the file holds, by seeking to its end: C89 has no other
    way. A folder, which fopen may open on some machines, is Unreadable, and
    so is anything else that isn't a file, such as a FIFO, where stat can
-   tell. */
+   tell. On a POSIX machine stat gives the size, and access tells whether
+   the program may read the file, without opening it. */
 void croft_files_size(croft_string_view path, croft_result_int_error *out)
 {
     char name[CROFT_PATH_CAPACITY + 1];
     FILE *file;
     long end;
+#ifdef CROFT_HAS_POSIX_FILES
+    struct stat info;
+#endif
 #ifdef CROFT_HAS_FOLDERS
     croft_bool regular;
     croft_bool folder;
@@ -758,6 +762,31 @@ void croft_files_size(croft_string_view path, croft_result_int_error *out)
 
     errno = 0;
 
+#ifdef CROFT_HAS_POSIX_FILES
+    (void) file;
+    (void) regular;
+    (void) folder;
+
+    if (stat(name, &info) != 0 || (S_ISREG(info.st_mode) && access(name, R_OK) != 0)) {
+        fail(&out->error, open_error());
+
+        return;
+    }
+
+    if (!S_ISREG(info.st_mode)) {
+        fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
+
+        return;
+    }
+
+    if (info.st_size > (off_t) CROFT_INT_MAX) {
+        fail(&out->error, CROFT_ERROR_Std_Files_NoRoom);
+
+        return;
+    }
+
+    end = (long) info.st_size;
+#else
 #ifdef CROFT_HAS_FOLDERS
     if (!stat_path(name, &regular, &folder)) {
         fail(&out->error, open_error());
@@ -783,6 +812,7 @@ void croft_files_size(croft_string_view path, croft_result_int_error *out)
     end = fseek(file, 0L, SEEK_END) == 0 ? ftell(file) : -1L;
 
     fclose(file);
+#endif
 
     if (end < 0) {
         fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
@@ -1015,4 +1045,130 @@ void croft_files_list(croft_string_view folder, croft_result_list_string_error *
     croft_clear(out, sizeof *out);
     fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
 #endif
+}
+
+/* How many files `open` keeps open at once: one for each task, or as many
+   as C promises a program can open. */
+#ifdef CROFT_TASK_SLOTS
+#define OPEN_FILES CROFT_TASK_SLOTS
+#else
+#define OPEN_FILES FOPEN_MAX
+#endif
+
+/* The files `open` opened, each 0 when its place is free, and how many
+   times each place has been used. A `File`'s id holds its place and that
+   count, so a closed `File` doesn't reach a file opened in its place
+   since. */
+static FILE *open_files[OPEN_FILES];
+static unsigned long opened[OPEN_FILES];
+
+/* The most times a place is counted as used before the count starts
+   again, so an id stays below 2147483648. */
+#define MOST_OPENED (2147483647UL / OPEN_FILES)
+
+/* The open file `named` reaches, or 0 when it's been closed. */
+static FILE **find_file(const Std_Files_File *named)
+{
+    unsigned long id;
+    unsigned long place;
+
+    if (named->id < 0) {
+        return 0;
+    }
+
+    id = (unsigned long) named->id;
+    place = id % OPEN_FILES;
+
+    if (open_files[place] == 0 || opened[place] != id / OPEN_FILES) {
+        return 0;
+    }
+
+    return &open_files[place];
+}
+
+void croft_files_open(croft_string_view path, croft_result_Std_Files_File_error *out)
+{
+    char name[CROFT_PATH_CAPACITY + 1];
+    unsigned long place;
+    FILE *file;
+
+    croft_clear(out, sizeof *out);
+
+    if (!to_path(path, name) || !may_open(name)) {
+        fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
+
+        return;
+    }
+
+    for (place = 0; place < OPEN_FILES && open_files[place] != 0; place++) {
+    }
+
+    if (place == OPEN_FILES) {
+        fail(&out->error, CROFT_ERROR_Std_Files_NoRoom);
+
+        return;
+    }
+
+    errno = 0;
+
+    file = fopen(name, "rb");
+
+    if (file == 0) {
+        fail(&out->error, open_error());
+
+        return;
+    }
+
+    /* Parts go straight into the program's bytes, without stdio's buffer
+       in between. */
+    setvbuf(file, 0, _IONBF, 0);
+
+    opened[place] = (opened[place] + 1) % MOST_OPENED;
+    open_files[place] = file;
+
+    out->ok = 1;
+    out->value.id = (croft_int) (opened[place] * OPEN_FILES + place);
+}
+
+void croft_files_read_from(const Std_Files_File *file, croft_int length, croft_bytes_writer *into,
+                           croft_result_unit_error *out)
+{
+    FILE **open = find_file(file);
+    croft_u16 room = into->capacity;
+
+    croft_clear(out, sizeof *out);
+
+    *into->length = 0;
+
+    if (open == 0) {
+        fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
+
+        return;
+    }
+
+    if (length < (croft_int) room) {
+        room = length > 0 ? (croft_u16) length : 0;
+    }
+
+    *into->length = (croft_u16) fread(into->items, 1, room, *open);
+
+    if (ferror(*open)) {
+        *into->length = 0;
+
+        fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
+    } else {
+        out->ok = 1;
+    }
+}
+
+void croft_files_close(const Std_Files_File *file, croft_unit *out)
+{
+    FILE **open = find_file(file);
+
+    (void) out;
+
+    if (open != 0) {
+        fclose(*open);
+        *open = 0;
+    }
 }

@@ -628,7 +628,8 @@ imports from them or writes one of their names in full, such as
 `read_part`, which reads up to a length from an offset, `size`, `write`,
 `append`, `exists`, `remove`, `list`, which gives the names in a folder in
 byte order, each folder's ending in `/`, `make_folder`, which makes each
-folder on the way, `copy`, for a file of any size, and `rename`, its errors `NotFound`, `NoRoom` and
+folder on the way, `copy`, for a file of any size, `rename`, and `open`,
+`read_from` and `close`, for an open file, its errors `NotFound`, `NoRoom` and
 `Unreadable`, the enum `FileError` that includes them, and the `StdioFiles`
 adapter, which uses C's stdio: `Files = "StdioFiles"` in `croft.toml`. Its
 `list` and `make_folder` need POSIX, so they fail with `Unreadable` on

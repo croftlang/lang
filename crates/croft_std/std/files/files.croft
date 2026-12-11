@@ -3,6 +3,7 @@ context Files {
   export {
     Files,
     FileError,
+    File,
     NotFound,
     NoRoom,
     Unreadable,
@@ -26,6 +27,12 @@ context Files {
     include NotFound
     include NoRoom
     include Unreadable
+  }
+
+  // A file `Files.open` opened, to read in parts with `Files.read_from`
+  // until `Files.close` lets it go.
+  value File {
+    id: Int
   }
 
   port Files {
@@ -85,6 +92,21 @@ context Files {
     // replaced depends on the machine: POSIX replaces it, and others,
     // such as Windows, fail with `Unreadable`.
     fn rename(from: String, to: String): Result<Unit, FileError>
+
+    // Opens the file to read it in parts with `read_from`, without opening
+    // it again for each part. Fails with `NoRoom` when the adapter has as
+    // many files open as it can keep.
+    fn open(path: String): Result<File, FileError>
+
+    // The next part of the file, of up to `length` bytes: fewer when the
+    // file ends first, and none once it has ended. Fails with `Unreadable`
+    // for a file that's been closed. `length` must be known when the
+    // program is compiled, as for `read_part`.
+    fn read_from(file: File, length: Int where Range(1, 65535)): Result<Bytes, FileError> where Length(0, length)
+
+    // Lets the file go, so another can be opened in its place. A file
+    // that's already closed is left as it is.
+    fn close(file: File): Unit
   }
 
   // Files through C89's stdio: fopen, fread, fwrite, fseek, remove and rename. Listing
@@ -120,5 +142,8 @@ context Files {
     fn make_folder(path) = native croft_files_make_folder(path)
     fn copy(from, to) = native croft_files_copy(from, to)
     fn rename(from, to) = native croft_files_rename(from, to)
+    fn open(path) = native croft_files_open(path)
+    fn read_from(file, length) = native croft_files_read_from(file, length)
+    fn close(file) = native croft_files_close(file)
   }
 }

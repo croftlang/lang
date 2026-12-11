@@ -534,6 +534,69 @@ fn sizes_reads_parts_of_and_renames_files() {
     fs::remove_dir_all(output).ok();
 }
 
+/// Std.Files's open files: a file is read in parts with one open, a closed
+/// `File` reads nothing even once another file takes its place, and `open`
+/// fails with `NoRoom` once the adapter has all the files open it keeps.
+#[test]
+fn reads_open_files_in_parts() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/open_files");
+    let output = generate(&source, "test", "open_files");
+
+    let built = compile(
+        &output,
+        &[
+            "croft_runtime.c",
+            "croft_files.c",
+            "program.c",
+            "-o",
+            "program",
+        ],
+    );
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    fs::write(output.join("hello.txt"), "hello world").expect("a file");
+    fs::write(output.join("empty.txt"), "").expect("a file");
+
+    let run = |operation: &str, path: &str| {
+        let ran = std::process::Command::new(output.join("program"))
+            .args([operation, path])
+            .current_dir(&output)
+            .output()
+            .expect("it runs");
+
+        (
+            String::from_utf8_lossy(&ran.stdout).into_owned(),
+            String::from_utf8_lossy(&ran.stderr).into_owned(),
+        )
+    };
+
+    let failed = |printed: &str, error: &str| (printed.to_string(), format!("Std.Files.{error}\n"));
+
+    assert_eq!(
+        run("parts", "hello.txt"),
+        ("hell\no wo\nrld\n2\n".to_string(), String::new())
+    );
+    assert_eq!(
+        run("parts", "empty.txt"),
+        ("2\n".to_string(), String::new())
+    );
+    assert_eq!(run("parts", "missing.txt"), failed("", "NotFound"));
+    assert_eq!(run("closed", "hello.txt"), failed("", "Unreadable"));
+    assert_eq!(run("reused", "hello.txt"), failed("hell\n", "Unreadable"));
+    assert_eq!(run("full", "hello.txt"), failed("", "NoRoom"));
+
+    fs::remove_dir_all(output).ok();
+}
+
 /// StdioFiles never opens a FIFO, where fopen would wait for something to
 /// write to it, or read from it: `exists` gives false, and every operation
 /// that would open it fails with `Unreadable`.
