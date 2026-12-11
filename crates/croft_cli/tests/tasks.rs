@@ -26,22 +26,22 @@ context Probe {
 }
 ";
 
-/// The same program with one, two and three task slots.
+/// The same program with four, eight and twelve task slots.
 const MANIFEST: &str = "\
 [package]
 name = \"tasks\"
 
-[target.one]
+[target.four]
 main = \"Start.run\"
-tasks = 1
+tasks = 4
 
-[target.two]
+[target.eight]
 main = \"Start.run\"
-tasks = 2
+tasks = 8
 
-[target.three]
+[target.twelve]
 main = \"Start.run\"
-tasks = 3
+tasks = 12
 ";
 
 /// Writes the program and `croft.toml` to a fresh folder.
@@ -83,13 +83,15 @@ fn row(printed: &str, name: &str) -> Option<i64> {
     })
 }
 
-/// Each task slot adds the same bytes of static data, and the deepest stack
-/// runs through the task's step.
+/// Each four task slots add the same bytes of static data, and the deepest
+/// stack runs through the task's step. The scheduler keeps lists of slot
+/// numbers, two bytes each, so slots are counted four at a time to leave
+/// the padding after those lists the same.
 #[test]
 fn size_counts_task_slots_and_steps() {
     let folder = project();
 
-    let printed: Vec<String> = ["one", "two", "three"]
+    let printed: Vec<String> = ["four", "eight", "twelve"]
         .iter()
         .map(|target| size(&folder, target))
         .collect();
@@ -98,12 +100,12 @@ fn size_counts_task_slots_and_steps() {
         .map(|printed| row(printed, "Static data").unwrap())
         .collect();
 
-    let slot = data[1] - data[0];
-    assert!(slot > 0, "a slot added no static data: {data:?}");
+    let four = data[1] - data[0];
+    assert!(four > 0, "four slots added no static data: {data:?}");
     assert_eq!(
         data[2] - data[1],
-        slot,
-        "each slot should add the same: {data:?}"
+        four,
+        "each four slots should add the same: {data:?}"
     );
 
     assert!(

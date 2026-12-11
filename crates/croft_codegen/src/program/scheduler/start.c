@@ -17,6 +17,8 @@ static croft_task_frame *croft_tasks_start(croft_u16 kind)
     croft_tasks[index].kind = kind;
     croft_tasks[index].waiting = 0;
     croft_tasks[index].calling = 0;
+    croft_tasks[index].timer = 0;
+    croft_tasks_due[croft_tasks_due_count++] = index;
     croft_task_count++;
     return &croft_tasks[index].frame;
 }
@@ -34,13 +36,19 @@ void croft_tasks_wait(void)
 
 /* When the native call being made started. A task's own call keeps the
    time it first started through every turn it gives up, so a native can
-   work out its deadline from it each time it's called again. */
+   work out its deadline from it each time it's called again. Calls that
+   start in the same turn share one reading of the clock, so a deadline may
+   start up to a turn early. */
 croft_ms croft_tasks_call_started(void)
 {
     if (croft_tasks_giving_up && croft_tasks_current != 0) {
         if (!croft_tasks_current->calling) {
+            if (!croft_tasks_turn_clock_read) {
+                croft_tasks_turn_clock = croft_tasks_clock();
+                croft_tasks_turn_clock_read = 1;
+            }
             croft_tasks_current->calling = 1;
-            croft_tasks_current->started = croft_tasks_clock();
+            croft_tasks_current->started = croft_tasks_turn_clock;
         }
         return croft_tasks_current->started;
     }

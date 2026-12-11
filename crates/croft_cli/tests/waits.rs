@@ -89,15 +89,15 @@ fn run_program(program: &str, target: &str) -> Option<String> {
 }
 
 /// The reader gives up its turn while the pipe is empty, so the writer
-/// runs. The reader has the first slot, so it reads 7 in the turn after
-/// the write, before the writer's next print.
+/// runs. Once the write wakes the reader, it joins the end of the tasks
+/// due a turn, after the writer, so the writer's next print comes first.
 #[test]
 fn gives_up_a_task_turn_while_a_socket_isnt_ready() {
     let Some(printed) = run("tasks") else {
         return;
     };
 
-    assert_eq!(printed, "waiting\none\ntwo\nread 7\nwrote\n");
+    assert_eq!(printed, "waiting\none\ntwo\nwrote\nread 7\n");
 }
 
 /// Code outside the tasks gives them turns while it waits, and reads as
