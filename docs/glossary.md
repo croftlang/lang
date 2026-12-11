@@ -664,12 +664,19 @@ and stops the program when there are none to read. `low` above `high` breaks
 `Std.Time` has the values `Date`, a `year` from 1 to 9999, `month` and `day`
 on the Gregorian calendar, only ever a day its month has, so 30 February and
 29 February 2025 are no date, and `Time`, an `hour`, `minute` and `second` on a
-24-hour clock, the `Clock` port, with `today` and `now`, and the functions
+24-hour clock, the `Clock` port, with `today`, `now`, `wait` and `elapsed`,
+and the functions
 `days_between` and `add_days`, which count leap years. It exports the
 rules behind `Date` too, the constraint `DayInMonth` and the function
 `is_leap_year`, for a program's own constraints. Its `SystemClock`
 adapter uses C's `time` and `localtime`: `Clock = "SystemClock"` in
 `croft.toml`. A machine with no clock gives 1 January 1970 at midnight.
+`Clock.wait(milliseconds)` waits before carrying on. A task gives up its
+turn while it waits, so the other tasks run, and anywhere else the whole
+program waits. `Clock.elapsed()` gives the milliseconds since the program
+first used the clock, on a steady clock that changes to the time of day
+don't move. It's for measuring how long something took, and it starts
+again from 0 after about 24 days.
 
 ## The outside world
 
