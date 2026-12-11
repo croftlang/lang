@@ -59,6 +59,8 @@ pub struct Context {
     pub ports: Vec<PortDecl>,
     pub adapters: Vec<AdapterDecl>,
     pub repositories: Vec<RepositoryDecl>,
+    /// Queues of values that tasks pass to each other.
+    pub channels: Vec<ChannelDecl>,
     /// Made from the `domain`: its `import` lines, and one service, its body.
     pub is_domain: bool,
     /// Part of the standard library, such as `Std.Files`: it needs no place

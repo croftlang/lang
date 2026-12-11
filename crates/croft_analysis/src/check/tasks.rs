@@ -1,6 +1,8 @@
-//! A task can't spawn tasks of its own. A task's operation runs in a task
-//! slot, so a `spawn` in it, or in any operation it calls, would need the
-//! scheduler to start a task while it's giving another one its turn.
+//! What a task can't do. A task's operation runs in a task slot, so a
+//! `spawn` in it, or in any operation it calls, would need the scheduler to
+//! start a task while it's giving another one its turn. A task waits on a
+//! channel by giving up its turn, which only its own operation can do: an
+//! operation it calls runs to its end.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -10,20 +12,30 @@ use croft_syntax::Span;
 use super::body::children;
 use super::recursion::{Declaration, Step};
 use super::Checker;
+use crate::facts::Facts;
 use crate::symbols::SymbolKind;
+use crate::types::Type;
+
+/// Where an operation spawns a task and where it uses a channel.
+#[derive(Default)]
+struct Uses {
+    spawns: Vec<Span>,
+    channels: Vec<Span>,
+}
 
 impl<'a> Checker<'a> {
-    /// Reports each `spawn` that a task would reach: in an operation that
-    /// `spawn` starts, or in one it calls, however far along. Reads what
-    /// bodies refer to, so it runs once they're checked.
-    pub(super) fn check_task_spawns(&mut self) {
+    /// Reports each `spawn` that a task would reach, in an operation that
+    /// `spawn` starts or in one it calls however far along, and each use of
+    /// a channel in an operation a task calls. Reads what bodies refer to,
+    /// so it runs once they're checked.
+    pub(super) fn check_tasks(&mut self) {
         if self.facts.spawned.is_empty() {
             return;
         }
 
-        let spawning = self.spawns_by_operation();
+        let uses = self.uses_by_operation();
 
-        if spawning.is_empty() {
+        if uses.is_empty() {
             return;
         }
 
@@ -43,7 +55,9 @@ impl<'a> Checker<'a> {
             let mut waiting = VecDeque::from([task.clone()]);
 
             while let Some(at) = waiting.pop_front() {
-                for span in spawning.get(&at).into_iter().flatten() {
+                let found = uses.get(&at);
+
+                for span in found.map(|uses| &uses.spawns).into_iter().flatten() {
                     if !reported.insert((span.source.0, span.line, span.column)) {
                         continue;
                     }
@@ -59,6 +73,21 @@ impl<'a> Checker<'a> {
                             at.1, task.1
                         )
                     };
+
+                    messages.push((message, *span));
+                }
+
+                let channels = found.map(|uses| &uses.channels).into_iter().flatten();
+
+                for span in channels.filter(|_| at != task) {
+                    if !reported.insert((span.source.0, span.line, span.column)) {
+                        continue;
+                    }
+
+                    let message = format!(
+                        "`{}` can't use a channel, because the task `{}` calls it. A task only waits on a channel in its own operation, so move the call into `{}`",
+                        at.1, task.1, task.1
+                    );
 
                     messages.push((message, *span));
                 }
@@ -85,45 +114,54 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// Where each operation spawns a task, by the operation.
-    fn spawns_by_operation(&self) -> HashMap<Declaration, Vec<Span>> {
-        let mut spawning = HashMap::new();
+    /// Where each operation spawns a task or uses a channel, by the
+    /// operation, leaving out those that do neither.
+    fn uses_by_operation(&self) -> HashMap<Declaration, Uses> {
+        let mut found = HashMap::new();
 
         for context in self.program.contexts.values() {
             let owner = &context.name.name;
 
             for function in &context.functions {
-                let Some(found) = self.lookup(owner, &function.name.name) else {
+                let Some(operation) = self.lookup(owner, &function.name.name) else {
                     continue;
                 };
 
-                if found.kind != SymbolKind::Operation {
+                if operation.kind != SymbolKind::Operation {
                     continue;
                 }
 
-                let mut spans = Vec::new();
+                let mut uses = Uses::default();
 
                 if let Some(body) = &function.body {
-                    spawns_in(body, &mut spans);
+                    uses_in(&self.facts, body, &mut uses);
                 }
 
-                if !spans.is_empty() {
-                    spawning.insert((owner.clone(), found.name), spans);
+                if !uses.spawns.is_empty() || !uses.channels.is_empty() {
+                    found.insert((owner.clone(), operation.name), uses);
                 }
             }
         }
 
-        spawning
+        found
     }
 }
 
-/// Adds where each `spawn` anywhere inside `value` is written to `spans`.
-fn spawns_in(value: &Expr, spans: &mut Vec<Span>) {
+/// Adds where `value`, however deep, spawns a task or calls a channel.
+fn uses_in(facts: &Facts, value: &Expr, uses: &mut Uses) {
     let mut waiting = vec![value];
 
     while let Some(value) = waiting.pop() {
-        if let ExprKind::Spawn(_) = &value.kind {
-            spans.push(value.span);
+        match &value.kind {
+            ExprKind::Spawn(_) => uses.spawns.push(value.span),
+            ExprKind::Call(callee, _) => {
+                if let ExprKind::Field(receiver, _) = &callee.kind {
+                    if matches!(facts.type_of(receiver.id), Type::Channel(_)) {
+                        uses.channels.push(value.span);
+                    }
+                }
+            }
+            _ => {}
         }
 
         let mut inside = children(value);

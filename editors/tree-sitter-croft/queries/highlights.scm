@@ -101,6 +101,7 @@
   "port"
   "adapter"
   "repository"
+  "channel"
   "for"
   "contexts"
   "uses"

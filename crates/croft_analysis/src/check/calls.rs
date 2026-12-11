@@ -77,7 +77,7 @@ impl<'a> Checker<'a> {
                         Some(context) => {
                             format!("`{text}` needs `from {context}`: add `calls {{ {text} }} from {context}` as a `calls` of its own, or write its full name, `{context}.{text}`")
                         }
-                        None => format!("can't find a port or repository named `{text}`"),
+                        None => format!("can't find a port, repository or channel named `{text}`"),
                     };
 
                     self.error(message, path.span());
@@ -101,9 +101,13 @@ impl<'a> Checker<'a> {
             });
         }
 
-        if !matches!(found.kind, SymbolKind::Port | SymbolKind::Repository) {
+        if !matches!(
+            found.kind,
+            SymbolKind::Port | SymbolKind::Repository | SymbolKind::Channel
+        ) {
             let actual = found.kind.describe();
-            let message = format!("expected a port or repository, but `{text}` is {actual}");
+            let message =
+                format!("expected a port, repository or channel, but `{text}` is {actual}");
             self.error(message, path.span());
         }
     }

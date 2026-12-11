@@ -435,6 +435,35 @@ fn reads_a_repository_with_and_without_operations() {
 }
 
 #[test]
+fn reads_a_channel() {
+    let source = "context Kitchen {\n    channel Orders: Order where Length(0, 8)\n}";
+    let file = parse_ok(source);
+
+    let ContextItem::Channel(orders) = &only_context(&file).items[0] else {
+        panic!("expected a channel")
+    };
+
+    assert_eq!(orders.name.name, "Orders");
+    assert_eq!(orders.item.text(), "Order");
+    assert_eq!(orders.constraints[0].text(), "Length(0, 8)");
+}
+
+/// `channel` is only special where a declaration starts, so a value can
+/// still be called `channel`.
+#[test]
+fn reads_channel_as_a_name_elsewhere() {
+    parse_ok("context Mixer {\n    fn louder(channel: Int): Int = channel + 1\n}");
+}
+
+#[test]
+fn asks_how_many_a_channel_holds() {
+    assert_eq!(
+        parse_error("context Kitchen {\n    channel Orders: Order\n}"),
+        "a channel holds a fixed number of values: write how many after its type, as in `channel Orders: Order where Length(0, 8)`"
+    );
+}
+
+#[test]
 fn keeps_every_name_written_with_dots() {
     let source = "context Shop {\n    fn f(day: Std.Time.Date): Int = hero.health + Std.Time.days_between(day, day) + count\n}";
     let file = parse_ok(source);

@@ -1,8 +1,9 @@
-//! Ports, adapters and repositories: where the domain meets the outside world.
+//! Ports, adapters and repositories: where the domain meets the outside
+//! world. Channels are here too, since services call them as they do ports.
 
 use super::behaviour::Owner;
 use super::{ParseResult, Parser};
-use crate::ast::{AdapterDecl, FunctionDecl, FunctionKind, PortDecl, RepositoryDecl};
+use crate::ast::{AdapterDecl, ChannelDecl, FunctionDecl, FunctionKind, PortDecl, RepositoryDecl};
 use crate::keyword::Keyword;
 use crate::span::Diagnostic;
 use crate::token::TokenKind;
@@ -159,6 +160,38 @@ impl Parser {
             name,
             aggregate,
             operations,
+        })
+    }
+
+    /// `channel Orders: Order where Length(0, 8)`
+    pub(super) fn parse_channel(&mut self) -> ParseResult<ChannelDecl> {
+        let doc = self.doc();
+
+        self.expect_word("channel")?;
+
+        let name = self.expect_identifier()?;
+
+        self.expect(&TokenKind::Colon)?;
+
+        let item = self.parse_type()?;
+
+        if !self.check_keyword(Keyword::Where) {
+            let message = format!(
+                "a channel holds a fixed number of values: write how many after its type, as in `channel {}: {} where Length(0, 8)`",
+                name.name,
+                item.text()
+            );
+
+            return Err(Diagnostic::new(message, self.span()));
+        }
+
+        let constraints = self.parse_constraints()?;
+
+        Ok(ChannelDecl {
+            doc,
+            name,
+            item,
+            constraints,
         })
     }
 }

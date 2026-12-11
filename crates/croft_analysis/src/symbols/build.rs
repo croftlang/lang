@@ -66,6 +66,11 @@ pub fn build_table(context: &Context, errors: &mut Vec<Diagnostic>) -> SymbolTab
         SymbolKind::Repository,
     );
 
+    add(
+        context.channels.iter().map(|c| &c.name).collect(),
+        SymbolKind::Channel,
+    );
+
     // A service split across files is one service, named once.
     let mut services: Vec<&Identifier> = Vec::new();
 

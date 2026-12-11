@@ -43,6 +43,8 @@ pub struct Facts {
     /// Every operation a `spawn` starts, so code generation writes it as a
     /// task too.
     pub spawned: HashSet<Resolved>,
+    /// How many values each channel holds at once, from its `Length`.
+    pub channels: HashMap<Resolved, u16>,
     pub meanings: HashMap<ExprId, Meaning>,
     /// The type a value was written to have, where that differs from its own,
     /// as with the `Int` in `let price: Decimal<2> = 3`.

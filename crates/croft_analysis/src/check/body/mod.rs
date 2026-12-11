@@ -9,6 +9,7 @@ mod block;
 mod builtin;
 mod bytes;
 mod call;
+mod channel;
 mod constraint_arguments;
 mod coverage;
 mod decimal;

@@ -1,8 +1,8 @@
 //! Declarations at context level, and the domain.
 
 use super::{
-    AdapterDecl, ConstraintUse, Expr, Field, FunctionDecl, Identifier, Parameter, Path, PolicyDecl,
-    PortDecl, RepositoryDecl, ServiceDecl, TypeExpr,
+    AdapterDecl, ChannelDecl, ConstraintUse, Expr, Field, FunctionDecl, Identifier, Parameter,
+    Path, PolicyDecl, PortDecl, RepositoryDecl, ServiceDecl, TypeExpr,
 };
 
 /// A context, or the part of one written in a single file.
@@ -31,6 +31,7 @@ pub enum ContextItem {
     Port(PortDecl),
     Adapter(AdapterDecl),
     Repository(RepositoryDecl),
+    Channel(ChannelDecl),
 }
 
 /// `import { Edge, Path } from Routing`: names imported from another context.

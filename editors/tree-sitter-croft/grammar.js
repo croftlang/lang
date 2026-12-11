@@ -108,6 +108,7 @@ module.exports = grammar({
       $.port_declaration,
       $.adapter_declaration,
       $.repository_declaration,
+      $.channel_declaration,
     ),
 
     export_declaration: $ => seq('export', $.path_list),
@@ -389,6 +390,16 @@ module.exports = grammar({
       optional(seq('{', repeat($.function_declaration), '}')),
     ),
 
+    // `channel Orders: Order where Length(0, 8)`. `channel` is only special
+    // here, so it's still a name everywhere else.
+    channel_declaration: $ => seq(
+      'channel',
+      field('name', $._type_name),
+      ':',
+      field('type', $.type),
+      field('constraints', $.where_clause),
+    ),
+
     // Types.
 
     // `Int`, `Room.Error`, `List<Enemy>`, `Result<Unit, GameError>`, `String<32>`
@@ -638,6 +649,7 @@ module.exports = grammar({
       alias('event', $.identifier),
       alias('error', $.identifier),
       alias('from', $.identifier),
+      alias('channel', $.identifier),
     ),
 
     _type_name: $ => typeName($),

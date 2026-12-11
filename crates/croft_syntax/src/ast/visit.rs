@@ -78,6 +78,9 @@ pub fn each_constraint_use(file: &mut File, each: &mut dyn FnMut(&str, &mut Cons
                         in_function(operation, &mut each);
                     }
                 }
+                ContextItem::Channel(channel) => {
+                    channel.constraints.iter_mut().for_each(&mut each);
+                }
             }
         }
     }

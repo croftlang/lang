@@ -55,7 +55,7 @@ fn checks_services_use_ports() {
 
     assert_error(
         &source,
-        "expected a port or repository, but `Position` is a value",
+        "expected a port, repository or channel, but `Position` is a value",
     );
 
     assert_error(

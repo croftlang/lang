@@ -778,6 +778,42 @@
     }
   },
   {
+    "type": "channel_declaration",
+    "named": true,
+    "fields": {
+      "constraints": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "where_clause",
+            "named": true
+          }
+        ]
+      },
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "type_identifier",
+            "named": true
+          }
+        ]
+      },
+      "type": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "type",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
     "type": "const_declaration",
     "named": true,
     "fields": {
@@ -1227,6 +1263,10 @@
           "named": true
         },
         {
+          "type": "channel_declaration",
+          "named": true
+        },
+        {
           "type": "const_declaration",
           "named": true
         },
@@ -1455,6 +1495,10 @@
         },
         {
           "type": "aggregate_declaration",
+          "named": true
+        },
+        {
+          "type": "channel_declaration",
           "named": true
         },
         {
@@ -5486,6 +5530,10 @@
   },
   {
     "type": "calls",
+    "named": false
+  },
+  {
+    "type": "channel",
     "named": false
   },
   {

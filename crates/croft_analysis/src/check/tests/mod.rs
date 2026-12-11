@@ -6,6 +6,7 @@ mod arithmetic;
 mod bodies;
 mod boundary;
 mod calls;
+mod channels;
 mod collections;
 mod const_constraints;
 mod constraint_argument_names;

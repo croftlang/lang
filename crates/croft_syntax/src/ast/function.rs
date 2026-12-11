@@ -71,6 +71,17 @@ pub struct PortDecl {
     pub operations: Vec<FunctionDecl>,
 }
 
+/// `channel Orders: Order where Length(0, 8)`: a queue of values tasks
+/// pass to each other, holding at most as many as its `Length` says.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChannelDecl {
+    pub doc: Vec<String>,
+    pub name: Identifier,
+    /// The type of each value it holds.
+    pub item: TypeExpr,
+    pub constraints: Vec<ConstraintUse>,
+}
+
 /// `adapter SpectrumScreen for Screen { ... }`, or the part of one written in
 /// a single file under an `adapter SpectrumScreen for Screen` header line.
 #[derive(Debug, Clone, PartialEq)]
