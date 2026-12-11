@@ -30,10 +30,21 @@ static croft_bool croft_tasks_stalled = 0;
 static croft_bool croft_tasks_moved = 0;
 
 /* Sockets are waited on with poll, on machines that have it. Elsewhere
-   there are no sockets to wait on. */
+   there are no sockets to wait on. Tasks wait together through epoll on
+   Linux and kqueue on macOS and the BSDs, which only report the sockets
+   that are ready, however many are waiting. */
 #if (defined(__unix__) || defined(__unix) || defined(__APPLE__)) && !defined(__MINT__) && !defined(__wasi__)
 #define CROFT_HAS_POLL
 #include <poll.h>
+#if defined(__linux__)
+#define CROFT_HAS_EPOLL
+#include <sys/epoll.h>
+#elif defined(__APPLE__) || defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__)
+#define CROFT_HAS_KQUEUE
+#include <sys/types.h>
+#include <sys/event.h>
+#include <sys/time.h>
+#endif
 #endif
 
 ";
@@ -55,6 +66,16 @@ static croft_bool croft_tasks_turning = 0;
 /* The socket code outside the tasks is waiting on, or -1. */
 static int croft_tasks_outside = -1;
 static int croft_tasks_outside_events = 0;
+
+/* How many tasks are waiting on a socket. They don't take turns until
+   their socket is ready. */
+static croft_u16 croft_tasks_sockets = 0;
+
+#if defined(CROFT_HAS_EPOLL) || defined(CROFT_HAS_KQUEUE)
+/* The epoll or kqueue the waiting sockets are watched through, made when
+   the first one waits. */
+static int croft_tasks_queue = -1;
+#endif
 
 ";
 
@@ -137,11 +158,12 @@ croft_bool croft_tasks_wait_socket(int socket, int events)
         return 1;
     }
     if (croft_tasks_turning || croft_task_count == 0) {
-        croft_tasks_poll(socket, events, 1);
+        croft_tasks_poll_alone(socket, events);
         return 0;
     }
     croft_tasks_outside = socket;
     croft_tasks_outside_events = events;
+    croft_tasks_watch(&croft_tasks_outside, socket, events);
     croft_tasks_turn();
     croft_tasks_outside = -1;
     return 0;
@@ -158,44 +180,158 @@ void croft_tasks_finish(void)
 
 ";
 
-/// `croft_tasks_poll`: waits for the sockets that tasks, or code outside
-/// them, are waiting on.
-const POLL: &str = "\
-/* Waits until a socket that a task is waiting on is ready, or `socket` when
-   it isn't -1. With `alone` set, waits for `socket` only. Gives back 0 at
-   once when nothing is waiting on a socket. */
-static croft_bool croft_tasks_poll(int socket, int events, croft_bool alone)
+/// How the tasks wait for sockets: watching one, waking the task whose
+/// socket is ready, and waiting for any of them.
+const WATCH: &str = "\
+/* Waits for `socket` alone, holding up every task. */
+static void croft_tasks_poll_alone(int socket, int events)
 {
 #ifdef CROFT_HAS_POLL
-    struct pollfd waits[CROFT_TASK_SLOTS + 1];
-    unsigned int count = 0;
-    croft_u16 index;
+    struct pollfd wait;
 
-    for (index = 0; !alone && index < CROFT_TASK_SLOTS; index++) {
-        if (!croft_tasks[index].used || croft_tasks[index].socket < 0) {
-            continue;
-        }
-        waits[count].fd = croft_tasks[index].socket;
-        waits[count].events = (short) (((croft_tasks[index].events & CROFT_WAIT_READ) ? POLLIN : 0) | ((croft_tasks[index].events & CROFT_WAIT_WRITE) ? POLLOUT : 0));
-        waits[count].revents = 0;
-        count++;
-    }
-    if (socket >= 0) {
-        waits[count].fd = socket;
-        waits[count].events = (short) (((events & CROFT_WAIT_READ) ? POLLIN : 0) | ((events & CROFT_WAIT_WRITE) ? POLLOUT : 0));
-        waits[count].revents = 0;
-        count++;
-    }
-    if (count == 0) {
-        return 0;
-    }
-    poll(waits, count, -1);
-    return 1;
+    wait.fd = socket;
+    wait.events = (short) (((events & CROFT_WAIT_READ) ? POLLIN : 0) | ((events & CROFT_WAIT_WRITE) ? POLLOUT : 0));
+    wait.revents = 0;
+    poll(&wait, 1, -1);
 #else
     (void) socket;
     (void) events;
-    (void) alone;
-    return 0;
+#endif
+}
+
+/* Asks epoll or kqueue to say once when `socket` is ready, for `owner`:
+   the task waiting on it, or `&croft_tasks_outside` for code outside the
+   tasks. poll is told about every socket each time it waits instead. */
+static void croft_tasks_watch(void *owner, int socket, int events)
+{
+#if defined(CROFT_HAS_EPOLL)
+    struct epoll_event watch;
+
+    if (croft_tasks_queue < 0) {
+        croft_tasks_queue = epoll_create(CROFT_TASK_SLOTS + 1);
+        if (croft_tasks_queue < 0) {
+            croft_fail(\"can't watch sockets: epoll_create failed\");
+        }
+    }
+    watch.events = EPOLLONESHOT | ((events & CROFT_WAIT_READ) ? EPOLLIN : 0) | ((events & CROFT_WAIT_WRITE) ? EPOLLOUT : 0);
+    watch.data.ptr = owner;
+    if (epoll_ctl(croft_tasks_queue, EPOLL_CTL_MOD, socket, &watch) != 0
+        && epoll_ctl(croft_tasks_queue, EPOLL_CTL_ADD, socket, &watch) != 0) {
+        croft_fail(\"can't watch a socket: epoll_ctl failed\");
+    }
+#elif defined(CROFT_HAS_KQUEUE)
+    struct kevent watch[2];
+    int count = 0;
+
+    if (croft_tasks_queue < 0) {
+        croft_tasks_queue = kqueue();
+        if (croft_tasks_queue < 0) {
+            croft_fail(\"can't watch sockets: kqueue failed\");
+        }
+    }
+    if (events & CROFT_WAIT_READ) {
+        EV_SET(&watch[count], socket, EVFILT_READ, EV_ADD | EV_ONESHOT, 0, 0, owner);
+        count++;
+    }
+    if (events & CROFT_WAIT_WRITE) {
+        EV_SET(&watch[count], socket, EVFILT_WRITE, EV_ADD | EV_ONESHOT, 0, 0, owner);
+        count++;
+    }
+    if (kevent(croft_tasks_queue, watch, count, NULL, 0, NULL) < 0) {
+        croft_fail(\"can't watch a socket: kevent failed\");
+    }
+#else
+    (void) owner;
+    (void) socket;
+    (void) events;
+#endif
+}
+
+/* Lets the task `owner` take turns again, now its socket is ready. A
+   socket being ready for code outside the tasks needs nothing: that code
+   tries its call again after every turn. A task woken when its socket
+   isn't ready after all just waits again. */
+static void croft_tasks_wake(void *owner)
+{
+    croft_task *task;
+
+    if (owner == (void *) &croft_tasks_outside) {
+        return;
+    }
+    task = (croft_task *) owner;
+    if (task->used && task->socket >= 0) {
+        task->socket = -1;
+        croft_tasks_sockets--;
+    }
+}
+
+/* Waits up to `timeout` milliseconds, or until a socket is ready when it's
+   -1, for the sockets the tasks and code outside them are waiting on, and
+   wakes each task whose socket is ready. */
+static void croft_tasks_ready(int timeout)
+{
+#if defined(CROFT_HAS_EPOLL)
+    struct epoll_event ready[64];
+    int count;
+    int index;
+
+    if (croft_tasks_queue < 0) {
+        return;
+    }
+    count = epoll_wait(croft_tasks_queue, ready, 64, timeout);
+    for (index = 0; index < count; index++) {
+        croft_tasks_wake(ready[index].data.ptr);
+    }
+#elif defined(CROFT_HAS_KQUEUE)
+    struct kevent ready[64];
+    struct timespec wait;
+    int count;
+    int index;
+
+    if (croft_tasks_queue < 0) {
+        return;
+    }
+    wait.tv_sec = timeout / 1000;
+    wait.tv_nsec = (long) (timeout % 1000) * 1000000L;
+    count = kevent(croft_tasks_queue, NULL, 0, ready, 64, timeout < 0 ? NULL : &wait);
+    for (index = 0; index < count; index++) {
+        croft_tasks_wake(ready[index].udata);
+    }
+#elif defined(CROFT_HAS_POLL)
+    struct pollfd waits[CROFT_TASK_SLOTS + 1];
+    void *owners[CROFT_TASK_SLOTS + 1];
+    unsigned int count = 0;
+    unsigned int index;
+    croft_task *task;
+
+    for (index = 0; index < CROFT_TASK_SLOTS; index++) {
+        task = &croft_tasks[index];
+        if (!task->used || task->socket < 0) {
+            continue;
+        }
+        waits[count].fd = task->socket;
+        waits[count].events = (short) (((task->events & CROFT_WAIT_READ) ? POLLIN : 0) | ((task->events & CROFT_WAIT_WRITE) ? POLLOUT : 0));
+        waits[count].revents = 0;
+        owners[count] = task;
+        count++;
+    }
+    if (croft_tasks_outside >= 0) {
+        waits[count].fd = croft_tasks_outside;
+        waits[count].events = (short) (((croft_tasks_outside_events & CROFT_WAIT_READ) ? POLLIN : 0) | ((croft_tasks_outside_events & CROFT_WAIT_WRITE) ? POLLOUT : 0));
+        waits[count].revents = 0;
+        owners[count] = &croft_tasks_outside;
+        count++;
+    }
+    if (count == 0 || poll(waits, count, timeout) <= 0) {
+        return;
+    }
+    for (index = 0; index < count; index++) {
+        if (waits[index].revents != 0) {
+            croft_tasks_wake(owners[index]);
+        }
+    }
+#else
+    (void) timeout;
 #endif
 }
 
@@ -287,7 +423,7 @@ impl<'a> Generator<'a> {
             "static croft_task croft_tasks[CROFT_TASK_SLOTS];\nstatic croft_u16 croft_task_count = 0;\n\n",
         );
 
-        out.push_str(POLL);
+        out.push_str(WATCH);
 
         for task in tasks.values() {
             out.push_str(&task.step);
@@ -295,7 +431,7 @@ impl<'a> Generator<'a> {
         }
 
         out.push_str(
-            "\n/* Gives every task one turn, in slot order. The events a task raises in its\n   turn go to their policies when the turn ends. When the tasks are\n   stalled and some are waiting on sockets, or code outside them is, waits\n   until one of those sockets is ready. */\nstatic void croft_tasks_turn(void)\n{\n    croft_u16 index;\n    croft_u16 mark;\n    int state;\n\n    croft_tasks_moved = 0;\n    croft_tasks_turning = 1;\n    for (index = 0; index < CROFT_TASK_SLOTS; index++) {\n        if (!croft_tasks[index].used) {\n            continue;\n        }\n        mark = croft_events_mark();\n        switch (croft_tasks[index].kind) {\n",
+            "\n/* Gives every task a turn, in slot order, except those waiting on a socket\n   that isn't ready. The events a task raises in its turn go to their\n   policies when the turn ends. When the tasks are stalled and some are\n   waiting on sockets, or code outside them is, waits until one of those\n   sockets is ready. */\nstatic void croft_tasks_turn(void)\n{\n    croft_u16 index;\n    croft_u16 mark;\n    int state;\n\n    croft_tasks_moved = 0;\n    if (croft_tasks_sockets > 0) {\n        croft_tasks_ready(0);\n    }\n    croft_tasks_turning = 1;\n    for (index = 0; index < CROFT_TASK_SLOTS; index++) {\n        if (!croft_tasks[index].used || croft_tasks[index].socket >= 0) {\n            continue;\n        }\n        mark = croft_events_mark();\n        switch (croft_tasks[index].kind) {\n",
         );
 
         for name in &spawned {
@@ -305,7 +441,7 @@ impl<'a> Generator<'a> {
         }
 
         out.push_str(
-            "        default:\n            state = CROFT_TASK_DONE;\n            break;\n        }\n        croft_events_dispatch_from(mark);\n        croft_tasks[index].socket = -1;\n        if (croft_tasks_gave_up) {\n            croft_tasks[index].socket = croft_tasks_socket;\n            croft_tasks[index].events = croft_tasks_events;\n            croft_tasks_gave_up = 0;\n        }\n        if (state != CROFT_TASK_WAITING) {\n            croft_tasks_moved = 1;\n        }\n        if (state == CROFT_TASK_DONE) {\n            croft_tasks[index].used = 0;\n            croft_task_count--;\n        }\n    }\n    croft_tasks_turning = 0;\n    croft_tasks_stalled = !croft_tasks_moved;\n    if (croft_tasks_stalled && croft_tasks_poll(croft_tasks_outside, croft_tasks_outside_events, 0)) {\n        croft_tasks_stalled = 0;\n    }\n}\n\n",
+            "        default:\n            state = CROFT_TASK_DONE;\n            break;\n        }\n        croft_events_dispatch_from(mark);\n        if (croft_tasks_gave_up) {\n            croft_tasks[index].socket = croft_tasks_socket;\n            croft_tasks[index].events = croft_tasks_events;\n            croft_tasks_sockets++;\n            croft_tasks_watch(&croft_tasks[index], croft_tasks_socket, croft_tasks_events);\n            croft_tasks_gave_up = 0;\n        }\n        if (state != CROFT_TASK_WAITING) {\n            croft_tasks_moved = 1;\n        }\n        if (state == CROFT_TASK_DONE) {\n            croft_tasks[index].used = 0;\n            croft_task_count--;\n        }\n    }\n    croft_tasks_turning = 0;\n    croft_tasks_stalled = !croft_tasks_moved;\n    if (croft_tasks_stalled && (croft_tasks_sockets > 0 || croft_tasks_outside >= 0)) {\n        croft_tasks_ready(-1);\n        croft_tasks_stalled = 0;\n    }\n}\n\n",
         );
 
         out.push_str(START_AND_FINISH);
