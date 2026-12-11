@@ -86,12 +86,13 @@ impl<'a> Generator<'a> {
         }
 
         prototypes.push("void croft_tasks_finish(void);".to_string());
-
-        out.push_str(STATE);
-        out.push_str(&format!(
-            "#define CROFT_TASK_SLOTS {}\n\n/* Which operation each task runs. */\n",
+        prototypes.push(format!(
+            "/* How many tasks can run at once: the target's task slots. */\n#define CROFT_TASK_SLOTS {}",
             self.task_slots
         ));
+
+        out.push_str(STATE);
+        out.push_str("/* Which operation each task runs. */\n");
 
         let spawned: Vec<&String> = (tasks.iter())
             .filter(|(_, task)| task.spawned)

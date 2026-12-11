@@ -256,9 +256,23 @@ impl<'a> Generator<'a> {
         natives.sort();
         natives.dedup_by(|a, b| a.0 == b.0);
 
-        natives
+        let mut out: String = natives
             .into_iter()
             .map(|(_, prototype)| format!("{prototype}\n"))
-            .collect()
+            .collect();
+
+        let serves = (self.bindings.values())
+            .any(|adapter| adapter.context == "Std.Http" && adapter.name == "SocketServer");
+
+        if serves {
+            let timeouts = self.server_timeouts;
+
+            out.push_str(&format!(
+                "/* The server's timeouts in milliseconds, from the target's `server` table. */\n#define CROFT_SERVER_REQUEST_TIMEOUT {}000UL\n#define CROFT_SERVER_IDLE_TIMEOUT {}000UL\n#define CROFT_SERVER_SEND_TIMEOUT {}000UL\n",
+                timeouts.request, timeouts.idle, timeouts.send
+            ));
+        }
+
+        out
     }
 }

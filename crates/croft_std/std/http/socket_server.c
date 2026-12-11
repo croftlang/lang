@@ -1,0 +1,852 @@
+/* Std.Http's Server through POSIX sockets, for the SocketServer adapter.
+
+   Each connection keeps what it has read so far and how much of its answer
+   it has sent, because a task that gives up its turn calls the native
+   again from the start on a later one. With a scheduler, sockets don't
+   block: a call that has to wait asks the scheduler, which lets the other
+   tasks run until the socket is ready or its deadline passes. Without one,
+   the call waits on its own. */
+#if defined(__linux__) && !defined(_POSIX_C_SOURCE)
+#define _POSIX_C_SOURCE 200112L
+#endif
+
+#include <errno.h>
+#include <fcntl.h>
+#include <signal.h>
+#include <stdio.h>
+#include <string.h>
+#include <time.h>
+#include <sys/types.h>
+#include <sys/socket.h>
+#include <sys/uio.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
+#include <poll.h>
+#include <unistd.h>
+#include "program.h"
+
+/* How long a client gets, in milliseconds: to send a whole request, to
+   start the next one on an open connection, and to take an answer.
+   croft.toml sets them in seconds under the target's `server` table. */
+#ifndef CROFT_SERVER_REQUEST_TIMEOUT
+#define CROFT_SERVER_REQUEST_TIMEOUT 30000UL
+#endif
+#ifndef CROFT_SERVER_IDLE_TIMEOUT
+#define CROFT_SERVER_IDLE_TIMEOUT 60000UL
+#endif
+#ifndef CROFT_SERVER_SEND_TIMEOUT
+#define CROFT_SERVER_SEND_TIMEOUT 30000UL
+#endif
+
+/* The most a request's line and headers take, before its body. */
+#define HEAD_ROOM 8192
+
+/* The most an answer's status line and headers take. */
+#define ANSWER_ROOM 4096
+
+/* How many connections can be open at once: one for each task slot, and
+   one more for the connection waiting for a slot to free. */
+#ifdef CROFT_TASK_SLOTS
+#define CONNECTIONS (CROFT_TASK_SLOTS + 1)
+#else
+#define CONNECTIONS 2
+#endif
+
+/* What a connection is doing: open for requests, or sending an answer. */
+#define OPEN 0
+#define SENDING 1
+
+#ifndef CROFT_HAS_TASKS
+#define CROFT_WAIT_READ 1
+#define CROFT_WAIT_WRITE 2
+#endif
+
+/* One connection: its socket, or -1 when the slot is free, what it has read
+   and not yet handed out, and the answer it's sending. */
+typedef struct {
+    int socket;
+    int state;
+    croft_bool closing;
+    size_t held;
+    char in[HEAD_ROOM + CROFT_BYTES_CAPACITY];
+    size_t head_length;
+    size_t body_length;
+    size_t sent;
+    char head[ANSWER_ROOM];
+} connection;
+
+static connection connections[CONNECTIONS];
+static int listening = -1;
+static croft_bool started = 0;
+
+/* Milliseconds on a steady clock, and when the call being made started:
+   the scheduler's, which stays the same each time a task makes the same
+   call again, or the machine's own. */
+#ifdef CROFT_HAS_TASKS
+#define now_ms() croft_tasks_clock()
+#define call_started() croft_tasks_call_started()
+#else
+static unsigned long now_ms(void)
+{
+    struct timespec now;
+
+    clock_gettime(CLOCK_MONOTONIC, &now);
+
+    return (unsigned long) now.tv_sec * 1000UL + (unsigned long) (now.tv_nsec / 1000000L);
+}
+#define call_started() now_ms()
+#endif
+
+/* Whether `deadline` has passed. */
+static croft_bool past(unsigned long deadline)
+{
+    return (long) (now_ms() - deadline) >= 0;
+}
+
+/* Waits for `socket` to be ready for `events`, or with `timed` set no later
+   than `deadline`. With `socket` -1, waits only for the time. Gives back 1
+   when the call gave up its task's turn and should return at once, or 0
+   when it should try again. */
+static croft_bool wait_on(int socket, int events, croft_bool timed, unsigned long deadline)
+{
+#ifdef CROFT_HAS_TASKS
+    if (timed) {
+        return croft_tasks_wait_until(socket, events, deadline);
+    }
+
+    return croft_tasks_wait_socket(socket, events);
+#else
+    struct pollfd wait;
+    long left = timed ? (long) (deadline - now_ms()) : -1L;
+
+    wait.fd = socket;
+    wait.events = (short) ((events & CROFT_WAIT_READ) ? POLLIN : POLLOUT);
+    wait.revents = 0;
+    poll(&wait, socket >= 0 ? 1 : 0, timed ? (left < 0 ? 0 : (int) left) : -1);
+
+    return 0;
+#endif
+}
+
+/* Makes `socket` return at once rather than block. */
+static void without_blocking(int socket)
+{
+    fcntl(socket, F_SETFL, fcntl(socket, F_GETFL) | O_NONBLOCK);
+}
+
+/* Frees every connection slot, once. */
+static void start(void)
+{
+    int index;
+
+    if (started) {
+        return;
+    }
+
+    for (index = 0; index < CONNECTIONS; index++) {
+        connections[index].socket = -1;
+    }
+
+    /* Sending to a client that has gone must fail, not stop the program. */
+    signal(SIGPIPE, SIG_IGN);
+    started = 1;
+}
+
+/* Closes a connection and frees its slot. */
+static void close_connection(connection *open)
+{
+    if (open->socket >= 0) {
+        close(open->socket);
+    }
+
+    open->socket = -1;
+    open->held = 0;
+    open->state = OPEN;
+}
+
+/* The connection a `Connection` names, or 0 when it's closed. */
+static connection *find(const Std_Http_Connection *named)
+{
+    if (!started || named->id < 0 || named->id >= CONNECTIONS || connections[named->id].socket < 0) {
+        return 0;
+    }
+
+    return &connections[named->id];
+}
+
+/* The reason phrase that goes after a status. */
+static const char *reason(int status)
+{
+    switch (status) {
+    case 100: return "Continue";
+    case 101: return "Switching Protocols";
+    case 200: return "OK";
+    case 201: return "Created";
+    case 202: return "Accepted";
+    case 204: return "No Content";
+    case 206: return "Partial Content";
+    case 301: return "Moved Permanently";
+    case 302: return "Found";
+    case 303: return "See Other";
+    case 304: return "Not Modified";
+    case 307: return "Temporary Redirect";
+    case 308: return "Permanent Redirect";
+    case 400: return "Bad Request";
+    case 401: return "Unauthorized";
+    case 403: return "Forbidden";
+    case 404: return "Not Found";
+    case 405: return "Method Not Allowed";
+    case 406: return "Not Acceptable";
+    case 408: return "Request Timeout";
+    case 409: return "Conflict";
+    case 410: return "Gone";
+    case 411: return "Length Required";
+    case 413: return "Content Too Large";
+    case 414: return "URI Too Long";
+    case 415: return "Unsupported Media Type";
+    case 422: return "Unprocessable Content";
+    case 429: return "Too Many Requests";
+    case 431: return "Request Header Fields Too Large";
+    case 500: return "Internal Server Error";
+    case 501: return "Not Implemented";
+    case 502: return "Bad Gateway";
+    case 503: return "Service Unavailable";
+    case 504: return "Gateway Timeout";
+    case 505: return "HTTP Version Not Supported";
+    default: return "";
+    }
+}
+
+/* Answers a request the server won't hand out with `status` and no body,
+   as far as one write gets, and closes the connection. */
+static void refuse(connection *open, int status)
+{
+    char answer[128];
+    int length = sprintf(answer, "HTTP/1.1 %d %s\r\ncontent-length: 0\r\nconnection: close\r\n\r\n",
+                         status, reason(status));
+
+    if (write(open->socket, answer, (size_t) length) < 0) {
+        /* The connection closes either way. */
+    }
+
+    close_connection(open);
+}
+
+void croft_server_listen(croft_int port_number, croft_result_unit_error *out)
+{
+    struct sockaddr_in address;
+    int yes = 1;
+
+    start();
+    croft_clear(out, sizeof *out);
+
+    if (listening >= 0) {
+        close(listening);
+        listening = -1;
+    }
+
+    listening = socket(AF_INET, SOCK_STREAM, 0);
+
+    if (listening < 0) {
+        out->error.code = CROFT_ERROR_Std_Http_CantListen;
+        return;
+    }
+
+    setsockopt(listening, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof yes);
+
+    memset(&address, 0, sizeof address);
+    address.sin_family = AF_INET;
+    address.sin_addr.s_addr = htonl(INADDR_ANY);
+    address.sin_port = htons((unsigned short) port_number);
+
+    if (bind(listening, (struct sockaddr *) &address, sizeof address) != 0
+        || listen(listening, SOMAXCONN) != 0) {
+        out->error.code = errno == EADDRINUSE ? CROFT_ERROR_Std_Http_PortInUse : CROFT_ERROR_Std_Http_CantListen;
+        close(listening);
+        listening = -1;
+        return;
+    }
+
+    without_blocking(listening);
+    out->ok = 1;
+}
+
+void croft_server_accept(croft_option_Std_Http_Connection *out)
+{
+    int client;
+    int index;
+    int yes = 1;
+
+    start();
+    croft_clear(out, sizeof *out);
+
+    while (listening >= 0) {
+        client = accept(listening, 0, 0);
+
+        if (client < 0) {
+            if (errno == EAGAIN || errno == EWOULDBLOCK) {
+                if (wait_on(listening, CROFT_WAIT_READ, 0, 0)) {
+                    return;
+                }
+            } else if (errno == EMFILE || errno == ENFILE || errno == ENOBUFS || errno == ENOMEM) {
+                /* No room for another connection yet: wait a little for
+                   one to close rather than spin. */
+                if (wait_on(-1, 0, 1, now_ms() + 100UL)) {
+                    return;
+                }
+            }
+
+            continue;
+        }
+
+        for (index = 0; index < CONNECTIONS; index++) {
+            if (connections[index].socket < 0) {
+                break;
+            }
+        }
+
+        if (index == CONNECTIONS) {
+            close(client);
+            continue;
+        }
+
+        without_blocking(client);
+        setsockopt(client, IPPROTO_TCP, TCP_NODELAY, &yes, sizeof yes);
+#ifdef SO_NOSIGPIPE
+        setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &yes, sizeof yes);
+#endif
+
+        connections[index].socket = client;
+        connections[index].state = OPEN;
+        connections[index].closing = 0;
+        connections[index].held = 0;
+
+        out->some = 1;
+        out->value.id = index;
+        return;
+    }
+}
+
+/* `c` in lower case. */
+static char lower(char c)
+{
+    return c >= 'A' && c <= 'Z' ? (char) (c - 'A' + 'a') : c;
+}
+
+/* Whether the `length` characters at `text` are `word`, which is in lower
+   case, ignoring the case of `text`. */
+static croft_bool same_word(const char *text, size_t length, const char *word)
+{
+    size_t index;
+
+    if (strlen(word) != length) {
+        return 0;
+    }
+
+    for (index = 0; index < length; index++) {
+        if (lower(text[index]) != word[index]) {
+            return 0;
+        }
+    }
+
+    return 1;
+}
+
+/* Whether `c` may be in a header's name: a token character. */
+static croft_bool is_token(char c)
+{
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+        || (c != 0 && strchr("!#$%&'*+-.^_`|~", c) != 0);
+}
+
+/* Where the head ends in what `open` holds: just past the empty line, or 0
+   while it hasn't all come in. */
+static size_t head_end(const connection *open)
+{
+    size_t index;
+
+    for (index = 3; index < open->held; index++) {
+        if (open->in[index] == '\n' && open->in[index - 1] == '\r'
+            && open->in[index - 2] == '\n' && open->in[index - 3] == '\r') {
+            return index + 1;
+        }
+    }
+
+    return 0;
+}
+
+/* The method spelled by the `length` characters at `text`, or -1. */
+static int method_of(const char *text, size_t length)
+{
+    static const char *names[] = { "GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS" };
+    static const int methods[] = {
+        Std_Http_Method_Get, Std_Http_Method_Head, Std_Http_Method_Post, Std_Http_Method_Put,
+        Std_Http_Method_Patch, Std_Http_Method_Delete, Std_Http_Method_Options
+    };
+    size_t index;
+
+    for (index = 0; index < sizeof names / sizeof names[0]; index++) {
+        if (strlen(names[index]) == length && memcmp(names[index], text, length) == 0) {
+            return methods[index];
+        }
+    }
+
+    return -1;
+}
+
+/* Keeps the header `name: value` in `headers`, with the name in lower case.
+   A header that came before gets this value after `, `. One that won't fit
+   a string, or past the 16th, is left out. */
+static void keep_header(croft_map_string_string *headers, const char *name, size_t name_length,
+                        const char *value, size_t value_length)
+{
+    croft_u16 at;
+    size_t index;
+    croft_string *kept;
+
+    if (name_length > CROFT_STRING_CAPACITY || value_length > CROFT_STRING_CAPACITY) {
+        return;
+    }
+
+    for (at = 0; at < headers->length; at++) {
+        if (headers->keys[at].length != name_length) {
+            continue;
+        }
+
+        for (index = 0; index < name_length; index++) {
+            if (headers->keys[at].text[index] != lower(name[index])) {
+                break;
+            }
+        }
+
+        if (index == name_length) {
+            break;
+        }
+    }
+
+    if (at < headers->length) {
+        kept = &headers->values[at];
+
+        if (kept->length + 2 + value_length <= CROFT_STRING_CAPACITY) {
+            kept->text[kept->length] = ',';
+            kept->text[kept->length + 1] = ' ';
+            memcpy(kept->text + kept->length + 2, value, value_length);
+            kept->length = (croft_u16) (kept->length + 2 + value_length);
+        }
+
+        return;
+    }
+
+    if (at >= sizeof headers->keys / sizeof headers->keys[0]) {
+        return;
+    }
+
+    for (index = 0; index < name_length; index++) {
+        headers->keys[at].text[index] = lower(name[index]);
+    }
+
+    headers->keys[at].length = (croft_u16) name_length;
+    memcpy(headers->values[at].text, value, value_length);
+    headers->values[at].length = (croft_u16) value_length;
+    headers->length++;
+}
+
+/* Reads the request whose head `open` holds up to `end` into `request`.
+   Gives back 0 when it can be handed out, or the status to refuse it with.
+   Sets `*body` to how long its body is, which may not have all come in
+   yet. */
+static int parse(connection *open, size_t end, Std_Http_Request *request, size_t *body)
+{
+    const char *text = open->in;
+    size_t at = 0;
+    size_t start;
+    size_t line_end;
+    size_t colon;
+    size_t value_start;
+    size_t value_end;
+    size_t digit;
+    int method;
+    croft_bool has_length = 0;
+    croft_bool keep_alive = 0;
+    croft_bool closing = 0;
+    croft_bool old;
+    unsigned long length = 0;
+    unsigned long given;
+
+    /* A client may send an empty line before the request. */
+    while (at + 1 < end && text[at] == '\r' && text[at + 1] == '\n') {
+        at += 2;
+    }
+
+    start = at;
+
+    while (at < end && text[at] != ' ' && text[at] != '\r') {
+        at++;
+    }
+
+    method = method_of(text + start, at - start);
+
+    if (method < 0) {
+        return at > start && text[at] == ' ' ? 501 : 400;
+    }
+
+    request->method = (Std_Http_Method) method;
+    at++;
+    start = at;
+
+    if (at >= end || text[at] != '/') {
+        return 400;
+    }
+
+    while (at < end && text[at] != ' ' && text[at] != '?' && text[at] != '\r') {
+        at++;
+    }
+
+    if (at - start > sizeof request->path.text) {
+        return 414;
+    }
+
+    memcpy(request->path.text, text + start, at - start);
+    request->path.length = (croft_u16) (at - start);
+
+    if (at < end && text[at] == '?') {
+        at++;
+        start = at;
+
+        while (at < end && text[at] != ' ' && text[at] != '\r') {
+            at++;
+        }
+
+        if (at - start > sizeof request->query.text) {
+            return 414;
+        }
+
+        memcpy(request->query.text, text + start, at - start);
+        request->query.length = (croft_u16) (at - start);
+    }
+
+    if (at + 10 >= end || text[at] != ' ' || memcmp(text + at + 1, "HTTP/", 5) != 0) {
+        return 400;
+    }
+
+    if (text[at + 6] != '1' || text[at + 7] != '.' || (text[at + 8] != '0' && text[at + 8] != '1')
+        || text[at + 9] != '\r') {
+        return 505;
+    }
+
+    old = text[at + 8] == '0';
+    at += 11;
+
+    while (at + 1 < end && !(text[at] == '\r' && text[at + 1] == '\n')) {
+        line_end = at;
+
+        while (line_end < end && text[line_end] != '\r') {
+            line_end++;
+        }
+
+        colon = at;
+
+        while (colon < line_end && is_token(text[colon])) {
+            colon++;
+        }
+
+        if (colon == at || colon >= line_end || text[colon] != ':') {
+            return 400;
+        }
+
+        value_start = colon + 1;
+
+        while (value_start < line_end && (text[value_start] == ' ' || text[value_start] == '\t')) {
+            value_start++;
+        }
+
+        value_end = line_end;
+
+        while (value_end > value_start && (text[value_end - 1] == ' ' || text[value_end - 1] == '\t')) {
+            value_end--;
+        }
+
+        if (same_word(text + at, colon - at, "content-length")) {
+            given = 0;
+
+            if (value_end == value_start) {
+                return 400;
+            }
+
+            for (digit = value_start; digit < value_end; digit++) {
+                if (text[digit] < '0' || text[digit] > '9' || given > 100000000UL) {
+                    return 400;
+                }
+
+                given = given * 10UL + (unsigned long) (text[digit] - '0');
+            }
+
+            if (has_length && given != length) {
+                return 400;
+            }
+
+            has_length = 1;
+            length = given;
+        } else if (same_word(text + at, colon - at, "transfer-encoding")) {
+            return 501;
+        } else if (same_word(text + at, colon - at, "connection")) {
+            if (same_word(text + value_start, value_end - value_start, "close")) {
+                closing = 1;
+            } else if (same_word(text + value_start, value_end - value_start, "keep-alive")) {
+                keep_alive = 1;
+            }
+        }
+
+        keep_header(&request->headers, text + at, colon - at, text + value_start, value_end - value_start);
+        at = line_end + 2;
+    }
+
+    if (length > CROFT_BYTES_CAPACITY) {
+        return 413;
+    }
+
+    open->closing = closing || (old && !keep_alive);
+    *body = (size_t) length;
+
+    return 0;
+}
+
+void croft_server_read(const Std_Http_Connection *named, croft_option_Std_Http_Request *out)
+{
+    connection *open = find(named);
+    size_t end;
+    size_t body = 0;
+    int refused;
+    long count;
+    unsigned long started_at = call_started();
+    unsigned long deadline;
+
+    croft_clear(out, sizeof *out);
+
+    if (open == 0) {
+        return;
+    }
+
+    /* The client asked to close after the last answer. */
+    if (open->closing) {
+        close_connection(open);
+        return;
+    }
+
+    for (;;) {
+        end = head_end(open);
+
+        if (end > 0) {
+            croft_clear(out, sizeof *out);
+            refused = parse(open, end, &out->value, &body);
+
+            if (refused != 0) {
+                croft_clear(out, sizeof *out);
+                refuse(open, refused);
+                return;
+            }
+
+            if (open->held >= end + body) {
+                memcpy(out->value.body.items, open->in + end, body);
+                out->value.body.length = (croft_u16) body;
+                out->value.connection = *named;
+                out->some = 1;
+#ifdef CROFT_INDEX_croft_map_string_string
+                CROFT_INDEX_croft_map_string_string(&out->value.headers);
+#endif
+                memmove(open->in, open->in + end + body, open->held - end - body);
+                open->held -= end + body;
+                return;
+            }
+
+            /* The rest of the body is still to come. */
+            croft_clear(out, sizeof *out);
+        } else if (open->held >= HEAD_ROOM) {
+            refuse(open, 431);
+            return;
+        }
+
+        count = (long) read(open->socket, open->in + open->held, sizeof open->in - open->held);
+
+        if (count > 0) {
+            open->held += (size_t) count;
+            continue;
+        }
+
+        if (count == 0 || (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)) {
+            close_connection(open);
+            return;
+        }
+
+        if (errno == EINTR) {
+            continue;
+        }
+
+        deadline = started_at + (open->held == 0 ? CROFT_SERVER_IDLE_TIMEOUT : CROFT_SERVER_REQUEST_TIMEOUT);
+
+        if (past(deadline)) {
+            if (open->held == 0) {
+                close_connection(open);
+            } else {
+                refuse(open, 408);
+            }
+
+            return;
+        }
+
+        if (wait_on(open->socket, CROFT_WAIT_READ, 1, deadline)) {
+            return;
+        }
+    }
+}
+
+/* Whether a header's name or value would break the answer's lines. */
+static croft_bool breaks_line(const croft_string *text)
+{
+    croft_u16 index;
+
+    for (index = 0; index < text->length; index++) {
+        if (text->text[index] == '\r' || text->text[index] == '\n' || text->text[index] == 0) {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+/* Adds `name: value` to the answer's head, when there's room. */
+static void add_line(connection *open, const char *name, size_t name_length, const char *value, size_t value_length)
+{
+    if (open->head_length + name_length + value_length + 4 > ANSWER_ROOM - 64) {
+        return;
+    }
+
+    memcpy(open->head + open->head_length, name, name_length);
+    open->head_length += name_length;
+    open->head[open->head_length++] = ':';
+    open->head[open->head_length++] = ' ';
+    memcpy(open->head + open->head_length, value, value_length);
+    open->head_length += value_length;
+    open->head[open->head_length++] = '\r';
+    open->head[open->head_length++] = '\n';
+}
+
+/* Writes the head of the answer `response` to `request` into `open`. */
+static void write_head(connection *open, const Std_Http_Request *request, const Std_Http_Response *response)
+{
+    croft_u16 entry;
+    croft_bool no_body = response->status < 200 || response->status == 204 || response->status == 304;
+    const croft_string *name;
+    const croft_string *value;
+    char number[24];
+
+    open->head_length = (size_t) sprintf(open->head, "HTTP/1.1 %d %s\r\n", (int) response->status,
+                                         reason(response->status));
+
+    for (entry = 0; entry < response->headers.length; entry++) {
+        name = &response->headers.keys[entry];
+        value = &response->headers.values[entry];
+
+        if (name->length == 0 || breaks_line(name) || breaks_line(value)
+            || same_word(name->text, name->length, "content-length")
+            || same_word(name->text, name->length, "transfer-encoding")
+            || same_word(name->text, name->length, "connection")) {
+            continue;
+        }
+
+        add_line(open, name->text, name->length, value->text, value->length);
+    }
+
+    for (entry = 0; entry < response->cookies.length; entry++) {
+        if (!breaks_line(&response->cookies.items[entry])) {
+            add_line(open, "set-cookie", 10, response->cookies.items[entry].text,
+                     response->cookies.items[entry].length);
+        }
+    }
+
+    if (!no_body) {
+        sprintf(number, "%u", (unsigned int) response->body.length);
+        add_line(open, "content-length", 14, number, strlen(number));
+    }
+
+    if (open->closing) {
+        add_line(open, "connection", 10, "close", 5);
+    }
+
+    open->head[open->head_length++] = '\r';
+    open->head[open->head_length++] = '\n';
+
+    open->body_length = no_body || request->method == Std_Http_Method_Head ? 0 : response->body.length;
+    open->sent = 0;
+    open->state = SENDING;
+}
+
+void croft_server_respond(const Std_Http_Request *request, const Std_Http_Response *response, croft_unit *out)
+{
+    connection *open = find(&request->connection);
+    unsigned long started_at = call_started();
+    struct iovec parts[2];
+    struct msghdr message;
+    long count;
+    int flags = 0;
+
+    (void) out;
+
+    if (open == 0) {
+        return;
+    }
+
+    if (open->state != SENDING) {
+        write_head(open, request, response);
+    }
+
+#ifdef MSG_NOSIGNAL
+    flags = MSG_NOSIGNAL;
+#endif
+
+    while (open->sent < open->head_length + open->body_length) {
+        memset(&message, 0, sizeof message);
+
+        if (open->sent < open->head_length) {
+            parts[0].iov_base = open->head + open->sent;
+            parts[0].iov_len = open->head_length - open->sent;
+            parts[1].iov_base = (void *) response->body.items;
+            parts[1].iov_len = open->body_length;
+            message.msg_iovlen = open->body_length > 0 ? 2 : 1;
+        } else {
+            parts[0].iov_base = (void *) (response->body.items + (open->sent - open->head_length));
+            parts[0].iov_len = open->head_length + open->body_length - open->sent;
+            message.msg_iovlen = 1;
+        }
+
+        message.msg_iov = parts;
+        count = (long) sendmsg(open->socket, &message, flags);
+
+        if (count > 0) {
+            open->sent += (size_t) count;
+            continue;
+        }
+
+        if (count < 0 && errno == EINTR) {
+            continue;
+        }
+
+        if (count < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)
+            && !past(started_at + CROFT_SERVER_SEND_TIMEOUT)) {
+            if (wait_on(open->socket, CROFT_WAIT_WRITE, 1, started_at + CROFT_SERVER_SEND_TIMEOUT)) {
+                return;
+            }
+
+            continue;
+        }
+
+        close_connection(open);
+        return;
+    }
+
+    open->state = OPEN;
+
+    if (open->closing) {
+        close_connection(open);
+    }
+}

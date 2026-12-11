@@ -1,4 +1,4 @@
-// Std.Http: requests to web servers.
+// Std.Http: requests to web servers, and a server that answers them.
 context Http {
   export {
     Http,
@@ -7,7 +7,15 @@ context Http {
     Unreachable,
     TimedOut,
     TooLarge,
-    CurlHttp
+    CurlHttp,
+    Server,
+    Connection,
+    Request,
+    Method,
+    ServerError,
+    PortInUse,
+    CantListen,
+    SocketServer
   }
 
   import { Map } from Std.Collections
@@ -70,6 +78,89 @@ context Http {
       url: String where Length(1, 1024),
       headers: Map<String, String> where Length(0, 8),
     ): Result<Response, HttpError>
+  }
+
+  // How a request asks for what it wants.
+  enum Method {
+    Get
+    Head
+    Post
+    Put
+    Patch
+    Delete
+    Options
+  }
+
+  // A connection a client opened to the server. Requests come in on it one
+  // after another, and the answer to each goes back on it.
+  value Connection {
+    id: Int
+  }
+
+  // A request the server read from a connection. `path` is the part of the
+  // URL before any `?`, and `query` the part after it, both as the client
+  // sent them. Header names are in lower case. Headers longer than the
+  // target's `strings_length` are left out, as are any past the first 16,
+  // and a header that comes more than once is kept once, its values joined
+  // with `, `.
+  value Request {
+    connection: Connection
+    method: Method
+    path: String where Length(1, 1024)
+    query: String where Length(0, 1024)
+    headers: Map<String, String> where Length(0, 16)
+    body: Bytes
+  }
+
+  // Another program is already listening on the port.
+  error PortInUse
+
+  // The server can't listen on the port, such as one below 1024 without
+  // the rights for it.
+  error CantListen
+
+  enum ServerError {
+    include PortInUse
+    include CantListen
+  }
+
+  // Requests coming in, and the answers going back.
+  port Server {
+    // Starts listening on the port numbered `port_number`, on every network
+    // interface.
+    fn listen(port_number: Int where Range(1, 65535)): Result<Unit, ServerError>
+
+    // Waits for the next connection. None when the server isn't
+    // listening.
+    fn accept(): Option<Connection>
+
+    // Waits for the next request on `connection`. None once the client
+    // has closed it, or once the server has: after a request it answered
+    // itself because it was broken, too large or too slow, after the
+    // client asked to close, or when no request came in time.
+    fn read(connection: Connection): Option<Request>
+
+    // Answers `request` with `response`. The server works out the
+    // `content-length` header itself, and sends each cookie as a
+    // `set-cookie` header of its own. A `head` request gets the headers
+    // without the body.
+    fn respond(request: Request, response: Response): Unit {
+      response.status >= 100
+      response.status <= 599
+    }
+  }
+
+  // A server through POSIX sockets, which waits on them through the
+  // scheduler, so a task gives up its turn while its connection has
+  // nothing to read or no room to send. How long a client gets to send a
+  // request, to send the next one on an open connection and to take a
+  // response are `request_timeout`, `idle_timeout` and `send_timeout`
+  // under the target's `server` table in `croft.toml`.
+  adapter SocketServer for Server {
+    fn listen(port_number) = native croft_server_listen(port_number)
+    fn accept() = native croft_server_accept()
+    fn read(connection) = native croft_server_read(connection)
+    fn respond(request, response) = native croft_server_respond(request, response)
   }
 
   // Curl adapter through libcurl, which also handles HTTPS. It follows only

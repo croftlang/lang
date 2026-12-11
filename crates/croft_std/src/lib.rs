@@ -45,12 +45,20 @@ pub const CONTEXTS: [Context; 6] = [
     Context {
         name: "Std.Http",
         source: include_str!("../std/http/http.croft"),
-        adapters: &[Adapter {
-            name: "CurlHttp",
-            file: "croft_http.c",
-            c: include_str!("../std/http/curl_http.c"),
-            links: &["-lcurl"],
-        }],
+        adapters: &[
+            Adapter {
+                name: "CurlHttp",
+                file: "croft_http.c",
+                c: include_str!("../std/http/curl_http.c"),
+                links: &["-lcurl"],
+            },
+            Adapter {
+                name: "SocketServer",
+                file: "croft_server.c",
+                c: include_str!("../std/http/socket_server.c"),
+                links: &[],
+            },
+        ],
     },
     Context {
         name: "Std.Storage",

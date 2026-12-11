@@ -649,7 +649,7 @@ and a 301 or 302 turns a `post` into one, each leaving the body behind; 307 and
 308 keep the method and the body. It speaks only http and https, redirects included: any other URL,
 such as `file:///etc/passwd`, and an eleventh redirect fail with `Unreachable`.
 `Std.Http` also has the `Server` port, for answering requests rather than
-making them. `Server.listen(port)` starts listening on every network
+making them. `Server.listen(port_number)` starts listening on every network
 interface, or fails with `PortInUse` or `CantListen`. `Server.accept()` waits
 for the next connection and gives it back as a `Connection`, or `None` when
 the server isn't listening. A program spawns a task for each connection, and
