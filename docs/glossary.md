@@ -447,6 +447,34 @@ counter's constraints allow, in order; `Range` includes both ends, so that loop 
 ### Break
 Ends the loop it is in. Written alone on its line, usually inside a guard.
 
+### Spawn
+Starts a service operation as a task of its own and carries on without
+waiting for it: `spawn answer(request)`. Like `loop`, it's only allowed in
+services. The operation it starts must give back `Unit`, since nothing waits
+for a result, so the task handles its own errors. The task gets its own copy
+of every argument, strings and `Bytes` included. A task can't outlive the
+operation that spawned it: when that operation reaches its end, it waits
+there until all of its tasks have finished.
+
+### Task
+An operation started by `spawn`, running beside the operation that started
+it and any other tasks. Tasks take turns: a task pauses just before each
+port call written in its own operation, and the next task gets a turn. An
+operation the task calls runs to its end without pausing, and plain
+functions never pause.
+
+### Task slot
+Room for one task. Each target has a fixed number of them, set with `tasks`
+in `croft.toml`, or 16 when it doesn't say. Every slot is as big as the
+largest operation any `spawn` starts, so the program never allocates memory
+for a task. When every slot is in use, `spawn` gives the running tasks turns
+until one of them finishes.
+
+### Scheduler
+The C that gives tasks their turns. It's written into a program only when
+the program uses `spawn`. Today's scheduler gives each task a turn in
+order, on one core.
+
 ### Guard
 An `if` without `else`. When its condition holds and its block gives back a
 value, that value is returned and the body ends. A block that only takes
@@ -732,8 +760,8 @@ either one.
 `croft.toml`, beside the source files. Like Rust's `Cargo.toml`, it holds what
 is about the build rather than the domain: the program's name, and for each
 target the adapter that fills each port (`Clock = "SystemClock"`), the C
-files holding its native functions, and optionally a `main` operation to run
-instead of the domain. A project without one runs its domain on one
+files holding its native functions, the number of task slots (`tasks`), and
+optionally a `main` operation to run instead of the domain. A project without one runs its domain on one
 `desktop` target with no adapters.
 
 ### Domain
