@@ -39,3 +39,15 @@ Server = "SocketServer"
 [target.short.server]
 body_length = 4096
 path_length = 16
+
+# A server whose tasks fail before they read, with a short request timeout.
+[target.unread]
+main = "Echo.run_unread"
+tasks = 8
+
+[target.unread.adapters]
+Server = "SocketServer"
+
+[target.unread.server]
+request_timeout = 1
+body_length = 4096

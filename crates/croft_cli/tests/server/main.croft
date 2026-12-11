@@ -23,6 +23,33 @@ context Site {
       }
     }
 
+    // Like `run`, but each connection's task fails before it reads.
+    fn run_unread() = {
+      let port_number = Arguments.all().first().unwrap_or("8080").to_int().unwrap_or(8080)
+      match Server.listen(port_number) {
+        Ok(_) -> Console.print("listening")
+        Err(_) -> Console.print("can't listen")
+      }
+      loop {
+        match Server.accept() {
+          Some(connection) -> spawn fail_first(connection)
+          None -> break
+        }
+      }
+    }
+
+    // Fails its check before it reads: a connection's id is never 0 or 1.
+    fn fail_first(connection: Connection) = {
+      let first: Int where Range(0, 1) = connection.id
+      match Server.read(connection) {
+        Some(request) -> Server.respond(request, echo(request))
+        None -> Unit
+      }
+      if first == 0 {
+        Console.print("never")
+      }
+    }
+
     fn serve(connection: Connection) = loop {
       match Server.read(connection) {
         Some(request) -> answer(request)

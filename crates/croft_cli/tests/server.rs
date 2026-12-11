@@ -8,7 +8,7 @@
 
 mod serving;
 
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
@@ -255,8 +255,43 @@ fn answers_500_when_a_check_fails_and_goes_on() {
     assert!(next.ends_with("\r\n\r\nxxx"), "{next}");
 }
 
-/// A target with `processes = 2` runs the server in two processes, which
-/// both answer requests on the one port.
+/// The server processes of `server`, as pairs of a process and the
+/// process that started it.
+fn server_processes(server: &Running, target: &str) -> Vec<(u32, u32)> {
+    let found = Command::new("pgrep")
+        .args(["-f", &format!("croft/{target}/server {}", server.port)])
+        .output()
+        .expect("pgrep runs");
+
+    String::from_utf8_lossy(&found.stdout)
+        .lines()
+        .filter_map(|line| {
+            let process: u32 = line.trim().parse().ok()?;
+            let parent = Command::new("ps")
+                .args(["-o", "ppid=", "-p", &process.to_string()])
+                .output()
+                .ok()?;
+            let parent: u32 = String::from_utf8_lossy(&parent.stdout)
+                .trim()
+                .parse()
+                .ok()?;
+            Some((process, parent))
+        })
+        .collect()
+}
+
+/// The workers among `processes`: those started by another server process.
+fn workers(processes: &[(u32, u32)]) -> Vec<u32> {
+    processes
+        .iter()
+        .filter(|(_, parent)| processes.iter().any(|(process, _)| process == parent))
+        .map(|(process, _)| *process)
+        .collect()
+}
+
+/// A target with `processes = 2` runs the server in two workers, started by
+/// a first process that only looks after them, and both answer requests on
+/// the one port.
 #[test]
 fn runs_in_as_many_processes_as_the_target_says() {
     let source: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/server");
@@ -274,13 +309,70 @@ fn runs_in_as_many_processes_as_the_target_says() {
         assert!(answer.ends_with(&"x".repeat(index)), "{answer}");
     }
 
-    let running = Command::new("pgrep")
-        .args(["-f", &format!("croft/processes/server {}", server.port)])
-        .output()
-        .expect("pgrep runs");
-    let processes = String::from_utf8_lossy(&running.stdout).lines().count();
+    let processes = server_processes(&server, "processes");
 
-    assert_eq!(processes, 2, "{}", String::from_utf8_lossy(&running.stdout));
+    assert_eq!(processes.len(), 3, "{processes:?}");
+    assert_eq!(workers(&processes).len(), 2, "{processes:?}");
+}
+
+/// A worker that's killed is replaced, and the server keeps answering.
+#[test]
+fn replaces_a_worker_that_is_killed() {
+    let source: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/server");
+    let Some(server) = serving::start_target(&source, "server_replaced", "processes", &[]) else {
+        return;
+    };
+
+    let before = workers(&server_processes(&server, "processes"));
+    assert_eq!(before.len(), 2, "{before:?}");
+
+    Command::new("kill")
+        .args(["-9", &before[0].to_string()])
+        .status()
+        .expect("kill runs");
+
+    let mut after = Vec::new();
+    for _ in 0..50 {
+        std::thread::sleep(Duration::from_millis(100));
+        after = workers(&server_processes(&server, "processes"));
+        if after.len() == 2 && !after.contains(&before[0]) {
+            break;
+        }
+    }
+
+    assert_eq!(after.len(), 2, "{after:?}");
+    assert!(!after.contains(&before[0]), "{before:?} {after:?}");
+
+    for _ in 0..10 {
+        let answer = exchange(&server, "GET /again HTTP/1.1\r\nConnection: close\r\n\r\n");
+        assert!(answer.starts_with("HTTP/1.1 200 OK\r\n"), "{answer}");
+    }
+}
+
+/// A connection whose task fails before it reads is closed once the
+/// request timeout has passed, though nothing else happens on the server.
+#[test]
+fn closes_a_connection_no_task_reads() {
+    let source: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/server");
+    let Some(server) = serving::start_target(&source, "server_unread", "unread", &[]) else {
+        return;
+    };
+
+    let mut stream = connect(&server);
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .expect("a read timeout");
+    let started = Instant::now();
+    let mut answer = Vec::new();
+    let read = stream.read_to_end(&mut answer);
+
+    assert!(
+        read.is_ok(),
+        "the server should close the connection: {read:?}"
+    );
+    assert!(answer.is_empty(), "{}", String::from_utf8_lossy(&answer));
+    let waited = started.elapsed().as_secs_f64();
+    assert!((0.9..3.5).contains(&waited), "closed after {waited} s");
 }
 
 /// A target's `path_length` is the longest path a request may have: a

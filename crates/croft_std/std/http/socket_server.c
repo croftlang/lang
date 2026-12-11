@@ -38,6 +38,11 @@
 #include <sys/prctl.h>
 #endif
 
+#ifdef CROFT_SERVER_PROCESSES
+#include <stdlib.h>
+#include <sys/wait.h>
+#endif
+
 /* The machine's sendfile, which sends a file to a socket without its bytes
    passing through the program: Linux's or macOS's. Other machines read the
    file in parts and send each. */
@@ -101,7 +106,8 @@
    of the piece being sent has gone, how many bytes of body are still owed
    after it, and whether the body is left out, as for `head`. It also keeps
    the file `send_file` is sending, the slot of the task that read its last
-   request, and whether that request is still to be answered. */
+   request, or -1 before any task has read from it, whether that request is
+   still to be answered, and when it was accepted. */
 typedef struct {
     int socket;
     int state;
@@ -117,6 +123,7 @@ typedef struct {
     int task;
     croft_bool answering;
     char *head;
+    unsigned long accepted_at;
 } connection;
 
 /* How much a connection keeps of what it has read and not handed out yet. */
@@ -129,6 +136,13 @@ static connection connections[CONNECTIONS];
    only used once a connection reads into it or answers through it. */
 static char inputs[CONNECTIONS][IN_ROOM];
 static char heads[CONNECTIONS][ANSWER_ROOM];
+/* How often each connection's place has been used. A `Connection` holds it
+   beside the place, so one that's been closed never reaches the next
+   connection in its place. It wraps around before the id would pass the
+   largest `Int`. */
+static unsigned long uses[CONNECTIONS];
+#define MOST_USES (2147483647UL / CONNECTIONS)
+
 static int listening = -1;
 static croft_bool started = 0;
 
@@ -190,6 +204,9 @@ static void without_blocking(int socket)
 #ifdef CROFT_TASK_SLOTS
 static void close_connection(connection *open);
 
+/* How many open connections no task has read from yet. */
+static int unread_count = 0;
+
 /* Lets go of every connection whose last request was read by the failed
    task in `slot`: a request it hadn't started to answer gets a 500, then
    the connection closes. */
@@ -211,6 +228,30 @@ static void let_go(int slot)
             send(connections[index].socket, failed, sizeof failed - 1, flags);
         }
         close_connection(&connections[index]);
+    }
+}
+
+/* When close_unread last looked through the connections. */
+static unsigned long unread_checked = 0;
+
+/* Closes every connection no task has read from within the request
+   timeout, such as one whose task failed before its first read. Looks at
+   most once a second, at `now`, which may be a little behind the clock. */
+static void close_unread(unsigned long now)
+{
+    int index;
+
+    if ((long) (now - unread_checked) < 1000L) {
+        return;
+    }
+
+    unread_checked = now;
+
+    for (index = 0; index < CONNECTIONS; index++) {
+        if (connections[index].socket >= 0 && connections[index].task < 0
+            && (long) (now - (connections[index].accepted_at + CROFT_SERVER_REQUEST_TIMEOUT)) >= 0) {
+            close_connection(&connections[index]);
+        }
     }
 }
 #endif
@@ -246,6 +287,11 @@ static void close_connection(connection *open)
 {
     if (open->socket >= 0) {
         close(open->socket);
+#ifdef CROFT_TASK_SLOTS
+        if (open->task < 0) {
+            unread_count--;
+        }
+#endif
     }
 
     if (open->file >= 0) {
@@ -263,11 +309,19 @@ static void close_connection(connection *open)
 /* The connection a `Connection` names, or 0 when it's closed. */
 static connection *find(const Std_Http_Connection *named)
 {
-    if (!started || named->id < 0 || named->id >= CONNECTIONS || connections[named->id].socket < 0) {
+    unsigned long place;
+
+    if (!started || named->id < 0) {
         return 0;
     }
 
-    return &connections[named->id];
+    place = (unsigned long) named->id % CONNECTIONS;
+
+    if (connections[place].socket < 0 || uses[place] != (unsigned long) named->id / CONNECTIONS) {
+        return 0;
+    }
+
+    return &connections[place];
 }
 
 /* The reason phrase that goes after a status. */
@@ -380,49 +434,200 @@ static long process_count(void)
     return count < 1 ? 1 : count;
 }
 
-/* Forks the program into as many processes as the target says, once the
-   port is open. Each new one carries on from `listen` with tasks and
-   memory of its own. On Linux each opens the port again, and stops when
-   the first process does. Elsewhere they share the first one's listening
-   socket. What was printed before is flushed first, so it comes out once. */
-static void run_in_processes(croft_int port_number)
+/* The most workers a server runs. */
+#define MOST_WORKERS 1024
+
+/* The workers the first process started, by place, with when each
+   started, or 0 for a place whose worker has ended. */
+static pid_t workers[MOST_WORKERS];
+static unsigned long worker_started[MOST_WORKERS];
+
+/* Set in a worker, which serves rather than looking after others. */
+static croft_bool is_worker = 0;
+
+/* The signal that told the first process to stop, or 0. */
+static volatile sig_atomic_t stop_signal = 0;
+
+/* Notes that the first process has been told to stop. */
+static void note_stop(int signal_number)
 {
-    long count = process_count();
-    long index;
+    stop_signal = signal_number;
+}
+
+/* Starts a worker in `place`, giving back 1 in the new worker and 0 in the
+   first process. The new worker carries on from `listen` with tasks and
+   memory of its own. On Linux it listens on a socket of its own, apart from
+   the first worker, which keeps the one the port was opened with, and it
+   stops when the first process does. Elsewhere every worker takes turns at
+   the first process's socket. What was printed before is flushed first, so
+   it comes out once. */
+static croft_bool start_worker(long place, croft_int port_number)
+{
     pid_t child;
 #ifdef CROFT_SHARES_PORT
+    pid_t first = getpid();
     croft_u16 error;
     int own;
 #endif
 
     fflush(stdout);
     fflush(stderr);
+    child = fork();
 
-    for (index = 1; index < count; index++) {
-        child = fork();
+    if (child < 0) {
+        workers[place] = 0;
+        return 0;
+    }
 
-        if (child < 0) {
-            return;
-        }
+    if (child > 0) {
+        workers[place] = child;
+        worker_started[place] = now_ms();
+        return 0;
+    }
 
-        if (child == 0) {
+    is_worker = 1;
+    signal(SIGTERM, SIG_DFL);
+    signal(SIGINT, SIG_DFL);
 #ifdef CROFT_TASK_SLOTS
-            croft_tasks_forked();
+    croft_tasks_forked();
 #endif
 #ifdef CROFT_SHARES_PORT
-            prctl(PR_SET_PDEATHSIG, SIGTERM);
-            own = open_port(port_number, &error);
+    prctl(PR_SET_PDEATHSIG, SIGTERM);
 
-            if (own >= 0) {
+    if (getppid() != first) {
+        _exit(0);
+    }
+
+    if (place != 0 || listening < 0) {
+        own = open_port(port_number, &error);
+
+        if (own < 0 && listening < 0) {
+            _exit(1);
+        }
+
+        if (own >= 0) {
+            if (listening >= 0) {
                 close(listening);
-                listening = own;
             }
-#else
-            (void) port_number;
-#endif
-            return;
+
+            listening = own;
         }
     }
+#else
+    (void) port_number;
+#endif
+
+    return 1;
+}
+
+/* Stops every worker with `signal_number`, waits for them to end, then
+   ends the first process the same way. */
+static void stop_workers(int signal_number)
+{
+    long place;
+
+    for (place = 0; place < MOST_WORKERS; place++) {
+        if (workers[place] > 0) {
+            kill(workers[place], signal_number);
+        }
+    }
+
+    while (waitpid(-1, 0, 0) > 0 || errno == EINTR) {
+    }
+
+    signal(signal_number, SIG_DFL);
+    raise(signal_number);
+    exit(1);
+}
+
+/* Starts `count` workers, then looks after them in the first process,
+   which never gives back from here: a worker that ends because of a signal is
+   replaced, after a second when it ended within a second of starting, so a
+   worker that can't start doesn't use up the machine. Once every worker
+   has ended by itself, the first process ends with the status the last one
+   had. Gives back only in a worker. */
+static void run_workers(long count, croft_int port_number)
+{
+    struct sigaction stopping;
+    long place;
+    long running = 0;
+    int status = 0;
+    int ended_with = 0;
+    pid_t ended;
+
+    for (place = 0; place < count; place++) {
+        if (start_worker(place, port_number)) {
+            return;
+        }
+
+        if (workers[place] > 0) {
+            running++;
+        }
+    }
+
+#ifdef CROFT_SHARES_PORT
+    /* The first worker has the port open now: the first process doesn't
+       accept, so on Linux it mustn't keep a socket connections go to. */
+    close(listening);
+    listening = -1;
+#endif
+
+    memset(&stopping, 0, sizeof stopping);
+    stopping.sa_handler = note_stop;
+    sigemptyset(&stopping.sa_mask);
+    sigaction(SIGTERM, &stopping, 0);
+    sigaction(SIGINT, &stopping, 0);
+
+    while (running > 0) {
+        if (stop_signal != 0) {
+            stop_workers((int) stop_signal);
+        }
+
+        /* Looks once a second, so a signal that comes just before the
+           wait is noticed a second later at most. */
+        ended = waitpid(-1, &status, WNOHANG);
+
+        if (ended == 0) {
+            poll(0, 0, 1000);
+            continue;
+        }
+
+        if (ended < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
+
+            break;
+        }
+
+        for (place = 0; place < count && workers[place] != ended; place++) {
+        }
+
+        if (place == count) {
+            continue;
+        }
+
+        workers[place] = 0;
+
+        if (WIFSIGNALED(status) && stop_signal == 0) {
+            if (now_ms() - worker_started[place] < 1000UL) {
+                poll(0, 0, 1000);
+            }
+
+            if (start_worker(place, port_number)) {
+                return;
+            }
+
+            if (workers[place] > 0) {
+                continue;
+            }
+        }
+
+        ended_with = WIFEXITED(status) ? WEXITSTATUS(status) : 1;
+        running--;
+    }
+
+    exit(ended_with);
 }
 #endif
 
@@ -446,7 +651,9 @@ void croft_server_listen(croft_int port_number, croft_result_unit_error *out)
     }
 
 #ifdef CROFT_SERVER_PROCESSES
-    run_in_processes(port_number);
+    if (!is_worker && process_count() > 1) {
+        run_workers(process_count() < MOST_WORKERS ? process_count() : MOST_WORKERS, port_number);
+    }
 #endif
 
     out->ok = 1;
@@ -466,6 +673,21 @@ void croft_server_accept(croft_option_Std_Http_Connection *out)
 
         if (client < 0) {
             if (errno == EAGAIN || errno == EWOULDBLOCK) {
+#ifdef CROFT_TASK_SLOTS
+                /* While a connection is still unread, the wait ends in time
+                   for the next look for ones read too late. */
+                if (unread_count > 0) {
+                    close_unread(now_ms());
+                }
+
+                if (unread_count > 0) {
+                    if (wait_on(listening, CROFT_WAIT_READ, 1, unread_checked + 1000UL)) {
+                        return;
+                    }
+
+                    continue;
+                }
+#endif
                 if (wait_on(listening, CROFT_WAIT_READ, 0, 0)) {
                     return;
                 }
@@ -501,9 +723,15 @@ void croft_server_accept(croft_option_Std_Http_Connection *out)
         connections[index].state = OPEN;
         connections[index].closing = 0;
         connections[index].held = 0;
+        connections[index].accepted_at = now_ms();
+        uses[index] = (uses[index] + 1) % MOST_USES;
+
+#ifdef CROFT_TASK_SLOTS
+        unread_count++;
+#endif
 
         out->some = 1;
-        out->value.id = index;
+        out->value.id = (croft_int) (uses[index] * CONNECTIONS + (unsigned long) index);
         return;
     }
 }
@@ -810,7 +1038,12 @@ void croft_server_read(const Std_Http_Connection *named, croft_option_Std_Http_R
     }
 
 #ifdef CROFT_TASK_SLOTS
+    if (open->task < 0) {
+        unread_count--;
+    }
+
     open->task = croft_tasks_slot();
+    close_unread(started_at);
 #endif
 
     /* The client asked to close after the last answer, or the last answer
