@@ -165,7 +165,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         self.may_wait(|writer| {
-            writer.call_to(&c_member_name(&adapter, name), passed, &result, into)
+            writer.call_to_fill(&c_member_name(&adapter, name), passed, &result, into)
         })
     }
 

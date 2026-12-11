@@ -121,6 +121,12 @@ impl<'g, 'a> Writer<'g, 'a> {
     /// A temporary. Options and results start cleared, so a `None` or a
     /// failure never carries an unset value around.
     pub fn temp(&mut self, ty: &Type) -> String {
+        self.temp_cleared(ty, true)
+    }
+
+    /// A temporary, which starts cleared when `clear` is set and it's an
+    /// option or a result.
+    fn temp_cleared(&mut self, ty: &Type, clear: bool) -> String {
         let c_type = self.gen.c_type(ty);
 
         let temp = match self.free.iter().position(|(free, _)| *free == c_type) {
@@ -135,7 +141,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.stable.insert(temp.clone());
         self.handed.push((c_type, temp.clone()));
 
-        if matches!(ty, Type::Option(_) | Type::Result(..)) {
+        if clear && matches!(ty, Type::Option(_) | Type::Result(..)) {
             self.line(format!("croft_clear(&{temp}, sizeof {temp});"));
         }
 
@@ -167,16 +173,28 @@ impl<'g, 'a> Writer<'g, 'a> {
     /// its C type, or else in a new temporary. Either starts cleared when it
     /// is an option or a result.
     pub fn place_for(&mut self, ty: &Type, into: Into<'_>) -> String {
+        self.place_cleared(ty, into, true)
+    }
+
+    /// Where a value of `ty` is made, as `place_for` gives it, left as it is
+    /// for a call that writes the whole of its result itself.
+    pub fn place_to_fill(&mut self, ty: &Type, into: Into<'_>) -> String {
+        self.place_cleared(ty, into, false)
+    }
+
+    /// Where a value of `ty` is made, cleared first when `clear` is set and
+    /// it's an option or a result.
+    fn place_cleared(&mut self, ty: &Type, into: Into<'_>, clear: bool) -> String {
         match into {
             Some((target, wanted)) if self.gen.c_type(wanted) == self.gen.c_type(ty) => {
-                if matches!(ty, Type::Option(_) | Type::Result(..)) {
+                if clear && matches!(ty, Type::Option(_) | Type::Result(..)) {
                     self.line(format!("croft_clear(&{target}, sizeof {target});"));
                 }
 
                 self.note_result(target, ty);
                 target.to_string()
             }
-            _ => self.temp(ty),
+            _ => self.temp_cleared(ty, clear),
         }
     }
 
