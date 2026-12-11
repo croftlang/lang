@@ -1,8 +1,11 @@
-//! Tasks. `spawn` hands an operation's arguments to a task slot, and an
-//! operation that `spawn` starts is written a second time as a step: the same
-//! lines, with every variable kept in a frame, so the task can pause just
-//! before a port call and carry on from there on its next turn.
+//! Tasks. `spawn` hands an operation's arguments to a task slot, and each
+//! operation a task can pause in is written a second time as a step: the
+//! same lines, with every variable kept in a frame, so the task can pause
+//! just before a port call and carry on from there on its next turn. A
+//! step calls another step with that one's frame kept inside its own, and
+//! pauses whenever it does.
 
+use croft_analysis::types::Resolved;
 use croft_analysis::{Meaning, Type};
 use croft_syntax::ast::{Expr, ExprKind};
 
@@ -23,8 +26,29 @@ pub(crate) const MAY_WAIT: &str = "/* croft: may wait */";
 /// Marks the end of that call.
 pub(crate) const WAITED: &str = "/* croft: waited */";
 
-/// The C for one operation that `spawn` starts.
+/// How a line marking a call to a step starts. The number after it is the
+/// call's place in the writer's `step_calls`. The plain call follows on the
+/// next line, which the plain function keeps and the step leaves out.
+const STEP_CALL: &str = "/* croft: step call ";
+
+/// A call from one step to another, kept until the caller's step is
+/// written.
+pub struct StepCall {
+    /// The C name of the operation called.
+    callee: String,
+    /// Each parameter's C name, with the C value it's given.
+    arguments: Vec<(String, String)>,
+    /// Where the result goes.
+    place: String,
+}
+
+/// The C for one operation a task can pause in.
 pub struct TaskFunctions {
+    /// Whether `spawn` starts it, so it has a spawn function and a kind of
+    /// task slot of its own.
+    pub spawned: bool,
+    /// The C name of each step it calls, whose frames its own holds.
+    pub calls: Vec<String>,
     /// The frame's `typedef`, named `<function>_frame`.
     pub frame: String,
     /// The step function's prototype, so the scheduler can call it before
@@ -32,8 +56,9 @@ pub struct TaskFunctions {
     pub step: String,
     /// The step and spawn functions.
     pub functions: String,
-    /// The spawn function's prototype, for `program.h`.
-    pub prototype: String,
+    /// The spawn function's prototype, for `program.h`, when `spawn`
+    /// starts it.
+    pub prototype: Option<String>,
 }
 
 /// How a parameter gets into a task's frame.
@@ -46,6 +71,11 @@ enum Copied {
     Bytes { buffer: String },
     /// A value passed by pointer: the frame keeps a copy of `kept`'s C type.
     Pointer { kept: String },
+}
+
+/// Whether `line` marks a call to a step.
+pub(crate) fn is_step_call(line: &str) -> bool {
+    line.trim().starts_with(STEP_CALL)
 }
 
 /// The name of the function that starts `function` as a task.
@@ -84,6 +114,35 @@ impl<'g, 'a> Writer<'g, 'a> {
         if self.task {
             self.line(PAUSE);
         }
+    }
+
+    /// A call to `found`, an operation written as a step, from a step: its
+    /// frame is kept inside the caller's, and the caller pauses whenever it
+    /// does.
+    pub(super) fn step_call(
+        &mut self,
+        found: &Resolved,
+        mut passed: Vec<String>,
+        result: &Type,
+        into: crate::function::Into<'_>,
+    ) -> String {
+        let place = self.place_for(result, into);
+        let names = self.gen.parameters_of(found).into_iter();
+
+        self.step_calls.push(StepCall {
+            callee: c_name(found),
+            arguments: (names.map(|(name, _)| crate::names::c_parameter(&name)))
+                .zip(passed.iter().cloned())
+                .collect(),
+            place: place.clone(),
+        });
+
+        self.line(format!("{STEP_CALL}{} */", self.step_calls.len() - 1));
+
+        passed.push(format!("&{place}"));
+        self.line(format!("{}({});", c_name(found), passed.join(", ")));
+
+        place
     }
 
     /// Writes a call to a native adapter function with `call`, marked so a
@@ -132,6 +191,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         parameters: &[String],
         types: &[(String, Type)],
         result: &Type,
+        spawned: bool,
     ) -> TaskFunctions {
         let frame = format!("{function}_frame");
         let step = format!("{function}_step");
@@ -155,7 +215,12 @@ impl<'g, 'a> Writer<'g, 'a> {
             let name = declared_name(declaration)
                 .trim_start_matches('*')
                 .to_string();
-            let copied = self.copied(declaration, ty);
+            // A step another step calls borrows its arguments from the
+            // caller's frame, which stays put until it's done.
+            let copied = match spawned {
+                true => self.copied(declaration, ty),
+                false => Copied::Value,
+            };
 
             match &copied {
                 Copied::Value => fields.push(format!("    {declaration};")),
@@ -177,15 +242,48 @@ impl<'g, 'a> Writer<'g, 'a> {
             fields.push(declaration.to_string());
         }
 
+        let mut calls: Vec<String> = Vec::new();
+
+        for call in &self.step_calls {
+            if !calls.contains(&call.callee) {
+                calls.push(call.callee.clone());
+            }
+        }
+
+        let mut frame_definition = String::new();
+
+        // Only one call runs at a time, so the frames share their room.
+        if !calls.is_empty() {
+            frame_definition.push_str(&format!(
+                "/* The frames of the steps {function} calls. */\ntypedef union {{\n"
+            ));
+
+            for callee in &calls {
+                frame_definition.push_str(&format!("    {callee}_frame {callee};\n"));
+            }
+
+            frame_definition.push_str(&format!("}} {function}_calls;\n\n"));
+            fields.push(format!("    {function}_calls calls;"));
+        }
+
         let result_type = self.gen.c_type(result);
         fields.push(format!("    {result_type} result;"));
 
-        let frame_definition = format!("typedef struct {{\n{}\n}} {frame};\n\n", fields.join("\n"));
+        frame_definition.push_str(&format!(
+            "typedef struct {{\n{}\n}} {frame};\n\n",
+            fields.join("\n")
+        ));
 
         let mut body = Vec::new();
         let mut pauses = 0;
+        let mut plain_call = false;
 
         for line in &self.lines {
+            // The plain call after a step call's line.
+            if std::mem::take(&mut plain_call) {
+                continue;
+            }
+
             let indent = &line[..line.len() - line.trim_start().len()];
 
             if line.trim() == PAUSE {
@@ -198,6 +296,39 @@ impl<'g, 'a> Writer<'g, 'a> {
 
             if line.trim() == "return;" {
                 body.push(format!("{indent}return CROFT_TASK_DONE;"));
+                continue;
+            }
+
+            let called = (line.trim().strip_prefix(STEP_CALL))
+                .and_then(|rest| rest.strip_suffix(" */"))
+                .and_then(|index| index.parse::<usize>().ok())
+                .and_then(|index| self.step_calls.get(index));
+
+            if let Some(call) = called {
+                plain_call = true;
+                let callee = &call.callee;
+                let frame = format!("f->calls.{callee}");
+
+                pauses += 1;
+
+                for (name, value) in &call.arguments {
+                    body.push(in_frame(
+                        &format!("{indent}{frame}.{name} = {value};"),
+                        &names,
+                    ));
+                }
+
+                body.push(format!("{indent}{frame}.resume = 0;"));
+                body.push(format!("{indent}f->resume = {pauses};"));
+                body.push(format!("resume_{pauses}:;"));
+                body.push(format!("{indent}croft_state = {callee}_step(&{frame});"));
+                body.push(format!("{indent}if (croft_state != CROFT_TASK_DONE) {{"));
+                body.push(format!("{indent}    return croft_state;"));
+                body.push(format!("{indent}}}"));
+                body.push(in_frame(
+                    &format!("{indent}{} = {frame}.result;", call.place),
+                    &names,
+                ));
                 continue;
             }
 
@@ -236,8 +367,13 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         let step_signature = format!("static int {step}({frame} *f)");
 
+        let state = match calls.is_empty() {
+            true => "",
+            false => "    int croft_state;\n",
+        };
+
         let mut step_function = format!(
-            "/* {function} as a task: one turn, up to its next pause. */\n{step_signature}\n{{\n    {result_type} *out = &f->result;\n\n    (void) out;\n"
+            "/* {function} as a task: one turn, up to its next pause. */\n{step_signature}\n{{\n    {result_type} *out = &f->result;\n{state}\n    (void) out;\n"
         );
 
         if pauses > 0 {
@@ -259,6 +395,17 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         step_function.push_str("    return CROFT_TASK_DONE;\n}\n\n");
 
+        if !spawned {
+            return TaskFunctions {
+                spawned,
+                calls,
+                frame: frame_definition,
+                step: format!("{step_signature};"),
+                functions: step_function,
+                prototype: None,
+            };
+        }
+
         let spawn = spawn_name(function);
         let list = if parameters.is_empty() {
             "void".to_string()
@@ -279,10 +426,12 @@ impl<'g, 'a> Writer<'g, 'a> {
         spawn_function.push_str("}\n\n");
 
         TaskFunctions {
+            spawned,
+            calls,
             frame: frame_definition,
             step: format!("{step_signature};"),
             functions: format!("{step_function}{spawn_function}"),
-            prototype: format!("{signature};"),
+            prototype: Some(format!("{signature};")),
         }
     }
 

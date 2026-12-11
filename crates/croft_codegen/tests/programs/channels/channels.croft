@@ -95,11 +95,14 @@ service Checks {
 
   fn cook() = {
     loop {
-      match Orders.receive() {
+      match next_order() {
         Some(order) -> Log.write("cooked " + order.dish + " for " + order.table.to_string())
         None -> break
       }
     }
     Log.write("closed")
   }
+
+  // The cook waits on the channel in an operation it calls.
+  fn next_order(): Option<Order> = Orders.receive()
 }

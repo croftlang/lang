@@ -110,3 +110,14 @@ fn waits_for_a_socket_when_every_task_is_waiting() {
 
     assert_eq!(printed, "waiting\nread 9\n");
 }
+
+/// A task waits on the pipe two operations down from the one `spawn`
+/// started, and the writer runs meanwhile, even between the operations.
+#[test]
+fn gives_up_a_task_turn_in_operations_it_calls() {
+    let Some(printed) = run("helped") else {
+        return;
+    };
+
+    assert_eq!(printed, "waiting\none\nreading\ntwo\nwrote\nread 14\n");
+}

@@ -79,18 +79,19 @@ fn holds_no_aggregates() {
     assert_eq!(errors(&identities), Vec::<String>::new());
 }
 
+/// A task waits on a channel in any operation it calls, since each one
+/// on the way is written as a step.
 #[test]
-fn is_used_only_in_the_tasks_own_operation() {
-    assert_error(
-        &kitchen(
-            ORDERS,
-            "service Pass {\n\
-             export { run }\n\
-             calls { Orders }\n\
-             fn run() = spawn serve()\n\
-             fn serve() = send(\"soup\")\n\
-             fn send(dish: String) = Orders.send(Order { dish: dish })\n}",
-        ),
-        "`Pass.send` can't use a channel, because the task `Pass.serve` calls it. A task only waits on a channel in its own operation, so move the call into `Pass.serve`",
+fn is_used_in_operations_a_task_calls() {
+    let source = kitchen(
+        ORDERS,
+        "service Pass {\n\
+         export { run }\n\
+         calls { Orders }\n\
+         fn run() = spawn serve()\n\
+         fn serve() = send(\"soup\")\n\
+         fn send(dish: String) = Orders.send(Order { dish: dish })\n}",
     );
+
+    assert_eq!(errors(&source), Vec::<String>::new());
 }

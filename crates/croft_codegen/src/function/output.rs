@@ -81,6 +81,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                 super::task::WAITED,
             ]
             .contains(&line.trim())
+                || super::task::is_step_call(line)
             {
                 continue;
             }

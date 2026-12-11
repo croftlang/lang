@@ -236,21 +236,44 @@ impl<'a> Generator<'a> {
             self.task_slots
         ));
 
-        for (kind, name) in tasks.keys().enumerate() {
+        let spawned: Vec<&String> = (tasks.iter())
+            .filter(|(_, task)| task.spawned)
+            .map(|(name, _)| name)
+            .collect();
+
+        for (kind, name) in spawned.iter().enumerate() {
             out.push_str(&format!("#define {name}_TASK {kind}\n"));
         }
 
         out.push('\n');
 
-        for task in tasks.values() {
-            out.push_str(&task.frame);
+        // A frame holds the frames of the steps it calls, so theirs come
+        // first. Croft has no recursion, so there's always an order.
+        let mut written: Vec<&String> = Vec::new();
+
+        while written.len() < tasks.len() {
+            let before = written.len();
+
+            for (name, task) in tasks.iter() {
+                let ready = (task.calls.iter())
+                    .all(|callee| written.contains(&callee) || !tasks.contains_key(callee));
+
+                if !written.contains(&name) && ready {
+                    out.push_str(&task.frame);
+                    written.push(name);
+                }
+            }
+
+            if written.len() == before {
+                break;
+            }
         }
 
         out.push_str(
             "/* Every frame a task slot can hold, so a slot has one known size. */\ntypedef union {\n",
         );
 
-        for name in tasks.keys() {
+        for name in &spawned {
             out.push_str(&format!("    {name}_frame {name};\n"));
         }
 
@@ -275,7 +298,7 @@ impl<'a> Generator<'a> {
             "\n/* Gives every task one turn, in slot order. The events a task raises in its\n   turn go to their policies when the turn ends. When the tasks are\n   stalled and some are waiting on sockets, or code outside them is, waits\n   until one of those sockets is ready. */\nstatic void croft_tasks_turn(void)\n{\n    croft_u16 index;\n    croft_u16 mark;\n    int state;\n\n    croft_tasks_moved = 0;\n    croft_tasks_turning = 1;\n    for (index = 0; index < CROFT_TASK_SLOTS; index++) {\n        if (!croft_tasks[index].used) {\n            continue;\n        }\n        mark = croft_events_mark();\n        switch (croft_tasks[index].kind) {\n",
         );
 
-        for name in tasks.keys() {
+        for name in &spawned {
             out.push_str(&format!(
                 "        case {name}_TASK:\n            state = {name}_step(&croft_tasks[index].frame.{name});\n            break;\n"
             ));
@@ -288,7 +311,7 @@ impl<'a> Generator<'a> {
         out.push_str(START_AND_FINISH);
 
         for task in tasks.values() {
-            prototypes.push(task.prototype.clone());
+            prototypes.extend(task.prototype.clone());
             out.push_str(&task.functions);
         }
 

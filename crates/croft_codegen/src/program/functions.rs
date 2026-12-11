@@ -202,7 +202,8 @@ impl<'a> Generator<'a> {
         prototypes.push(format!("{signature};"));
 
         let is_own = name == c_name(found) && found.kind != SymbolKind::Constraint;
-        let task = is_own && self.facts.spawned.contains(found);
+        let spawned = is_own && self.facts.spawned.contains(found);
+        let task = is_own && (spawned || self.facts.stepped.contains(found));
 
         let mut writer = Writer::new(self, &found.context, Returns::Value(result.clone()));
         writer.label = found.name.clone();
@@ -248,7 +249,7 @@ impl<'a> Generator<'a> {
 
         if task {
             let declared = self.parameter_list(&parameters, &ranges);
-            let functions = writer.task_functions(name, &declared, &parameters, &result);
+            let functions = writer.task_functions(name, &declared, &parameters, &result, spawned);
             self.tasks.borrow_mut().insert(name.to_string(), functions);
         }
 

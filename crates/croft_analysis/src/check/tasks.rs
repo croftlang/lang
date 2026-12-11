@@ -1,8 +1,9 @@
-//! What a task can't do. A task's operation runs in a task slot, so a
-//! `spawn` in it, or in any operation it calls, would need the scheduler to
-//! start a task while it's giving another one its turn. A task waits on a
-//! channel by giving up its turn, which only its own operation can do: an
-//! operation it calls runs to its end.
+//! What a task can't do, and where it can pause. A task's operation runs
+//! in a task slot, so a `spawn` in it, or in any operation it calls, would
+//! need the scheduler to start a task while it's giving another one its
+//! turn. A task pauses at port calls and channels in its own operation and
+//! in every operation it calls, however far along, so each operation on the
+//! way to one is noted to be written as a step.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -10,36 +11,33 @@ use croft_syntax::ast::{Expr, ExprKind, Statement};
 use croft_syntax::Span;
 
 use super::body::children;
-use super::recursion::{Declaration, Step};
+use super::recursion::{Declaration, Node, Step};
 use super::Checker;
 use crate::facts::Facts;
 use crate::symbols::SymbolKind;
-use crate::types::Type;
+use crate::types::{Resolved, Type};
 
-/// Where an operation spawns a task and where it uses a channel.
+/// Where an operation spawns a task, and whether it calls a port or a
+/// channel.
 #[derive(Default)]
 struct Uses {
     spawns: Vec<Span>,
-    channels: Vec<Span>,
+    waits: bool,
 }
 
 impl<'a> Checker<'a> {
     /// Reports each `spawn` that a task would reach, in an operation that
-    /// `spawn` starts or in one it calls however far along, and each use of
-    /// a channel in an operation a task calls. Reads what bodies refer to,
-    /// so it runs once they're checked.
+    /// `spawn` starts or in one it calls however far along, and notes each
+    /// operation a task can pause in. Reads what bodies refer to, so it
+    /// runs once they're checked.
     pub(super) fn check_tasks(&mut self) {
         if self.facts.spawned.is_empty() {
             return;
         }
 
         let uses = self.uses_by_operation();
-
-        if uses.is_empty() {
-            return;
-        }
-
         let nodes = self.call_graph();
+        let waiting = waiting_operations(&uses, &nodes);
 
         let mut tasks: Vec<Declaration> = (self.facts.spawned.iter())
             .map(|task| (task.context.clone(), task.name.clone()))
@@ -49,12 +47,21 @@ impl<'a> Checker<'a> {
 
         let mut reported = HashSet::new();
         let mut messages = Vec::new();
+        let mut stepped = HashSet::new();
 
         for task in tasks {
             let mut seen = HashSet::from([task.clone()]);
-            let mut waiting = VecDeque::from([task.clone()]);
+            let mut next_up = VecDeque::from([task.clone()]);
 
-            while let Some(at) = waiting.pop_front() {
+            while let Some(at) = next_up.pop_front() {
+                if at == task || waiting.contains(&at) {
+                    stepped.insert(Resolved {
+                        context: at.0.clone(),
+                        name: at.1.clone(),
+                        kind: SymbolKind::Operation,
+                    });
+                }
+
                 let found = uses.get(&at);
 
                 for span in found.map(|uses| &uses.spawns).into_iter().flatten() {
@@ -77,37 +84,19 @@ impl<'a> Checker<'a> {
                     messages.push((message, *span));
                 }
 
-                let channels = found.map(|uses| &uses.channels).into_iter().flatten();
-
-                for span in channels.filter(|_| at != task) {
-                    if !reported.insert((span.source.0, span.line, span.column)) {
-                        continue;
-                    }
-
-                    let message = format!(
-                        "`{}` can't use a channel, because the task `{}` calls it. A task only waits on a channel in its own operation, so move the call into `{}`",
-                        at.1, task.1, task.1
-                    );
-
-                    messages.push((message, *span));
-                }
-
                 let Some(node) = nodes.get(&at) else {
                     continue;
                 };
 
                 for (next, step) in &node.steps {
-                    let runs = *step == Step::Calls
-                        && nodes
-                            .get(next)
-                            .is_some_and(|n| n.kind == SymbolKind::Operation);
-
-                    if runs && seen.insert(next.clone()) {
-                        waiting.push_back(next.clone());
+                    if runs(&nodes, next, *step) && seen.insert(next.clone()) {
+                        next_up.push_back(next.clone());
                     }
                 }
             }
         }
+
+        self.facts.stepped = stepped;
 
         for (message, span) in messages {
             self.error(message, span);
@@ -137,7 +126,7 @@ impl<'a> Checker<'a> {
                     uses_in(&self.facts, body, &mut uses);
                 }
 
-                if !uses.spawns.is_empty() || !uses.channels.is_empty() {
+                if !uses.spawns.is_empty() || uses.waits {
                     found.insert((owner.clone(), operation.name), uses);
                 }
             }
@@ -147,7 +136,46 @@ impl<'a> Checker<'a> {
     }
 }
 
-/// Adds where `value`, however deep, spawns a task or calls a channel.
+/// Whether `step` from one declaration to `next` runs `next` as an
+/// operation.
+fn runs(nodes: &HashMap<Declaration, Node>, next: &Declaration, step: Step) -> bool {
+    step == Step::Calls
+        && nodes
+            .get(next)
+            .is_some_and(|n| n.kind == SymbolKind::Operation)
+}
+
+/// Every operation that calls a port or a channel, or calls another
+/// operation that does, however far along.
+fn waiting_operations(
+    uses: &HashMap<Declaration, Uses>,
+    nodes: &HashMap<Declaration, Node>,
+) -> HashSet<Declaration> {
+    let mut waiting: HashSet<Declaration> = (uses.iter())
+        .filter(|(_, uses)| uses.waits)
+        .map(|(operation, _)| operation.clone())
+        .collect();
+
+    loop {
+        let more: Vec<Declaration> = (nodes.iter())
+            .filter(|(at, node)| node.kind == SymbolKind::Operation && !waiting.contains(*at))
+            .filter(|(_, node)| {
+                (node.steps.iter())
+                    .any(|(next, step)| runs(nodes, next, *step) && waiting.contains(next))
+            })
+            .map(|(at, _)| at.clone())
+            .collect();
+
+        if more.is_empty() {
+            return waiting;
+        }
+
+        waiting.extend(more);
+    }
+}
+
+/// Adds where `value`, however deep, spawns a task, and whether it calls a
+/// port or a channel.
 fn uses_in(facts: &Facts, value: &Expr, uses: &mut Uses) {
     let mut waiting = vec![value];
 
@@ -156,8 +184,8 @@ fn uses_in(facts: &Facts, value: &Expr, uses: &mut Uses) {
             ExprKind::Spawn(_) => uses.spawns.push(value.span),
             ExprKind::Call(callee, _) => {
                 if let ExprKind::Field(receiver, _) = &callee.kind {
-                    if matches!(facts.type_of(receiver.id), Type::Channel(_)) {
-                        uses.channels.push(value.span);
+                    if matches!(facts.type_of(receiver.id), Type::Channel(_) | Type::Port(_)) {
+                        uses.waits = true;
                     }
                 }
             }

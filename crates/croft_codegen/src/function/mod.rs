@@ -180,9 +180,13 @@ pub struct Writer<'g, 'a> {
     /// The C name of the function being written, when it's a function,
     /// translation or operation, for messages about its stack frame.
     pub function: String,
-    /// Writing an operation that `spawn` starts, so each port call is
-    /// marked as a place its task pauses.
+    /// Writing an operation a task can pause in, so each port call is
+    /// marked as a place its task pauses, and each call to another such
+    /// operation as a step call.
     pub task: bool,
+    /// The calls to operations written as steps, which the lines mark by
+    /// their place in this list.
+    pub(crate) step_calls: Vec<task::StepCall>,
     /// Whether the body spawned a task, so it waits for its tasks before it
     /// ends.
     pub(crate) spawns: bool,
@@ -222,6 +226,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             tracked_lets: HashMap::new(),
             function: String::new(),
             task: false,
+            step_calls: Vec::new(),
             spawns: false,
         }
     }

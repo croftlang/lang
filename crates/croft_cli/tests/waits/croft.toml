@@ -24,3 +24,11 @@ native = ["pipe.c"]
 
 [target.later.adapters]
 Pipe = "NativePipe"
+
+# A task waits on the pipe in operations it calls.
+[target.helped]
+main = "Start.helped"
+native = ["pipe.c"]
+
+[target.helped.adapters]
+Pipe = "NativePipe"

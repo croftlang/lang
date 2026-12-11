@@ -37,6 +37,25 @@ context Probe {
       spawn reader()
     }
 
+    // A task that waits on the pipe two operations down.
+    fn helped() = {
+      spawn deep_reader()
+      spawn writer()
+    }
+
+    fn deep_reader() = {
+      Console.print("waiting")
+      let number = read_through()
+      Console.print("read " + number.to_string())
+    }
+
+    fn read_through(): Int = read_one() * 2
+
+    fn read_one(): Int = {
+      Console.print("reading")
+      Pipe.read()
+    }
+
     fn reader() = {
       Console.print("waiting")
       Console.print("read " + Pipe.read().to_string())
