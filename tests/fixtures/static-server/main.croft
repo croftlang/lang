@@ -4,14 +4,13 @@
 // the `/`. It knows the MIME types a website uses, and answers a path that
 // would leave the folder with 400.
 context Static {
-  import { Connection, Request, Response, Method } from Std.Http
-  import { File, FileError } from Std.Files
+  import { Connection, Request, Response, Method, NoFile, NotAFile } from Std.Http
   import { contains, ends_with, split, starts_with, to_int } from Std.Text
   import { percent_decode } from Std.Encoding
 
   // A request's path, once percent-decoded, that stays inside the folder:
-  // it starts with `/`, and has no `..` or backslash in it. `Files` itself
-  // refuses a path with a NUL in it.
+  // it starts with `/`, and has no `..` or backslash in it. The server
+  // refuses a path with a NUL in it as `NoFile`.
   constraint SafePath(path: String) =
     path.starts_with("/") && !path.contains("..") && !path.contains("\\")
 
@@ -21,7 +20,6 @@ context Static {
   service Serve {
     calls { Console, Arguments }
     calls { Server } from Std.Http
-    calls { Files } from Std.Files
 
     // Listens on the port given as the first argument, 8080 when there's
     // none, and serves the folder given as the second, `public` when
@@ -52,55 +50,26 @@ context Static {
 
     // Answers `request` with the file it asks for, or why not.
     fn answer(request: Request, folder: String where Length(1, 255)) = match plan(request) {
-      Send(path) -> send_file(request, folder + path)
+      Send(path) -> send(request, folder + path)
       Refuse(status) -> Server.respond(request, refusal(status))
     }
 
     // Sends the file at `path`, or that folder's `index.html` when `path`
     // names a folder.
-    fn send_file(request: Request, path: String where Length(1, 1289)) = match Files.size(path) {
-      Ok(size) -> send_parts(request, path, size)
-      Err(_) -> match Files.size(path + "/index.html") {
-        Ok(size) -> send_parts(request, path + "/index.html", size)
-        Err(_) -> Server.respond(request, refusal(404))
-      }
-    }
-
-    // Sends the `size` bytes of the file at `path` in parts of `PART`
-    // bytes, opening it once, so the task only ever holds one part.
-    // Sending stops early if the file can't be read, or ends sooner than
-    // it did when its size was taken, which closes the connection, as the
-    // client was promised `size` bytes.
-    fn send_parts(request: Request, path: String where Length(1, 1300), size: Int) = {
-      let head = Response { status: 200, headers: ["content-type": mime_type(path)], cookies: [], body: [] }
-      match Files.open(path) {
-        Ok(file) -> {
-          Server.begin(request, head, size)
-          if request.method == Get {
-            send_from(request, file)
-          }
-          Files.close(file)
+    fn send(request: Request, path: String where Length(1, 1300)) =
+      match Server.send_file(request, found(path), path) {
+        Ok(_) -> Unit
+        Err(NotAFile) -> match Server.send_file(request, found(path + "/index.html"), path + "/index.html") {
+          Ok(_) -> Unit
+          Err(_) -> Server.respond(request, refusal(404))
         }
-        Err(_) -> Server.respond(request, refusal(404))
+        Err(NoFile) -> Server.respond(request, refusal(404))
       }
-    }
-
-    // Sends the rest of `file` as the body `begin` started for `request`.
-    fn send_from(request: Request, file: File) = loop {
-      match Files.read_from(file, PART) {
-        Ok(part) -> {
-          if part.length() == 0 {
-            break
-          }
-          Server.send(request, part)
-        }
-        Err(_) -> break
-      }
-    }
   }
 
-  // How many bytes of a file go in each part.
-  const PART: Int where Range(1, 65535) = 8192
+  // The answer for a file found at `path`, before its body.
+  fn found(path: String where Length(1, 1300)): Response =
+    Response { status: 200, headers: ["content-type": mime_type(path)], cookies: [], body: [] }
 
   // What to answer a request with: the file to send, or a refusal.
   enum Plan {

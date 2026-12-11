@@ -8,6 +8,7 @@ mod serving;
 
 use std::fs;
 use std::path::Path;
+use std::process::Command;
 
 use serving::{exchange, Running};
 
@@ -130,4 +131,24 @@ fn sends_a_large_file_in_parts() {
     );
     assert!(answer.contains("content-length: 30000\r\n"));
     assert!(answer.ends_with(&format!("\r\n\r\n{content}")));
+}
+
+/// Something in the folder that isn't a file, such as a FIFO, gets 404
+/// without the server waiting on it, and the server goes on serving.
+#[test]
+fn never_waits_on_a_fifo() {
+    let Some(server) = start("fifo") else {
+        return;
+    };
+
+    let fifo = server.folder.join("public/pipe");
+
+    assert!(Command::new("mkfifo")
+        .arg(&fifo)
+        .status()
+        .unwrap()
+        .success());
+
+    assert!(get(&server, "/pipe").starts_with("HTTP/1.1 404 "));
+    assert!(get(&server, "/").starts_with("HTTP/1.1 200 OK\r\n"));
 }

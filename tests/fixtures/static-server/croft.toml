@@ -2,13 +2,11 @@
 name = "static_server"
 
 # Serves a folder over HTTP: `croft run . -- 8080 public` serves `public`
-# on port 8080. Files go out in parts of 8192 bytes, as much as a
-# `Bytes` holds with `bytes_length`.
+# on port 8080. Files go straight from the disk to the client, so the
+# program never holds their bytes.
 [target.desktop]
 main = "Serve.run"
 tasks = 256
-bytes_length = 8192
 
 [target.desktop.adapters]
 Server = "SocketServer"
-Files = "StdioFiles"
