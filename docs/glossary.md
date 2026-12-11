@@ -468,7 +468,9 @@ ends only that task: its message is printed, the events it raised in that
 turn are dropped, and its slot is freed, while the other tasks carry on.
 Adapters let go of what the task was using: `SocketServer` answers 500 if
 nothing was sent yet and closes the task's connection, and `StdioFiles`
-closes its open files. Once it finishes, a program in which a task failed
+closes its open files. A connection the task was given but never read from
+isn't the task's yet, so `SocketServer` closes it once the request timeout
+has passed without any task reading from it. Once it finishes, a program in which a task failed
 exits with status 1.
 
 ### Task slot
@@ -714,11 +716,17 @@ request with a longer path or query gets 414 from the adapter. A server
 that only needs short URLs can lower them, so each request takes less
 memory. A server uses more than one core when its target sets `processes`
 under the same table, such as `processes = 8`, or `processes = "cores"` for
-one on each core: `Server.listen` opens the port, then the program carries
-on from there in that many processes, each with its own tasks and memory,
-sharing nothing. Linux spreads connections between them with
+one on each core: `Server.listen` opens the port, then starts that many
+worker processes, which each carry on from there with their own tasks and
+memory, sharing nothing. Tasks the program spawned before `listen` run in
+every worker. The process that started them stays in `listen` and only
+looks after them: when a worker ends because of a signal, such as a crash
+or being killed, it starts another in its place, and when it's told to stop,
+it stops them all. Linux spreads connections between the workers with
 `SO_REUSEPORT`, and other machines let them take turns at one listening
-socket. Without the setting, a server runs in one process.
+socket. Without the setting, a server runs in one process. A `Connection`
+holds a count of how often its place has been used, as an `Open file` does,
+so one that's been closed never reaches the next connection in its place.
 A header whose name or value holds a carriage return, a line feed or a NUL,
 which could slip another header in, or whose name is empty or holds a colon,
 fails the request with `Unreachable` before anything is sent. The headers go
