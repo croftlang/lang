@@ -693,6 +693,7 @@ void croft_server_read(const Std_Http_Connection *named, croft_option_Std_Http_R
     long count;
     unsigned long started_at = call_started();
     unsigned long deadline;
+    croft_bool parsed = 0;
 
     croft_clear(out, sizeof *out);
 
@@ -715,7 +716,13 @@ void croft_server_read(const Std_Http_Connection *named, croft_option_Std_Http_R
         end = head_end(open);
 
         if (end > 0) {
-            croft_clear(out, sizeof *out);
+            /* A head parsed before the rest of its body came is parsed again
+               into a clean request. */
+            if (parsed) {
+                croft_clear(out, sizeof *out);
+            }
+
+            parsed = 1;
             refused = parse(open, end, &out->value, &body);
 
             if (refused != 0) {
@@ -739,7 +746,6 @@ void croft_server_read(const Std_Http_Connection *named, croft_option_Std_Http_R
             }
 
             /* The rest of the body is still to come. */
-            croft_clear(out, sizeof *out);
         } else if (open->held >= HEAD_ROOM) {
             refuse(open, 431);
             return;
@@ -810,6 +816,27 @@ static void add_line(connection *open, const char *name, size_t name_length, con
     open->head[open->head_length++] = '\n';
 }
 
+/* Writes `number` in decimal into `into`, and gives back how many digits
+   that took. Quicker than sprintf, which an answer's head would otherwise
+   call twice. */
+static size_t digits_of(unsigned long number, char *into)
+{
+    char backwards[24];
+    size_t count = 0;
+    size_t at;
+
+    do {
+        backwards[count++] = (char) ('0' + number % 10);
+        number /= 10;
+    } while (number > 0);
+
+    for (at = 0; at < count; at++) {
+        into[at] = backwards[count - 1 - at];
+    }
+
+    return count;
+}
+
 /* Writes the head of the answer `response` to `request` into `open`, for a
    body of `length` bytes. */
 static void write_head(connection *open, const Std_Http_Request *request, const Std_Http_Response *response,
@@ -820,9 +847,16 @@ static void write_head(connection *open, const Std_Http_Request *request, const 
     const croft_string *name;
     const croft_string *value;
     char number[24];
+    const char *reason_text;
 
-    open->head_length = (size_t) sprintf(open->head, "HTTP/1.1 %d %s\r\n", (int) response->status,
-                                         reason(response->status));
+    reason_text = reason(response->status);
+    memcpy(open->head, "HTTP/1.1 ", 9);
+    open->head_length = 9 + digits_of((unsigned long) response->status, open->head + 9);
+    open->head[open->head_length++] = ' ';
+    memcpy(open->head + open->head_length, reason_text, strlen(reason_text));
+    open->head_length += strlen(reason_text);
+    open->head[open->head_length++] = '\r';
+    open->head[open->head_length++] = '\n';
 
     for (entry = 0; entry < response->headers.length; entry++) {
         name = &response->headers.keys[entry];
@@ -846,8 +880,7 @@ static void write_head(connection *open, const Std_Http_Request *request, const 
     }
 
     if (!no_body) {
-        sprintf(number, "%lu", length);
-        add_line(open, "content-length", 14, number, strlen(number));
+        add_line(open, "content-length", 14, number, digits_of(length, number));
     }
 
     if (open->closing) {
