@@ -707,7 +707,12 @@ response bodies take that size, so a page needn't make every `Bytes` in the
 program as large, and a body larger than it goes out in parts with
 `Server.begin` and `Server.send`, or straight from a file with
 `Server.send_file`. `croft check` checks a body it can work out against
-16384. A server uses more than one core when its target sets `processes`
+16384. In the same way, a `Request`'s `path` holds up to `PATH_LENGTH`
+characters and its `query` up to `QUERY_LENGTH`, which the target's
+`path_length` and `query_length` set, 1024 each when it doesn't say. A
+request with a longer path or query gets 414 from the adapter. A server
+that only needs short URLs can lower them, so each request takes less
+memory. A server uses more than one core when its target sets `processes`
 under the same table, such as `processes = 8`, or `processes = "cores"` for
 one on each core: `Server.listen` opens the port, then the program carries
 on from there in that many processes, each with its own tasks and memory,
