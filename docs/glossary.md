@@ -676,7 +676,14 @@ and cookies with a body of `length` bytes, `response.body` being the first
 part, and each `Server.send(request, part)` sends the next. Other tasks get
 a turn between parts, and a task's frame only holds one part. A connection
 stays open for the next request unless the client asks to close it, or a
-streamed body ends up longer or shorter than its `length`. The adapter answers a request
+streamed body ends up longer or shorter than its `length`. A file is sent
+whole with `Server.send_file(request, response, path)`, which sends
+`response`'s status, headers and cookies, then the file as the body,
+without its bytes passing through the program. It fails with `NoFile` when
+there's no file at `path` the program may read, and with `NotAFile` for a
+folder or anything else that isn't a file, before anything is sent, so the
+program can answer some other way. `SocketServer` sends the file with the
+machine's `sendfile` where it has one. The adapter answers a request
 that's broken with 400, one too large for its fields with 413 and one
 that's too slow with 408, then closes the connection, so Croft code never
 sees it. Its `SocketServer` adapter uses POSIX sockets. How long a client
