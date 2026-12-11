@@ -12,6 +12,8 @@ mod builtin;
 mod bytes;
 /// Calls to declared functions, variants and native C.
 mod call;
+/// Sending and receiving on channels.
+pub(crate) mod channel;
 /// Testing values against constraints.
 mod constraint;
 /// `Decimal` arithmetic.

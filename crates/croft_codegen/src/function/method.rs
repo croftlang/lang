@@ -39,6 +39,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         match &receiver_type {
             Type::Port(port) => self.port_call(port, name, arguments, ty, into),
+            Type::Channel(channel) => self.channel_call(channel, name, arguments, ty),
             Type::Repository(repository) => {
                 let parameters = self.gen.operation_parameters(repository, name);
                 let label = format!("{}.{name}", repository.name);

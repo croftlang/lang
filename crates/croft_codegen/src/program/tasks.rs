@@ -29,6 +29,17 @@ static croft_task_frame *croft_tasks_start(croft_u16 kind)
     return &croft_tasks[index].frame;
 }
 
+/* Gives the tasks a turn while code outside them waits on a channel, or
+   leaves them stalled when there are none. */
+void croft_tasks_wait(void)
+{
+    if (croft_task_count == 0) {
+        croft_tasks_stalled = 1;
+        return;
+    }
+    croft_tasks_turn();
+}
+
 /* Gives the tasks turns until every one has finished: where an operation
    that spawns tasks ends. */
 void croft_tasks_finish(void)
@@ -42,20 +53,36 @@ void croft_tasks_finish(void)
 
 impl<'a> Generator<'a> {
     /// The scheduler and every operation `spawn` starts, written as a task,
-    /// or nothing when the program never spawns one.
+    /// or nothing when the program neither spawns a task nor declares a
+    /// channel.
     pub(crate) fn tasks(&self, prototypes: &mut Vec<String>) -> String {
         let tasks = self.tasks.borrow();
 
-        if tasks.is_empty() {
+        if tasks.is_empty() && self.declared_channels().is_empty() {
             return String::new();
+        }
+
+        prototypes.push("void croft_tasks_wait(void);".to_string());
+        prototypes.push(
+            "/* Gives the tasks turns until `done`, such as a send to a channel with room. */\n#define CROFT_WAIT_FOR(done) while (!(done)) croft_tasks_wait()".to_string(),
+        );
+
+        let mut out = String::from(
+            "/* What a task's step gives back: it finished, it paused before a port\n   call, or it's waiting on a channel. A turn in which every task waits\n   and no channel moves\n   leaves the tasks stalled: then a channel with nothing in it gives back\n   None, since no task is left that could send. */\n#define CROFT_TASK_DONE 0\n#define CROFT_TASK_PAUSED 1\n#define CROFT_TASK_WAITING 2\n\nstatic croft_bool croft_tasks_stalled = 0;\nstatic croft_bool croft_tasks_moved = 0;\n\n",
+        );
+
+        if tasks.is_empty() {
+            out.push_str("/* With no tasks, nothing can ever send or take from a channel. */\nvoid croft_tasks_wait(void)\n{\n    croft_tasks_stalled = 1;\n}\n\n");
+
+            return out;
         }
 
         prototypes.push("void croft_tasks_finish(void);".to_string());
 
-        let mut out = format!(
-            "/* What a task's step gives back: it finished, or it paused before a\n   port call and wants another turn. */\n#define CROFT_TASK_DONE 0\n#define CROFT_TASK_PAUSED 1\n#define CROFT_TASK_SLOTS {}\n\n/* Which operation each task runs. */\n",
+        out.push_str(&format!(
+            "#define CROFT_TASK_SLOTS {}\n\n/* Which operation each task runs. */\n",
             self.task_slots
-        );
+        ));
 
         for (kind, name) in tasks.keys().enumerate() {
             out.push_str(&format!("#define {name}_TASK {kind}\n"));
@@ -91,7 +118,7 @@ impl<'a> Generator<'a> {
         }
 
         out.push_str(
-            "\n/* Gives every task one turn, in slot order. The events a task raises in its\n   turn go to their policies when the turn ends. */\nstatic void croft_tasks_turn(void)\n{\n    croft_u16 index;\n    croft_u16 mark;\n    int state;\n\n    for (index = 0; index < CROFT_TASK_SLOTS; index++) {\n        if (!croft_tasks[index].used) {\n            continue;\n        }\n        mark = croft_events_mark();\n        switch (croft_tasks[index].kind) {\n",
+            "\n/* Gives every task one turn, in slot order. The events a task raises in its\n   turn go to their policies when the turn ends. */\nstatic void croft_tasks_turn(void)\n{\n    croft_u16 index;\n    croft_u16 mark;\n    int state;\n\n    croft_tasks_moved = 0;\n    for (index = 0; index < CROFT_TASK_SLOTS; index++) {\n        if (!croft_tasks[index].used) {\n            continue;\n        }\n        mark = croft_events_mark();\n        switch (croft_tasks[index].kind) {\n",
         );
 
         for name in tasks.keys() {
@@ -101,7 +128,7 @@ impl<'a> Generator<'a> {
         }
 
         out.push_str(
-            "        default:\n            state = CROFT_TASK_DONE;\n            break;\n        }\n        croft_events_dispatch_from(mark);\n        if (state == CROFT_TASK_DONE) {\n            croft_tasks[index].used = 0;\n            croft_task_count--;\n        }\n    }\n}\n\n",
+            "        default:\n            state = CROFT_TASK_DONE;\n            break;\n        }\n        croft_events_dispatch_from(mark);\n        if (state != CROFT_TASK_WAITING) {\n            croft_tasks_moved = 1;\n        }\n        if (state == CROFT_TASK_DONE) {\n            croft_tasks[index].used = 0;\n            croft_task_count--;\n        }\n    }\n    croft_tasks_stalled = !croft_tasks_moved;\n}\n\n",
         );
 
         out.push_str(START_AND_FINISH);

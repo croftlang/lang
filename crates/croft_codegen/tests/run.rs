@@ -1345,6 +1345,45 @@ fn takes_turns_between_tasks() {
     run_program("tasks");
 }
 
+/// Tasks pass values through a channel in the order they were sent,
+/// waiting while it's full or empty, and get None once no task is left
+/// that could send. Code outside a task sends and receives too.
+#[test]
+fn passes_values_through_channels() {
+    run_program("channels");
+}
+
+/// A send to a full channel with no task left that could take from it
+/// stops the program, naming the channel.
+#[test]
+fn stops_on_a_full_channel_nothing_takes_from() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/channels");
+    let output = generate(&folder, "full", "channels_full");
+    let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let ran = std::process::Command::new(output.join("program"))
+        .output()
+        .expect("it runs");
+
+    assert_eq!(ran.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stderr),
+        "channel `Orders` is full and no task is left that can take from it\n"
+    );
+
+    fs::remove_dir_all(output).ok();
+}
+
 /// A field left out of a record, an event or an error holds its starting value.
 #[test]
 fn fills_in_starting_values() {

@@ -1,0 +1,15 @@
+[package]
+name = "channels"
+
+[target.test]
+main = "Checks.run"
+
+[target.test.adapters]
+Log = "MemoryLog"
+
+# A send to a full channel, with no task left that could take from it.
+[target.full]
+main = "Checks.overfill"
+
+[target.full.adapters]
+Log = "MemoryLog"

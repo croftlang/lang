@@ -172,7 +172,7 @@ impl<'a> Generator<'a> {
                 self.byte_sizes.borrow_mut().insert(i64::from(*length));
                 format!("croft_bytes_{length}")
             }
-            Type::Unit | Type::Unknown | Type::Port(_) | Type::Repository(_) => {
+            Type::Unit | Type::Unknown | Type::Port(_) | Type::Repository(_) | Type::Channel(_) => {
                 "croft_unit".to_string()
             }
             Type::Errors(_) => "croft_error".to_string(),
@@ -207,7 +207,7 @@ impl<'a> Generator<'a> {
             Type::Result(value, error) => {
                 Type::result(self.canonical(value), self.canonical(error))
             }
-            Type::Unknown | Type::Port(_) | Type::Repository(_) => Type::Unit,
+            Type::Unknown | Type::Port(_) | Type::Repository(_) | Type::Channel(_) => Type::Unit,
             // Every borrowed string is a `croft_string_view`, however long.
             Type::Borrowed(_) => Type::Borrowed(1),
             Type::Text(length) if i64::from(*length) == self.sizes.string_capacity => Type::String,

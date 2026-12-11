@@ -256,7 +256,9 @@ impl<'a> Generator<'a> {
                     self.record(fields.chain(flags))
                 }
             },
-            Type::Port(_) | Type::Repository(_) | Type::Unknown => self.scalar(1),
+            Type::Port(_) | Type::Repository(_) | Type::Channel(_) | Type::Unknown => {
+                self.scalar(1)
+            }
         }
     }
 

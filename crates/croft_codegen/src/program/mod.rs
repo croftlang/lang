@@ -5,6 +5,8 @@
 mod adapter;
 /// The built-in `Storage` adapters.
 mod builtin_storage;
+/// Channels.
+mod channels;
 /// Commands and factories.
 mod command;
 /// Constants and adapters' starting values.
@@ -77,6 +79,7 @@ impl<'a> Generator<'a> {
         let (defines, globals, init) = self.constants();
         let functions = self.functions(&mut prototypes);
         let tasks = self.tasks(&mut prototypes);
+        let channels = self.channels(&mut prototypes);
         let commands = self.commands(&mut prototypes);
         let events = self.events(&mut prototypes);
         let (adapter_state, adapters) = self.adapters(&mut prototypes);
@@ -101,6 +104,7 @@ impl<'a> Generator<'a> {
         let written = [
             &functions,
             &tasks,
+            &channels,
             &commands,
             &events,
             &adapters,
@@ -128,7 +132,7 @@ impl<'a> Generator<'a> {
         );
 
         let source = format!(
-            "{globals}\n{adapter_state}{init}{checks}{equalities}{indexes}{debugs}{sorts}{functions}{tasks}{copies}{commands}{events}{storage}{adapters}{serializers}{repositories}{error_names}{main}"
+            "{globals}\n{adapter_state}{init}{checks}{equalities}{indexes}{debugs}{sorts}{functions}{tasks}{channels}{copies}{commands}{events}{storage}{adapters}{serializers}{repositories}{error_names}{main}"
         );
 
         let runtime_header = RUNTIME_HEADER

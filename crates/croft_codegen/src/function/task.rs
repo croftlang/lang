@@ -6,6 +6,7 @@
 use croft_analysis::{Meaning, Type};
 use croft_syntax::ast::{Expr, ExprKind};
 
+use super::channel::WAIT_FOR;
 use super::output::declared_name;
 use super::unused::mentions;
 use super::Writer;
@@ -175,6 +176,21 @@ impl<'g, 'a> Writer<'g, 'a> {
 
             if line.trim() == "return;" {
                 body.push(format!("{indent}return CROFT_TASK_DONE;"));
+                continue;
+            }
+
+            // A channel that isn't ready ends the turn, and the next turn
+            // tries it again.
+            let waiting =
+                (line.trim().strip_prefix(WAIT_FOR)).and_then(|rest| rest.strip_suffix(");"));
+
+            if let Some(done) = waiting {
+                pauses += 1;
+                body.push(format!("resume_{pauses}:;"));
+                body.push(format!("{indent}if (!({})) {{", in_frame(done, &names)));
+                body.push(format!("{indent}    f->resume = {pauses};"));
+                body.push(format!("{indent}    return CROFT_TASK_WAITING;"));
+                body.push(format!("{indent}}}"));
                 continue;
             }
 
