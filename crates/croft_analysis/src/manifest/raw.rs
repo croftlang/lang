@@ -63,6 +63,7 @@ struct RawServer {
     body_length: Option<Spanned<i64>>,
     path_length: Option<Spanned<i64>>,
     query_length: Option<Spanned<i64>>,
+    header_length: Option<Spanned<i64>>,
     processes: Option<Spanned<toml::Value>>,
 }
 
@@ -347,6 +348,12 @@ const QUERY_LENGTH: LengthSetting = LengthSetting {
     holds: "a request's query holds from 1 to 65535 characters",
 };
 
+const HEADER_LENGTH: LengthSetting = LengthSetting {
+    name: "header_length",
+    default: DEFAULT_SERVER_SETTINGS.header_length,
+    holds: "a header's value holds from 1 to 65535 characters",
+};
+
 /// The timeouts and body length a target's `server` table sets, or the
 /// defaults.
 fn server_settings(
@@ -370,6 +377,7 @@ fn server_settings(
         body_length: length(text, source, server.body_length.as_ref(), BODY_LENGTH)?,
         path_length: length(text, source, server.path_length.as_ref(), PATH_LENGTH)?,
         query_length: length(text, source, server.query_length.as_ref(), QUERY_LENGTH)?,
+        header_length: length(text, source, server.header_length.as_ref(), HEADER_LENGTH)?,
         processes: processes(text, source, server.processes.as_ref())?,
     })
 }

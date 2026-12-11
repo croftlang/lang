@@ -15,8 +15,8 @@ use crate::types::memory::Layout;
 use crate::types::sizes::{Sizes, DEFAULT_LIST_CAPACITY};
 use crate::value_sizes::{SizeSource, ValueSizes};
 
-/// The standard context whose `BODY_LENGTH`, `PATH_LENGTH` and
-/// `QUERY_LENGTH` a target's `server` table sets.
+/// The standard context whose `BODY_LENGTH`, `PATH_LENGTH`, `QUERY_LENGTH`
+/// and `HEADER_LENGTH` a target's `server` table sets.
 const HTTP: &str = "Std.Http";
 
 /// Generates the C for one program on one target.
@@ -168,6 +168,7 @@ impl<'a> Generator<'a> {
             model.set_constant(HTTP, "BODY_LENGTH", i64::from(server.body_length));
             model.set_constant(HTTP, "PATH_LENGTH", i64::from(server.path_length));
             model.set_constant(HTTP, "QUERY_LENGTH", i64::from(server.query_length));
+            model.set_constant(HTTP, "HEADER_LENGTH", i64::from(server.header_length));
         }
 
         if !target_config.debug {

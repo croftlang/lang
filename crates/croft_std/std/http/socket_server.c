@@ -69,8 +69,20 @@
 /* The most a request's line and headers take, before its body. */
 #define HEAD_ROOM 8192
 
-/* The most an answer's status line and headers take. */
-#define ANSWER_ROOM 4096
+/* The most characters a header's name holds, 64, and its value, the
+   target's `header_length`, read from the header map's own type. */
+#define NAME_ROOM (sizeof ((croft_http_headers *) 0)->keys[0].text)
+#define VALUE_ROOM (sizeof ((croft_http_headers *) 0)->values[0].text)
+
+/* How many headers and cookies a Response holds. */
+#define RESPONSE_HEADERS (sizeof ((Std_Http_Response *) 0)->headers.keys / sizeof ((Std_Http_Response *) 0)->headers.keys[0])
+#define RESPONSE_COOKIES (sizeof ((Std_Http_Response *) 0)->cookies.items / sizeof ((Std_Http_Response *) 0)->cookies.items[0])
+
+/* The most an answer's status line and headers take: each of a Response's
+   headers as `name: value` and each cookie as `set-cookie: value`, at their
+   longest, with room to spare for the status line and the lines the adapter
+   adds itself. */
+#define ANSWER_ROOM (1024 + RESPONSE_HEADERS * (NAME_ROOM + VALUE_ROOM + 4) + RESPONSE_COOKIES * (CROFT_STRING_CAPACITY + 14))
 
 /* How many connections can be open at once: one for each task slot, and
    one more for the connection waiting for a slot to free. */
@@ -804,16 +816,17 @@ static int method_of(const char *text, size_t length)
 }
 
 /* Keeps the header `name: value` in `headers`, with the name in lower case.
-   A header that came before gets this value after `, `. One that won't fit
-   a string, or past the 16th, is left out. */
-static void keep_header(croft_map_string_string *headers, const char *name, size_t name_length,
+   A header that came before gets this value after `, `. One whose name is
+   longer than 64 characters or whose value is longer than the target's
+   `header_length`, or past the 16th, is left out, and so is a repeated
+   value that won't fit beside the ones before it. */
+static void keep_header(croft_http_headers *headers, const char *name, size_t name_length,
                         const char *value, size_t value_length)
 {
     croft_u16 at;
     size_t index;
-    croft_string *kept;
 
-    if (name_length > CROFT_STRING_CAPACITY || value_length > CROFT_STRING_CAPACITY) {
+    if (name_length > NAME_ROOM || value_length > VALUE_ROOM) {
         return;
     }
 
@@ -834,13 +847,11 @@ static void keep_header(croft_map_string_string *headers, const char *name, size
     }
 
     if (at < headers->length) {
-        kept = &headers->values[at];
-
-        if (kept->length + 2 + value_length <= CROFT_STRING_CAPACITY) {
-            kept->text[kept->length] = ',';
-            kept->text[kept->length + 1] = ' ';
-            memcpy(kept->text + kept->length + 2, value, value_length);
-            kept->length = (croft_u16) (kept->length + 2 + value_length);
+        if (headers->values[at].length + 2 + value_length <= VALUE_ROOM) {
+            headers->values[at].text[headers->values[at].length] = ',';
+            headers->values[at].text[headers->values[at].length + 1] = ' ';
+            memcpy(headers->values[at].text + headers->values[at].length + 2, value, value_length);
+            headers->values[at].length = (croft_u16) (headers->values[at].length + 2 + value_length);
         }
 
         return;
@@ -1078,8 +1089,8 @@ void croft_server_read(const Std_Http_Connection *named, croft_option_Std_Http_R
                 out->value.connection = *named;
                 out->some = 1;
                 open->answering = 1;
-#ifdef CROFT_INDEX_croft_map_string_string
-                CROFT_INDEX_croft_map_string_string(&out->value.headers);
+#ifdef CROFT_INDEX_croft_http_headers
+                CROFT_INDEX_croft_http_headers(&out->value.headers);
 #endif
                 memmove(open->in, open->in + end + body, open->held - end - body);
                 open->held -= end + body;
@@ -1126,13 +1137,14 @@ void croft_server_read(const Std_Http_Connection *named, croft_option_Std_Http_R
     }
 }
 
-/* Whether a header's name or value would break the answer's lines. */
-static croft_bool breaks_line(const croft_string *text)
+/* Whether a header's name or value, or a cookie, would break the answer's
+   lines. */
+static croft_bool breaks_line(const char *text, croft_u16 length)
 {
     croft_u16 index;
 
-    for (index = 0; index < text->length; index++) {
-        if (text->text[index] == '\r' || text->text[index] == '\n' || text->text[index] == 0) {
+    for (index = 0; index < length; index++) {
+        if (text[index] == '\r' || text[index] == '\n' || text[index] == 0) {
             return 1;
         }
     }
@@ -1185,8 +1197,10 @@ static void write_head(connection *open, const Std_Http_Request *request, const 
 {
     croft_u16 entry;
     croft_bool no_body = response->status < 200 || response->status == 204 || response->status == 304;
-    const croft_string *name;
-    const croft_string *value;
+    const char *name;
+    croft_u16 name_length;
+    const char *value;
+    croft_u16 value_length;
     char number[24];
     const char *reason_text;
 
@@ -1200,21 +1214,23 @@ static void write_head(connection *open, const Std_Http_Request *request, const 
     open->head[open->head_length++] = '\n';
 
     for (entry = 0; entry < response->headers.length; entry++) {
-        name = &response->headers.keys[entry];
-        value = &response->headers.values[entry];
+        name = response->headers.keys[entry].text;
+        name_length = response->headers.keys[entry].length;
+        value = response->headers.values[entry].text;
+        value_length = response->headers.values[entry].length;
 
-        if (name->length == 0 || breaks_line(name) || breaks_line(value)
-            || same_word(name->text, name->length, "content-length")
-            || same_word(name->text, name->length, "transfer-encoding")
-            || same_word(name->text, name->length, "connection")) {
+        if (name_length == 0 || breaks_line(name, name_length) || breaks_line(value, value_length)
+            || same_word(name, name_length, "content-length")
+            || same_word(name, name_length, "transfer-encoding")
+            || same_word(name, name_length, "connection")) {
             continue;
         }
 
-        add_line(open, name->text, name->length, value->text, value->length);
+        add_line(open, name, name_length, value, value_length);
     }
 
     for (entry = 0; entry < response->cookies.length; entry++) {
-        if (!breaks_line(&response->cookies.items[entry])) {
+        if (!breaks_line(response->cookies.items[entry].text, response->cookies.items[entry].length)) {
             add_line(open, "set-cookie", 10, response->cookies.items[entry].text,
                      response->cookies.items[entry].length);
         }

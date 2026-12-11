@@ -378,12 +378,12 @@ fn a_target_says_how_many_tasks_run_at_once() {
 
 /// A target's `server` table sets how long a server's client gets, in
 /// seconds, how many bytes a response's body and characters a request's
-/// path and query hold, and how many processes it runs in, each with a
-/// default when it doesn't say.
+/// path, its query and a header's value hold, and how many processes it
+/// runs in, each with a default when it doesn't say.
 #[test]
 fn a_target_sets_its_servers_timeouts_lengths_and_processes() {
     let text = "[package]\nname = \"site\"\n\n[target.desktop]\n\n\
-                [target.small]\n\n[target.small.server]\nidle_timeout = 5\nbody_length = 2048\npath_length = 64\nprocesses = 4\n\n\
+                [target.small]\n\n[target.small.server]\nidle_timeout = 5\nbody_length = 2048\npath_length = 64\nheader_length = 512\nprocesses = 4\n\n\
                 [target.wide]\n\n[target.wide.server]\nprocesses = \"cores\"\n";
     let manifest = Manifest::parse(text, SourceId(1)).unwrap();
 
@@ -396,6 +396,7 @@ fn a_target_sets_its_servers_timeouts_lengths_and_processes() {
             body_length: 16384,
             path_length: 1024,
             query_length: 1024,
+            header_length: 256,
             processes: Processes::Count(1),
         }
     );
@@ -408,6 +409,7 @@ fn a_target_sets_its_servers_timeouts_lengths_and_processes() {
             body_length: 2048,
             path_length: 64,
             query_length: 1024,
+            header_length: 512,
             processes: Processes::Count(4),
         }
     );

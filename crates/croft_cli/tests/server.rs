@@ -398,3 +398,35 @@ fn refuses_paths_longer_than_path_length() {
 
     assert!(short.starts_with("HTTP/1.1 200 OK\r\n"), "{short}");
 }
+
+/// A request's header keeps a value of up to `header_length` characters,
+/// 256 when the target doesn't say, far longer than a string with no
+/// `Length`. The adapter leaves out a longer one, so the program never
+/// sees it cut short.
+#[test]
+fn keeps_header_values_as_long_as_header_length_allows() {
+    let name_of = |server: &Running, length: usize| {
+        let request = format!(
+            "GET /echo HTTP/1.1\r\nX-Name: {}\r\nConnection: close\r\n\r\n",
+            "n".repeat(length)
+        );
+        let answer = exchange(server, &request);
+        let body = answer.split("\r\n\r\n").nth(1).unwrap_or_default();
+        body.lines().nth(3).unwrap_or_default().to_string()
+    };
+
+    if let Some(server) = start("header_length") {
+        assert_eq!(name_of(&server, 200), "n".repeat(200));
+        assert_eq!(name_of(&server, 256), "n".repeat(256));
+        assert_eq!(name_of(&server, 257), "-");
+    }
+
+    let source: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/server");
+    let Some(short) = serving::start_target(&source, "server_header_length_short", "short", &[])
+    else {
+        return;
+    };
+
+    assert_eq!(name_of(&short, 40), "n".repeat(40));
+    assert_eq!(name_of(&short, 41), "-");
+}

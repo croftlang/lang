@@ -10,6 +10,7 @@ context Http {
     BODY_LENGTH,
     PATH_LENGTH,
     QUERY_LENGTH,
+    HEADER_LENGTH,
     CurlHttp,
     Server,
     Connection,
@@ -53,9 +54,16 @@ context Http {
   const PATH_LENGTH: Int = 1024
   const QUERY_LENGTH: Int = 1024
 
+  // The most characters a header's value holds, in every header map here:
+  // a request's, a response's and those the client sends. A header's name
+  // holds up to 64. A target sets it with `header_length` in its `server`
+  // table in `croft.toml`; `croft check` reads this value.
+  const HEADER_LENGTH: Int = 256
+
   // The response from the server containing its status, headers, and the
-  // body (following redirects). Headers longer than the target's
-  // `strings_length` are left out, as are any past the first 16. A header
+  // body (following redirects). A header whose name is longer than 64
+  // characters or whose value is longer than `HEADER_LENGTH` is left out,
+  // as are any past the first 16. A header
   // that comes more than once, such as `set-cookie`, is kept once, its
   // values joined with `, ` in the order they came; a value that won't fit
   // beside the ones before it is left out. `cookies` keeps each
@@ -63,7 +71,7 @@ context Http {
   // past the first 8 or longer than a string.
   value Response {
     status: Int where Range(0, 999)
-    headers: Map<String, String> where Length(0, 16)
+    headers: Map<String where Length(0, 64), String where Length(0, HEADER_LENGTH)> where Length(0, 16)
     cookies: List<String> where Length(0, 8)
     body: Bytes where Length(0, BODY_LENGTH)
   }
@@ -75,24 +83,24 @@ context Http {
   port Http {
     fn get(
       url: String where Length(1, 1024),
-      headers: Map<String, String> where Length(0, 8),
+      headers: Map<String where Length(0, 64), String where Length(0, HEADER_LENGTH)> where Length(0, 8),
     ): Result<Response, HttpError>
 
     fn post(
       url: String where Length(1, 1024),
-      headers: Map<String, String> where Length(0, 8),
+      headers: Map<String where Length(0, 64), String where Length(0, HEADER_LENGTH)> where Length(0, 8),
       body: Bytes,
     ): Result<Response, HttpError>
 
     fn put(
       url: String where Length(1, 1024),
-      headers: Map<String, String> where Length(0, 8),
+      headers: Map<String where Length(0, 64), String where Length(0, HEADER_LENGTH)> where Length(0, 8),
       body: Bytes,
     ): Result<Response, HttpError>
 
     fn delete(
       url: String where Length(1, 1024),
-      headers: Map<String, String> where Length(0, 8),
+      headers: Map<String where Length(0, 64), String where Length(0, HEADER_LENGTH)> where Length(0, 8),
     ): Result<Response, HttpError>
   }
 
@@ -115,16 +123,16 @@ context Http {
 
   // A request the server read from a connection. `path` is the part of the
   // URL before any `?`, and `query` the part after it, both as the client
-  // sent them. Header names are in lower case. Headers longer than the
-  // target's `strings_length` are left out, as are any past the first 16,
-  // and a header that comes more than once is kept once, its values joined
-  // with `, `.
+  // sent them. Header names are in lower case. A header whose name is
+  // longer than 64 characters or whose value is longer than `HEADER_LENGTH`
+  // is left out, as are any past the first 16, and a header that comes more
+  // than once is kept once, its values joined with `, `.
   value Request {
     connection: Connection
     method: Method
     path: String where Length(1, PATH_LENGTH)
     query: String where Length(0, QUERY_LENGTH)
-    headers: Map<String, String> where Length(0, 16)
+    headers: Map<String where Length(0, 64), String where Length(0, HEADER_LENGTH)> where Length(0, 16)
     body: Bytes
   }
 

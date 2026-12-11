@@ -14,10 +14,11 @@ use std::thread;
 
 use support::{compile, generate, has_c_compiler};
 
-/// Answers one request with a short header, a header whose name and one
-/// whose value are longer than the program's strings, three cookies with
-/// the name written two ways and the middle one too long, and a header that
-/// comes twice with values too long to join into one string.
+/// Answers one request with a short header, a header whose name is longer
+/// than 64 characters and one whose value is longer than `HEADER_LENGTH`,
+/// three cookies with the name written two ways and the middle one too
+/// long, and a header that comes twice with values too long to join into
+/// one.
 fn serve(listener: TcpListener) {
     let (mut stream, _) = listener.accept().expect("a connection");
     let mut request = Vec::new();
@@ -34,38 +35,39 @@ fn serve(listener: TcpListener) {
          X-Full: {}\r\nX-Full: {}\r\nConnection: close\r\n\r\nok",
         "n".repeat(1100),
         "v".repeat(1100),
-        "c".repeat(40),
-        "f".repeat(20),
-        "g".repeat(20)
+        "c".repeat(300),
+        "f".repeat(200),
+        "g".repeat(200)
     );
 
     stream.write_all(reply.as_bytes()).expect("an answer");
 }
 
-/// A header whose name or value is longer than a string is left out, not
-/// cut short; the rest are kept. A header that comes more than once is kept
+/// A header whose name is longer than 64 characters or whose value is
+/// longer than `HEADER_LENGTH` is left out rather than cut short; the rest
+/// are kept. A header that comes more than once is kept
 /// once, its values joined with ", " in the order they came, and a value
 /// that won't fit beside the ones before it is left out. Each `set-cookie`
 /// value is also kept on its own in `cookies`, in the order they came.
 #[test]
-fn leaves_out_headers_longer_than_a_string_and_joins_repeated_ones() {
+fn leaves_out_headers_longer_than_they_can_be_and_joins_repeated_ones() {
     print_headers("http_headers", |text| text);
 }
 
-/// The headers in a program whose maps of strings have room for more than
-/// 32 entries, and so a hash index, which CurlHttp fills once it has kept
-/// them: each is found by name as in a program with small maps.
+/// The headers in a program whose header maps have room for more than 32
+/// entries, and so a hash index, which CurlHttp fills once it has kept them:
+/// each is found by name as in a program with small maps.
 #[test]
 fn finds_headers_in_a_map_with_a_hash_index() {
     print_headers("http_headers_indexed", |text| {
         text.replace(
             "import { join } from Std.Text",
-            "import { join } from Std.Text\n  import { Map } from Std.Collections",
+            "import { join } from Std.Text\n  import { Map } from Std.Collections\n  import { HEADER_LENGTH } from Std.Http",
         )
         .replace(
             "      let page = Http.get(\"http://SERVER/headers\", [:])?",
             "      let page = Http.get(\"http://SERVER/headers\", [:])?\n      \
-             let wide: Map<String, String> where Length(0, 40) = page.headers\n      \
+             let wide: Map<String where Length(0, 64), String where Length(0, HEADER_LENGTH)> where Length(0, 40) = page.headers\n      \
              set wide = wide.set(\"x-short\", wide.get(\"x-short\").unwrap_or(\"none\"))",
         )
     });
@@ -124,8 +126,10 @@ fn print_headers(name: &str, change: fn(String) -> String) {
 
     assert_eq!(
         String::from_utf8_lossy(&ran.stdout),
-        "content-length,x-short,set-cookie,x-full,connection\nshort\nnone\na=1, b=2\n\
-         ffffffffffffffffffff\na=1|b=2\n"
+        format!(
+            "content-length,x-short,set-cookie,x-full,connection\nshort\nnone\na=1, b=2\n{}\na=1|b=2\n",
+            "f".repeat(200)
+        )
     );
 
     assert!(ran.status.success());
