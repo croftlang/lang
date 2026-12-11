@@ -707,7 +707,13 @@ response bodies take that size, so a page needn't make every `Bytes` in the
 program as large, and a body larger than it goes out in parts with
 `Server.begin` and `Server.send`, or straight from a file with
 `Server.send_file`. `croft check` checks a body it can work out against
-16384.
+16384. A server uses more than one core when its target sets `processes`
+under the same table, such as `processes = 8`, or `processes = "cores"` for
+one on each core: `Server.listen` opens the port, then the program carries
+on from there in that many processes, each with its own tasks and memory,
+sharing nothing. Linux spreads connections between them with
+`SO_REUSEPORT`, and other machines let them take turns at one listening
+socket. Without the setting, a server runs in one process.
 A header whose name or value holds a carriage return, a line feed or a NUL,
 which could slip another header in, or whose name is empty or holds a colon,
 fails the request with `Unreachable` before anything is sent. The headers go
