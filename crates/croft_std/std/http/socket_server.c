@@ -107,7 +107,7 @@ typedef struct {
     int state;
     croft_bool closing;
     size_t held;
-    char in[HEAD_ROOM + CROFT_BYTES_CAPACITY];
+    char *in;
     size_t head_length;
     size_t sent;
     unsigned long owed;
@@ -116,10 +116,19 @@ typedef struct {
     off_t offset;
     int task;
     croft_bool answering;
-    char head[ANSWER_ROOM];
+    char *head;
 } connection;
 
+/* How much a connection keeps of what it has read and not handed out yet. */
+#define IN_ROOM (HEAD_ROOM + CROFT_BYTES_CAPACITY)
+
 static connection connections[CONNECTIONS];
+
+/* The buffers of each connection, apart from the rest of it, so that
+   setting up every connection touches none of them: a buffer's memory is
+   only used once a connection reads into it or answers through it. */
+static char inputs[CONNECTIONS][IN_ROOM];
+static char heads[CONNECTIONS][ANSWER_ROOM];
 static int listening = -1;
 static croft_bool started = 0;
 
@@ -219,6 +228,8 @@ static void start(void)
         connections[index].socket = -1;
         connections[index].file = -1;
         connections[index].task = -1;
+        connections[index].in = inputs[index];
+        connections[index].head = heads[index];
     }
 
 #ifdef CROFT_TASK_SLOTS
@@ -848,7 +859,7 @@ void croft_server_read(const Std_Http_Connection *named, croft_option_Std_Http_R
             return;
         }
 
-        count = (long) read(open->socket, open->in + open->held, sizeof open->in - open->held);
+        count = (long) read(open->socket, open->in + open->held, IN_ROOM - open->held);
 
         if (count > 0) {
             open->held += (size_t) count;
