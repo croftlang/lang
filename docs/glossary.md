@@ -309,13 +309,15 @@ constant:
 A type argument can have one constraint of its own, inside the angle
 brackets: `List<String where Length(0, 8)>`, `Option<Int where Range(1, 99)>`
 or `Map<String where Length(0, 64), String where Length(0, 256)>`. It applies
-to every item, key or value of that type, to the value inside a `Some`, an
-`Ok` or an `Err`, and to each place a generic declaration uses its type
-parameter, so `Pair<String where Length(0, 8), Int>` is an instance of its
-own. A `Length` there sizes those items, so they take no more room than it
-allows. Only one constraint fits inside the brackets, since a comma there
-starts the next type argument: a list can add more with `each`, and any type
-can use a constraint of its own that checks several things.
+to every item, key or value of that type, to the value inside a `Some` or
+an `Ok`, and to each place a generic declaration uses its type parameter, so
+`Pair<String where Length(0, 8), Int>` is an instance of its own. A
+`Result`'s error type takes none, since each error is checked by its own
+fields where it's made. A `Length` there sizes those items, so they take no
+more room than it allows. Only one constraint fits inside the brackets,
+since a comma there starts the next type argument: a list can add more with
+`each`, and any type can use a constraint of its own that checks several
+things.
 
 ### Each
 Applies a constraint to every item in a list: `where Length(0, MAX_LEGS), each GoesSomewhere`.
