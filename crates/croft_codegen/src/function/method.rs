@@ -134,6 +134,8 @@ impl<'g, 'a> Writer<'g, 'a> {
         ty: &Type,
         into: Into<'_>,
     ) -> String {
+        self.pause_point();
+
         // Every target supplies `Std.Console`'s ports, so no adapter is bound.
         if port.context == CONSOLE_CONTEXT {
             return self.builtin_port_call(port, name, arguments, ty);

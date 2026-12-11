@@ -201,9 +201,13 @@ impl<'a> Generator<'a> {
         let signature = self.ranged_signature(name, &[], &parameters, &ranges, Some(&result));
         prototypes.push(format!("{signature};"));
 
+        let is_own = name == c_name(found) && found.kind != SymbolKind::Constraint;
+        let task = is_own && self.facts.spawned.contains(found);
+
         let mut writer = Writer::new(self, &found.context, Returns::Value(result.clone()));
         writer.label = found.name.clone();
         writer.function = name.to_string();
+        writer.task = task;
         writer.bind_parameters(&parameters);
         writer.note_parameter_ranges(&parameters, &ranges);
 
@@ -240,8 +244,15 @@ impl<'a> Generator<'a> {
             }
         }
 
+        writer.wait_for_tasks();
+
+        if task {
+            let declared = self.parameter_list(&parameters, &ranges);
+            let functions = writer.task_functions(name, &declared, &parameters, &result);
+            self.tasks.borrow_mut().insert(name.to_string(), functions);
+        }
+
         let asked = self.asked_since(before);
-        let is_own = name == c_name(found) && found.kind != SymbolKind::Constraint;
         let inferred = is_own && self.infers_result(found);
 
         // A result every call is in sight of keeps all its body gives back,

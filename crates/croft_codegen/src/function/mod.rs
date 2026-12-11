@@ -64,6 +64,8 @@ mod scope;
 mod set;
 /// String methods.
 mod string;
+/// Tasks: `spawn`, and operations written as steps.
+pub(crate) mod task;
 /// Fields kept in a size of their own.
 mod text;
 /// Tidying the finished C.
@@ -176,6 +178,12 @@ pub struct Writer<'g, 'a> {
     /// The C name of the function being written, when it's a function,
     /// translation or operation, for messages about its stack frame.
     pub function: String,
+    /// Writing an operation that `spawn` starts, so each port call is
+    /// marked as a place its task pauses.
+    pub task: bool,
+    /// Whether the body spawned a task, so it waits for its tasks before it
+    /// ends.
+    pub(crate) spawns: bool,
 }
 
 impl<'g, 'a> Writer<'g, 'a> {
@@ -211,6 +219,8 @@ impl<'g, 'a> Writer<'g, 'a> {
             growing: None,
             tracked_lets: HashMap::new(),
             function: String::new(),
+            task: false,
+            spawns: false,
         }
     }
 }

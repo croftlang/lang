@@ -1337,6 +1337,14 @@ fn runs_the_operations_of_services() {
     run_program("services");
 }
 
+/// Tasks take turns, each pausing before a port call. `spawn` copies its
+/// arguments, waits for a slot when every one is in use, and an operation
+/// that spawns waits for its tasks wherever it returns.
+#[test]
+fn takes_turns_between_tasks() {
+    run_program("tasks");
+}
+
 /// A field left out of a record, an event or an error holds its starting value.
 #[test]
 fn fills_in_starting_values() {

@@ -114,7 +114,10 @@ fn names_set_in(value: &Expr, names: &mut HashSet<String>) {
         | ExprKind::String(_)
         | ExprKind::Bool(_)
         | ExprKind::Break => {}
-        ExprKind::Field(inner, _) | ExprKind::Unary(_, inner) | ExprKind::Try(inner) => {
+        ExprKind::Field(inner, _)
+        | ExprKind::Unary(_, inner)
+        | ExprKind::Try(inner)
+        | ExprKind::Spawn(inner) => {
             inside(inner);
         }
         ExprKind::Call(callee, arguments) => {
@@ -177,9 +180,10 @@ pub fn uses(value: &Expr, name: &str) -> bool {
         | ExprKind::String(_)
         | ExprKind::Bool(_)
         | ExprKind::Break => false,
-        ExprKind::Field(inner, _) | ExprKind::Unary(_, inner) | ExprKind::Try(inner) => {
-            uses(inner, name)
-        }
+        ExprKind::Field(inner, _)
+        | ExprKind::Unary(_, inner)
+        | ExprKind::Try(inner)
+        | ExprKind::Spawn(inner) => uses(inner, name),
         ExprKind::Call(callee, arguments) => {
             uses(callee, name) || any_uses(arguments.iter().map(|a| &a.value), name)
         }
@@ -241,6 +245,7 @@ pub fn has_guard(value: &Expr) -> bool {
         ExprKind::Field(inner, _)
         | ExprKind::Unary(_, inner)
         | ExprKind::Try(inner)
+        | ExprKind::Spawn(inner)
         | ExprKind::Lambda(_, inner)
         | ExprKind::Loop(_, inner) => has_guard(inner),
         ExprKind::Call(callee, arguments) => {

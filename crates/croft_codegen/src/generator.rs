@@ -60,6 +60,12 @@ pub struct Generator<'a> {
     /// parameters, in the order first asked for, and whether each name
     /// looked at needs its copy written.
     pub(crate) constraint_copies: RefCell<(Vec<ConstraintCopy>, HashMap<String, bool>)>,
+    /// How many tasks can run at once on this target: its `tasks`.
+    pub(crate) task_slots: u16,
+    /// The C for each operation that `spawn` starts, by its C name, written
+    /// beside its plain function.
+    pub(crate) tasks:
+        RefCell<std::collections::BTreeMap<String, crate::function::task::TaskFunctions>>,
     /// The size each `let` was kept in, by where its name is written, for
     /// the editor's hover.
     pub(crate) noted_sizes: RefCell<ValueSizes>,
@@ -218,6 +224,8 @@ impl<'a> Generator<'a> {
             natives: RefCell::default(),
             results: RefCell::default(),
             constraint_copies: RefCell::default(),
+            task_slots: target_config.tasks,
+            tasks: RefCell::default(),
             noted_sizes: RefCell::default(),
             layouts: RefCell::default(),
             inferred: RefCell::default(),

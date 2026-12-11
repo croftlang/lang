@@ -122,6 +122,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                 "0".to_string()
             }
             ExprKind::Lambda(..) => "0".to_string(),
+            ExprKind::Spawn(call) => self.spawn(call),
         };
 
         (c, ty)

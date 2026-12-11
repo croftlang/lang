@@ -75,6 +75,10 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         for line in &self.lines {
+            if line.trim() == super::task::PAUSE {
+                continue;
+            }
+
             out.push_str(line);
             out.push('\n');
         }
@@ -100,7 +104,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
 /// The name a declaration such as `croft_int total;` or
 /// `croft_u16 order[16];` declares.
-fn declared_name(declaration: &str) -> &str {
+pub(super) fn declared_name(declaration: &str) -> &str {
     let before_length = declaration.split('[').next().unwrap_or_default();
 
     before_length

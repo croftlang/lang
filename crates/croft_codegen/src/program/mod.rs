@@ -41,6 +41,8 @@ pub(crate) mod serialize;
 mod signature;
 /// Sort functions.
 mod sorting;
+/// The scheduler and tasks.
+mod tasks;
 
 use crate::{GeneratedFile, Generator};
 
@@ -74,6 +76,7 @@ impl<'a> Generator<'a> {
         let mut prototypes = Vec::new();
         let (defines, globals, init) = self.constants();
         let functions = self.functions(&mut prototypes);
+        let tasks = self.tasks(&mut prototypes);
         let commands = self.commands(&mut prototypes);
         let events = self.events(&mut prototypes);
         let (adapter_state, adapters) = self.adapters(&mut prototypes);
@@ -97,6 +100,7 @@ impl<'a> Generator<'a> {
 
         let written = [
             &functions,
+            &tasks,
             &commands,
             &events,
             &adapters,
@@ -124,7 +128,7 @@ impl<'a> Generator<'a> {
         );
 
         let source = format!(
-            "{globals}\n{adapter_state}{init}{checks}{equalities}{indexes}{debugs}{sorts}{functions}{copies}{commands}{events}{storage}{adapters}{serializers}{repositories}{error_names}{main}"
+            "{globals}\n{adapter_state}{init}{checks}{equalities}{indexes}{debugs}{sorts}{functions}{tasks}{copies}{commands}{events}{storage}{adapters}{serializers}{repositories}{error_names}{main}"
         );
 
         let runtime_header = RUNTIME_HEADER
