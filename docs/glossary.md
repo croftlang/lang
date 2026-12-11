@@ -588,6 +588,18 @@ messages. Written as a list of numbers where `Bytes` is expected:
 base64 and reads them back, and gives their CRC-16 or CRC-32. Each `Bytes` is kept in the most values
 it can need, as a string is; see Capacity.
 
+### Open file
+
+A file a program opened with `Files.open(path)`, to read it in parts
+without opening it again for each one. `open` gives back a `File`, each
+`Files.read_from(file, length)` gives back the next part of up to `length`
+bytes, and none once the file has ended, and `Files.close(file)` lets it go.
+A `File` that's been closed reads nothing: `read_from` fails with
+`Unreadable`, even if another file has been opened since. `StdioFiles`
+keeps as many files open as there are task slots, or `FOPEN_MAX` in a
+program without tasks, and `open` fails with `NoRoom` once they're all in
+use, so a file left open uses one up until the program ends.
+
 ### Standard context
 A set of built-ins a context imports before using, like any other context:
 `import { trim, split } from Std.Text`. `Std.Text` has `contains`,
