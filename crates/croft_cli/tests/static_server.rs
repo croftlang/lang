@@ -88,11 +88,10 @@ fn refuses_paths_outside_the_folder() {
     assert!(get(&server, "/missing.html").starts_with("HTTP/1.1 404 "));
 }
 
-/// Only GET and HEAD are served, and a file too large for a response's
-/// body, until bodies stream, gets 500.
+/// Only GET and HEAD are served.
 #[test]
-fn answers_what_it_cant_serve() {
-    let Some(server) = start("limits") else {
+fn serves_only_get_and_head() {
+    let Some(server) = start("methods") else {
         return;
     };
 
@@ -104,7 +103,31 @@ fn answers_what_it_cant_serve() {
     assert!(posted.starts_with("HTTP/1.1 405 "), "{posted}");
     assert!(posted.contains("allow: GET, HEAD\r\n"), "{posted}");
 
-    fs::write(server.folder.join("public/large.bin"), vec![b'a'; 20000]).unwrap();
+    let head = exchange(&server, "HEAD / HTTP/1.1\r\nConnection: close\r\n\r\n");
 
-    assert!(get(&server, "/large.bin").starts_with("HTTP/1.1 500 "));
+    assert!(head.contains("content-length: 49\r\n"), "{head}");
+    assert!(head.ends_with("\r\n\r\n"), "{head}");
+}
+
+/// A file larger than one part goes out in parts, whole.
+#[test]
+fn sends_a_large_file_in_parts() {
+    let Some(server) = start("large") else {
+        return;
+    };
+
+    let content: String = (0..30000)
+        .map(|at| char::from(b'a' + (at % 26) as u8))
+        .collect();
+    fs::write(server.folder.join("public/large.txt"), &content).unwrap();
+
+    let answer = get(&server, "/large.txt");
+
+    assert!(
+        answer.starts_with("HTTP/1.1 200 OK\r\n"),
+        "{}",
+        &answer[..80]
+    );
+    assert!(answer.contains("content-length: 30000\r\n"));
+    assert!(answer.ends_with(&format!("\r\n\r\n{content}")));
 }

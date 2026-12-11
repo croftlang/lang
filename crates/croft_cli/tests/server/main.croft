@@ -25,8 +25,24 @@ context Site {
 
     fn serve(connection: Connection) = loop {
       match Server.read(connection) {
-        Some(request) -> Server.respond(request, echo(request))
+        Some(request) -> answer(request)
         None -> break
+      }
+    }
+
+    // Answers `/stream` in three parts, `/short` with a body shorter than
+    // it promised, and anything else with what it read.
+    fn answer(request: Request) = {
+      if request.path == "/stream" {
+        Server.begin(request, text("one,"), 13)
+        Server.send(request, "two,".to_bytes())
+        Server.send(request, "three".to_bytes())
+      }
+      if request.path == "/short" {
+        Server.begin(request, text("one,"), 13)
+      }
+      if request.path != "/stream" && request.path != "/short" {
+        Server.respond(request, echo(request))
       }
     }
   }
@@ -42,6 +58,10 @@ context Site {
       body: lines.join("\n").to_bytes(),
     }
   }
+
+  // An answer whose body is `body`.
+  fn text(body: String): Response =
+    Response { status: 200, headers: ["content-type": "text/plain"], cookies: [], body: body.to_bytes() }
 
   fn method_name(method: Method): String = match method {
     Get -> "GET"

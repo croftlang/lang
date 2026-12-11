@@ -148,6 +148,21 @@ context Http {
       response.status >= 100
       response.status <= 599
     }
+
+    // Starts answering `request` with `response`'s status, headers and
+    // cookies, and a body of `length` bytes, for a body too large to hold
+    // at once. `response.body` is the body's first part, and `send` sends
+    // the rest. A body that ends up longer or shorter than `length` closes
+    // the connection once it's sent.
+    fn begin(request: Request, response: Response, length: Int where Range(0, 2147483647)): Unit {
+      response.status >= 100
+      response.status <= 599
+      response.body.length() <= length
+    }
+
+    // Sends the next part of the body `begin` started for `request`. Other
+    // tasks get a turn while the client takes it.
+    fn send(request: Request, part: Bytes): Unit
   }
 
   // A server through POSIX sockets, which waits on them through the
@@ -161,6 +176,8 @@ context Http {
     fn accept() = native croft_server_accept()
     fn read(connection) = native croft_server_read(connection)
     fn respond(request, response) = native croft_server_respond(request, response)
+    fn begin(request, response, length) = native croft_server_begin(request, response, length)
+    fn send(request, part) = native croft_server_send(request, part)
   }
 
   // Curl adapter through libcurl, which also handles HTTPS. It follows only

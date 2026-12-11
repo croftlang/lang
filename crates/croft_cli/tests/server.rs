@@ -169,3 +169,44 @@ fn closes_a_connection_left_idle() {
         "closed after {waited:?}"
     );
 }
+
+/// A body sent in parts arrives whole, with the length `begin` promised,
+/// and the connection stays open for the next request.
+#[test]
+fn sends_a_body_in_parts() {
+    let Some(server) = start("parts") else {
+        return;
+    };
+
+    let mut stream = connect(&server);
+
+    stream.write_all(b"GET /stream HTTP/1.1\r\n\r\n").unwrap();
+
+    let streamed = read_answer(&mut stream);
+
+    assert!(streamed.contains("content-length: 13\r\n"), "{streamed}");
+    assert!(streamed.ends_with("\r\n\r\none,two,three"), "{streamed}");
+
+    stream
+        .write_all(b"HEAD /stream HTTP/1.1\r\nConnection: close\r\n\r\n")
+        .unwrap();
+
+    let head = read_all(&mut stream);
+
+    assert!(head.contains("content-length: 13\r\n"), "{head}");
+    assert!(head.ends_with("\r\n\r\n"), "{head}");
+}
+
+/// A body that stops short of the length `begin` promised closes the
+/// connection, so the client knows it's cut short.
+#[test]
+fn closes_a_connection_whose_body_stops_short() {
+    let Some(server) = start("short") else {
+        return;
+    };
+
+    let answer = exchange(&server, "GET /short HTTP/1.1\r\n\r\n");
+
+    assert!(answer.contains("content-length: 13\r\n"), "{answer}");
+    assert!(answer.ends_with("\r\n\r\none,"), "{answer}");
+}

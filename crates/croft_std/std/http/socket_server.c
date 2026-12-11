@@ -52,9 +52,13 @@
 #define CONNECTIONS 2
 #endif
 
-/* What a connection is doing: open for requests, or sending an answer. */
+/* What a connection is doing: open for requests, sending an answer's head
+   and first part, between the parts of a body `begin` started, or sending
+   one of those parts. */
 #define OPEN 0
 #define SENDING 1
+#define STREAMING 2
+#define PART 3
 
 #ifndef CROFT_HAS_TASKS
 #define CROFT_WAIT_READ 1
@@ -62,7 +66,9 @@
 #endif
 
 /* One connection: its socket, or -1 when the slot is free, what it has read
-   and not yet handed out, and the answer it's sending. */
+   and not yet handed out, and the answer it's sending: its head, how much
+   of the piece being sent has gone, how many bytes of body are still owed
+   after it, and whether the body is left out, as for `head`. */
 typedef struct {
     int socket;
     int state;
@@ -70,8 +76,9 @@ typedef struct {
     size_t held;
     char in[HEAD_ROOM + CROFT_BYTES_CAPACITY];
     size_t head_length;
-    size_t body_length;
     size_t sent;
+    unsigned long owed;
+    croft_bool no_body;
     char head[ANSWER_ROOM];
 } connection;
 
@@ -627,8 +634,9 @@ void croft_server_read(const Std_Http_Connection *named, croft_option_Std_Http_R
         return;
     }
 
-    /* The client asked to close after the last answer. */
-    if (open->closing) {
+    /* The client asked to close after the last answer, or the last answer
+       stopped before its body was all sent. */
+    if (open->closing || open->state != OPEN) {
         close_connection(open);
         return;
     }
@@ -731,8 +739,10 @@ static void add_line(connection *open, const char *name, size_t name_length, con
     open->head[open->head_length++] = '\n';
 }
 
-/* Writes the head of the answer `response` to `request` into `open`. */
-static void write_head(connection *open, const Std_Http_Request *request, const Std_Http_Response *response)
+/* Writes the head of the answer `response` to `request` into `open`, for a
+   body of `length` bytes. */
+static void write_head(connection *open, const Std_Http_Request *request, const Std_Http_Response *response,
+                       unsigned long length)
 {
     croft_u16 entry;
     croft_bool no_body = response->status < 200 || response->status == 204 || response->status == 304;
@@ -765,7 +775,7 @@ static void write_head(connection *open, const Std_Http_Request *request, const 
     }
 
     if (!no_body) {
-        sprintf(number, "%u", (unsigned int) response->body.length);
+        sprintf(number, "%lu", length);
         add_line(open, "content-length", 14, number, strlen(number));
     }
 
@@ -776,46 +786,41 @@ static void write_head(connection *open, const Std_Http_Request *request, const 
     open->head[open->head_length++] = '\r';
     open->head[open->head_length++] = '\n';
 
-    open->body_length = no_body || request->method == Std_Http_Method_Head ? 0 : response->body.length;
+    open->no_body = no_body || request->method == Std_Http_Method_Head;
+    open->owed = open->no_body ? 0 : length;
     open->sent = 0;
     open->state = SENDING;
 }
 
-void croft_server_respond(const Std_Http_Request *request, const Std_Http_Response *response, croft_unit *out)
+/* Sends what's left of `first`, then `second`, counting from `open->sent`,
+   which is kept between calls. Gives back 0 once it's all sent, 1 when the
+   call gave up its task's turn and should return, or -1 once the
+   connection has closed. */
+static int send_out(connection *open, const char *first, size_t first_length, const unsigned char *second,
+                    size_t second_length)
 {
-    connection *open = find(&request->connection);
     unsigned long started_at = call_started();
     struct iovec parts[2];
     struct msghdr message;
     long count;
     int flags = 0;
 
-    (void) out;
-
-    if (open == 0) {
-        return;
-    }
-
-    if (open->state != SENDING) {
-        write_head(open, request, response);
-    }
-
 #ifdef MSG_NOSIGNAL
     flags = MSG_NOSIGNAL;
 #endif
 
-    while (open->sent < open->head_length + open->body_length) {
+    while (open->sent < first_length + second_length) {
         memset(&message, 0, sizeof message);
 
-        if (open->sent < open->head_length) {
-            parts[0].iov_base = open->head + open->sent;
-            parts[0].iov_len = open->head_length - open->sent;
-            parts[1].iov_base = (void *) response->body.items;
-            parts[1].iov_len = open->body_length;
-            message.msg_iovlen = open->body_length > 0 ? 2 : 1;
+        if (open->sent < first_length) {
+            parts[0].iov_base = (void *) (first + open->sent);
+            parts[0].iov_len = first_length - open->sent;
+            parts[1].iov_base = (void *) second;
+            parts[1].iov_len = second_length;
+            message.msg_iovlen = second_length > 0 ? 2 : 1;
         } else {
-            parts[0].iov_base = (void *) (response->body.items + (open->sent - open->head_length));
-            parts[0].iov_len = open->head_length + open->body_length - open->sent;
+            parts[0].iov_base = (void *) (second + (open->sent - first_length));
+            parts[0].iov_len = first_length + second_length - open->sent;
             message.msg_iovlen = 1;
         }
 
@@ -834,19 +839,132 @@ void croft_server_respond(const Std_Http_Request *request, const Std_Http_Respon
         if (count < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)
             && !past(started_at + CROFT_SERVER_SEND_TIMEOUT)) {
             if (wait_on(open->socket, CROFT_WAIT_WRITE, 1, started_at + CROFT_SERVER_SEND_TIMEOUT)) {
-                return;
+                return 1;
             }
 
             continue;
         }
 
         close_connection(open);
-        return;
+        return -1;
     }
 
+    return 0;
+}
+
+/* After the last of an answer: ready for the next request, or closed when
+   the client asked. */
+static void finish(connection *open)
+{
     open->state = OPEN;
 
     if (open->closing) {
         close_connection(open);
+    }
+}
+
+void croft_server_respond(const Std_Http_Request *request, const Std_Http_Response *response, croft_unit *out)
+{
+    connection *open = find(&request->connection);
+    size_t body;
+
+    (void) out;
+
+    if (open == 0) {
+        return;
+    }
+
+    if (open->state == STREAMING || open->state == PART) {
+        close_connection(open);
+        return;
+    }
+
+    if (open->state != SENDING) {
+        write_head(open, request, response, response->body.length);
+    }
+
+    body = open->no_body ? 0 : response->body.length;
+
+    if (send_out(open, open->head, open->head_length, response->body.items, body) == 0) {
+        finish(open);
+    }
+}
+
+void croft_server_begin(const Std_Http_Request *request, const Std_Http_Response *response, croft_int length,
+                        croft_unit *out)
+{
+    connection *open = find(&request->connection);
+    size_t body;
+
+    (void) out;
+
+    if (open == 0) {
+        return;
+    }
+
+    if (open->state == STREAMING || open->state == PART) {
+        close_connection(open);
+        return;
+    }
+
+    if (open->state != SENDING) {
+        write_head(open, request, response, (unsigned long) length);
+    }
+
+    body = open->no_body ? 0 : response->body.length;
+
+    if (send_out(open, open->head, open->head_length, response->body.items, body) != 0) {
+        return;
+    }
+
+    open->owed -= body;
+    open->state = STREAMING;
+
+    if (open->owed == 0) {
+        finish(open);
+    }
+}
+
+void croft_server_send(const Std_Http_Request *request, croft_bytes_view part, croft_unit *out)
+{
+    connection *open = find(&request->connection);
+    size_t length;
+    croft_bool too_long;
+
+    (void) out;
+
+    if (open == 0 || (open->state != STREAMING && open->state != PART)) {
+        return;
+    }
+
+    length = part.length;
+    too_long = !open->no_body && length > open->owed;
+
+    if (open->no_body) {
+        length = 0;
+    } else if (too_long) {
+        length = (size_t) open->owed;
+    }
+
+    if (open->state == STREAMING) {
+        open->sent = 0;
+        open->state = PART;
+    }
+
+    if (send_out(open, 0, 0, part.items, length) != 0) {
+        return;
+    }
+
+    open->owed -= length;
+    open->state = STREAMING;
+
+    /* A body longer than `begin` said would break the next answer. */
+    if (too_long) {
+        close_connection(open);
+        return;
+    }
+
+    if (open->owed == 0) {
+        finish(open);
     }
 }
