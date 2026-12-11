@@ -1,7 +1,8 @@
 [package]
 name = "server"
 
-# Short timeouts, so the tests for slow clients don't take long.
+# Short timeouts, so the tests for slow clients don't take long, and room
+# for bodies longer than a `Bytes` holds.
 [target.desktop]
 main = "Echo.run"
 tasks = 8
@@ -13,3 +14,4 @@ Server = "SocketServer"
 request_timeout = 1
 idle_timeout = 2
 send_timeout = 1
+body_length = 4096

@@ -7,6 +7,7 @@ context Http {
     Unreachable,
     TimedOut,
     TooLarge,
+    BODY_LENGTH,
     CurlHttp,
     Server,
     Connection,
@@ -30,8 +31,7 @@ context Http {
   // The server took longer than 30 seconds to answer.
   error TimedOut
 
-  // The answer's body is longer than the target's `bytes_length`, as
-  // many as a `Bytes` with no `Length` holds.
+  // The answer's body is longer than `BODY_LENGTH` bytes.
   error TooLarge
 
   enum HttpError {
@@ -39,6 +39,11 @@ context Http {
     include TimedOut
     include TooLarge
   }
+
+  // The most bytes a response's body holds. A target sets it with
+  // `body_length` in its `server` table in `croft.toml`; `croft check`
+  // reads this value.
+  const BODY_LENGTH: Int = 16384
 
   // The response from the server containing its status, headers, and the
   // body (following redirects). Headers longer than the target's
@@ -52,7 +57,7 @@ context Http {
     status: Int where Range(0, 999)
     headers: Map<String, String> where Length(0, 16)
     cookies: List<String> where Length(0, 8)
-    body: Bytes
+    body: Bytes where Length(0, BODY_LENGTH)
   }
 
   // Each request sends the URL, at most 1024 characters, borrowed for the

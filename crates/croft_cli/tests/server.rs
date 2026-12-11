@@ -210,3 +210,21 @@ fn closes_a_connection_whose_body_stops_short() {
     assert!(answer.contains("content-length: 13\r\n"), "{answer}");
     assert!(answer.ends_with("\r\n\r\none,"), "{answer}");
 }
+
+/// A response's body holds as many bytes as the target's `body_length`
+/// says, more than a `Bytes` with no `Length` holds.
+#[test]
+fn sends_a_body_as_long_as_body_length_allows() {
+    let Some(server) = start("long") else {
+        return;
+    };
+
+    let answer = exchange(
+        &server,
+        "GET /large?4096 HTTP/1.1\r\nConnection: close\r\n\r\n",
+    );
+
+    assert!(answer.starts_with("HTTP/1.1 200 OK\r\n"), "{answer}");
+    assert!(answer.contains("content-length: 4096\r\n"), "{answer}");
+    assert!(answer.ends_with(&format!("\r\n\r\n{}", "x".repeat(4096))));
+}

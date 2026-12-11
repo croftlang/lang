@@ -494,6 +494,14 @@ impl<'a> Checker<'a> {
         let found = self
             .find_path(scope, path)
             .filter(|found| found.kind == SymbolKind::Const)?;
+
+        if let Some(value) = (self.settings).get(&(found.context.clone(), found.name.clone())) {
+            return Some(Known::Number {
+                units: i128::from(*value),
+                places: 0,
+            });
+        }
+
         let owner = self.scope_of(&found);
         let constant = owner
             .context

@@ -112,6 +112,10 @@ impl<'a> Checker<'a> {
                 let constant = owner.consts.iter().find(|c| c.name.name == found.name)?;
                 let named = (found.context, found.name);
 
+                if let Some(number) = self.settings.get(&named) {
+                    return Some(*number);
+                }
+
                 if using.contains(&named) {
                     return None;
                 }

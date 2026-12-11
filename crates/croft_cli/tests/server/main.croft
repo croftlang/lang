@@ -3,7 +3,7 @@
 // port given as its first argument.
 context Site {
   import { Connection, Request, Response, Method } from Std.Http
-  import { join, to_bytes, to_int, to_text } from Std.Text
+  import { join, repeat, to_bytes, to_int, to_text } from Std.Text
 
   service Echo {
     calls { Console, Arguments }
@@ -41,7 +41,10 @@ context Site {
       if request.path == "/short" {
         Server.begin(request, text("one,"), 13)
       }
-      if request.path != "/stream" && request.path != "/short" {
+      if request.path == "/large" {
+        Server.respond(request, large(request.query.to_int().unwrap_or(0)))
+      }
+      if request.path != "/stream" && request.path != "/short" && request.path != "/large" {
         Server.respond(request, echo(request))
       }
     }
@@ -59,8 +62,15 @@ context Site {
     }
   }
 
+  // An answer whose body is `count` x's, as long as `body_length` allows,
+  // or longer, which breaks `Response`'s `Length`.
+  fn large(count: Int where Range(0, 8000)): Response = {
+    let filler: String where Length(0, 8000) = "x".repeat(count)
+    text(filler)
+  }
+
   // An answer whose body is `body`.
-  fn text(body: String): Response =
+  fn text(body: String where Length(0, 8000)): Response =
     Response { status: 200, headers: ["content-type": "text/plain"], cookies: [], body: body.to_bytes() }
 
   fn method_name(method: Method): String = match method {

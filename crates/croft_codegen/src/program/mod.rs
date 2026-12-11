@@ -265,7 +265,7 @@ impl<'a> Generator<'a> {
             .any(|adapter| adapter.context == "Std.Http" && adapter.name == "SocketServer");
 
         if serves {
-            let timeouts = self.server_timeouts;
+            let timeouts = self.server;
 
             out.push_str(&format!(
                 "/* The server's timeouts in milliseconds, from the target's `server` table. */\n#define CROFT_SERVER_REQUEST_TIMEOUT {}000UL\n#define CROFT_SERVER_IDLE_TIMEOUT {}000UL\n#define CROFT_SERVER_SEND_TIMEOUT {}000UL\n",
