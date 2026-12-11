@@ -5,7 +5,7 @@
 mod support;
 
 use std::fs;
-use std::io::Write;
+use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 
 use support::{compile, generate, has_c_compiler, run_program, run_program_at};
@@ -4130,6 +4130,60 @@ fn reads_lines_prints_errors_and_exits() {
     let stopped = run("go\nstop\nnever read\n", &["7"]);
     assert_eq!(String::from_utf8_lossy(&stopped.stdout), "2\ngo\n");
     assert_eq!(stopped.status.code(), Some(7));
+
+    fs::remove_dir_all(output).ok();
+}
+
+/// Each line `Console.print` writes goes out as it's printed, even to a
+/// pipe or a file, so a program that runs for a long time, such as a server
+/// whose output goes to a log, never holds its lines back.
+#[test]
+fn prints_each_line_as_it_goes() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/console_input");
+    let output = generate(&source, "test", "prints_as_it_goes");
+    let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let mut child = std::process::Command::new(output.join("program"))
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .expect("it runs");
+
+    // One line in, and the input kept open, so the program waits for more.
+    let mut stdin = child.stdin.take().expect("its input");
+    stdin.write_all(b"one\n").expect("a line written");
+    stdin.flush().expect("the line sent");
+
+    let stdout = child.stdout.take().expect("its output");
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut lines = std::io::BufReader::new(stdout).lines();
+        let first = lines.next().and_then(Result::ok);
+        let second = lines.next().and_then(Result::ok);
+        sender.send((first, second)).ok();
+    });
+
+    let printed = receiver.recv_timeout(std::time::Duration::from_secs(10));
+
+    child.kill().ok();
+    child.wait().ok();
+    drop(stdin);
+
+    assert_eq!(
+        printed.ok(),
+        Some((Some("3".to_string()), Some("one".to_string()))),
+        "the lines should come out while the program still runs"
+    );
 
     fs::remove_dir_all(output).ok();
 }

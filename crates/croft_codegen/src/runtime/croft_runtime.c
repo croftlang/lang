@@ -533,7 +533,11 @@ void croft_argument(croft_int index, char *out, croft_u16 *length, croft_u16 cap
 }
 
 /* A character at a time, since some machines' C libraries, such as
-   z88dk's for its test machine, write nothing to the screen through fwrite. */
+   z88dk's for its test machine, write nothing to the screen through fwrite.
+   Each line goes out as it's printed, even into a pipe or a file, where C
+   would otherwise hold lines back until its buffer fills, so a program that
+   runs for a long time, such as a server writing to a log, never loses or
+   delays them. z88dk's screen needs no flushing. */
 void croft_console_print(croft_string_view text, croft_unit *out)
 {
     croft_u16 index;
@@ -541,6 +545,9 @@ void croft_console_print(croft_string_view text, croft_unit *out)
         putchar(text.text[index]);
     }
     putchar('\n');
+#ifndef __Z88DK
+    fflush(stdout);
+#endif
     *out = 0;
 }
 
