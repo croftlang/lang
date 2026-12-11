@@ -168,7 +168,19 @@ impl<'g, 'a> Writer<'g, 'a> {
                 continue;
             }
 
-            let c = self.value(&argument.value, &ty);
+            // A map, set or option whose written type sizes what it holds is
+            // passed as it's kept: Std.Http's natives take its header maps,
+            // whose values the target's `header_length` sizes.
+            let (c, kept) = self.eval(&argument.value, Some(&ty));
+            let ty = match kept {
+                Type::Map(..) | Type::Set(_) | Type::Option(_)
+                    if unbounded(&kept) == unbounded(&ty) =>
+                {
+                    kept.clone()
+                }
+                _ => ty,
+            };
+            let c = self.convert(c, &kept, &ty);
             let c_type = self.gen.c_type(&ty);
 
             parameters.push(if self.gen.is_scalar(&ty) {

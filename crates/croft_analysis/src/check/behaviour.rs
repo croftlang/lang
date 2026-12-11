@@ -8,7 +8,7 @@ use crate::symbols::SymbolKind;
 
 impl<'a> Checker<'a> {
     /// Checks a function, service, translation, command or factory.
-    pub(super) fn check_function(&mut self, scope: &Scope, function: &FunctionDecl) {
+    pub(super) fn check_function(&mut self, scope: &Scope<'a>, function: &FunctionDecl) {
         let name = &function.name;
         let span = name.span;
 
@@ -56,7 +56,7 @@ impl<'a> Checker<'a> {
     }
 
     /// The first parameter of a constraint is the value it checks.
-    pub(super) fn check_constraint(&mut self, scope: &Scope, constraint: &ConstraintDecl) {
+    pub(super) fn check_constraint(&mut self, scope: &Scope<'a>, constraint: &ConstraintDecl) {
         if constraint.parameters.is_empty() {
             let message = format!(
                 "constraint `{}` needs the value it checks as its first parameter",

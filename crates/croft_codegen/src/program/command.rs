@@ -7,7 +7,7 @@ use croft_analysis::types::Resolved;
 use croft_analysis::Type;
 use croft_syntax::ast::{AggregateDecl, FunctionDecl, Invariant};
 
-use super::constraints::CheckPlace;
+use super::constraints::{CheckPlace, Checked};
 use crate::function::{OwnFields, Returns, Writer};
 use crate::names::{c_member_name, c_name, event_kind};
 use crate::Generator;
@@ -107,16 +107,17 @@ impl<'a> Generator<'a> {
             label: &label,
         };
 
-        let constraints = command
-            .parameters
-            .iter()
-            .flatten()
-            .map(|p| p.constraints.as_slice());
+        let declared = command.parameters.iter().flatten();
 
-        let checked: Vec<(String, Type, &[croft_syntax::ast::ConstraintUse])> = parameters
-            .iter()
-            .zip(constraints)
-            .map(|((name, ty), constraints)| (name.clone(), ty.clone(), constraints))
+        let checked: Vec<Checked> = (parameters.iter().zip(declared))
+            .map(|((name, ty), p)| {
+                (
+                    name.clone(),
+                    ty.clone(),
+                    &p.constraints[..],
+                    p.types.first(),
+                )
+            })
             .collect();
 
         if let Some(call) = self.argument_check(&name, &place, &checked) {
@@ -174,16 +175,17 @@ impl<'a> Generator<'a> {
             label: &label,
         };
 
-        let constraints = factory
-            .parameters
-            .iter()
-            .flatten()
-            .map(|p| p.constraints.as_slice());
+        let declared = factory.parameters.iter().flatten();
 
-        let checked: Vec<(String, Type, &[croft_syntax::ast::ConstraintUse])> = parameters
-            .iter()
-            .zip(constraints)
-            .map(|((name, ty), constraints)| (name.clone(), ty.clone(), constraints))
+        let checked: Vec<Checked> = (parameters.iter().zip(declared))
+            .map(|((name, ty), p)| {
+                (
+                    name.clone(),
+                    ty.clone(),
+                    &p.constraints[..],
+                    p.types.first(),
+                )
+            })
             .collect();
 
         if let Some(call) = self.argument_check(&name, &place, &checked) {

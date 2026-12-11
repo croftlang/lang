@@ -1,0 +1,73 @@
+// A constraint on a type argument sizes what the type holds, and checks it.
+// A visitor's headers keep values far longer than a string with no
+// `Length` holds, so each would be cut short and stop the program if its
+// map didn't keep them in their own size. With an argument, the program
+// breaks one constraint in a way known only while it runs.
+context Visitors
+
+import { Map } from Std.Collections
+import { repeat, to_int } from Std.Text
+
+error WrongAnswer
+
+value Visitor {
+  headers: Map<String where Length(1, 16), String where Length(0, 120)> where Length(0, 4)
+  names: List<String where Length(1, 40)> where Length(0, 3)
+  seat: Option<Int where Range(1, 9)>
+}
+
+value Pair<A, B> {
+  first: A
+  second: B
+}
+
+fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+  if ok {
+    Ok(Unit)
+  }
+  Err(WrongAnswer)
+}
+
+// A parameter and a result whose items are each up to 60 characters.
+fn longest(names: List<String where Length(0, 60)>): Option<String where Length(0, 60)> =
+  names.first()
+
+fn agent(): String = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Safari/605.1.15"
+
+service Start {
+  fn run(): Result<Unit, WrongAnswer> {
+    calls { Arguments }
+  } = {
+    let given = Arguments.all()
+    let chosen = given.first().unwrap_or("")
+    let more = given.length()
+    let visitor = Visitor {
+      headers: ["user-agent": agent(), "accept": "text/html"],
+      names: ["Ishbel Macleod of the Western Isles"],
+      seat: Some(3),
+    }
+    check(visitor.headers.get("user-agent") == Some(agent()))?
+    check(visitor.names.first() == Some("Ishbel Macleod of the Western Isles"))?
+    let more_headers = visitor.headers.set("referer", "x".repeat(110))
+    check(more_headers.get("referer").unwrap_or("").length() == 110)?
+    check(longest(["a".repeat(50)]).unwrap_or("").length() == 50)?
+    let kept: List<String where Length(0, 70)> = ["b".repeat(65)]
+    check(kept.first().unwrap_or("").length() == 65)?
+    let pair: Pair<String where Length(0, 50), Int> = Pair { first: "c".repeat(45), second: 1 }
+    check(pair.first.length() == 45)?
+
+    if chosen == "field" {
+      let broken = visitor with { seat: Some(9 + more) }
+    }
+    if chosen == "key" {
+      let broken = visitor with { headers: ["k".repeat(more - 1): "empty"] }
+    }
+    if chosen == "parameter" {
+      let longer = longest(["d".repeat(60 + more)])
+    }
+    if chosen == "let" {
+      let short: List<String where Length(2, 70)> = ["e".repeat(more - 1)]
+    }
+    Ok(Unit)
+  }
+}

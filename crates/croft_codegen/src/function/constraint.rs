@@ -4,11 +4,12 @@
 use croft_analysis::symbols::SymbolKind;
 use croft_analysis::types::Resolved;
 use croft_analysis::{Meaning, Type};
-use croft_syntax::ast::{Argument, ConstraintUse, Expr, ExprKind, UnaryOp};
+use croft_syntax::ast::{Argument, ConstraintUse, Expr, ExprKind, TypeExpr, UnaryOp};
 
 use super::range::c_number;
 use super::{Into, Writer};
 use crate::names::c_string;
+use crate::program::constraints::Checked;
 use crate::types::bounds::list_item;
 use crate::types::constant::{decimal_bound, evaluate};
 
@@ -23,6 +24,58 @@ impl<'g, 'a> Writer<'g, 'a> {
         what: &str,
     ) {
         self.check_constraint_with(value, ty, constraint, &[], what);
+    }
+
+    /// Writes a check of what `value`, of type `ty`, holds against the
+    /// constraints its written type, `written`, gives its type arguments:
+    /// each item of `List<String where Length(0, 8)>`, each key or value of
+    /// a map, an option's value or a result's success, however deep.
+    pub fn check_contents(&mut self, value: &str, ty: &Type, written: &TypeExpr, what: &str) {
+        let contents: Vec<(&str, &str, Type)> = match ty {
+            Type::List(item) | Type::SizedList(item, _) | Type::Set(item) => {
+                vec![("items", "each item", (**item).clone())]
+            }
+            Type::Map(key, item) => vec![
+                ("keys", "each key", (**key).clone()),
+                ("values", "each value", (**item).clone()),
+            ],
+            Type::Option(item) => vec![("some", "its value", (**item).clone())],
+            Type::Result(item, _) => vec![("ok", "its value", (**item).clone())],
+            _ => return,
+        };
+
+        for ((part, named, inner), argument) in contents.into_iter().zip(&written.arguments) {
+            if !has_constraint(argument) {
+                continue;
+            }
+
+            // An option's value and a result's success are there only
+            // when it has one; the items of a list, set or map are each
+            // checked in turn.
+            let inner_value = match part {
+                "some" | "ok" => {
+                    self.open(format!("if ({value}.{part})"));
+                    format!("{value}.value")
+                }
+                _ => {
+                    let index = self.index_variable();
+                    self.open(format!(
+                        "for ({index} = 0; {index} < {value}.length; {index}++)"
+                    ));
+                    format!("{value}.{part}[{index}]")
+                }
+            };
+
+            // `Holds: names: each value must satisfy Range(0, 5)`.
+            let what = format!("{what}: {named}");
+
+            if let Some(constraint) = &argument.constraint {
+                self.check_constraint(&inner_value, &inner, constraint, &what);
+            }
+
+            self.check_contents(&inner_value, &inner, argument, &what);
+            self.close();
+        }
     }
 
     /// Writes a check that stops the program when `value` breaks
@@ -92,8 +145,8 @@ impl<'g, 'a> Writer<'g, 'a> {
     /// call with its error when the constraint is broken. These are what the
     /// program does, not checks, so they are written whatever the target's
     /// `checks` setting.
-    pub fn constraint_failures(&mut self, parameters: &[(String, Type, &[ConstraintUse])]) {
-        for (parameter, ty, constraints) in parameters {
+    pub fn constraint_failures(&mut self, parameters: &[Checked]) {
+        for (parameter, ty, constraints, _) in parameters {
             for constraint in constraints.iter() {
                 let Some(error) = &constraint.error else {
                     continue;
@@ -449,4 +502,15 @@ fn literal(number: i64, original: &croft_syntax::ast::Expr) -> croft_syntax::ast
         span: original.span,
         id: original.id,
     }
+}
+
+/// Whether `ty`'s own constraint, or one on any type argument inside it,
+/// is there to check.
+pub fn has_constraint(ty: &TypeExpr) -> bool {
+    ty.constraint.is_some() || ty.arguments.iter().any(has_constraint)
+}
+
+/// Whether any type argument inside `ty` has a constraint of its own.
+pub fn has_contents_constraint(ty: &TypeExpr) -> bool {
+    ty.arguments.iter().any(has_constraint)
 }

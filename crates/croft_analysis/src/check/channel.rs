@@ -15,7 +15,7 @@ impl<'a> Checker<'a> {
     /// A channel holds a type the program declares, never an aggregate, and
     /// says with one `Length` how many it holds at once, a number known when
     /// the program is compiled. That number is kept for code generation.
-    pub(super) fn check_channel(&mut self, scope: &Scope, channel: &ChannelDecl) {
+    pub(super) fn check_channel(&mut self, scope: &Scope<'a>, channel: &ChannelDecl) {
         self.check_type(scope, &channel.item, false);
 
         let item = self.lower_type(scope, &channel.item);

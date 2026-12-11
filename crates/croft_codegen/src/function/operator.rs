@@ -108,6 +108,28 @@ impl<'g, 'a> Writer<'g, 'a> {
             };
         }
 
+        // An option, map, set or result is compared in a type with room for
+        // both sides as each is kept, so neither is cut short to match the
+        // other: one side may keep a header's value in 256 characters.
+        if matches!(op, Equal | NotEqual)
+            && matches!(
+                left_type,
+                Type::Option(_) | Type::Map(..) | Type::Set(_) | Type::Result(..)
+            )
+        {
+            let (left_c, left_kept) = self.eval(left, Some(&left_type));
+            let (right_c, right_kept) = self.eval(right, Some(&left_type));
+            let both = self.gen.wider(&left_kept, &right_kept);
+            let left_c = self.convert(left_c, &left_kept, &both);
+            let right_c = self.convert(right_c, &right_kept, &both);
+            let equal = self.equal(&left_c, &right_c, &both);
+
+            return match op {
+                Equal => equal,
+                _ => format!("(!{equal})"),
+            };
+        }
+
         let left_c = self.value(left, &left_type);
         let right_c = self.value(right, &left_type);
 

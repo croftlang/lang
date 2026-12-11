@@ -27,6 +27,7 @@ impl<'a> Checker<'a> {
 
             let given = format!("`{owner}` starts with");
             body.check_known_value(value, &field.constraints, &scope, &given, &field.name.name);
+            body.check_known_field_contents(value, field, &scope, &given);
         }
     }
 }

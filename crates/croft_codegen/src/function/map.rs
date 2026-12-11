@@ -59,7 +59,10 @@ impl<'g, 'a> Writer<'g, 'a> {
                     return format!("({index} < {map}.length)");
                 }
 
-                let found = self.temp(ty);
+                // The value found is kept in the size the map keeps it in.
+                let found_type = self.gen.keep_bound(&Type::option(value.clone()), ty);
+                let found = self.temp(&found_type);
+                let found = self.typed(found, &found_type);
 
                 self.open(format!("if ({index} < {map}.length)"));
                 self.line(format!("{found}.some = 1;"));
@@ -73,7 +76,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                 let copy = self.temp(&map_type);
                 self.line(format!("{copy} = {map};"));
                 self.map_set_in_place(&copy, &k, &v, &map_type);
-                copy
+                self.typed(copy, &map_type)
             }
             "remove" => {
                 let copy = self.temp(&map_type);
@@ -97,7 +100,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                 self.fill_index(&copy, &map_type);
                 self.close();
 
-                copy
+                self.typed(copy, &map_type)
             }
             _ => "0".to_string(),
         }

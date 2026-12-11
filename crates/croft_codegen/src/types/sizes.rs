@@ -228,6 +228,33 @@ impl Sizes {
         ty: &TypeExpr,
         constraints: &[ConstraintUse],
     ) {
+        // A type argument's own `Length`, as in `List<String where Length(0,
+        // 8)>`, counts as much as one on a field does, and so does an `each
+        // Length` on a list's items.
+        for argument in &ty.arguments {
+            let own = argument.constraint.as_deref().map(std::slice::from_ref);
+            self.add(
+                program,
+                model,
+                context,
+                aggregate,
+                argument,
+                own.unwrap_or(&[]),
+            );
+        }
+
+        if let ("List", [item]) = (type_name(&ty.path).as_str(), ty.arguments.as_slice()) {
+            let each: Vec<ConstraintUse> = (constraints.iter())
+                .filter(|c| c.each)
+                .map(|c| ConstraintUse {
+                    each: false,
+                    ..c.clone()
+                })
+                .collect();
+
+            self.add(program, model, context, aggregate, item, &each);
+        }
+
         let Some(longest) = constraints
             .iter()
             .filter(|r| !r.each && r.name.text() == "Length")

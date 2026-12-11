@@ -1,0 +1,5 @@
+[package]
+name = "type_argument_constraints"
+
+[target.test]
+main = "Start.run"

@@ -6,6 +6,7 @@ use croft_syntax::ast::{Argument, FieldValue};
 
 use super::{Into, Writer};
 use crate::names::{c_field, c_member_name, c_name, error_code};
+use crate::types::fields::is_text_or_bytes;
 
 impl<'g, 'a> Writer<'g, 'a> {
     /// `Position { x: 10, y: 20 }`, or an error with fields. A field left out
@@ -130,7 +131,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             // `field_type`, so only strings and `Bytes` are written apart.
             let kept_in_own_size = owner
                 .and_then(|owner| self.gen.own_size(owner, name))
-                .filter(|kept| !matches!(kept, Type::SizedList(..)));
+                .filter(is_text_or_bytes);
 
             // A list given to a field with a `Length` that runs out of room
             // says which field's `Length` it breaks.

@@ -85,6 +85,8 @@ pub fn renumber(
                     } => {
                         if let Some(ty) = ty {
                             types(ty);
+                            super::instantiate::lift(ty, constraints);
+                            in_type_constraints(ty, &mut each);
                         }
 
                         for constraint in constraints {
@@ -113,5 +115,21 @@ pub fn renumber(
                 each(&mut argument.value);
             }
         }
+    }
+}
+
+/// Calls `each` on the arguments of every type argument's constraint in
+/// `ty`, however deep.
+fn in_type_constraints(ty: &mut croft_syntax::ast::TypeExpr, each: &mut dyn FnMut(&mut Expr)) {
+    for argument in &mut ty.arguments {
+        if let Some(constraint) = &mut argument.constraint {
+            constraint.arguments.iter_mut().for_each(&mut *each);
+
+            if let Some(error) = &mut constraint.error {
+                each(error);
+            }
+        }
+
+        in_type_constraints(argument, each);
     }
 }

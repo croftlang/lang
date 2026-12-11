@@ -1,9 +1,10 @@
 //! Walking every constraint use in a file, wherever it's written: on a
-//! field, parameter, result or identity, after `invariant`, and on a `let`
-//! or loop counter inside any body.
+//! field, parameter, result or identity, on a type argument in any of their
+//! types, after `invariant`, and on a `let` or loop counter inside any body.
 
 use super::{
     ConstraintUse, Expr, ExprKind, Field, File, FunctionDecl, Invariant, Parameter, Statement,
+    TypeExpr,
 };
 
 /// Calls `each` with every constraint use in `file` and the name of the
@@ -95,6 +96,7 @@ pub fn each_constraint_use(file: &mut File, each: &mut dyn FnMut(&str, &mut Cons
 fn in_fields(fields: &mut [Field], each: &mut dyn FnMut(&mut ConstraintUse)) {
     for field in fields {
         field.constraints.iter_mut().for_each(&mut *each);
+        in_type(&mut field.ty, each);
 
         if let Some(value) = &mut field.value {
             in_expr(value, each);
@@ -117,6 +119,19 @@ fn in_invariants(invariants: &mut [Invariant], each: &mut dyn FnMut(&mut Constra
 fn in_parameters(parameters: &mut [Parameter], each: &mut dyn FnMut(&mut ConstraintUse)) {
     for parameter in parameters {
         parameter.constraints.iter_mut().for_each(&mut *each);
+        parameter.types.iter_mut().for_each(|ty| in_type(ty, each));
+    }
+}
+
+/// The constraint on each type argument in `ty`, however deep:
+/// `Length(0, 8)` in `List<String where Length(0, 8)>`.
+fn in_type(ty: &mut TypeExpr, each: &mut dyn FnMut(&mut ConstraintUse)) {
+    for argument in &mut ty.arguments {
+        if let Some(constraint) = &mut argument.constraint {
+            each(constraint);
+        }
+
+        in_type(argument, each);
     }
 }
 
@@ -127,6 +142,10 @@ fn in_function(function: &mut FunctionDecl, each: &mut dyn FnMut(&mut Constraint
     }
 
     function.return_constraints.iter_mut().for_each(&mut *each);
+
+    if let Some(ty) = &mut function.return_type {
+        in_type(ty, each);
+    }
 
     for line in &mut function.preconditions {
         in_expr(line, each);
@@ -210,9 +229,17 @@ fn in_expr(value: &mut Expr, each: &mut dyn FnMut(&mut ConstraintUse)) {
             for statement in statements {
                 match statement {
                     Statement::Let {
-                        constraints, value, ..
+                        ty,
+                        constraints,
+                        value,
+                        ..
                     } => {
                         constraints.iter_mut().for_each(&mut *each);
+
+                        if let Some(ty) = ty {
+                            in_type(ty, each);
+                        }
+
                         in_expr(value, each);
                     }
                     Statement::Set(_, value) | Statement::Expr(value) => in_expr(value, each),

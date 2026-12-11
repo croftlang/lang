@@ -5,11 +5,11 @@ use croft_analysis::builtin_members::zero_argument_method;
 use croft_analysis::standard::CONSOLE_CONTEXT;
 use croft_analysis::types::Resolved;
 use croft_analysis::Type;
-use croft_syntax::ast::{Argument, ConstraintUse, Expr, ExprKind};
+use croft_syntax::ast::{Argument, Expr, ExprKind};
 
 use super::{Into, Writer};
 use crate::names::c_member_name;
-use crate::program::constraints::CheckPlace;
+use crate::program::constraints::{CheckPlace, Checked};
 
 /// The most characters a whole number takes as text: `-2147483648`.
 const INT_DIGITS: i64 = 11;
@@ -51,12 +51,22 @@ impl<'g, 'a> Writer<'g, 'a> {
                 let (text, bounded) = self.bounded_view(receiver);
                 self.string_method((&text, &bounded), name, arguments, ty)
             }
-            Type::Map(key, value) => {
-                let map = self.value(receiver, &receiver_type);
+            // A map or set is used in the sizes it's kept in, such as a
+            // field's `Map<String where Length(0, 64), String>`.
+            Type::Map(..) => {
+                let (map, kept) = self.eval(receiver, Some(&receiver_type));
+                let Type::Map(key, value) = &kept else {
+                    return "0".to_string();
+                };
+
                 self.map_method(&map, key, value, name, arguments, ty)
             }
-            Type::Set(item) => {
-                let set = self.value(receiver, &receiver_type);
+            Type::Set(..) => {
+                let (set, kept) = self.eval(receiver, Some(&receiver_type));
+                let Type::Set(item) = &kept else {
+                    return "0".to_string();
+                };
+
                 self.set_method(&set, item, name, arguments)
             }
             Type::Bytes => {
@@ -227,10 +237,11 @@ impl<'g, 'a> Writer<'g, 'a> {
             *value = temp;
         }
 
-        let checked: Vec<(String, Type, &[ConstraintUse])> = (parameters.iter())
-            .zip(&operation.parameters)
-            .map(|((parameter, ty), (_, _, constraints))| {
-                (parameter.clone(), ty.clone(), *constraints)
+        let declared = (operation.parameters.iter()).zip(&operation.parameter_types);
+
+        let checked: Vec<Checked> = (parameters.iter().zip(declared))
+            .map(|((parameter, ty), ((_, _, constraints), written))| {
+                (parameter.clone(), ty.clone(), *constraints, *written)
             })
             .collect();
 

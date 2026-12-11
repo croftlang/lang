@@ -3,9 +3,9 @@
 use croft_analysis::symbols::SymbolKind;
 use croft_analysis::types::Resolved;
 use croft_analysis::Type;
-use croft_syntax::ast::{ConstraintUse, Expr, ExprKind};
+use croft_syntax::ast::{ConstraintUse, Expr, ExprKind, TypeExpr};
 
-use super::constraints::CheckPlace;
+use super::constraints::{CheckPlace, Checked};
 use super::inference::{is_inferable, TooLong, TooLongPlace, MOST_HELD};
 
 use crate::function::{Returns, Writer};
@@ -144,6 +144,12 @@ impl<'a> Generator<'a> {
         let context = &self.program.contexts[&found.context];
         let lengths: Vec<Vec<ConstraintUse>>;
 
+        // Each parameter's written type and the result's, for the
+        // constraints their type arguments have. A constraint's own
+        // parameters are checked where it's used.
+        let mut written: Vec<Option<&TypeExpr>> = Vec::new();
+        let mut result_written: Option<&TypeExpr> = None;
+
         let (result, declared, preconditions, body, constraints, return_constraints) = if found.kind
             == SymbolKind::Constraint
         {
@@ -187,6 +193,11 @@ impl<'a> Generator<'a> {
                 .map(|p| p.constraints.as_slice())
                 .collect();
 
+            written = (decl.parameters.iter().flatten())
+                .map(|p| p.types.first())
+                .collect();
+            result_written = decl.return_type.as_ref();
+
             (
                 result,
                 declared,
@@ -218,10 +229,11 @@ impl<'a> Generator<'a> {
             label: &found.name,
         };
 
-        let checked: Vec<(String, Type, &[ConstraintUse])> = parameters
-            .iter()
-            .zip(constraints)
-            .map(|((name, ty), constraints)| (name.clone(), ty.clone(), constraints))
+        let checked: Vec<Checked> = (parameters.iter().zip(constraints).enumerate())
+            .map(|(index, ((name, ty), constraints))| {
+                let written = written.get(index).copied().flatten();
+                (name.clone(), ty.clone(), constraints, written)
+            })
             .collect();
 
         // Every copy of a constraint shares one check of its arguments.
@@ -239,7 +251,9 @@ impl<'a> Generator<'a> {
             let value =
                 writer.growing_into(length, |writer| writer.value_into("(*out)", body, &result));
 
-            if let Some(check) = self.result_check(name, &place, &result, return_constraints) {
+            if let Some(check) =
+                self.result_check(name, &place, &result, return_constraints, result_written)
+            {
                 let passed = writer.pass(value.clone(), &result);
                 writer.checked_call(&format!("{check}({passed});"));
             }

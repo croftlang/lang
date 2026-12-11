@@ -9,9 +9,8 @@
 use croft_analysis::symbols::SymbolKind;
 use croft_analysis::types::Resolved;
 use croft_analysis::{StorageShape, Type, KEY_LENGTH};
-use croft_syntax::ast::ConstraintUse;
 
-use super::constraints::CheckPlace;
+use super::constraints::{CheckPlace, Checked};
 use super::layout::layout_hash;
 use super::serialize::Direction;
 use crate::names::{aggregate_kind, c_member_name, c_name, c_parameter, c_string, error_code};
@@ -77,9 +76,11 @@ impl<'a> Generator<'a> {
                         label: &label,
                     };
 
-                    let checked: Vec<(String, Type, &[ConstraintUse])> = (operation.parameters)
-                        .iter()
-                        .map(|(name, ty, constraints)| (name.clone(), ty.clone(), *constraints))
+                    let checked: Vec<Checked> = (operation.parameters.iter())
+                        .zip(&operation.parameter_types)
+                        .map(|((name, ty, constraints), written)| {
+                            (name.clone(), ty.clone(), *constraints, *written)
+                        })
                         .collect();
 
                     let check = self
