@@ -20,7 +20,7 @@ static croft_task_frame *croft_tasks_start(croft_u16 kind)
     croft_tasks[index].timer = 0;
     croft_tasks_due[croft_tasks_due_count++] = index;
     croft_task_count++;
-    return &croft_tasks[index].frame;
+    return &croft_task_frames[index];
 }
 
 /* Gives the tasks a turn while code outside them waits on a channel, or

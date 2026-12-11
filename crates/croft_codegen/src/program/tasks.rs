@@ -180,11 +180,11 @@ impl<'a> Generator<'a> {
         out.push_str("} croft_task_frame;\n\n");
 
         out.push_str(
-            "/* A task in a slot: which operation it runs, whether the slot is in\n   use, what it's waiting for, where its deadline is among the timers\n   (one past its place, or 0 when it has none), when its native call\n   started, and the frame its operation's variables live in. */\ntypedef struct {\n    croft_u16 kind;\n    croft_bool used;\n    croft_bool waiting;\n    croft_bool calling;\n    croft_bool timed;\n    croft_u16 timer;\n    int socket;\n    int events;\n    croft_ms deadline;\n    croft_ms started;\n    croft_task_frame frame;\n} croft_task;\n\n",
+            "/* A task in a slot: which operation it runs, whether the slot is in\n   use, what it's waiting for, where its deadline is among the timers\n   (one past its place, or 0 when it has none), and when its native call\n   started. The frame its operation's variables live in is kept in\n   croft_task_frames, apart from these, so looking through the slots\n   touches no frame. */\ntypedef struct {\n    croft_u16 kind;\n    croft_bool used;\n    croft_bool waiting;\n    croft_bool calling;\n    croft_bool timed;\n    croft_u16 timer;\n    int socket;\n    int events;\n    croft_ms deadline;\n    croft_ms started;\n} croft_task;\n\n",
         );
 
         out.push_str(
-            "static croft_task croft_tasks[CROFT_TASK_SLOTS];\nstatic croft_u16 croft_task_count = 0;\n\n/* The slots of the tasks due a turn, in the order they became due, and\n   the slots taking the turn under way. A turn only looks at these, so\n   tasks waiting on sockets cost it nothing. */\nstatic croft_u16 croft_tasks_due[CROFT_TASK_SLOTS];\nstatic croft_u16 croft_tasks_due_count = 0;\nstatic croft_u16 croft_tasks_this_turn[CROFT_TASK_SLOTS];\n\n/* The slots of the tasks waiting with a deadline, as a heap with the\n   soonest deadline first. */\nstatic croft_u16 croft_tasks_timers[CROFT_TASK_SLOTS];\nstatic croft_u16 croft_tasks_timer_count = 0;\n\n",
+            "static croft_task croft_tasks[CROFT_TASK_SLOTS];\nstatic croft_task_frame croft_task_frames[CROFT_TASK_SLOTS];\nstatic croft_u16 croft_task_count = 0;\n\n/* The slots of the tasks due a turn, in the order they became due, and\n   the slots taking the turn under way. A turn only looks at these, so\n   tasks waiting on sockets cost it nothing. */\nstatic croft_u16 croft_tasks_due[CROFT_TASK_SLOTS];\nstatic croft_u16 croft_tasks_due_count = 0;\nstatic croft_u16 croft_tasks_this_turn[CROFT_TASK_SLOTS];\n\n/* The slots of the tasks waiting with a deadline, as a heap with the\n   soonest deadline first. */\nstatic croft_u16 croft_tasks_timers[CROFT_TASK_SLOTS];\nstatic croft_u16 croft_tasks_timer_count = 0;\n\n",
         );
 
         out.push_str(WAITING);
@@ -201,7 +201,7 @@ impl<'a> Generator<'a> {
 
         for name in &spawned {
             out.push_str(&format!(
-                "    case {name}_TASK:\n        return {name}_step(&task->frame.{name});\n"
+                "    case {name}_TASK:\n        return {name}_step(&croft_task_frames[task - croft_tasks].{name});\n"
             ));
         }
 
