@@ -690,7 +690,14 @@ sees it. Its `SocketServer` adapter uses POSIX sockets. How long a client
 gets to send a request, to send the next one on an open connection and to
 take a response are set in `croft.toml` with `request_timeout`,
 `idle_timeout` and `send_timeout`, in seconds, under the target's `server`
-table. They're 30, 60 and 30 when it doesn't say.
+table. They're 30, 60 and 30 when it doesn't say. A `Response`'s body holds
+up to `BODY_LENGTH` bytes, a constant of `Std.Http` that the target's
+`body_length` sets under the same table, 16384 when it doesn't say. Only
+response bodies take that size, so a page needn't make every `Bytes` in the
+program as large, and a body larger than it goes out in parts with
+`Server.begin` and `Server.send`, or straight from a file with
+`Server.send_file`. `croft check` checks a body it can work out against
+16384.
 A header whose name or value holds a carriage return, a line feed or a NUL,
 which could slip another header in, or whose name is empty or holds a colon,
 fails the request with `Unreachable` before anything is sent. The headers go
