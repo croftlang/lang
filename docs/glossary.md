@@ -648,6 +648,24 @@ last answer's status, headers, cookies and body. A 303 turns any request into a 
 and a 301 or 302 turns a `post` into one, each leaving the body behind; 307 and
 308 keep the method and the body. It speaks only http and https, redirects included: any other URL,
 such as `file:///etc/passwd`, and an eleventh redirect fail with `Unreachable`.
+`Std.Http` also has the `Server` port, for answering requests rather than
+making them. `Server.listen(port)` starts listening on every network
+interface, or fails with `PortInUse` or `CantListen`. `Server.accept()` waits
+for the next connection and gives it back as a `Connection`, or `None` when
+the server isn't listening. A program spawns a task for each connection, and
+the task calls `Server.read(connection)` for each request on it, which gives
+back a `Request` (its `connection`, `method`, `path`, `query`, `headers` with
+names in lower case, and `body`), or `None` once the connection has closed.
+`Server.respond(request, response)` answers it with a `Response`, whose
+status must be from 100 to 599. A connection stays open for the next
+request unless the client asks to close it. The adapter answers a request
+that's broken with 400, one too large for its fields with 413 and one
+that's too slow with 408, then closes the connection, so Croft code never
+sees it. Its `SocketServer` adapter uses POSIX sockets. How long a client
+gets to send a request, to send the next one on an open connection and to
+take a response are set in `croft.toml` with `request_timeout`,
+`idle_timeout` and `send_timeout`, in seconds, under the target's `server`
+table. They're 30, 60 and 30 when it doesn't say.
 A header whose name or value holds a carriage return, a line feed or a NUL,
 which could slip another header in, or whose name is empty or holds a colon,
 fails the request with `Unreachable` before anything is sent. The headers go
@@ -789,8 +807,8 @@ either one.
 `croft.toml`, beside the source files. Like Rust's `Cargo.toml`, it holds what
 is about the build rather than the domain: the program's name, and for each
 target the adapter that fills each port (`Clock = "SystemClock"`), the C
-files holding its native functions, the number of task slots (`tasks`), and
-optionally a `main` operation to run instead of the domain. A project without one runs its domain on one
+files holding its native functions, the number of task slots (`tasks`), the
+server's timeouts (`[target.desktop.server]`), and optionally a `main` operation to run instead of the domain. A project without one runs its domain on one
 `desktop` target with no adapters.
 
 ### Domain
