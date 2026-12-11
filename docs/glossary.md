@@ -475,7 +475,11 @@ until one of them finishes.
 ### Scheduler
 The C that gives tasks their turns. It's written into a program only when
 the program uses `spawn` or a channel. Today's scheduler gives each task a
-turn in order, on one core.
+turn in order, on one core. When a task's own port call has to wait on a
+socket, such as a connection with nothing to read yet, the task gives up its
+turn and the others run until the socket is ready. This needs the adapter's
+native C to wait through the scheduler. An adapter that doesn't holds up
+every task while it waits.
 
 ### Channel
 A queue of messages, the values that tasks pass to each other, declared in a
