@@ -95,3 +95,37 @@ fn spawns_only_operations_that_give_back_unit() {
         "`spawn` only starts an operation that gives back `Unit`, since nothing waits for its result, but `Desk.count` gives back `Int`; have it handle its own errors",
     );
 }
+
+#[test]
+fn spawns_no_tasks_from_a_task() {
+    assert_error(
+        &office(
+            "service Desk {\n\
+             export { open }\n\
+             calls { Log }\n\
+             fn open() = spawn note(\"a\")\n\
+             fn note(entry: String) = {\n spawn write(entry)\n}\n\
+             fn write(entry: String) = Log.write(entry)\n}",
+        ),
+        "`Desk.note` can't spawn tasks, because `spawn` starts it as a task and a task can't start tasks of its own",
+    );
+}
+
+#[test]
+fn spawns_no_tasks_from_what_a_task_calls() {
+    assert_error(
+        &office(
+            "service Desk {\n\
+             export { open }\n\
+             calls { Log }\n\
+             fn open() = spawn note(\"a\")\n\
+             fn note(entry: String) = Notes.keep(entry)\n}\n\
+             service Notes {\n\
+             export { keep }\n\
+             calls { Log }\n\
+             fn keep(entry: String) = {\n spawn Notes.write(entry)\n}\n\
+             fn write(entry: String) = Log.write(entry)\n}",
+        ),
+        "`Notes.keep` can't spawn tasks, because the task `Desk.note` calls it and a task can't start tasks of its own",
+    );
+}

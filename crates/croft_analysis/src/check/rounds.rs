@@ -145,6 +145,7 @@ fn check_round(
 
     checker.check_cycles();
     checker.check_recursion();
+    checker.check_task_spawns();
 
     for (message, span) in checker.faults.get_mut().unreported() {
         checker.error(message, span);

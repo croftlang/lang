@@ -36,6 +36,7 @@ mod rounds;
 mod saved_fields;
 mod services;
 mod storage_key;
+mod tasks;
 #[cfg(test)]
 mod tests;
 mod type_arguments;

@@ -25,11 +25,11 @@ use crate::types::{Resolved, Type};
 
 /// A declaration that runs or is checked when it's used: the context
 /// declaring it, and its name.
-type Declaration = (String, String);
+pub(super) type Declaration = (String, String);
 
 /// How one declaration leads to running another.
 #[derive(Debug, Clone, Copy, PartialEq)]
-enum Step {
+pub(super) enum Step {
     /// A call by name, of a function, operation, factory or constraint.
     Calls,
     /// A constraint a parameter, field, `let` or loop counter uses, or a
@@ -56,10 +56,10 @@ impl Step {
 
 /// One declaration of the call graph: its kind, where its name is written,
 /// and what it leads to running, in the order written, once each.
-struct Node {
-    kind: SymbolKind,
-    span: Span,
-    steps: Vec<(Declaration, Step)>,
+pub(super) struct Node {
+    pub(super) kind: SymbolKind,
+    pub(super) span: Span,
+    pub(super) steps: Vec<(Declaration, Step)>,
 }
 
 impl<'a> Checker<'a> {
@@ -127,7 +127,7 @@ impl<'a> Checker<'a> {
     /// Every declaration that runs or is checked when used, and what each
     /// leads to running. Generic templates are left out: their instances
     /// stand for them.
-    fn call_graph(&self) -> HashMap<Declaration, Node> {
+    pub(super) fn call_graph(&self) -> HashMap<Declaration, Node> {
         let mut nodes = HashMap::new();
 
         for context in self.program.contexts.values() {

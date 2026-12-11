@@ -454,7 +454,9 @@ services. The operation it starts must give back `Unit`, since nothing waits
 for a result, so the task handles its own errors. The task gets its own copy
 of every argument, strings and `Bytes` included. A task can't outlive the
 operation that spawned it: when that operation reaches its end, it waits
-there until all of its tasks have finished.
+there until all of its tasks have finished. A task can't spawn tasks of its
+own, so neither the operation `spawn` starts nor any operation it calls may
+use `spawn`.
 
 ### Task
 An operation started by `spawn`, running beside the operation that started
