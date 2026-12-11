@@ -461,16 +461,16 @@ use `spawn`.
 ### Task
 An operation started by `spawn`, running beside the operation that started
 it and any other tasks. Tasks take turns: a task pauses just before each
-port call written in its own operation, and the next task gets a turn. An
-operation the task calls runs to its end without pausing, and plain
-functions never pause.
+port call, in its own operation or in any operation it calls, and the next
+task gets a turn. Plain functions never pause, since they can't call ports.
 
 ### Task slot
 Room for one task. Each target has a fixed number of them, set with `tasks`
 in `croft.toml`, or 16 when it doesn't say. Every slot is as big as the
-largest operation any `spawn` starts, so the program never allocates memory
-for a task. When every slot is in use, `spawn` gives the running tasks turns
-until one of them finishes.
+largest operation any `spawn` starts, including the operations it calls
+that can pause, so the program never allocates memory for a task. When
+every slot is in use, `spawn` gives the running tasks turns until one of
+them finishes.
 
 ### Scheduler
 The C that gives tasks their turns. It's written into a program only when
