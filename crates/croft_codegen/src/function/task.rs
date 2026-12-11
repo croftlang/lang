@@ -344,6 +344,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                 body.push(format!("{indent}if (croft_tasks_gave_up) {{"));
                 body.push(format!("{indent}    return CROFT_TASK_WAITING;"));
                 body.push(format!("{indent}}}"));
+                body.push(format!("{indent}croft_tasks_call_done();"));
                 continue;
             }
 

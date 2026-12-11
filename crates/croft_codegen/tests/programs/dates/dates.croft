@@ -11,6 +11,8 @@ error WrongAnswer
 adapter FixedClock for Clock {
     fn today() = Date { year: 2026, month: 11, day: 27 }
     fn now() = Time { hour: 23, minute: 59, second: 59 }
+    fn wait(milliseconds) = Unit
+    fn elapsed() = 0
 }
 
 fn check(ok: Bool): Result<Unit, WrongAnswer> = {

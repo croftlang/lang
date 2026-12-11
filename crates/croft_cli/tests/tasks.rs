@@ -6,7 +6,9 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::{Command, Output};
 
-/// A service that spawns tasks which print a word.
+/// A service that spawns tasks which print a word. A task keeps its own
+/// variables in its slot, so `loud`, a plain function with a long string
+/// on the stack, makes the step the deepest way down.
 const SOURCE: &str = "\
 context Probe {
   service Start {
@@ -17,8 +19,10 @@ context Probe {
       spawn shout(\"two\")
     }
 
-    fn shout(word: String) = Console.print(word + \"!\")
+    fn shout(word: String) = Console.print(loud(word))
   }
+
+  fn loud(word: String): String where Length(0, 200) = word + word + word + \"!\"
 }
 ";
 
@@ -103,7 +107,7 @@ fn size_counts_task_slots_and_steps() {
     );
 
     assert!(
-        printed[2].contains("croft_tasks_turn > Probe_Start_shout_step"),
+        printed[2].contains("croft_tasks_turn > Probe_Start_shout_step > Probe_loud"),
         "the deepest stack doesn't go through the step:\n{}",
         printed[2]
     );

@@ -1,6 +1,7 @@
-//! Native adapter functions that wait on a socket through the scheduler:
-//! a task gives up its turn, and code outside the tasks gives them turns,
-//! until the socket is ready. The program in `tests/waits` uses a pipe.
+//! Native adapter functions that wait through the scheduler: a task gives
+//! up its turn, and code outside the tasks gives them turns, until a socket
+//! is ready or a time comes. The program in `tests/waits` uses a pipe, and
+//! the one in `tests/timers` uses `Clock.wait`.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -19,31 +20,41 @@ fn has_c_compiler() -> bool {
         .is_ok_and(|output| output.status.success())
 }
 
-/// A copy of `tests/waits` in a fresh folder for `target`, so the tests
-/// don't build over each other.
-fn project(target: &str) -> PathBuf {
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/waits");
-    let folder =
-        std::env::temp_dir().join(format!("croft_cli_waits_{target}_{}", std::process::id()));
+/// A copy of `tests/<program>` in a fresh folder for `target`, so the
+/// tests don't build over each other.
+fn project(program: &str, target: &str) -> PathBuf {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join(program);
+    let folder = std::env::temp_dir().join(format!(
+        "croft_cli_{program}_{target}_{}",
+        std::process::id()
+    ));
 
     fs::remove_dir_all(&folder).ok();
     fs::create_dir_all(&folder).unwrap();
 
-    for file in ["croft.toml", "main.croft", "pipe.c"] {
-        fs::copy(source.join(file), folder.join(file)).unwrap();
+    for entry in fs::read_dir(&source).unwrap() {
+        let path = entry.unwrap().path();
+        fs::copy(&path, folder.join(path.file_name().unwrap())).unwrap();
     }
 
     folder
 }
 
-/// What the program prints when built and run for `target`.
+/// What the pipe program prints when built and run for `target`.
 fn run(target: &str) -> Option<String> {
+    run_program("waits", target)
+}
+
+/// What `tests/<program>` prints when built and run for `target`.
+fn run_program(program: &str, target: &str) -> Option<String> {
     if !has_c_compiler() {
         eprintln!("skipping: no C compiler named `cc`");
         return None;
     }
 
-    let folder = project(target);
+    let folder = project(program, target);
     let mut child = Command::new(env!("CARGO_BIN_EXE_croft"))
         .arg("run")
         .arg(&folder)
@@ -120,4 +131,38 @@ fn gives_up_a_task_turn_in_operations_it_calls() {
     };
 
     assert_eq!(printed, "waiting\none\nreading\ntwo\nwrote\nread 14\n");
+}
+
+/// Tasks waiting for different times finish in the order their time comes,
+/// and together take about as long as the longest wait.
+#[test]
+fn gives_up_a_task_turn_while_it_waits_for_a_time() {
+    let Some(printed) = run_program("timers", "tasks") else {
+        return;
+    };
+
+    assert_eq!(
+        printed,
+        "first\nfast\nmiddle\nslow\ntook about as long as the longest wait\n"
+    );
+}
+
+/// Code outside the tasks gives them turns while it waits for a time.
+#[test]
+fn gives_the_tasks_turns_while_code_outside_them_waits_for_a_time() {
+    let Some(printed) = run_program("timers", "outside") else {
+        return;
+    };
+
+    assert_eq!(printed, "task\noutside\n");
+}
+
+/// A program with no tasks waits for the time on its own.
+#[test]
+fn waits_for_a_time_without_tasks() {
+    let Some(printed) = run_program("timers", "alone") else {
+        return;
+    };
+
+    assert_eq!(printed, "waited\n");
 }

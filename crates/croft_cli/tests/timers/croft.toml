@@ -1,0 +1,23 @@
+[package]
+name = "timers"
+
+# Tasks wait for different times, and finish in the order their time comes.
+[target.tasks]
+main = "Start.run"
+
+[target.tasks.adapters]
+Clock = "SystemClock"
+
+# Code outside the tasks waits while they wait too.
+[target.outside]
+main = "Start.outside"
+
+[target.outside.adapters]
+Clock = "SystemClock"
+
+# A program with no tasks waits on its own.
+[target.alone]
+main = "Start.alone"
+
+[target.alone.adapters]
+Clock = "SystemClock"
