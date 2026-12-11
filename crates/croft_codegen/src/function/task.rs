@@ -19,6 +19,9 @@ pub(crate) const PAUSE: &str = "/* croft: pause */";
 pub struct TaskFunctions {
     /// The frame's `typedef`, named `<function>_frame`.
     pub frame: String,
+    /// The step function's prototype, so the scheduler can call it before
+    /// it's defined.
+    pub step: String,
     /// The step and spawn functions.
     pub functions: String,
     /// The spawn function's prototype, for `program.h`.
@@ -178,8 +181,10 @@ impl<'g, 'a> Writer<'g, 'a> {
             body.push(in_frame(line, &names));
         }
 
+        let step_signature = format!("static int {step}({frame} *f)");
+
         let mut step_function = format!(
-            "/* {function} as a task: one turn, up to its next pause. */\nstatic int {step}(void *frame)\n{{\n    {frame} *f = ({frame} *) frame;\n    {result_type} *out = &f->result;\n\n    (void) out;\n"
+            "/* {function} as a task: one turn, up to its next pause. */\n{step_signature}\n{{\n    {result_type} *out = &f->result;\n\n    (void) out;\n"
         );
 
         if pauses > 0 {
@@ -211,7 +216,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         let signature = format!("void {spawn}({list})");
 
         let mut spawn_function = format!(
-            "{signature}\n{{\n    {frame} *f = ({frame} *) croft_tasks_start({step});\n\n    f->resume = 0;\n"
+            "{signature}\n{{\n    {frame} *f = &croft_tasks_start({function}_TASK)->{function};\n\n    f->resume = 0;\n"
         );
 
         for copy in copies {
@@ -222,6 +227,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         TaskFunctions {
             frame: frame_definition,
+            step: format!("{step_signature};"),
             functions: format!("{step_function}{spawn_function}"),
             prototype: format!("{signature};"),
         }

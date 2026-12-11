@@ -75,7 +75,7 @@ impl<'a> Generator<'a> {
 
     /// A C union of `members`: as large as the largest, rounded up as a
     /// struct is.
-    fn union(&self, members: impl IntoIterator<Item = Layout>) -> Layout {
+    pub(crate) fn union(&self, members: impl IntoIterator<Item = Layout>) -> Layout {
         let mut size = 0;
         let mut align = self.sizes.struct_alignment;
 
@@ -134,7 +134,7 @@ impl<'a> Generator<'a> {
             "int" | "unsigned int" => self.scalar(self.sizes.pointer_size.min(4)),
             "croft_int" | "croft_i32" | "long" | "unsigned long" => self.scalar(4),
             "double" => self.scalar(8),
-            "croft_string_view" => {
+            "croft_string_view" | "croft_bytes_view" => {
                 self.record([self.scalar(self.sizes.pointer_size), self.scalar(2)])
             }
             _ => {

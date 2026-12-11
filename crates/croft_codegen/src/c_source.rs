@@ -94,6 +94,35 @@ pub fn globals(c: &str) -> Vec<Declaration> {
         .collect()
 }
 
+/// The structs and unions the C names with `typedef` at the left edge, such
+/// as a task's frame: each name, whether it's a union, and its fields.
+pub fn typedefs(c: &str) -> HashMap<String, (bool, Vec<Declaration>)> {
+    let mut found = HashMap::new();
+    let mut open: Option<(bool, Vec<Declaration>)> = None;
+
+    for line in c.lines() {
+        if line == "typedef struct {" || line == "typedef union {" {
+            open = Some((line == "typedef union {", Vec::new()));
+            continue;
+        }
+
+        let Some((union, fields)) = open.as_mut() else {
+            continue;
+        };
+
+        if let Some(name) = (line.strip_prefix("} ")).and_then(|rest| rest.strip_suffix(';')) {
+            found.insert(name.to_string(), (*union, std::mem::take(fields)));
+            open = None;
+            continue;
+        }
+
+        let field = (line.trim().strip_suffix(';')).and_then(declaration);
+        fields.extend(field);
+    }
+
+    found
+}
+
 /// The whole numbers the C names with `#define`, such as
 /// `#define CROFT_EVENT_CAPACITY 16`.
 pub fn defines(c: &str) -> HashMap<String, i64> {
@@ -220,7 +249,7 @@ fn after_quoted(characters: &[char], start: usize) -> usize {
 /// Tests for reading generated C.
 #[cfg(test)]
 mod tests {
-    use super::{defines, functions, globals, Declaration};
+    use super::{defines, functions, globals, typedefs, Declaration};
 
     /// A declaration of `variable` with type `c_type`.
     fn declared(c_type: &str, variable: &str) -> Declaration {
@@ -280,5 +309,30 @@ mod tests {
             ]
         );
         assert_eq!(defines(c).get("CROFT_EVENT_CAPACITY"), Some(&16));
+    }
+
+    /// Structs and unions written with `typedef` are read with their fields.
+    #[test]
+    fn reads_the_structs_and_unions_it_names() {
+        let c = "typedef struct {\n    croft_u16 resume;\n    const Shop_Crate *p_crate;\n    croft_text_8 t[2];\n} Shop_pack_frame;\n\n\
+                 typedef union {\n    Shop_pack_frame Shop_pack;\n} croft_task_frame;\n";
+
+        let read = typedefs(c);
+
+        assert_eq!(
+            read["Shop_pack_frame"],
+            (
+                false,
+                vec![
+                    declared("croft_u16", "resume"),
+                    declared("Shop_Crate", "*p_crate"),
+                    declared("croft_text_8", "t[2]"),
+                ]
+            )
+        );
+        assert_eq!(
+            read["croft_task_frame"],
+            (true, vec![declared("Shop_pack_frame", "Shop_pack")])
+        );
     }
 }

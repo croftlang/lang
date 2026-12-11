@@ -178,7 +178,9 @@ pub(crate) fn generate_with_defaults(
     let globals: Vec<Declaration> = c.iter().flat_map(|c| c_source::globals(c)).collect();
 
     let pointer = generator.scalar(generator.sizes.pointer_size);
-    let layout = |c_type: &str| generator.c_type_layout(c_type);
+    let typedefs: HashMap<String, (bool, Vec<Declaration>)> =
+        c.iter().flat_map(|c| c_source::typedefs(c)).collect();
+    let layout = |c_type: &str| c_layout(&generator, &typedefs, pointer, &counts, c_type);
     let frames = frames(&functions, pointer, &counts, layout);
 
     let report = SizeReport {
@@ -296,6 +298,48 @@ impl<'a> Generator<'a> {
             })
             .collect()
     }
+}
+
+/// How the C type `c_type` sits in memory: a type of the program's, a whole
+/// number passed in a narrow type (`CROFT_RANGED(croft_u8)`, which is a
+/// `croft_int` when checks are on), or a struct or union the C names with
+/// `typedef` itself, such as a task's frame, laid out from its fields.
+fn c_layout(
+    generator: &Generator,
+    typedefs: &HashMap<String, (bool, Vec<Declaration>)>,
+    pointer: Layout,
+    counts: &HashMap<String, i64>,
+    c_type: &str,
+) -> Option<Layout> {
+    if let Some(layout) = generator.c_type_layout(c_type) {
+        return Some(layout);
+    }
+
+    if let Some(inner) = (c_type.strip_prefix("CROFT_RANGED(")).and_then(|t| t.strip_suffix(')')) {
+        let kept = if generator.checks() {
+            "croft_int"
+        } else {
+            inner
+        };
+
+        return generator.c_type_layout(kept);
+    }
+
+    let (union, fields) = typedefs.get(c_type)?;
+
+    let laid_out: Vec<Layout> = (fields.iter())
+        .map(|field| {
+            let item = c_layout(generator, typedefs, pointer, counts, &field.c_type)
+                .unwrap_or(Layout { size: 0, align: 1 });
+
+            variable_layout(&field.variable, item, pointer, counts)
+        })
+        .collect();
+
+    Some(match union {
+        true => generator.union(laid_out),
+        false => generator.record(laid_out),
+    })
 }
 
 /// The functions whose own variables take the most stack, largest first,
