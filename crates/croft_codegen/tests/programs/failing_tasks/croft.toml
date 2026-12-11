@@ -1,0 +1,5 @@
+[package]
+name = "failing_tasks"
+
+[target.test]
+main = "Run.run"

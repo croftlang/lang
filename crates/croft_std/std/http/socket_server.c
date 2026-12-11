@@ -87,7 +87,9 @@
 /* One connection: its socket, or -1 when the slot is free, what it has read
    and not yet handed out, and the answer it's sending: its head, how much
    of the piece being sent has gone, how many bytes of body are still owed
-   after it, and whether the body is left out, as for `head`. */
+   after it, and whether the body is left out, as for `head`. It also keeps
+   the file `send_file` is sending, the slot of the task that read its last
+   request, and whether that request is still to be answered. */
 typedef struct {
     int socket;
     int state;
@@ -100,6 +102,8 @@ typedef struct {
     croft_bool no_body;
     int file;
     off_t offset;
+    int task;
+    croft_bool answering;
     char head[ANSWER_ROOM];
 } connection;
 
@@ -162,6 +166,34 @@ static void without_blocking(int socket)
     fcntl(socket, F_SETFL, fcntl(socket, F_GETFL) | O_NONBLOCK);
 }
 
+#ifdef CROFT_TASK_SLOTS
+static void close_connection(connection *open);
+
+/* Lets go of every connection whose last request was read by the failed
+   task in `slot`: a request it hadn't started to answer gets a 500, then
+   the connection closes. */
+static void let_go(int slot)
+{
+    static const char failed[] = "HTTP/1.1 500 Internal Server Error\r\ncontent-length: 0\r\nconnection: close\r\n\r\n";
+    int index;
+    int flags = 0;
+
+#ifdef MSG_NOSIGNAL
+    flags = MSG_NOSIGNAL;
+#endif
+
+    for (index = 0; index < CONNECTIONS; index++) {
+        if (connections[index].socket < 0 || connections[index].task != slot) {
+            continue;
+        }
+        if (connections[index].answering && connections[index].state == OPEN) {
+            send(connections[index].socket, failed, sizeof failed - 1, flags);
+        }
+        close_connection(&connections[index]);
+    }
+}
+#endif
+
 /* Frees every connection slot, once. */
 static void start(void)
 {
@@ -174,7 +206,12 @@ static void start(void)
     for (index = 0; index < CONNECTIONS; index++) {
         connections[index].socket = -1;
         connections[index].file = -1;
+        connections[index].task = -1;
     }
+
+#ifdef CROFT_TASK_SLOTS
+    croft_tasks_when_failed(let_go);
+#endif
 
     /* Sending to a client that has gone must fail, not stop the program. */
     signal(SIGPIPE, SIG_IGN);
@@ -194,6 +231,8 @@ static void close_connection(connection *open)
 
     open->socket = -1;
     open->file = -1;
+    open->task = -1;
+    open->answering = 0;
     open->held = 0;
     open->state = OPEN;
 }
@@ -661,6 +700,10 @@ void croft_server_read(const Std_Http_Connection *named, croft_option_Std_Http_R
         return;
     }
 
+#ifdef CROFT_TASK_SLOTS
+    open->task = croft_tasks_slot();
+#endif
+
     /* The client asked to close after the last answer, or the last answer
        stopped before its body was all sent. */
     if (open->closing || open->state != OPEN) {
@@ -686,6 +729,7 @@ void croft_server_read(const Std_Http_Connection *named, croft_option_Std_Http_R
                 out->value.body.length = (croft_u16) body;
                 out->value.connection = *named;
                 out->some = 1;
+                open->answering = 1;
 #ifdef CROFT_INDEX_croft_map_string_string
                 CROFT_INDEX_croft_map_string_string(&out->value.headers);
 #endif
@@ -884,6 +928,7 @@ static int send_out(connection *open, const char *first, size_t first_length, co
 static void finish(connection *open)
 {
     open->state = OPEN;
+    open->answering = 0;
 
     if (open->closing) {
         close_connection(open);

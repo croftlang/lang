@@ -33,6 +33,11 @@ const WAITING: &str = include_str!("scheduler/waiting.c");
 /// Starting a task, waiting, and waiting for every task to finish.
 const START: &str = include_str!("scheduler/start.c");
 
+/// What happens when a check fails inside a task: the scheduler goes back
+/// to the task's turn, ends the task, and has adapters let go of what it
+/// was using.
+const FAILURE: &str = include_str!("scheduler/failure.c");
+
 /// The interface `program.h` gives native adapter functions.
 const INTERFACE: &str = "\
 /* The program has a scheduler. A native adapter function about to wait on
@@ -51,6 +56,33 @@ croft_ms croft_tasks_call_started(void);
 croft_bool croft_tasks_wait_socket(int socket, int events);
 croft_bool croft_tasks_wait_until(int socket, int events, croft_ms deadline);";
 
+/// What `program.h` gives native adapter functions when the program spawns
+/// tasks, so an adapter can let go of what a failed task was using.
+const FAILURE_INTERFACE: &str = "\
+/* A check that fails inside a task ends only that task. An adapter that
+   keeps something for a task, such as a connection or an open file, notes
+   croft_tasks_slot when the task takes it, and has croft_tasks_when_failed
+   call it back with that slot when the task fails, to let go of it. */
+typedef void (*croft_tasks_failure)(int slot);
+void croft_tasks_when_failed(croft_tasks_failure let_go);
+int croft_tasks_slot(void);";
+
+/// How `croft_fail` is written in the runtime, and how it's written in a
+/// program that spawns tasks: it ends the failing task instead of the
+/// program when a task has the turn.
+/// The prototype goes at file scope: zsdcc takes a function declared
+/// inside a body for a variable.
+pub(crate) const FAIL: [&str; 2] = [
+    "/* Prints the failure on standard error,",
+    "/* Ends the task whose check failed, in a program with tasks. */\nvoid croft_tasks_fail(void);\n\n/* Prints the failure on standard error,",
+];
+
+/// The same, for the line that stops the program.
+pub(crate) const FAIL_STOP: [&str; 2] = [
+    "    fputc('\\n', stderr);\n    exit(1);\n}",
+    "    fputc('\\n', stderr);\n    croft_tasks_fail();\n    exit(1);\n}",
+];
+
 /// What `program.c` defines before its first `#include` when it has a
 /// scheduler: Linux declares the steady clock only for POSIX programs.
 pub(crate) const FEATURES: &str = "\
@@ -61,6 +93,12 @@ pub(crate) const FEATURES: &str = "\
 ";
 
 impl<'a> Generator<'a> {
+    /// Whether the program has task slots, so a check that fails inside a
+    /// task ends only that task.
+    pub(crate) fn has_task_slots(&self) -> bool {
+        !self.tasks.borrow().is_empty()
+    }
+
     /// The scheduler and every operation a task can pause in, written as a
     /// step, or nothing when the program neither spawns a task nor declares
     /// a channel.
@@ -86,6 +124,7 @@ impl<'a> Generator<'a> {
         }
 
         prototypes.push("void croft_tasks_finish(void);".to_string());
+        prototypes.push(FAILURE_INTERFACE.to_string());
         prototypes.push(format!(
             "/* How many tasks can run at once: the target's task slots. */\n#define CROFT_TASK_SLOTS {}",
             self.task_slots
@@ -152,18 +191,21 @@ impl<'a> Generator<'a> {
             out.push('\n');
         }
 
+        out.push_str(FAILURE);
         out.push_str(
-            "\n/* Gives every task a turn, in slot order, except those waiting on a socket\n   that isn't ready or a time that hasn't come. The events a task raises in\n   its turn go to their policies when the turn ends. When the tasks are\n   stalled and some are waiting on sockets or the time, or code outside\n   them is, waits until one of those is ready. */\nstatic void croft_tasks_turn(void)\n{\n    croft_u16 index;\n    croft_u16 mark;\n    croft_task *task;\n    int state;\n\n    croft_tasks_moved = 0;\n    if (croft_tasks_waiting > 0) {\n        croft_tasks_ready(0);\n    }\n    croft_tasks_turning = 1;\n    for (index = 0; index < CROFT_TASK_SLOTS; index++) {\n        task = &croft_tasks[index];\n        if (!task->used || task->waiting) {\n            continue;\n        }\n        croft_tasks_current = task;\n        mark = croft_events_mark();\n        switch (task->kind) {\n",
+            "\n/* Runs one step of `task`, giving back its state, or CROFT_TASK_FAILED\n   when a check fails inside it. */\nstatic int croft_tasks_run(croft_task *task)\n{\n    if (CROFT_TASKS_SAVE(croft_tasks_escape) != 0) {\n        return CROFT_TASK_FAILED;\n    }\n    switch (task->kind) {\n",
         );
 
         for name in &spawned {
             out.push_str(&format!(
-                "        case {name}_TASK:\n            state = {name}_step(&task->frame.{name});\n            break;\n"
+                "    case {name}_TASK:\n        return {name}_step(&task->frame.{name});\n"
             ));
         }
 
+        out.push_str("    default:\n        return CROFT_TASK_DONE;\n    }\n}\n");
+
         out.push_str(
-            "        default:\n            state = CROFT_TASK_DONE;\n            break;\n        }\n        croft_events_dispatch_from(mark);\n        if (croft_tasks_gave_up) {\n            task->waiting = 1;\n            task->socket = croft_tasks_socket;\n            task->events = croft_tasks_events;\n            task->timed = croft_tasks_timed;\n            task->deadline = croft_tasks_deadline;\n            croft_tasks_waiting++;\n            if (croft_tasks_socket >= 0) {\n                croft_tasks_watch(task, croft_tasks_socket, croft_tasks_events);\n            }\n            croft_tasks_gave_up = 0;\n        }\n        if (state != CROFT_TASK_WAITING) {\n            croft_tasks_moved = 1;\n        }\n        if (state == CROFT_TASK_DONE) {\n            task->used = 0;\n            croft_task_count--;\n        }\n    }\n    croft_tasks_current = 0;\n    croft_tasks_turning = 0;\n    croft_tasks_stalled = !croft_tasks_moved;\n    if (croft_tasks_stalled && (croft_tasks_waiting > 0 || croft_tasks_outside >= 0 || croft_tasks_outside_timed)) {\n        croft_tasks_ready(-1);\n        croft_tasks_stalled = 0;\n    }\n}\n\n",
+            "\n/* Gives every task a turn, in slot order, except those waiting on a socket\n   that isn't ready or a time that hasn't come. The events a task raises in\n   its turn go to their policies when the turn ends, unless a check fails\n   inside it, which ends only that task. When the tasks are stalled and\n   some are waiting on sockets or the time, or code outside them is, waits\n   until one of those is ready. */\nstatic void croft_tasks_turn(void)\n{\n    croft_u16 index;\n    croft_u16 mark;\n    croft_task *task;\n    int state;\n\n    croft_tasks_moved = 0;\n    if (croft_tasks_waiting > 0) {\n        croft_tasks_ready(0);\n    }\n    croft_tasks_turning = 1;\n    for (index = 0; index < CROFT_TASK_SLOTS; index++) {\n        task = &croft_tasks[index];\n        if (!task->used || task->waiting) {\n            continue;\n        }\n        croft_tasks_current = task;\n        mark = croft_events_mark();\n        state = croft_tasks_run(task);\n        if (state == CROFT_TASK_FAILED) {\n            croft_events_rollback(mark);\n            croft_tasks_giving_up = 0;\n            croft_tasks_gave_up = 0;\n            croft_tasks_let_go((int) index);\n            state = CROFT_TASK_DONE;\n        }\n        croft_events_dispatch_from(mark);\n        if (croft_tasks_gave_up) {\n            task->waiting = 1;\n            task->socket = croft_tasks_socket;\n            task->events = croft_tasks_events;\n            task->timed = croft_tasks_timed;\n            task->deadline = croft_tasks_deadline;\n            croft_tasks_waiting++;\n            if (croft_tasks_socket >= 0) {\n                croft_tasks_watch(task, croft_tasks_socket, croft_tasks_events);\n            }\n            croft_tasks_gave_up = 0;\n        }\n        if (state != CROFT_TASK_WAITING) {\n            croft_tasks_moved = 1;\n        }\n        if (state == CROFT_TASK_DONE) {\n            task->used = 0;\n            croft_task_count--;\n        }\n    }\n    croft_tasks_current = 0;\n    croft_tasks_turning = 0;\n    croft_tasks_stalled = !croft_tasks_moved;\n    if (croft_tasks_stalled && (croft_tasks_waiting > 0 || croft_tasks_outside >= 0 || croft_tasks_outside_timed)) {\n        croft_tasks_ready(-1);\n        croft_tasks_stalled = 0;\n    }\n}\n\n",
         );
 
         out.push_str(START);

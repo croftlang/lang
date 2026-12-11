@@ -1408,6 +1408,43 @@ fn takes_turns_between_tasks() {
     run_program("tasks");
 }
 
+/// A check that fails inside a task ends only that task: its message is
+/// printed, the other task carries on to the end, and the program then
+/// exits with status 1.
+#[test]
+fn ends_only_the_task_whose_check_fails() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/failing_tasks");
+    let output = generate(&source, "test", "failing_tasks");
+    let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let ran = std::process::Command::new(output.join("program"))
+        .arg("one")
+        .output()
+        .expect("the program runs");
+
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "a 1\nb 9\na 2\na done\n"
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stderr),
+        "shown: number must satisfy Range(0, 9)\n"
+    );
+    assert_eq!(ran.status.code(), Some(1));
+
+    fs::remove_dir_all(output).ok();
+}
+
 /// Tasks pass values through a channel in the order they were sent,
 /// waiting while it's full or empty, and get None once no task is left
 /// that could send. Code outside a task sends and receives too.

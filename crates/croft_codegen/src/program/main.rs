@@ -26,9 +26,15 @@ impl<'a> Generator<'a> {
             ""
         };
 
+        // A program in which a task failed ends with status 1.
+        let status = match self.has_task_slots() {
+            true => "croft_tasks_failed",
+            false => "0",
+        };
+
         format!(
             "int main(int argc, char **argv)\n{{\n    {} result;\n\n    croft_arguments_set(argc, argv);\n    croft_init();\n    \
-             {}(&result);\n    croft_events_dispatch_from(0);\n{failure}    return 0;\n}}\n",
+             {}(&result);\n    croft_events_dispatch_from(0);\n{failure}    return {status};\n}}\n",
             self.c_type(&result),
             c_name(&self.start)
         )

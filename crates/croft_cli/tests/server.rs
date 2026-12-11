@@ -228,3 +228,28 @@ fn sends_a_body_as_long_as_body_length_allows() {
     assert!(answer.contains("content-length: 4096\r\n"), "{answer}");
     assert!(answer.ends_with(&format!("\r\n\r\n{}", "x".repeat(4096))));
 }
+
+/// A check that fails while a task answers a request ends only that task:
+/// its client gets a 500 and the connection closes, and the server goes on
+/// answering others.
+#[test]
+fn answers_500_when_a_check_fails_and_goes_on() {
+    let Some(server) = start("failing") else {
+        return;
+    };
+
+    let failed = exchange(&server, "GET /large?5000 HTTP/1.1\r\n\r\n");
+
+    assert_eq!(
+        failed,
+        "HTTP/1.1 500 Internal Server Error\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
+    );
+
+    let next = exchange(
+        &server,
+        "GET /large?3 HTTP/1.1\r\nConnection: close\r\n\r\n",
+    );
+
+    assert!(next.starts_with("HTTP/1.1 200 OK\r\n"), "{next}");
+    assert!(next.ends_with("\r\n\r\nxxx"), "{next}");
+}

@@ -107,7 +107,8 @@ fn size_counts_task_slots_and_steps() {
     );
 
     assert!(
-        printed[2].contains("croft_tasks_turn > Probe_Start_shout_step > Probe_loud"),
+        printed[2]
+            .contains("croft_tasks_turn > croft_tasks_run > Probe_Start_shout_step > Probe_loud"),
         "the deepest stack doesn't go through the step:\n{}",
         printed[2]
     );

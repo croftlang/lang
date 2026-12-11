@@ -180,6 +180,14 @@ impl<'a> Generator<'a> {
             arithmetic.push('\n');
         }
 
+        // A check that fails inside a task ends only that task.
+        let runtime_source = match self.has_task_slots() {
+            true => runtime_source
+                .replacen(tasks::FAIL[0], tasks::FAIL[1], 1)
+                .replacen(tasks::FAIL_STOP[0], tasks::FAIL_STOP[1], 1),
+            false => runtime_source,
+        };
+
         let mut files = vec![
             GeneratedFile {
                 name: runtime_header_file.to_string(),

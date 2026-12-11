@@ -1062,6 +1062,25 @@ void croft_files_list(croft_string_view folder, croft_result_list_string_error *
 static FILE *open_files[OPEN_FILES];
 static unsigned long opened[OPEN_FILES];
 
+#ifdef CROFT_TASK_SLOTS
+/* The slot of the task that opened each file, so a task that fails has
+   its files closed. */
+static int opened_by[OPEN_FILES];
+
+/* Closes every file the failed task in `slot` opened. */
+static void close_files_of(int slot)
+{
+    unsigned long place;
+
+    for (place = 0; place < OPEN_FILES; place++) {
+        if (open_files[place] != 0 && opened_by[place] == slot) {
+            fclose(open_files[place]);
+            open_files[place] = 0;
+        }
+    }
+}
+#endif
+
 /* The most times a place is counted as used before the count starts
    again, so an id stays below 2147483648. */
 #define MOST_OPENED (2147483647UL / OPEN_FILES)
@@ -1125,6 +1144,11 @@ void croft_files_open(croft_string_view path, croft_result_Std_Files_File_error 
 
     opened[place] = (opened[place] + 1) % MOST_OPENED;
     open_files[place] = file;
+
+#ifdef CROFT_TASK_SLOTS
+    opened_by[place] = croft_tasks_slot();
+    croft_tasks_when_failed(close_files_of);
+#endif
 
     out->ok = 1;
     out->value.id = (croft_int) (opened[place] * OPEN_FILES + place);
