@@ -148,7 +148,9 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         let parameters = self.gen.operation_parameters(port, name);
 
-        let passed = if self.gen.is_native_operation(&adapter, name) {
+        let native = self.gen.is_native_operation(&adapter, name);
+
+        let passed = if native {
             self.pass_any_length(arguments, &parameters)
         } else {
             let label = format!("{}.{name}", adapter.name);
@@ -158,7 +160,13 @@ impl<'g, 'a> Writer<'g, 'a> {
         let result = self.gen.operation_result(port, name);
         let result = self.gen.keep_bound(&result, ty);
 
-        self.call_to(&c_member_name(&adapter, name), passed, &result, into)
+        if !native {
+            return self.call_to(&c_member_name(&adapter, name), passed, &result, into);
+        }
+
+        self.may_wait(|writer| {
+            writer.call_to(&c_member_name(&adapter, name), passed, &result, into)
+        })
     }
 
     /// An operation of `Console`, `Arguments`, `Environment` or `Process`,

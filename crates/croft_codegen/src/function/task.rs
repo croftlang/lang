@@ -16,6 +16,13 @@ use crate::names::c_name;
 /// call. The plain function leaves it out.
 pub(crate) const PAUSE: &str = "/* croft: pause */";
 
+/// Marks the start of a task's own call to a native adapter function,
+/// which may give up the task's turn while it waits on a socket.
+pub(crate) const MAY_WAIT: &str = "/* croft: may wait */";
+
+/// Marks the end of that call.
+pub(crate) const WAITED: &str = "/* croft: waited */";
+
 /// The C for one operation that `spawn` starts.
 pub struct TaskFunctions {
     /// The frame's `typedef`, named `<function>_frame`.
@@ -77,6 +84,21 @@ impl<'g, 'a> Writer<'g, 'a> {
         if self.task {
             self.line(PAUSE);
         }
+    }
+
+    /// Writes a call to a native adapter function with `call`, marked so a
+    /// task's step gives up its turn when the native has to wait on a
+    /// socket, and makes the call again on a later turn.
+    pub(super) fn may_wait(&mut self, call: impl FnOnce(&mut Self) -> String) -> String {
+        if !self.task {
+            return call(self);
+        }
+
+        self.line(MAY_WAIT);
+        let result = call(self);
+        self.line(WAITED);
+
+        result
     }
 
     /// Has an operation that spawns tasks wait for them before it ends,
@@ -176,6 +198,21 @@ impl<'g, 'a> Writer<'g, 'a> {
 
             if line.trim() == "return;" {
                 body.push(format!("{indent}return CROFT_TASK_DONE;"));
+                continue;
+            }
+
+            // The pause before the call left `f->resume` here, so a call
+            // that gives up the turn is made again on the next one.
+            if line.trim() == MAY_WAIT {
+                body.push(format!("{indent}croft_tasks_giving_up = 1;"));
+                continue;
+            }
+
+            if line.trim() == WAITED {
+                body.push(format!("{indent}croft_tasks_giving_up = 0;"));
+                body.push(format!("{indent}if (croft_tasks_gave_up) {{"));
+                body.push(format!("{indent}    return CROFT_TASK_WAITING;"));
+                body.push(format!("{indent}}}"));
                 continue;
             }
 

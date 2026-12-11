@@ -75,7 +75,13 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         for line in &self.lines {
-            if line.trim() == super::task::PAUSE {
+            if [
+                super::task::PAUSE,
+                super::task::MAY_WAIT,
+                super::task::WAITED,
+            ]
+            .contains(&line.trim())
+            {
                 continue;
             }
 
