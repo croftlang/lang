@@ -15,6 +15,9 @@ context Http {
     ServerError,
     PortInUse,
     CantListen,
+    SendFileError,
+    NoFile,
+    NotAFile,
     SocketServer
   }
 
@@ -124,6 +127,17 @@ context Http {
     include CantListen
   }
 
+  // There's no file at the path, or the program may not read it.
+  error NoFile
+
+  // What's at the path is a folder, or anything else that isn't a file.
+  error NotAFile
+
+  enum SendFileError {
+    include NoFile
+    include NotAFile
+  }
+
   // Requests coming in, and the answers going back.
   port Server {
     // Starts listening on the port numbered `port_number`, on every network
@@ -163,6 +177,17 @@ context Http {
     // Sends the next part of the body `begin` started for `request`. Other
     // tasks get a turn while the client takes it.
     fn send(request: Request, part: Bytes): Unit
+
+    // Answers `request` with `response`'s status, headers and cookies, and
+    // the file at `path` as the body, without its bytes passing through
+    // the program. Fails before anything is sent, so the program can
+    // answer some other way. Other tasks get a turn while the client
+    // takes the file.
+    fn send_file(request: Request, response: Response, path: String): Result<Unit, SendFileError> {
+      response.status >= 100
+      response.status <= 599
+      response.body.length() == 0
+    }
   }
 
   // A server through POSIX sockets, which waits on them through the
@@ -178,6 +203,7 @@ context Http {
     fn respond(request, response) = native croft_server_respond(request, response)
     fn begin(request, response, length) = native croft_server_begin(request, response, length)
     fn send(request, part) = native croft_server_send(request, part)
+    fn send_file(request, response, path) = native croft_server_send_file(request, response, path)
   }
 
   // Curl adapter through libcurl, which also handles HTTPS. It follows only

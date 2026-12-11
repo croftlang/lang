@@ -18,12 +18,23 @@
 #include <time.h>
 #include <sys/types.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/uio.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <poll.h>
 #include <unistd.h>
 #include "program.h"
+
+/* The machine's sendfile, which sends a file to a socket without its bytes
+   passing through the program: Linux's or macOS's. Other machines read the
+   file in parts and send each. */
+#if defined(__linux__)
+#include <sys/sendfile.h>
+#define CROFT_LINUX_SENDFILE
+#elif defined(__APPLE__)
+#define CROFT_MACOS_SENDFILE
+#endif
 
 /* How long a client gets, in milliseconds: to send a whole request, to
    start the next one on an open connection, and to take an answer.
@@ -53,12 +64,20 @@
 #endif
 
 /* What a connection is doing: open for requests, sending an answer's head
-   and first part, between the parts of a body `begin` started, or sending
-   one of those parts. */
+   and first part, between the parts of a body `begin` started, sending
+   one of those parts, or sending the head, then the body, of a file. */
 #define OPEN 0
 #define SENDING 1
 #define STREAMING 2
 #define PART 3
+#define FILE_HEAD 4
+#define FILE_BODY 5
+
+/* The longest path `send_file` opens. */
+#define PATH_ROOM 4095
+
+/* How much of a file goes in each part where there's no sendfile. */
+#define FILE_PART 16384
 
 #ifndef CROFT_HAS_TASKS
 #define CROFT_WAIT_READ 1
@@ -79,6 +98,8 @@ typedef struct {
     size_t sent;
     unsigned long owed;
     croft_bool no_body;
+    int file;
+    off_t offset;
     char head[ANSWER_ROOM];
 } connection;
 
@@ -152,6 +173,7 @@ static void start(void)
 
     for (index = 0; index < CONNECTIONS; index++) {
         connections[index].socket = -1;
+        connections[index].file = -1;
     }
 
     /* Sending to a client that has gone must fail, not stop the program. */
@@ -166,7 +188,12 @@ static void close_connection(connection *open)
         close(open->socket);
     }
 
+    if (open->file >= 0) {
+        close(open->file);
+    }
+
     open->socket = -1;
+    open->file = -1;
     open->held = 0;
     open->state = OPEN;
 }
@@ -967,4 +994,175 @@ void croft_server_send(const Std_Http_Request *request, croft_bytes_view part, c
     if (open->owed == 0) {
         finish(open);
     }
+}
+
+/* Opens the file at `path` to send, setting `length` to how many bytes it
+   holds. Gives back 0, or the error to fail with: NoFile when nothing the
+   program may read is there, and NotAFile for a folder or anything else
+   that isn't a file. It never waits on a FIFO, as it opens without
+   blocking and checks what it opened before reading from it. */
+static croft_u16 open_to_send(croft_string_view path, int *file, unsigned long *length)
+{
+    char name[PATH_ROOM + 1];
+    struct stat info;
+
+    *file = -1;
+
+    if (path.length == 0 || path.length > PATH_ROOM || memchr(path.text, 0, path.length) != 0) {
+        return CROFT_ERROR_Std_Http_NoFile;
+    }
+
+    memcpy(name, path.text, path.length);
+    name[path.length] = 0;
+
+    *file = open(name, O_RDONLY | O_NONBLOCK);
+
+    if (*file < 0) {
+        return errno == EISDIR ? CROFT_ERROR_Std_Http_NotAFile : CROFT_ERROR_Std_Http_NoFile;
+    }
+
+    if (fstat(*file, &info) != 0 || !S_ISREG(info.st_mode) || info.st_size < 0
+        || (off_t) (unsigned long) info.st_size != info.st_size) {
+        croft_u16 error = S_ISREG(info.st_mode) ? CROFT_ERROR_Std_Http_NoFile : CROFT_ERROR_Std_Http_NotAFile;
+
+        close(*file);
+        *file = -1;
+
+        return error;
+    }
+
+    *length = (unsigned long) info.st_size;
+
+    return 0;
+}
+
+/* Sends up to `most` bytes of the connection's file from its offset, and
+   gives back how many went, or -1 with errno saying why none did. */
+static long send_some_file(connection *open, unsigned long most)
+{
+#if defined(CROFT_LINUX_SENDFILE)
+    off_t at = open->offset;
+
+    return (long) sendfile(open->socket, open->file, &at, most > 0x40000000UL ? 0x40000000UL : (size_t) most);
+#elif defined(CROFT_MACOS_SENDFILE)
+    off_t length = (off_t) (most > 0x40000000UL ? 0x40000000UL : most);
+
+    /* A socket that can't take it all fails with EAGAIN, with `length` set
+       to what it took. */
+    if (sendfile(open->file, open->socket, open->offset, &length, 0, 0) != 0 && length == 0) {
+        return -1;
+    }
+
+    return (long) length;
+#else
+    char part[FILE_PART];
+    long count = -1;
+    int flags = 0;
+
+#ifdef MSG_NOSIGNAL
+    flags = MSG_NOSIGNAL;
+#endif
+
+    if (lseek(open->file, open->offset, SEEK_SET) == open->offset) {
+        count = (long) read(open->file, part, most > FILE_PART ? FILE_PART : (size_t) most);
+    }
+
+    if (count <= 0) {
+        errno = count == 0 ? EIO : errno;
+
+        return -1;
+    }
+
+    return (long) send(open->socket, part, (size_t) count, flags);
+#endif
+}
+
+/* Sends what's left of the connection's file. Gives back 0 once it's all
+   sent, 1 when the call gave up its task's turn and should return, or -1
+   once the connection has closed. */
+static int send_file_out(connection *open)
+{
+    unsigned long started_at = call_started();
+    long count;
+
+    while (open->owed > 0) {
+        count = send_some_file(open, open->owed);
+
+        if (count > 0) {
+            open->owed -= (unsigned long) count;
+            open->offset += (off_t) count;
+            continue;
+        }
+
+        if (count < 0 && errno == EINTR) {
+            continue;
+        }
+
+        if (count < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)
+            && !past(started_at + CROFT_SERVER_SEND_TIMEOUT)) {
+            if (wait_on(open->socket, CROFT_WAIT_WRITE, 1, started_at + CROFT_SERVER_SEND_TIMEOUT)) {
+                return 1;
+            }
+
+            continue;
+        }
+
+        close_connection(open);
+        return -1;
+    }
+
+    return 0;
+}
+
+void croft_server_send_file(const Std_Http_Request *request, const Std_Http_Response *response,
+                            croft_string_view path, croft_result_unit_error *out)
+{
+    connection *open = find(&request->connection);
+    unsigned long length = 0;
+    croft_u16 error;
+    int file;
+
+    croft_clear(out, sizeof *out);
+    out->ok = 1;
+
+    if (open == 0) {
+        return;
+    }
+
+    if (open->state == STREAMING || open->state == PART || open->state == SENDING) {
+        close_connection(open);
+        return;
+    }
+
+    if (open->state == OPEN) {
+        error = open_to_send(path, &file, &length);
+
+        if (error != 0) {
+            out->ok = 0;
+            out->error.code = error;
+
+            return;
+        }
+
+        write_head(open, request, response, length);
+        open->file = file;
+        open->offset = 0;
+        open->state = FILE_HEAD;
+    }
+
+    if (open->state == FILE_HEAD) {
+        if (send_out(open, open->head, open->head_length, 0, 0) != 0) {
+            return;
+        }
+
+        open->state = FILE_BODY;
+    }
+
+    if (send_file_out(open) != 0) {
+        return;
+    }
+
+    close(open->file);
+    open->file = -1;
+    finish(open);
 }
