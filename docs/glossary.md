@@ -657,8 +657,13 @@ the task calls `Server.read(connection)` for each request on it, which gives
 back a `Request` (its `connection`, `method`, `path`, `query`, `headers` with
 names in lower case, and `body`), or `None` once the connection has closed.
 `Server.respond(request, response)` answers it with a `Response`, whose
-status must be from 100 to 599. A connection stays open for the next
-request unless the client asks to close it. The adapter answers a request
+status must be from 100 to 599. A body too large to hold at once goes in
+parts: `Server.begin(request, response, length)` sends the status, headers
+and cookies with a body of `length` bytes, `response.body` being the first
+part, and each `Server.send(request, part)` sends the next. Other tasks get
+a turn between parts, and a task's frame only holds one part. A connection
+stays open for the next request unless the client asks to close it, or a
+streamed body ends up longer or shorter than its `length`. The adapter answers a request
 that's broken with 400, one too large for its fields with 413 and one
 that's too slow with 408, then closes the connection, so Croft code never
 sees it. Its `SocketServer` adapter uses POSIX sockets. How long a client
