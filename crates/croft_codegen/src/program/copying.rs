@@ -10,6 +10,7 @@
 //! copies, never C's whole assignment, move a large value.
 
 use croft_analysis::symbols::SymbolKind;
+use croft_analysis::types::Resolved;
 use croft_analysis::Type;
 
 use crate::names::{c_field, c_member_name};
@@ -115,6 +116,42 @@ impl<'a> Generator<'a> {
         out
     }
 
+    /// The C statements that copy each field of `from` into `to`, two
+    /// records of `named`, apart from the fields in `skip`, which a `with`
+    /// is about to set.
+    pub fn field_copies(
+        &self,
+        to: &str,
+        from: &str,
+        named: &Resolved,
+        skip: &[String],
+    ) -> Vec<String> {
+        let mut copies = Vec::new();
+
+        for (field, field_type, _) in self.struct_fields(named) {
+            if self.flag_bit(named, &field).is_some() || skip.contains(&field) {
+                continue;
+            }
+
+            // A field kept in its own size is copied as that size.
+            let kept = self.own_size(named, &field).unwrap_or(field_type);
+            let place = c_field(&field);
+            copies.push(self.copy_statement(
+                &format!("{to}.{place}"),
+                &format!("{from}.{place}"),
+                &kept,
+            ));
+        }
+
+        for byte in 0..self.flag_bytes(named) {
+            copies.push(format!(
+                "{to}.croft_flags[{byte}] = {from}.croft_flags[{byte}];"
+            ));
+        }
+
+        copies
+    }
+
     /// The body of the function that copies a value of `ty` in parts.
     fn copy_body(&self, ty: &Type) -> String {
         let line = |to: &str, from: &str, ty: &Type| {
@@ -154,26 +191,9 @@ impl<'a> Generator<'a> {
 
                 body
             }
-            Type::Named(named) => {
-                let mut body = String::new();
-
-                for (field, field_type, _) in self.struct_fields(named) {
-                    if self.flag_bit(named, &field).is_some() {
-                        continue;
-                    }
-
-                    // A field kept in its own size is copied as that size.
-                    let kept = self.own_size(named, &field).unwrap_or(field_type);
-                    let place = c_field(&field);
-                    body.push_str(&line(&format!("to->{place}"), &format!("from->{place}"), &kept));
-                }
-
-                for byte in 0..self.flag_bytes(named) {
-                    body.push_str(&format!("    to->croft_flags[{byte}] = from->croft_flags[{byte}];\n"));
-                }
-
-                body
-            }
+            Type::Named(named) => (self.field_copies("(*to)", "(*from)", named, &[]).into_iter())
+                .map(|copy| format!("    {copy}\n"))
+                .collect(),
             _ => "    *to = *from;\n".to_string(),
         }
     }

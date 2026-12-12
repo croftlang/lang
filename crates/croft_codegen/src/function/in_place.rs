@@ -53,7 +53,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             })
             .collect();
 
-        self.copy_base(target, &base);
+        self.copy_base(target, &base, ty);
 
         for (name, value) in ready {
             match self.gen.own_size(&named, &name) {
@@ -147,19 +147,19 @@ impl<'g, 'a> Writer<'g, 'a> {
     /// Copies `base` into `target` for a `with`, unless they're the same
     /// place. Two places reached through pointers, such as `(*out)` and a
     /// parameter, are compared when the program runs.
-    fn copy_base(&mut self, target: &str, base: &str) {
+    fn copy_base(&mut self, target: &str, base: &str, ty: &Type) {
         if base == target {
             return;
         }
 
         if let (Some(to), Some(from)) = (pointer_of(target), pointer_of(base)) {
             self.open(format!("if ({to} != {from})"));
-            self.line(format!("{target} = {base};"));
+            self.copy_whole(target, base, ty);
             self.close();
             return;
         }
 
-        self.line(format!("{target} = {base};"));
+        self.copy_whole(target, base, ty);
     }
 
     /// Whether `set name = value` can write `value` straight into `target`,

@@ -135,9 +135,13 @@ impl<'g, 'a> Writer<'g, 'a> {
 
                 self.line(format!("{temp}.some = {test};"));
 
-                self.line(format!(
-                    "if ({temp}.some) {temp}.value = {list}.items[{position}];"
-                ));
+                self.open(format!("if ({temp}.some)"));
+                self.copy_whole(
+                    &format!("{temp}.value"),
+                    &format!("{list}.items[{position}]"),
+                    item,
+                );
+                self.close();
             }
             "replace" => {
                 let replacement = first(self, item);

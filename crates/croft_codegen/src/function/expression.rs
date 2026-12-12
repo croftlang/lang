@@ -1,6 +1,7 @@
 //! Turning an expression into C: statements for anything that needs them,
 //! and a C expression for the value.
 
+use croft_analysis::symbols::SymbolKind;
 use croft_analysis::{Meaning, Type};
 use croft_syntax::ast::{Expr, ExprKind, UnaryOp};
 
@@ -100,7 +101,21 @@ impl<'g, 'a> Writer<'g, 'a> {
             ExprKind::With(base, fields) => {
                 let base = self.value(base, &ty);
                 let temp = self.temp(&ty);
-                self.line(format!("{temp} = {base};"));
+
+                // A large record takes only the fields the `with` leaves as
+                // they were; a small one is copied whole.
+                match (self.gen.copied_in_parts(&ty), &ty) {
+                    (true, Type::Named(named)) if named.kind != SymbolKind::Enum => {
+                        let given: Vec<String> =
+                            fields.iter().map(|f| f.name.name.clone()).collect();
+
+                        for copy in self.gen.field_copies(&temp, &base, named, &given) {
+                            self.line(copy);
+                        }
+                    }
+                    _ => self.copy_whole(&temp, &base, &ty),
+                }
+
                 self.set_given_fields(&temp, &ty, fields);
                 self.check_fields(&temp, &ty);
                 temp

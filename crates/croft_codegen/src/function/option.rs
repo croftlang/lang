@@ -31,7 +31,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.open(format!("if ({option}.some)"));
 
         let value = self.lambda(arguments, format!("{option}.value"), item, mapped);
-        self.line(format!("{temp}.value = {value};"));
+        self.copy_whole(&format!("{temp}.value"), &value, mapped);
         self.close();
 
         temp
@@ -93,8 +93,10 @@ impl<'g, 'a> Writer<'g, 'a> {
         let fallback = self.convert(fallback, &fallback_type, &given);
         let temp = self.temp(&ty);
 
+        // A small value is picked whole; a large one is copied in parts.
         if self.gen.c_type(item) == self.gen.c_type(&ty)
             && self.gen.c_type(&given) == self.gen.c_type(&ty)
+            && !self.gen.copied_in_parts(&ty)
         {
             self.line(format!("{temp} = {present} ? {value} : {fallback};"));
 

@@ -185,7 +185,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                     }
 
                     let variable = self.variable(&c_local(&name.name), &ty);
-                    self.line(format!("{variable} = {c};"));
+                    self.copy_whole(&variable, &c, &ty);
                     self.bind(&name.name, variable, ty);
                     self.check_let(&name.name);
                 }
@@ -278,7 +278,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                             }
                         }
                         None => {
-                            self.line(format!("{target} = {c};"));
+                            self.copy_whole(&target, &c, &ty);
                             self.check_let(&name.name);
                         }
                     }
