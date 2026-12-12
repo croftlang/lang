@@ -136,10 +136,9 @@ fn a_call_through_a_parameter_that_comes_back_round_is_an_error() {
 
     assert_error(
         &source,
-        "function `apply` goes round in a circle: `apply` may call `back`, which calls `apply`, \
-         so the stack they need has no known size, and every program's stack needs one; use a \
-         loop in one of them instead. A call through a named signature's value counts as a call to \
-         each function it can hold there",
+        "function `back` may call itself, through a function it passes on that calls what it's \
+         given, so the stack it needs has no known size, and every program's stack needs one; \
+         use a loop instead",
     );
 }
 
@@ -157,7 +156,7 @@ fn a_call_through_a_parameter_reaches_only_what_its_callers_give() {
 }
 
 #[test]
-fn a_call_through_a_value_from_anywhere_reaches_every_function_given_as_it() {
+fn a_call_through_a_list_reaches_what_the_list_is_given() {
     let source = shipping(
         "fn chosen(fares: List<Fare>): Int = match fares.first() {\n\
          Some(fare) -> fare(1)\n\
@@ -168,11 +167,45 @@ fn a_call_through_a_value_from_anywhere_reaches_every_function_given_as_it() {
 
     assert_error(
         &source,
-        "function `chosen` goes round in a circle: `chosen` may call `loops`, which calls \
-         `chosen`, so the stack they need has no known size, and every program's stack needs \
-         one; use a loop in one of them instead. A call through a named signature's value counts as a \
-         call to each function it can hold there",
+        "function `loops` may call itself, through a function it passes on that calls what it's \
+         given, so the stack it needs has no known size, and every program's stack needs one; \
+         use a loop instead",
     );
+}
+
+#[test]
+fn a_call_through_a_field_reaches_only_what_that_field_is_given() {
+    // Raptor's shape: the kernel runs each middleware in a config's list,
+    // the router is one of them, and the router runs each route's own
+    // middleware with the same function. No route has the router in its
+    // list, so there's no circle.
+    let source = shipping(
+        "signature Step(miles: Int): Int\n\
+         value Config {\n steps: List<Step> where Length(0, 4)\n}\n\
+         value Leg {\n steps: List<Step> where Length(0, 4) = []\n}\n\
+         const LEGS: List<Leg> where Length(0, 2) = [Leg { steps: [] }]\n\
+         fn run(steps: List<Step> where Length(0, 4), miles: Int): Int =\n\
+         steps.fold(miles, (total, step) -> step(total))\n\
+         fn routed(miles: Int): Int = match LEGS.first() {\n\
+         Some(leg) -> run(leg.steps, miles)\n\
+         None -> miles\n\
+         }\n\
+         fn kernel(miles: Int): Int = run(Config { steps: [routed] }.steps, miles)",
+    );
+
+    assert_eq!(errors(&source), Vec::<String>::new());
+}
+
+#[test]
+fn a_call_through_a_value_from_anywhere_reaches_every_function_given_as_it() {
+    let source = shipping(
+        "fn pick(fares: List<Fare>, at: Int): Fare = fares.get(at).unwrap_or(flat)\n\
+         fn chosen(fare: Fare): Int = fare(1)\n\
+         fn far(miles: Int where Range(0, 500)): Int = chosen(pick([flat], miles))\n\
+         fn listed(): List<Fare> = [far]",
+    );
+
+    assert_eq!(errors(&source).len(), 1);
 }
 
 /// A context with a `Log` port, a signature that lists it and `extra`.

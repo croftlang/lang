@@ -543,6 +543,14 @@ fn circle_message(circle: &[(Declaration, Step)], nodes: &HashMap<Declaration, N
 
     let word = (kind.describe().split_once(' ')).map_or("function", |(_, word)| word);
 
+    if circle.len() == 1 && *first_step == Step::Through {
+        return format!(
+            "{word} `{first}` may call itself, through a function it passes on that calls \
+             what it's given, so the stack it needs has no known size, and every program's \
+             stack needs one; use a loop instead"
+        );
+    }
+
     if circle.len() == 1 {
         return format!(
             "{word} `{first}` {} itself, so the stack it needs has no known size, \

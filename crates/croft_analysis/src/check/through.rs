@@ -1,13 +1,16 @@
-//! Calls through a value of a signature, for the rule against calls that
-//! come back round. Such a call counts as a call to each function the value
-//! can hold there: the one named or the lambda written, when the value is
-//! given straight to the parameter it's called through, followed from
-//! caller to caller, and every function given as that signature anywhere
-//! when it can't be told.
+//! Calls through a value of a named signature, for the rule against calls
+//! that come back round. Such a call counts as a call to each function the
+//! value can hold there, as far as that can be told: the function named or
+//! the lambda written, what a list, constant or field of a value was given
+//! anywhere, and, for a parameter, what each caller passes. A call through a
+//! parameter counts as made by the caller that passed the function, since
+//! that's the frame the function runs above. What can't be told counts as
+//! every function given as that named signature anywhere.
 
 use std::collections::{HashMap, HashSet};
 
-use croft_syntax::ast::{Expr, ExprKind, FunctionDecl, Statement};
+use croft_syntax::ast::{Argument, Expr, ExprKind, FunctionDecl, Pattern, Statement};
+use croft_syntax::Span;
 
 use super::body::children;
 use super::recursion::{add_step, Declaration, Node, Step};
@@ -16,29 +19,42 @@ use crate::facts::Meaning;
 use crate::symbols::SymbolKind;
 use crate::types::{Resolved, Type};
 
-/// What a value of a signature holds where it's given or called, as far as
-/// can be told.
+/// Where a place in the source is, to key the names bound there.
+type Place = (u32, u32, u32);
+
+/// A field of a value or variant: the type's context and name, and the field.
+type FieldKey = (String, String, String);
+
+/// What a value of a named signature can hold, as far as can be told.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 enum Held {
     /// A function or operation named, or a lambda written as a value.
     Function(Declaration),
     /// Whatever the callers of a function give its parameter at this place.
     Parameter(Declaration, usize),
-    /// Anything given as the signature.
+    /// Whatever a field of a value or variant is given anywhere.
+    Field(FieldKey),
+    /// Any of these.
+    Many(Vec<Held>),
+    /// Anything given as the named signature.
     Unknown,
 }
 
-/// What the program does with values of signatures, gathered from every
-/// body.
+/// What the program does with values of named signatures, gathered from
+/// every body.
 #[derive(Default)]
 struct Uses {
-    /// Each call through a value: the declaration it's in, the signature,
-    /// and what the value holds.
+    /// Each call through a value: the declaration it's in, the named
+    /// signature, and what the value holds.
     calls: Vec<(Declaration, Resolved, Held)>,
-    /// What each call gives a function's parameter that takes a signature.
-    given: HashMap<(Declaration, usize), Vec<Held>>,
-    /// Every function and lambda given as each signature.
+    /// What each call gives a function's parameter, with the caller.
+    given: HashMap<(Declaration, usize), Vec<(Declaration, Held)>>,
+    /// What each field of a value or variant is given anywhere.
+    fields: HashMap<FieldKey, Vec<Held>>,
+    /// Every function and lambda given as each named signature.
     every: HashMap<Resolved, HashSet<Declaration>>,
+    /// What each local name holds, by where it's bound.
+    bound: HashMap<Place, Held>,
 }
 
 /// A body being read: its declaration and its parameters' names, where
@@ -49,14 +65,43 @@ struct Owner<'d> {
 }
 
 impl<'a> Checker<'a> {
-    /// Adds a step from each declaration that calls through a value of a
-    /// signature to each function the value can hold there, and a node for
-    /// each lambda given as a value, which runs where it's called.
+    /// Adds a step from each declaration that runs a function through a
+    /// value of a named signature to each function the value can hold, and
+    /// a node for each lambda given as a value, which runs where it's
+    /// called.
     pub(super) fn add_steps_through_values(&self, nodes: &mut HashMap<Declaration, Node>) {
         let mut uses = Uses::default();
 
         for context in self.program.contexts.values() {
             let owner_name = &context.name.name;
+
+            for value in &context.values {
+                let Some(found) = self.lookup(owner_name, &value.name.name) else {
+                    continue;
+                };
+
+                for field in &value.fields {
+                    if let Some(given) = &field.value {
+                        let owner = Owner {
+                            at: (owner_name.clone(), value.name.name.clone()),
+                            parameters: Vec::new(),
+                        };
+
+                        let held = self.held_by(&owner, given, &uses).without_parameters();
+                        let key = field_key(&found, &field.name.name);
+                        uses.fields.entry(key).or_default().push(held);
+                    }
+                }
+            }
+
+            for constant in &context.consts {
+                let owner = Owner {
+                    at: (owner_name.clone(), constant.name.name.clone()),
+                    parameters: Vec::new(),
+                };
+
+                self.uses_in(&owner, &constant.value, nodes, &mut uses);
+            }
 
             let functions = (context.functions.iter())
                 .filter(|f| f.type_parameters.is_empty())
@@ -77,37 +122,29 @@ impl<'a> Checker<'a> {
                     self.uses_in(&owner, value, nodes, &mut uses);
                 }
             }
-
-            for constant in &context.consts {
-                let owner = Owner {
-                    at: (owner_name.clone(), constant.name.name.clone()),
-                    parameters: Vec::new(),
-                };
-
-                self.uses_in(&owner, &constant.value, nodes, &mut uses);
-            }
         }
 
+        let mut steps = Vec::new();
+
         for (at, signature, held) in &uses.calls {
-            let mut targets = HashSet::new();
             let mut seen = HashSet::new();
-            uses.reach(held, signature, &mut seen, &mut targets);
+            uses.attribute(at, held, signature, &mut seen, &mut steps);
+        }
 
-            let mut targets: Vec<Declaration> = targets.into_iter().collect();
-            targets.sort();
+        steps.sort();
+        steps.dedup();
 
-            if let Some(node) = nodes.get_mut(at) {
-                for target in targets {
-                    add_step(&mut node.steps, target, Step::Through);
-                }
+        for (from, to) in steps {
+            if let Some(node) = nodes.get_mut(&from) {
+                add_step(&mut node.steps, to, Step::Through);
             }
         }
     }
 
     /// Gathers the calls through values, the values given to parameters and
-    /// the functions given as each signature in `value`, read as part of
-    /// `owner`. A lambda given as a value gets a node of its own and is read
-    /// as its own owner.
+    /// fields, the names bound, and the functions given as each named
+    /// signature in `value`, read as part of `owner`. A lambda given as a
+    /// value gets a node of its own and is read as its own owner.
     fn uses_in(
         &self,
         owner: &Owner,
@@ -118,6 +155,8 @@ impl<'a> Checker<'a> {
         let mut waiting = vec![value];
 
         while let Some(value) = waiting.pop() {
+            self.bind_names(owner, value, uses);
+
             match self.facts.meanings.get(&value.id) {
                 Some(Meaning::FunctionValue(function, signature)) => {
                     let named = (function.context.clone(), function.name.clone());
@@ -135,7 +174,7 @@ impl<'a> Checker<'a> {
                 }
                 Some(Meaning::CallValue(signature)) => {
                     if let ExprKind::Call(callee, _) = &value.kind {
-                        let held = self.held_by(owner, callee);
+                        let held = self.held_by(owner, callee, uses);
                         uses.calls.push((owner.at.clone(), signature.clone(), held));
                     }
                 }
@@ -152,7 +191,86 @@ impl<'a> Checker<'a> {
                 _ => {}
             }
 
+            self.note_fields(owner, value, uses);
+
             waiting.extend(inside(value).into_iter().rev());
+        }
+    }
+
+    /// Notes what the names `value` binds hold: the `let`s of a block, a
+    /// list method's lambda's item, and the names a `match` binds, which
+    /// hold what the list or value they come from does.
+    fn bind_names(&self, owner: &Owner, value: &Expr, uses: &mut Uses) {
+        match &value.kind {
+            ExprKind::Block(statements) => {
+                for statement in statements {
+                    if let Statement::Let { name, value, .. } = statement {
+                        let held = self.held_by(owner, value, uses);
+                        uses.bound.insert(place(name.span), held);
+                    }
+                }
+            }
+            ExprKind::Call(callee, arguments) => {
+                let ExprKind::Field(receiver, method) = &callee.kind else {
+                    return;
+                };
+
+                let held = self.held_by(owner, receiver, uses);
+
+                for argument in arguments {
+                    let ExprKind::Lambda(parameters, _) = &argument.value.kind else {
+                        continue;
+                    };
+
+                    // A fold's first parameter is what it's built so far.
+                    let (built, items) = match method.name.as_str() {
+                        "fold" => (parameters.first(), parameters.get(1..).unwrap_or(&[])),
+                        _ => (None, &parameters[..]),
+                    };
+
+                    for parameter in items {
+                        uses.bound.insert(place(parameter.span), held.clone());
+                    }
+
+                    if let Some(built) = built {
+                        uses.bound.insert(place(built.span), Held::Unknown);
+                    }
+                }
+            }
+            ExprKind::Match(subject, arms) => {
+                let held = self.held_by(owner, subject, uses);
+
+                for arm in arms {
+                    let mut names = Vec::new();
+                    bound_names(&arm.pattern, &mut names);
+
+                    for name in names {
+                        uses.bound.insert(place(name), held.clone());
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Notes what a record or `with` gives each of its fields.
+    fn note_fields(&self, owner: &Owner, value: &Expr, uses: &mut Uses) {
+        let (ExprKind::Record(_, fields) | ExprKind::With(_, fields)) = &value.kind else {
+            return;
+        };
+
+        let Type::Named(found) = self.facts.type_of(value.id) else {
+            return;
+        };
+
+        for field in fields {
+            let held = match &field.value {
+                Some(given) => self.held_by(owner, given, uses).without_parameters(),
+                None => Held::Unknown,
+            };
+
+            let key = field_key(found, &field.name.name);
+            uses.fields.entry(key).or_default().push(held);
         }
     }
 
@@ -166,14 +284,8 @@ impl<'a> Checker<'a> {
         nodes: &mut HashMap<Declaration, Node>,
         uses: &mut Uses,
     ) {
-        let found = Resolved {
-            context: lambda.0.clone(),
-            name: lambda.1.clone(),
-            kind: SymbolKind::Function,
-        };
-
         let scope = super::Scope {
-            context: &self.program.contexts[&found.context],
+            context: &self.program.contexts[&lambda.0],
             aggregate: None,
             service: None,
             arguments: &[],
@@ -199,13 +311,13 @@ impl<'a> Checker<'a> {
         self.uses_in(&owner, body, nodes, uses);
     }
 
-    /// Notes what a call to `function` gives each of its parameters that
-    /// takes a signature.
+    /// Notes what a call to `function` gives each of its parameters, with
+    /// the caller.
     fn note_given(
         &self,
         owner: &Owner,
         function: &Resolved,
-        arguments: &[croft_syntax::ast::Argument],
+        arguments: &[Argument],
         uses: &mut Uses,
     ) {
         let declared = (self.program.contexts.get(&function.context))
@@ -219,28 +331,25 @@ impl<'a> Checker<'a> {
         let at = (function.context.clone(), function.name.clone());
 
         for (position, argument) in arguments.iter().enumerate() {
-            if !matches!(self.facts.type_of(argument.value.id), Type::Signature(_)) {
-                continue;
-            }
-
             let index = match &argument.name {
                 Some(name) => names.iter().position(|n| n.name == name.name),
                 None => Some(position),
             };
 
             if let Some(index) = index {
-                let held = self.held_by(owner, &argument.value);
-                uses.given
-                    .entry((at.clone(), index))
-                    .or_default()
-                    .push(held);
+                let held = self.held_by(owner, &argument.value, uses);
+                let given = uses.given.entry((at.clone(), index)).or_default();
+                given.push((owner.at.clone(), held));
             }
         }
     }
 
     /// What `value` holds, as far as can be told: the function it names,
-    /// the lambda it is, or the parameter of `owner` it reads.
-    fn held_by(&self, owner: &Owner, value: &Expr) -> Held {
+    /// the lambda it is, the items of a list written out, what a constant,
+    /// field or local name holds, or the parameter of `owner` it reads. A
+    /// method or built-in that takes a value out of a list, option or
+    /// result holds what that does.
+    fn held_by(&self, owner: &Owner, value: &Expr, uses: &Uses) -> Held {
         match (self.facts.meanings.get(&value.id), &value.kind) {
             (Some(Meaning::FunctionValue(function, _)), _) => {
                 Held::Function((function.context.clone(), function.name.clone()))
@@ -248,58 +357,168 @@ impl<'a> Checker<'a> {
             (Some(Meaning::LambdaValue(_)), _) => {
                 Held::Function(lambda_declaration(&owner.at.0, value))
             }
-            (Some(Meaning::Local), ExprKind::Name(_)) => {
-                let defined = (self.facts.locals.iter())
-                    .find(|local| local.span == value.span)
-                    .and_then(|local| local.defined);
-
-                let index = defined.and_then(|defined| {
-                    (owner.parameters.iter()).position(|parameter| parameter.span == defined)
-                });
-
-                match index {
-                    Some(index) => Held::Parameter(owner.at.clone(), index),
-                    None => Held::Unknown,
+            (Some(Meaning::Const(constant)), _) => self.constant_holds(constant, uses),
+            (Some(Meaning::Local), ExprKind::Name(_)) => self.local_holds(owner, value, uses),
+            (Some(Meaning::Property), ExprKind::Field(receiver, field)) => {
+                match self.facts.type_of(receiver.id) {
+                    Type::Named(found) => Held::Field(field_key(found, &field.name)),
+                    _ => Held::Unknown,
                 }
             }
+            (_, ExprKind::List(items)) => {
+                Held::Many(items.iter().map(|i| self.held_by(owner, i, uses)).collect())
+            }
+            (Some(Meaning::Method), ExprKind::Call(callee, arguments)) => {
+                let ExprKind::Field(receiver, _) = &callee.kind else {
+                    return Held::Unknown;
+                };
+
+                let mut held = vec![self.held_by(owner, receiver, uses)];
+
+                for argument in arguments {
+                    if !matches!(argument.value.kind, ExprKind::Lambda(..)) {
+                        held.push(self.held_by(owner, &argument.value, uses));
+                    }
+                }
+
+                Held::Many(held)
+            }
+            (Some(Meaning::Builtin(_)), ExprKind::Call(_, arguments)) => Held::Many(
+                (arguments.iter())
+                    .map(|a| self.held_by(owner, &a.value, uses))
+                    .collect(),
+            ),
+            (_, ExprKind::Block(statements)) => match statements.last() {
+                Some(Statement::Expr(last)) => self.held_by(owner, last, uses),
+                _ => Held::Unknown,
+            },
             _ => Held::Unknown,
+        }
+    }
+
+    /// What a local name holds: what its `let`, lambda or `match` gave it,
+    /// or the parameter of `owner` it is.
+    fn local_holds(&self, owner: &Owner, value: &Expr, uses: &Uses) -> Held {
+        let defined = (self.facts.locals.iter())
+            .find(|local| local.span == value.span)
+            .and_then(|local| local.defined);
+
+        let Some(defined) = defined else {
+            return Held::Unknown;
+        };
+
+        if let Some(held) = uses.bound.get(&place(defined)) {
+            return held.clone();
+        }
+
+        let index = (owner.parameters.iter()).position(|parameter| parameter.span == defined);
+
+        match index {
+            Some(index) => Held::Parameter(owner.at.clone(), index),
+            None => Held::Unknown,
+        }
+    }
+
+    /// What a constant holds: what its value does.
+    fn constant_holds(&self, constant: &Resolved, uses: &Uses) -> Held {
+        let declared = (self.program.contexts.get(&constant.context))
+            .and_then(|c| c.consts.iter().find(|k| k.name.name == constant.name));
+
+        let Some(declared) = declared else {
+            return Held::Unknown;
+        };
+
+        let owner = Owner {
+            at: (constant.context.clone(), constant.name.clone()),
+            parameters: Vec::new(),
+        };
+
+        self.held_by(&owner, &declared.value, uses)
+    }
+}
+
+impl Held {
+    /// The same, with any parameter taken as unknown: a field given a
+    /// parameter's value can be read anywhere, far from that call.
+    fn without_parameters(self) -> Held {
+        match self {
+            Held::Parameter(..) => Held::Unknown,
+            Held::Many(held) => {
+                Held::Many(held.into_iter().map(Held::without_parameters).collect())
+            }
+            other => other,
         }
     }
 }
 
 impl Uses {
-    /// Adds each function `held` can be, as a value of `signature`, to
-    /// `targets`. `seen` keeps a parameter passed round a circle of calls
-    /// from being followed twice.
-    fn reach(
+    /// Adds a step from `at` to each function `held` can be, as a value of
+    /// `signature`. A parameter's functions are run by the caller that
+    /// passed them, so the step goes from that caller. `seen` keeps a value
+    /// passed round a circle from being followed twice.
+    fn attribute(
         &self,
+        at: &Declaration,
         held: &Held,
         signature: &Resolved,
-        seen: &mut HashSet<Held>,
-        targets: &mut HashSet<Declaration>,
+        seen: &mut HashSet<(Declaration, Held)>,
+        steps: &mut Vec<(Declaration, Declaration)>,
     ) {
-        if !seen.insert(held.clone()) {
+        if !seen.insert((at.clone(), held.clone())) {
             return;
         }
 
         match held {
-            Held::Function(function) => {
-                targets.insert(function.clone());
+            Held::Function(function) => steps.push((at.clone(), function.clone())),
+            Held::Many(held) => {
+                for one in held {
+                    self.attribute(at, one, signature, seen, steps);
+                }
+            }
+            Held::Field(key) => {
+                for given in self.fields.get(key).into_iter().flatten() {
+                    self.attribute(at, given, signature, seen, steps);
+                }
             }
             Held::Parameter(function, index) => {
-                for given in self
-                    .given
-                    .get(&(function.clone(), *index))
-                    .into_iter()
-                    .flatten()
-                {
-                    self.reach(given, signature, seen, targets);
+                let given = self.given.get(&(function.clone(), *index));
+
+                for (caller, held) in given.into_iter().flatten() {
+                    self.attribute(caller, held, signature, seen, steps);
                 }
             }
             Held::Unknown => {
-                targets.extend(self.every.get(signature).into_iter().flatten().cloned());
+                for function in self.every.get(signature).into_iter().flatten() {
+                    steps.push((at.clone(), function.clone()));
+                }
             }
         }
+    }
+}
+
+/// The key for the field `field` of the value or variant `found`.
+fn field_key(found: &Resolved, field: &str) -> FieldKey {
+    (found.context.clone(), found.name.clone(), field.to_string())
+}
+
+/// Where `span` is, as a key.
+fn place(span: Span) -> Place {
+    (span.source.0, span.line, span.column)
+}
+
+/// Where each plain name a pattern binds is written.
+fn bound_names(pattern: &Pattern, names: &mut Vec<Span>) {
+    if let Some(name) = pattern.plain_name() {
+        names.push(name.span);
+        return;
+    }
+
+    for inner in &pattern.arguments {
+        bound_names(inner, names);
+    }
+
+    for field in pattern.fields.iter().flatten() {
+        bound_names(&field.pattern, names);
     }
 }
 
