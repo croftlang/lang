@@ -280,6 +280,9 @@ impl<'a> Checker<'a> {
 
         for signature in &context.signatures {
             let before = self.errors.len();
+            let service =
+                crate::symbols::split_name(&signature.name.name).map(|(service, _)| service);
+            let scope = Scope { service, ..scope };
             self.check_signature(&scope, signature);
             self.note_faulty(context, &signature.name.name, before);
         }

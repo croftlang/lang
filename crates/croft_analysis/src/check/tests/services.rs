@@ -72,7 +72,7 @@ fn exports_only_operations_the_service_declares() {
         errors(&arcade(
             "service Game {\n export { play, nope }\n fn play() = Unit\n}"
         )),
-        ["can't export `nope`: `Game` has no operation called `nope`"]
+        ["can't export `nope`: `Game` has no operation or named signature called `nope`"]
     );
 
     assert_eq!(

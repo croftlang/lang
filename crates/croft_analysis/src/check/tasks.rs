@@ -23,8 +23,6 @@ use crate::types::{Resolved, Type};
 struct Uses {
     spawns: Vec<Span>,
     waits: bool,
-    /// Each call through a value of a signature, with the signature.
-    value_calls: Vec<(Span, Resolved)>,
 }
 
 impl<'a> Checker<'a> {
@@ -52,11 +50,14 @@ impl<'a> Checker<'a> {
         let mut stepped = HashSet::new();
 
         for task in tasks {
-            let mut seen = HashSet::from([task.clone()]);
-            let mut next_up = VecDeque::from([task.clone()]);
+            // Each declaration the task reaches, and whether it reaches it
+            // only through a value of a named signature, which runs straight
+            // through without pausing, so it isn't written as a step.
+            let mut seen = HashSet::from([(task.clone(), false)]);
+            let mut next_up = VecDeque::from([(task.clone(), false)]);
 
-            while let Some(at) = next_up.pop_front() {
-                if at == task || waiting.contains(&at) {
+            while let Some((at, straight)) = next_up.pop_front() {
+                if !straight && (at == task || waiting.contains(&at)) {
                     stepped.insert(Resolved {
                         context: at.0.clone(),
                         name: at.1.clone(),
@@ -86,28 +87,21 @@ impl<'a> Checker<'a> {
                     messages.push((message, *span));
                 }
 
-                for (span, signature) in found.map(|uses| &uses.value_calls).into_iter().flatten() {
-                    if self.signature_ports(signature).is_empty()
-                        || !reported.insert((span.source.0, span.line, span.column))
-                    {
-                        continue;
-                    }
-
-                    let message = format!(
-                        "a `{}` calls ports, and a call through one can't pause inside a task yet, as this one would in the task `{}`: call a named operation here, or take the ports out of `{}`",
-                        signature.name, task.1, signature.name
-                    );
-
-                    messages.push((message, *span));
-                }
-
                 let Some(node) = nodes.get(&at) else {
                     continue;
                 };
 
                 for (next, step) in &node.steps {
-                    if runs(&nodes, next, *step) && seen.insert(next.clone()) {
-                        next_up.push_back(next.clone());
+                    let reached = match step {
+                        Step::Through => Some(true),
+                        _ if straight => Some(true),
+                        _ => runs(&nodes, next, *step).then_some(false),
+                    };
+
+                    if let Some(straight) = reached {
+                        if seen.insert((next.clone(), straight)) {
+                            next_up.push_back((next.clone(), straight));
+                        }
                     }
                 }
             }
@@ -143,7 +137,7 @@ impl<'a> Checker<'a> {
                     uses_in(&self.facts, body, &mut uses);
                 }
 
-                if !uses.spawns.is_empty() || uses.waits || !uses.value_calls.is_empty() {
+                if !uses.spawns.is_empty() || uses.waits {
                     found.insert((owner.clone(), operation.name), uses);
                 }
             }
@@ -197,10 +191,6 @@ fn uses_in(facts: &Facts, value: &Expr, uses: &mut Uses) {
     let mut waiting = vec![value];
 
     while let Some(value) = waiting.pop() {
-        if let Some(crate::facts::Meaning::CallValue(signature)) = facts.meanings.get(&value.id) {
-            uses.value_calls.push((value.span, signature.clone()));
-        }
-
         match &value.kind {
             ExprKind::Spawn(_) => uses.spawns.push(value.span),
             ExprKind::Call(callee, _) => {

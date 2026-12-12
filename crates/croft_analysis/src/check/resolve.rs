@@ -49,7 +49,8 @@ impl<'a> Checker<'a> {
 
     /// Whether `context` exports `name`. An exported service's operations
     /// are exported with it; calling one its service doesn't export is
-    /// reported where it's called.
+    /// reported where it's called. Its named signatures are exported when
+    /// the service's `export` lists them as well.
     pub(super) fn is_exported(&self, context: &str, name: &str) -> bool {
         let Some(found) = self.program.contexts.get(context) else {
             return false;
@@ -63,11 +64,19 @@ impl<'a> Checker<'a> {
             return false;
         };
 
-        let is_operation = self
-            .lookup(context, name)
-            .is_some_and(|operation| operation.kind == SymbolKind::Operation);
+        let Some(member) = self.lookup(context, name) else {
+            return false;
+        };
 
-        is_operation && found.exports.iter().any(|path| path.text() == service)
+        let service_exported = found.exports.iter().any(|path| path.text() == service);
+
+        // A named signature written in a service is seen outside its
+        // context only when the service exports it too.
+        match member.kind {
+            SymbolKind::Operation => service_exported,
+            SymbolKind::Signature => service_exported && found.exports_operation(name),
+            _ => false,
+        }
     }
 
     /// Finds what a path names, and notes it for editors. In `Room.Error`,
@@ -171,7 +180,7 @@ impl<'a> Checker<'a> {
         }
 
         // `Bookings.book(...)` with `Bookings` imported: an operation of an
-        // imported service.
+        // imported service, or `Kernel.Handler`, one of its named signatures.
         if let [first, rest @ ..] = path.segments.as_slice() {
             let operation = rest.iter().map(|s| s.name.as_str()).collect::<Vec<_>>();
             let operation = (!operation.is_empty()).then(|| operation.join("."));
@@ -187,6 +196,12 @@ impl<'a> Checker<'a> {
 
                 if let Some(found) = self.lookup(&import.from.text(), &full) {
                     if found.kind == SymbolKind::Operation {
+                        return Some(found);
+                    }
+
+                    if found.kind == SymbolKind::Signature
+                        && self.is_exported(&import.from.text(), &full)
+                    {
                         return Some(found);
                     }
                 }

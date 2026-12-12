@@ -61,6 +61,10 @@ pub fn each_constraint_use(file: &mut File, each: &mut dyn FnMut(&str, &mut Cons
                     for operation in &mut service.operations {
                         in_function(operation, &mut each);
                     }
+
+                    for signature in &mut service.signatures {
+                        in_function(signature, &mut each);
+                    }
                 }
                 ContextItem::Policy(policy) => in_expr(&mut policy.body, &mut each),
                 ContextItem::Port(port) => {

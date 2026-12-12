@@ -1,7 +1,11 @@
 //! Signatures with a name of their own: `signature Handler(request:
 //! Request): Response`. A value of one holds a function, which fits it when
-//! its parameters and result are the same types, with the same constraints,
-//! and it calls no port the signature doesn't list. A function can't be
+//! its parameters and result are the same types, with the same constraints.
+//! One written outside a service is pure, and holds only functions and
+//! lambdas. One written in a service, `Kernel.Handler`, calls its service's
+//! ports or fewer, and holds operations too: one of the same service fits
+//! when it calls no port the signature doesn't list, and one of another
+//! service fits whatever it calls. A function can't be
 //! saved, compared or sent between tasks, so nothing that holds one can be
 //! a field of an aggregate, entity, event or error, a map's key, a set's
 //! item or a channel's message.
@@ -12,7 +16,7 @@ use croft_syntax::ast::{Field, FunctionDecl, Parameter};
 
 use super::constraints::ConstraintPlace;
 use super::{Checker, Scope};
-use crate::symbols::SymbolKind;
+use crate::symbols::{split_name, SymbolKind};
 use crate::types::{Resolved, Type};
 
 impl<'a> Checker<'a> {
@@ -34,10 +38,16 @@ impl<'a> Checker<'a> {
 
         let chained = parameters.last().is_some_and(super::types::is_next);
 
-        if let (true, Some(called)) = (chained, signature.calls.first()) {
-            let message =
-                format!("`{name}` runs as a chain, so it can't list ports yet: take out `calls`");
-            self.error(message, called.name.path.span());
+        match scope.service {
+            Some(service) => self.check_signature_calls(scope, service, signature),
+            None => {
+                if let Some(called) = signature.calls.first() {
+                    let message = format!(
+                        "`{name}` is written outside a service, so it's pure and can't call ports: write it in the service whose ports it calls"
+                    );
+                    self.error(message, called.name.path.span());
+                }
+            }
         }
 
         if chained {
@@ -98,6 +108,51 @@ impl<'a> Checker<'a> {
         }
     }
 
+    /// A named signature written in a service calls the ports its service
+    /// lists, or fewer: one it lists itself must be one the service lists,
+    /// as an operation's must.
+    fn check_signature_calls(
+        &mut self,
+        scope: &Scope<'a>,
+        service: &str,
+        signature: &FunctionDecl,
+    ) {
+        let local =
+            split_name(&signature.name.name).map_or(signature.name.name.as_str(), |(_, l)| l);
+
+        // The part of the service the signature is written in, whose
+        // `calls` it can narrow.
+        let Some(part) = (scope.context.services.iter()).find(|part| {
+            part.name.name == service && part.signatures.iter().any(|s| s.name.name == local)
+        }) else {
+            return;
+        };
+
+        let own = (part.signatures.iter()).find(|s| s.name.name == local);
+
+        if own.is_none_or(|own| own.calls.is_empty()) {
+            return;
+        }
+
+        let shared: Vec<Resolved> = (part.calls.iter())
+            .filter_map(|called| self.find_called(scope, called))
+            .collect();
+
+        for called in &signature.calls {
+            let Some(found) = self.find_called(scope, called) else {
+                continue;
+            };
+
+            if !part.calls.is_empty() && !shared.contains(&found) {
+                let message = format!(
+                    "`{local}` calls `{}`, which `{service}` doesn't list in its `calls`",
+                    called.name.path.text()
+                );
+                self.error(message, called.name.path.span());
+            }
+        }
+    }
+
     /// A named signature that runs as a chain takes what its end takes,
     /// with the same constraints, then its `Next`, and gives back the same,
     /// so `run` can hand its arguments to each function and to the end, and
@@ -125,13 +180,17 @@ impl<'a> Checker<'a> {
         let same_parameters = before.len() == theirs.len()
             && before.iter().zip(theirs).all(|(ours, theirs)| {
                 self.parameter_type(scope, ours) == self.parameter_type(&end_scope, theirs)
-                    && parameter_text(ours) == parameter_text(theirs)
+                    && constraints_of(ours) == constraints_of(theirs)
             });
 
         let result = |decl: &FunctionDecl, scope: &Scope| {
             let ty = (decl.return_type.as_ref()).map_or(Type::Unit, |t| self.lower_type(scope, t));
-            let constraints: Vec<String> =
+            let mut constraints: Vec<String> =
                 decl.return_constraints.iter().map(|c| c.text()).collect();
+
+            if let Some(written) = &decl.return_type {
+                type_argument_constraints(written, &mut constraints);
+            }
 
             (ty, constraints)
         };
@@ -221,7 +280,7 @@ impl<'a> Checker<'a> {
             let same_type = self.parameter_type(&function_scope, their)
                 == self.parameter_type(&signature_scope, our);
 
-            if !same_type || parameter_text(their) != parameter_text(our) {
+            if !same_type || constraints_of(their) != constraints_of(our) {
                 return Some(format!(
                     "its parameter `{}` is `{}`, and a `{wanted}`'s `{}` is `{}`",
                     their.name.name,
@@ -243,26 +302,47 @@ impl<'a> Checker<'a> {
                 None => "Unit".to_string(),
             };
 
-            (ty, text)
+            let mut kept = constraints;
+
+            if let Some(written) = &decl.return_type {
+                type_argument_constraints(written, &mut kept);
+            }
+
+            (ty, text, kept)
         };
 
-        let (their_result, their_text) = result(decl, &function_scope);
-        let (our_result, our_text) = result(signature_decl, &signature_scope);
+        let (their_result, their_text, their_kept) = result(decl, &function_scope);
+        let (our_result, our_text, our_kept) = result(signature_decl, &signature_scope);
 
-        if their_result != our_result || their_text != our_text {
+        if their_result != our_result || their_kept != our_kept {
             return Some(format!(
                 "it gives back `{their_text}`, and a `{wanted}` gives back `{our_text}`"
             ));
         }
 
-        let listed = self.signature_ports(signature);
+        let in_service = split_name(&signature.name).map(|(service, _)| service);
 
-        if function.kind == SymbolKind::Operation && listed.is_empty() {
+        if function.kind != SymbolKind::Operation {
+            return None;
+        }
+
+        let Some(service) = in_service else {
             return Some(format!(
-                "it's a service operation, so it only fits a named signature that lists ports, which only services call through: add `calls {{ ... }}` to `{wanted}`, or make `{}` a function",
+                "it's a service operation, and `{wanted}` is written outside a service, so it's pure and holds only functions: write `{wanted}` in a service, or make `{}` a function",
                 function.name.split('.').next_back().unwrap_or(&function.name)
             ));
+        };
+
+        // An operation of another service calls its own ports, as a call
+        // to another service never adds its ports to the caller's.
+        let same_service = function.context == signature.context
+            && split_name(&function.name).is_some_and(|(theirs, _)| theirs == service);
+
+        if !same_service {
+            return None;
         }
+
+        let listed = self.signature_ports(signature);
 
         for called in &decl.calls {
             let found = self.find_called(&function_scope, called)?;
@@ -370,6 +450,28 @@ impl<'a> Checker<'a> {
 
             self.error(message, span);
         }
+    }
+}
+
+/// A parameter's constraints, and those of its type's arguments, as
+/// written. Two parameters of the same type, however each names it, are
+/// passed the same way when these are the same.
+fn constraints_of(parameter: &Parameter) -> Vec<String> {
+    let mut found: Vec<String> = parameter.constraints.iter().map(|c| c.text()).collect();
+
+    for ty in &parameter.types {
+        type_argument_constraints(ty, &mut found);
+    }
+
+    found
+}
+
+/// Adds the constraints of `ty`'s type arguments, however deep, as written.
+fn type_argument_constraints(ty: &croft_syntax::ast::TypeExpr, out: &mut Vec<String>) {
+    out.extend(ty.constraint.iter().map(|c| c.text()));
+
+    for argument in &ty.arguments {
+        type_argument_constraints(argument, out);
     }
 }
 

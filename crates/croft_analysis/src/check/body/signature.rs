@@ -9,7 +9,7 @@ use croft_syntax::Span;
 
 use super::{BodyChecker, BodyKind};
 use crate::facts::Meaning;
-use crate::symbols::SymbolKind;
+use crate::symbols::{split_name, SymbolKind};
 use crate::types::{Resolved, Type};
 
 /// A lambda being checked as a value of a signature: the signature, the
@@ -56,8 +56,13 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
         let signature = signature.clone();
 
+        // An operation can be held as a named signature written in a
+        // service anywhere, since only operations can call through one.
+        // Any other holds only functions, which `misfit` reports.
+        let held_anywhere = split_name(&signature.name).is_some();
+
         if found.kind == SymbolKind::Operation {
-            if !matches!(self.kind, BodyKind::Service) {
+            if !held_anywhere && !matches!(self.kind, BodyKind::Service) {
                 let message = format!(
                     "`{written}` is a service operation, so only another service operation can hold it as a value"
                 );
@@ -144,13 +149,27 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             captures: Vec::new(),
         };
 
+        // A lambda given as a named signature written in a service is
+        // checked as an operation that calls the signature's ports.
+        let in_service = split_name(&signature.name).is_some();
+        let lambda_kind = match in_service {
+            true => BodyKind::Service,
+            false => BodyKind::Function,
+        };
+
         let locals = std::mem::replace(&mut self.locals, vec![HashMap::new()]);
-        let kind = std::mem::replace(&mut self.kind, BodyKind::Function);
+        let kind = std::mem::replace(&mut self.kind, lambda_kind);
         let outer_result = std::mem::replace(&mut self.result, result.clone());
         let outer_error = std::mem::replace(&mut self.error, error);
         let loops = std::mem::replace(&mut self.loops, 0);
         let outer_lifting = self.lifting.replace(lifting);
         let outer_chain = std::mem::replace(&mut self.chain, self.checker.chain_of(&parameters));
+
+        if in_service {
+            if let Some(decl) = self.checker.signature_decl(signature) {
+                self.bind_calls(&decl.calls);
+            }
+        }
 
         for (parameter, (_, ty)) in written.iter().zip(&parameters) {
             self.bind(&parameter.name, ty.clone(), false, Some(parameter.span));
@@ -282,20 +301,26 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         let (parameters, result) = self.checker.signature_parts(signature);
         self.check_arguments(arguments, &parameters, &callee.text(), span, false);
 
-        let ports = !self.checker.signature_ports(signature).is_empty();
-
-        if ports && !matches!(self.kind, BodyKind::Service) {
-            let message = format!(
-                "a `{}` calls ports, so only a service operation or the domain can call one",
-                signature.name
-            );
-
-            self.error(message, span);
-        }
+        self.check_operation_signature_call(signature, span);
 
         self.note(Some(id), Meaning::CallValue(signature.clone()));
 
         result
+    }
+
+    /// A named signature written in a service can hold operations, so only
+    /// an operation or the domain can call through one.
+    pub(super) fn check_operation_signature_call(&mut self, signature: &Resolved, span: Span) {
+        if split_name(&signature.name).is_none() || matches!(self.kind, BodyKind::Service) {
+            return;
+        }
+
+        let message = format!(
+            "a `{}` is written in a service, so it can hold operations, and only a service operation or the domain can call one",
+            signature.name
+        );
+
+        self.error(message, span);
     }
 
     /// The signature of the field `name` of a value of `receiver`, when it

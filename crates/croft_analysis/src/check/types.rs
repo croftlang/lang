@@ -60,6 +60,16 @@ impl<'a> Checker<'a> {
             return;
         };
 
+        // The end of a chain written in a service can be an operation, so
+        // only an operation or another named signature in a service can run
+        // the rest of one.
+        if crate::symbols::split_name(&signature.name).is_some() && scope.service.is_none() {
+            let message = format!(
+                "a `Next<{written}>` runs operations, since `{written}` is written in a service, so it can only be taken by a service operation or a named signature written in a service"
+            );
+            self.error(message, span);
+        }
+
         let (parameters, _) = self.signature_parts(&signature);
 
         if matches!(parameters.last(), Some((_, Type::Next(_)))) {

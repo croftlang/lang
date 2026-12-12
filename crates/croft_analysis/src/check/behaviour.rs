@@ -14,7 +14,10 @@ impl<'a> Checker<'a> {
 
         match &function.parameters {
             Some(parameters) => {
-                let takes_next = function.kind == FunctionKind::Function;
+                let takes_next = matches!(
+                    function.kind,
+                    FunctionKind::Function | FunctionKind::Service
+                );
                 let place = ConstraintPlace::Parameter;
                 self.check_parameters_taking_next(scope, parameters, false, place, takes_next);
             }

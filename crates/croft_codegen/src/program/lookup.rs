@@ -55,7 +55,13 @@ impl<'a> Generator<'a> {
                 .and_then(|f| f.parameters.as_deref())
         };
 
-        let lowered = self.lower_parameters(&found.context, None, parameters.unwrap_or(&[]));
+        // An operation's parameters are looked up from inside its service.
+        let service = match found.kind {
+            SymbolKind::Operation => split_name(&found.name).map(|(service, _)| service),
+            _ => None,
+        };
+
+        let lowered = self.lower_parameters(&found.context, service, parameters.unwrap_or(&[]));
 
         if found.kind == SymbolKind::Constraint {
             return lowered;
@@ -116,8 +122,13 @@ impl<'a> Generator<'a> {
         context: &str,
         function: &croft_syntax::ast::FunctionDecl,
     ) -> Type {
+        // A service's operation or named signature looks its types up from
+        // inside the service. Any other name with a dot is an aggregate's,
+        // which the lookup leaves alone when it names no service.
+        let service = split_name(&function.name.name).map(|(service, _)| service);
+
         match &function.return_type {
-            Some(ty) => self.model.lower_type(context, None, ty),
+            Some(ty) => self.model.lower_type(context, service, ty),
             None if function.kind == croft_syntax::ast::FunctionKind::Domain => {
                 Type::result(Type::Unit, Type::Errors(Vec::new()))
             }

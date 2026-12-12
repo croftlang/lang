@@ -2,7 +2,8 @@
 // in a constant's list and in a value's field, passed as a parameter, and
 // called through each of those. A fare's parameter has a `Range`, so it's
 // passed in a narrow type, and a greeting's result has a `Length`, so
-// every function that fits gives back the same size.
+// every function that fits gives back the same size. A named signature
+// written in a service holds one of the service's operations.
 context Ferries
 
 import { Console } from Std.Console
@@ -12,9 +13,6 @@ error WrongAnswer
 signature Fare(miles: Int where Range(0, 500)): Int
 signature Greeting(name: String): String where Length(0, 40)
 signature Checked(miles: Int): Result<Int, WrongAnswer>
-signature Say(line: String): Unit {
-  calls { Console }
-}
 
 value Route {
   name: String
@@ -66,6 +64,12 @@ fn twice(checked: Checked, miles: Int): Result<Int, WrongAnswer> = {
 }
 
 service Start {
+  // Written in the service, so it holds operations, and calls the
+  // service's ports, narrowed to `Console`.
+  signature Say(line: String): Unit {
+    calls { Console }
+  }
+
   fn say(line: String): Unit {
     calls { Console }
   } = Console.print(line)

@@ -113,8 +113,9 @@ impl Context {
     }
 
     /// Adds one file's part of a service. Each operation joins the context's
-    /// functions under its full name, `Movement.take`, and calls the ports
-    /// the part lists unless it lists its own.
+    /// functions under its full name, `Movement.take`, and each named
+    /// signature its signatures, `Movement.Step`. Both call the ports the
+    /// part lists unless they list their own.
     fn add_service(&mut self, part: ServiceDecl) {
         for operation in &part.operations {
             let mut function = operation.clone();
@@ -129,6 +130,21 @@ impl Context {
             }
 
             self.functions.push(function);
+        }
+
+        for signature in &part.signatures {
+            let mut named = signature.clone();
+
+            named.name = Identifier {
+                name: format!("{}.{}", part.name.name, signature.name.name),
+                span: signature.name.span,
+            };
+
+            if named.calls.is_empty() {
+                named.calls = part.calls.clone();
+            }
+
+            self.signatures.push(named);
         }
 
         self.services.push(part);

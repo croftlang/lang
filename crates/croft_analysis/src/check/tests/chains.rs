@@ -102,14 +102,6 @@ fn a_next_passed_on_has_the_same_end() {
 }
 
 #[test]
-fn a_chain_lists_no_ports_yet() {
-    assert_error(
-        &shop("signature Loud(order: Order, next: Next<Finish>): Result<Int, Refused> {\n calls { Console }\n}"),
-        "`Loud` runs as a chain, so it can't list ports yet: take out `calls`",
-    );
-}
-
-#[test]
 fn a_function_that_runs_its_own_chain_is_still_caught() {
     let found = errors(&shop(
         "const STEPS: List<Step> where Length(0, 4) = [again]\n\

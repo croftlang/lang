@@ -1629,6 +1629,27 @@ fn calls_functions_held_as_values() {
     fs::remove_dir_all(output).ok();
 }
 
+/// A named signature written in a service holds operations of other
+/// services, which call their own ports, and lambdas that call services;
+/// in C it's a pointer to a function, as any other is.
+#[test]
+fn calls_operations_held_as_values() {
+    run_program("service_signatures");
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/service_signatures");
+    let output = generate(&source, "test", "service_signatures_c");
+    let header = fs::read_to_string(output.join("program.h")).expect("program.h");
+
+    assert!(
+        header.contains(
+            "typedef void (*Park_Kernel_Handler)(Park_DinosaurId p_id, croft_string *out);"
+        ),
+        "{header}"
+    );
+
+    fs::remove_dir_all(output).ok();
+}
+
 /// A list of a named signature that takes a `Next` runs as a chain: each
 /// function is given the rest as a `const croft_next *`, and one C function
 /// for each chain's named signature runs the next item or the chain's end,

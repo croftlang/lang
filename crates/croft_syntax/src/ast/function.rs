@@ -55,6 +55,10 @@ pub struct ServiceDecl {
     /// written more than once join.
     pub calls: Vec<CalledPort>,
     pub operations: Vec<FunctionDecl>,
+    /// The named signatures written in this part, `signature Handler(ctx:
+    /// Context): Body`, which hold operations and are named after the
+    /// service, `Kernel.Handler`.
+    pub signatures: Vec<FunctionDecl>,
 }
 
 /// `policy DropLootOnDefeat when Room.EnemyDefeated = { ... }`

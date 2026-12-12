@@ -132,7 +132,10 @@ impl<'a> Generator<'a> {
             .and_then(|decl| decl.parameters.as_deref())
             .unwrap_or(&[]);
 
-        self.lower_parameters(&signature.context, None, parameters)
+        // One written in a service is looked up from inside it.
+        let service =
+            croft_analysis::symbols::split_name(&signature.name).map(|(service, _)| service);
+        self.lower_parameters(&signature.context, service, parameters)
     }
 
     /// What a signature gives back, as a function that fits it does: bounded
