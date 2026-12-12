@@ -116,14 +116,20 @@ a `Next`, `signature Middleware(ctx: Context, next: Next): Result<Body,
 HttpError>`, and calling it, `next(ctx)`, runs the rest of the chain and
 gives back what that gives. `Next` takes the other parameters of the
 function or named signature it belongs to, and gives back what that does.
-A list of such functions runs as a chain with `run`, given the arguments and
-what the end of the chain does: `middleware.run(ctx, last)`. A `Next` is only
+A function that takes more than its chain does names the chain, as
+`Next<Middleware>`. A list of such functions runs as a chain with `run`,
+given the arguments and the end of the chain: `middleware.run(ctx,
+not_found)`. The end is a value of the named signature that takes the same
+parameters but the `Next` and gives back the same, such as `Handler(ctx:
+Context): Result<Body, HttpError>`; exactly one may fit. A `Next` is only
 valid while its chain runs, so it can only be called, or passed straight on
-to a function whose last parameter is a `Next` of the same shape. A chain
-calls back into the functions it runs, but never deeper than its list is
-long, so the rule against calls that come back round doesn't apply to
-`next`, and the stack a chain needs is its list's `Length` times the largest
-of its functions. A function that runs its own list again is still caught.
+as the last argument to a function that runs the rest of the same chain. A
+chain calls back into the functions it runs, but never deeper than its list
+is long, so the rule against calls that come back round doesn't apply to
+`next`. The stack a chain needs is the frames of the longest list it can
+run, or its list's `Length` times the largest of its functions when the
+lists aren't known. A function that runs its own list again is still
+caught.
 
 ### Parameter
 One named input in a signature, with its type and any constraints:
