@@ -66,7 +66,7 @@
           }
         },
         {
-          "match": "\\b(context|domain|value|entity|aggregate|enum|error|event|service|port|adapter|repository|translation|channel)\\s+([A-Z]\\w*)",
+          "match": "\\b(context|domain|value|entity|aggregate|enum|error|event|service|port|adapter|repository|translation|channel|signature)\\s+([A-Z]\\w*)",
           "captures": {
             "1": { "name": "storage.type.croft" },
             "2": { "name": "entity.name.type.croft" }
@@ -159,7 +159,7 @@
       "patterns": [
         {
           "name": "storage.type.croft",
-          "match": "\\b(context|domain|value|entity|aggregate|enum|const|constraint|invariant|command|factory|policy|fn|service|port|adapter|repository|translation)\\b"
+          "match": "\\b(context|domain|value|entity|aggregate|enum|const|constraint|signature|invariant|command|factory|policy|fn|service|port|adapter|repository|translation)\\b"
         },
         { "name": "storage.modifier.identity.croft", "match": "\\bidentity\\b" },
         { "name": "keyword.control.import.croft", "match": "\\b(import|export)\\b" },

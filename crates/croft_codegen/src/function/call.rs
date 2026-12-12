@@ -33,8 +33,54 @@ impl<'g, 'a> Writer<'g, 'a> {
                 self.variant_call(&owner, &variant, error.as_ref(), arguments, ty, into)
             }
             Some(Meaning::Declared(found)) => self.call_declared(&found, arguments, ty, into),
+            Some(Meaning::CallValue(signature)) => {
+                self.call_value(callee, &signature, arguments, into)
+            }
             _ => "0".to_string(),
         }
+    }
+
+    /// `handler(request)`: a call to the function a value of `signature`
+    /// holds, passed its arguments as every function that fits it takes
+    /// them.
+    fn call_value(
+        &mut self,
+        callee: &Expr,
+        signature: &Resolved,
+        arguments: &[Argument],
+        into: Into<'_>,
+    ) -> String {
+        let function = self.value(callee, &Type::Signature(signature.clone()));
+        let parameters = self.gen.signature_parameters(signature);
+        let passed = self.pass_all(arguments, &parameters, &signature.name);
+        let result = self.gen.signature_result(signature);
+
+        self.call_to(&format!("({function})"), passed, &result, into)
+    }
+
+    /// A lambda given as a value of `signature`: the name of the C function
+    /// it's written as, which is named for where it's written.
+    pub fn lifted_lambda(&mut self, lambda: &Expr, signature: &Resolved) -> String {
+        let ExprKind::Lambda(written, body) = &lambda.kind else {
+            return "0".to_string();
+        };
+
+        // Named for its file and place, so lambdas in two files of one
+        // context never share a name.
+        let span = lambda.span;
+
+        let found = Resolved {
+            context: self.context.clone(),
+            name: format!("lambda_{}_{}_{}", span.source.0, span.line, span.column),
+            kind: SymbolKind::Function,
+        };
+
+        let name = c_name(&found);
+        let names: Vec<String> = written.iter().map(|p| p.name.clone()).collect();
+        self.gen
+            .write_lifted(&name, &self.context.clone(), &names, signature, body);
+
+        name
     }
 
     /// A call to a function, translation, constraint, service or

@@ -23,6 +23,8 @@ use crate::types::{Resolved, Type};
 struct Uses {
     spawns: Vec<Span>,
     waits: bool,
+    /// Each call through a value of a signature, with the signature.
+    value_calls: Vec<(Span, Resolved)>,
 }
 
 impl<'a> Checker<'a> {
@@ -84,6 +86,21 @@ impl<'a> Checker<'a> {
                     messages.push((message, *span));
                 }
 
+                for (span, signature) in found.map(|uses| &uses.value_calls).into_iter().flatten() {
+                    if self.signature_ports(signature).is_empty()
+                        || !reported.insert((span.source.0, span.line, span.column))
+                    {
+                        continue;
+                    }
+
+                    let message = format!(
+                        "a `{}` calls ports, and a call through one can't pause inside a task yet, as this one would in the task `{}`: call a named operation here, or take the ports out of `{}`",
+                        signature.name, task.1, signature.name
+                    );
+
+                    messages.push((message, *span));
+                }
+
                 let Some(node) = nodes.get(&at) else {
                     continue;
                 };
@@ -126,7 +143,7 @@ impl<'a> Checker<'a> {
                     uses_in(&self.facts, body, &mut uses);
                 }
 
-                if !uses.spawns.is_empty() || uses.waits {
+                if !uses.spawns.is_empty() || uses.waits || !uses.value_calls.is_empty() {
                     found.insert((owner.clone(), operation.name), uses);
                 }
             }
@@ -180,6 +197,10 @@ fn uses_in(facts: &Facts, value: &Expr, uses: &mut Uses) {
     let mut waiting = vec![value];
 
     while let Some(value) = waiting.pop() {
+        if let Some(crate::facts::Meaning::CallValue(signature)) = facts.meanings.get(&value.id) {
+            uses.value_calls.push((value.span, signature.clone()));
+        }
+
         match &value.kind {
             ExprKind::Spawn(_) => uses.spawns.push(value.span),
             ExprKind::Call(callee, _) => {

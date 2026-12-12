@@ -68,6 +68,7 @@ impl<'a> Checker<'a> {
 
                     Type::Named(Resolved { name, ..found })
                 }
+                Some(found) if found.kind == SymbolKind::Signature => Type::Signature(found),
                 Some(found) if found.kind.is_type() => Type::Named(found),
                 _ => Type::Unknown,
             },

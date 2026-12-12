@@ -130,7 +130,10 @@ impl<'g, 'a> Writer<'g, 'a> {
                 self.line("break;");
                 "0".to_string()
             }
-            ExprKind::Lambda(..) => "0".to_string(),
+            ExprKind::Lambda(..) => match self.gen.facts.meaning(value.id).cloned() {
+                Some(Meaning::LambdaValue(signature)) => self.lifted_lambda(value, &signature),
+                _ => "0".to_string(),
+            },
             ExprKind::Spawn(call) => self.spawn(call),
         };
 

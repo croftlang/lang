@@ -34,6 +34,15 @@ pub enum Meaning {
     IssueByIdentity(Resolved),
     /// `issue ... on room`: change a value already held.
     IssueOnValue(Resolved),
+    /// A function or operation named as a value of a signature, such as the
+    /// `home` in `answer(request, home)`: the function, then the signature.
+    FunctionValue(Resolved, Resolved),
+    /// A lambda passed as a value of the signature, which code generation
+    /// writes as a function of its own.
+    LambdaValue(Resolved),
+    /// `handler(request)`: a call to the function a value of the signature
+    /// holds.
+    CallValue(Resolved),
 }
 
 /// What checking learned about each expression, by its id: its type and what it refers to.
@@ -50,6 +59,9 @@ pub struct Facts {
     pub stepped: HashSet<Resolved>,
     /// How many values each channel holds at once, from its `Length`.
     pub channels: HashMap<Resolved, u16>,
+    /// Every function or operation named as a value of a signature, so code
+    /// generation keeps the sizes its declaration gives it.
+    pub function_values: HashSet<Resolved>,
     pub meanings: HashMap<ExprId, Meaning>,
     /// The type a value was written to have, where that differs from its own,
     /// as with the `Int` in `let price: Decimal<2> = 3`.

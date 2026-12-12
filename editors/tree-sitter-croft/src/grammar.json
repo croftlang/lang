@@ -1685,6 +1685,10 @@
                 {
                   "type": "STRING",
                   "value": "factory"
+                },
+                {
+                  "type": "STRING",
+                  "value": "signature"
                 }
               ]
             }
@@ -3287,6 +3291,15 @@
                   "type": "ALIAS",
                   "content": {
                     "type": "STRING",
+                    "value": "signature"
+                  },
+                  "named": true,
+                  "value": "field_identifier"
+                },
+                {
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "STRING",
                     "value": "invariant"
                   },
                   "named": true,
@@ -3891,6 +3904,15 @@
                   "content": {
                     "type": "STRING",
                     "value": "constraint"
+                  },
+                  "named": true,
+                  "value": "field_identifier"
+                },
+                {
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "STRING",
+                    "value": "signature"
                   },
                   "named": true,
                   "value": "field_identifier"
@@ -4717,6 +4739,15 @@
                 "content": {
                   "type": "STRING",
                   "value": "constraint"
+                },
+                "named": true,
+                "value": "field_identifier"
+              },
+              {
+                "type": "ALIAS",
+                "content": {
+                  "type": "STRING",
+                  "value": "signature"
                 },
                 "named": true,
                 "value": "field_identifier"

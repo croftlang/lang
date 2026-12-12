@@ -40,6 +40,9 @@ pub(super) enum Step {
     /// A record, `with`, single value or variant, whose fields' constraints
     /// and starting values are worked out as it's made.
     Makes,
+    /// A call through a value of a signature, to a function the value can
+    /// hold there.
+    Through,
 }
 
 impl Step {
@@ -50,6 +53,7 @@ impl Step {
             Step::Uses => "uses",
             Step::Issues => "issues",
             Step::Makes => "makes",
+            Step::Through => "may call",
         }
     }
 }
@@ -247,6 +251,8 @@ impl<'a> Checker<'a> {
             }
         }
 
+        self.add_steps_through_values(&mut nodes);
+
         nodes
     }
 
@@ -363,10 +369,24 @@ impl<'a> Checker<'a> {
 
     /// What `value` leads to running anywhere inside it, lambdas included,
     /// added to `steps`. Constraint names in it are looked up from `scope`.
-    fn steps_in(&self, scope: &Scope, value: &Expr, steps: &mut Vec<(Declaration, Step)>) {
+    pub(super) fn steps_in(
+        &self,
+        scope: &Scope,
+        value: &Expr,
+        steps: &mut Vec<(Declaration, Step)>,
+    ) {
         let mut waiting = vec![value];
 
         while let Some(value) = waiting.pop() {
+            // A lambda given as a value runs where it's called, so what it
+            // runs is its own node's.
+            if matches!(
+                self.facts.meanings.get(&value.id),
+                Some(Meaning::LambdaValue(_))
+            ) {
+                continue;
+            }
+
             if let Some((found, step)) = self.step_at(value) {
                 add_step(steps, found, step);
             }
@@ -443,7 +463,7 @@ impl<'a> Checker<'a> {
 }
 
 /// Adds `found` to `steps` unless it's there already.
-fn add_step(steps: &mut Vec<(Declaration, Step)>, found: Declaration, step: Step) {
+pub(super) fn add_step(steps: &mut Vec<(Declaration, Step)>, found: Declaration, step: Step) {
     if !steps.iter().any(|(at, _)| *at == found) {
         steps.push((found, step));
     }
@@ -546,8 +566,13 @@ fn circle_message(circle: &[(Declaration, Step)], nodes: &HashMap<Declaration, N
         );
     }
 
+    let through = match circle.iter().any(|(_, step)| *step == Step::Through) {
+        true => ". A call through a named signature's value counts as a call to each function it can hold there",
+        false => "",
+    };
+
     format!(
         "{word} `{first}` goes round in a circle: {steps}, so the stack they need has no \
-         known size, and every program's stack needs one; use a loop in one of them instead"
+         known size, and every program's stack needs one; use a loop in one of them instead{through}"
     )
 }

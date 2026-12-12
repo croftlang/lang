@@ -1602,6 +1602,33 @@ fn keeps_what_a_type_holds_in_the_size_its_arguments_give() {
     fs::remove_dir_all(output).ok();
 }
 
+/// Functions held as values of a signature, named or written as lambdas,
+/// in a constant, a field, a variant, a list and a parameter, and called
+/// through each. Every function that fits a signature is written with the
+/// signature's C type, so one pointer type calls them all.
+#[test]
+fn calls_functions_held_as_values() {
+    run_program("signatures");
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/signatures");
+    let output = generate(&source, "test", "signatures_c");
+    let header = fs::read_to_string(output.join("program.h")).expect("program.h");
+
+    assert!(
+        header.contains(
+            "typedef void (*Ferries_Fare)(CROFT_RANGED(croft_i16) p_miles, croft_int *out);"
+        ),
+        "{header}"
+    );
+    assert!(
+        header.contains("void Ferries_hello(croft_string_view p_name, croft_text_40 *out);"),
+        "{header}"
+    );
+    assert!(header.contains("    Ferries_Fare fare;"), "{header}");
+
+    fs::remove_dir_all(output).ok();
+}
+
 /// A value that breaks a type argument's constraint while the program runs
 /// stops it, with a message that says which part of the place broke it.
 #[test]

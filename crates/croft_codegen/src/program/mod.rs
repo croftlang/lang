@@ -92,6 +92,7 @@ impl<'a> Generator<'a> {
         let main = self.main_function();
         let error_names = self.error_names(&mut prototypes);
         let copies = self.constraint_copies(&mut prototypes);
+        let lifted = self.lifted_functions(&mut prototypes);
         let event_definition = self.event_definition();
         let equalities = self.equality_functions(&mut prototypes);
         let debugs = self.debug_functions(&mut prototypes);
@@ -116,6 +117,7 @@ impl<'a> Generator<'a> {
             &storage,
             &main,
             &copies,
+            &lifted,
             &reached,
         ];
 
@@ -141,7 +143,7 @@ impl<'a> Generator<'a> {
         );
 
         let source = format!(
-            "{globals}\n{adapter_state}{init}{checks}{equalities}{indexes}{debugs}{sorts}{functions}{tasks}{channels}{copies}{commands}{events}{storage}{adapters}{serializers}{repositories}{error_names}{main}"
+            "{globals}\n{adapter_state}{init}{checks}{equalities}{indexes}{debugs}{sorts}{functions}{lifted}{tasks}{channels}{copies}{commands}{events}{storage}{adapters}{serializers}{repositories}{error_names}{main}"
         );
 
         let runtime_header = RUNTIME_HEADER

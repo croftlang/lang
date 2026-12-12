@@ -72,6 +72,9 @@ pub struct Generator<'a> {
     /// beside its plain function.
     pub(crate) tasks:
         RefCell<std::collections::BTreeMap<String, crate::function::task::TaskFunctions>>,
+    /// Each lambda given as a value of a signature, written as a function
+    /// of its own: its prototype and its C, by its C name.
+    pub(crate) lifted: RefCell<std::collections::BTreeMap<String, (String, String)>>,
     /// The size each `let` was kept in, by where its name is written, for
     /// the editor's hover.
     pub(crate) noted_sizes: RefCell<ValueSizes>,
@@ -243,6 +246,7 @@ impl<'a> Generator<'a> {
             task_slots: target_config.tasks,
             server: target_config.server,
             tasks: RefCell::default(),
+            lifted: RefCell::default(),
             noted_sizes: RefCell::default(),
             layouts: RefCell::default(),
             inferred: RefCell::default(),

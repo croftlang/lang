@@ -33,6 +33,54 @@ impl<'a> Generator<'a> {
         out
     }
 
+    /// Writes `body`, a lambda given as a value of `signature`, as the C
+    /// function `name`, taking the signature's parameters under the
+    /// lambda's names. Writing it again replaces it, so each round of
+    /// `settle_sizes` keeps its own.
+    pub fn write_lifted(
+        &self,
+        name: &str,
+        context: &str,
+        names: &[String],
+        signature: &Resolved,
+        body: &Expr,
+    ) {
+        let parameters: Vec<(String, Type)> = (names.iter().cloned())
+            .zip(
+                self.signature_parameters(signature)
+                    .into_iter()
+                    .map(|(_, ty)| ty),
+            )
+            .collect();
+
+        let result = self.signature_result(signature);
+        let ranges = self.signature_ranges(signature, &parameters);
+        let written = self.ranged_signature(name, &[], &parameters, &ranges, Some(&result));
+
+        let mut writer = Writer::new(self, context, Returns::Value(result.clone()));
+        writer.label = signature.name.clone();
+        writer.function = name.to_string();
+        writer.bind_parameters(&parameters);
+        writer.note_parameter_ranges(&parameters, &ranges);
+
+        let length = writer.result_length(context, &[], &result);
+        writer.growing_into(length, |writer| writer.value_into("(*out)", body, &result));
+
+        let code = writer.finish(&written);
+        let prototype = format!("{written};");
+
+        (self.lifted.borrow_mut()).insert(name.to_string(), (prototype, code));
+    }
+
+    /// Every lambda given as a value, as C, with its prototype added to
+    /// `prototypes`.
+    pub fn lifted_functions(&self, prototypes: &mut Vec<String>) -> String {
+        let lifted = self.lifted.borrow();
+
+        prototypes.extend(lifted.values().map(|(prototype, _)| prototype.clone()));
+        lifted.values().map(|(_, code)| code.as_str()).collect()
+    }
+
     /// The C function that checks `constraint` against arguments of the
     /// `given` types. A constraint reads a string or `Bytes` where it is, so
     /// its length is whatever the value's is: one longer than its parameter's

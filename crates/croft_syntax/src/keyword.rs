@@ -16,6 +16,7 @@ pub enum Keyword {
     Enum,
     Const,
     Constraint,
+    Signature,
     Invariant,
     Error,
     Event,
@@ -48,7 +49,7 @@ pub enum Keyword {
 }
 
 /// Each reserved word as written, and the keyword it reads as.
-const KEYWORDS: [(&str, Keyword); 40] = [
+const KEYWORDS: [(&str, Keyword); 41] = [
     ("context", Keyword::Context),
     ("domain", Keyword::Domain),
     ("export", Keyword::Export),
@@ -60,6 +61,7 @@ const KEYWORDS: [(&str, Keyword); 40] = [
     ("enum", Keyword::Enum),
     ("const", Keyword::Const),
     ("constraint", Keyword::Constraint),
+    ("signature", Keyword::Signature),
     ("invariant", Keyword::Invariant),
     ("error", Keyword::Error),
     ("event", Keyword::Event),

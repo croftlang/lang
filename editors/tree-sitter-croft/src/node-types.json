@@ -2490,6 +2490,10 @@
             "named": false
           },
           {
+            "type": "signature",
+            "named": false
+          },
+          {
             "type": "translation",
             "named": false
           }
@@ -5699,6 +5703,10 @@
   },
   {
     "type": "set",
+    "named": false
+  },
+  {
+    "type": "signature",
     "named": false
   },
   {

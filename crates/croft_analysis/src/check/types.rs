@@ -77,6 +77,11 @@ impl<'a> Checker<'a> {
         let span = ty.path.span();
         let found = ty.arguments.len();
 
+        if !ty.arguments.is_empty() {
+            let lowered = self.lower_type(scope, ty);
+            self.check_compared_parts(&lowered, span);
+        }
+
         // A type argument an instance was made for was written by its
         // caller, who imported what it needed, so the template's context
         // doesn't have to. Nor does a type written in full, such as

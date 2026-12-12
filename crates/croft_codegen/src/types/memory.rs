@@ -258,6 +258,7 @@ impl<'a> Generator<'a> {
                     self.record(fields.chain(flags))
                 }
             },
+            Type::Signature(_) => self.scalar(self.sizes.pointer_size),
             Type::Port(_) | Type::Repository(_) | Type::Channel(_) | Type::Unknown => {
                 self.scalar(1)
             }

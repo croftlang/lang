@@ -24,6 +24,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                 self.variant_value(&owner, &variant, error.as_ref(), ty)
             }
             Some(Meaning::Unit) => "0".to_string(),
+            Some(Meaning::FunctionValue(function, _)) => c_name(&function),
             Some(Meaning::NoneValue) => {
                 let none = self.gen.narrowest(ty);
                 let temp = self.temp(&none);

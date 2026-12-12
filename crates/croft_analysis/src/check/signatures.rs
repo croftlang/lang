@@ -1,0 +1,318 @@
+//! Signatures with a name of their own: `signature Handler(request:
+//! Request): Response`. A value of one holds a function, which fits it when
+//! its parameters and result are the same types, with the same constraints,
+//! and it calls no port the signature doesn't list. A function can't be
+//! saved, compared or sent between tasks, so nothing that holds one can be
+//! a field of an aggregate, entity, event or error, a map's key, a set's
+//! item or a channel's message.
+
+use std::collections::{BTreeSet, HashSet};
+
+use croft_syntax::ast::{Field, FunctionDecl, Parameter};
+
+use super::constraints::ConstraintPlace;
+use super::{Checker, Scope};
+use crate::symbols::SymbolKind;
+use crate::types::{Resolved, Type};
+
+impl<'a> Checker<'a> {
+    /// Checks a signature's parameters, result and ports. It has no contract
+    /// lines, which belong to each function that fits it, and it can't take
+    /// a type that holds a value of itself, since C has to write one of the
+    /// two first.
+    pub(super) fn check_signature(&mut self, scope: &Scope<'a>, signature: &FunctionDecl) {
+        let name = &signature.name.name;
+        let parameters = signature.parameters.as_deref().unwrap_or(&[]);
+
+        self.check_parameters(scope, parameters, false, ConstraintPlace::Parameter);
+
+        if let Some(ty) = &signature.return_type {
+            self.check_type(scope, ty, false);
+            let place = ConstraintPlace::Result;
+            self.check_constraints(scope, &signature.return_constraints, Some(ty), place);
+        }
+
+        if let Some(line) = signature.preconditions.first() {
+            let message = format!(
+                "a named signature has no contract lines: write `{}` on each function that fits `{name}` instead",
+                line.text()
+            );
+
+            self.error(message, line.span);
+        }
+
+        let mut listed = BTreeSet::new();
+
+        for called in &signature.calls {
+            self.check_called(scope, called);
+
+            let local = called.name.local_name();
+
+            if !listed.insert(local.clone()) {
+                let message = format!("`{local}` is already in `calls`");
+                self.error(message, called.name.path.span());
+            }
+        }
+
+        let Some(found) = self.lookup(&scope.context.name.name, name) else {
+            return;
+        };
+
+        let written = (parameters.iter())
+            .map(|p| (self.parameter_type(scope, p), p.name.span))
+            .chain(
+                (signature.return_type.iter())
+                    .map(|ty| (self.lower_type(scope, ty), ty.path.span())),
+            );
+
+        for (ty, span) in written.collect::<Vec<_>>() {
+            let mut seen = HashSet::new();
+
+            if let Some((held, Some(place))) = self.signature_inside(&ty, &mut seen) {
+                if held == found {
+                    let message = format!(
+                        "named signature `{name}` takes `{ty}`, which holds a `{name}` in `{place}`, so neither can be written first: give `{name}` what it needs from `{ty}` instead"
+                    );
+
+                    self.error(message, span);
+                }
+            }
+        }
+    }
+
+    /// The declaration of a signature.
+    pub(super) fn signature_decl(&self, signature: &Resolved) -> Option<&'a FunctionDecl> {
+        let context = self.program.contexts.get(&signature.context)?;
+
+        (context.signatures.iter()).find(|s| s.name.name == signature.name)
+    }
+
+    /// A signature's parameters, each with its name and type, and its result.
+    pub(super) fn signature_parts(&self, signature: &Resolved) -> (Vec<(String, Type)>, Type) {
+        let Some(decl) = self.signature_decl(signature) else {
+            return (Vec::new(), Type::Unknown);
+        };
+
+        let scope = self.scope_of(signature);
+
+        let parameters = (decl.parameters.iter().flatten())
+            .map(|p| (p.name.name.clone(), self.parameter_type(&scope, p)))
+            .collect();
+
+        let result =
+            (decl.return_type.as_ref()).map_or(Type::Unit, |ty| self.lower_type(&scope, ty));
+
+        (parameters, result)
+    }
+
+    /// The ports a signature lists in its `calls`.
+    pub(super) fn signature_ports(&self, signature: &Resolved) -> Vec<Resolved> {
+        let Some(decl) = self.signature_decl(signature) else {
+            return Vec::new();
+        };
+
+        let scope = self.scope_of(signature);
+
+        (decl.calls.iter())
+            .filter_map(|called| self.find_called(&scope, called))
+            .collect()
+    }
+
+    /// Why `function` doesn't fit `signature`, or `None` when it does: its
+    /// parameters and result must be the same types with the same
+    /// constraints, since a call through the signature passes them as the
+    /// signature has them, and it may call only ports the signature lists.
+    /// An operation fits only a signature that lists ports, which only
+    /// services can call through.
+    pub(super) fn misfit(&self, function: &Resolved, signature: &Resolved) -> Option<String> {
+        let wanted = signature.name.as_str();
+        let decl = self.function_decl(function)?;
+        let signature_decl = self.signature_decl(signature)?;
+
+        if !decl.type_parameters.is_empty() {
+            return Some(format!(
+                "it's generic, and a named signature can't hold a generic function yet: write a function for the types `{wanted}` takes"
+            ));
+        }
+
+        let theirs = decl.parameters.as_deref().unwrap_or(&[]);
+        let ours = signature_decl.parameters.as_deref().unwrap_or(&[]);
+
+        if theirs.len() != ours.len() {
+            return Some(format!(
+                "it takes {}, and a `{wanted}` takes {}",
+                crate::naming::counted(theirs.len(), "parameter"),
+                ours.len()
+            ));
+        }
+
+        let function_scope = self.scope_of(function);
+        let signature_scope = self.scope_of(signature);
+
+        for (their, our) in theirs.iter().zip(ours) {
+            let same_type = self.parameter_type(&function_scope, their)
+                == self.parameter_type(&signature_scope, our);
+
+            if !same_type || parameter_text(their) != parameter_text(our) {
+                return Some(format!(
+                    "its parameter `{}` is `{}`, and a `{wanted}`'s `{}` is `{}`",
+                    their.name.name,
+                    parameter_text(their),
+                    our.name.name,
+                    parameter_text(our)
+                ));
+            }
+        }
+
+        let result = |decl: &FunctionDecl, scope: &Scope| {
+            let ty = (decl.return_type.as_ref()).map_or(Type::Unit, |t| self.lower_type(scope, t));
+            let constraints: Vec<String> =
+                decl.return_constraints.iter().map(|c| c.text()).collect();
+
+            let text = match &decl.return_type {
+                Some(written) if constraints.is_empty() => written.text(),
+                Some(written) => format!("{} where {}", written.text(), constraints.join(", ")),
+                None => "Unit".to_string(),
+            };
+
+            (ty, text)
+        };
+
+        let (their_result, their_text) = result(decl, &function_scope);
+        let (our_result, our_text) = result(signature_decl, &signature_scope);
+
+        if their_result != our_result || their_text != our_text {
+            return Some(format!(
+                "it gives back `{their_text}`, and a `{wanted}` gives back `{our_text}`"
+            ));
+        }
+
+        let listed = self.signature_ports(signature);
+
+        if function.kind == SymbolKind::Operation && listed.is_empty() {
+            return Some(format!(
+                "it's a service operation, so it only fits a named signature that lists ports, which only services call through: add `calls {{ ... }}` to `{wanted}`, or make `{}` a function",
+                function.name.split('.').next_back().unwrap_or(&function.name)
+            ));
+        }
+
+        for called in &decl.calls {
+            let found = self.find_called(&function_scope, called)?;
+
+            if !listed.contains(&found) {
+                return Some(format!(
+                    "it calls `{}`, which `{wanted}` doesn't list in its `calls`",
+                    called.name.path.text()
+                ));
+            }
+        }
+
+        None
+    }
+
+    /// The declaration of a function, translation or operation.
+    fn function_decl(&self, function: &Resolved) -> Option<&'a FunctionDecl> {
+        let context = self.program.contexts.get(&function.context)?;
+
+        (context.functions.iter()).find(|f| f.name.name == function.name)
+    }
+
+    /// The first signature a value of `ty` holds, with the field of a
+    /// declaration it's in, such as `Route.handler`, when it isn't `ty`
+    /// itself or straight inside a list, set, map, option or result. `seen`
+    /// keeps a declaration that holds itself from being followed twice.
+    pub(super) fn signature_inside(
+        &self,
+        ty: &Type,
+        seen: &mut HashSet<Resolved>,
+    ) -> Option<(Resolved, Option<String>)> {
+        match ty {
+            Type::Signature(signature) => Some((signature.clone(), None)),
+            Type::List(item) | Type::SizedList(item, _) | Type::Set(item) | Type::Option(item) => {
+                self.signature_inside(item, seen)
+            }
+            Type::Map(key, value) | Type::Result(key, value) => {
+                (self.signature_inside(key, seen)).or_else(|| self.signature_inside(value, seen))
+            }
+            Type::Errors(members) => (members.iter()).find_map(|m| self.signature_inside(m, seen)),
+            Type::Named(named) if seen.insert(named.clone()) => {
+                for (place, field_type) in self.named_fields(named) {
+                    if let Some((signature, inside)) = self.signature_inside(&field_type, seen) {
+                        return Some((signature, inside.or(Some(place))));
+                    }
+                }
+
+                None
+            }
+            _ => None,
+        }
+    }
+
+    /// The signature a value of `ty` holds, for messages: `holds a
+    /// `Handler`` or `holds a `Handler` in `Route.handler``.
+    pub(super) fn holds_signature(&self, ty: &Type) -> Option<String> {
+        if matches!(ty, Type::Signature(_)) {
+            return Some("is a named signature".to_string());
+        }
+
+        let (signature, place) = self.signature_inside(ty, &mut HashSet::new())?;
+
+        Some(match place {
+            Some(place) => format!("holds a `{}` in `{place}`", signature.name),
+            None => format!("holds a `{}`", signature.name),
+        })
+    }
+
+    /// Reports each of `fields` that holds a signature, at the field: they
+    /// belong to `owner`, such as "aggregate `Voyage`", which is saved,
+    /// raised or failed with, and a function can't be.
+    pub(super) fn check_no_signature_fields(
+        &mut self,
+        scope: &Scope<'a>,
+        owner: &str,
+        fields: &[Field],
+    ) {
+        for field in fields {
+            let ty = self.lower_type(scope, &field.ty);
+
+            if let Some(holds) = self.holds_signature(&ty) {
+                let message = format!(
+                    "field `{}` {holds}, so it can't be in {owner}: only values, enum variants, parameters, `let`s, lists and constants can hold a function",
+                    field.name.name
+                );
+
+                self.error(message, field.name.span);
+            }
+        }
+    }
+
+    /// A map's key and a set's item are compared, so neither can hold a
+    /// function.
+    pub(super) fn check_compared_parts(&mut self, ty: &Type, span: croft_syntax::Span) {
+        let (part, parts, held) = match ty {
+            Type::Map(key, _) => ("a map's key", "a map's keys", key),
+            Type::Set(item) => ("a set's item", "a set's items", item),
+            _ => return,
+        };
+
+        if let Some(holds) = self.holds_signature(held) {
+            let message = format!(
+                "{part} can't be `{held}`, which {holds}: {parts} are compared, and a function can't be"
+            );
+
+            self.error(message, span);
+        }
+    }
+}
+
+/// A parameter's type and constraints as written: `String where Length(0, 8)`.
+fn parameter_text(parameter: &Parameter) -> String {
+    let types: Vec<String> = parameter.types.iter().map(|t| t.text()).collect();
+    let constraints: Vec<String> = parameter.constraints.iter().map(|c| c.text()).collect();
+
+    if constraints.is_empty() {
+        return types.join(" | ");
+    }
+
+    format!("{} where {}", types.join(" | "), constraints.join(", "))
+}

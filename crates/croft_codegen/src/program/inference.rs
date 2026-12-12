@@ -323,7 +323,10 @@ impl<'a> Generator<'a> {
     /// `export` doesn't list, or a context's function that its `export`
     /// doesn't list (decisions 1a and 2a).
     pub fn is_private(&self, function: &Resolved) -> bool {
-        if self.function_decl(function).is_none() {
+        // A function held as a value of a signature is called where it
+        // can't be seen, so it keeps its declared sizes, as an exported one
+        // does.
+        if self.function_decl(function).is_none() || self.facts.function_values.contains(function) {
             return false;
         }
 

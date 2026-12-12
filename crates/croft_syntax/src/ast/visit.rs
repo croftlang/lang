@@ -33,6 +33,7 @@ pub fn each_constraint_use(file: &mut File, each: &mut dyn FnMut(&str, &mut Cons
                 ContextItem::Identity(identity) => {
                     identity.constraints.iter_mut().for_each(&mut each);
                 }
+                ContextItem::Signature(signature) => in_function(signature, &mut each),
                 ContextItem::Constraint(constraint) => {
                     in_parameters(&mut constraint.parameters, &mut each);
                     in_expr(&mut constraint.body, &mut each);

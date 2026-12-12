@@ -21,6 +21,12 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         span: Span,
         expected: Option<&Type>,
     ) -> Type {
+        if let ExprKind::Name(name) = &callee.kind {
+            if let Some(Type::Signature(signature)) = self.local(name).map(|l| l.ty.clone()) {
+                return self.call_value(id, callee, &signature, arguments, span, false);
+            }
+        }
+
         if let ExprKind::Field(receiver, method) = &callee.kind {
             if let ExprKind::Name(name) = &receiver.kind {
                 if self.local(name).is_none() {
@@ -40,6 +46,15 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
             if self.as_type_path(callee).is_none() {
                 let receiver_type = self.expr(receiver, None);
+
+                if let Some(signature) = self.signature_field(&receiver_type, &method.name) {
+                    let ty = Type::Signature(signature.clone());
+                    self.checker.facts.types.insert(callee.id, ty);
+                    self.note(Some(callee.id), Meaning::Property);
+
+                    return self.call_value(id, callee, &signature, arguments, span, true);
+                }
+
                 self.note(Some(id), Meaning::Method);
                 return self.method((receiver, &receiver_type), method, arguments, expected);
             }
@@ -218,7 +233,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
     /// An operation its service doesn't export can only be called by the
     /// other operations of that service.
-    fn check_unexported_call(&mut self, found: &Resolved, span: Span) {
+    pub(super) fn check_unexported_call(&mut self, found: &Resolved, span: Span) {
         let Some((service, operation)) = split_name(&found.name) else {
             return;
         };

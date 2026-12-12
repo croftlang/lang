@@ -67,6 +67,7 @@ impl<'a> Generator<'a> {
             }
             Type::Map(key, value) => vec![(**key).clone(), (**value).clone()],
             Type::Result(value, error) => vec![(**value).clone(), (**error).clone()],
+            Type::Signature(signature) => self.signature_types(signature),
             Type::Errors(_) => self
                 .errors()
                 .into_iter()
@@ -95,6 +96,7 @@ impl<'a> Generator<'a> {
     fn definition(&self, ty: &Type) -> String {
         match ty {
             Type::Errors(_) => self.error_definition(),
+            Type::Signature(signature) => self.signature_definition(signature),
             Type::List(_)
             | Type::SizedList(..)
             | Type::Map(..)

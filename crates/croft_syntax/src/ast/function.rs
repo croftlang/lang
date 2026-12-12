@@ -16,6 +16,9 @@ pub enum FunctionKind {
     Operation,
     /// The body of a `domain`, which runs first.
     Domain,
+    /// A function type with a name and no body: `signature Handler(request:
+    /// Request): Response`.
+    Signature,
 }
 
 /// Anything with a signature: functions, services, translations, commands,

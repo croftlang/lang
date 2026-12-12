@@ -63,6 +63,9 @@ pub enum Type {
     Repository(Resolved),
     /// A channel a service calls, such as `Orders`.
     Channel(Resolved),
+    /// A function of a named signature, such as `Handler`: called with
+    /// `handler(request)`.
+    Signature(Resolved),
     /// Not known: after an error has been reported, or the item type of `None`.
     Unknown,
 }
@@ -149,7 +152,8 @@ impl fmt::Display for Type {
             Type::Named(named)
             | Type::Port(named)
             | Type::Repository(named)
-            | Type::Channel(named) => {
+            | Type::Channel(named)
+            | Type::Signature(named) => {
                 write!(f, "{}", named.name)
             }
             Type::Errors(errors) => {

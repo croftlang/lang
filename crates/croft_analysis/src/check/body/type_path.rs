@@ -54,6 +54,12 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 self.note(id, Meaning::Error(found.clone()));
                 return Some(Type::Named(found));
             }
+            Some(SymbolKind::Function | SymbolKind::Translation | SymbolKind::Operation) => {
+                let found = found.unwrap();
+                let span = path.span();
+
+                return Some(self.function_value(id, found, &path.text(), span, expected));
+            }
             Some(kind) => {
                 let message = match self.how_to_make(found.as_ref().unwrap()) {
                     Some(made) => format!(

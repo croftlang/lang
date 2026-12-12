@@ -97,6 +97,7 @@ impl Parser {
             Keyword::Const => ContextItem::Const(self.parse_const()?),
             Keyword::Identity => ContextItem::Identity(self.parse_identity()?),
             Keyword::Constraint => ContextItem::Constraint(self.parse_constraint()?),
+            Keyword::Signature => ContextItem::Signature(self.parse_signature_declaration()?),
             Keyword::Aggregate => ContextItem::Aggregate(self.parse_aggregate(braced)?),
             Keyword::Fn | Keyword::Translation => {
                 ContextItem::Function(self.parse_function(Owner::Context(context))?)

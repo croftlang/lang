@@ -88,6 +88,7 @@
   "include"
   "const"
   "constraint"
+  "signature"
   "invariant"
   "error"
   "event"

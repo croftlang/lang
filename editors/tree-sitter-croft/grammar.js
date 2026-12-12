@@ -41,7 +41,7 @@ const PREC = {
 // be any of these: `score.value`, `Score { value: 3 }`.
 const KEYWORDS = [
   'context', 'domain', 'export', 'import', 'value', 'entity', 'aggregate',
-  'identity', 'enum', 'const', 'constraint', 'invariant', 'error', 'event',
+  'identity', 'enum', 'const', 'constraint', 'signature', 'invariant', 'error', 'event',
   'command', 'factory', 'policy', 'fn', 'service', 'port', 'adapter', 'repository',
   'translation', 'let', 'set', 'loop', 'break', 'spawn', 'emit', 'issue', 'if',
   'match', 'with', 'where', 'each', 'calls', 'native', 'or', 'true', 'false',
@@ -305,7 +305,7 @@ module.exports = grammar({
     function_declaration: $ => $._signature,
 
     _signature: $ => prec.right(seq(
-      field('kind', choice('fn', 'translation', 'command', 'factory')),
+      field('kind', choice('fn', 'translation', 'command', 'factory', 'signature')),
       field('name', $._name),
       optional(field('type_parameters', $.type_parameters)),
       optional(field('parameters', $.parameters)),

@@ -176,7 +176,7 @@ impl<'a> Generator<'a> {
                 "croft_unit".to_string()
             }
             Type::Errors(_) => "croft_error".to_string(),
-            Type::Named(named) => c_name(named),
+            Type::Named(named) | Type::Signature(named) => c_name(named),
             Type::List(item) => format!("croft_list_{}", self.short(item)),
             Type::SizedList(item, length) => format!("croft_list{length}_{}", self.short(item)),
             Type::Map(key, value) => format!("croft_map_{}_{}", self.short(key), self.short(value)),
@@ -243,10 +243,12 @@ impl<'a> Generator<'a> {
         }
     }
 
-    /// Passed and stored by value in C: numbers, flags, identities and plain enums.
+    /// Passed and stored by value in C: numbers, flags, identities, plain
+    /// enums and functions held as values.
     pub fn is_scalar(&self, ty: &Type) -> bool {
         match self.canonical(ty) {
             Type::Int | Type::Float | Type::Decimal(_) | Type::Bool | Type::Unit => true,
+            Type::Signature(_) => true,
             Type::Named(named) => match named.kind {
                 SymbolKind::Identity => true,
                 SymbolKind::Enum => self.is_plain_enum(&named),

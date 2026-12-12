@@ -48,6 +48,8 @@ pub struct Context {
     pub consts: Vec<ConstDecl>,
     pub identities: Vec<IdentityDecl>,
     pub constraints: Vec<ConstraintDecl>,
+    /// Function types: `signature Handler(request: Request): Response`.
+    pub signatures: Vec<FunctionDecl>,
     pub aggregates: Vec<AggregateDecl>,
     /// Functions, translations, the domain's body, and every service's
     /// operations, each named with its service in front: `Movement.take`.

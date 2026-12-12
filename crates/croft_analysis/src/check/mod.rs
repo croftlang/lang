@@ -36,10 +36,12 @@ mod resolve;
 mod rounds;
 mod saved_fields;
 mod services;
+mod signatures;
 mod storage_key;
 mod tasks;
 #[cfg(test)]
 mod tests;
+mod through;
 mod type_arguments;
 mod type_cycles;
 mod types;
@@ -206,6 +208,9 @@ impl<'a> Checker<'a> {
         for error in &context.errors {
             self.check_fields(&scope, &error.fields);
             self.check_held_errors(&scope, &error.name.name, &error.fields);
+
+            let owner = format!("error `{}`", error.name.name);
+            self.check_no_signature_fields(&scope, &owner, &error.fields);
         }
 
         for constant in &context.consts {
@@ -267,6 +272,12 @@ impl<'a> Checker<'a> {
 
         for channel in &context.channels {
             self.check_channel(&scope, channel);
+        }
+
+        for signature in &context.signatures {
+            let before = self.errors.len();
+            self.check_signature(&scope, signature);
+            self.note_faulty(context, &signature.name.name, before);
         }
     }
 }

@@ -103,6 +103,13 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             }
             ExprKind::OrElse(value, error) => self.or_else(value, error),
             ExprKind::Try(inner) => self.try_value(inner),
+            ExprKind::Lambda(..) if matches!(expected, Some(Type::Signature(_))) => {
+                let Some(Type::Signature(signature)) = expected else {
+                    unreachable!("matched above");
+                };
+
+                self.lambda_value(value, &signature.clone())
+            }
             ExprKind::Lambda(..) => {
                 self.error(
                     "a lambda can only be passed to a list or option method",
@@ -178,6 +185,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             }
             Equal | NotEqual => {
                 let ty = self.expr(left, None);
+                self.check_comparable(&ty, left.span);
                 self.expect(right, &ty);
                 Type::Bool
             }

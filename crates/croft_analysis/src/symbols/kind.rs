@@ -27,6 +27,8 @@ pub enum SymbolKind {
     Repository,
     /// A queue of values that tasks pass to each other.
     Channel,
+    /// A function type: `signature Handler(request: Request): Response`.
+    Signature,
 }
 
 impl SymbolKind {
@@ -36,7 +38,7 @@ impl SymbolKind {
 
         matches!(
             self,
-            Value | Entity | Aggregate | Enum | Identity | Error | ErrorSet | Event
+            Value | Entity | Aggregate | Enum | Identity | Error | ErrorSet | Event | Signature
         )
     }
 
@@ -66,6 +68,7 @@ impl SymbolKind {
             Adapter => "an adapter",
             Repository => "a repository",
             Channel => "a channel",
+            Signature => "a named signature",
         }
     }
 }

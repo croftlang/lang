@@ -61,6 +61,11 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             return ty;
         }
 
+        if let Some(message) = self.lifted_reads(name) {
+            self.error(message, span);
+            return Type::Unknown;
+        }
+
         if let Some(called) = self.called_port_name(name) {
             let message = format!("can't find `{name}` here: `calls` names it `{called}`");
             self.error(message, span);

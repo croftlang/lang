@@ -37,6 +37,7 @@ mod repeat;
 mod result;
 mod set;
 mod setup;
+mod signature;
 mod starting;
 mod string;
 mod type_path;
@@ -105,6 +106,8 @@ pub(super) struct BodyChecker<'c, 'a> {
     /// Whether this is the domain's body. It's checked as a service, except
     /// that it can't loop, so the program's top level always finishes.
     domain: bool,
+    /// The lambda being checked as a value of a signature, if any.
+    lifting: Option<signature::Lifting>,
 }
 
 impl<'c, 'a> BodyChecker<'c, 'a> {
@@ -132,6 +135,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             error,
             changed: std::collections::HashSet::new(),
             domain: false,
+            lifting: None,
         }
     }
 
