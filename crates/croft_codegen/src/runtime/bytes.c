@@ -172,32 +172,36 @@ void croft_bytes_slice(croft_bytes_view bytes, croft_int start, croft_int end, u
     if (end > (croft_int) bytes.length) {
         end = bytes.length;
     }
-    *length = 0;
-    for (index = start; index < end && *length < capacity; index++) {
-        out[*length] = bytes.items[index];
-        (*length)++;
+    if (end > start && end - start > (croft_int) capacity) {
+        end = start + capacity;
     }
+    /* Counted locally, so the loop isn't held back by writing the length
+       through a pointer each time. */
+    for (index = start; index < end; index++) {
+        out[index - start] = bytes.items[index];
+    }
+    *length = (croft_u16) (end > start ? end - start : 0);
 }
 
 /* Each byte becomes one character, up to the string's capacity. */
 void croft_bytes_to_text(croft_bytes_view bytes, char *out, croft_u16 *length, croft_u16 capacity)
 {
     croft_u16 index;
-    *length = 0;
-    for (index = 0; index < bytes.length && *length < capacity; index++) {
-        out[*length] = (char) bytes.items[index];
-        (*length)++;
+    croft_u16 count = bytes.length < capacity ? bytes.length : capacity;
+    for (index = 0; index < count; index++) {
+        out[index] = (char) bytes.items[index];
     }
-    CROFT_CHECK(index == bytes.length, "bytes are longer than a string can hold");
+    *length = count;
+    CROFT_CHECK(count == bytes.length, "bytes are longer than a string can hold");
 }
 
 void croft_string_to_bytes(croft_string_view text, unsigned char *out, croft_u16 *length, croft_u16 capacity)
 {
     croft_u16 index;
-    *length = 0;
-    for (index = 0; index < text.length && *length < capacity; index++) {
-        out[*length] = (unsigned char) text.text[index];
-        (*length)++;
+    croft_u16 count = text.length < capacity ? text.length : capacity;
+    for (index = 0; index < count; index++) {
+        out[index] = (unsigned char) text.text[index];
     }
-    CROFT_CHECK(index == text.length, "text is longer than bytes can hold");
+    *length = count;
+    CROFT_CHECK(count == text.length, "text is longer than bytes can hold");
 }
