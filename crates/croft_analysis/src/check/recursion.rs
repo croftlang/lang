@@ -18,6 +18,7 @@ use croft_syntax::ast::{Parameter, Statement};
 use croft_syntax::Span;
 
 use super::body::children;
+use super::through::lambda_place;
 use super::{Checker, Scope};
 use crate::facts::Meaning;
 use crate::symbols::SymbolKind;
@@ -126,6 +127,8 @@ impl<'a> Checker<'a> {
         for (message, span) in messages {
             self.error(message, span);
         }
+
+        self.facts.through = self.through_calls();
     }
 
     /// Every declaration that runs or is checked when used, and what each
@@ -254,6 +257,32 @@ impl<'a> Checker<'a> {
         self.add_steps_through_values(&mut nodes);
 
         nodes
+    }
+
+    /// Each function that can run through a value of a named signature,
+    /// with the function whose frame it runs above and those in between,
+    /// for code generation to count in the program's stack.
+    pub(super) fn through_calls(&self) -> Vec<crate::facts::ThroughCall> {
+        let mut nodes = self.call_graph();
+        let found = self.add_steps_through_values(&mut nodes);
+
+        let resolved = |(context, name): &Declaration| {
+            let kind = (self.lookup(context, name)).map_or(SymbolKind::Function, |f| f.kind);
+
+            Resolved {
+                context: context.clone(),
+                name: name.clone(),
+                kind,
+            }
+        };
+
+        (found.iter())
+            .map(|(from, to, via)| crate::facts::ThroughCall {
+                from: resolved(from),
+                to: resolved(to),
+                via: via.iter().map(resolved).collect(),
+            })
+            .collect()
     }
 
     /// `name` in `context`, declared as `kind`.
@@ -534,6 +563,10 @@ fn circle_message(circle: &[(Declaration, Step)], nodes: &HashMap<Declaration, N
     let kind = nodes[&circle[0].0].kind;
 
     let named = |(owner, name): &Declaration| {
+        if let Some(lambda) = lambda_place(name) {
+            return lambda;
+        }
+
         if owner == context {
             return format!("`{name}`");
         }
@@ -542,6 +575,13 @@ fn circle_message(circle: &[(Declaration, Step)], nodes: &HashMap<Declaration, N
     };
 
     let word = (kind.describe().split_once(' ')).map_or("function", |(_, word)| word);
+    let (word, first) = match lambda_place(first) {
+        Some(lambda) => (
+            "lambda",
+            lambda.trim_start_matches("the lambda ").to_string(),
+        ),
+        None => (word, first.clone()),
+    };
 
     if circle.len() == 1 && *first_step == Step::Through {
         return format!(

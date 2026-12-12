@@ -10,6 +10,7 @@ use croft_analysis::{Program, Type};
 
 use crate::c_source::{self, Declaration, Function};
 use crate::generator::Defaults;
+use crate::names::c_name;
 use crate::types::memory::{round_up, Layout};
 use crate::{GeneratedFile, Generator};
 
@@ -193,7 +194,7 @@ pub(crate) fn generate_with_defaults(
         frames: largest_frames(&frames),
         static_data: variables_size(&globals, pointer, &counts, layout),
         stack: with_inferred(
-            deepest_stack(&functions, &frames),
+            deepest_stack(&functions, &frames, &generator.through_calls()),
             &generator.inferred_values.borrow(),
         ),
         strings: generator.string_capacities(),
@@ -427,14 +428,17 @@ fn variable_layout(
 
 /// The most stack the generated functions' own variables take at once:
 /// the chain of calls from `main` whose frames add up to the most, or from
-/// any function when there's no `main`. A call through a pointer isn't
-/// seen, and neither are return addresses or saved registers.
-fn deepest_stack(functions: &[Function], frames: &[FrameSize]) -> Stack {
-    let bytes: HashMap<&str, i64> = (frames.iter())
+/// any function when there's no `main`. A call through a value of a named
+/// signature counts by `through`: each function it can run, from the
+/// function whose frame it runs above, with the frames of the functions it
+/// was passed through between. Return addresses and saved registers aren't
+/// counted.
+fn deepest_stack(functions: &[Function], frames: &[FrameSize], through: &[Through]) -> Stack {
+    let mut bytes: HashMap<&str, i64> = (frames.iter())
         .map(|frame| (frame.function.as_str(), frame.bytes))
         .collect();
 
-    let calls: HashMap<&str, Vec<&str>> = (functions.iter())
+    let mut calls: HashMap<&str, Vec<&str>> = (functions.iter())
         .map(|function| {
             let called = (function.calls.iter())
                 .map(String::as_str)
@@ -444,6 +448,35 @@ fn deepest_stack(functions: &[Function], frames: &[FrameSize]) -> Stack {
             (function.name.as_str(), called)
         })
         .collect();
+
+    // A function passed through others runs above their frames too, so
+    // it's reached through a step that takes their bytes together.
+    for (from, to, between, between_name) in through {
+        if !bytes.contains_key(from.as_str()) || !bytes.contains_key(to.as_str()) {
+            continue;
+        }
+
+        if between.is_empty() {
+            calls.entry(from.as_str()).or_default().push(to.as_str());
+            continue;
+        }
+
+        let taken = (between.iter())
+            .map(|name| bytes.get(name.as_str()).copied().unwrap_or(0))
+            .sum();
+
+        bytes.insert(between_name.as_str(), taken);
+        calls
+            .entry(between_name.as_str())
+            .or_default()
+            .push(to.as_str());
+
+        let from_calls = calls.entry(from.as_str()).or_default();
+
+        if !from_calls.contains(&between_name.as_str()) {
+            from_calls.push(between_name.as_str());
+        }
+    }
 
     let has_main = bytes.contains_key("main");
 
@@ -504,6 +537,26 @@ fn with_inferred(stack: Stack, inferred: &[InferredValue]) -> Stack {
         calls,
         largest: Some(largest),
         inferred: found,
+    }
+}
+
+/// A function run through a value of a named signature, as C names: the
+/// function whose frame it runs above, the function, the functions it was
+/// passed through between, and the name the report shows for those.
+pub(crate) type Through = (String, String, Vec<String>, String);
+
+impl<'a> Generator<'a> {
+    /// Each function run through a value of a named signature, as C names.
+    fn through_calls(&self) -> Vec<Through> {
+        (self.facts.through.iter())
+            .map(|call| {
+                let between: Vec<String> = call.via.iter().map(c_name).collect();
+                let from = c_name(&call.from);
+                let shown = format!("{} (given by {from})", between.join(" > "));
+
+                (from, c_name(&call.to), between, shown)
+            })
+            .collect()
     }
 }
 
@@ -712,7 +765,7 @@ mod tests {
         let frames = frames(c, POINTER, packed);
 
         assert_eq!(
-            deepest_stack(&functions, &frames),
+            deepest_stack(&functions, &frames, &[]),
             Stack::Deepest {
                 bytes: 1 + 4 + 4,
                 calls: vec![
@@ -721,6 +774,40 @@ mod tests {
                     "Shop_count".to_string()
                 ],
                 largest: Some(frame("Shop_open", 4)),
+                inferred: None,
+            }
+        );
+    }
+
+    /// A function run through a value counts above the function that gave
+    /// it and every function it was passed through, though the C only
+    /// calls it through a pointer.
+    #[test]
+    fn counts_a_function_run_through_a_value_above_those_it_was_passed_through() {
+        let c = "int main(void)\n{\n    croft_u8 day;\n\n    Shop_apply(Shop_price);\n    return 0;\n}\n\n\
+                 void Shop_apply(Shop_Fare p_fare)\n{\n    croft_int t;\n\n    p_fare();\n}\n\n\
+                 void Shop_price(void)\n{\n    croft_u16 order[3];\n\n    order[0] = 1;\n}\n";
+
+        let functions = c_source::functions(c);
+        let frames = frames(c, POINTER, packed);
+
+        let through = [(
+            "main".to_string(),
+            "Shop_price".to_string(),
+            vec!["Shop_apply".to_string()],
+            "Shop_apply (given by main)".to_string(),
+        )];
+
+        assert_eq!(
+            deepest_stack(&functions, &frames, &through),
+            Stack::Deepest {
+                bytes: 1 + 4 + 6,
+                calls: vec![
+                    "main".to_string(),
+                    "Shop_apply (given by main)".to_string(),
+                    "Shop_price".to_string()
+                ],
+                largest: Some(frame("Shop_price", 6)),
                 inferred: None,
             }
         );
@@ -738,7 +825,7 @@ mod tests {
         let frames = frames(c, POINTER, packed);
 
         assert_eq!(
-            deepest_stack(&functions, &frames),
+            deepest_stack(&functions, &frames, &[]),
             Stack::Recursive {
                 calls: vec![
                     "Shop_open".to_string(),
@@ -764,7 +851,7 @@ mod tests {
         let frames = frames(c, POINTER, packed);
 
         assert_eq!(
-            deepest_stack(&functions, &frames),
+            deepest_stack(&functions, &frames, &[]),
             Stack::Deepest {
                 bytes: 1 + 4 + 4 + 6 + 4,
                 calls: vec![

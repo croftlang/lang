@@ -62,6 +62,11 @@ pub struct Facts {
     /// Every function or operation named as a value of a signature, so code
     /// generation keeps the sizes its declaration gives it.
     pub function_values: HashSet<Resolved>,
+    /// Each function that can run through a value of a named signature, for
+    /// the stack the program needs: the function whose frame it runs above,
+    /// the function, and the functions in between, whose parameter it was
+    /// passed through.
+    pub through: Vec<ThroughCall>,
     pub meanings: HashMap<ExprId, Meaning>,
     /// The type a value was written to have, where that differs from its own,
     /// as with the `Int` in `let price: Decimal<2> = 3`.
@@ -87,6 +92,18 @@ pub struct Facts {
     /// parameters, such as `Files.read(path, most)`, is asked to give back
     /// by any call, so code generation can keep room for it.
     pub result_lengths: HashMap<(Resolved, String), i64>,
+}
+
+/// A function run through a value of a named signature. When `from` passes
+/// it to `via`'s first function, which passes it on to the next, and the
+/// last calls it, the stack holds `from`, each of `via` and `to` at once. A
+/// lambda given as a value is named `lambda_` with its file, line and
+/// column, as code generation names its function.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ThroughCall {
+    pub from: Resolved,
+    pub to: Resolved,
+    pub via: Vec<Resolved>,
 }
 
 /// A built-in type, function or constraint, where it is named.

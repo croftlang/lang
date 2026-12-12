@@ -22,6 +22,10 @@ use crate::types::{Resolved, Type};
 /// Where a place in the source is, to key the names bound there.
 type Place = (u32, u32, u32);
 
+/// A function run through a value: the declaration whose frame it runs
+/// above, the function, and the functions it was passed through between.
+pub(super) type Through = (Declaration, Declaration, Vec<Declaration>);
+
 /// A field of a value or variant: the type's context and name, and the field.
 type FieldKey = (String, String, String);
 
@@ -69,7 +73,10 @@ impl<'a> Checker<'a> {
     /// value of a named signature to each function the value can hold, and
     /// a node for each lambda given as a value, which runs where it's
     /// called.
-    pub(super) fn add_steps_through_values(&self, nodes: &mut HashMap<Declaration, Node>) {
+    pub(super) fn add_steps_through_values(
+        &self,
+        nodes: &mut HashMap<Declaration, Node>,
+    ) -> Vec<Through> {
         let mut uses = Uses::default();
 
         for context in self.program.contexts.values() {
@@ -128,17 +135,19 @@ impl<'a> Checker<'a> {
 
         for (at, signature, held) in &uses.calls {
             let mut seen = HashSet::new();
-            uses.attribute(at, held, signature, &mut seen, &mut steps);
+            uses.attribute(at, held, signature, &[], &mut seen, &mut steps);
         }
 
         steps.sort();
         steps.dedup();
 
-        for (from, to) in steps {
-            if let Some(node) = nodes.get_mut(&from) {
-                add_step(&mut node.steps, to, Step::Through);
+        for (from, to, _) in &steps {
+            if let Some(node) = nodes.get_mut(from) {
+                add_step(&mut node.steps, to.clone(), Step::Through);
             }
         }
+
+        steps
     }
 
     /// Gathers the calls through values, the values given to parameters and
@@ -456,40 +465,45 @@ impl Uses {
     /// `signature`. A parameter's functions are run by the caller that
     /// passed them, so the step goes from that caller. `seen` keeps a value
     /// passed round a circle from being followed twice.
+    /// `via` is the functions the value was passed through to get from
+    /// `at` to where it's called, outermost first.
     fn attribute(
         &self,
         at: &Declaration,
         held: &Held,
         signature: &Resolved,
+        via: &[Declaration],
         seen: &mut HashSet<(Declaration, Held)>,
-        steps: &mut Vec<(Declaration, Declaration)>,
+        steps: &mut Vec<Through>,
     ) {
         if !seen.insert((at.clone(), held.clone())) {
             return;
         }
 
         match held {
-            Held::Function(function) => steps.push((at.clone(), function.clone())),
+            Held::Function(function) => steps.push((at.clone(), function.clone(), via.to_vec())),
             Held::Many(held) => {
                 for one in held {
-                    self.attribute(at, one, signature, seen, steps);
+                    self.attribute(at, one, signature, via, seen, steps);
                 }
             }
             Held::Field(key) => {
                 for given in self.fields.get(key).into_iter().flatten() {
-                    self.attribute(at, given, signature, seen, steps);
+                    self.attribute(at, given, signature, via, seen, steps);
                 }
             }
             Held::Parameter(function, index) => {
                 let given = self.given.get(&(function.clone(), *index));
+                let mut further = vec![function.clone()];
+                further.extend(via.iter().cloned());
 
                 for (caller, held) in given.into_iter().flatten() {
-                    self.attribute(caller, held, signature, seen, steps);
+                    self.attribute(caller, held, signature, &further, seen, steps);
                 }
             }
             Held::Unknown => {
                 for function in self.every.get(signature).into_iter().flatten() {
-                    steps.push((at.clone(), function.clone()));
+                    steps.push((at.clone(), function.clone(), via.to_vec()));
                 }
             }
         }
@@ -522,15 +536,26 @@ fn bound_names(pattern: &Pattern, names: &mut Vec<Span>) {
     }
 }
 
-/// The name a lambda given as a value goes by in the call graph, from
-/// where it's written.
+/// The name a lambda given as a value goes by in the call graph: its
+/// file, line and column, as code generation names its function.
+/// `lambda_place` turns it back into words for messages.
 fn lambda_declaration(context: &str, lambda: &Expr) -> Declaration {
     let span = lambda.span;
 
     (
         context.to_string(),
-        format!("the lambda at line {}, column {}", span.line, span.column),
+        format!("lambda_{}_{}_{}", span.source.0, span.line, span.column),
     )
+}
+
+/// How a message names a lambda given as a value, `the lambda at line 4,
+/// column 12`, from the name `lambda_declaration` gives it, or `None` for
+/// any other name.
+pub(super) fn lambda_place(name: &str) -> Option<String> {
+    let mut parts = name.strip_prefix("lambda_")?.split('_');
+    let (_, line, column) = (parts.next()?, parts.next()?, parts.next()?);
+
+    Some(format!("the lambda at line {line}, column {column}"))
 }
 
 /// The names of a function's parameters, where they're written.
