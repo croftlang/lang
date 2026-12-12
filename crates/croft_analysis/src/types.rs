@@ -66,11 +66,11 @@ pub enum Type {
     /// A function of a named signature, such as `Handler`: called with
     /// `handler(request)`.
     Signature(Resolved),
-    /// The rest of a chain: the last parameter of a named signature or a
-    /// function, called with that one's other parameters, as in
-    /// `next(ctx)`, and giving back what that one does. `Next<Middleware>`
-    /// is the rest of a chain of the named signature `Middleware`, for a
-    /// function that takes other parameters than the chain's own.
+    /// The rest of a chain, `Next<Handler>`: the last parameter of a named
+    /// signature or a function, named for the named signature that ends
+    /// the chain. Called as that one is, as in `next(ctx)`, and giving back
+    /// what it does. `None` only where the end is missing, which is
+    /// reported.
     Next(Option<Resolved>),
     /// Not known: after an error has been reported, or the item type of `None`.
     Unknown,

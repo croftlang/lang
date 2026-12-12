@@ -43,12 +43,11 @@ pub fn built_in_doc(name: &str, from: Option<&str>) -> Option<(&'static str, &'s
              is expected: `[0x44, 0x4E, 1]`.",
         ),
         "Next" => (
-            "Next",
-            "The rest of a chain: the last parameter of a named signature or a \
-             function, called with the other parameters, as in `next(ctx)`, to \
-             run the rest of the chain and get back what it gives. \
-             `Next<Middleware>` is the rest of a chain of `Middleware`, for a \
-             function that takes other parameters than the chain's own.",
+            "Next<End>",
+            "The rest of a chain that ends with the named signature `End`: the \
+             last parameter of a named signature or a function. Calling it, as \
+             in `next(ctx)`, takes what `End` takes, runs the rest of the \
+             chain, and gives back what that gives.",
         ),
         "Unit" => (
             "Unit",

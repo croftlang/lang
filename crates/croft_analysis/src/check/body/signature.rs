@@ -120,8 +120,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         let outer_error = std::mem::replace(&mut self.error, error);
         let loops = std::mem::replace(&mut self.loops, 0);
         let outer_lifting = self.lifting.replace(lifting);
-        let outer_chain =
-            std::mem::replace(&mut self.chain, self.checker.chain_of(&parameters, &result));
+        let outer_chain = std::mem::replace(&mut self.chain, self.checker.chain_of(&parameters));
 
         for (parameter, (_, ty)) in written.iter().zip(&parameters) {
             self.bind(&parameter.name, ty.clone(), false, Some(parameter.span));

@@ -9,7 +9,7 @@ use croft_analysis::Type;
 use croft_syntax::ast::{Argument, Expr, ExprKind};
 
 use super::range::Span;
-use super::{Into, Returns, Writer};
+use super::{Into, Writer};
 use crate::names::c_parameter;
 use crate::Generator;
 
@@ -26,35 +26,20 @@ pub(crate) struct Shape {
 
 impl<'a> Generator<'a> {
     /// The shape of the chain a function with `parameters` runs the rest
-    /// of, when its last parameter is a `Next`.
-    pub(crate) fn chain_shape(
-        &self,
-        parameters: &[(String, Type)],
-        ranges: &[Option<Span>],
-        returns: &Returns,
-    ) -> Option<Shape> {
-        let ((next, Type::Next(chain)), others) = parameters.split_last()? else {
+    /// of, when its last parameter is a `Next`: the parameters and result
+    /// of the named signature that ends the chain.
+    pub(crate) fn chain_shape(&self, parameters: &[(String, Type)]) -> Option<Shape> {
+        let (next, Type::Next(Some(end))) = parameters.last()? else {
             return None;
         };
 
-        // A `Next<Middleware>` runs the rest of a chain of `Middleware`,
-        // whatever else the function takes.
-        if let Some(chain) = chain {
-            let shape = self.signature_chain(chain)?;
-            return Some(Shape {
-                next: c_parameter(next),
-                ..shape
-            });
-        }
-
-        let Returns::Value(result) = returns else {
-            return None;
-        };
+        let parameters = self.signature_parameters(end);
+        let ranges = self.signature_ranges(end, &parameters);
 
         Some(Shape {
-            parameters: others.to_vec(),
-            ranges: ranges.iter().take(others.len()).copied().collect(),
-            result: result.clone(),
+            parameters,
+            ranges,
+            result: self.signature_result(end),
             next: c_parameter(next),
         })
     }
@@ -62,11 +47,7 @@ impl<'a> Generator<'a> {
     /// The shape of a chain of `signature`, a named signature whose last
     /// parameter is a `Next`.
     fn signature_chain(&self, signature: &Resolved) -> Option<Shape> {
-        let parameters = self.signature_parameters(signature);
-        let ranges = self.signature_ranges(signature, &parameters);
-        let result = self.signature_result(signature);
-
-        self.chain_shape(&parameters, &ranges, &Returns::Value(result))
+        self.chain_shape(&self.signature_parameters(signature))
     }
 
     /// The C function that runs the rest of a chain of `shape`, written

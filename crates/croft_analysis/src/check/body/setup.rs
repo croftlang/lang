@@ -20,7 +20,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 )
             })
             .collect();
-        self.chain = self.checker.chain_of(&types, &self.result);
+        self.chain = self.checker.chain_of(&types);
 
         for parameter in parameters {
             let ty = self.checker.parameter_type(&self.scope, parameter);
@@ -101,24 +101,14 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
 impl<'a> Checker<'a> {
     /// When the last of `parameters` is a `Next`, what calling it takes and
-    /// gives back: the other parameters and `result`, or for a
-    /// `Next<Middleware>`, `Middleware`'s parameters but its `Next`, and its
-    /// result.
+    /// gives back: the parameters and result of the named signature that
+    /// ends its chain.
     pub(in crate::check) fn chain_of(
         &self,
         parameters: &[(String, Type)],
-        result: &Type,
     ) -> Option<(Vec<(String, Type)>, Type)> {
-        let (last, others) = parameters.split_last()?;
-
-        match &last.1 {
-            Type::Next(None) => Some((others.to_vec(), result.clone())),
-            Type::Next(Some(chain)) => {
-                let (parameters, result) = self.signature_parts(chain);
-                let (_, others) = parameters.split_last()?;
-
-                Some((others.to_vec(), result))
-            }
+        match parameters.last() {
+            Some((_, Type::Next(Some(end)))) => Some(self.signature_parts(end)),
             _ => None,
         }
     }

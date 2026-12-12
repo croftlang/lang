@@ -40,6 +40,10 @@ impl<'a> Checker<'a> {
             self.error(message, called.name.path.span());
         }
 
+        if chained {
+            self.check_chain_matches_end(scope, signature);
+        }
+
         if let Some(ty) = &signature.return_type {
             self.check_type(scope, ty, false);
             let place = ConstraintPlace::Result;
@@ -92,6 +96,56 @@ impl<'a> Checker<'a> {
                 }
             }
         }
+    }
+
+    /// A named signature that runs as a chain takes what its end takes,
+    /// with the same constraints, then its `Next`, and gives back the same,
+    /// so `run` can hand its arguments to each function and to the end, and
+    /// the end's answer back up the chain.
+    fn check_chain_matches_end(&mut self, scope: &Scope<'a>, signature: &FunctionDecl) {
+        let name = &signature.name.name;
+        let parameters = signature.parameters.as_deref().unwrap_or(&[]);
+
+        let Some((next, before)) = parameters.split_last() else {
+            return;
+        };
+
+        let Type::Next(Some(end)) = self.parameter_type(scope, next) else {
+            return;
+        };
+
+        let Some(end_decl) = self.signature_decl(&end) else {
+            return;
+        };
+
+        let end_scope = self.scope_of(&end);
+        let theirs = end_decl.parameters.as_deref().unwrap_or(&[]);
+        let wanted = &end.name;
+
+        let same_parameters = before.len() == theirs.len()
+            && before.iter().zip(theirs).all(|(ours, theirs)| {
+                self.parameter_type(scope, ours) == self.parameter_type(&end_scope, theirs)
+                    && parameter_text(ours) == parameter_text(theirs)
+            });
+
+        let result = |decl: &FunctionDecl, scope: &Scope| {
+            let ty = (decl.return_type.as_ref()).map_or(Type::Unit, |t| self.lower_type(scope, t));
+            let constraints: Vec<String> =
+                decl.return_constraints.iter().map(|c| c.text()).collect();
+
+            (ty, constraints)
+        };
+
+        let same_result = result(signature, scope) == result(end_decl, &end_scope);
+
+        if same_parameters && same_result {
+            return;
+        }
+
+        let message = format!(
+            "`{name}` runs as a chain that ends with `{wanted}`, so before its `Next` it takes what a `{wanted}` takes, and it gives back what a `{wanted}` does"
+        );
+        self.error(message, signature.name.span);
     }
 
     /// The declaration of a signature.

@@ -32,35 +32,39 @@ const BUILTIN_TYPES: [(&str, usize); 13] = [
 ];
 
 impl<'a> Checker<'a> {
-    /// The type argument of `Next<Middleware>`, when it has one, is a named
-    /// signature that runs as a chain, its own last parameter a `Next`.
-    fn check_next_chain(&mut self, scope: &Scope<'a>, ty: &TypeExpr) {
-        let Some(chain) = ty.arguments.first() else {
+    /// A `Next` names the named signature that ends its chain, as
+    /// `Next<Handler>`, which runs as no chain itself.
+    fn check_next_end(&mut self, scope: &Scope<'a>, ty: &TypeExpr, span: Span) {
+        let Some(end) = ty.arguments.first() else {
+            let message =
+                "`Next` names the named signature that ends its chain, as `Next<Handler>`";
+            self.error(message, span);
             return;
         };
 
-        let written = chain.text();
-        let span = chain.path.span();
+        let written = end.text();
+        let span = end.path.span();
 
-        let lowered = self.lower_type(scope, chain);
+        let lowered = self.lower_type(scope, end);
 
-        // A type that can't be found is reported where it's checked.
+        // A type that can't be found is reported as it's lowered.
         if lowered.is_unknown() {
-            self.check_type(scope, chain, false);
             return;
         }
 
         let Type::Signature(signature) = lowered else {
-            let message = format!("`Next` takes a named signature that runs as a chain, and `{written}` isn't a named signature");
+            let message = format!(
+                "`Next` names the named signature that ends its chain, and `{written}` isn't a named signature"
+            );
             self.error(message, span);
             return;
         };
 
         let (parameters, _) = self.signature_parts(&signature);
 
-        if !matches!(parameters.last(), Some((_, Type::Next(None)))) {
+        if matches!(parameters.last(), Some((_, Type::Next(_)))) {
             let message = format!(
-                "`{written}` takes no `Next`, so it doesn't run as a chain for a `Next<{written}>` to run the rest of"
+                "`{written}` takes a `Next` of its own, so it runs as a chain and can't end one"
             );
             self.error(message, span);
         }
@@ -161,7 +165,7 @@ impl<'a> Checker<'a> {
             });
 
             if name == "Next" && found <= 1 {
-                self.check_next_chain(scope, ty);
+                self.check_next_end(scope, ty, span);
                 return;
             }
 

@@ -16,10 +16,10 @@ value Order {
   notes: Int where Range(0, 10) = 0
 }
 
-signature Step(order: Order, next: Next): Result<Int, Refused>
 signature Finish(order: Order): Result<Int, Refused>
-signature Weigh(name: String, grams: Int where Range(0, 1000), next: Next): Int
+signature Step(order: Order, next: Next<Finish>): Result<Int, Refused>
 signature Scale(name: String, grams: Int where Range(0, 1000)): Int
+signature Weigh(name: String, grams: Int where Range(0, 1000), next: Next<Scale>): Int
 
 value Till {
   steps: List<Step> where Length(0, 4)
@@ -35,37 +35,37 @@ fn check(ok: Bool): Result<Unit, WrongAnswer> = {
 // The price: three for each one ordered, and one for each note.
 fn price(order: Order): Result<Int, Refused> = Ok(order.quantity * 3 + order.notes)
 
-fn refuse_krakens(order: Order, next: Next): Result<Int, Refused> = {
+fn refuse_krakens(order: Order, next: Next<Finish>): Result<Int, Refused> = {
   if order.item == "kraken" {
     Err(Refused)
   }
   next(order)
 }
 
-fn noted(order: Order, next: Next): Result<Int, Refused> = next(order with { notes: order.notes + 1 })
+fn noted(order: Order, next: Next<Finish>): Result<Int, Refused> = next(order with { notes: order.notes + 1 })
 
 // Doubles what the rest gives back.
-fn doubled(order: Order, next: Next): Result<Int, Refused> = {
+fn doubled(order: Order, next: Next<Finish>): Result<Int, Refused> = {
   let price = next(order)?
   Ok(price * 2)
 }
 
 // Passes its `next` on to a function of the same chain.
-fn noted_twice(order: Order, next: Next): Result<Int, Refused> = noted(order with { notes: order.notes + 1 }, next)
+fn noted_twice(order: Order, next: Next<Finish>): Result<Int, Refused> = noted(order with { notes: order.notes + 1 }, next)
 
-// Takes a till as well as the order, and runs the rest of a chain of `Step`.
-fn counted(till: Till, order: Order, next: Next<Step>): Result<Int, Refused> = {
+// Takes a till as well as the order, and runs the rest of the chain.
+fn counted(till: Till, order: Order, next: Next<Finish>): Result<Int, Refused> = {
   if till.steps.length() > 3 {
     Err(Refused)
   }
   next(order)
 }
 
-fn by_till(order: Order, next: Next): Result<Int, Refused> = counted(Till { steps: [] }, order, next)
+fn by_till(order: Order, next: Next<Finish>): Result<Int, Refused> = counted(Till { steps: [] }, order, next)
 
 fn ring_up(till: Till, order: Order): Result<Int, Refused> = till.steps.run(order, price)
 
-fn heavier(name: String, grams: Int where Range(0, 1000), next: Next): Int = next(name, grams / 2) + 1
+fn heavier(name: String, grams: Int where Range(0, 1000), next: Next<Scale>): Int = next(name, grams / 2) + 1
 
 fn scale(name: String, grams: Int where Range(0, 1000)): Int = name.length() + grams
 

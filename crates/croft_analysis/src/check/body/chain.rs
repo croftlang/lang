@@ -1,18 +1,18 @@
 //! Chains: `next(ctx)`, which runs the rest of the chain a body is part
-//! of, passing a `next` on, and `middleware.run(ctx, last)`, which runs a
-//! list of a named signature that takes a `Next` as a chain.
+//! of, passing a `next` on, and `middleware.run(ctx, end)`, which runs a
+//! list of a named signature that takes a `Next<Handler>` as a chain that
+//! ends with `end`, a `Handler`.
 
 use croft_syntax::ast::{Argument, ExprId};
 use croft_syntax::Span;
 
 use super::BodyChecker;
 use crate::facts::Meaning;
-use crate::symbols::SymbolKind;
 use crate::types::{Resolved, Type};
 
 impl<'c, 'a> BodyChecker<'c, 'a> {
-    /// `next(ctx)`: takes the body's other parameters, and gives back what
-    /// the body does.
+    /// `next(ctx)`: takes what the chain's end takes, and gives back what
+    /// it does.
     pub(super) fn call_next(
         &mut self,
         id: ExprId,
@@ -35,44 +35,45 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
     }
 
     /// A function that takes a `Next`, called with this body's `next`,
-    /// must take the same other parameters and give back the same type, so
-    /// the rest of the chain is run as it expects.
+    /// must name the same end, so the rest of the chain is run as it
+    /// expects.
     pub(super) fn check_next_passed(&mut self, function: &Resolved, span: Span) {
         let Some(decl) = self.checker.function_decl(function) else {
             return;
         };
 
         let scope = self.checker.scope_of(function);
-        let parameters: Vec<(String, Type)> = (decl.parameters.iter().flatten())
-            .map(|p| (p.name.name.clone(), self.checker.parameter_type(&scope, p)))
-            .collect();
-        let result =
-            (decl.return_type.as_ref()).map_or(Type::Unit, |t| self.checker.lower_type(&scope, t));
+        let theirs = (decl.parameters.iter().flatten().last())
+            .map(|p| self.checker.parameter_type(&scope, p));
 
-        let Some(theirs) = self.checker.chain_of(&parameters, &result) else {
+        let (Some(Type::Next(Some(theirs))), Some(ours)) = (theirs, self.next_end()) else {
             return;
         };
 
-        let Some(ours) = self.chain.clone() else {
-            return;
-        };
-
-        if same_shape(&theirs, &ours) {
+        if theirs == ours {
             return;
         }
 
         let message = format!(
-            "`{}` takes a `Next` for {}, and the `next` here is for {}",
-            function.name,
-            shape_text(&theirs),
-            shape_text(&ours)
+            "`{}` runs the rest of a chain that ends with `{}`, and the `next` here is for one that ends with `{}`",
+            function.name, theirs.name, ours.name
         );
         self.error(message, span);
     }
 
-    /// `middleware.run(ctx, last)`: the arguments `signature` takes before
-    /// its `Next`, then a value of a named signature that takes those and
-    /// gives back the same, which runs when the last item calls `next`.
+    /// The named signature that ends the chain this body's `next` runs the
+    /// rest of, if it has one.
+    fn next_end(&self) -> Option<Resolved> {
+        (self.locals.iter().rev())
+            .flat_map(|scope| scope.values())
+            .find_map(|local| match &local.ty {
+                Type::Next(Some(end)) => Some(end.clone()),
+                _ => None,
+            })
+    }
+
+    /// `middleware.run(ctx, last)`: the arguments the chain's end takes,
+    /// then a value of the end, which runs when the last item calls `next`.
     pub(super) fn run_chain(
         &mut self,
         id: ExprId,
@@ -80,8 +81,9 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         arguments: &[Argument],
         span: Span,
     ) -> Type {
-        let (parameters, result) = self.checker.signature_parts(signature);
-        let Some(shape) = self.checker.chain_of(&parameters, &result) else {
+        let (parameters, _) = self.checker.signature_parts(signature);
+
+        let Some((_, Type::Next(Some(end)))) = parameters.last().cloned() else {
             let message = format!(
                 "`run` runs a list as a chain, and a `{}` takes no `Next` to run the rest with",
                 signature.name
@@ -91,98 +93,21 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             return Type::Unknown;
         };
 
+        let (given_parameters, result) = self.checker.signature_parts(&end);
+
         let Some((last, given)) = arguments.split_last() else {
             let message = format!(
-                "`run` takes what a `{}` takes before its `Next`, then what runs at the end of the chain",
-                signature.name
+                "`run` takes what a `{}` takes, then the `{}` that ends the chain",
+                end.name, end.name
             );
             self.error(message, span);
             return Type::Unknown;
         };
 
-        self.check_arguments(given, &shape.0, "run", span, false);
-
-        let ends = self.chain_ends(&shape);
-
-        let [end] = ends.as_slice() else {
-            let message = if ends.is_empty() {
-                format!(
-                    "what runs at the end of the chain is a value of a named signature that \
-                     takes {} and gives back `{}`, and there's none: declare one",
-                    parameter_types(&shape.0),
-                    shape.1
-                )
-            } else {
-                let names: Vec<String> = ends.iter().map(|end| format!("`{}`", end.name)).collect();
-
-                format!(
-                    "more than one named signature fits the end of the chain, {}: give a value \
-                     of one of them, held in a `let` of that type",
-                    names.join(" and ")
-                )
-            };
-
-            // The end isn't checked further: with no type to give it, a
-            // function named there would only be reported again.
-            self.error(message, last.value.span);
-            return Type::Unknown;
-        };
-
-        let end = end.clone();
+        self.check_arguments(given, &given_parameters, "run", span, false);
         self.expect(&last.value, &Type::Signature(end.clone()));
         self.note(Some(id), Meaning::RunChain(signature.clone(), end));
 
-        shape.1
+        result
     }
-
-    /// The named signatures a chain of `shape` can end with: those that
-    /// take its parameters, with no `Next`, and give back its result. One
-    /// of the type a value is written as counts, wherever it's declared.
-    fn chain_ends(&self, shape: &(Vec<(String, Type)>, Type)) -> Vec<Resolved> {
-        let mut ends = Vec::new();
-
-        for context in self.checker.program.contexts.values() {
-            for signature in &context.signatures {
-                let found = Resolved {
-                    context: context.name.name.clone(),
-                    name: signature.name.name.clone(),
-                    kind: SymbolKind::Signature,
-                };
-
-                let (parameters, result) = self.checker.signature_parts(&found);
-
-                if same_shape(&(parameters, result), shape) {
-                    ends.push(found);
-                }
-            }
-        }
-
-        ends.sort_by(|a, b| (&a.context, &a.name).cmp(&(&b.context, &b.name)));
-        ends
-    }
-}
-
-/// Whether two chains take the same types and give back the same.
-fn same_shape(a: &(Vec<(String, Type)>, Type), b: &(Vec<(String, Type)>, Type)) -> bool {
-    let types = |shape: &(Vec<(String, Type)>, Type)| -> Vec<Type> {
-        shape.0.iter().map(|(_, ty)| ty.clone()).collect()
-    };
-
-    types(a) == types(b) && a.1 == b.1
-}
-
-/// `(Context)` for parameters of those types.
-fn parameter_types(parameters: &[(String, Type)]) -> String {
-    let types: Vec<String> = parameters.iter().map(|(_, ty)| ty.to_string()).collect();
-
-    format!("`({})`", types.join(", "))
-}
-
-/// `a function that takes `(Context)` and gives back `Body``.
-fn shape_text(shape: &(Vec<(String, Type)>, Type)) -> String {
-    format!(
-        "a function that takes {} and gives back `{}`",
-        parameter_types(&shape.0),
-        shape.1
-    )
 }
