@@ -201,7 +201,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
     /// Makes `value`, when it's a record of `ty` (not an error), straight in
     /// `place`, which nothing reads yet. Gives back whether it did.
-    fn record_in_place(&mut self, place: &str, value: &Expr, ty: &Type) -> bool {
+    pub(super) fn record_in_place(&mut self, place: &str, value: &Expr, ty: &Type) -> bool {
         let ExprKind::Record(_, fields) = &value.kind else {
             return false;
         };

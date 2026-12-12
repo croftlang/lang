@@ -39,6 +39,8 @@ mod lookup;
 mod main;
 /// Repositories.
 mod repository;
+/// Which functions may write their result in parts.
+mod results;
 /// The runtime functions a program calls.
 mod runtime;
 /// Turning values into bytes and back.

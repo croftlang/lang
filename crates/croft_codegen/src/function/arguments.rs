@@ -314,6 +314,26 @@ impl<'g, 'a> Writer<'g, 'a> {
     pub fn call_to(
         &mut self,
         function: &str,
+        passed: Vec<String>,
+        result: &Type,
+        into: Into<'_>,
+    ) -> String {
+        // A function that may write its result in parts is never given a
+        // place one of its arguments reads from: `set pair = swapped(pair)`
+        // makes the new pair apart and then copies it.
+        let into =
+            into.filter(|(target, _)| !passed.iter().any(|argument| reads_from(argument, target)));
+
+        self.call_sharing(function, passed, result, into)
+    }
+
+    /// Calls `function` as `call_to` does, but may give it a place its
+    /// arguments read from, for a function that reads all it needs before
+    /// it writes its result: `set state = step(state)` changes the state
+    /// where it is.
+    pub fn call_sharing(
+        &mut self,
+        function: &str,
         mut passed: Vec<String>,
         result: &Type,
         into: Into<'_>,
@@ -324,6 +344,31 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.line(format!("{function}({});", passed.join(", ")));
         place
     }
+}
+
+/// Whether the C argument `argument` reads from `place` or a part of it, or
+/// from what holds it: `&t`, `&t.items[0]` and `CROFT_VIEW(t.name)` all read
+/// from `t.name`.
+fn reads_from(argument: &str, place: &str) -> bool {
+    let root = place.split(['.', '[']).next().unwrap_or(place);
+    let bytes = argument.as_bytes();
+    let mut from = 0;
+
+    while let Some(found) = argument[from..].find(root) {
+        let at = from + found;
+        let end = at + root.len();
+        let before = at.checked_sub(1).map(|i| bytes[i]);
+        let after = bytes.get(end).copied();
+        let names = |byte: Option<u8>| byte.is_some_and(|b| b.is_ascii_alphanumeric() || b == b'_');
+
+        if !names(before) && !names(after) {
+            return true;
+        }
+
+        from = end;
+    }
+
+    false
 }
 
 /// The pointer `c` reads through, when it's just that: `p_state` for

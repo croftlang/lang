@@ -1629,6 +1629,14 @@ fn calls_functions_held_as_values() {
     fs::remove_dir_all(output).ok();
 }
 
+/// A function makes its result where the caller wants it, but never in a
+/// place one of its arguments reads from, so `set pair = swapped(pair)`
+/// and a record that reads the variable it's set into come out right.
+#[test]
+fn makes_results_where_they_are_wanted() {
+    run_program("results_in_place");
+}
+
 /// Large values are copied only as far as they're in use: records,
 /// options, results, enum variants, lists and maps come out the same as
 /// they went in, through a copy function for each type that needs one.

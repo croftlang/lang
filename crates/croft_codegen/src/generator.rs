@@ -43,6 +43,8 @@ pub struct Generator<'a> {
     pub(crate) copies: RefCell<(Vec<Type>, HashSet<String>)>,
     /// Types that need a hash function, for large maps' and sets' indexes.
     pub(crate) hashes: RefCell<(Vec<Type>, HashSet<Type>)>,
+    /// Whether each function asked about may write its result in parts.
+    pub(crate) made_in_parts: RefCell<HashMap<Resolved, bool>>,
     /// Types `debug` writes with a function of their own, and those
     /// functions' names.
     pub(crate) debugged: RefCell<(Vec<Type>, HashSet<String>)>,
@@ -247,6 +249,7 @@ impl<'a> Generator<'a> {
             equalities: RefCell::default(),
             copies: RefCell::default(),
             hashes: RefCell::default(),
+            made_in_parts: RefCell::default(),
             debugged: RefCell::default(),
             sorts: RefCell::default(),
             checks: RefCell::default(),
