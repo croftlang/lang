@@ -288,12 +288,14 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
     }
 
-    /// Whether `value` is `[]` for a list or set of `ty`, or `None` for an option.
+    /// Whether `value` is `[]` for a list or set of `ty`, `[:]` for a map, or
+    /// `None` for an option.
     fn is_empty(&self, value: &Expr, ty: &Type) -> bool {
         match (&value.kind, ty) {
             (ExprKind::List(items), Type::List(_) | Type::SizedList(..) | Type::Set(_)) => {
                 items.is_empty()
             }
+            (ExprKind::Map(entries), Type::Map(..)) => entries.is_empty(),
             (ExprKind::Name(_) | ExprKind::Field(..), Type::Option(_)) => {
                 matches!(self.gen.facts.meaning(value.id), Some(Meaning::NoneValue))
             }

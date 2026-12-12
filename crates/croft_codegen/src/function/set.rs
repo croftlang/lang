@@ -53,13 +53,13 @@ impl<'g, 'a> Writer<'g, 'a> {
             }
             "add" => {
                 let copy = self.temp(&set_type);
-                self.line(format!("{copy} = {set};"));
+                self.copy_whole(&copy, set, &set_type);
                 self.set_add_in_place(&copy, &given, &set_type);
                 self.typed(copy, &set_type)
             }
             "remove" => {
                 let copy = self.temp(&set_type);
-                self.line(format!("{copy} = {set};"));
+                self.copy_whole(&copy, set, &set_type);
 
                 // The items after it move down one place, so the rest keep
                 // their order.

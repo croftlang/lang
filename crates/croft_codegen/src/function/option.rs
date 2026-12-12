@@ -83,6 +83,25 @@ impl<'g, 'a> Writer<'g, 'a> {
             return temp;
         }
 
+        // A large value's fallback is only worked out when there's no value:
+        // functions have no effects, so this never changes what happens.
+        let same_type = self.gen.c_type(item) == self.gen.c_type(ty);
+        let worked_out = !matches!(argument.value.kind, ExprKind::Name(_));
+
+        if same_type && worked_out && self.gen.copied_in_parts(ty) {
+            let temp = self.temp(ty);
+
+            self.open(format!("if ({present})"));
+            self.copy_whole(&temp, value, ty);
+            self.close();
+
+            self.open("else");
+            self.value_into(&temp, &argument.value, ty);
+            self.close();
+
+            return temp;
+        }
+
         let (fallback, fallback_type) = self.eval(&argument.value, Some(ty));
         let ty = self
             .gen
