@@ -103,8 +103,9 @@ channel, so a value or variant holding one can't be a field of an entity, an
 aggregate, an event or an error, and can't go over a channel. Generic functions can't be
 held yet. The rule against calls that come back round still holds: a call
 through a named signature counts as a call to each function the compiler can see it
-reaching, following constants, literals and parameters passed down, and to
-every function used as that signature where it can't tell. Inside a task, a
+reaching: what a constant, list or field of a value was given anywhere, and
+for a parameter, what each caller passes, counted as run by that caller. It
+counts every function used as that named signature where it can't tell. Inside a task, a
 call through a named signature that lists ports isn't allowed yet, since it couldn't
 pause there.
 
