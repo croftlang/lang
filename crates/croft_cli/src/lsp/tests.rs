@@ -139,6 +139,63 @@ fn errors_point_at_the_file_they_are_in() {
     assert_eq!(messages, ["can't find `rotued` here"]);
 }
 
+/// A project whose `croft.toml` names `site.croft` as its `domain`, which
+/// lists only `Greeter`, with a sample program beside it in `samples`,
+/// written to a fresh folder.
+fn project_with_samples() -> PathBuf {
+    let folder = std::env::temp_dir().join(format!("croft_lsp_domain_{}", std::process::id()));
+    std::fs::remove_dir_all(&folder).ok();
+
+    let files = [
+        ("croft.toml", "[package]\nname = \"site\"\ndomain = \"site.croft\"\n\n[target.desktop]\n"),
+        ("site.croft", "domain Application {\n  contexts { Greeter }\n} = {\n}\n"),
+        ("app/greeter.croft", "context Greeter {\n  fn one(): Int = 1\n}\n"),
+        ("samples/showcase.croft", "context Sample {\n  fn two(): Int = 2\n}\n\ndomain Showcase {\n  contexts { Sample }\n} = {\n}\n"),
+    ];
+
+    for (path, text) in files {
+        let path = folder.join(path);
+        std::fs::create_dir_all(path.parent().expect("a folder")).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+
+    folder.canonicalize().expect("written")
+}
+
+#[test]
+fn a_file_outside_the_domains_program_is_checked_on_its_own() {
+    let root = project_with_samples();
+    let greeter = root.join("app/greeter.croft");
+    let sample = root.join("samples/showcase.croft");
+    let mut session = Session::new(Some(root.clone()));
+
+    // Open in the editor, the sample isn't pulled into the project.
+    session.open(sample.clone(), std::fs::read_to_string(&sample).unwrap());
+
+    assert_eq!(session.refresh(&greeter).expect("the project loads"), root);
+    assert_eq!(
+        session.project_for(&greeter).expect("checked").diagnostics,
+        []
+    );
+
+    assert_eq!(session.refresh(&sample).expect("the sample loads"), sample);
+    assert_eq!(
+        session.project_for(&sample).expect("checked").diagnostics,
+        []
+    );
+
+    // A new file declaring a context the domain lists joins the program.
+    let unsaved = root.join("app/later.croft");
+    session.open(
+        unsaved.clone(),
+        "context Greeter {\n  fn three(): Int = 3\n}\n".to_string(),
+    );
+
+    assert_eq!(session.project_key(&unsaved), root);
+
+    std::fs::remove_dir_all(root).ok();
+}
+
 /// The hover text for the first `word` on the first line containing `line`.
 fn hover_at(state: &ProjectState, path: &Path, line: &str, word: &str) -> String {
     let found = found_at(state, path, line, word).unwrap_or_else(|| panic!("{word} is found"));

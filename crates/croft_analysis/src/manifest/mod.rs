@@ -105,6 +105,11 @@ pub const DEFAULT_MANIFEST_SOURCE: SourceId = SourceId(u32::MAX / 2);
 pub struct Manifest {
     pub name: Identifier,
     pub version: Option<String>,
+    /// The file holding the program's `domain`, from `[package]`'s
+    /// `domain`, as a path from the project folder. With one, the program is
+    /// that file and the files declaring the contexts its domain lists; with
+    /// none, it's every source file in the folder.
+    pub domain: Option<Identifier>,
     pub targets: Vec<TargetConfig>,
 }
 
@@ -220,6 +225,7 @@ impl Manifest {
             return Manifest {
                 name: named(fallback),
                 version: Some("0.1.0".to_string()),
+                domain: None,
                 targets: Vec::new(),
             };
         };
@@ -230,6 +236,7 @@ impl Manifest {
         Manifest {
             name: named(&to_snake_case(&domain.name.name)),
             version: Some("0.1.0".to_string()),
+            domain: None,
             targets: vec![TargetConfig {
                 name: named(DEFAULT_TARGET),
                 main: None,

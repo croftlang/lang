@@ -3,8 +3,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use croft_analysis::manifest::Manifest;
 use croft_analysis::{check_sources, Program, Source, MANIFEST_FILE};
-use croft_syntax::Diagnostic;
+use croft_syntax::{Diagnostic, SourceId};
 
 /// A file of the project, and its text.
 pub struct SourceFile {
@@ -39,7 +40,7 @@ impl Project {
             path.to_path_buf()
         };
 
-        let paths = source_paths(path)?;
+        let paths = project_paths(path)?;
 
         if paths.is_empty() {
             return Err(format!(
@@ -111,6 +112,100 @@ fn fallback_name(path: &Path, is_file: bool) -> String {
     })
 }
 
+/// The file `croft.toml` in `folder` names as its `domain`, or `None` when
+/// it names none, there's no `croft.toml`, or it doesn't read: then the
+/// whole folder is read, and checking the project reports what's wrong with
+/// the file.
+pub fn domain_file(folder: &Path) -> Option<PathBuf> {
+    let text = fs::read_to_string(folder.join(MANIFEST_FILE)).ok()?;
+    let manifest = Manifest::parse(&text, SourceId(0)).ok()?;
+
+    manifest.domain.map(|file| folder.join(file.name))
+}
+
+/// The contexts the domain in `text` lists, or `None` when the text doesn't
+/// parse or has no domain.
+pub fn domain_contexts(text: &str) -> Option<Vec<String>> {
+    let file = croft_syntax::parse(text, SourceId(0)).ok()?;
+    let domain = file.domains.first()?;
+
+    Some(
+        domain
+            .contexts
+            .iter()
+            .map(|context| context.name.clone())
+            .collect(),
+    )
+}
+
+/// Whether the source in `text` declares one of `contexts`. A file that
+/// doesn't parse is read word by word for `context` and a name, so a listed
+/// context with a mistake in it is still read and its errors are shown.
+pub fn declares_any(text: &str, contexts: &[String]) -> bool {
+    if let Ok(file) = croft_syntax::parse(text, SourceId(0)) {
+        return (file.contexts.iter()).any(|context| contexts.contains(&context.name.name));
+    }
+
+    let words: Vec<&str> = text.split_whitespace().collect();
+
+    words.windows(2).any(|pair| {
+        let name = pair[1].trim_end_matches('{');
+        pair[0] == "context" && contexts.iter().any(|context| context == name)
+    })
+}
+
+/// The source files of the project at a path: a single file; the file its
+/// `croft.toml` names as `domain` and the files declaring the contexts that
+/// domain lists; or else every source file in the folder, sorted.
+pub fn project_paths(path: &Path) -> Result<Vec<PathBuf>, String> {
+    let Some(root) = path.is_dir().then(|| domain_file(path)).flatten() else {
+        return source_paths(path);
+    };
+
+    let named = root
+        .strip_prefix(path)
+        .unwrap_or(&root)
+        .display()
+        .to_string();
+
+    let text = fs::read_to_string(&root).map_err(|_| {
+        format!(
+            "croft.toml names `{named}` as its `domain`, but there's no `{named}` in `{}`",
+            path.display()
+        )
+    })?;
+
+    // A domain file that doesn't parse is read alone, so its errors are shown.
+    if croft_syntax::parse(&text, SourceId(0)).is_err() {
+        return Ok(vec![root]);
+    }
+
+    let Some(contexts) = domain_contexts(&text) else {
+        return Err(format!(
+            "`{named}`, which croft.toml names as its `domain`, doesn't declare a `domain`"
+        ));
+    };
+
+    let mut paths = vec![root.clone()];
+
+    for file in source_paths(path)? {
+        if file == root {
+            continue;
+        }
+
+        let text = fs::read_to_string(&file)
+            .map_err(|error| format!("can't read `{}`: {error}", file.display()))?;
+
+        if declares_any(&text, &contexts) {
+            paths.push(file);
+        }
+    }
+
+    paths.sort();
+
+    Ok(paths)
+}
+
 /// The source files at a path: the file itself, or every source file in the
 /// folder and the folders inside it, sorted.
 pub fn source_paths(path: &Path) -> Result<Vec<PathBuf>, String> {
@@ -132,7 +227,8 @@ pub fn source_paths(path: &Path) -> Result<Vec<PathBuf>, String> {
 }
 
 /// Adds every source file under `dir` to `found`, skipping names that
-/// start with `.` and folders called `target`.
+/// start with `.`, folders called `target`, where croft writes its C, and
+/// folders called `node_modules`, which hold other tools' packages.
 fn find_source_files(dir: &Path, found: &mut Vec<PathBuf>) -> std::io::Result<()> {
     for entry in fs::read_dir(dir)? {
         let path = entry?.path();
@@ -142,7 +238,7 @@ fn find_source_files(dir: &Path, found: &mut Vec<PathBuf>) -> std::io::Result<()
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_default();
 
-        if name.starts_with('.') || name == "target" {
+        if name.starts_with('.') || name == "target" || name == "node_modules" {
             continue;
         }
 
