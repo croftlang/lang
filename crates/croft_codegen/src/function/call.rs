@@ -36,6 +36,10 @@ impl<'g, 'a> Writer<'g, 'a> {
             Some(Meaning::CallValue(signature)) => {
                 self.call_value(callee, &signature, arguments, into)
             }
+            Some(Meaning::CallNext) => self.call_next(arguments, into),
+            Some(Meaning::RunChain(signature, end)) => {
+                self.run_chain(callee, &signature, &end, arguments, into)
+            }
             _ => "0".to_string(),
         }
     }

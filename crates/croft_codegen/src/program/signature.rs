@@ -219,6 +219,8 @@ impl<'g, 'a> Writer<'g, 'a> {
         parameters: &[(String, Type)],
         ranges: &[Option<Span>],
     ) {
+        self.chain = self.gen.chain_shape(parameters, ranges, &self.returns);
+
         for ((name, _), range) in parameters.iter().zip(ranges) {
             let Some(range) = range.and_then(|range| self.gen.held_range(range)) else {
                 continue;

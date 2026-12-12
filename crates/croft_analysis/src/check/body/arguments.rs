@@ -1,6 +1,6 @@
 //! Matching call arguments to parameters.
 
-use croft_syntax::ast::{Argument, Identifier};
+use croft_syntax::ast::{Argument, ExprKind, Identifier};
 use croft_syntax::Span;
 
 use super::BodyChecker;
@@ -116,7 +116,11 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             }
 
             given[index] = true;
+
+            let next = matches!(parameters[index].1, Type::Next(_));
+            self.passing_next = next && matches!(argument.value.kind, ExprKind::Name(_));
             self.expect(&argument.value, &parameters[index].1);
+            self.passing_next = false;
         }
 
         for (index, (name, _)) in parameters.iter().enumerate() {

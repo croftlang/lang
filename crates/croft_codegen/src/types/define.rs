@@ -97,6 +97,7 @@ impl<'a> Generator<'a> {
         match ty {
             Type::Errors(_) => self.error_definition(),
             Type::Signature(signature) => self.signature_definition(signature),
+            Type::Next(_) => NEXT_DEFINITION.to_string(),
             Type::List(_)
             | Type::SizedList(..)
             | Type::Map(..)
@@ -146,3 +147,17 @@ pub fn struct_definition(name: &str, fields: &str) -> String {
 
     format!("typedef struct {{\n{fields}}} {name};\n\n")
 }
+
+/// The C type of a `Next`: the items of the list a chain runs, how many
+/// there are, the one calling `next` runs, and the function at the end of
+/// the chain. Each item is a pointer to a function of the chain's named
+/// signature, and `last` one that takes its parameters but the `Next`; each
+/// is turned back into its own type before it's called.
+const NEXT_DEFINITION: &str = "typedef struct croft_next {
+    const void *items;
+    croft_u16 length;
+    croft_u16 at;
+    void (*last)(void);
+} croft_next;
+
+";

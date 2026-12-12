@@ -12,6 +12,8 @@ mod builtin;
 mod bytes;
 /// Calls to declared functions, variants and native C.
 mod call;
+/// Chains: `next(ctx)` and `middleware.run(ctx, last)`.
+pub(crate) mod chain;
 /// Sending and receiving on channels.
 pub(crate) mod channel;
 /// Testing values against constraints.
@@ -194,6 +196,9 @@ pub struct Writer<'g, 'a> {
     /// Whether the body spawned a task, so it waits for its tasks before it
     /// ends.
     pub(crate) spawns: bool,
+    /// When the function's last parameter is a `Next`, what calling it
+    /// takes and gives back.
+    pub(crate) chain: Option<chain::Shape>,
 }
 
 impl<'g, 'a> Writer<'g, 'a> {
@@ -233,6 +238,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             task: false,
             step_calls: Vec::new(),
             spawns: false,
+            chain: None,
         }
     }
 }

@@ -9,6 +9,7 @@ mod block;
 mod builtin;
 mod bytes;
 mod call;
+mod chain;
 mod channel;
 mod constraint_arguments;
 mod coverage;
@@ -108,6 +109,12 @@ pub(super) struct BodyChecker<'c, 'a> {
     domain: bool,
     /// The lambda being checked as a value of a signature, if any.
     lifting: Option<signature::Lifting>,
+    /// When the body's last parameter is a `Next`, the other parameters and
+    /// the result: what calling `next` takes and gives back.
+    chain: Option<(Vec<(String, Type)>, Type)>,
+    /// Whether a `next` is being passed on as an argument, the one place
+    /// it can be named without being called.
+    passing_next: bool,
 }
 
 impl<'c, 'a> BodyChecker<'c, 'a> {
@@ -136,6 +143,8 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             changed: std::collections::HashSet::new(),
             domain: false,
             lifting: None,
+            chain: None,
+            passing_next: false,
         }
     }
 

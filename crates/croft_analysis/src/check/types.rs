@@ -15,7 +15,7 @@ use crate::standard::{standard_context_of, type_name, wrong_standard_type_messag
 use crate::types::{Type, MAX_PLACES};
 
 /// The built-in types, each with how many type arguments it takes.
-const BUILTIN_TYPES: [(&str, usize); 12] = [
+const BUILTIN_TYPES: [(&str, usize); 13] = [
     ("Int", 0),
     ("Float", 0),
     ("Decimal", 0),
@@ -28,7 +28,49 @@ const BUILTIN_TYPES: [(&str, usize); 12] = [
     ("Set", 1),
     ("Option", 1),
     ("Result", 2),
+    ("Next", 0),
 ];
+
+impl<'a> Checker<'a> {
+    /// The type argument of `Next<Middleware>`, when it has one, is a named
+    /// signature that runs as a chain, its own last parameter a `Next`.
+    fn check_next_chain(&mut self, scope: &Scope<'a>, ty: &TypeExpr) {
+        let Some(chain) = ty.arguments.first() else {
+            return;
+        };
+
+        let written = chain.text();
+        let span = chain.path.span();
+
+        let lowered = self.lower_type(scope, chain);
+
+        // A type that can't be found is reported where it's checked.
+        if lowered.is_unknown() {
+            self.check_type(scope, chain, false);
+            return;
+        }
+
+        let Type::Signature(signature) = lowered else {
+            let message = format!("`Next` takes a named signature that runs as a chain, and `{written}` isn't a named signature");
+            self.error(message, span);
+            return;
+        };
+
+        let (parameters, _) = self.signature_parts(&signature);
+
+        if !matches!(parameters.last(), Some((_, Type::Next(None)))) {
+            let message = format!(
+                "`{written}` takes no `Next`, so it doesn't run as a chain for a `Next<{written}>` to run the rest of"
+            );
+            self.error(message, span);
+        }
+    }
+}
+
+/// Whether a parameter's type is `Next`.
+pub(super) fn is_next(parameter: &Parameter) -> bool {
+    (parameter.types.first()).is_some_and(|ty| ty.path.text() == "Next")
+}
 
 /// Whether `name` is a built-in type.
 pub(super) fn is_builtin_type(name: &str) -> bool {
@@ -98,6 +140,12 @@ impl<'a> Checker<'a> {
             self.error(format!("`{written}` takes no number"), span);
         }
 
+        if name == "Next" && !self.next_allowed {
+            let message = "`Next` can only be the last parameter of a function or a named \
+                           signature, where it runs the rest of a chain";
+            self.error(message, span);
+        }
+
         if let Some((_, expected)) = BUILTIN_TYPES.iter().find(|(builtin, _)| *builtin == name) {
             // `Std.Collections.Map` is noted at `Map`, from its context,
             // and `Std.Collections` as the context.
@@ -111,6 +159,11 @@ impl<'a> Checker<'a> {
                 name: name.clone(),
                 from,
             });
+
+            if name == "Next" && found <= 1 {
+                self.check_next_chain(scope, ty);
+                return;
+            }
 
             if *expected != found {
                 let expected = crate::naming::counted(expected, "type argument");
@@ -297,9 +350,34 @@ impl<'a> Checker<'a> {
         generic: bool,
         place: ConstraintPlace,
     ) {
+        self.check_parameters_taking_next(scope, parameters, generic, place, false);
+    }
+
+    /// Checks parameters as `check_parameters` does. With `takes_next`, the
+    /// last can be a `Next`, as a function's or named signature's can, with
+    /// no constraints, since it runs the rest of a chain.
+    pub(super) fn check_parameters_taking_next(
+        &mut self,
+        scope: &Scope<'a>,
+        parameters: &[Parameter],
+        generic: bool,
+        place: ConstraintPlace,
+        takes_next: bool,
+    ) {
         let mut seen = HashSet::new();
 
-        for parameter in parameters {
+        for (index, parameter) in parameters.iter().enumerate() {
+            let last = index + 1 == parameters.len();
+            self.next_allowed = takes_next && last;
+
+            if self.next_allowed && is_next(parameter) && !parameter.constraints.is_empty() {
+                let message = format!(
+                    "`{}` is a `Next`, which takes no constraints",
+                    parameter.name.name
+                );
+                self.error(message, parameter.name.span);
+            }
+
             let name = &parameter.name;
 
             if !seen.insert(name.name.as_str()) {
@@ -316,6 +394,8 @@ impl<'a> Checker<'a> {
             for ty in &parameter.types {
                 self.check_type(scope, ty, generic);
             }
+
+            self.next_allowed = false;
 
             self.check_constraints(
                 scope,

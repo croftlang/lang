@@ -1629,6 +1629,34 @@ fn calls_functions_held_as_values() {
     fs::remove_dir_all(output).ok();
 }
 
+/// A list of a named signature that takes a `Next` runs as a chain: each
+/// function is given the rest as a `const croft_next *`, and one C function
+/// for each shape of chain runs the next item or the chain's end, passing
+/// the values along as they came.
+#[test]
+fn runs_lists_as_chains() {
+    run_program("chains");
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/chains");
+    let output = generate(&source, "test", "chains_c");
+    let header = fs::read_to_string(output.join("program.h")).expect("program.h");
+
+    assert!(
+        header.contains(
+            "void Shop_noted(const Shop_Order *p_order, const croft_next *p_next, croft_result_int_error *out);"
+        ),
+        "{header}"
+    );
+    assert!(
+        header.contains(
+            "void croft_next_1(croft_string_view p_given0, CROFT_RANGED(croft_i16) p_given1, const croft_next *p_chain, croft_int *out);"
+        ),
+        "{header}"
+    );
+
+    fs::remove_dir_all(output).ok();
+}
+
 /// A value that breaks a type argument's constraint while the program runs
 /// stops it, with a message that says which part of the place broke it.
 #[test]

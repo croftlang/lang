@@ -75,6 +75,10 @@ pub struct Generator<'a> {
     /// Each lambda given as a value of a signature, written as a function
     /// of its own: its prototype and its C, by its C name.
     pub(crate) lifted: RefCell<std::collections::BTreeMap<String, (String, String)>>,
+    /// The C function that runs the rest of a chain, for each shape of
+    /// chain the program runs, by how its parameters and result are
+    /// written in C: its name, prototype and code.
+    pub(crate) chains: RefCell<std::collections::BTreeMap<String, (String, String, String)>>,
     /// The size each `let` was kept in, by where its name is written, for
     /// the editor's hover.
     pub(crate) noted_sizes: RefCell<ValueSizes>,
@@ -247,6 +251,7 @@ impl<'a> Generator<'a> {
             server: target_config.server,
             tasks: RefCell::default(),
             lifted: RefCell::default(),
+            chains: RefCell::default(),
             noted_sizes: RefCell::default(),
             layouts: RefCell::default(),
             inferred: RefCell::default(),

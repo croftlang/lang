@@ -4,6 +4,7 @@
 use croft_syntax::ast::{CalledPort, Expr, ExprKind, Parameter};
 
 use super::BodyChecker;
+use crate::check::Checker;
 use crate::naming::to_snake_case;
 use crate::symbols::SymbolKind;
 use crate::types::Type;
@@ -11,6 +12,16 @@ use crate::types::Type;
 impl<'c, 'a> BodyChecker<'c, 'a> {
     /// Brings each parameter into scope with its type.
     pub(super) fn bind_parameters(&mut self, parameters: &[Parameter]) {
+        let types: Vec<(String, Type)> = (parameters.iter())
+            .map(|p| {
+                (
+                    p.name.name.clone(),
+                    self.checker.parameter_type(&self.scope, p),
+                )
+            })
+            .collect();
+        self.chain = self.checker.chain_of(&types, &self.result);
+
         for parameter in parameters {
             let ty = self.checker.parameter_type(&self.scope, parameter);
 
@@ -84,6 +95,31 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             }
         } else {
             self.expect(value, &result);
+        }
+    }
+}
+
+impl<'a> Checker<'a> {
+    /// When the last of `parameters` is a `Next`, what calling it takes and
+    /// gives back: the other parameters and `result`, or for a
+    /// `Next<Middleware>`, `Middleware`'s parameters but its `Next`, and its
+    /// result.
+    pub(in crate::check) fn chain_of(
+        &self,
+        parameters: &[(String, Type)],
+        result: &Type,
+    ) -> Option<(Vec<(String, Type)>, Type)> {
+        let (last, others) = parameters.split_last()?;
+
+        match &last.1 {
+            Type::Next(None) => Some((others.to_vec(), result.clone())),
+            Type::Next(Some(chain)) => {
+                let (parameters, result) = self.signature_parts(chain);
+                let (_, others) = parameters.split_last()?;
+
+                Some((others.to_vec(), result))
+            }
+            _ => None,
         }
     }
 }

@@ -63,6 +63,7 @@ impl<'a> Model<'a> {
                 constant_values: std::cell::RefCell::default(),
                 settings: HashMap::new(),
                 faulty: Default::default(),
+                next_allowed: false,
             },
         }
     }

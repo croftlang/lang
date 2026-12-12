@@ -66,6 +66,9 @@ impl<'a> Checker<'a> {
             // A whole number is a `Decimal` with nothing after the point. Inside a
             // list or option it would need every item converted, so it isn't taken there.
             (Type::Decimal(_), Type::Int) => true,
+            // Which chain a `next` runs the rest of is checked where it's
+            // passed on, against the function it's passed to.
+            (Type::Next(_), Type::Next(_)) => true,
             (Type::Map(to_key, to_value), Type::Map(from_key, from_value)) => {
                 self.accepts(to_key, from_key)
                     && self.accepts(to_value, from_value)

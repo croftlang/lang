@@ -95,6 +95,9 @@ pub(crate) struct Checker<'a> {
     /// and a call to one gives back an unknown type, so the mistake isn't
     /// reported again wherever it's used.
     faulty: std::collections::HashSet<(String, String)>,
+    /// Whether the type being checked is the last parameter of a function
+    /// or named signature, the one place a `Next` can be written.
+    next_allowed: bool,
 }
 
 impl<'a> Checker<'a> {
@@ -117,6 +120,7 @@ impl<'a> Checker<'a> {
             constant_values: RefCell::default(),
             settings: HashMap::new(),
             faulty: Default::default(),
+            next_allowed: false,
         }
     }
 

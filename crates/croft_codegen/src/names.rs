@@ -177,6 +177,7 @@ impl<'a> Generator<'a> {
             }
             Type::Errors(_) => "croft_error".to_string(),
             Type::Named(named) | Type::Signature(named) => c_name(named),
+            Type::Next(_) => "croft_next".to_string(),
             Type::List(item) => format!("croft_list_{}", self.short(item)),
             Type::SizedList(item, length) => format!("croft_list{length}_{}", self.short(item)),
             Type::Map(key, value) => format!("croft_map_{}_{}", self.short(key), self.short(value)),
@@ -207,6 +208,8 @@ impl<'a> Generator<'a> {
             Type::Result(value, error) => {
                 Type::result(self.canonical(value), self.canonical(error))
             }
+            // Every `Next` is a `croft_next`, whichever chain it's for.
+            Type::Next(_) => Type::Next(None),
             Type::Unknown | Type::Port(_) | Type::Repository(_) | Type::Channel(_) => Type::Unit,
             // Every borrowed string is a `croft_string_view`, however long.
             Type::Borrowed(_) => Type::Borrowed(1),

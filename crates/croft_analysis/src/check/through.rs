@@ -9,7 +9,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use croft_syntax::ast::{Argument, Expr, ExprKind, FunctionDecl, Pattern, Statement};
+use croft_syntax::ast::{Argument, Expr, ExprId, ExprKind, FunctionDecl, Pattern, Statement};
 use croft_syntax::Span;
 
 use super::body::children;
@@ -24,7 +24,14 @@ type Place = (u32, u32, u32);
 
 /// A function run through a value: the declaration whose frame it runs
 /// above, the function, and the functions it was passed through between.
-pub(super) type Through = (Declaration, Declaration, Vec<Declaration>);
+/// The last is the list a chain runs, when the function is one of its items
+/// or its end, so up to that list's length of items can be on the stack
+/// below it.
+pub(super) type Through = (Declaration, Declaration, Vec<Declaration>, Option<ExprId>);
+
+/// Each list run as a chain whose items are known, by where the list is
+/// written: every list it can be, each as the functions in it, in order.
+pub(super) type ChainLists = HashMap<ExprId, Vec<Vec<Declaration>>>;
 
 /// A field of a value or variant: the type's context and name, and the field.
 type FieldKey = (String, String, String);
@@ -50,7 +57,7 @@ enum Held {
 struct Uses {
     /// Each call through a value: the declaration it's in, the named
     /// signature, and what the value holds.
-    calls: Vec<(Declaration, Resolved, Held)>,
+    calls: Vec<(Declaration, Resolved, Held, Option<ExprId>)>,
     /// What each call gives a function's parameter, with the caller.
     given: HashMap<(Declaration, usize), Vec<(Declaration, Held)>>,
     /// What each field of a value or variant is given anywhere.
@@ -76,7 +83,7 @@ impl<'a> Checker<'a> {
     pub(super) fn add_steps_through_values(
         &self,
         nodes: &mut HashMap<Declaration, Node>,
-    ) -> Vec<Through> {
+    ) -> (Vec<Through>, ChainLists) {
         let mut uses = Uses::default();
 
         for context in self.program.contexts.values() {
@@ -132,22 +139,34 @@ impl<'a> Checker<'a> {
         }
 
         let mut steps = Vec::new();
+        let mut lists = ChainLists::new();
 
-        for (at, signature, held) in &uses.calls {
+        for (at, signature, held, chain) in &uses.calls {
             let mut seen = HashSet::new();
-            uses.attribute(at, held, signature, &[], &mut seen, &mut steps);
+            let mut found = Vec::new();
+            uses.attribute(at, held, signature, &[], &mut seen, &mut found);
+
+            for (from, to, via, _) in found {
+                steps.push((from, to, via, *chain));
+            }
+
+            if let Some(list) = chain {
+                if let Some(held_lists) = uses.lists(held, &mut HashSet::new()) {
+                    lists.insert(*list, held_lists);
+                }
+            }
         }
 
-        steps.sort();
+        steps.sort_by(|a, b| (&a.0, &a.1, &a.2).cmp(&(&b.0, &b.1, &b.2)));
         steps.dedup();
 
-        for (from, to, _) in &steps {
+        for (from, to, ..) in &steps {
             if let Some(node) = nodes.get_mut(from) {
                 add_step(&mut node.steps, to.clone(), Step::Through);
             }
         }
 
-        steps
+        (steps, lists)
     }
 
     /// Gathers the calls through values, the values given to parameters and
@@ -184,7 +203,26 @@ impl<'a> Checker<'a> {
                 Some(Meaning::CallValue(signature)) => {
                     if let ExprKind::Call(callee, _) = &value.kind {
                         let held = self.held_by(owner, callee, uses);
-                        uses.calls.push((owner.at.clone(), signature.clone(), held));
+                        uses.calls
+                            .push((owner.at.clone(), signature.clone(), held, None));
+                    }
+                }
+                // A chain runs each of the list's items and its end. Calls
+                // through `next` aren't counted: they never go deeper than
+                // the list is long.
+                Some(Meaning::RunChain(signature, end)) => {
+                    if let ExprKind::Call(callee, arguments) = &value.kind {
+                        if let (ExprKind::Field(list, _), Some(last)) =
+                            (&callee.kind, arguments.last())
+                        {
+                            let items = self.held_by(owner, list, uses);
+                            let chain = (owner.at.clone(), signature.clone(), items, Some(list.id));
+                            uses.calls.push(chain);
+
+                            let ending = self.held_by(owner, &last.value, uses);
+                            uses.calls
+                                .push((owner.at.clone(), end.clone(), ending, Some(list.id)));
+                        }
                     }
                 }
                 Some(Meaning::Declared(function))
@@ -465,6 +503,50 @@ impl Uses {
     /// `signature`. A parameter's functions are run by the caller that
     /// passed them, so the step goes from that caller. `seen` keeps a value
     /// passed round a circle from being followed twice.
+    /// Every list a value can be, each as the functions in it in order,
+    /// when each is a list written out of named functions and lambdas, or
+    /// `None` when one isn't known.
+    fn lists(&self, held: &Held, seen: &mut HashSet<Held>) -> Option<Vec<Vec<Declaration>>> {
+        if !seen.insert(held.clone()) {
+            return Some(Vec::new());
+        }
+
+        let mut lists = Vec::new();
+
+        let mut add = |given: &Held, seen: &mut HashSet<Held>| -> Option<()> {
+            lists.extend(self.lists(given, seen)?);
+            Some(())
+        };
+
+        match held {
+            Held::Many(items) => {
+                let functions: Option<Vec<Declaration>> = (items.iter())
+                    .map(|item| match item {
+                        Held::Function(function) => Some(function.clone()),
+                        _ => None,
+                    })
+                    .collect();
+
+                lists.push(functions?);
+            }
+            Held::Field(key) => {
+                for given in self.fields.get(key).into_iter().flatten() {
+                    add(given, seen)?;
+                }
+            }
+            Held::Parameter(function, index) => {
+                let given = self.given.get(&(function.clone(), *index));
+
+                for (_, given) in given.into_iter().flatten() {
+                    add(given, seen)?;
+                }
+            }
+            Held::Function(_) | Held::Unknown => return None,
+        }
+
+        Some(lists)
+    }
+
     /// `via` is the functions the value was passed through to get from
     /// `at` to where it's called, outermost first.
     fn attribute(
@@ -481,7 +563,9 @@ impl Uses {
         }
 
         match held {
-            Held::Function(function) => steps.push((at.clone(), function.clone(), via.to_vec())),
+            Held::Function(function) => {
+                steps.push((at.clone(), function.clone(), via.to_vec(), None))
+            }
             Held::Many(held) => {
                 for one in held {
                     self.attribute(at, one, signature, via, seen, steps);
@@ -503,7 +587,7 @@ impl Uses {
             }
             Held::Unknown => {
                 for function in self.every.get(signature).into_iter().flatten() {
-                    steps.push((at.clone(), function.clone(), via.to_vec()));
+                    steps.push((at.clone(), function.clone(), via.to_vec(), None));
                 }
             }
         }

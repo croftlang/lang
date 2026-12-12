@@ -36,6 +36,15 @@ impl<'a> Checker<'a> {
             "String" => Type::String,
             "Bytes" => Type::Bytes,
             "Unit" => Type::Unit,
+            "Next" => match ty
+                .arguments
+                .first()
+                .map(|chain| self.lower(scope, chain, asked))
+            {
+                Some(Type::Signature(chain)) => Type::Next(Some(chain)),
+                Some(_) => Type::Unknown,
+                None => Type::Next(None),
+            },
             "List" => Type::list(argument(0)),
             "Map" => Type::map(argument(0), argument(1)),
             "Set" => Type::set(argument(0)),

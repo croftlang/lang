@@ -24,9 +24,9 @@ const CONTEXTUAL_WORDS: [&str; 9] = [
 ];
 
 /// The built-in types, offered anywhere.
-const BUILT_IN_TYPES: [&str; 12] = [
-    "Int", "Float", "Decimal", "Bool", "String", "Bytes", "Unit", "List", "Map", "Set", "Option",
-    "Result",
+const BUILT_IN_TYPES: [&str; 13] = [
+    "Int", "Float", "Decimal", "Bool", "String", "Bytes", "Unit", "Next", "List", "Map", "Set",
+    "Option", "Result",
 ];
 
 /// The built-in functions and constraints, offered anywhere.

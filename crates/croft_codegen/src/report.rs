@@ -449,15 +449,35 @@ fn deepest_stack(functions: &[Function], frames: &[FrameSize], through: &[Throug
         })
         .collect();
 
+    // A list run as a chain can hold as many of its items on the stack as
+    // it holds, so it's reached through a step that takes that many of the
+    // largest, each with the `croft_next` it's given.
+    let mut chains: HashMap<&str, (&Chain, Vec<&str>)> = HashMap::new();
+
     // A function passed through others runs above their frames too, so
     // it's reached through a step that takes their bytes together.
-    for (from, to, between, between_name) in through {
+    for (from, to, between, between_name, chain) in through {
         if !bytes.contains_key(from.as_str()) || !bytes.contains_key(to.as_str()) {
             continue;
         }
 
+        let to = match chain {
+            Some(chain) => {
+                let entry = chains.entry(chain.name.as_str());
+                let (_, items) = entry.or_insert((chain, Vec::new()));
+                items.push(String::as_str(to));
+                chain.name.as_str()
+            }
+            None => to.as_str(),
+        };
+
         if between.is_empty() {
-            calls.entry(from.as_str()).or_default().push(to.as_str());
+            let from_calls = calls.entry(from.as_str()).or_default();
+
+            if !from_calls.contains(&to) {
+                from_calls.push(to);
+            }
+
             continue;
         }
 
@@ -466,16 +486,33 @@ fn deepest_stack(functions: &[Function], frames: &[FrameSize], through: &[Throug
             .sum();
 
         bytes.insert(between_name.as_str(), taken);
-        calls
-            .entry(between_name.as_str())
-            .or_default()
-            .push(to.as_str());
+
+        let between_calls = calls.entry(between_name.as_str()).or_default();
+
+        if !between_calls.contains(&to) {
+            between_calls.push(to);
+        }
 
         let from_calls = calls.entry(from.as_str()).or_default();
 
         if !from_calls.contains(&between_name.as_str()) {
             from_calls.push(between_name.as_str());
         }
+    }
+
+    for (name, (chain, items)) in chains {
+        let frame = |item: &str| bytes.get(item).copied().unwrap_or(0) + chain.link;
+
+        let taken = match &chain.lists {
+            Some(lists) => (lists.iter())
+                .map(|list| list.iter().map(|item| frame(item)).sum())
+                .max()
+                .unwrap_or(0),
+            None => chain.levels * items.iter().map(|item| frame(item)).max().unwrap_or(0),
+        };
+
+        bytes.insert(name, taken);
+        calls.insert(name, items);
     }
 
     let has_main = bytes.contains_key("main");
@@ -543,7 +580,21 @@ fn with_inferred(stack: Stack, inferred: &[InferredValue]) -> Stack {
 /// A function run through a value of a named signature, as C names: the
 /// function whose frame it runs above, the function, the functions it was
 /// passed through between, and the name the report shows for those.
-pub(crate) type Through = (String, String, Vec<String>, String);
+pub(crate) type Through = (String, String, Vec<String>, String, Option<Chain>);
+
+/// A list run as a chain, which a function run through a value is an item
+/// or the end of: the name the report shows for it, how many items can be
+/// on the stack at once, and what each takes besides its own frame, the
+/// `croft_next` it's given.
+#[derive(Clone)]
+pub(crate) struct Chain {
+    name: String,
+    levels: i64,
+    link: i64,
+    /// Every list the chain can run, each as the functions in it, when
+    /// they're known: the stack takes the frames of the longest of them.
+    lists: Option<Vec<Vec<String>>>,
+}
 
 impl<'a> Generator<'a> {
     /// Each function run through a value of a named signature, as C names.
@@ -554,7 +605,23 @@ impl<'a> Generator<'a> {
                 let from = c_name(&call.from);
                 let shown = format!("{} (given by {from})", between.join(" > "));
 
-                (from, c_name(&call.to), between, shown)
+                let chain = call.chain.map(|list| {
+                    let levels = self.capacity(self.facts.type_of(list));
+                    let lists = (self.facts.chain_lists.get(&list)).map(|lists| {
+                        (lists.iter())
+                            .map(|list| list.iter().map(c_name).collect())
+                            .collect()
+                    });
+
+                    Chain {
+                        name: format!("chain of up to {levels} (run by {from})"),
+                        levels,
+                        link: self.memory_size(&Type::Next(None)),
+                        lists,
+                    }
+                });
+
+                (from, c_name(&call.to), between, shown, chain)
             })
             .collect()
     }
@@ -796,6 +863,7 @@ mod tests {
             "Shop_price".to_string(),
             vec!["Shop_apply".to_string()],
             "Shop_apply (given by main)".to_string(),
+            None,
         )];
 
         assert_eq!(

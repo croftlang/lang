@@ -259,6 +259,12 @@ impl<'a> Generator<'a> {
                 }
             },
             Type::Signature(_) => self.scalar(self.sizes.pointer_size),
+            Type::Next(_) => self.record([
+                self.scalar(self.sizes.pointer_size),
+                self.scalar(2),
+                self.scalar(2),
+                self.scalar(self.sizes.pointer_size),
+            ]),
             Type::Port(_) | Type::Repository(_) | Type::Channel(_) | Type::Unknown => {
                 self.scalar(1)
             }

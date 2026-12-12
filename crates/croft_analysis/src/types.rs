@@ -66,6 +66,12 @@ pub enum Type {
     /// A function of a named signature, such as `Handler`: called with
     /// `handler(request)`.
     Signature(Resolved),
+    /// The rest of a chain: the last parameter of a named signature or a
+    /// function, called with that one's other parameters, as in
+    /// `next(ctx)`, and giving back what that one does. `Next<Middleware>`
+    /// is the rest of a chain of the named signature `Middleware`, for a
+    /// function that takes other parameters than the chain's own.
+    Next(Option<Resolved>),
     /// Not known: after an error has been reported, or the item type of `None`.
     Unknown,
 }
@@ -155,6 +161,12 @@ impl fmt::Display for Type {
             | Type::Channel(named)
             | Type::Signature(named) => {
                 write!(f, "{}", named.name)
+            }
+            Type::Next(None) => {
+                write!(f, "Next")
+            }
+            Type::Next(Some(chain)) => {
+                write!(f, "Next<{}>", chain.name)
             }
             Type::Errors(errors) => {
                 let names: Vec<String> = errors.iter().map(Type::to_string).collect();

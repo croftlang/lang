@@ -43,6 +43,12 @@ pub enum Meaning {
     /// `handler(request)`: a call to the function a value of the signature
     /// holds.
     CallValue(Resolved),
+    /// `next(ctx)`: runs the rest of the chain the body is part of.
+    CallNext,
+    /// `middleware.run(ctx, last)`: runs a list of a named signature that
+    /// takes a `Next` as a chain, the first named signature, ending with
+    /// `last`, a value of the second.
+    RunChain(Resolved, Resolved),
 }
 
 /// What checking learned about each expression, by its id: its type and what it refers to.
@@ -67,6 +73,10 @@ pub struct Facts {
     /// the function, and the functions in between, whose parameter it was
     /// passed through.
     pub through: Vec<ThroughCall>,
+    /// Each list run as a chain whose items are known, by where it's
+    /// written: every list it can be, each as the functions in it in order,
+    /// for the stack a chain of it can take.
+    pub chain_lists: HashMap<ExprId, Vec<Vec<Resolved>>>,
     pub meanings: HashMap<ExprId, Meaning>,
     /// The type a value was written to have, where that differs from its own,
     /// as with the `Int` in `let price: Decimal<2> = 3`.
@@ -104,6 +114,9 @@ pub struct ThroughCall {
     pub from: Resolved,
     pub to: Resolved,
     pub via: Vec<Resolved>,
+    /// When `to` is an item or the end of a list run as a chain, the list:
+    /// as many of its items as it holds can be on the stack at once.
+    pub chain: Option<ExprId>,
 }
 
 /// A built-in type, function or constraint, where it is named.

@@ -13,7 +13,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use croft_syntax::ast::{ConstraintUse, Expr, ExprKind, Field, FunctionDecl, Invariant};
+use croft_syntax::ast::{ConstraintUse, Expr, ExprId, ExprKind, Field, FunctionDecl, Invariant};
 use croft_syntax::ast::{Parameter, Statement};
 use croft_syntax::Span;
 
@@ -128,7 +128,7 @@ impl<'a> Checker<'a> {
             self.error(message, span);
         }
 
-        self.facts.through = self.through_calls();
+        (self.facts.through, self.facts.chain_lists) = self.through_calls();
     }
 
     /// Every declaration that runs or is checked when used, and what each
@@ -254,7 +254,7 @@ impl<'a> Checker<'a> {
             }
         }
 
-        self.add_steps_through_values(&mut nodes);
+        let _ = self.add_steps_through_values(&mut nodes);
 
         nodes
     }
@@ -262,9 +262,14 @@ impl<'a> Checker<'a> {
     /// Each function that can run through a value of a named signature,
     /// with the function whose frame it runs above and those in between,
     /// for code generation to count in the program's stack.
-    pub(super) fn through_calls(&self) -> Vec<crate::facts::ThroughCall> {
+    pub(super) fn through_calls(
+        &self,
+    ) -> (
+        Vec<crate::facts::ThroughCall>,
+        HashMap<ExprId, Vec<Vec<Resolved>>>,
+    ) {
         let mut nodes = self.call_graph();
-        let found = self.add_steps_through_values(&mut nodes);
+        let (found, lists) = self.add_steps_through_values(&mut nodes);
 
         let resolved = |(context, name): &Declaration| {
             let kind = (self.lookup(context, name)).map_or(SymbolKind::Function, |f| f.kind);
@@ -276,13 +281,26 @@ impl<'a> Checker<'a> {
             }
         };
 
-        (found.iter())
-            .map(|(from, to, via)| crate::facts::ThroughCall {
+        let calls = (found.iter())
+            .map(|(from, to, via, chain)| crate::facts::ThroughCall {
                 from: resolved(from),
                 to: resolved(to),
                 via: via.iter().map(resolved).collect(),
+                chain: *chain,
             })
-            .collect()
+            .collect();
+
+        let lists = (lists.into_iter())
+            .map(|(list, held)| {
+                let held = held
+                    .iter()
+                    .map(|list| list.iter().map(resolved).collect())
+                    .collect();
+                (list, held)
+            })
+            .collect();
+
+        (calls, lists)
     }
 
     /// `name` in `context`, declared as `kind`.

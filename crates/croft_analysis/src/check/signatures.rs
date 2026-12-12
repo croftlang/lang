@@ -24,7 +24,21 @@ impl<'a> Checker<'a> {
         let name = &signature.name.name;
         let parameters = signature.parameters.as_deref().unwrap_or(&[]);
 
-        self.check_parameters(scope, parameters, false, ConstraintPlace::Parameter);
+        self.check_parameters_taking_next(
+            scope,
+            parameters,
+            false,
+            ConstraintPlace::Parameter,
+            true,
+        );
+
+        let chained = parameters.last().is_some_and(super::types::is_next);
+
+        if let (true, Some(called)) = (chained, signature.calls.first()) {
+            let message =
+                format!("`{name}` runs as a chain, so it can't list ports yet: take out `calls`");
+            self.error(message, called.name.path.span());
+        }
 
         if let Some(ty) = &signature.return_type {
             self.check_type(scope, ty, false);
@@ -211,7 +225,7 @@ impl<'a> Checker<'a> {
     }
 
     /// The declaration of a function, translation or operation.
-    fn function_decl(&self, function: &Resolved) -> Option<&'a FunctionDecl> {
+    pub(super) fn function_decl(&self, function: &Resolved) -> Option<&'a FunctionDecl> {
         let context = self.program.contexts.get(&function.context)?;
 
         (context.functions.iter()).find(|f| f.name.name == function.name)

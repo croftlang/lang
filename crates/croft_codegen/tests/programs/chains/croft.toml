@@ -1,0 +1,5 @@
+[package]
+name = "chains"
+
+[target.test]
+main = "Start.run"
