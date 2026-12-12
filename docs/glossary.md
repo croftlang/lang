@@ -112,24 +112,24 @@ pause there.
 ### Chain
 A list of functions of one named signature, run one after another, where
 each decides whether the rest run. The named signature's last parameter is
-a `Next`, `signature Middleware(ctx: Context, next: Next): Result<Body,
-HttpError>`, and calling it, `next(ctx)`, runs the rest of the chain and
-gives back what that gives. `Next` takes the other parameters of the
-function or named signature it belongs to, and gives back what that does.
-A function that takes more than its chain does names the chain, as
-`Next<Middleware>`. A list of such functions runs as a chain with `run`,
-given the arguments and the end of the chain: `middleware.run(ctx,
-not_found)`. The end is a value of the named signature that takes the same
-parameters but the `Next` and gives back the same, such as `Handler(ctx:
-Context): Result<Body, HttpError>`; exactly one may fit. A `Next` is only
-valid while its chain runs, so it can only be called, or passed straight on
-as the last argument to a function that runs the rest of the same chain. A
-chain calls back into the functions it runs, but never deeper than its list
-is long, so the rule against calls that come back round doesn't apply to
-`next`. The stack a chain needs is the frames of the longest list it can
-run, or its list's `Length` times the largest of its functions when the
-lists aren't known. A function that runs its own list again is still
-caught.
+a `Next`, which names the named signature that ends the chain:
+`signature Middleware(ctx: Context, next: Next<Handler>): Result<Body,
+HttpError>`, with `signature Handler(ctx: Context): Result<Body,
+HttpError>`. The chain's named signature takes the same parameters as its
+end, then the `Next`, and gives back the same. Calling the `Next`,
+`next(ctx)`, runs the rest of the chain and gives back what that gives: it
+takes the end's parameters and gives back what the end does. A list of the
+chain's functions runs with `run`, given the arguments and a value of the
+end: `middleware.run(ctx, not_found)`. Any function can take a `Next<Handler>`
+as its last parameter, whatever else it takes, to run the rest of a chain
+it's passed. A `Next` is only valid while its chain runs, so it can only be
+called, or passed straight on as the last argument to a function that takes
+a `Next` with the same end. A chain calls back into the functions it runs,
+but never deeper than its list is long, so the rule against calls that come
+back round doesn't apply to `next`. The stack a chain needs is the frames of
+the longest list it can run, or its list's `Length` times the largest of its
+functions when the lists aren't known. A function that runs its own list
+again is still caught.
 
 ### Parameter
 One named input in a signature, with its type and any constraints:
