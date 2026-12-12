@@ -92,12 +92,25 @@ field of that type holds a function, and calling it, `handler(request)`, runs
 that function. Any function whose parameter types and result match fits,
 whatever its parameters are called. So does a lambda, such as `request ->
 text("Welcome aboard")`, and one that reads names from around it is a
-closure. A named
-signature can list ports after it, `signature Timed(request: Request): Response { calls
-{ Clock } }`, and then only services and the domain can call through one. A
-function or operation fits when it calls no port the signature doesn't list,
-and an operation fits only a named signature that lists ports. A named
-signature has no contract lines of its own: they belong to each function that fits it.
+closure. A named signature has no contract lines of its own: they belong to
+each function that fits it.
+
+Where a named signature is written decides what it holds, as it does for
+`fn`. One written in a context, outside any service, is pure: it holds plain
+functions and lambdas, which can't call ports or services, and anything can
+call through it. One written in a service is for operations, and is named
+like them, `Kernel.Handler`, and exported in the service's `export`. It can
+call the ports its service calls, or fewer, listed in its own contract block
+as an operation's are: `signature Handler(ctx: Context): Result<Body,
+HttpError> { calls { Console } }`. It holds operations of any service, plain
+functions and lambdas. A lambda given as one is checked as an operation that
+calls the signature's ports, so it can call services too. An operation of the
+same service fits when it calls no port the signature doesn't list; an
+operation of another service fits whatever ports it calls, as calling another
+service never adds its ports to the caller's. Only an operation or the domain
+can call through a named signature written in a service. Inside a task, a call
+through one runs to its end without pausing for now, so the other tasks wait
+while it does.
 
 A function held this way can't be compared with `==`, saved or sent over a
 channel, so a value or variant holding one can't be a field of an entity, an
@@ -106,9 +119,7 @@ held yet. The rule against calls that come back round still holds: a call
 through a named signature counts as a call to each function the compiler can see it
 reaching: what a constant, list or field of a value was given anywhere, and
 for a parameter, what each caller passes, counted as run by that caller. It
-counts every function used as that named signature where it can't tell. Inside a task, a
-call through a named signature that lists ports isn't allowed yet, since it couldn't
-pause there.
+counts every function used as that named signature where it can't tell.
 
 ### Chain
 A list of functions of one named signature, run one after another, where
