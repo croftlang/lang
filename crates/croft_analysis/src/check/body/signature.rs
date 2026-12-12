@@ -1,5 +1,6 @@
 //! Values of a signature: a function named where one is expected, a lambda
-//! given as one, and a call to the function a value holds.
+//! given as one, which copies what it reads from around it, and a call to
+//! the function a value holds.
 
 use std::collections::{HashMap, HashSet};
 
@@ -11,12 +12,25 @@ use crate::facts::Meaning;
 use crate::symbols::SymbolKind;
 use crate::types::{Resolved, Type};
 
-/// A lambda being checked as a value of a signature: the signature's name,
-/// and the names around the lambda, which it can't read, since it's written
-/// as a function of its own.
+/// A lambda being checked as a value of a signature: the signature, the
+/// names around the lambda, each with its type, where it's bound and
+/// whether a `set` changes it, the fields of the command's aggregate or the
+/// adapter, which it can't read, and the names it reads from around it,
+/// in the order it first reads them, which are copied when it's made.
 pub(super) struct Lifting {
-    pub(super) signature: String,
-    pub(super) outside: HashSet<String>,
+    pub(super) signature: Resolved,
+    pub(super) outside: HashMap<String, Outside>,
+    pub(super) own_fields: HashSet<String>,
+    pub(super) captures: Vec<(String, Type)>,
+}
+
+/// A name around a lambda given as a value: its type, where it's bound,
+/// and whether a `set` changes it.
+#[derive(Clone)]
+pub(super) struct Outside {
+    ty: Type,
+    defined: Option<Span>,
+    changed: bool,
 }
 
 impl<'c, 'a> BodyChecker<'c, 'a> {
@@ -71,8 +85,8 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
     /// `request -> text("Welcome")` where a `Handler` is expected: a lambda
     /// written as a function of its own. It's checked as a function's body,
-    /// so it can read only its own parameters, and its result must be the
-    /// signature's.
+    /// and its result must be the signature's. Each name it reads from
+    /// around it is copied into it, which makes it a closure.
     pub(super) fn lambda_value(&mut self, lambda: &Expr, signature: &Resolved) -> Type {
         let ExprKind::Lambda(written, body) = &lambda.kind else {
             return Type::Unknown;
@@ -92,16 +106,30 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             return Type::Unknown;
         }
 
-        let mut outside: HashSet<String> = (self.locals.iter())
-            .flat_map(|scope| scope.keys().cloned())
-            .collect();
+        // A lambda inside a closure can read what that closure reads.
+        let mut outside: HashMap<String, Outside> =
+            (self.lifting.as_ref()).map_or_else(HashMap::new, |l| l.outside.clone());
+
+        for scope in &self.locals {
+            for (name, local) in scope {
+                let found = Outside {
+                    ty: local.ty.clone(),
+                    defined: local.defined,
+                    changed: local.settable && self.changed.contains(name),
+                };
+
+                outside.insert(name.clone(), found);
+            }
+        }
+
+        let mut own_fields = HashSet::new();
 
         if let BodyKind::Command(aggregate) = self.kind {
-            outside.extend(aggregate.fields.iter().map(|f| f.name.name.clone()));
+            own_fields.extend(aggregate.fields.iter().map(|f| f.name.name.clone()));
         }
 
         if let BodyKind::Adapter(adapter) = self.kind {
-            outside.extend(adapter.fields.iter().map(|f| f.name.name.clone()));
+            own_fields.extend(adapter.fields.iter().map(|f| f.name.name.clone()));
         }
 
         let error = match &result {
@@ -110,8 +138,10 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         };
 
         let lifting = Lifting {
-            signature: signature.name.clone(),
+            signature: signature.clone(),
             outside,
+            own_fields,
+            captures: Vec::new(),
         };
 
         let locals = std::mem::replace(&mut self.locals, vec![HashMap::new()]);
@@ -133,27 +163,104 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         self.result = outer_result;
         self.error = outer_error;
         self.loops = loops;
-        self.lifting = outer_lifting;
         self.chain = outer_chain;
+
+        let captures = std::mem::replace(&mut self.lifting, outer_lifting)
+            .map_or_else(Vec::new, |lifting| lifting.captures);
+
+        // What a closure inside another reads from around the outer one,
+        // the outer one copies too, so it has it to give.
+        for (name, ty) in &captures {
+            if self.local(name).is_none() {
+                if let Some(lifting) = self.lifting.as_mut() {
+                    if !lifting.captures.iter().any(|(kept, _)| kept == name) {
+                        lifting.captures.push((name.clone(), ty.clone()));
+                    }
+                }
+            }
+        }
+
+        if !captures.is_empty() {
+            self.checker.facts.captures.insert(lambda.id, captures);
+            self.checker.facts.closing.insert(signature.clone());
+        }
 
         self.note(Some(lambda.id), Meaning::LambdaValue(signature.clone()));
 
         Type::Signature(signature.clone())
     }
 
-    /// The message for a lambda given as a value that reads `name` from
-    /// around it, if it does.
-    pub(super) fn lifted_reads(&self, name: &str) -> Option<String> {
+    /// A name a lambda given as a value reads from around it: its type,
+    /// once it's noted as copied into the closure, or `None` when it isn't
+    /// one. What the closure can't keep is reported, and is `Unknown`.
+    pub(super) fn captured(&mut self, id: Option<ExprId>, name: &str, span: Span) -> Option<Type> {
         let lifting = self.lifting.as_ref()?;
+        let wanted = lifting.signature.name.clone();
 
-        if !lifting.outside.contains(name) {
-            return None;
+        if lifting.own_fields.contains(name) && !lifting.outside.contains_key(name) {
+            let message = format!(
+                "this lambda reads `{name}`, a field of what's being changed, so it can't be a `{wanted}`: copy it into a `let` first, and read that"
+            );
+            self.error(message, span);
+            return Some(Type::Unknown);
         }
 
-        Some(format!(
-            "this lambda reads `{name}`, so it can't be a `{}`: a lambda given as a value can only read its own parameters. Pass `{name}` as a parameter, or use a named function",
-            lifting.signature
-        ))
+        let found = lifting.outside.get(name)?.clone();
+        let signature = lifting.signature.clone();
+
+        let cannot = match &found.ty {
+            Type::Next(_) => Some("a `Next`, which is only valid while its chain runs"),
+            Type::Port(_) => Some("a port"),
+            Type::Repository(_) => Some("a repository"),
+            Type::Channel(_) => Some("a channel"),
+            _ => None,
+        };
+
+        if let Some(what) = cannot {
+            let message = format!(
+                "this lambda reads `{name}`, {what}, so it can't be a `{wanted}`: a lambda given as a value can only copy values"
+            );
+            self.error(message, span);
+            return Some(Type::Unknown);
+        }
+
+        if found.changed {
+            let message = format!(
+                "this lambda reads `{name}`, which a `set` changes, so the copy it keeps could be out of date: give it a `let` of the value it needs"
+            );
+            self.error(message, span);
+            return Some(Type::Unknown);
+        }
+
+        if self.holds(&found.ty, &signature) {
+            let message = format!(
+                "this lambda reads `{name}`, which holds a `{wanted}`, so a `{wanted}` would have to hold itself"
+            );
+            self.error(message, span);
+            return Some(Type::Unknown);
+        }
+
+        let lifting = self.lifting.as_mut()?;
+
+        if !lifting.captures.iter().any(|(kept, _)| kept == name) {
+            lifting.captures.push((name.to_string(), found.ty.clone()));
+        }
+
+        self.note(id, Meaning::Local);
+        self.note_local(name, &found.ty, span, found.defined);
+
+        Some(found.ty)
+    }
+
+    /// Whether `ty` is or holds a value of `signature`.
+    fn holds(&self, ty: &Type, signature: &Resolved) -> bool {
+        if *ty == Type::Signature(signature.clone()) {
+            return true;
+        }
+
+        let mut seen = HashSet::new();
+
+        (self.checker.signature_inside(ty, &mut seen)).is_some_and(|(held, _)| held == *signature)
     }
 
     /// `handler(request)` or `route.handler(request)`: a call to the

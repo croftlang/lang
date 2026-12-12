@@ -8,6 +8,7 @@ mod boundary;
 mod calls;
 mod chains;
 mod channels;
+mod closures;
 mod collections;
 mod const_constraints;
 mod constraint_argument_names;

@@ -258,11 +258,15 @@ impl<'a> Generator<'a> {
                     self.record(fields.chain(flags))
                 }
             },
+            Type::Signature(signature) if self.is_closing(signature) => {
+                self.closing_layout(signature)
+            }
             Type::Signature(_) => self.scalar(self.sizes.pointer_size),
             Type::Next(_) => self.record([
                 self.scalar(self.sizes.pointer_size),
                 self.scalar(2),
                 self.scalar(2),
+                self.scalar(self.sizes.pointer_size),
                 self.scalar(self.sizes.pointer_size),
             ]),
             Type::Port(_) | Type::Repository(_) | Type::Channel(_) | Type::Unknown => {

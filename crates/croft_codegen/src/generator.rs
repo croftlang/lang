@@ -79,6 +79,12 @@ pub struct Generator<'a> {
     /// chain the program runs, by how its parameters and result are
     /// written in C: its name, prototype and code.
     pub(crate) chains: RefCell<std::collections::BTreeMap<String, (String, String, String)>>,
+    /// What each closure copies, by its C name, for the struct of its named
+    /// signature.
+    pub(crate) closures: RefCell<crate::program::closure::Closures>,
+    /// The C function each named function is called through as a value of
+    /// a named signature with closures: its prototype and code.
+    pub(crate) adapters: RefCell<std::collections::BTreeMap<String, (String, String)>>,
     /// The size each `let` was kept in, by where its name is written, for
     /// the editor's hover.
     pub(crate) noted_sizes: RefCell<ValueSizes>,
@@ -252,6 +258,8 @@ impl<'a> Generator<'a> {
             tasks: RefCell::default(),
             lifted: RefCell::default(),
             chains: RefCell::default(),
+            closures: RefCell::default(),
+            adapters: RefCell::default(),
             noted_sizes: RefCell::default(),
             layouts: RefCell::default(),
             inferred: RefCell::default(),

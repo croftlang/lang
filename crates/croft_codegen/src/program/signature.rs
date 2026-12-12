@@ -153,6 +153,10 @@ impl<'a> Generator<'a> {
             return String::new();
         }
 
+        if self.is_closing(signature) {
+            return self.closing_definition(signature);
+        }
+
         let parameters = self.signature_parameters(signature);
         let ranges = self.signature_ranges(signature, &parameters);
         let result = self.signature_result(signature);

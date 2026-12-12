@@ -34,6 +34,10 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             return ty;
         }
 
+        if let Some(ty) = self.captured(id, name, span) {
+            return ty;
+        }
+
         if let Some(ty) = self.own_field(name, span, false) {
             self.note(id, Meaning::OwnField);
             self.note_own_field(name, span, &ty);
@@ -68,11 +72,6 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
         if let Some(ty) = self.type_path(id, &path, expected) {
             return ty;
-        }
-
-        if let Some(message) = self.lifted_reads(name) {
-            self.error(message, span);
-            return Type::Unknown;
         }
 
         if let Some(called) = self.called_port_name(name) {

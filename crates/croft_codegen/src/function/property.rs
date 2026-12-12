@@ -24,7 +24,14 @@ impl<'g, 'a> Writer<'g, 'a> {
                 self.variant_value(&owner, &variant, error.as_ref(), ty)
             }
             Some(Meaning::Unit) => "0".to_string(),
-            Some(Meaning::FunctionValue(function, _)) => c_name(&function),
+            Some(Meaning::FunctionValue(function, signature)) => {
+                if !self.gen.is_closing(&signature) {
+                    return c_name(&function);
+                }
+
+                let adapter = self.gen.adapter(&function, &signature);
+                self.closure_value(&adapter, &signature, &[])
+            }
             Some(Meaning::NoneValue) => {
                 let none = self.gen.narrowest(ty);
                 let temp = self.temp(&none);

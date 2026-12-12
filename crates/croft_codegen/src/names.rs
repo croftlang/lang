@@ -251,7 +251,7 @@ impl<'a> Generator<'a> {
     pub fn is_scalar(&self, ty: &Type) -> bool {
         match self.canonical(ty) {
             Type::Int | Type::Float | Type::Decimal(_) | Type::Bool | Type::Unit => true,
-            Type::Signature(_) => true,
+            Type::Signature(signature) => !self.is_closing(&signature),
             Type::Named(named) => match named.kind {
                 SymbolKind::Identity => true,
                 SymbolKind::Enum => self.is_plain_enum(&named),

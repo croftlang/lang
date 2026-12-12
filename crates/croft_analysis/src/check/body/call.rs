@@ -22,7 +22,17 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         expected: Option<&Type>,
     ) -> Type {
         if let ExprKind::Name(name) = &callee.kind {
-            match self.local(name).map(|l| l.ty.clone()) {
+            let held = match self.local(name) {
+                Some(local) => Some(local.ty.clone()),
+                None => self.captured(Some(callee.id), name, callee.span),
+            };
+
+            if held == Some(Type::Unknown) {
+                self.unknown_arguments(arguments);
+                return Type::Unknown;
+            }
+
+            match held {
                 Some(Type::Signature(signature)) => {
                     return self.call_value(id, callee, &signature, arguments, span, false);
                 }

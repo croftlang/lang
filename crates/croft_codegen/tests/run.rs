@@ -1631,8 +1631,8 @@ fn calls_functions_held_as_values() {
 
 /// A list of a named signature that takes a `Next` runs as a chain: each
 /// function is given the rest as a `const croft_next *`, and one C function
-/// for each shape of chain runs the next item or the chain's end, passing
-/// the values along as they came.
+/// for each chain's named signature runs the next item or the chain's end,
+/// passing the values along as they came.
 #[test]
 fn runs_lists_as_chains() {
     run_program("chains");
@@ -1649,10 +1649,39 @@ fn runs_lists_as_chains() {
     );
     assert!(
         header.contains(
-            "void croft_next_1(croft_string_view p_given0, CROFT_RANGED(croft_i16) p_given1, const croft_next *p_chain, croft_int *out);"
+            "void Shop_Weigh_next(croft_string_view p_given0, CROFT_RANGED(croft_i16) p_given1, const croft_next *p_chain, croft_int *out);"
         ),
         "{header}"
     );
+
+    fs::remove_dir_all(output).ok();
+}
+
+/// A lambda given as a value that reads names from around it copies them
+/// into the value, which for a named signature with closures is a struct of
+/// the function and room for the largest closure's copies. A named function
+/// given as one is called through a function that takes the copies first.
+#[test]
+fn copies_what_closures_read() {
+    run_program("closures");
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/closures");
+    let output = generate(&source, "test", "closures_c");
+    let header = fs::read_to_string(output.join("program.h")).expect("program.h");
+
+    assert!(
+        header.contains(
+            "    void (*call)(const void *p_captured, croft_string_view p_name, croft_text_80 *out);"
+        ),
+        "{header}"
+    );
+    assert!(
+        header.contains(
+            "void Greet_hello_as_Greet_Greeting(const void *p_captured, croft_string_view p_name, croft_text_80 *out);"
+        ),
+        "{header}"
+    );
+    assert!(header.contains("    croft_text_20 greeting;"), "{header}");
 
     fs::remove_dir_all(output).ok();
 }

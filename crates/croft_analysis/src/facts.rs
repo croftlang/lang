@@ -77,6 +77,13 @@ pub struct Facts {
     /// written: every list it can be, each as the functions in it in order,
     /// for the stack a chain of it can take.
     pub chain_lists: HashMap<ExprId, Vec<Vec<Resolved>>>,
+    /// Each closure, a lambda given as a value that reads names from around
+    /// it, by the lambda: those names and their types, in the order it
+    /// first reads them. Each is copied into the closure when it's made.
+    pub captures: HashMap<ExprId, Vec<(String, Type)>>,
+    /// The named signatures a closure is made for anywhere in the program,
+    /// whose values hold room for what it copies.
+    pub closing: HashSet<Resolved>,
     pub meanings: HashMap<ExprId, Meaning>,
     /// The type a value was written to have, where that differs from its own,
     /// as with the `Int` in `let price: Decimal<2> = 3`.

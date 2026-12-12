@@ -71,17 +71,6 @@ fn a_function_named_where_no_signature_is_expected_isnt_a_value() {
 }
 
 #[test]
-fn a_lambda_given_as_a_value_reads_only_its_own_parameters() {
-    let source = shipping("fn pick(base: Int): Fare = miles -> miles + base");
-
-    assert_error(
-        &source,
-        "this lambda reads `base`, so it can't be a `Fare`: a lambda given as a value can only \
-         read its own parameters. Pass `base` as a parameter, or use a named function",
-    );
-}
-
-#[test]
 fn an_aggregate_cant_hold_a_function() {
     let source = shipping(
         "identity VoyageId for Voyage: Int\n\
