@@ -90,8 +90,9 @@ declaration, with no body, so it can be used as a type: `signature Handler(reque
 A parameter, a `let`, a list item, a constant, a value's field or a variant's
 field of that type holds a function, and calling it, `handler(request)`, runs
 that function. Any function whose parameter types and result match fits,
-whatever its parameters are called. So does a lambda that reads nothing but
-its own parameters, such as `request -> text("Welcome aboard")`. A named
+whatever its parameters are called. So does a lambda, such as `request ->
+text("Welcome aboard")`, and one that reads names from around it is a
+closure. A named
 signature can list ports after it, `signature Timed(request: Request): Response { calls
 { Clock } }`, and then only services and the domain can call through one. A
 function or operation fits when it calls no port the signature doesn't list,
@@ -130,6 +131,18 @@ back round doesn't apply to `next`. The stack a chain needs is the frames of
 the longest list it can run, or its list's `Length` times the largest of its
 functions when the lists aren't known. A function that runs its own list
 again is still caught.
+
+### Closure
+A lambda given as a value of a named signature that reads names from around
+where it's written: `fn greeter(greeting: String): Greeting = name ->
+greeting + ", " + name`. What it reads is copied when the lambda is made,
+and goes wherever the value goes, so a function can give one back. Croft's
+values never change in place, so the copy reads as the original would, and
+a closure can't read a name that a `set` changes. It can't read a `Next`, a
+port, a repository or a channel, or a value that holds its own named
+signature. A named signature that has a closure anywhere in the program
+holds room for the largest one's copies in every value of it, which `croft
+size` shows; one that has none is still just a pointer to a function.
 
 ### Parameter
 One named input in a signature, with its type and any constraints:
