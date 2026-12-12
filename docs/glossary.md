@@ -85,6 +85,29 @@ type parameters, the parameters and the return type, as in
 `fn first_or<T>(items: List<T>, fallback: T): T`. A port declares its
 operations by signature only.
 
+A named signature is a signature given a name of its own by a `signature`
+declaration, with no body, so it can be used as a type: `signature Handler(request: Request): Response`.
+A parameter, a `let`, a list item, a constant, a value's field or a variant's
+field of that type holds a function, and calling it, `handler(request)`, runs
+that function. Any function whose parameter types and result match fits,
+whatever its parameters are called. So does a lambda that reads nothing but
+its own parameters, such as `request -> text("Welcome aboard")`. A named
+signature can list ports after it, `signature Timed(request: Request): Response { calls
+{ Clock } }`, and then only services and the domain can call through one. A
+function or operation fits when it calls no port the signature doesn't list,
+and an operation fits only a named signature that lists ports. A named
+signature has no contract lines of its own: they belong to each function that fits it.
+
+A function held this way can't be compared with `==`, saved or sent over a
+channel, so a value or variant holding one can't be a field of an entity, an
+aggregate, an event or an error, and can't go over a channel. Generic functions can't be
+held yet. The rule against calls that come back round still holds: a call
+through a named signature counts as a call to each function the compiler can see it
+reaching, following constants, literals and parameters passed down, and to
+every function used as that signature where it can't tell. Inside a task, a
+call through a named signature that lists ports isn't allowed yet, since it couldn't
+pause there.
+
 ### Parameter
 One named input in a signature, with its type and any constraints:
 `deadline: Int where Range(0, 3650)`. A function with none still writes `()`.
