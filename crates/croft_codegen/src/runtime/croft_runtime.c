@@ -26,6 +26,18 @@ void croft_clear(void *value, unsigned int size)
     }
 }
 
+/* Copies size bytes from from to to, which don't overlap. Used for the
+   parts of a large value in use, so its unused room is never read. */
+void croft_copy(void *to, const void *from, unsigned int size)
+{
+    unsigned char *bytes = (unsigned char *) to;
+    const unsigned char *given = (const unsigned char *) from;
+    unsigned int index;
+    for (index = 0; index < size; index++) {
+        bytes[index] = given[index];
+    }
+}
+
 void croft_clear_unused(void *items, unsigned int size, unsigned int item_size, croft_u16 length)
 {
     unsigned int used = (unsigned int) length * item_size;

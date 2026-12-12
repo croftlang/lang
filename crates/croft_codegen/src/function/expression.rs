@@ -286,6 +286,13 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
     }
 
+    /// Copies `source` into `target`, two places of `ty` with the same C
+    /// type: a large value only as far as it's in use.
+    pub fn copy_whole(&mut self, target: &str, source: &str, ty: &Type) {
+        let copy = self.gen.copy_statement(target, source, ty);
+        self.line(copy);
+    }
+
     /// Writes `source`, of type `from`, into `target`, of type `to`, which
     /// differ at most in the bounds of their strings, `Bytes` and lists. A
     /// string, `Bytes` or list longer than `to` has room for is cut short,
@@ -294,7 +301,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.note_result(target, from);
 
         if self.gen.c_type(from) == self.gen.c_type(to) {
-            self.line(format!("{target} = {source};"));
+            self.copy_whole(target, source, to);
             return;
         }
 

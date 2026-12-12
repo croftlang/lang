@@ -1629,6 +1629,31 @@ fn calls_functions_held_as_values() {
     fs::remove_dir_all(output).ok();
 }
 
+/// Large values are copied only as far as they're in use: records,
+/// options, results, enum variants, lists and maps come out the same as
+/// they went in, through a copy function for each type that needs one.
+#[test]
+fn copies_large_values_in_parts() {
+    run_program("copied_in_parts");
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/copied_in_parts");
+    let output = generate(&source, "test", "copied_in_parts_c");
+    let program = fs::read_to_string(output.join("program.c")).expect("program.c");
+
+    for copy in [
+        "croft_copy_Parts_Note",
+        "croft_copy_option_Parts_Note",
+        "croft_copy_Parts_Message",
+    ] {
+        assert!(
+            program.contains(&format!("void {copy}(")),
+            "{copy} is missing"
+        );
+    }
+
+    fs::remove_dir_all(output).ok();
+}
+
 /// A named signature written in a service holds operations of other
 /// services, which call their own ports, and lambdas that call services;
 /// in C it's a pointer to a function, as any other is.
