@@ -109,6 +109,22 @@ counts every function used as that named signature where it can't tell. Inside a
 call through a named signature that lists ports isn't allowed yet, since it couldn't
 pause there.
 
+### Chain
+A list of functions of one named signature, run one after another, where
+each decides whether the rest run. The named signature's last parameter is
+a `Next`, `signature Middleware(ctx: Context, next: Next): Result<Body,
+HttpError>`, and calling it, `next(ctx)`, runs the rest of the chain and
+gives back what that gives. `Next` takes the other parameters of the
+function or named signature it belongs to, and gives back what that does.
+A list of such functions runs as a chain with `run`, given the arguments and
+what the end of the chain does: `middleware.run(ctx, last)`. A `Next` is only
+valid while its chain runs, so it can only be called, or passed straight on
+to a function whose last parameter is a `Next` of the same shape. A chain
+calls back into the functions it runs, but never deeper than its list is
+long, so the rule against calls that come back round doesn't apply to
+`next`, and the stack a chain needs is its list's `Length` times the largest
+of its functions. A function that runs its own list again is still caught.
+
 ### Parameter
 One named input in a signature, with its type and any constraints:
 `deadline: Int where Range(0, 3650)`. A function with none still writes `()`.
