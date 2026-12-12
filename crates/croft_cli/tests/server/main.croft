@@ -80,12 +80,12 @@ context Site {
   // The answer to `request`: what it read, one part to a line.
   fn echo(request: Request): Response = {
     let name = request.headers.get("x-name").unwrap_or("-")
-    let read = method_name(request.method) + "\n" + request.path + "\n" + request.query + "\n" + name
+    let lines = [method_name(request.method), request.path, request.query, name, request.body.to_text()]
     Response {
       status: 200,
       headers: ["content-type": "text/plain"],
       cookies: ["seen=yes", "again=no"],
-      body: (read + "\n" + request.body.to_text()).to_bytes(),
+      body: lines.join("\n").to_bytes(),
     }
   }
 

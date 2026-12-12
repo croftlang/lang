@@ -609,15 +609,57 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         // An empty list holds no strings, and a list of literals has room
         // for the longest of them.
-        let ty = if items.is_empty() {
-            self.gen.narrowest(ty)
-        } else {
-            let item = self.room_for_literals(items.iter(), item);
-            self.gen.list_type(item, items.len() as i64)
+        if items.is_empty() {
+            let list = self.temp(&self.gen.narrowest(ty));
+            self.fill_list(&list, items, &self.gen.narrowest(ty));
+            return list;
+        }
+
+        let mut room = self.room_for_literals(items.iter(), item);
+
+        // Items that aren't literals are worked out first when they can
+        // have sizes of their own, so the list has room for the longest:
+        // `[request.path, name]` keeps a path of 1024 characters whole.
+        let held: Vec<Option<(String, Type)>> = match holds_text(item) {
+            true => (items.iter())
+                .map(|value| {
+                    // A literal, or a list literal sizing its own, is
+                    // written in place as before.
+                    if matches!(value.kind, ExprKind::String(_) | ExprKind::List(_)) {
+                        return None;
+                    }
+
+                    let (c, kept) = self.eval(value, Some(item));
+                    let kept = self.gen.keep_bound(&kept, item);
+                    room = self.gen.wider(&room, &kept);
+                    Some((c, kept))
+                })
+                .collect(),
+            false => Vec::new(),
         };
 
+        let ty = self.gen.list_type(room, items.len() as i64);
         let list = self.temp(&ty);
-        self.fill_list(&list, items, &ty);
+
+        if held.iter().all(Option::is_none) {
+            self.fill_list(&list, items, &ty);
+            return list;
+        }
+
+        let Some(item) = list_item(&ty).cloned() else {
+            return list;
+        };
+
+        self.line(format!("{list}.length = {};", items.len()));
+
+        for (index, (value, held)) in items.iter().zip(held).enumerate() {
+            let place = format!("{list}.items[{index}]");
+
+            match held {
+                Some((c, kept)) => self.store(&place, c, &kept, &item),
+                None => self.assign(&place, value, &item),
+            }
+        }
 
         list
     }
@@ -660,5 +702,21 @@ impl<'g, 'a> Writer<'g, 'a> {
         if (items.len() as i64) < capacity {
             self.clear_unused(list, ty);
         }
+    }
+}
+
+/// Whether a value of `ty` holds strings or `Bytes`, whose sizes vary from
+/// one value to the next: directly, or as the items of a list or set, an
+/// option's value, or a map's or a result's parts.
+fn holds_text(ty: &Type) -> bool {
+    match ty {
+        Type::String | Type::Text(_) | Type::Borrowed(_) | Type::Bytes | Type::SizedBytes(_) => {
+            true
+        }
+        Type::List(item) | Type::SizedList(item, _) | Type::Set(item) | Type::Option(item) => {
+            holds_text(item)
+        }
+        Type::Map(key, value) | Type::Result(key, value) => holds_text(key) || holds_text(value),
+        _ => false,
     }
 }

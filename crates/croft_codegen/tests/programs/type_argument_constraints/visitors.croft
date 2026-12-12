@@ -55,6 +55,9 @@ service Start {
     check(kept.first().unwrap_or("").length() == 65)?
     let pair: Pair<String where Length(0, 50), Int> = Pair { first: "c".repeat(45), second: 1 }
     check(pair.first.length() == 45)?
+    // A list literal has room for its longest item, literal or not.
+    let both = [agent(), visitor.names.first().unwrap_or(""), "x"]
+    check(both.first().unwrap_or("") == agent() && both.get(1).unwrap_or("").length() == 35)?
 
     if chosen == "field" {
       let broken = visitor with { seat: Some(9 + more) }
