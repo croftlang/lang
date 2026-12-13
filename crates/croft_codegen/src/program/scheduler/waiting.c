@@ -75,12 +75,14 @@ static void croft_tasks_timer_settle(croft_u16 at)
         croft_tasks_timer_place(at, croft_tasks_timers[parent]);
         at = parent;
     }
+    /* The count never passes CROFT_TASK_SLOTS, but the walk stops at the
+       array's size too, so a C compiler can see that it stays inside it. */
     for (;;) {
         child = 2UL * at + 1UL;
-        if (child >= croft_tasks_timer_count) {
+        if (child >= croft_tasks_timer_count || child >= CROFT_TASK_SLOTS) {
             break;
         }
-        if (child + 1UL < croft_tasks_timer_count
+        if (child + 1UL < croft_tasks_timer_count && child + 1UL < CROFT_TASK_SLOTS
             && CROFT_TASKS_SOONER(croft_tasks[croft_tasks_timers[child + 1UL]].deadline,
                                   croft_tasks[croft_tasks_timers[child]].deadline)) {
             child++;
