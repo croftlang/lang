@@ -63,6 +63,15 @@ pub enum Type {
     Repository(Resolved),
     /// A channel a service calls, such as `Orders`.
     Channel(Resolved),
+    /// A function of a named signature, such as `Handler`: called with
+    /// `handler(request)`.
+    Signature(Resolved),
+    /// The rest of a chain, `Next<Handler>`: the last parameter of a named
+    /// signature or a function, named for the named signature that ends
+    /// the chain. Called as that one is, as in `next(ctx)`, and giving back
+    /// what it does. `None` only where the end is missing, which is
+    /// reported.
+    Next(Option<Resolved>),
     /// Not known: after an error has been reported, or the item type of `None`.
     Unknown,
 }
@@ -149,8 +158,15 @@ impl fmt::Display for Type {
             Type::Named(named)
             | Type::Port(named)
             | Type::Repository(named)
-            | Type::Channel(named) => {
+            | Type::Channel(named)
+            | Type::Signature(named) => {
                 write!(f, "{}", named.name)
+            }
+            Type::Next(None) => {
+                write!(f, "Next")
+            }
+            Type::Next(Some(chain)) => {
+                write!(f, "Next<{}>", chain.name)
             }
             Type::Errors(errors) => {
                 let names: Vec<String> = errors.iter().map(Type::to_string).collect();

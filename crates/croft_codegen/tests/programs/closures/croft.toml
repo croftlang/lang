@@ -1,0 +1,5 @@
+[package]
+name = "closures"
+
+[target.test]
+main = "Start.run"

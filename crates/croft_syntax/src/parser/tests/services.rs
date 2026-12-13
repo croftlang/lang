@@ -177,7 +177,7 @@ fn reports_a_service_written_wrongly() {
         parse_error(
             "context Dungeon {\n    service Movement {\n        value Spot { x: Int }\n    }\n}"
         ),
-        "a service holds its `export`, its `calls` and its operations, each written with `fn`"
+        "a service holds its `export`, its `calls`, its operations, each written with `fn`, and its named signatures"
     );
 
     assert_eq!(

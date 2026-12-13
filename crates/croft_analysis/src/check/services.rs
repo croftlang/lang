@@ -12,8 +12,8 @@ use crate::symbols::{last_part, split_name, SymbolKind};
 use crate::types::Resolved;
 
 impl<'a> Checker<'a> {
-    /// Each name in a service's `export` is one of its operations, listed
-    /// once across every part of the service. Editors show and go to the
+    /// Each name in a service's `export` is one of its operations or named
+    /// signatures, listed once across every part of the service. Editors show and go to the
     /// operation each name exports.
     pub(super) fn check_service_exports(&mut self, context: &'a Context) {
         let mut seen: Vec<(&str, &str)> = Vec::new();
@@ -24,11 +24,11 @@ impl<'a> Checker<'a> {
             for name in &part.exports {
                 let full = format!("{service}.{}", name.name);
 
-                let Some(target) = (self.lookup(&context.name.name, &full))
-                    .filter(|found| found.kind == SymbolKind::Operation)
-                else {
+                let Some(target) = (self.lookup(&context.name.name, &full)).filter(|found| {
+                    matches!(found.kind, SymbolKind::Operation | SymbolKind::Signature)
+                }) else {
                     let message = format!(
-                        "can't export `{}`: `{service}` has no operation called `{}`",
+                        "can't export `{}`: `{service}` has no operation or named signature called `{}`",
                         name.name, name.name
                     );
 

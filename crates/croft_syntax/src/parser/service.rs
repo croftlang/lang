@@ -10,8 +10,8 @@ use crate::token::TokenKind;
 impl Parser {
     /// A service in braces or, in a file with a context header, as a header
     /// line that claims the rest of the file. It holds its operations, each
-    /// written with `fn`, and its `export` and `calls`, which may go anywhere
-    /// among them; `croft fmt` moves them to the top.
+    /// written with `fn`, its named signatures, and its `export` and `calls`,
+    /// which may go anywhere among them; `croft fmt` moves them to the top.
     pub(super) fn parse_service(&mut self, context_braced: bool) -> ParseResult<ServiceDecl> {
         let doc = self.doc();
 
@@ -44,6 +44,7 @@ impl Parser {
             exports: Vec::new(),
             calls: Vec::new(),
             operations: Vec::new(),
+            signatures: Vec::new(),
         };
 
         while !self.check(&end) {
@@ -56,8 +57,9 @@ impl Parser {
         Ok(service)
     }
 
-    /// One of the service's `export` lists, one of its `calls` or one
-    /// operation. Lists written more than once join, as a context's do.
+    /// One of the service's `export` lists, one of its `calls`, one
+    /// operation or one named signature. Lists written more than once join,
+    /// as a context's do.
     fn parse_service_member(&mut self, service: &mut ServiceDecl) -> ParseResult<()> {
         self.reject_uses()?;
         self.reject_private(Owner::Service(&service.name.name))?;
@@ -76,10 +78,16 @@ impl Parser {
                 Ok(())
             }
             TokenKind::Keyword(Keyword::Fn) => self.parse_service_function(service),
+            TokenKind::Keyword(Keyword::Signature) => {
+                let signature = self.parse_signature_declaration()?;
+                service.signatures.push(signature);
+
+                Ok(())
+            }
             TokenKind::EndOfFile => Err(self.unexpected("`}`")),
             _ => {
                 let message =
-                    "a service holds its `export`, its `calls` and its operations, each written with `fn`";
+                    "a service holds its `export`, its `calls`, its operations, each written with `fn`, and its named signatures";
                 Err(Diagnostic::new(message, self.span()))
             }
         }
@@ -137,7 +145,8 @@ fn example_operation(service: &str) -> String {
 }
 
 /// Adds the names in `export { ... }` to the service's exports. Each name
-/// is one of its operations, written as the service names it.
+/// is one of its operations or named signatures, written as the service
+/// names it.
 fn add_service_exports(service: &mut ServiceDecl, paths: Vec<Path>) -> ParseResult<()> {
     for path in paths {
         let [name] = path.segments.as_slice() else {

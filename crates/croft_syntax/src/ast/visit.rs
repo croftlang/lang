@@ -33,6 +33,7 @@ pub fn each_constraint_use(file: &mut File, each: &mut dyn FnMut(&str, &mut Cons
                 ContextItem::Identity(identity) => {
                     identity.constraints.iter_mut().for_each(&mut each);
                 }
+                ContextItem::Signature(signature) => in_function(signature, &mut each),
                 ContextItem::Constraint(constraint) => {
                     in_parameters(&mut constraint.parameters, &mut each);
                     in_expr(&mut constraint.body, &mut each);
@@ -59,6 +60,10 @@ pub fn each_constraint_use(file: &mut File, each: &mut dyn FnMut(&str, &mut Cons
                 ContextItem::Service(service) => {
                     for operation in &mut service.operations {
                         in_function(operation, &mut each);
+                    }
+
+                    for signature in &mut service.signatures {
+                        in_function(signature, &mut each);
                     }
                 }
                 ContextItem::Policy(policy) => in_expr(&mut policy.body, &mut each),

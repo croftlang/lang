@@ -50,11 +50,14 @@ impl<'a> Checker<'a> {
         let mut stepped = HashSet::new();
 
         for task in tasks {
-            let mut seen = HashSet::from([task.clone()]);
-            let mut next_up = VecDeque::from([task.clone()]);
+            // Each declaration the task reaches, and whether it reaches it
+            // only through a value of a named signature, which runs straight
+            // through without pausing, so it isn't written as a step.
+            let mut seen = HashSet::from([(task.clone(), false)]);
+            let mut next_up = VecDeque::from([(task.clone(), false)]);
 
-            while let Some(at) = next_up.pop_front() {
-                if at == task || waiting.contains(&at) {
+            while let Some((at, straight)) = next_up.pop_front() {
+                if !straight && (at == task || waiting.contains(&at)) {
                     stepped.insert(Resolved {
                         context: at.0.clone(),
                         name: at.1.clone(),
@@ -89,8 +92,16 @@ impl<'a> Checker<'a> {
                 };
 
                 for (next, step) in &node.steps {
-                    if runs(&nodes, next, *step) && seen.insert(next.clone()) {
-                        next_up.push_back(next.clone());
+                    let reached = match step {
+                        Step::Through => Some(true),
+                        _ if straight => Some(true),
+                        _ => runs(&nodes, next, *step).then_some(false),
+                    };
+
+                    if let Some(straight) = reached {
+                        if seen.insert((next.clone(), straight)) {
+                            next_up.push_back((next.clone(), straight));
+                        }
                     }
                 }
             }

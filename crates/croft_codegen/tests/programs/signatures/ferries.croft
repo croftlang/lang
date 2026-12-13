@@ -1,0 +1,104 @@
+// Functions held as values of a signature: named, written as lambdas, kept
+// in a constant's list and in a value's field, passed as a parameter, and
+// called through each of those. A fare's parameter has a `Range`, so it's
+// passed in a narrow type, and a greeting's result has a `Length`, so
+// every function that fits gives back the same size. A named signature
+// written in a service holds one of the service's operations.
+context Ferries
+
+import { Console } from Std.Console
+
+error WrongAnswer
+
+signature Fare(miles: Int where Range(0, 500)): Int
+signature Greeting(name: String): String where Length(0, 40)
+signature Checked(miles: Int): Result<Int, WrongAnswer>
+
+value Route {
+  name: String
+  fare: Fare
+}
+
+enum Pricing {
+  Fixed(fare: Fare)
+  Free
+}
+
+fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+  if ok {
+    Ok(Unit)
+  }
+  Err(WrongAnswer)
+}
+
+fn flat(miles: Int where Range(0, 500)): Int = 12
+fn by_mile(miles: Int where Range(0, 500)): Int = miles * 2
+fn hello(name: String): String where Length(0, 40) = "Hello, " + name
+fn shout(name: String): String where Length(0, 40) = name + "!"
+fn positive(miles: Int): Result<Int, WrongAnswer> = {
+  check(miles > 0)?
+  Ok(miles)
+}
+
+const ROUTES: List<Route> where Length(0, 3) = [
+  Route { name: "Oban to Mull", fare: flat },
+  Route { name: "Uig to Tarbert", fare: by_mile },
+  Route { name: "Ullapool to Stornoway", fare: miles -> miles + 30 },
+]
+
+fn cost(route: Route, miles: Int where Range(0, 500)): Int = route.fare(miles)
+
+fn greet(greeting: Greeting, name: String): String where Length(0, 40) = greeting(name)
+
+fn priced(pricing: Pricing, miles: Int where Range(0, 500)): Int = match pricing {
+  Fixed(fare) -> fare(miles)
+  Free -> 0
+}
+
+fn total(fares: List<Fare> where Length(0, 4), miles: Int where Range(0, 500)): Int =
+  fares.fold(0, (sum, fare) -> sum + fare(miles))
+
+fn twice(checked: Checked, miles: Int): Result<Int, WrongAnswer> = {
+  let once = checked(miles)?
+  checked(once * 2)
+}
+
+service Start {
+  // Written in the service, so it holds operations, and calls the
+  // service's ports, narrowed to `Console`.
+  signature Say(line: String): Unit {
+    calls { Console }
+  }
+
+  fn say(line: String): Unit {
+    calls { Console }
+  } = Console.print(line)
+
+  fn run(): Result<Unit, WrongAnswer> {
+    calls { Console }
+  } = {
+    check(cost(ROUTES.get(0).unwrap_or(Route { name: "", fare: flat }), 40) == 12)?
+    check(cost(ROUTES.get(1).unwrap_or(Route { name: "", fare: flat }), 40) == 80)?
+    check(cost(ROUTES.get(2).unwrap_or(Route { name: "", fare: flat }), 40) == 70)?
+
+    check(greet(hello, "Ishbel") == "Hello, Ishbel")?
+    check(greet(shout, "Calum") == "Calum!")?
+    check(greet(name -> name + "?", "Morag") == "Morag?")?
+    check(hello("Iain") == "Hello, Iain")?
+
+    let greetings: List<Greeting> where Length(0, 2) = [hello, shout]
+    check(greetings.map(greeting -> greeting("Ruaridh")) == ["Hello, Ruaridh", "Ruaridh!"])?
+
+    check(priced(Fixed(by_mile), 7) == 14)?
+    check(priced(Free, 7) == 0)?
+    check(total([flat, by_mile, miles -> 1], 10) == 33)?
+
+    check(twice(positive, 3) == Ok(6))?
+    check(twice(miles -> Ok(miles + 1), 3) == Ok(9))?
+    check(twice(positive, 0) == Err(WrongAnswer))?
+
+    let say: Say = say
+    say("Every fare is right")
+    Ok(Unit)
+  }
+}

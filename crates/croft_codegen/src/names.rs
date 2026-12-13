@@ -176,7 +176,8 @@ impl<'a> Generator<'a> {
                 "croft_unit".to_string()
             }
             Type::Errors(_) => "croft_error".to_string(),
-            Type::Named(named) => c_name(named),
+            Type::Named(named) | Type::Signature(named) => c_name(named),
+            Type::Next(_) => "croft_next".to_string(),
             Type::List(item) => format!("croft_list_{}", self.short(item)),
             Type::SizedList(item, length) => format!("croft_list{length}_{}", self.short(item)),
             Type::Map(key, value) => format!("croft_map_{}_{}", self.short(key), self.short(value)),
@@ -207,6 +208,8 @@ impl<'a> Generator<'a> {
             Type::Result(value, error) => {
                 Type::result(self.canonical(value), self.canonical(error))
             }
+            // Every `Next` is a `croft_next`, whichever chain it's for.
+            Type::Next(_) => Type::Next(None),
             Type::Unknown | Type::Port(_) | Type::Repository(_) | Type::Channel(_) => Type::Unit,
             // Every borrowed string is a `croft_string_view`, however long.
             Type::Borrowed(_) => Type::Borrowed(1),
@@ -243,10 +246,12 @@ impl<'a> Generator<'a> {
         }
     }
 
-    /// Passed and stored by value in C: numbers, flags, identities and plain enums.
+    /// Passed and stored by value in C: numbers, flags, identities, plain
+    /// enums and functions held as values.
     pub fn is_scalar(&self, ty: &Type) -> bool {
         match self.canonical(ty) {
             Type::Int | Type::Float | Type::Decimal(_) | Type::Bool | Type::Unit => true,
+            Type::Signature(signature) => !self.is_closing(&signature),
             Type::Named(named) => match named.kind {
                 SymbolKind::Identity => true,
                 SymbolKind::Enum => self.is_plain_enum(&named),

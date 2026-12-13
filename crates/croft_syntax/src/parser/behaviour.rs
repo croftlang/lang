@@ -57,6 +57,7 @@ impl Parser {
             TokenKind::Keyword(Keyword::Translation) => FunctionKind::Translation,
             TokenKind::Keyword(Keyword::Command) => FunctionKind::Command,
             TokenKind::Keyword(Keyword::Factory) => FunctionKind::Factory,
+            TokenKind::Keyword(Keyword::Signature) => FunctionKind::Signature,
             _ => unreachable!("only called on a function keyword"),
         };
 
@@ -85,6 +86,7 @@ impl Parser {
             FunctionKind::Translation => "translation",
             FunctionKind::Command => "command",
             FunctionKind::Factory => "factory",
+            FunctionKind::Signature => "signature",
             _ => "fn",
         };
 
@@ -130,6 +132,42 @@ impl Parser {
             calls,
             body,
         })
+    }
+
+    /// `signature Handler(request: Request): Response`, with any ports after
+    /// it in a contract block. A signature is only a type, so it has no
+    /// body, and it can't be generic yet.
+    pub(super) fn parse_signature_declaration(&mut self) -> ParseResult<FunctionDecl> {
+        let signature = self.parse_signature(Owner::Other)?;
+
+        if !signature.type_parameters.is_empty() {
+            let message = format!(
+                "named signature `{}` can't have type parameters yet: write one for each type it's used with",
+                signature.name.name
+            );
+
+            return Err(Diagnostic::new(message, signature.name.span));
+        }
+
+        if signature.parameters.is_none() {
+            let message = format!(
+                "a named signature lists its parameters, even when it has none: `signature {}()`",
+                signature.name.name
+            );
+
+            return Err(Diagnostic::new(message, signature.name.span));
+        }
+
+        if let Some(body) = &signature.body {
+            let message = format!(
+                "a named signature is a type, so it has no body: take `= ...` off `{}`, and write a function that fits it to give one",
+                signature.name.name
+            );
+
+            return Err(Diagnostic::new(message, body.span));
+        }
+
+        Ok(signature)
     }
 
     /// `private` was once also written after `fn`, `fn private describe(...)`,

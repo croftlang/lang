@@ -4,6 +4,7 @@
 use croft_syntax::ast::{CalledPort, Expr, ExprKind, Parameter};
 
 use super::BodyChecker;
+use crate::check::Checker;
 use crate::naming::to_snake_case;
 use crate::symbols::SymbolKind;
 use crate::types::Type;
@@ -11,6 +12,16 @@ use crate::types::Type;
 impl<'c, 'a> BodyChecker<'c, 'a> {
     /// Brings each parameter into scope with its type.
     pub(super) fn bind_parameters(&mut self, parameters: &[Parameter]) {
+        let types: Vec<(String, Type)> = (parameters.iter())
+            .map(|p| {
+                (
+                    p.name.name.clone(),
+                    self.checker.parameter_type(&self.scope, p),
+                )
+            })
+            .collect();
+        self.chain = self.checker.chain_of(&types);
+
         for parameter in parameters {
             let ty = self.checker.parameter_type(&self.scope, parameter);
 
@@ -84,6 +95,21 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             }
         } else {
             self.expect(value, &result);
+        }
+    }
+}
+
+impl<'a> Checker<'a> {
+    /// When the last of `parameters` is a `Next`, what calling it takes and
+    /// gives back: the parameters and result of the named signature that
+    /// ends its chain.
+    pub(in crate::check) fn chain_of(
+        &self,
+        parameters: &[(String, Type)],
+    ) -> Option<(Vec<(String, Type)>, Type)> {
+        match parameters.last() {
+            Some((_, Type::Next(Some(end)))) => Some(self.signature_parts(end)),
+            _ => None,
         }
     }
 }

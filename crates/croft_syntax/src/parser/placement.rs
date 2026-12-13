@@ -10,7 +10,7 @@ use crate::span::Diagnostic;
 use crate::token::TokenKind;
 
 /// Declarations written directly in a context.
-const CONTEXT_ONLY: [Keyword; 15] = [
+const CONTEXT_ONLY: [Keyword; 16] = [
     Keyword::Export,
     Keyword::Import,
     Keyword::Value,
@@ -18,6 +18,7 @@ const CONTEXT_ONLY: [Keyword; 15] = [
     Keyword::Const,
     Keyword::Identity,
     Keyword::Constraint,
+    Keyword::Signature,
     Keyword::Aggregate,
     Keyword::Fn,
     Keyword::Service,

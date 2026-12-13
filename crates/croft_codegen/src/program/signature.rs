@@ -3,12 +3,13 @@
 //! `croft_bytes_view`, everything else by pointer, and every result through
 //! `out`.
 
+use croft_analysis::types::Resolved;
 use croft_analysis::Type;
-use croft_syntax::ast::{ConstraintUse, Parameter};
+use croft_syntax::ast::{ConstraintUse, FunctionDecl, Parameter};
 
 use crate::function::range::Span;
 use crate::function::Writer;
-use crate::names::c_parameter;
+use crate::names::{c_name, c_parameter};
 use crate::types::bounds::{is_bytes, is_string};
 use crate::types::width::{declared_range, width_for};
 use crate::Generator;
@@ -117,6 +118,85 @@ impl<'a> Generator<'a> {
 }
 
 impl<'a> Generator<'a> {
+    /// The declaration of a signature.
+    fn signature_decl(&self, signature: &Resolved) -> Option<&'a FunctionDecl> {
+        let context = self.program.contexts.get(&signature.context)?;
+
+        (context.signatures.iter()).find(|s| s.name.name == signature.name)
+    }
+
+    /// The parameters of a signature, each bounded by its `Length`, as a
+    /// function that fits it has them.
+    pub fn signature_parameters(&self, signature: &Resolved) -> Vec<(String, Type)> {
+        let parameters = (self.signature_decl(signature))
+            .and_then(|decl| decl.parameters.as_deref())
+            .unwrap_or(&[]);
+
+        // One written in a service is looked up from inside it.
+        let service =
+            croft_analysis::symbols::split_name(&signature.name).map(|(service, _)| service);
+        self.lower_parameters(&signature.context, service, parameters)
+    }
+
+    /// What a signature gives back, as a function that fits it does: bounded
+    /// by a `Length` on its result, or by its type arguments' constraints.
+    pub fn signature_result(&self, signature: &Resolved) -> Type {
+        let Some(decl) = self.signature_decl(signature) else {
+            return Type::Unknown;
+        };
+
+        self.declared_result(&signature.context, decl)
+    }
+
+    /// `typedef void (*Site_Handler)(const Std_Http_Request *p_request,
+    /// Std_Http_Response *out);`: the C type of a value of a signature, a
+    /// pointer to a function written as every function that fits it is.
+    pub fn signature_definition(&self, signature: &Resolved) -> String {
+        if self.signature_decl(signature).is_none() {
+            return String::new();
+        }
+
+        if self.is_closing(signature) {
+            return self.closing_definition(signature);
+        }
+
+        let parameters = self.signature_parameters(signature);
+        let ranges = self.signature_ranges(signature, &parameters);
+        let result = self.signature_result(signature);
+        let pointer = format!("(*{})", c_name(signature));
+        let written = self.ranged_signature(&pointer, &[], &parameters, &ranges, Some(&result));
+
+        format!("typedef {written};\n\n")
+    }
+
+    /// The values each whole-number parameter of a signature can be, from
+    /// its `Range`, for `parameters` given under any names.
+    pub fn signature_ranges(
+        &self,
+        signature: &Resolved,
+        parameters: &[(String, Type)],
+    ) -> Vec<Option<Span>> {
+        let decl = self.signature_decl(signature);
+        let constraints: Vec<&[ConstraintUse]> = (decl.iter())
+            .flat_map(|decl| decl.parameters.iter().flatten())
+            .map(|p| p.constraints.as_slice())
+            .collect();
+
+        self.parameter_ranges(&signature.context, parameters, &constraints)
+    }
+
+    /// The types a signature's C type names: its parameters' and its
+    /// result's.
+    pub fn signature_types(&self, signature: &Resolved) -> Vec<Type> {
+        let mut types: Vec<Type> = (self.signature_parameters(signature).into_iter())
+            .map(|(_, ty)| ty)
+            .filter(|ty| !is_string(ty) && !is_bytes(ty))
+            .collect();
+
+        types.push(self.signature_result(signature));
+        types
+    }
+
     /// The values each whole-number parameter can be, from its `Range`.
     pub fn parameter_ranges(
         &self,
@@ -146,6 +226,8 @@ impl<'g, 'a> Writer<'g, 'a> {
         parameters: &[(String, Type)],
         ranges: &[Option<Span>],
     ) {
+        self.chain = self.gen.chain_shape(parameters);
+
         for ((name, _), range) in parameters.iter().zip(ranges) {
             let Some(range) = range.and_then(|range| self.gen.held_range(range)) else {
                 continue;

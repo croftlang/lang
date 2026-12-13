@@ -63,6 +63,7 @@ impl<'a> Model<'a> {
                 constant_values: std::cell::RefCell::default(),
                 settings: HashMap::new(),
                 faulty: Default::default(),
+                next_allowed: false,
             },
         }
     }
@@ -71,13 +72,22 @@ impl<'a> Model<'a> {
     /// aggregates, and the type arguments of the instances made in it.
     fn scope(&self, context: &str, aggregate: Option<&str>) -> Scope<'_> {
         let context = &self.checker.program.contexts[context];
+        let owner = aggregate;
         let aggregate =
             aggregate.and_then(|name| context.aggregates.iter().find(|a| a.name.name == name));
+
+        // A service's name in the aggregate's place looks up from inside
+        // the service, which sees its named signatures.
+        let service = owner.and_then(|name| {
+            (context.services.iter())
+                .find(|part| part.name.name == name)
+                .map(|part| part.name.name.as_str())
+        });
 
         Scope {
             context,
             aggregate: aggregate.map(|a| a.name.name.as_str()),
-            service: None,
+            service,
             arguments: (self.arguments.get(&context.name.name)).map_or(&[], Vec::as_slice),
             instance: None,
         }

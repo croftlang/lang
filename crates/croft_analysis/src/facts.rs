@@ -34,6 +34,21 @@ pub enum Meaning {
     IssueByIdentity(Resolved),
     /// `issue ... on room`: change a value already held.
     IssueOnValue(Resolved),
+    /// A function or operation named as a value of a signature, such as the
+    /// `home` in `answer(request, home)`: the function, then the signature.
+    FunctionValue(Resolved, Resolved),
+    /// A lambda passed as a value of the signature, which code generation
+    /// writes as a function of its own.
+    LambdaValue(Resolved),
+    /// `handler(request)`: a call to the function a value of the signature
+    /// holds.
+    CallValue(Resolved),
+    /// `next(ctx)`: runs the rest of the chain the body is part of.
+    CallNext,
+    /// `middleware.run(ctx, last)`: runs a list of a named signature that
+    /// takes a `Next` as a chain, the first named signature, ending with
+    /// `last`, a value of the second.
+    RunChain(Resolved, Resolved),
 }
 
 /// What checking learned about each expression, by its id: its type and what it refers to.
@@ -50,6 +65,25 @@ pub struct Facts {
     pub stepped: HashSet<Resolved>,
     /// How many values each channel holds at once, from its `Length`.
     pub channels: HashMap<Resolved, u16>,
+    /// Every function or operation named as a value of a signature, so code
+    /// generation keeps the sizes its declaration gives it.
+    pub function_values: HashSet<Resolved>,
+    /// Each function that can run through a value of a named signature, for
+    /// the stack the program needs: the function whose frame it runs above,
+    /// the function, and the functions in between, whose parameter it was
+    /// passed through.
+    pub through: Vec<ThroughCall>,
+    /// Each list run as a chain whose items are known, by where it's
+    /// written: every list it can be, each as the functions in it in order,
+    /// for the stack a chain of it can take.
+    pub chain_lists: HashMap<ExprId, Vec<Vec<Resolved>>>,
+    /// Each closure, a lambda given as a value that reads names from around
+    /// it, by the lambda: those names and their types, in the order it
+    /// first reads them. Each is copied into the closure when it's made.
+    pub captures: HashMap<ExprId, Vec<(String, Type)>>,
+    /// The named signatures a closure is made for anywhere in the program,
+    /// whose values hold room for what it copies.
+    pub closing: HashSet<Resolved>,
     pub meanings: HashMap<ExprId, Meaning>,
     /// The type a value was written to have, where that differs from its own,
     /// as with the `Int` in `let price: Decimal<2> = 3`.
@@ -75,6 +109,21 @@ pub struct Facts {
     /// parameters, such as `Files.read(path, most)`, is asked to give back
     /// by any call, so code generation can keep room for it.
     pub result_lengths: HashMap<(Resolved, String), i64>,
+}
+
+/// A function run through a value of a named signature. When `from` passes
+/// it to `via`'s first function, which passes it on to the next, and the
+/// last calls it, the stack holds `from`, each of `via` and `to` at once. A
+/// lambda given as a value is named `lambda_` with its file, line and
+/// column, as code generation names its function.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ThroughCall {
+    pub from: Resolved,
+    pub to: Resolved,
+    pub via: Vec<Resolved>,
+    /// When `to` is an item or the end of a list run as a chain, the list:
+    /// as many of its items as it holds can be on the stack at once.
+    pub chain: Option<ExprId>,
 }
 
 /// A built-in type, function or constraint, where it is named.

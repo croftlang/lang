@@ -20,8 +20,21 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         if let Some(local) = self.local(name) {
             let (ty, defined) = (local.ty.clone(), local.defined);
 
+            if matches!(ty, Type::Next(_)) && !self.passing_next {
+                let message = format!(
+                    "`{name}` runs the rest of the chain, so it can only be called, as in \
+                     `{name}(...)`, or passed on as the last argument to a function that takes a \
+                     `Next`"
+                );
+                self.error(message, span);
+            }
+
             self.note(id, Meaning::Local);
             self.note_local(name, &ty, span, defined);
+            return ty;
+        }
+
+        if let Some(ty) = self.captured(id, name, span) {
             return ty;
         }
 

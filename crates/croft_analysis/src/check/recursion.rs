@@ -13,11 +13,12 @@
 
 use std::collections::{HashMap, HashSet};
 
-use croft_syntax::ast::{ConstraintUse, Expr, ExprKind, Field, FunctionDecl, Invariant};
+use croft_syntax::ast::{ConstraintUse, Expr, ExprId, ExprKind, Field, FunctionDecl, Invariant};
 use croft_syntax::ast::{Parameter, Statement};
 use croft_syntax::Span;
 
 use super::body::children;
+use super::through::lambda_place;
 use super::{Checker, Scope};
 use crate::facts::Meaning;
 use crate::symbols::SymbolKind;
@@ -40,6 +41,9 @@ pub(super) enum Step {
     /// A record, `with`, single value or variant, whose fields' constraints
     /// and starting values are worked out as it's made.
     Makes,
+    /// A call through a value of a signature, to a function the value can
+    /// hold there.
+    Through,
 }
 
 impl Step {
@@ -50,6 +54,7 @@ impl Step {
             Step::Uses => "uses",
             Step::Issues => "issues",
             Step::Makes => "makes",
+            Step::Through => "may call",
         }
     }
 }
@@ -122,6 +127,8 @@ impl<'a> Checker<'a> {
         for (message, span) in messages {
             self.error(message, span);
         }
+
+        (self.facts.through, self.facts.chain_lists) = self.through_calls();
     }
 
     /// Every declaration that runs or is checked when used, and what each
@@ -247,7 +254,53 @@ impl<'a> Checker<'a> {
             }
         }
 
+        let _ = self.add_steps_through_values(&mut nodes);
+
         nodes
+    }
+
+    /// Each function that can run through a value of a named signature,
+    /// with the function whose frame it runs above and those in between,
+    /// for code generation to count in the program's stack.
+    pub(super) fn through_calls(
+        &self,
+    ) -> (
+        Vec<crate::facts::ThroughCall>,
+        HashMap<ExprId, Vec<Vec<Resolved>>>,
+    ) {
+        let mut nodes = self.call_graph();
+        let (found, lists) = self.add_steps_through_values(&mut nodes);
+
+        let resolved = |(context, name): &Declaration| {
+            let kind = (self.lookup(context, name)).map_or(SymbolKind::Function, |f| f.kind);
+
+            Resolved {
+                context: context.clone(),
+                name: name.clone(),
+                kind,
+            }
+        };
+
+        let calls = (found.iter())
+            .map(|(from, to, via, chain)| crate::facts::ThroughCall {
+                from: resolved(from),
+                to: resolved(to),
+                via: via.iter().map(resolved).collect(),
+                chain: *chain,
+            })
+            .collect();
+
+        let lists = (lists.into_iter())
+            .map(|(list, held)| {
+                let held = held
+                    .iter()
+                    .map(|list| list.iter().map(resolved).collect())
+                    .collect();
+                (list, held)
+            })
+            .collect();
+
+        (calls, lists)
     }
 
     /// `name` in `context`, declared as `kind`.
@@ -363,10 +416,24 @@ impl<'a> Checker<'a> {
 
     /// What `value` leads to running anywhere inside it, lambdas included,
     /// added to `steps`. Constraint names in it are looked up from `scope`.
-    fn steps_in(&self, scope: &Scope, value: &Expr, steps: &mut Vec<(Declaration, Step)>) {
+    pub(super) fn steps_in(
+        &self,
+        scope: &Scope,
+        value: &Expr,
+        steps: &mut Vec<(Declaration, Step)>,
+    ) {
         let mut waiting = vec![value];
 
         while let Some(value) = waiting.pop() {
+            // A lambda given as a value runs where it's called, so what it
+            // runs is its own node's.
+            if matches!(
+                self.facts.meanings.get(&value.id),
+                Some(Meaning::LambdaValue(_))
+            ) {
+                continue;
+            }
+
             if let Some((found, step)) = self.step_at(value) {
                 add_step(steps, found, step);
             }
@@ -443,7 +510,7 @@ impl<'a> Checker<'a> {
 }
 
 /// Adds `found` to `steps` unless it's there already.
-fn add_step(steps: &mut Vec<(Declaration, Step)>, found: Declaration, step: Step) {
+pub(super) fn add_step(steps: &mut Vec<(Declaration, Step)>, found: Declaration, step: Step) {
     if !steps.iter().any(|(at, _)| *at == found) {
         steps.push((found, step));
     }
@@ -514,6 +581,10 @@ fn circle_message(circle: &[(Declaration, Step)], nodes: &HashMap<Declaration, N
     let kind = nodes[&circle[0].0].kind;
 
     let named = |(owner, name): &Declaration| {
+        if let Some(lambda) = lambda_place(name) {
+            return lambda;
+        }
+
         if owner == context {
             return format!("`{name}`");
         }
@@ -522,6 +593,21 @@ fn circle_message(circle: &[(Declaration, Step)], nodes: &HashMap<Declaration, N
     };
 
     let word = (kind.describe().split_once(' ')).map_or("function", |(_, word)| word);
+    let (word, first) = match lambda_place(first) {
+        Some(lambda) => (
+            "lambda",
+            lambda.trim_start_matches("the lambda ").to_string(),
+        ),
+        None => (word, first.clone()),
+    };
+
+    if circle.len() == 1 && *first_step == Step::Through {
+        return format!(
+            "{word} `{first}` may call itself, through a function it passes on that calls \
+             what it's given, so the stack it needs has no known size, and every program's \
+             stack needs one; use a loop instead"
+        );
+    }
 
     if circle.len() == 1 {
         return format!(
@@ -546,8 +632,13 @@ fn circle_message(circle: &[(Declaration, Step)], nodes: &HashMap<Declaration, N
         );
     }
 
+    let through = match circle.iter().any(|(_, step)| *step == Step::Through) {
+        true => ". A call through a named signature's value counts as a call to each function it can hold there",
+        false => "",
+    };
+
     format!(
         "{word} `{first}` goes round in a circle: {steps}, so the stack they need has no \
-         known size, and every program's stack needs one; use a loop in one of them instead"
+         known size, and every program's stack needs one; use a loop in one of them instead{through}"
     )
 }

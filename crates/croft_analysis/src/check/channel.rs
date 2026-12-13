@@ -29,6 +29,15 @@ impl<'a> Checker<'a> {
             return;
         }
 
+        if let Some(holds) = self.holds_signature(&item) {
+            let message = format!(
+                "channel `{}` can't carry `{item}`, which {holds}: a function can't be sent between tasks",
+                channel.name.name
+            );
+            self.error(message, channel.item.path.span());
+            return;
+        }
+
         if matches!(item, Type::Unknown) {
             return;
         }

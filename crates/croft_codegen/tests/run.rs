@@ -1602,6 +1602,111 @@ fn keeps_what_a_type_holds_in_the_size_its_arguments_give() {
     fs::remove_dir_all(output).ok();
 }
 
+/// Functions held as values of a signature, named or written as lambdas,
+/// in a constant, a field, a variant, a list and a parameter, and called
+/// through each. Every function that fits a signature is written with the
+/// signature's C type, so one pointer type calls them all.
+#[test]
+fn calls_functions_held_as_values() {
+    run_program("signatures");
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/signatures");
+    let output = generate(&source, "test", "signatures_c");
+    let header = fs::read_to_string(output.join("program.h")).expect("program.h");
+
+    assert!(
+        header.contains(
+            "typedef void (*Ferries_Fare)(CROFT_RANGED(croft_i16) p_miles, croft_int *out);"
+        ),
+        "{header}"
+    );
+    assert!(
+        header.contains("void Ferries_hello(croft_string_view p_name, croft_text_40 *out);"),
+        "{header}"
+    );
+    assert!(header.contains("    Ferries_Fare fare;"), "{header}");
+
+    fs::remove_dir_all(output).ok();
+}
+
+/// A named signature written in a service holds operations of other
+/// services, which call their own ports, and lambdas that call services;
+/// in C it's a pointer to a function, as any other is.
+#[test]
+fn calls_operations_held_as_values() {
+    run_program("service_signatures");
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/service_signatures");
+    let output = generate(&source, "test", "service_signatures_c");
+    let header = fs::read_to_string(output.join("program.h")).expect("program.h");
+
+    assert!(
+        header.contains(
+            "typedef void (*Park_Kernel_Handler)(Park_DinosaurId p_id, croft_string *out);"
+        ),
+        "{header}"
+    );
+
+    fs::remove_dir_all(output).ok();
+}
+
+/// A list of a named signature that takes a `Next` runs as a chain: each
+/// function is given the rest as a `const croft_next *`, and one C function
+/// for each chain's named signature runs the next item or the chain's end,
+/// passing the values along as they came.
+#[test]
+fn runs_lists_as_chains() {
+    run_program("chains");
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/chains");
+    let output = generate(&source, "test", "chains_c");
+    let header = fs::read_to_string(output.join("program.h")).expect("program.h");
+
+    assert!(
+        header.contains(
+            "void Shop_noted(const Shop_Order *p_order, const croft_next *p_next, croft_result_int_error *out);"
+        ),
+        "{header}"
+    );
+    assert!(
+        header.contains(
+            "void Shop_Weigh_next(croft_string_view p_given0, CROFT_RANGED(croft_i16) p_given1, const croft_next *p_chain, croft_int *out);"
+        ),
+        "{header}"
+    );
+
+    fs::remove_dir_all(output).ok();
+}
+
+/// A lambda given as a value that reads names from around it copies them
+/// into the value, which for a named signature with closures is a struct of
+/// the function and room for the largest closure's copies. A named function
+/// given as one is called through a function that takes the copies first.
+#[test]
+fn copies_what_closures_read() {
+    run_program("closures");
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/closures");
+    let output = generate(&source, "test", "closures_c");
+    let header = fs::read_to_string(output.join("program.h")).expect("program.h");
+
+    assert!(
+        header.contains(
+            "    void (*call)(const void *p_captured, croft_string_view p_name, croft_text_80 *out);"
+        ),
+        "{header}"
+    );
+    assert!(
+        header.contains(
+            "void Greet_hello_as_Greet_Greeting(const void *p_captured, croft_string_view p_name, croft_text_80 *out);"
+        ),
+        "{header}"
+    );
+    assert!(header.contains("    croft_text_20 greeting;"), "{header}");
+
+    fs::remove_dir_all(output).ok();
+}
+
 /// A value that breaks a type argument's constraint while the program runs
 /// stops it, with a message that says which part of the place broke it.
 #[test]

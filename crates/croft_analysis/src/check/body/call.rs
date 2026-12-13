@@ -21,6 +21,26 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         span: Span,
         expected: Option<&Type>,
     ) -> Type {
+        if let ExprKind::Name(name) = &callee.kind {
+            let held = match self.local(name) {
+                Some(local) => Some(local.ty.clone()),
+                None => self.captured(Some(callee.id), name, callee.span),
+            };
+
+            if held == Some(Type::Unknown) {
+                self.unknown_arguments(arguments);
+                return Type::Unknown;
+            }
+
+            match held {
+                Some(Type::Signature(signature)) => {
+                    return self.call_value(id, callee, &signature, arguments, span, false);
+                }
+                Some(Type::Next(_)) => return self.call_next(id, name, arguments, span),
+                _ => {}
+            }
+        }
+
         if let ExprKind::Field(receiver, method) = &callee.kind {
             if let ExprKind::Name(name) = &receiver.kind {
                 if self.local(name).is_none() {
@@ -40,6 +60,24 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
             if self.as_type_path(callee).is_none() {
                 let receiver_type = self.expr(receiver, None);
+
+                if let Some(signature) = self.signature_field(&receiver_type, &method.name) {
+                    let ty = Type::Signature(signature.clone());
+                    self.checker.facts.types.insert(callee.id, ty);
+                    self.note(Some(callee.id), Meaning::Property);
+
+                    return self.call_value(id, callee, &signature, arguments, span, true);
+                }
+
+                if let (Type::List(item) | Type::SizedList(item, _), "run") =
+                    (&receiver_type, method.name.as_str())
+                {
+                    if let Type::Signature(signature) = &**item {
+                        let signature = signature.clone();
+                        return self.run_chain(id, &signature, arguments, method.span);
+                    }
+                }
+
                 self.note(Some(id), Meaning::Method);
                 return self.method((receiver, &receiver_type), method, arguments, expected);
             }
@@ -117,7 +155,9 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
         match found.kind {
             SymbolKind::Function | SymbolKind::Translation | SymbolKind::Constraint => {
-                self.call_declared(&found, arguments, span)
+                let ty = self.call_declared(&found, arguments, span);
+                self.check_next_passed(&found, span);
+                ty
             }
             SymbolKind::Operation if matches!(self.kind, BodyKind::Service) => {
                 self.check_unexported_call(&found, span);
@@ -218,7 +258,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
     /// An operation its service doesn't export can only be called by the
     /// other operations of that service.
-    fn check_unexported_call(&mut self, found: &Resolved, span: Span) {
+    pub(super) fn check_unexported_call(&mut self, found: &Resolved, span: Span) {
         let Some((service, operation)) = split_name(&found.name) else {
             return;
         };

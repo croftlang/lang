@@ -85,6 +85,76 @@ type parameters, the parameters and the return type, as in
 `fn first_or<T>(items: List<T>, fallback: T): T`. A port declares its
 operations by signature only.
 
+A named signature is a signature given a name of its own by a `signature`
+declaration, with no body, so it can be used as a type: `signature Handler(request: Request): Response`.
+A parameter, a `let`, a list item, a constant, a value's field or a variant's
+field of that type holds a function, and calling it, `handler(request)`, runs
+that function. Any function whose parameter types and result match fits,
+whatever its parameters are called. So does a lambda, such as `request ->
+text("Welcome aboard")`, and one that reads names from around it is a
+closure. A named signature has no contract lines of its own: they belong to
+each function that fits it.
+
+Where a named signature is written decides what it holds, as it does for
+`fn`. One written in a context, outside any service, is pure: it holds plain
+functions and lambdas, which can't call ports or services, and anything can
+call through it. One written in a service is for operations, and is named
+like them, `Kernel.Handler`, and exported in the service's `export`. It can
+call the ports its service calls, or fewer, listed in its own contract block
+as an operation's are: `signature Handler(ctx: Context): Result<Body,
+HttpError> { calls { Console } }`. It holds operations of any service, plain
+functions and lambdas. A lambda given as one is checked as an operation that
+calls the signature's ports, so it can call services too. An operation of the
+same service fits when it calls no port the signature doesn't list; an
+operation of another service fits whatever ports it calls, as calling another
+service never adds its ports to the caller's. Only an operation or the domain
+can call through a named signature written in a service. Inside a task, a call
+through one runs to its end without pausing for now, so the other tasks wait
+while it does.
+
+A function held this way can't be compared with `==`, saved or sent over a
+channel, so a value or variant holding one can't be a field of an entity, an
+aggregate, an event or an error, and can't go over a channel. Generic functions can't be
+held yet. The rule against calls that come back round still holds: a call
+through a named signature counts as a call to each function the compiler can see it
+reaching: what a constant, list or field of a value was given anywhere, and
+for a parameter, what each caller passes, counted as run by that caller. It
+counts every function used as that named signature where it can't tell.
+
+### Chain
+A list of functions of one named signature, run one after another, where
+each decides whether the rest run. The named signature's last parameter is
+a `Next`, which names the named signature that ends the chain:
+`signature Middleware(ctx: Context, next: Next<Handler>): Result<Body,
+HttpError>`, with `signature Handler(ctx: Context): Result<Body,
+HttpError>`. The chain's named signature takes the same parameters as its
+end, then the `Next`, and gives back the same. Calling the `Next`,
+`next(ctx)`, runs the rest of the chain and gives back what that gives: it
+takes the end's parameters and gives back what the end does. A list of the
+chain's functions runs with `run`, given the arguments and a value of the
+end: `middleware.run(ctx, not_found)`. Any function can take a `Next<Handler>`
+as its last parameter, whatever else it takes, to run the rest of a chain
+it's passed. A `Next` is only valid while its chain runs, so it can only be
+called, or passed straight on as the last argument to a function that takes
+a `Next` with the same end. A chain calls back into the functions it runs,
+but never deeper than its list is long, so the rule against calls that come
+back round doesn't apply to `next`. The stack a chain needs is the frames of
+the longest list it can run, or its list's `Length` times the largest of its
+functions when the lists aren't known. A function that runs its own list
+again is still caught.
+
+### Closure
+A lambda given as a value of a named signature that reads names from around
+where it's written: `fn greeter(greeting: String): Greeting = name ->
+greeting + ", " + name`. What it reads is copied when the lambda is made,
+and goes wherever the value goes, so a function can give one back. Croft's
+values never change in place, so the copy reads as the original would, and
+a closure can't read a name that a `set` changes. It can't read a `Next`, a
+port, a repository or a channel, or a value that holds its own named
+signature. A named signature that has a closure anywhere in the program
+holds room for the largest one's copies in every value of it, which `croft
+size` shows; one that has none is still just a pointer to a function.
+
 ### Parameter
 One named input in a signature, with its type and any constraints:
 `deadline: Int where Range(0, 3650)`. A function with none still writes `()`.

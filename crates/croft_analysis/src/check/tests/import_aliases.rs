@@ -80,5 +80,9 @@ fn still_says_a_function_is_no_value_before_a_dot() {
                   fn size(): Int = add.length()\n\
                   }";
 
-    assert_error(source, "`add` is a function, not a value");
+    assert_error(
+        source,
+        "`add` is a function, so it's called, as in `add(...)`. To hold it as a value, give it \
+         where a named signature's type is written, such as a parameter or a `let` of that type",
+    );
 }

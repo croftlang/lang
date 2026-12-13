@@ -1,0 +1,8 @@
+[package]
+name = "service_signatures"
+
+[target.test]
+main = "Start.run"
+
+[target.test.adapters]
+Dinosaurs = "MemoryStorage"

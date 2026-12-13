@@ -1067,3 +1067,46 @@ context Mixer {
         (binary_expression
           (identifier)
           (integer))))))
+
+================================================================================
+A signature, which names a function type
+================================================================================
+
+context Site {
+  signature Handler(request: Request): Response
+
+  signature Timed(request: Request): Response {
+    calls { Clock }
+  }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (context_declaration
+    (type_identifier)
+    (declaration_list
+      (function_declaration
+        (identifier)
+        (parameters
+          (parameter
+            (identifier)
+            (type
+              (type_identifier))))
+        (type
+          (type_identifier)))
+      (function_declaration
+        (identifier)
+        (parameters
+          (parameter
+            (identifier)
+            (type
+              (type_identifier))))
+        (type
+          (type_identifier))
+        (contract
+          (calls_clause
+            (import_list
+              (imported_name
+                (path
+                  (identifier))))))))))

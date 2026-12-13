@@ -15,7 +15,7 @@ use crate::standard::{standard_context_of, type_name, wrong_standard_type_messag
 use crate::types::{Type, MAX_PLACES};
 
 /// The built-in types, each with how many type arguments it takes.
-const BUILTIN_TYPES: [(&str, usize); 12] = [
+const BUILTIN_TYPES: [(&str, usize); 13] = [
     ("Int", 0),
     ("Float", 0),
     ("Decimal", 0),
@@ -28,7 +28,63 @@ const BUILTIN_TYPES: [(&str, usize); 12] = [
     ("Set", 1),
     ("Option", 1),
     ("Result", 2),
+    ("Next", 0),
 ];
+
+impl<'a> Checker<'a> {
+    /// A `Next` names the named signature that ends its chain, as
+    /// `Next<Handler>`, which runs as no chain itself.
+    fn check_next_end(&mut self, scope: &Scope<'a>, ty: &TypeExpr, span: Span) {
+        let Some(end) = ty.arguments.first() else {
+            let message =
+                "`Next` names the named signature that ends its chain, as `Next<Handler>`";
+            self.error(message, span);
+            return;
+        };
+
+        let written = end.text();
+        let span = end.path.span();
+
+        let lowered = self.lower_type(scope, end);
+
+        // A type that can't be found is reported as it's lowered.
+        if lowered.is_unknown() {
+            return;
+        }
+
+        let Type::Signature(signature) = lowered else {
+            let message = format!(
+                "`Next` names the named signature that ends its chain, and `{written}` isn't a named signature"
+            );
+            self.error(message, span);
+            return;
+        };
+
+        // The end of a chain written in a service can be an operation, so
+        // only an operation or another named signature in a service can run
+        // the rest of one.
+        if crate::symbols::split_name(&signature.name).is_some() && scope.service.is_none() {
+            let message = format!(
+                "a `Next<{written}>` runs operations, since `{written}` is written in a service, so it can only be taken by a service operation or a named signature written in a service"
+            );
+            self.error(message, span);
+        }
+
+        let (parameters, _) = self.signature_parts(&signature);
+
+        if matches!(parameters.last(), Some((_, Type::Next(_)))) {
+            let message = format!(
+                "`{written}` takes a `Next` of its own, so it runs as a chain and can't end one"
+            );
+            self.error(message, span);
+        }
+    }
+}
+
+/// Whether a parameter's type is `Next`.
+pub(super) fn is_next(parameter: &Parameter) -> bool {
+    (parameter.types.first()).is_some_and(|ty| ty.path.text() == "Next")
+}
 
 /// Whether `name` is a built-in type.
 pub(super) fn is_builtin_type(name: &str) -> bool {
@@ -77,6 +133,11 @@ impl<'a> Checker<'a> {
         let span = ty.path.span();
         let found = ty.arguments.len();
 
+        if !ty.arguments.is_empty() {
+            let lowered = self.lower_type(scope, ty);
+            self.check_compared_parts(&lowered, span);
+        }
+
         // A type argument an instance was made for was written by its
         // caller, who imported what it needed, so the template's context
         // doesn't have to. Nor does a type written in full, such as
@@ -93,6 +154,12 @@ impl<'a> Checker<'a> {
             self.error(format!("`{written}` takes no number"), span);
         }
 
+        if name == "Next" && !self.next_allowed {
+            let message = "`Next` can only be the last parameter of a function or a named \
+                           signature, where it runs the rest of a chain";
+            self.error(message, span);
+        }
+
         if let Some((_, expected)) = BUILTIN_TYPES.iter().find(|(builtin, _)| *builtin == name) {
             // `Std.Collections.Map` is noted at `Map`, from its context,
             // and `Std.Collections` as the context.
@@ -106,6 +173,11 @@ impl<'a> Checker<'a> {
                 name: name.clone(),
                 from,
             });
+
+            if name == "Next" && found <= 1 {
+                self.check_next_end(scope, ty, span);
+                return;
+            }
 
             if *expected != found {
                 let expected = crate::naming::counted(expected, "type argument");
@@ -292,9 +364,34 @@ impl<'a> Checker<'a> {
         generic: bool,
         place: ConstraintPlace,
     ) {
+        self.check_parameters_taking_next(scope, parameters, generic, place, false);
+    }
+
+    /// Checks parameters as `check_parameters` does. With `takes_next`, the
+    /// last can be a `Next`, as a function's or named signature's can, with
+    /// no constraints, since it runs the rest of a chain.
+    pub(super) fn check_parameters_taking_next(
+        &mut self,
+        scope: &Scope<'a>,
+        parameters: &[Parameter],
+        generic: bool,
+        place: ConstraintPlace,
+        takes_next: bool,
+    ) {
         let mut seen = HashSet::new();
 
-        for parameter in parameters {
+        for (index, parameter) in parameters.iter().enumerate() {
+            let last = index + 1 == parameters.len();
+            self.next_allowed = takes_next && last;
+
+            if self.next_allowed && is_next(parameter) && !parameter.constraints.is_empty() {
+                let message = format!(
+                    "`{}` is a `Next`, which takes no constraints",
+                    parameter.name.name
+                );
+                self.error(message, parameter.name.span);
+            }
+
             let name = &parameter.name;
 
             if !seen.insert(name.name.as_str()) {
@@ -311,6 +408,8 @@ impl<'a> Checker<'a> {
             for ty in &parameter.types {
                 self.check_type(scope, ty, generic);
             }
+
+            self.next_allowed = false;
 
             self.check_constraints(
                 scope,

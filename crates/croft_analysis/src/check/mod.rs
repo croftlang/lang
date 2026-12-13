@@ -36,10 +36,12 @@ mod resolve;
 mod rounds;
 mod saved_fields;
 mod services;
+mod signatures;
 mod storage_key;
 mod tasks;
 #[cfg(test)]
 mod tests;
+mod through;
 mod type_arguments;
 mod type_cycles;
 mod types;
@@ -93,6 +95,9 @@ pub(crate) struct Checker<'a> {
     /// and a call to one gives back an unknown type, so the mistake isn't
     /// reported again wherever it's used.
     faulty: std::collections::HashSet<(String, String)>,
+    /// Whether the type being checked is the last parameter of a function
+    /// or named signature, the one place a `Next` can be written.
+    next_allowed: bool,
 }
 
 impl<'a> Checker<'a> {
@@ -115,6 +120,7 @@ impl<'a> Checker<'a> {
             constant_values: RefCell::default(),
             settings: HashMap::new(),
             faulty: Default::default(),
+            next_allowed: false,
         }
     }
 
@@ -206,6 +212,9 @@ impl<'a> Checker<'a> {
         for error in &context.errors {
             self.check_fields(&scope, &error.fields);
             self.check_held_errors(&scope, &error.name.name, &error.fields);
+
+            let owner = format!("error `{}`", error.name.name);
+            self.check_no_signature_fields(&scope, &owner, &error.fields);
         }
 
         for constant in &context.consts {
@@ -267,6 +276,15 @@ impl<'a> Checker<'a> {
 
         for channel in &context.channels {
             self.check_channel(&scope, channel);
+        }
+
+        for signature in &context.signatures {
+            let before = self.errors.len();
+            let service =
+                crate::symbols::split_name(&signature.name.name).map(|(service, _)| service);
+            let scope = Scope { service, ..scope };
+            self.check_signature(&scope, signature);
+            self.note_faulty(context, &signature.name.name, before);
         }
     }
 }

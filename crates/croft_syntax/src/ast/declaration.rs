@@ -24,6 +24,8 @@ pub enum ContextItem {
     Const(ConstDecl),
     Identity(IdentityDecl),
     Constraint(ConstraintDecl),
+    /// `signature Handler(request: Request): Response`: a function type.
+    Signature(FunctionDecl),
     Aggregate(AggregateDecl),
     Function(FunctionDecl),
     Service(ServiceDecl),

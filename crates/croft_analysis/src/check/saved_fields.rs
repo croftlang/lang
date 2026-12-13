@@ -92,7 +92,7 @@ impl<'a> Checker<'a> {
     /// The fields of a value, entity, aggregate or error, or of the
     /// variants of an enum, each with its place, such as `Spot.y` or
     /// `Shape.Circle.radius`.
-    fn named_fields(&self, named: &Resolved) -> Vec<(String, Type)> {
+    pub(super) fn named_fields(&self, named: &Resolved) -> Vec<(String, Type)> {
         if named.kind == SymbolKind::Enum {
             let mut fields = Vec::new();
 

@@ -42,6 +42,13 @@ pub fn built_in_doc(name: &str, from: Option<&str>) -> Option<(&'static str, &'s
              and network messages. Written as a list of numbers where `Bytes` \
              is expected: `[0x44, 0x4E, 1]`.",
         ),
+        "Next" => (
+            "Next<End>",
+            "The rest of a chain that ends with the named signature `End`: the \
+             last parameter of a named signature or a function. Calling it, as \
+             in `next(ctx)`, takes what `End` takes, runs the rest of the \
+             chain, and gives back what that gives.",
+        ),
         "Unit" => (
             "Unit",
             "No value: what a function, service or port operation with no \

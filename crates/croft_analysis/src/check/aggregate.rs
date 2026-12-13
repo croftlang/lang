@@ -21,8 +21,15 @@ impl<'a> Checker<'a> {
         self.check_fields(&scope, &aggregate.fields);
         self.check_aggregate_identity(&scope, aggregate);
 
+        let owner = format!("aggregate `{}`", aggregate.name.name);
+        self.check_no_signature_fields(&scope, &owner, &aggregate.fields);
+
         for entity in &aggregate.entities {
             self.check_entity(&scope, entity);
+
+            let owner = format!("entity `{}`", entity.name.name);
+            self.check_no_signature_fields(&scope, &owner, &entity.fields);
+
             let identity = context.identity_for(&aggregate.name.name, Some(&entity.name.name));
             self.check_identity_field("entity", &entity.name, &entity.fields, identity);
         }
@@ -35,6 +42,14 @@ impl<'a> Checker<'a> {
 
         for record in aggregate.errors.iter().chain(&aggregate.events) {
             self.check_fields(&scope, &record.fields);
+        }
+
+        let errors = (aggregate.errors.iter()).map(|e| ("error", e));
+        let events = (aggregate.events.iter()).map(|e| ("event", e));
+
+        for (kind, record) in errors.chain(events) {
+            let owner = format!("{kind} `{}`", record.name.name);
+            self.check_no_signature_fields(&scope, &owner, &record.fields);
         }
 
         for error in &aggregate.errors {

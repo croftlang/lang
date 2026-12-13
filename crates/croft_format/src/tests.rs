@@ -57,6 +57,16 @@ fn writes_a_type_arguments_constraint_inside_its_brackets() {
 }
 
 #[test]
+fn writes_a_signature_as_a_function_with_no_body() {
+    let source = "context A {\nsignature   Fare( miles:Int where Range(0,500) ):Int\nsignature Timed(at: Int): Int {\ncalls { Clock }\n}\n}\n";
+
+    let expected = "context A {\n  signature Fare(miles: Int where Range(0, 500)): Int\n  signature Timed(at: Int): Int {\n    calls { Clock }\n  }\n}\n";
+
+    assert_eq!(formatted(source), expected);
+    assert_eq!(formatted(expected), expected);
+}
+
+#[test]
 fn spaces_patterns_inside_a_patterns_brackets() {
     let source = "context A {\nfn f(): Int = match open() {\nErr( Std.Files.FileError.NotFound )->1\nErr(Blocked( reason ,at ))->at\nErr(other)->0\nOk(n)->n\n}\n}\n";
 

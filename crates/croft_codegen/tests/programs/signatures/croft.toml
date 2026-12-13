@@ -1,0 +1,5 @@
+[package]
+name = "signatures"
+
+[target.test]
+main = "Start.run"

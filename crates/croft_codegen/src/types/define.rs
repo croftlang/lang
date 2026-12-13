@@ -67,6 +67,11 @@ impl<'a> Generator<'a> {
             }
             Type::Map(key, value) => vec![(**key).clone(), (**value).clone()],
             Type::Result(value, error) => vec![(**value).clone(), (**error).clone()],
+            Type::Signature(signature) => {
+                let mut types = self.signature_types(signature);
+                types.extend(self.closure_types(signature));
+                types
+            }
             Type::Errors(_) => self
                 .errors()
                 .into_iter()
@@ -95,6 +100,8 @@ impl<'a> Generator<'a> {
     fn definition(&self, ty: &Type) -> String {
         match ty {
             Type::Errors(_) => self.error_definition(),
+            Type::Signature(signature) => self.signature_definition(signature),
+            Type::Next(_) => NEXT_DEFINITION.to_string(),
             Type::List(_)
             | Type::SizedList(..)
             | Type::Map(..)
@@ -144,3 +151,17 @@ pub fn struct_definition(name: &str, fields: &str) -> String {
 
     format!("typedef struct {{\n{fields}}} {name};\n\n")
 }
+
+/// The C type of a `Next`: the items of the list a chain runs, how many
+/// there are, the one calling `next` runs, the value that ends the chain,
+/// and the function that runs the rest, which knows the types of the items
+/// and the end and turns them back into them.
+const NEXT_DEFINITION: &str = "typedef struct croft_next {
+    const void *items;
+    croft_u16 length;
+    croft_u16 at;
+    const void *last;
+    void (*run)(void);
+} croft_next;
+
+";

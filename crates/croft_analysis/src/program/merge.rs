@@ -19,6 +19,7 @@ impl Context {
             consts: Vec::new(),
             identities: Vec::new(),
             constraints: Vec::new(),
+            signatures: Vec::new(),
             aggregates: Vec::new(),
             functions: Vec::new(),
             services: Vec::new(),
@@ -47,6 +48,7 @@ impl Context {
                 ContextItem::Const(constant) => self.consts.push(constant),
                 ContextItem::Identity(identity) => self.identities.push(identity),
                 ContextItem::Constraint(constraint) => self.constraints.push(constraint),
+                ContextItem::Signature(signature) => self.signatures.push(signature),
                 ContextItem::Aggregate(part) => self.add_aggregate(part),
                 ContextItem::Function(function) => self.functions.push(function),
                 ContextItem::Service(part) => self.add_service(part),
@@ -111,8 +113,9 @@ impl Context {
     }
 
     /// Adds one file's part of a service. Each operation joins the context's
-    /// functions under its full name, `Movement.take`, and calls the ports
-    /// the part lists unless it lists its own.
+    /// functions under its full name, `Movement.take`, and each named
+    /// signature its signatures, `Movement.Step`. Both call the ports the
+    /// part lists unless they list their own.
     fn add_service(&mut self, part: ServiceDecl) {
         for operation in &part.operations {
             let mut function = operation.clone();
@@ -127,6 +130,21 @@ impl Context {
             }
 
             self.functions.push(function);
+        }
+
+        for signature in &part.signatures {
+            let mut named = signature.clone();
+
+            named.name = Identifier {
+                name: format!("{}.{}", part.name.name, signature.name.name),
+                span: signature.name.span,
+            };
+
+            if named.calls.is_empty() {
+                named.calls = part.calls.clone();
+            }
+
+            self.signatures.push(named);
         }
 
         self.services.push(part);

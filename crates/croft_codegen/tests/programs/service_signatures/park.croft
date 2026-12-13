@@ -1,0 +1,116 @@
+// Named signatures written in a service, which hold operations. The
+// framework-like `Kernel` takes handlers of its `Handler`: operations of
+// another service, which read and write through the park's own service and
+// its repository, and a lambda that logs and calls the park.
+context Park
+
+import { Console } from Std.Console
+
+error WrongAnswer
+
+identity DinosaurId for Dinosaur: Int where Range(1, 99)
+
+aggregate Dinosaur {
+  id: DinosaurId
+  name: String where Length(0, 20)
+  adopted: Bool = false
+
+  factory Hatch(id: DinosaurId, name: String) = Dinosaur { id, name }
+
+  command Adopt = {
+    set adopted = true
+  }
+}
+
+repository Dinosaurs for Dinosaur {
+  fn find(id: DinosaurId): Result<Option<Dinosaur>, StorageError>
+  fn keep(dinosaur: Dinosaur): Result<Unit, StorageError>
+}
+
+// The app's own service, which owns the port.
+service Keeper {
+  export { hatch, describe, adopt }
+  calls { Dinosaurs }
+
+  fn hatch(id: DinosaurId, name: String) = {
+    match Dinosaur.Hatch(id: id, name: name) {
+      Ok(made) -> Dinosaurs.keep(made).unwrap_or(Unit)
+      Err(_) -> Unit
+    }
+  }
+
+  fn describe(id: DinosaurId): String = match Dinosaurs.find(id) {
+    Ok(Some(found)) -> found.name + adopted_note(found.adopted)
+    _ -> "nobody"
+  }
+
+  fn adopt(id: DinosaurId) = {
+    match Dinosaurs.find(id) {
+      Ok(Some(found)) -> match issue Adopt on found {
+        Ok(changed) -> Dinosaurs.keep(changed).unwrap_or(Unit)
+        Err(_) -> Unit
+      }
+      _ -> Unit
+    }
+  }
+}
+
+// A framework-like service, with a named signature for its handlers.
+service Kernel {
+  export { Handler, answer }
+  calls { Console }
+
+  signature Handler(id: DinosaurId): String {
+    calls { Console }
+  }
+
+  fn answer(handlers: List<Handler> where Length(0, 4), id: DinosaurId): List<String> where Length(0, 4) =
+    handlers.map(handler -> handler(id))
+}
+
+// The app's controllers.
+service Pages {
+  export { show, adopt_and_show }
+
+  fn show(id: DinosaurId): String = Keeper.describe(id)
+
+  fn adopt_and_show(id: DinosaurId): String = {
+    Keeper.adopt(id)
+    Keeper.describe(id)
+  }
+}
+
+fn adopted_note(adopted: Bool): String = {
+  if adopted {
+    " (adopted)"
+  }
+  ""
+}
+
+fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+  if ok {
+    Ok(Unit)
+  }
+  Err(WrongAnswer)
+}
+
+service Start {
+  fn run(): Result<Unit, WrongAnswer> {
+    calls { Console }
+  } = {
+    Keeper.hatch(1, "Blue")
+    let handlers: List<Kernel.Handler> where Length(0, 4) = [
+      Pages.show,
+      id -> {
+        Console.print("looking")
+        Keeper.describe(id) + "!"
+      },
+      Pages.adopt_and_show,
+      Pages.show,
+    ]
+    let answers = Kernel.answer(handlers, 1)
+    Console.print(answers.first().unwrap_or(""))
+    check(answers == ["Blue", "Blue!", "Blue (adopted)", "Blue (adopted)"])?
+    Ok(Unit)
+  }
+}

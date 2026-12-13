@@ -54,9 +54,15 @@ impl<'a> Generator<'a> {
             | Type::Result(..)
             | Type::Errors(_)
             | Type::Named(_) => one(format!("{}(&{place}, {debug});", self.debug_for(&ty))),
-            Type::Unknown | Type::Port(_) | Type::Repository(_) | Type::Channel(_) => {
-                one(format!("croft_debug_text({debug}, \"?\");"))
-            }
+            Type::Signature(signature) => one(format!(
+                "croft_debug_text({debug}, {});",
+                c_string(&format!("<{}>", signature.name))
+            )),
+            Type::Unknown
+            | Type::Port(_)
+            | Type::Repository(_)
+            | Type::Channel(_)
+            | Type::Next(_) => one(format!("croft_debug_text({debug}, \"?\");")),
         }
     }
 

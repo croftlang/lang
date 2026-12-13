@@ -55,7 +55,13 @@ impl<'a> Generator<'a> {
                 .and_then(|f| f.parameters.as_deref())
         };
 
-        let lowered = self.lower_parameters(&found.context, None, parameters.unwrap_or(&[]));
+        // An operation's parameters are looked up from inside its service.
+        let service = match found.kind {
+            SymbolKind::Operation => split_name(&found.name).map(|(service, _)| service),
+            _ => None,
+        };
+
+        let lowered = self.lower_parameters(&found.context, service, parameters.unwrap_or(&[]));
 
         if found.kind == SymbolKind::Constraint {
             return lowered;
@@ -116,8 +122,13 @@ impl<'a> Generator<'a> {
         context: &str,
         function: &croft_syntax::ast::FunctionDecl,
     ) -> Type {
+        // A service's operation or named signature looks its types up from
+        // inside the service. Any other name with a dot is an aggregate's,
+        // which the lookup leaves alone when it names no service.
+        let service = split_name(&function.name.name).map(|(service, _)| service);
+
         match &function.return_type {
-            Some(ty) => self.model.lower_type(context, None, ty),
+            Some(ty) => self.model.lower_type(context, service, ty),
             None if function.kind == croft_syntax::ast::FunctionKind::Domain => {
                 Type::result(Type::Unit, Type::Errors(Vec::new()))
             }
@@ -140,25 +151,46 @@ impl<'a> Generator<'a> {
         let decl = (self.program.contexts.get(&found.context))
             .and_then(|context| context.functions.iter().find(|f| f.name.name == found.name))?;
 
-        let declared = self.function_result(&found.context, decl);
+        // A function held as a value of a signature gives back what the
+        // signature does, so every call through it agrees.
+        if self.has_result_bound(&found.context, decl) || self.facts.function_values.contains(found)
+        {
+            return Some(self.declared_result(&found.context, decl));
+        }
+
+        self.results.borrow().get(found).cloned()
+    }
+
+    /// Whether a function's result is bounded where it's declared: by a
+    /// `Length`, or by constraints on its type arguments.
+    fn has_result_bound(&self, context: &str, decl: &croft_syntax::ast::FunctionDecl) -> bool {
+        (decl.return_type.as_ref()).is_some_and(has_contents_constraint)
+            || self
+                .length_bound(context, &decl.return_constraints)
+                .is_some()
+    }
+
+    /// What a function or signature gives back as declared: bounded by a
+    /// `Length` on its result, or by its type arguments' constraints, and
+    /// otherwise its type as written.
+    pub fn declared_result(&self, context: &str, decl: &croft_syntax::ast::FunctionDecl) -> Type {
+        let declared = self.function_result(context, decl);
 
         // A result whose type arguments have constraints keeps what it holds
         // in their sizes.
         if let Some(written) = (decl.return_type.as_ref()).filter(|w| has_contents_constraint(w)) {
             let constraints = &decl.return_constraints;
-            let ty =
-                self.written_parameter_type(&found.context, declared, constraints, Some(written));
-            return Some(ty);
+            return self.written_parameter_type(context, declared, constraints, Some(written));
         }
 
         if self
-            .length_bound(&found.context, &decl.return_constraints)
+            .length_bound(context, &decl.return_constraints)
             .is_some()
         {
-            return Some(self.parameter_type(&found.context, declared, &decl.return_constraints));
+            return self.parameter_type(context, declared, &decl.return_constraints);
         }
 
-        self.results.borrow().get(found).cloned()
+        declared
     }
 
     /// Whether a function's result has a `Length` of its own, so its body

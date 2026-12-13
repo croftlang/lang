@@ -61,6 +61,43 @@ fn reads_rules_on_fields_and_parameters() {
 }
 
 #[test]
+fn reads_a_signature_with_its_ports() {
+    let source = "context Site {\n    signature Handler(request: Request): Response\n    signature Timed(request: Request): Response {\n        calls { Clock }\n    }\n}";
+    let file = parse_ok(source);
+    let items = &only_context(&file).items;
+
+    let ContextItem::Signature(handler) = &items[0] else {
+        panic!("expected a signature")
+    };
+
+    assert_eq!(handler.kind, FunctionKind::Signature);
+    assert_eq!(handler.name.name, "Handler");
+    assert!(handler.body.is_none());
+
+    let ContextItem::Signature(timed) = &items[1] else {
+        panic!("expected a signature")
+    };
+
+    assert_eq!(timed.calls.len(), 1);
+}
+
+#[test]
+fn a_signature_has_no_body_or_type_parameters() {
+    assert_eq!(
+        parse_error("context Site {\n    signature Handler(request: Request): Response = request\n}"),
+        "a named signature is a type, so it has no body: take `= ...` off `Handler`, and write a function that fits it to give one"
+    );
+    assert_eq!(
+        parse_error("context Site {\n    signature Pick<T>(item: T): T\n}"),
+        "named signature `Pick` can't have type parameters yet: write one for each type it's used with"
+    );
+    assert_eq!(
+        parse_error("context Site {\n    signature Tick: Int\n}"),
+        "a named signature lists its parameters, even when it has none: `signature Tick()`"
+    );
+}
+
+#[test]
 fn reads_a_constraint_on_each_type_argument() {
     let source = "context Port {\n    value Manifest {\n        names: Map<String where Length(0, 64), String where Length(0, 256)> where Length(0, 16)\n        crew: List<List<String where Length(1, 8)> where Length(0, 4)>\n    }\n}";
     let file = parse_ok(source);

@@ -8,6 +8,7 @@ use croft_syntax::ast::{ConstraintUse, Expr, ExprKind, TypeExpr};
 use super::constraints::{CheckPlace, Checked};
 use super::inference::{is_inferable, TooLong, TooLongPlace, MOST_HELD};
 
+use super::closure::CAPTURED_PARAMETER;
 use crate::function::{Returns, Writer};
 use crate::names::{c_name, c_string};
 use crate::types::bounds::{is_bytes, is_string};
@@ -31,6 +32,68 @@ impl<'a> Generator<'a> {
         }
 
         out
+    }
+
+    /// Writes `body`, a lambda given as a value of `signature`, as the C
+    /// function `name`, taking the signature's parameters under the
+    /// lambda's names. For a named signature with closures, it takes what
+    /// it copied first, as `p_captured`, and reads each of `captures` from
+    /// there. Writing it again replaces it, so each round of `settle_sizes`
+    /// keeps its own.
+    pub fn write_lifted(
+        &self,
+        name: &str,
+        context: &str,
+        names: &[String],
+        signature: &Resolved,
+        captures: &[(String, Type)],
+        body: &Expr,
+    ) {
+        let parameters: Vec<(String, Type)> = (names.iter().cloned())
+            .zip(
+                self.signature_parameters(signature)
+                    .into_iter()
+                    .map(|(_, ty)| ty),
+            )
+            .collect();
+
+        let closing = self.is_closing(signature);
+        let leading = match closing {
+            true => vec![CAPTURED_PARAMETER.to_string()],
+            false => Vec::new(),
+        };
+
+        let result = self.signature_result(signature);
+        let ranges = self.signature_ranges(signature, &parameters);
+        let written = self.ranged_signature(name, &leading, &parameters, &ranges, Some(&result));
+
+        let mut writer = Writer::new(self, context, Returns::Value(result.clone()));
+        writer.label = signature.name.clone();
+        writer.function = name.to_string();
+
+        if closing {
+            writer.bind_captures(name, captures);
+        }
+
+        writer.bind_parameters(&parameters);
+        writer.note_parameter_ranges(&parameters, &ranges);
+
+        let length = writer.result_length(context, &[], &result);
+        writer.growing_into(length, |writer| writer.value_into("(*out)", body, &result));
+
+        let code = writer.finish(&written);
+        let prototype = format!("{written};");
+
+        (self.lifted.borrow_mut()).insert(name.to_string(), (prototype, code));
+    }
+
+    /// Every lambda given as a value, as C, with its prototype added to
+    /// `prototypes`.
+    pub fn lifted_functions(&self, prototypes: &mut Vec<String>) -> String {
+        let lifted = self.lifted.borrow();
+
+        prototypes.extend(lifted.values().map(|(prototype, _)| prototype.clone()));
+        lifted.values().map(|(_, code)| code.as_str()).collect()
     }
 
     /// The C function that checks `constraint` against arguments of the
