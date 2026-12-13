@@ -9,12 +9,21 @@
 use croft_analysis::symbols::{name_parts, SymbolKind};
 use croft_analysis::types::Resolved;
 use croft_analysis::{Type, VariantInfo};
-use croft_syntax::ast::ConstraintUse;
+use croft_syntax::ast::{ConstraintUse, TypeExpr};
 
 use super::bounds::list_item;
 use super::constant::evaluate;
 use super::width::{declared_range, int_width, width_for};
+use crate::function::has_contents_constraint;
 use crate::Generator;
+
+/// Whether a field's own size is a string's or `Bytes`', kept in a
+/// `croft_text_N` or `croft_bytes_N` while its type stays `String` or
+/// `Bytes`. Any other own size, a list's, map's, set's, option's or
+/// result's, is the field's whole type.
+pub fn is_text_or_bytes(kept: &Type) -> bool {
+    matches!(kept, Type::Text(_) | Type::SizedBytes(_))
+}
 
 impl<'a> Generator<'a> {
     /// A struct's fields: name, Croft type and C type. Whole numbers with a
@@ -40,7 +49,7 @@ impl<'a> Generator<'a> {
                 };
 
                 let ty = match kept {
-                    Some(kept @ Type::SizedList(..)) => kept,
+                    Some(kept) if !is_text_or_bytes(&kept) => kept,
                     _ => ty,
                 };
 
@@ -137,6 +146,96 @@ impl<'a> Generator<'a> {
         }
 
         self.list_field_type(owner, field)
+            .or_else(|| self.contents_field_type(owner, field))
+    }
+
+    /// The type a field is kept in when what it holds has sizes of its own:
+    /// the items, keys, values or contents its written type's arguments give
+    /// a `Length`, as in `Map<String where Length(0, 64), String where
+    /// Length(0, 256)>`, or a list's items an `each Length`.
+    fn contents_field_type(&self, owner: &Resolved, field: &str) -> Option<Type> {
+        if !self.keeps_own_sizes(owner) {
+            return None;
+        }
+
+        let fields = self.model.fields(owner);
+        let (_, ty, declared) = fields.into_iter().find(|(name, _, _)| name == field)?;
+        let sized = self.sized_contents(&owner.context, &ty, &declared.ty, &declared.constraints);
+
+        (sized != ty).then_some(sized)
+    }
+
+    /// `ty` with what it holds kept in the sizes `written` gives its type
+    /// arguments, however deep, and a list's items in the size an `each
+    /// Length` among `constraints` gives them.
+    pub fn sized_contents(
+        &self,
+        context: &str,
+        ty: &Type,
+        written: &TypeExpr,
+        constraints: &[ConstraintUse],
+    ) -> Type {
+        let argument = |index: usize, inner: &Type| match written.arguments.get(index) {
+            Some(written) => self.sized_argument(context, inner, written),
+            None => inner.clone(),
+        };
+
+        match ty {
+            Type::List(item) => {
+                let mut item = argument(0, item);
+
+                if let Some(length) = self.each_length(context, constraints) {
+                    item = self.sized_to(item, length);
+                }
+
+                Type::List(Box::new(item))
+            }
+            Type::SizedList(item, capacity) => {
+                let item = argument(0, item);
+
+                Type::SizedList(Box::new(item), *capacity)
+            }
+            Type::Set(item) => Type::Set(Box::new(argument(0, item))),
+            Type::Option(item) => Type::Option(Box::new(argument(0, item))),
+            Type::Map(key, value) => Type::map(argument(0, key), argument(1, value)),
+            Type::Result(value, error) => Type::result(argument(0, value), argument(1, error)),
+            _ => ty.clone(),
+        }
+    }
+
+    /// A type argument's type, `inner`, kept in the size its own `Length`
+    /// gives it, with what it holds sized too.
+    fn sized_argument(&self, context: &str, inner: &Type, written: &TypeExpr) -> Type {
+        let sized = self.sized_contents(context, inner, written, &[]);
+
+        let Some(constraint) = &written.constraint else {
+            return sized;
+        };
+
+        match self.length_bound(context, std::slice::from_ref(constraint.as_ref())) {
+            Some(length) => self.sized_to(sized, length),
+            None => sized,
+        }
+    }
+
+    /// `ty` kept in room for `length`: characters for a string, values for
+    /// `Bytes` and items for a list. Other types keep their size.
+    fn sized_to(&self, ty: Type, length: i64) -> Type {
+        match ty {
+            Type::String => self.text_type(length.max(1)),
+            Type::Bytes => self.bytes_type(length.max(1)),
+            Type::List(item) => self.list_type(*item, length),
+            ty => ty,
+        }
+    }
+
+    /// The most an `each Length` among `constraints` allows each item.
+    fn each_length(&self, context: &str, constraints: &[ConstraintUse]) -> Option<i64> {
+        let length = constraints
+            .iter()
+            .find(|c| c.each && c.name.text() == "Length")?;
+
+        evaluate(self.program, &self.model, context, length.arguments.last()?)
     }
 
     /// The type a string or `Bytes` field of `owner`, of type `ty`, is kept
@@ -161,6 +260,11 @@ impl<'a> Generator<'a> {
         let (_, ty, declared) = fields.into_iter().find(|(name, _, _)| name == field)?;
         let item = list_item(&ty)?.clone();
         let capacity = self.length_bound(&owner.context, &declared.constraints)?;
+        let item =
+            match self.sized_contents(&owner.context, &ty, &declared.ty, &declared.constraints) {
+                Type::List(sized) => *sized,
+                _ => item,
+            };
 
         match self.list_type(item, capacity) {
             sized @ Type::SizedList(..) => Some(sized),
@@ -256,6 +360,27 @@ impl<'a> Generator<'a> {
             (Type::Bytes, Some(length)) => self.bytes_type(length),
             (Type::List(item), Some(length)) => self.list_type(*item, length),
             (ty, _) => ty,
+        }
+    }
+
+    /// `parameter_type`, with what it holds kept in the sizes its written
+    /// type, `written`, gives its type arguments: a parameter's or result's
+    /// `Map<String where Length(0, 64), String>` keeps its keys in 64
+    /// characters.
+    pub fn written_parameter_type(
+        &self,
+        context: &str,
+        ty: Type,
+        constraints: &[ConstraintUse],
+        written: Option<&TypeExpr>,
+    ) -> Type {
+        let sized = self.parameter_type(context, ty, constraints);
+
+        match written {
+            Some(written) if has_contents_constraint(written) => {
+                self.sized_contents(context, &sized, written, constraints)
+            }
+            _ => sized,
         }
     }
 

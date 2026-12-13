@@ -5,7 +5,7 @@
 mod support;
 
 use std::fs;
-use std::io::Write;
+use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 
 use support::{compile, generate, has_c_compiler, run_program, run_program_at};
@@ -1570,6 +1570,94 @@ fn checks_narrow_fields_before_cutting_values_down() {
             "filling a field by {argument}"
         );
     }
+
+    fs::remove_dir_all(output).ok();
+}
+
+/// A constraint on a type argument keeps what the type holds in its own
+/// size, on a field, a parameter, a result, a `let` and a generic value's
+/// instance, so nothing longer than a string with no `Length` is cut short.
+#[test]
+fn keeps_what_a_type_holds_in_the_size_its_arguments_give() {
+    run_program("type_argument_constraints");
+
+    let source =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/type_argument_constraints");
+    let output = generate(&source, "test", "type_argument_constraints_c");
+    let header = fs::read_to_string(output.join("program.h")).expect("program.h");
+
+    assert!(
+        header.contains("    croft_map_text_16_text_120 headers;"),
+        "{header}"
+    );
+    assert!(
+        header.contains("    croft_list3_text_40 names;"),
+        "{header}"
+    );
+    assert!(
+        header.contains("} Visitors_Pair_String_where_Length_0_50_Int;"),
+        "{header}"
+    );
+
+    fs::remove_dir_all(output).ok();
+}
+
+/// A value that breaks a type argument's constraint while the program runs
+/// stops it, with a message that says which part of the place broke it.
+#[test]
+fn checks_what_a_type_holds_against_its_arguments_constraints() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/type_argument_constraints");
+    let output = generate(&source, "test", "type_argument_constraints_broken");
+    let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let run = |argument: &str| {
+        let ran = std::process::Command::new(output.join("program"))
+            .arg(argument)
+            .output()
+            .expect("it runs");
+
+        (
+            ran.status.code(),
+            String::from_utf8_lossy(&ran.stderr).trim().to_string(),
+        )
+    };
+
+    assert_eq!(run("none"), (Some(0), String::new()));
+
+    let cases = [
+        ("field", "Visitor: seat: its value must satisfy Range(1, 9)"),
+        (
+            "key",
+            "Visitor: headers: each key must satisfy Length(1, 16)",
+        ),
+        (
+            "let",
+            "Start.run: let short: each item must satisfy Length(2, 70)",
+        ),
+    ];
+
+    for (argument, message) in cases {
+        assert_eq!(
+            run(argument),
+            (Some(1), message.to_string()),
+            "breaking it by {argument}"
+        );
+    }
+
+    // Longer than the parameter's items have room for: cut short, and stopped.
+    let (code, _) = run("parameter");
+    assert_eq!(code, Some(1));
 
     fs::remove_dir_all(output).ok();
 }
@@ -4130,6 +4218,60 @@ fn reads_lines_prints_errors_and_exits() {
     let stopped = run("go\nstop\nnever read\n", &["7"]);
     assert_eq!(String::from_utf8_lossy(&stopped.stdout), "2\ngo\n");
     assert_eq!(stopped.status.code(), Some(7));
+
+    fs::remove_dir_all(output).ok();
+}
+
+/// Each line `Console.print` writes goes out as it's printed, even to a
+/// pipe or a file, so a program that runs for a long time, such as a server
+/// whose output goes to a log, never holds its lines back.
+#[test]
+fn prints_each_line_as_it_goes() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/console_input");
+    let output = generate(&source, "test", "prints_as_it_goes");
+    let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let mut child = std::process::Command::new(output.join("program"))
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .expect("it runs");
+
+    // One line in, and the input kept open, so the program waits for more.
+    let mut stdin = child.stdin.take().expect("its input");
+    stdin.write_all(b"one\n").expect("a line written");
+    stdin.flush().expect("the line sent");
+
+    let stdout = child.stdout.take().expect("its output");
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut lines = std::io::BufReader::new(stdout).lines();
+        let first = lines.next().and_then(Result::ok);
+        let second = lines.next().and_then(Result::ok);
+        sender.send((first, second)).ok();
+    });
+
+    let printed = receiver.recv_timeout(std::time::Duration::from_secs(10));
+
+    child.kill().ok();
+    child.wait().ok();
+    drop(stdin);
+
+    assert_eq!(
+        printed.ok(),
+        Some((Some("3".to_string()), Some("one".to_string()))),
+        "the lines should come out while the program still runs"
+    );
 
     fs::remove_dir_all(output).ok();
 }

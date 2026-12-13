@@ -47,6 +47,16 @@ fn writes_type_arguments_without_spaces() {
 }
 
 #[test]
+fn writes_a_type_arguments_constraint_inside_its_brackets() {
+    let source = "context A {\nvalue V {\nnames: Map < String where Length(0,64), String where Length(0, LIMIT)> where Length(0, 16)\nlimits: List < Int where Range(0, LIMIT<2)>\n}\n}\n";
+
+    let expected = "context A {\n  value V {\n    names: Map<String where Length(0, 64), String where Length(0, LIMIT)> where Length(0, 16)\n    limits: List<Int where Range(0, LIMIT < 2)>\n  }\n}\n";
+
+    assert_eq!(formatted(source), expected);
+    assert_eq!(formatted(expected), expected);
+}
+
+#[test]
 fn spaces_patterns_inside_a_patterns_brackets() {
     let source = "context A {\nfn f(): Int = match open() {\nErr( Std.Files.FileError.NotFound )->1\nErr(Blocked( reason ,at ))->at\nErr(other)->0\nOk(n)->n\n}\n}\n";
 

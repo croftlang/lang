@@ -31,12 +31,21 @@ impl<'g, 'a> Writer<'g, 'a> {
     }
 
     /// The type the checker gave an expression, made concrete by `want` where
-    /// the checker could not know it, as with `None`.
+    /// the checker could not know it, as with `None`. A map or set literal
+    /// is made in `want` when that's the same type with other sizes, so its
+    /// entries are kept in the sizes the place it's for gives them.
     pub fn type_of(&self, value: &Expr, want: Option<&Type>) -> Type {
         let ty = self.gen.facts.type_of(value.id).clone();
 
         match want {
             Some(want) if has_unknown(&ty) => want.clone(),
+            Some(want)
+                if matches!(value.kind, ExprKind::Map(_) | ExprKind::List(_))
+                    && matches!(want, Type::Map(..) | Type::Set(_))
+                    && unbounded(want) == unbounded(&ty) =>
+            {
+                want.clone()
+            }
             _ => ty,
         }
     }

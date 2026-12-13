@@ -12,6 +12,7 @@ use croft_syntax::ast::{Expr, ExprKind, FieldValue, Statement};
 
 use super::arguments::pointer_of;
 use super::{usage, Writer};
+use crate::types::fields::is_text_or_bytes;
 use crate::Generator;
 
 impl<'g, 'a> Writer<'g, 'a> {
@@ -81,8 +82,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         value: Option<&Expr>,
         field_type: &Type,
     ) -> String {
-        let kept =
-            (self.gen.own_size(owner, name)).filter(|kept| !matches!(kept, Type::SizedList(..)));
+        let kept = (self.gen.own_size(owner, name)).filter(is_text_or_bytes);
         let label = format!("{}: {name}", owner.name);
         let length = self.field_length(owner, name);
 

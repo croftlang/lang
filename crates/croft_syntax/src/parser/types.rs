@@ -1,7 +1,7 @@
 //! Paths, imported names, types, fields and parameters.
 
 use super::{ParseResult, Parser};
-use crate::ast::{Field, Identifier, ImportedName, Parameter, Path, TypeExpr};
+use crate::ast::{ConstraintUse, Field, Identifier, ImportedName, Parameter, Path, TypeExpr};
 use crate::keyword::Keyword;
 use crate::span::Diagnostic;
 use crate::token::TokenKind;
@@ -120,11 +120,14 @@ impl Parser {
                     path,
                     arguments,
                     number,
+                    constraint: None,
                 });
             }
 
             loop {
-                arguments.push(self.parse_type()?);
+                let mut argument = self.parse_type()?;
+                argument.constraint = self.parse_argument_constraint()?.map(Box::new);
+                arguments.push(argument);
 
                 if !self.eat(&TokenKind::Comma) {
                     break;
@@ -138,7 +141,36 @@ impl Parser {
             path,
             arguments,
             number,
+            constraint: None,
         })
+    }
+
+    /// The one constraint a type argument may have, after `where` inside the
+    /// angle brackets: `Length(0, 8)` in `List<String where Length(0, 8)>`.
+    /// A comma there starts the next type argument, so only one fits, and
+    /// `each` and `or` belong after the whole type rather than here.
+    fn parse_argument_constraint(&mut self) -> ParseResult<Option<ConstraintUse>> {
+        if !self.eat_keyword(Keyword::Where) {
+            return Ok(None);
+        }
+
+        if self.check_keyword(Keyword::Each) {
+            return Err(Diagnostic::new(
+                "`each` can't go inside angle brackets: write it after the whole type, as in `List<String> where each Alive`",
+                self.span(),
+            ));
+        }
+
+        let constraint = self.parse_constraint_use()?;
+
+        if self.check_keyword(Keyword::Or) {
+            return Err(Diagnostic::new(
+                "a type argument's constraint can't name an error with `or`: put the constraint after the whole type instead",
+                self.span(),
+            ));
+        }
+
+        Ok(Some(constraint))
     }
 
     /// A field: `hit_points: Int where Range(0, 100)`, with a starting value

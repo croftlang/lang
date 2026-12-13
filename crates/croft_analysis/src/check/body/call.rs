@@ -210,7 +210,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         self.check_arguments(arguments, &parameters, &found.name, span, false);
 
         let owner = self.checker.scope_of(&found);
-        let constraints = [("value", constraints)];
+        let constraints = [("value", constraints, None)];
         self.check_known_arguments(arguments, &constraints, &owner, &found.name);
 
         Type::Named(found)

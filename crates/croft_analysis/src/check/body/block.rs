@@ -76,6 +76,10 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
         self.check_let_constraints(name, &ty, constraints, value, known.as_ref());
 
+        if let Some(written) = written {
+            self.check_known_let_contents(&name.name, written, value);
+        }
+
         if changed {
             self.require_length(name, written, &ty, constraints);
         }

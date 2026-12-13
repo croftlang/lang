@@ -19,10 +19,12 @@ pub struct Layout {
 }
 
 impl Layout {
-    /// `count` of `item` in a row, as a C array holds them.
+    /// `count` of `item` in a row, as a C array holds them. A size too big
+    /// to count stops at the largest number, so it's reported as too big
+    /// instead of wrapping round.
     pub fn array(item: Layout, count: i64) -> Layout {
         Layout {
-            size: item.size * count,
+            size: item.size.saturating_mul(count),
             align: item.align,
         }
     }
@@ -30,7 +32,7 @@ impl Layout {
 
 /// `value`, a size and so never negative, rounded up to a multiple of `align`.
 pub fn round_up(value: i64, align: i64) -> i64 {
-    (value + align - 1) / align * align
+    value.saturating_add(align - 1) / align * align
 }
 
 impl<'a> Generator<'a> {
@@ -58,7 +60,7 @@ impl<'a> Generator<'a> {
         let mut empty = true;
 
         for field in fields {
-            size = round_up(size, field.align) + field.size;
+            size = round_up(size, field.align).saturating_add(field.size);
             align = align.max(field.align);
             empty = false;
         }

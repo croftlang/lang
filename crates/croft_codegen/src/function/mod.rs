@@ -75,6 +75,7 @@ mod unused;
 /// Borrowed strings.
 mod view;
 
+pub(crate) use constraint::has_contents_constraint;
 pub(crate) use unused::mentions;
 /// Whether a name is read or set, and where guards are.
 mod usage;
@@ -82,7 +83,7 @@ mod usage;
 use std::collections::{HashMap, HashSet};
 
 use croft_analysis::Type;
-use croft_syntax::ast::ConstraintUse;
+use croft_syntax::ast::{ConstraintUse, TypeExpr};
 
 pub use length::TargetLength;
 
@@ -166,6 +167,9 @@ pub struct Writer<'g, 'a> {
     /// The constraints each `let` name in the body wrote, checked on its
     /// first value and on each value `set` gives it.
     let_constraints: HashMap<String, Vec<ConstraintUse>>,
+    /// The type each `let` name in the body wrote, when its type arguments
+    /// have constraints of their own, checked as its constraints are.
+    let_types: HashMap<String, TypeExpr>,
     /// For each `let` name, the C variables its constraints' arguments were
     /// worked out into when it was named, one list for each constraint, with
     /// `None` for an argument known when the program is compiled.
@@ -221,6 +225,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             ranges: HashMap::new(),
             known_ranges: Default::default(),
             let_constraints: HashMap::new(),
+            let_types: HashMap::new(),
             let_arguments: HashMap::new(),
             growing: None,
             tracked_lets: HashMap::new(),

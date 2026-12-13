@@ -12,6 +12,7 @@ use super::range::Span;
 use super::{usage, Writer};
 use crate::names::{c_field, c_string};
 use crate::types::bounds::{is_bytes, is_string};
+use crate::types::fields::is_text_or_bytes;
 
 impl<'g, 'a> Writer<'g, 'a> {
     /// Writes `value`, any string, into the field at `place`. Text that
@@ -161,8 +162,9 @@ impl<'g, 'a> Writer<'g, 'a> {
             Some(Type::SizedBytes(capacity)) => {
                 self.store_bytes(&target, value, i64::from(capacity), &label);
             }
-            // A list is already in the field's size: `value` made it so.
-            Some(Type::SizedList(..)) => self.line(format!("{target} = {value};")),
+            // A list, map, set, option or result is already in the field's
+            // size: `value` made it so.
+            Some(kept) if !is_text_or_bytes(&kept) => self.line(format!("{target} = {value};")),
             Some(kept) => self.store_text(&target, value, self.gen.bound(&kept), &label),
             None => {
                 self.check_before_narrowing(owner, field, value);

@@ -55,7 +55,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                 let copy = self.temp(&set_type);
                 self.line(format!("{copy} = {set};"));
                 self.set_add_in_place(&copy, &given, &set_type);
-                copy
+                self.typed(copy, &set_type)
             }
             "remove" => {
                 let copy = self.temp(&set_type);
@@ -77,7 +77,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                 self.fill_index(&copy, &set_type);
                 self.close();
 
-                copy
+                self.typed(copy, &set_type)
             }
             _ => "0".to_string(),
         }

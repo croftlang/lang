@@ -13,7 +13,7 @@ use crate::types::Type;
 impl<'a> Checker<'a> {
     /// A port declares operations by signature only, each with a contract
     /// its callers keep, such as `low <= high`.
-    pub(super) fn check_port(&mut self, scope: &Scope, port: &PortDecl) {
+    pub(super) fn check_port(&mut self, scope: &Scope<'a>, port: &PortDecl) {
         self.check_operations(scope, &port.operations, "a port");
 
         for operation in &port.operations {
@@ -35,7 +35,7 @@ impl<'a> Checker<'a> {
 
     /// Operations declared by signature only, in a port or repository. Only
     /// a port's can have a contract.
-    fn check_operations(&mut self, scope: &Scope, operations: &[FunctionDecl], owner: &str) {
+    fn check_operations(&mut self, scope: &Scope<'a>, operations: &[FunctionDecl], owner: &str) {
         let mut seen = HashSet::new();
 
         for operation in operations {
@@ -96,7 +96,7 @@ impl<'a> Checker<'a> {
     /// `repository Rooms for Room`: an aggregate of this context, kept by
     /// the adapter croft.toml chooses. Each operation it declares works on
     /// that aggregate alone, and can fail with `StorageError`.
-    pub(super) fn check_repository(&mut self, scope: &Scope, repository: &RepositoryDecl) {
+    pub(super) fn check_repository(&mut self, scope: &Scope<'a>, repository: &RepositoryDecl) {
         let kinds = [SymbolKind::Aggregate];
         let aggregate = self.expect_kind(scope, &repository.aggregate, &kinds, "an aggregate");
 

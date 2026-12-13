@@ -13,6 +13,11 @@
 /* The most characters a URL can have, as the Http port allows. */
 #define CROFT_HTTP_URL_LENGTH 1024
 
+/* The most characters a header's name holds, 64, and its value, the
+   target's `header_length`, read from the header map's own type. */
+#define CROFT_HTTP_NAME_ROOM (sizeof ((croft_http_headers *) 0)->keys[0].text)
+#define CROFT_HTTP_VALUE_ROOM (sizeof ((croft_http_headers *) 0)->values[0].text)
+
 /* The methods the Http port sends. */
 typedef enum {
     CROFT_HTTP_GET,
@@ -106,7 +111,7 @@ static croft_bool same_name(const char *known, size_t known_length, const char *
 
 /* Where headers already keeps the header named by the first length
    characters of name, ignoring case, or headers->length when it doesn't. */
-static croft_u16 find_header(const croft_map_string_string *headers, const char *name, size_t length)
+static croft_u16 find_header(const croft_http_headers *headers, const char *name, size_t length)
 {
     croft_u16 entry;
 
@@ -123,17 +128,17 @@ static croft_u16 find_header(const croft_map_string_string *headers, const char 
    status line starts the headers again, so only the last response's are kept.
    A header that comes more than once is kept once, its values joined with
    ", " in the order they came, as fetch's Headers.get gives them. A header
-   whose name or value is longer than a string is left out, rather than kept
-   cut short, and so is a repeated value that won't fit beside the ones
-   before it. Each set-cookie value is also kept on its own in cookies, in
-   the order they came, as fetch's Headers.getSetCookie gives them, up to
-   as many as cookies holds. */
+   whose name is longer than 64 characters or whose value is longer than
+   the target's `header_length` is left out, rather than kept cut short,
+   and so is a repeated value that won't fit beside the ones before it.
+   Each set-cookie value is also kept on its own in cookies, in the order
+   they came, as fetch's Headers.getSetCookie gives them, up to as many as
+   cookies holds, leaving out one longer than a string. */
 static size_t keep_header(char *data, size_t size, size_t count, void *user)
 {
     croft_result_Std_Http_Response_error *out = (croft_result_Std_Http_Response_error *) user;
-    croft_map_string_string *headers;
+    croft_http_headers *headers;
     croft_string *cookie;
-    croft_string *value;
     size_t length = size * count;
     size_t colon = 0;
     size_t start;
@@ -170,11 +175,7 @@ static size_t keep_header(char *data, size_t size, size_t count, void *user)
         end++;
     }
 
-    if (colon > CROFT_STRING_CAPACITY || end - start > CROFT_STRING_CAPACITY) {
-        return length;
-    }
-
-    if (same_name("set-cookie", 10, data, colon)
+    if (same_name("set-cookie", 10, data, colon) && end - start <= CROFT_STRING_CAPACITY
         && out->value.cookies.length < sizeof out->value.cookies.items / sizeof out->value.cookies.items[0]) {
         cookie = &out->value.cookies.items[out->value.cookies.length];
 
@@ -186,20 +187,22 @@ static size_t keep_header(char *data, size_t size, size_t count, void *user)
         out->value.cookies.length++;
     }
 
+    if (colon > CROFT_HTTP_NAME_ROOM || end - start > CROFT_HTTP_VALUE_ROOM) {
+        return length;
+    }
+
     at = find_header(headers, data, colon);
 
     if (at < headers->length) {
-        value = &headers->values[at];
-
-        if (value->length + 2 + (end - start) > CROFT_STRING_CAPACITY) {
+        if (headers->values[at].length + 2 + (end - start) > CROFT_HTTP_VALUE_ROOM) {
             return length;
         }
 
-        value->text[value->length++] = ',';
-        value->text[value->length++] = ' ';
+        headers->values[at].text[headers->values[at].length++] = ',';
+        headers->values[at].text[headers->values[at].length++] = ' ';
 
         for (index = start; index < end; index++) {
-            value->text[value->length++] = data[index];
+            headers->values[at].text[headers->values[at].length++] = data[index];
         }
 
         return length;
@@ -228,12 +231,12 @@ static size_t keep_header(char *data, size_t size, size_t count, void *user)
 /* Whether text holds a carriage return, a line feed or a NUL, any of
    which would end a header line early and could slip another header, or a
    whole request, in after it. */
-static croft_bool breaks_line(const croft_string *text)
+static croft_bool breaks_line(const char *text, croft_u16 length)
 {
     croft_u16 index;
 
-    for (index = 0; index < text->length; index++) {
-        char c = text->text[index];
+    for (index = 0; index < length; index++) {
+        char c = text[index];
 
         if (c == '\r' || c == '\n' || c == '\0') {
             return 1;
@@ -245,16 +248,16 @@ static croft_bool breaks_line(const croft_string *text)
 
 /* Whether a header's name is one libcurl sends as it is: not empty, with
    no colon to end it early, and nothing that breaks the line. */
-static croft_bool is_header_name(const croft_string *name)
+static croft_bool is_header_name(const char *name, croft_u16 length)
 {
     croft_u16 index;
 
-    if (name->length == 0 || breaks_line(name)) {
+    if (length == 0 || breaks_line(name, length)) {
         return 0;
     }
 
-    for (index = 0; index < name->length; index++) {
-        if (name->text[index] == ':') {
+    for (index = 0; index < length; index++) {
+        if (name[index] == ':') {
             return 0;
         }
     }
@@ -267,9 +270,9 @@ static croft_bool is_header_name(const croft_string *name)
    "Name:" to mean the header should not be sent at all. Gives back 0 when
    a header is unsafe to send or libcurl has no room for it; the caller
    frees whatever lines were added. */
-static croft_bool add_headers(const croft_map_string_string *headers, struct curl_slist **list)
+static croft_bool add_headers(const croft_http_headers *headers, struct curl_slist **list)
 {
-    char line[2 * CROFT_STRING_CAPACITY + 3];
+    char line[CROFT_HTTP_NAME_ROOM + CROFT_HTTP_VALUE_ROOM + 3];
 
     struct curl_slist *grown;
 
@@ -278,28 +281,30 @@ static croft_bool add_headers(const croft_map_string_string *headers, struct cur
     size_t at;
 
     for (entry = 0; entry < headers->length; entry++) {
-        const croft_string *name = &headers->keys[entry];
-        const croft_string *value = &headers->values[entry];
+        const char *name = headers->keys[entry].text;
+        croft_u16 name_length = headers->keys[entry].length;
+        const char *value = headers->values[entry].text;
+        croft_u16 value_length = headers->values[entry].length;
 
-        if (!is_header_name(name) || breaks_line(value)) {
+        if (!is_header_name(name, name_length) || breaks_line(value, value_length)) {
             return 0;
         }
 
         at = 0;
 
-        for (index = 0; index < name->length; index++) {
-            line[at++] = name->text[index];
+        for (index = 0; index < name_length; index++) {
+            line[at++] = name[index];
         }
 
-        if (value->length == 0) {
+        if (value_length == 0) {
             line[at++] = ';';
         } else {
             line[at++] = ':';
             line[at++] = ' ';
         }
 
-        for (index = 0; index < value->length; index++) {
-            line[at++] = value->text[index];
+        for (index = 0; index < value_length; index++) {
+            line[at++] = value[index];
         }
 
         line[at] = '\0';
@@ -449,7 +454,7 @@ static void aim(CURL *curl, const char *address, croft_http_method method, const
    which would keep PUT and DELETE through a 303 and send the program's
    headers to whatever host a redirect names. A redirect to another origin
    drops every header the program set, for the rest of the chain. */
-static void request(croft_http_method method, croft_string_view url, const croft_map_string_string *headers,
+static void request(croft_http_method method, croft_string_view url, const croft_http_headers *headers,
                     const croft_bytes_view *body, croft_result_Std_Http_Response_error *out)
 {
     char address[CROFT_HTTP_URL_LENGTH + 1];
@@ -563,33 +568,33 @@ static void request(croft_http_method method, croft_string_view url, const croft
     } else {
         out->ok = 1;
         out->value.status = status;
-#ifdef CROFT_INDEX_croft_map_string_string
-        /* A program with a large Map<String, String> keeps a hash index
-           beside the entries, which keep_header filled without it. */
-        CROFT_INDEX_croft_map_string_string(&out->value.headers);
+#ifdef CROFT_INDEX_croft_http_headers
+        /* A program with large header maps keeps a hash index beside the
+           entries, which keep_header filled without it. */
+        CROFT_INDEX_croft_http_headers(&out->value.headers);
 #endif
     }
 }
 
-void croft_http_get(croft_string_view url, const croft_map_string_string *headers,
+void croft_http_get(croft_string_view url, const croft_http_headers *headers,
                     croft_result_Std_Http_Response_error *out)
 {
     request(CROFT_HTTP_GET, url, headers, 0, out);
 }
 
-void croft_http_post(croft_string_view url, const croft_map_string_string *headers, croft_bytes_view body,
+void croft_http_post(croft_string_view url, const croft_http_headers *headers, croft_bytes_view body,
                      croft_result_Std_Http_Response_error *out)
 {
     request(CROFT_HTTP_POST, url, headers, &body, out);
 }
 
-void croft_http_put(croft_string_view url, const croft_map_string_string *headers, croft_bytes_view body,
+void croft_http_put(croft_string_view url, const croft_http_headers *headers, croft_bytes_view body,
                     croft_result_Std_Http_Response_error *out)
 {
     request(CROFT_HTTP_PUT, url, headers, &body, out);
 }
 
-void croft_http_delete(croft_string_view url, const croft_map_string_string *headers,
+void croft_http_delete(croft_string_view url, const croft_http_headers *headers,
                        croft_result_Std_Http_Response_error *out)
 {
     request(CROFT_HTTP_DELETE, url, headers, 0, out);

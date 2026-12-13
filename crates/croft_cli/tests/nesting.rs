@@ -92,6 +92,42 @@ fn checks_and_compiles_code_nested_as_deep_as_allowed() {
     fs::remove_dir_all(&folder).ok();
 }
 
+/// A function whose parameter is a list type nested `depth` levels deep.
+fn nested_types(depth: usize) -> String {
+    let ty = format!("{}Int{}", "List<".repeat(depth), ">".repeat(depth));
+
+    format!(
+        "\\
+context Deep {{
+  export {{ first }}
+
+  fn first(x: {ty}): Int = 1
+}}
+
+domain Application {{
+  contexts {{ Deep }}
+}} = {{
+}}
+"
+    )
+}
+
+#[test]
+fn sizes_types_nested_as_deep_as_allowed_without_slowing_down() {
+    // Sizing a nested type once took twice as long for each level, so this
+    // never finished.
+    let folder = project("nested-types", &nested_types(256));
+    let started = std::time::Instant::now();
+    let compiled = croft("compile", &folder, &["--target", "desktop"]);
+
+    assert!(started.elapsed().as_secs() < 20, "{}", printed(&compiled));
+    assert!(
+        !printed(&compiled).contains("panicked"),
+        "{}",
+        printed(&compiled)
+    );
+}
+
 #[test]
 fn reports_code_nested_too_deep_instead_of_running_out_of_stack() {
     for (name, depth, guards) in [("brackets", 3000, 1), ("guards", 1, 3000)] {

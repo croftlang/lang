@@ -8,11 +8,16 @@
 use croft_analysis::symbols::{split_name, SymbolKind};
 use croft_analysis::types::Resolved;
 use croft_analysis::{Type, VariantInfo};
-use croft_syntax::ast::{ConstraintUse, Expr, Invariant};
+use croft_syntax::ast::{ConstraintUse, Expr, Invariant, TypeExpr};
 
-use crate::function::{Returns, Writer};
+use crate::function::{has_contents_constraint, Returns, Writer};
 use crate::names::{c_field, c_member_name, c_name, c_parameter, c_string};
 use crate::Generator;
+
+/// A parameter checked when a call starts: its name, its type, the
+/// constraints it was declared with and its type as written, when there is
+/// one, for the constraints its type arguments have.
+pub type Checked<'c> = (String, Type, &'c [ConstraintUse], Option<&'c TypeExpr>);
 
 /// Where a check's constraints are looked up, and how its messages name things.
 pub struct CheckPlace<'r> {
@@ -38,10 +43,10 @@ impl<'a> Generator<'a> {
         &self,
         function: &str,
         place: &CheckPlace,
-        parameters: &[(String, Type, &[ConstraintUse])],
+        parameters: &[Checked],
     ) -> Option<String> {
         let arguments: Vec<String> = (parameters.iter())
-            .map(|(name, _, _)| c_parameter(name))
+            .map(|(name, _, _, _)| c_parameter(name))
             .collect();
 
         self.operation_check(function, place, parameters, &arguments)
@@ -56,17 +61,16 @@ impl<'a> Generator<'a> {
         &self,
         function: &str,
         place: &CheckPlace,
-        parameters: &[(String, Type, &[ConstraintUse])],
+        parameters: &[Checked],
         arguments: &[String],
     ) -> Option<String> {
         // A constraint with `or` fails the call instead; `constraint_failures` writes it.
         let must_hold =
             |constraints: &[ConstraintUse]| constraints.iter().any(|c| c.error.is_none());
 
-        if !parameters
-            .iter()
-            .any(|(_, _, constraints)| must_hold(constraints))
-        {
+        if !parameters.iter().any(|(_, _, constraints, written)| {
+            must_hold(constraints) || written.is_some_and(has_contents_constraint)
+        }) {
             return None;
         }
 
@@ -74,7 +78,7 @@ impl<'a> Generator<'a> {
 
         let typed: Vec<(String, Type)> = parameters
             .iter()
-            .map(|(n, t, _)| (n.clone(), t.clone()))
+            .map(|(n, t, _, _)| (n.clone(), t.clone()))
             .collect();
 
         let signature = self.signature(&name, &[], &typed, None);
@@ -90,16 +94,16 @@ impl<'a> Generator<'a> {
         let mut writer = self.check_writer(place);
         writer.bind_parameters(&typed);
 
-        for (parameter, ty, constraints) in parameters {
+        for (parameter, ty, constraints, written) in parameters {
             let (value, _) = writer.lookup(parameter).expect("a bound parameter");
+            let what = format!("{}: {parameter}", place.label);
 
             for constraint in constraints.iter().filter(|c| c.error.is_none()) {
-                writer.check_constraint(
-                    &value,
-                    ty,
-                    constraint,
-                    &format!("{}: {parameter}", place.label),
-                );
+                writer.check_constraint(&value, ty, constraint, &what);
+            }
+
+            if let Some(written) = written {
+                writer.check_contents(&value, ty, written, &what);
             }
         }
 
@@ -142,8 +146,11 @@ impl<'a> Generator<'a> {
         place: &CheckPlace,
         ty: &Type,
         constraints: &[ConstraintUse],
+        written: Option<&TypeExpr>,
     ) -> Option<String> {
-        if constraints.is_empty() || matches!(ty, Type::Result(..)) {
+        let contents = written.filter(|written| has_contents_constraint(written));
+
+        if (constraints.is_empty() && contents.is_none()) || matches!(ty, Type::Result(..)) {
             return None;
         }
 
@@ -154,13 +161,14 @@ impl<'a> Generator<'a> {
 
         let (value, _) = writer.lookup("result").expect("a bound parameter");
 
+        let what = format!("{}: the result", place.label);
+
         for constraint in constraints {
-            writer.check_constraint(
-                &value,
-                ty,
-                constraint,
-                &format!("{}: the result", place.label),
-            );
+            writer.check_constraint(&value, ty, constraint, &what);
+        }
+
+        if let Some(written) = contents {
+            writer.check_contents(&value, ty, written, &what);
         }
 
         self.add_check(writer, &self.signature(&name, &[], &parameters, None));
@@ -187,8 +195,10 @@ impl<'a> Generator<'a> {
         };
 
         if invariants.is_empty()
-            && (fields.iter().enumerate())
-                .all(|(index, (_, _, field))| !field.constraints.iter().any(|c| checked(index, c)))
+            && (fields.iter().enumerate()).all(|(index, (_, _, field))| {
+                !field.constraints.iter().any(|c| checked(index, c))
+                    && !has_contents_constraint(&field.ty)
+            })
         {
             return None;
         }
@@ -224,14 +234,13 @@ impl<'a> Generator<'a> {
 
             let field_type = self.kept_type(named, field, field_type);
 
+            let what = format!("{}: {field}", named.name);
+
             for constraint in decl.constraints.iter().filter(|c| checked(index, c)) {
-                writer.check_constraint(
-                    &place,
-                    &field_type,
-                    constraint,
-                    &format!("{}: {field}", named.name),
-                );
+                writer.check_constraint(&place, &field_type, constraint, &what);
             }
+
+            writer.check_contents(&place, &field_type, &decl.ty, &what);
         }
 
         // The fields are checked first, so an invariant only reads ones that keep theirs.
@@ -310,16 +319,20 @@ impl<'a> Generator<'a> {
             .and_then(|decl| decl.variants.iter().find(|v| v.name.name == variant.name))?;
 
         // A constraint with `or` only fails a call; a variant's never does.
-        let constrained: Vec<(&String, &Type, Vec<&ConstraintUse>)> = (variant.fields.iter())
+        type Constrained<'c> = (&'c String, &'c Type, Vec<&'c ConstraintUse>, &'c TypeExpr);
+
+        let constrained: Vec<Constrained> = (variant.fields.iter())
             .filter_map(|(field, field_type)| {
                 let decl = record.fields.iter().find(|f| f.name.name == *field)?;
                 let constraints = (decl.constraints.iter())
                     .filter(|c| c.error.is_none())
                     .collect();
 
-                Some((field, field_type, constraints))
+                Some((field, field_type, constraints, &decl.ty))
             })
-            .filter(|(_, _, constraints): &(_, _, Vec<_>)| !constraints.is_empty())
+            .filter(|(_, _, constraints, written): &Constrained| {
+                !constraints.is_empty() || has_contents_constraint(written)
+            })
             .collect();
 
         if constrained.is_empty() {
@@ -364,15 +377,15 @@ impl<'a> Generator<'a> {
         let mut writer = self.check_writer(&place);
         writer.bind_parameters(&parameters);
 
-        for (field, field_type, constraints) in constrained {
+        for (field, field_type, constraints, written) in constrained {
+            let place = format!("{holder}{}", c_field(field));
+            let what = format!("{label}: {field}");
+
             for constraint in constraints {
-                writer.check_constraint(
-                    &format!("{holder}{}", c_field(field)),
-                    field_type,
-                    constraint,
-                    &format!("{label}: {field}"),
-                );
+                writer.check_constraint(&place, field_type, constraint, &what);
             }
+
+            writer.check_contents(&place, field_type, written, &what);
         }
 
         self.add_check(writer, &signature);

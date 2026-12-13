@@ -30,7 +30,8 @@ impl<'a> Generator<'a> {
         parameters
             .iter()
             .map(|p| {
-                let ty = self.parameter_type(context, lower(p), &p.constraints);
+                let written = p.types.first();
+                let ty = self.written_parameter_type(context, lower(p), &p.constraints, written);
                 (p.name.name.clone(), ty)
             })
             .collect()

@@ -47,6 +47,7 @@ mod sorting;
 mod tasks;
 
 use croft_analysis::manifest::Processes;
+use croft_analysis::Type;
 
 use crate::{GeneratedFile, Generator};
 
@@ -260,6 +261,15 @@ impl<'a> Generator<'a> {
             .collect()
     }
 
+    /// The type of every header map in Std.Http: names of up to 64
+    /// characters, and values of up to the target's `header_length`.
+    pub(crate) fn http_headers(&self) -> Type {
+        Type::map(
+            self.text_type(64),
+            self.text_type(i64::from(self.server.header_length)),
+        )
+    }
+
     /// The prototype of each native function the adapters call, once each.
     fn native_prototypes(&self) -> String {
         let mut natives = self.natives.borrow().clone();
@@ -270,6 +280,19 @@ impl<'a> Generator<'a> {
             .into_iter()
             .map(|(_, prototype)| format!("{prototype}\n"))
             .collect();
+
+        // Std.Http's natives name its header maps by this one name, since
+        // their C type changes with the target's `header_length`.
+        let http = self.program.contexts.contains_key("Std.Http");
+        let headers = self.canonical(&self.http_headers());
+
+        if http && self.used_types.borrow().1.contains(&headers) {
+            let headers = self.c_type(&headers);
+
+            out.push_str(&format!(
+                "/* Std.Http's header maps, whose values the target's `header_length` sizes. */\ntypedef {headers} croft_http_headers;\n#ifdef CROFT_INDEX_{headers}\n#define CROFT_INDEX_croft_http_headers CROFT_INDEX_{headers}\n#endif\n"
+            ));
+        }
 
         let serves = (self.bindings.values())
             .any(|adapter| adapter.context == "Std.Http" && adapter.name == "SocketServer");

@@ -50,9 +50,26 @@ fn is_type_parameter(name: &str) -> bool {
 impl<'a> Checker<'a> {
     /// A written type names a type, with as many type arguments as it takes.
     /// With `generic`, a type parameter such as `T` is a type too.
-    pub(super) fn check_type(&mut self, scope: &Scope, ty: &TypeExpr, generic: bool) {
-        for argument in &ty.arguments {
+    pub(super) fn check_type(&mut self, scope: &Scope<'a>, ty: &TypeExpr, generic: bool) {
+        for (index, argument) in ty.arguments.iter().enumerate() {
             self.check_type(scope, argument, generic);
+
+            // An error is checked where it's made, by its own fields.
+            if index == 1 && ty.path.text() == "Result" {
+                if let Some(constraint) = &argument.constraint {
+                    let message = format!(
+                        "a `Result`'s error type can't take a constraint, since each error is \
+                         checked by its own fields where it's made: take `where {}` off `{}`",
+                        constraint.text(),
+                        argument.path.text()
+                    );
+
+                    self.error(message, constraint.name.span());
+                    continue;
+                }
+            }
+
+            self.check_argument_constraint(scope, argument);
         }
 
         let name = type_name(&ty.path);
@@ -226,6 +243,22 @@ impl<'a> Checker<'a> {
         }
     }
 
+    /// A type argument's own constraint, `Length(0, 8)` in `List<String
+    /// where Length(0, 8)>`, names a constraint, takes the right arguments
+    /// and checks values of the argument's type. Its arguments read only
+    /// constants, as a field's do.
+    fn check_argument_constraint(&mut self, scope: &Scope<'a>, argument: &TypeExpr) {
+        let Some(constraint) = &argument.constraint else {
+            return;
+        };
+
+        self.check_constraint_use(scope, constraint);
+
+        let ty = self.lower_type(scope, argument);
+        let mut body = BodyChecker::new(self, *scope, BodyKind::Constant, ty.clone());
+        body.check_arguments_of(constraint, &ty);
+    }
+
     /// Each field is declared once, and its type and constraints are checked.
     /// A field's constraints read only constants. Starting values are
     /// checked with the bodies.
@@ -254,7 +287,7 @@ impl<'a> Checker<'a> {
     /// Each parameter is declared once, with a type, and constraints that fit `place`.
     pub(super) fn check_parameters(
         &mut self,
-        scope: &Scope,
+        scope: &Scope<'a>,
         parameters: &[Parameter],
         generic: bool,
         place: ConstraintPlace,

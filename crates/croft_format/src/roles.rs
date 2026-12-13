@@ -107,17 +107,34 @@ fn starts_type_arguments(tokens: &[Token], index: usize) -> bool {
 }
 
 /// The index of the `>` or `>>` that closes the `<` at `open`, when only
-/// names, dots, commas, numbers and nested type arguments come between.
+/// names, dots, commas, numbers, nested type arguments and a type argument's
+/// constraint come between: `where` and the constraint's name, with its
+/// arguments in brackets, which may hold anything.
 fn closing_bracket(tokens: &[Token], open: usize) -> Option<usize> {
     let mut depth: i32 = 1;
+    let mut brackets: i32 = 0;
 
     for (index, token) in tokens.iter().enumerate().skip(open + 1) {
         if token.newline_before {
             return None;
         }
 
+        if brackets > 0 {
+            match token.kind {
+                TokenKind::LeftParen => brackets += 1,
+                TokenKind::RightParen => brackets -= 1,
+                _ => {}
+            }
+
+            continue;
+        }
+
         match token.kind {
             TokenKind::Identifier(_) | TokenKind::Dot | TokenKind::Comma | TokenKind::Int(_) => {}
+            TokenKind::Keyword(Keyword::Where) => {}
+            TokenKind::LeftParen if matches!(tokens[index - 1].kind, TokenKind::Identifier(_)) => {
+                brackets = 1;
+            }
             TokenKind::Less => depth += 1,
             TokenKind::Greater => depth -= 1,
             TokenKind::ShiftRight => depth -= 2,
@@ -139,12 +156,16 @@ fn mark_type_arguments(tokens: &[Token], open: usize, roles: &mut [Role]) {
         return;
     };
 
+    let mut brackets = 0;
+
     for index in open..=close {
-        if matches!(
-            tokens[index].kind,
-            TokenKind::Less | TokenKind::Greater | TokenKind::ShiftRight
-        ) {
-            roles[index] = Role::TypeBracket;
+        match tokens[index].kind {
+            TokenKind::LeftParen => brackets += 1,
+            TokenKind::RightParen => brackets -= 1,
+            TokenKind::Less | TokenKind::Greater | TokenKind::ShiftRight if brackets == 0 => {
+                roles[index] = Role::TypeBracket;
+            }
+            _ => {}
         }
     }
 }

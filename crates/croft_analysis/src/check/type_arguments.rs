@@ -14,16 +14,11 @@ impl<'a> Checker<'a> {
     /// A type written out, so it can be an instance's type argument in the
     /// context that uses it, or `None` for a type that can't be written.
     pub(super) fn type_expr_of(&self, ty: &Type, context: &str) -> Option<TypeExpr> {
-        let simple = |name: &str| TypeExpr {
-            path: path_of(name),
-            arguments: Vec::new(),
-            number: None,
-        };
+        let simple = |name: &str| TypeExpr::named(path_of(name));
 
         let generic = |name: &str, arguments: Vec<TypeExpr>| TypeExpr {
-            path: path_of(name),
             arguments,
-            number: None,
+            ..TypeExpr::named(path_of(name))
         };
 
         Some(match ty {

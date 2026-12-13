@@ -3,7 +3,7 @@
 
 use croft_syntax::ast::{
     Argument, ConstDecl, ConstraintUse, Expr, ExprId, ExprKind, Field, FieldValue, FunctionDecl,
-    Parameter, Statement,
+    Parameter, Statement, TypeExpr,
 };
 
 use super::BodyChecker;
@@ -24,7 +24,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
     pub(super) fn check_known_arguments(
         &mut self,
         arguments: &[Argument],
-        parameters: &[(&str, &[ConstraintUse])],
+        parameters: &[Constrained<'_>],
         owner: &Scope<'a>,
         callee: &str,
     ) {
@@ -34,7 +34,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             .map(|argument| {
                 let index = match &argument.name {
                     Some(name) => {
-                        (parameters.iter()).position(|(parameter, _)| *parameter == name.name)
+                        (parameters.iter()).position(|(parameter, _, _)| *parameter == name.name)
                     }
                     None => {
                         position += 1;
@@ -48,13 +48,14 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
         let given: Bindings = (matched.iter())
             .filter_map(|(argument, index)| {
-                let (name, _) = parameters.get((*index)?)?;
+                let (name, _, _) = parameters.get((*index)?)?;
                 Some((name.to_string(), self.known_local_value(&argument.value)?))
             })
             .collect();
 
         for (argument, index) in matched {
-            let Some((name, constraints)) = index.and_then(|index| parameters.get(index)) else {
+            let Some((name, constraints, written)) = index.and_then(|index| parameters.get(index))
+            else {
                 continue;
             };
 
@@ -62,25 +63,36 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 owner,
                 given: &format!("`{callee}` is given"),
                 name,
+                part: "",
                 bindings: &given,
             };
 
             self.check_known_value_with(&argument.value, constraints, &place);
+
+            if let Some(written) = written {
+                self.check_known_contents(&argument.value, written, &place);
+            }
         }
     }
 
-    /// The name and constraints of each parameter, in order.
-    pub(super) fn parameter_constraints(parameters: &[Parameter]) -> Vec<(&str, &[ConstraintUse])> {
+    /// The name, constraints and written type of each parameter, in order.
+    pub(super) fn parameter_constraints(parameters: &[Parameter]) -> Vec<Constrained<'_>> {
         (parameters.iter())
-            .map(|p| (p.name.name.as_str(), p.constraints.as_slice()))
+            .map(|p| {
+                (
+                    p.name.name.as_str(),
+                    p.constraints.as_slice(),
+                    p.types.first(),
+                )
+            })
             .collect()
     }
 
-    /// The name and constraints of each field, in order, as a variant's or a
-    /// single value's arguments are matched to them.
-    pub(super) fn field_constraints(fields: &[Field]) -> Vec<(&str, &[ConstraintUse])> {
+    /// The name, constraints and written type of each field, in order, as a
+    /// variant's or a single value's arguments are matched to them.
+    pub(super) fn field_constraints(fields: &[Field]) -> Vec<Constrained<'_>> {
         (fields.iter())
-            .map(|f| (f.name.name.as_str(), f.constraints.as_slice()))
+            .map(|f| (f.name.name.as_str(), f.constraints.as_slice(), Some(&f.ty)))
             .collect()
     }
 
@@ -116,7 +128,111 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         let given = format!("`{}` is given", named.name);
 
         self.check_known_value(value, &field.constraints, &owner, &given, &field.name.name);
+        self.check_known_field_contents(value, field, &owner, &given);
         self.check_field_room(named, field, value);
+    }
+
+    /// Checks what a known value given to `field` holds against the
+    /// constraints of the field's type arguments.
+    pub(super) fn check_known_field_contents(
+        &mut self,
+        value: &Expr,
+        field: &Field,
+        owner: &Scope<'a>,
+        given: &str,
+    ) {
+        let place = KnownPlace {
+            owner,
+            given,
+            name: &field.name.name,
+            part: "",
+            bindings: &Bindings::new(),
+        };
+
+        self.check_known_contents(value, &field.ty, &place);
+    }
+
+    /// Checks what a `let`'s first value holds against the constraints of
+    /// its written type's arguments: `let words: List<String where
+    /// Length(0, 2)> = ["ab", "cde"]` breaks it with `"cde"`.
+    pub(super) fn check_known_let_contents(
+        &mut self,
+        name: &str,
+        written: &TypeExpr,
+        value: &Expr,
+    ) {
+        let owner = self.scope;
+        let bindings = self.known_locals();
+        let given = "the `let` is given".to_string();
+
+        let place = KnownPlace {
+            owner: &owner,
+            given: &given,
+            name,
+            part: "",
+            bindings: &bindings,
+        };
+
+        self.check_known_contents(value, written, &place);
+    }
+
+    /// Checks each item, key or value written in `value`, a list or map
+    /// literal, `Some(...)` or `Ok(...)`, against the constraint `written`
+    /// gives its type argument, however deep: `["mast", "sails"]` for a
+    /// `List<String where Length(0, 4)>` breaks it with `"sails"`.
+    pub(super) fn check_known_contents(
+        &mut self,
+        value: &Expr,
+        written: &TypeExpr,
+        place: &KnownPlace<'_, 'a>,
+    ) {
+        if !written.arguments.iter().any(has_constraint) {
+            return;
+        }
+
+        // Each part written in the literal, with the type argument it's of
+        // and how a message names it.
+        let parts: Vec<(&Expr, usize, &str)> = match (&value.kind, written.path.text().as_str()) {
+            (ExprKind::List(items), "List" | "Set") => {
+                items.iter().map(|item| (item, 0, "an item of ")).collect()
+            }
+            (ExprKind::Map(entries), "Map") => (entries.iter())
+                .flat_map(|(key, item)| [(key, 0, "a key of "), (item, 1, "a value of ")])
+                .collect(),
+            (ExprKind::Call(callee, arguments), "Option" | "Result") => {
+                let wraps = match &callee.kind {
+                    ExprKind::Name(name) => name == "Some" || name == "Ok",
+                    _ => false,
+                };
+
+                match arguments.as_slice() {
+                    [argument] if wraps => vec![(&argument.value, 0, "the value of ")],
+                    _ => Vec::new(),
+                }
+            }
+            _ => Vec::new(),
+        };
+
+        for (part, index, named) in parts {
+            let Some(argument) = written.arguments.get(index) else {
+                continue;
+            };
+
+            let inner = KnownPlace {
+                part: named,
+                ..*place
+            };
+
+            if let Some(constraint) = &argument.constraint {
+                self.check_known_value_with(
+                    part,
+                    std::slice::from_ref(constraint.as_ref()),
+                    &inner,
+                );
+            }
+
+            self.check_known_contents(part, argument, &inner);
+        }
     }
 
     /// Reports a string field with no `Length` given known text longer than
@@ -246,6 +362,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             owner,
             given,
             name,
+            part: "",
             bindings: &Bindings::new(),
         };
 
@@ -279,9 +396,10 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             }
 
             let mut message = format!(
-                "{} `{}` for `{}`, which breaks `{}`",
+                "{} `{}` for {}`{}`, which breaks `{}`",
                 place.given,
                 known.describe(),
+                place.part,
                 place.name,
                 constraint.text()
             );
@@ -430,13 +548,26 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
     }
 }
 
+/// A parameter's or field's name, its constraints and its written type,
+/// when it has one: an identity's value has none.
+pub(super) type Constrained<'d> = (&'d str, &'d [ConstraintUse], Option<&'d TypeExpr>);
+
 /// Where a known value goes: the scope its constraints are written in, how
-/// messages say it was given, and the known values of the names they can read.
-struct KnownPlace<'p, 'a> {
+/// messages say it was given, the part of the place it is, such as "an item
+/// of ", and the known values of the names they can read.
+#[derive(Clone, Copy)]
+pub(super) struct KnownPlace<'p, 'a> {
     owner: &'p Scope<'a>,
     given: &'p str,
     name: &'p str,
+    part: &'p str,
     bindings: &'p Bindings,
+}
+
+/// Whether `ty`'s own constraint, or one on any type argument inside it,
+/// is there to check.
+fn has_constraint(ty: &TypeExpr) -> bool {
+    ty.constraint.is_some() || ty.arguments.iter().any(has_constraint)
 }
 
 /// "`low` given `5`", with `said` as the word between, for each name in

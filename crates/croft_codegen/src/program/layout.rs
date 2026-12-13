@@ -5,6 +5,7 @@ use croft_analysis::symbols::SymbolKind;
 use croft_analysis::types::Resolved;
 use croft_analysis::Type;
 
+use crate::types::fields::is_text_or_bytes;
 use crate::Generator;
 
 impl<'a> Generator<'a> {
@@ -57,7 +58,8 @@ impl<'a> Generator<'a> {
                 let fields: i64 = (self.struct_fields(named).into_iter())
                     .filter(|(field, _, _)| self.flag_bit(named, field).is_none())
                     .map(|(field, ty, _)| match self.own_size(named, &field) {
-                        Some(Type::SizedList(..)) | None => self.serialized_size(&ty),
+                        Some(kept) if !is_text_or_bytes(&kept) => self.serialized_size(&ty),
+                        None => self.serialized_size(&ty),
                         Some(kept) => 2 + self.bound(&kept),
                     })
                     .sum();
@@ -111,7 +113,9 @@ impl<'a> Generator<'a> {
                 let fields: Vec<String> = (self.struct_fields(named).into_iter())
                     .map(|(name, ty, _)| match self.own_size(named, &name) {
                         Some(Type::SizedBytes(capacity)) => format!("{name}:Bytes<{capacity}>"),
-                        Some(Type::SizedList(..)) => format!("{name}:{}", self.layout(&ty)),
+                        Some(kept) if !is_text_or_bytes(&kept) => {
+                            format!("{name}:{}", self.layout(&ty))
+                        }
                         Some(kept) => format!("{name}:String<{}>", self.bound(&kept)),
                         None if self.flag_bit(named, &name).is_some() => format!("{name}:Flag"),
                         None => format!("{name}:{}", self.layout(&ty)),

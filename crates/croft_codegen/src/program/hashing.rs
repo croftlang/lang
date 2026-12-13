@@ -108,7 +108,17 @@ impl<'a> Generator<'a> {
             let call = format!("{name}(");
             let macro_name = format!("CROFT_INDEX_{c_type}");
 
-            let called = (written.iter()).any(|c| c.contains(&call) || c.contains(&macro_name));
+            // Std.Http's adapters fill their header maps through the name
+            // `program.h` gives that type, whatever the target sizes it at.
+            let headers = self.program.contexts.contains_key("Std.Http")
+                && self.canonical(&self.http_headers()) == ty;
+            let alias = headers.then_some("CROFT_INDEX_croft_http_headers");
+
+            let called = (written.iter()).any(|c| {
+                c.contains(&call)
+                    || c.contains(&macro_name)
+                    || alias.is_some_and(|alias| c.contains(alias))
+            });
 
             if !called {
                 continue;

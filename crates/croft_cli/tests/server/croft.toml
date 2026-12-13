@@ -28,7 +28,8 @@ Server = "SocketServer"
 body_length = 4096
 processes = 2
 
-# The same server, taking paths of up to 16 characters.
+# The same server, taking paths of up to 16 characters and header values of
+# up to 40.
 [target.short]
 main = "Echo.run"
 tasks = 8
@@ -39,6 +40,7 @@ Server = "SocketServer"
 [target.short.server]
 body_length = 4096
 path_length = 16
+header_length = 40
 
 # A server whose tasks fail before they read, with a short request timeout.
 [target.unread]

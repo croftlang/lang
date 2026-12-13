@@ -5,8 +5,9 @@ use std::collections::{HashMap, HashSet};
 use croft_analysis::{Meaning, Type};
 use croft_syntax::ast::{Argument, Expr, ExprKind, Statement};
 
-use super::{usage, Returns, Writer};
+use super::{has_contents_constraint, usage, Returns, Writer};
 use crate::names::c_local;
+use crate::types::fields::is_text_or_bytes;
 use crate::types::width::width_for;
 
 impl<'g, 'a> Writer<'g, 'a> {
@@ -78,14 +79,29 @@ impl<'g, 'a> Writer<'g, 'a> {
             match statement {
                 Statement::Let {
                     name,
+                    ty: written,
                     constraints,
                     value,
-                    ..
                 } => {
                     let ty = self.gen.facts.kept_as(value.id).clone();
 
                     self.let_constraints
                         .insert(name.name.clone(), constraints.clone());
+
+                    // A type whose arguments have constraints, `List<String
+                    // where Length(0, 8)>`, keeps what it holds in their sizes.
+                    let written = written.as_ref().filter(|w| has_contents_constraint(w));
+                    let ty = match written {
+                        Some(written) => {
+                            self.let_types.insert(name.name.clone(), written.clone());
+                            self.gen
+                                .sized_contents(&self.context, &ty, written, constraints)
+                        }
+                        None => {
+                            self.let_types.remove(&name.name);
+                            ty
+                        }
+                    };
 
                     // Its constraints' arguments are worked out once, here,
                     // and each later check reads them as they were.
@@ -97,6 +113,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                     held = self.hold_still(value);
 
                     if constraints.is_empty()
+                        && written.is_none()
                         && !usage::statements_use(&statements[index + 1..], &name.name)
                     {
                         // Never read: work it out for its effects, with no variable.
@@ -143,10 +160,16 @@ impl<'g, 'a> Writer<'g, 'a> {
 
                         (c, ty)
                     } else {
-                        let (c, bounded) = self.eval(value, Some(&ty));
-                        let kept = self.gen.keep_bound(&bounded, &ty);
-                        let kept = self.within_written_length(kept, &ty, constraints);
-                        (self.convert(c, &bounded, &kept), kept)
+                        // One whose written type sizes what it holds is made
+                        // in that type, as a field is.
+                        if written.is_some() {
+                            (self.value(value, &ty), ty.clone())
+                        } else {
+                            let (c, bounded) = self.eval(value, Some(&ty));
+                            let kept = self.gen.keep_bound(&bounded, &ty);
+                            let kept = self.within_written_length(kept, &ty, constraints);
+                            (self.convert(c, &bounded, &kept), kept)
+                        }
                     };
 
                     (self.gen).note_let_size(&self.context, name.span, &ty, constraints, set_later);
@@ -190,7 +213,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
                     // Adding to the list, set, map, string or `Bytes` being set needs no copy of it.
                     let place_type = match &kept_in_own_size {
-                        Some(kept @ Type::SizedList(..)) => kept.clone(),
+                        Some(kept) if !is_text_or_bytes(kept) => kept.clone(),
                         _ => ty.clone(),
                     };
 
@@ -352,6 +375,10 @@ impl<'g, 'a> Writer<'g, 'a> {
         for (index, constraint) in constraints.iter().enumerate() {
             let arguments = held.get(index).map_or(&[][..], Vec::as_slice);
             self.check_constraint_with(&value, &ty, constraint, arguments, &what);
+        }
+
+        if let Some(written) = self.let_types.get(name).cloned() {
+            self.check_contents(&value, &ty, &written, &what);
         }
     }
 

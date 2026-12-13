@@ -44,6 +44,7 @@ pub const DEFAULT_SERVER_SETTINGS: ServerSettings = ServerSettings {
     body_length: 16384,
     path_length: 1024,
     query_length: 1024,
+    header_length: 256,
     processes: Processes::Count(1),
 };
 
@@ -77,6 +78,10 @@ pub struct ServerSettings {
     /// `query_length`: the most characters a `Request`'s query holds, the
     /// value of `Std.Http`'s `QUERY_LENGTH`.
     pub query_length: u16,
+    /// `header_length`: the most characters a header's value holds in any
+    /// of `Std.Http`'s header maps, the value of `Std.Http`'s
+    /// `HEADER_LENGTH`.
+    pub header_length: u16,
     /// `processes`: how many processes the server runs in.
     pub processes: Processes,
 }

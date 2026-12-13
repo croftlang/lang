@@ -53,10 +53,20 @@ impl Request {
 }
 
 /// The name of an instance: the template's name with its type arguments,
-/// such as `Pair<Int, String>`.
+/// such as `Pair<Int, String>`, and any constraint a type argument has, so
+/// `Pair<String where Length(0, 8), Int>` is an instance of its own.
 pub fn instance_name(template: &str, arguments: &[TypeExpr]) -> String {
-    let arguments: Vec<String> = arguments.iter().map(TypeExpr::text).collect();
-    format!("{template}<{}>", arguments.join(", "))
+    let wrapped = TypeExpr {
+        arguments: arguments.to_vec(),
+        ..TypeExpr::named(croft_syntax::ast::Path {
+            segments: vec![croft_syntax::ast::Identifier {
+                name: template.to_string(),
+                span: croft_syntax::Span::default(),
+            }],
+        })
+    };
+
+    wrapped.text()
 }
 
 /// Whether a type parameter's name is a single capital letter, such as `T`.

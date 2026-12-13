@@ -8,7 +8,7 @@ use croft_analysis::Type;
 use croft_syntax::ast::{ConstraintUse, ExprKind};
 
 use super::super::types::define::struct_definition;
-use super::constraints::CheckPlace;
+use super::constraints::{CheckPlace, Checked};
 use crate::function::{OwnFields, Returns, Writer};
 use crate::names::{c_field, c_member_name, c_name, c_parameter};
 use crate::Generator;
@@ -135,15 +135,13 @@ impl<'a> Generator<'a> {
                     label: &label,
                 };
 
-                let constraints = expected
-                    .parameters
-                    .iter()
-                    .map(|(_, _, constraints)| *constraints);
+                let declared = (expected.parameters.iter()).zip(&expected.parameter_types);
 
-                let checked: Vec<(String, Type, &[croft_syntax::ast::ConstraintUse])> =
-                    (parameters.iter().zip(constraints))
-                        .map(|((n, ty), constraints)| (n.clone(), ty.clone(), constraints))
-                        .collect();
+                let checked: Vec<Checked> = (parameters.iter().zip(declared))
+                    .map(|((n, ty), ((_, _, constraints), written))| {
+                        (n.clone(), ty.clone(), *constraints, *written)
+                    })
+                    .collect();
 
                 let passed: Vec<String> = renamed.iter().map(|(n, _)| c_parameter(n)).collect();
 
@@ -167,9 +165,13 @@ impl<'a> Generator<'a> {
                     let value = writer
                         .growing_into(length, |writer| writer.value_into("(*out)", body, &result));
 
-                    if let Some(check) =
-                        self.result_check(&function, &place, &result, expected.result_constraints)
-                    {
+                    if let Some(check) = self.result_check(
+                        &function,
+                        &place,
+                        &result,
+                        expected.result_constraints,
+                        expected.result_type,
+                    ) {
                         let passed = writer.pass(value.clone(), &result);
                         writer.checked_call(&format!("{check}({passed});"));
                     }

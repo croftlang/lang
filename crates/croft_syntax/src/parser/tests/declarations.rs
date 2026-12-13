@@ -61,6 +61,57 @@ fn reads_rules_on_fields_and_parameters() {
 }
 
 #[test]
+fn reads_a_constraint_on_each_type_argument() {
+    let source = "context Port {\n    value Manifest {\n        names: Map<String where Length(0, 64), String where Length(0, 256)> where Length(0, 16)\n        crew: List<List<String where Length(1, 8)> where Length(0, 4)>\n    }\n}";
+    let file = parse_ok(source);
+    let items = &only_context(&file).items;
+
+    let ContextItem::Value(manifest) = &items[0] else {
+        panic!("expected a value")
+    };
+
+    let names = &manifest.fields[0];
+    let lengths: Vec<String> = (names.ty.arguments.iter())
+        .map(|argument| {
+            argument
+                .constraint
+                .as_ref()
+                .map_or(String::new(), |c| c.text())
+        })
+        .collect();
+
+    assert_eq!(lengths, ["Length(0, 64)", "Length(0, 256)"]);
+    assert_eq!(names.constraints.len(), 1);
+
+    let rows = &manifest.fields[1].ty.arguments[0];
+    assert_eq!(
+        rows.constraint.as_ref().map(|c| c.text()),
+        Some("Length(0, 4)".to_string())
+    );
+    assert!(rows.arguments[0].constraint.is_some());
+}
+
+#[test]
+fn explains_that_each_goes_after_the_whole_type() {
+    let source = "context Port {\n    value Manifest {\n        names: List<String where each Length(0, 8)>\n    }\n}";
+
+    assert_eq!(
+        parse_error(source),
+        "`each` can't go inside angle brackets: write it after the whole type, as in `List<String> where each Alive`"
+    );
+}
+
+#[test]
+fn explains_that_a_type_argument_fails_with_no_error() {
+    let source = "context Port {\n    fn load(names: List<String where Length(0, 8) or TooLong>): Int = 0\n}";
+
+    assert_eq!(
+        parse_error(source),
+        "a type argument's constraint can't name an error with `or`: put the constraint after the whole type instead"
+    );
+}
+
+#[test]
 fn reads_a_contract_with_constraints_and_calls() {
     let source = "context Dungeon {\n    service Play {\n        fn run(id: RoomId): Unit {\n            \
                   calls { Keyboard, Screen }\n            id > 0 or NotFound\n        } = Unit\n    }\n}";

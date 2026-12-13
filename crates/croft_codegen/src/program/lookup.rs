@@ -6,6 +6,7 @@ use croft_analysis::types::Resolved;
 use croft_analysis::Type;
 use croft_syntax::ast::{ConstraintUse, ExprKind};
 
+use crate::function::has_contents_constraint;
 use crate::names::c_field;
 use crate::Generator;
 
@@ -70,9 +71,11 @@ impl<'a> Generator<'a> {
         let operations = self.model.operations_of(port);
         let operation = operations.into_iter().find(|op| op.name == operation);
 
-        (operation.into_iter().flat_map(|op| op.parameters))
-            .map(|(name, ty, constraints)| {
-                (name, self.parameter_type(&port.context, ty, constraints))
+        (operation.into_iter())
+            .flat_map(|op| op.parameters.into_iter().zip(op.parameter_types))
+            .map(|((name, ty, constraints), written)| {
+                let ty = self.written_parameter_type(&port.context, ty, constraints, written);
+                (name, ty)
             })
             .collect()
     }
@@ -139,6 +142,15 @@ impl<'a> Generator<'a> {
 
         let declared = self.function_result(&found.context, decl);
 
+        // A result whose type arguments have constraints keeps what it holds
+        // in their sizes.
+        if let Some(written) = (decl.return_type.as_ref()).filter(|w| has_contents_constraint(w)) {
+            let constraints = &decl.return_constraints;
+            let ty =
+                self.written_parameter_type(&found.context, declared, constraints, Some(written));
+            return Some(ty);
+        }
+
         if self
             .length_bound(&found.context, &decl.return_constraints)
             .is_some()
@@ -193,7 +205,12 @@ impl<'a> Generator<'a> {
             return with_bytes(&op.result, &self.bytes_type(most));
         }
 
-        self.parameter_type(&port.context, op.result, op.result_constraints)
+        self.written_parameter_type(
+            &port.context,
+            op.result,
+            op.result_constraints,
+            op.result_type,
+        )
     }
 
     /// The name a `Length` among `constraints` gives as its most, such as

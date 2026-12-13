@@ -52,10 +52,26 @@ pub struct TypeExpr {
     pub arguments: Vec<TypeExpr>,
     /// A number in place of type arguments, such as the places in `Decimal<2>`.
     pub number: Option<i64>,
+    /// The one constraint a type argument may have, inside the angle
+    /// brackets: the `Length(0, 8)` in `List<String where Length(0, 8)>`.
+    /// Only type arguments have one; a type on its own takes its constraints
+    /// from the `where` after it.
+    pub constraint: Option<Box<ConstraintUse>>,
 }
 
 impl TypeExpr {
-    /// The type as written, with one space after each comma: `Map<String, Int>`.
+    /// A type with no type arguments and no constraint: `Int`, `Room.Enemy`.
+    pub fn named(path: Path) -> TypeExpr {
+        TypeExpr {
+            path,
+            arguments: Vec::new(),
+            number: None,
+            constraint: None,
+        }
+    }
+
+    /// The type as written, with one space after each comma: `Map<String, Int>`,
+    /// or `List<String where Length(0, 8)>` with a type argument's constraint.
     pub fn text(&self) -> String {
         let mut text = String::new();
         self.write_text(&mut text);
@@ -85,6 +101,11 @@ impl TypeExpr {
             }
 
             argument.write_text(text);
+
+            if let Some(constraint) = &argument.constraint {
+                text.push_str(" where ");
+                text.push_str(&constraint.text());
+            }
         }
 
         text.push('>');

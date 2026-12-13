@@ -46,6 +46,7 @@ mod standard;
 mod starting_values;
 mod tasks;
 mod text;
+mod type_argument_constraints;
 mod type_cycles;
 mod zero_argument_methods;
 
