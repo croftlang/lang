@@ -230,29 +230,27 @@ impl Sizes {
     ) {
         // A type argument's own `Length`, as in `List<String where Length(0,
         // 8)>`, counts as much as one on a field does, and so does an `each
-        // Length` on a list's items.
+        // Length` on a list's items. Each argument is visited once, with
+        // both, so nested lists take as many steps as they have levels.
+        let is_list = type_name(&ty.path) == "List" && ty.arguments.len() == 1;
+
         for argument in &ty.arguments {
-            let own = argument.constraint.as_deref().map(std::slice::from_ref);
-            self.add(
-                program,
-                model,
-                context,
-                aggregate,
-                argument,
-                own.unwrap_or(&[]),
-            );
-        }
+            let mut own: Vec<ConstraintUse> =
+                argument.constraint.iter().map(|c| (**c).clone()).collect();
 
-        if let ("List", [item]) = (type_name(&ty.path).as_str(), ty.arguments.as_slice()) {
-            let each: Vec<ConstraintUse> = (constraints.iter())
-                .filter(|c| c.each)
-                .map(|c| ConstraintUse {
-                    each: false,
-                    ..c.clone()
-                })
-                .collect();
+            if is_list {
+                own.extend(
+                    constraints
+                        .iter()
+                        .filter(|c| c.each)
+                        .map(|c| ConstraintUse {
+                            each: false,
+                            ..c.clone()
+                        }),
+                );
+            }
 
-            self.add(program, model, context, aggregate, item, &each);
+            self.add(program, model, context, aggregate, argument, &own);
         }
 
         let Some(longest) = constraints
