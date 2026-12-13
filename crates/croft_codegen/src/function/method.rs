@@ -73,15 +73,8 @@ impl<'g, 'a> Writer<'g, 'a> {
                 let (bytes, bounded) = self.bytes_place(receiver);
                 self.bytes_method((&bytes, &bounded), name, arguments, ty)
             }
-            Type::Decimal(places) if name == "to_string" => {
-                let number = self.value(receiver, &Type::Decimal(*places));
-                let temp = self.temp(&Type::String);
-
-                self.line(format!(
-                    "croft_decimal_to_string({number}, {places}, CROFT_OUT({temp}));"
-                ));
-
-                temp
+            Type::Int | Type::Float | Type::Decimal(_) if name == "to_string" => {
+                self.number_text(receiver, &receiver_type).0
             }
             Type::Decimal(places) if name == "round" => {
                 let number = self.value(receiver, &Type::Decimal(*places));
@@ -90,22 +83,6 @@ impl<'g, 'a> Writer<'g, 'a> {
                     "croft_divide_even({number}, {}L)",
                     crate::types::constant::scale(*places)
                 )
-            }
-            Type::Int if name == "to_string" => {
-                let number = self.value(receiver, &Type::Int);
-                let digits = self.gen.text_type(INT_DIGITS);
-                let temp = self.temp(&digits);
-                self.line(format!("croft_int_to_string({number}, CROFT_OUT({temp}));"));
-                temp
-            }
-            Type::Float if name == "to_string" => {
-                let number = self.value(receiver, &Type::Float);
-                let digits = self.gen.text_type(FLOAT_DIGITS);
-                let temp = self.temp(&digits);
-                self.line(format!(
-                    "croft_float_to_string({number}, CROFT_OUT({temp}));"
-                ));
-                temp
             }
             Type::Int if name == "to_hex" => {
                 let number = self.value(receiver, &Type::Int);
@@ -134,6 +111,28 @@ impl<'g, 'a> Writer<'g, 'a> {
             }
             _ => "0".to_string(),
         }
+    }
+
+    /// `number.to_string()` for a number of type `ty`: a temporary holding
+    /// the text, and its type, sized for the longest text the type can give.
+    pub(super) fn number_text(&mut self, number: &Expr, ty: &Type) -> (String, Type) {
+        let (digits, function) = match ty {
+            Type::Float => (self.gen.text_type(FLOAT_DIGITS), "croft_float_to_string"),
+            Type::Decimal(_) => (Type::String, "croft_decimal_to_string"),
+            _ => (self.gen.text_type(INT_DIGITS), "croft_int_to_string"),
+        };
+
+        let value = self.value(number, ty);
+        let temp = self.temp(&digits);
+
+        let arguments = match ty {
+            Type::Decimal(places) => format!("{value}, {places}"),
+            _ => value,
+        };
+
+        self.line(format!("{function}({arguments}, CROFT_OUT({temp}));"));
+
+        (temp, digits)
     }
 
     /// A port operation calls the adapter this target binds to the port.
@@ -326,9 +325,41 @@ impl<'g, 'a> Writer<'g, 'a> {
         item_type: &Type,
         result: &Type,
     ) -> String {
+        self.in_lambda(arguments, item, item_type, |writer, body| {
+            writer.value(body, result)
+        })
+        .unwrap_or_else(|| "0".to_string())
+    }
+
+    /// Calls the lambda argument with `item`, as `lambda` does, giving its
+    /// value and the type it's kept in: `result`, or a string or `Bytes`
+    /// with room for a longer value the lambda is known to give.
+    pub fn lambda_with_room(
+        &mut self,
+        arguments: &[Argument],
+        item: String,
+        item_type: &Type,
+        result: &Type,
+    ) -> (String, Type) {
+        self.in_lambda(arguments, item, item_type, |writer, body| {
+            writer.value_with_room(body, result)
+        })
+        .unwrap_or_else(|| ("0".to_string(), result.clone()))
+    }
+
+    /// Writes the body of the lambda argument with its parameter naming
+    /// `item`, of `item_type`, through `write`; nothing when the first
+    /// argument isn't a lambda.
+    fn in_lambda<T>(
+        &mut self,
+        arguments: &[Argument],
+        item: String,
+        item_type: &Type,
+        write: impl FnOnce(&mut Self, &Expr) -> T,
+    ) -> Option<T> {
         let Some(ExprKind::Lambda(parameters, body)) = arguments.first().map(|a| &a.value.kind)
         else {
-            return "0".to_string();
+            return None;
         };
 
         self.push_scope();
@@ -337,10 +368,10 @@ impl<'g, 'a> Writer<'g, 'a> {
             self.bind(&parameter.name, item, item_type.clone());
         }
 
-        let value = self.value(body, result);
+        let value = write(self, body);
 
         self.pop_scope();
 
-        value
+        Some(value)
     }
 }

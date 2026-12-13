@@ -5,7 +5,6 @@ use croft_syntax::ast::{BinaryOp, Expr, ExprKind};
 
 use super::range::{combine, is_atom, Span, WHOLE_LOW};
 use super::Writer;
-use crate::names::c_string;
 use crate::types::bounds::{is_bytes, is_string, list_item};
 use crate::types::constant::evaluate;
 
@@ -431,7 +430,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
             tests.push(format!(
                 "croft_string_equal({item}, croft_string_view_from({}, {}))",
-                c_string(text),
+                self.gen.c_text(text),
                 text.len()
             ));
         }

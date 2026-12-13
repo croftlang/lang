@@ -70,6 +70,7 @@ pub(crate) fn ends_value(tokens: &[Token], roles: &[Role], index: usize) -> bool
         | TokenKind::Int(_)
         | TokenKind::Float(_)
         | TokenKind::String(_)
+        | TokenKind::Interpolated(_)
         | TokenKind::RightParen
         | TokenKind::RightBracket
         | TokenKind::RightBrace

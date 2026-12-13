@@ -4,7 +4,6 @@ use croft_analysis::Type;
 use croft_syntax::ast::{Argument, ExprKind};
 
 use super::Writer;
-use crate::names::c_string;
 
 impl<'g, 'a> Writer<'g, 'a> {
     /// A method of `option`, an option of `item`.
@@ -62,7 +61,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
                 self.line(format!(
                     "{temp} = {present} ? {value} : croft_string_view_from({}, {length});",
-                    c_string(text)
+                    self.gen.c_text(text)
                 ));
 
                 return temp;

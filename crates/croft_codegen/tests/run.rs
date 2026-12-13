@@ -1637,6 +1637,42 @@ fn makes_results_where_they_are_wanted() {
     run_program("results_in_place");
 }
 
+/// Values put in strings, `"Hello, {name}"`, come out as `+` and
+/// `to_string` would make them: every kind of number, text, calls, fields,
+/// sums, a string with braces of its own inside, escaped braces, escaped
+/// quotes and a string written over several lines.
+#[test]
+fn puts_values_in_strings() {
+    run_program("interpolation");
+}
+
+/// Constants made from other constants are set after them, whatever their
+/// names: joined strings, a string with a constant put in it, a list of
+/// records naming a constant, a constant a function makes from another,
+/// and one reading a constant of another context.
+#[test]
+fn sets_constants_after_those_they_read() {
+    run_program("constant_order");
+}
+
+/// Text longer than the 509 characters C90 compilers must take in one
+/// string literal builds under `-pedantic` and keeps every byte: a page over
+/// several lines, a constant, text around values, a `match` answer, `==` on
+/// strings and lists, and text past ASCII.
+#[test]
+fn keeps_text_longer_than_one_c_literal() {
+    run_program("long_text");
+}
+
+/// Items longer than a string with no `Length` holds keep all of it: what
+/// `map` gives back has room for what its lambda makes, put together in
+/// the lambda or from a function's result, and each part `split` gives
+/// has room for the whole text it comes from.
+#[test]
+fn keeps_long_items_of_map_and_split() {
+    run_program("long_items");
+}
+
 /// Large values are copied only as far as they're in use: records,
 /// options, results, enum variants, lists and maps come out the same as
 /// they went in, through a copy function for each type that needs one.

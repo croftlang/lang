@@ -66,6 +66,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             }
             ExprKind::Float(text) => self.float(text, span, expected),
             ExprKind::String(_) => Type::String,
+            ExprKind::Interpolated(parts) => self.interpolation(parts),
             ExprKind::Bool(_) => Type::Bool,
             ExprKind::Name(name) => self.name(Some(value.id), name, span, expected),
             ExprKind::Field(inner, field) => self.field(value, inner, field, expected),

@@ -26,16 +26,33 @@
       "end": "$"
     },
     "strings": {
-      "comment": "The lexer knows five escapes: \\n, \\r, \\t, \\\" and \\\\. Any other is an error.",
+      "comment": "A string can run over several lines. The lexer knows seven escapes: \\n, \\r, \\t, \\\", \\\\, \\{ and \\}. Any other is an error.",
       "name": "string.quoted.double.croft",
       "begin": "\"",
       "beginCaptures": { "0": { "name": "punctuation.definition.string.begin.croft" } },
       "end": "\"",
       "endCaptures": { "0": { "name": "punctuation.definition.string.end.croft" } },
       "patterns": [
-        { "name": "constant.character.escape.croft", "match": "\\\\[nrt\"\\\\]" },
-        { "name": "invalid.illegal.unknown-escape.croft", "match": "\\\\." }
+        { "name": "constant.character.escape.croft", "match": "\\\\[nrt\"\\\\{}]" },
+        { "name": "invalid.illegal.unknown-escape.croft", "match": "\\\\." },
+        { "include": "#interpolation" }
       ]
+    },
+    "interpolation": {
+      "comment": "`{count + 1}` in a string: any expression, highlighted as code.",
+      "name": "meta.interpolation.croft",
+      "contentName": "meta.embedded.line.croft",
+      "begin": "\\{",
+      "beginCaptures": { "0": { "name": "punctuation.section.interpolation.begin.croft" } },
+      "end": "\\}",
+      "endCaptures": { "0": { "name": "punctuation.section.interpolation.end.croft" } },
+      "patterns": [{ "include": "#braces" }, { "include": "$self" }]
+    },
+    "braces": {
+      "comment": "Braces inside an interpolation, such as a record, so its `}` doesn't end it.",
+      "begin": "\\{",
+      "end": "\\}",
+      "patterns": [{ "include": "#braces" }, { "include": "$self" }]
     },
     "numbers": {
       "comment": "Digits may be split with `_` after the first one. Hex is 0x, binary 0b, both lowercase.",

@@ -30,6 +30,11 @@ pub const DEFAULT_TARGET: &str = "desktop";
 /// set `bytes_length`.
 pub const DEFAULT_BYTES_LENGTH: u16 = 64;
 
+/// How many items a list, set or map with no `Length` holds, unless a
+/// `Length` on another of the same items makes room for more. No target
+/// setting changes it.
+pub const DEFAULT_LIST_LENGTH: u16 = 16;
+
 /// How many tasks can run at once on a target that doesn't set `tasks`.
 pub const DEFAULT_TASKS: u16 = 16;
 

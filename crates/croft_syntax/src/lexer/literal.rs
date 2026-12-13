@@ -1,4 +1,4 @@
-//! Strings, numbers and words.
+//! Numbers and words.
 
 use super::Lexer;
 use crate::keyword::Keyword;
@@ -6,33 +6,6 @@ use crate::span::{Diagnostic, Span};
 use crate::token::TokenKind;
 
 impl<'a> Lexer<'a> {
-    /// Reads a string after its opening `"`, turning escapes such as `\n`
-    /// into the characters they stand for.
-    pub(crate) fn read_string(&mut self, start: Span) -> Result<TokenKind, Diagnostic> {
-        let mut value = String::new();
-
-        while let Some(c) = self.advance() {
-            match c {
-                '"' => return Ok(TokenKind::String(value)),
-                '\\' => match self.advance() {
-                    Some('n') => value.push('\n'),
-                    Some('r') => value.push('\r'),
-                    Some('t') => value.push('\t'),
-                    Some('"') => value.push('"'),
-                    Some('\\') => value.push('\\'),
-                    other => {
-                        let found = other.map(String::from).unwrap_or_default();
-                        let message = format!("unknown escape `\\{found}`");
-                        return Err(Diagnostic::new(message, self.current_span()));
-                    }
-                },
-                c => value.push(c),
-            }
-        }
-
-        Err(Diagnostic::new("unterminated string", start))
-    }
-
     /// Reads a number: decimal, hex after `0x` or binary after `0b`, with `_`
     /// separators allowed, or a `Float` when a `.` and digits follow.
     pub(crate) fn read_number(

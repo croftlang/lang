@@ -11,6 +11,7 @@ mod data;
 mod domain;
 mod expression;
 mod file;
+mod interpolation;
 mod nesting;
 mod placement;
 mod postfix;
@@ -25,7 +26,7 @@ mod types;
 use crate::ast::{Expr, ExprId, ExprKind, File, Identifier, Path};
 use crate::lexer::tokenize;
 use crate::span::{Diagnostic, SourceId};
-use crate::token::{Token, TokenKind};
+use crate::token::{InterpolatedPiece, Token, TokenKind};
 use tokens::with_comma_before;
 
 /// Parses one source file into a syntax tree.
@@ -83,6 +84,14 @@ fn dotted_names(tokens: &[Token]) -> Vec<Path> {
     let mut index = 0;
 
     while index < tokens.len() {
+        if let TokenKind::Interpolated(pieces) = &tokens[index].kind {
+            for piece in pieces {
+                if let InterpolatedPiece::Value(inner) = piece {
+                    names.extend(dotted_names(inner));
+                }
+            }
+        }
+
         let mut segments = Vec::new();
 
         while let Some(TokenKind::Identifier(name)) = tokens.get(index).map(|t| &t.kind) {
@@ -131,6 +140,9 @@ pub(crate) struct Parser {
     source: String,
     /// Where an item starts that needed a comma before it, once found.
     missing_comma: Option<crate::span::Span>,
+    /// Whether the tokens being read are a value put in a string, which end
+    /// at its `}` rather than the end of the file.
+    reading_value: bool,
 }
 
 impl Parser {
@@ -146,6 +158,7 @@ impl Parser {
             deepest: 0,
             source: source.to_string(),
             missing_comma: None,
+            reading_value: false,
         }
     }
 

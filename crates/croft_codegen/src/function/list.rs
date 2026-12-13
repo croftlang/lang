@@ -233,7 +233,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                 self.clear_unused(&temp, ty);
             }
             "split" => self.split_list(list, item, arguments, ty, (&temp, &index)),
-            _ => self.list_lambda_method(list, item, name, arguments, ty, (&temp, &index)),
+            _ => return self.list_lambda_method(list, item, name, arguments, ty, (&temp, &index)),
         }
 
         temp

@@ -16,6 +16,10 @@ impl Parser {
             TokenKind::Int(value) => self.literal(ExprKind::Int(value)),
             TokenKind::Float(value) => self.literal(ExprKind::Float(value)),
             TokenKind::String(value) => self.literal(ExprKind::String(value)),
+            TokenKind::Interpolated(pieces) => {
+                self.advance();
+                ExprKind::Interpolated(self.parse_interpolation(pieces)?)
+            }
             TokenKind::Keyword(Keyword::True) => self.literal(ExprKind::Bool(true)),
             TokenKind::Keyword(Keyword::False) => self.literal(ExprKind::Bool(false)),
             TokenKind::LeftParen if self.starts_lambda_in_brackets() => {

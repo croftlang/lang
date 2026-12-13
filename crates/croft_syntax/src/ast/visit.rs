@@ -3,8 +3,8 @@
 //! types, after `invariant`, and on a `let` or loop counter inside any body.
 
 use super::{
-    ConstraintUse, Expr, ExprKind, Field, File, FunctionDecl, Invariant, Parameter, Statement,
-    TypeExpr,
+    ConstraintUse, Expr, ExprKind, Field, File, FunctionDecl, InterpolatedPart, Invariant,
+    Parameter, Statement, TypeExpr,
 };
 
 /// Calls `each` with every constraint use in `file` and the name of the
@@ -208,6 +208,11 @@ fn in_expr(value: &mut Expr, each: &mut dyn FnMut(&mut ConstraintUse)) {
         ExprKind::List(items) => {
             for item in items {
                 in_expr(item, each);
+            }
+        }
+        ExprKind::Interpolated(parts) => {
+            for value in parts.iter_mut().filter_map(InterpolatedPart::value_mut) {
+                in_expr(value, each);
             }
         }
         ExprKind::Binary(_, left, right)

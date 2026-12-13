@@ -1,0 +1,5 @@
+[package]
+name = "interpolation"
+
+[target.test]
+main = "Check.run"

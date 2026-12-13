@@ -1,0 +1,133 @@
+================================================================================
+A string with escapes, a lone closing brace and no interpolation
+================================================================================
+
+context Shipping
+
+fn note(): String = "tab\t quote\" slash\\ \{ and \} and } alone"
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (context_declaration
+    (type_identifier)
+    (function_declaration
+      (identifier)
+      (parameters)
+      (type
+        (type_identifier))
+      (string
+        (escape_sequence)
+        (escape_sequence)
+        (escape_sequence)
+        (escape_sequence)
+        (escape_sequence)))))
+
+================================================================================
+Interpolation takes any expression, a nested string included
+================================================================================
+
+context Shipping
+
+fn label(name: String, count: Int): String = "Hello, {name}: {count + 1} of {mark(40)}, {"in {name}"} and { user.name }"
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (context_declaration
+    (type_identifier)
+    (function_declaration
+      (identifier)
+      (parameters
+        (parameter
+          (identifier)
+          (type
+            (type_identifier)))
+        (parameter
+          (identifier)
+          (type
+            (type_identifier))))
+      (type
+        (type_identifier))
+      (string
+        (interpolation
+          (identifier))
+        (interpolation
+          (binary_expression
+            (identifier)
+            (integer)))
+        (interpolation
+          (call_expression
+            (identifier)
+            (arguments
+              (integer))))
+        (interpolation
+          (string
+            (interpolation
+              (identifier))))
+        (interpolation
+          (field_expression
+            (identifier)
+            (field_identifier)))))))
+
+================================================================================
+A string's // is text, not a comment
+================================================================================
+
+context Shipping
+
+fn link(): String = "https://{host}/path"
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (context_declaration
+    (type_identifier)
+    (function_declaration
+      (identifier)
+      (parameters)
+      (type
+        (type_identifier))
+      (string
+        (interpolation
+          (identifier))))))
+
+================================================================================
+A string spans lines and keeps its text as written
+================================================================================
+
+context Shipping
+
+fn page(cargo: String): String = "<ul class='cargo'>
+  <li>{cargo}</li>
+  <li>\"quoted\" and \{ are escapes, // is text</li>
+</ul>"
+
+fn after(): Int = 1
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (context_declaration
+    (type_identifier)
+    (function_declaration
+      (identifier)
+      (parameters
+        (parameter
+          (identifier)
+          (type
+            (type_identifier))))
+      (type
+        (type_identifier))
+      (string
+        (interpolation
+          (identifier))
+        (escape_sequence)
+        (escape_sequence)
+        (escape_sequence)))
+    (function_declaration
+      (identifier)
+      (parameters)
+      (type
+        (type_identifier))
+      (integer))))

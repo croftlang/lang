@@ -138,7 +138,12 @@ impl Parser {
 
     /// An error saying what was expected and what the next token is instead.
     pub(super) fn unexpected(&self, expected: &str) -> Diagnostic {
-        let found = self.peek().kind.describe();
+        let found = match &self.peek().kind {
+            // The tokens of a value put in a string end where its `}` is.
+            TokenKind::EndOfFile if self.reading_value => "`}`".to_string(),
+            kind => kind.describe(),
+        };
+
         Diagnostic::new(format!("expected {expected}, found {found}"), self.span())
     }
 

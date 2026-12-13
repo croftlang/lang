@@ -5,6 +5,7 @@ mod commas;
 mod declarations;
 mod expressions;
 mod fixtures;
+mod interpolation;
 mod nesting;
 mod services;
 

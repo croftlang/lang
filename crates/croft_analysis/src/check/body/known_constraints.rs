@@ -3,7 +3,7 @@
 
 use croft_syntax::ast::{
     Argument, ConstDecl, ConstraintUse, Expr, ExprId, ExprKind, Field, FieldValue, FunctionDecl,
-    Parameter, Statement, TypeExpr,
+    InterpolatedPart, Parameter, Statement, TypeExpr,
 };
 
 use super::BodyChecker;
@@ -278,7 +278,8 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
     /// Checks a constant's constraints: each on the type it checks, with
     /// arguments of the types it takes, and kept by the constant's value
-    /// when that's known, as it nearly always is.
+    /// when that's known, as it nearly always is. A known string, `Bytes`
+    /// or list with no `Length` must fit the room one without a `Length` has.
     pub(super) fn check_constant_constraints(&mut self, constant: &ConstDecl, ty: &Type) {
         for constraint in &constant.constraints {
             self.check_arguments_of(constraint, ty);
@@ -289,6 +290,8 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         else {
             return;
         };
+
+        self.check_constant_room(constant, ty, &known);
 
         // `check_constraints` reports one with `or`, which can't fail here.
         for constraint in constant.constraints.iter().filter(|c| c.error.is_none()) {
@@ -308,6 +311,67 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
             self.error(message, constant.value.span);
         }
+    }
+
+    /// Reports a string, `Bytes` or list constant with no `Length` whose
+    /// known value is longer than one without a `Length` holds, which would
+    /// stop the program as it starts. A string or `Bytes` is measured
+    /// against the target where they're shortest, named when its setting
+    /// isn't the default. A list is measured against `DEFAULT_LIST_LENGTH`,
+    /// even when a `Length` on another list of the same items makes room for
+    /// more, since that room goes when the other `Length` changes.
+    fn check_constant_room(&mut self, constant: &ConstDecl, ty: &Type, known: &Known) {
+        use crate::manifest::{DEFAULT_BYTES_LENGTH, DEFAULT_LIST_LENGTH, DEFAULT_STRINGS_LENGTH};
+        use crate::naming::counted;
+
+        let has_length = (constant.constraints.iter())
+            .any(|constraint| !constraint.each && constraint.name.text() == "Length");
+
+        if has_length {
+            return;
+        }
+
+        let (length, size, kind, (room, target), default) = match (ty, known) {
+            (Type::String, Known::Text(text)) => (
+                text.len(),
+                format!("is {} long", counted(text.len(), "character")),
+                "a string constant",
+                self.checker.shortest_strings(),
+                DEFAULT_STRINGS_LENGTH,
+            ),
+            (Type::Bytes, Known::List(items)) => (
+                items.len(),
+                format!("is {} long", counted(items.len(), "byte")),
+                "a `Bytes` constant",
+                self.checker.shortest_bytes(),
+                DEFAULT_BYTES_LENGTH,
+            ),
+            (Type::List(_), Known::List(items)) => (
+                items.len(),
+                format!("has {}", counted(items.len(), "item")),
+                "a list constant",
+                (usize::from(DEFAULT_LIST_LENGTH), None),
+                DEFAULT_LIST_LENGTH,
+            ),
+            _ => return,
+        };
+
+        if length <= room {
+            return;
+        }
+
+        let on = match target {
+            Some(target) if room != usize::from(default) => format!(" on the `{target}` target"),
+            _ => String::new(),
+        };
+
+        let message = format!(
+            "`{}` {size}, but {kind} without a `Length` holds up to {room}{on}. Add one that \
+             fits it, such as `where Length(0, {length})`.",
+            constant.name.name
+        );
+
+        self.error(message, constant.value.span);
     }
 
     /// Reports each invariant of the value `ty` that `value`, a record or
@@ -620,6 +684,11 @@ pub(super) fn names_in(value: &Expr, names: &mut Vec<String>) {
                 names_in(item, names);
             }
         }
+        ExprKind::Interpolated(parts) => {
+            for value in parts.iter().filter_map(InterpolatedPart::value) {
+                names_in(value, names);
+            }
+        }
         _ => {}
     }
 }
@@ -676,6 +745,9 @@ fn changed_in(value: &Expr, changed: &mut HashSet<String>) {
                 .for_each(|a| changed_in(&a.value, changed));
         }
         ExprKind::List(items) => items.iter().for_each(|item| changed_in(item, changed)),
+        ExprKind::Interpolated(parts) => (parts.iter())
+            .filter_map(InterpolatedPart::value)
+            .for_each(|value| changed_in(value, changed)),
         ExprKind::Map(entries) => entries.iter().for_each(|(key, item)| {
             changed_in(key, changed);
             changed_in(item, changed);

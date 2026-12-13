@@ -135,6 +135,12 @@
 
 ["(" ")" "{" "}" "[" "]"] @punctuation.bracket
 
+; `{name}` in a string is code: the braces stand out and the expression
+; between them is highlighted like any other. Zed lets the later pattern
+; win, so this comes after the brackets.
+(interpolation) @embedded
+(interpolation ["{" "}"] @punctuation.special)
+
 (type_arguments ["<" ">"] @punctuation.bracket)
 (type_parameters ["<" ">"] @punctuation.bracket)
 

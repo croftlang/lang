@@ -1,6 +1,7 @@
 //! Constants: a `#define` when the value is a number known now, otherwise a
-//! global set once by `croft_init` when the program starts. `croft_init`
-//! also gives adapters' fields their starting values.
+//! global set once by `croft_init` when the program starts, each after the
+//! constants it reads. `croft_init` then gives adapters' fields their
+//! starting values, which may read any constant.
 
 use croft_analysis::symbols::SymbolKind;
 use croft_analysis::types::Resolved;
@@ -12,10 +13,11 @@ use crate::types::constant::evaluate;
 use crate::Generator;
 
 impl<'a> Generator<'a> {
-    /// The `#define`s for the header, the globals, and `croft_init`.
+    /// The `#define`s for the header, the globals, and `croft_init`, which
+    /// sets each global after the constants it reads.
     pub fn constants(&self) -> (String, String, String) {
         let (mut defines, mut globals) = (String::new(), String::new());
-        let mut writer = Writer::new(self, "", Returns::Nothing);
+        let mut set = Vec::new();
 
         for found in self.model.all(SymbolKind::Const) {
             let context = &self.program.contexts[&found.context];
@@ -39,6 +41,17 @@ impl<'a> Generator<'a> {
             }
 
             globals.push_str(&format!("{} {name};\n", self.c_type(&ty)));
+            set.push((found, constant, ty));
+        }
+
+        // In the order checking worked out: a value reads only constants set before it.
+        let order = &self.facts.constant_order;
+        set.sort_by_key(|(found, _, _)| order.iter().position(|placed| placed == found));
+
+        let mut writer = Writer::new(self, "", Returns::Nothing);
+
+        for (found, constant, ty) in set {
+            let name = c_name(&found);
             writer.context = found.context.clone();
 
             // A value longer than the constant's `Length` is reported as breaking it.

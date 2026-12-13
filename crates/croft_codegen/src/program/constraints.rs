@@ -11,7 +11,7 @@ use croft_analysis::{Type, VariantInfo};
 use croft_syntax::ast::{ConstraintUse, Expr, Invariant, TypeExpr};
 
 use crate::function::{has_contents_constraint, Returns, Writer};
-use crate::names::{c_field, c_member_name, c_name, c_parameter, c_string};
+use crate::names::{c_field, c_member_name, c_name, c_parameter};
 use crate::Generator;
 
 /// A parameter checked when a call starts: its name, its type, the
@@ -254,7 +254,7 @@ impl<'a> Generator<'a> {
                 named.name,
                 invariant.constraint.text()
             );
-            writer.line(format!("CROFT_CHECK({holds}, {});", c_string(&message)));
+            writer.line(format!("CROFT_CHECK({holds}, {});", self.c_text(&message)));
         }
 
         self.add_check(

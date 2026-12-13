@@ -4,7 +4,7 @@
 
 use std::collections::HashSet;
 
-use croft_syntax::ast::{Expr, ExprKind, Statement};
+use croft_syntax::ast::{Expr, ExprKind, InterpolatedPart, Statement};
 
 /// Whether `name` is read in any of these statements.
 pub fn statements_use(statements: &[Statement], name: &str) -> bool {
@@ -145,6 +145,10 @@ fn names_set_in(value: &Expr, names: &mut HashSet<String>) {
                 .for_each(inside);
         }
         ExprKind::List(items) => items.iter().for_each(inside),
+        ExprKind::Interpolated(parts) => parts
+            .iter()
+            .filter_map(InterpolatedPart::value)
+            .for_each(inside),
         ExprKind::Map(entries) => entries.iter().for_each(|(key, value)| {
             inside(key);
             inside(value);
@@ -203,6 +207,9 @@ pub fn uses(value: &Expr, name: &str) -> bool {
                 })
         }
         ExprKind::List(items) => any_uses(items.iter(), name),
+        ExprKind::Interpolated(parts) => {
+            any_uses(parts.iter().filter_map(InterpolatedPart::value), name)
+        }
         ExprKind::Map(entries) => entries.iter().any(|(k, v)| uses(k, name) || uses(v, name)),
         ExprKind::Binary(_, left, right)
         | ExprKind::OrElse(left, right)
@@ -259,6 +266,10 @@ pub fn has_guard(value: &Expr) -> bool {
             has_guard(base) || fields.iter().flat_map(|f| &f.value).any(has_guard)
         }
         ExprKind::List(items) => items.iter().any(has_guard),
+        ExprKind::Interpolated(parts) => parts
+            .iter()
+            .filter_map(InterpolatedPart::value)
+            .any(has_guard),
         ExprKind::Map(entries) => entries.iter().any(|(k, v)| has_guard(k) || has_guard(v)),
         ExprKind::Binary(_, left, right) | ExprKind::OrElse(left, right) => {
             has_guard(left) || has_guard(right)

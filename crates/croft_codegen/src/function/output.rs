@@ -33,6 +33,17 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.lines.len()
     }
 
+    /// Writes `text` in place of the line at `mark`, at that line's depth:
+    /// a value's first step, once what follows has decided where it goes.
+    pub fn restart(&mut self, mark: usize, text: impl AsRef<str>) {
+        let Some(line) = self.lines.get_mut(mark) else {
+            return;
+        };
+
+        let indent = line.len() - line.trim_start().len();
+        *line = format!("{}{}", " ".repeat(indent), tidy_condition(text.as_ref()));
+    }
+
     /// Lines written since `mark`, taken out so they can be placed elsewhere.
     pub fn take_since(&mut self, mark: usize) -> Vec<String> {
         self.lines.split_off(mark)

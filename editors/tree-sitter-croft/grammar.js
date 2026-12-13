@@ -660,14 +660,23 @@ module.exports = grammar({
 
     float: _ => /[0-9][0-9_]*\.[0-9][0-9_]*/,
 
-    // The compiler knows five escapes: \n, \r, \t, \" and \\.
+    // `"Hello, {name}"`. A string can run over several lines and keeps its
+    // text as written. The compiler knows seven escapes: \n, \r, \t, \", \\,
+    // \{ and \}. A `}` on its own is text.
     string: $ => seq(
       '"',
-      repeat(choice(token.immediate(prec(1, /[^"\\]+/)), $.escape_sequence)),
+      repeat(choice(
+        token.immediate(prec(1, /[^"\\{]+/)),
+        $.escape_sequence,
+        $.interpolation,
+      )),
       token.immediate('"'),
     ),
 
-    escape_sequence: _ => token.immediate(/\\[nrt"\\]/),
+    // `{count + 1}` in a string: any expression, its value written into the text.
+    interpolation: $ => seq(token.immediate('{'), $._expression, '}'),
+
+    escape_sequence: _ => token.immediate(/\\[nrt"\\{}]/),
 
     boolean: _ => choice('true', 'false'),
   },

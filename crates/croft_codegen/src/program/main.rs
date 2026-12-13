@@ -4,7 +4,7 @@
 
 use croft_analysis::Type;
 
-use crate::names::{c_name, c_string, error_code};
+use crate::names::{c_name, error_code};
 use crate::Generator;
 
 impl<'a> Generator<'a> {
@@ -53,7 +53,7 @@ impl<'a> Generator<'a> {
             body.push_str(&format!(
                 "    if (code == {}) {{\n        return {};\n    }}\n",
                 error_code(&error),
-                c_string(&name)
+                self.c_text(&name)
             ));
         }
 

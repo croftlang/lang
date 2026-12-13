@@ -77,6 +77,10 @@ pub struct Facts {
     /// written: every list it can be, each as the functions in it in order,
     /// for the stack a chain of it can take.
     pub chain_lists: HashMap<ExprId, Vec<Vec<Resolved>>>,
+    /// Every constant in the order the program sets them as it starts:
+    /// each after the constants its value and constraints read, through
+    /// any functions they call, and otherwise by context and name.
+    pub constant_order: Vec<Resolved>,
     /// Each closure, a lambda given as a value that reads names from around
     /// it, by the lambda: those names and their types, in the order it
     /// first reads them. Each is copied into the closure when it's made.

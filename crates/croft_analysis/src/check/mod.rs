@@ -155,6 +155,22 @@ impl<'a> Checker<'a> {
         }
     }
 
+    /// The fewest values a `Bytes` with no `Length` holds on any target, and
+    /// that target's name: its `bytes_length`. With no targets, a `Bytes`'s
+    /// default.
+    fn shortest_bytes(&self) -> (usize, Option<String>) {
+        let targets = (self.program.manifest.iter()).flat_map(|manifest| &manifest.targets);
+        let shortest = targets.min_by_key(|target| target.bytes_length);
+
+        match shortest {
+            Some(target) => (
+                usize::from(target.bytes_length),
+                Some(target.name.name.clone()),
+            ),
+            None => (usize::from(crate::manifest::DEFAULT_BYTES_LENGTH), None),
+        }
+    }
+
     /// Notes `name` in `context` as faulty when checking it reported
     /// anything since there were `before` errors.
     fn note_faulty(&mut self, context: &Context, name: &str, before: usize) {

@@ -56,6 +56,10 @@ pub struct Generator<'a> {
     pub(crate) checked_types: RefCell<HashSet<Resolved>>,
     /// The capacities of the `croft_text_N` structs string fields are kept in.
     pub(crate) texts: RefCell<std::collections::BTreeSet<i64>>,
+    /// Texts too long for one C string literal, each kept in an array of
+    /// its own, `croft_long_text_N` for the text at `N`, in the order first
+    /// asked for.
+    pub(crate) long_texts: RefCell<Vec<String>>,
     /// The sizes of `croft_bytes_N` the program uses, as `texts` for strings.
     pub(crate) byte_sizes: RefCell<std::collections::BTreeSet<i64>>,
     /// Native C functions called by adapters, with their prototypes.
@@ -255,6 +259,7 @@ impl<'a> Generator<'a> {
             checks: RefCell::default(),
             checked_types: RefCell::default(),
             texts: RefCell::default(),
+            long_texts: RefCell::default(),
             byte_sizes: RefCell::default(),
             natives: RefCell::default(),
             results: RefCell::default(),

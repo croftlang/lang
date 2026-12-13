@@ -2105,3 +2105,46 @@ fn a_result_sized_by_a_parameter_names_it() {
         "{hover}"
     );
 }
+
+/// Names in a string's braces, `"{parcel.weight}"`, show what they are and
+/// go to where they're declared, as they do outside a string, on any line
+/// of a string written over several lines.
+#[test]
+fn names_in_a_strings_braces_show_what_they_are() {
+    let (session, folder) = scratch(
+        "interpolation-names",
+        &[
+            (
+                "summary.croft",
+                "context Parcels\n\nfn summary(parcel: Parcel): String = \"weighs {parcel.weight},\n  {label(parcel)}\"\n",
+            ),
+            (
+                "parcels.croft",
+                "context Parcels\n\nvalue Parcel {\n  weight: Int\n}\n\nfn label(parcel: Parcel): String = \"parcel\"\n",
+            ),
+        ],
+    );
+
+    let path = folder.0.join("summary.croft");
+    let state = session.project_for(&path).expect("checked");
+    assert!(
+        state.analysis.diagnostics.is_empty(),
+        "{:?}",
+        state.analysis.diagnostics
+    );
+
+    let hover = hover_at(state, &path, "weighs {parcel.weight}", "weight");
+    assert!(hover.contains("weight: Int"), "{hover}");
+
+    let file = definition_file(state, &path, "weighs {parcel.weight}", "weight");
+    assert!(file.ends_with("parcels.croft"), "{file:?}");
+
+    let hover = hover_at(state, &path, "{label(parcel)}", "label");
+    assert!(
+        hover.contains("fn label(parcel: Parcel): String"),
+        "{hover}"
+    );
+
+    let file = definition_file(state, &path, "{label(parcel)}", "label");
+    assert!(file.ends_with("parcels.croft"), "{file:?}");
+}

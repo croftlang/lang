@@ -29,6 +29,9 @@ pub enum ExprKind {
     /// `["sword": 3, "key": 1]`, or `[:]` when empty.
     Map(Vec<(Expr, Expr)>),
     String(String),
+    /// A string with values put in it, `"Hello, {name}"`. A string with
+    /// none is a plain `String`.
+    Interpolated(Vec<InterpolatedPart>),
     Bool(bool),
     Name(String),
     Field(Box<Expr>, Identifier),
@@ -59,6 +62,33 @@ pub enum ExprKind {
     Issue(Issue),
     Emit(Path, Vec<FieldValue>),
     Native(Identifier, Vec<Argument>),
+}
+
+/// One part of a string with values put in it, in the order written.
+#[derive(Debug, Clone, PartialEq)]
+pub enum InterpolatedPart {
+    /// Text, with its escapes turned into the characters they stand for.
+    Text(String),
+    /// The value written between `{` and `}`: any expression.
+    Value(Expr),
+}
+
+impl InterpolatedPart {
+    /// The value put in the string, when this part is one.
+    pub fn value(&self) -> Option<&Expr> {
+        match self {
+            InterpolatedPart::Value(value) => Some(value),
+            InterpolatedPart::Text(_) => None,
+        }
+    }
+
+    /// The value put in the string, to change, when this part is one.
+    pub fn value_mut(&mut self) -> Option<&mut Expr> {
+        match self {
+            InterpolatedPart::Value(value) => Some(value),
+            InterpolatedPart::Text(_) => None,
+        }
+    }
 }
 
 /// `issue Attack(enemy_id: target, damage: 5) on room`

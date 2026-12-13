@@ -4,11 +4,12 @@
 use croft_analysis::symbols::SymbolKind;
 use croft_analysis::types::Resolved;
 use croft_analysis::{Meaning, Type};
-use croft_syntax::ast::{Argument, ConstraintUse, Expr, ExprKind, TypeExpr, UnaryOp};
+use croft_syntax::ast::{
+    Argument, ConstraintUse, Expr, ExprKind, InterpolatedPart, TypeExpr, UnaryOp,
+};
 
 use super::range::c_number;
 use super::{Into, Writer};
-use crate::names::c_string;
 use crate::program::constraints::Checked;
 use crate::types::bounds::list_item;
 use crate::types::constant::{decimal_bound, evaluate};
@@ -88,7 +89,9 @@ impl<'g, 'a> Writer<'g, 'a> {
         held: &[Option<String>],
         what: &str,
     ) {
-        let message = c_string(&format!("{what} must satisfy {}", constraint.text()));
+        let message = self
+            .gen
+            .c_text(&format!("{what} must satisfy {}", constraint.text()));
 
         self.when_broken(value, ty, constraint, held, |writer, test| {
             writer.line(format!("CROFT_CHECK({test}, {message});"));
@@ -460,6 +463,11 @@ fn names_in<'e>(value: &'e Expr, names: &mut Vec<&'e Expr>) {
         ExprKind::List(items) => {
             for item in items {
                 names_in(item, names);
+            }
+        }
+        ExprKind::Interpolated(parts) => {
+            for value in parts.iter().filter_map(InterpolatedPart::value) {
+                names_in(value, names);
             }
         }
         _ => {}

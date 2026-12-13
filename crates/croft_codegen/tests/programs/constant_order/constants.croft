@@ -1,0 +1,50 @@
+// Constants made from other constants, each named to sort before the
+// ones it reads, so a program setting them by name would read empty
+// ones: joined strings, a string with a constant put in it, a list of
+// records naming a constant, a constant made by a function that reads
+// another, and one reading a constant of another context.
+context Orders {
+  import { PIECE } from Parts
+
+  error WrongValue
+
+  value Route {
+    path: String where Length(0, 8)
+    most: Int
+  }
+
+  const ADDED: String where Length(0, 20) = PART + PART
+  const BRACED: String where Length(0, 12) = "<{PART}>"
+  const CROSS: String where Length(0, 8) = PIECE + "?"
+  const LIMITS: List<Route> where Length(0, 2) = [Route { path: ROOT, most: 3 }, Route { path: "/b", most: 4 }]
+  const MADE: String where Length(0, 12) = shout()
+  const NOISE: String where Length(0, 4) = "hey"
+  const PART: String where Length(0, 10) = "abcdefghij"
+  const ROOT: String where Length(0, 8) = "/home"
+
+  fn shout(): String where Length(0, 12) = NOISE + "!"
+
+  fn check(right: Bool): Result<Unit, WrongValue> = {
+    if right {
+      Ok(Unit)
+    }
+    Err(WrongValue)
+  }
+
+  service Check {
+    fn run(): Result<Unit, WrongValue> = {
+      check(ADDED == "abcdefghijabcdefghij")?
+      check(BRACED == "<abcdefghij>")?
+      check(CROSS == "piece?")?
+      check(LIMITS.get(0) == Some(Route { path: "/home", most: 3 }))?
+      check(MADE == "hey!")?
+      Ok(Unit)
+    }
+  }
+}
+
+context Parts {
+  export { PIECE }
+
+  const PIECE: String where Length(0, 8) = "piece"
+}

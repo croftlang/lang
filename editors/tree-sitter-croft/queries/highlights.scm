@@ -69,6 +69,11 @@
 (boolean) @boolean
 (string) @string
 (escape_sequence) @string.escape
+; `{name}` in a string is code: the braces stand out and the expression
+; between them is highlighted like any other. Tree-sitter lets the first
+; pattern win, so this comes before the brackets.
+(interpolation) @embedded
+(interpolation ["{" "}"] @punctuation.special)
 (comment) @comment
 
 ; Keywords

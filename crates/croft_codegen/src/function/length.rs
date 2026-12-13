@@ -9,7 +9,6 @@ use croft_analysis::Type;
 use croft_syntax::ast::ConstraintUse;
 
 use super::{Returns, Writer};
-use crate::names::c_string;
 use crate::program::constraints::owner_aggregate;
 use crate::types::bounds::{is_bytes, unbounded};
 use crate::types::constant::evaluate;
@@ -156,7 +155,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         Some(TargetLength {
             ty: ty.clone(),
             most,
-            message: c_string(&message),
+            message: self.gen.c_text(&message),
         })
     }
 
@@ -184,7 +183,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         match broken {
             Some(length) => length.message.clone(),
-            None => c_string(plain),
+            None => self.gen.c_text(plain),
         }
     }
 
@@ -210,11 +209,11 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         let Returns::Value(result) = &self.returns else {
-            return c_string(plain);
+            return self.gen.c_text(plain);
         };
 
         if self.label.is_empty() || !target.starts_with("(*out)") {
-            return c_string(plain);
+            return self.gen.c_text(plain);
         }
 
         if let Some(length) = broken {
@@ -232,7 +231,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         // Only a result that is the string or `Bytes` itself takes the
         // `Length` shown.
         if target != "(*out)" || unbounded(result) != unbounded(to) {
-            return c_string(&longer);
+            return self.gen.c_text(&longer);
         }
 
         let most = self.gen.bound(from);
@@ -240,10 +239,10 @@ impl<'g, 'a> Writer<'g, 'a> {
         // No more than the room that just ran out would fail as well, so
         // with no longer size known, the message suggests none.
         if most <= room {
-            return c_string(&longer);
+            return self.gen.c_text(&longer);
         }
 
-        c_string(&format!(
+        self.gen.c_text(&format!(
             "{longer}: give the result a Length, such as `: {written} where Length(0, {most})`"
         ))
     }

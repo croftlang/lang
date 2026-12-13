@@ -128,7 +128,73 @@ impl<'a> Checker<'a> {
             self.error(message, span);
         }
 
+        self.facts.constant_order = self.constant_order(&nodes);
         (self.facts.through, self.facts.chain_lists) = self.through_calls();
+    }
+
+    /// Every constant, each after the constants it reads, otherwise by
+    /// context and name, from the call graph `nodes`.
+    fn constant_order(&self, nodes: &HashMap<Declaration, Node>) -> Vec<Resolved> {
+        let constants = self.all_of(SymbolKind::Const);
+
+        let read: HashMap<Declaration, Vec<Declaration>> = (constants.iter())
+            .map(|constant| {
+                let declaration = (constant.context.clone(), constant.name.clone());
+                (declaration, self.constants_read(constant, nodes))
+            })
+            .collect();
+
+        let mut placed = HashSet::new();
+        let mut order = Vec::new();
+
+        for constant in &constants {
+            let declaration = (constant.context.clone(), constant.name.clone());
+            place_constant(&declaration, &read, &mut placed, &mut order);
+        }
+
+        (order.into_iter())
+            .map(|(context, name)| self.named(&context, &name, SymbolKind::Const))
+            .collect()
+    }
+
+    /// The other constants `constant` reads to be set: those its value and
+    /// its constraints use, and those used by what they call or make, on
+    /// any number of steps through the call graph `nodes`. Sorted by
+    /// context and name.
+    fn constants_read(
+        &self,
+        constant: &Resolved,
+        nodes: &HashMap<Declaration, Node>,
+    ) -> Vec<Declaration> {
+        let declaration = (constant.context.clone(), constant.name.clone());
+        let mut steps = (nodes.get(&declaration)).map_or_else(Vec::new, |node| node.steps.clone());
+
+        // Its constraints are checked once it's set, and may read others.
+        let context = &self.program.contexts[&constant.context];
+
+        if let Some(written) = (context.consts.iter()).find(|c| c.name.name == constant.name) {
+            let scope = self.scope_of(constant);
+            self.constraint_steps(&scope, &written.constraints, &mut steps);
+        }
+
+        let mut waiting: Vec<Declaration> = steps.into_iter().map(|(at, _)| at).collect();
+        let mut seen = HashSet::from([declaration]);
+        let mut read = Vec::new();
+
+        while let Some(at) = waiting.pop() {
+            if !seen.insert(at.clone()) {
+                continue;
+            }
+
+            match nodes.get(&at) {
+                Some(node) if node.kind == SymbolKind::Const => read.push(at),
+                Some(node) => waiting.extend(node.steps.iter().map(|(next, _)| next.clone())),
+                None => {}
+            }
+        }
+
+        read.sort();
+        read
     }
 
     /// Every declaration that runs or is checked when used, and what each
@@ -557,6 +623,28 @@ fn circle_from(
     let mut seen = HashSet::from([start.clone()]);
 
     follow(start, start, nodes, &mut way, &mut seen).then_some(way)
+}
+
+/// Adds `constant` to `order` after the constants it reads, as `read`
+/// gives them, each placed the same way first. One already placed, or on
+/// the way to being placed, stays where it is, so each comes once even
+/// when constants' constraints read each other. Constants whose values
+/// read each other are an error `croft check` reports.
+fn place_constant(
+    constant: &Declaration,
+    read: &HashMap<Declaration, Vec<Declaration>>,
+    placed: &mut HashSet<Declaration>,
+    order: &mut Vec<Declaration>,
+) {
+    if !placed.insert(constant.clone()) {
+        return;
+    }
+
+    for first in read.get(constant).into_iter().flatten() {
+        place_constant(first, read, placed, order);
+    }
+
+    order.push(constant.clone());
 }
 
 /// `circle` turned to start at its first constant, if it has one: a

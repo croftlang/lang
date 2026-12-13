@@ -2,6 +2,7 @@
 
 mod comment;
 mod literal;
+mod string;
 mod symbol;
 #[cfg(test)]
 mod tests;
