@@ -1,0 +1,12 @@
+[package]
+name = "static_server"
+
+# Serves a folder over HTTP: `croft run . -- 8080 public` serves `public`
+# on port 8080. Files go straight from the disk to the client, so the
+# program never holds their bytes.
+[target.desktop]
+main = "Serve.run"
+tasks = 256
+
+[target.desktop.adapters]
+Server = "SocketServer"

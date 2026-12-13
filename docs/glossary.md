@@ -463,6 +463,15 @@ An operation started by `spawn`, running beside the operation that started
 it and any other tasks. Tasks take turns: a task pauses just before each
 port call, in its own operation or in any operation it calls, and the next
 task gets a turn. Plain functions never pause, since they can't call ports.
+A check that fails inside a task, such as a value too long for its place,
+ends only that task: its message is printed, the events it raised in that
+turn are dropped, and its slot is freed, while the other tasks carry on.
+Adapters let go of what the task was using: `SocketServer` answers 500 if
+nothing was sent yet and closes the task's connection, and `StdioFiles`
+closes its open files. A connection the task was given but never read from
+isn't the task's yet, so `SocketServer` closes it once the request timeout
+has passed without any task reading from it. Once it finishes, a program in which a task failed
+exits with status 1.
 
 ### Task slot
 Room for one task. Each target has a fixed number of them, set with `tasks`
@@ -474,10 +483,12 @@ them finishes.
 
 ### Scheduler
 The C that gives tasks their turns. It's written into a program only when
-the program uses `spawn` or a channel. Today's scheduler gives each task a
-turn in order, on one core. When a task's own port call has to wait on a
-socket, such as a connection with nothing to read yet, the task gives up its
-turn and the others run until the socket is ready. This needs the adapter's
+the program uses `spawn` or a channel. Today's scheduler runs on one core
+and gives each task that's due a turn one, in the order they became due. When
+a task's own port call has to wait on a socket, such as a connection with
+nothing to read yet, the task gives up its turn and the others run until the
+socket is ready, when it joins the end of the tasks due a turn. Tasks
+waiting on sockets or for a time cost a turn nothing, however many there are. This needs the adapter's
 native C to wait through the scheduler. An adapter that doesn't holds up
 every task while it waits.
 
@@ -588,6 +599,18 @@ messages. Written as a list of numbers where `Bytes` is expected:
 base64 and reads them back, and gives their CRC-16 or CRC-32. Each `Bytes` is kept in the most values
 it can need, as a string is; see Capacity.
 
+### Open file
+
+A file a program opened with `Files.open(path)`, to read it in parts
+without opening it again for each one. `open` gives back a `File`, each
+`Files.read_from(file, length)` gives back the next part of up to `length`
+bytes, and none once the file has ended, and `Files.close(file)` lets it go.
+A `File` that's been closed reads nothing: `read_from` fails with
+`Unreadable`, even if another file has been opened since. `StdioFiles`
+keeps as many files open as there are task slots, or `FOPEN_MAX` in a
+program without tasks, and `open` fails with `NoRoom` once they're all in
+use, so a file left open uses one up until the program ends.
+
 ### Standard context
 A set of built-ins a context imports before using, like any other context:
 `import { trim, split } from Std.Text`. `Std.Text` has `contains`,
@@ -616,7 +639,8 @@ imports from them or writes one of their names in full, such as
 `read_part`, which reads up to a length from an offset, `size`, `write`,
 `append`, `exists`, `remove`, `list`, which gives the names in a folder in
 byte order, each folder's ending in `/`, `make_folder`, which makes each
-folder on the way, `copy`, for a file of any size, and `rename`, its errors `NotFound`, `NoRoom` and
+folder on the way, `copy`, for a file of any size, `rename`, and `open`,
+`read_from` and `close`, for an open file, its errors `NotFound`, `NoRoom` and
 `Unreadable`, the enum `FileError` that includes them, and the `StdioFiles`
 adapter, which uses C's stdio: `Files = "StdioFiles"` in `croft.toml`. Its
 `list` and `make_folder` need POSIX, so they fail with `Unreadable` on
@@ -641,13 +665,68 @@ lower case, leaving out any longer than a string and joining the values of a
 header that comes more than once with `, `, its `cookies`, each `set-cookie`
 value on its own in the order they came, up to 8, and its `body`) or an
 `HttpError`:
-`Unreachable`, `TimedOut` or `TooLarge`. Its `CurlHttp` adapter uses libcurl,
+`Unreachable`, `TimedOut` or `TooLarge`, which means the body is longer than
+`BODY_LENGTH` bytes. Its `CurlHttp` adapter uses libcurl,
 which also handles HTTPS, so a program that binds it is linked with `-lcurl`.
 It follows at most 10 redirects (301, 302, 303, 307 and 308) and gives the
 last answer's status, headers, cookies and body. A 303 turns any request into a `get`
 and a 301 or 302 turns a `post` into one, each leaving the body behind; 307 and
 308 keep the method and the body. It speaks only http and https, redirects included: any other URL,
 such as `file:///etc/passwd`, and an eleventh redirect fail with `Unreachable`.
+`Std.Http` also has the `Server` port, for answering requests rather than
+making them. `Server.listen(port_number)` starts listening on every network
+interface, or fails with `PortInUse` or `CantListen`. `Server.accept()` waits
+for the next connection and gives it back as a `Connection`, or `None` when
+the server isn't listening. A program spawns a task for each connection, and
+the task calls `Server.read(connection)` for each request on it, which gives
+back a `Request` (its `connection`, `method`, `path`, `query`, `headers` with
+names in lower case, and `body`), or `None` once the connection has closed.
+`Server.respond(request, response)` answers it with a `Response`, whose
+status must be from 100 to 599. A body too large to hold at once goes in
+parts: `Server.begin(request, response, length)` sends the status, headers
+and cookies with a body of `length` bytes, `response.body` being the first
+part, and each `Server.send(request, part)` sends the next. Other tasks get
+a turn between parts, and a task's frame only holds one part. A connection
+stays open for the next request unless the client asks to close it, or a
+streamed body ends up longer or shorter than its `length`. A file is sent
+whole with `Server.send_file(request, response, path)`, which sends
+`response`'s status, headers and cookies, then the file as the body,
+without its bytes passing through the program. It fails with `NoFile` when
+there's no file at `path` the program may read, and with `NotAFile` for a
+folder or anything else that isn't a file, before anything is sent, so the
+program can answer some other way. `SocketServer` sends the file with the
+machine's `sendfile` where it has one. The adapter answers a request
+that's broken with 400, one too large for its fields with 413 and one
+that's too slow with 408, then closes the connection, so Croft code never
+sees it. Its `SocketServer` adapter uses POSIX sockets. How long a client
+gets to send a request, to send the next one on an open connection and to
+take a response are set in `croft.toml` with `request_timeout`,
+`idle_timeout` and `send_timeout`, in seconds, under the target's `server`
+table. They're 30, 60 and 30 when it doesn't say. A `Response`'s body holds
+up to `BODY_LENGTH` bytes, a constant of `Std.Http` that the target's
+`body_length` sets under the same table, 16384 when it doesn't say. Only
+response bodies take that size, so a page needn't make every `Bytes` in the
+program as large, and a body larger than it goes out in parts with
+`Server.begin` and `Server.send`, or straight from a file with
+`Server.send_file`. `croft check` checks a body it can work out against
+16384. In the same way, a `Request`'s `path` holds up to `PATH_LENGTH`
+characters and its `query` up to `QUERY_LENGTH`, which the target's
+`path_length` and `query_length` set, 1024 each when it doesn't say. A
+request with a longer path or query gets 414 from the adapter. A server
+that only needs short URLs can lower them, so each request takes less
+memory. A server uses more than one core when its target sets `processes`
+under the same table, such as `processes = 8`, or `processes = "cores"` for
+one on each core: `Server.listen` opens the port, then starts that many
+worker processes, which each carry on from there with their own tasks and
+memory, sharing nothing. Tasks the program spawned before `listen` run in
+every worker. The process that started them stays in `listen` and only
+looks after them: when a worker ends because of a signal, such as a crash
+or being killed, it starts another in its place, and when it's told to stop,
+it stops them all. Linux spreads connections between the workers with
+`SO_REUSEPORT`, and other machines let them take turns at one listening
+socket. Without the setting, a server runs in one process. A `Connection`
+holds a count of how often its place has been used, as an `Open file` does,
+so one that's been closed never reaches the next connection in its place.
 A header whose name or value holds a carriage return, a line feed or a NUL,
 which could slip another header in, or whose name is empty or holds a colon,
 fails the request with `Unreachable` before anything is sent. The headers go
@@ -789,8 +868,8 @@ either one.
 `croft.toml`, beside the source files. Like Rust's `Cargo.toml`, it holds what
 is about the build rather than the domain: the program's name, and for each
 target the adapter that fills each port (`Clock = "SystemClock"`), the C
-files holding its native functions, the number of task slots (`tasks`), and
-optionally a `main` operation to run instead of the domain. A project without one runs its domain on one
+files holding its native functions, the number of task slots (`tasks`), the
+server's timeouts (`[target.desktop.server]`), and optionally a `main` operation to run instead of the domain. A project without one runs its domain on one
 `desktop` target with no adapters.
 
 ### Domain

@@ -22,6 +22,7 @@ static croft_bool croft_tasks_moved = 0;
 #if defined(__linux__)
 #define CROFT_HAS_EPOLL
 #include <sys/epoll.h>
+#include <unistd.h>
 #elif defined(__APPLE__) || defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__)
 #define CROFT_HAS_KQUEUE
 #include <sys/types.h>

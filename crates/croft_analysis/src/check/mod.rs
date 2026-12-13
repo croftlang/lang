@@ -83,6 +83,11 @@ pub(crate) struct Checker<'a> {
     /// The value of each constant worked out so far, by context and name,
     /// so one read many times is worked out once.
     constant_values: RefCell<HashMap<(String, String), Option<i64>>>,
+    /// Constants whose value a target sets in `croft.toml`, by context and
+    /// name, such as `Std.Http`'s `BODY_LENGTH` from `body_length`. Codegen
+    /// sets them for the target it writes; `croft check` reads the values
+    /// written in the source.
+    settings: HashMap<(String, String), i64>,
     /// The declarations with a mistake of their own, by context and full
     /// name: a function, an aggregate or a port. Their bodies aren't checked
     /// and a call to one gives back an unknown type, so the mistake isn't
@@ -108,6 +113,7 @@ impl<'a> Checker<'a> {
             contexts: RefCell::default(),
             faults: RefCell::default(),
             constant_values: RefCell::default(),
+            settings: HashMap::new(),
             faulty: Default::default(),
         }
     }

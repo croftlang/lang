@@ -107,8 +107,10 @@ impl<'g, 'a> Writer<'g, 'a> {
                 self.store(target, c, &from, ty);
             }
             // A native's `Bytes` are written straight into a target of their
-            // size.
-            ExprKind::Native(function, arguments) if gives_bytes(ty) => {
+            // size, and any other result straight into the function's own,
+            // which no argument can point into: callers never pass one as
+            // `out`.
+            ExprKind::Native(function, arguments) if gives_bytes(ty) || target == "(*out)" => {
                 let c = self.native_into(&function.name, arguments, Some(ty), Some((target, ty)));
                 self.note_evaluated(value, ty);
                 self.store(target, c, ty, ty);

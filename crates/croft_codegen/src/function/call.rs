@@ -141,8 +141,8 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.native_into(function, arguments, want, None)
     }
 
-    /// A native call, as `native` writes it, giving back `Bytes` in `into`
-    /// when that place has their C type.
+    /// A native call, as `native` writes it, giving back its result in
+    /// `into` when that place has its C type.
     pub fn native_into(
         &mut self,
         function: &str,
@@ -195,7 +195,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             format!("void {function}({});", parameters.join(", ")),
         ));
 
-        self.call_into(function, passed, &result)
+        self.call_to(function, passed, &result, into)
     }
 
     /// A native giving back `Bytes`, alone or in a `Result`: it is given a

@@ -2,7 +2,7 @@
 
 use croft_syntax::{parse, SourceId};
 
-use crate::manifest::{LayoutSource, Manifest, TargetConfig};
+use crate::manifest::{LayoutSource, Manifest, Processes, ServerSettings, TargetConfig};
 
 /// A context with two ports, an adapter for each, and two services.
 const GAME: &str = "context Game {\n\
@@ -372,6 +372,74 @@ fn a_target_says_how_many_tasks_run_at_once() {
         assert_eq!(
             error.message,
             format!("`tasks` is {wrong}, but a target runs from 1 to 65535 tasks at once")
+        );
+    }
+}
+
+/// A target's `server` table sets how long a server's client gets, in
+/// seconds, how many bytes a response's body and characters a request's
+/// path and query hold, and how many processes it runs in, each with a
+/// default when it doesn't say.
+#[test]
+fn a_target_sets_its_servers_timeouts_lengths_and_processes() {
+    let text = "[package]\nname = \"site\"\n\n[target.desktop]\n\n\
+                [target.small]\n\n[target.small.server]\nidle_timeout = 5\nbody_length = 2048\npath_length = 64\nprocesses = 4\n\n\
+                [target.wide]\n\n[target.wide.server]\nprocesses = \"cores\"\n";
+    let manifest = Manifest::parse(text, SourceId(1)).unwrap();
+
+    assert_eq!(
+        manifest.target("desktop").unwrap().server,
+        ServerSettings {
+            request: 30,
+            idle: 60,
+            send: 30,
+            body_length: 16384,
+            path_length: 1024,
+            query_length: 1024,
+            processes: Processes::Count(1),
+        }
+    );
+    assert_eq!(
+        manifest.target("small").unwrap().server,
+        ServerSettings {
+            request: 30,
+            idle: 5,
+            send: 30,
+            body_length: 2048,
+            path_length: 64,
+            query_length: 1024,
+            processes: Processes::Count(4),
+        }
+    );
+    assert_eq!(
+        manifest.target("wide").unwrap().server.processes,
+        Processes::Cores
+    );
+
+    for wrong in ["0", "65536"] {
+        let text = format!(
+            "[package]\nname = \"site\"\n\n[target.desktop]\n\n[target.desktop.server]\nbody_length = {wrong}\n"
+        );
+        let error = Manifest::parse(&text, SourceId(1)).unwrap_err();
+
+        assert_eq!(
+            error.message,
+            format!("`body_length` is {wrong}, but a response's body holds from 1 to 65535 bytes")
+        );
+    }
+
+    for wrong in ["0", "1025", "\"many\""] {
+        let text = format!(
+            "[package]\nname = \"site\"\n\n[target.desktop]\n\n[target.desktop.server]\nprocesses = {wrong}\n"
+        );
+        let error = Manifest::parse(&text, SourceId(1)).unwrap_err();
+
+        assert_eq!(
+            error.message,
+            format!(
+                "`processes` is {wrong}, but a server runs in from 1 to 1024 processes, \
+                 or in \"cores\" for one on each core"
+            )
         );
     }
 }

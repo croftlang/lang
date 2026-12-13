@@ -21,10 +21,13 @@ typedef enum {
     CROFT_HTTP_DELETE
 } croft_http_method;
 
-/* Where libcurl puts the answer, and whether it ran out of room. */
+/* Where libcurl puts the answer's body, sized by the target's
+   `body_length`, how much room it has, and whether it ran out of room. */
 typedef struct {
     CURL *curl;
-    croft_bytes *body;
+    unsigned char *items;
+    croft_u16 *length;
+    size_t capacity;
     croft_bool too_large;
 } croft_http_answer;
 
@@ -58,13 +61,13 @@ static size_t collect(char *data, size_t size, size_t count, void *user)
     }
 
     for (index = 0; index < length; index++) {
-        if (answer->body->length >= CROFT_BYTES_CAPACITY) {
+        if (*answer->length >= answer->capacity) {
             answer->too_large = 1;
             return 0;
         }
 
-        answer->body->items[answer->body->length] = (unsigned char) data[index];
-        answer->body->length++;
+        answer->items[*answer->length] = (unsigned char) data[index];
+        (*answer->length)++;
     }
 
     return length;
@@ -483,7 +486,9 @@ static void request(croft_http_method method, croft_string_view url, const croft
     }
 
     answer.curl = curl;
-    answer.body = &out->value.body;
+    answer.items = out->value.body.items;
+    answer.length = &out->value.body.length;
+    answer.capacity = sizeof out->value.body.items;
     answer.too_large = 0;
 
 #if LIBCURL_VERSION_NUM >= 0x075500

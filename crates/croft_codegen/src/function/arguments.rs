@@ -292,6 +292,23 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.call_to(function, passed, result, None)
     }
 
+    /// Calls `function`, as `call_to` does, without clearing the place for
+    /// its result first: an adapter function whose body is native C clears
+    /// or writes the whole of its result itself.
+    pub fn call_to_fill(
+        &mut self,
+        function: &str,
+        mut passed: Vec<String>,
+        result: &Type,
+        into: Into<'_>,
+    ) -> String {
+        let place = self.place_to_fill(result, into);
+
+        passed.push(format!("&{place}"));
+        self.line(format!("{function}({});", passed.join(", ")));
+        place
+    }
+
     /// Calls `function`, giving back its result in `into`, a place and its
     /// type, when that has the result's C type, or else in a temporary.
     pub fn call_to(

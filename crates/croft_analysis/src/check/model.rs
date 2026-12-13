@@ -61,6 +61,7 @@ impl<'a> Model<'a> {
                 contexts: std::cell::RefCell::default(),
                 faults: std::cell::RefCell::default(),
                 constant_values: std::cell::RefCell::default(),
+                settings: HashMap::new(),
                 faulty: Default::default(),
             },
         }
@@ -167,6 +168,19 @@ impl<'a> Model<'a> {
     /// aggregates under, such as `rooms` for `rooms12`.
     pub fn storage_key_prefix(&self, repository: &Resolved) -> String {
         self.checker.storage_key_prefix(repository)
+    }
+
+    /// Gives the constant `name` of `context` the value `value`, which a
+    /// target sets in `croft.toml`, in place of the value written for it.
+    pub fn set_constant(&mut self, context: &str, name: &str, value: i64) {
+        (self.checker.settings).insert((context.to_string(), name.to_string()), value);
+    }
+
+    /// The value a target set for the constant `name` of `context`, if any.
+    pub fn constant_setting(&self, context: &str, name: &str) -> Option<i64> {
+        (self.checker.settings)
+            .get(&(context.to_string(), name.to_string()))
+            .copied()
     }
 
     /// The value of a whole-number expression made of literals and

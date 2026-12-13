@@ -1,0 +1,23 @@
+// Two tasks count up, printing each number. The second starts at a number
+// given at run time, so its next number breaks `shown`'s `Range` and that
+// check fails inside it: only that task ends, and the first carries on.
+context Jobs
+
+service Run {
+  calls { Console, Arguments }
+
+  fn run() = {
+    spawn count("a", 1)
+    spawn count("b", 8 + Arguments.all().length())
+  }
+
+  // Prints `name` with `start` and the number after it.
+  fn count(name: String, start: Int where Range(0, 100)) = {
+    Console.print(name + " " + shown(start))
+    Console.print(name + " " + shown(start + 1))
+    Console.print(name + " done")
+  }
+}
+
+// A number from 0 to 9, as text.
+fn shown(number: Int where Range(0, 9)): String = number.to_string()

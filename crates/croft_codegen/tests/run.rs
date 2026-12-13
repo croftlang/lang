@@ -534,6 +534,69 @@ fn sizes_reads_parts_of_and_renames_files() {
     fs::remove_dir_all(output).ok();
 }
 
+/// Std.Files's open files: a file is read in parts with one open, a closed
+/// `File` reads nothing even once another file takes its place, and `open`
+/// fails with `NoRoom` once the adapter has all the files open it keeps.
+#[test]
+fn reads_open_files_in_parts() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/open_files");
+    let output = generate(&source, "test", "open_files");
+
+    let built = compile(
+        &output,
+        &[
+            "croft_runtime.c",
+            "croft_files.c",
+            "program.c",
+            "-o",
+            "program",
+        ],
+    );
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    fs::write(output.join("hello.txt"), "hello world").expect("a file");
+    fs::write(output.join("empty.txt"), "").expect("a file");
+
+    let run = |operation: &str, path: &str| {
+        let ran = std::process::Command::new(output.join("program"))
+            .args([operation, path])
+            .current_dir(&output)
+            .output()
+            .expect("it runs");
+
+        (
+            String::from_utf8_lossy(&ran.stdout).into_owned(),
+            String::from_utf8_lossy(&ran.stderr).into_owned(),
+        )
+    };
+
+    let failed = |printed: &str, error: &str| (printed.to_string(), format!("Std.Files.{error}\n"));
+
+    assert_eq!(
+        run("parts", "hello.txt"),
+        ("hell\no wo\nrld\n2\n".to_string(), String::new())
+    );
+    assert_eq!(
+        run("parts", "empty.txt"),
+        ("2\n".to_string(), String::new())
+    );
+    assert_eq!(run("parts", "missing.txt"), failed("", "NotFound"));
+    assert_eq!(run("closed", "hello.txt"), failed("", "Unreadable"));
+    assert_eq!(run("reused", "hello.txt"), failed("hell\n", "Unreadable"));
+    assert_eq!(run("full", "hello.txt"), failed("", "NoRoom"));
+
+    fs::remove_dir_all(output).ok();
+}
+
 /// StdioFiles never opens a FIFO, where fopen would wait for something to
 /// write to it, or read from it: `exists` gives false, and every operation
 /// that would open it fails with `Unreadable`.
@@ -1343,6 +1406,43 @@ fn runs_the_operations_of_services() {
 #[test]
 fn takes_turns_between_tasks() {
     run_program("tasks");
+}
+
+/// A check that fails inside a task ends only that task: its message is
+/// printed, the other task carries on to the end, and the program then
+/// exits with status 1.
+#[test]
+fn ends_only_the_task_whose_check_fails() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/failing_tasks");
+    let output = generate(&source, "test", "failing_tasks");
+    let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let ran = std::process::Command::new(output.join("program"))
+        .arg("one")
+        .output()
+        .expect("the program runs");
+
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "a 1\nb 9\na 2\na done\n"
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stderr),
+        "shown: number must satisfy Range(0, 9)\n"
+    );
+    assert_eq!(ran.status.code(), Some(1));
+
+    fs::remove_dir_all(output).ok();
 }
 
 /// Tasks pass values through a channel in the order they were sent,

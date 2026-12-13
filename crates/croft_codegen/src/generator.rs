@@ -15,6 +15,10 @@ use crate::types::memory::Layout;
 use crate::types::sizes::{Sizes, DEFAULT_LIST_CAPACITY};
 use crate::value_sizes::{SizeSource, ValueSizes};
 
+/// The standard context whose `BODY_LENGTH`, `PATH_LENGTH` and
+/// `QUERY_LENGTH` a target's `server` table sets.
+const HTTP: &str = "Std.Http";
+
 /// Generates the C for one program on one target.
 pub struct Generator<'a> {
     pub(crate) program: &'a Program,
@@ -62,6 +66,8 @@ pub struct Generator<'a> {
     pub(crate) constraint_copies: RefCell<(Vec<ConstraintCopy>, HashMap<String, bool>)>,
     /// How many tasks can run at once on this target: its `tasks`.
     pub(crate) task_slots: u16,
+    /// How long a server's client gets, from the target's `server` table.
+    pub(crate) server: croft_analysis::manifest::ServerSettings,
     /// The C for each operation that `spawn` starts, by its C name, written
     /// beside its plain function.
     pub(crate) tasks:
@@ -134,7 +140,7 @@ impl<'a> Generator<'a> {
         target: &str,
         defaults: Defaults,
     ) -> Result<Generator<'a>, String> {
-        let model = Model::new(program);
+        let mut model = Model::new(program);
 
         let Some(manifest) = &program.manifest else {
             return Err(
@@ -154,6 +160,15 @@ impl<'a> Generator<'a> {
                 names.join(", ")
             ));
         };
+
+        // Constants a target sets in its `server` table.
+        if program.contexts.contains_key(HTTP) {
+            let server = target_config.server;
+
+            model.set_constant(HTTP, "BODY_LENGTH", i64::from(server.body_length));
+            model.set_constant(HTTP, "PATH_LENGTH", i64::from(server.path_length));
+            model.set_constant(HTTP, "QUERY_LENGTH", i64::from(server.query_length));
+        }
 
         if !target_config.debug {
             check_no_debug(program, target)?;
@@ -225,6 +240,7 @@ impl<'a> Generator<'a> {
             results: RefCell::default(),
             constraint_copies: RefCell::default(),
             task_slots: target_config.tasks,
+            server: target_config.server,
             tasks: RefCell::default(),
             noted_sizes: RefCell::default(),
             layouts: RefCell::default(),

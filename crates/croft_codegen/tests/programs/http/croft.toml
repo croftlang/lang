@@ -3,3 +3,7 @@ name = "http"
 
 [target.test.adapters]
 Http = "CurlHttp"
+
+# A small body, so only the URL is 1024 characters long.
+[target.test.server]
+body_length = 64

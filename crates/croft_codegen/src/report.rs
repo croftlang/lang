@@ -457,6 +457,7 @@ fn deepest_stack(functions: &[Function], frames: &[FrameSize]) -> Stack {
         calls: &calls,
         deepest: HashMap::new(),
         open: Vec::new(),
+        turning: false,
     };
 
     let mut found: (i64, Vec<String>) = (0, Vec::new());
@@ -528,40 +529,57 @@ fn largest_on(calls: &[String], bytes: &HashMap<&str, i64>) -> Option<FrameSize>
     largest
 }
 
+/// The scheduler's function that gives the tasks a turn. Code waiting
+/// outside the tasks calls it, but a task's step never does while it has
+/// its turn, even through the same wait functions, since the scheduler
+/// checks `croft_tasks_turning` first. The walk keeps to that rule.
+const TURN: &str = "croft_tasks_turn";
+
 /// A walk through the calls between functions, remembering the deepest
-/// chain from each function already seen.
+/// chain from each function already seen, inside a turn and outside one.
 struct Walk<'a> {
     bytes: &'a HashMap<&'a str, i64>,
     calls: &'a HashMap<&'a str, Vec<&'a str>>,
-    deepest: HashMap<&'a str, (i64, Vec<String>)>,
-    /// The functions on the chain being walked, to catch one calling back
-    /// into itself.
-    open: Vec<&'a str>,
+    deepest: HashMap<(&'a str, bool), (i64, Vec<String>)>,
+    /// The functions on the chain being walked, and whether each runs
+    /// inside a turn, to catch one calling back into itself.
+    open: Vec<(&'a str, bool)>,
+    /// Whether the chain being walked is inside a turn.
+    turning: bool,
 }
 
 impl<'a> Walk<'a> {
     /// The bytes and functions of the deepest chain from `function`, or the
     /// functions round a loop of calls when it reaches one.
     fn deepest_from(&mut self, function: &'a str) -> Result<(i64, Vec<String>), Vec<String>> {
-        if let Some(found) = self.deepest.get(function) {
+        let turning = self.turning;
+        let key = (function, turning);
+
+        if let Some(found) = self.deepest.get(&key) {
             return Ok(found.clone());
         }
 
-        if let Some(at) = self.open.iter().position(|open| *open == function) {
+        if let Some(at) = self.open.iter().position(|open| *open == key) {
             let mut round: Vec<String> = self.open[at..]
                 .iter()
-                .map(|name| name.to_string())
+                .map(|(name, _)| name.to_string())
                 .collect();
             round.push(function.to_string());
 
             return Err(round);
         }
 
-        self.open.push(function);
+        self.open.push(key);
+        self.turning = turning || function == TURN;
 
         let mut below = (0, Vec::new());
 
         for called in self.calls.get(function).into_iter().flatten() {
+            // A turn never starts inside another.
+            if *called == TURN && self.turning {
+                continue;
+            }
+
             let chain = self.deepest_from(called)?;
 
             if chain.0 > below.0 || below.1.is_empty() {
@@ -569,6 +587,7 @@ impl<'a> Walk<'a> {
             }
         }
 
+        self.turning = turning;
         self.open.pop();
 
         let mut calls = vec![function.to_string()];
@@ -578,7 +597,7 @@ impl<'a> Walk<'a> {
             self.bytes.get(function).copied().unwrap_or(0) + below.0,
             calls,
         );
-        self.deepest.insert(function, found.clone());
+        self.deepest.insert(key, found.clone());
 
         Ok(found)
     }
@@ -726,6 +745,37 @@ mod tests {
                     "Shop_count".to_string(),
                     "Shop_open".to_string()
                 ],
+            }
+        );
+    }
+
+    /// Code outside the tasks gives them a turn while it waits, and a
+    /// task waits through the same function, but a turn never starts
+    /// inside another. The deepest stack goes through one turn, with no
+    /// loop.
+    #[test]
+    fn follows_one_turn_through_a_wait() {
+        let c = "int main(void)\n{\n    croft_u8 day;\n\n    croft_wait();\n    return 0;\n}\n\n\
+                 void croft_wait(void)\n{\n    croft_int t;\n\n    croft_tasks_turn();\n}\n\n\
+                 static void croft_tasks_turn(void)\n{\n    croft_int t;\n\n    Shop_step();\n}\n\n\
+                 static int Shop_step(void)\n{\n    croft_u16 order[3];\n\n    croft_wait();\n    return 0;\n}\n";
+
+        let functions = c_source::functions(c);
+        let frames = frames(c, POINTER, packed);
+
+        assert_eq!(
+            deepest_stack(&functions, &frames),
+            Stack::Deepest {
+                bytes: 1 + 4 + 4 + 6 + 4,
+                calls: vec![
+                    "main".to_string(),
+                    "croft_wait".to_string(),
+                    "croft_tasks_turn".to_string(),
+                    "Shop_step".to_string(),
+                    "croft_wait".to_string()
+                ],
+                largest: Some(frame("Shop_step", 6)),
+                inferred: None,
             }
         );
     }

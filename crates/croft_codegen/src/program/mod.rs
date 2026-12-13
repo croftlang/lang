@@ -46,6 +46,8 @@ mod sorting;
 /// The scheduler and tasks.
 mod tasks;
 
+use croft_analysis::manifest::Processes;
+
 use crate::{GeneratedFile, Generator};
 
 /// The runtime header, `croft.h`.
@@ -180,6 +182,14 @@ impl<'a> Generator<'a> {
             arithmetic.push('\n');
         }
 
+        // A check that fails inside a task ends only that task.
+        let runtime_source = match self.has_task_slots() {
+            true => runtime_source
+                .replacen(tasks::FAIL[0], tasks::FAIL[1], 1)
+                .replacen(tasks::FAIL_STOP[0], tasks::FAIL_STOP[1], 1),
+            false => runtime_source,
+        };
+
         let mut files = vec![
             GeneratedFile {
                 name: runtime_header_file.to_string(),
@@ -256,9 +266,36 @@ impl<'a> Generator<'a> {
         natives.sort();
         natives.dedup_by(|a, b| a.0 == b.0);
 
-        natives
+        let mut out: String = natives
             .into_iter()
             .map(|(_, prototype)| format!("{prototype}\n"))
-            .collect()
+            .collect();
+
+        let serves = (self.bindings.values())
+            .any(|adapter| adapter.context == "Std.Http" && adapter.name == "SocketServer");
+
+        if serves {
+            let timeouts = self.server;
+
+            out.push_str(&format!(
+                "/* The server's timeouts in milliseconds, from the target's `server` table. */\n#define CROFT_SERVER_REQUEST_TIMEOUT {}000UL\n#define CROFT_SERVER_IDLE_TIMEOUT {}000UL\n#define CROFT_SERVER_SEND_TIMEOUT {}000UL\n",
+                timeouts.request, timeouts.idle, timeouts.send
+            ));
+
+            // How many processes the server runs in, 0 for one on each core.
+            let processes = match self.server.processes {
+                Processes::Count(1) => None,
+                Processes::Count(count) => Some(count),
+                Processes::Cores => Some(0),
+            };
+
+            if let Some(processes) = processes {
+                out.push_str(&format!(
+                    "/* How many processes the server runs in, from the target's `server` table: 0 for one on each core. */\n#define CROFT_SERVER_PROCESSES {processes}\n"
+                ));
+            }
+        }
+
+        out
     }
 }

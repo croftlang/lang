@@ -8,8 +8,9 @@ use serde::Deserialize;
 use toml::Spanned;
 
 use super::{
-    compiler_layout, span_at, Layout, LayoutSource, Manifest, TargetConfig, DEFAULT_BYTES_LENGTH,
-    DEFAULT_STRINGS_LENGTH, DEFAULT_TASKS, GENERATED_FILES,
+    compiler_layout, span_at, Layout, LayoutSource, Manifest, Processes, ServerSettings,
+    TargetConfig, DEFAULT_BYTES_LENGTH, DEFAULT_SERVER_SETTINGS, DEFAULT_STRINGS_LENGTH,
+    DEFAULT_TASKS, GENERATED_FILES,
 };
 
 /// `croft.toml` as written, before it is turned into a `Manifest`.
@@ -43,12 +44,26 @@ struct RawTarget {
     bytes_length: Option<Spanned<i64>>,
     strings_length: Option<Spanned<i64>>,
     tasks: Option<Spanned<i64>>,
+    server: Option<RawServer>,
     pointer_size: Option<Spanned<i64>>,
     alignment: Option<Spanned<i64>>,
     struct_alignment: Option<Spanned<i64>>,
     memory: Option<Spanned<i64>>,
     stack: Option<Spanned<i64>>,
     cc: Option<Spanned<String>>,
+}
+
+/// One `[target.<name>.server]` table, as written.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawServer {
+    request_timeout: Option<Spanned<i64>>,
+    idle_timeout: Option<Spanned<i64>>,
+    send_timeout: Option<Spanned<i64>>,
+    body_length: Option<Spanned<i64>>,
+    path_length: Option<Spanned<i64>>,
+    query_length: Option<Spanned<i64>>,
+    processes: Option<Spanned<toml::Value>>,
 }
 
 /// Reads `croft.toml` into a `Manifest`, keeping where each name was written.
@@ -133,6 +148,7 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
             bytes_length: length(text, source, target.bytes_length.as_ref(), BYTES_LENGTH)?,
             strings_length: length(text, source, target.strings_length.as_ref(), STRINGS_LENGTH)?,
             tasks: length(text, source, target.tasks.as_ref(), TASKS)?,
+            server: server_settings(text, source, target.server.as_ref())?,
             pointer_size: layout_of_target.pointer_size,
             alignment: layout_of_target.alignment,
             struct_alignment: layout_of_target.struct_alignment,
@@ -290,6 +306,102 @@ const TASKS: LengthSetting = LengthSetting {
     default: DEFAULT_TASKS,
     holds: "a target runs from 1 to 65535 tasks at once",
 };
+
+/// `request_timeout`: how long a client gets to send a whole request.
+const REQUEST_TIMEOUT: LengthSetting = LengthSetting {
+    name: "request_timeout",
+    default: DEFAULT_SERVER_SETTINGS.request,
+    holds: "a timeout is from 1 to 65535 seconds",
+};
+
+/// `idle_timeout`: how long an open connection may wait for its next
+/// request.
+const IDLE_TIMEOUT: LengthSetting = LengthSetting {
+    name: "idle_timeout",
+    default: DEFAULT_SERVER_SETTINGS.idle,
+    holds: "a timeout is from 1 to 65535 seconds",
+};
+
+/// `send_timeout`: how long a client gets to take an answer.
+const SEND_TIMEOUT: LengthSetting = LengthSetting {
+    name: "send_timeout",
+    default: DEFAULT_SERVER_SETTINGS.send,
+    holds: "a timeout is from 1 to 65535 seconds",
+};
+
+const BODY_LENGTH: LengthSetting = LengthSetting {
+    name: "body_length",
+    default: DEFAULT_SERVER_SETTINGS.body_length,
+    holds: "a response's body holds from 1 to 65535 bytes",
+};
+
+const PATH_LENGTH: LengthSetting = LengthSetting {
+    name: "path_length",
+    default: DEFAULT_SERVER_SETTINGS.path_length,
+    holds: "a request's path holds from 1 to 65535 characters",
+};
+
+const QUERY_LENGTH: LengthSetting = LengthSetting {
+    name: "query_length",
+    default: DEFAULT_SERVER_SETTINGS.query_length,
+    holds: "a request's query holds from 1 to 65535 characters",
+};
+
+/// The timeouts and body length a target's `server` table sets, or the
+/// defaults.
+fn server_settings(
+    text: &str,
+    source: SourceId,
+    server: Option<&RawServer>,
+) -> Result<ServerSettings, Diagnostic> {
+    let Some(server) = server else {
+        return Ok(DEFAULT_SERVER_SETTINGS);
+    };
+
+    Ok(ServerSettings {
+        request: length(
+            text,
+            source,
+            server.request_timeout.as_ref(),
+            REQUEST_TIMEOUT,
+        )?,
+        idle: length(text, source, server.idle_timeout.as_ref(), IDLE_TIMEOUT)?,
+        send: length(text, source, server.send_timeout.as_ref(), SEND_TIMEOUT)?,
+        body_length: length(text, source, server.body_length.as_ref(), BODY_LENGTH)?,
+        path_length: length(text, source, server.path_length.as_ref(), PATH_LENGTH)?,
+        query_length: length(text, source, server.query_length.as_ref(), QUERY_LENGTH)?,
+        processes: processes(text, source, server.processes.as_ref())?,
+    })
+}
+
+/// The most processes a server runs in.
+const MOST_PROCESSES: i64 = 1024;
+
+/// A server's `processes`: from 1 to 1024, or `"cores"` for one on each
+/// core, or 1 when the target doesn't say.
+fn processes(
+    text: &str,
+    source: SourceId,
+    written: Option<&Spanned<toml::Value>>,
+) -> Result<Processes, Diagnostic> {
+    let Some(written) = written else {
+        return Ok(DEFAULT_SERVER_SETTINGS.processes);
+    };
+
+    match written.get_ref() {
+        toml::Value::Integer(count) if (1..=MOST_PROCESSES).contains(count) => {
+            Ok(Processes::Count(*count as u16))
+        }
+        toml::Value::String(name) if name == "cores" => Ok(Processes::Cores),
+        other => Err(Diagnostic::new(
+            format!(
+                "`processes` is {other}, but a server runs in from 1 to {MOST_PROCESSES} processes, \
+                 or in \"cores\" for one on each core"
+            ),
+            span_at(text, written.span().start, source),
+        )),
+    }
+}
 
 /// A setting for how the target lays out memory, for `croft size`: its
 /// name in `croft.toml`, the sizes it can be, and what it means, for the

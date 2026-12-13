@@ -28,8 +28,10 @@ impl<'a> Generator<'a> {
             let name = c_name(&found);
 
             if self.is_scalar(&ty) {
-                if let Some(value) =
-                    evaluate(self.program, &self.model, &found.context, &constant.value)
+                if let Some(value) = (self.model.constant_setting(&found.context, &found.name))
+                    .or_else(|| {
+                        evaluate(self.program, &self.model, &found.context, &constant.value)
+                    })
                 {
                     defines.push_str(&format!("#define {name} ({value}L)\n"));
                     continue;

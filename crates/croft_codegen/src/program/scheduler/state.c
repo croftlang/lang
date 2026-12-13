@@ -12,6 +12,11 @@ static croft_ms croft_tasks_deadline = 0;
 /* Set while a task has its turn, when nothing can give the tasks turns. */
 static croft_bool croft_tasks_turning = 0;
 
+/* The clock as the tasks' port calls in this turn first read it, once
+   `croft_tasks_turn_clock_read` is set. */
+static croft_ms croft_tasks_turn_clock = 0;
+static croft_bool croft_tasks_turn_clock_read = 0;
+
 /* What code outside the tasks is waiting for: a socket or -1, and a
    deadline when it has one. */
 static int croft_tasks_outside = -1;
