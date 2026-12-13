@@ -28,6 +28,7 @@ struct RawManifest {
 struct RawPackage {
     name: Spanned<String>,
     version: Option<String>,
+    domain: Option<Spanned<String>>,
 }
 
 /// One `[target.<name>]` table, as written.
@@ -166,11 +167,34 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
         return Err(name_error(&package_name, PACKAGE_NAME));
     }
 
+    let domain = raw.package.domain.as_ref().map(name);
+
+    if let Some(outside) = domain.as_ref().filter(|file| !is_inside(&file.name)) {
+        return Err(Diagnostic::new(
+            format!(
+                "`domain` names `{}`, which isn't a file inside the project: name one such as `site.croft`",
+                outside.name
+            ),
+            outside.span,
+        ));
+    }
+
     Ok(Manifest {
         name: package_name,
         version: raw.package.version,
+        domain,
         targets,
     })
+}
+
+/// Whether `path`, from `domain`, names a place inside the project folder:
+/// it isn't empty, doesn't start at the top of a drive, and never steps up
+/// with `..`.
+fn is_inside(path: &str) -> bool {
+    let from_top = path.starts_with(['/', '\\']) || path.contains(':');
+    let steps_up = path.split(['/', '\\']).any(|segment| segment == "..");
+
+    !path.trim().is_empty() && !from_top && !steps_up
 }
 
 /// A name `croft.toml` gives, for the error when it isn't plain: what
