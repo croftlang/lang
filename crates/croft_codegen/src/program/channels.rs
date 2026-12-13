@@ -7,7 +7,7 @@ use croft_analysis::symbols::SymbolKind;
 use croft_analysis::types::Resolved;
 use croft_analysis::Type;
 
-use crate::names::{c_name, c_string};
+use crate::names::c_name;
 use crate::Generator;
 
 impl<'a> Generator<'a> {
@@ -46,7 +46,7 @@ impl<'a> Generator<'a> {
             let item = self.channel_item(&channel);
             let item_type = self.c_type(&item);
             let option_type = self.c_type(&Type::Option(Box::new(item)));
-            let full = c_string(&format!(
+            let full = self.c_text(&format!(
                 "channel `{}` is full and no task is left that can take from it",
                 channel.name
             ));

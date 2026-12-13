@@ -7,7 +7,9 @@ use super::Writer;
 use crate::types::bounds::list_item;
 
 impl<'g, 'a> Writer<'g, 'a> {
-    /// Methods that call a lambda with each item.
+    /// Methods that call a lambda with each item, giving back where the
+    /// value is: `temp`, or for a `map` whose lambda gives strings or `Bytes`
+    /// longer than `ty`'s items hold, a list of its own with room for them.
     pub(super) fn list_lambda_method(
         &mut self,
         list: &str,
@@ -16,16 +18,19 @@ impl<'g, 'a> Writer<'g, 'a> {
         arguments: &[Argument],
         ty: &Type,
         (temp, index): (&str, &str),
-    ) {
+    ) -> String {
         let current = format!("{list}.items[{index}]");
+        let mut temp = temp.to_string();
+        let mut ty = ty.clone();
 
-        let result = match (name, list_item(ty)) {
+        let result = match (name, list_item(&ty)) {
             ("map", Some(mapped)) => mapped.clone(),
             ("sum" | "min_by" | "max_by", _) => Type::Int,
             _ => Type::Bool,
         };
 
         let best = self.variable("best", &Type::Int);
+        let reset = self.mark();
 
         match name {
             "all" => self.line(format!("{temp} = 1;")),
@@ -43,7 +48,23 @@ impl<'g, 'a> Writer<'g, 'a> {
             "for ({index} = 0; {index} < {list}.length; {index}++)"
         ));
 
-        let value = self.lambda(arguments, current.clone(), item, &result);
+        let value = match name {
+            "map" => {
+                let (value, kept) =
+                    self.lambda_with_room(arguments, current.clone(), item, &result);
+
+                // Its items need more room than the checker's type gives
+                // them, so the list is made again with room for them.
+                if kept != self.gen.owned_type(&result) {
+                    ty = self.gen.with_item(&ty, kept);
+                    temp = self.temp(&ty);
+                    self.restart(reset, format!("{temp}.length = 0;"));
+                }
+
+                value
+            }
+            _ => self.lambda(arguments, current.clone(), item, &result),
+        };
 
         match name {
             "all" => self.line(format!("if (!{value}) {temp} = 0;")),
@@ -70,8 +91,10 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.close();
 
         if matches!(name, "filter" | "map") {
-            self.clear_unused(temp, ty);
+            self.clear_unused(&temp, &ty);
         }
+
+        temp
     }
 
     /// `list.split(lambda)`: the items between those the lambda gives back

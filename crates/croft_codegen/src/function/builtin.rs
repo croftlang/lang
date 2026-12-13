@@ -7,7 +7,6 @@ use croft_syntax::ast::{Argument, ExprKind};
 
 use super::range::WHOLE_LOW;
 use super::{Into, Writer};
-use crate::names::c_string;
 use crate::types::bounds::{is_string, unbounded};
 
 impl<'g, 'a> Writer<'g, 'a> {
@@ -242,7 +241,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         let line = at.rsplit_once(':').map_or(at.as_str(), |(line, _)| line);
         let header = format!("{line}: {} = ", argument.value.text());
 
-        self.line(format!("croft_debug_start({});", c_string(&header)));
+        self.line(format!("croft_debug_start({});", self.gen.c_text(&header)));
 
         for line in self.gen.debug_write(&place, &bounded, "&croft_debug_state") {
             self.line(line);

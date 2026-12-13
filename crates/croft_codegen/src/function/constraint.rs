@@ -10,7 +10,6 @@ use croft_syntax::ast::{
 
 use super::range::c_number;
 use super::{Into, Writer};
-use crate::names::c_string;
 use crate::program::constraints::Checked;
 use crate::types::bounds::list_item;
 use crate::types::constant::{decimal_bound, evaluate};
@@ -90,7 +89,9 @@ impl<'g, 'a> Writer<'g, 'a> {
         held: &[Option<String>],
         what: &str,
     ) {
-        let message = c_string(&format!("{what} must satisfy {}", constraint.text()));
+        let message = self
+            .gen
+            .c_text(&format!("{what} must satisfy {}", constraint.text()));
 
         self.when_broken(value, ty, constraint, held, |writer, test| {
             writer.line(format!("CROFT_CHECK({test}, {message});"));

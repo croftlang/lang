@@ -7,7 +7,6 @@ use croft_syntax::ast::{Expr, ExprKind, UnaryOp};
 
 use super::range::{c_number, WHOLE_LOW};
 use super::Writer;
-use crate::names::c_string;
 use crate::types::bounds::{is_bytes, is_string, list_item, unbounded};
 use crate::types::constant::{evaluate, scale, scaled};
 
@@ -29,6 +28,35 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         let (c, ty) = self.eval(value, Some(want));
         self.convert(c, &ty, want)
+    }
+
+    /// The value of `value` for a place of `want`, and the type it's kept
+    /// in: `want`, or, for a string or `Bytes` that can be longer than
+    /// `want` holds, a size of its own with room for all of it, as a `let`
+    /// of it would have. A place whose type is decided by this value, such
+    /// as each item of what `map` gives back, uses it.
+    pub fn value_with_room(&mut self, value: &Expr, want: &Type) -> (String, Type) {
+        let want = self.gen.owned_type(want);
+        let longer_literal = match &value.kind {
+            ExprKind::String(text) => text.len() as i64 > self.gen.bound(&want),
+            _ => false,
+        };
+
+        if !(is_string(&want) || is_bytes(&want))
+            || matches!(value.kind, ExprKind::String(_)) && !longer_literal
+        {
+            return (self.value(value, &want), want);
+        }
+
+        let (c, made) = self.eval(value, Some(&want));
+        let same_kind = is_string(&made) && is_string(&want) || is_bytes(&made) && is_bytes(&want);
+
+        let kept = match same_kind && self.gen.bound(&made) > self.gen.bound(&want) {
+            true => self.gen.owned_type(&made),
+            false => want,
+        };
+
+        (self.convert(c, &made, &kept), kept)
     }
 
     /// The type the checker gave an expression, made concrete by `want` where
@@ -84,7 +112,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                 let temp = self.temp(&literal);
                 self.line(format!(
                     "croft_string_set({}, CROFT_OUT({temp}));",
-                    c_string(text)
+                    self.gen.c_text(text)
                 ));
                 temp
             }
@@ -225,7 +253,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         if let (ExprKind::String(text), true) = (&value.kind, is_string(ty)) {
             self.line(format!(
                 "croft_string_set({}, CROFT_OUT({target}));",
-                c_string(text)
+                self.gen.c_text(text)
             ));
 
             let literal = self.gen.exact_text_type(text.len() as i64);

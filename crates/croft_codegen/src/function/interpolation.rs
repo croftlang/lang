@@ -6,7 +6,6 @@
 use croft_syntax::ast::InterpolatedPart;
 
 use super::Writer;
-use crate::names::c_string;
 use crate::types::bounds::is_string;
 
 impl<'g, 'a> Writer<'g, 'a> {
@@ -34,7 +33,11 @@ impl<'g, 'a> Writer<'g, 'a> {
     fn interpolated_piece(&mut self, part: &InterpolatedPart) -> (String, i64) {
         let value = match part {
             InterpolatedPart::Text(text) => {
-                let view = format!("croft_string_view_from({}, {})", c_string(text), text.len());
+                let view = format!(
+                    "croft_string_view_from({}, {})",
+                    self.gen.c_text(text),
+                    text.len()
+                );
                 return (view, text.len() as i64);
             }
             InterpolatedPart::Value(value) => value,

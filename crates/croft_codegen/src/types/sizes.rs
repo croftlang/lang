@@ -10,8 +10,10 @@ use croft_syntax::ast::{ConstraintUse, TypeExpr};
 use super::bounds::unbounded;
 use super::constant::evaluate;
 
-/// How many items a list, set or map holds when no `Length` constraint says otherwise.
-pub const DEFAULT_LIST_CAPACITY: i64 = 16;
+/// How many items a list, set or map holds when no `Length` constraint says
+/// otherwise: analysis's `DEFAULT_LIST_LENGTH`, which `croft check` measures
+/// list constants against.
+pub const DEFAULT_LIST_CAPACITY: i64 = croft_analysis::DEFAULT_LIST_LENGTH as i64;
 
 /// Maps and sets with room for more than this many entries find a key
 /// through a hash index. Smaller ones go through their keys in order, which

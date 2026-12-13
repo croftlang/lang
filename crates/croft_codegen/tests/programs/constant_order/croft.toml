@@ -1,0 +1,5 @@
+[package]
+name = "constant_order"
+
+[target.test]
+main = "Check.run"

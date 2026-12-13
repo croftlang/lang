@@ -325,9 +325,41 @@ impl<'g, 'a> Writer<'g, 'a> {
         item_type: &Type,
         result: &Type,
     ) -> String {
+        self.in_lambda(arguments, item, item_type, |writer, body| {
+            writer.value(body, result)
+        })
+        .unwrap_or_else(|| "0".to_string())
+    }
+
+    /// Calls the lambda argument with `item`, as `lambda` does, giving its
+    /// value and the type it's kept in: `result`, or a string or `Bytes`
+    /// with room for a longer value the lambda is known to give.
+    pub fn lambda_with_room(
+        &mut self,
+        arguments: &[Argument],
+        item: String,
+        item_type: &Type,
+        result: &Type,
+    ) -> (String, Type) {
+        self.in_lambda(arguments, item, item_type, |writer, body| {
+            writer.value_with_room(body, result)
+        })
+        .unwrap_or_else(|| ("0".to_string(), result.clone()))
+    }
+
+    /// Writes the body of the lambda argument with its parameter naming
+    /// `item`, of `item_type`, through `write`; nothing when the first
+    /// argument isn't a lambda.
+    fn in_lambda<T>(
+        &mut self,
+        arguments: &[Argument],
+        item: String,
+        item_type: &Type,
+        write: impl FnOnce(&mut Self, &Expr) -> T,
+    ) -> Option<T> {
         let Some(ExprKind::Lambda(parameters, body)) = arguments.first().map(|a| &a.value.kind)
         else {
-            return "0".to_string();
+            return None;
         };
 
         self.push_scope();
@@ -336,10 +368,10 @@ impl<'g, 'a> Writer<'g, 'a> {
             self.bind(&parameter.name, item, item_type.clone());
         }
 
-        let value = self.value(body, result);
+        let value = write(self, body);
 
         self.pop_scope();
 
-        value
+        Some(value)
     }
 }

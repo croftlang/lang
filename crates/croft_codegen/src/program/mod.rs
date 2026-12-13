@@ -157,6 +157,9 @@ impl<'a> Generator<'a> {
             "{globals}\n{adapter_state}{init}{checks}{equalities}{copy_functions}{indexes}{debugs}{sorts}{functions}{lifted}{chains}{adapters_of_values}{tasks}{channels}{copies}{commands}{events}{storage}{adapters}{serializers}{repositories}{error_names}{main}"
         );
 
+        // Text too long for one string literal is kept in arrays before it's used.
+        let source = format!("{}{source}", self.long_text_arrays(&source));
+
         let runtime_header = RUNTIME_HEADER
             .replace(
                 "#ifndef CROFT_STRING_CAPACITY\n#define CROFT_STRING_CAPACITY 32\n#endif",

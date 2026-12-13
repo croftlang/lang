@@ -13,7 +13,7 @@ use croft_analysis::{StorageShape, Type, KEY_LENGTH};
 use super::constraints::{CheckPlace, Checked};
 use super::layout::layout_hash;
 use super::serialize::Direction;
-use crate::names::{aggregate_kind, c_member_name, c_name, c_parameter, c_string, error_code};
+use crate::names::{aggregate_kind, c_array_text, c_member_name, c_name, c_parameter, error_code};
 use crate::Generator;
 
 /// The repository, aggregate and `Storage` adapter that one operation
@@ -108,7 +108,7 @@ impl<'a> Generator<'a> {
                 out.push_str(&format!(
                     "static const char {}[] = {};\n\n",
                     key_too_long_name(&repository),
-                    c_string(&self.key_too_long(&repository, &aggregate))
+                    c_array_text(&self.key_too_long(&repository, &aggregate))
                 ));
             }
 
@@ -176,7 +176,7 @@ impl<'a> Generator<'a> {
         let aggregate_type = Type::Named(aggregate.clone());
         let hash = layout_hash(&self.layout(&aggregate_type));
         let field = self.identity_field(aggregate);
-        let prefix = c_string(&self.model.storage_key_prefix(repository));
+        let prefix = self.c_text(&self.model.storage_key_prefix(repository));
         let too_long = key_too_long_name(repository);
         let storage = c_name(storage);
         let value = self.parameter_value(parameter);

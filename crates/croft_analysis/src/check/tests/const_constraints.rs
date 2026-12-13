@@ -100,3 +100,149 @@ fn a_constraint_on_a_constant_of_another_type_is_an_error() {
         "`Small` checks an `Int` and can't be used on a `String`",
     );
 }
+
+/// A string, `Bytes` or list of `count` repeats of `item`, written as a
+/// constant's value.
+fn repeated(item: &str, count: usize, separator: &str) -> String {
+    vec![item; count].join(separator)
+}
+
+#[test]
+fn a_string_constant_longer_than_a_string_holds_is_an_error() {
+    let text = "<svg viewBox='0 0 16 16' width='20' height='20'></svg>";
+
+    assert_error(
+        &shop(&format!("const ICON: String = \"{text}\"")),
+        "`ICON` is 54 characters long, but a string constant without a `Length` holds up to \
+         32. Add one that fits it, such as `where Length(0, 54)`.",
+    );
+}
+
+#[test]
+fn a_string_constant_as_long_as_a_string_holds_is_accepted() {
+    let text = repeated("a", 32, "");
+
+    assert_eq!(
+        errors(&shop(&format!("const CODE: String = \"{text}\""))),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn a_long_string_constant_with_a_length_is_accepted() {
+    let text = repeated("a", 54, "");
+
+    assert_eq!(
+        errors(&shop(&format!(
+            "const CODE: String where Length(0, 54) = \"{text}\""
+        ))),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn a_string_constant_naming_a_long_one_is_measured_too() {
+    let text = repeated("a", 40, "");
+
+    assert_error(
+        &shop(&format!(
+            "const LONG: String where Length(0, 40) = \"{text}\"\nconst COPY: String = LONG"
+        )),
+        "`COPY` is 40 characters long, but a string constant without a `Length` holds up to \
+         32. Add one that fits it, such as `where Length(0, 40)`.",
+    );
+}
+
+#[test]
+fn a_bytes_constant_longer_than_bytes_hold_is_an_error() {
+    let values = repeated("7", 70, ", ");
+
+    assert_error(
+        &shop(&format!("const RAW: Bytes = [{values}]")),
+        "`RAW` is 70 bytes long, but a `Bytes` constant without a `Length` holds up to 64. \
+         Add one that fits it, such as `where Length(0, 70)`.",
+    );
+}
+
+#[test]
+fn a_bytes_constant_as_long_as_bytes_hold_is_accepted() {
+    let values = repeated("7", 64, ", ");
+
+    assert_eq!(
+        errors(&shop(&format!("const RAW: Bytes = [{values}]"))),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn a_list_constant_longer_than_a_list_holds_is_an_error() {
+    let items = repeated("3", 17, ", ");
+
+    assert_error(
+        &shop(&format!("const SIZES: List<Int> = [{items}]")),
+        "`SIZES` has 17 items, but a list constant without a `Length` holds up to 16. Add one \
+         that fits it, such as `where Length(0, 17)`.",
+    );
+}
+
+#[test]
+fn a_list_constant_as_long_as_a_list_holds_is_accepted() {
+    let items = repeated("3", 16, ", ");
+
+    assert_eq!(
+        errors(&shop(&format!("const SIZES: List<Int> = [{items}]"))),
+        Vec::<String>::new()
+    );
+}
+
+/// Checks `source` with a `croft.toml` holding `toml`, giving each error.
+fn errors_with_manifest(source: &str, toml: &str) -> Vec<String> {
+    let manifest = crate::Manifest::parse(toml, croft_syntax::SourceId(1)).expect("valid");
+    let file = croft_syntax::parse(source, croft_syntax::SourceId(0)).expect("valid syntax");
+
+    match crate::check(vec![file], Some(manifest)) {
+        Ok(_) => Vec::new(),
+        Err(errors) => errors.into_iter().map(|error| error.message).collect(),
+    }
+}
+
+/// A target whose `strings_length` and `bytes_length` aren't the defaults
+/// is named, with its own numbers.
+#[test]
+fn a_constant_is_measured_against_the_target_with_least_room() {
+    let toml = "[package]\nname = \"shop\"\n\n[target.desktop]\n\n\
+                [target.spectrum_48k]\nstrings_length = 16\nbytes_length = 8\n";
+    let source = shop("const LINE: String = \"Rotterdam to Hamburg\"\nconst RAW: Bytes = [1, 2, 3, 4, 5, 6, 7, 8, 9]");
+
+    let errors = errors_with_manifest(&source, toml);
+
+    // The targets have nothing to run, which is reported too.
+    assert_eq!(
+        errors[..2],
+        [
+            "`LINE` is 20 characters long, but a string constant without a `Length` holds up \
+             to 16 on the `spectrum_48k` target. Add one that fits it, such as \
+             `where Length(0, 20)`."
+                .to_string(),
+            "`RAW` is 9 bytes long, but a `Bytes` constant without a `Length` holds up to 8 on \
+             the `spectrum_48k` target. Add one that fits it, such as `where Length(0, 9)`."
+                .to_string(),
+        ]
+    );
+}
+
+/// When every target's `strings_length` is more than the default, a string
+/// constant that fits it is accepted.
+#[test]
+fn a_constant_that_fits_a_longer_strings_length_is_accepted() {
+    let toml = "[package]\nname = \"shop\"\n\n[target.server]\nstrings_length = 64\n";
+    let text = repeated("a", 64, "");
+    let source = shop(&format!("const PAGE: String = \"{text}\""));
+
+    let errors = errors_with_manifest(&source, toml);
+
+    assert!(
+        errors.iter().all(|error| !error.contains("PAGE")),
+        "{errors:?}"
+    );
+}

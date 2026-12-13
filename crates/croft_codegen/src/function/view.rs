@@ -7,7 +7,7 @@ use croft_syntax::ast::{BinaryOp, Expr, ExprKind};
 
 use super::call::gives_bytes;
 use super::Writer;
-use crate::names::{c_member_name, c_string};
+use crate::names::c_member_name;
 use crate::types::bounds::{is_bytes, is_string};
 
 impl<'g, 'a> Writer<'g, 'a> {
@@ -25,7 +25,10 @@ impl<'g, 'a> Writer<'g, 'a> {
                 let length = text.len();
 
                 (
-                    format!("croft_string_view_from({}, {length})", c_string(text)),
+                    format!(
+                        "croft_string_view_from({}, {length})",
+                        self.gen.c_text(text)
+                    ),
                     self.gen.exact_text_type(length as i64),
                 )
             }

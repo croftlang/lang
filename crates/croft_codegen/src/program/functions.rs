@@ -10,7 +10,7 @@ use super::inference::{is_inferable, TooLong, TooLongPlace, MOST_HELD};
 
 use super::closure::CAPTURED_PARAMETER;
 use crate::function::{Returns, Writer};
-use crate::names::{c_name, c_string};
+use crate::names::c_name;
 use crate::types::bounds::{is_bytes, is_string};
 use crate::value_sizes::SizeSource;
 use crate::Generator;
@@ -472,7 +472,9 @@ impl<'g, 'a> Writer<'g, 'a> {
                 }
                 _ => {
                     let condition = self.value(precondition, &Type::Bool);
-                    let message = c_string(&format!("{owner}: {} must hold", precondition.text()));
+                    let message = self
+                        .gen
+                        .c_text(&format!("{owner}: {} must hold", precondition.text()));
 
                     self.line(format!("CROFT_CHECK({condition}, {message});"));
                 }

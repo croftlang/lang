@@ -277,7 +277,9 @@ A named value fixed at compile time, in UPPER_SNAKE_CASE. It can take
 constraints like a field: `const MAX_LEGS: Int where Range(1, 9) = 3`. Its value
 is known when the program is compiled, so `croft check` reports one that breaks
 them. A `Length` on a string, `Bytes` or list constant also says how much room
-it's kept in.
+it's kept in. Without one, it's kept in the target's `strings_length` or
+`bytes_length`, or 16 items for a list, and `croft check` reports a value
+that's longer.
 
 ### Identity
 A distinct type whose only job is to tell entities apart. A `TrackingId` can
@@ -329,7 +331,8 @@ many as it can need: a literal is as long as it is, `trim`, `slice` and each
 part of `split` or `lines` are no longer than the string they come from, a
 joined string is as long as both parts, one with values in braces as long
 as its text and those values, `repeat` and `pad_left` as long as
-the `Range` of their count or width allows, and a function gives back a
+the `Range` of their count or width allows, each item of the list `map`
+gives back has room for the longest string its lambda can make, and a function gives back a
 string as long as the longest it can return, and no longer than its result's
 `Length`, or the target's `strings_length` when it has none, unless every
 call to it is in sight (see Inferred size). Each part of `split` or

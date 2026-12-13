@@ -10,7 +10,7 @@ use croft_syntax::ast::{BinaryOp, Expr, ExprKind};
 
 use super::range::Span;
 use super::{usage, Writer};
-use crate::names::{c_field, c_string};
+use crate::names::c_field;
 use crate::types::bounds::{is_bytes, is_string};
 use crate::types::fields::is_text_or_bytes;
 
@@ -25,7 +25,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         ));
 
         let longer = croft_analysis::naming::counted(capacity, "character");
-        let message = c_string(&format!("{label} is longer than {longer}"));
+        let message = self.gen.c_text(&format!("{label} is longer than {longer}"));
 
         self.line(format!("CROFT_CHECK(0, {message});"));
 
@@ -78,7 +78,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                 let owner = own.owner.as_ref().map_or("", |owner| owner.name.as_str());
                 let room = self.gen.bound(kept);
 
-                c_string(&match bytes {
+                self.gen.c_text(&match bytes {
                     true => format!(
                         "{owner}: {name} holds at most {}",
                         croft_analysis::naming::counted(room, "byte")
@@ -134,7 +134,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         ));
 
         let most = croft_analysis::naming::counted(capacity, "byte");
-        let message = c_string(&format!("{label} holds at most {most}"));
+        let message = self.gen.c_text(&format!("{label} holds at most {most}"));
 
         self.line(format!("CROFT_CHECK(0, {message});"));
 

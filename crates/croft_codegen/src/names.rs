@@ -126,6 +126,65 @@ pub fn aggregate_kind(aggregate: &Resolved) -> String {
     format!("CROFT_AGGREGATE_{}", c_name(aggregate))
 }
 
+/// The most bytes a C string literal can hold: C90 compilers only have to
+/// take 509 characters in one literal, and clang's `-pedantic` stops at more.
+/// Joining literals (`"a" "b"`) doesn't help, since the limit is on the
+/// joined literal.
+pub const LONGEST_C_STRING: usize = 509;
+
+/// How many of a long text's bytes go on each line of its array.
+const BYTES_PER_LINE: usize = 12;
+
+/// Text as a C array's initializer: a string literal, or when it's longer
+/// than `LONGEST_C_STRING`, its bytes as character constants in braces,
+/// ending with a 0 as the literal would.
+pub fn c_array_text(text: &str) -> String {
+    if text.len() <= LONGEST_C_STRING {
+        return c_string(text);
+    }
+
+    let mut lines: Vec<String> = (text.as_bytes().chunks(BYTES_PER_LINE))
+        .map(|bytes| {
+            let characters: Vec<String> = bytes.iter().map(|byte| c_character(*byte)).collect();
+            characters.join(", ")
+        })
+        .collect();
+
+    lines.push("0".to_string());
+
+    format!("{{\n    {}\n}}", lines.join(",\n    "))
+}
+
+/// One byte as a C character constant: printable ASCII as itself, and any
+/// other byte, or a quote, backslash or `?`, escaped. A byte past ASCII is an
+/// octal escape, so it fits a `char` that's signed without a warning.
+fn c_character(byte: u8) -> String {
+    match byte {
+        b'\'' => "'\\''".to_string(),
+        b'\\' => "'\\\\'".to_string(),
+        b'?' => "'\\?'".to_string(),
+        b'\n' => "'\\n'".to_string(),
+        b'\r' => "'\\r'".to_string(),
+        b'\t' => "'\\t'".to_string(),
+        b' '..=b'~' => format!("'{}'", char::from(byte)),
+        _ => format!("'\\{byte:03o}'"),
+    }
+}
+
+/// The name of the array that holds the long text at `index` of
+/// `Generator::long_texts`.
+fn long_text_name(index: usize) -> String {
+    format!("croft_long_text_{index}")
+}
+
+/// Whether `source` names `name` itself, not a longer name it starts.
+fn uses_name(source: &str, name: &str) -> bool {
+    (source.match_indices(name)).any(|(start, _)| {
+        let after = source[start + name.len()..].chars().next();
+        !after.is_some_and(|next| next.is_ascii_alphanumeric() || next == '_')
+    })
+}
+
 /// Escapes text for a C string literal that holds the same bytes. Every
 /// byte outside printable ASCII is a 3-digit octal escape, so UTF-8 prints as
 /// written and the C stays ASCII, and `?` is `\?` so no `??/` is a trigraph.
@@ -152,6 +211,48 @@ pub fn c_string(text: &str) -> String {
 }
 
 impl<'a> Generator<'a> {
+    /// Text as C that points at its bytes, ending with a 0: a string literal,
+    /// or for text longer than one literal can hold (`LONGEST_C_STRING`),
+    /// the name of a file-scope array of its bytes, kept once however often
+    /// the same text is used.
+    pub fn c_text(&self, text: &str) -> String {
+        if text.len() <= LONGEST_C_STRING {
+            return c_string(text);
+        }
+
+        let mut texts = self.long_texts.borrow_mut();
+
+        let index = match texts.iter().position(|kept| kept == text) {
+            Some(index) => index,
+            None => {
+                texts.push(text.to_string());
+                texts.len() - 1
+            }
+        };
+
+        long_text_name(index)
+    }
+
+    /// The arrays of the long texts `c_text` named that `source` uses, to
+    /// go before it. A round of `settle_sizes` may have asked for a text the
+    /// final C doesn't use, and an array that isn't used is a warning.
+    pub(crate) fn long_text_arrays(&self, source: &str) -> String {
+        let mut out = String::new();
+
+        for (index, text) in self.long_texts.borrow().iter().enumerate() {
+            let name = long_text_name(index);
+
+            if uses_name(source, &name) {
+                out.push_str(&format!(
+                    "static const char {name}[] = {};\n\n",
+                    c_array_text(text)
+                ));
+            }
+        }
+
+        out
+    }
+
     /// The C type for a Croft type. Every error type shares `croft_error`. Using a
     /// type here records it, so its definition is generated.
     pub fn c_type(&self, ty: &Type) -> String {
@@ -354,5 +455,29 @@ mod tests {
     #[test]
     fn leaves_the_end_of_a_comment_alone_inside_a_string() {
         assert_eq!(c_string("*/"), r#""*/""#);
+    }
+
+    /// Text as long as one literal can hold stays a literal, and longer text
+    /// is its bytes in braces, escaped as `c_string` escapes them, then a 0.
+    #[test]
+    fn writes_text_longer_than_one_literal_as_bytes() {
+        let longest = "a".repeat(LONGEST_C_STRING);
+        assert_eq!(c_array_text(&longest), c_string(&longest));
+
+        let text = format!("é'\\?\n{}", "a".repeat(LONGEST_C_STRING));
+        let written = c_array_text(&text);
+
+        assert!(written.starts_with("{\n    '\\303', '\\251', '\\'', '\\\\', '\\?', '\\n', 'a',"));
+        assert!(written.ends_with("'a',\n    0\n}"));
+        assert!(!written.contains('"'));
+    }
+
+    /// A name counts as used only when no longer name starts with it.
+    #[test]
+    fn finds_a_name_only_on_its_own() {
+        assert!(uses_name("f(croft_long_text_1);", "croft_long_text_1"));
+        assert!(uses_name("croft_long_text_1", "croft_long_text_1"));
+        assert!(!uses_name("f(croft_long_text_12);", "croft_long_text_1"));
+        assert!(!uses_name("croft_long_text_1_x", "croft_long_text_1"));
     }
 }

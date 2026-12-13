@@ -7,7 +7,7 @@ use croft_analysis::symbols::{name_parts, SymbolKind};
 use croft_analysis::types::Resolved;
 use croft_analysis::Type;
 
-use crate::names::{c_field, c_member_name, c_name, c_string, error_code};
+use crate::names::{c_field, c_member_name, c_name, error_code};
 use crate::Generator;
 
 impl<'a> Generator<'a> {
@@ -41,7 +41,7 @@ impl<'a> Generator<'a> {
             Type::Named(named) if named.kind == SymbolKind::Identity => vec![
                 format!(
                     "croft_debug_text({debug}, {});",
-                    c_string(&format!("{}(", named.name))
+                    self.c_text(&format!("{}(", named.name))
                 ),
                 format!("croft_debug_int((croft_int) {place}, {debug});"),
                 format!("croft_debug_text({debug}, \")\");"),
@@ -56,7 +56,7 @@ impl<'a> Generator<'a> {
             | Type::Named(_) => one(format!("{}(&{place}, {debug});", self.debug_for(&ty))),
             Type::Signature(signature) => one(format!(
                 "croft_debug_text({debug}, {});",
-                c_string(&format!("<{}>", signature.name))
+                self.c_text(&format!("<{}>", signature.name))
             )),
             Type::Unknown
             | Type::Port(_)
@@ -172,7 +172,7 @@ impl<'a> Generator<'a> {
             if variant.fields.is_empty() {
                 out.push_str(&format!(
                     "    if ({test}) {{\n        croft_debug_text(debug, {});\n        return;\n    }}\n",
-                    c_string(&written)
+                    self.c_text(&written)
                 ));
                 continue;
             }
@@ -184,7 +184,7 @@ impl<'a> Generator<'a> {
                 })
                 .collect();
 
-            let open = c_string(&format!("{written}("));
+            let open = self.c_text(&format!("{written}("));
             let body = self.named_parts(name, &open, "\")\"", false, &fields);
 
             out.push_str(&format!(
@@ -215,7 +215,7 @@ impl<'a> Generator<'a> {
         if self.model.single_value_inner(ty).is_some() {
             if let Some((_, place, field_type)) = fields.first() {
                 let write = self.debug_write(place, field_type, "debug");
-                let open = c_string(&format!("{}(", named.name));
+                let open = self.c_text(&format!("{}(", named.name));
 
                 return format!("    croft_u8 layout;\n\n{}", one_part(name, &open, &write));
             }
@@ -224,11 +224,11 @@ impl<'a> Generator<'a> {
         if fields.is_empty() {
             return format!(
                 "    (void) v;\n    croft_debug_text(debug, {});\n",
-                c_string(&format!("{} {{}}", named.name))
+                self.c_text(&format!("{} {{}}", named.name))
             );
         }
 
-        let open = c_string(&format!("{} {{", named.name));
+        let open = self.c_text(&format!("{} {{", named.name));
         let body = self.named_parts(name, &open, "\"}\"", true, &fields);
 
         format!("    croft_u8 layout;\n\n{body}")
@@ -248,7 +248,7 @@ impl<'a> Generator<'a> {
             if fields.is_empty() {
                 out.push_str(&format!(
                     "    if ({test}) {{\n        croft_debug_text(debug, {});\n        return;\n    }}\n",
-                    c_string(&error.name)
+                    self.c_text(&error.name)
                 ));
                 continue;
             }
@@ -267,8 +267,8 @@ impl<'a> Generator<'a> {
                 .collect();
 
             let (open, close, record) = match self.declared_by_enum(&error) {
-                true => (c_string(&format!("{}(", error.name)), "\")\"", false),
-                false => (c_string(&format!("{} {{", error.name)), "\"}\"", true),
+                true => (self.c_text(&format!("{}(", error.name)), "\")\"", false),
+                false => (self.c_text(&format!("{} {{", error.name)), "\"}\"", true),
             };
 
             let body = self.named_parts(name, &open, close, record, &fields);
@@ -316,7 +316,7 @@ impl<'a> Generator<'a> {
 
             out.push_str(&format!(
                 "    croft_debug_part(debug, layout, {index}, {record_flag});\n    croft_debug_text(debug, {});\n{}\n",
-                c_string(&format!("{field}: ")),
+                self.c_text(&format!("{field}: ")),
                 indented(&write, 1)
             ));
         }
