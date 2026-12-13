@@ -170,7 +170,17 @@ impl Expr {
         match &self.kind {
             ExprKind::Int(number) => number.to_string(),
             ExprKind::Float(text) => text.clone(),
-            ExprKind::String(text) => format!("{text:?}"),
+            ExprKind::String(text) => format!("\"{}\"", string_text(text)),
+            ExprKind::Interpolated(parts) => {
+                let parts: String = (parts.iter())
+                    .map(|part| match part {
+                        InterpolatedPart::Text(text) => string_text(text),
+                        InterpolatedPart::Value(value) => format!("{{{}}}", value.text()),
+                    })
+                    .collect();
+
+                format!("\"{parts}\"")
+            }
             ExprKind::Bool(value) => value.to_string(),
             ExprKind::Name(name) => name.clone(),
             ExprKind::Field(receiver, field) => {
@@ -240,6 +250,13 @@ impl Expr {
             _ => self.text(),
         }
     }
+}
+
+/// Text as it's written between quotes, escapes and all: `a \"b\" \{c}`.
+fn string_text(text: &str) -> String {
+    let quoted = format!("{text:?}").replace('{', "\\{");
+
+    quoted[1..quoted.len() - 1].to_string()
 }
 
 /// The fields of a record or `with`, as written: `{ mg: 250, name }`, or `{}`.

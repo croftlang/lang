@@ -21,6 +21,7 @@ mod expression;
 mod failure;
 mod field;
 mod generic_call;
+mod interpolation;
 mod issue;
 mod known_constraints;
 mod let_constraints;

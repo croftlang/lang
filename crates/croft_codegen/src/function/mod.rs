@@ -30,6 +30,8 @@ mod find;
 mod in_place;
 /// `let`s kept in their inferred size.
 mod inferred;
+/// Strings with values put in them.
+mod interpolation;
 /// Issuing commands and raising events.
 mod issue;
 /// The `Length` of the place a value is written to.

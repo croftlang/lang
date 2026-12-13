@@ -150,6 +150,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                 _ => "0".to_string(),
             },
             ExprKind::Spawn(call) => self.spawn(call),
+            ExprKind::Interpolated(parts) => self.interpolation(parts),
         };
 
         (c, ty)

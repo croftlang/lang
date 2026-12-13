@@ -4,7 +4,9 @@
 use croft_analysis::symbols::SymbolKind;
 use croft_analysis::types::Resolved;
 use croft_analysis::{Meaning, Type};
-use croft_syntax::ast::{Argument, ConstraintUse, Expr, ExprKind, TypeExpr, UnaryOp};
+use croft_syntax::ast::{
+    Argument, ConstraintUse, Expr, ExprKind, InterpolatedPart, TypeExpr, UnaryOp,
+};
 
 use super::range::c_number;
 use super::{Into, Writer};
@@ -460,6 +462,11 @@ fn names_in<'e>(value: &'e Expr, names: &mut Vec<&'e Expr>) {
         ExprKind::List(items) => {
             for item in items {
                 names_in(item, names);
+            }
+        }
+        ExprKind::Interpolated(parts) => {
+            for value in parts.iter().filter_map(InterpolatedPart::value) {
+                names_in(value, names);
             }
         }
         _ => {}

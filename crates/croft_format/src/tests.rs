@@ -28,6 +28,28 @@ fn spaces_words_operators_and_punctuation() {
 }
 
 #[test]
+fn keeps_strings_with_values_as_written() {
+    let source =
+        "context A {\nfn f(n: Int): String = \"a {  n+1 } \\{ } {f( \"b {n}\" )}\"+\"c\"\n}\n";
+
+    let expected =
+        "context A {\n  fn f(n: Int): String = \"a {  n+1 } \\{ } {f( \"b {n}\" )}\" + \"c\"\n}\n";
+
+    assert_eq!(formatted(source), expected);
+    assert_eq!(formatted(expected), expected);
+}
+
+#[test]
+fn leaves_the_lines_of_a_string_alone() {
+    let source = "context A {\nfn f(name: String): String = {\nlet text = \"Dear {name},\n    thanks for {  name  }.\n  \\\"Bye\\\"\nBye\"\n      text\n}\n}\n";
+
+    let expected = "context A {\n  fn f(name: String): String = {\n    let text = \"Dear {name},\n    thanks for {  name  }.\n  \\\"Bye\\\"\nBye\"\n    text\n  }\n}\n";
+
+    assert_eq!(formatted(source), expected);
+    assert_eq!(formatted(expected), expected);
+}
+
+#[test]
 fn spaces_a_lambda_with_two_parameters() {
     let source = "context A {\nfn f(xs: List<Int>): Int = xs.fold(0,( total ,x )->total+x)\n}\n";
 
@@ -500,6 +522,22 @@ fn leaves_the_logistics_fixture_and_the_standard_library_as_written() {
     }
 }
 
+/// The numbers, from 1, of the lines a string written across lines carries
+/// on onto, whose indentation is part of the string.
+fn lines_inside_strings(source: &str) -> std::collections::HashSet<usize> {
+    let tokenized = croft_syntax::lexer::tokenize_with_comments(source, croft_syntax::SourceId(0))
+        .expect("the source tokenizes");
+
+    (tokenized.tokens.iter().zip(&tokenized.ranges))
+        .flat_map(|(token, range)| {
+            let first = token.span.line as usize;
+            let breaks = source[range.clone()].matches('\n').count();
+
+            first + 1..=first + breaks
+        })
+        .collect()
+}
+
 #[test]
 fn puts_back_the_indentation_of_every_file_in_the_repository() {
     for path in repository_sources() {
@@ -509,9 +547,13 @@ fn puts_back_the_indentation_of_every_file_in_the_repository() {
             continue;
         }
 
-        let flattened: String = source
-            .lines()
-            .map(|line| format!("{}\n", line.trim_start()))
+        let inside = lines_inside_strings(&source);
+
+        let flattened: String = (source.lines().enumerate())
+            .map(|(index, line)| match inside.contains(&(index + 1)) {
+                true => format!("{line}\n"),
+                false => format!("{}\n", line.trim_start()),
+            })
             .collect();
 
         assert_eq!(

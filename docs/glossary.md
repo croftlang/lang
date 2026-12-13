@@ -189,6 +189,14 @@ each operator, call or field in a chain. Deeper code is a `croft check` error.
 A value written out in full: `30`, `2.50`, `"CNHKG"`, `true`, `[a, b]`, `[]`,
 `["CNHKG": 4]`, `[:]`.
 
+### Interpolation
+A value written into a string between braces: `"Hello, {name}"`. Any
+expression can go between them, such as `{count + 1}` or `{fee_for(cargo)}`,
+as long as its value is a `String`, `Int`, `Float` or `Decimal`. A string can
+run over several lines and take values on any of them, but each value has to
+end on the line its `{` is on. `\{` writes a `{` itself, and a `}` on its own
+is just text.
+
 ### Statement
 One step of a code block, on its own line: a `let`, a `set`, or an
 expression.
@@ -319,7 +327,8 @@ compiled. A string field, variant field, parameter, result or `let` that `set`
 changes with a `Length` constraint holds that many characters. A string the program builds holds as
 many as it can need: a literal is as long as it is, `trim`, `slice` and each
 part of `split` or `lines` are no longer than the string they come from, a
-joined string is as long as both parts, `repeat` and `pad_left` as long as
+joined string is as long as both parts, one with values in braces as long
+as its text and those values, `repeat` and `pad_left` as long as
 the `Range` of their count or width allows, and a function gives back a
 string as long as the longest it can return, and no longer than its result's
 `Length`, or the target's `strings_length` when it has none, unless every

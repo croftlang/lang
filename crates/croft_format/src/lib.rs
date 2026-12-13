@@ -24,7 +24,7 @@ mod spacing;
 mod tests;
 
 use croft_syntax::lexer::{tokenize_with_comments, TokenizedSource};
-use croft_syntax::token::TokenKind;
+use croft_syntax::token::{InterpolatedPiece, TokenKind};
 use croft_syntax::{add_missing_commas, parse, Diagnostic, SourceId, Span};
 
 /// Formats one source file, adding any comma missing between two items on
@@ -90,7 +90,7 @@ fn check_same_program(before: &TokenizedSource, formatted: &str) -> Result<(), D
         // The file always ends with a line break, which the parser ignores.
         let is_end = old.kind == TokenKind::EndOfFile;
 
-        if old.kind != new.kind
+        if !same_kind(&old.kind, &new.kind)
             || (!is_end && old.newline_before != new.newline_before)
             || (is_word && old.doc != new.doc)
         {
@@ -106,6 +106,25 @@ fn check_same_program(before: &TokenizedSource, formatted: &str) -> Result<(), D
     }
 
     Ok(())
+}
+
+/// Whether two tokens are of the same kind with the same value. The tokens
+/// of a value put in a string are compared by kind alone, since the string
+/// moves when its line is indented again.
+fn same_kind(old: &TokenKind, new: &TokenKind) -> bool {
+    let (TokenKind::Interpolated(old), TokenKind::Interpolated(new)) = (old, new) else {
+        return old == new;
+    };
+
+    old.len() == new.len()
+        && old.iter().zip(new).all(|pieces| match pieces {
+            (InterpolatedPiece::Text(old), InterpolatedPiece::Text(new)) => old == new,
+            (InterpolatedPiece::Value(old), InterpolatedPiece::Value(new)) => {
+                old.len() == new.len()
+                    && (old.iter().zip(new)).all(|(old, new)| same_kind(&old.kind, &new.kind))
+            }
+            _ => false,
+        })
 }
 
 /// The lines of `text` that aren't blank, sorted.

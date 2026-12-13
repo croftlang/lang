@@ -29,6 +29,7 @@ mod generics;
 mod held_errors;
 mod identity_values;
 mod import_aliases;
+mod interpolation;
 mod known_constraints;
 mod length_limits;
 mod let_constraints;

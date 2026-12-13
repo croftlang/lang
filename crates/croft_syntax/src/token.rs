@@ -12,6 +12,9 @@ pub enum TokenKind {
     /// A number with a fractional part, kept as written so a `Decimal` gets it exactly.
     Float(String),
     String(String),
+    /// A string with values put in it, `"Hello, {name}"`. A string with
+    /// none is a plain `String`.
+    Interpolated(Vec<InterpolatedPiece>),
     LeftBrace,
     RightBrace,
     LeftParen,
@@ -55,7 +58,7 @@ impl TokenKind {
             TokenKind::Keyword(keyword) => return format!("`{}`", keyword.as_str()),
             TokenKind::Int(value) => return format!("`{value}`"),
             TokenKind::Float(value) => return format!("`{value}`"),
-            TokenKind::String(_) => return "a string".to_string(),
+            TokenKind::String(_) | TokenKind::Interpolated(_) => return "a string".to_string(),
             TokenKind::EndOfFile => return "the end of the file".to_string(),
             TokenKind::LeftBrace => "{",
             TokenKind::RightBrace => "}",
@@ -93,6 +96,16 @@ impl TokenKind {
 
         format!("`{symbol}`")
     }
+}
+
+/// One part of a string with values put in it, in the order written.
+#[derive(Debug, Clone, PartialEq)]
+pub enum InterpolatedPiece {
+    /// Text, with its escapes turned into the characters they stand for.
+    Text(String),
+    /// The tokens written between a `{` and its `}`, then an `EndOfFile`
+    /// token where the `}` is.
+    Value(Vec<Token>),
 }
 
 /// One token, where it was written, and the comment lines above it.

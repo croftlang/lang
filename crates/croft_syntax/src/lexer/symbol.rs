@@ -58,6 +58,13 @@ impl Lexer<'_> {
             '"' => self.read_string(span)?,
             c if c.is_ascii_digit() => self.read_number(c, span)?,
             c if c.is_alphabetic() || c == '_' => self.read_word(c),
+            '`' => {
+                return Err(Diagnostic::new(
+                    "Croft writes strings in double quotes, and a string can run over \
+                     several lines and take values such as `\"Hello, {name}\"`",
+                    span,
+                ))
+            }
             other => {
                 return Err(Diagnostic::new(
                     format!("unexpected character `{other}`"),

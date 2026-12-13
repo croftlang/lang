@@ -3,7 +3,7 @@
 use super::{tokenize, tokenize_with_comments};
 use crate::keyword::Keyword;
 use crate::span::SourceId;
-use crate::token::{Token, TokenKind};
+use crate::token::{InterpolatedPiece, Token, TokenKind};
 
 /// The tokens of `source`, which must tokenize.
 fn tokens(source: &str) -> Vec<Token> {
@@ -134,4 +134,142 @@ fn reads_binary_numbers_and_bit_operators() {
             TokenKind::EndOfFile,
         ]
     );
+}
+
+/// The kinds of the tokens of each value put in the string `source` is, and
+/// its text between them.
+fn interpolated_pieces(source: &str) -> Vec<String> {
+    let [token, _] = <[Token; 2]>::try_from(tokens(source)).expect("one string");
+
+    let TokenKind::Interpolated(pieces) = token.kind else {
+        panic!("expected an interpolated string, found {:?}", token.kind);
+    };
+
+    (pieces.into_iter())
+        .map(|piece| match piece {
+            InterpolatedPiece::Text(text) => format!("text {text:?}"),
+            InterpolatedPiece::Value(tokens) => {
+                let kinds: Vec<String> =
+                    (tokens.iter()).map(|token| token.kind.describe()).collect();
+
+                format!("value {}", kinds.join(" "))
+            }
+        })
+        .collect()
+}
+
+#[test]
+fn reads_values_put_in_a_string() {
+    assert_eq!(
+        interpolated_pieces(r#""Hello, {user.name}! {count + 1}""#),
+        vec![
+            "text \"Hello, \"",
+            "value `user` `.` `name` the end of the file",
+            "text \"! \"",
+            "value `count` `+` `1` the end of the file",
+        ]
+    );
+}
+
+#[test]
+fn pairs_braces_and_strings_inside_a_value() {
+    assert_eq!(
+        interpolated_pieces(r#""{Point { x: 1 }.x} {f("a } {b}")}""#),
+        vec![
+            "value `Point` `{` `x` `:` `1` `}` `.` `x` the end of the file",
+            "text \" \"",
+            "value `f` `(` a string `)` the end of the file",
+        ]
+    );
+}
+
+#[test]
+fn keeps_a_string_without_values_plain() {
+    assert_eq!(
+        token_kinds(r#""a \{b\} c } \"d\"""#),
+        vec![
+            TokenKind::String("a {b} c } \"d\"".into()),
+            TokenKind::EndOfFile,
+        ]
+    );
+}
+
+#[test]
+fn keeps_a_string_across_lines_as_written() {
+    let found = tokens("\"one {n}\n  two\n\"\nnext");
+
+    let TokenKind::Interpolated(pieces) = &found[0].kind else {
+        panic!("expected an interpolated string, found {:?}", found[0].kind);
+    };
+
+    assert_eq!(pieces[0], InterpolatedPiece::Text("one ".into()));
+    assert_eq!(pieces[2], InterpolatedPiece::Text("\n  two\n".into()));
+    assert!(found[1].newline_before);
+    assert_eq!(found[1].span.line, 4);
+}
+
+#[test]
+fn gives_values_in_a_string_where_they_were_written() {
+    let found = tokens("  \"ab {name}\"");
+
+    let TokenKind::Interpolated(pieces) = &found[0].kind else {
+        panic!("expected an interpolated string, found {:?}", found[0].kind);
+    };
+
+    let InterpolatedPiece::Value(value) = &pieces[1] else {
+        panic!("expected a value, found {:?}", pieces[1]);
+    };
+
+    assert_eq!((value[0].span.line, value[0].span.column), (1, 8));
+}
+
+#[test]
+fn reports_a_brace_with_no_close() {
+    for source in [
+        "\"Hello {name\"",
+        "\"Hello {name\" + x\nlet y = \"}\"",
+        "\"a {b\nc}\"",
+    ] {
+        let error = tokenize(source, SourceId(0)).unwrap_err();
+
+        assert_eq!(
+            error.message,
+            "This string's `{` has no closing `}`. To write a `{` itself, write `\\{`.",
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn reports_braces_with_nothing_in_them() {
+    let error = tokenize("\"Hello { }\"", SourceId(0)).unwrap_err();
+
+    assert_eq!(
+        error.message,
+        "This string's `{}` has nothing in it. To write a `{` itself, write `\\{`."
+    );
+    assert_eq!(error.span.column, 8);
+}
+
+#[test]
+fn reports_unterminated_strings_across_lines() {
+    let error = tokenize("\"open\nstill open", SourceId(0)).unwrap_err();
+    assert_eq!(error.message, "unterminated string");
+    assert_eq!((error.span.line, error.span.column), (1, 1));
+}
+
+#[test]
+fn rejects_a_backtick() {
+    for source in ["`text`", "\"a\" + `b`"] {
+        let error = tokenize(source, SourceId(0)).unwrap_err();
+        assert_eq!(
+            error.message,
+            "Croft writes strings in double quotes, and a string can run over several lines \
+             and take values such as `\"Hello, {name}\"`",
+            "{source}"
+        );
+    }
+
+    let error = tokenize(r#""a \` b""#, SourceId(0)).unwrap_err();
+    assert_eq!(error.message, "unknown escape `\\``");
 }

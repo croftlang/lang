@@ -1637,6 +1637,15 @@ fn makes_results_where_they_are_wanted() {
     run_program("results_in_place");
 }
 
+/// Values put in strings, `"Hello, {name}"`, come out as `+` and
+/// `to_string` would make them: every kind of number, text, calls, fields,
+/// sums, a string with braces of its own inside, escaped braces, escaped
+/// quotes and a string written over several lines.
+#[test]
+fn puts_values_in_strings() {
+    run_program("interpolation");
+}
+
 /// Large values are copied only as far as they're in use: records,
 /// options, results, enum variants, lists and maps come out the same as
 /// they went in, through a copy function for each type that needs one.

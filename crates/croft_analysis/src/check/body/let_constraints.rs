@@ -4,7 +4,8 @@
 //! changes, since nothing else says how much room it needs.
 
 use croft_syntax::ast::{
-    ConstraintUse, Expr, ExprKind, FieldValue, Identifier, LoopCounter, Statement, TypeExpr,
+    ConstraintUse, Expr, ExprKind, FieldValue, Identifier, InterpolatedPart, LoopCounter,
+    Statement, TypeExpr,
 };
 
 use super::known_constraints::named_values;
@@ -412,6 +413,7 @@ pub(in crate::check) fn children(value: &Expr) -> Vec<&Expr> {
             .chain(issue.arguments.iter().map(|a| &a.value))
             .collect(),
         ExprKind::List(items) => items.iter().collect(),
+        ExprKind::Interpolated(parts) => parts.iter().filter_map(InterpolatedPart::value).collect(),
         ExprKind::Map(entries) => entries.iter().flat_map(|(k, v)| [k, v]).collect(),
         ExprKind::Record(_, values) | ExprKind::Emit(_, values) => field_values(values),
         ExprKind::With(base, values) => std::iter::once(&**base)

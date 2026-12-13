@@ -1,0 +1,54 @@
+// Strings with values put in them: numbers of every kind, text, calls,
+// fields and sums inside the braces, a string with braces of its own
+// inside, escaped braces, and a string over several lines.
+context Interpolation
+
+import { Decimal } from Std.Numbers
+
+error WrongText
+
+value Parcel {
+  label: String where Length(0, 20)
+  weight: Int
+}
+
+fn check(text: String, expected: String): Result<Unit, WrongText> = {
+  if text == expected {
+    Ok(Unit)
+  }
+  Err(WrongText)
+}
+
+fn doubled(n: Int): Int = n * 2
+
+fn greeting(name: String): String = "Hello, {name}!"
+
+fn level(stock: Int where Range(0, 99)): String = "stock {stock} of 99"
+
+fn line(parcel: Parcel): String = "{parcel.label}: {parcel.weight} kg"
+
+service Check {
+  fn run(): Result<Unit, WrongText> = {
+    let name = "Ada"
+    let count = 41
+    let price: Decimal<2> = 2.50
+    let ratio = 0.25
+    let parcel = Parcel { label: "crate", weight: 12 }
+
+    check(greeting(name), "Hello, Ada!")?
+    check(level(7), "stock 7 of 99")?
+    check("{count + 1} and {doubled(20)}", "42 and 40")?
+    check("price {price}, ratio {ratio}", "price 2.50, ratio 0.25")?
+    check(line(parcel), "crate: 12 kg")?
+    check("{parcel.label.length()} letters", "5 letters")?
+    check("nested {"inner {name} {count}"} done", "nested inner Ada 41 done")?
+    check("\{name} stays, so does } and \}", "\{name} stays, so does \} and }")?
+    check("{"\{name}".length()} characters", "6 characters")?
+    check("<a href='/'>\"{name}\"</a>", "<a href='/'>\"Ada\"</a>")?
+    check("first {name}
+  second {count}
+last", "first Ada\n  second 41\nlast")?
+    check("{-count}{name}{count}", "-41Ada41")?
+    Ok(Unit)
+  }
+}

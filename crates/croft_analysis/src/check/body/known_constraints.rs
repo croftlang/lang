@@ -3,7 +3,7 @@
 
 use croft_syntax::ast::{
     Argument, ConstDecl, ConstraintUse, Expr, ExprId, ExprKind, Field, FieldValue, FunctionDecl,
-    Parameter, Statement, TypeExpr,
+    InterpolatedPart, Parameter, Statement, TypeExpr,
 };
 
 use super::BodyChecker;
@@ -620,6 +620,11 @@ pub(super) fn names_in(value: &Expr, names: &mut Vec<String>) {
                 names_in(item, names);
             }
         }
+        ExprKind::Interpolated(parts) => {
+            for value in parts.iter().filter_map(InterpolatedPart::value) {
+                names_in(value, names);
+            }
+        }
         _ => {}
     }
 }
@@ -676,6 +681,9 @@ fn changed_in(value: &Expr, changed: &mut HashSet<String>) {
                 .for_each(|a| changed_in(&a.value, changed));
         }
         ExprKind::List(items) => items.iter().for_each(|item| changed_in(item, changed)),
+        ExprKind::Interpolated(parts) => (parts.iter())
+            .filter_map(InterpolatedPart::value)
+            .for_each(|value| changed_in(value, changed)),
         ExprKind::Map(entries) => entries.iter().for_each(|(key, item)| {
             changed_in(key, changed);
             changed_in(item, changed);

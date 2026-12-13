@@ -1,7 +1,7 @@
 //! Fresh ids for the expressions of an instance, so facts about them are
 //! kept apart from the template's and every other instance's.
 
-use croft_syntax::ast::{Expr, ExprKind, Statement};
+use croft_syntax::ast::{Expr, ExprKind, InterpolatedPart, Statement};
 use croft_syntax::SourceId;
 
 /// Gives every expression in `value` a new id from `source`, and writes the
@@ -60,6 +60,10 @@ pub fn renumber(
             }
         }
         ExprKind::List(items) => items.iter_mut().for_each(each),
+        ExprKind::Interpolated(parts) => parts
+            .iter_mut()
+            .filter_map(InterpolatedPart::value_mut)
+            .for_each(each),
         ExprKind::Binary(_, left, right)
         | ExprKind::OrElse(left, right)
         | ExprKind::If(left, right) => {
