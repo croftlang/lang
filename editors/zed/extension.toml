@@ -11,7 +11,7 @@ repository = "https://github.com/croftlang/lang"
 # contains it. For local work, see editors/zed/README.md.
 [grammars.croft]
 repository = "https://github.com/croftlang/lang"
-rev = "35e5cd7acaabeb4fdc632c0a5c2890336f06a0e8"
+rev = "0d34a9b02d412b0ec5817b2184397394f748859f"
 path = "editors/tree-sitter-croft"
 
 # `croft lsp`, from the `croft` command on your PATH: errors as you type,
