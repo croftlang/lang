@@ -110,6 +110,22 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.closure_value(&name, signature, &captures)
     }
 
+    /// Calls `found`, which may be given a place its arguments read from
+    /// unless it can write its result in parts.
+    fn call_declared_to(
+        &mut self,
+        found: &Resolved,
+        passed: Vec<String>,
+        result: &Type,
+        into: Into<'_>,
+    ) -> String {
+        if self.gen.made_in_parts(found) {
+            return self.call_to(&c_name(found), passed, result, into);
+        }
+
+        self.call_sharing(&c_name(found), passed, result, into)
+    }
+
     /// A call to a function, translation, constraint, service or
     /// single-value type declared in Croft.
     fn call_declared(
@@ -151,7 +167,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         };
 
         if found.kind != SymbolKind::Operation {
-            return self.call_to(&c_name(found), passed, &result, into);
+            return self.call_declared_to(found, passed, &result, into);
         }
 
         // The events the service raises and keeps are handed to policies
@@ -162,7 +178,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         let result = if self.task && self.gen.facts.stepped.contains(found) {
             self.step_call(found, passed, &result, into)
         } else {
-            self.call_to(&c_name(found), passed, &result, into)
+            self.call_declared_to(found, passed, &result, into)
         };
 
         self.line(format!("croft_events_dispatch_from({mark});"));

@@ -29,7 +29,7 @@ repository Dinosaurs for Dinosaur {
 
 // The app's own service, which owns the port.
 service Keeper {
-  export { hatch, describe, adopt }
+  export { hatch, describe, adopt, roll_call }
   calls { Dinosaurs }
 
   fn hatch(id: DinosaurId, name: String) = {
@@ -42,6 +42,21 @@ service Keeper {
   fn describe(id: DinosaurId): String = match Dinosaurs.find(id) {
     Ok(Some(found)) -> found.name + adopted_note(found.adopted)
     _ -> "nobody"
+  }
+
+  // Every name in the park, longer than a string with no `Length` holds,
+  // which the result's own `Length` makes room for.
+  fn roll_call(times: Int where Range(1, 20)): String where Length(0, 100) = {
+    let called: String where Length(0, 100) = ""
+    let at = 0
+    loop {
+      if at >= times {
+        break
+      }
+      set called = called + describe(1) + " "
+      set at = at + 1
+    }
+    called
   }
 
   fn adopt(id: DinosaurId) = {
@@ -110,6 +125,7 @@ service Start {
     ]
     let answers = Kernel.answer(handlers, 1)
     Console.print(answers.first().unwrap_or(""))
+    check(Keeper.roll_call(5).length() == 75)?
     check(answers == ["Blue", "Blue!", "Blue (adopted)", "Blue (adopted)"])?
     Ok(Unit)
   }

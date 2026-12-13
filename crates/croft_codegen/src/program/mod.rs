@@ -15,6 +15,8 @@ mod command;
 mod constant;
 /// Debug-build constraint checks.
 pub(crate) mod constraints;
+/// Copies of large values that take only the parts in use.
+pub(crate) mod copying;
 /// Writing values out for `debug`.
 mod debug;
 /// Equality functions.
@@ -37,6 +39,8 @@ mod lookup;
 mod main;
 /// Repositories.
 mod repository;
+/// Which functions may write their result in parts.
+mod results;
 /// The runtime functions a program calls.
 mod runtime;
 /// Turning values into bytes and back.
@@ -101,6 +105,7 @@ impl<'a> Generator<'a> {
         let equalities = self.equality_functions(&mut prototypes);
         let debugs = self.debug_functions(&mut prototypes);
         let sorts = self.sort_functions(&mut prototypes);
+        let copy_functions = self.copy_functions(&mut prototypes);
         let (check_prototypes, checks) = self.check_functions();
         let standard_natives = self.standard_natives();
 
@@ -149,7 +154,7 @@ impl<'a> Generator<'a> {
         );
 
         let source = format!(
-            "{globals}\n{adapter_state}{init}{checks}{equalities}{indexes}{debugs}{sorts}{functions}{lifted}{chains}{adapters_of_values}{tasks}{channels}{copies}{commands}{events}{storage}{adapters}{serializers}{repositories}{error_names}{main}"
+            "{globals}\n{adapter_state}{init}{checks}{equalities}{copy_functions}{indexes}{debugs}{sorts}{functions}{lifted}{chains}{adapters_of_values}{tasks}{channels}{copies}{commands}{events}{storage}{adapters}{serializers}{repositories}{error_names}{main}"
         );
 
         let runtime_header = RUNTIME_HEADER

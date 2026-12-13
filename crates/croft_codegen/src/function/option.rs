@@ -31,7 +31,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.open(format!("if ({option}.some)"));
 
         let value = self.lambda(arguments, format!("{option}.value"), item, mapped);
-        self.line(format!("{temp}.value = {value};"));
+        self.copy_whole(&format!("{temp}.value"), &value, mapped);
         self.close();
 
         temp
@@ -83,6 +83,25 @@ impl<'g, 'a> Writer<'g, 'a> {
             return temp;
         }
 
+        // A large value's fallback is only worked out when there's no value:
+        // functions have no effects, so this never changes what happens.
+        let same_type = self.gen.c_type(item) == self.gen.c_type(ty);
+        let worked_out = !matches!(argument.value.kind, ExprKind::Name(_));
+
+        if same_type && worked_out && self.gen.copied_in_parts(ty) {
+            let temp = self.temp(ty);
+
+            self.open(format!("if ({present})"));
+            self.copy_whole(&temp, value, ty);
+            self.close();
+
+            self.open("else");
+            self.value_into(&temp, &argument.value, ty);
+            self.close();
+
+            return temp;
+        }
+
         let (fallback, fallback_type) = self.eval(&argument.value, Some(ty));
         let ty = self
             .gen
@@ -93,8 +112,10 @@ impl<'g, 'a> Writer<'g, 'a> {
         let fallback = self.convert(fallback, &fallback_type, &given);
         let temp = self.temp(&ty);
 
+        // A small value is picked whole; a large one is copied in parts.
         if self.gen.c_type(item) == self.gen.c_type(&ty)
             && self.gen.c_type(&given) == self.gen.c_type(&ty)
+            && !self.gen.copied_in_parts(&ty)
         {
             self.line(format!("{temp} = {present} ? {value} : {fallback};"));
 

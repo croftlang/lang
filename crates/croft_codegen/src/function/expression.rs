@@ -1,6 +1,7 @@
 //! Turning an expression into C: statements for anything that needs them,
 //! and a C expression for the value.
 
+use croft_analysis::symbols::SymbolKind;
 use croft_analysis::{Meaning, Type};
 use croft_syntax::ast::{Expr, ExprKind, UnaryOp};
 
@@ -100,7 +101,21 @@ impl<'g, 'a> Writer<'g, 'a> {
             ExprKind::With(base, fields) => {
                 let base = self.value(base, &ty);
                 let temp = self.temp(&ty);
-                self.line(format!("{temp} = {base};"));
+
+                // A large record takes only the fields the `with` leaves as
+                // they were; a small one is copied whole.
+                match (self.gen.copied_in_parts(&ty), &ty) {
+                    (true, Type::Named(named)) if named.kind != SymbolKind::Enum => {
+                        let given: Vec<String> =
+                            fields.iter().map(|f| f.name.name.clone()).collect();
+
+                        for copy in self.gen.field_copies(&temp, &base, named, &given) {
+                            self.line(copy);
+                        }
+                    }
+                    _ => self.copy_whole(&temp, &base, &ty),
+                }
+
                 self.set_given_fields(&temp, &ty, fields);
                 self.check_fields(&temp, &ty);
                 temp
@@ -273,17 +288,26 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
     }
 
-    /// Whether `value` is `[]` for a list or set of `ty`, or `None` for an option.
+    /// Whether `value` is `[]` for a list or set of `ty`, `[:]` for a map, or
+    /// `None` for an option.
     fn is_empty(&self, value: &Expr, ty: &Type) -> bool {
         match (&value.kind, ty) {
             (ExprKind::List(items), Type::List(_) | Type::SizedList(..) | Type::Set(_)) => {
                 items.is_empty()
             }
+            (ExprKind::Map(entries), Type::Map(..)) => entries.is_empty(),
             (ExprKind::Name(_) | ExprKind::Field(..), Type::Option(_)) => {
                 matches!(self.gen.facts.meaning(value.id), Some(Meaning::NoneValue))
             }
             _ => false,
         }
+    }
+
+    /// Copies `source` into `target`, two places of `ty` with the same C
+    /// type: a large value only as far as it's in use.
+    pub fn copy_whole(&mut self, target: &str, source: &str, ty: &Type) {
+        let copy = self.gen.copy_statement(target, source, ty);
+        self.line(copy);
     }
 
     /// Writes `source`, of type `from`, into `target`, of type `to`, which
@@ -294,7 +318,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.note_result(target, from);
 
         if self.gen.c_type(from) == self.gen.c_type(to) {
-            self.line(format!("{target} = {source};"));
+            self.copy_whole(target, source, to);
             return;
         }
 

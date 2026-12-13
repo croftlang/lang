@@ -27,6 +27,22 @@ fn doubled(numbers: List<Int>): List<Int> = numbers.fold([], (kept, number) -> k
 
 fn heaviest(tags: List<Tag>): Int = tags.fold(0, (most, tag) -> max(most, tag.weight))
 
+// A total kept in a value, worked out by a function from the one before.
+value Tally {
+    count: Int where Range(0, 99)
+    names: List<String where Length(0, 8)> where Length(0, 8)
+}
+
+fn counted(tally: Tally, tag: Tag): Tally = Tally { count: tally.count + tag.weight, names: tally.names.add(tag.name) }
+
+fn tallied(tags: List<Tag>): Tally = tags.fold(Tally { count: 0, names: [] }, (tally, tag) -> counted(tally, tag))
+
+// A list handed to a function for each step, and one whose added items
+// read the list so far.
+fn spaced(numbers: List<Int>): List<Int> where Length(0, 8) = numbers.fold([], (kept, number) -> kept.add(number).add(0))
+
+fn running(numbers: List<Int>): List<Int> where Length(0, 8) = numbers.fold([], (kept, number) -> kept + [kept.length() + number])
+
 fn seen_rooms(rooms: List<Int>): Set<Int> where Length(0, 4) = rooms.fold([], (seen, room) -> seen.add(room))
 
 service Check {
@@ -77,6 +93,10 @@ service Check {
         check(none.fold(7, (sum, number) -> sum + number) == 7)?
         check(total([2.50, 0.99, 10.00]) == 13.49)?
         check(joined(["a", "bc", "d"]) == "a;bc;d;")?
+        let tally = tallied([Tag { name: "red", weight: 2 }, Tag { name: "blue", weight: 3 }])
+        check(tally.count == 5 && tally.names == ["red", "blue"])?
+        check(spaced([4, 5]) == [4, 0, 5, 0])?
+        check(running([10, 10, 10]) == [10, 11, 12])?
         check(doubled([1, 2, 3]) == [2, 4, 6])?
         check(heaviest([Tag { name: "a", weight: 3 }, Tag { name: "b", weight: 8 }, Tag { name: "c", weight: 2 }]) == 8)
     }

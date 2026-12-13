@@ -139,8 +139,8 @@ fn lists_the_size_hints_for_the_target() {
 
     let expected = "\
 Size hints     Saves   Write                             Note
-croft.toml:4      46   strings_length = 9
 app.croft:5       23   text: String where Length(0, 9)
+croft.toml:4      23   strings_length = 9
 app.croft:6       16   tag: String where Length(0, 4)    lowers your Length
 Size hints would save about 39 bytes on small (";
 

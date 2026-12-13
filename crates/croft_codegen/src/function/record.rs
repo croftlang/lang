@@ -1,8 +1,8 @@
 //! Records, `with` and enum variants with data: setting fields on a temporary.
 
 use croft_analysis::types::Resolved;
-use croft_analysis::Type;
-use croft_syntax::ast::{Argument, FieldValue};
+use croft_analysis::{Meaning, Type};
+use croft_syntax::ast::{Argument, Expr, ExprKind, FieldValue};
 
 use super::{Into, Writer};
 use crate::names::{c_field, c_member_name, c_name, error_code};
@@ -137,7 +137,16 @@ impl<'g, 'a> Writer<'g, 'a> {
             // says which field's `Length` it breaks.
             let length = owner.and_then(|owner| self.field_length(owner, name));
 
+            let place = format!("{target}.{}", c_field(name));
+
             let value = self.growing_into(length, |writer| match &given.value {
+                // Text turned into bytes no longer than the field holds is
+                // written straight into it.
+                Some(value)
+                    if writer.bytes_straight_into(&place, value, kept_in_own_size.as_ref()) =>
+                {
+                    None
+                }
                 // Any string or `Bytes` can be written into a field of its own size.
                 Some(value) if matches!(kept_in_own_size, Some(Type::SizedBytes(_))) => {
                     Some(writer.eval(value, None).0)
@@ -146,8 +155,16 @@ impl<'g, 'a> Writer<'g, 'a> {
                 Some(value) if owner.is_none() || writer.gen.is_scalar(&field_type) => {
                     Some(writer.value(value, &field_type))
                 }
+                // A call writes its result straight into the field, and a
+                // record is made in it, since the record being made is new
+                // and nothing reads it yet.
+                Some(value) if matches!(value.kind, ExprKind::Call(..)) => {
+                    writer.value_into(&place, value, &field_type);
+                    None
+                }
+                Some(value) if writer.record_in_place(&place, value, &field_type) => None,
                 Some(value) => {
-                    writer.assign(&format!("{target}.{}", c_field(name)), value, &field_type);
+                    writer.assign(&place, value, &field_type);
                     None
                 }
                 None if kept_in_own_size.is_some() => Some(writer.read_name(name)),
@@ -180,6 +197,69 @@ impl<'g, 'a> Writer<'g, 'a> {
 
             self.write_field(owner, target, name, &value);
         }
+    }
+
+    /// Makes `value`, when it's a record of `ty` (not an error), straight in
+    /// `place`, which nothing reads yet. Gives back whether it did.
+    pub(super) fn record_in_place(&mut self, place: &str, value: &Expr, ty: &Type) -> bool {
+        let ExprKind::Record(_, fields) = &value.kind else {
+            return false;
+        };
+
+        let made = self.type_of(value, Some(ty));
+
+        if self.gen.model.is_error(&made) || self.gen.c_type(&made) != self.gen.c_type(ty) {
+            return false;
+        }
+
+        if let Type::Named(named) = &made {
+            for byte in 0..self.gen.flag_bytes(named) {
+                self.line(format!("{place}.croft_flags[{byte}] = 0;"));
+            }
+        }
+
+        self.set_fields(place, &made, fields);
+        self.check_fields(place, &made);
+        true
+    }
+
+    /// Writes `value` straight into `place`, a field of `kept`'s size, when
+    /// it's `text.to_bytes()` and the text can't be longer than the field
+    /// holds, so the field's own check could never fail. Gives back whether
+    /// it did.
+    fn bytes_straight_into(&mut self, place: &str, value: &Expr, kept: Option<&Type>) -> bool {
+        let Some(Type::SizedBytes(room)) = kept else {
+            return false;
+        };
+
+        let ExprKind::Call(callee, arguments) = &value.kind else {
+            return false;
+        };
+
+        let ExprKind::Field(text, method) = &callee.kind else {
+            return false;
+        };
+
+        let is_method = matches!(self.gen.facts.meaning(value.id), Some(Meaning::Method));
+
+        if !is_method || method.name != "to_bytes" || !arguments.is_empty() {
+            return false;
+        }
+
+        if !matches!(self.type_of(text, None), Type::String) {
+            return false;
+        }
+
+        let (view, bounded) = self.bounded_view(text);
+
+        if self.gen.bound(&bounded) > i64::from(*room) {
+            return false;
+        }
+
+        self.line(format!(
+            "croft_string_to_bytes({view}, CROFT_BYTES_OUT({place}));"
+        ));
+        true
     }
 
     /// `TreasureKind.Coins(count: 20)`: a variant with data, or an error enum's own variant.

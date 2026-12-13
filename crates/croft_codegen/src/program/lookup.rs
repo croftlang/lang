@@ -140,16 +140,22 @@ impl<'a> Generator<'a> {
     /// its strings have bounds: a `Length` on its result, or what its body
     /// was found to give.
     pub fn result_of(&self, found: &Resolved) -> Option<Type> {
-        let private_operation = found.kind == SymbolKind::Operation && self.is_private(found);
+        let operation = found.kind == SymbolKind::Operation;
 
-        if !matches!(found.kind, SymbolKind::Function | SymbolKind::Translation)
-            && !private_operation
-        {
+        if !matches!(found.kind, SymbolKind::Function | SymbolKind::Translation) && !operation {
             return None;
         }
 
         let decl = (self.program.contexts.get(&found.context))
             .and_then(|context| context.functions.iter().find(|f| f.name.name == found.name))?;
+
+        // An exported operation's size is what it declares: a `Length` on
+        // its result, or else its type's shared size. Only a private one is
+        // sized from its body, since every caller is visible.
+        if operation && !self.is_private(found) {
+            return (self.has_result_bound(&found.context, decl))
+                .then(|| self.declared_result(&found.context, decl));
+        }
 
         // A function held as a value of a signature gives back what the
         // signature does, so every call through it agrees.

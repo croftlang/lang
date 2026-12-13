@@ -39,8 +39,12 @@ pub struct Generator<'a> {
     pub(crate) used_types: RefCell<(Vec<Type>, HashSet<Type>)>,
     /// Types that need an equality function.
     pub(crate) equalities: RefCell<(Vec<Type>, HashSet<Type>)>,
+    /// Types copied in parts, by C type, each needing a copy function.
+    pub(crate) copies: RefCell<(Vec<Type>, HashSet<String>)>,
     /// Types that need a hash function, for large maps' and sets' indexes.
     pub(crate) hashes: RefCell<(Vec<Type>, HashSet<Type>)>,
+    /// Whether each function asked about may write its result in parts.
+    pub(crate) made_in_parts: RefCell<HashMap<Resolved, bool>>,
     /// Types `debug` writes with a function of their own, and those
     /// functions' names.
     pub(crate) debugged: RefCell<(Vec<Type>, HashSet<String>)>,
@@ -243,7 +247,9 @@ impl<'a> Generator<'a> {
             sizes,
             used_types: RefCell::default(),
             equalities: RefCell::default(),
+            copies: RefCell::default(),
             hashes: RefCell::default(),
+            made_in_parts: RefCell::default(),
             debugged: RefCell::default(),
             sorts: RefCell::default(),
             checks: RefCell::default(),
@@ -325,6 +331,7 @@ pub(crate) struct SavedState {
     serialized: (Vec<Serializer>, HashSet<Serializer>),
     used_types: (Vec<Type>, HashSet<Type>),
     equalities: (Vec<Type>, HashSet<Type>),
+    copies: (Vec<Type>, HashSet<String>),
     hashes: (Vec<Type>, HashSet<Type>),
     debugged: (Vec<Type>, HashSet<String>),
     sorts: Vec<(String, String, String)>,
@@ -343,6 +350,7 @@ impl<'a> Generator<'a> {
             serialized: self.serialized.borrow().clone(),
             used_types: self.used_types.borrow().clone(),
             equalities: self.equalities.borrow().clone(),
+            copies: self.copies.borrow().clone(),
             hashes: self.hashes.borrow().clone(),
             debugged: self.debugged.borrow().clone(),
             sorts: self.sorts.borrow().clone(),
@@ -360,6 +368,7 @@ impl<'a> Generator<'a> {
         *self.serialized.borrow_mut() = saved.serialized.clone();
         *self.used_types.borrow_mut() = saved.used_types.clone();
         *self.equalities.borrow_mut() = saved.equalities.clone();
+        *self.copies.borrow_mut() = saved.copies.clone();
         *self.hashes.borrow_mut() = saved.hashes.clone();
         *self.debugged.borrow_mut() = saved.debugged.clone();
         *self.sorts.borrow_mut() = saved.sorts.clone();

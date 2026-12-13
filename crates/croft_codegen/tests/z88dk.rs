@@ -81,15 +81,17 @@ const FLOAT_LIBRARY: &str = "-lm";
 /// that zsdcc builds in a minute or two. `values`, `more_lists`, `more_text`,
 /// `bounded_lists`, `bounded_bytes` and `encoding` run too, but take zsdcc from several
 /// minutes to a quarter of an hour each.
-const PROGRAMS: [&str; 36] = [
+const PROGRAMS: [&str; 38] = [
     "borrowed_strings",
     "bounded_strings",
     "c_names",
     "chains",
+    "changes_in_place",
     "channels",
     "closures",
-    "changes_in_place",
     "constraint_arguments",
+    "copied_in_parts",
+    "results_in_place",
     "early_returns",
     "error_fields_of_errors",
     "factories",

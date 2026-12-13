@@ -142,7 +142,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.handed.push((c_type, temp.clone()));
 
         if clear && matches!(ty, Type::Option(_) | Type::Result(..)) {
-            self.line(format!("croft_clear(&{temp}, sizeof {temp});"));
+            self.clear_unset(&temp, ty);
         }
 
         temp
@@ -154,6 +154,11 @@ impl<'g, 'a> Writer<'g, 'a> {
     /// it can see the copy. One filled to capacity clears nothing, so the
     /// cost is only the room it has left.
     pub fn clear_unused(&mut self, place: &str, ty: &Type) {
+        // A large one is only ever copied as far as it's in use.
+        if self.gen.copied_in_parts(ty) {
+            return;
+        }
+
         let arrays: &[&str] = match ty {
             Type::List(_) | Type::SizedList(..) | Type::Set(_) => &["items"],
             Type::Map(..) => &["keys", "values"],
@@ -166,6 +171,26 @@ impl<'g, 'a> Writer<'g, 'a> {
             self.line(format!(
                 "croft_clear_unused({items}, sizeof {items}, sizeof {items}[0], {place}.length);"
             ));
+        }
+    }
+
+    /// Starts `place`, an option or a result of `ty`, as `None` or as a
+    /// failure with no error yet. A small one is cleared whole, so it never
+    /// carries an unset value around; a large one is only ever copied as far
+    /// as it's in use, so only whether it's set, and a result's small error,
+    /// are written.
+    pub fn clear_unset(&mut self, place: &str, ty: &Type) {
+        match (self.gen.copied_in_parts(ty), ty) {
+            (true, Type::Option(_)) => self.line(format!("{place}.some = 0;")),
+            // Its error is small, and cleared so a failure never carries an
+            // unset one around.
+            (true, _) => {
+                self.line(format!("{place}.ok = 0;"));
+                self.line(format!(
+                    "croft_clear(&{place}.error, sizeof {place}.error);"
+                ));
+            }
+            (false, _) => self.line(format!("croft_clear(&{place}, sizeof {place});")),
         }
     }
 
@@ -188,7 +213,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         match into {
             Some((target, wanted)) if self.gen.c_type(wanted) == self.gen.c_type(ty) => {
                 if clear && matches!(ty, Type::Option(_) | Type::Result(..)) {
-                    self.line(format!("croft_clear(&{target}, sizeof {target});"));
+                    self.clear_unset(target, ty);
                 }
 
                 self.note_result(target, ty);

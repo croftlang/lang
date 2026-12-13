@@ -158,6 +158,13 @@ impl<'g, 'a> Writer<'g, 'a> {
                     self.store(target, temp, &joined, ty);
                 }
             }
+            // A record is made straight in the function's own result, which
+            // no argument can point into.
+            ExprKind::Record(..)
+                if target == "(*out)" && self.record_in_place(target, value, ty) =>
+            {
+                self.note_result(target, ty);
+            }
             // A variant without fields is just its tag.
             ExprKind::Name(_) | ExprKind::Field(..) => match self.gen.facts.meaning(value.id) {
                 Some(Meaning::Variant(owner, variant, None))

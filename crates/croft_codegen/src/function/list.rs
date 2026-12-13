@@ -5,7 +5,7 @@ use croft_analysis::symbols::SymbolKind;
 use croft_analysis::{Meaning, Type};
 use croft_syntax::ast::{Argument, BinaryOp, Expr, ExprKind};
 
-use super::Writer;
+use super::{usage, Writer};
 use crate::names::c_field;
 use crate::types::bounds::{is_bytes, list_item, unbounded};
 
@@ -135,9 +135,13 @@ impl<'g, 'a> Writer<'g, 'a> {
 
                 self.line(format!("{temp}.some = {test};"));
 
-                self.line(format!(
-                    "if ({temp}.some) {temp}.value = {list}.items[{position}];"
-                ));
+                self.open(format!("if ({temp}.some)"));
+                self.copy_whole(
+                    &format!("{temp}.value"),
+                    &format!("{list}.items[{position}]"),
+                    item,
+                );
+                self.close();
             }
             "replace" => {
                 let replacement = first(self, item);
@@ -364,26 +368,77 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         self.assign(&total, &start.value, &ty);
 
+        let [total_name, item_name] = parameters.as_slice() else {
+            return total;
+        };
+
+        let item_place = format!("{list}.items[{index}]");
+
+        // A total small enough to copy is worked out again in its own place.
+        if self.gen.is_scalar(&ty) {
+            self.open(format!(
+                "for ({index} = 0; {index} < {list}.length; {index}++)"
+            ));
+            self.push_scope();
+            self.bind(&total_name.name, total.clone(), ty.clone());
+            self.bind(&item_name.name, item_place, item.clone());
+            self.assign(&total, body, &ty);
+            self.pop_scope();
+            self.close();
+
+            return total;
+        }
+
+        // `total + more` or `total.add(item)`: the new items go straight
+        // onto the end of the total, which is never copied.
+        if appends_to(&total_name.name, body) {
+            self.open(format!(
+                "for ({index} = 0; {index} < {list}.length; {index}++)"
+            ));
+            self.push_scope();
+            self.bind(&total_name.name, total.clone(), ty.clone());
+            self.bind(&item_name.name, item_place.clone(), item.clone());
+
+            if !self.append_in_place(&total, &ty, &total_name.name, body) {
+                self.assign(&total, body, &ty);
+            }
+
+            self.pop_scope();
+            self.close();
+
+            return total;
+        }
+
+        // Any other total takes turns with a second one: each step reads the
+        // total so far and writes the next into the other, and then they
+        // swap, so neither is copied over the other.
+        let spare = self.temp(&ty);
+        let c_type = self.gen.c_type(&ty);
+        let pointer = format!("{c_type} *");
+        let now = self.raw_variable("now", &pointer);
+        let next = self.raw_variable("next", &pointer);
+        let turned = self.raw_variable("turned", &pointer);
+
+        self.line(format!("{now} = &{total};"));
+        self.line(format!("{next} = &{spare};"));
         self.open(format!(
             "for ({index} = 0; {index} < {list}.length; {index}++)"
         ));
-
         self.push_scope();
 
-        if let [total_name, item_name] = parameters.as_slice() {
-            self.bind(&total_name.name, total.clone(), ty.clone());
-            self.bind(
-                &item_name.name,
-                format!("{list}.items[{index}]"),
-                item.clone(),
-            );
-        }
+        let so_far = self.typed(format!("(*{now})"), &ty);
+        self.bind(&total_name.name, so_far, ty.clone());
+        self.bind(&item_name.name, item_place, item.clone());
 
-        self.assign(&total, body, &ty);
+        let made = self.typed(format!("(*{next})"), &ty);
+        self.value_into(&made, body, &ty);
+        self.line(format!("{turned} = {now};"));
+        self.line(format!("{now} = {next};"));
+        self.line(format!("{next} = {turned};"));
         self.pop_scope();
         self.close();
 
-        total
+        self.typed(format!("(*{now})"), &ty)
     }
 
     /// `set items = items.add(item)` or `set items = items + more`, where
@@ -717,6 +772,27 @@ fn holds_text(ty: &Type) -> bool {
             holds_text(item)
         }
         Type::Map(key, value) | Type::Result(key, value) => holds_text(key) || holds_text(value),
+        _ => false,
+    }
+}
+
+/// Whether a fold's step, `value`, adds to the end of the total, `name`:
+/// `name + more` or `name.add(item)`, where what's added doesn't read the
+/// total itself.
+fn appends_to(name: &str, value: &Expr) -> bool {
+    let is_total = |expr: &Expr| matches!(&expr.kind, ExprKind::Name(read) if read == name);
+
+    match &value.kind {
+        ExprKind::Call(callee, arguments) => {
+            let ExprKind::Field(receiver, method) = &callee.kind else {
+                return false;
+            };
+
+            method.name == "add"
+                && is_total(receiver)
+                && !(arguments.iter()).any(|argument| usage::uses(&argument.value, name))
+        }
+        ExprKind::Binary(BinaryOp::Add, left, right) => is_total(left) && !usage::uses(right, name),
         _ => false,
     }
 }

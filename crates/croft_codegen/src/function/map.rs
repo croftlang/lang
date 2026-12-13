@@ -74,13 +74,13 @@ impl<'g, 'a> Writer<'g, 'a> {
             "set" => {
                 let v = argument(self, 1, value);
                 let copy = self.temp(&map_type);
-                self.line(format!("{copy} = {map};"));
+                self.copy_whole(&copy, map, &map_type);
                 self.map_set_in_place(&copy, &k, &v, &map_type);
                 self.typed(copy, &map_type)
             }
             "remove" => {
                 let copy = self.temp(&map_type);
-                self.line(format!("{copy} = {map};"));
+                self.copy_whole(&copy, map, &map_type);
 
                 // The entries after it move down one place, so the rest keep
                 // the order they were added in, as a set's items do.
