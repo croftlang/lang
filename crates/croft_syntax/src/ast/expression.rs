@@ -52,6 +52,9 @@ pub enum ExprKind {
     /// `loop { ... }`, or `loop (let i where Range(0, 99)) { ... }` with a counter.
     Loop(Option<LoopCounter>, Box<Expr>),
     Break,
+    /// `spawn answer(request)`: starts an operation as a task of its own.
+    /// Always holds a call.
+    Spawn(Box<Expr>),
     Block(Vec<Statement>),
     Issue(Issue),
     Emit(Path, Vec<FieldValue>),

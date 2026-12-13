@@ -75,6 +75,12 @@ impl Parser {
         self.reject_old_term_list()?;
         self.reject_private(Owner::Context(context))?;
 
+        // `channel` is only special here, so a program can still name a
+        // value `channel`.
+        if self.check_word("channel") && matches!(self.peek_nth(1).kind, TokenKind::Identifier(_)) {
+            return Ok(ContextItem::Channel(self.parse_channel()?));
+        }
+
         let TokenKind::Keyword(keyword) = self.peek().kind else {
             return Err(self.unexpected("a declaration"));
         };

@@ -1,6 +1,6 @@
 //! What the checker learned about each expression, kept for code generation.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use croft_syntax::ast::ExprId;
 use croft_syntax::Span;
@@ -40,6 +40,16 @@ pub enum Meaning {
 #[derive(Debug, Default)]
 pub struct Facts {
     pub types: HashMap<ExprId, Type>,
+    /// Every operation a `spawn` starts, so code generation writes it as a
+    /// task too.
+    pub spawned: HashSet<Resolved>,
+    /// Every operation a task can be running when it has to pause or wait:
+    /// each one `spawn` starts, and each one they call that uses a port or
+    /// a channel or calls another such operation. Code generation writes
+    /// each as a step too, so a task can pause inside it.
+    pub stepped: HashSet<Resolved>,
+    /// How many values each channel holds at once, from its `Length`.
+    pub channels: HashMap<Resolved, u16>,
     pub meanings: HashMap<ExprId, Meaning>,
     /// The type a value was written to have, where that differs from its own,
     /// as with the `Int` in `let price: Decimal<2> = 3`.

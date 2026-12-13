@@ -43,7 +43,7 @@ const KEYWORDS = [
   'context', 'domain', 'export', 'import', 'value', 'entity', 'aggregate',
   'identity', 'enum', 'const', 'constraint', 'invariant', 'error', 'event',
   'command', 'factory', 'policy', 'fn', 'service', 'port', 'adapter', 'repository',
-  'translation', 'let', 'set', 'loop', 'break', 'emit', 'issue', 'if',
+  'translation', 'let', 'set', 'loop', 'break', 'spawn', 'emit', 'issue', 'if',
   'match', 'with', 'where', 'each', 'calls', 'native', 'or', 'true', 'false',
 ];
 
@@ -108,6 +108,7 @@ module.exports = grammar({
       $.port_declaration,
       $.adapter_declaration,
       $.repository_declaration,
+      $.channel_declaration,
     ),
 
     export_declaration: $ => seq('export', $.path_list),
@@ -389,6 +390,16 @@ module.exports = grammar({
       optional(seq('{', repeat($.function_declaration), '}')),
     ),
 
+    // `channel Orders: Order where Length(0, 8)`. `channel` is only special
+    // here, so it's still a name everywhere else.
+    channel_declaration: $ => seq(
+      'channel',
+      field('name', $._type_name),
+      ':',
+      field('type', $.type),
+      field('constraints', $.where_clause),
+    ),
+
     // Types.
 
     // `Int`, `Room.Error`, `List<Enemy>`, `Result<Unit, GameError>`, `String<32>`
@@ -423,6 +434,7 @@ module.exports = grammar({
       $.match_expression,
       $.loop_expression,
       $.break_expression,
+      $.spawn_expression,
       $.issue_expression,
       $.emit_expression,
       $.native_call,
@@ -572,6 +584,9 @@ module.exports = grammar({
 
     break_expression: _ => 'break',
 
+    // `spawn answer(request)`: starts an operation as a task of its own.
+    spawn_expression: $ => prec.right(seq('spawn', field('call', $._expression))),
+
     // `issue Attack(enemy_id: target, damage: 5) on room`. A `?` after the
     // target applies to the issue.
     issue_expression: $ => prec(PREC.issue, seq(
@@ -634,6 +649,7 @@ module.exports = grammar({
       alias('event', $.identifier),
       alias('error', $.identifier),
       alias('from', $.identifier),
+      alias('channel', $.identifier),
     ),
 
     _type_name: $ => typeName($),

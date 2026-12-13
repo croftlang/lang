@@ -12,6 +12,8 @@ mod builtin;
 mod bytes;
 /// Calls to declared functions, variants and native C.
 mod call;
+/// Sending and receiving on channels.
+pub(crate) mod channel;
 /// Testing values against constraints.
 mod constraint;
 /// `Decimal` arithmetic.
@@ -64,6 +66,8 @@ mod scope;
 mod set;
 /// String methods.
 mod string;
+/// Tasks: `spawn`, and operations written as steps.
+pub(crate) mod task;
 /// Fields kept in a size of their own.
 mod text;
 /// Tidying the finished C.
@@ -176,6 +180,16 @@ pub struct Writer<'g, 'a> {
     /// The C name of the function being written, when it's a function,
     /// translation or operation, for messages about its stack frame.
     pub function: String,
+    /// Writing an operation a task can pause in, so each port call is
+    /// marked as a place its task pauses, and each call to another such
+    /// operation as a step call.
+    pub task: bool,
+    /// The calls to operations written as steps, which the lines mark by
+    /// their place in this list.
+    pub(crate) step_calls: Vec<task::StepCall>,
+    /// Whether the body spawned a task, so it waits for its tasks before it
+    /// ends.
+    pub(crate) spawns: bool,
 }
 
 impl<'g, 'a> Writer<'g, 'a> {
@@ -211,6 +225,9 @@ impl<'g, 'a> Writer<'g, 'a> {
             growing: None,
             tracked_lets: HashMap::new(),
             function: String::new(),
+            task: false,
+            step_calls: Vec::new(),
+            spawns: false,
         }
     }
 }

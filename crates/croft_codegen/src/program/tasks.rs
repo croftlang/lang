@@ -1,0 +1,177 @@
+//! The scheduler, written into a program that uses `spawn` or declares a
+//! channel: a fixed number of task slots, each big enough for the largest
+//! operation `spawn` starts, and the loop that gives each task a turn in
+//! order, on one core. Each slot says which operation its task runs, and
+//! the loop calls that operation's step by name, so `croft size` sees every
+//! step it can call.
+//!
+//! It also holds the wait interface for native adapter functions, which
+//! Croft code never sees. A native that would block on a socket or wait for
+//! a time calls `croft_tasks_wait_socket` or `croft_tasks_wait_until`
+//! first. When the call is a task's own port call, the task gives up its
+//! turn and makes the call again once the socket is ready or the time has
+//! come. Anywhere else the scheduler waits there and then, giving the tasks
+//! turns while it does when that's safe. The parts that don't change from
+//! program to program are C files in `scheduler/`.
+
+use crate::Generator;
+
+/// What every scheduler starts with: what a step gives back, whether the
+/// tasks are stalled, the steady clock and waiting alone.
+const PREAMBLE: &str = include_str!("scheduler/preamble.c");
+
+/// The wait interface when the program has no tasks to give turns to.
+const WITHOUT_TASKS: &str = include_str!("scheduler/without_tasks.c");
+
+/// What a scheduler with tasks keeps about what they're waiting for.
+const STATE: &str = include_str!("scheduler/state.c");
+
+/// Watching sockets and waking the tasks whose socket is ready or whose
+/// deadline has passed.
+const WAITING: &str = include_str!("scheduler/waiting.c");
+
+/// Starting a task, waiting, and waiting for every task to finish.
+const START: &str = include_str!("scheduler/start.c");
+
+/// The interface `program.h` gives native adapter functions.
+const INTERFACE: &str = "\
+/* The program has a scheduler. A native adapter function about to wait on
+   a socket calls croft_tasks_wait_socket first, or croft_tasks_wait_until
+   to give up at a deadline, and returns at once when it gives back 1.
+   Otherwise the socket may be ready or the time may have come, so it tries
+   again. A native works out its deadline from croft_tasks_call_started,
+   which stays the same each time a task makes the same call again. */
+#define CROFT_HAS_TASKS
+#define CROFT_WAIT_READ 1
+#define CROFT_WAIT_WRITE 2
+typedef unsigned long croft_ms;
+croft_ms croft_tasks_clock(void);
+croft_ms croft_tasks_call_started(void);
+#define CROFT_PAST(deadline) ((long) (croft_tasks_clock() - (deadline)) >= 0)
+croft_bool croft_tasks_wait_socket(int socket, int events);
+croft_bool croft_tasks_wait_until(int socket, int events, croft_ms deadline);";
+
+/// What `program.c` defines before its first `#include` when it has a
+/// scheduler: Linux declares the steady clock only for POSIX programs.
+pub(crate) const FEATURES: &str = "\
+/* The scheduler reads POSIX's steady clock. */
+#if defined(__linux__) && !defined(_POSIX_C_SOURCE)
+#define _POSIX_C_SOURCE 200112L
+#endif
+";
+
+impl<'a> Generator<'a> {
+    /// The scheduler and every operation a task can pause in, written as a
+    /// step, or nothing when the program neither spawns a task nor declares
+    /// a channel.
+    pub(crate) fn tasks(&self, prototypes: &mut Vec<String>) -> String {
+        let tasks = self.tasks.borrow();
+
+        if tasks.is_empty() && self.declared_channels().is_empty() {
+            return String::new();
+        }
+
+        prototypes.push("void croft_tasks_wait(void);".to_string());
+        prototypes.push(
+            "/* Gives the tasks turns until `done`, such as a send to a channel with room. */\n#define CROFT_WAIT_FOR(done) while (!(done)) croft_tasks_wait()".to_string(),
+        );
+        prototypes.push(INTERFACE.to_string());
+
+        let mut out = String::from(PREAMBLE);
+
+        if tasks.is_empty() {
+            out.push_str(WITHOUT_TASKS);
+
+            return out;
+        }
+
+        prototypes.push("void croft_tasks_finish(void);".to_string());
+
+        out.push_str(STATE);
+        out.push_str(&format!(
+            "#define CROFT_TASK_SLOTS {}\n\n/* Which operation each task runs. */\n",
+            self.task_slots
+        ));
+
+        let spawned: Vec<&String> = (tasks.iter())
+            .filter(|(_, task)| task.spawned)
+            .map(|(name, _)| name)
+            .collect();
+
+        for (kind, name) in spawned.iter().enumerate() {
+            out.push_str(&format!("#define {name}_TASK {kind}\n"));
+        }
+
+        out.push('\n');
+
+        // A frame holds the frames of the steps it calls, so theirs come
+        // first. Croft has no recursion, so there's always an order.
+        let mut written: Vec<&String> = Vec::new();
+
+        while written.len() < tasks.len() {
+            let before = written.len();
+
+            for (name, task) in tasks.iter() {
+                let ready = (task.calls.iter())
+                    .all(|callee| written.contains(&callee) || !tasks.contains_key(callee));
+
+                if !written.contains(&name) && ready {
+                    out.push_str(&task.frame);
+                    written.push(name);
+                }
+            }
+
+            if written.len() == before {
+                break;
+            }
+        }
+
+        out.push_str(
+            "/* Every frame a task slot can hold, so a slot has one known size. */\ntypedef union {\n",
+        );
+
+        for name in &spawned {
+            out.push_str(&format!("    {name}_frame {name};\n"));
+        }
+
+        out.push_str("} croft_task_frame;\n\n");
+
+        out.push_str(
+            "/* A task in a slot: which operation it runs, whether the slot is in\n   use, what it's waiting for, when its native call started, and the\n   frame its operation's variables live in. */\ntypedef struct {\n    croft_u16 kind;\n    croft_bool used;\n    croft_bool waiting;\n    croft_bool calling;\n    croft_bool timed;\n    int socket;\n    int events;\n    croft_ms deadline;\n    croft_ms started;\n    croft_task_frame frame;\n} croft_task;\n\n",
+        );
+
+        out.push_str(
+            "static croft_task croft_tasks[CROFT_TASK_SLOTS];\nstatic croft_u16 croft_task_count = 0;\n\n",
+        );
+
+        out.push_str(WAITING);
+
+        for task in tasks.values() {
+            out.push_str(&task.step);
+            out.push('\n');
+        }
+
+        out.push_str(
+            "\n/* Gives every task a turn, in slot order, except those waiting on a socket\n   that isn't ready or a time that hasn't come. The events a task raises in\n   its turn go to their policies when the turn ends. When the tasks are\n   stalled and some are waiting on sockets or the time, or code outside\n   them is, waits until one of those is ready. */\nstatic void croft_tasks_turn(void)\n{\n    croft_u16 index;\n    croft_u16 mark;\n    croft_task *task;\n    int state;\n\n    croft_tasks_moved = 0;\n    if (croft_tasks_waiting > 0) {\n        croft_tasks_ready(0);\n    }\n    croft_tasks_turning = 1;\n    for (index = 0; index < CROFT_TASK_SLOTS; index++) {\n        task = &croft_tasks[index];\n        if (!task->used || task->waiting) {\n            continue;\n        }\n        croft_tasks_current = task;\n        mark = croft_events_mark();\n        switch (task->kind) {\n",
+        );
+
+        for name in &spawned {
+            out.push_str(&format!(
+                "        case {name}_TASK:\n            state = {name}_step(&task->frame.{name});\n            break;\n"
+            ));
+        }
+
+        out.push_str(
+            "        default:\n            state = CROFT_TASK_DONE;\n            break;\n        }\n        croft_events_dispatch_from(mark);\n        if (croft_tasks_gave_up) {\n            task->waiting = 1;\n            task->socket = croft_tasks_socket;\n            task->events = croft_tasks_events;\n            task->timed = croft_tasks_timed;\n            task->deadline = croft_tasks_deadline;\n            croft_tasks_waiting++;\n            if (croft_tasks_socket >= 0) {\n                croft_tasks_watch(task, croft_tasks_socket, croft_tasks_events);\n            }\n            croft_tasks_gave_up = 0;\n        }\n        if (state != CROFT_TASK_WAITING) {\n            croft_tasks_moved = 1;\n        }\n        if (state == CROFT_TASK_DONE) {\n            task->used = 0;\n            croft_task_count--;\n        }\n    }\n    croft_tasks_current = 0;\n    croft_tasks_turning = 0;\n    croft_tasks_stalled = !croft_tasks_moved;\n    if (croft_tasks_stalled && (croft_tasks_waiting > 0 || croft_tasks_outside >= 0 || croft_tasks_outside_timed)) {\n        croft_tasks_ready(-1);\n        croft_tasks_stalled = 0;\n    }\n}\n\n",
+        );
+
+        out.push_str(START);
+
+        for task in tasks.values() {
+            prototypes.extend(task.prototype.clone());
+            out.push_str(&task.functions);
+        }
+
+        out
+    }
+}

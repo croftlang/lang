@@ -447,6 +447,56 @@ counter's constraints allow, in order; `Range` includes both ends, so that loop 
 ### Break
 Ends the loop it is in. Written alone on its line, usually inside a guard.
 
+### Spawn
+Starts a service operation as a task of its own and carries on without
+waiting for it: `spawn answer(request)`. Like `loop`, it's only allowed in
+services. The operation it starts must give back `Unit`, since nothing waits
+for a result, so the task handles its own errors. The task gets its own copy
+of every argument, strings and `Bytes` included. A task can't outlive the
+operation that spawned it: when that operation reaches its end, it waits
+there until all of its tasks have finished. A task can't spawn tasks of its
+own, so neither the operation `spawn` starts nor any operation it calls may
+use `spawn`.
+
+### Task
+An operation started by `spawn`, running beside the operation that started
+it and any other tasks. Tasks take turns: a task pauses just before each
+port call, in its own operation or in any operation it calls, and the next
+task gets a turn. Plain functions never pause, since they can't call ports.
+
+### Task slot
+Room for one task. Each target has a fixed number of them, set with `tasks`
+in `croft.toml`, or 16 when it doesn't say. Every slot is as big as the
+largest operation any `spawn` starts, including the operations it calls
+that can pause, so the program never allocates memory for a task. When
+every slot is in use, `spawn` gives the running tasks turns until one of
+them finishes.
+
+### Scheduler
+The C that gives tasks their turns. It's written into a program only when
+the program uses `spawn` or a channel. Today's scheduler gives each task a
+turn in order, on one core. When a task's own port call has to wait on a
+socket, such as a connection with nothing to read yet, the task gives up its
+turn and the others run until the socket is ready. This needs the adapter's
+native C to wait through the scheduler. An adapter that doesn't holds up
+every task while it waits.
+
+### Channel
+A queue of messages, the values that tasks pass to each other, declared in a
+context with the type of message it holds and how many it holds at once:
+`channel Orders: Order where Length(0, 8)`. A service lists it in `calls`
+like a port. `Orders.send(order)` adds a message at the back, and
+`Orders.receive()` takes the message at the front as an `Option`. When the
+channel is full, `send` waits until a task takes a message out. When it's
+empty, `receive` waits until a task sends one, and gives back `None` once
+no task is left that could. A `send` that would wait with no task left
+that could make room stops the program.
+
+### Message
+A value sent through a channel. Each task that receives one gets its own
+copy, so tasks still share nothing. A message isn't an event: events are
+raised by aggregates for policies, and they never go through a channel.
+
 ### Guard
 An `if` without `else`. When its condition holds and its block gives back a
 value, that value is returned and the body ends. A block that only takes
@@ -614,12 +664,19 @@ and stops the program when there are none to read. `low` above `high` breaks
 `Std.Time` has the values `Date`, a `year` from 1 to 9999, `month` and `day`
 on the Gregorian calendar, only ever a day its month has, so 30 February and
 29 February 2025 are no date, and `Time`, an `hour`, `minute` and `second` on a
-24-hour clock, the `Clock` port, with `today` and `now`, and the functions
+24-hour clock, the `Clock` port, with `today`, `now`, `wait` and `elapsed`,
+and the functions
 `days_between` and `add_days`, which count leap years. It exports the
 rules behind `Date` too, the constraint `DayInMonth` and the function
 `is_leap_year`, for a program's own constraints. Its `SystemClock`
 adapter uses C's `time` and `localtime`: `Clock = "SystemClock"` in
 `croft.toml`. A machine with no clock gives 1 January 1970 at midnight.
+`Clock.wait(milliseconds)` waits before carrying on. A task gives up its
+turn while it waits, so the other tasks run, and anywhere else the whole
+program waits. `Clock.elapsed()` gives the milliseconds since the program
+first used the clock, on a steady clock that changes to the time of day
+don't move. It's for measuring how long something took, and it starts
+again from 0 after about 24 days.
 
 ## The outside world
 
@@ -732,8 +789,8 @@ either one.
 `croft.toml`, beside the source files. Like Rust's `Cargo.toml`, it holds what
 is about the build rather than the domain: the program's name, and for each
 target the adapter that fills each port (`Clock = "SystemClock"`), the C
-files holding its native functions, and optionally a `main` operation to run
-instead of the domain. A project without one runs its domain on one
+files holding its native functions, the number of task slots (`tasks`), and
+optionally a `main` operation to run instead of the domain. A project without one runs its domain on one
 `desktop` target with no adapters.
 
 ### Domain

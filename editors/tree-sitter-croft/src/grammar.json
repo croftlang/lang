@@ -249,6 +249,10 @@
         {
           "type": "SYMBOL",
           "name": "repository_declaration"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "channel_declaration"
         }
       ]
     },
@@ -2334,6 +2338,43 @@
         }
       ]
     },
+    "channel_declaration": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "STRING",
+          "value": "channel"
+        },
+        {
+          "type": "FIELD",
+          "name": "name",
+          "content": {
+            "type": "SYMBOL",
+            "name": "_type_name"
+          }
+        },
+        {
+          "type": "STRING",
+          "value": ":"
+        },
+        {
+          "type": "FIELD",
+          "name": "type",
+          "content": {
+            "type": "SYMBOL",
+            "name": "type"
+          }
+        },
+        {
+          "type": "FIELD",
+          "name": "constraints",
+          "content": {
+            "type": "SYMBOL",
+            "name": "where_clause"
+          }
+        }
+      ]
+    },
     "type": {
       "type": "PREC_RIGHT",
       "value": 0,
@@ -2579,6 +2620,10 @@
         {
           "type": "SYMBOL",
           "name": "break_expression"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "spawn_expression"
         },
         {
           "type": "SYMBOL",
@@ -3386,6 +3431,15 @@
                   "type": "ALIAS",
                   "content": {
                     "type": "STRING",
+                    "value": "spawn"
+                  },
+                  "named": true,
+                  "value": "field_identifier"
+                },
+                {
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "STRING",
                     "value": "emit"
                   },
                   "named": true,
@@ -3981,6 +4035,15 @@
                   "content": {
                     "type": "STRING",
                     "value": "break"
+                  },
+                  "named": true,
+                  "value": "field_identifier"
+                },
+                {
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "STRING",
+                    "value": "spawn"
                   },
                   "named": true,
                   "value": "field_identifier"
@@ -4806,6 +4869,15 @@
                 "type": "ALIAS",
                 "content": {
                   "type": "STRING",
+                  "value": "spawn"
+                },
+                "named": true,
+                "value": "field_identifier"
+              },
+              {
+                "type": "ALIAS",
+                "content": {
+                  "type": "STRING",
                   "value": "emit"
                 },
                 "named": true,
@@ -5050,6 +5122,27 @@
     "break_expression": {
       "type": "STRING",
       "value": "break"
+    },
+    "spawn_expression": {
+      "type": "PREC_RIGHT",
+      "value": 0,
+      "content": {
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "STRING",
+            "value": "spawn"
+          },
+          {
+            "type": "FIELD",
+            "name": "call",
+            "content": {
+              "type": "SYMBOL",
+              "name": "_expression"
+            }
+          }
+        ]
+      }
     },
     "issue_expression": {
       "type": "PREC",
@@ -5417,6 +5510,15 @@
           "content": {
             "type": "STRING",
             "value": "from"
+          },
+          "named": true,
+          "value": "identifier"
+        },
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "STRING",
+            "value": "channel"
           },
           "named": true,
           "value": "identifier"

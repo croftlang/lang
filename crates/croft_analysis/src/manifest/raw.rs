@@ -9,7 +9,7 @@ use toml::Spanned;
 
 use super::{
     compiler_layout, span_at, Layout, LayoutSource, Manifest, TargetConfig, DEFAULT_BYTES_LENGTH,
-    DEFAULT_STRINGS_LENGTH, GENERATED_FILES,
+    DEFAULT_STRINGS_LENGTH, DEFAULT_TASKS, GENERATED_FILES,
 };
 
 /// `croft.toml` as written, before it is turned into a `Manifest`.
@@ -42,6 +42,7 @@ struct RawTarget {
     debug: Option<bool>,
     bytes_length: Option<Spanned<i64>>,
     strings_length: Option<Spanned<i64>>,
+    tasks: Option<Spanned<i64>>,
     pointer_size: Option<Spanned<i64>>,
     alignment: Option<Spanned<i64>>,
     struct_alignment: Option<Spanned<i64>>,
@@ -131,6 +132,7 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
             debug: target.debug.unwrap_or(true),
             bytes_length: length(text, source, target.bytes_length.as_ref(), BYTES_LENGTH)?,
             strings_length: length(text, source, target.strings_length.as_ref(), STRINGS_LENGTH)?,
+            tasks: length(text, source, target.tasks.as_ref(), TASKS)?,
             pointer_size: layout_of_target.pointer_size,
             alignment: layout_of_target.alignment,
             struct_alignment: layout_of_target.struct_alignment,
@@ -280,6 +282,13 @@ const STRINGS_LENGTH: LengthSetting = LengthSetting {
     name: "strings_length",
     default: DEFAULT_STRINGS_LENGTH,
     holds: "a string holds from 1 to 65535 characters",
+};
+
+/// `tasks`: how many tasks `spawn` can have running at once.
+const TASKS: LengthSetting = LengthSetting {
+    name: "tasks",
+    default: DEFAULT_TASKS,
+    holds: "a target runs from 1 to 65535 tasks at once",
 };
 
 /// A setting for how the target lays out memory, for `croft size`: its

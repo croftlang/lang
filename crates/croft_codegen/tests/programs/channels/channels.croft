@@ -1,0 +1,108 @@
+// Tasks pass values through channels: in the order they were sent, waiting
+// while a channel is full or empty, and with None once no task is left
+// that could send.
+context Tests
+
+error WrongAnswer
+
+fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+  if ok {
+    Ok(Unit)
+  }
+  Err(WrongAnswer)
+}
+
+value Order {
+  dish: String
+  table: Int where Range(1, 9)
+}
+
+// Room for two orders at once.
+channel Orders: Order where Length(0, 2)
+
+// Where tasks write, in the order they wrote.
+port Log {
+  fn write(entry: String): Unit
+  fn entries(): List<String>
+  fn clear(): Unit
+}
+
+adapter MemoryLog for Log {
+  kept: List<String> where Length(0, 16) = []
+
+  fn write(entry) = {
+    set kept = kept.add(entry)
+  }
+
+  fn entries() = kept
+
+  fn clear() = {
+    set kept = []
+  }
+}
+
+service Checks {
+  calls { Log, Orders }
+
+  fn run(): Result<Unit, WrongAnswer> = {
+    kitchen()
+    check(
+      Log.entries() == [
+        "cooked soup for 1",
+        "cooked tea for 2",
+        "sent all",
+        "cooked cake for 3",
+        "cooked pie for 4",
+        "closed",
+      ],
+    )?
+
+    // With no tasks, an empty channel gives back None at once.
+    check(Orders.receive() == None)?
+
+    // Code outside a task sends and receives too.
+    Orders.send(Order { dish: "bread", table: 5 })
+    check(Orders.receive() == Some(Order { dish: "bread", table: 5 }))?
+  }
+
+  // Sends a third order to a channel with room for two, with no task to
+  // take from it, which stops the program.
+  fn overfill() = {
+    Orders.send(Order { dish: "soup", table: 1 })
+    Orders.send(Order { dish: "tea", table: 2 })
+    Orders.send(Order { dish: "cake", table: 3 })
+  }
+
+  // A waiter sends four orders through a channel with room for two, so it
+  // waits for the cook to take two before it can send the last of them.
+  // The cook takes them in the order they were sent, and once the waiter
+  // has finished and the channel is empty, it gets None.
+  fn kitchen() = {
+    spawn cook()
+    spawn wait_tables()
+  }
+
+  fn wait_tables() = {
+    let dishes = ["soup", "tea", "cake", "pie"]
+    loop (let index where Range(0, 3)) {
+      match dishes.get(index) {
+        Some(dish) -> Orders.send(Order { dish: dish, table: index + 1 })
+        None -> break
+      }
+    }
+    Log.write("sent all")
+  }
+
+  fn cook() = {
+    loop {
+      match next_order() {
+        Some(order) -> Log.write("cooked " + order.dish + " for " + order.table.to_string())
+        None -> break
+      }
+    }
+    Log.write("closed")
+  }
+
+  // The cook waits on the channel in an operation it calls.
+  fn next_order(): Option<Order> = Orders.receive()
+}

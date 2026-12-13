@@ -40,6 +40,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             Type::Repository(repository) => {
                 return self.repository_operation(repository, method, arguments)
             }
+            Type::Channel(channel) => return self.channel_operation(channel, method, arguments),
             Type::Bytes => {
                 let context = self.scope.context;
 

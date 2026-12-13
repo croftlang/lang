@@ -26,6 +26,7 @@ impl Context {
             ports: Vec::new(),
             adapters: Vec::new(),
             repositories: Vec::new(),
+            channels: Vec::new(),
             is_domain: false,
             is_standard: false,
             parts: Vec::new(),
@@ -53,6 +54,7 @@ impl Context {
                 ContextItem::Port(port) => self.ports.push(port),
                 ContextItem::Adapter(part) => self.add_adapter(part),
                 ContextItem::Repository(repository) => self.repositories.push(repository),
+                ContextItem::Channel(channel) => self.channels.push(channel),
             }
         }
     }

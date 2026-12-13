@@ -30,6 +30,9 @@ pub const DEFAULT_TARGET: &str = "desktop";
 /// set `bytes_length`.
 pub const DEFAULT_BYTES_LENGTH: u16 = 64;
 
+/// How many tasks can run at once on a target that doesn't set `tasks`.
+pub const DEFAULT_TASKS: u16 = 16;
+
 /// How many characters a string with no `Length` holds when the target
 /// doesn't set `strings_length`.
 pub const DEFAULT_STRINGS_LENGTH: u16 = 32;
@@ -75,6 +78,9 @@ pub struct TargetConfig {
     /// How many characters a string with no `Length` of its own holds on
     /// this target: `strings_length`, or `DEFAULT_STRINGS_LENGTH`.
     pub strings_length: u16,
+    /// How many tasks `spawn` can have running at once on this target: its
+    /// task slots, `tasks`, or `DEFAULT_TASKS`.
+    pub tasks: u16,
     /// The bytes a pointer takes on this target, for `croft size` and
     /// hover sizes: `pointer_size`, or what its compiler uses
     /// (`compiler_layout`).
@@ -177,6 +183,7 @@ impl Manifest {
                 debug: true,
                 bytes_length: DEFAULT_BYTES_LENGTH,
                 strings_length: DEFAULT_STRINGS_LENGTH,
+                tasks: DEFAULT_TASKS,
                 pointer_size: host.pointer_size,
                 alignment: host.alignment,
                 struct_alignment: host.struct_alignment,

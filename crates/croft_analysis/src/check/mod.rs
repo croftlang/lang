@@ -8,6 +8,7 @@ mod behaviour;
 mod body;
 mod boundary;
 mod calls;
+mod channel;
 mod constraint_names;
 mod constraints;
 mod cycles;
@@ -36,6 +37,7 @@ mod rounds;
 mod saved_fields;
 mod services;
 mod storage_key;
+mod tasks;
 #[cfg(test)]
 mod tests;
 mod type_arguments;
@@ -255,6 +257,10 @@ impl<'a> Checker<'a> {
 
         for repository in &context.repositories {
             self.check_repository(&scope, repository);
+        }
+
+        for channel in &context.channels {
+            self.check_channel(&scope, channel);
         }
     }
 }

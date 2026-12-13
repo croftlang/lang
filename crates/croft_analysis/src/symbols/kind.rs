@@ -25,6 +25,8 @@ pub enum SymbolKind {
     Port,
     Adapter,
     Repository,
+    /// A queue of values that tasks pass to each other.
+    Channel,
 }
 
 impl SymbolKind {
@@ -63,6 +65,7 @@ impl SymbolKind {
             Port => "a port",
             Adapter => "an adapter",
             Repository => "a repository",
+            Channel => "a channel",
         }
     }
 }

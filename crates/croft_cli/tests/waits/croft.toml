@@ -1,0 +1,34 @@
+[package]
+name = "waits"
+
+# A reader task waits on a pipe while a writer task writes to it.
+[target.tasks]
+main = "Start.run"
+native = ["pipe.c"]
+
+[target.tasks.adapters]
+Pipe = "NativePipe"
+
+# Code outside the tasks waits on the pipe while a task writes to it.
+[target.outside]
+main = "Start.outside"
+native = ["pipe.c"]
+
+[target.outside.adapters]
+Pipe = "NativePipe"
+
+# Every task waits on the pipe until another process writes to it.
+[target.later]
+main = "Start.later"
+native = ["pipe.c"]
+
+[target.later.adapters]
+Pipe = "NativePipe"
+
+# A task waits on the pipe in operations it calls.
+[target.helped]
+main = "Start.helped"
+native = ["pipe.c"]
+
+[target.helped.adapters]
+Pipe = "NativePipe"

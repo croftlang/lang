@@ -61,6 +61,8 @@ pub enum Type {
     Port(Resolved),
     /// A repository a service calls, by the name `calls` gives it, such as `Rooms`.
     Repository(Resolved),
+    /// A channel a service calls, such as `Orders`.
+    Channel(Resolved),
     /// Not known: after an error has been reported, or the item type of `None`.
     Unknown,
 }
@@ -144,7 +146,10 @@ impl fmt::Display for Type {
             Type::Set(item) => write!(f, "Set<{item}>"),
             Type::Option(item) => write!(f, "Option<{item}>"),
             Type::Result(value, error) => write!(f, "Result<{value}, {error}>"),
-            Type::Named(named) | Type::Port(named) | Type::Repository(named) => {
+            Type::Named(named)
+            | Type::Port(named)
+            | Type::Repository(named)
+            | Type::Channel(named) => {
                 write!(f, "{}", named.name)
             }
             Type::Errors(errors) => {

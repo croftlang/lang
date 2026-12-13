@@ -395,6 +395,7 @@ pub(in crate::check) fn children(value: &Expr) -> Vec<&Expr> {
         ExprKind::Field(inner, _)
         | ExprKind::Unary(_, inner)
         | ExprKind::Try(inner)
+        | ExprKind::Spawn(inner)
         | ExprKind::Lambda(_, inner)
         | ExprKind::Loop(_, inner) => vec![&**inner],
         ExprKind::Binary(_, left, right)

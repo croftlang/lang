@@ -1,0 +1,10 @@
+[package]
+name = "tasks"
+
+# Two task slots, so a third `spawn` waits for one to free.
+[target.test]
+main = "Checks.run"
+tasks = 2
+
+[target.test.adapters]
+Log = "MemoryLog"

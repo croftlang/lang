@@ -56,6 +56,7 @@ impl Parser {
             TokenKind::Keyword(Keyword::Match) => return self.parse_match(),
             TokenKind::Keyword(Keyword::Loop) => return self.parse_loop(),
             TokenKind::Keyword(Keyword::Break) => self.literal(ExprKind::Break),
+            TokenKind::Keyword(Keyword::Spawn) => return self.parse_spawn(),
             TokenKind::Keyword(Keyword::Issue) => ExprKind::Issue(self.parse_issue()?),
             TokenKind::Keyword(Keyword::Emit) => {
                 self.advance();

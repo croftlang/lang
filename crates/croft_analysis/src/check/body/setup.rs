@@ -29,6 +29,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         for called in calls {
             let handle = match self.checker.find_called(&self.scope, called) {
                 Some(found) if found.kind == SymbolKind::Repository => Type::Repository(found),
+                Some(found) if found.kind == SymbolKind::Channel => Type::Channel(found),
                 Some(found) => Type::Port(found),
                 None => Type::Unknown,
             };
@@ -44,7 +45,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         let mut names = self.locals.iter().flat_map(|scope| scope.iter());
 
         names.find_map(|(local, value)| match &value.ty {
-            Type::Port(port) | Type::Repository(port) => {
+            Type::Port(port) | Type::Repository(port) | Type::Channel(port) => {
                 let declared = port.name.as_str();
                 let means = name == declared || name == to_snake_case(declared);
                 (means && local != name).then(|| local.clone())

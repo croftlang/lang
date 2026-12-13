@@ -62,7 +62,7 @@ fn checks_what_calls_brings_in_from_a_context() {
     let service = game("calls { Greet } from Dungeon", "Unit");
     assert_eq!(
         service,
-        ["expected a port or repository, but `Greet` is a service"]
+        ["expected a port, repository or channel, but `Greet` is a service"]
     );
 
     let unexported = game("calls { Screen } from Dungeon", "Unit");

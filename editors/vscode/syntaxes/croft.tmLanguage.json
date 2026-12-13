@@ -66,7 +66,7 @@
           }
         },
         {
-          "match": "\\b(context|domain|value|entity|aggregate|enum|error|event|service|port|adapter|repository|translation)\\s+([A-Z]\\w*)",
+          "match": "\\b(context|domain|value|entity|aggregate|enum|error|event|service|port|adapter|repository|translation|channel)\\s+([A-Z]\\w*)",
           "captures": {
             "1": { "name": "storage.type.croft" },
             "2": { "name": "entity.name.type.croft" }
@@ -163,7 +163,7 @@
         },
         { "name": "storage.modifier.identity.croft", "match": "\\bidentity\\b" },
         { "name": "keyword.control.import.croft", "match": "\\b(import|export)\\b" },
-        { "name": "keyword.control.croft", "match": "\\b(if|match|loop|break|or)\\b" },
+        { "name": "keyword.control.croft", "match": "\\b(if|match|loop|break|spawn|or)\\b" },
         { "name": "keyword.other.croft", "match": "\\b(let|set|emit|issue|with|where|each|calls|native)\\b" },
         { "name": "constant.language.boolean.croft", "match": "\\b(true|false)\\b" },
         { "name": "variable.language.wildcard.croft", "match": "\\b_\\b" }

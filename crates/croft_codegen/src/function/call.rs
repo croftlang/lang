@@ -86,7 +86,11 @@ impl<'g, 'a> Writer<'g, 'a> {
         let mark = self.raw_variable("mark", "croft_u16");
         self.line(format!("{mark} = croft_events_mark();"));
 
-        let result = self.call_to(&c_name(found), passed, &result, into);
+        let result = if self.task && self.gen.facts.stepped.contains(found) {
+            self.step_call(found, passed, &result, into)
+        } else {
+            self.call_to(&c_name(found), passed, &result, into)
+        };
 
         self.line(format!("croft_events_dispatch_from({mark});"));
 

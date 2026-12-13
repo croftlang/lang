@@ -354,6 +354,28 @@ fn a_target_sizes_strings_without_a_length() {
     }
 }
 
+/// A target says how many tasks can run at once, 16 unless it sets
+/// `tasks`, from 1 to 65535.
+#[test]
+fn a_target_says_how_many_tasks_run_at_once() {
+    let text =
+        "[package]\nname = \"game\"\n\n[target.desktop]\n\n[target.spectrum_48k]\ntasks = 4\n";
+    let manifest = Manifest::parse(text, SourceId(1)).unwrap();
+
+    assert_eq!(manifest.target("desktop").unwrap().tasks, 16);
+    assert_eq!(manifest.target("spectrum_48k").unwrap().tasks, 4);
+
+    for wrong in ["0", "65536", "-1"] {
+        let text = format!("[package]\nname = \"game\"\n\n[target.desktop]\ntasks = {wrong}\n");
+        let error = Manifest::parse(&text, SourceId(1)).unwrap_err();
+
+        assert_eq!(
+            error.message,
+            format!("`tasks` is {wrong}, but a target runs from 1 to 65535 tasks at once")
+        );
+    }
+}
+
 /// A target lays out memory as its C compiler does, for `croft size` and
 /// hover sizes, and each of `pointer_size`, `alignment` and
 /// `struct_alignment` it sets wins over the compiler's, one at a time.

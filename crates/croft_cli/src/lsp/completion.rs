@@ -598,7 +598,7 @@ fn completion_kind(kind: SymbolKind) -> CompletionItemKind {
         Service => CompletionItemKind::MODULE,
         Const => CompletionItemKind::CONSTANT,
         Port => CompletionItemKind::INTERFACE,
-        Repository => CompletionItemKind::MODULE,
+        Repository | Channel => CompletionItemKind::MODULE,
     }
 }
 

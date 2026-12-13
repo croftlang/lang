@@ -59,6 +59,30 @@ impl<'a> Generator<'a> {
         result: Option<&Type>,
     ) -> String {
         let mut list: Vec<String> = leading.to_vec();
+        list.extend(self.parameter_list(parameters, ranges));
+
+        if let Some(result) = result {
+            list.push(format!("{} *out", self.c_type(result)));
+        }
+
+        let list = if list.is_empty() {
+            "void".to_string()
+        } else {
+            list.join(", ")
+        };
+
+        format!("void {name}({list})")
+    }
+
+    /// The C declaration of each parameter, as `ranged_signature` writes it:
+    /// `croft_string_view p_name`, `CROFT_RANGED(croft_u8) p_times` or
+    /// `const Position *p_at`.
+    pub fn parameter_list(
+        &self,
+        parameters: &[(String, Type)],
+        ranges: &[Option<Span>],
+    ) -> Vec<String> {
+        let mut list = Vec::new();
 
         for (index, (parameter, ty)) in parameters.iter().enumerate() {
             // A borrowed string or `Bytes` never names its own C type, so a
@@ -87,17 +111,7 @@ impl<'a> Generator<'a> {
             });
         }
 
-        if let Some(result) = result {
-            list.push(format!("{} *out", self.c_type(result)));
-        }
-
-        let list = if list.is_empty() {
-            "void".to_string()
-        } else {
-            list.join(", ")
-        };
-
-        format!("void {name}({list})")
+        list
     }
 }
 
