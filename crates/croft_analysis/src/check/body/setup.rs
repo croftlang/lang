@@ -91,7 +91,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
             if !self.accepts(&result, &found, value) && !self.accepts(&inner, &found, value) {
                 let at = super::expect::given_back(value).span;
-                self.error(super::expect::mismatch(&result, &found), at);
+                self.error(super::expect::mismatch(&result, &found, value), at);
             }
         } else {
             self.expect(value, &result);

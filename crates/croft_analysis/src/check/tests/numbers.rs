@@ -120,7 +120,10 @@ fn a_square_root_needs_a_float() {
 
     let source = numbers("fn root(n: Int): Float = sqrt(n)");
 
-    assert_error(&source, "expected `Float`, found `Int`");
+    assert_error(
+        &source,
+        "expected `Float`, found `Int`: write `n.to_float()` to use it as a `Float`",
+    );
 }
 
 #[test]

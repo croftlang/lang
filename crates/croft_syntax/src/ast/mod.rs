@@ -223,9 +223,9 @@ impl Expr {
         }
     }
 
-    /// The text of an expression before `.` or `(`, bracketed when it is an
+    /// The text of an expression before `.` or `(`, bracketed when it's an
     /// operator: `(a + b).abs()`.
-    fn operand_text(&self) -> String {
+    pub fn operand_text(&self) -> String {
         match &self.kind {
             ExprKind::Unary(..) | ExprKind::Binary(..) => format!("({})", self.text()),
             _ => self.text(),
