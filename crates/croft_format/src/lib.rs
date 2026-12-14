@@ -119,9 +119,14 @@ fn same_kind(old: &TokenKind, new: &TokenKind) -> bool {
     old.len() == new.len()
         && old.iter().zip(new).all(|pieces| match pieces {
             (InterpolatedPiece::Text(old), InterpolatedPiece::Text(new)) => old == new,
-            (InterpolatedPiece::Value(old), InterpolatedPiece::Value(new)) => {
+            (
+                InterpolatedPiece::Value(old, old_codes),
+                InterpolatedPiece::Value(new, new_codes),
+            ) => {
                 old.len() == new.len()
                     && (old.iter().zip(new)).all(|(old, new)| same_kind(&old.kind, &new.kind))
+                    && old_codes.as_ref().map(|codes| &codes.text)
+                        == new_codes.as_ref().map(|codes| &codes.text)
             }
             _ => false,
         })

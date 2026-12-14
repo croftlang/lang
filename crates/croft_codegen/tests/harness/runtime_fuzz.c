@@ -217,7 +217,7 @@ static void strings(void)
     croft_int found;
     croft_int code;
     croft_string_view part;
-    switch (below(19)) {
+    switch (below(21)) {
     case 0:
         croft_string_copy(a, out, &length, capacity);
         within("copy", length, capacity);
@@ -314,6 +314,17 @@ static void strings(void)
         within("percent encode", length, capacity);
         croft_string_percent_decode(a, out, &length, capacity);
         within("percent decode", length, capacity);
+        break;
+    case 18:
+        croft_format_pad(a, room(), (croft_bool) below(2), letters[below(sizeof letters - 1)],
+                         "<>^="[below(4)], room(), out, &length, capacity);
+        within("format pad", length, capacity);
+        break;
+    case 19:
+        croft_int_to_digits(number(), (int) "\002\012\020\003"[below(4)], (croft_bool) below(2), out, &length, capacity);
+        within("int to digits", length, capacity);
+        croft_float_to_fixed((double) number() * (below(2) ? 1e-3 : 1e300), (int) number() % 40, out, &length, capacity);
+        within("float to fixed", length, capacity);
         break;
     default:
         croft_string_to_bytes(a, (unsigned char *) out, &length, capacity);

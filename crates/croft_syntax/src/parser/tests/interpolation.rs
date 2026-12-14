@@ -18,7 +18,10 @@ fn parts(source: &str) -> Vec<String> {
     (parts.iter())
         .map(|part| match part {
             InterpolatedPart::Text(text) => format!("{text:?}"),
-            InterpolatedPart::Value(value) => format!("{{{}}}", value.text()),
+            InterpolatedPart::Value(value, None) => format!("{{{}}}", value.text()),
+            InterpolatedPart::Value(value, Some(codes)) => {
+                format!("{{{}:{}}}", value.text(), codes.text)
+            }
         })
         .collect()
 }
@@ -37,6 +40,30 @@ fn reads_any_expression_between_braces() {
             "\" \"",
             "{Point { x: 1 }.x}",
         ]
+    );
+}
+
+#[test]
+fn reads_format_codes_after_a_value() {
+    assert_eq!(
+        parts(r#""{energy:.9} {f(a: 1):>8} {Point { x: 1 }.x:03} {[1: 2].length():x}""#),
+        vec![
+            "{energy:.9}",
+            "\" \"",
+            "{f(a: 1):>8}",
+            "\" \"",
+            "{Point { x: 1 }.x:03}",
+            "\" \"",
+            "{[1: 2].length():x}",
+        ]
+    );
+}
+
+#[test]
+fn quotes_format_codes_as_written() {
+    assert_eq!(
+        value(r#""at {n:*^9} and {m}""#).text(),
+        r#""at {n:*^9} and {m}""#
     );
 }
 
@@ -82,7 +109,7 @@ fn puts_a_value_where_it_was_written() {
         panic!("expected an interpolated string");
     };
 
-    let InterpolatedPart::Value(name) = &parts[1] else {
+    let InterpolatedPart::Value(name, _) = &parts[1] else {
         panic!("expected a value");
     };
 

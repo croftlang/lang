@@ -1,7 +1,7 @@
 //! Strings with values put in them: `"Hello, {name}"`. Each part is read
-//! as a view, numbers through `to_string`, and all of them are added in
-//! turn to one string with room for the longest each can be, as `+` sizes
-//! joined text.
+//! as a view, numbers through `to_string` or as their format codes say,
+//! and all of them are added in turn to one string with room for the
+//! longest each can be, as `+` sizes joined text.
 
 use croft_syntax::ast::InterpolatedPart;
 
@@ -40,7 +40,11 @@ impl<'g, 'a> Writer<'g, 'a> {
                 );
                 return (view, text.len() as i64);
             }
-            InterpolatedPart::Value(value) => value,
+            InterpolatedPart::Value(value, Some(codes)) => {
+                let (text, longest) = self.formatted(value, &codes.text);
+                return (self.view_of(&text), longest);
+            }
+            InterpolatedPart::Value(value, None) => value,
         };
 
         let ty = self.type_of(value, None);

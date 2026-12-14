@@ -131,3 +131,45 @@ fn after(): Int = 1
       (type
         (type_identifier))
       (integer))))
+
+================================================================================
+Format codes after a value, and a colon inside one
+================================================================================
+
+context Shipping
+
+fn line(energy: Float, bay: Int): String = "{energy:.9} {bay:*^8} {f(a: 1):>4}"
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (context_declaration
+    (type_identifier)
+    (function_declaration
+      (identifier)
+      (parameters
+        (parameter
+          (identifier)
+          (type
+            (type_identifier)))
+        (parameter
+          (identifier)
+          (type
+            (type_identifier))))
+      (type
+        (type_identifier))
+      (string
+        (interpolation
+          (identifier)
+          (format_codes))
+        (interpolation
+          (identifier)
+          (format_codes))
+        (interpolation
+          (call_expression
+            (identifier)
+            (arguments
+              (named_argument
+                (identifier)
+                (integer))))
+          (format_codes))))))

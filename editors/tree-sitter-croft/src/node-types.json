@@ -2791,7 +2791,7 @@
     "named": true,
     "fields": {},
     "children": {
-      "multiple": false,
+      "multiple": true,
       "required": true,
       "types": [
         {
@@ -2824,6 +2824,10 @@
         },
         {
           "type": "float",
+          "named": true
+        },
+        {
+          "type": "format_codes",
           "named": true
         },
         {
@@ -5739,6 +5743,10 @@
   {
     "type": "for",
     "named": false
+  },
+  {
+    "type": "format_codes",
+    "named": true
   },
   {
     "type": "from",

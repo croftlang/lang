@@ -104,8 +104,18 @@ pub enum InterpolatedPiece {
     /// Text, with its escapes turned into the characters they stand for.
     Text(String),
     /// The tokens written between a `{` and its `}`, then an `EndOfFile`
-    /// token where the `}` is.
-    Value(Vec<Token>),
+    /// token where the `}` or the `:` before format codes is, and the codes
+    /// when there are some, as in `{energy:.9}`.
+    Value(Vec<Token>, Option<FormatCodes>),
+}
+
+/// The format codes written after a `:` in a string's braces, such as the
+/// `.9` in `{energy:.9}`: the text between the `:` and the `}`, as written,
+/// and where it starts. The compiler reads what they mean.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FormatCodes {
+    pub text: String,
+    pub span: Span,
 }
 
 /// One token, where it was written, and the comment lines above it.

@@ -85,6 +85,7 @@ pub fn built_in_members(ty: &Type) -> Vec<(&'static str, MemberKind)> {
             "pad_right",
             "percent_encode",
             "percent_decode",
+            "format",
         ]),
         Type::Bytes => methods(&[
             "length",
@@ -132,9 +133,9 @@ pub fn built_in_members(ty: &Type) -> Vec<(&'static str, MemberKind)> {
         Type::Set(_) => methods(&["length", "is_empty", "items", "add", "remove", "contains"]),
         Type::Option(_) => methods(&["is_some", "is_none", "map", "unwrap_or"]),
         Type::Result(..) => methods(&["is_ok", "is_err", "map", "map_err", "unwrap_or"]),
-        Type::Int => methods(&["to_string", "to_hex", "to_float"]),
-        Type::Float => methods(&["to_string", "round", "floor"]),
-        Type::Decimal(_) => methods(&["to_string", "round"]),
+        Type::Int => methods(&["to_string", "to_hex", "to_float", "format"]),
+        Type::Float => methods(&["to_string", "round", "floor", "format"]),
+        Type::Decimal(_) => methods(&["to_string", "round", "format"]),
         Type::Named(named) if named.kind == SymbolKind::Event => fields(&["source"]),
         _ => Vec::new(),
     };

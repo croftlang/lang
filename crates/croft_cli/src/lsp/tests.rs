@@ -2150,3 +2150,50 @@ fn names_in_a_strings_braces_show_what_they_are() {
     let file = definition_file(state, &path, "{label(parcel)}", "label");
     assert!(file.ends_with("parcels.croft"), "{file:?}");
 }
+
+/// `format` shows its signature and what it does, and format codes, in a
+/// string's braces or given to `format`, say what they do to the value.
+#[test]
+fn format_codes_say_what_they_do() {
+    let (session, folder) = scratch(
+        "format-codes",
+        &[(
+            "energy.croft",
+            "context Energy\n\nfn shown(energy: Float, bay: Int): String = \"{energy:.9} {bay:+05}\"\n\nfn padded(bay: Int): String = bay.format(\"*^8x\")\n",
+        )],
+    );
+
+    let path = folder.0.join("energy.croft");
+    let state = session.project_for(&path).expect("checked");
+    assert!(
+        state.analysis.diagnostics.is_empty(),
+        "{:?}",
+        state.analysis.diagnostics
+    );
+
+    let hover = hover_at(state, &path, "bay.format(", "format");
+    assert!(
+        hover.contains("fn format(codes: String): String"),
+        "{hover}"
+    );
+
+    let hover = hover_at(state, &path, "{energy:.9}", ".9");
+    assert!(
+        hover.contains("Writes the `Float` with 9 places after its point."),
+        "{hover}"
+    );
+
+    let hover = hover_at(state, &path, "{bay:+05}", "+05");
+    assert!(
+        hover.contains("Writes the `Int` with a `+` at or above zero, padded with zeros after its sign to 5 characters."),
+        "{hover}"
+    );
+
+    let hover = hover_at(state, &path, "bay.format(", "*^8x");
+    assert!(
+        hover.contains(
+            "Writes the `Int` in hexadecimal, padded with `*` on both sides to 8 characters."
+        ),
+        "{hover}"
+    );
+}

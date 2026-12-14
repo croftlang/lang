@@ -15,9 +15,9 @@ impl Parser {
         (pieces.into_iter())
             .map(|piece| match piece {
                 InterpolatedPiece::Text(text) => Ok(InterpolatedPart::Text(text)),
-                InterpolatedPiece::Value(tokens) => self
+                InterpolatedPiece::Value(tokens, codes) => self
                     .parse_interpolated_value(tokens)
-                    .map(InterpolatedPart::Value),
+                    .map(|value| InterpolatedPart::Value(value, codes)),
             })
             .collect()
     }

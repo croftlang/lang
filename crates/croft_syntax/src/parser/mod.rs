@@ -86,7 +86,7 @@ fn dotted_names(tokens: &[Token]) -> Vec<Path> {
     while index < tokens.len() {
         if let TokenKind::Interpolated(pieces) = &tokens[index].kind {
             for piece in pieces {
-                if let InterpolatedPiece::Value(inner) = piece {
+                if let InterpolatedPiece::Value(inner, _) = piece {
                     names.extend(dotted_names(inner));
                 }
             }

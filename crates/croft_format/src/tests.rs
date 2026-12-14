@@ -40,6 +40,18 @@ fn keeps_strings_with_values_as_written() {
 }
 
 #[test]
+fn keeps_format_codes_as_written() {
+    let source =
+        "context A {\nfn f(n: Int): String = \"{n:*^8} {f(a: 1):>4}\"+n.format( \"03\" )\n}\n";
+
+    let expected =
+        "context A {\n  fn f(n: Int): String = \"{n:*^8} {f(a: 1):>4}\" + n.format(\"03\")\n}\n";
+
+    assert_eq!(formatted(source), expected);
+    assert_eq!(formatted(expected), expected);
+}
+
+#[test]
 fn leaves_the_lines_of_a_string_alone() {
     let source = "context A {\nfn f(name: String): String = {\nlet text = \"Dear {name},\n    thanks for {  name  }.\n  \\\"Bye\\\"\nBye\"\n      text\n}\n}\n";
 

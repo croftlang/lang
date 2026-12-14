@@ -26,6 +26,8 @@ mod expression;
 mod failure;
 /// Finding a key in a map or an item in a set.
 mod find;
+/// Values written as their format codes say.
+mod formatting;
 /// Records written straight into the place they're kept.
 mod in_place;
 /// `let`s kept in their inferred size.

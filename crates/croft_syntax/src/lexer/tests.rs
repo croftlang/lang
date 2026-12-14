@@ -148,11 +148,14 @@ fn interpolated_pieces(source: &str) -> Vec<String> {
     (pieces.into_iter())
         .map(|piece| match piece {
             InterpolatedPiece::Text(text) => format!("text {text:?}"),
-            InterpolatedPiece::Value(tokens) => {
+            InterpolatedPiece::Value(tokens, codes) => {
                 let kinds: Vec<String> =
                     (tokens.iter()).map(|token| token.kind.describe()).collect();
 
-                format!("value {}", kinds.join(" "))
+                match codes {
+                    Some(codes) => format!("value {} codes {:?}", kinds.join(" "), codes.text),
+                    None => format!("value {}", kinds.join(" ")),
+                }
             }
         })
         .collect()
@@ -180,6 +183,70 @@ fn pairs_braces_and_strings_inside_a_value() {
             "text \" \"",
             "value `f` `(` a string `)` the end of the file",
         ]
+    );
+}
+
+#[test]
+fn reads_format_codes_after_a_colon_outside_brackets() {
+    assert_eq!(
+        interpolated_pieces(r#""{energy:.9} {bay:03}{name:*^9}""#),
+        vec![
+            "value `energy` the end of the file codes \".9\"",
+            "text \" \"",
+            "value `bay` the end of the file codes \"03\"",
+            "value `name` the end of the file codes \"*^9\"",
+        ]
+    );
+}
+
+#[test]
+fn keeps_a_colon_inside_brackets_in_the_value() {
+    assert_eq!(
+        interpolated_pieces(
+            r#""{f(a: 1)} {Position { latitude: 1 }.latitude:>8} {[1: 2].length()}""#
+        ),
+        vec![
+            "value `f` `(` `a` `:` `1` `)` the end of the file",
+            "text \" \"",
+            "value `Position` `{` `latitude` `:` `1` `}` `.` `latitude` the end of the file codes \">8\"",
+            "text \" \"",
+            "value `[` `1` `:` `2` `]` `.` `length` `(` `)` the end of the file",
+        ]
+    );
+}
+
+#[test]
+fn gives_format_codes_where_they_were_written() {
+    let found = tokens("\"ab {n:>8}\"");
+
+    let TokenKind::Interpolated(pieces) = &found[0].kind else {
+        panic!("expected an interpolated string, found {:?}", found[0].kind);
+    };
+
+    let InterpolatedPiece::Value(_, Some(codes)) = &pieces[1] else {
+        panic!("expected a value with codes, found {:?}", pieces[1]);
+    };
+
+    assert_eq!((codes.span.line, codes.span.column), (1, 8));
+}
+
+#[test]
+fn reports_format_codes_with_no_close() {
+    for source in ["\"a {n:>8\nb}\"", "\"a {n:>8"] {
+        let error = tokenize(source, SourceId(0)).unwrap_err();
+
+        assert_eq!(
+            error.message,
+            "This string's `{` has no closing `}`. To write a `{` itself, write `\\{`.",
+            "{source}"
+        );
+    }
+
+    let error = tokenize("\"a {n:\"^8}\"", SourceId(0)).unwrap_err();
+
+    assert_eq!(
+        error.message,
+        "Format codes can't hold a `\"`, which ends the string. Close the value with `}` first."
     );
 }
 
@@ -216,7 +283,7 @@ fn gives_values_in_a_string_where_they_were_written() {
         panic!("expected an interpolated string, found {:?}", found[0].kind);
     };
 
-    let InterpolatedPiece::Value(value) = &pieces[1] else {
+    let InterpolatedPiece::Value(value, _) = &pieces[1] else {
         panic!("expected a value, found {:?}", pieces[1]);
     };
 

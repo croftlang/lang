@@ -1,0 +1,136 @@
+// Values written as their format codes say, in a string's braces and by
+// `format`: widths, fills and alignment, signs, zeros after the sign,
+// hexadecimal and binary, places on a Float, text cut short, and a `:`
+// inside a call or a record that doesn't start any codes.
+context Formatting
+
+import { Decimal } from Std.Numbers
+
+error WrongText
+
+value Position {
+  latitude: Int
+  longitude: Int
+}
+
+fn check(text: String, expected: String): Result<Unit, WrongText> = {
+  if text == expected {
+    Ok(Unit)
+  }
+  Err(WrongText)
+}
+
+fn shifted(by: Int, from: Int): Int = from + by
+
+fn bay(number: Int): String = "bay {number:03}"
+
+fn row(name: String, count: Int): String = "{name:<8}|{count:>4}"
+
+// Widths, alignment, fills, signs and zeros on an `Int`.
+fn widths(count: Int, below: Int): Result<Unit, WrongText> = {
+  check("{count:5}|", "   42|")?
+  check("{count:<5}|", "42   |")?
+  check("{count:^6}|", "  42  |")?
+  check("{count:*^7}", "**42***")?
+  check("{count:05}", "00042")?
+  check("{below:05}", "-0005")?
+  check("{count:+}", "+42")?
+  check("{count:+05}", "+0042")?
+  check("{below:+}", "-5")?
+  check("{count:-}", "42")?
+  check("{0 - 2147483647 - 1}", "-2147483648")?
+  check("{0 - 2147483647 - 1:012}", "-02147483648")?
+  check(bay(7), "bay 007")?
+  check(bay(1234), "bay 1234")?
+  check(row("crate", 12), "crate   |  12")?
+  Ok(Unit)
+}
+
+// An `Int` in hexadecimal and binary, below zero and at its ends.
+fn bases(flags: Int, below: Int): Result<Unit, WrongText> = {
+  check("{flags:08b}", "00000101")?
+  check("{255:x} {255:X} {255:04x}", "ff FF 00ff")?
+  check("{below:x} {below:b}", "-5 -101")?
+  check("{2147483647:x} {0 - 2147483647 - 1:X}", "7fffffff -80000000")?
+  check("{0 - 2147483647 - 1:b}", "-10000000000000000000000000000000")?
+  check("{0:b} {0:x}", "0 0")?
+  Ok(Unit)
+}
+
+// Places on a `Float`, with a width, a fill, a sign and zeros.
+fn floats(ratio: Float, tiny: Float): Result<Unit, WrongText> = {
+  check("{ratio:.3}", "2.500")?
+  check("{ratio:8.2}|", "    2.50|")?
+  check("{ratio:<8.1}|", "2.5     |")?
+  check("{ratio:*^9.2}", "**2.50***")?
+  check("{ratio:+.1}", "+2.5")?
+  check("{tiny:.3}", "-0.125")?
+  check("{tiny:08.3}", "-000.125")?
+  check("{tiny:+09.3}", "-0000.125")?
+  check("{ratio}", "2.5")?
+  check("{ratio:8}|", "     2.5|")?
+  Ok(Unit)
+}
+
+// A `Decimal`, padded.
+fn decimals(price: Decimal<2>): Result<Unit, WrongText> = {
+  check("{price:>8}", "    2.50")?
+  check("{price:+}", "+2.50")?
+  check("{price:08}", "00002.50")?
+  Ok(Unit)
+}
+
+// Text aligned, filled and cut short.
+fn text(name: String): Result<Unit, WrongText> = {
+  check("{name:>6}", "   Ada")?
+  check("{name:<6}|", "Ada   |")?
+  check("{name:^7}", "  Ada  ")?
+  check("{name:*^8}", "**Ada***")?
+  check("{name:0>5}", "00Ada")?
+  check("{name:.2}", "Ad")?
+  check("{name:>5.1}", "    A")?
+  check("{name:2}", "Ada")?
+  check("{"":>3}|", "   |")?
+  Ok(Unit)
+}
+
+// A `:` inside a call, a record or a map belongs to the value.
+fn inside(): Result<Unit, WrongText> = {
+  check("{shifted(by: 1, from: 2):03}", "003")?
+  check("{Position { latitude: 51, longitude: 0 }.latitude:>4}", "  51")?
+  check("{["a": 1].length():02}", "01")?
+  Ok(Unit)
+}
+
+// `format` takes the same codes.
+fn methods(count: Int, flags: Int, ratio: Float, price: Decimal<2>, name: String): Result<Unit, WrongText> = {
+  check(count.format("05"), "00042")?
+  check(flags.format("b"), "101")?
+  check(ratio.format(".2"), "2.50")?
+  check(price.format("<6") + "|", "2.50  |")?
+  check(name.format("-^7"), "--Ada--")?
+  check(name.format(".1"), "A")?
+  check("{name.format(">4"):<6}|", " Ada  |")?
+  Ok(Unit)
+}
+
+service Check {
+  fn run(): Result<Unit, WrongText> = {
+    let count = 42
+    let below = 0 - 5
+    let flags = 5
+    let name = "Ada"
+    let price: Decimal<2> = 2.50
+    let ratio = 2.5
+    let tiny = 0.0 - 0.125
+
+    widths(count, below)?
+    bases(flags, below)?
+    floats(ratio, tiny)?
+    decimals(price)?
+    text(name)?
+    inside()?
+    methods(count, flags, ratio, price, name)?
+    Ok(Unit)
+  }
+}

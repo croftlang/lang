@@ -175,7 +175,10 @@ impl Expr {
                 let parts: String = (parts.iter())
                     .map(|part| match part {
                         InterpolatedPart::Text(text) => string_text(text),
-                        InterpolatedPart::Value(value) => format!("{{{}}}", value.text()),
+                        InterpolatedPart::Value(value, None) => format!("{{{}}}", value.text()),
+                        InterpolatedPart::Value(value, Some(codes)) => {
+                            format!("{{{}:{}}}", value.text(), codes.text)
+                        }
                     })
                     .collect();
 

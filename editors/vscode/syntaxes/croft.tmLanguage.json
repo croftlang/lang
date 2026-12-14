@@ -46,7 +46,15 @@
       "beginCaptures": { "0": { "name": "punctuation.section.interpolation.begin.croft" } },
       "end": "\\}",
       "endCaptures": { "0": { "name": "punctuation.section.interpolation.end.croft" } },
-      "patterns": [{ "include": "#braces" }, { "include": "$self" }]
+      "patterns": [{ "include": "#format-codes" }, { "include": "#braces" }, { "include": "$self" }]
+    },
+    "format-codes": {
+      "comment": "`:.9` or `:*^8` before an interpolation's `}`: the codes saying how its value is written.",
+      "match": "(:)((?:[^{}\"]?[<>^])?[+-]?0?[0-9]*(?:\\.[0-9]+)?[xXb]?|%[^}\"]*)(?=\\})",
+      "captures": {
+        "1": { "name": "punctuation.separator.format.croft" },
+        "2": { "name": "constant.other.format.croft" }
+      }
     },
     "braces": {
       "comment": "Braces inside an interpolation, such as a record, so its `}` doesn't end it.",
