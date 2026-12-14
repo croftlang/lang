@@ -181,6 +181,9 @@ impl<'a> Checker<'a> {
         let known = |inner: &Expr| self.known_at(scope, bindings, inner, depth);
 
         match &value.kind {
+            // A whole-number literal that's a `Float` is known as `10.0`
+            // is, so `10 / 4` there isn't worked out as an `Int`.
+            ExprKind::Int(number) if self.is_float(value) => Known::decimal(&format!("{number}.0")),
             ExprKind::Int(number) => Some(Known::int(*number)),
             ExprKind::Float(text) => Known::decimal(text),
             ExprKind::String(text) => Some(Known::Text(text.clone())),
@@ -492,6 +495,16 @@ impl<'a> Checker<'a> {
     }
 
     /// The value of a constant such as `MAX_DOSE` or `Clinic.MAX_DOSE`.
+    /// Whether checking found `value` to be a `Float`, as a whole-number
+    /// literal is where one is expected. Code generation reads the program's
+    /// facts, since it works values out after checking has finished.
+    pub(super) fn is_float(&self, value: &Expr) -> bool {
+        let found =
+            (self.facts.types.get(&value.id)).or_else(|| self.program.facts.types.get(&value.id));
+
+        found == Some(&Type::Float)
+    }
+
     fn constant_value(&self, scope: &Scope, path: &Path, depth: u32) -> Option<Known> {
         let found = self
             .find_path(scope, path)

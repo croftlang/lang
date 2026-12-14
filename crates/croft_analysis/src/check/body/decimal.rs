@@ -88,16 +88,30 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
         let right_type = self.expr(right, right_expected);
 
-        let decimal = match (left_type, &right_type) {
+        self.join_decimal(op, left_type, &right_type, (left, right))
+    }
+
+    /// Arithmetic where either side is a `Decimal`, once both sides are
+    /// checked, or `None` if neither is and the left isn't an `Int`. An
+    /// `Int` on the left takes only an `Int` or a `Decimal` on the right.
+    pub(super) fn join_decimal(
+        &mut self,
+        op: BinaryOp,
+        left_type: &Type,
+        right_type: &Type,
+        (left, right): (&Expr, &Expr),
+    ) -> Option<Type> {
+        let decimal = match (left_type, right_type) {
             (Type::Decimal(a), Type::Decimal(b)) if a == b => *a,
             (Type::Decimal(places), Type::Int) => *places,
             (Type::Int, Type::Decimal(places)) => *places,
-            (Type::Int, _) => return self.whole_number_arithmetic(&right_type, right),
-            _ => {
+            (Type::Int, _) => return self.whole_number_arithmetic(right_type, right),
+            (Type::Decimal(_), _) => {
                 let message = format!("expected `{left_type}`, found `{right_type}`");
                 self.error(message, right.span);
                 return Some(left_type.clone());
             }
+            _ => return None,
         };
 
         let joined = Type::Decimal(decimal);

@@ -5427,6 +5427,52 @@ fn stops_at_the_square_root_of_a_number_below_zero() {
     }
 }
 
+/// Whole numbers written where a `Float` is expected are written as C
+/// `double`s, so `10 / 4` gives 2.5 there.
+#[test]
+fn works_out_whole_numbers_as_floats() {
+    run_program("whole_floats");
+}
+
+/// A target built with z88dk, whose `Float` keeps 24 bits of digits, isn't
+/// built with a whole number it can't hold exactly as a `Float`. Other
+/// targets are, and so is a big number it holds exactly, such as 2^24 + 2.
+#[test]
+fn a_z88dk_target_is_not_built_with_a_whole_float_it_cant_hold() {
+    let folder = std::env::temp_dir().join(format!("croft_float_digits_{}", std::process::id()));
+    fs::remove_dir_all(&folder).ok();
+    fs::create_dir_all(&folder).unwrap();
+
+    let source = "context Probe\n\
+                  \n\
+                  fn exact(): Float = 16777218 + 0x1000000 - 16777216\n\
+                  \n\
+                  fn far(x: Float): Float = x * -16777217\n\
+                  \n\
+                  service Start {\n  fn run(): Unit = {\n    let near = far(exact())\n  }\n}\n";
+
+    let manifest = "[package]\nname = \"float_digits\"\n\n\
+                    [target.desktop]\nmain = \"Start.run\"\n\n\
+                    [target.zx]\nmain = \"Start.run\"\ncc = \"zcc +zx -compiler=sdcc\"\n";
+
+    fs::write(folder.join("main.croft"), source).unwrap();
+    fs::write(folder.join("croft.toml"), manifest).unwrap();
+
+    let program = support::check_program(&folder);
+    fs::remove_dir_all(&folder).ok();
+
+    assert!(croft_codegen::generate(&program, "desktop").is_ok());
+
+    let error = croft_codegen::generate(&program, "zx")
+        .err()
+        .expect("an error");
+
+    assert_eq!(
+        error,
+        "main.croft:5:32: `16777217` can't be held exactly by a `Float` on target `zx`, since z88dk gives a `Float` 24 bits for its digits: use a number nearer 0, or write `16777217.0` if the nearest `Float` will do"
+    );
+}
+
 /// `-` on a `Float` keeps its decimal places, and a `Range` on a `Float`
 /// takes bounds with them: broken on a field, it stops the program.
 #[test]

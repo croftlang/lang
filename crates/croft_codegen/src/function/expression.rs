@@ -96,6 +96,9 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         let c = match &value.kind {
             ExprKind::Int(number) if ty == Type::Int => c_number(*number),
+            // A whole number that's a `Float` is written as a C `double`, so
+            // `10 / 4` there divides as floating point.
+            ExprKind::Int(number) if ty == Type::Float => format!("{number}.0"),
             ExprKind::Int(number) => format!("{number}L"),
             ExprKind::Float(text) => match ty {
                 Type::Decimal(places) => {

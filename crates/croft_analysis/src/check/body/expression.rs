@@ -2,6 +2,8 @@
 
 use croft_syntax::ast::{BinaryOp, Expr, ExprKind, UnaryOp};
 
+use super::expect::{given_back, mismatch};
+use super::whole_literal::is_whole_literal;
 use super::BodyChecker;
 use crate::facts::Meaning;
 use crate::types::Type;
@@ -60,10 +62,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         let span = value.span;
 
         match &value.kind {
-            ExprKind::Int(number) => {
-                self.check_int_literal(*number, span);
-                Type::Int
-            }
+            ExprKind::Int(number) => self.whole_number(*number, span, expected),
             ExprKind::Float(text) => self.float(text, span, expected),
             ExprKind::String(_) => Type::String,
             ExprKind::Interpolated(parts) => self.interpolation(parts),
@@ -148,7 +147,10 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             }
             // The lowest whole number is written as `-2147483648`, and only
             // there is `2147483648` allowed.
-            UnaryOp::Negate if operand.kind == ExprKind::Int(LOWEST_MAGNITUDE) => {
+            UnaryOp::Negate
+                if operand.kind == ExprKind::Int(LOWEST_MAGNITUDE)
+                    && !expected.is_some_and(|ty| self.takes_float(ty)) =>
+            {
                 self.checker.facts.types.insert(operand.id, Type::Int);
                 Type::Int
             }
@@ -186,6 +188,12 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 self.expect(right, &Type::Bool);
                 Type::Bool
             }
+            Equal | NotEqual | Less | LessEqual | Greater | GreaterEqual
+                if is_whole_literal(left) && !is_whole_literal(right) =>
+            {
+                self.compare_with_literal(left, right);
+                Type::Bool
+            }
             Equal | NotEqual => {
                 let ty = self.expr(left, None);
                 self.check_comparable(&ty, left.span);
@@ -211,10 +219,18 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 }
 
                 let decimal = expected.filter(|ty| matches!(ty, Type::Decimal(_)));
+                let float = expected.filter(|ty| **ty == Type::Float);
+
+                if decimal.is_none() && float.is_none() {
+                    if let Some((left_type, right_type)) = self.literal_beside(left, right) {
+                        let joined = self.join_decimal(op, &left_type, &right_type, (left, right));
+                        return joined.unwrap_or(left_type);
+                    }
+                }
 
                 let ty = match op {
                     Add if is_list_literal(left) => self.expr(left, Some(&Type::Bytes)),
-                    _ => self.expr(left, decimal),
+                    _ => self.expr(left, decimal.or(float)),
                 };
 
                 if let Some(ty) = self.decimal_arithmetic(op, &ty, (left, right), decimal) {
@@ -247,6 +263,20 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 }
 
 impl<'c, 'a> BodyChecker<'c, 'a> {
+    /// `left == right`, `left < right` and the other comparisons, where
+    /// `left` is made of whole-number literals and `right` isn't: `0 < x`
+    /// compares with a `Float` when `x` is one, and with an `Int` otherwise.
+    fn compare_with_literal(&mut self, left: &Expr, right: &Expr) {
+        let Some((left_type, right_type)) = self.literal_beside(left, right) else {
+            return;
+        };
+
+        if !self.accepts(&left_type, &right_type, right) {
+            let message = mismatch(&left_type, &right_type);
+            self.error(message, given_back(right).span);
+        }
+    }
+
     /// `[item] + rest`: a list when `rest` is one, and otherwise `Bytes`.
     fn join_onto_literal(&mut self, left: &Expr, right: &Expr) -> Type {
         let right_type = self.expr(right, None);

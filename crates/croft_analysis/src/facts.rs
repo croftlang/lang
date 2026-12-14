@@ -116,6 +116,17 @@ pub struct Facts {
     /// parameters, such as `Files.read(path, most)`, is asked to give back
     /// by any call, so code generation can keep room for it.
     pub result_lengths: HashMap<(Resolved, String), i64>,
+    /// Each whole-number literal that's a `Float` because one is expected
+    /// where it's written, such as the `10` in `let width: Float = 10`, so
+    /// a target whose `Float` can't hold it exactly can say so.
+    pub whole_floats: Vec<WholeFloat>,
+}
+
+/// A whole-number literal used as a `Float`, and where it's written.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WholeFloat {
+    pub span: Span,
+    pub number: i64,
 }
 
 /// A function run through a value of a named signature. When `from` passes

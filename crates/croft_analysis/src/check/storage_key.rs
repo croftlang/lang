@@ -84,6 +84,7 @@ impl<'a> Checker<'a> {
         using: &mut Vec<(String, String)>,
     ) -> Option<i64> {
         match &value.kind {
+            ExprKind::Int(_) if self.is_float(value) => None,
             ExprKind::Int(number) => Some(*number),
             ExprKind::Unary(op, operand) => {
                 whole_unary(*op, self.worked_out(scope, operand, using)?)
