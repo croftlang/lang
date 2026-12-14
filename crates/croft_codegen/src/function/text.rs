@@ -8,6 +8,7 @@ use croft_analysis::types::Resolved;
 use croft_analysis::Type;
 use croft_syntax::ast::{BinaryOp, Expr, ExprKind};
 
+use super::builtin::is_place;
 use super::range::Span;
 use super::{usage, Writer};
 use crate::names::c_field;
@@ -113,8 +114,8 @@ impl<'g, 'a> Writer<'g, 'a> {
                     format!("croft_bytes_append({part}, CROFT_BYTES_OUT({target}))")
                 }
                 false => {
-                    let part = self.view(part);
-                    format!("croft_string_append({part}, CROFT_OUT({target}))")
+                    self.append_text(target, part, &message);
+                    continue;
                 }
             };
 
@@ -124,6 +125,52 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         true
+    }
+
+    /// Writes `part`, a string, onto the end of `target`, stopping a checked
+    /// build with `message` when it doesn't fit. A part that holds at most
+    /// one character, such as `"a"` or a `String where Length(1, 1)` field,
+    /// is written straight in while there's room, without a call into the
+    /// runtime: fasta adds each letter of its lines that way. Anything else,
+    /// a full `target`, or any part on z88dk (`CROFT_HAS_ROOM` in croft.h),
+    /// goes through `croft_string_append` as before.
+    fn append_text(&mut self, target: &str, part: &Expr, message: &str) {
+        let (view, bounded) = self.bounded_view(part);
+        let append = format!("!croft_string_append({view}, CROFT_OUT({target}))");
+
+        // The string the view reads, or the view itself, kept in a variable:
+        // either has a `length` and `text`.
+        let c = (view
+            .strip_prefix("CROFT_VIEW(")
+            .and_then(|inner| inner.strip_suffix(')')))
+        .unwrap_or(&view)
+        .to_string();
+
+        let letter = match &part.kind {
+            ExprKind::String(text) if text.len() == 1 => {
+                Some((String::new(), format!("{}[0]", self.gen.c_text(text))))
+            }
+            _ if self.gen.bound(&bounded) == 1 && is_place(&c) => {
+                Some((format!(" && {c}.length == 1"), format!("{c}.text[0]")))
+            }
+            _ => None,
+        };
+
+        let Some((one, letter)) = letter else {
+            self.open(format!("if ({append})"));
+            self.line(format!("CROFT_CHECK(0, {message});"));
+            self.close();
+
+            return;
+        };
+
+        self.open(format!("if (CROFT_HAS_ROOM({target}){one})"));
+        self.line(format!("{target}.text[{target}.length++] = {letter};"));
+        self.close();
+
+        self.open(format!("else if ({append})"));
+        self.line(format!("CROFT_CHECK(0, {message});"));
+        self.close();
     }
 
     /// Writes `value`, any `Bytes`, into the field at `place`. Values that

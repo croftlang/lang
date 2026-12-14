@@ -117,6 +117,16 @@ typedef struct {
 #define CROFT_END_SEARCH break
 #endif
 
+/* Whether the string s has room for one more character, so a part of one
+   character is written straight onto its end. On z88dk it's 0, so the
+   line it guards goes, an 8-bit build keeps its size, and every part is
+   added through croft_string_append as before. */
+#ifdef __Z88DK
+#define CROFT_HAS_ROOM(s) 0
+#else
+#define CROFT_HAS_ROOM(s) ((s).length < (croft_u16) sizeof (s).text)
+#endif
+
 /* The slot a key's hash points to first in a large map's or set's hash
    index of 1 << (32 - shift) slots: the top bits of the hash's low 32 bits
    times 2654435761 (Knuth's multiplier), so keys that are close together,
