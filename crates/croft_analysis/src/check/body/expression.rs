@@ -277,7 +277,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         };
 
         if !self.accepts(&left_type, &right_type, right) {
-            let message = mismatch(&left_type, &right_type);
+            let message = mismatch(&left_type, &right_type, right);
             self.error(message, given_back(right).span);
         }
     }

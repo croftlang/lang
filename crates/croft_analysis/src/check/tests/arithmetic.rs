@@ -346,7 +346,10 @@ fn whole_numbers_and_floats_convert_both_ways() {
 fn a_float_is_never_an_int_without_a_method() {
     let source = sums("fn width(pixels: Int): Float = pixels");
 
-    assert_error(&source, "expected `Float`, found `Int`");
+    assert_error(
+        &source,
+        "expected `Float`, found `Int`: write `pixels.to_float()` to use it as a `Float`",
+    );
 
     let source = sums("fn width(x: Float): Int = x");
 

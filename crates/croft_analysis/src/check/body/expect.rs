@@ -11,7 +11,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         let found = self.expr(value, Some(expected));
 
         if !self.accepts(expected, &found, value) {
-            self.error(mismatch(expected, &found), given_back(value).span);
+            self.error(mismatch(expected, &found, value), given_back(value).span);
         }
 
         found
@@ -66,10 +66,11 @@ pub(super) fn given_back(value: &Expr) -> &Expr {
     }
 }
 
-/// The message for a value of type `found` where `expected` is wanted. The
+/// The message for `value`, of type `found`, where `expected` is wanted. The
 /// domain body's error type has no name, so it's never shown: the domain body
-/// must end with `Unit`, and anything it fails with must be an error.
-pub(super) fn mismatch(expected: &Type, found: &Type) -> String {
+/// must end with `Unit`, and anything it fails with must be an error. An
+/// `Int` where a `Float` is wanted gets a hint to call `to_float` on it.
+pub(super) fn mismatch(expected: &Type, found: &Type, value: &Expr) -> String {
     if expected.is_domain_result() {
         // `Ok(5)` takes its error type from the domain body, so only its value is shown.
         let found = match found {
@@ -84,5 +85,29 @@ pub(super) fn mismatch(expected: &Type, found: &Type) -> String {
         return format!("expected an error, found `{found}`");
     }
 
+    if expected == &Type::Float && found == &Type::Int {
+        return format!(
+            "expected `Float`, found `Int`: {}",
+            to_float_hint(given_back(value))
+        );
+    }
+
     format!("expected `{expected}`, found `{found}`")
+}
+
+/// The longest expression a hint quotes, so a long one doesn't bury the
+/// message.
+const MOST_QUOTED_CHARS: usize = 30;
+
+/// How to make `value` a `Float`: `count.to_float()` quoted as written, with
+/// brackets around an operator as in `(a + b).to_float()`. An expression that's
+/// long, or has a block or `match` in it, isn't quoted.
+fn to_float_hint(value: &Expr) -> String {
+    let written = value.operand_text();
+
+    if written.contains("...") || written.chars().count() > MOST_QUOTED_CHARS {
+        return "add `.to_float()` to it to use it as a `Float`".to_string();
+    }
+
+    format!("write `{written}.to_float()` to use it as a `Float`")
 }

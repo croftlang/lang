@@ -200,7 +200,10 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
         if let Some(first) = arguments.first() {
             if !self.accepts(&Type::Int, &number, &first.value) {
-                self.error(mismatch(&Type::Int, &number), first.value.span);
+                self.error(
+                    mismatch(&Type::Int, &number, &first.value),
+                    first.value.span,
+                );
             }
         }
 
@@ -241,7 +244,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             let value = &arguments[index].value;
 
             if !self.accepts(&first, found, value) {
-                self.error(mismatch(&first, found), given_back(value).span);
+                self.error(mismatch(&first, found, value), given_back(value).span);
             }
         }
 

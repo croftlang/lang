@@ -72,11 +72,16 @@ fn an_int_that_isnt_written_out_stays_an_int() {
     assert_eq!(
         errors(&source),
         vec![
-            "expected `Float`, found `Int`".to_string(),
-            "expected `Float`, found `Int`".to_string(),
-            "expected `Float`, found `Int`".to_string(),
-            "expected `Float`, found `Int`".to_string(),
-            "expected `Float`, found `Int`".to_string(),
+            "expected `Float`, found `Int`: write `n.to_float()` to use it as a `Float`"
+                .to_string(),
+            "expected `Float`, found `Int`: write `(n / 4).to_float()` to use it as a `Float`"
+                .to_string(),
+            "expected `Float`, found `Int`: write `n.to_float()` to use it as a `Float`"
+                .to_string(),
+            "expected `Float`, found `Int`: write `TWO.to_float()` to use it as a `Float`"
+                .to_string(),
+            "expected `Float`, found `Int`: write `n.to_float()` to use it as a `Float`"
+                .to_string(),
             "expected `Int`, found `Float`".to_string(),
         ]
     );
