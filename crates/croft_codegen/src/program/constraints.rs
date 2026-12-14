@@ -176,10 +176,9 @@ impl<'a> Generator<'a> {
         Some(name)
     }
 
-    /// The function that checks a value's fields against their constraints,
-    /// and a value against its invariants, when it has any. Generated once
-    /// for each type.
-    pub fn field_check(&self, named: &Resolved) -> Option<String> {
+    /// Whether making a value of `named` tests anything: a field's
+    /// constraint, or an invariant.
+    pub fn has_field_checks(&self, named: &Resolved) -> bool {
         let fields = self.model.fields(named);
         let invariants = self.value_invariants(named);
 
@@ -194,14 +193,26 @@ impl<'a> Generator<'a> {
             narrowing[index].as_ref() != Some(constraint)
         };
 
-        if invariants.is_empty()
-            && (fields.iter().enumerate()).all(|(index, (_, _, field))| {
-                !field.constraints.iter().any(|c| checked(index, c))
-                    && !has_contents_constraint(&field.ty)
+        !invariants.is_empty()
+            || (fields.iter().enumerate()).any(|(index, (_, _, field))| {
+                field.constraints.iter().any(|c| checked(index, c))
+                    || has_contents_constraint(&field.ty)
             })
-        {
+    }
+
+    /// The function that checks a value's fields against their constraints,
+    /// and a value against its invariants, when it has any. Generated once
+    /// for each type.
+    pub fn field_check(&self, named: &Resolved) -> Option<String> {
+        if !self.has_field_checks(named) {
             return None;
         }
+
+        let fields = self.model.fields(named);
+        let invariants = self.value_invariants(named);
+        let checked = |index: usize, constraint: &ConstraintUse| {
+            self.narrowing_range(named, &fields[index].0).as_ref() != Some(constraint)
+        };
 
         let name = format!("croft_check_{}", c_name(named));
 

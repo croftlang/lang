@@ -109,7 +109,10 @@ impl<'g, 'a> Writer<'g, 'a> {
                 self.open(&each);
 
                 match name {
-                    "contains" => self.line(format!("if ({test}) {temp} = 1;")),
+                    // Comparing items can't show anything, so the rest needn't be compared.
+                    "contains" => {
+                        self.line(format!("if ({test}) {{ {temp} = 1; CROFT_END_SEARCH; }}"))
+                    }
                     "get" => self.line(format!("if ({test}) {temp} = {current};")),
                     _ => self.line(format!(
                         "if (!({test})) {temp}.items[{temp}.length++] = {current};"
@@ -176,7 +179,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                 self.open(&each);
 
                 self.line(format!(
-                    "if (!{temp}.some && {test}) {{ {temp}.some = 1; {temp}.value = {index}; }}"
+                    "if (!{temp}.some && {test}) {{ {temp}.some = 1; {temp}.value = {index}; CROFT_END_SEARCH; }}"
                 ));
 
                 self.close();
