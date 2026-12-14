@@ -1,7 +1,8 @@
 //! The stack budget: whether the deepest stack the size report works out
 //! fits the bytes the target's `stack` in `croft.toml` gives it, or 1 MiB
-//! when it sets none. `croft compile`, `croft run` and `croft size` check it,
-//! so a program that would run out of stack fails before it's built.
+//! when it sets none. `croft check` checks it on every target, and `croft
+//! compile`, `croft run` and `croft size` on the one they build, so a
+//! program that would run out of stack fails before it's built.
 
 use croft_analysis::{TargetConfig, DEFAULT_STACK};
 use croft_codegen::{InferredValue, Stack};

@@ -11,6 +11,7 @@ use crate::program::inference::{Inferred, Seen};
 use crate::program::serialize::Serializer;
 use crate::report::InferredValue;
 use crate::size_hints::Observed;
+use crate::target_rules::program_rules;
 use crate::types::memory::Layout;
 use crate::types::sizes::{Sizes, DEFAULT_LIST_CAPACITY};
 use crate::value_sizes::{SizeSource, ValueSizes};
@@ -169,18 +170,7 @@ impl<'a> Generator<'a> {
             );
         };
 
-        let Some(target_config) = manifest.target(target) else {
-            let names: Vec<String> = manifest
-                .targets
-                .iter()
-                .map(|t| format!("`{}`", t.name.name))
-                .collect();
-
-            return Err(format!(
-                "croft.toml has no target `{target}`; it has {}",
-                names.join(", ")
-            ));
-        };
+        let target_config = manifest.find_target(target)?;
 
         // Constants a target sets in its `server` table.
         if program.contexts.contains_key(HTTP) {
@@ -192,8 +182,9 @@ impl<'a> Generator<'a> {
             model.set_constant(HTTP, "HEADER_LENGTH", i64::from(server.header_length));
         }
 
-        if !target_config.debug {
-            check_no_debug(program, target)?;
+        // The C isn't written for a target whose rules the program breaks.
+        if let Some(error) = program_rules(program, target_config).first() {
+            return Err(error.located(program));
         }
 
         if is_z88dk(target_config.cc.as_deref()) {
@@ -388,30 +379,6 @@ impl<'a> Generator<'a> {
         *self.natives.borrow_mut() = saved.natives.clone();
         *self.constraint_copies.borrow_mut() = saved.constraint_copies.clone();
     }
-}
-
-/// Reports the first call to `debug` or `debug_stop` in a program built for a
-/// target that sets `debug = false`.
-fn check_no_debug(program: &Program, target: &str) -> Result<(), String> {
-    let first = (program.facts.builtins.iter())
-        .filter(|builtin| builtin.name == "debug" || builtin.name == "debug_stop")
-        .min_by_key(|builtin| {
-            (
-                builtin.span.source.0,
-                builtin.span.line,
-                builtin.span.column,
-            )
-        });
-
-    let Some(first) = first else {
-        return Ok(());
-    };
-
-    Err(format!(
-        "{}: `{}` is turned off for target `{target}`: take it out, or remove `debug = false` from `[target.{target}]`",
-        crate::names::source_place(program, first.span),
-        first.name
-    ))
 }
 
 /// The bits a `Float` built with z88dk keeps for its digits. Its `Float`

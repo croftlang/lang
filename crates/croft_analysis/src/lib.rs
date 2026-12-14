@@ -23,7 +23,7 @@ pub use check::{
     analyze, check, whole_binary, whole_unary, Analysis, Model, Operation, StorageShape,
     VariantInfo, KEY_LENGTH,
 };
-pub use diagnostics::{error_summary, render_diagnostic};
+pub use diagnostics::{error_summary, no_manifest_note, render_diagnostic};
 pub use facts::{
     BuiltinName, ContextName, Facts, LocalName, Meaning, Member, MemberKind, Reference, WholeFloat,
 };

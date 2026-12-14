@@ -17,6 +17,7 @@ use croft_syntax::{parse, Diagnostic, SourceId};
 
 use super::sizes::{self, TargetSizes};
 use crate::project::{declares_any, domain_contexts, domain_file, Project};
+use crate::targets::{self, Rules};
 
 /// A file as it was checked: its syntax tree came from `text`.
 pub struct CheckedFile {
@@ -31,6 +32,10 @@ pub struct ProjectState {
     pub files: Vec<CheckedFile>,
     /// Syntax errors, then what checking found.
     pub diagnostics: Vec<Diagnostic>,
+    /// The rules each target sets that the program breaks, of those that
+    /// read only the program (`Rules::WithoutC`). There are none while the
+    /// program has errors of its own, as `croft check` stops at those.
+    pub target_diagnostics: Vec<Diagnostic>,
     /// What values hold on each target, worked out the first time a hover
     /// asks, and kept until the project is checked again.
     sizes: OnceCell<TargetSizes>,
@@ -243,13 +248,25 @@ impl Session {
             });
         }
 
+        // Without a croft.toml, the program gets the one `croft check` gives it.
+        let manifest = manifest.or_else(|| {
+            let name = key.file_stem().unwrap_or_default().to_string_lossy();
+            Some(Manifest::default_for(&sources, &name))
+        });
+
         let analysis = croft_analysis::analyze(sources, manifest);
         diagnostics.extend(analysis.diagnostics.iter().cloned());
+
+        let target_diagnostics = match diagnostics.is_empty() {
+            true => targets::diagnostics(&analysis.program, None, Rules::WithoutC),
+            false => Vec::new(),
+        };
 
         Ok(ProjectState {
             analysis,
             files,
             diagnostics,
+            target_diagnostics,
             sizes: OnceCell::new(),
         })
     }

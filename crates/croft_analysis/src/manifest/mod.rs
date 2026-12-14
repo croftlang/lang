@@ -165,9 +165,9 @@ pub struct TargetConfig {
     /// `croft size`: `memory`, if the target sets it.
     pub memory: Option<u32>,
     /// The bytes the program's stack may take on this target: `stack`, if
-    /// the target sets it. `croft compile`, `croft run` and `croft size`
-    /// fail when the deepest stack they work out is over it, or over
-    /// `DEFAULT_STACK` when it's left out (`stack_limit`).
+    /// the target sets it. `croft check`, `croft compile`, `croft run` and
+    /// `croft size` fail when the deepest stack they work out is over it,
+    /// or over `DEFAULT_STACK` when it's left out (`stack_limit`).
     pub stack: Option<u32>,
     /// The command that builds C for this target, such as
     /// `m68k-atari-mint-gcc` or `zcc +zx -compiler=sdcc`, for `croft size`
@@ -210,6 +210,24 @@ impl Manifest {
     /// The target named `name`, if the file has one.
     pub fn target(&self, name: &str) -> Option<&TargetConfig> {
         self.targets.iter().find(|target| target.name.name == name)
+    }
+
+    /// The target named `name`. When there's none, this fails listing the
+    /// targets there are, as `croft compile --target` and `croft check
+    /// --target` say it.
+    pub fn find_target(&self, name: &str) -> Result<&TargetConfig, String> {
+        if let Some(target) = self.target(name) {
+            return Ok(target);
+        }
+
+        let names: Vec<String> = (self.targets.iter())
+            .map(|target| format!("`{}`", target.name.name))
+            .collect();
+
+        Err(format!(
+            "croft.toml has no target `{name}`; it has {}",
+            names.join(", ")
+        ))
     }
 
     /// What a project without a `croft.toml` is given: one `desktop` target

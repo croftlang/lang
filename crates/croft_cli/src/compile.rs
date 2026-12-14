@@ -3,10 +3,10 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use croft_codegen::Stack;
+use croft_codegen::TargetError;
 
 use crate::load_and_check;
-use crate::stack::StackLimit;
+use crate::targets::{check_target, Rules};
 
 /// What `croft compile` wrote for one target.
 pub struct Output {
@@ -27,17 +27,17 @@ pub struct Output {
     /// Whether the program calls a function of the C math library, such as
     /// `sqrt`, which Linux links only with `-lm`.
     pub uses_math: bool,
-    /// The deepest stack the program's C takes, as `croft size` works it out.
-    pub stack: Stack,
-    /// The bytes the target's stack may take.
-    pub stack_limit: StackLimit,
+    /// The rules of the target the program's C breaks, such as a stack over
+    /// the target's, each as the build commands print it.
+    pub broken: Vec<String>,
 }
 
 impl Output {
-    /// Whether the program's deepest stack fits the target's, failing
-    /// with what to change when it doesn't (`stack::fits`).
-    pub fn fits_stack(&self) -> Result<(), String> {
-        crate::stack::fits(&self.stack, self.stack_limit, &self.target)
+    /// Fails when the program's C breaks a rule of the target, printing
+    /// what to change. `croft size` doesn't ask, since it reports the
+    /// stack itself.
+    pub fn keeps_rules(&self) -> Result<(), String> {
+        failed(self.broken.clone())
     }
 }
 
@@ -47,7 +47,7 @@ impl Output {
 pub fn compile(arguments: &[String]) -> Result<(), String> {
     let (path, target) = parse_arguments(arguments)?;
     let output = write_c(&path, target)?;
-    output.fits_stack()?;
+    output.keeps_rules()?;
 
     println!(
         "Wrote C for target `{}` to {}",
@@ -86,15 +86,23 @@ pub fn parse_arguments(arguments: &[String]) -> Result<(PathBuf, Option<String>)
 }
 
 /// Checks the project at `path`, then writes its C for `target` to
-/// `target/croft/<target>`, working out its deepest stack on the way. It
-/// doesn't check that stack: `croft size` writes C too, and reports it.
+/// `target/croft/<target>`. It fails without writing anything when the
+/// program breaks a rule of the target that's read from the program, such
+/// as `debug = false`. A rule that needs the C, such as the stack, goes in
+/// `Output::broken` instead, since `croft size` writes C too, and reports it.
 pub fn write_c(path: &Path, target: Option<String>) -> Result<Output, String> {
     let (project, program) = load_and_check(path)?;
 
     let target = choose_target(&program, target, &project.folder)?;
     let manifest = program.manifest.as_ref().ok_or("croft.toml is missing")?;
 
-    let (files, report) = croft_codegen::generate_with_report(&program, &target)?;
+    let checked = check_target(&program, &target, Rules::All);
+    let broken = located(&program, &checked.errors);
+
+    let Some((files, _)) = checked.generated else {
+        return Err(failed(broken).err().unwrap_or_default());
+    };
+
     let folder = project.folder.join("target").join("croft").join(&target);
     fs::create_dir_all(&folder)
         .map_err(|error| format!("can't create `{}`: {error}", folder.display()))?;
@@ -136,9 +144,29 @@ pub fn write_c(path: &Path, target: Option<String>) -> Result<Output, String> {
         native: native_sources,
         uses_float: program.uses_float(),
         uses_math: program.uses_math(),
-        stack: report.stack,
-        stack_limit: StackLimit::of(config),
+        broken,
     })
+}
+
+/// Each rule broken, as the build commands print it.
+fn located(program: &croft_analysis::Program, errors: &[TargetError]) -> Vec<String> {
+    (errors.iter())
+        .map(|error| error.located(program))
+        .collect()
+}
+
+/// Fails when any rule is broken. The last one is the error the command
+/// ends with, and any before it are printed first, the same way.
+fn failed(mut broken: Vec<String>) -> Result<(), String> {
+    let Some(last) = broken.pop() else {
+        return Ok(());
+    };
+
+    for message in broken {
+        eprintln!("error: {message}");
+    }
+
+    Err(last)
 }
 
 /// Writes `contents` to the file at `path`.

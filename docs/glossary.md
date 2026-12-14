@@ -525,9 +525,9 @@ repositories have operations too, written the same way.
 Everything after `=`: one expression, or a code block. Bodies are expressions with no `else`.
 No body calls itself, directly or through others: each call needs room on
 the stack, so with no calls going round in a circle every program's stack has
-a known size, and a loop does the same work. `croft compile` and `croft run`
-fail when that size is over the target's `stack` in croft.toml, 1 MiB unless
-it sets one. Domain bodies (commands,
+a known size, and a loop does the same work. `croft check`, `croft compile`
+and `croft run` fail when that size is over the target's `stack` in
+croft.toml, 1 MiB unless it sets one. Domain bodies (commands,
 functions, constraints, translations) have no loops, so they always finish;
 list methods such as `map` and `sum` do their iterating.
 
@@ -974,7 +974,7 @@ it would be written in Croft, each part on a line of its own when it doesn't
 fit in 80 characters. Like Rust's `dbg!`. `debug_stop` writes the value the
 same way and stops the program with exit code 1, like Laravel's `dd`. A
 target that sets `debug = false` can't be built while the program calls
-either one.
+either one, and `croft check` reports the call for each such target.
 
 ### Project file
 `croft.toml`, beside the source files. Like Rust's `Cargo.toml`, it holds what
@@ -1012,7 +1012,8 @@ starts rather than a caller.
 A machine to build for, such as `spectrum_48k`, `atari_st`, `desktop` or `test`.
 
 ### Check
-Reading, parsing and checking a project without generating code (`croft check`).
+Reading, parsing and checking a project, and the rules each of its targets
+sets, such as its `stack`, without writing or building any C (`croft check`).
 
 ### Compile
 Checking a project, generating code and building it (`croft compile`).
