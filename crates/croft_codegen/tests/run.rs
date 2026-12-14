@@ -4450,6 +4450,104 @@ fn prints_each_line_as_it_goes() {
     fs::remove_dir_all(output).ok();
 }
 
+/// What the `console_output` program writes when it isn't asking, given
+/// two arguments: `write` starts no line, `print` adds one in order with
+/// it, and `write_bytes` writes bytes that aren't text, 0 and 255 among
+/// them, as they are.
+const CONSOLE_OUTPUT: &[u8] = b"one two three\n\
+    2 arguments, and text longer than a string can usually hold\n\
+    P4\n\x00\xff\r\n\x1a\x7f\x80\x02end\n\
+    no new line at the end";
+
+/// Builds the `console_output` program for a target, in a folder of its
+/// own named after `folder`.
+fn console_output(target: &str, folder: &str) -> PathBuf {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/console_output");
+    let output = generate(&source, target, folder);
+    let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    output
+}
+
+/// `Console.write` and `Console.write_bytes` write text and bytes as they
+/// are, with no line started after them, to the same output as
+/// `Console.print` and in the order they're called, so stdout matches byte
+/// for byte, NUL and 255 included, with checks on and off.
+#[test]
+fn writes_text_and_bytes_without_new_lines() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    for target in ["test", "unchecked"] {
+        let output = console_output(target, &format!("writes_{target}"));
+
+        let ran = std::process::Command::new(output.join("program"))
+            .args(["one", "two"])
+            .output()
+            .expect("it runs");
+
+        assert!(
+            ran.status.success(),
+            "{}",
+            String::from_utf8_lossy(&ran.stderr)
+        );
+        assert_eq!(ran.stdout, CONSOLE_OUTPUT, "for the {target} target");
+        assert!(ran.stderr.is_empty(), "for the {target} target");
+
+        fs::remove_dir_all(output).ok();
+    }
+}
+
+/// Text `Console.write` wrote goes out before `Console.read_line` waits
+/// for input, so a question shows before its answer is typed, even into a
+/// pipe.
+#[test]
+fn writes_a_question_before_reading_the_answer() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let output = console_output("test", "writes_a_question");
+
+    let mut child = std::process::Command::new(output.join("program"))
+        .arg("ask")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .expect("it runs");
+
+    // The input is kept open, so the program waits for the answer.
+    let stdin = child.stdin.take().expect("its input");
+    let mut stdout = child.stdout.take().expect("its output");
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut question = [0u8; 11];
+        let read = std::io::Read::read_exact(&mut stdout, &mut question);
+        sender.send(read.map(|_| question.to_vec())).ok();
+    });
+
+    let asked = receiver.recv_timeout(std::time::Duration::from_secs(10));
+
+    child.kill().ok();
+    child.wait().ok();
+    drop(stdin);
+
+    assert_eq!(
+        asked.ok().and_then(Result::ok),
+        Some(b"Your name? ".to_vec()),
+        "the question should come out while the program waits for its answer"
+    );
+
+    fs::remove_dir_all(output).ok();
+}
+
 /// With checks on, a line longer than a string and an exit code outside
 /// 0 to 255 stop the program; with checks off, the line keeps what fits and
 /// skips the rest, and the exit code keeps its lowest 8 bits.

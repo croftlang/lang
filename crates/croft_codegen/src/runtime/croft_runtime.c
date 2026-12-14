@@ -563,6 +563,42 @@ void croft_console_print(croft_string_view text, croft_unit *out)
     *out = 0;
 }
 
+/* Writes the text without starting a line, to the same output as
+   croft_console_print, so the two keep their order. It isn't flushed: it
+   goes out with the next line printed, before the next line is read, or
+   when the program ends, so writing a little at a time costs no more than
+   writing it at once. z88dk writes it a character at a time, as
+   croft_console_print does. */
+void croft_console_write(croft_string_view text, croft_unit *out)
+{
+#ifdef __Z88DK
+    croft_u16 index;
+    for (index = 0; index < text.length; index++) {
+        putchar(text.text[index]);
+    }
+#else
+    fwrite(text.text, 1, text.length, stdout);
+#endif
+    *out = 0;
+}
+
+/* Writes the bytes as they are, NUL bytes included, to the same output as
+   croft_console_print, without flushing it, as croft_console_write does.
+   On z88dk each byte goes out as the character with that code, a
+   character at a time. */
+void croft_console_write_bytes(croft_bytes_view bytes, croft_unit *out)
+{
+#ifdef __Z88DK
+    croft_u16 index;
+    for (index = 0; index < bytes.length; index++) {
+        putchar(bytes.items[index]);
+    }
+#else
+    fwrite(bytes.items, 1, bytes.length, stdout);
+#endif
+    *out = 0;
+}
+
 /* Prints a line on the error output, apart from what croft_console_print
    writes. */
 void croft_console_print_error(croft_string_view text, croft_unit *out)
@@ -583,6 +619,11 @@ void croft_console_read_line(croft_bool *present, char *out, croft_u16 *length, 
     croft_bool read = 0;
     croft_bool full = 0;
 
+    /* What Console.write wrote, such as a question, goes out before the
+       answer is read. */
+#ifndef __Z88DK
+    fflush(stdout);
+#endif
     *length = 0;
     for (;;) {
         character = getchar();

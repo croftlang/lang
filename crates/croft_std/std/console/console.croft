@@ -7,6 +7,17 @@ context Console {
     // Prints the text and starts a new line.
     fn print(text: String): Unit
 
+    // Writes the text as it is, without starting a new line. It goes out
+    // in order with what `print` writes: at the next `print`, before the
+    // next `read_line`, or when the program ends.
+    fn write(text: String): Unit
+
+    // Writes the bytes as they are, for output that isn't text, such as an
+    // image, in order with what `print` and `write` write. Where the output
+    // is a screen, such as the ZX Spectrum's, each byte shows as the
+    // character with that code, if the machine has one.
+    fn write_bytes(bytes: Bytes): Unit
+
     // Prints the text and starts a new line on the error output, kept
     // apart from what `print` writes.
     fn print_error(text: String): Unit
