@@ -1,6 +1,7 @@
 //! `croft check` on the rules each target in `croft.toml` sets, which
 //! `croft compile`, `croft run` and `croft size` apply to the one they
-//! build: `debug = false` and the stack budget. Every target is checked,
+//! build: `debug = false`, the whole numbers a z88dk `Float` can't hold
+//! exactly, and the stack budget. Every target is checked,
 //! or only the one named with `--target`.
 
 use std::fs;
@@ -58,6 +59,35 @@ stack = 100000
 [target.tiny]
 main = \"Start.run\"
 stack = 3000
+";
+
+/// A program that multiplies a `Float` by 16777217, a whole number z88dk's
+/// `Float` can't hold exactly.
+const INEXACT_FLOAT: &str = "\
+context Probe {
+  fn far(x: Float): Float = x * -16777217
+
+  service Start {
+    fn run(): Unit {
+      calls { Console }
+    } = {
+      Console.print(far(2.0).to_string())
+    }
+  }
+}
+";
+
+/// A desktop target and one built with z88dk.
+const DESKTOP_AND_ZX: &str = "\
+[package]
+name = \"probe\"
+
+[target.desktop]
+main = \"Start.run\"
+
+[target.zx]
+main = \"Start.run\"
+cc = \"zcc +zx -compiler=sdcc\"
 ";
 
 /// Writes `source` and, when given, `manifest` as `croft.toml` to a fresh
@@ -285,6 +315,61 @@ fn compile_and_run_report_debug_as_before() {
     let run = croft(&folder, &["run", "--target", "release"]);
     assert_eq!(run.status.code(), Some(1));
     assert_eq!(errors(&run), expected);
+
+    assert!(!folder.join("target").exists());
+
+    fs::remove_dir_all(&folder).ok();
+}
+
+/// A whole number used as a `Float` that z88dk's `Float` can't hold
+/// exactly is an error at the number on a z88dk target, naming it, and not
+/// on the desktop target beside it. `--target desktop` reports nothing.
+#[test]
+fn reports_a_float_z88dk_cant_hold_on_its_targets_only() {
+    let folder = project("inexact_float", INEXACT_FLOAT, Some(DESKTOP_AND_ZX));
+    let output = croft(&folder, &["check"]);
+
+    assert_eq!(output.status.code(), Some(1), "{}", errors(&output));
+    assert_eq!(
+        error_lines(&output),
+        vec![
+            "./main.croft:2:34: error: `16777217` can't be held exactly by a `Float` on target \
+             `zx`, since z88dk gives a `Float` 24 bits for its digits: use a number nearer 0, or \
+             write `16777217.0` if the nearest `Float` will do"
+        ]
+    );
+    assert!(
+        errors(&output).ends_with("1 error found\n"),
+        "{}",
+        errors(&output)
+    );
+
+    let desktop = croft(&folder, &["check", "--target", "desktop"]);
+    assert_eq!(desktop.status.code(), Some(0), "{}", errors(&desktop));
+    assert_eq!(
+        String::from_utf8_lossy(&desktop.stdout),
+        "Checked 2 files: 1 context, no errors\n"
+    );
+
+    fs::remove_dir_all(&folder).ok();
+}
+
+/// `croft compile`, `croft run` and `croft size` still stop at a whole
+/// number z88dk's `Float` can't hold, with the message they gave before
+/// `croft check` reported it.
+#[test]
+fn compile_run_and_size_report_a_float_z88dk_cant_hold_as_before() {
+    let folder = project("build_inexact_float", INEXACT_FLOAT, Some(DESKTOP_AND_ZX));
+    let expected =
+        "error: main.croft:2:34: `16777217` can't be held exactly by a `Float` on target \
+                    `zx`, since z88dk gives a `Float` 24 bits for its digits: use a number nearer \
+                    0, or write `16777217.0` if the nearest `Float` will do\n";
+
+    for command in ["compile", "run", "size"] {
+        let output = croft(&folder, &[command, "--target", "zx"]);
+        assert_eq!(output.status.code(), Some(1), "{command}");
+        assert_eq!(errors(&output), expected, "{command}");
+    }
 
     assert!(!folder.join("target").exists());
 

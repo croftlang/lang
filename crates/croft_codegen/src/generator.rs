@@ -187,10 +187,6 @@ impl<'a> Generator<'a> {
             return Err(error.located(program));
         }
 
-        if is_z88dk(target_config.cc.as_deref()) {
-            check_exact_floats(program, target)?;
-        }
-
         let mut bindings = HashMap::new();
         let mut storages = HashMap::new();
 
@@ -379,55 +375,6 @@ impl<'a> Generator<'a> {
         *self.natives.borrow_mut() = saved.natives.clone();
         *self.constraint_copies.borrow_mut() = saved.constraint_copies.clone();
     }
-}
-
-/// The bits a `Float` built with z88dk keeps for its digits. Its `Float`
-/// has 32 bits, as a C `float` has, and 24 of them hold the digits.
-const Z88DK_FLOAT_DIGITS: u32 = 24;
-
-/// Whether a target's `cc` builds its C with z88dk, perhaps through Docker.
-fn is_z88dk(cc: Option<&str>) -> bool {
-    let (compiler, _) = croft_analysis::manifest::compiler_layout(cc);
-
-    matches!(compiler.as_deref(), Some("zcc" | "zsdcc" | "sccz80"))
-}
-
-/// Reports the first whole-number literal used as a `Float` that z88dk's
-/// `Float` can't hold exactly, such as `16777217`. On desktop machines a
-/// `Float` is a C `double`, which holds every whole number up to 2^53, so
-/// only a z88dk target needs this.
-fn check_exact_floats(program: &Program, target: &str) -> Result<(), String> {
-    let first = (program.facts.whole_floats.iter())
-        .filter(|literal| !held_exactly(literal.number, Z88DK_FLOAT_DIGITS))
-        .min_by_key(|literal| {
-            (
-                literal.span.source.0,
-                literal.span.line,
-                literal.span.column,
-            )
-        });
-
-    let Some(first) = first else {
-        return Ok(());
-    };
-
-    Err(format!(
-        "{}: `{number}` can't be held exactly by a `Float` on target `{target}`, since z88dk gives a `Float` {Z88DK_FLOAT_DIGITS} bits for its digits: use a number nearer 0, or write `{number}.0` if the nearest `Float` will do",
-        crate::names::source_place(program, first.span),
-        number = first.number,
-    ))
-}
-
-/// Whether a floating-point number with `digits` bits for its digits holds
-/// `number` exactly: its bits from the highest one set to the lowest fit.
-fn held_exactly(number: i64, digits: u32) -> bool {
-    let magnitude = number.unsigned_abs();
-
-    if magnitude == 0 {
-        return true;
-    }
-
-    (magnitude >> magnitude.trailing_zeros()) < (1 << digits)
 }
 
 /// Finds a declaration by name in any context; `Dungeon.PlayGame` names the context.

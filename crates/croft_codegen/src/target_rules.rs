@@ -1,7 +1,8 @@
 //! The rules a program has to keep to be built for a target, beyond the
 //! ones `croft check` applies to every program. They depend on what the
 //! target sets in `croft.toml`, such as `debug = false`, or on the C
-//! compiler it names with `cc`.
+//! compiler it names with `cc`, such as z88dk's `Float`, which can't hold
+//! every whole number exactly.
 //!
 //! The rules here read only the checked program, so they cost next to
 //! nothing. The rule that needs the program's C, the stack budget, is in
@@ -44,9 +45,9 @@ pub fn program_rules(program: &Program, target: &TargetConfig) -> Vec<TargetErro
         errors.extend(no_debug(program, name));
     }
 
-    // A rule that depends on the target's C compiler goes here too, read
-    // from `croft_analysis::manifest::compiler_layout(target.cc.as_deref())`,
-    // such as a whole number z88dk's `Float` can't hold exactly.
+    if is_z88dk(target.cc.as_deref()) {
+        errors.extend(inexact_float(program, name));
+    }
 
     errors
 }
@@ -71,4 +72,51 @@ fn no_debug(program: &Program, target: &str) -> Option<TargetError> {
         ),
         span: Some(first.span),
     })
+}
+
+/// The bits a `Float` built with z88dk keeps for its digits. Its `Float`
+/// has 32 bits, as a C `float` has, and 24 of them hold the digits.
+const Z88DK_FLOAT_DIGITS: u32 = 24;
+
+/// Whether a target's `cc` builds its C with z88dk, perhaps through Docker.
+fn is_z88dk(cc: Option<&str>) -> bool {
+    let (compiler, _) = croft_analysis::manifest::compiler_layout(cc);
+
+    matches!(compiler.as_deref(), Some("zcc" | "zsdcc" | "sccz80"))
+}
+
+/// The first whole-number literal used as a `Float` that z88dk's `Float`
+/// can't hold exactly, such as `16777217`. On desktop machines a `Float`
+/// is a C `double`, which holds every whole number up to 2^53, so only a
+/// z88dk target has this rule.
+fn inexact_float(program: &Program, target: &str) -> Option<TargetError> {
+    let first = (program.facts.whole_floats.iter())
+        .filter(|literal| !held_exactly(literal.number, Z88DK_FLOAT_DIGITS))
+        .min_by_key(|literal| {
+            (
+                literal.span.source.0,
+                literal.span.line,
+                literal.span.column,
+            )
+        })?;
+
+    Some(TargetError {
+        message: format!(
+            "`{number}` can't be held exactly by a `Float` on target `{target}`, since z88dk gives a `Float` {Z88DK_FLOAT_DIGITS} bits for its digits: use a number nearer 0, or write `{number}.0` if the nearest `Float` will do",
+            number = first.number,
+        ),
+        span: Some(first.span),
+    })
+}
+
+/// Whether a floating-point number with `digits` bits for its digits holds
+/// `number` exactly: its bits from the highest one set to the lowest fit.
+fn held_exactly(number: i64, digits: u32) -> bool {
+    let magnitude = number.unsigned_abs();
+
+    if magnitude == 0 {
+        return true;
+    }
+
+    (magnitude >> magnitude.trailing_zeros()) < (1 << digits)
 }

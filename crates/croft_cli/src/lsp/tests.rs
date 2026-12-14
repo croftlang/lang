@@ -2266,6 +2266,51 @@ fn debug_turned_off_shows_for_each_target_as_you_type() {
     );
 }
 
+/// A whole number used as a `Float` that z88dk's `Float` can't hold shows
+/// an error at the number as you type, for the z88dk target only.
+#[test]
+fn a_float_z88dk_cant_hold_shows_for_its_targets_as_you_type() {
+    let source = "context Probe {
+  fn far(x: Float): Float = x * -16777217
+
+  service Start {
+    fn run(): Unit {
+      calls { Console }
+    } = {
+      Console.print(far(2.0).to_string())
+    }
+  }
+}
+";
+    let manifest = "[package]\nname = \"probe\"\n\n[target.desktop]\nmain = \"Start.run\"\n\n\
+                    [target.zx]\nmain = \"Start.run\"\ncc = \"zcc +zx -compiler=sdcc\"\n";
+
+    let (session, folder) = scratch(
+        "inexact-float",
+        &[("probe.croft", source), ("croft.toml", manifest)],
+    );
+    let path = folder.0.join("probe.croft");
+    let state = session.project_for(&path).expect("checked");
+    let file = state.file_at(&path).expect("the file");
+
+    assert!(state.diagnostics.is_empty(), "{:?}", state.diagnostics);
+    assert!(
+        (state.target_diagnostics.iter()).all(|diagnostic| diagnostic.span.source == file.id),
+        "{:?}",
+        state.target_diagnostics
+    );
+    assert_eq!(
+        lines_and_messages(&state.target_diagnostics),
+        vec![(
+            2,
+            "`16777217` can't be held exactly by a `Float` on target `zx`, since z88dk gives a \
+             `Float` 24 bits for its digits: use a number nearer 0, or write `16777217.0` if the \
+             nearest `Float` will do"
+                .to_string()
+        )]
+    );
+}
+
 /// A stack over a target's budget needs the C, so it's worked out on open
 /// and save, and shows at each target it's over in croft.toml.
 #[test]
