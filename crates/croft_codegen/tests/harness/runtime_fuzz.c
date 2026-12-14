@@ -23,6 +23,7 @@ static jmp_buf stopped;
 #include "croft.h"
 #include "croft_runtime.c"
 #include "arithmetic.c"
+#include "clear.c"
 #include "decimal.c"
 #include "bytes.c"
 #include "saving.c"

@@ -17,15 +17,6 @@ void croft_fail(const char *message)
     exit(1);
 }
 
-void croft_clear(void *value, unsigned int size)
-{
-    unsigned char *bytes = (unsigned char *) value;
-    unsigned int index;
-    for (index = 0; index < size; index++) {
-        bytes[index] = 0;
-    }
-}
-
 /* Copies size bytes from from to to, which don't overlap. Used for the
    parts of a large value in use, so its unused room is never read. */
 void croft_copy(void *to, const void *from, unsigned int size)

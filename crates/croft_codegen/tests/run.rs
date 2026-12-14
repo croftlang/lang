@@ -3492,6 +3492,26 @@ fn writes_whole_number_arithmetic_into_the_program() {
     fs::remove_dir_all(output).ok();
 }
 
+/// `croft_clear` is written into the program's own `program.c` too, so the C
+/// compiler can inline the clear before each Option that `list.get(i)` makes
+/// in a loop, and drop the bytes that are set again straight after.
+#[test]
+fn writes_clearing_into_the_program() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/arithmetic");
+    let output = generate(&source, "test", "clearing_in_program");
+    let program = fs::read_to_string(output.join("program.c")).unwrap();
+    let runtime = fs::read_to_string(output.join("croft_runtime.c")).unwrap();
+    let clear = "void croft_clear(void *value, unsigned int size)\n{";
+
+    assert!(
+        program.contains("croft_clear(&t"),
+        "the program clears an Option"
+    );
+    assert!(program.contains(clear), "program.c lacks croft_clear");
+    assert!(!runtime.contains(clear), "croft_runtime.c has croft_clear");
+    fs::remove_dir_all(output).ok();
+}
+
 /// Whole numbers have exactly 32 bits. With checks on, arithmetic past them
 /// and dividing by zero stop the program; with them off the answer wraps
 /// around in 32 bits and dividing by zero gives 0. So it is for `pow`, which
