@@ -10,6 +10,7 @@
    of stopping the program, so one run goes through every case, and with
    checks on the harness checks that the arithmetic stops exactly when the
    checked arithmetic of Std.Numbers says the answer doesn't fit. */
+#include <math.h>
 #include <setjmp.h>
 #include <stdio.h>
 #include <stdlib.h>

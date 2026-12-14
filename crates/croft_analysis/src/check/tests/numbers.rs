@@ -9,7 +9,7 @@ use super::{assert_error, check_files, errors};
 fn numbers(extra: &str) -> String {
     format!(
         "context Sums {{\n\
-         import {{ Decimal, abs, max, min, clamp, pow, sign, checked_add, checked_subtract, checked_multiply }} from Std.Numbers\n\
+         import {{ Decimal, abs, max, min, clamp, pow, sign, sqrt, checked_add, checked_subtract, checked_multiply }} from Std.Numbers\n\
          const MOST: Int = 2147483647\n\
          fn heal(amount: Int where Range(1, 50)): Int = amount\n\
          {extra}\n}}"
@@ -90,6 +90,31 @@ fn a_known_negative_exponent_is_an_error() {
             "`pow(n, -2)` has an exponent below zero".to_string(),
         ]
     );
+}
+
+#[test]
+fn a_known_square_root_below_zero_is_an_error() {
+    let source = numbers(
+        "fn root(): Float = sqrt(-4.0)\n\
+         fn fine(): Float = sqrt(16.0) + sqrt(0.0)\n\
+         fn length(side: Float): Float = sqrt(side)\n\
+         fn bad(): Float = length(-2.5)",
+    );
+
+    assert_eq!(
+        errors(&source),
+        vec![
+            "`sqrt(-4.0)` has a number below zero".to_string(),
+            "`length(-2.5)` works out `sqrt(-2.5)`, which has a number below zero".to_string(),
+        ]
+    );
+}
+
+#[test]
+fn a_square_root_needs_a_float() {
+    let source = numbers("fn root(): Float = sqrt(16)");
+
+    assert_error(&source, "expected `Float`, found `Int`");
 }
 
 #[test]

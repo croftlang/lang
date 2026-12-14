@@ -57,6 +57,8 @@ pub(crate) enum Outcome {
     ExponentBelowZero,
     /// `clamp` with its low above its high.
     LowAboveHigh,
+    /// `sqrt` of a number below zero.
+    RootBelowZero,
     /// `<<` or `>>` by this amount, outside 0 to 31.
     ShiftsTooFar(i128),
     /// A call, made with known arguments in the body of the function called,
@@ -99,6 +101,12 @@ impl Fault {
             }
             Outcome::LowAboveHigh => {
                 format!("`{written}` works out `{operation}`, which has a low above its high")
+            }
+            Outcome::RootBelowZero if written == operation => {
+                format!("`{written}` has a number below zero")
+            }
+            Outcome::RootBelowZero => {
+                format!("`{written}` works out `{operation}`, which has a number below zero")
             }
             Outcome::ShiftsTooFar(amount) if written == operation => {
                 format!("can't shift by {amount}, only by 0 to {}", MAX_SHIFT - 1)

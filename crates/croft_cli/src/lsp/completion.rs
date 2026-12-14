@@ -30,7 +30,7 @@ const BUILT_IN_TYPES: [&str; 13] = [
 ];
 
 /// The built-in functions and constraints, offered anywhere.
-const BUILT_IN_FUNCTIONS: [&str; 19] = [
+const BUILT_IN_FUNCTIONS: [&str; 20] = [
     "Some",
     "Ok",
     "Err",
@@ -40,6 +40,7 @@ const BUILT_IN_FUNCTIONS: [&str; 19] = [
     "clamp",
     "pow",
     "sign",
+    "sqrt",
     "checked_add",
     "checked_subtract",
     "checked_multiply",

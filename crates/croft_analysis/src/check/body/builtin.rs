@@ -59,6 +59,11 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 Type::Int
             }
             "abs" => self.one_argument(name, arguments, 0, 1, span, Some(&Type::Int)),
+            "sqrt" => {
+                self.one_argument(name, arguments, 0, 1, span, Some(&Type::Float));
+
+                Type::Float
+            }
             "pow" | "checked_add" | "checked_subtract" | "checked_multiply" => {
                 for index in 0..2 {
                     self.one_argument(name, arguments, index, 2, span, Some(&Type::Int));

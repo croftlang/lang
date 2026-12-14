@@ -714,8 +714,8 @@ A set of built-ins a context imports before using, like any other context:
 `code_at`, `to_int`, `to_decimal` and `to_bytes` for strings, `to_hex` for
 whole numbers, `from_code` and `from_hex`, `join` for a list of strings, and
 `to_text` for bytes. `Std.Numbers`
-has `Decimal`, `max`, `min`, `abs`, `clamp`, `pow`, `sign`, `checked_add`,
-`checked_subtract` and `checked_multiply`. `Std.Collections` has `Map` and `Set`.
+has `Decimal`, `max`, `min`, `abs`, `clamp`, `pow`, `sign`, `sqrt`,
+`checked_add`, `checked_subtract` and `checked_multiply`. `Std.Collections` has `Map` and `Set`.
 A standard name can also be written in full, with its context in front,
 `Std.Collections.Map<String, Int>`, `Std.Numbers.Decimal<2>` or
 `Std.Time.Date`, and then needs no import, as `Dungeon.Room` needs none.

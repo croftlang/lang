@@ -24,6 +24,9 @@ pub struct Output {
     /// Whether any value in the program is a `Float`, which z88dk builds
     /// only with its floating point library.
     pub uses_float: bool,
+    /// Whether the program calls a function of the C math library, such as
+    /// `sqrt`, which Linux links only with `-lm`.
+    pub uses_math: bool,
     /// The deepest stack the program's C takes, as `croft size` works it out.
     pub stack: Stack,
     /// The bytes the target's stack may take.
@@ -132,6 +135,7 @@ pub fn write_c(path: &Path, target: Option<String>) -> Result<Output, String> {
         sources,
         native: native_sources,
         uses_float: program.uses_float(),
+        uses_math: program.uses_math(),
         stack: report.stack,
         stack_limit: StackLimit::of(config),
     })

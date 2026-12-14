@@ -5140,6 +5140,48 @@ fn works_out_floats() {
     run_program("floats");
 }
 
+/// The square root of a number below zero, only known while running, stops
+/// the program when its checks are on. With them off, C's `sqrt` runs as it
+/// is and the program carries on.
+#[test]
+fn stops_at_the_square_root_of_a_number_below_zero() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/floats");
+
+    for (target, code, message) in [
+        ("test", Some(1), "sqrt's number is below zero"),
+        ("unchecked", Some(0), ""),
+    ] {
+        let output = generate(&source, target, &format!("floats_below_{target}"));
+        let built = compile(
+            &output,
+            &["croft_runtime.c", "program.c", "-o", "program", "-lm"],
+        );
+
+        assert!(
+            built.status.success(),
+            "{}",
+            String::from_utf8_lossy(&built.stderr)
+        );
+
+        let ran = std::process::Command::new(output.join("program"))
+            .arg("below")
+            .output()
+            .expect("it runs");
+
+        assert_eq!(ran.status.code(), code, "{target}");
+        assert_eq!(
+            String::from_utf8_lossy(&ran.stderr).trim(),
+            message,
+            "{target}"
+        );
+        fs::remove_dir_all(output).ok();
+    }
+}
+
 /// `-` on a `Float` keeps its decimal places, and a `Range` on a `Float`
 /// takes bounds with them: broken on a field, it stops the program.
 #[test]

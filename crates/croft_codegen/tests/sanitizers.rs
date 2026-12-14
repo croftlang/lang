@@ -111,6 +111,7 @@ fn run_once(folder: &Path, program: &str, arguments: &[&str]) -> Result<String, 
 /// a build that fails, a run that doesn't finish, or a sanitizer report.
 fn build_and_run(source: &Path, checks: bool) -> Result<(), String> {
     let mut program = check_program(source);
+    let math = program.uses_math();
     let manifest = program.manifest.as_mut().expect("a croft.toml");
 
     let index = (manifest.targets.iter())
@@ -157,6 +158,11 @@ fn build_and_run(source: &Path, checks: bool) -> Result<(), String> {
 
     if curl {
         arguments.push("-lcurl".to_string());
+    }
+
+    // Linux keeps `sqrt` in libm, which only `-lm` links.
+    if math {
+        arguments.push("-lm".to_string());
     }
 
     let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
@@ -274,7 +280,8 @@ fn fuzz_the_runtime(checks: bool) {
     )
     .unwrap();
 
-    let built = compile(&output, &["-I.", "runtime_fuzz.c", "-o", "fuzz"]);
+    // arithmetic.c takes square roots, which Linux keeps in libm.
+    let built = compile(&output, &["-I.", "runtime_fuzz.c", "-o", "fuzz", "-lm"]);
 
     assert!(
         built.status.success(),

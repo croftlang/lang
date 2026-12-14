@@ -48,6 +48,7 @@ pub const STANDARD_CONTEXTS: [(&str, &[&str]); 4] = [
             "min",
             "pow",
             "sign",
+            "sqrt",
         ],
     ),
     ("Std.Collections", &["Map", "Set"]),
