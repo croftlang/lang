@@ -71,7 +71,9 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             ExprKind::Name(name) => self.name(Some(value.id), name, span, expected),
             ExprKind::Field(inner, field) => self.field(value, inner, field, expected),
             ExprKind::Call(callee, arguments) => {
-                self.call(value.id, callee, arguments, span, expected)
+                let ty = self.call(value.id, callee, arguments, span, expected);
+                self.check_known_whole_number(value, callee);
+                ty
             }
             ExprKind::List(items) if matches!(expected, Some(Type::Set(_))) => {
                 self.set_literal(items, expected)

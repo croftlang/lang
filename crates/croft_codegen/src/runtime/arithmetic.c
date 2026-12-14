@@ -177,6 +177,64 @@ double croft_float_sqrt(double number)
     return sqrt(number);
 }
 
+/* The whole number a Float rounds to, or its floor, when that fits in 32
+   bits. One that doesn't, or a Float that isn't a number, stops the program
+   with checks on. C leaves converting such a Float to a whole number
+   undefined, so with checks off it gives the nearest of the lowest and
+   highest whole numbers instead, and 0 for one that isn't a number. Both
+   work from the Float cut toward zero, which C defines for every Float
+   whose whole part fits, so neither needs the C maths library. */
+static croft_int croft_float_out_of_range(double number)
+{
+    CROFT_CHECK(0, CROFT_WHOLE_TOO_BIG);
+    if (number > 0) {
+        return CROFT_INT_MAX;
+    }
+    return number < 0 ? CROFT_INT_MIN : 0;
+}
+
+/* A Float from -2147483648 to below 2147483648 cut toward zero. One below
+   -1073741824 is moved up by that much first and back down after, since
+   zsdcc converts -2147483648 to a whole number wrongly. */
+static croft_int croft_float_cut(double number)
+{
+    if (number < -1073741824.0) {
+        return (croft_int) (number + 1073741824.0) - (croft_int) 1073741824L;
+    }
+    return (croft_int) number;
+}
+
+/* The nearest whole number, with a half going to the even one, as a
+   Decimal's round does: 2.5 gives 2 and -1.5 gives -2. */
+croft_int croft_float_round(double number)
+{
+    croft_int whole;
+    double part;
+    if (!(number >= -2147483648.5 && number < 2147483647.5)) {
+        return croft_float_out_of_range(number);
+    }
+    whole = croft_float_cut(number);
+    part = number - (double) whole;
+    if (part > 0.5 || (part == 0.5 && whole % 2 != 0)) {
+        return whole + 1;
+    }
+    if (part < -0.5 || (part == -0.5 && whole % 2 != 0)) {
+        return whole - 1;
+    }
+    return whole;
+}
+
+/* The largest whole number that isn't above the Float: -2.5 gives -3. */
+croft_int croft_float_floor(double number)
+{
+    croft_int whole;
+    if (!(number >= -2147483648.0 && number < 2147483648.0)) {
+        return croft_float_out_of_range(number);
+    }
+    whole = croft_float_cut(number);
+    return (double) whole > number ? whole - 1 : whole;
+}
+
 /* The checked arithmetic of Std.Numbers: whether the answer fits in 32
    bits, with the answer written to out when it does and 0 when it doesn't.
    Whatever the checks, these never stop the program. */

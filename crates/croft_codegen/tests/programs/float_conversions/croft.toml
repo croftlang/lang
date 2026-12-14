@@ -1,0 +1,16 @@
+[package]
+name = "float_conversions"
+
+[target.test]
+main = "Check.run"
+
+# Works out the method the arguments name on two numbers, such as `round 5 2`
+# for `(5.0 / 2.0).round()`, and prints the answer.
+[target.edges]
+main = "Edges.run"
+
+# The same with checks off: a whole number past 32 bits gives the nearest of
+# the lowest and highest, and a Float that isn't a number gives 0.
+[target.edges_unchecked]
+main = "Edges.run"
+checks = false

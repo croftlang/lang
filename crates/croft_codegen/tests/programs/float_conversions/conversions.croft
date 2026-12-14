@@ -1,0 +1,80 @@
+// Whole numbers as `Float`s and back again: `to_float`, then `round`, which
+// takes a half to the even whole number, and `floor`, which goes down. The
+// numbers come from functions, so the C works them out while it runs.
+context Conversions
+
+import { to_int } from Std.Text
+
+error WrongAnswer
+
+fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+  if ok {
+    Ok(Unit)
+  }
+  Err(WrongAnswer)
+}
+
+fn half(number: Int): Float = number.to_float() / 2.0
+
+// A pixel's place between -2.0 and 1.0, as the Mandelbrot benchmark works it out.
+fn place(x: Int, width: Int): Float = 3.0 * x.to_float() / width.to_float() - 2.0
+
+// What the arguments name: `round 5 2` is `(5.0 / 2.0).round()`, and
+// `round_times 65536 32768` is `(65536.0 * 32768.0).round()`.
+fn work_out(operation: String, a: Int, b: Int): Int = {
+  let quotient = a.to_float() / b.to_float()
+  let product = a.to_float() * b.to_float()
+  if operation == "round" {
+    quotient.round()
+  }
+  if operation == "floor" {
+    quotient.floor()
+  }
+  if operation == "round_times" {
+    product.round()
+  }
+  if operation == "floor_times" {
+    product.floor()
+  }
+  0
+}
+
+service Check {
+  fn run(): Result<Unit, WrongAnswer> = {
+    check(half(5) == 2.5)?
+    check(half(-3) == -1.5)?
+    check(7.to_float() == 7.0)?
+    check(half(4).round() == 2)?
+    check(half(5).round() == 2)?
+    check(half(7).round() == 4)?
+    check(half(3).round() == 2)?
+    check(half(-3).round() == -2)?
+    check(half(-5).round() == -2)?
+    check(half(-7).round() == -4)?
+    check(half(-1).round() == 0)?
+    check((half(5) + 0.25).round() == 3)?
+    check((half(5) - 0.25).round() == 2)?
+    check((half(-5) - 0.25).round() == -3)?
+    check(half(5).floor() == 2)?
+    check(half(-5).floor() == -3)?
+    check(half(-4).floor() == -2)?
+    check(half(-1).floor() == -1)?
+    check(half(1).floor() == 0)?
+    check(place(0, 600) == -2.0)?
+    check(place(400, 600).round() == 0)?
+    check((place(599, 600) * 100.0).floor() == 99)?
+    check((place(1, 600) * 1000.0).round() == -1995)
+  }
+}
+
+service Edges {
+  fn run(): Unit {
+    calls { Arguments, Console }
+  } = {
+    let given = Arguments.all()
+    let operation = given.first().unwrap_or("")
+    let a = given.get(1).unwrap_or("0").to_int().unwrap_or(0)
+    let b = given.get(2).unwrap_or("0").to_int().unwrap_or(0)
+    Console.print(work_out(operation, a, b).to_string())
+  }
+}

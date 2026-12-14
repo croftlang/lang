@@ -12,7 +12,7 @@ use croft_syntax::ast::{
 use croft_syntax::Span;
 
 use super::data::expr_path;
-use super::known::{fault, negate_fault, Fault, Known, Outcome};
+use super::known::{fault, negate_fault, whole_number_fault, Fault, Known, Outcome};
 use super::numbers::{number_fault, number_function};
 use super::{Checker, Scope};
 use crate::standard::standard_context_of;
@@ -251,6 +251,8 @@ impl<'a> Checker<'a> {
                 if let Some(answer) = known_zero_argument_method(callee, arguments, &known) {
                     return Some(answer);
                 }
+
+                self.note_fault(value.id, whole_number_call_fault(callee, arguments, &known));
 
                 let path = expr_path(callee)?;
                 let found = self.find_path(scope, &path);
@@ -588,6 +590,27 @@ fn known_zero_argument_method(
         }
         _ => None,
     }
+}
+
+/// What `receiver.round()` or `receiver.floor()` does that has no answer in
+/// 32 bits, when `callee` is one of them on a known number. Only the fault
+/// is worked out: a `Float` is kept in binary when the program runs, so a
+/// sum such as `0.1 + 0.2` isn't exactly the decimal the compiler knows,
+/// and a whole number worked out from it could differ.
+fn whole_number_call_fault(
+    callee: &Expr,
+    arguments: &[Argument],
+    known: &dyn Fn(&Expr) -> Option<Known>,
+) -> Option<Fault> {
+    let (ExprKind::Field(receiver, method), []) = (&callee.kind, arguments) else {
+        return None;
+    };
+
+    if !matches!(method.name.as_str(), "round" | "floor") {
+        return None;
+    }
+
+    whole_number_fault(&method.name, &known(receiver)?)
 }
 
 /// `Range(low, high)`, `Length(exactly)` and `Length(low, high)`.

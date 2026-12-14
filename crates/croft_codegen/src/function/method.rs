@@ -84,6 +84,12 @@ impl<'g, 'a> Writer<'g, 'a> {
                     crate::types::constant::scale(*places)
                 )
             }
+            Type::Int if name == "to_float" => {
+                format!("((double) {})", self.value(receiver, &Type::Int))
+            }
+            Type::Float if name == "round" || name == "floor" => {
+                format!("croft_float_{name}({})", self.value(receiver, &Type::Float))
+            }
             Type::Int if name == "to_hex" => {
                 let number = self.value(receiver, &Type::Int);
                 let digits = self.gen.text_type(HEX_DIGITS);
