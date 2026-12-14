@@ -1,6 +1,8 @@
 //! What is under the cursor, what to show on hover, and where it is declared.
 
 use croft_analysis::builtin_member_docs::method_standard;
+use croft_analysis::facts::FormatCodesUse;
+use croft_analysis::formatting::describe_format;
 use croft_analysis::standard::{standard_context_of, standard_names};
 use croft_analysis::symbols::{last_part, SymbolKind};
 use croft_analysis::types::{Resolved, Type};
@@ -32,6 +34,8 @@ pub enum Found<'a> {
     Context(String, Span),
     /// A built-in type, function or constraint, such as `Int`, `Range` or `max`.
     Builtin(&'a BuiltinName),
+    /// Format codes, such as the `.9` in `"{energy:.9}"`.
+    Format(&'a FormatCodesUse),
 }
 
 /// A field or operation as declared: `x` in `value Position { x: Int }`.
@@ -135,6 +139,7 @@ impl Found<'_> {
             }
             Found::Context(name, span) => (*span, name.chars().count()),
             Found::Builtin(builtin) => (builtin.span, builtin.name.chars().count()),
+            Found::Format(format) => (format.span, format.length),
         }
     }
 }
@@ -159,6 +164,12 @@ pub fn find_at(state: &ProjectState, id: SourceId, line: u32, column: u32) -> Op
 
     if let Some(builtin) = facts.builtins.iter().find(|b| at(b.span, &b.name)) {
         return Some(Found::Builtin(builtin));
+    }
+
+    if let Some(format) =
+        (facts.formats.iter()).find(|f| covers(f.span, f.length, id, line, column))
+    {
+        return Some(Found::Format(format));
     }
 
     if let Some(member) = facts.members.iter().find(|m| at(m.span, &m.name)) {
@@ -323,7 +334,7 @@ pub fn definition(state: &ProjectState, found: &Found) -> Option<(Span, usize)> 
             Some((context.name.span, name.chars().count()))
         }
         // Written into the compiler, with no declaration to go to.
-        Found::Builtin(_) => None,
+        Found::Builtin(_) | Found::Format(_) => None,
     }
 }
 
@@ -359,7 +370,7 @@ fn declared_at(state: &ProjectState, found: &Found) -> Option<Span> {
         }
         Found::Member(member) => member.defined,
         Found::MemberDeclaration(member) => Some(member.name.span),
-        Found::Context(..) | Found::Builtin(_) => None,
+        Found::Context(..) | Found::Builtin(_) | Found::Format(_) => None,
     }
 }
 
@@ -440,6 +451,13 @@ fn described(state: &ProjectState, found: &Found) -> Option<String> {
         }
         Found::Context(name, _) => return describe_context(state, name),
         Found::Builtin(builtin) => return describe_builtin(&builtin.name, builtin.from),
+        Found::Format(format) => {
+            return Some(format!(
+                "```croft\n{}\n```\n\n{}",
+                format.codes,
+                describe_format(&format.codes, &format.ty)
+            ))
+        }
     };
 
     describe(state, target, written)

@@ -673,8 +673,17 @@ module.exports = grammar({
       token.immediate('"'),
     ),
 
-    // `{count + 1}` in a string: any expression, its value written into the text.
-    interpolation: $ => seq(token.immediate('{'), $._expression, '}'),
+    // `{count + 1}` in a string: any expression, its value written into the
+    // text, and format codes after a `:` if it likes, as in `{energy:.9}`.
+    interpolation: $ => seq(
+      token.immediate('{'),
+      $._expression,
+      optional(seq(':', $.format_codes)),
+      '}',
+    ),
+
+    // The codes after a value's `:`, such as `.9` or `*^8`, up to its `}`.
+    format_codes: _ => token.immediate(/[^}"\n]+/),
 
     escape_sequence: _ => token.immediate(/\\[nrt"\\{}]/),
 

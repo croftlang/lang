@@ -47,6 +47,13 @@ impl<'g, 'a> Writer<'g, 'a> {
                 let function = c_member_name(repository, name);
                 self.call_to(&function, passed, ty, into)
             }
+            Type::Int | Type::Float | Type::Decimal(_) | Type::String if name == "format" => {
+                let Some(ExprKind::String(codes)) = arguments.first().map(|a| &a.value.kind) else {
+                    return "0".to_string();
+                };
+
+                self.formatted(receiver, codes).0
+            }
             Type::String => {
                 let (text, bounded) = self.bounded_view(receiver);
                 self.string_method((&text, &bounded), name, arguments, ty)

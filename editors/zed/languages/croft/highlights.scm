@@ -142,8 +142,11 @@
 ; win, so this comes after the brackets.
 (interpolation) @embedded
 (interpolation ["{" "}"] @punctuation.special)
+(format_codes) @string.special
 
 (type_arguments ["<" ">"] @punctuation.bracket)
 (type_parameters ["<" ">"] @punctuation.bracket)
 
 ["," "." ":"] @punctuation.delimiter
+; A value's `:` before its format codes, after the delimiters so it wins.
+(interpolation ":" @punctuation.special)

@@ -74,6 +74,8 @@
 ; pattern win, so this comes before the brackets.
 (interpolation) @embedded
 (interpolation ["{" "}"] @punctuation.special)
+(interpolation ":" @punctuation.special)
+(format_codes) @string.special
 (comment) @comment
 
 ; Keywords

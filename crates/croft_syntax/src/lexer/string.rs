@@ -2,7 +2,7 @@
 
 use super::Lexer;
 use crate::span::{Diagnostic, Span};
-use crate::token::{InterpolatedPiece, Token, TokenKind};
+use crate::token::{FormatCodes, InterpolatedPiece, Token, TokenKind};
 
 impl Lexer<'_> {
     /// Reads a string after its opening `"`, turning escapes such as `\n`
@@ -28,7 +28,8 @@ impl Lexer<'_> {
                         pieces.push(InterpolatedPiece::Text(std::mem::take(&mut text)));
                     }
 
-                    pieces.push(InterpolatedPiece::Value(self.read_value(here)?));
+                    let (value, codes) = self.read_value(here)?;
+                    pieces.push(InterpolatedPiece::Value(value, codes));
                 }
                 c => text.push(c),
             }
@@ -57,7 +58,10 @@ impl Lexer<'_> {
     /// up to the `}` that closes it: braces inside, such as a record's, pair
     /// up first, and a string inside may have braces of its own. The value
     /// ends on the line its `{` is on, even in a string over several lines.
-    fn read_value(&mut self, open: Span) -> Result<Vec<Token>, Diagnostic> {
+    /// A `:` outside any brackets ends the value and starts its format
+    /// codes, as in `{energy:.9}`; one inside them, as in `f(a: 1)` or
+    /// `Position { latitude: 1 }`, belongs to the value.
+    fn read_value(&mut self, open: Span) -> Result<(Vec<Token>, Option<FormatCodes>), Diagnostic> {
         let mut tokens = Vec::new();
         let mut depth = 0usize;
 
@@ -79,7 +83,9 @@ impl Lexer<'_> {
                 return Err(unclosed(open));
             };
 
-            if current == '}' && depth == 0 {
+            let ends = current == '}' || current == ':';
+
+            if ends && depth == 0 {
                 if tokens.is_empty() {
                     return Err(Diagnostic::new(
                         "This string's `{}` has nothing in it. To write a `{` itself, write `\\{`.",
@@ -95,7 +101,13 @@ impl Lexer<'_> {
                 });
 
                 self.comments.truncate(comments);
-                return Ok(tokens);
+
+                let codes = match current {
+                    ':' => Some(self.read_format_codes(open)?),
+                    _ => None,
+                };
+
+                return Ok((tokens, codes));
             }
 
             let kind = self.read_token(current, span).map_err(|error| {
@@ -106,8 +118,10 @@ impl Lexer<'_> {
             })?;
 
             match kind {
-                TokenKind::LeftBrace => depth += 1,
-                TokenKind::RightBrace => depth = depth.saturating_sub(1),
+                TokenKind::LeftBrace | TokenKind::LeftParen | TokenKind::LeftBracket => depth += 1,
+                TokenKind::RightBrace | TokenKind::RightParen | TokenKind::RightBracket => {
+                    depth = depth.saturating_sub(1)
+                }
                 _ => {}
             }
 
@@ -117,6 +131,36 @@ impl Lexer<'_> {
                 newline_before,
                 doc,
             });
+        }
+    }
+}
+
+impl Lexer<'_> {
+    /// Reads the format codes after a value's `:`, as written, up to the `}`
+    /// that closes the value its `{` at `open` starts. They end on the same
+    /// line, and can't hold a `"`, which would end the string.
+    fn read_format_codes(&mut self, open: Span) -> Result<FormatCodes, Diagnostic> {
+        let span = self.current_span();
+        let mut text = String::new();
+
+        loop {
+            match self.peek() {
+                None | Some('\n') => return Err(unclosed(open)),
+                Some('"') => {
+                    return Err(Diagnostic::new(
+                        "Format codes can't hold a `\"`, which ends the string. Close the value with `}` first.",
+                        self.current_span(),
+                    ))
+                }
+                Some('}') => {
+                    self.advance();
+                    return Ok(FormatCodes { text, span });
+                }
+                Some(c) => {
+                    self.advance();
+                    text.push(c);
+                }
+            }
         }
     }
 }

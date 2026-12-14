@@ -197,6 +197,16 @@ run over several lines and take values on any of them, but each value has to
 end on the line its `{` is on. `\{` writes a `{` itself, and a `}` on its own
 is just text.
 
+### Format codes
+How a value in a string's braces is written, after a `:`: `"{energy:.9}"`
+writes a `Float` with nine places after its point, `"{bay:03}"` pads an
+`Int` with zeros to three digits, and `"{name:>10}"` pads text to ten
+characters. They're Python's and Rust's codes, written in the order fill and
+alignment, sign, `0`, width, places, then `x`, `X` or `b` for hexadecimal or
+binary. `format` takes the same codes, `energy.format(".9")`, written in the
+call. The compiler checks them against the value's type and works out how
+long the text can be from them.
+
 ### Statement
 One step of a code block, on its own line: a `let`, a `set`, or an
 expression.

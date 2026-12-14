@@ -106,6 +106,9 @@ pub struct Facts {
     /// Each context named in front of a name written in full, such as the
     /// `Std.Files` in `Std.Files.FileError`, for editors.
     pub contexts: Vec<ContextName>,
+    /// Each set of format codes, after a `:` in a string's braces or given
+    /// to `format`, and the type of the value they format, for editors.
+    pub formats: Vec<FormatCodesUse>,
     /// The name and type of each `let` with a `Length`, and the most that
     /// `Length` allows, which sizes lists, maps and strings as a field's does.
     pub let_lengths: Vec<(String, Type, i64)>,
@@ -138,6 +141,19 @@ pub struct BuiltinName {
     /// The standard context the name is imported from, when it is one that
     /// two provide, such as `from_hex`.
     pub from: Option<&'static str>,
+}
+
+/// Format codes where they're written: the `.9` in `"{energy:.9}"`, or the
+/// string given to `format`, quotes and all.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FormatCodesUse {
+    pub span: Span,
+    /// How many characters it takes where it's written.
+    pub length: usize,
+    /// The codes, without quotes.
+    pub codes: String,
+    /// The type of the value they format.
+    pub ty: Type,
 }
 
 /// A context named in front of a name written in full: `Ledger` in

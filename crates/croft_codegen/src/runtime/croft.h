@@ -178,6 +178,9 @@ void croft_int_to_string(croft_int value, char *out, croft_u16 *length, croft_u1
 croft_bool croft_string_code_at(croft_string_view text, croft_int index, croft_int *out);
 void croft_string_from_code(croft_int code, char *out, croft_u16 *length, croft_u16 capacity);
 void croft_int_to_hex(croft_int value, char *out, croft_u16 *length, croft_u16 capacity);
+void croft_int_to_digits(croft_int value, int base, croft_bool upper, char *out, croft_u16 *length, croft_u16 capacity);
+void croft_float_to_fixed(double value, int places, char *out, croft_u16 *length, croft_u16 capacity);
+void croft_format_pad(croft_string_view text, croft_u16 cut, croft_bool plus, char fill, char align, croft_u16 width, char *out, croft_u16 *length, croft_u16 capacity);
 croft_bool croft_string_from_hex(croft_string_view text, croft_int *out);
 
 /* Arithmetic that may go past 32 bits, or divide by zero. With checks on

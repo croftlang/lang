@@ -1646,6 +1646,96 @@ fn puts_values_in_strings() {
     run_program("interpolation");
 }
 
+/// Values written as their format codes say: widths, fills, alignment,
+/// signs, zeros after the sign, hexadecimal and binary, places on a
+/// `Float`, text cut short, `format`, and a `:` inside a call, a record or
+/// a map that doesn't start any codes.
+#[test]
+fn writes_values_as_their_format_codes_say() {
+    run_program("format_codes");
+}
+
+/// What C's printf writes for each number and codes `format_floats` prints,
+/// line by line.
+const PRINTF_FLOATS: &str = r#"#include <float.h>
+#include <stdio.h>
+
+int main(void)
+{
+    printf("%.9f\n", -0.1690751638);
+    printf("%.9f\n", -0.169059907);
+    printf("%.9f\n", 1.274224153);
+    printf("%20.9f\n", -0.1690751638);
+    printf("%015.9f\n", -0.1690751638);
+    printf("%+.9f\n", 1.274224153);
+    printf("%+015.3f\n", 1.274224153);
+    printf("%.0f\n", 0.0);
+    printf("%.3f\n", 0.0);
+    printf("%.2f\n", 0.0 * -1.0);
+    printf("%.0f\n", 2.5);
+    printf("%.0f\n", 3.5);
+    printf("%.2f\n", 0.125);
+    printf("%.2f\n", 0.375);
+    printf("%.2f\n", 1.005);
+    printf("%.2f\n", 2.675);
+    printf("%.17f\n", 1.0 / 3.0);
+    printf("%.16f\n", 2.0 / 3.0);
+    printf("%.3f\n", 123456.789);
+    printf("%.17f\n", 0.000000001);
+    printf("%.0f\n", 0.5);
+    printf("%.0f\n", -0.5);
+    printf("%.1f\n", 10000000000000000000000.0);
+    printf("%.2f\n", DBL_MAX);
+    printf("%.17f\n", -DBL_MAX);
+    printf("%.0f\n", -DBL_MAX);
+    return 0;
+}
+"#;
+
+/// A `Float` with places is written exactly as C's printf writes it with
+/// `%.Nf`, rounding and all, with a width, a `+` and zeros too, up to the
+/// largest a `Float` can be, whose 328 characters are the longest places
+/// can give.
+#[test]
+fn writes_floats_with_places_as_printf_does() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/format_floats");
+    let output = generate(&source, "test", "format_floats");
+    let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    fs::write(output.join("printf.c"), PRINTF_FLOATS).expect("the C is written");
+    let printf = compile(&output, &["printf.c", "-o", "printf"]);
+
+    assert!(
+        printf.status.success(),
+        "{}",
+        String::from_utf8_lossy(&printf.stderr)
+    );
+
+    let ran = std::process::Command::new(output.join("program"))
+        .output()
+        .expect("it runs");
+    let expected = std::process::Command::new(output.join("printf"))
+        .output()
+        .expect("printf runs");
+
+    let printed = String::from_utf8_lossy(&ran.stdout);
+
+    assert_eq!(printed, String::from_utf8_lossy(&expected.stdout));
+    assert_eq!(printed.lines().count(), 26);
+    assert_eq!(printed.lines().map(str::len).max(), Some(328));
+    fs::remove_dir_all(output).ok();
+}
+
 /// Constants made from other constants are set after them, whatever their
 /// names: joined strings, a string with a constant put in it, a list of
 /// records naming a constant, a constant a function makes from another,

@@ -6,6 +6,7 @@ pub mod builtins;
 pub mod check;
 pub mod diagnostics;
 pub mod facts;
+pub mod formatting;
 pub mod generics;
 pub mod manifest;
 pub mod naming;

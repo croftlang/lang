@@ -280,6 +280,12 @@ fn string_member(name: &str, result: Option<&Type>) -> Option<Found> {
             "Made `width` characters long with `fill`, over and over, after it. Text \
              already that long is kept as it is.",
         ),
+        "format" => method(
+            &[&"codes: String"],
+            "String",
+            "The text padded or cut as the format codes say, the same codes a string's \
+             braces take: `\"ab\".format(\">4\")` is `\"  ab\"`. The codes are written in the call.",
+        ),
         "percent_encode" => method(
             &[],
             "String",
@@ -734,6 +740,25 @@ fn number_member(number: &Type, name: &str) -> Option<Found> {
             &[],
             "String",
             "The number with all its places: `4.00` is `\"4.00\"`.",
+        ),
+        (Type::Int, "format") => method(
+            &[&"codes: String"],
+            "String",
+            "The number written as the format codes say, the same codes a string's braces \
+             take: `7.format(\"03\")` is `\"007\"` and `255.format(\"x\")` is `\"ff\"`. The codes are \
+             written in the call.",
+        ),
+        (Type::Float, "format") => method(
+            &[&"codes: String"],
+            "String",
+            "The number written as the format codes say, the same codes a string's braces \
+             take: `2.5.format(\".3\")` is `\"2.500\"`. The codes are written in the call.",
+        ),
+        (Type::Decimal(_), "format") => method(
+            &[&"codes: String"],
+            "String",
+            "The number padded as the format codes say, the same codes a string's braces \
+             take: `price.format(\">8\")`. The codes are written in the call.",
         ),
         (Type::Decimal(_), "round") => method(
             &[],

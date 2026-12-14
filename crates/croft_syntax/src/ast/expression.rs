@@ -2,6 +2,7 @@
 
 use super::{ConstraintUse, Identifier, Path, TypeExpr};
 use crate::span::{SourceId, Span};
+use crate::token::FormatCodes;
 
 /// An expression, where it was written, and its id.
 #[derive(Debug, Clone, PartialEq)]
@@ -69,15 +70,16 @@ pub enum ExprKind {
 pub enum InterpolatedPart {
     /// Text, with its escapes turned into the characters they stand for.
     Text(String),
-    /// The value written between `{` and `}`: any expression.
-    Value(Expr),
+    /// The value written between `{` and `}`: any expression, and the
+    /// format codes after its `:`, if any, as in `{energy:.9}`.
+    Value(Expr, Option<FormatCodes>),
 }
 
 impl InterpolatedPart {
     /// The value put in the string, when this part is one.
     pub fn value(&self) -> Option<&Expr> {
         match self {
-            InterpolatedPart::Value(value) => Some(value),
+            InterpolatedPart::Value(value, _) => Some(value),
             InterpolatedPart::Text(_) => None,
         }
     }
@@ -85,7 +87,7 @@ impl InterpolatedPart {
     /// The value put in the string, to change, when this part is one.
     pub fn value_mut(&mut self) -> Option<&mut Expr> {
         match self {
-            InterpolatedPart::Value(value) => Some(value),
+            InterpolatedPart::Value(value, _) => Some(value),
             InterpolatedPart::Text(_) => None,
         }
     }

@@ -179,6 +179,9 @@ fn check_round(
     let mut seen = std::collections::HashSet::new();
     (facts.builtins).retain(|b| seen.insert((b.span.source.0, b.span.line, b.span.column)));
 
+    let mut seen = std::collections::HashSet::new();
+    (facts.formats).retain(|f| seen.insert((f.span.source.0, f.span.line, f.span.column)));
+
     program.facts = facts;
 
     let mut diagnostics = errors;

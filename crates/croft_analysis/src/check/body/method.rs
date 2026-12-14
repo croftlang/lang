@@ -53,6 +53,9 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
                 self.bytes_method(name, arguments, span)
             }
+            Type::Int | Type::Float | Type::Decimal(_) | Type::String if name == "format" => {
+                self.format_method(receiver, arguments, span)
+            }
             Type::String => {
                 let context = self.scope.context;
                 self.checker.check_standard(context, name, span);

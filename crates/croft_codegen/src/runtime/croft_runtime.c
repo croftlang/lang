@@ -465,6 +465,123 @@ void croft_float_to_string(double value, char *out, croft_u16 *length, croft_u16
     *length = count;
 }
 
+/* A number with places digits after its point, rounded as C's printf rounds
+   it: -0.1690751638 with 9 places is "-0.169075164". Places are from 0 to
+   17. The buffer holds the longest such text a double can give: a sign,
+   the 309 digits before the point of the largest, the point and 17 places. */
+void croft_float_to_fixed(double value, int places, char *out, croft_u16 *length, croft_u16 capacity)
+{
+    char digits[330];
+    croft_u16 count;
+    if (places < 0) {
+        places = 0;
+    }
+    if (places > 17) {
+        places = 17;
+    }
+    sprintf(digits, "%.*f", places, value);
+    count = 0;
+    while (digits[count] != '\0' && count < capacity) {
+        out[count] = digits[count];
+        count++;
+    }
+    *length = count;
+}
+
+/* A whole number's digits in base 2, 16 or 10, with a '-' in front below
+   zero: -255 in base 16 is "-ff", or "-FF" when upper. */
+void croft_int_to_digits(croft_int value, int base, croft_bool upper, char *out, croft_u16 *length, croft_u16 capacity)
+{
+    char digits[32];
+    const char *letters = upper ? "0123456789ABCDEF" : "0123456789abcdef";
+    int count = 0;
+    croft_bool negative = value < 0;
+    unsigned long remaining = negative ? 0UL - (unsigned long) value : (unsigned long) value;
+    unsigned long radix = (base == 2 || base == 16) ? (unsigned long) base : 10UL;
+    remaining &= 0xFFFFFFFFUL;
+    do {
+        digits[count] = letters[remaining % radix];
+        remaining /= radix;
+        count++;
+    } while (remaining > 0 && count < 32);
+    *length = 0;
+    if (negative && capacity > 0) {
+        out[*length] = '-';
+        (*length)++;
+    }
+    while (count > 0 && *length < capacity) {
+        count--;
+        out[*length] = digits[count];
+        (*length)++;
+    }
+}
+
+/* Adds one character to the text being padded, when there's room. */
+static void croft_pad_put(char character, char *out, croft_u16 *length, croft_u16 capacity)
+{
+    if (*length < capacity) {
+        out[*length] = character;
+        (*length)++;
+    }
+}
+
+/* The first cut characters of text, padded with fill up to width characters:
+   at the end for align '<', at the start for '>', on both sides for '^',
+   with any odd one at the end, and for '=' between a number's sign and its
+   digits, so -5 padded with '0' to 5 is "-0005". A number that isn't
+   digits, "inf" or "nan", is padded with spaces at the start instead, as
+   C's printf does. With plus, a number that doesn't start with
+   '-' gets a '+'. */
+void croft_format_pad(croft_string_view text, croft_u16 cut, croft_bool plus, char fill, char align, croft_u16 width, char *out, croft_u16 *length, croft_u16 capacity)
+{
+    unsigned long size;
+    unsigned long room;
+    unsigned long before;
+    unsigned long index;
+    croft_u16 start = 0;
+    croft_bool sign;
+    if (text.length > cut) {
+        text.length = cut;
+    }
+    sign = plus && (text.length == 0 || text.text[0] != '-');
+    size = (unsigned long) text.length + (sign ? 1UL : 0UL);
+    room = width > size ? width - size : 0;
+    if (align == '=') {
+        start = (croft_u16) (text.length > 0 && text.text[0] == '-' ? 1 : 0);
+        if (start >= text.length || text.text[start] == 'i' || text.text[start] == 'n') {
+            align = '>';
+            fill = ' ';
+        }
+    }
+    before = align == '<' ? 0 : align == '^' ? room / 2 : room;
+    *length = 0;
+    if (align == '=') {
+        before = 0;
+        if (sign) {
+            croft_pad_put('+', out, length, capacity);
+        }
+        if (start == 1) {
+            croft_pad_put('-', out, length, capacity);
+        }
+        for (index = 0; index < room; index++) {
+            croft_pad_put(fill, out, length, capacity);
+        }
+        room = 0;
+    }
+    for (index = 0; index < before; index++) {
+        croft_pad_put(fill, out, length, capacity);
+    }
+    if (sign && align != '=') {
+        croft_pad_put('+', out, length, capacity);
+    }
+    for (index = start; index < text.length; index++) {
+        croft_pad_put(text.text[index], out, length, capacity);
+    }
+    for (index = before; index < room; index++) {
+        croft_pad_put(fill, out, length, capacity);
+    }
+}
+
 /* A whole number written in hexadecimal, with no prefix or sign, read as
    the 32 bits of an Int, so FFFFFFFF is -1. Text that isn't one, or needs
    more than 32 bits, gives 0. */
