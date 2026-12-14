@@ -208,6 +208,18 @@ impl<'a> Model<'a> {
             .is_some()
     }
 
+    /// The value of `value`, looked up from `context`, as a whole number of
+    /// the smallest units of a `Decimal` with `places` places, when it's
+    /// known and fits: 2.50 is 250 with two. Whole numbers are worked out
+    /// as `croft check` works them out, so `5 / 2` is 250 where a `Decimal`
+    /// is expected.
+    pub fn decimal_units(&self, context: &str, value: &Expr, places: u32) -> Option<i64> {
+        let scope = self.scope(context, None);
+        let known = (self.checker).known_value(&scope, &Bindings::new(), value)?;
+
+        i64::try_from(known.units_in(places)?).ok()
+    }
+
     /// The find and save `issue ... on Room(id)` loads and saves through.
     pub fn find_and_save(&self, repository: &Resolved) -> Option<(Operation<'a>, Operation<'a>)> {
         self.checker.find_and_save(repository)

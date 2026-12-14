@@ -6,6 +6,7 @@
 use croft_analysis::symbols::SymbolKind;
 use croft_analysis::types::Resolved;
 use croft_analysis::Type;
+use croft_syntax::ast::Expr;
 
 use crate::function::{Returns, Writer};
 use crate::names::{c_field, c_name};
@@ -31,9 +32,7 @@ impl<'a> Generator<'a> {
 
             if self.is_scalar(&ty) {
                 if let Some(value) = (self.model.constant_setting(&found.context, &found.name))
-                    .or_else(|| {
-                        evaluate(self.program, &self.model, &found.context, &constant.value)
-                    })
+                    .or_else(|| self.known_constant(&found.context, &constant.value, &ty))
                 {
                     defines.push_str(&format!("#define {name} ({value}L)\n"));
                     continue;
@@ -80,6 +79,16 @@ impl<'a> Generator<'a> {
         }
 
         (defines, globals, writer.finish("void croft_init(void)"))
+    }
+
+    /// The value of a constant of type `ty` as the whole number its C holds,
+    /// when it's known: a `Decimal` as its smallest units, so `const HALF:
+    /// Decimal<2> = 5 / 2` is 250, as `croft check` works it out.
+    fn known_constant(&self, context: &str, value: &Expr, ty: &Type) -> Option<i64> {
+        match ty {
+            Type::Decimal(places) => self.model.decimal_units(context, value, *places),
+            _ => evaluate(self.program, &self.model, context, value),
+        }
     }
 
     /// The type a constant is kept in: its written type, sized by its

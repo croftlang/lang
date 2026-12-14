@@ -1,7 +1,8 @@
 //! Arithmetic on `Decimal`s. Adding and subtracting work on the whole numbers
 //! underneath; multiplying and dividing rescale and round half to even. Each
 //! is checked for going past the 32 bits those whole numbers have, and says
-//! a decimal is what doesn't fit.
+//! a decimal is what doesn't fit. Where a `Decimal` is expected, whole
+//! numbers are made `Decimal`s before the arithmetic, so `10 / 4` is 2.50.
 
 use croft_analysis::Type;
 use croft_syntax::ast::{BinaryOp, Expr};
@@ -23,6 +24,13 @@ impl<'g, 'a> Writer<'g, 'a> {
         let left_type = self.type_of(left, None);
         let right_type = self.type_of(right, None);
         let both = left_type == decimal && right_type == decimal;
+
+        // Where a `Decimal` is expected, two whole numbers are multiplied as
+        // `Decimal`s, so the left one is made one first.
+        let left_type = match (&left_type, &right_type) {
+            (Type::Int, Type::Int) => decimal.clone(),
+            _ => left_type,
+        };
 
         match op {
             BinaryOp::Multiply if !both => {

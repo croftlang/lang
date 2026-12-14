@@ -218,8 +218,14 @@ fn checks_decimals() {
         "a `Decimal` has no remainder",
     );
 
+    // Where a `Decimal` is expected, the `1` is one, so it can be divided.
+    assert_eq!(
+        errors(&game("fn f(a: Decimal<2>): Decimal<2> = 1 / a")),
+        Vec::<String>::new()
+    );
+
     assert_error(
-        &game("fn f(a: Decimal<2>): Decimal<2> = 1 / a"),
+        &game("fn f(a: Decimal<2>): Decimal<2> = {\n let r = 1 / a\n r\n}"),
         "only a `Decimal` can be divided by a `Decimal`",
     );
 

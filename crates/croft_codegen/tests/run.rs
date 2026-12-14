@@ -3528,6 +3528,23 @@ fn works_out_whole_numbers_in_32_bits() {
         ),
         ("decimal_divide 1 3", (Some(0), "0.33".to_string()), "0.33"),
         ("decimal_divide 2 0", by_zero.clone(), "0.00"),
+        // Two whole numbers where a decimal is expected are made decimals
+        // first: 10 / 4 is 2.50 there, and 2 as a whole number. Each must
+        // fit as a decimal, which holds less than a whole number does.
+        ("whole_divide 10 4", (Some(0), "2.50".to_string()), "2.50"),
+        ("divide 10 4", (Some(0), "2".to_string()), "2"),
+        ("whole_divide -5 8", (Some(0), "-0.62".to_string()), "-0.62"),
+        ("whole_divide 1 0", by_zero.clone(), "0.00"),
+        (
+            "whole_multiply 30000 1000",
+            decimal_too_big.clone(),
+            "-12949672.96",
+        ),
+        (
+            "whole_subtract 30000000 29999999",
+            decimal_too_big.clone(),
+            "1.00",
+        ),
         // Decimals with hundredths: rounding half to even, and the edges of
         // 32 bits, rounding included.
         (
@@ -5432,6 +5449,14 @@ fn stops_at_the_square_root_of_a_number_below_zero() {
 #[test]
 fn works_out_whole_numbers_as_floats() {
     run_program("whole_floats");
+}
+
+/// Whole numbers where a `Decimal` is expected, literals and `Int` values
+/// alike, are made `Decimal`s before the arithmetic, so `10 / 4` gives 2.50
+/// there and 2 as an `Int`.
+#[test]
+fn works_out_whole_numbers_as_decimals() {
+    run_program("whole_decimals");
 }
 
 /// A target built with z88dk, whose `Float` keeps 24 bits of digits, isn't

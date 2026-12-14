@@ -1,0 +1,5 @@
+[package]
+name = "whole_decimals"
+
+[target.test]
+main = "Check.run"

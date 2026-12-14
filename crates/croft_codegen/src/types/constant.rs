@@ -48,7 +48,9 @@ pub fn decimal_bound(
         ExprKind::Unary(UnaryOp::Negate, operand) => {
             Some(-decimal_bound(program, model, context, operand, places)?)
         }
-        _ => evaluate(program, model, context, value)?.checked_mul(scale(places)),
+        _ => model
+            .decimal_units(context, value, places)
+            .or_else(|| evaluate(program, model, context, value)?.checked_mul(scale(places))),
     }
 }
 

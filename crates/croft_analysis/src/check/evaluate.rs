@@ -239,6 +239,20 @@ impl<'a> Checker<'a> {
                 both(known(left), || known(right), false)
             }
             ExprKind::Binary(BinaryOp::Or, left, right) => both(known(left), || known(right), true),
+            // Where a `Decimal` is expected, whole numbers are worked out as
+            // one, so `10 / 4` there is 2.50, as the program gives.
+            ExprKind::Binary(op, left, right) if self.decimal_places(value).is_some() => {
+                let (left, right) = (known(left)?, known(right)?);
+                let places = self.decimal_places(value)?;
+
+                if *op == BinaryOp::Divide && right.is_zero() {
+                    let operation = format!("{} / {}", left.describe(), right.describe());
+                    let outcome = Outcome::DividesByZero;
+                    self.note_fault(value.id, Some(Fault { operation, outcome }));
+                }
+
+                Known::decimal_binary(*op, &left, &right, places)
+            }
             ExprKind::Binary(op, left, right) => {
                 let (left, right) = (known(left)?, known(right)?);
                 self.note_fault(value.id, fault(*op, &left, &right));
@@ -494,17 +508,30 @@ impl<'a> Checker<'a> {
         self.known_at(scope, &bindings, value, depth)
     }
 
-    /// The value of a constant such as `MAX_DOSE` or `Clinic.MAX_DOSE`.
     /// Whether checking found `value` to be a `Float`, as a whole-number
-    /// literal is where one is expected. Code generation reads the program's
-    /// facts, since it works values out after checking has finished.
+    /// literal is where one is expected.
     pub(super) fn is_float(&self, value: &Expr) -> bool {
-        let found =
-            (self.facts.types.get(&value.id)).or_else(|| self.program.facts.types.get(&value.id));
-
-        found == Some(&Type::Float)
+        self.checked_type(value) == Some(&Type::Float)
     }
 
+    /// The places of the `Decimal` checking found `value` to be, as
+    /// arithmetic on whole numbers is where a `Decimal` is expected, or
+    /// `None` when it isn't one.
+    pub(super) fn decimal_places(&self, value: &Expr) -> Option<u32> {
+        match self.checked_type(value)? {
+            Type::Decimal(places) => Some(*places),
+            _ => None,
+        }
+    }
+
+    /// The type checking found `value` to be. Code generation reads the
+    /// program's facts, since it works values out after checking has
+    /// finished.
+    fn checked_type(&self, value: &Expr) -> Option<&Type> {
+        (self.facts.types.get(&value.id)).or_else(|| self.program.facts.types.get(&value.id))
+    }
+
+    /// The value of a constant such as `MAX_DOSE` or `Clinic.MAX_DOSE`.
     fn constant_value(&self, scope: &Scope, path: &Path, depth: u32) -> Option<Known> {
         let found = self
             .find_path(scope, path)

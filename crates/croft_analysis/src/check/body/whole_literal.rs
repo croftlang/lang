@@ -41,15 +41,17 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
     /// Checks both sides of `left op right` when `left` is made only of
     /// whole-number literals and `right` isn't. Then `right` is checked
     /// first and decides what the literals are, so in `2 * x` and `0 < x`
-    /// with a `Float` `x` they're `Float`s. Gives the types of both sides,
-    /// or `None`, having checked nothing, for any other `left`.
+    /// with a `Float` `x` they're `Float`s, and beside a `Decimal` the
+    /// arithmetic among them is worked out as that `Decimal`, so `10 / 4 *
+    /// price` takes 2.50 of `price`. Gives the types of both sides, or
+    /// `None`, having checked nothing, for any other `left`.
     pub(super) fn literal_beside(&mut self, left: &Expr, right: &Expr) -> Option<(Type, Type)> {
         if !is_whole_literal(left) || is_whole_literal(right) {
             return None;
         }
 
         let right_type = self.expr(right, None);
-        let expected = (right_type == Type::Float).then_some(&Type::Float);
+        let expected = matches!(right_type, Type::Float | Type::Decimal(_)).then_some(&right_type);
         let left_type = self.expr(left, expected);
 
         Some((left_type, right_type))

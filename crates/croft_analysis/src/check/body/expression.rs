@@ -218,7 +218,12 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                     return self.join_onto_literal(left, right);
                 }
 
-                let decimal = expected.filter(|ty| matches!(ty, Type::Decimal(_)));
+                // A `Decimal` has no remainder, so `%` works on whole numbers
+                // even where a `Decimal` is expected, and its answer is then
+                // made one.
+                let decimal = expected
+                    .filter(|ty| matches!(ty, Type::Decimal(_)))
+                    .filter(|_| op != Remainder);
                 let float = expected.filter(|ty| **ty == Type::Float);
 
                 if decimal.is_none() && float.is_none() {

@@ -71,8 +71,10 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
     /// A `Decimal` works with an `Int` or a `Decimal` of the same places, and
     /// gives the `Decimal` back. Multiplying and dividing two `Decimal`s, or
     /// dividing by an `Int`, rounds half to even. `decimal` is the `Decimal`
-    /// expected of the whole, which a literal on the right is read as when
-    /// the left is an `Int`: `2 - 0.01`.
+    /// expected of the whole. There every whole number is made that
+    /// `Decimal` before the arithmetic, so `10 / 4` and `total / count` are
+    /// worked out as `Decimal`s, and a literal on the right is read as one:
+    /// `2 - 0.01`.
     pub(super) fn decimal_arithmetic(
         &mut self,
         op: BinaryOp,
@@ -80,9 +82,14 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         (left, right): (&Expr, &Expr),
         decimal: Option<&Type>,
     ) -> Option<Type> {
+        let left_type = match (left_type, decimal) {
+            (Type::Int, Some(decimal)) => decimal,
+            _ => left_type,
+        };
+
         let right_expected = match left_type {
             Type::Decimal(_) => Some(left_type),
-            Type::Int => decimal,
+            Type::Int => None,
             _ => return None,
         };
 
