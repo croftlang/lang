@@ -124,6 +124,11 @@ pub fn built_in_doc(name: &str, from: Option<&str>) -> Option<(&'static str, &'s
             "-1 when the number is below zero, 0 when it is zero, and 1 \
              when it is above.",
         ),
+        "sqrt" => (
+            "fn sqrt(number: Float): Float",
+            "The square root of the number: `sqrt(16.0)` is 4.0. A number \
+             below zero is a mistake, as dividing by zero is.",
+        ),
         "checked_add" => (
             "fn checked_add(a: Int, b: Int): Option<Int>",
             "`Some(a + b)`, or `None` when the answer doesn't fit in 32 bits.",

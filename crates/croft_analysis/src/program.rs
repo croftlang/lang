@@ -113,6 +113,13 @@ impl Program {
         written || (self.facts.types.values()).any(|ty| *ty == crate::types::Type::Float)
     }
 
+    /// Whether the program calls a function the C library keeps in its math
+    /// library: `sqrt`, which Linux keeps in libm, so a program that takes a
+    /// square root there only links with `-lm`.
+    pub fn uses_math(&self) -> bool {
+        (self.facts.builtins.iter()).any(|builtin| builtin.name == "sqrt")
+    }
+
     /// Merges the parsed files into one program, joining the parts of each
     /// context and aggregate.
     pub fn from_files(files: Vec<File>) -> Program {

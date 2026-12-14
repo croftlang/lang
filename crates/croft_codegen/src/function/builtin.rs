@@ -60,6 +60,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
                 format!("croft_int_pow({base}, {exponent})")
             }
+            "sqrt" => format!("croft_float_sqrt({})", value(self, 0, &Type::Float)),
             "checked_add" | "checked_subtract" | "checked_multiply" => {
                 let a = value(self, 0, &Type::Int);
                 let b = value(self, 1, &Type::Int);

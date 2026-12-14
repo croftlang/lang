@@ -166,6 +166,17 @@ double croft_float_clamp(double number, double low, double high)
     return number < low ? low : number;
 }
 
+/* The square root of a Float, from the C library's sqrt in <math.h>, which
+   program.c includes when it keeps this function. A number below zero
+   stops the program when checks are on; with them off, sqrt gives what it
+   gives there, which isn't a number. A value that's already not a number
+   goes through as it is. */
+double croft_float_sqrt(double number)
+{
+    CROFT_CHECK(!(number < 0.0), "sqrt's number is below zero");
+    return sqrt(number);
+}
+
 /* The checked arithmetic of Std.Numbers: whether the answer fits in 32
    bits, with the answer written to out when it does and 0 when it doesn't.
    Whatever the checks, these never stop the program. */

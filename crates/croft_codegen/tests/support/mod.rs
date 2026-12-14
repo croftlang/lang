@@ -157,8 +157,14 @@ pub fn run_program_at(source: &Path, name: &str) {
     }
 
     let output = generate(source, "test", name);
+    let mut files = vec!["croft_runtime.c", "program.c", "-o", "program"];
 
-    let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
+    // Linux keeps `sqrt` in libm, which only `-lm` links.
+    if check_program(source).uses_math() {
+        files.push("-lm");
+    }
+
+    let built = compile(&output, &files);
 
     assert!(
         built.status.success(),

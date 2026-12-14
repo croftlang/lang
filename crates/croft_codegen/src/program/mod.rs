@@ -199,6 +199,12 @@ impl<'a> Generator<'a> {
             arithmetic.push('\n');
         }
 
+        // Only a program that takes a square root includes <math.h>, which
+        // some 8-bit compilers don't have.
+        if crate::function::mentions(&arithmetic, "croft_float_sqrt") {
+            arithmetic.insert_str(0, "#include <math.h>\n\n");
+        }
+
         // A check that fails inside a task ends only that task.
         let runtime_source = match self.has_task_slots() {
             true => runtime_source

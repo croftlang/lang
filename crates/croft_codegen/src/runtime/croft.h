@@ -200,6 +200,7 @@ croft_int croft_int_abs(croft_int a);
 croft_int croft_int_pow(croft_int base, croft_int exponent);
 croft_int croft_int_clamp(croft_int number, croft_int low, croft_int high);
 double croft_float_clamp(double number, double low, double high);
+double croft_float_sqrt(double number);
 void croft_float_to_string(double value, char *out, croft_u16 *length, croft_u16 capacity);
 unsigned long croft_float_hash(double value);
 croft_bool croft_int_checked_add(croft_int a, croft_int b, croft_int *out);

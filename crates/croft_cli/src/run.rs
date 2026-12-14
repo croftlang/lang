@@ -7,7 +7,7 @@ use std::path::Path;
 use std::process::{Command, ExitStatus};
 
 use crate::compile::{self, Output};
-use crate::measure::{float_library, is_z88dk, quoted, shell};
+use crate::measure::{is_z88dk, math_library, quoted, shell};
 
 /// Optimised, strict C89 with every warning on, as the codegen tests build it.
 const FLAGS: [&str; 6] = [
@@ -62,7 +62,7 @@ pub fn run(arguments: &[String]) -> Result<i32, String> {
         );
     }
 
-    if let Some(library) = float_library(&compiler, output.uses_float) {
+    if let Some(library) = math_library(&compiler, output.uses_float, output.uses_math) {
         link.push(library.to_string());
     }
 

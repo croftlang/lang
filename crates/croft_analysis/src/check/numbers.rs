@@ -1,7 +1,9 @@
 //! The functions of `Std.Numbers` worked out on known values: `max`, `min`,
 //! `abs`, `clamp`, `pow`, `sign` and the checked arithmetic, so what they give
 //! is checked against constraints when the program is compiled, and one with
-//! no answer in 32 bits is an error found by `croft check`.
+//! no answer in 32 bits is an error found by `croft check`. `sqrt` isn't
+//! worked out, since its answer is rarely exact, but a known number below
+//! zero is an error too.
 
 use croft_syntax::ast::BinaryOp;
 
@@ -48,8 +50,8 @@ pub(crate) fn number_function(name: &str, arguments: &[Known]) -> Option<Known> 
 
 /// What calling the `Std.Numbers` function `name` with these known
 /// arguments does that has no answer, if anything: `abs` of the lowest
-/// whole number, `pow` past 32 bits or with an exponent below zero, and
-/// `clamp` with its low above its high.
+/// whole number, `pow` past 32 bits or with an exponent below zero,
+/// `clamp` with its low above its high, and `sqrt` of a number below zero.
 pub(crate) fn number_fault(name: &str, arguments: &[Known]) -> Option<Fault> {
     let outcome = match (name, arguments) {
         ("abs", [a]) if whole_units(a)? == INT_LOW => Outcome::DoesNotFit(-INT_LOW),
@@ -57,6 +59,7 @@ pub(crate) fn number_fault(name: &str, arguments: &[Known]) -> Option<Fault> {
             Outcome::LowAboveHigh
         }
         ("pow", [_, exponent]) if whole_units(exponent)? < 0 => Outcome::ExponentBelowZero,
+        ("sqrt", [Known::Number { units, .. }]) if *units < 0 => Outcome::RootBelowZero,
         ("pow", [base, exponent]) => match power(whole_units(base)?, whole_units(exponent)?) {
             Some(answer) if fits(answer) => return None,
             Some(answer) => Outcome::DoesNotFit(answer),

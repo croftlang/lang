@@ -33,7 +33,7 @@ pub fn measure(output: &Output, cc: &str) -> Result<Built, String> {
 
     if is_z88dk(cc) {
         let program = format!("{PROGRAM_FILE}.bin");
-        let library = float_library(cc, output.uses_float).unwrap_or_default();
+        let library = math_library(cc, output.uses_float, output.uses_math).unwrap_or_default();
         let arguments = format!("{} -m -o {program} {library}", files.join(" "));
         build(output, cc, &arguments)?;
 
@@ -61,6 +61,7 @@ pub fn measure(output: &Output, cc: &str) -> Result<Built, String> {
     let links: Vec<&str> = (output.sources.iter())
         .flat_map(|name| croft_std::links_for(name))
         .copied()
+        .chain(math_library(cc, output.uses_float, output.uses_math))
         .collect();
 
     build(
@@ -92,12 +93,20 @@ pub fn is_z88dk(cc: &str) -> bool {
     })
 }
 
-/// The option that links the library `cc` needs for a program's `Float`s,
-/// when it needs one. zsdcc calls z88dk's floating point library for every
-/// sum, product and comparison of a `double`, so without it a program with
-/// a `Float` doesn't link. Desktop compilers keep that in the C library.
-pub fn float_library(cc: &str, uses_float: bool) -> Option<&'static str> {
-    (uses_float && is_z88dk(cc)).then_some("-lm")
+/// The option that links the math library `cc` needs for a program's
+/// `Float`s, when it needs one. zsdcc calls z88dk's floating point library
+/// for every sum, product and comparison of a `double`, so without it a
+/// program with a `Float` doesn't link. Desktop compilers keep that
+/// arithmetic in the C library, but Linux keeps `sqrt` in libm, so a program
+/// that takes a square root needs `-lm` there. macOS keeps libm in the C
+/// library and takes `-lm` all the same.
+pub fn math_library(cc: &str, uses_float: bool, uses_math: bool) -> Option<&'static str> {
+    let needed = match is_z88dk(cc) {
+        true => uses_float,
+        false => uses_math,
+    };
+
+    needed.then_some("-lm")
 }
 
 /// The `size` tool beside the compiler `cc` starts with:
@@ -290,8 +299,7 @@ fn z88dk_sizes(map: &str) -> Option<Built> {
 #[cfg(test)]
 mod tests {
     use super::{
-        berkeley_sizes, float_library, is_z88dk, mach_o_sizes, quoted, size_tool, z88dk_sizes,
-        Built,
+        berkeley_sizes, is_z88dk, mach_o_sizes, math_library, quoted, size_tool, z88dk_sizes, Built,
     };
 
     /// Each compiler's `size` sits beside it, with the same prefix.
@@ -337,10 +345,28 @@ mod tests {
     /// and other compilers keep floating point in their C library.
     #[test]
     fn links_z88dk_floating_point_only_for_a_float() {
-        assert_eq!(float_library("zcc +zx -compiler=sdcc", true), Some("-lm"));
-        assert_eq!(float_library("zcc +zx -compiler=sdcc", false), None);
-        assert_eq!(float_library("m68k-atari-mint-gcc", true), None);
-        assert_eq!(float_library("cc", true), None);
+        assert_eq!(
+            math_library("zcc +zx -compiler=sdcc", true, false),
+            Some("-lm")
+        );
+        assert_eq!(math_library("zcc +zx -compiler=sdcc", false, false), None);
+        assert_eq!(math_library("m68k-atari-mint-gcc", true, false), None);
+        assert_eq!(math_library("cc", true, false), None);
+    }
+
+    /// Linux keeps `sqrt` in libm, so a desktop build links it only for a
+    /// program that takes a square root.
+    #[test]
+    fn links_the_math_library_for_a_square_root() {
+        assert_eq!(math_library("cc", true, true), Some("-lm"));
+        assert_eq!(
+            math_library("m68k-atari-mint-gcc -O2", true, true),
+            Some("-lm")
+        );
+        assert_eq!(
+            math_library("zcc +zx -compiler=sdcc", true, true),
+            Some("-lm")
+        );
     }
 
     /// GNU `size` prints text, data and bss in a table.
