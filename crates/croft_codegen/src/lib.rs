@@ -14,6 +14,8 @@ mod program;
 mod report;
 /// Suggested sizes, and the bytes they'd save, for `croft size` and the editor.
 mod size_hints;
+/// The rules a program keeps to be built for a target.
+mod target_rules;
 /// C type definitions and sizes.
 mod types;
 /// How much each value holds on a target, for the editor's hover.
@@ -27,6 +29,7 @@ pub use report::{
     TypeSize,
 };
 pub use size_hints::{size_hints, sizes_and_hints, SizeHint};
+pub use target_rules::{program_rules, TargetError};
 pub use value_sizes::{value_sizes, Holds, SizeSource, ValueSize, ValueSizes};
 
 /// One generated file: its name and its contents.

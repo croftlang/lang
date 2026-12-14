@@ -5,6 +5,12 @@ use croft_syntax::Diagnostic;
 
 use crate::{Source, DEFAULT_MANIFEST_SOURCE, DEFAULT_TARGET};
 
+/// What a diagnostic about the `croft.toml` a project without one is
+/// given says after its message.
+pub fn no_manifest_note() -> String {
+    format!("there is no croft.toml, so the program runs its domain on one `{DEFAULT_TARGET}` target with no adapters; add a croft.toml to change that")
+}
+
 /// A diagnostic as `file:line:column: error: message`, followed by its
 /// source line with a `^` under the column. The file is the source the
 /// diagnostic's `SourceId` names in `sources`, under that source's name.
@@ -13,8 +19,9 @@ pub fn render_diagnostic(sources: &[Source], diagnostic: &Diagnostic) -> String 
 
     if span.source == DEFAULT_MANIFEST_SOURCE {
         return format!(
-            "error: {}\n  note: there is no croft.toml, so the program runs its domain on one `{DEFAULT_TARGET}` target with no adapters; add a croft.toml to change that",
-            diagnostic.message
+            "error: {}\n  note: {}",
+            diagnostic.message,
+            no_manifest_note()
         );
     }
 

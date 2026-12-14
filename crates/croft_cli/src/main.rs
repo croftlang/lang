@@ -11,19 +11,24 @@ mod size;
 mod stack;
 mod style;
 mod table;
+mod targets;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use crate::diagnostics::print_diagnostics;
 use crate::project::Project;
+use crate::targets::Rules;
 
 /// The help text, listing every command.
 const USAGE: &str = "\
 croft - a domain language that compiles to portable C
 
 Usage:
-    croft check [path]      Check the source files in a folder (default: .)
+    croft check [path] [--target <name>]
+                        Check the source files in a folder (default: .) and
+                        what each target in croft.toml asks of them, such as
+                        room on its stack, or only what <name> asks
     croft compile [path] [--target <name>]
                         Check, then write C for one target to target/croft/<name>,
                         failing when its stack is over the target's stack
@@ -40,8 +45,8 @@ Usage:
     croft help              Show this message
     croft version           Show the version
 
---target can be left out when croft.toml has only one. Without a
-croft.toml, the program runs on the `desktop` target.
+--target can be left out of compile, run and size when croft.toml has
+only one. Without a croft.toml, the program runs on the `desktop` target.
 ";
 
 /// Runs the command named by the first argument.
@@ -56,10 +61,7 @@ fn main() -> ExitCode {
     let rest = &arguments[1..];
 
     let result = match command.as_str() {
-        "check" => parse_path(rest).and_then(|(path, flags)| {
-            reject_flags(&flags)?;
-            check(&path)
-        }),
+        "check" => check(rest),
         "compile" => compile::compile(rest),
         "size" => size::size(rest),
         "fmt" => format::format(rest),
@@ -108,14 +110,6 @@ fn parse_path(arguments: &[String]) -> Result<(PathBuf, Vec<String>), String> {
     Ok((path.unwrap_or_else(|| PathBuf::from(".")), flags))
 }
 
-/// Fails on the first flag, for a command that takes none.
-fn reject_flags(flags: &[String]) -> Result<(), String> {
-    match flags.first() {
-        Some(flag) => Err(format!("unknown option `{flag}`")),
-        None => Ok(()),
-    }
-}
-
 /// Loads and checks the project at `path`. Prints any diagnostics and
 /// fails with an empty message, so nothing more is printed.
 pub(crate) fn load_and_check(path: &Path) -> Result<(Project, croft_analysis::Program), String> {
@@ -130,9 +124,23 @@ pub(crate) fn load_and_check(path: &Path) -> Result<(Project, croft_analysis::Pr
     }
 }
 
-/// `croft check`: checks a project and says how many files and contexts it has.
-fn check(path: &Path) -> Result<(), String> {
-    let (project, program) = load_and_check(path)?;
+/// `croft check`: checks a project, then the rules each of its targets
+/// sets, or only the one named with `--target`, and says how many files
+/// and contexts it has.
+fn check(arguments: &[String]) -> Result<(), String> {
+    let (path, target) = compile::parse_arguments(arguments)?;
+    let (project, program) = load_and_check(&path)?;
+
+    if let (Some(target), Some(manifest)) = (&target, &program.manifest) {
+        manifest.find_target(target)?;
+    }
+
+    let diagnostics = targets::diagnostics(&program, target.as_deref(), Rules::All);
+
+    if !diagnostics.is_empty() {
+        print_diagnostics(&project, &diagnostics);
+        return Err(String::new());
+    }
 
     let contexts = program
         .contexts

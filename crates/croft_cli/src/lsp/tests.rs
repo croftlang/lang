@@ -2197,3 +2197,254 @@ fn format_codes_say_what_they_do() {
         "{hover}"
     );
 }
+
+/// A program that calls `debug`, and whose `work` keeps a copy of a list of
+/// up to 200 strings on the stack, for the rules targets set.
+const PROBE: &str = "context Probe {
+  fn work(items: List<String> where Length(0, 200)): Int = items.reverse().length()
+
+  service Start {
+    fn run(): Unit {
+      calls { Arguments, Console }
+    } = {
+      Console.print(debug(work(Arguments.all())).to_string())
+    }
+  }
+}
+";
+
+/// The messages of `diagnostics`, each after the line it's on.
+fn lines_and_messages(diagnostics: &[croft_syntax::Diagnostic]) -> Vec<(u32, String)> {
+    (diagnostics.iter())
+        .map(|diagnostic| (diagnostic.span.line, diagnostic.message.clone()))
+        .collect()
+}
+
+/// A call to `debug` shows an error for each target that turns it off, as
+/// you type, naming the target.
+#[test]
+fn debug_turned_off_shows_for_each_target_as_you_type() {
+    let manifest = "[package]\nname = \"probe\"\n\n[target.desktop]\nmain = \"Start.run\"\n\n\
+                    [target.release]\nmain = \"Start.run\"\ndebug = false\n\n\
+                    [target.spectrum_48k]\nmain = \"Start.run\"\ndebug = false\n";
+
+    let (session, folder) = scratch(
+        "debug-off",
+        &[("probe.croft", PROBE), ("croft.toml", manifest)],
+    );
+    let path = folder.0.join("probe.croft");
+    let state = session.project_for(&path).expect("checked");
+    let file = state.file_at(&path).expect("the file");
+
+    assert!(state.diagnostics.is_empty(), "{:?}", state.diagnostics);
+    assert!(
+        (state.target_diagnostics.iter()).all(|diagnostic| diagnostic.span.source == file.id),
+        "{:?}",
+        state.target_diagnostics
+    );
+    assert_eq!(
+        lines_and_messages(&state.target_diagnostics),
+        vec![
+            (
+                8,
+                "`debug` is turned off for target `release`: take it out, or remove \
+                 `debug = false` from `[target.release]`"
+                    .to_string()
+            ),
+            (
+                8,
+                "`debug` is turned off for target `spectrum_48k`: take it out, or remove \
+                 `debug = false` from `[target.spectrum_48k]`"
+                    .to_string()
+            ),
+        ]
+    );
+
+    // Nothing more needs the C.
+    assert!(
+        super::built_diagnostics(&state.analysis.program, &state.target_diagnostics).is_empty()
+    );
+}
+
+/// A whole number used as a `Float` that z88dk's `Float` can't hold shows
+/// an error at the number as you type, for the z88dk target only.
+#[test]
+fn a_float_z88dk_cant_hold_shows_for_its_targets_as_you_type() {
+    let source = "context Probe {
+  fn far(x: Float): Float = x * -16777217
+
+  service Start {
+    fn run(): Unit {
+      calls { Console }
+    } = {
+      Console.print(far(2.0).to_string())
+    }
+  }
+}
+";
+    let manifest = "[package]\nname = \"probe\"\n\n[target.desktop]\nmain = \"Start.run\"\n\n\
+                    [target.zx]\nmain = \"Start.run\"\ncc = \"zcc +zx -compiler=sdcc\"\n";
+
+    let (session, folder) = scratch(
+        "inexact-float",
+        &[("probe.croft", source), ("croft.toml", manifest)],
+    );
+    let path = folder.0.join("probe.croft");
+    let state = session.project_for(&path).expect("checked");
+    let file = state.file_at(&path).expect("the file");
+
+    assert!(state.diagnostics.is_empty(), "{:?}", state.diagnostics);
+    assert!(
+        (state.target_diagnostics.iter()).all(|diagnostic| diagnostic.span.source == file.id),
+        "{:?}",
+        state.target_diagnostics
+    );
+    assert_eq!(
+        lines_and_messages(&state.target_diagnostics),
+        vec![(
+            2,
+            "`16777217` can't be held exactly by a `Float` on target `zx`, since z88dk gives a \
+             `Float` 24 bits for its digits: use a number nearer 0, or write `16777217.0` if the \
+             nearest `Float` will do"
+                .to_string()
+        )]
+    );
+}
+
+/// A stack over a target's budget needs the C, so it's worked out on open
+/// and save, and shows at each target it's over in croft.toml.
+#[test]
+fn a_stack_too_deep_shows_at_each_target_it_is_over() {
+    let source = PROBE.replace("debug(work(Arguments.all()))", "work(Arguments.all())");
+    let manifest =
+        "[package]\nname = \"probe\"\n\n[target.small]\nmain = \"Start.run\"\nstack = 4000\n\n\
+                    [target.roomy]\nmain = \"Start.run\"\nstack = 100000\n\n\
+                    [target.tiny]\nmain = \"Start.run\"\nstack = 3000\n";
+
+    let (session, folder) = scratch(
+        "stack-budget",
+        &[("probe.croft", &source), ("croft.toml", manifest)],
+    );
+    let path = folder.0.join("probe.croft");
+    let state = session.project_for(&path).expect("checked");
+    let manifest = state
+        .file_at(&folder.0.join("croft.toml"))
+        .expect("croft.toml");
+
+    assert!(
+        state.target_diagnostics.is_empty(),
+        "{:?}",
+        state.target_diagnostics
+    );
+
+    let built = super::built_diagnostics(&state.analysis.program, &state.target_diagnostics);
+    let messages = lines_and_messages(&built);
+
+    assert_eq!(messages.len(), 2, "{messages:#?}");
+    assert!(built
+        .iter()
+        .all(|diagnostic| diagnostic.span.source == manifest.id));
+    assert_eq!(messages[0].0, 4, "{messages:#?}");
+    assert!(
+        messages[0]
+            .1
+            .starts_with("the deepest stack on `small` takes at least "),
+        "{messages:#?}"
+    );
+    assert_eq!(messages[1].0, 12, "{messages:#?}");
+    assert!(
+        messages[1]
+            .1
+            .starts_with("the deepest stack on `tiny` takes at least "),
+        "{messages:#?}"
+    );
+}
+
+/// A file with a domain and no croft.toml gets the `desktop` target
+/// `croft check` gives it: its rules are applied, and what's reported about
+/// it shows at the domain's name with the note `croft check` prints.
+#[test]
+fn a_project_without_croft_toml_checks_its_desktop_target() {
+    let folder = std::env::temp_dir().join(format!("croft-lsp-no-manifest-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    let folder = ScratchFolder(folder.canonicalize().unwrap());
+
+    let source = "context Probe {
+  export { Start, Talk }
+
+  port Talk {
+    fn say(text: String)
+  }
+
+  fn work(items: List<String> where Length(0, 40000)): Int = items.reverse().length()
+
+  service Start {
+    export { run }
+
+    fn run(): Unit {
+      calls { Arguments, Console }
+    } = {
+      Console.print(work(Arguments.all()).to_string())
+    }
+  }
+}
+
+domain Big {
+  contexts { Probe }
+  import { Start } from Probe
+} = {
+  Start.run()
+}
+";
+
+    let path = folder.0.join("big.croft");
+    std::fs::write(&path, source).unwrap();
+
+    let mut session = Session::new(Some(folder.0.clone()));
+    session.refresh(&path).expect("the project loads");
+    let state = session.project_for(&path).expect("checked");
+
+    assert!(state.diagnostics.is_empty(), "{:?}", state.diagnostics);
+
+    let built = super::built_diagnostics(&state.analysis.program, &state.target_diagnostics);
+    let messages = lines_and_messages(&built);
+
+    assert_eq!(messages.len(), 1, "{messages:#?}");
+    assert_eq!(messages[0].0, 21, "{messages:#?}");
+    assert!(
+        messages[0]
+            .1
+            .starts_with("the deepest stack on `desktop` takes at least "),
+        "{messages:#?}"
+    );
+
+    // A port with no adapter on the target it gets is shown at the domain.
+    let calls_talk = source.replace(
+        "calls { Arguments, Console }",
+        "calls { Arguments, Console, Talk }",
+    );
+    session.open(
+        path.clone(),
+        calls_talk.replace("Console.print(", "Talk.say(\"hi\")\n      Console.print("),
+    );
+    session.refresh(&path).expect("the project loads");
+    let state = session.project_for(&path).expect("checked");
+    let domain = (state.analysis.program.domains.first()).map(|domain| domain.name.span);
+
+    let placed: Vec<_> = (state.diagnostics.iter())
+        .filter_map(|diagnostic| super::placed(diagnostic, domain))
+        .map(|(span, message)| (span.line, message))
+        .collect();
+
+    assert_eq!(
+        placed,
+        vec![(
+            22,
+            "target `desktop` has no adapter for port `Talk`\nnote: there is no croft.toml, so \
+             the program runs its domain on one `desktop` target with no adapters; add a \
+             croft.toml to change that"
+                .to_string()
+        )]
+    );
+}

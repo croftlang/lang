@@ -7,6 +7,11 @@
 //! read as they are there, saved or not. Changes made in quick succession,
 //! as when typing, are checked once, when they pause or when the editor
 //! asks something.
+//!
+//! It reports what `croft check` does, the rules each target sets too.
+//! Those that read only the program are applied on every check. Those
+//! that need the program's C, such as the stack, take too long to run as
+//! you type, so they're applied when a file is opened or saved.
 
 mod completion;
 mod hints;
@@ -19,7 +24,7 @@ mod standard;
 #[cfg(test)]
 mod tests;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -47,7 +52,9 @@ use self::position::{
     from_position, name_range, path_to_uri, uri_to_path, whole_range, word_range,
 };
 use self::session::{ProjectState, Session};
-use croft_syntax::SourceId;
+use crate::targets::{self, Rules};
+use croft_analysis::DEFAULT_MANIFEST_SOURCE;
+use croft_syntax::{SourceId, Span};
 
 /// Runs the language server until the editor shuts it down.
 pub fn run() -> Result<(), String> {
@@ -83,6 +90,7 @@ pub fn run() -> Result<(), String> {
         session: Session::new(workspace_root(&params)),
         changed: HashSet::new(),
         hinted: HashSet::new(),
+        built: HashMap::new(),
     };
 
     server.serve()?;
@@ -112,6 +120,11 @@ struct Server<'a> {
     /// was opened or saved in. Working them out writes the program for
     /// every target, so typing doesn't wait for it.
     hinted: HashSet<PathBuf>,
+    /// For each project, the rules of its targets that the program's C
+    /// breaks, such as the stack. Writing the C for every target takes
+    /// too long to do as you type, so these are worked out when a file is
+    /// opened or saved, with the size hints, and shown until the next time.
+    built: HashMap<PathBuf, Vec<croft_syntax::Diagnostic>>,
 }
 
 impl Server<'_> {
@@ -251,18 +264,46 @@ impl Server<'_> {
     }
 
     /// Checks the project a file belongs to again, and sends its errors,
-    /// and with `hints` its size hints, when it has no errors.
+    /// and its targets' rules the program breaks, as `croft check` does.
+    /// With `hints` it works out the rules that need the C again, and sends
+    /// its size hints when it has no errors.
     fn refresh(&mut self, path: &Path, hints: bool) {
         let Ok(key) = self.session.refresh(path) else {
             return;
         };
 
         let state = &self.session.projects[&key];
+        let checks_clean = state.diagnostics.is_empty();
 
-        let hints = match hints && state.diagnostics.is_empty() {
-            true => hints::hint_messages(state),
-            false => Vec::new(),
+        // Both write the C for every target, so they run side by side.
+        let (built, hints) = match hints && checks_clean {
+            true => std::thread::scope(|scope| {
+                let program = &state.analysis.program;
+                let found = &state.target_diagnostics;
+                let built = scope.spawn(move || built_diagnostics(program, found));
+                let hints = hints::hint_messages(state);
+
+                (Some(built.join().unwrap_or_default()), hints)
+            }),
+            false => (hints.then(Vec::new), Vec::new()),
         };
+
+        if let Some(built) = built {
+            self.built.insert(key.clone(), built);
+        }
+
+        let built = match checks_clean {
+            true => self.built.get(&key).map_or(&[][..], Vec::as_slice),
+            false => &[],
+        };
+
+        let domain = (state.analysis.program.domains.first()).map(|domain| domain.name.span);
+
+        let all: Vec<(Span, String)> = (state.diagnostics.iter())
+            .chain(&state.target_diagnostics)
+            .chain(built)
+            .filter_map(|diagnostic| placed(diagnostic, domain))
+            .collect();
 
         for file in &state.files {
             let Some(uri) = path_to_uri(&file.path) else {
@@ -271,15 +312,9 @@ impl Server<'_> {
 
             let text = self.session.current_text(file);
 
-            let errors = (state.diagnostics.iter())
-                .filter(|diagnostic| diagnostic.span.source == file.id)
-                .map(|diagnostic| {
-                    (
-                        diagnostic.span,
-                        &diagnostic.message,
-                        DiagnosticSeverity::ERROR,
-                    )
-                });
+            let errors = (all.iter())
+                .filter(|(span, _)| span.source == file.id)
+                .map(|(span, message)| (*span, message, DiagnosticSeverity::ERROR));
 
             let hinted = (hints.iter())
                 .filter(|(span, _)| span.source == file.id)
@@ -427,6 +462,33 @@ impl Server<'_> {
 
         Some(vec![TextEdit::new(whole_range(text), formatted)])
     }
+}
+
+/// The rules of the project's targets that the program's C breaks, such
+/// as the stack: every rule `croft check` applies, less those `found` by
+/// reading the program alone.
+fn built_diagnostics(
+    program: &croft_analysis::Program,
+    found: &[croft_syntax::Diagnostic],
+) -> Vec<croft_syntax::Diagnostic> {
+    let all = targets::diagnostics(program, None, Rules::All);
+
+    (all.into_iter())
+        .filter(|diagnostic| !found.contains(diagnostic))
+        .collect()
+}
+
+/// Where a diagnostic is shown, and what it says. One about the
+/// `croft.toml` a project without one is given is shown at the domain's
+/// name, `domain`, with the note `croft check` prints under it.
+fn placed(diagnostic: &croft_syntax::Diagnostic, domain: Option<Span>) -> Option<(Span, String)> {
+    if diagnostic.span.source != DEFAULT_MANIFEST_SOURCE {
+        return Some((diagnostic.span, diagnostic.message.clone()));
+    }
+
+    let note = croft_analysis::no_manifest_note();
+
+    Some((domain?, format!("{}\nnote: {note}", diagnostic.message)))
 }
 
 /// The parameters of a request, or why they could not be read.
