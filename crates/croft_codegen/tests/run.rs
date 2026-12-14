@@ -5952,7 +5952,8 @@ fn adds_to_a_string_in_place() {
 
 /// A string or `Bytes` grown in place past its room, its `let`'s `Length`
 /// or its field's room stops a checked build with the message copying it
-/// there gives, and an unchecked one keeps what fits.
+/// there gives, and an unchecked one keeps what fits, letters added one at
+/// a time too.
 #[test]
 fn stops_a_string_grown_in_place_past_its_room() {
     if !has_c_compiler() {
@@ -6013,6 +6014,11 @@ fn stops_a_string_grown_in_place_past_its_room() {
         stopped("Note: marks holds at most 6 bytes")
     );
 
+    assert_eq!(
+        run("grow", "letters"),
+        stopped("Grow.run: let short must satisfy Length(0, 10)")
+    );
+
     let kept = |text: &str| (Some(0), text.to_string(), String::new());
 
     assert_eq!(
@@ -6026,6 +6032,7 @@ fn stops_a_string_grown_in_place_past_its_room() {
     assert_eq!(run("grow_unchecked", "field"), kept("1.2.3.4.5.6."));
     assert_eq!(run("grow_unchecked", "bytes"), kept("64"));
     assert_eq!(run("grow_unchecked", "marks"), kept("6"));
+    assert_eq!(run("grow_unchecked", "letters"), kept("aaaaaaaaaa"));
 }
 
 /// `set text = text + ...` joins nothing into a new string or `Bytes` to
@@ -6045,6 +6052,11 @@ fn copies_no_string_to_add_to_it() {
     // start with a number.
     assert_eq!(joins, 6, "{check}");
     assert!(check.contains("croft_string_append("), "{check}");
+
+    // A part of at most one character, `","` or a letter's one-letter
+    // `code`, is written straight onto the end while there's room.
+    assert!(check.contains("] = \",\"[0];"), "{check}");
+    assert!(check.contains(".length == 1)"), "{check}");
 
     // Only `log + log` joins `Bytes`.
     let bytes_joins = check.matches("croft_bytes_join(").count();

@@ -31,6 +31,12 @@ aggregate Note {
 
 repository Notes for Note
 
+// One letter, as fasta keeps the letters it picks from.
+value Letter {
+  code: String where Length(1, 1)
+  spare: String where Length(0, 1)
+}
+
 enum Failure {
   include WrongAnswer
   include Note.Error
@@ -101,6 +107,14 @@ service Check {
     }
     set log = log + log
     check(log == [1, 0, 2, 0, 3, 0, 1, 0, 2, 0, 3, 0])?
+    // Parts of at most one character are written straight onto the end.
+    let letters = [Letter { code: "x", spare: "" }, Letter { code: "y", spare: "z" }]
+    let spelled = ""
+    loop (let i where Range(0, 2 + extra)) {
+      set spelled = spelled + letters.get(i).map(l -> l.code).unwrap_or("?") + "-"
+      set spelled = spelled + letters.get(i).map(l -> l.spare).unwrap_or("")
+    }
+    check(spelled == "x-y-z?-")?
     let note = Note.Open(id: 1)?
     Notes.save(note)?
     issue Write(word: "ab") on Note(1)?
@@ -116,7 +130,8 @@ service Grow {
   // time, from 1 to 20: past the room a string has (32), past a `Length`
   // of 10, and past a field's room (12). `Bytes` grown four values at a
   // time past the room they have (64), and two at a time past a field's
-  // room (6).
+  // room (6). Letters added one at a time to the `Length` of 10 stop
+  // there too.
   fn run(): Result<Unit, Failure> {
     calls { Arguments, Console, Notes }
   } = {
@@ -134,6 +149,9 @@ service Grow {
       }
       if chosen.contains("short") {
         set short = short + n.to_string() + ","
+      }
+      if chosen.contains("letters") {
+        set short = short + Letter { code: "a", spare: "" }.code
       }
     }
     if chosen.contains("field") {

@@ -260,7 +260,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
 /// Whether `c` names somewhere a value is kept, such as `v_dose`,
 /// `(*rooms).items[2]` or `t3.value`, so its address can be taken.
-fn is_place(c: &str) -> bool {
+pub(super) fn is_place(c: &str) -> bool {
     let rest = match c.strip_prefix("(*") {
         Some(inner) => match inner.split_once(')') {
             Some((name, rest)) if is_name(name) => rest,
