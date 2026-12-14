@@ -648,7 +648,8 @@ Only the aggregate's own context can name its error set.
 Functions and methods every program has, with no import. Functions: `Some`,
 `None`, `Ok`, `Err`, the constraints `Range` and `Length`, and `debug` and
 `debug_stop` (see Debug). Strings:
-`length`, `is_empty`, and joining with `+`. Numbers: `to_string`. Lists:
+`length`, `is_empty`, and joining with `+`. Numbers: `to_string`, `to_float`
+on an `Int`, and `round` and `floor` on a `Float`, which give an `Int`. Lists:
 `length`, `is_empty`, `first`, `last`, `contains`, `get`, `index_of`, `add`,
 `drop`, `take`, `reverse`, `filter`, `map`, `all`, `any`, `count`, `find`,
 `sum`, `min_by`, `max_by`, `sort_by`, `sort` for numbers and strings,

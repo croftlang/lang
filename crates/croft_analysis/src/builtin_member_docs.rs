@@ -700,6 +700,24 @@ fn number_member(number: &Type, name: &str) -> Option<Found> {
             "The number in upper-case hex, with no prefix: `255.to_hex()` is `\"FF\"`. \
              One below zero is written as its 32 bits.",
         ),
+        (Type::Int, "to_float") => method(
+            &[],
+            "Float",
+            "The same number as a `Float`: `3.to_float()` is `3.0`. On z88dk a `Float` \
+             has only 32 bits, so a number further from 0 than 16777216 can come out a \
+             little nearer 0.",
+        ),
+        (Type::Float, "round") => method(
+            &[],
+            "Int",
+            "The nearest whole number. A half rounds to the even one, so `2.5` gives 2 \
+             and `-1.5` gives -2.",
+        ),
+        (Type::Float, "floor") => method(
+            &[],
+            "Int",
+            "The largest whole number that isn't above it, so `-2.5` gives -3.",
+        ),
         (Type::Float, "to_string") => method(
             &[],
             "String",

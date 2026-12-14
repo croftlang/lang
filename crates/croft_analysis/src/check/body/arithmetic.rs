@@ -2,14 +2,15 @@
 //! on every machine, and a `Decimal` keeps its smallest units in one, so `+`,
 //! `-` and `*` past them, and `/` or `%` by zero, would stop the program.
 //! When the values are known that is an error found by `croft check`, as is
-//! a `Std.Numbers` function such as `pow` with no answer, and a shift by a
-//! known amount outside 0 to 31.
+//! a `Std.Numbers` function such as `pow` with no answer, a shift by a
+//! known amount outside 0 to 31, and a `Float`'s `round()` or `floor()`
+//! whose whole number doesn't fit.
 
-use croft_syntax::ast::{Argument, BinaryOp, Expr, ExprId, UnaryOp};
+use croft_syntax::ast::{Argument, BinaryOp, Expr, ExprId, ExprKind, UnaryOp};
 use croft_syntax::Span;
 
 use super::BodyChecker;
-use crate::check::known::{fault, fits, negate_fault, Known};
+use crate::check::known::{fault, fits, negate_fault, whole_number_fault, Known};
 use crate::check::numbers::{number_fault, stand_in};
 use crate::standard::standard_context_of;
 use crate::types::{Resolved, Type, MAX_SHIFT};
@@ -102,6 +103,31 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         if self.checker.faults.get_mut().report(whole.id) {
             let message = format!("can't shift by {known}, only by 0 to {}", MAX_SHIFT - 1);
             self.error(message, amount.span);
+        }
+    }
+
+    /// Reports `whole`, a call of `round()` or `floor()` on a `Float`, when
+    /// the number is known and the whole number it gives doesn't fit in 32
+    /// bits: `(3000000000.0).round()`.
+    pub(super) fn check_known_whole_number(&mut self, whole: &Expr, callee: &Expr) {
+        let ExprKind::Field(receiver, method) = &callee.kind else {
+            return;
+        };
+
+        if !matches!(method.name.as_str(), "round" | "floor") {
+            return;
+        }
+
+        if self.checker.facts.types.get(&receiver.id) != Some(&Type::Float) {
+            return;
+        }
+
+        let Some(number) = self.known_local_value(receiver) else {
+            return;
+        };
+
+        if let Some(fault) = whole_number_fault(&method.name, &number) {
+            self.report_fault(whole, &fault.describe(&whole.text()));
         }
     }
 

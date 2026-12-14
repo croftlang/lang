@@ -5929,3 +5929,85 @@ fn makes_identities_from_numbers() {
 
     fs::remove_dir_all(output).ok();
 }
+
+/// `to_float`, `round` and `floor`, with halves and numbers below zero.
+#[test]
+fn turns_whole_numbers_into_floats_and_back() {
+    run_program("float_conversions");
+}
+
+/// `round` and `floor` give a whole number only when it fits in 32 bits.
+/// With checks on, one that doesn't, an infinity, or a Float that isn't a
+/// number stops the program. With them off it gives the nearest end of
+/// `Int`, or 0 for one that isn't a number, since C leaves converting it
+/// undefined. Neither needs the C maths library to link.
+#[test]
+fn rounds_floats_to_whole_numbers_in_32_bits() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/float_conversions");
+    let checked = generate(&source, "edges", "float_conversions_edges");
+    let unchecked = generate(&source, "edges_unchecked", "float_conversions_unchecked");
+
+    for folder in [&checked, &unchecked] {
+        let built = compile(folder, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+        assert!(
+            built.status.success(),
+            "{}",
+            String::from_utf8_lossy(&built.stderr)
+        );
+
+        let program = fs::read_to_string(folder.join("program.c")).expect("the program");
+        assert!(!program.contains("math.h"), "{program}");
+    }
+
+    let run = |folder: &Path, arguments: &str| {
+        let ran = std::process::Command::new(folder.join("program"))
+            .args(arguments.split(' '))
+            .output()
+            .expect("it runs");
+
+        let printed = format!(
+            "{}{}",
+            String::from_utf8_lossy(&ran.stdout),
+            String::from_utf8_lossy(&ran.stderr)
+        );
+
+        (ran.status.code(), printed.trim().to_string())
+    };
+
+    let gives = |answer: &str| (Some(0), answer.to_string());
+    let too_big = (Some(1), "a whole number doesn't fit in 32 bits".to_string());
+
+    // What each gives with checks on, and with them off.
+    let cases = [
+        ("round 5 2", gives("2"), "2"),
+        ("round 7 2", gives("4"), "4"),
+        ("round -3 2", gives("-2"), "-2"),
+        ("round -5 2", gives("-2"), "-2"),
+        ("floor -5 2", gives("-3"), "-3"),
+        ("floor 5 2", gives("2"), "2"),
+        ("round 2147483647 1", gives("2147483647"), "2147483647"),
+        ("floor -2147483648 1", gives("-2147483648"), "-2147483648"),
+        ("round_times 65536 32768", too_big.clone(), "2147483647"),
+        ("floor_times -65536 32769", too_big.clone(), "-2147483648"),
+        ("round 1 0", too_big.clone(), "2147483647"),
+        ("floor -1 0", too_big.clone(), "-2147483648"),
+        ("round 0 0", too_big.clone(), "0"),
+    ];
+
+    for (arguments, expected, without_checks) in cases {
+        assert_eq!(run(&checked, arguments), expected, "{arguments}");
+        assert_eq!(
+            run(&unchecked, arguments),
+            gives(without_checks),
+            "{arguments} without checks"
+        );
+    }
+
+    fs::remove_dir_all(checked).ok();
+    fs::remove_dir_all(unchecked).ok();
+}

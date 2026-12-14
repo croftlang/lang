@@ -329,3 +329,75 @@ fn a_known_shift_amount_from_0_to_31_is_fine() {
 
     assert_eq!(errors(&source), Vec::<String>::new());
 }
+
+#[test]
+fn whole_numbers_and_floats_convert_both_ways() {
+    let source = sums(
+        "fn width(pixels: Int): Float = 2.0 * pixels.to_float()\n\
+         fn nearest(x: Float): Int = x.round()\n\
+         fn below(x: Float): Int = x.floor()\n\
+         fn edges(): Int = (2147483647.4).round() + (-2147483648.5).round() + (-2147483648.0).floor()",
+    );
+
+    assert_eq!(errors(&source), Vec::<String>::new());
+}
+
+#[test]
+fn a_float_is_never_an_int_without_a_method() {
+    let source = sums("fn width(pixels: Int): Float = pixels");
+
+    assert_error(&source, "expected `Float`, found `Int`");
+
+    let source = sums("fn width(x: Float): Int = x");
+
+    assert_error(&source, "expected `Int`, found `Float`");
+}
+
+#[test]
+fn rounding_a_known_float_past_32_bits_is_an_error() {
+    let source = sums(
+        "fn big(): Int = (3000000000.0).round()\n\
+         fn half(): Int = (2147483647.5).round()\n\
+         fn low(): Int = (-2147483648.5).floor()",
+    );
+
+    assert_eq!(
+        errors(&source),
+        vec![
+            "`3000000000.0.round()` gives 3000000000, which doesn't fit in 32 bits",
+            "`2147483647.5.round()` gives 2147483648, which doesn't fit in 32 bits",
+            "`(-2147483648.5).floor()` gives -2147483649, which doesn't fit in 32 bits",
+        ]
+    );
+}
+
+#[test]
+fn a_known_float_past_32_bits_says_what_it_works_out() {
+    let source = sums(
+        "const BIG: Float = 2147483647.0\n\
+         fn next(): Int = (BIG + 1.0).floor()\n\
+         fn twice(): Int = {\n let big = BIG + BIG\n big.round()\n}",
+    );
+
+    assert_eq!(
+        errors(&source),
+        vec![
+            "`(BIG + 1.0).floor()` works out `2147483648.0.floor()`, which gives 2147483648 \
+             and doesn't fit in 32 bits",
+            "`big.round()` works out `4294967294.0.round()`, which gives 4294967294 \
+             and doesn't fit in 32 bits",
+        ]
+    );
+}
+
+#[test]
+fn a_call_that_rounds_a_known_float_past_32_bits_is_an_error() {
+    let source =
+        sums("fn nearest(x: Float): Int = x.round()\n fn big(): Int = nearest(10000000000.0)");
+
+    assert_error(
+        &source,
+        "`nearest(10000000000.0)` works out `10000000000.0.round()`, which gives 10000000000 \
+         and doesn't fit in 32 bits",
+    );
+}

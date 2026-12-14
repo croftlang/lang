@@ -349,6 +349,52 @@ pub(crate) fn negate_fault(operand: &Known) -> Option<Fault> {
     })
 }
 
+/// The whole number `round()` or `floor()` gives for a known number: `round`
+/// takes the nearest, and a half goes to the even one, as it does when the
+/// program runs; `floor` takes the largest whole number not above it.
+/// `None` for any other method, or a value that isn't a number.
+pub(crate) fn whole_number(method: &str, value: &Known) -> Option<i128> {
+    let Known::Number { units, places } = value else {
+        return None;
+    };
+
+    let scale = 10_i128.checked_pow(*places)?;
+    let below = units.div_euclid(scale);
+    let rest = units.rem_euclid(scale);
+
+    match method {
+        "floor" => Some(below),
+        "round" => Some(match (rest * 2).cmp(&scale) {
+            Ordering::Less => below,
+            Ordering::Greater => below + 1,
+            Ordering::Equal => below + below.rem_euclid(2),
+        }),
+        _ => None,
+    }
+}
+
+/// What `round()` or `floor()` on a known number does that has no answer
+/// in 32 bits: `(3000000000.0).round()` gives 3000000000.
+pub(crate) fn whole_number_fault(method: &str, value: &Known) -> Option<Fault> {
+    let answer = whole_number(method, value)?;
+
+    if fits(answer) {
+        return None;
+    }
+
+    let number = value.describe();
+
+    let number = match number.starts_with('-') {
+        true => format!("({number})"),
+        false => number,
+    };
+
+    Some(Fault {
+        operation: format!("{number}.{method}()"),
+        outcome: Outcome::DoesNotFit(answer),
+    })
+}
+
 /// `value` shifted by `amount` as the 32 bits of an `Int` are, through
 /// `shift`; `None` for an amount outside 0 to 31.
 fn shifted(value: i128, amount: i128, shift: fn(i32, u32) -> i32) -> Option<i128> {
@@ -449,6 +495,49 @@ mod tests {
     fn decimals_are_described_as_written() {
         assert_eq!(Known::decimal("120.00").unwrap().describe(), "120.00");
         assert_eq!(Known::decimal("0.05").unwrap().describe(), "0.05");
+    }
+
+    #[test]
+    fn round_takes_a_half_to_the_even_whole_number() {
+        let round = |text: &str| whole_number("round", &Known::decimal(text).unwrap());
+
+        assert_eq!(round("2.5"), Some(2));
+        assert_eq!(round("3.5"), Some(4));
+        assert_eq!(round("-1.5"), Some(-2));
+        assert_eq!(round("-2.5"), Some(-2));
+        assert_eq!(round("2.51"), Some(3));
+        assert_eq!(round("-0.4"), Some(0));
+    }
+
+    #[test]
+    fn floor_takes_the_whole_number_below() {
+        let floor = |text: &str| whole_number("floor", &Known::decimal(text).unwrap());
+
+        assert_eq!(floor("2.5"), Some(2));
+        assert_eq!(floor("-2.5"), Some(-3));
+        assert_eq!(floor("-2.0"), Some(-2));
+        assert_eq!(floor("7"), Some(7));
+    }
+
+    #[test]
+    fn a_whole_number_past_32_bits_is_a_fault() {
+        let low = Known::decimal("-2147483648.5").unwrap();
+        let high = Known::decimal("2147483647.5").unwrap();
+
+        assert!(whole_number_fault("round", &low).is_none());
+        assert!(whole_number_fault("floor", &high).is_none());
+        assert_eq!(
+            whole_number_fault("floor", &low).map(|fault| fault.describe("x.floor()")),
+            Some(
+                "`x.floor()` works out `(-2147483648.5).floor()`, which gives -2147483649 \
+                 and doesn't fit in 32 bits"
+                    .to_string()
+            )
+        );
+        assert_eq!(
+            whole_number_fault("round", &high).map(|fault| fault.outcome),
+            Some(Outcome::DoesNotFit(2_147_483_648))
+        );
     }
 
     /// The program counts a string's UTF-8 bytes when it runs, so the

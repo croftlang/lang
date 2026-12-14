@@ -81,7 +81,7 @@ const FLOAT_LIBRARY: &str = "-lm";
 /// that zsdcc builds in a minute or two. `values`, `more_lists`, `more_text`,
 /// `bounded_lists`, `bounded_bytes` and `encoding` run too, but take zsdcc from several
 /// minutes to a quarter of an hour each.
-const PROGRAMS: [&str; 42] = [
+const PROGRAMS: [&str; 43] = [
     "borrowed_strings",
     "bounded_strings",
     "c_names",
@@ -98,6 +98,7 @@ const PROGRAMS: [&str; 42] = [
     "factories",
     "failing_constraints",
     "flags",
+    "float_conversions",
     "float_ranges",
     "float_text",
     "floats",
@@ -337,6 +338,48 @@ fn works_out_whole_numbers_in_32_bits_where_int_has_16_bits() {
         let found = run_on_z88dk(&z80, &ARITHMETIC);
 
         for ((case, expected), found) in ARITHMETIC.iter().zip(expected).zip(found) {
+            assert_eq!(found, expected, "{case} for the {target} target");
+        }
+
+        fs::remove_dir_all(desktop).ok();
+        fs::remove_dir_all(z80).ok();
+    }
+}
+
+/// `round` and `floor` give the same whole numbers, and stop with the same
+/// message past 32 bits, where `int` has 16 bits and a `Float` has 32 bits
+/// as on the desktop. `round 2147483647 1` isn't among them: a 32-bit
+/// `Float` can't hold 2147483647, so `to_float` gives 2147483520 there.
+#[test]
+fn rounds_floats_to_whole_numbers_where_int_has_16_bits() {
+    if !has_c_compiler() || !has_z88dk() {
+        eprintln!("skipping: no C compiler, or no docker with the {IMAGE} image");
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/float_conversions");
+    let cases = [
+        "round 5 2",
+        "round 7 2",
+        "round -3 2",
+        "round -5 2",
+        "floor -5 2",
+        "floor 5 2",
+        "floor -2147483648 1",
+        "round_times 65536 32768",
+        "floor_times -65536 32769",
+        "round 1 0",
+        "floor -1 0",
+    ];
+
+    for target in ["edges", "edges_unchecked"] {
+        let desktop = generate(&source, target, &format!("float_{target}_z88dk_desktop"));
+        let z80 = generate(&source, target, &format!("float_{target}_z88dk"));
+
+        let expected = run_on_desktop(&desktop, &cases);
+        let found = run_on_z88dk_linking(&z80, FLOAT_LIBRARY, &cases);
+
+        for ((case, expected), found) in cases.iter().zip(expected).zip(found) {
             assert_eq!(found, expected, "{case} for the {target} target");
         }
 
