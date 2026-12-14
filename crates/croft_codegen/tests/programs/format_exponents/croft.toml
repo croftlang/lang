@@ -1,0 +1,5 @@
+[package]
+name = "format_exponents"
+
+[target.test]
+main = "Show.run"

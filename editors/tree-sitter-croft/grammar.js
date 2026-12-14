@@ -658,7 +658,11 @@ module.exports = grammar({
 
     integer: _ => token(choice(/0x[0-9A-Fa-f_]+/, /0b[01_]+/, /[0-9][0-9_]*/)),
 
-    float: _ => /[0-9][0-9_]*\.[0-9][0-9_]*/,
+    // `2.5`, or a number with an exponent such as `1.5e-3` or `1e9`.
+    float: _ => token(choice(
+      /[0-9][0-9_]*\.[0-9][0-9_]*/,
+      /[0-9][0-9_]*(\.[0-9][0-9_]*)?[eE][+-]?[0-9_]*[0-9][0-9_]*/,
+    )),
 
     // `"Hello, {name}"`. A string can run over several lines and keeps its
     // text as written. The compiler knows seven escapes: \n, \r, \t, \", \\,

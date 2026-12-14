@@ -15,7 +15,14 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             return Type::Float;
         };
 
-        let written = text.split_once('.').map_or(0, |(_, after)| after.len());
+        // An exponent moves the point, so `1.5e-3` has four places. One
+        // too far to write out has more places than any `Decimal`, or is
+        // too large for one.
+        let written = match croft_syntax::number::written_out(text) {
+            Some(digits) => digits.split_once('.').map_or(0, |(_, after)| after.len()),
+            None if text.contains("e-") || text.contains("E-") => usize::MAX,
+            None => 0,
+        };
 
         if written > *places as usize {
             let message = format!("`{text}` has more than {places} decimal places");
@@ -57,7 +64,8 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             return;
         }
 
-        let written_zero = digits.chars().all(|c| c == '0' || c == '.');
+        let mantissa = digits.split(['e', 'E']).next().unwrap_or_default();
+        let written_zero = mantissa.chars().all(|c| c == '0' || c == '.');
 
         if number == 0.0 && !written_zero {
             let message = format!(

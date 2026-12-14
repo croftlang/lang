@@ -7,7 +7,9 @@ use crate::token::TokenKind;
 
 impl<'a> Lexer<'a> {
     /// Reads a number: decimal, hex after `0x` or binary after `0b`, with `_`
-    /// separators allowed, or a `Float` when a `.` and digits follow.
+    /// separators allowed, or a `Float` when a `.` and digits follow, or an
+    /// exponent: `e` or `E`, perhaps a `+` or `-`, then digits, as in
+    /// `1.5e-3` or `1e9`.
     pub(crate) fn read_number(
         &mut self,
         first: char,
@@ -39,6 +41,36 @@ impl<'a> Lexer<'a> {
             self.advance();
             text.push('.');
             text += &self.read_digits(|c| c.is_ascii_digit());
+        }
+
+        // An exponent makes a `Float` even with no point, as in `1e9`.
+        if let Some(e) = self.peek().filter(|c| matches!(c, 'e' | 'E')) {
+            self.advance();
+            text.push(e);
+
+            if let Some(sign) = self.peek().filter(|c| matches!(c, '+' | '-')) {
+                self.advance();
+                text.push(sign);
+            }
+
+            let digits = self.read_digits(|c| c.is_ascii_digit());
+
+            if digits.is_empty() {
+                let (mantissa, exponent) = text.split_at(text.find(['e', 'E']).unwrap_or(0));
+
+                return Err(Diagnostic::new(
+                    format!(
+                        "`{text}` needs digits after the `{exponent}`, as in `{mantissa}e3` or `{mantissa}e-3`"
+                    ),
+                    start,
+                ));
+            }
+
+            text += &digits;
+            return Ok(TokenKind::Float(text));
+        }
+
+        if is_float {
             return Ok(TokenKind::Float(text));
         }
 

@@ -1110,3 +1110,62 @@ context Site {
               (imported_name
                 (path
                   (identifier))))))))))
+
+================================================================================
+A Float can end in an exponent
+================================================================================
+
+context Orbits
+
+const SOLAR_MASS: Float = 3.94784176043574344e+01
+const SMALL: Float = 1.5e-3
+const BILLION: Float = 1e9
+const AVOGADRO: Float = 6.02E23
+const MASK: Int = 0x1e5
+
+fn scaled(p: Point): Float = p.e * 2.5e+00
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (context_declaration
+    (type_identifier)
+    (const_declaration
+      (identifier)
+      (type
+        (type_identifier))
+      (float))
+    (const_declaration
+      (identifier)
+      (type
+        (type_identifier))
+      (float))
+    (const_declaration
+      (identifier)
+      (type
+        (type_identifier))
+      (float))
+    (const_declaration
+      (identifier)
+      (type
+        (type_identifier))
+      (float))
+    (const_declaration
+      (identifier)
+      (type
+        (type_identifier))
+      (integer))
+    (function_declaration
+      (identifier)
+      (parameters
+        (parameter
+          (identifier)
+          (type
+            (type_identifier))))
+      (type
+        (type_identifier))
+      (binary_expression
+        (field_expression
+          (identifier)
+          (field_identifier))
+        (float)))))

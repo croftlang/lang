@@ -47,6 +47,61 @@ fn reads_numbers() {
 }
 
 #[test]
+fn reads_floats_with_exponents() {
+    assert_eq!(
+        token_kinds("1.5e-3 6.02E23 1e9 2.5e+00 1_000.5e1_0"),
+        vec![
+            TokenKind::Float("1.5e-3".into()),
+            TokenKind::Float("6.02E23".into()),
+            TokenKind::Float("1e9".into()),
+            TokenKind::Float("2.5e+00".into()),
+            TokenKind::Float("1000.5e10".into()),
+            TokenKind::EndOfFile,
+        ]
+    );
+}
+
+#[test]
+fn keeps_hex_and_fields_called_e_apart_from_exponents() {
+    assert_eq!(
+        token_kinds("0x1e5 1.e5 point.e5"),
+        vec![
+            TokenKind::Int(0x1e5),
+            TokenKind::Int(1),
+            TokenKind::Dot,
+            TokenKind::Identifier("e5".into()),
+            TokenKind::Identifier("point".into()),
+            TokenKind::Dot,
+            TokenKind::Identifier("e5".into()),
+            TokenKind::EndOfFile,
+        ]
+    );
+}
+
+#[test]
+fn reports_an_exponent_with_no_digits() {
+    let cases = [
+        (
+            "1.5e",
+            "`1.5e` needs digits after the `e`, as in `1.5e3` or `1.5e-3`",
+        ),
+        (
+            "1.5e+ 2",
+            "`1.5e+` needs digits after the `e+`, as in `1.5e3` or `1.5e-3`",
+        ),
+        (
+            "1E-x",
+            "`1E-` needs digits after the `E-`, as in `1e3` or `1e-3`",
+        ),
+    ];
+
+    for (source, expected) in cases {
+        let error = tokenize(source, SourceId(0)).expect_err(source);
+        assert_eq!(error.message, expected);
+    }
+}
+
+#[test]
 fn reads_operators() {
     assert_eq!(
         token_kinds("-> != ? <="),
