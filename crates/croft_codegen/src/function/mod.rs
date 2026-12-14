@@ -36,6 +36,8 @@ mod inferred;
 mod interpolation;
 /// Issuing commands and raising events.
 mod issue;
+/// Places a list is known to have.
+mod known;
 /// The `Length` of the place a value is written to.
 mod length;
 /// List methods and literals.
@@ -166,6 +168,9 @@ pub struct Writer<'g, 'a> {
     /// C names holding a whole number whose values are known, such as a
     /// parameter with a `Range` or a `let` of a sum of two of them.
     pub(crate) ranges: HashMap<String, range::Span>,
+    /// C names holding a list known to have at least so many items, such
+    /// as a parameter whose `Length` is checked.
+    fewest: HashMap<String, i64>,
     /// What's known of each whole-number expression's values, so arithmetic
     /// that reads a long sum doesn't work the whole sum out again. Names
     /// and ranges coming or going forget it all.
@@ -232,6 +237,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             handed: Vec::new(),
             free: Vec::new(),
             ranges: HashMap::new(),
+            fewest: HashMap::new(),
             known_ranges: Default::default(),
             let_constraints: HashMap::new(),
             let_types: HashMap::new(),

@@ -10,11 +10,12 @@ use crate::names::c_field;
 use crate::types::bounds::{is_bytes, list_item, unbounded};
 
 impl<'g, 'a> Writer<'g, 'a> {
-    /// `list.name(arguments)`, on `list`, a list of type `list_type`.
+    /// `list.name(arguments)`, on `list`, a list of type `list_type`. When
+    /// `known`, the list always has the place `get` or `set` is given.
     pub fn list_method(
         &mut self,
         list: &str,
-        list_type: &Type,
+        (list_type, known): (&Type, bool),
         name: &str,
         arguments: &[Argument],
         ty: &Type,
@@ -69,7 +70,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         if name == "set" {
-            return self.set_item(list, list_type, arguments, ty);
+            return self.set_item(list, (list_type, known), arguments, ty);
         }
 
         if name == "fold" {
@@ -120,6 +121,16 @@ impl<'g, 'a> Writer<'g, 'a> {
                 if name == "remove" {
                     self.clear_unused(&temp, ty);
                 }
+            }
+            "get" if known => {
+                let position = first(self, &Type::Int);
+
+                self.line(format!("{temp}.some = 1;"));
+                self.copy_whole(
+                    &format!("{temp}.value"),
+                    &format!("{list}.items[{position}]"),
+                    item,
+                );
             }
             "get" => {
                 let position = first(self, &Type::Int);
@@ -355,11 +366,12 @@ impl<'g, 'a> Writer<'g, 'a> {
     }
 
     /// `list.set(place, item)`: a copy of `list`, a list of `list_type`, with
-    /// the item at `place` changed to `item`.
+    /// the item at `place` changed to `item`. When `known`, the list always
+    /// has that place.
     fn set_item(
         &mut self,
         list: &str,
-        list_type: &Type,
+        (list_type, known): (&Type, bool),
         arguments: &[Argument],
         ty: &Type,
     ) -> String {
@@ -370,7 +382,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         let (at, changed) = self.place_and_item(&place.value, &item.value, ty);
         let temp = self.temp(ty);
         self.copy_into(&temp, list, list_type, ty);
-        self.write_item(&temp, ty, &at, changed);
+        self.write_item(&temp, (ty, known), &at, changed);
 
         temp
     }
@@ -407,8 +419,9 @@ impl<'g, 'a> Writer<'g, 'a> {
             return false;
         }
 
+        let known = self.has_place(receiver, &place.value, ty);
         let (at, changed) = self.place_and_item(&place.value, &item.value, ty);
-        self.write_item(target, ty, &at, changed);
+        self.write_item(target, (ty, known), &at, changed);
 
         true
     }
@@ -437,11 +450,24 @@ impl<'g, 'a> Writer<'g, 'a> {
 
     /// Writes `item` at the place `at` of `list`, a list of `ty`. A place
     /// the list doesn't have stops a checked build, and an unchecked one
-    /// leaves the list as it was.
-    fn write_item(&mut self, list: &str, ty: &Type, at: &str, (item, given): (String, Type)) {
+    /// leaves the list as it was. When `known`, the list always has it, so
+    /// the item is just written.
+    fn write_item(
+        &mut self,
+        list: &str,
+        (ty, known): (&Type, bool),
+        at: &str,
+        (item, given): (String, Type),
+    ) {
         let Some(kept) = list_item(ty).cloned() else {
             return;
         };
+
+        if known {
+            let slot = format!("{list}.items[{at}]");
+            self.copy_into(&slot, &item, &given, &kept);
+            return;
+        }
 
         let inside = format!("{at} >= 0 && {at} < (croft_int) {list}.length");
 
@@ -750,7 +776,7 @@ impl<'g, 'a> Writer<'g, 'a> {
     }
 
     /// The C name of an entity's identity field, and its type.
-    fn identity_field(&self, item: &Type) -> Option<(String, Type)> {
+    pub(super) fn identity_field(&self, item: &Type) -> Option<(String, Type)> {
         let entity = item.named(&[SymbolKind::Entity])?;
         let fields = self.gen.model.fields(entity);
         let (name, ty, _) = fields.into_iter().find(|(_, _, field)| field.is_identity)?;

@@ -98,6 +98,7 @@ impl<'a> Generator<'a> {
         writer.line(format!("(void) {mark};"));
         writer.bind_parameters(&parameters);
         writer.note_parameter_ranges(&parameters, &ranges);
+        writer.note_parameter_lengths(&parameters, &declared);
 
         let label = format!("{}.{}", found.name, command.name.name);
 

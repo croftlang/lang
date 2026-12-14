@@ -180,13 +180,14 @@ impl<'g, 'a> Writer<'g, 'a> {
 
                     if fresh {
                         self.bind(&name.name, c, ty);
-                        self.check_let(&name.name);
-                        continue;
+                    } else {
+                        let variable = self.variable(&c_local(&name.name), &ty);
+                        self.copy_whole(&variable, &c, &ty);
+                        self.bind(&name.name, variable, ty);
                     }
 
-                    let variable = self.variable(&c_local(&name.name), &ty);
-                    self.copy_whole(&variable, &c, &ty);
-                    self.bind(&name.name, variable, ty);
+                    let rest = &statements[index + 1..];
+                    self.note_let_fewest(&name.name, value, constraints, rest);
                     self.check_let(&name.name);
                 }
                 Statement::Set(name, value) => {

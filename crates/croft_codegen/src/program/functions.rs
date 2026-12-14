@@ -285,6 +285,7 @@ impl<'a> Generator<'a> {
         writer.task = task;
         writer.bind_parameters(&parameters);
         writer.note_parameter_ranges(&parameters, &ranges);
+        writer.note_parameter_lengths(&parameters, &constraints);
 
         let place = CheckPlace {
             context: &found.context,

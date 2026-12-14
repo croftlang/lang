@@ -4,7 +4,7 @@
 
 use std::collections::HashSet;
 
-use croft_syntax::ast::{Expr, ExprKind, InterpolatedPart, Statement};
+use croft_syntax::ast::{Expr, ExprKind, Identifier, InterpolatedPart, Statement};
 
 /// Whether `name` is read in any of these statements.
 pub fn statements_use(statements: &[Statement], name: &str) -> bool {
@@ -29,6 +29,38 @@ pub fn statements_set(statements: &[Statement], name: &str) -> bool {
         Statement::Set(target, value) => target.name == name || sets(value, name),
         Statement::Let { value, .. } | Statement::Expr(value) => sets(value, name),
     })
+}
+
+/// Whether every `set name = ...` among these statements, or in the blocks
+/// inside them, is `set name = name.set(place, item)`, which changes one
+/// item and keeps the list as long as it was.
+pub fn only_items_set(statements: &[Statement], name: &str) -> bool {
+    let mut only_items = true;
+
+    for statement in statements {
+        each_set(statement, &mut |target, value| {
+            if target.name == name && !sets_one_item(value, name) {
+                only_items = false;
+            }
+        });
+    }
+
+    only_items
+}
+
+/// Whether `value` is `name.set(place, item)`.
+fn sets_one_item(value: &Expr, name: &str) -> bool {
+    let ExprKind::Call(callee, arguments) = &value.kind else {
+        return false;
+    };
+
+    let ExprKind::Field(receiver, method) = &callee.kind else {
+        return false;
+    };
+
+    method.name == "set"
+        && arguments.len() == 2
+        && matches!(&receiver.kind, ExprKind::Name(read) if read == name)
 }
 
 /// Whether a `set name = ...` whose value reads `name` itself sits in a loop
@@ -89,23 +121,32 @@ pub fn set_from_each(statements: &[Statement]) -> Vec<HashSet<String>> {
 
 /// Adds the names `statement`, or a block inside it, `set` to `names`.
 fn names_set(statement: &Statement, names: &mut HashSet<String>) {
+    each_set(statement, &mut |target, _| {
+        names.insert(target.name.clone());
+    });
+}
+
+/// Calls `visit` with the name and value of `statement`, if it's a `set`,
+/// and of every `set` in a block anywhere inside it.
+fn each_set(statement: &Statement, visit: &mut dyn FnMut(&Identifier, &Expr)) {
     match statement {
         Statement::Set(target, value) => {
-            names.insert(target.name.clone());
-            names_set_in(value, names);
+            visit(target, value);
+            each_set_in(value, visit);
         }
-        Statement::Let { value, .. } | Statement::Expr(value) => names_set_in(value, names),
+        Statement::Let { value, .. } | Statement::Expr(value) => each_set_in(value, visit),
     }
 }
 
-/// Adds the names a block anywhere inside `value` `set`s to `names`.
-fn names_set_in(value: &Expr, names: &mut HashSet<String>) {
-    let mut inside = |value: &Expr| names_set_in(value, names);
+/// Calls `visit` with the name and value of every `set` in a block
+/// anywhere inside `value`.
+fn each_set_in(value: &Expr, visit: &mut dyn FnMut(&Identifier, &Expr)) {
+    let mut inside = |value: &Expr| each_set_in(value, visit);
 
     match &value.kind {
         ExprKind::Block(statements) => {
             for statement in statements {
-                names_set(statement, names);
+                each_set(statement, visit);
             }
         }
         ExprKind::Name(_)

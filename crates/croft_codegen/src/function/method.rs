@@ -106,7 +106,25 @@ impl<'g, 'a> Writer<'g, 'a> {
             }
             Type::List(_) => {
                 let (list, bounded) = self.eval(receiver, None);
-                self.list_method(&list, &bounded, name, arguments, ty)
+
+                // `get` and `set` at a place the list always has need no
+                // test that it's there.
+                let known = matches!(name, "get" | "set")
+                    && (arguments.first())
+                        .is_some_and(|place| self.has_place(receiver, &place.value, &bounded));
+
+                self.list_method(&list, (&bounded, known), name, arguments, ty)
+            }
+            Type::Option(_) if name == "unwrap_or" => {
+                if let Some(item) = self.known_item(receiver, arguments, ty) {
+                    return item;
+                }
+
+                let (option, bounded) = self.eval(receiver, None);
+                let Type::Option(item) = bounded else {
+                    return "0".to_string();
+                };
+                self.option_method(&option, &item, name, arguments, ty)
             }
             Type::Option(_) => {
                 let (option, bounded) = self.eval(receiver, None);
