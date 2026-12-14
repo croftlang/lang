@@ -4,6 +4,7 @@ use croft_analysis::Type;
 use croft_syntax::ast::{Argument, ExprKind};
 
 use super::Writer;
+use crate::types::bounds::{is_bytes, is_string};
 
 impl<'g, 'a> Writer<'g, 'a> {
     /// A method of `option`, an option of `item`.
@@ -20,17 +21,79 @@ impl<'g, 'a> Writer<'g, 'a> {
             return self.unwrap_or((&present, &value), item, arguments, ty);
         }
 
-        let temp = self.temp(ty);
-
         let Type::Option(mapped) = ty else {
-            return temp;
+            return self.temp(ty);
         };
+
+        let owned = self.gen.owned_type(mapped);
+
+        if is_string(&owned) || is_bytes(&owned) {
+            return self.map_text(option, item, arguments, &owned);
+        }
+
+        let temp = self.temp(ty);
 
         self.line(format!("{temp}.some = {option}.some;"));
         self.open(format!("if ({option}.some)"));
 
         let value = self.lambda(arguments, format!("{option}.value"), item, mapped);
         self.copy_whole(&format!("{temp}.value"), &value, mapped);
+        self.close();
+
+        temp
+    }
+
+    /// `option.map(lambda)` on `option`, an option of `item`, whose lambda
+    /// gives a string or `Bytes` of `mapped`. The option it gives back holds
+    /// the lambda's value in the size the value has, as `get` and `find`
+    /// keep a list item's, so `.map(w -> w.letter)` on a one-letter field is
+    /// a one-letter option copied whole, not one copied into a full string.
+    fn map_text(
+        &mut self,
+        option: &str,
+        item: &Type,
+        arguments: &[Argument],
+        mapped: &Type,
+    ) -> String {
+        // The lambda is written first, to learn the size of its value, then
+        // moved under the test for one.
+        let start = self.mark();
+
+        let made = self.in_lambda(
+            arguments,
+            format!("{option}.value"),
+            item,
+            |writer, body| writer.eval(body, Some(mapped)),
+        );
+
+        let steps = self.take_since(start);
+
+        let Some((value, made)) = made else {
+            return self.temp(&Type::option(mapped.clone()));
+        };
+
+        let same_kind =
+            is_string(&made) && is_string(mapped) || is_bytes(&made) && is_bytes(mapped);
+
+        let kept = match same_kind {
+            true => self.gen.owned_type(&made),
+            false => mapped.clone(),
+        };
+
+        let temp = self.temp(&Type::option(kept.clone()));
+        let target = format!("{temp}.value");
+
+        self.line(format!("{temp}.some = {option}.some;"));
+        self.open(format!("if ({option}.some)"));
+        self.put_back(steps);
+
+        if same_kind {
+            self.copy_into(&target, &value, &made, &kept);
+        } else {
+            let value = self.convert(value, &made, &kept);
+            self.copy_whole(&target, &value, &kept);
+        }
+
         self.close();
 
         temp
