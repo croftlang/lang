@@ -4007,6 +4007,60 @@ fn runs_more_list_methods() {
     run_program("more_lists");
 }
 
+/// find, any, all, contains and index_of stop looking once they have their
+/// answer, and give back the first match as looking at every item would. A
+/// lambda that writes with `debug` or calls a port still runs for every
+/// item, so what it shows doesn't change.
+#[test]
+fn stops_searching_lists_at_the_answer() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/list_searches");
+    let output = generate(&source, "test", "list_searches");
+    let c = fs::read_to_string(output.join("program.c")).expect("program.c");
+
+    let function = |name: &str| {
+        let start = c.find(&format!("void Searches_{name}(")).expect(name);
+        let end = start + c[start..].find("\n}\n").expect("the function's end");
+        c[start..end].to_string()
+    };
+
+    assert!(function("first_past").contains("CROFT_END_SEARCH;"));
+    assert!(!function("seen_past").contains("CROFT_END_SEARCH;"));
+
+    let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let ran = std::process::Command::new(output.join("program"))
+        .output()
+        .expect("the program runs");
+
+    assert!(
+        ran.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
+
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stderr),
+        "searches.croft:22: n = 1\nsearches.croft:22: n = 2\nsearches.croft:22: n = 3\n"
+    );
+
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "looked at 1\nlooked at 2\nlooked at 3\n"
+    );
+
+    fs::remove_dir_all(output).ok();
+}
+
 /// sort and sort_by on lists of 500 numbers, strings and values, with
 /// items that share a key kept in the order they came.
 #[test]

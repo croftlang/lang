@@ -72,6 +72,8 @@ mod result;
 mod scope;
 /// Set literals and methods.
 mod set;
+/// Expressions whose work can be left out unseen.
+mod skip;
 /// String methods.
 mod string;
 /// Tasks: `spawn`, and operations written as steps.

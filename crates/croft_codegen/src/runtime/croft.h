@@ -106,6 +106,17 @@ typedef struct {
 #define CROFT_SHIFT_RIGHT(value, amount) \
     ((croft_int) ((value) < 0 ? ~(~(value) >> (amount)) : (value) >> (amount)))
 
+/* Leaves a loop that looks through a list once the answer is known, as
+   `find`, `any`, `all`, `contains` and `index_of` do. Each still tests
+   whether it has its answer, so going on gives back the same. zsdcc,
+   z88dk's compiler, writes a long function larger for a `break` out of a
+   loop, so there it goes on through the rest of the items. */
+#ifdef __Z88DK
+#define CROFT_END_SEARCH
+#else
+#define CROFT_END_SEARCH break
+#endif
+
 /* The slot a key's hash points to first in a large map's or set's hash
    index of 1 << (32 - shift) slots: the top bits of the hash's low 32 bits
    times 2654435761 (Knuth's multiplier), so keys that are close together,

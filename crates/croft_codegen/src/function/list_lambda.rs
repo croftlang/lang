@@ -1,7 +1,7 @@
 //! List methods that call a lambda with each item.
 
 use croft_analysis::Type;
-use croft_syntax::ast::Argument;
+use croft_syntax::ast::{Argument, ExprKind};
 
 use super::Writer;
 use crate::types::bounds::list_item;
@@ -66,14 +66,30 @@ impl<'g, 'a> Writer<'g, 'a> {
             _ => self.lambda(arguments, current.clone(), item, &result),
         };
 
+        // Once the answer is known, the rest of the items are only looked at
+        // when the lambda could do something a user would see with them.
+        // `CROFT_END_SEARCH` says so; each line still tests whether it has
+        // its answer, for targets that go on.
+        let stops = self.lambda_can_skip(arguments);
+
         match name {
+            "all" if stops => {
+                self.line(format!("if (!{value}) {{ {temp} = 0; CROFT_END_SEARCH; }}"))
+            }
             "all" => self.line(format!("if (!{value}) {temp} = 0;")),
+            "any" if stops => {
+                self.line(format!("if ({value}) {{ {temp} = 1; CROFT_END_SEARCH; }}"))
+            }
             "any" => self.line(format!("if ({value}) {temp} = 1;")),
             "count" => self.line(format!("if ({value}) {temp}++;")),
             "sum" => self.line(format!("{temp} = croft_int_add({temp}, {value});")),
-            "find" => self.line(format!(
-                "if (!{temp}.some && {value}) {{ {temp}.some = 1; {temp}.value = {current}; }}"
-            )),
+            "find" => {
+                let end = if stops { " CROFT_END_SEARCH;" } else { "" };
+
+                self.line(format!(
+                    "if (!{temp}.some && {value}) {{ {temp}.some = 1; {temp}.value = {current};{end} }}"
+                ));
+            }
             "filter" => self.line(format!(
                 "if ({value}) {temp}.items[{temp}.length++] = {current};"
             )),
@@ -95,6 +111,15 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         temp
+    }
+
+    /// Whether the lambda argument's body can be left out for an item with
+    /// nothing a user could see changing, as `can_skip` decides.
+    fn lambda_can_skip(&self, arguments: &[Argument]) -> bool {
+        match arguments.first().map(|argument| &argument.value.kind) {
+            Some(ExprKind::Lambda(_, body)) => self.can_skip(body),
+            _ => false,
+        }
     }
 
     /// `list.split(lambda)`: the items between those the lambda gives back
