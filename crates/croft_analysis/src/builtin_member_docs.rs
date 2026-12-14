@@ -427,6 +427,12 @@ fn list_member(
             "Option<Int>",
             "Where `item` first is, counting from 0. `None` when it isn't there.",
         ),
+        ("set", None) => method(
+            &[&"place: Int", &format!("item: {item}")],
+            &list,
+            "A copy with the item at `place` changed to `item`, counting from 0. Written as \
+             `set items = items.set(place, item)`, it changes the list where it is.",
+        ),
         ("join", _) if *item == Type::String => method(
             &[&"separator: String"],
             "String",

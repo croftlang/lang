@@ -127,6 +127,10 @@ fn checks_list_methods_and_lambdas() {
 
     let source = game("fn f(room: Room, id: RoomId): Bool = room.enemies.contains(id)");
     assert_error(&source, "expected `EnemyId`, found `RoomId`");
+
+    // An entity is changed by its identity, with `replace`, never by place.
+    let source = game("fn f(room: Room): Int = room.enemies.set(0, room).length()");
+    assert_error(&source, "`List<Room.Enemy>` has no method `set`");
 }
 
 #[test]

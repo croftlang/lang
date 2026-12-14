@@ -2824,6 +2824,63 @@ fn runs_a_loop_for_the_values_its_counter_allows() {
     run_program("loop_counters");
 }
 
+/// `set` on lists of numbers, Floats, strings, values, enums and options,
+/// as a copy and in place, over a list of 1000 items. A place the list
+/// doesn't have stops a checked build, and an unchecked one leaves the
+/// list as it was.
+#[test]
+fn sets_items_of_lists() {
+    run_program("list_set");
+
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/list_set");
+    let checked_output = generate(&source, "wrong", "list_set_wrong");
+    let unchecked_output = generate(&source, "unchecked", "list_set_unchecked");
+
+    for output in [&checked_output, &unchecked_output] {
+        let built = compile(output, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+        assert!(
+            built.status.success(),
+            "{}",
+            String::from_utf8_lossy(&built.stderr)
+        );
+    }
+
+    let run = |output: &Path, argument: &str| {
+        let ran = std::process::Command::new(output.join("program"))
+            .arg(argument)
+            .output()
+            .expect("it runs");
+
+        (
+            ran.status.code(),
+            String::from_utf8_lossy(&ran.stdout).trim().to_string(),
+            String::from_utf8_lossy(&ran.stderr).trim().to_string(),
+        )
+    };
+
+    let missing = "a list has no place to set at".to_string();
+
+    for argument in ["past", "below"] {
+        assert_eq!(
+            run(&checked_output, argument),
+            (Some(1), String::new(), missing.clone())
+        );
+
+        assert_eq!(
+            run(&unchecked_output, argument),
+            (Some(0), "1,2".to_string(), String::new())
+        );
+    }
+
+    fs::remove_dir_all(checked_output).ok();
+    fs::remove_dir_all(unchecked_output).ok();
+}
+
 /// A list split at each matching item, keeping empty groups. More groups
 /// than the list of them has room for stop a checked build, and an
 /// unchecked one keeps the groups that fit.

@@ -226,6 +226,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                     let in_place = self.append_in_place(&target, &place_type, &name.name, value)
                         || self.add_item_in_place(&target, &place_type, &name.name, value)
                         || self.set_key_in_place(&target, &place_type, &name.name, value)
+                        || self.set_item_in_place(&target, &place_type, &name.name, value)
                         || self.join_in_place(
                             &target,
                             (&ty, kept_in_own_size.as_ref()),
