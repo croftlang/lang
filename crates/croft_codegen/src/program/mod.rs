@@ -68,13 +68,16 @@ const RUNTIME_SOURCE: &str = concat!(
     include_str!("../runtime/encoding.c"),
     include_str!("../runtime/debug.c")
 );
-/// The whole-number and decimal arithmetic the runtime gives, written into
-/// `program.c` rather than `croft_runtime.c`: a C compiler only inlines a
-/// function whose body it can see, and `croft_int_add` or
-/// `croft_decimal_multiply` in a loop is worth inlining.
+/// The runtime functions written into `program.c` rather than
+/// `croft_runtime.c`: a C compiler only inlines a function whose body it can
+/// see, and `croft_int_add`, `croft_decimal_multiply` or the `croft_clear`
+/// before an Option in a loop is worth inlining.
 /// The functions keep their names and prototypes in croft.h, so runtime
 /// functions still call them, and an 8-bit build has each one once.
-const ARITHMETIC_SOURCE: &str = include_str!("../runtime/arithmetic.c");
+const INLINED_SOURCE: &str = concat!(
+    include_str!("../runtime/arithmetic.c"),
+    include_str!("../runtime/clear.c")
+);
 
 impl<'a> Generator<'a> {
     /// Every generated file: the header, the program's C file and the C
@@ -185,8 +188,8 @@ impl<'a> Generator<'a> {
             croft_analysis::manifest::GENERATED_FILES;
 
         // `croft_fail` is always kept: `CROFT_CHECK` in croft.h calls it.
-        let [runtime_source, mut arithmetic]: [String; 2] = runtime::trim_parts(
-            &[RUNTIME_SOURCE, ARITHMETIC_SOURCE],
+        let [runtime_source, mut inlined]: [String; 2] = runtime::trim_parts(
+            &[RUNTIME_SOURCE, INLINED_SOURCE],
             &runtime::with_macros(
                 RUNTIME_HEADER,
                 &format!("croft_fail\n{header}{source}{reached}"),
@@ -195,14 +198,14 @@ impl<'a> Generator<'a> {
         .try_into()
         .expect("a trimmed text for each part");
 
-        if !arithmetic.is_empty() {
-            arithmetic.push('\n');
+        if !inlined.is_empty() {
+            inlined.push('\n');
         }
 
         // Only a program that takes a square root includes <math.h>, which
         // some 8-bit compilers don't have.
-        if crate::function::mentions(&arithmetic, "croft_float_sqrt") {
-            arithmetic.insert_str(0, "#include <math.h>\n\n");
+        if crate::function::mentions(&inlined, "croft_float_sqrt") {
+            inlined.insert_str(0, "#include <math.h>\n\n");
         }
 
         // A check that fails inside a task ends only that task.
@@ -229,7 +232,7 @@ impl<'a> Generator<'a> {
             GeneratedFile {
                 name: source_file.to_string(),
                 contents: format!(
-                    "{banner}{features}#include \"{header_file}\"\n\n{arithmetic}{source}"
+                    "{banner}{features}#include \"{header_file}\"\n\n{inlined}{source}"
                 ),
             },
         ];
