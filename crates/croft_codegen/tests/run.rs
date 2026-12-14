@@ -4696,6 +4696,51 @@ fn works_out_fallbacks_only_when_needed() {
     fs::remove_dir_all(output).ok();
 }
 
+/// An option's `map` keeps the string or `Bytes` its lambda gives in that
+/// value's own size, with checks on and off: a one-letter field is copied
+/// whole into a one-letter option, not into a full string through
+/// `croft_string_copy`, and a field longer than a full string isn't cut to
+/// 32 characters or stopped there.
+#[test]
+fn keeps_the_size_an_option_map_gives() {
+    run_program("option_map_sizes");
+
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/option_map_sizes");
+    let output = generate(&source, "unchecked", "option_map_sizes_unchecked");
+    let c = fs::read_to_string(output.join("program.c")).expect("program.c");
+
+    let start = c.find("void Maps_Check_line(").expect("line");
+    let end = start + c[start..].find("\n}\n").expect("the function's end");
+    let line = &c[start..end];
+
+    assert!(line.contains("croft_option_text_1 "), "{line}");
+    assert!(!line.contains("croft_string_copy"), "{line}");
+
+    let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let ran = std::process::Command::new(output.join("program"))
+        .output()
+        .expect("the program runs");
+
+    assert!(
+        ran.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
+
+    fs::remove_dir_all(output).ok();
+}
+
 /// The domain passes up an enum of errors that includes an aggregate with none yet,
 /// and services pass up that aggregate's factory and command results through it.
 #[test]

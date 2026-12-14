@@ -383,7 +383,7 @@ impl<'g, 'a> Writer<'g, 'a> {
     /// Writes the body of the lambda argument with its parameter naming
     /// `item`, of `item_type`, through `write`; nothing when the first
     /// argument isn't a lambda.
-    fn in_lambda<T>(
+    pub(super) fn in_lambda<T>(
         &mut self,
         arguments: &[Argument],
         item: String,
