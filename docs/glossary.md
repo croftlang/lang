@@ -904,7 +904,8 @@ list holds, stops the program rather than being cut short.
 ### Console
 The port in `Std.Console` that prints and reads lines, with no import
 needed: `Console.print("hello")` in a service or domain that lists it in
-`calls`, `Console.print_error` for the error output, and
+`calls`, `Console.write` and `Console.write_bytes` for text and bytes
+without a new line, `Console.print_error` for the error output, and
 `Console.read_line()` for an `Option<String>`, None at the end of the input.
 Every target supplies it, so `croft.toml` names no adapter for it. A
 program's own port called `Console` replaces it.

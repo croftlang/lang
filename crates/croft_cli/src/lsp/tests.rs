@@ -478,6 +478,8 @@ fn a_built_in_port_is_shown_as_if_declared() {
     assert!(
         hover.contains(
             "port Console {\n  fn print(text: String): Unit\n  \
+             fn write(text: String): Unit\n  \
+             fn write_bytes(bytes: Bytes): Unit\n  \
              fn print_error(text: String): Unit\n  \
              fn read_line(): Option<String>\n}"
         ),

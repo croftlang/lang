@@ -253,8 +253,9 @@ fn run_on_z88dk_linking(folder: &Path, links: &str, cases: &[&str]) -> Vec<(Opti
         .map(|number| {
             let exited = fs::read_to_string(folder.join(format!("exited_{number}")))
                 .expect("how the run exited");
-            let printed = fs::read_to_string(folder.join(format!("printed_{number}")))
-                .expect("what the run printed");
+            let printed =
+                fs::read(folder.join(format!("printed_{number}"))).expect("what the run printed");
+            let printed = String::from_utf8_lossy(&printed);
 
             (
                 exited.trim().parse().ok(),
@@ -712,4 +713,66 @@ fn finds_keys_through_a_hash_index_where_int_has_16_bits() {
     for output in [checks, desktop, z80] {
         fs::remove_dir_all(output).ok();
     }
+}
+
+/// The bytes the program wrote in what the simulator prints: after the line
+/// it echoes as it reads the input, and before the new line and count of
+/// ticks it ends with.
+fn bytes_the_program_wrote(printed: &[u8]) -> &[u8] {
+    let after_echo = match printed.iter().position(|&byte| byte == b'\n') {
+        Some(at) => &printed[at + 1..],
+        None => printed,
+    };
+
+    let ticks = after_echo.windows(6).rposition(|part| part == b"Ticks:");
+
+    let before_ticks = match ticks {
+        Some(at) => &after_echo[..at],
+        None => after_echo,
+    };
+
+    before_ticks.strip_suffix(b"\n").unwrap_or(before_ticks)
+}
+
+/// `Console.write` and `Console.write_bytes` write a character at a time
+/// where `int` has 16 bits, in order with `Console.print`, so the bytes
+/// match the desktop's, 0 and 255 included. z88dk's test machine starts a
+/// new line for a byte 13, as it does for 10, so that one shows as 10.
+#[test]
+fn writes_text_and_bytes_where_int_has_16_bits() {
+    if !has_c_compiler() || !has_z88dk() {
+        eprintln!("skipping: no C compiler, or no docker with the {IMAGE} image");
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/console_output");
+    let desktop = generate(&source, "test", "console_output_z88dk_desktop");
+    let z80 = generate(&source, "test", "console_output_z88dk");
+
+    let built = compile(&desktop, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let ran = Command::new(desktop.join("program"))
+        .args(["one", "two"])
+        .output()
+        .expect("it runs");
+
+    let expected: Vec<u8> = (ran.stdout.iter())
+        .map(|&byte| if byte == b'\r' { b'\n' } else { byte })
+        .collect();
+
+    let found = run_on_z88dk(&z80, &["one two"]);
+    let printed = fs::read(z80.join("printed_1")).expect("what the run printed");
+
+    assert_eq!(found[0].0, Some(0), "{}", found[0].1);
+    assert_eq!(bytes_the_program_wrote(&printed), expected.as_slice());
+    assert!(expected.contains(&0) && expected.contains(&255));
+
+    fs::remove_dir_all(desktop).ok();
+    fs::remove_dir_all(z80).ok();
 }

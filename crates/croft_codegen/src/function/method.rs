@@ -205,6 +205,8 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         match (port.name.as_str(), name) {
             ("Console", "print_error") => self.call_into("croft_console_print_error", passed, ty),
+            ("Console", "write") => self.call_into("croft_console_write", passed, ty),
+            ("Console", "write_bytes") => self.call_into("croft_console_write_bytes", passed, ty),
             ("Console", _) => self.call_into("croft_console_print", passed, ty),
             ("Environment", _) => self.environment_get(passed, ty),
             _ => self.call_into("croft_process_exit", passed, ty),
