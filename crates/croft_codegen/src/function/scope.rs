@@ -133,6 +133,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             Some(index) => {
                 let (_, name) = self.free.remove(index);
                 self.bounded.remove(&name);
+                self.fewest.remove(&name);
                 self.typed(name, ty)
             }
             None => self.variable("t", ty),

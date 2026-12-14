@@ -2971,6 +2971,78 @@ fn sets_items_of_lists() {
     fs::remove_dir_all(unchecked_output).ok();
 }
 
+/// `get` and `set` at places a list is known to have, from a `Length` or
+/// the items it was made with, give the same answers as at places it may
+/// not have, with checks on and off.
+#[test]
+fn reads_and_sets_known_places() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/known_places");
+
+    for target in ["test", "unchecked"] {
+        let output = generate(&source, target, "known_places");
+        let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+        assert!(
+            built.status.success(),
+            "{target}: {}",
+            String::from_utf8_lossy(&built.stderr)
+        );
+
+        let ran = std::process::Command::new(output.join("program"))
+            .output()
+            .expect("it runs");
+
+        assert!(
+            ran.status.success(),
+            "{target}: {}",
+            String::from_utf8_lossy(&ran.stderr)
+        );
+
+        fs::remove_dir_all(output).ok();
+    }
+}
+
+/// A place a list is known to have is read with no option and no test that
+/// it's there, and set with no guard. With checks off a `Length` isn't
+/// checked, so only a list's own items count.
+#[test]
+fn reads_known_places_with_no_test() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/known_places");
+    let checked = generate(&source, "test", "known_places_c");
+    let unchecked = generate(&source, "unchecked", "known_places_c");
+    let checked_c = fs::read_to_string(checked.join("program.c")).expect("program.c");
+    let unchecked_c = fs::read_to_string(unchecked.join("program.c")).expect("program.c");
+
+    let moved = function_body(&checked_c, "void Places_Check_moved(");
+    assert!(moved.contains("t = v_bodies.items[v_i];"), "{moved}");
+    assert!(moved.contains("v_bodies.items[at] = t_3;"), "{moved}");
+    assert!(!moved.contains("no place to set at"), "{moved}");
+    assert!(!moved.contains("croft_option"), "{moved}");
+
+    // A counter past the fewest items still gives back the fallback.
+    let total = function_body(&checked_c, "void Places_Check_total(");
+    assert_eq!(total.matches(".length").count(), 1, "{total}");
+
+    let field = function_body(&checked_c, "void Places_Check_named(");
+    assert!(field.contains("= (*p_pair).items.items[0];"), "{field}");
+
+    let moved = function_body(&unchecked_c, "void Places_Check_moved(");
+    assert!(moved.contains("no place to set at"), "{moved}");
+
+    for program in [&checked_c, &unchecked_c] {
+        let doubled = function_body(program, "void Places_Check_doubled(");
+        assert!(!doubled.contains("no place to set at"), "{doubled}");
+        assert!(!doubled.contains("croft_option"), "{doubled}");
+    }
+
+    fs::remove_dir_all(checked).ok();
+    fs::remove_dir_all(unchecked).ok();
+}
+
 /// A list split at each matching item, keeping empty groups. More groups
 /// than the list of them has room for stop a checked build, and an
 /// unchecked one keeps the groups that fit.
