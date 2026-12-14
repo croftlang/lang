@@ -1,6 +1,6 @@
 //! The built-in methods of lists.
 
-use croft_syntax::ast::{Argument, ExprKind};
+use croft_syntax::ast::{Argument, Expr, ExprKind};
 use croft_syntax::Span;
 
 use super::method::entity_of;
@@ -10,9 +10,10 @@ use crate::types::Type;
 
 impl<'c, 'a> BodyChecker<'c, 'a> {
     /// A list of entities is also looked up, replaced and removed by identity.
+    /// `written` is the list the method is called on, as written.
     pub(super) fn list_method(
         &mut self,
-        item: &Type,
+        (written, item): (&Expr, &Type),
         name: &str,
         arguments: &[Argument],
         span: Span,
@@ -67,6 +68,12 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             "add" => self.fixed(name, arguments, std::slice::from_ref(item), list, span),
             "insert" => {
                 self.check_insert_place(arguments);
+                self.fixed(name, arguments, &[Type::Int, item.clone()], list, span)
+            }
+            // A list of entities changes an entity by its identity, with
+            // `replace`, so it has no `set`.
+            "set" if entity_of(item).is_none() => {
+                self.check_set_place(written, arguments);
                 self.fixed(name, arguments, &[Type::Int, item.clone()], list, span)
             }
             "drop" | "take" => self.fixed(name, arguments, &[Type::Int], list, span),
@@ -185,6 +192,42 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 place.value.span,
             );
         }
+    }
+
+    /// Reports a place for `set` that's known to be below 0, or known to be
+    /// past the end of a list whose length is known.
+    fn check_set_place(&mut self, written: &Expr, arguments: &[Argument]) {
+        let Some(place) = arguments.first() else {
+            return;
+        };
+
+        let Some(Known::Number { units, places: 0 }) = self.known_local_value(&place.value) else {
+            return;
+        };
+
+        let length = match self.known_local_value(written) {
+            Some(Known::List(items)) => Some(items.len()),
+            _ => None,
+        };
+
+        let past_end = length.is_some_and(|length| units >= length as i128);
+
+        if units >= 0 && !past_end {
+            return;
+        }
+
+        let message = match length {
+            Some(0) => format!("`set` has no place to change in an empty list, found {units}"),
+            Some(length) => format!(
+                "`set` needs a place from 0 to {}, found {units}",
+                length - 1
+            ),
+            None => format!(
+                "`set` needs a place from 0 to one less than the list's length, found {units}"
+            ),
+        };
+
+        self.error(message, place.value.span);
     }
 
     /// The single lambda argument of a list method, which must give back `result`.

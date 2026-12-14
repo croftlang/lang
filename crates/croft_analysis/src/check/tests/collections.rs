@@ -94,6 +94,35 @@ fn checks_unique_and_insert() {
 }
 
 #[test]
+fn checks_set_on_lists() {
+    let source = "context Shop {\n \
+                  fn f(): List<Int> = [1, 2, 3].set(2, 9).set(0, 8)\n \
+                  fn g(names: List<String>, at: Int): List<String> = names.set(at, \"a\")\n}";
+
+    assert_eq!(errors(source), Vec::<String>::new());
+
+    assert_error(
+        "context Shop {\n fn f(): List<Int> = [1].set(0, \"a\")\n}",
+        "expected `Int`, found `String`",
+    );
+
+    assert_error(
+        "context Shop {\n fn f(): List<Int> = [1, 2, 3].set(3, 0)\n}",
+        "`set` needs a place from 0 to 2, found 3",
+    );
+
+    assert_error(
+        "context Shop {\n fn f(ids: List<Int>): List<Int> = ids.set(-1, 0)\n}",
+        "`set` needs a place from 0 to one less than the list's length, found -1",
+    );
+
+    assert_error(
+        "context Shop {\n fn f(): List<Int> = {\n  let none: List<Int> = []\n  none.set(0, 1)\n }\n}",
+        "`set` has no place to change in an empty list, found 0",
+    );
+}
+
+#[test]
 fn checks_fold() {
     let source = "context Shop {\n \
                   fn total(prices: List<Int>): Int = prices.fold(0, (total, price) -> total + price)\n \
@@ -149,7 +178,7 @@ fn offers_the_members_of_sets_and_the_new_list_methods() {
 
     let list = names(&Type::list(Type::Int));
 
-    for name in ["unique", "insert", "fold"] {
+    for name in ["unique", "insert", "fold", "set"] {
         assert!(list.contains(&name), "{name} in {list:?}");
     }
 }

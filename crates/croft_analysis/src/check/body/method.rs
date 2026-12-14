@@ -75,7 +75,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             }
             Type::Float if name == "floor" => self.fixed(name, arguments, &[], Type::Int, span),
             Type::Int if name == "to_float" => self.fixed(name, arguments, &[], Type::Float, span),
-            Type::List(item) => self.list_method(item, name, arguments, span, expected),
+            Type::List(item) => self.list_method((written, item), name, arguments, span, expected),
             Type::Map(key, value) => self.map_method(key, value, name, arguments, span),
             Type::Set(item) => self.set_method(item, name, arguments, span),
             Type::Option(item) => self.option_method(item, name, arguments, span, expected),

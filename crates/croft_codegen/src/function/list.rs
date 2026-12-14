@@ -43,8 +43,8 @@ impl<'g, 'a> Writer<'g, 'a> {
                 self.gen.keep_bound(&Type::option(item.clone()), ty)
             }
             (
-                "remove" | "replace" | "drop" | "take" | "filter" | "reverse" | "sort" | "sort_by"
-                | "unique",
+                "remove" | "replace" | "set" | "drop" | "take" | "filter" | "reverse" | "sort"
+                | "sort_by" | "unique",
                 _,
             ) => self.gen.keep_bound(list_type, ty),
             ("map", Some(mapped)) => self.gen.with_item(list_type, mapped.clone()),
@@ -66,6 +66,10 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         if name == "insert" {
             return self.insert(list, list_type, arguments, ty);
+        }
+
+        if name == "set" {
+            return self.set_item(list, list_type, arguments, ty);
         }
 
         if name == "fold" {
@@ -348,6 +352,107 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.close();
 
         temp
+    }
+
+    /// `list.set(place, item)`: a copy of `list`, a list of `list_type`, with
+    /// the item at `place` changed to `item`.
+    fn set_item(
+        &mut self,
+        list: &str,
+        list_type: &Type,
+        arguments: &[Argument],
+        ty: &Type,
+    ) -> String {
+        let [place, item] = arguments else {
+            return "0".to_string();
+        };
+
+        let (at, changed) = self.place_and_item(&place.value, &item.value, ty);
+        let temp = self.temp(ty);
+        self.copy_into(&temp, list, list_type, ty);
+        self.write_item(&temp, ty, &at, changed);
+
+        temp
+    }
+
+    /// `set items = items.set(place, item)`, where `target` is `items`, a
+    /// list of type `ty` named `name`: the item is written into the list
+    /// itself, with no copy of it. Gives back whether `value` was this and
+    /// so has been written.
+    pub fn set_item_in_place(&mut self, target: &str, ty: &Type, name: &str, value: &Expr) -> bool {
+        if list_item(ty).is_none() {
+            return false;
+        }
+
+        let ExprKind::Call(callee, arguments) = &value.kind else {
+            return false;
+        };
+
+        let ExprKind::Field(receiver, method) = &callee.kind else {
+            return false;
+        };
+
+        let [place, item] = arguments.as_slice() else {
+            return false;
+        };
+
+        let is_method = matches!(self.gen.facts.meaning(value.id), Some(Meaning::Method));
+        let is_itself = matches!(&receiver.kind, ExprKind::Name(read) if read == name);
+
+        if !is_method || method.name != "set" || !is_itself {
+            return false;
+        }
+
+        if !matches!(self.type_of(receiver, None), Type::List(_)) {
+            return false;
+        }
+
+        let (at, changed) = self.place_and_item(&place.value, &item.value, ty);
+        self.write_item(target, ty, &at, changed);
+
+        true
+    }
+
+    /// Works out a place and the item for `set` on a list of `ty`, before
+    /// anything is written, so an item that reads the list reads it as it
+    /// was. Gives back the variable holding the place, and the item with
+    /// its type.
+    fn place_and_item(&mut self, place: &Expr, item: &Expr, ty: &Type) -> (String, (String, Type)) {
+        // Read as a `croft_int`, so a place kept in an unsigned byte can be
+        // compared with zero without gcc warning that it is never below it.
+        let wanted = self.value(place, &Type::Int);
+        let at = self.raw_variable("at", "croft_int");
+        self.line(format!("{at} = {wanted};"));
+
+        let Some(kept) = list_item(ty).cloned() else {
+            return (at, ("0".to_string(), Type::Int));
+        };
+
+        let (changed, changed_type) = self.eval(item, Some(&kept));
+        let given = self.gen.keep_bound(&changed_type, &kept);
+        let changed = self.convert(changed, &changed_type, &given);
+
+        (at, (changed, given))
+    }
+
+    /// Writes `item` at the place `at` of `list`, a list of `ty`. A place
+    /// the list doesn't have stops a checked build, and an unchecked one
+    /// leaves the list as it was.
+    fn write_item(&mut self, list: &str, ty: &Type, at: &str, (item, given): (String, Type)) {
+        let Some(kept) = list_item(ty).cloned() else {
+            return;
+        };
+
+        let inside = format!("{at} >= 0 && {at} < (croft_int) {list}.length");
+
+        self.line(format!(
+            "CROFT_CHECK({inside}, \"a list has no place to set at\");"
+        ));
+
+        self.open(format!("if ({inside})"));
+        let slot = format!("{list}.items[{at}]");
+        self.copy_into(&slot, &item, &given, &kept);
+        self.close();
     }
 
     /// `list.fold(start, (total, item) -> ...)`: `total` starts as `start`,

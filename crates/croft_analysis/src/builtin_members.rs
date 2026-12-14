@@ -113,7 +113,7 @@ pub fn built_in_members(ty: &Type) -> Vec<(&'static str, MemberKind)> {
             if item.named(&[SymbolKind::Entity]).is_some() {
                 members.extend(methods(&["remove", "replace"]));
             } else {
-                members.push(("index_of", Operation));
+                members.extend(methods(&["index_of", "set"]));
             }
 
             if item.is_number() || **item == Type::String {

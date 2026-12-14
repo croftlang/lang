@@ -358,7 +358,7 @@ as many as `most`. A `Bytes` with nothing to bound it holds the target's
 the program has; a longer one going into it is cut short, and stops the
 program unless the target sets `checks = false`. Lists are kept the same way: a field, variant field, parameter,
 result or `let` that `set` changes with a `Length` holds that many items, a literal holds as many as it
-has, `filter`, `map`, `drop`, `take`, `remove`, `reverse`, `sort` and
+has, `filter`, `map`, `drop`, `take`, `remove`, `set`, `reverse`, `sort` and
 `unique` no more than the list they come from, `add` and `insert` one more, `+` as many as both, `split`
 one more than its string has characters, `lines` as many, each no more than a list of strings with
 nothing to bound it (more parts than that stop the program unless the target sets `checks = false`,
@@ -653,10 +653,10 @@ on an `Int`, and `round` and `floor` on a `Float`, which give an `Int`. Lists:
 `length`, `is_empty`, `first`, `last`, `contains`, `get`, `index_of`, `add`,
 `drop`, `take`, `reverse`, `filter`, `map`, `all`, `any`, `count`, `find`,
 `sum`, `min_by`, `max_by`, `sort_by`, `sort` for numbers and strings,
-`unique`, `insert`, `fold`, whose lambda takes the total and each item
+`unique`, `insert`, `set`, which changes the item at a place, `fold`, whose lambda takes the total and each item
 (`(total, item) -> total + item`), `split`, which gives the items between
 those its lambda gives back `true` for as one list each, empty ones included, and joining with `+`; a list of entities also has `get`, `contains`, `replace` and
-`remove` by identity. Options: `is_some`, `is_none`, `map`, `unwrap_or`.
+`remove` by identity, and has no `set`, since an entity is found by its identity. Options: `is_some`, `is_none`, `map`, `unwrap_or`.
 Results: `is_ok`, `is_err`, `map`, `map_err`, `unwrap_or`. Every method is
 called with brackets, even one that takes nothing: `names.length()`,
 `found.is_none()`, `stock.keys()`. Only fields are read without them, such as
