@@ -165,7 +165,9 @@ static int croft_tasks_soonest(int wait)
 /* Waits up to `timeout` milliseconds, or with no limit when it's -1, and
    no longer than until the earliest deadline, for a socket the tasks or
    code outside them are waiting on. Then wakes each task whose socket is
-   ready or whose deadline has passed. */
+   ready or whose deadline has passed. Before a wait that can hold the
+   program up, what it printed goes out, so a server's lines show up while
+   it waits for the next connection and aren't lost when it's stopped. */
 static void croft_tasks_ready(int timeout)
 {
     int wait = croft_tasks_soonest(timeout);
@@ -179,6 +181,9 @@ static void croft_tasks_ready(int timeout)
     int count;
     int at;
 
+    if (wait != 0) {
+        fflush(stdout);
+    }
     if (croft_tasks_queue >= 0) {
         count = epoll_wait(croft_tasks_queue, ready, 64, wait);
         for (at = 0; at < count; at++) {
@@ -193,6 +198,9 @@ static void croft_tasks_ready(int timeout)
     int count;
     int at;
 
+    if (wait != 0) {
+        fflush(stdout);
+    }
     if (croft_tasks_queue >= 0) {
         limit.tv_sec = wait / 1000;
         limit.tv_nsec = (long) (wait % 1000) * 1000000L;
@@ -226,6 +234,9 @@ static void croft_tasks_ready(int timeout)
         waits[count].revents = 0;
         owners[count] = &croft_tasks_outside;
         count++;
+    }
+    if (wait != 0) {
+        fflush(stdout);
     }
     if ((count > 0 || wait > 0) && poll(waits, count, wait) > 0) {
         for (at = 0; at < count; at++) {
