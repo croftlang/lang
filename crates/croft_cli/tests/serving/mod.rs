@@ -61,6 +61,34 @@ fn copy_folder(from: &Path, to: &Path) {
     }
 }
 
+/// A port nothing listens on. The listener that finds one is closed at
+/// once, but a child that another test's thread forks while it's open
+/// keeps a copy until the child runs its own program, and that copy takes
+/// connections meanwhile. A server started on the port would then seem to
+/// have started, and requests would go to the copy, to be refused or
+/// dropped once it closes. So a port is only given back once connecting to
+/// it is refused, which means every copy has closed, and one still taken
+/// after a second is passed over.
+fn free_port() -> u16 {
+    loop {
+        let port = TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+
+        let picked = Instant::now();
+
+        while picked.elapsed() < Duration::from_secs(1) {
+            if TcpStream::connect(("127.0.0.1", port)).is_err() {
+                return port;
+            }
+
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+}
+
 /// Builds the project in `source` in a folder of its own for the test
 /// `name`, and runs it with a free port as its first argument, followed by
 /// `arguments`. None when there's no C compiler.
@@ -85,11 +113,7 @@ pub fn start_target(
     fs::remove_dir_all(&folder).ok();
     copy_folder(source, &folder);
 
-    let port = TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
+    let port = free_port();
 
     let child = Command::new(env!("CARGO_BIN_EXE_croft"))
         .process_group(0)
