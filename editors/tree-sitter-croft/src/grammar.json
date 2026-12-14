@@ -5613,8 +5613,20 @@
       }
     },
     "float": {
-      "type": "PATTERN",
-      "value": "[0-9][0-9_]*\\.[0-9][0-9_]*"
+      "type": "TOKEN",
+      "content": {
+        "type": "CHOICE",
+        "members": [
+          {
+            "type": "PATTERN",
+            "value": "[0-9][0-9_]*\\.[0-9][0-9_]*"
+          },
+          {
+            "type": "PATTERN",
+            "value": "[0-9][0-9_]*(\\.[0-9][0-9_]*)?[eE][+-]?[0-9_]*[0-9][0-9_]*"
+          }
+        ]
+      }
     },
     "string": {
       "type": "SEQ",

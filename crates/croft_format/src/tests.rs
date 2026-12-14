@@ -164,6 +164,13 @@ fn keeps_numbers_and_strings_as_written() {
 }
 
 #[test]
+fn keeps_exponents_as_written() {
+    let source = "context A {\n  const SMALL: Float = 1.66007664274403694e-03\n  const BIG: Float = 6.02E23\n  const ROUND: Float = 1_000e+0_3\n}\n";
+
+    assert_eq!(formatted(source), source);
+}
+
+#[test]
 fn keeps_files_without_braces_at_the_left() {
     let source = "context Shipping\naggregate Cargo\n\ntracking_id:TrackingId\n\nevent Routed { itinerary: Itinerary }\n";
 

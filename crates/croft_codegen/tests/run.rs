@@ -1698,12 +1698,60 @@ int main(void)
 /// can give.
 #[test]
 fn writes_floats_with_places_as_printf_does() {
-    if !has_c_compiler() {
+    let Some(printed) = printed_beside_printf("format_floats", PRINTF_FLOATS) else {
         return;
+    };
+
+    assert_eq!(printed.lines().count(), 26);
+    assert_eq!(printed.lines().map(str::len).max(), Some(328));
+}
+
+/// What C's printf writes for each literal `format_exponents` prints, line
+/// by line, written in C just as it is in Croft.
+const PRINTF_EXPONENTS: &str = r#"#include <stdio.h>
+
+int main(void)
+{
+    printf("%.17f\n", 1.66007664274403694e-03);
+    printf("%.17f\n", 4.84143144246472090e+00);
+    printf("%.17f\n", 9.54791938424326609e-04 * 3.94784176043574344e+01);
+    printf("%.17f\n", -1.16032004402742839e+00 * 365.24);
+    printf("%.1f\n", 6.02E23);
+    printf("%.0f\n", 1e9);
+    printf("%.3f\n", 2.5e+00);
+    printf("%.4f\n", 1000.5e-2);
+    printf("%.17f\n", 1.5e-3);
+    printf("%.0f\n", 1.7976931348623157e308);
+    printf("%.17f\n", 4.9e-324 * 1e300);
+    printf("%.2f\n", 0e5);
+    return 0;
+}
+"#;
+
+/// A `Float` written with an exponent is the number C reads from the same
+/// literal: the nbody constants keep every digit, and a capital `E`, a `+`,
+/// no point and `_` in the digits each give what C gives.
+#[test]
+fn reads_exponents_as_c_does() {
+    let Some(printed) = printed_beside_printf("format_exponents", PRINTF_EXPONENTS) else {
+        return;
+    };
+
+    assert_eq!(printed.lines().count(), 12);
+    assert_eq!(printed.lines().next(), Some("0.00166007664274404"));
+}
+
+/// What the test program `name` prints, once it's checked to be the same
+/// as what the C program `printf` prints, or `None` with no C compiler.
+fn printed_beside_printf(name: &str, printf: &str) -> Option<String> {
+    if !has_c_compiler() {
+        return None;
     }
 
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/format_floats");
-    let output = generate(&source, "test", "format_floats");
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/programs")
+        .join(name);
+    let output = generate(&source, "test", name);
     let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
 
     assert!(
@@ -1712,7 +1760,7 @@ fn writes_floats_with_places_as_printf_does() {
         String::from_utf8_lossy(&built.stderr)
     );
 
-    fs::write(output.join("printf.c"), PRINTF_FLOATS).expect("the C is written");
+    fs::write(output.join("printf.c"), printf).expect("the C is written");
     let printf = compile(&output, &["printf.c", "-o", "printf"]);
 
     assert!(
@@ -1728,12 +1776,12 @@ fn writes_floats_with_places_as_printf_does() {
         .output()
         .expect("printf runs");
 
-    let printed = String::from_utf8_lossy(&ran.stdout);
+    let printed = String::from_utf8_lossy(&ran.stdout).into_owned();
 
     assert_eq!(printed, String::from_utf8_lossy(&expected.stdout));
-    assert_eq!(printed.lines().count(), 26);
-    assert_eq!(printed.lines().map(str::len).max(), Some(328));
     fs::remove_dir_all(output).ok();
+
+    Some(printed)
 }
 
 /// Constants made from other constants are set after them, whatever their
@@ -5568,6 +5616,33 @@ fn a_z88dk_target_is_not_built_with_a_whole_float_it_cant_hold() {
         error,
         "main.croft:5:32: `16777217` can't be held exactly by a `Float` on target `zx`, since z88dk gives a `Float` 24 bits for its digits: use a number nearer 0, or write `16777217.0` if the nearest `Float` will do"
     );
+}
+
+/// A number written with an exponent is written as a `Float`, as
+/// `16777217.0` is, so a z88dk target takes the nearest `Float` to it even
+/// when it's whole and the `Float` can't hold it exactly.
+#[test]
+fn a_z88dk_target_is_built_with_a_whole_float_written_with_an_exponent() {
+    let folder = std::env::temp_dir().join(format!("croft_float_exponent_{}", std::process::id()));
+    fs::remove_dir_all(&folder).ok();
+    fs::create_dir_all(&folder).unwrap();
+
+    let source = "context Probe\n\
+                  \n\
+                  fn far(x: Float): Float = x * -1.6777217e7 + 1e9\n\
+                  \n\
+                  service Start {\n  fn run(): Unit = {\n    let near = far(2.5)\n  }\n}\n";
+
+    let manifest = "[package]\nname = \"float_exponent\"\n\n\
+                    [target.zx]\nmain = \"Start.run\"\ncc = \"zcc +zx -compiler=sdcc\"\n";
+
+    fs::write(folder.join("main.croft"), source).unwrap();
+    fs::write(folder.join("croft.toml"), manifest).unwrap();
+
+    let program = support::check_program(&folder);
+    fs::remove_dir_all(&folder).ok();
+
+    assert!(croft_codegen::generate(&program, "zx").is_ok());
 }
 
 /// `-` on a `Float` keeps its decimal places, and a `Range` on a `Float`

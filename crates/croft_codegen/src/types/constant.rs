@@ -14,17 +14,14 @@ pub fn scale(places: u32) -> i64 {
     10_i64.pow(places)
 }
 
-/// A literal such as `2.5` as a whole number of the smallest unit: 250 for
-/// two places. `None` when that doesn't fit in the 32 bits a `Decimal` is
+/// A literal such as `2.5` or `2.5e-1` as a whole number of the smallest
+/// unit: 250 or 25 for two places. `None` when that doesn't fit in the 32 bits a `Decimal` is
 /// kept in, which `croft check` reports.
 pub fn scaled(text: &str, places: u32) -> Option<i64> {
-    let (whole, part) = text.split_once('.').unwrap_or((text, ""));
+    let text = croft_syntax::number::written_out(text)?;
+    let (whole, part) = text.split_once('.').unwrap_or((&text, ""));
 
-    let mut digits: String = whole
-        .chars()
-        .chain(part.chars())
-        .filter(|c| *c != '_')
-        .collect();
+    let mut digits = format!("{whole}{part}");
 
     for _ in part.len()..places as usize {
         digits.push('0');

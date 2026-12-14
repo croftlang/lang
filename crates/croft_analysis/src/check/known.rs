@@ -134,9 +134,9 @@ impl Known {
         }
     }
 
-    /// A decimal literal as written, such as `99.99` or `1_000.5`.
+    /// A decimal literal as written, such as `99.99`, `1_000.5` or `1.5e-3`.
     pub(crate) fn decimal(text: &str) -> Option<Known> {
-        let text: String = text.chars().filter(|c| *c != '_').collect();
+        let text = croft_syntax::number::written_out(text)?;
         let (whole, part) = text.split_once('.').unwrap_or((&text, ""));
         let units = format!("{whole}{part}").parse().ok()?;
         let places = u32::try_from(part.len()).ok()?;
