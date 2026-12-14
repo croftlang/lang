@@ -4639,6 +4639,63 @@ fn runs_result_methods() {
     run_program("results");
 }
 
+/// `unwrap_or` on an option or a result works a fallback out only when
+/// there's no value, and gives back what it gave before. A fallback that
+/// writes with `debug` or calls a port still runs when there's a value, so
+/// what it shows doesn't change, and so does one for a place the list is
+/// known to have.
+#[test]
+fn works_out_fallbacks_only_when_needed() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/lazy_fallbacks");
+    let output = generate(&source, "test", "lazy_fallbacks");
+    let c = fs::read_to_string(output.join("program.c")).expect("program.c");
+
+    let function = |name: &str| {
+        let start = c.find(&format!("void Fallbacks_{name}(")).expect(name);
+        let end = start + c[start..].find("\n}\n").expect("the function's end");
+        c[start..end].to_string()
+    };
+
+    for name in ["named", "counted"] {
+        let written = function(name);
+        let otherwise = written.find("else").expect("an else");
+        let first = written
+            .find(".length > 0")
+            .expect("the list's first or last");
+        assert!(otherwise < first, "{written}");
+    }
+
+    let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let ran = std::process::Command::new(output.join("program"))
+        .output()
+        .expect("the program runs");
+
+    assert!(
+        ran.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
+
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stderr),
+        "fallbacks.croft:26: 5 = 5\nfallbacks.croft:28: n = 6\nfallbacks.croft:28: n = 7\nfallbacks.croft:28: n = 7\n"
+    );
+
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "printed\n");
+    fs::remove_dir_all(output).ok();
+}
+
 /// The domain passes up an enum of errors that includes an aggregate with none yet,
 /// and services pass up that aggregate's factory and command results through it.
 #[test]

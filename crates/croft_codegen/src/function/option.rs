@@ -82,13 +82,26 @@ impl<'g, 'a> Writer<'g, 'a> {
             return temp;
         }
 
-        // A large value's fallback is only worked out when there's no value:
-        // functions have no effects, so this never changes what happens.
+        // The fallback is only worked out when there's no value, unless that
+        // could show something: a port it calls, `debug`, or a check that
+        // stops the program still happens whether there's a value or not.
+        let lazy = self.can_skip(&argument.value);
+
+        // A large value's fallback is written straight into the result.
         let same_type = self.gen.c_type(item) == self.gen.c_type(ty);
         let worked_out = !matches!(argument.value.kind, ExprKind::Name(_));
 
         if same_type && worked_out && self.gen.copied_in_parts(ty) {
             let temp = self.temp(ty);
+
+            if !lazy {
+                self.value_into(&temp, &argument.value, ty);
+                self.open(format!("if ({present})"));
+                self.copy_whole(&temp, value, ty);
+                self.close();
+
+                return temp;
+            }
 
             self.open(format!("if ({present})"));
             self.copy_whole(&temp, value, ty);
@@ -101,6 +114,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             return temp;
         }
 
+        let start = self.mark();
         let (fallback, fallback_type) = self.eval(&argument.value, Some(ty));
         let ty = self
             .gen
@@ -111,10 +125,16 @@ impl<'g, 'a> Writer<'g, 'a> {
         let fallback = self.convert(fallback, &fallback_type, &given);
         let temp = self.temp(&ty);
 
+        // The steps that work the fallback out, moved to where there's no
+        // value. One that's a plain C expression is already only worked out
+        // there.
+        let steps = (lazy && self.mark() > start).then(|| self.take_since(start));
+
         // A small value is picked whole; a large one is copied in parts.
         if self.gen.c_type(item) == self.gen.c_type(&ty)
             && self.gen.c_type(&given) == self.gen.c_type(&ty)
             && !self.gen.copied_in_parts(&ty)
+            && steps.is_none()
         {
             self.line(format!("{temp} = {present} ? {value} : {fallback};"));
 
@@ -126,6 +146,11 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.close();
 
         self.open("else");
+
+        if let Some(steps) = steps {
+            self.put_back(steps);
+        }
+
         self.copy_into(&temp, &fallback, &given, &ty);
         self.close();
 

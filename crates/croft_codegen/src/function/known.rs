@@ -180,7 +180,7 @@ impl<'g, 'a> Writer<'g, 'a> {
     /// `list.get(place)` and the list always has that place: the item, with
     /// no option and no fallback. `ty` is the type `unwrap_or` gives back.
     /// The fallback is never needed, so it must be one that working out
-    /// could change nothing: see `settled`.
+    /// shows nothing: see `can_skip`.
     pub(super) fn known_item(
         &mut self,
         option: &Expr,
@@ -201,7 +201,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         let is_method = self.gen.facts.meaning(option.id) == Some(&Meaning::Method);
 
-        if !is_method || method.name != "get" || !self.settled(&fallback.value) {
+        if !is_method || method.name != "get" || !self.can_skip(&fallback.value) {
             return None;
         }
 
@@ -235,39 +235,5 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.copy_into(&temp, &format!("{c}.items[{position}]"), &item, &kept);
 
         Some(temp)
-    }
-
-    /// Whether `value` is a fallback that, left unworked out, changes
-    /// nothing a program that keeps its constraints could see: a literal, a
-    /// name, a field of one, a record or a call to a function made of those.
-    /// Functions have no effects, and a large fallback is already only
-    /// worked out when there's no value.
-    fn settled(&self, value: &Expr) -> bool {
-        match &value.kind {
-            ExprKind::Int(_)
-            | ExprKind::Float(_)
-            | ExprKind::String(_)
-            | ExprKind::Bool(_)
-            | ExprKind::Name(_) => true,
-            ExprKind::Field(inner, _) => self.settled(inner),
-            ExprKind::Unary(_, operand) => {
-                matches!(operand.kind, ExprKind::Int(_) | ExprKind::Float(_))
-            }
-            ExprKind::Record(_, fields) => (fields.iter())
-                .filter_map(|field| field.value.as_ref())
-                .all(|field| self.settled(field)),
-            ExprKind::Call(callee, arguments) => {
-                let is_function = matches!(
-                    self.gen.facts.meaning(value.id),
-                    Some(Meaning::Declared(found))
-                        if matches!(found.kind, SymbolKind::Function | SymbolKind::Translation)
-                );
-
-                is_function
-                    && matches!(callee.kind, ExprKind::Name(_))
-                    && (arguments.iter()).all(|argument| self.settled(&argument.value))
-            }
-            _ => false,
-        }
     }
 }
