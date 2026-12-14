@@ -277,6 +277,98 @@ impl Known {
 
         Some(Known::Number { units, places })
     }
+
+    /// Whether it's the number zero, in any places.
+    pub(crate) fn is_zero(&self) -> bool {
+        matches!(self, Known::Number { units: 0, .. })
+    }
+
+    /// `left op right` worked out as a `Decimal` with `places` places, as
+    /// the program works it out: whole numbers are made that `Decimal`
+    /// first, except that a `Decimal` times or divided by a whole number
+    /// multiplies or divides by it as it is, and multiplying and dividing
+    /// round half to even. `None` for any other operator, by zero, or when a
+    /// whole number made a `Decimal` doesn't fit in 32 bits, where the
+    /// program stops. The answer may not fit in 32 bits itself, so `croft
+    /// check` can say what it is.
+    pub(crate) fn decimal_binary(
+        op: BinaryOp,
+        left: &Known,
+        right: &Known,
+        places: u32,
+    ) -> Option<Known> {
+        let unit = 10_i128.checked_pow(places)?;
+        let as_is = |known: &Known| match known {
+            Known::Number { units, places: 0 } if fits(*units) => Some(*units),
+            _ => None,
+        };
+
+        let units = match op {
+            BinaryOp::Add => left
+                .units_in(places)?
+                .checked_add(right.units_in(places)?)?,
+            BinaryOp::Subtract => left
+                .units_in(places)?
+                .checked_sub(right.units_in(places)?)?,
+            BinaryOp::Multiply if right.is_whole() => {
+                left.units_in(places)?.checked_mul(as_is(right)?)?
+            }
+            BinaryOp::Multiply if left.is_whole() => {
+                as_is(left)?.checked_mul(right.units_in(places)?)?
+            }
+            BinaryOp::Multiply => divide_even(
+                left.units_in(places)?
+                    .checked_mul(right.units_in(places)?)?,
+                unit,
+            )?,
+            BinaryOp::Divide if right.is_whole() => {
+                divide_even(left.units_in(places)?, as_is(right)?)?
+            }
+            BinaryOp::Divide => divide_even(
+                left.units_in(places)?.checked_mul(unit)?,
+                right.units_in(places)?,
+            )?,
+            _ => return None,
+        };
+
+        Some(Known::Number { units, places })
+    }
+
+    /// Whether it's a whole number, written with no places.
+    fn is_whole(&self) -> bool {
+        matches!(self, Known::Number { places: 0, .. })
+    }
+
+    /// A known number as a whole number of the smallest units of a
+    /// `Decimal` with `places` places: 7 is 700 with two. `None` when it has
+    /// more places, or doesn't fit in 32 bits there.
+    pub(crate) fn units_in(&self, places: u32) -> Option<i128> {
+        let Known::Number {
+            units,
+            places: given,
+        } = self
+        else {
+            return None;
+        };
+
+        let units = units.checked_mul(10_i128.checked_pow(places.checked_sub(*given)?)?)?;
+
+        fits(units).then_some(units)
+    }
+}
+
+/// `numerator / denominator` rounded half to even, as the program rounds
+/// decimals; `None` for a denominator of zero.
+fn divide_even(numerator: i128, denominator: i128) -> Option<i128> {
+    let (n, d) = (numerator.checked_abs()?, denominator.checked_abs()?);
+    let quotient = n.checked_div(d)?;
+    let remainder = n % d;
+
+    let up = remainder > d - remainder || (remainder == d - remainder && quotient % 2 == 1);
+    let magnitude = if up { quotient + 1 } else { quotient };
+    let negative = (numerator < 0) != (denominator < 0);
+
+    Some(if negative { -magnitude } else { magnitude })
 }
 
 /// Whether a whole number fits in 32 bits.

@@ -41,11 +41,15 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             return;
         }
 
+        if let Type::Decimal(places) = ty {
+            self.check_made_decimal((op, left, right), *places);
+        }
+
         let Some(right_value) = self.known_local_value(right) else {
             return;
         };
 
-        if matches!(op, Divide | Remainder) && is_zero(&right_value) {
+        if matches!(op, Divide | Remainder) && right_value.is_zero() {
             self.report_fault(whole, &format!("`{}` divides by zero", whole.text()));
             return;
         }
@@ -55,7 +59,8 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         };
 
         if let Type::Decimal(places) = ty {
-            self.check_known_decimal(whole, Known::binary(op, left_value, right_value), *places);
+            let answer = Known::decimal_binary(op, &left_value, &right_value, *places);
+            self.check_known_decimal(whole, answer, *places);
             return;
         }
 
@@ -176,6 +181,49 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         self.report_fault(whole, &message);
     }
 
+    /// Reports each whole number in `left op right`, worked out as a
+    /// `Decimal` with `places` places, that the program makes a `Decimal`
+    /// first and that's known not to fit in 32 bits as one: the 30000000 in
+    /// `30000000 - 29999999`. Only the side multiplied or divided is made
+    /// one, since a `Decimal` times a whole number multiplies by it as it is.
+    fn check_made_decimal(&mut self, (op, left, right): (BinaryOp, &Expr, &Expr), places: u32) {
+        let is_int = |side: &Expr| self.checker.facts.types.get(&side.id) == Some(&Type::Int);
+
+        let sides = match op {
+            BinaryOp::Add | BinaryOp::Subtract => vec![left, right],
+            BinaryOp::Multiply if is_int(right) => vec![left],
+            BinaryOp::Divide => vec![left],
+            _ => Vec::new(),
+        };
+
+        let sides: Vec<&Expr> = sides.into_iter().filter(|side| is_int(side)).collect();
+
+        for side in sides {
+            let Some(Known::Number { units, places: 0 }) = self.known_local_value(side) else {
+                continue;
+            };
+
+            let made = (10_i128.checked_pow(places)).and_then(|unit| units.checked_mul(unit));
+
+            if made.is_some_and(fits) {
+                continue;
+            }
+
+            let written = side.text();
+            let whole = Known::Number { units, places: 0 }.describe();
+
+            let message = if written == whole {
+                format!("`{written}` doesn't fit in 32 bits as a `Decimal<{places}>`")
+            } else {
+                format!(
+                    "`{written}` is {whole}, which doesn't fit in 32 bits as a `Decimal<{places}>`"
+                )
+            };
+
+            self.report_fault(side, &message);
+        }
+    }
+
     /// Reports a call to a `Std.Numbers` function, such as `pow(10, 10)`,
     /// whose arguments are known and that has no answer.
     pub(super) fn check_known_number_call(
@@ -250,9 +298,4 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
         (self.checker.faults.get_mut()).add_through_call(call, span, fault);
     }
-}
-
-/// Whether a known value is the number zero, in any places.
-fn is_zero(value: &Known) -> bool {
-    matches!(value, Known::Number { units: 0, .. })
 }

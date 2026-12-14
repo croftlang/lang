@@ -44,6 +44,7 @@ mod starting;
 mod string;
 mod type_path;
 mod variant;
+mod whole_literal;
 
 pub(super) use let_constraints::children;
 

@@ -6,7 +6,8 @@
 use croft_syntax::ast::Argument;
 use croft_syntax::Span;
 
-use super::expect::mismatch;
+use super::expect::{given_back, mismatch};
+use super::whole_literal::is_whole_literal;
 use super::BodyChecker;
 use crate::check::export::imported_standard;
 use crate::check::known::Known;
@@ -25,30 +26,8 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         let from = self.check_function_import(name, span, expected);
 
         let ty = match name {
-            "max" | "min" => {
-                let first = self.one_argument(name, arguments, 0, 2, span, None);
-
-                if !first.is_number() {
-                    self.error(format!("`{name}` needs numbers, found `{first}`"), span);
-                }
-
-                self.one_argument(name, arguments, 1, 2, span, Some(&first));
-
-                first
-            }
-            "clamp" => {
-                let first = self.one_argument(name, arguments, 0, 3, span, None);
-
-                if !first.is_number() {
-                    self.error(format!("`{name}` needs numbers, found `{first}`"), span);
-                }
-
-                for index in 1..3 {
-                    self.one_argument(name, arguments, index, 3, span, Some(&first));
-                }
-
-                first
-            }
+            "max" | "min" => self.same_numbers(name, arguments, 2, span),
+            "clamp" => self.same_numbers(name, arguments, 3, span),
             "sign" => {
                 let number = self.one_argument(name, arguments, 0, 1, span, None);
 
@@ -228,6 +207,45 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         for index in 1..3 {
             self.one_argument("Range", arguments, index, 3, span, Some(&Type::Int));
         }
+    }
+
+    /// Checks the `count` arguments of `max`, `min` or `clamp`, which all
+    /// have the first one's type, and gives that type. When the first is a
+    /// whole-number literal, the first argument that isn't one is checked
+    /// first and decides what it is, so `max(0, x)` takes a `Float` `x`.
+    fn same_numbers(
+        &mut self,
+        name: &str,
+        arguments: &[Argument],
+        count: usize,
+        span: Span,
+    ) -> Type {
+        let lead = (0..count.min(arguments.len()))
+            .find(|&index| !is_whole_literal(&arguments[index].value))
+            .unwrap_or(0);
+
+        let lead_type = (lead > 0).then(|| self.expr(&arguments[lead].value, None));
+        let float = lead_type.as_ref().filter(|ty| **ty == Type::Float);
+        let first = self.one_argument(name, arguments, 0, count, span, float);
+
+        if !first.is_number() {
+            self.error(format!("`{name}` needs numbers, found `{first}`"), span);
+        }
+
+        for index in 1..count {
+            let (Some(found), true) = (&lead_type, index == lead) else {
+                self.one_argument(name, arguments, index, count, span, Some(&first));
+                continue;
+            };
+
+            let value = &arguments[index].value;
+
+            if !self.accepts(&first, found, value) {
+                self.error(mismatch(&first, found), given_back(value).span);
+            }
+        }
+
+        first
     }
 
     /// Checks argument `index` of `count`, reporting a wrong count once.

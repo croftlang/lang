@@ -112,7 +112,13 @@ fn a_known_square_root_below_zero_is_an_error() {
 
 #[test]
 fn a_square_root_needs_a_float() {
-    let source = numbers("fn root(): Float = sqrt(16)");
+    // A whole number written out is a `Float` there, but an `Int` value isn't.
+    assert_eq!(
+        errors(&numbers("fn root(): Float = sqrt(16)")),
+        Vec::<String>::new()
+    );
+
+    let source = numbers("fn root(n: Int): Float = sqrt(n)");
 
     assert_error(&source, "expected `Float`, found `Int`");
 }

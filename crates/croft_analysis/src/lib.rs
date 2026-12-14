@@ -25,7 +25,7 @@ pub use check::{
 };
 pub use diagnostics::{error_summary, render_diagnostic};
 pub use facts::{
-    BuiltinName, ContextName, Facts, LocalName, Meaning, Member, MemberKind, Reference,
+    BuiltinName, ContextName, Facts, LocalName, Meaning, Member, MemberKind, Reference, WholeFloat,
 };
 pub use manifest::{
     Manifest, TargetConfig, DEFAULT_LIST_LENGTH, DEFAULT_MANIFEST_SOURCE, DEFAULT_STACK,

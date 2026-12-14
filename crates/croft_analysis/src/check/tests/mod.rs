@@ -53,6 +53,8 @@ mod tasks;
 mod text;
 mod type_argument_constraints;
 mod type_cycles;
+mod whole_decimals;
+mod whole_floats;
 mod zero_argument_methods;
 
 use croft_syntax::{parse, SourceId};

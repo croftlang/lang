@@ -124,6 +124,18 @@ context Sums {
         a
     }
 
+    // Two whole numbers where a decimal is expected are made decimals first,
+    // so `10 / 4` gives 2.50, and each must fit in 32 bits as one.
+    fn work_out_whole(operation: String, a: Int, b: Int): Decimal<2> = {
+        if operation == "whole_divide" {
+            a / b
+        }
+        if operation == "whole_multiply" {
+            a * b
+        }
+        a - b
+    }
+
     fn hundredths(text: String): Decimal<2> = {
         let read: Option<Decimal<2>> = text.to_decimal()
         read.unwrap_or(0.00)
@@ -171,13 +183,16 @@ context Sums {
                 let b_text = given.get(2).unwrap_or("0")
                 Console.print(work_out_hundredths(operation, a_text, b_text).to_string())
             }
+            if operation.starts_with("whole") {
+                Console.print(work_out_whole(operation, a, b).to_string())
+            }
             if operation.starts_with("small") {
                 Console.print(work_out_small(operation, a, b).to_string())
             }
             if operation.starts_with("ranged") {
                 Console.print(work_out_ranged(operation, a, b).to_string())
             }
-            let worked = operation.starts_with("checked") || operation.starts_with("ranged") || operation.starts_with("hundredths")
+            let worked = operation.starts_with("checked") || operation.starts_with("ranged") || operation.starts_with("hundredths") || operation.starts_with("whole")
             let other = !worked && !operation.starts_with("small")
             if !operation.starts_with("decimal") && other {
                 Console.print(work_out(operation, a, b, c).to_string())

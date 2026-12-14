@@ -181,6 +181,9 @@ impl<'a> Checker<'a> {
         let known = |inner: &Expr| self.known_at(scope, bindings, inner, depth);
 
         match &value.kind {
+            // A whole-number literal that's a `Float` is known as `10.0`
+            // is, so `10 / 4` there isn't worked out as an `Int`.
+            ExprKind::Int(number) if self.is_float(value) => Known::decimal(&format!("{number}.0")),
             ExprKind::Int(number) => Some(Known::int(*number)),
             ExprKind::Float(text) => Known::decimal(text),
             ExprKind::String(text) => Some(Known::Text(text.clone())),
@@ -236,6 +239,20 @@ impl<'a> Checker<'a> {
                 both(known(left), || known(right), false)
             }
             ExprKind::Binary(BinaryOp::Or, left, right) => both(known(left), || known(right), true),
+            // Where a `Decimal` is expected, whole numbers are worked out as
+            // one, so `10 / 4` there is 2.50, as the program gives.
+            ExprKind::Binary(op, left, right) if self.decimal_places(value).is_some() => {
+                let (left, right) = (known(left)?, known(right)?);
+                let places = self.decimal_places(value)?;
+
+                if *op == BinaryOp::Divide && right.is_zero() {
+                    let operation = format!("{} / {}", left.describe(), right.describe());
+                    let outcome = Outcome::DividesByZero;
+                    self.note_fault(value.id, Some(Fault { operation, outcome }));
+                }
+
+                Known::decimal_binary(*op, &left, &right, places)
+            }
             ExprKind::Binary(op, left, right) => {
                 let (left, right) = (known(left)?, known(right)?);
                 self.note_fault(value.id, fault(*op, &left, &right));
@@ -489,6 +506,29 @@ impl<'a> Checker<'a> {
         };
 
         self.known_at(scope, &bindings, value, depth)
+    }
+
+    /// Whether checking found `value` to be a `Float`, as a whole-number
+    /// literal is where one is expected.
+    pub(super) fn is_float(&self, value: &Expr) -> bool {
+        self.checked_type(value) == Some(&Type::Float)
+    }
+
+    /// The places of the `Decimal` checking found `value` to be, as
+    /// arithmetic on whole numbers is where a `Decimal` is expected, or
+    /// `None` when it isn't one.
+    pub(super) fn decimal_places(&self, value: &Expr) -> Option<u32> {
+        match self.checked_type(value)? {
+            Type::Decimal(places) => Some(*places),
+            _ => None,
+        }
+    }
+
+    /// The type checking found `value` to be. Code generation reads the
+    /// program's facts, since it works values out after checking has
+    /// finished.
+    fn checked_type(&self, value: &Expr) -> Option<&Type> {
+        (self.facts.types.get(&value.id)).or_else(|| self.program.facts.types.get(&value.id))
     }
 
     /// The value of a constant such as `MAX_DOSE` or `Clinic.MAX_DOSE`.

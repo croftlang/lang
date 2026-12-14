@@ -71,8 +71,10 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
     /// A `Decimal` works with an `Int` or a `Decimal` of the same places, and
     /// gives the `Decimal` back. Multiplying and dividing two `Decimal`s, or
     /// dividing by an `Int`, rounds half to even. `decimal` is the `Decimal`
-    /// expected of the whole, which a literal on the right is read as when
-    /// the left is an `Int`: `2 - 0.01`.
+    /// expected of the whole. There every whole number is made that
+    /// `Decimal` before the arithmetic, so `10 / 4` and `total / count` are
+    /// worked out as `Decimal`s, and a literal on the right is read as one:
+    /// `2 - 0.01`.
     pub(super) fn decimal_arithmetic(
         &mut self,
         op: BinaryOp,
@@ -80,24 +82,43 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         (left, right): (&Expr, &Expr),
         decimal: Option<&Type>,
     ) -> Option<Type> {
+        let left_type = match (left_type, decimal) {
+            (Type::Int, Some(decimal)) => decimal,
+            _ => left_type,
+        };
+
         let right_expected = match left_type {
             Type::Decimal(_) => Some(left_type),
-            Type::Int => decimal,
+            Type::Int => None,
             _ => return None,
         };
 
         let right_type = self.expr(right, right_expected);
 
-        let decimal = match (left_type, &right_type) {
+        self.join_decimal(op, left_type, &right_type, (left, right))
+    }
+
+    /// Arithmetic where either side is a `Decimal`, once both sides are
+    /// checked, or `None` if neither is and the left isn't an `Int`. An
+    /// `Int` on the left takes only an `Int` or a `Decimal` on the right.
+    pub(super) fn join_decimal(
+        &mut self,
+        op: BinaryOp,
+        left_type: &Type,
+        right_type: &Type,
+        (left, right): (&Expr, &Expr),
+    ) -> Option<Type> {
+        let decimal = match (left_type, right_type) {
             (Type::Decimal(a), Type::Decimal(b)) if a == b => *a,
             (Type::Decimal(places), Type::Int) => *places,
             (Type::Int, Type::Decimal(places)) => *places,
-            (Type::Int, _) => return self.whole_number_arithmetic(&right_type, right),
-            _ => {
+            (Type::Int, _) => return self.whole_number_arithmetic(right_type, right),
+            (Type::Decimal(_), _) => {
                 let message = format!("expected `{left_type}`, found `{right_type}`");
                 self.error(message, right.span);
                 return Some(left_type.clone());
             }
+            _ => return None,
         };
 
         let joined = Type::Decimal(decimal);

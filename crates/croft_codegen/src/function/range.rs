@@ -222,6 +222,12 @@ impl<'g, 'a> Writer<'g, 'a> {
     /// Its value is worked out as `croft check` works it out, one operator
     /// at a time.
     fn work_out_known(&self, value: &Expr) -> Option<Known> {
+        // Whole numbers worked out as a `Decimal`, such as `10 / 4` where
+        // one is expected, have no whole-number range.
+        if matches!(self.type_of(value, None), Type::Decimal(_)) {
+            return None;
+        }
+
         let constant = match &value.kind {
             ExprKind::Int(number) => Some(*number),
             ExprKind::Name(_) => evaluate(self.gen.program, &self.gen.model, &self.context, value),
