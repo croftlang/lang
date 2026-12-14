@@ -74,7 +74,7 @@ fn an_int_that_isnt_written_out_stays_an_int() {
         vec![
             "expected `Float`, found `Int`: write `n.to_float()` to use it as a `Float`"
                 .to_string(),
-            "expected `Float`, found `Int`: write `(n / 4).to_float()` to use it as a `Float`"
+            "expected `Float`, found `Int`: write `n.to_float() / 4` to use it as a `Float`"
                 .to_string(),
             "expected `Float`, found `Int`: write `n.to_float()` to use it as a `Float`"
                 .to_string(),

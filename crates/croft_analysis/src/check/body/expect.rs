@@ -1,7 +1,8 @@
 //! Checking an expression against the type it must have.
 
-use croft_syntax::ast::{Expr, ExprKind, Statement};
+use croft_syntax::ast::{BinaryOp, Expr, ExprKind, Statement, UnaryOp};
 
+use super::whole_literal::is_whole_literal;
 use super::BodyChecker;
 use crate::types::Type;
 
@@ -95,19 +96,92 @@ pub(super) fn mismatch(expected: &Type, found: &Type, value: &Expr) -> String {
     format!("expected `{expected}`, found `{found}`")
 }
 
-/// The longest expression a hint quotes, so a long one doesn't bury the
-/// message.
+/// The longest expression a hint quotes, counted as it's written before any
+/// `.to_float()` goes in, so a long one doesn't bury the message.
 const MOST_QUOTED_CHARS: usize = 30;
 
-/// How to make `value` a `Float`: `count.to_float()` quoted as written, with
-/// brackets around an operator as in `(a + b).to_float()`. An expression that's
-/// long, or has a block or `match` in it, isn't quoted.
+/// How to make `value` a `Float`. A lone value gets `.to_float()` after it,
+/// as in `count.to_float()`. A sum gets it after each `Int` inside, as in
+/// `n.to_float() / 4`: the numbers written out there are already `Float`s,
+/// and calling it on the answer would divide whole numbers first. A value
+/// that's long, or has a block or `match` in it, isn't quoted.
 fn to_float_hint(value: &Expr) -> String {
-    let written = value.operand_text();
+    let written = value.text();
+    let suggested = float_text(value);
 
     if written.contains("...") || written.chars().count() > MOST_QUOTED_CHARS {
+        if is_float_sum(value) {
+            return "add `.to_float()` to each `Int` in it to use it as a `Float`".to_string();
+        }
+
         return "add `.to_float()` to it to use it as a `Float`".to_string();
     }
 
-    format!("write `{written}.to_float()` to use it as a `Float`")
+    format!("write `{suggested}` to use it as a `Float`")
+}
+
+/// Whether `value` stays a sum once it's made a `Float`: `+`, `-`, `*` and
+/// `/` work on `Float`s, and so does `-` in front. `%` keeps to whole
+/// numbers, as it does where a `Decimal` is expected, so `a % b` is
+/// converted as one value.
+fn is_float_sum(value: &Expr) -> bool {
+    use BinaryOp::*;
+
+    matches!(
+        value.kind,
+        ExprKind::Binary(Add | Subtract | Multiply | Divide, ..)
+            | ExprKind::Unary(UnaryOp::Negate, _)
+    )
+}
+
+/// `value` written with each `Int` in it made a `Float`: `a.to_float() * 2 +
+/// b.to_float()`. Whole-number literals are left as written, since they're
+/// already `Float`s where one is expected, and brackets are put back
+/// wherever the operators need them.
+fn float_text(value: &Expr) -> String {
+    if is_whole_literal(value) || !is_float_sum(value) {
+        return converted_text(value);
+    }
+
+    match &value.kind {
+        // `-` binds tighter than any operator, so a sum after it is bracketed.
+        ExprKind::Unary(op, operand) => format!("{}{}", op.symbol(), bracketed(operand, u8::MAX)),
+        ExprKind::Binary(op, left, right) => {
+            let left = bracketed(left, op.precedence());
+            let right = bracketed(right, op.precedence() + 1);
+
+            format!("{left} {} {right}", op.symbol())
+        }
+        _ => converted_text(value),
+    }
+}
+
+/// One value inside a sum, made a `Float`: a literal as written, and
+/// anything else with `.to_float()` after it.
+fn converted_text(value: &Expr) -> String {
+    if is_whole_literal(value) {
+        return value.text();
+    }
+
+    format!("{}.to_float()", value.operand_text())
+}
+
+/// One side of an operator in a `Float` sum, bracketed when it's still an
+/// operator that binds less tightly than `min_precedence`, as in `n * (a +
+/// 1)`.
+fn bracketed(value: &Expr, min_precedence: u8) -> String {
+    let text = float_text(value);
+
+    match &value.kind {
+        ExprKind::Binary(op, ..) if is_written_out(value) && op.precedence() < min_precedence => {
+            format!("({text})")
+        }
+        _ => text,
+    }
+}
+
+/// Whether `value` is still written as an operator once it's made a
+/// `Float`, rather than as one value with `.to_float()` after it.
+fn is_written_out(value: &Expr) -> bool {
+    is_whole_literal(value) || is_float_sum(value)
 }
