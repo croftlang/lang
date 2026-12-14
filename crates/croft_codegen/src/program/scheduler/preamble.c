@@ -19,6 +19,7 @@ static croft_bool croft_tasks_moved = 0;
 #if (defined(__unix__) || defined(__unix) || defined(__APPLE__)) && !defined(__MINT__) && !defined(__wasi__)
 #define CROFT_HAS_POLL
 #include <poll.h>
+#include <stdio.h>
 #if defined(__linux__)
 #define CROFT_HAS_EPOLL
 #include <sys/epoll.h>
@@ -64,7 +65,8 @@ static int croft_tasks_until(croft_ms deadline)
 }
 
 /* Waits for `socket` alone, or only for the time when it's -1, until it's
-   ready or, when `timed` is set, `deadline` passes. Holds up every task. */
+   ready or, when `timed` is set, `deadline` passes. Holds up every task.
+   What the program printed goes out first, as it does before any wait. */
 static void croft_tasks_wait_alone(int socket, int events, croft_bool timed, croft_ms deadline)
 {
 #ifdef CROFT_HAS_POLL
@@ -73,6 +75,7 @@ static void croft_tasks_wait_alone(int socket, int events, croft_bool timed, cro
     wait.fd = socket;
     wait.events = (short) (((events & CROFT_WAIT_READ) ? POLLIN : 0) | ((events & CROFT_WAIT_WRITE) ? POLLOUT : 0));
     wait.revents = 0;
+    fflush(stdout);
     poll(&wait, socket >= 0 ? 1 : 0, timed ? croft_tasks_until(deadline) : -1);
 #else
     (void) socket;

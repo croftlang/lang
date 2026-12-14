@@ -183,7 +183,9 @@ static croft_bool past(unsigned long deadline)
 }
 
 /* Waits for `socket` to be ready for `events`, or with `timed` set no later
-   than `deadline`. With `socket` -1, waits only for the time. Gives back 1
+   than `deadline`. With `socket` -1, waits only for the time. What the
+   program printed goes out before it waits, so a server's lines show up
+   while it waits for the next connection. Gives back 1
    when the call gave up its task's turn and should return at once, or 0
    when it should try again. */
 static croft_bool wait_on(int socket, int events, croft_bool timed, unsigned long deadline)
@@ -201,6 +203,7 @@ static croft_bool wait_on(int socket, int events, croft_bool timed, unsigned lon
     wait.fd = socket;
     wait.events = (short) ((events & CROFT_WAIT_READ) ? POLLIN : POLLOUT);
     wait.revents = 0;
+    fflush(stdout);
     poll(&wait, socket >= 0 ? 1 : 0, timed ? (left < 0 ? 0 : (int) left) : -1);
 
     return 0;

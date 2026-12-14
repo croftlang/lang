@@ -652,30 +652,31 @@ void croft_argument(croft_int index, char *out, croft_u16 *length, croft_u16 cap
     CROFT_CHECK(text[*length] == '\0', "an argument is longer than a string can hold");
 }
 
-/* A character at a time, since some machines' C libraries, such as
-   z88dk's for its test machine, write nothing to the screen through fwrite.
-   Each line goes out as it's printed, even into a pipe or a file, where C
-   would otherwise hold lines back until its buffer fills, so a program that
-   runs for a long time, such as a server writing to a log, never loses or
-   delays them. z88dk's screen needs no flushing. */
+/* Prints the text and ends the line. Output to a terminal goes out a line
+   at a time and output to a file or a pipe goes out in blocks, as C's
+   standard output does: it's flushed before a line is read, before a
+   failed check stops the program, before the program waits on a socket or
+   the clock, and when it ends. z88dk writes a character at a time, since
+   some machines' C libraries, such as z88dk's for its test machine, write
+   nothing to the screen through fwrite. */
 void croft_console_print(croft_string_view text, croft_unit *out)
 {
+#ifdef __Z88DK
     croft_u16 index;
     for (index = 0; index < text.length; index++) {
         putchar(text.text[index]);
     }
-    putchar('\n');
-#ifndef __Z88DK
-    fflush(stdout);
+#else
+    fwrite(text.text, 1, text.length, stdout);
 #endif
+    putchar('\n');
     *out = 0;
 }
 
 /* Writes the text without starting a line, to the same output as
-   croft_console_print, so the two keep their order. It isn't flushed: it
-   goes out with the next line printed, before the next line is read, or
-   when the program ends, so writing a little at a time costs no more than
-   writing it at once. z88dk writes it a character at a time, as
+   croft_console_print, so the two keep their order. It's flushed as
+   croft_console_print's lines are, so writing a little at a time costs no
+   more than writing it at once. z88dk writes it a character at a time, as
    croft_console_print does. */
 void croft_console_write(croft_string_view text, croft_unit *out)
 {

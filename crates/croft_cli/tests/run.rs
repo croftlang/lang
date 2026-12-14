@@ -98,6 +98,37 @@ domain Market {
 }
 ";
 
+/// A service that prints a line on each turn and stops on a failed check on
+/// the sixth, when `half` gives back 3.
+const STOPPING: &str = "\
+context Counting {
+  export { Count }
+
+  fn half(n: Int): Int where Range(0, 2) = n / 2
+
+  service Count {
+    export { run }
+
+    fn run(): Unit {
+      calls { Console }
+    } = {
+      loop (let count where Range(1, 10)) {
+        Console.print(\"line\")
+        let halved = half(count)
+      }
+      Unit
+    }
+  }
+}
+
+domain Application {
+  contexts { Counting }
+  import { Count } from Counting
+} = {
+  Count.run()
+}
+";
+
 /// A `croft.toml` whose desktop target fills `Keyboard` with native C.
 const NATIVE_MANIFEST: &str = "\
 [package]
@@ -259,6 +290,25 @@ fn exits_with_the_program_exit_code() {
     // The error's name goes to standard error, apart from what the program prints.
     assert!(errors(&ran).ends_with("Shop.Closed\n"), "{}", errors(&ran));
     assert_eq!(String::from_utf8_lossy(&ran.stdout), "");
+
+    fs::remove_dir_all(folder).ok();
+}
+
+#[test]
+fn keeps_what_was_printed_into_a_pipe_before_a_failed_check() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    // `output` reads the program's output through pipes, where C writes it
+    // in blocks, so the lines are still waiting to go out when the check
+    // fails.
+    let folder = project("stopping", STOPPING);
+    let ran = croft_run(&folder, &[]);
+
+    assert_eq!(ran.status.code(), Some(1), "{}", errors(&ran));
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "line\n".repeat(6));
+    assert_eq!(errors(&ran), "half: the result must satisfy Range(0, 2)\n");
 
     fs::remove_dir_all(folder).ok();
 }

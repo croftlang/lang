@@ -8,6 +8,7 @@
 #endif
 #endif
 
+#include <stdio.h>
 #include <time.h>
 #include "program.h"
 
@@ -107,8 +108,8 @@ void croft_time_elapsed(croft_int *out)
 
 /* Waits `milliseconds`. With a scheduler, a task gives up its turn until
    the time comes, counting from when it first made the call. Without
-   one, the program sleeps, or on machines without POSIX's clock, checks
-   the clock until the time comes. */
+   one, the program sleeps, after what it printed goes out, or on machines
+   without POSIX's clock, checks the clock until the time comes. */
 void croft_time_wait(croft_int milliseconds, croft_unit *out)
 {
 #ifdef CROFT_HAS_TASKS
@@ -136,6 +137,7 @@ void croft_time_wait(croft_int milliseconds, croft_unit *out)
         left = deadline - since_start();
         pause.tv_sec = (time_t) (left / 1000UL);
         pause.tv_nsec = (long) (left % 1000UL) * 1000000L;
+        fflush(stdout);
         nanosleep(&pause, 0);
 #endif
     }
