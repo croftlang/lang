@@ -78,6 +78,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             false,
             Some(counter.name.span),
         );
+        self.keep_constraints(&counter.name.name, &counter.constraints);
     }
 
     /// `break` is only allowed inside a loop.

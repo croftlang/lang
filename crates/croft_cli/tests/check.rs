@@ -562,3 +562,43 @@ context Archive {
 
     fs::remove_dir_all(&folder).ok();
 }
+
+/// `set` at a place past the most items a list's `Length` allows is an
+/// error where the place is written, and a call that gives a function such
+/// a place is one at the call.
+#[test]
+fn reports_set_past_the_length_at_the_place_and_the_call() {
+    let source = "context Shipping {
+  fn past(items: List<Int> where Length(0, 10)): List<Int> = items.set(10, 0)
+
+  fn put(items: List<Int> where Length(0, 10), at: Int): List<Int> = items.set(at, 0)
+
+  service Start {
+    fn run(): Unit {
+      calls { Arguments, Console }
+    } = {
+      let items = put(Arguments.all().map(text -> text.length()), 12)
+      Console.print(past(items).length().to_string())
+    }
+  }
+}
+";
+
+    let manifest = "[package]\nname = \"probe\"\n\n[target.desktop]\nmain = \"Start.run\"\n";
+    let folder = project("set_past_length", source, Some(manifest));
+
+    let output = croft(&folder, &["check"]);
+    assert_eq!(output.status.code(), Some(1), "{}", errors(&output));
+    assert_eq!(
+        error_lines(&output),
+        vec![
+            "./main.croft:2:72: error: `set` needs a place from 0 to one less than the list's \
+             length, so from 0 to 9 with `Length(0, 10)`, found 10",
+            "./main.croft:10:19: error: `put(..., 12)` works out `items.set(12, 0)`, where `set` \
+             needs a place from 0 to one less than the list's length, so from 0 to 9 with \
+             `Length(0, 10)`, found 12",
+        ]
+    );
+
+    fs::remove_dir_all(&folder).ok();
+}

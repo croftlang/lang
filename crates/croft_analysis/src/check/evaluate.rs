@@ -6,14 +6,15 @@
 use std::collections::{HashMap, HashSet};
 
 use croft_syntax::ast::{
-    Argument, BinaryOp, ConstraintUse, Expr, ExprId, ExprKind, FieldValue, Parameter, Path,
-    Statement, UnaryOp,
+    Argument, BinaryOp, ConstraintUse, Expr, ExprId, ExprKind, FieldValue, FunctionDecl, Parameter,
+    Path, Statement, UnaryOp,
 };
 use croft_syntax::Span;
 
 use super::data::expr_path;
 use super::known::{fault, negate_fault, whole_number_fault, Fault, Known, Outcome};
 use super::numbers::{number_fault, number_function};
+use super::room::{place_fault, ListSize, Place, Room};
 use super::{Checker, Scope};
 use crate::standard::standard_context_of;
 use crate::symbols::SymbolKind;
@@ -43,6 +44,14 @@ pub(crate) struct Faults {
     /// Faults found through calls: the call as written, where it is, and
     /// the fault.
     through_calls: Vec<(String, Span, FoundFault)>,
+    /// The lists among the parameters, and their fields, of the calls being
+    /// worked out inside the one being recorded, innermost last, each with
+    /// its room when its `Length` is known.
+    lists: Vec<HashMap<String, Option<Room>>>,
+    /// How many of the calls being worked out have arguments that aren't
+    /// known. Only a place a list can never have is kept as a fault then:
+    /// other faults wait for every argument to be known, as they always did.
+    partial: u32,
 }
 
 /// A fault found by working out a call.
@@ -158,6 +167,10 @@ impl<'a> Checker<'a> {
             return;
         };
 
+        if faults.partial > 0 && !matches!(fault.outcome, Outcome::NoPlace(_)) {
+            return;
+        }
+
         let via = faults.calls.first().copied();
 
         if let Some(first @ None) = &mut faults.recording {
@@ -270,6 +283,7 @@ impl<'a> Checker<'a> {
                 }
 
                 self.note_fault(value.id, whole_number_call_fault(callee, arguments, &known));
+                self.note_place_fault(callee, arguments, &known);
 
                 let path = expr_path(callee)?;
                 let found = self.find_path(scope, &path);
@@ -398,34 +412,133 @@ impl<'a> Checker<'a> {
         let parameters = function.parameters.as_deref().unwrap_or(&[]);
         let mut given = Bindings::new();
 
+        // While a call's faults are recorded, one whose arguments are only
+        // partly known is still worked out, for a place a list can never
+        // have, such as `put(items, 10)`.
+        let recording = self.faults.borrow().recording.is_some();
+
         for (position, argument) in arguments.iter().enumerate() {
             let parameter = match &argument.name {
                 Some(name) => parameters.iter().find(|p| p.name.name == name.name)?,
                 None => parameters.get(position)?,
             };
 
-            let value = self.known_at(scope, bindings, &argument.value, depth + 1)?;
-            given.insert(parameter.name.name.clone(), value);
+            let value = self.known_at(scope, bindings, &argument.value, depth + 1);
+
+            match value {
+                Some(value) => given.insert(parameter.name.name.clone(), value),
+                None if recording => continue,
+                None => return None,
+            };
         }
 
-        if given.len() != parameters.len() {
+        let partial = given.len() != parameters.len();
+
+        if partial && (!recording || given.is_empty()) {
             return None;
         }
 
         let Some((call, span)) = call else {
-            return self.known_at(&owner, &given, function.body.as_ref()?, depth + 1);
+            return self.known_body(&owner, &given, (function, parameters), partial, depth);
         };
 
-        self.note_broken_parameter(&owner, &given, (found, call), parameters);
+        if !partial {
+            self.note_broken_parameter(&owner, &given, (found, call), parameters);
+        }
 
         self.faults.borrow_mut().calls.push(span);
-        let answer = function
-            .body
-            .as_ref()
-            .and_then(|body| self.known_at(&owner, &given, body, depth + 1));
+        let answer = self.known_body(&owner, &given, (function, parameters), partial, depth);
         self.faults.borrow_mut().calls.pop();
 
         answer
+    }
+
+    /// What `function`'s body gives back with the known arguments in
+    /// `given`, `partial` when some of its `parameters` aren't among them.
+    /// While a call's faults are recorded, its list parameters are kept,
+    /// for the places its body gives `set` and `insert`.
+    fn known_body(
+        &self,
+        owner: &Scope,
+        given: &Bindings,
+        (function, parameters): (&FunctionDecl, &[Parameter]),
+        partial: bool,
+        depth: u32,
+    ) -> Option<Known> {
+        let body = function.body.as_ref()?;
+
+        if self.faults.borrow().recording.is_none() {
+            return self.known_at(owner, given, body, depth + 1);
+        }
+
+        let lists = self.parameter_lists(owner, parameters);
+
+        {
+            let mut faults = self.faults.borrow_mut();
+            faults.lists.push(lists);
+            faults.partial += u32::from(partial);
+        }
+
+        let answer = self.known_at(owner, given, body, depth + 1);
+
+        let mut faults = self.faults.borrow_mut();
+        faults.lists.pop();
+        faults.partial -= u32::from(partial);
+
+        answer
+    }
+
+    /// Keeps, as a fault of the place, `list.set(place, item)` or
+    /// `list.insert(place, item)` in the body of a call being worked out,
+    /// when `list` is a list parameter, or a parameter's list field, and
+    /// the place is known and below 0, past the end of the list when it's
+    /// known, or at or past the most items its `Length` allows.
+    fn note_place_fault(
+        &self,
+        callee: &Expr,
+        arguments: &[Argument],
+        known: &dyn Fn(&Expr) -> Option<Known>,
+    ) {
+        let (ExprKind::Field(list, method), [place, item]) = (&callee.kind, arguments) else {
+            return;
+        };
+
+        if !matches!(method.name.as_str(), "set" | "insert") {
+            return;
+        }
+
+        let written = list.text();
+
+        // Only a list's `set` and `insert` take a place: a map's `set` takes
+        // a key.
+        let Some(room) =
+            (self.faults.borrow().lists.last()).and_then(|lists| lists.get(&written).cloned())
+        else {
+            return;
+        };
+
+        let Some(Known::Number { units, places: 0 }) = known(&place.value) else {
+            return;
+        };
+
+        let size = match (known(list), &room) {
+            (Some(Known::List(items)), _) => ListSize::Items(items.len()),
+            (_, Some(room)) => ListSize::Room(room),
+            _ => ListSize::Unknown,
+        };
+
+        let Some(message) = place_fault(&method.name, &Place::exactly(units), size) else {
+            return;
+        };
+
+        let item = known(&item.value).map_or("...".to_string(), |known| known.describe());
+
+        let fault = Fault {
+            operation: format!("{written}.{}({units}, {item})", method.name),
+            outcome: Outcome::NoPlace(message),
+        };
+
+        self.note_fault(place.value.id, Some(fault));
     }
 
     /// Keeps, as a fault of `call`, the first constraint without `or` on

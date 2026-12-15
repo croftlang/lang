@@ -33,6 +33,7 @@ mod ports;
 mod recursion;
 mod repository;
 mod resolve;
+mod room;
 mod rounds;
 mod saved_fields;
 mod services;
