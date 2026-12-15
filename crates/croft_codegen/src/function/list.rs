@@ -351,7 +351,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.open(format!("if ({temp}.length < {capacity})"));
 
         self.open(format!(
-            "for ({index} = {temp}.length; {index} > (croft_u16) {at}; {index}--)"
+            "for ({index} = {temp}.length; {index} > (croft_length) {at}; {index}--)"
         ));
 
         self.line(format!(
@@ -656,7 +656,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         };
 
         let capacity = self.gen.capacity(ty);
-        let count = self.raw_variable("count", "croft_u16");
+        let count = self.raw_variable("count", "croft_length");
         let index = self.index_variable();
         let full = self.full_message(ty, capacity, "a list is full");
 
@@ -741,8 +741,8 @@ impl<'g, 'a> Writer<'g, 'a> {
             return sorted;
         }
 
-        let order = self.array_variable("order", "croft_u16", &capacity);
-        let room = self.array_variable("room", "croft_u16", &capacity);
+        let order = self.array_variable("order", "croft_length", &capacity);
+        let room = self.array_variable("room", "croft_length", &capacity);
 
         let keys = if arguments.is_empty() {
             format!("({} *) {list}.items", self.gen.c_type(item))

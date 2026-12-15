@@ -29,7 +29,7 @@ void croft_copy(void *to, const void *from, unsigned int size)
     }
 }
 
-void croft_clear_unused(void *items, unsigned int size, unsigned int item_size, croft_u16 length)
+void croft_clear_unused(void *items, unsigned int size, unsigned int item_size, croft_length length)
 {
     unsigned int used = (unsigned int) length * item_size;
     if (used >= size) {
@@ -38,9 +38,9 @@ void croft_clear_unused(void *items, unsigned int size, unsigned int item_size, 
     croft_clear((unsigned char *) items + used, size - used);
 }
 
-void croft_string_set(const char *text, char *out, croft_u16 *length, croft_u16 capacity)
+void croft_string_set(const char *text, char *out, croft_length *length, croft_length capacity)
 {
-    croft_u16 count = 0;
+    croft_length count = 0;
     while (text[count] != '\0' && count < capacity) {
         out[count] = text[count];
         count++;
@@ -48,7 +48,7 @@ void croft_string_set(const char *text, char *out, croft_u16 *length, croft_u16 
     *length = count;
 }
 
-croft_string_view croft_string_view_from(const char *text, croft_u16 length)
+croft_string_view croft_string_view_from(const char *text, croft_length length)
 {
     croft_string_view view;
     view.text = text;
@@ -58,10 +58,10 @@ croft_string_view croft_string_view_from(const char *text, croft_u16 length)
 
 /* Copies as much of text as fits, forwards, so out may be where text is
    borrowed from. Gives back whether all of it fitted. */
-croft_bool croft_string_copy(croft_string_view text, char *out, croft_u16 *length, croft_u16 capacity)
+croft_bool croft_string_copy(croft_string_view text, char *out, croft_length *length, croft_length capacity)
 {
-    croft_u16 index;
-    croft_u16 count = text.length < capacity ? text.length : capacity;
+    croft_length index;
+    croft_length count = text.length < capacity ? text.length : capacity;
     for (index = 0; index < count; index++) {
         out[index] = text.text[index];
     }
@@ -71,7 +71,7 @@ croft_bool croft_string_copy(croft_string_view text, char *out, croft_u16 *lengt
 
 croft_bool croft_string_equal(croft_string_view a, croft_string_view b)
 {
-    croft_u16 index;
+    croft_length index;
     if (a.length != b.length) {
         return 0;
     }
@@ -89,7 +89,7 @@ croft_bool croft_string_equal(croft_string_view a, croft_string_view b)
 unsigned long croft_string_hash(croft_string_view text)
 {
     unsigned long hash = 5381;
-    croft_u16 index;
+    croft_length index;
     for (index = 0; index < text.length; index++) {
         hash = (hash << 5) + hash + (unsigned char) text.text[index];
     }
@@ -98,11 +98,11 @@ unsigned long croft_string_hash(croft_string_view text)
 
 /* Either part may be the characters of out itself, so b is copied first,
    from the end, when a is already in place. */
-void croft_string_join(croft_string_view a, croft_string_view b, char *out, croft_u16 *length, croft_u16 capacity)
+void croft_string_join(croft_string_view a, croft_string_view b, char *out, croft_length *length, croft_length capacity)
 {
-    croft_u16 index;
-    croft_u16 kept = a.length < capacity ? a.length : capacity;
-    croft_u16 added = b.length < capacity - kept ? b.length : (croft_u16) (capacity - kept);
+    croft_length index;
+    croft_length kept = a.length < capacity ? a.length : capacity;
+    croft_length added = b.length < capacity - kept ? b.length : (croft_length) (capacity - kept);
     for (index = added; index > 0; index--) {
         out[kept + index - 1] = b.text[index - 1];
     }
@@ -111,7 +111,7 @@ void croft_string_join(croft_string_view a, croft_string_view b, char *out, crof
             out[index] = a.text[index];
         }
     }
-    *length = (croft_u16) (kept + added);
+    *length = (croft_length) (kept + added);
     CROFT_CHECK(a.length <= capacity && b.length <= capacity - a.length,
                 "joined text is longer than a string can hold");
 }
@@ -119,11 +119,11 @@ void croft_string_join(croft_string_view a, croft_string_view b, char *out, crof
 /* Adds text to the end of the string at out, which holds *length
    characters and has room for capacity. What doesn't fit is left off, and
    then it gives 0. */
-croft_bool croft_string_append(croft_string_view text, char *out, croft_u16 *length, croft_u16 capacity)
+croft_bool croft_string_append(croft_string_view text, char *out, croft_length *length, croft_length capacity)
 {
-    croft_u16 added;
-    croft_bool fits = croft_string_copy(text, out + *length, &added, (croft_u16) (capacity - *length));
-    *length = (croft_u16) (*length + added);
+    croft_length added;
+    croft_bool fits = croft_string_copy(text, out + *length, &added, (croft_length) (capacity - *length));
+    *length = (croft_length) (*length + added);
     return fits;
 }
 
@@ -160,9 +160,9 @@ croft_bool croft_string_ends_with(croft_string_view text, croft_string_view part
         && croft_string_equal(croft_string_view_from(text.text + text.length - part.length, part.length), part);
 }
 
-void croft_string_to_upper(croft_string_view text, char *out, croft_u16 *length, croft_u16 capacity)
+void croft_string_to_upper(croft_string_view text, char *out, croft_length *length, croft_length capacity)
 {
-    croft_u16 index;
+    croft_length index;
     croft_string_copy(text, out, length, capacity);
     for (index = 0; index < *length; index++) {
         if (out[index] >= 'a' && out[index] <= 'z') {
@@ -171,9 +171,9 @@ void croft_string_to_upper(croft_string_view text, char *out, croft_u16 *length,
     }
 }
 
-void croft_string_to_lower(croft_string_view text, char *out, croft_u16 *length, croft_u16 capacity)
+void croft_string_to_lower(croft_string_view text, char *out, croft_length *length, croft_length capacity)
 {
-    croft_u16 index;
+    croft_length index;
     croft_string_copy(text, out, length, capacity);
     for (index = 0; index < *length; index++) {
         if (out[index] >= 'A' && out[index] <= 'Z') {
@@ -227,7 +227,7 @@ croft_string_view croft_string_part(croft_string_view text, croft_int start, cro
         end = start;
     }
     part.text = text.text + start;
-    part.length = (croft_u16) (end - start);
+    part.length = (croft_length) (end - start);
     return part;
 }
 
@@ -235,11 +235,11 @@ croft_string_view croft_string_part(croft_string_view text, croft_int start, cro
    one changed. An empty from changes nothing. out is never where text is
    borrowed from. */
 void croft_string_replace(croft_string_view text, croft_string_view from, croft_string_view to, char *out,
-                          croft_u16 *length, croft_u16 capacity)
+                          croft_length *length, croft_length capacity)
 {
-    croft_u16 at = 0;
-    croft_u16 kept = 0;
-    croft_u16 index;
+    croft_length at = 0;
+    croft_length kept = 0;
+    croft_length index;
     croft_bool fits = 1;
     croft_string_view rest;
     while (at < text.length) {
@@ -252,7 +252,7 @@ void croft_string_replace(croft_string_view text, croft_string_view from, croft_
                     fits = 0;
                 }
             }
-            at = (croft_u16) (at + from.length);
+            at = (croft_length) (at + from.length);
         } else {
             if (kept < capacity) {
                 out[kept++] = text.text[at];
@@ -269,10 +269,10 @@ void croft_string_replace(croft_string_view text, croft_string_view from, croft_
 /* Text written count times, one after another, stopping once out is full.
    Whether it fits compares count with how many times text fits, so a count
    up to the end of croft_int is never multiplied. */
-void croft_string_repeat(croft_string_view text, croft_int count, char *out, croft_u16 *length, croft_u16 capacity)
+void croft_string_repeat(croft_string_view text, croft_int count, char *out, croft_length *length, croft_length capacity)
 {
-    croft_u16 kept = 0;
-    croft_u16 index;
+    croft_length kept = 0;
+    croft_length index;
     croft_int round;
     for (round = 0; round < count && text.length > 0 && kept < capacity; round++) {
         for (index = 0; index < text.length && kept < capacity; index++) {
@@ -289,12 +289,12 @@ void croft_string_repeat(croft_string_view text, croft_int count, char *out, cro
    an empty fill adds nothing. The length is only taken from a width above
    it, so a width at the bottom of croft_int doesn't go past it. */
 void croft_string_pad(croft_string_view text, croft_int width, croft_string_view fill, croft_bool before, char *out,
-                      croft_u16 *length, croft_u16 capacity)
+                      croft_length *length, croft_length capacity)
 {
     croft_int missing = width > (croft_int) text.length ? width - (croft_int) text.length : 0;
     croft_int added;
-    croft_u16 kept = 0;
-    croft_u16 index;
+    croft_length kept = 0;
+    croft_length index;
     if (!before) {
         croft_string_copy(text, out, &kept, capacity);
     }
@@ -313,15 +313,15 @@ void croft_string_pad(croft_string_view text, croft_int width, croft_string_view
 
 /* The line of text that starts at *at, without its "\n" or "\r\n", still
    borrowed from text, and moves *at to the start of the next. */
-croft_string_view croft_string_line(croft_string_view text, croft_u16 *at)
+croft_string_view croft_string_line(croft_string_view text, croft_length *at)
 {
-    croft_u16 start = *at;
-    croft_u16 end = start;
+    croft_length start = *at;
+    croft_length end = start;
     croft_string_view line;
     while (end < text.length && text.text[end] != '\n') {
         end++;
     }
-    *at = (croft_u16) (end < text.length ? end + 1 : end);
+    *at = (croft_length) (end < text.length ? end + 1 : end);
     if (end > start && text.text[end - 1] == '\r') {
         end--;
     }
@@ -333,7 +333,7 @@ croft_string_view croft_string_line(croft_string_view text, croft_u16 *at)
    starts the other; zero when they are the same, and above zero otherwise. */
 int croft_string_compare(croft_string_view a, croft_string_view b)
 {
-    croft_u16 index;
+    croft_length index;
     for (index = 0; index < a.length && index < b.length; index++) {
         if (a.text[index] != b.text[index]) {
             return (unsigned char) a.text[index] < (unsigned char) b.text[index] ? -1 : 1;
@@ -342,7 +342,7 @@ int croft_string_compare(croft_string_view a, croft_string_view b)
     return a.length == b.length ? 0 : (a.length < b.length ? -1 : 1);
 }
 
-void croft_int_to_string(croft_int value, char *out, croft_u16 *length, croft_u16 capacity)
+void croft_int_to_string(croft_int value, char *out, croft_length *length, croft_length capacity)
 {
     char digits[20];
     int count = 0;
@@ -379,7 +379,7 @@ croft_bool croft_string_code_at(croft_string_view text, croft_int index, croft_i
 /* The one character whose code is code. With checks on, a code that isn't
    from 0 to 255 stops the program; with them off, its lowest 8 bits are
    the code. */
-void croft_string_from_code(croft_int code, char *out, croft_u16 *length, croft_u16 capacity)
+void croft_string_from_code(croft_int code, char *out, croft_length *length, croft_length capacity)
 {
     CROFT_CHECK(code >= 0 && code <= 255, "a character code is from 0 to 255");
     *length = 0;
@@ -391,7 +391,7 @@ void croft_string_from_code(croft_int code, char *out, croft_u16 *length, croft_
 
 /* The 32 bits of value in hexadecimal, in capitals with no leading zeros,
    so a number below zero gives its two's complement: -1 is FFFFFFFF. */
-void croft_int_to_hex(croft_int value, char *out, croft_u16 *length, croft_u16 capacity)
+void croft_int_to_hex(croft_int value, char *out, croft_length *length, croft_length capacity)
 {
     char digits[8];
     int count = 0;
@@ -443,10 +443,10 @@ unsigned long croft_float_hash(double value)
 
 /* A Float as text with six significant digits, as printf's %g writes it:
    2.5, -0.125 or 1.23457e+06. Characters past capacity are left out. */
-void croft_float_to_string(double value, char *out, croft_u16 *length, croft_u16 capacity)
+void croft_float_to_string(double value, char *out, croft_length *length, croft_length capacity)
 {
     char digits[32];
-    croft_u16 count;
+    croft_length count;
     sprintf(digits, "%g", value);
     count = 0;
     while (digits[count] != '\0' && count < capacity) {
@@ -460,10 +460,10 @@ void croft_float_to_string(double value, char *out, croft_u16 *length, croft_u16
    it: -0.1690751638 with 9 places is "-0.169075164". Places are from 0 to
    17. The buffer holds the longest such text a double can give: a sign,
    the 309 digits before the point of the largest, the point and 17 places. */
-void croft_float_to_fixed(double value, int places, char *out, croft_u16 *length, croft_u16 capacity)
+void croft_float_to_fixed(double value, int places, char *out, croft_length *length, croft_length capacity)
 {
     char digits[330];
-    croft_u16 count;
+    croft_length count;
     if (places < 0) {
         places = 0;
     }
@@ -481,7 +481,7 @@ void croft_float_to_fixed(double value, int places, char *out, croft_u16 *length
 
 /* A whole number's digits in base 2, 16 or 10, with a '-' in front below
    zero: -255 in base 16 is "-ff", or "-FF" when upper. */
-void croft_int_to_digits(croft_int value, int base, croft_bool upper, char *out, croft_u16 *length, croft_u16 capacity)
+void croft_int_to_digits(croft_int value, int base, croft_bool upper, char *out, croft_length *length, croft_length capacity)
 {
     char digits[32];
     const char *letters = upper ? "0123456789ABCDEF" : "0123456789abcdef";
@@ -508,7 +508,7 @@ void croft_int_to_digits(croft_int value, int base, croft_bool upper, char *out,
 }
 
 /* Adds one character to the text being padded, when there's room. */
-static void croft_pad_put(char character, char *out, croft_u16 *length, croft_u16 capacity)
+static void croft_pad_put(char character, char *out, croft_length *length, croft_length capacity)
 {
     if (*length < capacity) {
         out[*length] = character;
@@ -523,13 +523,13 @@ static void croft_pad_put(char character, char *out, croft_u16 *length, croft_u1
    digits, "inf" or "nan", is padded with spaces at the start instead, as
    C's printf does. With plus, a number that doesn't start with
    '-' gets a '+'. */
-void croft_format_pad(croft_string_view text, croft_u16 cut, croft_bool plus, char fill, char align, croft_u16 width, char *out, croft_u16 *length, croft_u16 capacity)
+void croft_format_pad(croft_string_view text, croft_u16 cut, croft_bool plus, char fill, char align, croft_u16 width, char *out, croft_length *length, croft_length capacity)
 {
     unsigned long size;
     unsigned long room;
     unsigned long before;
     unsigned long index;
-    croft_u16 start = 0;
+    croft_length start = 0;
     croft_bool sign;
     if (text.length > cut) {
         text.length = cut;
@@ -538,7 +538,7 @@ void croft_format_pad(croft_string_view text, croft_u16 cut, croft_bool plus, ch
     size = (unsigned long) text.length + (sign ? 1UL : 0UL);
     room = width > size ? width - size : 0;
     if (align == '=') {
-        start = (croft_u16) (text.length > 0 && text.text[0] == '-' ? 1 : 0);
+        start = (croft_length) (text.length > 0 && text.text[0] == '-' ? 1 : 0);
         if (start >= text.length || text.text[start] == 'i' || text.text[start] == 'n') {
             align = '>';
             fill = ' ';
@@ -580,7 +580,7 @@ croft_bool croft_string_from_hex(croft_string_view text, croft_int *out)
 {
     unsigned long value = 0;
     int digit;
-    croft_u16 index;
+    croft_length index;
     if (text.length == 0) {
         return 0;
     }
@@ -600,7 +600,7 @@ croft_bool croft_string_to_int(croft_string_view text, croft_int *out)
     unsigned long value = 0;
     unsigned long limit;
     unsigned long digit;
-    croft_u16 index = 0;
+    croft_length index = 0;
     croft_bool negative = text.length > 0 && text.text[0] == '-';
     if (negative) {
         index = 1;
@@ -645,7 +645,7 @@ croft_int croft_argument_count(void)
 
 /* One command-line argument. With checks on, one longer than the string
    stops the program, rather than being cut short. */
-void croft_argument(croft_int index, char *out, croft_u16 *length, croft_u16 capacity)
+void croft_argument(croft_int index, char *out, croft_length *length, croft_length capacity)
 {
     const char *text = argument_values[index + 1];
     croft_string_set(text, out, length, capacity);
@@ -662,7 +662,7 @@ void croft_argument(croft_int index, char *out, croft_u16 *length, croft_u16 cap
 void croft_console_print(croft_string_view text, croft_unit *out)
 {
 #ifdef __Z88DK
-    croft_u16 index;
+    croft_length index;
     for (index = 0; index < text.length; index++) {
         putchar(text.text[index]);
     }
@@ -681,7 +681,7 @@ void croft_console_print(croft_string_view text, croft_unit *out)
 void croft_console_write(croft_string_view text, croft_unit *out)
 {
 #ifdef __Z88DK
-    croft_u16 index;
+    croft_length index;
     for (index = 0; index < text.length; index++) {
         putchar(text.text[index]);
     }
@@ -698,7 +698,7 @@ void croft_console_write(croft_string_view text, croft_unit *out)
 void croft_console_write_bytes(croft_bytes_view bytes, croft_unit *out)
 {
 #ifdef __Z88DK
-    croft_u16 index;
+    croft_length index;
     for (index = 0; index < bytes.length; index++) {
         putchar(bytes.items[index]);
     }
@@ -721,7 +721,7 @@ void croft_console_print_error(croft_string_view text, croft_unit *out)
    input, with nothing read, *present is 0. With checks on, a line longer
    than the string stops the program rather than being cut short; with
    checks off, the rest of that line is skipped. */
-void croft_console_read_line(croft_bool *present, char *out, croft_u16 *length, croft_u16 capacity)
+void croft_console_read_line(croft_bool *present, char *out, croft_length *length, croft_length capacity)
 {
     int character;
     int next;
@@ -774,12 +774,12 @@ void croft_console_read_line(croft_bool *present, char *out, croft_u16 *length, 
    checks on, a value longer than the string stops the program rather than
    being cut short. z88dk's C library has no getenv, so its machines have no
    variables set. */
-void croft_environment_get(croft_string_view name, croft_bool *present, char *out, croft_u16 *length,
-                           croft_u16 capacity)
+void croft_environment_get(croft_string_view name, croft_bool *present, char *out, croft_length *length,
+                           croft_length capacity)
 {
     char key[CROFT_ENVIRONMENT_NAME_CAPACITY + 1];
     const char *value;
-    croft_u16 index;
+    croft_length index;
 
     *present = 0;
     *length = 0;

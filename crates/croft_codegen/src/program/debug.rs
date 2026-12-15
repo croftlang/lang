@@ -341,7 +341,7 @@ fn debug_name(c_type: &str) -> String {
 /// `index`, and `]`. `first` comes before anything is written.
 fn parts(name: &str, first: &str, each: &str) -> String {
     format!(
-        "    croft_u16 index;\n    croft_u8 layout;\n\n{first}    \
+        "    croft_length index;\n    croft_u8 layout;\n\n{first}    \
          layout = croft_debug_open(debug, \"[\", {name}, value, v->length);\n\n    \
          for (index = 0; index < v->length && CROFT_DEBUG_GOING(debug); index++) {{\n        \
          croft_debug_part(debug, layout, index, 0);\n{each}    }}\n    \

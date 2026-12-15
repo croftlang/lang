@@ -134,11 +134,11 @@ impl<'a> Generator<'a> {
 
             out.push_str(&format!(
                 "/* Fills the hash index from the entries, each in the first empty slot\n   from the one its hash points to. */\n\
-                 {signature}\n{{\n    croft_u16 index;\n    croft_u16 slot;\n\n    \
+                 {signature}\n{{\n    croft_length index;\n    croft_length slot;\n\n    \
                  croft_clear(value->slots, sizeof value->slots);\n    \
                  for (index = 0; index < value->length; index++) {{\n        \
                  slot = CROFT_SLOT({hash}, {shift});\n        \
-                 while (value->slots[slot] != 0) {{\n            slot = (croft_u16) ((slot + 1) & {mask}U);\n        }}\n        \
+                 while (value->slots[slot] != 0) {{\n            slot = (croft_length) ((slot + 1) & {mask}U);\n        }}\n        \
                  value->slots[slot] = ({entry}) (index + 1);\n    }}\n}}\n\n"
             ));
         }
@@ -161,7 +161,7 @@ impl<'a> Generator<'a> {
 
             let signature = match list_item(&ty) {
                 Some(item) => format!(
-                    "unsigned long {name}(const {} *items, croft_u16 length)",
+                    "unsigned long {name}(const {} *items, croft_length length)",
                     self.c_type(item)
                 ),
                 None => format!("unsigned long {name}(const {} *a)", self.c_type(&ty)),
@@ -184,7 +184,7 @@ impl<'a> Generator<'a> {
                 let item = self.hash_call("items[index]", item);
 
                 format!(
-                    "    unsigned long hash = length;\n    croft_u16 index;\n\n    \
+                    "    unsigned long hash = length;\n    croft_length index;\n\n    \
                      for (index = 0; index < length; index++) {{\n        hash = hash * 31 + {item};\n    }}\n    return hash;\n"
                 )
             }
@@ -195,7 +195,7 @@ impl<'a> Generator<'a> {
                 let value = self.hash_call("a->values[index]", value);
 
                 format!(
-                    "    unsigned long hash = a->length;\n    croft_u16 index;\n\n    \
+                    "    unsigned long hash = a->length;\n    croft_length index;\n\n    \
                      for (index = 0; index < a->length; index++) {{\n        hash += {key} * 31 + {value};\n    }}\n    return hash;\n"
                 )
             }
@@ -203,7 +203,7 @@ impl<'a> Generator<'a> {
                 let item = self.hash_call("a->items[index]", item);
 
                 format!(
-                    "    unsigned long hash = a->length;\n    croft_u16 index;\n\n    \
+                    "    unsigned long hash = a->length;\n    croft_length index;\n\n    \
                      for (index = 0; index < a->length; index++) {{\n        hash += {item};\n    }}\n    return hash;\n"
                 )
             }

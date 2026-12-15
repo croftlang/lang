@@ -44,7 +44,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             return Found { index, slot: None };
         };
 
-        let slot = self.raw_variable("slot", "croft_u16");
+        let slot = self.raw_variable("slot", "croft_length");
         let hash = self.hash(key, key_type);
         let held = format!("{place}.slots[{slot}]");
         let same = self.equal(&format!("{place}.{entries}[{held} - 1]"), key, key_type);
@@ -56,7 +56,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.open(format!("while ({held} != 0 && !{same})"));
 
         self.line(format!(
-            "{slot} = (croft_u16) (({slot} + 1) & {}U);",
+            "{slot} = (croft_length) (({slot} + 1) & {}U);",
             hashed.slots - 1
         ));
 
@@ -66,7 +66,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         // choice in a function with many of them.
         self.line(format!("{index} = {place}.length;"));
         self.open(format!("if ({held} != 0)"));
-        self.line(format!("{index} = (croft_u16) ({held} - 1);"));
+        self.line(format!("{index} = (croft_length) ({held} - 1);"));
         self.close();
 
         Found {

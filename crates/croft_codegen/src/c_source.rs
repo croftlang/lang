@@ -11,7 +11,7 @@ const STATEMENT_WORDS: [&str; 10] = [
     "return", "break", "continue", "goto", "if", "else", "for", "while", "do", "switch",
 ];
 
-/// One variable declared in C, such as `croft_u16 order[500]`: its type
+/// One variable declared in C, such as `croft_length order[500]`: its type
 /// and the rest, with any `*` and `[...]`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Declaration {

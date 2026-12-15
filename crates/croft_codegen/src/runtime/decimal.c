@@ -12,8 +12,8 @@ croft_bool croft_string_to_decimal(croft_string_view text, croft_int places, cro
     unsigned long limit;
     unsigned long digit;
     croft_int given = 0;
-    croft_u16 index = 0;
-    croft_u16 whole = 0;
+    croft_length index = 0;
+    croft_length whole = 0;
     croft_bool point = 0;
     croft_bool negative = text.length > 0 && text.text[0] == '-';
     if (negative) {
@@ -63,7 +63,7 @@ croft_bool croft_string_to_decimal(croft_string_view text, croft_int places, cro
     return 1;
 }
 
-void croft_decimal_to_string(croft_int value, croft_int places, char *out, croft_u16 *length, croft_u16 capacity)
+void croft_decimal_to_string(croft_int value, croft_int places, char *out, croft_length *length, croft_length capacity)
 {
     unsigned long scale = 1;
     unsigned long remaining;

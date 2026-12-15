@@ -129,7 +129,7 @@ impl<'a> Generator<'a> {
     pub fn c_layout(&self, c_type: &str) -> Option<Layout> {
         let layout = match c_type {
             "croft_u8" | "croft_i8" | "croft_bool" | "croft_unit" => self.scalar(1),
-            "croft_u16" | "croft_i16" => self.scalar(2),
+            "croft_u16" | "croft_i16" | "croft_length" => self.scalar(2),
             "char" | "unsigned char" => self.scalar(1),
             // C's `int` is as wide as a pointer on 8-bit and 16-bit machines,
             // and 32 bits on larger ones.

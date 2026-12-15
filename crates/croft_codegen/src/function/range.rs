@@ -356,9 +356,9 @@ impl<'g, 'a> Writer<'g, 'a> {
     }
 
     /// A counter for the items of a list, a map or a string, which has no
-    /// more than a `croft_u16` length can count.
+    /// more than a `croft_length` can count.
     pub fn index_variable(&mut self) -> String {
-        self.raw_variable("index", "croft_u16")
+        self.raw_variable("index", "croft_length")
     }
 
     /// The length of a string, list, map or `Bytes` as a number. It is read

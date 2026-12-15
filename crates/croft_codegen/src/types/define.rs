@@ -27,7 +27,7 @@ impl<'a> Generator<'a> {
         let texts: String = (self.texts.borrow().iter())
             .map(|n| {
                 format!(
-                    "typedef struct {{\n    croft_u16 length;\n    char text[{n}];\n}} croft_text_{n};\n\n"
+                    "typedef struct {{\n    croft_length length;\n    char text[{n}];\n}} croft_text_{n};\n\n"
                 )
             })
             .collect();
@@ -35,7 +35,7 @@ impl<'a> Generator<'a> {
         let byte_sizes: String = (self.byte_sizes.borrow().iter())
             .map(|n| {
                 format!(
-                    "typedef struct {{\n    croft_u16 length;\n    unsigned char items[{n}];\n}} croft_bytes_{n};\n\n"
+                    "typedef struct {{\n    croft_length length;\n    unsigned char items[{n}];\n}} croft_bytes_{n};\n\n"
                 )
             })
             .collect();
@@ -158,8 +158,8 @@ pub fn struct_definition(name: &str, fields: &str) -> String {
 /// and the end and turns them back into them.
 const NEXT_DEFINITION: &str = "typedef struct croft_next {
     const void *items;
-    croft_u16 length;
-    croft_u16 at;
+    croft_length length;
+    croft_length at;
     const void *last;
     void (*run)(void);
 } croft_next;

@@ -5,31 +5,31 @@
    table takes memory on an 8-bit machine. */
 
 /* Each byte as two upper-case hex digits. */
-void croft_bytes_to_hex(croft_bytes_view bytes, char *out, croft_u16 *length, croft_u16 capacity)
+void croft_bytes_to_hex(croft_bytes_view bytes, char *out, croft_length *length, croft_length capacity)
 {
     static const char digits[] = "0123456789ABCDEF";
-    croft_u16 index;
+    croft_length index;
     *length = 0;
     for (index = 0; index < bytes.length && capacity - *length >= 2; index++) {
         out[*length] = digits[bytes.items[index] >> 4];
         out[*length + 1] = digits[bytes.items[index] & 0x0F];
-        *length = (croft_u16) (*length + 2);
+        *length = (croft_length) (*length + 2);
     }
     CROFT_CHECK(index == bytes.length, "hex text is longer than a string can hold");
 }
 
 /* The bytes two hex digits each stand for, or nothing for an odd number of
    digits or anything that is not a digit. */
-croft_bool croft_bytes_from_hex(croft_string_view text, unsigned char *out, croft_u16 *length, croft_u16 capacity)
+croft_bool croft_bytes_from_hex(croft_string_view text, unsigned char *out, croft_length *length, croft_length capacity)
 {
-    croft_u16 index;
+    croft_length index;
     int high;
     int low;
     *length = 0;
     if (text.length % 2 != 0) {
         return 0;
     }
-    for (index = 0; index < text.length; index = (croft_u16) (index + 2)) {
+    for (index = 0; index < text.length; index = (croft_length) (index + 2)) {
         high = croft_hex_digit(text.text[index]);
         low = croft_hex_digit(text.text[index + 1]);
         if (high < 0 || low < 0) {
@@ -69,17 +69,17 @@ static int croft_base64_digit(char c)
 
 /* Every three bytes as four characters of the standard base64 alphabet, the
    last group padded with = (RFC 4648). */
-void croft_bytes_to_base64(croft_bytes_view bytes, char *out, croft_u16 *length, croft_u16 capacity)
+void croft_bytes_to_base64(croft_bytes_view bytes, char *out, croft_length *length, croft_length capacity)
 {
     static const char alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    croft_u16 index = 0;
-    croft_u16 left;
+    croft_length index = 0;
+    croft_length left;
     unsigned char first;
     unsigned char second;
     unsigned char third;
     *length = 0;
     while (index < bytes.length && capacity - *length >= 4) {
-        left = (croft_u16) (bytes.length - index);
+        left = (croft_length) (bytes.length - index);
         first = bytes.items[index];
         second = left > 1 ? bytes.items[index + 1] : 0;
         third = left > 2 ? bytes.items[index + 2] : 0;
@@ -87,8 +87,8 @@ void croft_bytes_to_base64(croft_bytes_view bytes, char *out, croft_u16 *length,
         out[*length + 1] = alphabet[((first & 0x03) << 4) | (second >> 4)];
         out[*length + 2] = left > 1 ? alphabet[((second & 0x0F) << 2) | (third >> 6)] : '=';
         out[*length + 3] = left > 2 ? alphabet[third & 0x3F] : '=';
-        *length = (croft_u16) (*length + 4);
-        index = (croft_u16) (index + (left < 3 ? left : 3));
+        *length = (croft_length) (*length + 4);
+        index = (croft_length) (index + (left < 3 ? left : 3));
     }
     CROFT_CHECK(index == bytes.length, "base64 text is longer than a string can hold");
 }
@@ -97,9 +97,9 @@ void croft_bytes_to_base64(croft_bytes_view bytes, char *out, croft_u16 *length,
    it is not that: a length that is not a multiple of 4, a character outside
    the alphabet, = anywhere but the end, or bits after the last byte that are
    not 0. */
-croft_bool croft_bytes_from_base64(croft_string_view text, unsigned char *out, croft_u16 *length, croft_u16 capacity)
+croft_bool croft_bytes_from_base64(croft_string_view text, unsigned char *out, croft_length *length, croft_length capacity)
 {
-    croft_u16 index;
+    croft_length index;
     int part[4];
     unsigned char decoded[3];
     int place;
@@ -109,7 +109,7 @@ croft_bool croft_bytes_from_base64(croft_string_view text, unsigned char *out, c
     if (text.length % 4 != 0) {
         return 0;
     }
-    for (index = 0; index < text.length; index = (croft_u16) (index + 4)) {
+    for (index = 0; index < text.length; index = (croft_length) (index + 4)) {
         padding = 0;
         if (index + 4 == text.length && text.text[index + 3] == '=') {
             padding = text.text[index + 2] == '=' ? 2 : 1;
@@ -151,10 +151,10 @@ static croft_bool croft_is_unreserved(char c)
 
 /* The text with every character but the unreserved ones written as % and
    two upper-case hex digits. */
-void croft_string_percent_encode(croft_string_view text, char *out, croft_u16 *length, croft_u16 capacity)
+void croft_string_percent_encode(croft_string_view text, char *out, croft_length *length, croft_length capacity)
 {
     static const char digits[] = "0123456789ABCDEF";
-    croft_u16 index;
+    croft_length index;
     unsigned char c;
     *length = 0;
     for (index = 0; index < text.length; index++) {
@@ -172,7 +172,7 @@ void croft_string_percent_encode(croft_string_view text, char *out, croft_u16 *l
             out[*length] = '%';
             out[*length + 1] = digits[c >> 4];
             out[*length + 2] = digits[c & 0x0F];
-            *length = (croft_u16) (*length + 3);
+            *length = (croft_length) (*length + 3);
         }
     }
     CROFT_CHECK(index == text.length, "percent-encoded text is longer than a string can hold");
@@ -181,9 +181,9 @@ void croft_string_percent_encode(croft_string_view text, char *out, croft_u16 *l
 /* The text with each % and two hex digits, in either case, made the
    character they stand for, or nothing when a % is not followed by two hex
    digits. A + stays a +. */
-croft_bool croft_string_percent_decode(croft_string_view text, char *out, croft_u16 *length, croft_u16 capacity)
+croft_bool croft_string_percent_decode(croft_string_view text, char *out, croft_length *length, croft_length capacity)
 {
-    croft_u16 index = 0;
+    croft_length index = 0;
     int high;
     int low;
     char c;
@@ -202,7 +202,7 @@ croft_bool croft_string_percent_decode(croft_string_view text, char *out, croft_
                 return 0;
             }
             c = (char) (high * 16 + low);
-            index = (croft_u16) (index + 3);
+            index = (croft_length) (index + 3);
         } else {
             index++;
         }
@@ -219,7 +219,7 @@ croft_bool croft_string_percent_decode(croft_string_view text, char *out, croft_
 croft_int croft_bytes_crc16(croft_bytes_view bytes)
 {
     unsigned int crc = 0xFFFFu;
-    croft_u16 index;
+    croft_length index;
     int bit;
     for (index = 0; index < bytes.length; index++) {
         crc ^= (unsigned int) bytes.items[index] << 8;
@@ -238,7 +238,7 @@ croft_int croft_bytes_crc16(croft_bytes_view bytes)
 croft_int croft_bytes_crc32(croft_bytes_view bytes)
 {
     unsigned long crc = 0xFFFFFFFFUL;
-    croft_u16 index;
+    croft_length index;
     int bit;
     for (index = 0; index < bytes.length; index++) {
         crc ^= (unsigned long) bytes.items[index];

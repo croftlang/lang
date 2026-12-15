@@ -98,7 +98,7 @@ impl<'a> Generator<'a> {
             }
 
             let read =
-                format!("static croft_bool croft_read_{name}(croft_bytes_view in, croft_u16 *at, {c} *value)");
+                format!("static croft_bool croft_read_{name}(croft_bytes_view in, croft_length *at, {c} *value)");
             prototypes.push_str(&format!("{read};\n"));
 
             if let Type::Named(named) = &ty {
@@ -141,11 +141,11 @@ impl<'a> Generator<'a> {
 
                 (
                     format!(
-                        "    croft_u16 index;\n\n    if (!croft_bytes_put_length(out, value->length)) {{\n        return 0;\n    }}\n    \
+                        "    croft_length index;\n\n    if (!croft_bytes_put_length(out, value->length)) {{\n        return 0;\n    }}\n    \
                          for (index = 0; index < value->length; index++) {{\n{write}    }}\n"
                     ),
                     format!(
-                        "    croft_u16 index;\n\n    if (!croft_bytes_take_length(in, at, &value->length) || value->length > {capacity}) {{\n        return 0;\n    }}\n    \
+                        "    croft_length index;\n\n    if (!croft_bytes_take_length(in, at, &value->length) || value->length > {capacity}) {{\n        return 0;\n    }}\n    \
                          for (index = 0; index < value->length; index++) {{\n{read}    }}\n"
                     ),
                 )
@@ -165,11 +165,11 @@ impl<'a> Generator<'a> {
 
                 (
                     format!(
-                        "    croft_u16 index;\n\n    if (!croft_bytes_put_length(out, value->length)) {{\n        return 0;\n    }}\n    \
+                        "    croft_length index;\n\n    if (!croft_bytes_put_length(out, value->length)) {{\n        return 0;\n    }}\n    \
                          for (index = 0; index < value->length; index++) {{\n{key_write}{value_write}    }}\n"
                     ),
                     format!(
-                        "    croft_u16 index;\n    croft_u16 other;\n\n    if (!croft_bytes_take_length(in, at, &value->length) || value->length > {capacity}) {{\n        return 0;\n    }}\n    \
+                        "    croft_length index;\n    croft_length other;\n\n    if (!croft_bytes_take_length(in, at, &value->length) || value->length > {capacity}) {{\n        return 0;\n    }}\n    \
                          for (index = 0; index < value->length; index++) {{\n{key_read}{value_read}        \
                          for (other = 0; other < index; other++) {{\n            if ({same}) {{\n                return 0;\n            }}\n        }}\n    }}\n"
                     ),
@@ -183,11 +183,11 @@ impl<'a> Generator<'a> {
 
                 (
                     format!(
-                        "    croft_u16 index;\n\n    if (!croft_bytes_put_length(out, value->length)) {{\n        return 0;\n    }}\n    \
+                        "    croft_length index;\n\n    if (!croft_bytes_put_length(out, value->length)) {{\n        return 0;\n    }}\n    \
                          for (index = 0; index < value->length; index++) {{\n{write}    }}\n"
                     ),
                     format!(
-                        "    croft_u16 index;\n    croft_u16 other;\n\n    if (!croft_bytes_take_length(in, at, &value->length) || value->length > {capacity}) {{\n        return 0;\n    }}\n    \
+                        "    croft_length index;\n    croft_length other;\n\n    if (!croft_bytes_take_length(in, at, &value->length) || value->length > {capacity}) {{\n        return 0;\n    }}\n    \
                          for (index = 0; index < value->length; index++) {{\n{read}        \
                          for (other = 0; other < index; other++) {{\n            if ({same}) {{\n                return 0;\n            }}\n        }}\n    }}\n"
                     ),

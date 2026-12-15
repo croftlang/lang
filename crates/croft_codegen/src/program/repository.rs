@@ -217,7 +217,7 @@ impl<'a> Generator<'a> {
                 };
 
                 format!(
-                    "    croft_string key;\n    {loaded} kept;\n    croft_u16 at = 0;\n    croft_int layout = 0;\n\n{check}    \
+                    "    croft_string key;\n    {loaded} kept;\n    croft_length at = 0;\n    croft_int layout = 0;\n\n{check}    \
                      croft_clear(out, sizeof *out);\n    croft_storage_key({prefix}, (croft_int) {value}, {too_long}, &key);\n    {storage}_load(CROFT_VIEW(key), &kept);\n    \
                      if (!kept.ok) {{\n        out->error = kept.error;\n        return;\n    }}\n    \
                      if (!kept.value.some) {{\n        {missing}\n    }}\n    \

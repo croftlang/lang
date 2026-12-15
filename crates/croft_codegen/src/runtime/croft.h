@@ -39,12 +39,17 @@ typedef unsigned short croft_u16;
 typedef short croft_i16;
 typedef croft_int croft_i32;
 
+/* The length of a string, Bytes, list, map or set, the room it has, and a
+   place in one. Every length in the runtime and the generated C is one of
+   these, so a target is given one width for them all here. */
+typedef croft_u16 croft_length;
+
 #ifndef CROFT_STRING_CAPACITY
 #define CROFT_STRING_CAPACITY 32
 #endif
 
 typedef struct {
-    croft_u16 length;
+    croft_length length;
     char text[CROFT_STRING_CAPACITY];
 } croft_string;
 
@@ -53,7 +58,7 @@ typedef struct {
    Every string passed into a function arrives as one of these. */
 typedef struct {
     const char *text;
-    croft_u16 length;
+    croft_length length;
 } croft_string_view;
 
 /* Every string, a full croft_string or a croft_text_N of its own size, has
@@ -61,14 +66,14 @@ typedef struct {
    written by a runtime function given CROFT_OUT: where its characters go,
    where its length goes, and how many characters there is room for. */
 #define CROFT_VIEW(s) croft_string_view_from((s).text, (s).length)
-#define CROFT_OUT(s) (s).text, &(s).length, (croft_u16) sizeof (s).text
+#define CROFT_OUT(s) (s).text, &(s).length, (croft_length) sizeof (s).text
 
 #ifndef CROFT_BYTES_CAPACITY
 #define CROFT_BYTES_CAPACITY 64
 #endif
 
 typedef struct {
-    croft_u16 length;
+    croft_length length;
     unsigned char items[CROFT_BYTES_CAPACITY];
 } croft_bytes;
 
@@ -79,18 +84,18 @@ typedef struct {
    length goes, and how many values there is room for. */
 typedef struct {
     const unsigned char *items;
-    croft_u16 length;
+    croft_length length;
 } croft_bytes_view;
 
 #define CROFT_BYTES_VIEW(b) croft_bytes_view_from((b).items, (b).length)
-#define CROFT_BYTES_OUT(b) (b).items, &(b).length, (croft_u16) sizeof (b).items
+#define CROFT_BYTES_OUT(b) (b).items, &(b).length, (croft_length) sizeof (b).items
 
 /* Where a save is written: the values of Bytes of any size, where their
    length goes, and how many values there is room for. */
 typedef struct {
     unsigned char *items;
-    croft_u16 *length;
-    croft_u16 capacity;
+    croft_length *length;
+    croft_length capacity;
 } croft_bytes_writer;
 
 #define CROFT_MAX(a, b) ((a) > (b) ? (a) : (b))
@@ -124,7 +129,7 @@ typedef struct {
 #ifdef __Z88DK
 #define CROFT_HAS_ROOM(s) 0
 #else
-#define CROFT_HAS_ROOM(s) ((s).length < (croft_u16) sizeof (s).text)
+#define CROFT_HAS_ROOM(s) ((s).length < (croft_length) sizeof (s).text)
 #endif
 
 /* The slot a key's hash points to first in a large map's or set's hash
@@ -132,7 +137,7 @@ typedef struct {
    times 2654435761 (Knuth's multiplier), so keys that are close together,
    or that differ only in their high bits, land far apart. */
 #define CROFT_SLOT(hash, shift) \
-    ((croft_u16) ((((unsigned long) (hash) * 2654435761UL) & 0xFFFFFFFFUL) >> (shift)))
+    ((croft_length) ((((unsigned long) (hash) * 2654435761UL) & 0xFFFFFFFFUL) >> (shift)))
 
 /* Stops the program when a contract is broken. GCC and Clang are told it
    never comes back, which they can't see from program.c: after a check
@@ -172,36 +177,36 @@ void croft_copy(void *to, const void *from, unsigned int size);
    first `length` items of `item_size` bytes each. A list, set or map copied
    whole then reads no slot that was never written, and one that's full
    clears nothing. */
-void croft_clear_unused(void *items, unsigned int size, unsigned int item_size, croft_u16 length);
+void croft_clear_unused(void *items, unsigned int size, unsigned int item_size, croft_length length);
 
-void croft_string_set(const char *text, char *out, croft_u16 *length, croft_u16 capacity);
-croft_string_view croft_string_view_from(const char *text, croft_u16 length);
-croft_bool croft_string_copy(croft_string_view text, char *out, croft_u16 *length, croft_u16 capacity);
+void croft_string_set(const char *text, char *out, croft_length *length, croft_length capacity);
+croft_string_view croft_string_view_from(const char *text, croft_length length);
+croft_bool croft_string_copy(croft_string_view text, char *out, croft_length *length, croft_length capacity);
 croft_bool croft_string_equal(croft_string_view a, croft_string_view b);
 unsigned long croft_string_hash(croft_string_view text);
-void croft_string_join(croft_string_view a, croft_string_view b, char *out, croft_u16 *length, croft_u16 capacity);
-croft_bool croft_string_append(croft_string_view text, char *out, croft_u16 *length, croft_u16 capacity);
+void croft_string_join(croft_string_view a, croft_string_view b, char *out, croft_length *length, croft_length capacity);
+croft_bool croft_string_append(croft_string_view text, char *out, croft_length *length, croft_length capacity);
 croft_int croft_string_find(croft_string_view text, croft_string_view part, croft_int from);
 croft_bool croft_string_starts_with(croft_string_view text, croft_string_view part);
 croft_bool croft_string_ends_with(croft_string_view text, croft_string_view part);
-void croft_string_to_upper(croft_string_view text, char *out, croft_u16 *length, croft_u16 capacity);
-void croft_string_to_lower(croft_string_view text, char *out, croft_u16 *length, croft_u16 capacity);
+void croft_string_to_upper(croft_string_view text, char *out, croft_length *length, croft_length capacity);
+void croft_string_to_lower(croft_string_view text, char *out, croft_length *length, croft_length capacity);
 croft_string_view croft_string_trimmed(croft_string_view text);
 croft_string_view croft_string_part(croft_string_view text, croft_int start, croft_int end);
 void croft_string_replace(croft_string_view text, croft_string_view from, croft_string_view to, char *out,
-                          croft_u16 *length, croft_u16 capacity);
-void croft_string_repeat(croft_string_view text, croft_int count, char *out, croft_u16 *length, croft_u16 capacity);
+                          croft_length *length, croft_length capacity);
+void croft_string_repeat(croft_string_view text, croft_int count, char *out, croft_length *length, croft_length capacity);
 void croft_string_pad(croft_string_view text, croft_int width, croft_string_view fill, croft_bool before, char *out,
-                      croft_u16 *length, croft_u16 capacity);
-croft_string_view croft_string_line(croft_string_view text, croft_u16 *at);
+                      croft_length *length, croft_length capacity);
+croft_string_view croft_string_line(croft_string_view text, croft_length *at);
 int croft_string_compare(croft_string_view a, croft_string_view b);
-void croft_int_to_string(croft_int value, char *out, croft_u16 *length, croft_u16 capacity);
+void croft_int_to_string(croft_int value, char *out, croft_length *length, croft_length capacity);
 croft_bool croft_string_code_at(croft_string_view text, croft_int index, croft_int *out);
-void croft_string_from_code(croft_int code, char *out, croft_u16 *length, croft_u16 capacity);
-void croft_int_to_hex(croft_int value, char *out, croft_u16 *length, croft_u16 capacity);
-void croft_int_to_digits(croft_int value, int base, croft_bool upper, char *out, croft_u16 *length, croft_u16 capacity);
-void croft_float_to_fixed(double value, int places, char *out, croft_u16 *length, croft_u16 capacity);
-void croft_format_pad(croft_string_view text, croft_u16 cut, croft_bool plus, char fill, char align, croft_u16 width, char *out, croft_u16 *length, croft_u16 capacity);
+void croft_string_from_code(croft_int code, char *out, croft_length *length, croft_length capacity);
+void croft_int_to_hex(croft_int value, char *out, croft_length *length, croft_length capacity);
+void croft_int_to_digits(croft_int value, int base, croft_bool upper, char *out, croft_length *length, croft_length capacity);
+void croft_float_to_fixed(double value, int places, char *out, croft_length *length, croft_length capacity);
+void croft_format_pad(croft_string_view text, croft_u16 cut, croft_bool plus, char fill, char align, croft_u16 width, char *out, croft_length *length, croft_length capacity);
 croft_bool croft_string_from_hex(croft_string_view text, croft_int *out);
 
 /* Arithmetic that may go past 32 bits, or divide by zero. With checks on
@@ -227,7 +232,7 @@ double croft_float_clamp(double number, double low, double high);
 double croft_float_sqrt(double number);
 croft_int croft_float_round(double number);
 croft_int croft_float_floor(double number);
-void croft_float_to_string(double value, char *out, croft_u16 *length, croft_u16 capacity);
+void croft_float_to_string(double value, char *out, croft_length *length, croft_length capacity);
 unsigned long croft_float_hash(double value);
 croft_bool croft_int_checked_add(croft_int a, croft_int b, croft_int *out);
 croft_bool croft_int_checked_subtract(croft_int a, croft_int b, croft_int *out);
@@ -243,40 +248,40 @@ croft_int croft_decimal_negate(croft_int a);
 croft_int croft_divide_even(croft_int numerator, croft_int denominator);
 croft_int croft_decimal_multiply(croft_int a, croft_int b, croft_int scale);
 croft_int croft_decimal_divide(croft_int a, croft_int b, croft_int scale);
-void croft_decimal_to_string(croft_int value, croft_int places, char *out, croft_u16 *length, croft_u16 capacity);
+void croft_decimal_to_string(croft_int value, croft_int places, char *out, croft_length *length, croft_length capacity);
 croft_bool croft_string_to_decimal(croft_string_view text, croft_int places, croft_int *out);
 
-croft_bytes_view croft_bytes_view_from(const unsigned char *items, croft_u16 length);
-croft_bool croft_bytes_copy(croft_bytes_view bytes, unsigned char *out, croft_u16 *length, croft_u16 capacity);
-croft_bool croft_bytes_append(croft_bytes_view bytes, unsigned char *out, croft_u16 *length, croft_u16 capacity);
+croft_bytes_view croft_bytes_view_from(const unsigned char *items, croft_length length);
+croft_bool croft_bytes_copy(croft_bytes_view bytes, unsigned char *out, croft_length *length, croft_length capacity);
+croft_bool croft_bytes_append(croft_bytes_view bytes, unsigned char *out, croft_length *length, croft_length capacity);
 croft_bool croft_bytes_equal(croft_bytes_view a, croft_bytes_view b);
 unsigned long croft_bytes_hash(croft_bytes_view bytes);
-void croft_bytes_join(croft_bytes_view a, croft_bytes_view b, unsigned char *out, croft_u16 *length, croft_u16 capacity);
+void croft_bytes_join(croft_bytes_view a, croft_bytes_view b, unsigned char *out, croft_length *length, croft_length capacity);
 croft_bool croft_bytes_get(croft_bytes_view bytes, croft_int index, croft_int *out);
 unsigned char croft_byte(croft_int number);
-void croft_bytes_add(croft_bytes_view bytes, croft_int byte, unsigned char *out, croft_u16 *length, croft_u16 capacity);
-void croft_bytes_set(croft_bytes_view bytes, croft_int index, croft_int byte, unsigned char *out, croft_u16 *length,
-                     croft_u16 capacity);
+void croft_bytes_add(croft_bytes_view bytes, croft_int byte, unsigned char *out, croft_length *length, croft_length capacity);
+void croft_bytes_set(croft_bytes_view bytes, croft_int index, croft_int byte, unsigned char *out, croft_length *length,
+                     croft_length capacity);
 croft_bool croft_bytes_get_u16(croft_bytes_view bytes, croft_int index, croft_bool big, croft_int *out);
 void croft_bytes_add_u16(croft_bytes_view bytes, croft_int value, croft_bool big, unsigned char *out,
-                         croft_u16 *length, croft_u16 capacity);
-void croft_bytes_slice(croft_bytes_view bytes, croft_int start, croft_int end, unsigned char *out, croft_u16 *length,
-                       croft_u16 capacity);
-void croft_bytes_to_text(croft_bytes_view bytes, char *out, croft_u16 *length, croft_u16 capacity);
-void croft_string_to_bytes(croft_string_view text, unsigned char *out, croft_u16 *length, croft_u16 capacity);
-croft_bytes_writer croft_bytes_writer_to(unsigned char *items, croft_u16 *length, croft_u16 capacity);
+                         croft_length *length, croft_length capacity);
+void croft_bytes_slice(croft_bytes_view bytes, croft_int start, croft_int end, unsigned char *out, croft_length *length,
+                       croft_length capacity);
+void croft_bytes_to_text(croft_bytes_view bytes, char *out, croft_length *length, croft_length capacity);
+void croft_string_to_bytes(croft_string_view text, unsigned char *out, croft_length *length, croft_length capacity);
+croft_bytes_writer croft_bytes_writer_to(unsigned char *items, croft_length *length, croft_length capacity);
 croft_bool croft_bytes_put_int(croft_bytes_writer *out, croft_int value);
-croft_bool croft_bytes_take_int(croft_bytes_view in, croft_u16 *at, croft_int *out);
+croft_bool croft_bytes_take_int(croft_bytes_view in, croft_length *at, croft_int *out);
 croft_bool croft_bytes_put_byte(croft_bytes_writer *out, croft_u8 value);
-croft_bool croft_bytes_take_byte(croft_bytes_view in, croft_u16 *at, croft_u8 *out);
-croft_bool croft_bytes_put_length(croft_bytes_writer *out, croft_u16 length);
-croft_bool croft_bytes_take_length(croft_bytes_view in, croft_u16 *at, croft_u16 *out);
+croft_bool croft_bytes_take_byte(croft_bytes_view in, croft_length *at, croft_u8 *out);
+croft_bool croft_bytes_put_length(croft_bytes_writer *out, croft_length length);
+croft_bool croft_bytes_take_length(croft_bytes_view in, croft_length *at, croft_length *out);
 croft_bool croft_bytes_put_string(croft_bytes_writer *out, croft_string_view text);
-croft_bool croft_bytes_take_string(croft_bytes_view in, croft_u16 *at, char *text, croft_u16 *length,
-                                   croft_u16 capacity);
+croft_bool croft_bytes_take_string(croft_bytes_view in, croft_length *at, char *text, croft_length *length,
+                                   croft_length capacity);
 croft_bool croft_bytes_put_bytes(croft_bytes_writer *out, croft_bytes_view bytes);
-croft_bool croft_bytes_take_bytes(croft_bytes_view in, croft_u16 *at, unsigned char *items, croft_u16 *length,
-                                  croft_u16 capacity);
+croft_bool croft_bytes_take_bytes(croft_bytes_view in, croft_length *at, unsigned char *items, croft_length *length,
+                                  croft_length capacity);
 /* The most characters in a storage key, the KEY_LENGTH of croft_analysis. */
 #define CROFT_KEY_LENGTH 8
 void croft_storage_key(const char *prefix, croft_int identity, const char *too_long, croft_string *out);
@@ -285,7 +290,7 @@ croft_bool croft_string_to_int(croft_string_view text, croft_int *out);
 
 void croft_arguments_set(int count, char **values);
 croft_int croft_argument_count(void);
-void croft_argument(croft_int index, char *out, croft_u16 *length, croft_u16 capacity);
+void croft_argument(croft_int index, char *out, croft_length *length, croft_length capacity);
 
 /* The built-in Console port: prints a line, writes text or bytes without
    starting a line, prints a line on the error output, and reads a line. */
@@ -293,22 +298,22 @@ void croft_console_print(croft_string_view text, croft_unit *out);
 void croft_console_write(croft_string_view text, croft_unit *out);
 void croft_console_write_bytes(croft_bytes_view bytes, croft_unit *out);
 void croft_console_print_error(croft_string_view text, croft_unit *out);
-void croft_console_read_line(croft_bool *present, char *out, croft_u16 *length, croft_u16 capacity);
+void croft_console_read_line(croft_bool *present, char *out, croft_length *length, croft_length capacity);
 
 /* The built-in Environment port: the value of an environment variable. */
-void croft_environment_get(croft_string_view name, croft_bool *present, char *out, croft_u16 *length,
-                           croft_u16 capacity);
+void croft_environment_get(croft_string_view name, croft_bool *present, char *out, croft_length *length,
+                           croft_length capacity);
 
 /* The built-in Process port: stops the program with an exit code. */
 void croft_process_exit(croft_int code, croft_unit *out);
 
 /* Std.Encoding: hex, base64, percent-encoding and checksums. */
-void croft_bytes_to_hex(croft_bytes_view bytes, char *out, croft_u16 *length, croft_u16 capacity);
-croft_bool croft_bytes_from_hex(croft_string_view text, unsigned char *out, croft_u16 *length, croft_u16 capacity);
-void croft_bytes_to_base64(croft_bytes_view bytes, char *out, croft_u16 *length, croft_u16 capacity);
-croft_bool croft_bytes_from_base64(croft_string_view text, unsigned char *out, croft_u16 *length, croft_u16 capacity);
-void croft_string_percent_encode(croft_string_view text, char *out, croft_u16 *length, croft_u16 capacity);
-croft_bool croft_string_percent_decode(croft_string_view text, char *out, croft_u16 *length, croft_u16 capacity);
+void croft_bytes_to_hex(croft_bytes_view bytes, char *out, croft_length *length, croft_length capacity);
+croft_bool croft_bytes_from_hex(croft_string_view text, unsigned char *out, croft_length *length, croft_length capacity);
+void croft_bytes_to_base64(croft_bytes_view bytes, char *out, croft_length *length, croft_length capacity);
+croft_bool croft_bytes_from_base64(croft_string_view text, unsigned char *out, croft_length *length, croft_length capacity);
+void croft_string_percent_encode(croft_string_view text, char *out, croft_length *length, croft_length capacity);
+croft_bool croft_string_percent_decode(croft_string_view text, char *out, croft_length *length, croft_length capacity);
 croft_int croft_bytes_crc16(croft_bytes_view bytes);
 croft_int croft_bytes_crc32(croft_bytes_view bytes);
 
@@ -336,11 +341,11 @@ typedef void (*croft_debug_writer)(const void *value, croft_debug *debug);
 #define CROFT_DEBUG_GOING(debug) (!((debug)->measuring && (debug)->too_long))
 
 extern croft_debug croft_debug_state;
-void croft_debug_chars(croft_debug *debug, const char *text, croft_u16 count);
+void croft_debug_chars(croft_debug *debug, const char *text, croft_length count);
 void croft_debug_text(croft_debug *debug, const char *text);
 void croft_debug_new_line(croft_debug *debug);
-croft_u8 croft_debug_open(croft_debug *debug, const char *open, croft_debug_writer write, const void *value, croft_u16 count);
-void croft_debug_part(croft_debug *debug, croft_u8 layout, croft_u16 index, croft_bool record);
+croft_u8 croft_debug_open(croft_debug *debug, const char *open, croft_debug_writer write, const void *value, croft_length count);
+void croft_debug_part(croft_debug *debug, croft_u8 layout, croft_length index, croft_bool record);
 void croft_debug_close(croft_debug *debug, croft_u8 layout, const char *close, croft_bool record);
 void croft_debug_int(croft_int value, croft_debug *debug);
 void croft_debug_decimal(croft_int value, croft_int places, croft_debug *debug);

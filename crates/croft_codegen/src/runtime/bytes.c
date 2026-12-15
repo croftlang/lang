@@ -2,7 +2,7 @@
 /* Bytes: a length and values from 0 to 255, read through a croft_bytes_view
    and written through CROFT_BYTES_OUT, so any size can be read or written. */
 
-croft_bytes_view croft_bytes_view_from(const unsigned char *items, croft_u16 length)
+croft_bytes_view croft_bytes_view_from(const unsigned char *items, croft_length length)
 {
     croft_bytes_view view;
     view.items = items;
@@ -12,10 +12,10 @@ croft_bytes_view croft_bytes_view_from(const unsigned char *items, croft_u16 len
 
 /* Copies as many values as fit, forwards, so out may be where bytes is
    borrowed from. Gives back whether all of them fitted. */
-croft_bool croft_bytes_copy(croft_bytes_view bytes, unsigned char *out, croft_u16 *length, croft_u16 capacity)
+croft_bool croft_bytes_copy(croft_bytes_view bytes, unsigned char *out, croft_length *length, croft_length capacity)
 {
-    croft_u16 index;
-    croft_u16 count = bytes.length < capacity ? bytes.length : capacity;
+    croft_length index;
+    croft_length count = bytes.length < capacity ? bytes.length : capacity;
     for (index = 0; index < count; index++) {
         out[index] = bytes.items[index];
     }
@@ -26,17 +26,17 @@ croft_bool croft_bytes_copy(croft_bytes_view bytes, unsigned char *out, croft_u1
 /* Adds bytes to the end of the Bytes at out, which holds *length values
    and has room for capacity. What doesn't fit is left off, and then it
    gives 0. */
-croft_bool croft_bytes_append(croft_bytes_view bytes, unsigned char *out, croft_u16 *length, croft_u16 capacity)
+croft_bool croft_bytes_append(croft_bytes_view bytes, unsigned char *out, croft_length *length, croft_length capacity)
 {
-    croft_u16 added;
-    croft_bool fits = croft_bytes_copy(bytes, out + *length, &added, (croft_u16) (capacity - *length));
-    *length = (croft_u16) (*length + added);
+    croft_length added;
+    croft_bool fits = croft_bytes_copy(bytes, out + *length, &added, (croft_length) (capacity - *length));
+    *length = (croft_length) (*length + added);
     return fits;
 }
 
 croft_bool croft_bytes_equal(croft_bytes_view a, croft_bytes_view b)
 {
-    croft_u16 index;
+    croft_length index;
     if (a.length != b.length) {
         return 0;
     }
@@ -53,7 +53,7 @@ croft_bool croft_bytes_equal(croft_bytes_view a, croft_bytes_view b)
 unsigned long croft_bytes_hash(croft_bytes_view bytes)
 {
     unsigned long hash = 5381;
-    croft_u16 index;
+    croft_length index;
     for (index = 0; index < bytes.length; index++) {
         hash = (hash << 5) + hash + bytes.items[index];
     }
@@ -63,11 +63,11 @@ unsigned long croft_bytes_hash(croft_bytes_view bytes)
 /* a and then b. The values of b are copied last to first, and a only when
    it is somewhere else, so out may be where a is borrowed from. The lengths
    are compared without adding them: on a 16-bit int the sum could wrap. */
-void croft_bytes_join(croft_bytes_view a, croft_bytes_view b, unsigned char *out, croft_u16 *length, croft_u16 capacity)
+void croft_bytes_join(croft_bytes_view a, croft_bytes_view b, unsigned char *out, croft_length *length, croft_length capacity)
 {
-    croft_u16 index;
-    croft_u16 kept = a.length < capacity ? a.length : capacity;
-    croft_u16 added = b.length < capacity - kept ? b.length : (croft_u16) (capacity - kept);
+    croft_length index;
+    croft_length kept = a.length < capacity ? a.length : capacity;
+    croft_length added = b.length < capacity - kept ? b.length : (croft_length) (capacity - kept);
     for (index = added; index > 0; index--) {
         out[kept + index - 1] = b.items[index - 1];
     }
@@ -76,7 +76,7 @@ void croft_bytes_join(croft_bytes_view a, croft_bytes_view b, unsigned char *out
             out[index] = a.items[index];
         }
     }
-    *length = (croft_u16) (kept + added);
+    *length = (croft_length) (kept + added);
     CROFT_CHECK(a.length <= capacity && b.length <= capacity - a.length,
                 "joined bytes are longer than bytes can hold");
 }
@@ -99,7 +99,7 @@ unsigned char croft_byte(croft_int number)
     return (unsigned char) number;
 }
 
-void croft_bytes_add(croft_bytes_view bytes, croft_int byte, unsigned char *out, croft_u16 *length, croft_u16 capacity)
+void croft_bytes_add(croft_bytes_view bytes, croft_int byte, unsigned char *out, croft_length *length, croft_length capacity)
 {
     unsigned char kept;
     croft_bytes_copy(bytes, out, length, capacity);
@@ -113,8 +113,8 @@ void croft_bytes_add(croft_bytes_view bytes, croft_int byte, unsigned char *out,
 
 /* The bytes with the one at index changed, or as they were when there is no
    byte there. */
-void croft_bytes_set(croft_bytes_view bytes, croft_int index, croft_int byte, unsigned char *out, croft_u16 *length,
-                     croft_u16 capacity)
+void croft_bytes_set(croft_bytes_view bytes, croft_int index, croft_int byte, unsigned char *out, croft_length *length,
+                     croft_length capacity)
 {
     unsigned char kept;
     croft_bytes_copy(bytes, out, length, capacity);
@@ -146,7 +146,7 @@ croft_bool croft_bytes_get_u16(croft_bytes_view bytes, croft_int index, croft_bo
    when big is set. The room left is found by taking the length from the
    capacity, since adding 2 to the length could wrap on a 16-bit int. */
 void croft_bytes_add_u16(croft_bytes_view bytes, croft_int value, croft_bool big, unsigned char *out,
-                         croft_u16 *length, croft_u16 capacity)
+                         croft_length *length, croft_length capacity)
 {
     unsigned char high = (unsigned char) ((value >> 8) & 0xFF);
     unsigned char low = (unsigned char) (value & 0xFF);
@@ -157,13 +157,13 @@ void croft_bytes_add_u16(croft_bytes_view bytes, croft_int value, croft_bool big
     if (fits) {
         out[*length] = big ? high : low;
         out[*length + 1] = big ? low : high;
-        *length = (croft_u16) (*length + 2);
+        *length = (croft_length) (*length + 2);
     }
 }
 
 /* Copies forwards, so out may be where bytes is borrowed from. */
-void croft_bytes_slice(croft_bytes_view bytes, croft_int start, croft_int end, unsigned char *out, croft_u16 *length,
-                       croft_u16 capacity)
+void croft_bytes_slice(croft_bytes_view bytes, croft_int start, croft_int end, unsigned char *out, croft_length *length,
+                       croft_length capacity)
 {
     croft_int index;
     if (start < 0) {
@@ -180,14 +180,14 @@ void croft_bytes_slice(croft_bytes_view bytes, croft_int start, croft_int end, u
     for (index = start; index < end; index++) {
         out[index - start] = bytes.items[index];
     }
-    *length = (croft_u16) (end > start ? end - start : 0);
+    *length = (croft_length) (end > start ? end - start : 0);
 }
 
 /* Each byte becomes one character, up to the string's capacity. */
-void croft_bytes_to_text(croft_bytes_view bytes, char *out, croft_u16 *length, croft_u16 capacity)
+void croft_bytes_to_text(croft_bytes_view bytes, char *out, croft_length *length, croft_length capacity)
 {
-    croft_u16 index;
-    croft_u16 count = bytes.length < capacity ? bytes.length : capacity;
+    croft_length index;
+    croft_length count = bytes.length < capacity ? bytes.length : capacity;
     for (index = 0; index < count; index++) {
         out[index] = (char) bytes.items[index];
     }
@@ -195,10 +195,10 @@ void croft_bytes_to_text(croft_bytes_view bytes, char *out, croft_u16 *length, c
     CROFT_CHECK(count == bytes.length, "bytes are longer than a string can hold");
 }
 
-void croft_string_to_bytes(croft_string_view text, unsigned char *out, croft_u16 *length, croft_u16 capacity)
+void croft_string_to_bytes(croft_string_view text, unsigned char *out, croft_length *length, croft_length capacity)
 {
-    croft_u16 index;
-    croft_u16 count = text.length < capacity ? text.length : capacity;
+    croft_length index;
+    croft_length count = text.length < capacity ? text.length : capacity;
     for (index = 0; index < count; index++) {
         out[index] = (unsigned char) text.text[index];
     }
