@@ -3672,12 +3672,15 @@ fn works_out_whole_numbers_in_32_bits() {
     );
 
     // A `let`'s Range, once checked, keeps it in a narrow type and its
-    // arithmetic plain, but for the one sum that can still overflow.
+    // arithmetic plain, but for the sums that can still overflow. One
+    // that's set keeps to its Range after each check.
     for line in [
         "croft_i16 v_small;",
         "croft_u16 v_big;",
         "CROFT_CHECK((p_a >= -1000L && p_a <= 1000L), \"ranged_let: let small must satisfy Range(-1000, 1000)\");\n    v_small = p_a;",
         "(*out) = croft_int_add(((croft_int) (v_small * 30) + ((croft_int) v_big * v_big)), 60000L);",
+        "v_last = ((croft_int) ((croft_int) ((croft_int) v_last * 3877) + 29573) % 139968L);",
+        "v_total = croft_int_add(((croft_int) v_total + v_last), p_b);",
         "t = croft_int_multiply(p_a, 2);\n    CROFT_CHECK((t >= 0L && t <= 200L), \"ranged_twice: let twice must satisfy Range(0, 200)\");\n    v_twice = t;\n    (*out) = (v_twice * 100);",
     ] {
         assert!(body.contains(line), "program.c lacks {line}");
@@ -3881,6 +3884,22 @@ fn works_out_whole_numbers_in_32_bits() {
             "ranged_let 0 46341",
             outside("ranged_let", "let big", "Range(0, 46340)"),
         ),
+        ("steps 42 0", (Some(0), "652307".to_string())),
+        ("steps 139967 0", (Some(0), "878113".to_string())),
+        ("steps 0 -1", (Some(0), "700333".to_string())),
+        (
+            "steps 139968 0",
+            outside("Start.steps", "let last", "Range(0, 139967)"),
+        ),
+        (
+            "steps 42 100000",
+            outside("Start.steps", "let total", "Range(0, 1000000)"),
+        ),
+        (
+            "steps 0 -100000",
+            outside("Start.steps", "let total", "Range(0, 1000000)"),
+        ),
+        ("steps 42 2147483647", too_big.clone()),
         ("ranged_twice 100", (Some(0), "20000".to_string())),
         (
             "ranged_twice 101",
