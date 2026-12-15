@@ -366,17 +366,6 @@ void croft_int_to_string(croft_int value, char *out, croft_length *length, croft
     }
 }
 
-/* The code of the character at index, from 0 to 255, or 0 when there is no
-   character there. */
-croft_bool croft_string_code_at(croft_string_view text, croft_int index, croft_int *out)
-{
-    if (index < 0 || index >= (croft_int) text.length) {
-        return 0;
-    }
-    *out = (croft_int) (unsigned char) text.text[index];
-    return 1;
-}
-
 /* The one character whose code is code. A code that isn't from 0 to 255
    stops the program. */
 void croft_string_from_code(croft_int code, char *out, croft_length *length, croft_length capacity)

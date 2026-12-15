@@ -3592,6 +3592,35 @@ fn writes_clearing_into_the_program() {
     fs::remove_dir_all(output).ok();
 }
 
+/// `croft_string_code_at` and `croft_bytes_get` are written into the
+/// program's own `program.c` too, so the C compiler can inline the read of
+/// each character or byte in a loop over a long text.
+#[test]
+fn writes_character_and_byte_reads_into_the_program() {
+    for (folder, call, read) in [
+        (
+            "text_codes",
+            "croft_string_code_at(",
+            "croft_bool croft_string_code_at(croft_string_view text, croft_int index, croft_int *out)\n{",
+        ),
+        (
+            "byte_items",
+            "croft_bytes_get(",
+            "croft_bool croft_bytes_get(croft_bytes_view bytes, croft_int index, croft_int *out)\n{",
+        ),
+    ] {
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs").join(folder);
+        let output = generate(&source, "test", &format!("reads_in_program_{folder}"));
+        let program = fs::read_to_string(output.join("program.c")).unwrap();
+        let runtime = fs::read_to_string(output.join("croft_runtime.c")).unwrap();
+
+        assert!(program.contains(call), "{folder} doesn't call {call}");
+        assert!(program.contains(read), "{folder}'s program.c lacks {call}");
+        assert!(!runtime.contains(read), "{folder}'s croft_runtime.c has {call}");
+        fs::remove_dir_all(output).ok();
+    }
+}
+
 /// Whole numbers have exactly 32 bits. Arithmetic past them and dividing by
 /// zero stop the program, as do `pow` with an exponent below zero and
 /// `clamp` with its low above its high. Checked arithmetic gives `None`.
