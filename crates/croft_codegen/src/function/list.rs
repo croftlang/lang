@@ -8,6 +8,7 @@ use croft_syntax::ast::{Argument, BinaryOp, Expr, ExprKind};
 use super::{usage, Writer};
 use crate::names::c_field;
 use crate::types::bounds::{is_bytes, list_item, unbounded};
+use crate::types::constant::evaluate;
 
 impl<'g, 'a> Writer<'g, 'a> {
     /// `list.name(arguments)`, on `list`, a list of type `list_type`. When
@@ -95,6 +96,10 @@ impl<'g, 'a> Writer<'g, 'a> {
             None => writer.equal(&current, key, item),
         };
 
+        let never_there = name == "get"
+            && (arguments.first())
+                .is_some_and(|place| self.never_has_place(&place.value, list_type));
+
         match name {
             "contains" | "get" | "remove" if identity.is_some() || name == "contains" => {
                 let key = first(self, if identity.is_some() { &key_type } else { item });
@@ -135,6 +140,9 @@ impl<'g, 'a> Writer<'g, 'a> {
                     item,
                 );
             }
+            // A place the list never has gives back `None`, which the
+            // temporary already is, so its items aren't read at all.
+            "get" if never_there => self.unused_argument(arguments),
             "get" => {
                 let position = first(self, &Type::Int);
 
@@ -224,6 +232,31 @@ impl<'g, 'a> Writer<'g, 'a> {
                 self.clear_unused(&temp, ty);
             }
             "drop" | "take" => {
+                let range = (arguments.first()).and_then(|argument| self.range_of(&argument.value));
+
+                // A count known to be at most 0, or at least the most the
+                // list holds, keeps every item or none: testing each place
+                // would make Linux gcc fail the build over a test that's
+                // always true, or a read past the end of the array.
+                let (none, all) = match range {
+                    Some(range) if range.high <= 0 => (true, false),
+                    Some(range) if range.low >= self.gen.capacity(list_type) => (false, true),
+                    _ => (false, false),
+                };
+
+                if none || all {
+                    self.unused_argument(arguments);
+
+                    if (name == "drop") == none {
+                        self.copy_into(&temp, list, list_type, ty);
+                        return temp;
+                    }
+
+                    self.line(format!("{temp}.length = 0;"));
+                    self.clear_unused(&temp, ty);
+                    return temp;
+                }
+
                 let count = first(self, &Type::Int);
 
                 self.line(format!("{temp}.length = 0;"));
@@ -233,9 +266,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
                 // The counter is unsigned, so a count that may be below zero
                 // is compared as a `croft_int`.
-                let natural = (arguments.first())
-                    .and_then(|argument| self.range_of(&argument.value))
-                    .is_some_and(|range| range.is_natural());
+                let natural = range.is_some_and(|range| range.is_natural());
 
                 let at = if natural {
                     index.clone()
@@ -255,6 +286,30 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         temp
+    }
+
+    /// Works out the first of `arguments`, a place or a count whose value
+    /// turned out not to be needed, only for what working it out does, such
+    /// as calling a port. One made of literals and constants, or one that
+    /// does nothing anyone could see, isn't written at all.
+    fn unused_argument(&mut self, arguments: &[Argument]) {
+        let Some(argument) = arguments.first() else {
+            return;
+        };
+
+        let constant = evaluate(
+            self.gen.program,
+            &self.gen.model,
+            &self.context,
+            &argument.value,
+        );
+
+        if constant.is_some() || self.can_skip(&argument.value) {
+            return;
+        }
+
+        let c = self.value(&argument.value, &Type::Int);
+        self.line(format!("(void) {c};"));
     }
 
     /// `list.add(item)`: a list one item longer, with room for the strings

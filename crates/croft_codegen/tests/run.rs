@@ -3215,6 +3215,59 @@ fn reads_known_places_with_no_test() {
     fs::remove_dir_all(unchecked).ok();
 }
 
+/// `get` at a place a list can never have, past its room or below 0, gives
+/// back `None`, and `drop` and `take` by a count that's at most 0 or at
+/// least the room keep every item or none, with checks on and off, and
+/// with lengths in 16 bits. Linux gcc fails the strict build over a read of
+/// the array past its end, or a test that's always true, even in code that
+/// never runs.
+#[test]
+fn reads_places_past_the_room() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/places_past_room");
+
+    for target in ["test", "unchecked", "narrow"] {
+        let output = generate(&source, target, &format!("places_past_room_{target}"));
+        let program = fs::read_to_string(output.join("program.c")).expect("program.c");
+
+        for read in [
+            "items[10]",
+            "items[12]",
+            "items[-1]",
+            "items[v_i]",
+            ">= 0 &&",
+            "< -1",
+        ] {
+            assert!(!program.contains(read), "{target}: {read}\n{program}");
+        }
+
+        // The port is still asked, though its answer isn't needed.
+        let asked = function_body(&program, "void Places_Check_asked(");
+        assert!(asked.contains("croft_argument_count()"), "{asked}");
+
+        if has_c_compiler() {
+            let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+            assert!(
+                built.status.success(),
+                "{target}: {}",
+                String::from_utf8_lossy(&built.stderr)
+            );
+
+            let ran = std::process::Command::new(output.join("program"))
+                .output()
+                .expect("it runs");
+
+            assert!(
+                ran.status.success(),
+                "{target}: {}",
+                String::from_utf8_lossy(&ran.stderr)
+            );
+        }
+
+        fs::remove_dir_all(output).ok();
+    }
+}
+
 /// A list split at each matching item, keeping empty groups. More groups
 /// than the list of them has room for stop a checked build, and an
 /// unchecked one keeps the groups that fit.
