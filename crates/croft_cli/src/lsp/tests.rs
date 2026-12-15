@@ -2386,6 +2386,8 @@ fn a_project_without_croft_toml_checks_its_desktop_target() {
     std::fs::create_dir_all(&folder).unwrap();
     let folder = ScratchFolder(folder.canonicalize().unwrap());
 
+    // `work` keeps twenty lists of up to 1800 strings, each under 64 KiB,
+    // so they stay on the stack and take more than its 1 MiB.
     let source = "context Probe {
   export { Start, Talk }
 
@@ -2393,7 +2395,7 @@ fn a_project_without_croft_toml_checks_its_desktop_target() {
     fn say(text: String)
   }
 
-  fn work(items: List<String> where Length(0, 40000)): Int = items.reverse().length()
+  fn work(items: List<String> where Length(0, 1800)): Int = items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length()
 
   service Start {
     export { run }
