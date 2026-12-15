@@ -178,13 +178,17 @@ impl<'g, 'a> Writer<'g, 'a> {
                     // name itself, rather than being copied into another.
                     let fresh = self.handed_since(handed, &c);
 
-                    if fresh {
-                        self.bind(&name.name, c, ty);
-                    } else {
-                        let variable = self.variable(&c_local(&name.name), &ty);
-                        self.copy_whole(&variable, &c, &ty);
-                        self.bind(&name.name, variable, ty);
-                    }
+                    let held = match fresh {
+                        true => c,
+                        false => {
+                            let variable = self.variable(&c_local(&name.name), &ty);
+                            self.copy_whole(&variable, &c, &ty);
+                            variable
+                        }
+                    };
+
+                    self.note_static_let(&held, &name.name, name.span);
+                    self.bind(&name.name, held, ty);
 
                     let rest = &statements[index + 1..];
                     self.note_let_fewest(&name.name, value, constraints, rest);

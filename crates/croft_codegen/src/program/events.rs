@@ -5,14 +5,18 @@
 use croft_analysis::symbols::SymbolKind;
 use croft_analysis::Type;
 
-use crate::function::{Returns, Writer};
+use crate::function::{Returns, Writer, MOST_ON_STACK};
 use crate::names::{aggregate_kind, c_name, event_kind};
+use crate::report::StaticDeclared;
 use crate::Generator;
 
 /// How many events the queue holds at once.
 const EVENT_CAPACITY: usize = 16;
 /// The C source of the event queue, with a placeholder for the policies.
 const EVENT_QUEUE: &str = include_str!("../runtime/events.c");
+/// The line in `EVENT_QUEUE` declaring the copy of the event being handed
+/// to policies.
+const EVENT_COPY: &str = "    croft_event event;\n";
 
 impl<'a> Generator<'a> {
     /// `croft_event`, which holds any one event, for the header.
@@ -86,6 +90,7 @@ impl<'a> Generator<'a> {
 
             let mut writer = Writer::new(self, &found.context, Returns::Nothing);
             writer.label = found.name.clone();
+            writer.keeps_static = self.keeps_static(&found, &[]).then(|| c_name(&found));
             writer.parameter("p_event");
             writer.bind("event", "(*p_event)".to_string(), event_type);
             writer.value(&policy.body, &Type::Unit);
@@ -103,9 +108,40 @@ impl<'a> Generator<'a> {
             "#define CROFT_EVENT_CAPACITY {EVENT_CAPACITY}\n\n"
         ));
 
-        out.push_str(&EVENT_QUEUE.replace("/* HANDLERS */", &handlers));
+        let queue = EVENT_QUEUE.replace("/* HANDLERS */", &handlers);
+        out.push_str(&self.event_kept_static(queue));
         out.push('\n');
 
         out
+    }
+
+    /// The event queue's C, `queue`, with the copy of the event being
+    /// handed to policies kept in static storage when it's larger than
+    /// `MOST_ON_STACK` on a target with 32-bit lengths, as a function's
+    /// values are. Handing out events never starts while it's under way,
+    /// since policies can't call operations, unless tasks take a turn in a
+    /// policy's wait, so a program that spawns tasks keeps it on the stack.
+    fn event_kept_static(&self, queue: String) -> String {
+        let large = self.sizes.long_lengths()
+            && self.facts.spawned.is_empty()
+            && (self.c_type_layout("croft_event"))
+                .is_some_and(|layout| layout.size > MOST_ON_STACK);
+
+        if !large {
+            return queue;
+        }
+
+        if !self.settling.get() {
+            self.static_values.borrow_mut().push(StaticDeclared {
+                function: "croft_events_dispatch_from".to_string(),
+                variable: "event".to_string(),
+                held: vec!["the event being handed to policies".to_string()],
+            });
+        }
+
+        queue.replace(
+            EVENT_COPY,
+            &format!("    static {}", EVENT_COPY.trim_start()),
+        )
     }
 }

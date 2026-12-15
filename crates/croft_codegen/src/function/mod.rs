@@ -96,6 +96,7 @@ use croft_analysis::Type;
 use croft_syntax::ast::{ConstraintUse, TypeExpr};
 
 pub use length::TargetLength;
+pub(crate) use scope::MOST_ON_STACK;
 
 use crate::Generator;
 
@@ -210,6 +211,11 @@ pub struct Writer<'g, 'a> {
     /// When the function's last parameter is a `Next`, what calling it
     /// takes and gives back.
     pub(crate) chain: Option<chain::Shape>,
+    /// The C name of the function being written, when it may keep values
+    /// larger than `scope::MOST_ON_STACK` in static storage: no call of it
+    /// can start while another is still going (see
+    /// `Generator::keeps_static`). Otherwise every value is on the stack.
+    pub(crate) keeps_static: Option<String>,
 }
 
 impl<'g, 'a> Writer<'g, 'a> {
@@ -251,6 +257,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             step_calls: Vec::new(),
             spawns: false,
             chain: None,
+            keeps_static: None,
         }
     }
 }

@@ -124,6 +124,10 @@ pub fn render(report: &SizeReport, whole: &Whole, hints: &[SizeHint], style: Sty
         parts.push(frames(report, style));
     }
 
+    if !report.static_values.is_empty() {
+        parts.push(static_values(report, style));
+    }
+
     parts.push(capacities(report, style));
 
     if !hints.is_empty() {
@@ -330,6 +334,30 @@ fn frames(report: &SizeReport, style: Style) -> String {
         + "\n"
 }
 
+/// The values kept in static storage rather than on the stack, which
+/// Static data counts.
+fn static_values(report: &SizeReport, style: Style) -> String {
+    let mut table = Table::new(&[
+        ("Largest static values", Align::Left),
+        ("Function", Align::Left),
+        ("Bytes", Align::Right),
+    ]);
+
+    for value in &report.static_values {
+        table.row(vec![
+            value.holds.clone(),
+            value.function.clone(),
+            value.bytes.to_string(),
+        ]);
+    }
+
+    table.render(style)
+        + &style.dim(
+            "Lengths on this target are 32 bits, so a value over 64 KiB is kept in static storage instead of on the stack. Static data counts these, and the stack doesn't.",
+        )
+        + "\n"
+}
+
 /// How much strings, `Bytes` and lists hold, with no `Length` and with one.
 fn capacities(report: &SizeReport, style: Style) -> String {
     let mut table = Table::new(&[
@@ -445,7 +473,7 @@ fn size_hints(report: &SizeReport, whole: &Whole, hints: &[SizeHint], style: Sty
 #[cfg(test)]
 mod tests {
     use croft_analysis::manifest::LayoutSource;
-    use croft_codegen::{Capacities, FrameSize, SizeReport, Stack, TypeSize};
+    use croft_codegen::{Capacities, FrameSize, SizeReport, Stack, StaticValue, TypeSize};
 
     use super::{fits, render, Whole};
     use crate::measure::Built;
@@ -481,6 +509,7 @@ mod tests {
                 bytes: 2410,
             }],
             static_data: 340,
+            static_values: Vec::new(),
             stack: Stack::Deepest {
                 bytes: 2416,
                 calls: vec!["main".to_string(), "Shop_restock".to_string()],
@@ -759,5 +788,39 @@ This target doesn't set stack in croft.toml, so Stack is the default.
             ),
             "{message}"
         );
+    }
+
+    /// Values kept in static storage get a table of their own after the
+    /// stack frames, saying what each holds and the function it's in.
+    #[test]
+    fn lists_the_values_kept_in_static_storage() {
+        let report = SizeReport {
+            target: "desktop".to_string(),
+            static_values: vec![
+                StaticValue {
+                    function: "Runs_Counter_count".to_string(),
+                    holds: "`counts` at runs.croft:21".to_string(),
+                    bytes: 5242888,
+                },
+                StaticValue {
+                    function: "Runs_Counter_count".to_string(),
+                    holds: "a temporary".to_string(),
+                    bytes: 400004,
+                },
+            ],
+            ..report()
+        };
+
+        let printed = render(&report, &built(100_000_000), &[], Style::plain());
+        let frames = printed.find("Largest stack frames").unwrap();
+        let expected = "\
+Largest static values       Function               Bytes
+`counts` at runs.croft:21   Runs_Counter_count   5242888
+a temporary                 Runs_Counter_count    400004
+Lengths on this target are 32 bits, so a value over 64 KiB is kept in static storage instead of on the stack. Static data counts these, and the stack doesn't.
+";
+
+        let at = printed.find(expected).expect(&printed);
+        assert!(at > frames, "{printed}");
     }
 }

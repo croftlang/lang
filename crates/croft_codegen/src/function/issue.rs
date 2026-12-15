@@ -120,6 +120,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         let name = c_name(&found);
         let queued = self.raw_variable("event", "croft_event");
+        self.note_static_holds(&queued, "the event it raises".to_string());
         self.line(format!("{queued}.kind = {};", event_kind(&found)));
 
         let target = format!("{queued}.as.{name}");

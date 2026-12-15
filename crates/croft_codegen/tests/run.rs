@@ -6839,3 +6839,100 @@ fn rounds_floats_to_whole_numbers_in_32_bits() {
     fs::remove_dir_all(checked).ok();
     fs::remove_dir_all(unchecked).ok();
 }
+
+/// On a target whose lengths have 32 bits, values over 64 KiB are kept in
+/// static storage: three lists of a million numbers in one operation fit
+/// the default 1 MiB stack, `croft size` names each, and operations and
+/// functions called many times, in loops, start each call from their own
+/// values, with checks on and off.
+#[test]
+fn keeps_values_over_64_kib_in_static_storage() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/static_values");
+    let program = support::check_program(&source);
+
+    for target in ["test", "unchecked"] {
+        let output = generate(&source, target, &format!("static_values_c_{target}"));
+        let c = fs::read_to_string(output.join("program.c")).unwrap();
+
+        assert!(c.contains("    static croft_list_int t_3;"), "{c}");
+        fs::remove_dir_all(output).ok();
+
+        let report = croft_codegen::size_report(&program, target).unwrap();
+
+        let croft_codegen::Stack::Deepest { bytes, .. } = report.stack else {
+            panic!("no recursion here");
+        };
+
+        assert!(bytes < 65536, "{bytes}");
+        assert!(report.static_data > 3 * 4000000, "{}", report.static_data);
+
+        let sums: Vec<&str> = (report.static_values.iter())
+            .filter(|value| value.function == "Kept_Check_sums")
+            .map(|value| value.holds.as_str())
+            .collect();
+
+        assert_eq!(sums.len(), 3, "{:?}", report.static_values);
+        assert!(sums.iter().all(|holds| holds.contains(" at ")), "{sums:?}");
+        assert!(sums[0].starts_with("`a` at ") && sums[0].ends_with("main.croft:30"));
+
+        run_target_with_indexes_checked("static_values", target);
+    }
+}
+
+/// A value over 64 KiB stays on the stack where a call of its function can
+/// start while another is going: in a step that a chain lists twice, and in
+/// an operation of a program that spawns tasks. A function that never runs
+/// twice at once keeps its value static, and every answer comes out right.
+#[test]
+fn keeps_values_on_the_stack_where_calls_overlap() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/static_values_reentry");
+    let output = generate(&source, "test", "static_values_reentry_c");
+    let c = fs::read_to_string(output.join("program.c")).unwrap();
+
+    // The C of the function named `name`, from its signature to its end.
+    let body = |name: &str| {
+        let start = c.find(&format!("\nvoid {name}(")).expect(name);
+        let end = c[start..].find("\n}\n").unwrap();
+
+        c[start..start + end].to_string()
+    };
+
+    assert!(body("Again_tripled_sum").contains("    static croft_list_int t;"));
+
+    for name in ["Again_doubling", "Again_Checks_count", "Again_Checks_run"] {
+        let function = body(name);
+
+        assert!(function.contains("    croft_list_int t"), "{function}");
+        assert!(!function.contains("    static "), "{function}");
+    }
+
+    fs::remove_dir_all(output).ok();
+    run_target_with_indexes_checked("static_values_reentry", "test");
+}
+
+/// An event over 64 KiB, on a target whose lengths have 32 bits: the copy
+/// a command fills in and the copy being handed to policies are kept in
+/// static storage, and each event reaches its policy whole.
+#[test]
+fn keeps_a_large_event_in_static_storage() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/static_events");
+    let output = generate(&source, "test", "static_events_c");
+    let c = fs::read_to_string(output.join("program.c")).unwrap();
+
+    assert_eq!(c.matches("    static croft_event event;").count(), 2, "{c}");
+    fs::remove_dir_all(output).ok();
+
+    let program = support::check_program(&source);
+    let report = croft_codegen::size_report(&program, "test").unwrap();
+    let holds: Vec<&str> = (report.static_values.iter())
+        .map(|value| value.holds.as_str())
+        .collect();
+
+    assert!(holds.contains(&"the event it raises"), "{holds:?}");
+    assert!(
+        holds.contains(&"the event being handed to policies"),
+        "{holds:?}"
+    );
+
+    run_target_with_indexes_checked("static_events", "test");
+}

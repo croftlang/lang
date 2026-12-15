@@ -34,9 +34,13 @@ pub struct SizeReport {
     pub types: Vec<TypeSize>,
     /// The functions whose own variables take the most stack, largest first.
     pub frames: Vec<FrameSize>,
-    /// The bytes the variables kept outside any function take, worked out
-    /// from the generated C alone, without the C library's.
+    /// The bytes the variables kept outside any function take, with the
+    /// values functions keep in static storage, worked out from the
+    /// generated C alone, without the C library's.
     pub static_data: i64,
+    /// The values functions keep in static storage rather than on the
+    /// stack, largest first.
+    pub static_values: Vec<StaticValue>,
     /// The most stack the program's own variables can take at once.
     pub stack: Stack,
     /// How many characters strings hold.
@@ -74,6 +78,29 @@ pub struct TypeSize {
 pub struct FrameSize {
     pub function: String,
     pub bytes: i64,
+}
+
+/// One value a generated C function keeps in static storage rather than on
+/// the stack, as larger than `MOST_ON_STACK` on a target with 32-bit
+/// lengths.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StaticValue {
+    /// The C function it's in, as stack frames name them.
+    pub function: String,
+    /// What it holds: each `let` it holds with where it's written, such as
+    /// `` `counts` at runs.croft:21 ``, or `a temporary`.
+    pub holds: String,
+    pub bytes: i64,
+}
+
+/// A value the generator kept in static storage, as it wrote it: the C
+/// function and variable, and what it holds, such as `` `counts` at
+/// runs.croft:21 ``, when that has a name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct StaticDeclared {
+    pub function: String,
+    pub variable: String,
+    pub held: Vec<String>,
 }
 
 /// The most stack the variables of the generated C functions take at once:
@@ -183,6 +210,19 @@ pub(crate) fn generate_with_defaults(
         c.iter().flat_map(|c| c_source::typedefs(c)).collect();
     let layout = |c_type: &str| c_layout(&generator, &typedefs, pointer, &counts, c_type);
     let frames = frames(&functions, pointer, &counts, layout);
+    let static_values = static_values(
+        &functions,
+        &generator.static_values.borrow(),
+        pointer,
+        &counts,
+        layout,
+    );
+
+    let kept_static: Vec<Declaration> = (functions.iter())
+        .flat_map(|function| function.variables.iter())
+        .filter(|declared| declared.is_static)
+        .cloned()
+        .collect();
 
     let report = SizeReport {
         target: target.to_string(),
@@ -192,7 +232,9 @@ pub(crate) fn generate_with_defaults(
         layout_source,
         types: generator.type_sizes(),
         frames: largest_frames(&frames),
-        static_data: variables_size(&globals, pointer, &counts, layout),
+        static_data: variables_size(&globals, pointer, &counts, layout)
+            + variables_size(&kept_static, pointer, &counts, layout),
+        static_values,
         stack: with_inferred(
             deepest_stack(&functions, &frames, &generator.through_calls()),
             &generator.inferred_values.borrow(),
@@ -357,8 +399,9 @@ fn largest_frames(frames: &[FrameSize]) -> Vec<FrameSize> {
     largest
 }
 
-/// Each function with the bytes of the variables it declares at its top,
-/// using `layout` for each C type.
+/// Each function with the bytes of the variables it declares at its top
+/// on the stack, leaving out those it keeps in static storage, using
+/// `layout` for each C type.
 fn frames(
     functions: &[Function],
     pointer: Layout,
@@ -366,11 +409,63 @@ fn frames(
     layout: impl Fn(&str) -> Option<Layout>,
 ) -> Vec<FrameSize> {
     (functions.iter())
-        .map(|function| FrameSize {
-            function: function.name.clone(),
-            bytes: variables_size(&function.variables, pointer, counts, &layout),
+        .map(|function| {
+            let on_stack: Vec<Declaration> = (function.variables.iter())
+                .filter(|declared| !declared.is_static)
+                .cloned()
+                .collect();
+
+            FrameSize {
+                function: function.name.clone(),
+                bytes: variables_size(&on_stack, pointer, counts, &layout),
+            }
         })
         .collect()
+}
+
+/// The values the functions keep in static storage, the largest first and
+/// at most `FRAMES_SHOWN` of them, each named as `declared`, the generator's
+/// notes, say, using `layout` for each C type.
+fn static_values(
+    functions: &[Function],
+    declared: &[StaticDeclared],
+    pointer: Layout,
+    counts: &HashMap<String, i64>,
+    layout: impl Fn(&str) -> Option<Layout>,
+) -> Vec<StaticValue> {
+    let mut values: Vec<StaticValue> = Vec::new();
+
+    for function in functions {
+        for variable in function
+            .variables
+            .iter()
+            .filter(|declared| declared.is_static)
+        {
+            let item = layout(&variable.c_type).unwrap_or(Layout { size: 0, align: 1 });
+            let bytes = variable_layout(&variable.variable, item, pointer, counts).size;
+            let name = variable.variable.split('[').next().unwrap_or_default();
+
+            let noted = (declared.iter())
+                .find(|noted| noted.function == function.name && noted.variable == name)
+                .filter(|noted| !noted.held.is_empty());
+
+            values.push(StaticValue {
+                function: function.name.clone(),
+                holds: noted
+                    .map_or_else(|| "a temporary".to_string(), |noted| noted.held.join(", ")),
+                bytes,
+            });
+        }
+    }
+
+    values.sort_by(|a, b| {
+        (b.bytes.cmp(&a.bytes))
+            .then(a.function.cmp(&b.function))
+            .then(a.holds.cmp(&b.holds))
+    });
+    values.truncate(FRAMES_SHOWN);
+
+    values
 }
 
 /// The bytes `variables` take side by side, using `layout` for each C type:
@@ -728,7 +823,7 @@ impl<'a> Walk<'a> {
 mod tests {
     use std::collections::HashMap;
 
-    use super::{deepest_stack, FrameSize, Layout, Stack};
+    use super::{deepest_stack, FrameSize, Layout, Stack, StaticDeclared, StaticValue};
     use crate::c_source;
 
     /// Each function in `c` with the bytes of its own variables.
@@ -816,6 +911,42 @@ mod tests {
         let c = "void Shop_open(void)\n{\n    croft_int kept[CAPACITY];\n\n    kept[0] = 1;\n}\n";
 
         assert_eq!(frames(c, POINTER, packed), vec![frame("Shop_open", 12)]);
+    }
+
+    /// A variable a function keeps in static storage isn't in its frame,
+    /// and it's listed with what the generator noted it holds, the largest
+    /// first.
+    #[test]
+    fn counts_a_static_value_apart_from_the_frame() {
+        let c =
+            "void Shop_count(croft_int *out)\n{\n    static croft_length order[CAPACITY];\n    \
+                 static croft_int t;\n    croft_u8 day;\n\n    t = 0;\n}\n";
+
+        let functions = c_source::functions(c);
+        let counts = HashMap::from([("CAPACITY".to_string(), 3)]);
+
+        let declared = [StaticDeclared {
+            function: "Shop_count".to_string(),
+            variable: "order".to_string(),
+            held: vec!["`order` at shop.croft:4".to_string()],
+        }];
+
+        assert_eq!(frames(c, POINTER, packed), vec![frame("Shop_count", 1)]);
+        assert_eq!(
+            super::static_values(&functions, &declared, POINTER, &counts, packed),
+            vec![
+                StaticValue {
+                    function: "Shop_count".to_string(),
+                    holds: "`order` at shop.croft:4".to_string(),
+                    bytes: 6,
+                },
+                StaticValue {
+                    function: "Shop_count".to_string(),
+                    holds: "a temporary".to_string(),
+                    bytes: 4,
+                },
+            ]
+        );
     }
 
     /// The deepest stack follows the calls from `main` whose frames add up

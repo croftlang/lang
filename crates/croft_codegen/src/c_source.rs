@@ -20,6 +20,9 @@ pub struct Declaration {
     pub c_type: String,
     /// The name as declared, such as `order[500]` or `*from`.
     pub variable: String,
+    /// Whether it's declared `static`: inside a function, that's a value
+    /// kept in static storage rather than on the stack.
+    pub is_static: bool,
 }
 
 /// One function the C defines.
@@ -161,6 +164,8 @@ fn local(line: &str) -> Option<Declaration> {
 /// A declaration without its `;` or starting value, such as
 /// `static const char *names[4]`, split into type and variable.
 fn declaration(text: &str) -> Option<Declaration> {
+    let is_static = text.split_whitespace().any(|word| word == "static");
+
     let words: Vec<&str> = (text.split_whitespace())
         .filter(|word| !matches!(*word, "static" | "const" | "volatile"))
         .collect();
@@ -177,6 +182,7 @@ fn declaration(text: &str) -> Option<Declaration> {
     Some(Declaration {
         c_type: type_words.join(" "),
         variable: variable.to_string(),
+        is_static,
     })
 }
 
@@ -256,6 +262,16 @@ mod tests {
         Declaration {
             c_type: c_type.to_string(),
             variable: variable.to_string(),
+            is_static: false,
+        }
+    }
+
+    /// A declaration of `variable` with type `c_type`, kept in static
+    /// storage.
+    fn kept_static(c_type: &str, variable: &str) -> Declaration {
+        Declaration {
+            is_static: true,
+            ..declared(c_type, variable)
         }
     }
 
@@ -304,11 +320,26 @@ mod tests {
             globals(c),
             vec![
                 declared("croft_event", "croft_events[CROFT_EVENT_CAPACITY]"),
-                declared("unsigned long", "croft_random_state"),
-                declared("char", "**argument_values"),
+                kept_static("unsigned long", "croft_random_state"),
+                kept_static("char", "**argument_values"),
             ]
         );
         assert_eq!(defines(c).get("CROFT_EVENT_CAPACITY"), Some(&16));
+    }
+
+    /// A variable a function keeps in static storage is read as one, apart
+    /// from those on its stack.
+    #[test]
+    fn reads_a_variable_a_function_keeps_static() {
+        let c = "void Shop_count(croft_int *out)\n{\n    static croft_list_int t;\n    croft_length index;\n\n    t.length = 0;\n}\n";
+
+        assert_eq!(
+            functions(c)[0].variables,
+            vec![
+                kept_static("croft_list_int", "t"),
+                declared("croft_length", "index")
+            ]
+        );
     }
 
     /// Structs and unions written with `typedef` are read with their fields.

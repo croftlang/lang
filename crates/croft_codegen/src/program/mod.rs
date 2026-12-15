@@ -100,6 +100,7 @@ impl<'a> Generator<'a> {
         self.settle_sizes();
         self.too_long_errors()?;
         self.inferred_values.borrow_mut().clear();
+        self.static_values.borrow_mut().clear();
 
         let mut prototypes = Vec::new();
         let (defines, globals, init) = self.constants();
