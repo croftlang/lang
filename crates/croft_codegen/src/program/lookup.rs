@@ -101,6 +101,46 @@ impl<'a> Generator<'a> {
         self.lower_parameters(&aggregate.context, Some(&aggregate.name), parameters)
     }
 
+    /// Whether an aggregate's commands and factories can never fail: it
+    /// declares no errors, and every `?` and `or` in them has to fail with
+    /// one of those, and no invariants. They then give back the aggregate
+    /// itself, with no `Result` around it, and a command changes it where
+    /// it is.
+    pub fn never_fails(&self, aggregate: &Resolved) -> bool {
+        let context = &self.program.contexts[&aggregate.context];
+
+        let decl = context
+            .aggregates
+            .iter()
+            .find(|a| a.name.name == aggregate.name);
+
+        decl.is_some_and(|a| a.errors.is_empty() && a.invariants.is_empty())
+    }
+
+    /// Whether an aggregate declares any events, so its commands and
+    /// factories mark where their events start, to undo them on failure.
+    pub fn raises_events(&self, aggregate: &Resolved) -> bool {
+        let context = &self.program.contexts[&aggregate.context];
+
+        let decl = context
+            .aggregates
+            .iter()
+            .find(|a| a.name.name == aggregate.name);
+
+        decl.is_some_and(|a| !a.events.is_empty())
+    }
+
+    /// The aggregate a factory makes, given the factory.
+    pub fn factory_aggregate(&self, factory: &Resolved) -> Option<Resolved> {
+        let (aggregate, _) = split_name(&factory.name)?;
+
+        Some(Resolved {
+            context: factory.context.clone(),
+            name: aggregate.to_string(),
+            kind: SymbolKind::Aggregate,
+        })
+    }
+
     /// Parameters of an aggregate's factory.
     pub fn factory_parameters(&self, aggregate: &Resolved, factory: &str) -> Vec<(String, Type)> {
         let context = &self.program.contexts[&aggregate.context];

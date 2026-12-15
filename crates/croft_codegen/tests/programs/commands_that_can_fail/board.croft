@@ -1,0 +1,141 @@
+// An aggregate whose commands and factories can fail changes the board in
+// the place its caller gives, which may be where the board is kept. A
+// failure leaves the board it was issued on as it was, undoes the events
+// raised before it, and leaves a board found by its identity unsaved.
+context Game {
+  export { Check, Failure }
+
+  error WrongAnswer
+
+  identity BoardId for Board: Int where Range(1, 9)
+
+  constraint Near(board: Board) = board.x <= 50
+
+  aggregate Board {
+    id: BoardId
+    x: Int where Range(0, 100)
+    rings: Int where Range(0, 9)
+
+    error TooFar
+    error Stuck
+
+    invariant Near or TooFar
+
+    event Rang
+
+    factory Open(id: BoardId, x: Int where Range(0, 50) or TooFar) = Board { id, x, rings: 0 }
+
+    command Move(by: Int) = {
+      set x = x + by
+    }
+
+    command Stick = {
+      emit Rang
+      set x = x + 1
+      Err(Stuck)?
+    }
+
+    command Ring = {
+      emit Rang
+    }
+
+    command Count = {
+      set rings = rings + 1
+    }
+  }
+
+  repository Boards for Board
+
+  policy CountRings when Board.Rang = {
+    issue Count on Board(event.source)
+  }
+
+  enum Failure {
+    include Board.Error
+    include StorageError
+    include WrongAnswer
+  }
+
+  fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+    if ok {
+      Ok(Unit)
+    }
+    Err(WrongAnswer)
+  }
+
+  service Check {
+    export { run, after }
+
+    calls { Boards }
+
+    fn moved_far(board: Board): Result<Int, Board.Error> = {
+      let current = board
+      set current = issue Move(by: 60) on current?
+      Ok(current.x)
+    }
+
+    fn run(): Result<Unit, Failure> = {
+      let board = Board.Open(id: 1, x: 5)?
+      let moved = issue Move(by: 2) on board?
+      check(board.x == 5 && moved.x == 7)?
+
+      let current = board
+      set current = issue Move(by: 1) on current?
+      check(current.x == 6 && board.x == 5)?
+
+      let far = match moved_far(current) {
+        Ok(_) -> false
+        Err(Board.TooFar) -> true
+        Err(_) -> false
+      }
+      check(far && current.x == 6)?
+
+      let stuck = match issue Stick on current {
+        Ok(_) -> false
+        Err(Board.Stuck) -> true
+        Err(_) -> false
+      }
+      check(stuck && current.x == 6)?
+
+      let kept = issue Move(by: 3) on current
+      let after_move = match kept {
+        Ok(changed) -> changed.x
+        Err(_) -> 0
+      }
+      check(after_move == 9 && current.x == 6)?
+
+      let refused = match Board.Open(id: 2, x: 70) {
+        Ok(_) -> false
+        Err(Board.TooFar) -> true
+        Err(_) -> false
+      }
+      check(refused)?
+
+      Boards.save(current)?
+      issue Move(by: 1) on Board(1)?
+      issue Ring on Board(1)?
+
+      let unsaved = match issue Stick on Board(1) {
+        Ok(_) -> false
+        Err(_) -> true
+      }
+      check(unsaved)?
+
+      let loaded = Boards.find(1)?
+      check(loaded.x == 7)
+    }
+
+    fn after(): Result<Unit, Failure> = {
+      let loaded = Boards.find(1)?
+      check(loaded.rings == 1)
+    }
+  }
+}
+
+domain Games {
+  contexts { Game }
+  import { Check } from Game
+} = {
+  Check.run()?
+  Check.after()?
+}

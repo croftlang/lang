@@ -7,6 +7,8 @@ use super::{Returns, Writer};
 
 impl<'g, 'a> Writer<'g, 'a> {
     /// Ends the function with an error. A command also undoes its events.
+    /// One that can't fail never gets here: the checker only lets it fail
+    /// with its aggregate's errors, and it has none.
     pub fn fail(&mut self, error: &str) {
         match &self.returns {
             Returns::Value(Type::Result(..)) => {
@@ -14,7 +16,12 @@ impl<'g, 'a> Writer<'g, 'a> {
                 self.line(format!("out->error = {error};"));
             }
             Returns::Command => {
-                self.line("croft_events_rollback(mark);");
+                debug_assert!(!self.never_fails, "{} can't fail", self.label);
+
+                if self.undoes_events {
+                    self.line("croft_events_rollback(mark);");
+                }
+
                 self.line("out->ok = 0;");
                 self.line(format!("out->error = {error};"));
             }
@@ -24,8 +31,12 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.line("return;");
     }
 
-    /// `value?`
+    /// `value?`. An `issue` or factory call gives back its aggregate alone.
     pub fn try_value(&mut self, inner: &Expr) -> String {
+        if self.made_aggregate(inner).is_some() {
+            return self.made_into(inner, None);
+        }
+
         let (result, ty) = self.eval(inner, None);
         self.open(format!("if (!{result}.ok)"));
         self.fail(&format!("{result}.error"));

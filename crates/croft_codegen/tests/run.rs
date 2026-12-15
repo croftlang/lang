@@ -3373,7 +3373,7 @@ fn copies_no_list_to_add_to_it() {
     let pack = function_body(&program, "void Appends_Bag_Pack(");
     assert!(!pack.contains("croft_list"), "{pack}");
     assert!(
-        pack.contains("self.names.items[self.names.length] = t;"),
+        pack.contains("(*p_changed).names.items[(*p_changed).names.length] = t;"),
         "{pack}"
     );
 
@@ -3421,16 +3421,16 @@ fn copies_no_map_or_set_to_change_it() {
     let stock = function_body(&program, "void Changes_Shelf_Stock(");
 
     for copy in [
-        "= self.counts;",
-        "= self.tags;",
-        "self.counts = ",
-        "self.tags = ",
+        "= (*p_changed).counts;",
+        "= (*p_changed).tags;",
+        "(*p_changed).counts = ",
+        "(*p_changed).tags = ",
     ] {
         assert!(!stock.contains(copy), "{stock}");
     }
 
-    assert!(stock.contains("self.counts.values["), "{stock}");
-    assert!(stock.contains("self.tags.items["), "{stock}");
+    assert!(stock.contains("(*p_changed).counts.values["), "{stock}");
+    assert!(stock.contains("(*p_changed).tags.items["), "{stock}");
 
     fs::remove_dir_all(output).ok();
 }
@@ -4637,6 +4637,23 @@ fn keeps_the_size_an_option_map_gives() {
 #[test]
 fn passes_up_an_enum_of_errors_that_has_none_yet() {
     run_program("empty_errors");
+}
+
+/// An aggregate with no errors gives back its commands' and factories'
+/// changes alone, changed where they're kept unless an argument reads from
+/// that place, and still makes a `Result` where one is kept and raises its
+/// events.
+#[test]
+fn runs_commands_that_cant_fail() {
+    run_program("commands_that_cant_fail");
+}
+
+/// Commands and factories that can fail change the aggregate in the place
+/// they're given, which may be where it's kept, and a failure leaves the
+/// aggregate issued on as it was, undoes its events and saves nothing.
+#[test]
+fn runs_commands_that_can_fail() {
+    run_program("commands_that_can_fail");
 }
 
 /// A constraint with `or`, on a parameter or in the contract, fails the call

@@ -1,0 +1,123 @@
+// An aggregate with no errors, whose commands and factories can't fail: they
+// give back the board alone, and a command changes it where it's kept, unless
+// an argument reads from that place. A `Result` is still made where one is
+// kept, and events still reach their policies.
+context Game {
+  export { Check, Failure }
+
+  error WrongAnswer
+
+  identity BoardId for Board: Int where Range(1, 9)
+  identity PieceId for Board.Piece: Int where Range(1, 9)
+
+  aggregate Board {
+    id: BoardId
+    x: Int where Range(0, 100)
+    rings: Int where Range(0, 9)
+    pieces: List<Piece> where Length(0, 4)
+
+    entity Piece {
+      id: PieceId
+      size: Int where Range(1, 9)
+    }
+
+    event Opened { x: Int }
+    event Rang
+
+    factory Open(id: BoardId, x: Int) = {
+      emit Opened { x }
+      Board { id, x, rings: 0, pieces: [] }
+    }
+
+    command Move(by: Int) = {
+      set x = x + by
+    }
+
+    command Shift(to: Int) = {
+      set x = to
+    }
+
+    command Place(size: Int) = {
+      set pieces = pieces + [Piece { id: 1, size }]
+    }
+
+    command Ring = {
+      emit Rang
+    }
+
+    command Count = {
+      set rings = rings + 1
+    }
+  }
+
+  repository Boards for Board
+
+  policy CountRings when Board.Rang = {
+    issue Count on Board(event.source)
+  }
+
+  enum Failure {
+    include Board.Error
+    include StorageError
+    include WrongAnswer
+  }
+
+  fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+    if ok {
+      Ok(Unit)
+    }
+    Err(WrongAnswer)
+  }
+
+  service Check {
+    export { run, after }
+
+    calls { Boards }
+
+    fn run(): Result<Unit, Failure> = {
+      let board = Board.Open(id: 1, x: 5)?
+      let moved = issue Move(by: 2) on board?
+      check(board.x == 5 && moved.x == 7)?
+
+      let current = board
+      set current = issue Move(by: 1) on current?
+      check(current.x == 6 && board.x == 5)?
+      set current = issue Shift(to: current.x + 10) on current?
+      check(current.x == 16)?
+      set current = issue Place(size: 3) on current?
+      check(current.pieces.length() == 1 && current.x == 16)?
+
+      let kept = issue Move(by: 3) on current
+      let after_move = match kept {
+        Ok(changed) -> changed.x
+        Err(_) -> 0
+      }
+      check(after_move == 19 && current.x == 16)?
+
+      let opened = match Board.Open(id: 2, x: 1) {
+        Ok(made) -> made.x
+        Err(_) -> 0
+      }
+      check(opened == 1)?
+
+      Boards.save(current)?
+      issue Move(by: 1) on Board(1)?
+      issue Ring on Board(1)?
+      let loaded = Boards.find(1)?
+      check(loaded.x == 17 && loaded.pieces.length() == 1)
+    }
+
+    fn after(): Result<Unit, Failure> = {
+      let loaded = Boards.find(1)?
+      check(loaded.rings == 1)
+    }
+  }
+}
+
+domain Games {
+  contexts { Game }
+  import { Check } from Game
+} = {
+  Check.run()?
+  Check.after()?
+}

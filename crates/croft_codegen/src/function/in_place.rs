@@ -185,6 +185,10 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         match &value.kind {
             ExprKind::With(..) => self.changes_in_place(value, ty),
+            // An `issue` or factory call is given the `let` only when no
+            // argument reads from it. If it fails, `?` leaves the function,
+            // so a `let` it changed partly is never read.
+            ExprKind::Try(inner) => self.made_aggregate(inner).is_some(),
             // A large value given by a function that can share its result
             // with its arguments, or isn't given the `let`, is written
             // straight into it, so it's never copied.

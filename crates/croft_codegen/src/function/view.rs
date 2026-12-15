@@ -210,6 +210,19 @@ impl<'g, 'a> Writer<'g, 'a> {
                 }
                 _ => self.assign(target, value, ty),
             },
+            // An `issue` or factory call writes its aggregate straight
+            // into the target.
+            ExprKind::Try(inner)
+                if self.made_aggregate(inner).is_some_and(|aggregate| {
+                    self.gen.c_type(&Type::Named(aggregate)) == self.gen.c_type(ty)
+                }) =>
+            {
+                let c = self.made_into(inner, Some(target));
+
+                if c != target {
+                    self.copy_whole(target, &c, ty);
+                }
+            }
             // `Err(e)?` always leaves the function, so it never gives a value
             // to write.
             ExprKind::Try(_) if *self.gen.facts.type_of(value.id) == Type::Unknown => {
