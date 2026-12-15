@@ -91,7 +91,7 @@ type Settings = (
     Option<String>,
     Vec<(String, String)>,
     (bool, bool),
-    (u16, u16),
+    (u32, u32),
     (u8, u8, u8),
 );
 

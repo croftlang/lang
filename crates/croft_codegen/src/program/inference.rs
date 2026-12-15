@@ -26,10 +26,6 @@ const GIVE_UP_AFTER: usize = 10;
 /// The most rounds `settle_sizes` writes.
 const MOST_ROUNDS: usize = 16;
 
-/// The most characters or `Bytes` values any value holds: lengths are kept
-/// in 16 bits.
-pub const MOST_HELD: i64 = u16::MAX as i64;
-
 /// Why a `let` that `set` changes keeps the target's default size.
 pub const SET_FROM_ITSELF: &str = "set from itself in a loop";
 
@@ -144,7 +140,7 @@ impl<'a> Generator<'a> {
         // Still changing: the longest string any value can be is no longer
         // known, so it's the most any string holds.
         if !settled {
-            self.inferred.borrow_mut().longest = (MOST_HELD, MOST_HELD);
+            self.inferred.borrow_mut().longest = (self.max_length(), self.max_length());
         }
 
         self.settling.set(false);
@@ -168,8 +164,11 @@ impl<'a> Generator<'a> {
             lets,
             lets_from,
             parameters,
-            longest: (text.min(MOST_HELD), bytes.min(MOST_HELD)),
-            literals: (literals.0.min(MOST_HELD), literals.1.min(MOST_HELD)),
+            longest: (text.min(self.max_length()), bytes.min(self.max_length())),
+            literals: (
+                literals.0.min(self.max_length()),
+                literals.1.min(self.max_length()),
+            ),
             given_up_lets: current.given_up_lets.clone(),
             given_up_parameters: current.given_up_parameters.clone(),
             given_up_results: current.given_up_results.clone(),
@@ -195,7 +194,7 @@ impl<'a> Generator<'a> {
                 format!(
                     "{}: {}",
                     source_place(self.program, value.span),
-                    too_long_message(value)
+                    too_long_message(value, self.max_length())
                 )
             })
             .collect();
@@ -290,6 +289,12 @@ impl<'a> Generator<'a> {
         self.asked.set(longer(self.asked.get(), length, bytes));
         self.literals_asked
             .set(longer(self.literals_asked.get(), length, bytes));
+    }
+
+    /// The most characters, values or items any string, `Bytes`, list, map
+    /// or set holds on the target: its `max_length`.
+    pub fn max_length(&self) -> i64 {
+        self.sizes.max_length
     }
 
     /// The most characters a string worked out only roughly can need, such
@@ -485,8 +490,8 @@ fn give_up_changing(
 }
 
 /// What a value too long for any string or `Bytes` is told: how much it
-/// can hold, the most there is, and the `Length` that would keep it.
-fn too_long_message(value: &TooLong) -> String {
+/// can hold, the most there is, `most`, and the `Length` that would keep it.
+fn too_long_message(value: &TooLong, most: i64) -> String {
     let (unit, kind, written) = match value.bytes {
         true => ("values", "any `Bytes`", "Bytes"),
         false => ("characters", "any string", "String"),
@@ -496,16 +501,16 @@ fn too_long_message(value: &TooLong) -> String {
 
     match &value.place {
         TooLongPlace::Let { name, first } => format!(
-            "`{name}` can hold {asked} {unit}, more than {kind} can ({MOST_HELD}): give it a \
+            "`{name}` can hold {asked} {unit}, more than {kind} can ({most}): give it a \
              `Length`, such as `let {name}: {written} where Length(0, 4000) = {first}`"
         ),
         TooLongPlace::Result { function } => format!(
-            "`{function}` can give back {asked} {unit}, more than {kind} can ({MOST_HELD}): \
+            "`{function}` can give back {asked} {unit}, more than {kind} can ({most}): \
              give the result a `Length`, such as `: {written} where Length(0, 4000)`"
         ),
         TooLongPlace::Parameter { function, name } => format!(
             "`{name}` in `{function}` can be given {asked} {unit}, more than {kind} can \
-             ({MOST_HELD}): give it a `Length`, such as `{name}: {written} where Length(0, 4000)`"
+             ({most}): give it a `Length`, such as `{name}: {written} where Length(0, 4000)`"
         ),
     }
 }

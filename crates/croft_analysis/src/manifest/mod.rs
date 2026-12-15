@@ -28,12 +28,12 @@ pub const DEFAULT_TARGET: &str = "desktop";
 
 /// How many values a `Bytes` with no `Length` holds when the target doesn't
 /// set `bytes_length`.
-pub const DEFAULT_BYTES_LENGTH: u16 = 64;
+pub const DEFAULT_BYTES_LENGTH: u32 = 64;
 
 /// How many items a list, set or map with no `Length` holds, unless a
 /// `Length` on another of the same items makes room for more. No target
 /// setting changes it.
-pub const DEFAULT_LIST_LENGTH: u16 = 16;
+pub const DEFAULT_LIST_LENGTH: u32 = 16;
 
 /// How many tasks can run at once on a target that doesn't set `tasks`.
 pub const DEFAULT_TASKS: u16 = 16;
@@ -93,7 +93,11 @@ pub struct ServerSettings {
 
 /// How many characters a string with no `Length` holds when the target
 /// doesn't set `strings_length`.
-pub const DEFAULT_STRINGS_LENGTH: u16 = 32;
+pub const DEFAULT_STRINGS_LENGTH: u32 = 32;
+
+/// The most a string, `Bytes`, list, map or set holds on any target: the C
+/// keeps each length in a `croft_length`, which is 16 bits everywhere.
+pub const MAX_LENGTH: u32 = 65_535;
 
 /// The bytes the stack may take when the target doesn't set `stack`: 1 MiB,
 /// the main thread's stack on Windows, the smallest of the desktops. Linux
@@ -137,10 +141,10 @@ pub struct TargetConfig {
     pub debug: bool,
     /// How many values a `Bytes` with no `Length` of its own holds on this
     /// target: `bytes_length`, or `DEFAULT_BYTES_LENGTH`.
-    pub bytes_length: u16,
+    pub bytes_length: u32,
     /// How many characters a string with no `Length` of its own holds on
     /// this target: `strings_length`, or `DEFAULT_STRINGS_LENGTH`.
-    pub strings_length: u16,
+    pub strings_length: u32,
     /// How many tasks `spawn` can have running at once on this target: its
     /// task slots, `tasks`, or `DEFAULT_TASKS`.
     pub tasks: u16,
@@ -307,6 +311,12 @@ impl TargetConfig {
     /// or `DEFAULT_STACK` when it has none.
     pub fn stack_limit(&self) -> u32 {
         self.stack.unwrap_or(DEFAULT_STACK)
+    }
+
+    /// The most a string, `Bytes`, list, map or set holds on this target:
+    /// `MAX_LENGTH` on every target for now.
+    pub fn max_length(&self) -> u32 {
+        MAX_LENGTH
     }
 }
 

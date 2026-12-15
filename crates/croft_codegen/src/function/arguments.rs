@@ -5,7 +5,7 @@ use croft_analysis::Type;
 use croft_syntax::ast::{Argument, Expr};
 
 use super::{Into, Writer};
-use crate::program::inference::{TooLong, TooLongPlace, MOST_HELD};
+use crate::program::inference::{TooLong, TooLongPlace};
 use crate::types::bounds::{is_bytes, is_string};
 
 /// What a call passes its strings and `Bytes` to, which decides whether
@@ -104,7 +104,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         let bytes = is_bytes(given);
         let most = if bytes { asked.1 } else { asked.0 };
 
-        if most <= MOST_HELD {
+        if most <= self.gen.max_length() {
             return;
         }
 

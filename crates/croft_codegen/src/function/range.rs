@@ -335,8 +335,8 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         match ty {
-            Type::String => Type::Text(self.gen.longest_text() as u16),
-            Type::Bytes => Type::SizedBytes(self.gen.longest_bytes() as u16),
+            Type::String => Type::Text(self.gen.longest_text() as u32),
+            Type::Bytes => Type::SizedBytes(self.gen.longest_bytes() as u32),
             other => other,
         }
     }

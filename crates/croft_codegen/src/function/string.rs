@@ -21,7 +21,7 @@ impl<'g, 'a> Writer<'g, 'a> {
     ) -> String {
         let stable = self.is_stable(text);
         let owned = self.gen.owned_type(bounded);
-        let part_type = Type::Borrowed(self.gen.bound(bounded) as u16);
+        let part_type = Type::Borrowed(self.gen.bound(bounded) as u32);
 
         let borrowed = self.raw_variable("text", "croft_string_view");
         self.line(format!("{borrowed} = {text};"));

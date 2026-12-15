@@ -8,7 +8,6 @@
 
 use croft_analysis::Type;
 
-use crate::program::inference::MOST_HELD;
 use crate::Generator;
 
 /// Whether a value of `ty` is a string, of any size.
@@ -67,14 +66,14 @@ impl<'a> Generator<'a> {
             return Type::String;
         }
 
-        Type::Text(length as u16)
+        Type::Text(length as u32)
     }
 
     /// A string of exactly `length` characters, such as a literal: like
     /// `text_type`, but kept in a size of its own even past the longest
-    /// `Length` in the program, since it's known to need that much. Every
-    /// length is kept in 16 bits, so at most 65535. It counts towards the
-    /// longest string the program has, and the most a rough one can need.
+    /// `Length` in the program, since it's known to need that much, but no
+    /// more than the target's `max_length`. It counts towards the longest
+    /// string the program has, and the most a rough one can need.
     pub fn exact_text_type(&self, length: i64) -> Type {
         self.ask_literal(length, false);
         self.sized_text(length)
@@ -96,12 +95,12 @@ impl<'a> Generator<'a> {
             return self.text_type(length);
         }
 
-        Type::Text(length.min(MOST_HELD) as u16)
+        Type::Text(length.min(self.max_length()) as u32)
     }
 
     /// `Bytes` of exactly `length` values, such as `[1, 2, 3]`: like
     /// `bytes_type`, but kept in a size of its own even past the longest
-    /// `Length` in the program, and at most 65535.
+    /// `Length` in the program, and at most the target's `max_length`.
     pub fn exact_bytes_type(&self, length: i64) -> Type {
         self.ask_literal(length, true);
         self.sized_bytes(length)
@@ -121,7 +120,7 @@ impl<'a> Generator<'a> {
             return self.bytes_type(length);
         }
 
-        Type::SizedBytes(length.min(MOST_HELD) as u16)
+        Type::SizedBytes(length.min(self.max_length()) as u32)
     }
 
     /// `Bytes` of at most `length` values: a full `Bytes` when that is the
@@ -135,12 +134,12 @@ impl<'a> Generator<'a> {
             return Type::Bytes;
         }
 
-        Type::SizedBytes(length as u16)
+        Type::SizedBytes(length as u32)
     }
 
     /// A list of at most `length` items: sized when that is less than the
     /// shared size for lists of `item`. Like a string, it holds at least one,
-    /// and like any list, at most 65535.
+    /// and like any list, at most the target's `max_length`.
     pub fn list_type(&self, item: Type, length: i64) -> Type {
         if length >= self.sizes.list_capacity(&item) {
             return Type::list(item);
@@ -154,13 +153,13 @@ impl<'a> Generator<'a> {
     /// as `map`'s answer or a map's `keys`, since it has an item for each of
     /// the other's. Unlike `list_type`, it never has less room than that,
     /// so every item fits. Like any list, it holds at least one and at most
-    /// 65535.
+    /// the target's `max_length`.
     pub fn list_with_room(&self, item: Type, length: i64) -> Type {
         if length == self.sizes.list_capacity(&item) {
             return Type::list(item);
         }
 
-        Type::SizedList(Box::new(item), length.clamp(1, i64::from(u16::MAX)) as u16)
+        Type::SizedList(Box::new(item), length.clamp(1, self.max_length()) as u32)
     }
 
     /// The most items a list of `ty` holds.

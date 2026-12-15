@@ -10,7 +10,7 @@ use croft_syntax::span::Span;
 
 use super::{usage, Writer};
 use crate::program::inference::{
-    is_inferable, TooLong, TooLongPlace, MOST_HELD, SET_FROM_ITSELF, STILL_GROWING,
+    is_inferable, TooLong, TooLongPlace, SET_FROM_ITSELF, STILL_GROWING,
 };
 use crate::report::InferredValue;
 use crate::types::bounds::{is_bytes, is_string, list_item};
@@ -255,7 +255,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         let bytes = is_bytes(&given);
         let most = if bytes { asked.1 } else { asked.0 };
 
-        if most <= MOST_HELD {
+        if most <= self.gen.max_length() {
             return;
         }
 

@@ -18,7 +18,7 @@ use std::collections::{HashMap, HashSet};
 
 use croft_analysis::symbols::SymbolKind;
 use croft_analysis::types::Resolved;
-use croft_analysis::{Program, Type};
+use croft_analysis::{Program, TargetConfig, Type};
 use croft_syntax::ast::{ConstraintUse, ExprId, Field};
 use croft_syntax::Span;
 
@@ -337,19 +337,19 @@ pub fn sizes_and_hints(
 fn moved_defaults(program: &Program, target: &str) -> Defaults {
     let config = (program.manifest.as_ref()).and_then(|manifest| manifest.target(target));
 
-    let moved = |length: u16| {
+    let moved = |config: &TargetConfig, length: u32| {
         let length = i64::from(length);
-        let moved = match length + MOVED_BY > i64::from(u16::MAX) {
+        let moved = match length + MOVED_BY > i64::from(config.max_length()) {
             true => length - MOVED_BY,
             false => length + MOVED_BY,
         };
 
-        moved as u16
+        moved as u32
     };
 
     Defaults {
-        strings_length: config.map(|config| moved(config.strings_length)),
-        bytes_length: config.map(|config| moved(config.bytes_length)),
+        strings_length: config.map(|config| moved(config, config.strings_length)),
+        bytes_length: config.map(|config| moved(config, config.bytes_length)),
         list: Some(crate::types::sizes::DEFAULT_LIST_CAPACITY + MOVED_BY),
     }
 }
@@ -644,7 +644,7 @@ impl<'a> Generator<'a> {
 
     /// `current`, a string, `Bytes` or list, holding `most` instead.
     fn holding(&self, current: &Type, most: i64) -> Type {
-        let most = most.clamp(1, i64::from(u16::MAX)) as u16;
+        let most = most.clamp(1, self.max_length()) as u32;
 
         match current {
             ty if is_string(ty) => Type::Text(most),
@@ -1023,11 +1023,11 @@ impl<'a> Generator<'a> {
 
         let defaults = match bytes {
             true => Defaults {
-                bytes_length: Some(most as u16),
+                bytes_length: Some(most as u32),
                 ..Defaults::default()
             },
             false => Defaults {
-                strings_length: Some(most as u16),
+                strings_length: Some(most as u32),
                 ..Defaults::default()
             },
         };

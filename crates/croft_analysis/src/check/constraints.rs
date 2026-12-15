@@ -342,7 +342,7 @@ fn builtin_checks(name: &str, values: &[Type]) -> Option<Checked> {
 
 /// The most a string, `Bytes`, list, map or set holds: each keeps its length
 /// in 16 bits.
-const LENGTH_LIMIT: u16 = u16::MAX;
+const LENGTH_LIMIT: u32 = crate::manifest::MAX_LENGTH;
 
 /// What a `Length` on `ty` counts, for a message, or `None` when `ty` has no
 /// length.

@@ -109,7 +109,8 @@ pub struct Generator<'a> {
     /// literals and joins.
     pub(crate) seen: RefCell<Seen>,
     /// The most characters and `Bytes` values a literal or a join asked for
-    /// since `start_asking`, before anything cut them to 65535.
+    /// since `start_asking`, before anything cut them to the target's
+    /// `max_length`.
     pub(crate) asked: Cell<(i64, i64)>,
     /// The most characters and `Bytes` values a literal or a join asked for
     /// in the round being written.
@@ -139,9 +140,9 @@ pub struct Generator<'a> {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Defaults {
     /// In place of the target's `strings_length`.
-    pub strings_length: Option<u16>,
+    pub strings_length: Option<u32>,
     /// In place of the target's `bytes_length`.
-    pub bytes_length: Option<u16>,
+    pub bytes_length: Option<u32>,
     /// In place of the items a list, set or map with no `Length` holds.
     pub list: Option<i64>,
 }
@@ -301,7 +302,7 @@ impl<'a> Generator<'a> {
             .filter_map(|repository| self.model.repository_aggregate(repository))
             .map(|aggregate| self.saved_size(&aggregate));
 
-        saves.max().unwrap_or(0).min(i64::from(u16::MAX))
+        saves.max().unwrap_or(0).min(self.max_length())
     }
 
     /// Whether a repository is kept by the built-in `Storage` adapter named

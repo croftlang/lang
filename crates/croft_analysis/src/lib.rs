@@ -29,7 +29,7 @@ pub use facts::{
 };
 pub use manifest::{
     Manifest, Optimise, TargetConfig, DEFAULT_LIST_LENGTH, DEFAULT_MANIFEST_SOURCE, DEFAULT_STACK,
-    DEFAULT_TARGET, MANIFEST_FILE,
+    DEFAULT_TARGET, MANIFEST_FILE, MAX_LENGTH,
 };
 pub use program::{Context, Program};
 pub use sources::{check_sources, Source};

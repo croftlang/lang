@@ -10,7 +10,7 @@ use toml::Spanned;
 use super::{
     compiler_layout, span_at, Layout, LayoutSource, Manifest, Optimise, Processes, ServerSettings,
     TargetConfig, DEFAULT_BYTES_LENGTH, DEFAULT_SERVER_SETTINGS, DEFAULT_STRINGS_LENGTH,
-    DEFAULT_TASKS, GENERATED_FILES,
+    DEFAULT_TASKS, GENERATED_FILES, MAX_LENGTH,
 };
 
 /// `croft.toml` as written, before it is turned into a `Manifest`.
@@ -151,7 +151,7 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
             debug: target.debug.unwrap_or(true),
             bytes_length: length(text, source, target.bytes_length.as_ref(), BYTES_LENGTH)?,
             strings_length: length(text, source, target.strings_length.as_ref(), STRINGS_LENGTH)?,
-            tasks: length(text, source, target.tasks.as_ref(), TASKS)?,
+            tasks: count(text, source, target.tasks.as_ref(), TASKS)?,
             server: server_settings(text, source, target.server.as_ref())?,
             pointer_size: layout_of_target.pointer_size,
             alignment: layout_of_target.alignment,
@@ -307,10 +307,12 @@ fn name_error(name: &Identifier, setting: NameSetting) -> Diagnostic {
 }
 
 /// A setting for how much a value with no `Length` holds: its name in
-/// `croft.toml`, its default, and what it counts, for the error.
+/// `croft.toml`, its default, the most it can be, and what it counts, for
+/// the error.
 struct LengthSetting {
     name: &'static str,
-    default: u16,
+    default: u32,
+    most: u32,
     holds: &'static str,
 }
 
@@ -318,6 +320,7 @@ struct LengthSetting {
 const BYTES_LENGTH: LengthSetting = LengthSetting {
     name: "bytes_length",
     default: DEFAULT_BYTES_LENGTH,
+    most: MAX_LENGTH,
     holds: "a `Bytes` holds from 1 to 65535 values",
 };
 
@@ -325,20 +328,23 @@ const BYTES_LENGTH: LengthSetting = LengthSetting {
 const STRINGS_LENGTH: LengthSetting = LengthSetting {
     name: "strings_length",
     default: DEFAULT_STRINGS_LENGTH,
+    most: MAX_LENGTH,
     holds: "a string holds from 1 to 65535 characters",
 };
 
 /// `tasks`: how many tasks `spawn` can have running at once.
 const TASKS: LengthSetting = LengthSetting {
     name: "tasks",
-    default: DEFAULT_TASKS,
+    default: DEFAULT_TASKS as u32,
+    most: u16::MAX as u32,
     holds: "a target runs from 1 to 65535 tasks at once",
 };
 
 /// `request_timeout`: how long a client gets to send a whole request.
 const REQUEST_TIMEOUT: LengthSetting = LengthSetting {
     name: "request_timeout",
-    default: DEFAULT_SERVER_SETTINGS.request,
+    default: DEFAULT_SERVER_SETTINGS.request as u32,
+    most: u16::MAX as u32,
     holds: "a timeout is from 1 to 65535 seconds",
 };
 
@@ -346,38 +352,44 @@ const REQUEST_TIMEOUT: LengthSetting = LengthSetting {
 /// request.
 const IDLE_TIMEOUT: LengthSetting = LengthSetting {
     name: "idle_timeout",
-    default: DEFAULT_SERVER_SETTINGS.idle,
+    default: DEFAULT_SERVER_SETTINGS.idle as u32,
+    most: u16::MAX as u32,
     holds: "a timeout is from 1 to 65535 seconds",
 };
 
 /// `send_timeout`: how long a client gets to take an answer.
 const SEND_TIMEOUT: LengthSetting = LengthSetting {
     name: "send_timeout",
-    default: DEFAULT_SERVER_SETTINGS.send,
+    default: DEFAULT_SERVER_SETTINGS.send as u32,
+    most: u16::MAX as u32,
     holds: "a timeout is from 1 to 65535 seconds",
 };
 
 const BODY_LENGTH: LengthSetting = LengthSetting {
     name: "body_length",
-    default: DEFAULT_SERVER_SETTINGS.body_length,
+    default: DEFAULT_SERVER_SETTINGS.body_length as u32,
+    most: u16::MAX as u32,
     holds: "a response's body holds from 1 to 65535 bytes",
 };
 
 const PATH_LENGTH: LengthSetting = LengthSetting {
     name: "path_length",
-    default: DEFAULT_SERVER_SETTINGS.path_length,
+    default: DEFAULT_SERVER_SETTINGS.path_length as u32,
+    most: u16::MAX as u32,
     holds: "a request's path holds from 1 to 65535 characters",
 };
 
 const QUERY_LENGTH: LengthSetting = LengthSetting {
     name: "query_length",
-    default: DEFAULT_SERVER_SETTINGS.query_length,
+    default: DEFAULT_SERVER_SETTINGS.query_length as u32,
+    most: u16::MAX as u32,
     holds: "a request's query holds from 1 to 65535 characters",
 };
 
 const HEADER_LENGTH: LengthSetting = LengthSetting {
     name: "header_length",
-    default: DEFAULT_SERVER_SETTINGS.header_length,
+    default: DEFAULT_SERVER_SETTINGS.header_length as u32,
+    most: u16::MAX as u32,
     holds: "a header's value holds from 1 to 65535 characters",
 };
 
@@ -393,18 +405,18 @@ fn server_settings(
     };
 
     Ok(ServerSettings {
-        request: length(
+        request: count(
             text,
             source,
             server.request_timeout.as_ref(),
             REQUEST_TIMEOUT,
         )?,
-        idle: length(text, source, server.idle_timeout.as_ref(), IDLE_TIMEOUT)?,
-        send: length(text, source, server.send_timeout.as_ref(), SEND_TIMEOUT)?,
-        body_length: length(text, source, server.body_length.as_ref(), BODY_LENGTH)?,
-        path_length: length(text, source, server.path_length.as_ref(), PATH_LENGTH)?,
-        query_length: length(text, source, server.query_length.as_ref(), QUERY_LENGTH)?,
-        header_length: length(text, source, server.header_length.as_ref(), HEADER_LENGTH)?,
+        idle: count(text, source, server.idle_timeout.as_ref(), IDLE_TIMEOUT)?,
+        send: count(text, source, server.send_timeout.as_ref(), SEND_TIMEOUT)?,
+        body_length: count(text, source, server.body_length.as_ref(), BODY_LENGTH)?,
+        path_length: count(text, source, server.path_length.as_ref(), PATH_LENGTH)?,
+        query_length: count(text, source, server.query_length.as_ref(), QUERY_LENGTH)?,
+        header_length: count(text, source, server.header_length.as_ref(), HEADER_LENGTH)?,
         processes: processes(text, source, server.processes.as_ref())?,
     })
 }
@@ -632,21 +644,20 @@ fn optimise(
     }
 }
 
-/// A target's `bytes_length` or `strings_length`: from 1 to 65535, as a
-/// `Bytes` and a string count what they hold in 16 bits, or the default
-/// when it has none.
+/// A target's `bytes_length` or `strings_length`: from 1 to the setting's
+/// most, `MAX_LENGTH`, or the default when it has none.
 fn length(
     text: &str,
     source: SourceId,
     written: Option<&Spanned<i64>>,
     setting: LengthSetting,
-) -> Result<u16, Diagnostic> {
+) -> Result<u32, Diagnostic> {
     let Some(written) = written else {
         return Ok(setting.default);
     };
 
-    match u16::try_from(*written.get_ref()) {
-        Ok(length) if length > 0 => Ok(length),
+    match u32::try_from(*written.get_ref()) {
+        Ok(length) if length > 0 && length <= setting.most => Ok(length),
         _ => Err(Diagnostic::new(
             format!(
                 "`{}` is {}, but {}",
@@ -657,4 +668,17 @@ fn length(
             span_at(text, written.span().start, source),
         )),
     }
+}
+
+/// A target's `tasks` or a setting in its `server` table: from 1 to 65535,
+/// as the C keeps each in 16 bits, or the default when it has none.
+fn count(
+    text: &str,
+    source: SourceId,
+    written: Option<&Spanned<i64>>,
+    setting: LengthSetting,
+) -> Result<u16, Diagnostic> {
+    let count = length(text, source, written, setting)?;
+
+    Ok(u16::try_from(count).unwrap_or(u16::MAX))
 }
