@@ -41,6 +41,18 @@ pub fn declared_range(
         })
 }
 
+/// The lowest and highest values a C integer type that `width_for` gives can
+/// hold.
+pub fn width_holds(width: &str) -> (i64, i64) {
+    match width {
+        "croft_u8" => (0, 255),
+        "croft_i8" => (-128, 127),
+        "croft_i16" => (-32768, 32767),
+        "croft_u16" => (0, 65535),
+        _ => (i64::from(i32::MIN), i64::from(i32::MAX)),
+    }
+}
+
 /// The smallest C integer type that holds every value from `low` to `high`.
 /// A signed type comes before `croft_u16`, so that every narrow number that
 /// fits a C `int` is promoted to a signed `int` in arithmetic, even where

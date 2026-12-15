@@ -5,10 +5,11 @@ use std::collections::{HashMap, HashSet};
 use croft_analysis::{Meaning, Type};
 use croft_syntax::ast::{Argument, Expr, ExprKind, Statement};
 
+use super::range::Span;
 use super::{has_contents_constraint, usage, Returns, Writer};
 use crate::names::c_local;
 use crate::types::fields::is_text_or_bytes;
-use crate::types::width::width_for;
+use crate::types::width::{width_for, width_holds};
 
 impl<'g, 'a> Writer<'g, 'a> {
     /// Writes a block's statements and gives back its last line's value.
@@ -138,22 +139,66 @@ impl<'g, 'a> Writer<'g, 'a> {
                     let set_later = usage::statements_set(&statements[index + 1..], &name.name);
 
                     // A whole number that is never changed is kept in the
-                    // smallest C type that holds every value it can be.
-                    let range = (!set_later && ty == Type::Int)
-                        .then(|| self.range_of(value))
+                    // smallest C type that holds every value it can be: any
+                    // its value can be, and once its check has run, only
+                    // those its `Range` allows too.
+                    let never_set = !set_later && ty == Type::Int;
+                    let given = never_set.then(|| self.range_of(value)).flatten();
+                    let declared = (never_set)
+                        .then(|| self.declared_let_range(constraints))
                         .flatten();
 
-                    if let Some(range) = range {
+                    let checked = match (given, declared) {
+                        (Some(given), Some(declared)) => given.within(declared).or(Some(given)),
+                        (given, declared) => given.or(declared),
+                    };
+
+                    let width = checked.map(|checked| width_for(checked.low, checked.high));
+
+                    // Every value it can be before its check fits that type.
+                    let fits = given.zip(width).is_some_and(|(given, width)| {
+                        let (low, high) = width_holds(width);
+                        given.is_inside(Span::new(low, high))
+                    });
+
+                    if let (Some(checked), Some(width), true) = (checked, width, fits) {
                         let c = self.value(value, &ty);
-                        let width = width_for(range.low, range.high);
                         let variable = self.raw_variable(&c_local(&name.name), width);
 
                         self.line(format!("{variable} = {c};"));
                         self.gen.note_number_size(name.span, width);
-                        self.note_range(&variable, range);
-                        self.bind(&name.name, variable, ty);
+                        self.bind(&name.name, variable.clone(), ty);
+                        self.note_range(&variable, given.unwrap_or(checked));
                         self.check_let(&name.name);
+                        self.note_range(&variable, checked);
                         continue;
+                    }
+
+                    // One that may be wider before its check is checked
+                    // while it's still a whole `croft_int`, and only then
+                    // kept in its narrower type.
+                    if let (Some(checked), Some(width)) = (checked, width) {
+                        if width != "croft_int" {
+                            let c = self.value(value, &ty);
+                            let whole = match is_plain_read(&c) {
+                                true => c,
+                                false => {
+                                    let temp = self.temp(&ty);
+                                    self.line(format!("{temp} = {c};"));
+                                    temp
+                                }
+                            };
+
+                            self.bind(&name.name, whole.clone(), ty.clone());
+                            self.check_let(&name.name);
+
+                            let variable = self.raw_variable(&c_local(&name.name), width);
+                            self.line(format!("{variable} = {whole};"));
+                            self.gen.note_number_size(name.span, width);
+                            self.bind(&name.name, variable.clone(), ty);
+                            self.note_range(&variable, checked);
+                            continue;
+                        }
                     }
 
                     let (c, ty) = if set_later {
@@ -233,6 +278,12 @@ impl<'g, 'a> Writer<'g, 'a> {
                     let rest = &statements[index + 1..];
                     self.note_let_fewest(&name.name, value, constraints, rest);
                     self.check_let(&name.name);
+
+                    // A whole `croft_int` may hold only what its `Range`
+                    // allows once it's checked.
+                    if let (Some(checked), Some((c, _))) = (checked, self.lookup(&name.name)) {
+                        self.note_range(&c, checked);
+                    }
                 }
                 Statement::Set(name, value) => {
                     if self.measured_set(&name.name, value) {
@@ -602,6 +653,37 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         self.line("return;");
+    }
+}
+
+/// Whether `c` only reads a C variable or a field of one, such as `p_count`
+/// or `(*p_connection).id`, so reading it twice works nothing out again.
+fn is_plain_read(c: &str) -> bool {
+    let is_name = |part: &str| {
+        part.starts_with(|ch: char| ch.is_ascii_alphabetic() || ch == '_')
+            && part
+                .chars()
+                .all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+    };
+
+    let (first, fields) = match c.strip_prefix("(*") {
+        Some(rest) => match rest.split_once(')') {
+            Some((pointer, fields)) => (pointer, fields),
+            None => return false,
+        },
+        None => {
+            let first = c.split('.').next().unwrap_or(c);
+            (first, &c[first.len()..])
+        }
+    };
+
+    if !is_name(first) {
+        return false;
+    }
+
+    match fields.strip_prefix('.') {
+        Some(fields) => fields.split('.').all(is_name),
+        None => fields.is_empty(),
     }
 }
 
