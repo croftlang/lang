@@ -213,10 +213,8 @@ fn keeps_an_instance_of_the_callers_private_type_in_its_aggregate() {
              let b = Box { item: Secret { n: 2 }, count: 3 }\n\
              let changed = b with { count: 4 }\n\
              let boxes = [b, changed]\n\
-             match Holder.Make(id: 1, held: changed) {\n\
-                 Ok(holder) -> holder.held.count + boxes.count(i -> i == b)\n\
-                 Err(error) -> 0\n\
-             }\n\
+             let holder = Holder.Make(id: 1, held: changed)\n\
+             holder.held.count + boxes.count(i -> i == b)\n\
          }";
 
     assert_eq!(back_errors(items), Vec::<String>::new());

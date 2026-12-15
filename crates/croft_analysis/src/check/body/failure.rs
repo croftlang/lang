@@ -1,10 +1,11 @@
 //! Failing: `?` passes a failure up, and `or` fails with a chosen error.
 
-use croft_syntax::ast::Expr;
+use croft_syntax::ast::{Expr, ExprKind};
 use croft_syntax::Span;
 
 use super::{BodyChecker, BodyKind};
-use crate::types::Type;
+use crate::symbols::SymbolKind;
+use crate::types::{Resolved, Type};
 
 impl<'c, 'a> BodyChecker<'c, 'a> {
     /// `value?`: the success value, or fail with the value's error.
@@ -15,6 +16,10 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 *value
             }
             Type::Unknown => Type::Unknown,
+            Type::Named(named) if self.made_cant_fail(inner, &named) => {
+                self.error(cant_fail("`?`", &named.name), inner.span);
+                Type::Named(named)
+            }
             other => {
                 self.error(format!("`?` needs a `Result`, found `{other}`"), inner.span);
                 Type::Unknown
@@ -33,6 +38,10 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             Type::Result(value, _) | Type::Option(value) => *value,
             Type::Bool => Type::Unit,
             Type::Unknown => Type::Unknown,
+            Type::Named(named) if self.made_cant_fail(value, &named) => {
+                self.error(cant_fail("`or`", &named.name), value.span);
+                Type::Named(named)
+            }
             other => {
                 self.error(
                     format!("`or` needs a `Result`, `Option` or `Bool`, found `{other}`"),
@@ -98,4 +107,22 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             _ => {}
         }
     }
+}
+
+impl<'c, 'a> BodyChecker<'c, 'a> {
+    /// Whether `value`, of type `named`, is an `issue` or factory call on an
+    /// aggregate that can't fail, which gives back the aggregate itself.
+    pub(super) fn made_cant_fail(&self, value: &Expr, named: &Resolved) -> bool {
+        named.kind == SymbolKind::Aggregate
+            && matches!(value.kind, ExprKind::Issue(_) | ExprKind::Call(..))
+            && self.checker.never_fails(named)
+    }
+}
+
+/// Why `operator` doesn't go after a command or factory of `aggregate`,
+/// which can't fail.
+pub(super) fn cant_fail(operator: &str, aggregate: &str) -> String {
+    format!(
+        "{operator} needs something that can fail, but `{aggregate}` has no errors or invariants, so its commands and factories give back the `{aggregate}` itself: take out the {operator}"
+    )
 }

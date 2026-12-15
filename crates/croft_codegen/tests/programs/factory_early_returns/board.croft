@@ -83,8 +83,8 @@ context Game {
       }
       check(refused)?
 
-      let pin = Pin.Place(id: 1, x: 7)?
-      let other = Pin.Place(id: 2, x: 2)?
+      let pin = Pin.Place(id: 1, x: 7)
+      let other = Pin.Place(id: 2, x: 2)
       check(pin.x == 99 && other.x == 2)?
 
       Boards.save(early)?

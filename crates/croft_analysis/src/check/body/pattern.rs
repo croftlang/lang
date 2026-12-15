@@ -22,7 +22,15 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         let subject_type = self.expr(subject, None);
 
         if self.match_variants(&subject_type).is_none() {
-            self.error(format!("can't match on `{subject_type}`"), subject.span);
+            let message = match &subject_type {
+                Type::Named(named) if self.made_cant_fail(subject, named) => format!(
+                    "can't match on `{subject_type}`, which isn't a `Result`: `{}` has no errors or invariants, so its commands and factories give back the `{}` itself",
+                    named.name, named.name
+                ),
+                _ => format!("can't match on `{subject_type}`"),
+            };
+
+            self.error(message, subject.span);
             return Type::Unknown;
         }
 

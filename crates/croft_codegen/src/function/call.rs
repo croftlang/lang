@@ -21,7 +21,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         into: Into<'_>,
     ) -> String {
         if self.made_aggregate(value).is_some() {
-            return self.made_result(value, ty, into);
+            return self.made(value, ty, into);
         }
 
         match self.gen.facts.meaning(value.id).cloned() {

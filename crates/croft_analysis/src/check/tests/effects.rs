@@ -203,20 +203,62 @@ fn gives_back_unit_when_there_is_no_return_type() {
     assert_eq!(errors(&source), Vec::<String>::new());
 }
 
-/// An aggregate with no errors never fails, so issuing its commands can be
-/// passed up through any error type, and its empty error set included.
+/// An aggregate with no errors or invariants never fails, so issuing its
+/// commands gives back the aggregate itself, and an enum may still include
+/// its empty error set.
 #[test]
-fn an_aggregate_with_no_errors_passes_up_anywhere() {
+fn an_aggregate_with_no_errors_gives_back_itself() {
     let source = "context Shipping {\n\
          identity EventId for Handling: Int\n\
          error NoRoute\n\
          aggregate Handling {\n id: EventId\n event Registered {}\n command Register = {\n emit Registered {}\n }\n }\n\
          enum ShippingError {\n include NoRoute\n }\n\
          enum Everything {\n include Handling.Error\n include NoRoute\n }\n\
-         service Register { fn run(handling: Handling): Result<Handling, ShippingError> = {\n let registered = issue Register on handling?\n registered\n } }\n\
+         service Register { fn run(handling: Handling): Result<Handling, ShippingError> = {\n let registered = issue Register on handling\n Ok(registered)\n } }\n\
          }";
 
     assert_eq!(errors(source), Vec::<String>::new());
+}
+
+/// `?`, `or` and `match` on a command or factory of an aggregate that can't
+/// fail are mistakes: it gives back the aggregate itself, not a `Result`.
+#[test]
+fn reports_a_question_mark_after_what_cant_fail() {
+    let source = |line: &str| {
+        format!(
+            "context Store {{\n\
+             identity PackId for Pack: Int\n\
+             error Lost\n\
+             aggregate Pack {{\n id: PackId\n factory Open(id: PackId) = Pack {{ id }}\n\
+             command Seal = {{\n Unit\n }}\n }}\n\
+             service Count {{\n fn run(): Result<Int, Lost> = {{\n\
+             let pack = Pack.Open(id: 1)\n {line}\n Ok(1)\n }} }}\n\
+             }}"
+        )
+    };
+
+    let cant_fail = |operator: &str| {
+        format!(
+            "{operator} needs something that can fail, but `Pack` has no errors or invariants, \
+             so its commands and factories give back the `Pack` itself: take out the {operator}"
+        )
+    };
+
+    assert_error(
+        &source("let sealed = issue Seal on pack?"),
+        &cant_fail("`?`"),
+    );
+    assert_error(&source("let made = Pack.Open(id: 2)?"), &cant_fail("`?`"));
+    assert_error(
+        &source("let sealed = issue Seal on pack or Lost"),
+        &cant_fail("`or`"),
+    );
+
+    assert_error(
+        &source("let sealed = match issue Seal on pack {\n Ok(p) -> 1\n Err(e) -> 0\n }"),
+        "can't match on `Pack`, which isn't a `Result`: `Pack` has no errors or invariants, \
+         so its commands and factories give back the `Pack` itself",
+    );
 }
 
 /// An enum that includes an empty error set takes that set, whether the enum
@@ -234,7 +276,7 @@ fn an_enum_that_includes_an_empty_error_set_passes_it_up() {
              aggregate Crate {{\n id: CrateId\n }}\n\
              enum StoreError {{\n {enum_body}\n }}\n\
              service Count {{\n export {{ run }}\n fn run(): Result<Int, StoreError> = {{\n\
-             let pack = Pack.Open(id: 1)?\n let sealed = issue Seal on pack?\n 1\n }} }}\n\
+             let pack = Pack.Open(id: 1)\n let sealed = issue Seal on pack\n Ok(1)\n }} }}\n\
              enum ShopError {{\n include StoreError\n }}\n\
              service Total {{ fn run(): Result<Int, ShopError> = Count.run()? + 1 }}\n\
              }}"

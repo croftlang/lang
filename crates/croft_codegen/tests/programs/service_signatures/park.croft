@@ -33,10 +33,7 @@ service Keeper {
   calls { Dinosaurs }
 
   fn hatch(id: DinosaurId, name: String) = {
-    match Dinosaur.Hatch(id: id, name: name) {
-      Ok(made) -> Dinosaurs.keep(made).unwrap_or(Unit)
-      Err(_) -> Unit
-    }
+    Dinosaurs.keep(Dinosaur.Hatch(id: id, name: name)).unwrap_or(Unit)
   }
 
   fn describe(id: DinosaurId): String = match Dinosaurs.find(id) {
@@ -61,10 +58,7 @@ service Keeper {
 
   fn adopt(id: DinosaurId) = {
     match Dinosaurs.find(id) {
-      Ok(Some(found)) -> match issue Adopt on found {
-        Ok(changed) -> Dinosaurs.keep(changed).unwrap_or(Unit)
-        Err(_) -> Unit
-      }
+      Ok(Some(found)) -> Dinosaurs.keep(issue Adopt on found).unwrap_or(Unit)
       _ -> Unit
     }
   }

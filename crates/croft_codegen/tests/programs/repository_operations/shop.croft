@@ -87,8 +87,8 @@ context Shop {
                 Err(error) -> true
             }
             check(missing)?
-            Tills.save(Till.Open(id: 1, cash: 20)?)?
-            Tills.save(Till.Open(id: 2, cash: 80)?)?
+            Tills.save(Till.Open(id: 1, cash: 20))?
+            Tills.save(Till.Open(id: 2, cash: 80))?
             let rich = Tills.holding_over(50)?
             check(rich.length() == 1)
         }

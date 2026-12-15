@@ -128,7 +128,7 @@ fn reports_a_circle_through_a_variant_made_with_a_field_constraint() {
 fn reports_a_command_that_calls_a_function_that_issues_it() {
     let source = dungeon(
         "aggregate Room {\n  id: RoomId\n  lit: Int\n  command Light = {\n    set lit = glow(lit)\n  }\n  factory Open(id: RoomId) = Room { id, lit: 0 }\n}\n\
-         fn glow(level: Int): Int = match Room.Open(id: 1) {\n  Ok(room) -> match issue Light on room {\n    Ok(lit) -> lit.lit\n    Err(error) -> level\n  }\n  Err(error) -> level\n}",
+         fn glow(level: Int): Int = (issue Light on Room.Open(id: 1)).lit + level",
     );
 
     assert_error(

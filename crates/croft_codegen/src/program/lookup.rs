@@ -101,20 +101,11 @@ impl<'a> Generator<'a> {
         self.lower_parameters(&aggregate.context, Some(&aggregate.name), parameters)
     }
 
-    /// Whether an aggregate's commands and factories can never fail: it
-    /// declares no errors, and every `?` and `or` in them has to fail with
-    /// one of those, and no invariants. They then give back the aggregate
-    /// itself, with no `Result` around it, and a command changes it where
-    /// it is.
+    /// Whether an aggregate's commands and factories can never fail, so
+    /// they give back the aggregate itself and a command changes it where
+    /// it is. The checker decides, since it types their calls by it.
     pub fn never_fails(&self, aggregate: &Resolved) -> bool {
-        let context = &self.program.contexts[&aggregate.context];
-
-        let decl = context
-            .aggregates
-            .iter()
-            .find(|a| a.name.name == aggregate.name);
-
-        decl.is_some_and(|a| a.errors.is_empty() && a.invariants.is_empty())
+        self.model.never_fails(aggregate)
     }
 
     /// Whether an aggregate declares any events, so its commands and

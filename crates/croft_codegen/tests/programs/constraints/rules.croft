@@ -204,22 +204,15 @@ context Clinic {
                 let dispensed = Pharmacy.dispense(5, [2, chosen.length() * 2 + 1])
             }
             if chosen.contains("repository") {
-                let kept = match Bed.Strip(id: 1, sheets: chosen.length() - 1) {
-                    Ok(bed) -> Beds.keep(bed).is_ok()
-                    Err(_) -> false
-                }
+                let kept = Beds.keep(Bed.Strip(id: 1, sheets: chosen.length() - 1)).is_ok()
             }
             if chosen.contains("event") {
-                let changed = match Bed.Strip(id: 1, sheets: 1) {
-                    Ok(bed) -> (issue Change(more: chosen.length() * 100000, turned: 2) on bed).is_ok()
-                    Err(_) -> false
-                }
+                let bed = Bed.Strip(id: 1, sheets: 1)
+                let changed = issue Change(more: chosen.length() * 100000, turned: 2) on bed
             }
             if chosen.contains("event_custom") {
-                let changed = match Bed.Strip(id: 1, sheets: 1) {
-                    Ok(bed) -> (issue Change(more: 1, turned: chosen.length() * 2 + 1) on bed).is_ok()
-                    Err(_) -> false
-                }
+                let bed = Bed.Strip(id: 1, sheets: 1)
+                let changed = issue Change(more: 1, turned: chosen.length() * 2 + 1) on bed
             }
             if chosen.contains("between") {
                 let fine = span(chosen.length(), chosen.length() + 2, chosen.length() + 1)

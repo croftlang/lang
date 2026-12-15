@@ -1,7 +1,7 @@
-// An aggregate with no errors, whose commands and factories can't fail: they
-// give back the board alone, and a command changes it where it's kept, unless
-// an argument reads from that place. A `Result` is still made where one is
-// kept, and events still reach their policies.
+// An aggregate with no errors or invariants, whose commands and factories
+// can't fail: they give back the board itself, with no `?` after them, and a
+// command changes it where it's kept, unless an argument reads from that
+// place. Events still reach their policies.
 context Game {
   export { Check, Failure }
 
@@ -75,30 +75,21 @@ context Game {
     calls { Boards }
 
     fn run(): Result<Unit, Failure> = {
-      let board = Board.Open(id: 1, x: 5)?
-      let moved = issue Move(by: 2) on board?
+      let board = Board.Open(id: 1, x: 5)
+      let moved = issue Move(by: 2) on board
       check(board.x == 5 && moved.x == 7)?
 
       let current = board
-      set current = issue Move(by: 1) on current?
+      set current = issue Move(by: 1) on current
       check(current.x == 6 && board.x == 5)?
-      set current = issue Shift(to: current.x + 10) on current?
+      set current = issue Shift(to: current.x + 10) on current
       check(current.x == 16)?
-      set current = issue Place(size: 3) on current?
+      set current = issue Place(size: 3) on current
       check(current.pieces.length() == 1 && current.x == 16)?
 
       let kept = issue Move(by: 3) on current
-      let after_move = match kept {
-        Ok(changed) -> changed.x
-        Err(_) -> 0
-      }
-      check(after_move == 19 && current.x == 16)?
-
-      let opened = match Board.Open(id: 2, x: 1) {
-        Ok(made) -> made.x
-        Err(_) -> 0
-      }
-      check(opened == 1)?
+      check(kept.x == 19 && current.x == 16)?
+      check(Board.Open(id: 2, x: 1).x == 1 && (issue Move(by: 4) on current).x == 20)?
 
       Boards.save(current)?
       issue Move(by: 1) on Board(1)?

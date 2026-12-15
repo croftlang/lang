@@ -4633,16 +4633,15 @@ fn keeps_the_size_an_option_map_gives() {
 }
 
 /// The domain passes up an enum of errors that includes an aggregate with none yet,
-/// and services pass up that aggregate's factory and command results through it.
+/// whose factory and command give back the aggregate itself.
 #[test]
 fn passes_up_an_enum_of_errors_that_has_none_yet() {
     run_program("empty_errors");
 }
 
-/// An aggregate with no errors gives back its commands' and factories'
-/// changes alone, changed where they're kept unless an argument reads from
-/// that place, and still makes a `Result` where one is kept and raises its
-/// events.
+/// An aggregate with no errors or invariants gives back its commands' and
+/// factories' changes alone, with no `?`, changed where they're kept unless
+/// an argument reads from that place, and still raises its events.
 #[test]
 fn runs_commands_that_cant_fail() {
     run_program("commands_that_cant_fail");
