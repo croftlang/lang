@@ -344,6 +344,12 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             .lookup(&found.context, aggregate)
             .map_or(Type::Unknown, Type::Named);
 
+        if let Type::Named(named) = &made {
+            if self.checker.never_fails(named) {
+                return made;
+            }
+        }
+
         let errors = self
             .checker
             .lookup(&found.context, &format!("{aggregate}.Error"))

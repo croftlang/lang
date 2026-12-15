@@ -148,15 +148,15 @@ service Start {
             Console.print(Tray { items: two }.items.length().to_string())
         }
         if chosen.contains("factory") {
-            Console.print(Pack.Open(id: 1, numbers: two)?.carrying.length().to_string())
+            Console.print(Pack.Open(id: 1, numbers: two).carrying.length().to_string())
         }
         if chosen.contains("command") {
-            Packs.save(Pack.Open(id: 2, numbers: [count])?)?
+            Packs.save(Pack.Open(id: 2, numbers: [count]))?
             issue Carry(item: count) on Pack(2)?
             Console.print(Packs.find(2)?.carrying.length().to_string())
         }
         if chosen.contains("swap") {
-            Packs.save(Pack.Open(id: 3, numbers: [])?)?
+            Packs.save(Pack.Open(id: 3, numbers: []))?
             issue Swap(numbers: two) on Pack(3)?
             Console.print(Packs.find(3)?.latest.length().to_string())
         }
@@ -176,10 +176,10 @@ service Start {
             Console.print(filled.items.length().to_string())
         }
         if chosen.contains("literal_factory") {
-            Console.print(Pack.Fill(id: 4, number: count)?.carrying.length().to_string())
+            Console.print(Pack.Fill(id: 4, number: count).carrying.length().to_string())
         }
         if chosen.contains("literal_command") {
-            Packs.save(Pack.Open(id: 5, numbers: [])?)?
+            Packs.save(Pack.Open(id: 5, numbers: []))?
             issue Refill(item: count) on Pack(5)?
             Console.print(Packs.find(5)?.carrying.length().to_string())
         }

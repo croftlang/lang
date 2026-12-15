@@ -58,7 +58,7 @@ service Start {
     let small = 356 + more
     let large = 65636 + more
     let base = Pos { x: 1, y: 2 }
-    let board = Board.Open(id: 1, points: 0)?
+    let board = Board.Open(id: 1, points: 0)
 
     if chosen == "literal" {
       let high = height(Pos { x: 1, y: small })
@@ -70,16 +70,16 @@ service Start {
       let level = Level(large).value
     }
     if chosen == "factory" {
-      let opened = Board.Open(id: 2, points: small)?
+      let opened = Board.Open(id: 2, points: small)
     }
     if chosen == "command" {
-      let added = issue Add(more: small) on board?
+      let added = issue Add(more: small) on board
     }
     if chosen == "entity" {
-      let placed = issue Place(size: small) on board?
+      let placed = issue Place(size: small) on board
     }
     if chosen == "event" {
-      let scored = issue Score(points: small) on board?
+      let scored = issue Score(points: small) on board
     }
     Ok(Unit)
   }

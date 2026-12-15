@@ -57,7 +57,7 @@ service Handling {
       tracking_id: cargo.tracking_id,
       activity: report.activity,
       completed_on: Clock.today()
-    )?
+    )
     HandlingEvents.save(handling)?
   }
 }

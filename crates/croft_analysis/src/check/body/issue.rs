@@ -10,8 +10,9 @@ use crate::symbols::SymbolKind;
 use crate::types::{Resolved, Type};
 
 impl<'c, 'a> BodyChecker<'c, 'a> {
-    /// `issue Cmd(...) on room` gives back the changed room. `issue Cmd(...)
-    /// on Room(id)` loads, changes and saves it, so only services and policies can.
+    /// `issue Cmd(...) on room` gives back the changed room, in a `Result`
+    /// unless the room can't fail. `issue Cmd(...) on Room(id)` loads,
+    /// changes and saves it, so only services and policies can.
     pub(super) fn issue(&mut self, id: ExprId, issue: &Issue, span: Span) -> Type {
         if matches!(
             self.kind,
@@ -65,6 +66,10 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             .lookup(&aggregate.context, &format!("{}.Error", aggregate.name));
 
         let errors = errors.map_or(Type::Unknown, Type::Named);
+
+        if !by_identity && self.checker.never_fails(&aggregate) {
+            return Type::Named(aggregate);
+        }
 
         if !by_identity {
             return Type::result(Type::Named(aggregate), errors);

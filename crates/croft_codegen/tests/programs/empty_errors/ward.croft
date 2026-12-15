@@ -1,6 +1,6 @@
 // The domain passes up an enum that includes an aggregate's errors while
-// that aggregate has none yet, and the services pass up that aggregate's
-// factory and command results through the enum and an enum that includes it.
+// that aggregate has none yet, so its factory and command give back the bed
+// itself, and the services fail with the enum and an enum that includes it.
 context Ward {
     export { Admit, Total, WardError }
 
@@ -29,8 +29,8 @@ context Ward {
         export { run }
 
         fn run(count: Int): Result<Int, WardError> = {
-            let bed = Bed.Open(id: 1)?
-            let filled = issue Fill on bed?
+            let bed = Bed.Open(id: 1)
+            let filled = issue Fill on bed
             count + filled.patients
         }
     }

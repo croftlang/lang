@@ -49,6 +49,24 @@ impl<'a> Model<'a> {
 }
 
 impl<'a> super::Checker<'a> {
+    /// Whether an aggregate's commands and factories can never fail: it
+    /// declares no errors, which every `?` and `or` in them has to fail
+    /// with, and no invariants. Issuing a command on one held, or calling
+    /// one of its factories, then gives back the aggregate itself, with no
+    /// `Result` around it, as a Rust function that can't fail does.
+    pub(crate) fn never_fails(&self, aggregate: &Resolved) -> bool {
+        let Some(context) = self.program.contexts.get(&aggregate.context) else {
+            return false;
+        };
+
+        let decl = context
+            .aggregates
+            .iter()
+            .find(|a| a.name.name == aggregate.name);
+
+        decl.is_some_and(|a| a.errors.is_empty() && a.invariants.is_empty())
+    }
+
     /// Every declaration of one kind, across all contexts.
     pub(super) fn all_of(&self, kind: SymbolKind) -> Vec<Resolved> {
         let mut found: Vec<Resolved> = (self.tables.iter())

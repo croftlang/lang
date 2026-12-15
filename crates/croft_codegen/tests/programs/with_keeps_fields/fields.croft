@@ -104,7 +104,7 @@ service Start {
         let renamed = tile with { id: 2 }
         check(!renamed.lit && renamed.label == "wall" && renamed.id == 2)?
 
-        let board = Board.Open(id: 1, lives: 7, spot: start)?
+        let board = Board.Open(id: 1, lives: 7, spot: start)
         check(board.lives == 7 && kept(board.spot) && board.spot.b == 20)?
         Boards.save(board)?
 

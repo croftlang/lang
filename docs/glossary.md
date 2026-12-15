@@ -468,7 +468,10 @@ contract block and a body that gives back the aggregate:
 `factory Book(tracking_id: TrackingId, route: RouteSpecification) = Cargo { ... }`.
 Called from the aggregate's own context with named arguments,
 `Cargo.Book(tracking_id: SAMPLE_CARGO, route: route)?`, it gives back a `Result`
-with the aggregate's errors. The new aggregate must meet its invariants.
+with the aggregate's errors. The new aggregate must meet its invariants. An
+aggregate with no errors and no invariants can't fail, so its factories give
+back the aggregate itself, and a `?` after one is an error, as it is after any
+value that isn't a `Result`.
 
 ### Command
 The only way to change an aggregate. Declared inside it, with an optional
@@ -477,7 +480,10 @@ contract block and a body.
 ### Issue
 Sends a command to one aggregate: `issue AssignToRoute(...) on cargo` for a value
 you hold, or `issue RecordHandling(...) on Cargo(event.tracking_id)` to load,
-change and save by identity. Arguments are always named.
+change and save by identity. Arguments are always named. On a value you hold
+it gives back the changed aggregate in a `Result` with the aggregate's errors,
+or, when the aggregate has no errors and no invariants, the aggregate itself.
+By identity it always gives back a `Result`, since loading and saving can fail.
 
 ### Event
 Something that happened, named in the past tense, declared inside the

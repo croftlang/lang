@@ -156,6 +156,12 @@ impl<'a> Model<'a> {
         crate::built_in_member(receiver, name, result, &|entity| self.identity_of(entity))
     }
 
+    /// Whether an aggregate's commands and factories can never fail, so
+    /// they give back the aggregate itself with no `Result` around it.
+    pub fn never_fails(&self, aggregate: &Resolved) -> bool {
+        self.checker.never_fails(aggregate)
+    }
+
     /// The repository that stores an aggregate, if its context has one.
     pub fn repository_for(&self, aggregate: &Resolved) -> Option<Resolved> {
         self.checker.repository_for(aggregate)

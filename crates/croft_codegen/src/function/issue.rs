@@ -16,7 +16,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         let meaning = self.gen.facts.meaning(value.id).cloned();
 
         let aggregate = match meaning {
-            Some(Meaning::IssueOnValue(_)) => return self.made_result(value, ty, into),
+            Some(Meaning::IssueOnValue(_)) => return self.made(value, ty, into),
             Some(Meaning::IssueByIdentity(aggregate)) => aggregate,
             _ => return "0".to_string(),
         };
@@ -97,11 +97,26 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
     }
 
-    /// `value?`, where `value` is an `issue` or factory call that
-    /// `made_aggregate` names: writes the aggregate into `into` unless an
-    /// argument reads from it, else a temporary, and passes up a failure.
-    /// Gives back where it was written. The place may be the aggregate
-    /// issued on, since a failure leaves the function and nothing reads it.
+    /// The aggregate `value`, an `issue` or factory call that
+    /// `made_aggregate` names, makes, given back as its type `ty` says: the
+    /// aggregate itself if it can't fail, written into `into` when that
+    /// holds one, or else in a `Result`.
+    pub fn made(&mut self, value: &Expr, ty: &Type, into: Into<'_>) -> String {
+        if !matches!(ty, Type::Result(..)) {
+            let wanted = self.gen.c_type(ty);
+            let into = into.filter(|(_, place)| self.gen.c_type(place) == wanted);
+            return self.made_into(value, into.map(|(place, _)| place));
+        }
+
+        self.made_result(value, ty, into)
+    }
+
+    /// `value?`, or `value` that can't fail, where `value` is an `issue` or
+    /// factory call that `made_aggregate` names: writes the aggregate into
+    /// `into` unless an argument reads from it, else a temporary, and passes
+    /// up any failure. Gives back where it was written. The place may be the
+    /// aggregate issued on, since a failure leaves the function and nothing
+    /// reads it.
     pub fn made_into(&mut self, value: &Expr, into: Option<&str>) -> String {
         let Some(aggregate) = self.made_aggregate(value) else {
             return "0".to_string();

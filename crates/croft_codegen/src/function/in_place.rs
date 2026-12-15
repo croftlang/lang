@@ -189,6 +189,14 @@ impl<'g, 'a> Writer<'g, 'a> {
             // argument reads from it. If it fails, `?` leaves the function,
             // so a `let` it changed partly is never read.
             ExprKind::Try(inner) => self.made_aggregate(inner).is_some(),
+            // One that can't fail likewise, with nothing to pass up.
+            ExprKind::Issue(_) | ExprKind::Call(..)
+                if self
+                    .made_aggregate(value)
+                    .is_some_and(|aggregate| self.gen.never_fails(&aggregate)) =>
+            {
+                true
+            }
             // A large value given by a function that can share its result
             // with its arguments, or isn't given the `let`, is written
             // straight into it, so it's never copied.

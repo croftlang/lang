@@ -82,10 +82,8 @@ context Mid {
         let kept: Kept<Duo<Beds>> = Kept { item: Duo { a: Beds { count: 4 } }, count: 2 }
         let changed = box with { item: Secret { n: 5 } }
         let boxes = [box, changed]
-        let held = match Holder.Make(id: 1, held: changed) {
-            Ok(holder) -> holder.held.item.n
-            Err(error) -> 0
-        }
+        let holder = Holder.Make(id: 1, held: changed)
+        let held = holder.held.item.n
         box.item.n + kept.item.a.count + kept.count + held + boxes.count(b -> b == box) * 3
     }
 
