@@ -41,7 +41,8 @@ struct RawTarget {
     native: Vec<Spanned<String>>,
     #[serde(default)]
     adapters: BTreeMap<Spanned<String>, Spanned<String>>,
-    checks: Option<bool>,
+    /// The old `checks` setting, kept only to say it has been removed.
+    checks: Option<Spanned<toml::Value>>,
     debug: Option<bool>,
     bytes_length: Option<Spanned<i64>>,
     strings_length: Option<Spanned<i64>>,
@@ -136,6 +137,10 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
             ));
         }
 
+        if let Some(checks) = &target.checks {
+            return Err(removed_checks(text, source, &target_name, checks));
+        }
+
         let cc = compiler(text, source, target.cc.as_ref())?;
         let optimise = optimise(text, source, &target_name, target.optimise.as_ref())?;
         let (layout_of_target, layout_source) = target_layout(text, source, target, cc.as_deref())?;
@@ -150,7 +155,6 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
                 .iter()
                 .map(|(port, adapter)| (name(port), name(adapter)))
                 .collect(),
-            checks: target.checks.unwrap_or(true),
             debug: target.debug.unwrap_or(true),
             bytes_length: length(
                 text,
@@ -667,6 +671,28 @@ fn compiler(
     }
 
     Ok(Some(written.get_ref().trim().to_string()))
+}
+
+/// The error for a target that still sets `checks`, at the key: Croft
+/// always checks its constraints, so the setting has gone.
+fn removed_checks(
+    text: &str,
+    source: SourceId,
+    target: &Identifier,
+    written: &Spanned<toml::Value>,
+) -> Diagnostic {
+    let key = text[..written.span().start]
+        .rfind("checks")
+        .unwrap_or(written.span().start);
+
+    Diagnostic::new(
+        format!(
+            "`checks` under `[target.{}]` has been removed: Croft always checks its \
+             constraints at run time where it can't at compile time, so delete this line",
+            target.name
+        ),
+        span_at(text, key, source),
+    )
 }
 
 /// A target's `optimise`: `"speed"` or `"size"`, or nothing when it has

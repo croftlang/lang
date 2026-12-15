@@ -1,7 +1,6 @@
 // A list given an item at a place it doesn't have, and a set given more
-// items than its Length allows, chosen by the program's arguments. Checked,
-// each stops the program; unchecked, the item goes at the end of the list
-// and the set keeps the items it has room for.
+// items than its Length allows, chosen by the program's arguments. Each
+// stops the program.
 context Mistakes
 
 import { Set } from Std.Collections

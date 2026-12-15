@@ -320,7 +320,7 @@ only be used on a value of that type, or an identity built on it. A
 contract line such as `from != to` is a constraint without a name. Without
 `or`, breaking one is a mistake by the caller: an error from `croft check`
 when the compiler knows the value, and otherwise a stop while the program
-runs, unless the target sets `checks = false`. With `or`, which only a
+runs. With `or`, which only a
 parameter's constraint or a contract line can have, breaking it fails the
 call with that error, which the caller handles like any other failure:
 `mg where Overdose(4000) or Overdosed`.
@@ -358,22 +358,19 @@ operation the runtime or native C supplies, such as `Console.print` or
 `Files.write`, takes a string or `Bytes` of any length, and so does a
 constraint: it reads the value it checks where it is, at whatever length that
 value has, and a `Length` on its own parameter is checked like any other. A string too long for where it
-goes is cut short; unless the target sets `checks = false`, that stops the
-program and says which field it was. `Bytes` are kept the same way: a field, variant field,
+goes stops the program and says which field it was. `Bytes` are kept the same way: a field, variant field,
 parameter, result or `let` that `set` changes with a `Length` holds that many values, a literal holds
 as many as it has, `slice` and `set` no more than it came from, `add` one
 more, `add_u16` two more, `+` as many as both, and
 `to_bytes` as many as the string has characters, and `Files.read(path, most)`
 as many as `most`. A `Bytes` with nothing to bound it holds the target's
 `bytes_length`, 64 unless croft.toml sets it, whatever `Length`s the rest of
-the program has; a longer one going into it is cut short, and stops the
-program unless the target sets `checks = false`. Lists are kept the same way: a field, variant field, parameter,
+the program has; a longer one going into it stops the program. Lists are kept the same way: a field, variant field, parameter,
 result or `let` that `set` changes with a `Length` holds that many items, a literal holds as many as it
 has, `filter`, `map`, `drop`, `take`, `remove`, `set`, `reverse`, `sort` and
 `unique` no more than the list they come from, `add` and `insert` one more, `+` as many as both, `split`
 one more than its string has characters, `lines` as many, each no more than a list of strings with
-nothing to bound it (more parts than that stop the program unless the target sets `checks = false`,
-when the parts that fit are kept), and `keys` and
+nothing to bound it (more parts than that stop the program), and `keys` and
 `values` as many as the map holds, and a set's `items` as many as it holds. A list with nothing to bound it holds the
 longest `Length` on any list of the same items, or 16 if none has one. A
 `let` list, set or map that `set` changes must say its `Length`, as in
@@ -424,8 +421,7 @@ and command: `invariant ClaimedAtDestination or ClaimedElsewhere`. Making a
 value can't fail, so a value's has no `or` and must hold, as a field's
 constraints must: `invariant DayInMonth` on Std.Time's `Date`. It is an error
 from `croft check` when the compiler knows the value, a stop while the
-program runs otherwise, unless the target sets `checks = false`, and checked
-whenever Storage reads one back.
+program runs otherwise, and checked whenever Storage reads one back.
 
 ### Error
 A named way that something can fail, optionally with fields:

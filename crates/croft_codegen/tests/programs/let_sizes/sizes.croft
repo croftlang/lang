@@ -1,7 +1,7 @@
 // `let` names that `set` changes, each kept in the size its `Length` gives
 // it: longer than the target's 8 characters for a string and 16 values for
 // `Bytes`, or shorter. Grown to their `Length`, chosen by the program's
-// arguments, each fits; one more stops a checked build naming the `let`.
+// arguments, each fits; one more stops the program naming the `let`.
 context Sizes
 
 import { to_bytes } from Std.Text

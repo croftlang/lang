@@ -1,7 +1,7 @@
 // Gives back strings and `Bytes` longer than a result's size from a
 // function, a service, an adapter, an early return and a literal, picked by
-// the first argument. Each result keeps the target's size, so a checked
-// build stops naming what gave it back, and an unchecked one cuts it short.
+// the first argument. Each result keeps the target's size, so the program
+// stops naming what gave it back.
 // The functions are exported, so their results keep their declared size
 // rather than an inferred one.
 context Long {

@@ -2,6 +2,3 @@
 name = "console_output"
 
 [target.test]
-
-[target.unchecked]
-checks = false

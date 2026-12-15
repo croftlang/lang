@@ -2,7 +2,7 @@
 // such as `add 2147483647 1` or `clamp 50 0 10`, and prints the answer. The numbers come from the
 // arguments, so they are only known while running; a whole number has
 // exactly 32 bits, and an answer past them, or dividing by zero, stops the
-// program when its checks are on.
+// program.
 context Sums {
     import { Decimal, abs, clamp, pow, sign, checked_add, checked_subtract, checked_multiply } from Std.Numbers
     import { starts_with, to_decimal, to_int } from Std.Text
@@ -68,9 +68,8 @@ context Sums {
         remainder_small(a, b)
     }
 
-    // Ranges a build with checks off doesn't check, so its arithmetic can't
-    // count on them: each answer wraps around in 32 bits as `+` does, and
-    // `get` still tests for an index below zero.
+    // Each argument is checked against its Range on the way in, so a number
+    // outside it stops the program before any arithmetic is done.
     fn ranged_add(a: Int where Range(0, 1000000000), b: Int where Range(0, 1000000000)): Int = a + b
 
     fn ranged_multiply(a: Int where Range(0, 46340), b: Int where Range(0, 46340)): Int = a * b

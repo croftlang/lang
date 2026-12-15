@@ -351,7 +351,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
     /// `list.insert(place, item)`: a list one item longer, with `item` at
     /// `place` and the items from there on one place later. A place below
-    /// zero or past the end stops a checked build; otherwise the item goes
+    /// zero or past the end stops the program; otherwise the item goes
     /// at the start or the end.
     fn insert(
         &mut self,
@@ -507,9 +507,8 @@ impl<'g, 'a> Writer<'g, 'a> {
     }
 
     /// Writes `item` at the place `at` of `list`, a list of `ty`. A place
-    /// the list doesn't have stops a checked build, and an unchecked one
-    /// leaves the list as it was. When `known`, the list always has it, so
-    /// the item is just written.
+    /// the list doesn't have stops the program. When `known`, the list
+    /// always has it, so the item is just written.
     fn write_item(
         &mut self,
         list: &str,
@@ -681,7 +680,7 @@ impl<'g, 'a> Writer<'g, 'a> {
     }
 
     /// Adds `added` to the end of `target`, a list of type `ty` holding
-    /// items of `item`, stopping a checked build when it is full.
+    /// items of `item`, stopping the program when it is full.
     fn push_in_place(&mut self, target: &str, ty: &Type, item: &Type, added: &Expr) {
         let (added, added_type) = self.eval(added, Some(item));
         let given = self.gen.keep_bound(&added_type, item);
@@ -909,7 +908,7 @@ impl<'g, 'a> Writer<'g, 'a> {
     }
 
     /// Writes the items of `[a, b, c]` straight into `list`, a list of type
-    /// `ty`, stopping a checked build when there are more than it holds,
+    /// `ty`, stopping the program when there are more than it holds,
     /// with the message of the `Length` that names its room, if any. A list
     /// with room to spare has the rest cleared.
     pub fn fill_list(&mut self, list: &str, items: &[croft_syntax::ast::Expr], ty: &Type) {

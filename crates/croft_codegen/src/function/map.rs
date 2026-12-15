@@ -154,8 +154,8 @@ impl<'g, 'a> Writer<'g, 'a> {
         true
     }
 
-    /// Sets a key's value in `map`, adding the key when it isn't there. A
-    /// checked build stops when the map is full. The value is written
+    /// Sets a key's value in `map`, adding the key when it isn't there. The
+    /// program stops when the map is full. The value is written
     /// before the length grows, so a value read from the map itself (its
     /// length) is read as it was.
     fn map_set_in_place(&mut self, map: &str, key: &str, value: &str, ty: &Type) {

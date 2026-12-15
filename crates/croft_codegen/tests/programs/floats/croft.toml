@@ -3,9 +3,3 @@ name = "floats"
 
 [target.test]
 main = "Check.run"
-
-# The same program with its checks turned off: the square root of a number
-# below zero is whatever C's sqrt gives.
-[target.unchecked]
-main = "Check.run"
-checks = false

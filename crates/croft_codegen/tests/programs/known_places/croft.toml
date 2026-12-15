@@ -3,9 +3,3 @@ name = "known_places"
 
 [target.test]
 main = "Check.run"
-
-# The same program with its runtime checks turned off, which keeps only the
-# places it knows from how a list was made.
-[target.unchecked]
-main = "Check.run"
-checks = false

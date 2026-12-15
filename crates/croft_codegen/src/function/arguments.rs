@@ -17,7 +17,7 @@ enum Receiver<'r> {
     AnyLength,
 
     /// A body written in Croft, named for messages, which checks its
-    /// parameters' own `Length`s itself when checks are on.
+    /// parameters' own `Length`s itself.
     Body(&'r str),
 }
 
@@ -211,10 +211,9 @@ impl<'g, 'a> Writer<'g, 'a> {
     /// `view`, a value of type `from`, as `parameter` takes it in `receiver`.
     /// A body reads a string or `Bytes` parameter as no longer than its size:
     /// its arithmetic on the length, and its copies, are written for that
-    /// size. So a longer value stops a checked build at the call, and is cut
-    /// to that size when checks are off. A parameter with a `Length` of its
-    /// own is checked against it in the body, which names the program's own
-    /// rule, so only an unchecked build cuts it here.
+    /// size. So a longer value stops the program at the call. A parameter
+    /// with a `Length` of its own is checked against it in the body, which
+    /// names the program's own rule, so it's passed as it is.
     fn fitted(
         &mut self,
         view: String,
@@ -236,10 +235,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             return view;
         }
 
-        let shared = matches!(ty, Type::String | Type::Bytes);
-        let checked_in_body = self.gen.checks();
-
-        if !shared && checked_in_body {
+        if !matches!(ty, Type::String | Type::Bytes) {
             return view;
         }
 
@@ -254,11 +250,9 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.line(format!("{fitted} = {view};"));
         self.open(format!("if ({fitted}.length > {room})"));
 
-        if shared || !checked_in_body {
-            self.line(format!(
-                "CROFT_CHECK(0, \"{callee}: {name} is longer than {room} {unit}\");"
-            ));
-        }
+        self.line(format!(
+            "CROFT_CHECK(0, \"{callee}: {name} is longer than {room} {unit}\");"
+        ));
 
         self.line(format!("{fitted}.length = {room};"));
         self.close();

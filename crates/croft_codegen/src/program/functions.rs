@@ -65,7 +65,7 @@ impl<'a> Generator<'a> {
 
         let result = self.signature_result(signature);
         let ranges = self.signature_ranges(signature, &parameters);
-        let written = self.ranged_signature(name, &leading, &parameters, &ranges, Some(&result));
+        let written = self.signature(name, &leading, &parameters, Some(&result));
 
         let mut writer = Writer::new(self, context, Returns::Value(result.clone()));
         writer.label = signature.name.clone();
@@ -195,8 +195,8 @@ impl<'a> Generator<'a> {
 
     /// A function as C, named `name` and taking `parameters`, and what its
     /// body was seen to give back. A constraint checks the `Length`s on its
-    /// own parameters when checks are on, as a function does: it reads what
-    /// it's given at any length, so nothing else does.
+    /// own parameters, as a function does: it reads what it's given at any
+    /// length, so nothing else does.
     fn function_as(
         &self,
         found: &Resolved,
@@ -272,7 +272,7 @@ impl<'a> Generator<'a> {
         };
 
         let ranges = self.parameter_ranges(&found.context, &parameters, &constraints);
-        let signature = self.ranged_signature(name, &[], &parameters, &ranges, Some(&result));
+        let signature = self.signature(name, &[], &parameters, Some(&result));
         prototypes.push(format!("{signature};"));
 
         let is_own = name == c_name(found) && found.kind != SymbolKind::Constraint;
@@ -305,7 +305,7 @@ impl<'a> Generator<'a> {
 
         // Every copy of a constraint shares one check of its arguments.
         if let Some(call) = self.argument_check(&c_name(found), &place, &checked) {
-            writer.checked_call(&call);
+            writer.line(&call);
         }
 
         writer.constraint_failures(&checked);
@@ -322,14 +322,14 @@ impl<'a> Generator<'a> {
                 self.result_check(name, &place, &result, return_constraints, result_written)
             {
                 let passed = writer.pass(value.clone(), &result);
-                writer.checked_call(&format!("{check}({passed});"));
+                writer.line(format!("{check}({passed});"));
             }
         }
 
         writer.wait_for_tasks();
 
         if task {
-            let declared = self.parameter_list(&parameters, &ranges);
+            let declared = self.parameter_list(&parameters);
             let functions = writer.task_functions(name, &declared, &parameters, &result, spawned);
             self.tasks.borrow_mut().insert(name.to_string(), functions);
         }
@@ -482,7 +482,7 @@ impl<'a> Generator<'a> {
 
 impl<'g, 'a> Writer<'g, 'a> {
     /// A contract's lines: `cond or Error` fails with the error, and a plain
-    /// constraint such as `from != to` is checked when checks are on.
+    /// constraint such as `from != to` stops the program when it's false.
     pub fn preconditions(&mut self, preconditions: &[Expr], owner: &str) {
         for precondition in preconditions {
             match &precondition.kind {

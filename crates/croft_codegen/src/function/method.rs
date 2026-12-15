@@ -291,7 +291,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             .gen
             .operation_check(&function, &place, &checked, &passed)
         {
-            self.checked_call(&call);
+            self.line(&call);
         }
 
         passed

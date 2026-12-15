@@ -197,14 +197,6 @@ impl<'a> Generator<'a> {
                 } else {
                     SHORT_LENGTHS
                 },
-            )
-            .replace(
-                "#ifndef CROFT_CHECKS\n#define CROFT_CHECKS\n#endif",
-                if self.checks() {
-                    "#ifndef CROFT_CHECKS\n#define CROFT_CHECKS\n#endif"
-                } else {
-                    "/* Off: the target sets `checks = false`. */"
-                },
             );
 
         let [runtime_header_file, runtime_file, header_file, source_file] =
@@ -278,14 +270,6 @@ impl<'a> Generator<'a> {
         self.repositories(&mut prototypes);
         self.main_function();
         self.constraint_copies(&mut prototypes);
-    }
-
-    /// Whether this target checks constraints while the program runs: on
-    /// unless its `croft.toml` section sets `checks = false`.
-    pub(crate) fn checks(&self) -> bool {
-        (self.program.manifest.as_ref())
-            .and_then(|manifest| manifest.target(&self.target))
-            .is_none_or(|target| target.checks)
     }
 
     /// The C for standard adapters this target binds, kept in `croft_std`

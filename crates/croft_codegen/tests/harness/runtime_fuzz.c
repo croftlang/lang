@@ -7,9 +7,9 @@
 
    The first argument is the seed and the second how many cases to try, so
    a failure repeats. A broken check comes back here through longjmp instead
-   of stopping the program, so one run goes through every case, and with
-   checks on the harness checks that the arithmetic stops exactly when the
-   checked arithmetic of Std.Numbers says the answer doesn't fit. */
+   of stopping the program, so one run goes through every case, and the
+   harness checks that the arithmetic stops exactly when the checked
+   arithmetic of Std.Numbers says the answer doesn't fit. */
 #include <math.h>
 #include <setjmp.h>
 #include <stdio.h>
@@ -29,13 +29,6 @@ static jmp_buf stopped;
 #include "saving.c"
 #include "encoding.c"
 #undef exit
-
-/* Whether this build has checks on. */
-#ifdef CROFT_CHECKS
-#define CHECKED 1
-#else
-#define CHECKED 0
-#endif
 
 /* Whether lengths have 32 bits in this build, as on a target whose
    max_length is past 65535. */
@@ -576,10 +569,9 @@ static int stops(void)
     return 1;
 }
 
-/* One case for the arithmetic. With checks on, adding, taking away,
-   multiplying, negating and dividing must stop exactly when the answer
-   doesn't fit, and otherwise give what Std.Numbers' checked arithmetic
-   gives. With them off they must wrap around and never stop. */
+/* One case for the arithmetic. Adding, taking away, multiplying, negating
+   and dividing must stop exactly when the answer doesn't fit, and otherwise
+   give what Std.Numbers' checked arithmetic gives. */
 static void arithmetic(void)
 {
     croft_int checked = 0;
@@ -613,11 +605,8 @@ static void arithmetic(void)
     if (operation > 6) {
         return;
     }
-    if (CHECKED && stopping == fit) {
+    if (stopping == fit) {
         fail(stopping ? "stopped though it fits" : "didn't stop though it doesn't fit", (unsigned long) operation);
-    }
-    if (!CHECKED && stopping) {
-        fail("stopped with checks off", (unsigned long) operation);
     }
     if (operation <= 2 && fit && !stopping && answer != checked) {
         fail("answer differs from checked arithmetic", (unsigned long) operation);

@@ -7,8 +7,3 @@ main = "Check.run"
 # A map given one more key than its Length allows.
 [target.full]
 main = "Overfill.run"
-
-# The same, with checks turned off: the map keeps the keys it has room for.
-[target.full_unchecked]
-main = "Overfill.run"
-checks = false

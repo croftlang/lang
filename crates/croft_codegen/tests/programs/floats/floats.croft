@@ -1,7 +1,7 @@
 // Float sums, products, quotients, comparisons and square roots. zsdcc
 // calls its floating point library for each, so on z88dk the program only
 // links with that library. Run with `below`, it takes the square root of a
-// number below zero, which stops the program when its checks are on.
+// number below zero, which stops the program.
 context Floats
 
 import { clamp, max, min, sqrt } from Std.Numbers
@@ -42,11 +42,6 @@ service Check {
     }
     near(sqrt(side(false)), 2.0)?
     let root = sqrt(side(Arguments.all().first().unwrap_or("") == "below"))
-    // With checks off, C's sqrt of a number below zero isn't a number, and
-    // nothing compares as at least zero.
-    if !(root >= 0.0) {
-      Ok(Unit)
-    }
     near(root, 2.0)
   }
 }

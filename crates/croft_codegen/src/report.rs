@@ -343,10 +343,9 @@ impl<'a> Generator<'a> {
     }
 }
 
-/// How the C type `c_type` sits in memory: a type of the program's, a whole
-/// number passed in a narrow type (`CROFT_RANGED(croft_u8)`, which is a
-/// `croft_int` when checks are on), or a struct or union the C names with
-/// `typedef` itself, such as a task's frame, laid out from its fields.
+/// How the C type `c_type` sits in memory: a type of the program's, or a
+/// struct or union the C names with `typedef` itself, such as a task's
+/// frame, laid out from its fields.
 fn c_layout(
     generator: &Generator,
     typedefs: &HashMap<String, (bool, Vec<Declaration>)>,
@@ -356,16 +355,6 @@ fn c_layout(
 ) -> Option<Layout> {
     if let Some(layout) = generator.c_type_layout(c_type) {
         return Some(layout);
-    }
-
-    if let Some(inner) = (c_type.strip_prefix("CROFT_RANGED(")).and_then(|t| t.strip_suffix(')')) {
-        let kept = if generator.checks() {
-            "croft_int"
-        } else {
-            inner
-        };
-
-        return generator.c_type_layout(kept);
     }
 
     let (union, fields) = typedefs.get(c_type)?;

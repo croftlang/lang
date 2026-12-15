@@ -6,8 +6,3 @@ name = "long_lengths"
 # of 1 MiB is enough.
 [target.test]
 main = "Check.run"
-
-# The same, with checks turned off.
-[target.unchecked]
-main = "Check.run"
-checks = false

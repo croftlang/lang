@@ -17,7 +17,7 @@ use crate::types::fields::is_text_or_bytes;
 
 impl<'g, 'a> Writer<'g, 'a> {
     /// Writes `value`, any string, into the field at `place`. Text that
-    /// doesn't fit is cut short, and stops a checked build.
+    /// doesn't fit is cut short, and stops the program.
     pub fn store_text(&mut self, place: &str, value: &str, capacity: i64, label: &str) {
         let value = self.view_of(value);
 
@@ -174,7 +174,7 @@ impl<'g, 'a> Writer<'g, 'a> {
     }
 
     /// Writes `value`, any `Bytes`, into the field at `place`. Values that
-    /// don't fit are cut short, and stop a checked build.
+    /// don't fit are cut short, and stop the program.
     pub fn store_bytes(&mut self, place: &str, value: &str, capacity: i64, label: &str) {
         self.open(format!(
             "if (!croft_bytes_copy(CROFT_BYTES_VIEW({value}), CROFT_BYTES_OUT({place})))"
@@ -221,9 +221,9 @@ impl<'g, 'a> Writer<'g, 'a> {
     }
 
     /// Checks `value`, a whole number given to field `field` of `owner`,
-    /// against the `Range` that keeps the field in a narrower C type, when
-    /// checks are on, before it's cut down to fit. A value known to be
-    /// inside that `Range` isn't checked.
+    /// against the `Range` that keeps the field in a narrower C type, before
+    /// it's cut down to fit. A value known to be inside that `Range` isn't
+    /// checked.
     fn check_before_narrowing(&mut self, owner: Option<&Resolved>, field: &str, value: &str) {
         let Some(owner) = owner else { return };
         let Some(range) = self.gen.field_range(owner, field) else {
@@ -242,7 +242,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             return;
         };
 
-        self.checked_call(&format!("{check}({value});"));
+        self.line(format!("{check}({value});"));
     }
 
     /// Reads field `field` of `owner` at `place`.

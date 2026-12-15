@@ -148,26 +148,9 @@ __attribute__((noreturn))
 #endif
 void croft_fail(const char *message);
 
-/* Whether the constraints the compiler could not work out are checked while
-   the program runs. Croft writes this from the target's `checks` setting. */
-#ifndef CROFT_CHECKS
-#define CROFT_CHECKS
-#endif
-
-#ifdef CROFT_CHECKS
+/* Stops the program when a check made while it runs fails: a constraint
+   the compiler couldn't work out, or a value with no room left. */
 #define CROFT_CHECK(condition, message) if (!(condition)) croft_fail(message)
-#else
-/* Not worked out, but still a use of what it names, for the compiler. */
-#define CROFT_CHECK(condition, message) (void) sizeof(condition)
-#endif
-
-/* A parameter whose Range fits a smaller type is passed in that type, but as
-   a croft_int when checks are on, so its check sees the number as it was given. */
-#ifdef CROFT_CHECKS
-#define CROFT_RANGED(type) croft_int
-#else
-#define CROFT_RANGED(type) type
-#endif
 
 /* Sets every byte of a value to zero, so unused parts are never read unset. */
 void croft_clear(void *value, unsigned int size);

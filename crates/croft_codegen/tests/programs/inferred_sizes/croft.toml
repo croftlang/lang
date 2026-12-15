@@ -10,13 +10,3 @@ pointer_size = 2
 alignment = 1
 struct_alignment = 1
 max_length = 65535
-
-# The same program with its checks turned off.
-[target.unchecked]
-main = "Start.run"
-strings_length = 8
-checks = false
-pointer_size = 2
-alignment = 1
-struct_alignment = 1
-max_length = 65535

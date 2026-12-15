@@ -289,15 +289,23 @@ fn a_port_of_the_programs_own_replaces_the_standard_one() {
     );
 }
 
+/// `checks` has been removed, whatever it's set to: a target that still
+/// sets it is an error at the key, naming the target.
 #[test]
-fn a_target_checks_constraints_unless_it_turns_them_off() {
-    let text =
-        "[package]\nname = \"game\"\n\n[target.desktop]\n\n[target.spectrum_48k]\nchecks = false\n";
+fn reports_the_removed_checks_setting() {
+    for value in ["false", "true", "\"off\""] {
+        let text = format!(
+            "[package]\nname = \"game\"\n\n[target.desktop]\n\n[target.spectrum_48k]\nmain = \"Main.run\"\n  checks = {value}\n"
+        );
+        let error = Manifest::parse(&text, SourceId(1)).unwrap_err();
 
-    let manifest = Manifest::parse(text, SourceId(1)).unwrap();
-
-    assert!(manifest.target("desktop").unwrap().checks);
-    assert!(!manifest.target("spectrum_48k").unwrap().checks);
+        assert_eq!(
+            error.message,
+            "`checks` under `[target.spectrum_48k]` has been removed: Croft always checks its \
+             constraints at run time where it can't at compile time, so delete this line"
+        );
+        assert_eq!((error.span.line, error.span.column), (8, 3));
+    }
 }
 
 #[test]

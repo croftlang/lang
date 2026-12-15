@@ -1,5 +1,5 @@
-//! Tidying the finished C: what a build without checks uses, and conditions
-//! written with one pair of brackets.
+//! Tidying the finished C: which names a line uses or only writes to, and
+//! conditions written with one pair of brackets.
 
 /// Whether `line` uses the C name `name`, not just as part of a longer name.
 pub(crate) fn mentions(line: &str, name: &str) -> bool {
@@ -47,23 +47,6 @@ pub(super) fn tidy_condition(text: &str) -> String {
     }
 
     text.to_string()
-}
-
-/// The lines a build without `CROFT_CHECKS` compiles.
-pub(super) fn unchecked_lines(lines: &[String]) -> Vec<&String> {
-    let mut in_checks = false;
-    let mut unchecked = Vec::new();
-
-    for line in lines {
-        match line.trim() {
-            "#ifdef CROFT_CHECKS" => in_checks = true,
-            "#endif" if in_checks => in_checks = false,
-            _ if !in_checks => unchecked.push(line),
-            _ => {}
-        }
-    }
-
-    unchecked
 }
 
 /// Whether `line` only writes to `name`: `name = ...`, `name.field = ...`

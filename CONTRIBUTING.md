@@ -159,8 +159,8 @@ strict C89 mode with every warning as an error, and run it.
 CROFT_SANITIZE=1 ASAN_OPTIONS=detect_leaks=0 cargo test -p croft_codegen
 ```
 
-CI runs this on Linux. It also builds every test program with checks on and
-with `checks = false` and runs each once, failing on any sanitizer report.
+CI runs this on Linux. It also builds every test program and runs each once,
+failing on any sanitizer report.
 
 ### Code Quality
 

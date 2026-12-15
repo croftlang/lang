@@ -1,5 +1,5 @@
-//! Testing a value against a `where` constraint: when checks are on, and
-//! always for a value read back from `Storage`.
+//! Testing a value against a `where` constraint, and a value read back from
+//! `Storage` against the constraints it was saved with.
 
 use croft_analysis::symbols::SymbolKind;
 use croft_analysis::types::Resolved;

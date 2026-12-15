@@ -11,7 +11,7 @@ use crate::function::range::Span;
 use crate::function::Writer;
 use crate::names::{c_name, c_parameter};
 use crate::types::bounds::{is_bytes, is_string};
-use crate::types::width::{declared_range, width_for};
+use crate::types::width::declared_range;
 use crate::Generator;
 
 impl<'a> Generator<'a> {
@@ -38,7 +38,9 @@ impl<'a> Generator<'a> {
             .collect()
     }
 
-    /// `void name(croft_int p_a, const Position *p_b, Result *out)`.
+    /// `void name(croft_int p_a, const Position *p_b, Result *out)`. A whole
+    /// number is passed as a `croft_int` whatever its `Range`, so the check
+    /// on the way in sees the number as it was given.
     pub fn signature(
         &self,
         name: &str,
@@ -46,22 +48,8 @@ impl<'a> Generator<'a> {
         parameters: &[(String, Type)],
         result: Option<&Type>,
     ) -> String {
-        self.ranged_signature(name, leading, parameters, &[], result)
-    }
-
-    /// A signature in which each whole number with a known range, in
-    /// `ranges`, is passed in the smallest type that holds it. Only Croft
-    /// calls these functions, so native code never sees the narrow types.
-    pub fn ranged_signature(
-        &self,
-        name: &str,
-        leading: &[String],
-        parameters: &[(String, Type)],
-        ranges: &[Option<Span>],
-        result: Option<&Type>,
-    ) -> String {
         let mut list: Vec<String> = leading.to_vec();
-        list.extend(self.parameter_list(parameters, ranges));
+        list.extend(self.parameter_list(parameters));
 
         if let Some(result) = result {
             list.push(format!("{} *out", self.c_type(result)));
@@ -76,17 +64,13 @@ impl<'a> Generator<'a> {
         format!("void {name}({list})")
     }
 
-    /// The C declaration of each parameter, as `ranged_signature` writes it:
-    /// `croft_string_view p_name`, `CROFT_RANGED(croft_u8) p_times` or
+    /// The C declaration of each parameter, as `signature` writes it:
+    /// `croft_string_view p_name`, `croft_int p_times` or
     /// `const Position *p_at`.
-    pub fn parameter_list(
-        &self,
-        parameters: &[(String, Type)],
-        ranges: &[Option<Span>],
-    ) -> Vec<String> {
+    pub fn parameter_list(&self, parameters: &[(String, Type)]) -> Vec<String> {
         let mut list = Vec::new();
 
-        for (index, (parameter, ty)) in parameters.iter().enumerate() {
+        for (parameter, ty) in parameters {
             // A borrowed string or `Bytes` never names its own C type, so a
             // long `Length` on one adds no type to the program.
             if is_string(ty) {
@@ -99,12 +83,7 @@ impl<'a> Generator<'a> {
                 continue;
             }
 
-            let c_type = match ranges.get(index).copied().flatten() {
-                Some(range) if width_for(range.low, range.high) != "croft_int" => {
-                    format!("CROFT_RANGED({})", width_for(range.low, range.high))
-                }
-                _ => self.c_type(ty),
-            };
+            let c_type = self.c_type(ty);
 
             list.push(if self.is_scalar(ty) {
                 format!("{c_type} {}", c_parameter(parameter))
@@ -161,10 +140,9 @@ impl<'a> Generator<'a> {
         }
 
         let parameters = self.signature_parameters(signature);
-        let ranges = self.signature_ranges(signature, &parameters);
         let result = self.signature_result(signature);
         let pointer = format!("(*{})", c_name(signature));
-        let written = self.ranged_signature(&pointer, &[], &parameters, &ranges, Some(&result));
+        let written = self.signature(&pointer, &[], &parameters, Some(&result));
 
         format!("typedef {written};\n\n")
     }
@@ -219,8 +197,8 @@ impl<'a> Generator<'a> {
 }
 
 impl<'g, 'a> Writer<'g, 'a> {
-    /// Records the values each whole-number parameter can be: its `Range`
-    /// when the target checks it, else what its C type holds.
+    /// Records the values each whole-number parameter can be: its `Range`,
+    /// which every call checks on the way in.
     pub fn note_parameter_ranges(
         &mut self,
         parameters: &[(String, Type)],
@@ -229,11 +207,9 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.chain = self.gen.chain_shape(parameters);
 
         for ((name, _), range) in parameters.iter().zip(ranges) {
-            let Some(range) = range.and_then(|range| self.gen.held_range(range)) else {
-                continue;
-            };
-
-            self.note_range(&c_parameter(name), range);
+            if let Some(range) = range {
+                self.note_range(&c_parameter(name), *range);
+            }
         }
     }
 

@@ -1,7 +1,7 @@
 // A `let` that nothing sets, with a `Length` shorter than its value can be,
 // is kept in its `Length`, since a written `Length` is the most it holds.
-// The value is checked against it as it's kept: a checked build stops on a
-// longer one and an unchecked one cuts it short. The first argument decides
+// The value is checked against it as it's kept, so a longer one stops the
+// program. The first argument decides
 // the value, so nothing is worked out before it runs.
 context Written {
   service Start {

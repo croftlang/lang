@@ -102,8 +102,8 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
     }
 
-    /// `emit EnemyDamaged { ... }`: checked against its fields' constraints
-    /// when checks are on, queued until its aggregate is saved, and handed
+    /// `emit EnemyDamaged { ... }`: checked against its fields' constraints,
+    /// queued until its aggregate is saved, and handed
     /// to policies once the service ends.
     pub fn emit(&mut self, event: &Path, fields: &[FieldValue]) -> String {
         let Some(aggregate) = self.aggregate.clone() else {

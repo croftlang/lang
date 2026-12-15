@@ -41,7 +41,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
     /// `[1, 2, 3]` as `Bytes`, in a size of exactly that many values. An item
     /// that may not be from 0 to 255 goes through `croft_byte`, which stops
-    /// a checked build there as `add` does, rather than keeping its low bits.
+    /// the program there as `add` does.
     pub fn bytes_literal(&mut self, items: &[Expr]) -> String {
         let values: Vec<String> = items.iter().map(|value| self.byte_value(value)).collect();
 

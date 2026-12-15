@@ -3,7 +3,3 @@ name = "encoding_room"
 
 [target.test]
 main = "Encode.run"
-
-[target.unchecked]
-main = "Encode.run"
-checks = false

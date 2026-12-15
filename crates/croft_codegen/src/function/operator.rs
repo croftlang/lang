@@ -284,7 +284,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
     /// A shift. Left shifts go through `unsigned long`, so shifting a negative
     /// number is defined in C, and keep only 32 bits. C leaves shifting by too
-    /// much undefined, so checked builds check the amount unless it's known
+    /// much undefined, so the program checks the amount unless it's known
     /// and from 0 to 31. `croft check` reports a known amount outside that,
     /// but an amount it can't work out may still be one here.
     fn shift(&mut self, is_left: bool, left: &Expr, right: &Expr) -> String {
@@ -306,23 +306,12 @@ impl<'g, 'a> Writer<'g, 'a> {
         format!("{name}({value}, {amount})")
     }
 
-    /// A shift amount known only while running, kept in a variable. Checked
-    /// builds stop when it's outside 0 to 31. With checks off only its low 5
-    /// bits are kept, as Rust's release builds do, so shifting by 40 shifts
-    /// by 8 and shifting by -1 shifts by 31.
+    /// A shift amount known only while running, kept in a variable. The
+    /// program stops when it's outside 0 to 31.
     fn shift_amount(&mut self, right: &Expr) -> String {
         let amount = self.value(right, &Type::Int);
         let temp = self.temp(&Type::Int);
         self.line(format!("{temp} = {amount};"));
-
-        if !self.gen.checks() {
-            self.line(format!(
-                "{temp} = (croft_int) ((unsigned long) {temp} & {}UL);",
-                MAX_SHIFT - 1
-            ));
-
-            return temp;
-        }
 
         self.line(format!(
             "CROFT_CHECK({temp} >= 0 && {temp} < {MAX_SHIFT}, \"shift by less than 0 or more than {}\");",

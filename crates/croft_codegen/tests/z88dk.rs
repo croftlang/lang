@@ -339,9 +339,8 @@ fn run_on_desktop(folder: &Path, cases: &[&str]) -> Vec<(Option<i32>, String)> {
         .collect()
 }
 
-/// Whole-number and decimal arithmetic, with checks on and off, gives the
-/// same answers and stops with the same messages where `int` has 16 bits as
-/// on the desktop.
+/// Whole-number and decimal arithmetic gives the same answers and stops
+/// with the same messages where `int` has 16 bits as on the desktop.
 #[test]
 fn works_out_whole_numbers_in_32_bits_where_int_has_16_bits() {
     if !has_c_compiler() || !has_z88dk() {
@@ -351,29 +350,18 @@ fn works_out_whole_numbers_in_32_bits_where_int_has_16_bits() {
 
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/arithmetic");
 
-    let builds = [
-        ("test", "arithmetic_z88dk_desktop", "arithmetic_z88dk"),
-        (
-            "unchecked",
-            "arithmetic_unchecked_z88dk_desktop",
-            "arithmetic_unchecked_z88dk",
-        ),
-    ];
+    let desktop = generate(&source, "test", "arithmetic_z88dk_desktop");
+    let z80 = generate_for_z80(&source, "test", "arithmetic_z88dk");
 
-    for (target, desktop_name, z88dk_name) in builds {
-        let desktop = generate(&source, target, desktop_name);
-        let z80 = generate_for_z80(&source, target, z88dk_name);
+    let expected = run_on_desktop(&desktop, &ARITHMETIC);
+    let found = run_on_z88dk(&z80, &ARITHMETIC);
 
-        let expected = run_on_desktop(&desktop, &ARITHMETIC);
-        let found = run_on_z88dk(&z80, &ARITHMETIC);
-
-        for ((case, expected), found) in ARITHMETIC.iter().zip(expected).zip(found) {
-            assert_eq!(found, expected, "{case} for the {target} target");
-        }
-
-        fs::remove_dir_all(desktop).ok();
-        fs::remove_dir_all(z80).ok();
+    for ((case, expected), found) in ARITHMETIC.iter().zip(expected).zip(found) {
+        assert_eq!(found, expected, "{case}");
     }
+
+    fs::remove_dir_all(desktop).ok();
+    fs::remove_dir_all(z80).ok();
 }
 
 /// `round` and `floor` give the same whole numbers, and stop with the same
@@ -402,20 +390,19 @@ fn rounds_floats_to_whole_numbers_where_int_has_16_bits() {
         "floor -1 0",
     ];
 
-    for target in ["edges", "edges_unchecked"] {
-        let desktop = generate(&source, target, &format!("float_{target}_z88dk_desktop"));
-        let z80 = generate_for_z80(&source, target, &format!("float_{target}_z88dk"));
+    let target = "edges";
+    let desktop = generate(&source, target, &format!("float_{target}_z88dk_desktop"));
+    let z80 = generate_for_z80(&source, target, &format!("float_{target}_z88dk"));
 
-        let expected = run_on_desktop(&desktop, &cases);
-        let found = run_on_z88dk_linking(&z80, FLOAT_LIBRARY, &cases);
+    let expected = run_on_desktop(&desktop, &cases);
+    let found = run_on_z88dk_linking(&z80, FLOAT_LIBRARY, &cases);
 
-        for ((case, expected), found) in cases.iter().zip(expected).zip(found) {
-            assert_eq!(found, expected, "{case} for the {target} target");
-        }
-
-        fs::remove_dir_all(desktop).ok();
-        fs::remove_dir_all(z80).ok();
+    for ((case, expected), found) in cases.iter().zip(expected).zip(found) {
+        assert_eq!(found, expected, "{case} for the {target} target");
     }
+
+    fs::remove_dir_all(desktop).ok();
+    fs::remove_dir_all(z80).ok();
 }
 
 /// Reading `Bytes` at either end of `Int` gives nothing where `int` has 16
@@ -443,8 +430,7 @@ fn reads_nothing_at_the_ends_of_int_where_int_has_16_bits() {
 
 /// `repeat` and `pad_left` given a number at either end of `Int` give the
 /// same text, or stop with the same message, where `int` has 16 bits as on
-/// the desktop. Without checks, repeating stops once the string is full
-/// rather than going round the count's two billion times.
+/// the desktop.
 #[test]
 fn repeats_and_pads_text_where_int_has_16_bits() {
     if !has_c_compiler() || !has_z88dk() {
@@ -462,20 +448,19 @@ fn repeats_and_pads_text_where_int_has_16_bits() {
         "pad ab 2147483647",
     ];
 
-    for target in ["test", "unchecked"] {
-        let desktop = generate(&source, target, &format!("repeat_counts_{target}_desktop"));
-        let z80 = generate_for_z80(&source, target, &format!("repeat_counts_{target}_z88dk"));
+    let target = "test";
+    let desktop = generate(&source, target, &format!("repeat_counts_{target}_desktop"));
+    let z80 = generate_for_z80(&source, target, &format!("repeat_counts_{target}_z88dk"));
 
-        let expected = run_on_desktop(&desktop, &cases);
-        let found = run_on_z88dk(&z80, &cases);
+    let expected = run_on_desktop(&desktop, &cases);
+    let found = run_on_z88dk(&z80, &cases);
 
-        for ((case, expected), found) in cases.iter().zip(expected).zip(found) {
-            assert_eq!(found, expected, "{case} for the {target} target");
-        }
-
-        fs::remove_dir_all(desktop).ok();
-        fs::remove_dir_all(z80).ok();
+    for ((case, expected), found) in cases.iter().zip(expected).zip(found) {
+        assert_eq!(found, expected, "{case} for the {target} target");
     }
+
+    fs::remove_dir_all(desktop).ok();
+    fs::remove_dir_all(z80).ok();
 }
 
 /// Each program's checks pass where `int` has 16 bits, as they do on the
@@ -587,8 +572,8 @@ const BYTE_ITEMS: [&str; 9] = [
     "set -2147483648",
 ];
 
-/// A byte past 255 stops a checked build, and keeps its low bits without
-/// checks, where `int` has 16 bits as on the desktop.
+/// A byte past 255 stops the program where `int` has 16 bits, as on the
+/// desktop.
 #[test]
 fn stops_at_a_byte_past_255_where_int_has_16_bits() {
     if !has_c_compiler() || !has_z88dk() {
@@ -598,20 +583,19 @@ fn stops_at_a_byte_past_255_where_int_has_16_bits() {
 
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/byte_items");
 
-    for target in ["test", "unchecked"] {
-        let desktop = generate(&source, target, &format!("byte_items_{target}_desktop"));
-        let z80 = generate_for_z80(&source, target, &format!("byte_items_{target}_z88dk"));
+    let target = "test";
+    let desktop = generate(&source, target, &format!("byte_items_{target}_desktop"));
+    let z80 = generate_for_z80(&source, target, &format!("byte_items_{target}_z88dk"));
 
-        let expected = run_on_desktop(&desktop, &BYTE_ITEMS);
-        let found = run_on_z88dk(&z80, &BYTE_ITEMS);
+    let expected = run_on_desktop(&desktop, &BYTE_ITEMS);
+    let found = run_on_z88dk(&z80, &BYTE_ITEMS);
 
-        for ((case, expected), found) in BYTE_ITEMS.iter().zip(expected).zip(found) {
-            assert_eq!(found, expected, "{case} for the {target} target");
-        }
-
-        fs::remove_dir_all(desktop).ok();
-        fs::remove_dir_all(z80).ok();
+    for ((case, expected), found) in BYTE_ITEMS.iter().zip(expected).zip(found) {
+        assert_eq!(found, expected, "{case} for the {target} target");
     }
+
+    fs::remove_dir_all(desktop).ok();
+    fs::remove_dir_all(z80).ok();
 }
 
 /// The cases of the `long_arguments` program, the same as its desktop test
@@ -627,9 +611,8 @@ const LONG_ARGUMENTS: [&str; 8] = [
     "print",
 ];
 
-/// A string or `Bytes` longer than its parameter stops a checked build and
-/// is cut short in an unchecked one where `int` has 16 bits, as on the
-/// desktop.
+/// A string or `Bytes` longer than its parameter stops the program where
+/// `int` has 16 bits, as on the desktop.
 #[test]
 fn fits_long_values_to_their_parameters_where_int_has_16_bits() {
     runs_cases_as_on_the_desktop("long_arguments", &LONG_ARGUMENTS);
@@ -665,9 +648,8 @@ const LONG_RESULTS: [&str; 7] = [
     "fits", "function", "bytes", "capped", "early", "service", "adapter",
 ];
 
-/// A string or `Bytes` longer than its result stops a checked build naming
-/// what gave it back, and is cut short in an unchecked one, where `int` has
-/// 16 bits, as on the desktop.
+/// A string or `Bytes` longer than its result stops the program naming
+/// what gave it back, where `int` has 16 bits, as on the desktop.
 #[test]
 fn fits_long_values_to_their_results_where_int_has_16_bits() {
     runs_cases_as_on_the_desktop("long_results", &LONG_RESULTS);
@@ -690,8 +672,8 @@ fn keeps_a_set_let_in_the_size_its_length_gives_where_int_has_16_bits() {
     runs_cases_as_on_the_desktop("let_sizes", &LET_SIZES);
 }
 
-/// Runs each case of the program `name`, with its `test` and `unchecked`
-/// targets, on z88dk and on the desktop, and expects the same from both.
+/// Runs each case of the program `name`, with its `test` target, on z88dk
+/// and on the desktop, and expects the same from both.
 fn runs_cases_as_on_the_desktop(name: &str, cases: &[&str]) {
     if !has_c_compiler() || !has_z88dk() {
         eprintln!("skipping: no C compiler, or no docker with the {IMAGE} image");
@@ -702,25 +684,24 @@ fn runs_cases_as_on_the_desktop(name: &str, cases: &[&str]) {
         .join("tests/programs")
         .join(name);
 
-    for target in ["test", "unchecked"] {
-        let desktop = generate(&source, target, &format!("{name}_{target}_desktop"));
-        let z80 = generate_for_z80(&source, target, &format!("{name}_{target}_z88dk"));
+    let target = "test";
+    let desktop = generate(&source, target, &format!("{name}_{target}_desktop"));
+    let z80 = generate_for_z80(&source, target, &format!("{name}_{target}_z88dk"));
 
-        let expected = run_on_desktop(&desktop, cases);
-        let found = run_on_z88dk(&z80, cases);
+    let expected = run_on_desktop(&desktop, cases);
+    let found = run_on_z88dk(&z80, cases);
 
-        for ((case, expected), found) in cases.iter().zip(expected).zip(found) {
-            assert_eq!(found, expected, "{case} for the {target} target");
-        }
-
-        fs::remove_dir_all(desktop).ok();
-        fs::remove_dir_all(z80).ok();
+    for ((case, expected), found) in cases.iter().zip(expected).zip(found) {
+        assert_eq!(found, expected, "{case} for the {target} target");
     }
+
+    fs::remove_dir_all(desktop).ok();
+    fs::remove_dir_all(z80).ok();
 }
 
 /// Large maps and sets find keys through their hash index where `int` has
-/// 16 bits and `long` 32, and a full one unchecked keeps the keys it has
-/// room for, as on the desktop.
+/// 16 bits and `long` 32, and a full one stops with the same message as on
+/// the desktop.
 #[test]
 fn finds_keys_through_a_hash_index_where_int_has_16_bits() {
     if !has_c_compiler() || !has_z88dk() {
@@ -734,8 +715,8 @@ fn finds_keys_through_a_hash_index_where_int_has_16_bits() {
 
     assert_eq!(ran[0].0, Some(0), "a check failed: {}", ran[0].1);
 
-    let desktop = generate(&source, "full_unchecked", "hashed_full_z88dk_desktop");
-    let z80 = generate_for_z80(&source, "full_unchecked", "hashed_full_z88dk");
+    let desktop = generate(&source, "full", "hashed_full_z88dk_desktop");
+    let z80 = generate_for_z80(&source, "full", "hashed_full_z88dk");
 
     assert_eq!(run_on_z88dk(&z80, &[""]), run_on_desktop(&desktop, &[""]));
 

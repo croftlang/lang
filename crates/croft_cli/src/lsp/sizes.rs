@@ -86,11 +86,11 @@ pub fn measure(state: &ProjectState) -> TargetSizes {
 }
 
 /// What a target sets that can change a value's size: its starting
-/// service, adapters, checks and every size and layout setting.
+/// service, adapters, `debug` and every size and layout setting.
 type Settings = (
     Option<String>,
     Vec<(String, String)>,
-    (bool, bool),
+    bool,
     (u32, u32, u32),
     (u8, u8, u8),
 );
@@ -104,7 +104,7 @@ fn settings_of(target: &TargetConfig) -> Settings {
     (
         target.main.as_ref().map(|main| main.name.clone()),
         adapters,
-        (target.checks, target.debug),
+        target.debug,
         (
             target.bytes_length,
             target.strings_length,

@@ -1,7 +1,6 @@
 // Adapters whose fields start with values `croft check` can't work out.
-// Checked, a starting value that breaks its field's constraints stops the
-// program before it runs, with the message the field check gives. Unchecked,
-// the field keeps the value.
+// A starting value that breaks its field's constraints stops the program
+// before it runs, with the message the field check gives.
 context Shelves
 
 // Two of `number`, made in a way `croft check` doesn't work out.

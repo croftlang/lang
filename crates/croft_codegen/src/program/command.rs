@@ -63,7 +63,7 @@ impl<'a> Generator<'a> {
             .collect();
 
         let ranges = self.parameter_ranges(&found.context, &parameters, &declared);
-        let signature = self.ranged_signature(&name, &leading, &parameters, &ranges, Some(&result));
+        let signature = self.signature(&name, &leading, &parameters, Some(&result));
         prototypes.push(format!("{signature};"));
 
         let mut writer = Writer::new(self, &found.context, Returns::Command);
@@ -123,7 +123,7 @@ impl<'a> Generator<'a> {
             .collect();
 
         if let Some(call) = self.argument_check(&name, &place, &checked) {
-            writer.checked_call(&call);
+            writer.line(&call);
         }
 
         writer.constraint_failures(&checked);
@@ -192,7 +192,7 @@ impl<'a> Generator<'a> {
             .collect();
 
         if let Some(call) = self.argument_check(&name, &place, &checked) {
-            writer.checked_call(&call);
+            writer.line(&call);
         }
 
         writer.constraint_failures(&checked);

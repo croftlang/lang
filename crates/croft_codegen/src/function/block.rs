@@ -364,8 +364,8 @@ impl<'g, 'a> Writer<'g, 'a> {
     }
 
     /// Checks a `let` name against the constraints its `let` wrote, once it
-    /// has its first value and after each `set`, when checks are on, with
-    /// the arguments worked out when it was named.
+    /// has its first value and after each `set`, with the arguments worked
+    /// out when it was named.
     fn check_let(&mut self, name: &str) {
         let Some(constraints) = self.let_constraints.get(name).cloned() else {
             return;
@@ -389,7 +389,7 @@ impl<'g, 'a> Writer<'g, 'a> {
     }
 
     /// Checks an adapter's field `name`, just given `value` of type `ty`,
-    /// against the constraints it was declared with, when checks are on.
+    /// against the constraints it was declared with.
     fn check_adapter_field(&mut self, name: &str, value: &str, ty: &Type) {
         let Some(own) = self.own.as_ref() else { return };
         let Some(constraints) = own.constraints.get(name).cloned() else {

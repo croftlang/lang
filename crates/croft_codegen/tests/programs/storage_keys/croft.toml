@@ -5,7 +5,3 @@ name = "storage_keys"
 # would have to cut it short.
 [target.test]
 strings_length = 8
-
-[target.unchecked]
-strings_length = 8
-checks = false
