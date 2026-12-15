@@ -1,0 +1,108 @@
+// A factory that gives back its aggregate early, from an `if`, ends as it
+// does at the end of its body: the aggregate is held to its invariants, its
+// events learn their source, and the caller gets it.
+context Game {
+  export { Check, Failure }
+
+  error WrongAnswer
+
+  identity BoardId for Board: Int where Range(1, 9)
+  identity PinId for Pin: Int where Range(1, 9)
+
+  constraint Near(board: Board) = board.x <= 50
+
+  aggregate Board {
+    id: BoardId
+    x: Int where Range(0, 100)
+    rings: Int where Range(0, 9)
+
+    error TooFar
+
+    invariant Near or TooFar
+
+    event Opened
+
+    factory Open(id: BoardId, x: Int) = {
+      if x > 5 {
+        emit Opened
+        Board { id, x: x * 2, rings: 0 }
+      }
+      Board { id, x, rings: 0 }
+    }
+
+    command Count = {
+      set rings = rings + 1
+    }
+  }
+
+  // An aggregate that can't fail gives back its early one too.
+  aggregate Pin {
+    id: PinId
+    x: Int
+
+    factory Place(id: PinId, x: Int) = {
+      if x > 5 {
+        Pin { id, x: 99 }
+      }
+      Pin { id, x }
+    }
+  }
+
+  repository Boards for Board
+
+  policy CountOpenings when Board.Opened = {
+    issue Count on Board(event.source)
+  }
+
+  enum Failure {
+    include Board.Error
+    include StorageError
+    include WrongAnswer
+  }
+
+  fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+    if ok {
+      Ok(Unit)
+    }
+    Err(WrongAnswer)
+  }
+
+  service Check {
+    export { run, after }
+
+    calls { Boards }
+
+    fn run(): Result<Unit, Failure> = {
+      let early = Board.Open(id: 1, x: 20)?
+      let late = Board.Open(id: 2, x: 3)?
+      check(early.x == 40 && late.x == 3)?
+
+      let refused = match Board.Open(id: 3, x: 30) {
+        Ok(_) -> false
+        Err(Board.TooFar) -> true
+      }
+      check(refused)?
+
+      let pin = Pin.Place(id: 1, x: 7)?
+      let other = Pin.Place(id: 2, x: 2)?
+      check(pin.x == 99 && other.x == 2)?
+
+      Boards.save(early)?
+      Boards.save(late)?
+    }
+
+    fn after(): Result<Unit, Failure> = {
+      let early = Boards.find(1)?
+      let late = Boards.find(2)?
+      check(early.rings == 1 && late.rings == 0)
+    }
+  }
+}
+
+domain Games {
+  contexts { Game }
+  import { Check } from Game
+} = {
+  Check.run()?
+  Check.after()?
+}

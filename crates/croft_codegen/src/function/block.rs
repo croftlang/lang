@@ -535,6 +535,20 @@ impl<'g, 'a> Writer<'g, 'a> {
             self.block_into(statements, "(*out)", &result);
             self.line("return;");
             self.release_since(mark);
+        } else if self.factory {
+            // A factory makes the aggregate it gives back early where it
+            // makes the one at the end, and ends the same way.
+            let made = Type::Named(croft_analysis::types::Resolved {
+                context: self.context.clone(),
+                name: self.aggregate.clone().unwrap_or_default(),
+                kind: croft_analysis::symbols::SymbolKind::Aggregate,
+            });
+
+            let mark = self.temps_mark();
+            self.block_into(statements, "(*p_made)", &made);
+            self.give_back_this_made();
+            self.line("return;");
+            self.release_since(mark);
         } else {
             let value = self.block(statements, &Type::Unit);
             self.give_back(value);

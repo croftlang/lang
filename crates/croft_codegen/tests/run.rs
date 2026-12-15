@@ -4656,6 +4656,13 @@ fn runs_commands_that_can_fail() {
     run_program("commands_that_can_fail");
 }
 
+/// A factory that gives back its aggregate early, from an `if`, holds it to
+/// its invariants and gives its events their source, as at the end of its body.
+#[test]
+fn gives_back_a_factorys_early_aggregate() {
+    run_program("factory_early_returns");
+}
+
 /// A constraint with `or`, on a parameter or in the contract, fails the call
 /// with its error.
 #[test]

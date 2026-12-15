@@ -194,7 +194,7 @@ impl<'a> Generator<'a> {
 
         // Where its events start, to undo them if it fails, and to give
         // them their source once the aggregate is made.
-        let mark = self.raises_events(found).then(|| writer.mark_events());
+        writer.events_mark = self.raises_events(found).then(|| writer.mark_events());
 
         writer.bind_parameters(&parameters);
 
@@ -230,18 +230,7 @@ impl<'a> Generator<'a> {
             writer.value_into(made, body, &aggregate_type);
         }
 
-        // The record or `with` that made the aggregate checked its fields.
-        writer.invariants(found, aggregate, made);
-
-        if let Some(mark) = &mark {
-            writer.claim_events(found, mark, made);
-        }
-
-        if !never_fails {
-            writer.line("out->ok = 1;");
-            writer.line("out->value = 0;");
-        }
-
+        writer.give_back_made(found, aggregate);
         writer.finish(&signature)
     }
 }
@@ -253,6 +242,46 @@ pub fn command_status() -> Type {
 }
 
 impl<'g, 'a> Writer<'g, 'a> {
+    /// Ends a factory whose body has made its aggregate in `(*p_made)`, at
+    /// the end of the body or where a guard gives it back early: holds it to
+    /// its invariants, gives its events their source, and says it worked.
+    /// The record or `with` that made it checked its fields.
+    pub(crate) fn give_back_made(&mut self, found: &Resolved, aggregate: &AggregateDecl) {
+        let made = "(*p_made)";
+        self.invariants(found, aggregate, made);
+
+        if let Some(mark) = self.events_mark.clone() {
+            self.claim_events(found, &mark, made);
+        }
+
+        if !self.never_fails {
+            self.line("out->ok = 1;");
+            self.line("out->value = 0;");
+        }
+    }
+
+    /// `give_back_made` for the factory being written, found by name.
+    pub(crate) fn give_back_this_made(&mut self) {
+        let Some(name) = self.aggregate.clone() else {
+            return;
+        };
+
+        let gen = self.gen;
+        let context = &gen.program.contexts[&self.context];
+
+        let Some(aggregate) = context.aggregates.iter().find(|a| a.name.name == name) else {
+            return;
+        };
+
+        let found = Resolved {
+            context: self.context.clone(),
+            name,
+            kind: SymbolKind::Aggregate,
+        };
+
+        self.give_back_made(&found, aggregate);
+    }
+
     /// Keeps where the events raised from here on start in `mark`, and
     /// gives back its name.
     fn mark_events(&mut self) -> String {
@@ -321,7 +350,7 @@ impl<'g, 'a> Writer<'g, 'a> {
     /// Gives each event a factory raised its source and key, which only
     /// exist once the body has made the aggregate.
     fn claim_events(&mut self, owner: &Resolved, mark: &str, made: &str) {
-        let emitted = std::mem::take(&mut self.emitted);
+        let emitted = self.emitted.clone();
 
         if emitted.is_empty() {
             return;

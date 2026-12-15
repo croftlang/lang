@@ -143,6 +143,9 @@ pub struct Writer<'g, 'a> {
     pub factory: bool,
     /// The events a factory raised, to be given their source.
     pub emitted: Vec<croft_analysis::types::Resolved>,
+    /// Where a factory's events start, kept to give them their source
+    /// wherever it gives back its aggregate.
+    pub events_mark: Option<String>,
     /// Writing a command or factory that can't fail, which gives back its
     /// aggregate in `out` with no `Result` around it.
     pub never_fails: bool,
@@ -261,6 +264,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             returns,
             factory: false,
             emitted: Vec::new(),
+            events_mark: None,
             never_fails: false,
             undoes_events: false,
             declarations: Vec::new(),
