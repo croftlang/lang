@@ -510,6 +510,7 @@ mod tests {
             }],
             static_data: 340,
             static_values: Vec::new(),
+            large_copies: Vec::new(),
             stack: Stack::Deepest {
                 bytes: 2416,
                 calls: vec!["main".to_string(), "Shop_restock".to_string()],

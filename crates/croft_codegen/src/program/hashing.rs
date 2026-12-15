@@ -66,6 +66,15 @@ impl<'a> Generator<'a> {
         name
     }
 
+    /// The name of the function that empties a large map or set of `ty`,
+    /// clearing only the slots its entries fill.
+    pub fn empty_function(&self, ty: &Type) -> String {
+        format!(
+            "croft_empty_{}",
+            self.c_type(ty).trim_start_matches("croft_")
+        )
+    }
+
     /// The name of the function that fills the hash index of a map or set
     /// of `ty` from the entries it holds.
     pub fn index_function(&self, ty: &Type) -> String {
@@ -120,13 +129,36 @@ impl<'a> Generator<'a> {
                     || alias.is_some_and(|alias| c.contains(alias))
             });
 
+            let hash = format!("value->{}[index]", entries.0);
+            let (shift, mask, entry) = (index.shift, index.slots - 1, index.entry);
+
+            // A large one emptied clears only the slots its entries fill.
+            let empty = self.empty_function(&ty);
+
+            if (written.iter()).any(|c| c.contains(&format!("{empty}("))) {
+                let signature = format!("void {empty}({c_type} *value)");
+                let hash = self.hash_call(&hash, entries.1);
+
+                prototypes.push(format!("{signature};"));
+
+                out.push_str(&format!(
+                    "/* Empties a large map or set, clearing only the slots of the index its\n   \
+                     entries fill, so the pages of the rest are never touched. */\n\
+                     {signature}\n{{\n    croft_length index;\n    croft_length slot;\n\n    \
+                     for (index = 0; index < value->length; index++) {{\n        \
+                     slot = CROFT_SLOT({hash}, {shift});\n        \
+                     while (value->slots[slot] != ({entry}) (index + 1)) {{\n            \
+                     slot = (croft_length) ((slot + 1) & {mask}U);\n        }}\n        \
+                     value->slots[slot] = 0;\n    }}\n\n    value->length = 0;\n}}\n\n"
+                ));
+            }
+
             if !called {
                 continue;
             }
 
             let signature = format!("void {name}({c_type} *value)");
-            let hash = self.hash_call(&format!("value->{}[index]", entries.0), entries.1);
-            let (shift, mask, entry) = (index.shift, index.slots - 1, index.entry);
+            let hash = self.hash_call(&hash, entries.1);
 
             prototypes.push(format!(
                 "{signature};\n#define {macro_name}(value) {name}(value)"

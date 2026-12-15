@@ -5,7 +5,7 @@ use croft_analysis::symbols::SymbolKind;
 use croft_analysis::{Meaning, Type};
 use croft_syntax::ast::{Argument, BinaryOp, Expr, ExprKind};
 
-use super::{usage, Writer};
+use super::{usage, Into, Writer};
 use crate::names::c_field;
 use crate::types::bounds::{is_bytes, list_item, unbounded};
 use crate::types::constant::evaluate;
@@ -19,7 +19,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         (list_type, known): (&Type, bool),
         name: &str,
         arguments: &[Argument],
-        ty: &Type,
+        (ty, into): (&Type, Into<'_>),
     ) -> String {
         let Some(item) = list_item(list_type) else {
             return "0".to_string();
@@ -89,7 +89,13 @@ impl<'g, 'a> Writer<'g, 'a> {
         let index = self.index_variable();
         let each = format!("for ({index} = 0; {index} < {list}.length; {index}++)");
         let current = format!("{list}.items[{index}]");
-        let temp = self.temp(ty);
+
+        // A large list made from another is made straight in the place it's
+        // for, so it's never copied there.
+        let temp = match self.made_list_into(list, name, ty, into) {
+            Some(target) => target,
+            None => self.temp(ty),
+        };
 
         let matches = |writer: &mut Self, key: &str| match &identity {
             Some((field, _)) => format!("({current}.{field} == {key})"),

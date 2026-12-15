@@ -625,3 +625,118 @@ fn reports_set_past_the_length_at_the_place_and_the_call() {
 
     fs::remove_dir_all(&folder).ok();
 }
+
+/// A program that copies values over 64 KiB in each way that's left once
+/// the compiler makes what it can in place.
+const LARGE_COPIES: &str = "\
+context Big
+
+const MOST: Int = 100000
+
+value Doc {
+  text: String where Length(0, MOST)
+  n: Int
+}
+
+fn text_of(doc: Doc): String where Length(0, MOST) = doc.text
+fn wrapped(text: String where Length(0, MOST)): Doc = Doc { text, n: 1 }
+fn renumbered(doc: Doc): Doc = doc with { n: 2 }
+
+service Texts {
+  fn doubled(text: String where Length(0, MOST)): String where Length(0, MOST) = {
+    let made: String where Length(0, MOST) = \"\"
+    set made = made + text
+    set made = made + text
+    made
+  }
+
+  fn run() = {
+    let a: String where Length(0, MOST) = doubled(\"ab\")
+    let b = a
+    set a = a + \"c\"
+    set a = doubled(a)
+    let xs: List<Int> where Length(0, 30000) = [1, 2]
+    set xs = xs + [3]
+    let ys = xs + [4]
+    let doc = wrapped(b)
+    let other = doc with { n: 5 }
+    let total = text_of(renumbered(other)).length() + ys.length()
+    debug(total)
+    Unit
+  }
+}
+";
+
+/// Each copy of a value over 64 KiB that the compiler can't make in place
+/// is an error at its line on a target whose lengths have 32 bits, naming
+/// the value and its size, and saying what to write instead.
+#[test]
+fn reports_each_copy_of_a_large_value() {
+    let manifest = "[package]\nname = \"probe\"\n\n[target.desktop]\nmain = \"Texts.run\"\n";
+    let folder = project("large_copies", LARGE_COPIES, Some(manifest));
+    let output = croft(&folder, &["check"]);
+    let rule = "Target `desktop` doesn't copy a value over 64 KiB, since a copy needs as much \
+                room again.";
+
+    assert_eq!(output.status.code(), Some(1), "{}", errors(&output));
+    assert_eq!(
+        error_lines(&output),
+        vec![
+            format!(
+                "./main.croft:10:54: error: this copies `doc.text`, which takes 100004 bytes. \
+                 {rule} A function's result is a value of its own. Read `doc.text` where it's \
+                 kept instead of calling `text_of`, or give it a smaller `Length`"
+            ),
+            format!(
+                "./main.croft:11:55: error: this copies `text`, which takes 100004 bytes. {rule} \
+                 A `Doc` holds its own `text`. Make the value right where the `Doc` is made, or \
+                 give it a smaller `Length`"
+            ),
+            format!(
+                "./main.croft:12:32: error: this copies `doc`, which takes 100008 bytes. {rule} \
+                 `with` makes a new value. To change `doc` where it's kept, write `set doc = doc \
+                 with {{ ... }}`, or give it a smaller `Length`"
+            ),
+            format!(
+                "./main.croft:24:9: error: this copies `a`, which takes 100004 bytes. {rule} Use \
+                 `a` itself, or give it a smaller `Length`"
+            ),
+            format!(
+                "./main.croft:26:9: error: this copies the result of `doubled` over `a`, which \
+                 takes 100004 bytes. {rule} `doubled` reads `a` while it makes its result, so \
+                 the result is made apart and then copied. Keep the result in a new `let`, or \
+                 give `a` a smaller `Length`"
+            ),
+            format!(
+                "./main.croft:29:9: error: this copies `xs`, which takes 120004 bytes. {rule} Add \
+                 to `xs` where it's kept with `set xs = xs + ...`, or give it a smaller `Length`"
+            ),
+            format!(
+                "./main.croft:31:9: error: this copies `doc.text`, which takes 100004 bytes. \
+                 {rule} `with` makes a new value. To change `doc` where it's kept, write `set doc \
+                 = doc with {{ ... }}`, or give it a smaller `Length`"
+            ),
+        ]
+    );
+
+    let compile = croft(&folder, &["compile"]);
+    assert_eq!(compile.status.code(), Some(1), "{}", errors(&compile));
+
+    fs::remove_dir_all(&folder).ok();
+}
+
+/// With room for less than 64 KiB, the same copies are made as they always
+/// were, and the program builds.
+#[test]
+fn copies_values_under_64_kib_as_before() {
+    let manifest = "[package]\nname = \"probe\"\n\n[target.desktop]\nmain = \"Texts.run\"\n";
+    let source = LARGE_COPIES
+        .replace("MOST: Int = 100000", "MOST: Int = 1000")
+        .replace("Length(0, 30000)", "Length(0, 300)");
+
+    let folder = project("small_copies", &source, Some(manifest));
+    let output = croft(&folder, &["check"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", errors(&output));
+    fs::remove_dir_all(&folder).ok();
+}

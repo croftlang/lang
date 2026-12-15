@@ -3,11 +3,22 @@
 //! written early could change what a later field reads, if the caller had
 //! given it a place one of its arguments reads from. Callers give such a
 //! function a place of its own.
+//!
+//! A large `let` that a function's body gives back is made straight in
+//! the function's result, too. That's safe while nothing read after the
+//! `let` starts could point into the result: when every argument it might
+//! borrow from is read before then, a caller can pass the place it sets as
+//! both an argument and the result, as `set text = trimmed(text)` does,
+//! and the function has read all of the argument before it writes.
+//! Otherwise the function counts as made in parts, so no caller passes a
+//! result place one of its arguments reads from.
 
 use croft_analysis::types::Resolved;
 use croft_analysis::Meaning;
+use croft_analysis::Type;
 use croft_syntax::ast::{Expr, ExprKind, Statement};
 
+use crate::function::usage;
 use crate::Generator;
 
 impl Generator<'_> {
@@ -24,7 +35,8 @@ impl Generator<'_> {
 
         let made = (self.function_decl(function))
             .and_then(|decl| decl.body.as_ref())
-            .is_none_or(|body| self.gives_record(body));
+            .is_none_or(|body| self.gives_record(body))
+            || self.result_let_reads_arguments(function);
 
         (self.made_in_parts.borrow_mut()).insert(function.clone(), made);
         made
@@ -58,5 +70,108 @@ impl Generator<'_> {
             },
             _ => false,
         }
+    }
+
+    /// Whether `function` keeps a large `let` its body gives back in its
+    /// result, and reads, from where that `let` starts, an argument that
+    /// may point into the place a caller gives for the result. An argument
+    /// passed by value, such as a number, can't, and neither can a `let`
+    /// made only from those; anything else passed by pointer or borrowed,
+    /// and any `let` made from one, which may borrow from it, can.
+    fn result_let_reads_arguments(&self, function: &Resolved) -> bool {
+        let Some(decl) = self.function_decl(function) else {
+            return false;
+        };
+
+        let Some(Expr {
+            kind: ExprKind::Block(statements),
+            ..
+        }) = decl.body.as_ref()
+        else {
+            return false;
+        };
+
+        let Some(index) = self.result_let_index(statements) else {
+            return false;
+        };
+
+        let result = (self.result_of(function))
+            .unwrap_or_else(|| self.function_result(&function.context, decl));
+
+        if !self.is_large(&result) {
+            return false;
+        }
+
+        // The names that may point into a caller's place: each argument
+        // that isn't a number or the like, and each `let` before the
+        // result's that reads one and isn't one either.
+        let mut borrowing: Vec<String> = (self.parameters_of(function).into_iter())
+            .filter(|(_, ty)| !self.is_scalar(ty))
+            .map(|(name, _)| name)
+            .collect();
+
+        for statement in &statements[..index] {
+            let Statement::Let { name, value, .. } = statement else {
+                continue;
+            };
+
+            let ty = self.facts.kept_as(value.id);
+            let reads = borrowing.iter().any(|read| usage::uses(value, read));
+
+            if reads && !self.is_scalar(ty) {
+                borrowing.push(name.name.clone());
+            }
+        }
+
+        let rest = &statements[index..];
+
+        (borrowing.iter()).any(|name| usage::statements_use(rest, name))
+    }
+
+    /// The place among `statements`, a function's body, of the `let` it
+    /// gives back: its last line is just that `let`'s name, and no guard
+    /// after the `let` can give back some other value first, which might
+    /// read the `let` while it writes the result.
+    pub(crate) fn result_let_index(&self, statements: &[Statement]) -> Option<usize> {
+        let Some(Statement::Expr(Expr {
+            kind: ExprKind::Name(given),
+            ..
+        })) = statements.last()
+        else {
+            return None;
+        };
+
+        let index = (statements.iter()).rposition(
+            |statement| matches!(statement, Statement::Let { name, .. } if name.name == *given),
+        )?;
+
+        let after = &statements[index + 1..];
+        let returns_early = usage::statement_values(after)
+            .any(|value| usage::any_expr(value, &mut |inner| self.is_value_guard(inner)));
+
+        (!returns_early).then_some(index)
+    }
+
+    /// Whether `value` is a guard whose block gives a value back, which
+    /// leaves the function with it.
+    fn is_value_guard(&self, value: &Expr) -> bool {
+        let ExprKind::If(_, block) = &value.kind else {
+            return false;
+        };
+
+        let ExprKind::Block(statements) = &block.kind else {
+            return false;
+        };
+
+        let Some(Statement::Expr(last)) = statements.last() else {
+            return false;
+        };
+
+        let is_step = matches!(
+            last.kind,
+            ExprKind::If(..) | ExprKind::Loop(..) | ExprKind::Break | ExprKind::Emit(..)
+        );
+
+        !is_step && *self.facts.type_of(last.id) != Type::Unit
     }
 }

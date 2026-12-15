@@ -130,6 +130,10 @@ pub struct Generator<'a> {
     /// Each value the final C keeps in static storage rather than on the
     /// stack, so `croft size` can name it.
     pub(crate) static_values: RefCell<Vec<StaticDeclared>>,
+    /// Each copy of a value over `MOST_ON_STACK` the final C makes, as an
+    /// error at the line that asks for it: a copy that large needs as
+    /// much room again, which nothing in the source shows.
+    pub(crate) large_copies: RefCell<Vec<TargetError>>,
     /// Whether writing notes each value given to a field and what each
     /// function's body gives back, for size hints.
     pub(crate) observing: Cell<bool>,
@@ -315,6 +319,7 @@ impl<'a> Generator<'a> {
             let_sources: RefCell::default(),
             inferred_values: RefCell::default(),
             static_values: RefCell::default(),
+            large_copies: RefCell::default(),
             observing: Cell::default(),
             observed: RefCell::default(),
         };

@@ -205,6 +205,39 @@ impl<'g, 'a> Writer<'g, 'a> {
         let label = format!("{}: {field}", owner.map_or("", |o| o.name.as_str()));
         let target = format!("{place}.{}", c_field(field));
 
+        // A large value given to a field is copied into it.
+        if let Some(owner) = owner {
+            let kept = (self.gen.own_size(owner, field)).or_else(|| {
+                (self.field_types(owner).into_iter())
+                    .find(|(name, _)| name == field)
+                    .map(|(_, ty)| ty)
+            });
+
+            // What `value` holds, when that's known: a string's size, or a
+            // name's type.
+            let is_temporary = self.handed.iter().any(|(_, temp)| temp == value);
+
+            let from = kept
+                .as_ref()
+                .and_then(|kept| match self.bounded.get(value) {
+                    Some(bounded) => Some(bounded.clone()),
+                    None if is_temporary || self.name_of(value).is_some() => Some(kept.clone()),
+                    None => None,
+                });
+
+            if let (Some(kept), Some(from)) = (kept, from) {
+                let advice = self.copy_advice.clone().unwrap_or_else(|| {
+                    format!(
+                        "A `{owner}` holds its own `{field}`. Make the value right where \
+                         the `{owner}` is made, or give it a smaller `Length`",
+                        owner = owner.name
+                    )
+                });
+
+                self.advising(None, advice, |writer| writer.note_copy(value, &from, &kept));
+            }
+        }
+
         match owner.and_then(|owner| self.gen.own_size(owner, field)) {
             Some(Type::SizedBytes(capacity)) => {
                 self.store_bytes(&target, value, i64::from(capacity), &label);

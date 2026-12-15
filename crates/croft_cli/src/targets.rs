@@ -90,7 +90,8 @@ pub fn check_target(program: &Program, target: &str, rules: Rules) -> Checked {
         Err(message) => return Checked::failed(message),
     };
 
-    let mut errors = Vec::new();
+    // A copy of a value over 64 KiB is an error at the line asking for it.
+    let mut errors = report.large_copies.clone();
 
     if let Err(message) = stack::fits(&report.stack, StackLimit::of(Some(config)), target) {
         errors.push(TargetError {

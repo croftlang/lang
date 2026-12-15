@@ -29,6 +29,14 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         let mut result = "0".to_string();
 
+        // The `let` the function's body gives back may be made straight in
+        // the function's result.
+        let is_body = std::mem::take(&mut self.body_block) && into == Some("(*out)");
+        let result_let = is_body.then(|| self.result_let_at(statements)).flatten();
+
+        // Errors about copies name the statement they're in.
+        let outer_at = (self.at, self.copy_advice.take(), self.copy_what.take());
+
         // A block inside a value keeps the `Length` of the `let`, result or
         // field that value is for, until a statement of its own gives a
         // `let` or field its value.
@@ -61,6 +69,10 @@ impl<'g, 'a> Writer<'g, 'a> {
             if let Some(names) = self.changing.last_mut() {
                 *names = changing[index].clone();
             }
+
+            self.at = Some(statement_span(statement));
+            self.copy_advice = None;
+            self.copy_what = None;
 
             self.growing = match statement {
                 Statement::Let {
@@ -150,6 +162,24 @@ impl<'g, 'a> Writer<'g, 'a> {
                         let rest = &statements[index + 1..];
                         let ty = self.set_let_type(name, value, rest, &ty, constraints);
 
+                        // The `let` the body gives back is made straight in
+                        // the function's result, when it has its C type.
+                        if result_let == Some(index) && self.fits_result(&ty) {
+                            self.result_let = Some(name.name.clone());
+                            self.value_into("(*out)", value, &ty);
+                            (self.gen).note_let_size(
+                                &self.context,
+                                name.span,
+                                &ty,
+                                constraints,
+                                true,
+                            );
+                            self.bind(&name.name, "(*out)".to_string(), ty);
+                            self.note_let_fewest(&name.name, value, constraints, rest);
+                            self.check_let(&name.name);
+                            continue;
+                        }
+
                         let c = match self.gen.settling.get() {
                             true => self.measured_first(&name.name, value, &ty),
                             false => self.value(value, &ty),
@@ -175,14 +205,24 @@ impl<'g, 'a> Writer<'g, 'a> {
                     (self.gen).note_let_size(&self.context, name.span, &ty, constraints, set_later);
 
                     // A temporary made just now for this value becomes the
-                    // name itself, rather than being copied into another.
-                    let fresh = self.handed_since(handed, &c);
+                    // name itself, rather than being copied into another, and
+                    // a large value that stays as it is shares its place.
+                    let fresh = self.handed_since(handed, &c)
+                        || (!set_later && self.shares_place(value, &c, &ty));
 
                     let held = match fresh {
                         true => c,
                         false => {
                             let variable = self.variable(&c_local(&name.name), &ty);
-                            self.copy_whole(&variable, &c, &ty);
+                            let advice = format!(
+                                "Use `{}` itself, or give it a smaller `Length`",
+                                value.text()
+                            );
+
+                            self.advising(None, advice, |writer| {
+                                writer.copy_whole(&variable, &c, &ty)
+                            });
+
                             variable
                         }
                     };
@@ -263,6 +303,13 @@ impl<'g, 'a> Writer<'g, 'a> {
                         continue;
                     }
 
+                    // A call that reads the `let` while it makes its result
+                    // makes it apart, and it's copied over the `let`.
+                    if let Some((what, advice)) = self.made_apart(&name.name, value) {
+                        self.copy_what = Some(what);
+                        self.copy_advice = Some(advice);
+                    }
+
                     // Any string or `Bytes` can be written into a field of its own size.
                     let c = match &kept_in_own_size {
                         Some(Type::SizedBytes(_)) => self.eval(value, None).0,
@@ -308,6 +355,15 @@ impl<'g, 'a> Writer<'g, 'a> {
             self.stable.remove(&c);
         }
 
+        // What the `let` kept in the result holds is what the function
+        // gives back.
+        if let Some(name) = result_let.and_then(|_| self.result_let.take()) {
+            if let Some((_, ty)) = self.lookup(&name) {
+                self.note_result("(*out)", &ty);
+            }
+        }
+
+        (self.at, self.copy_advice, self.copy_what) = outer_at;
         self.changing.pop();
 
         if keeps_nothing {
@@ -520,5 +576,13 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         self.line("return;");
+    }
+}
+
+/// Where `statement` is written, for an error about a copy it makes.
+fn statement_span(statement: &Statement) -> croft_syntax::Span {
+    match statement {
+        Statement::Let { name, .. } | Statement::Set(name, _) => name.span,
+        Statement::Expr(value) => value.span,
     }
 }

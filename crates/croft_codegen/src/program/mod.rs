@@ -101,6 +101,11 @@ impl<'a> Generator<'a> {
         self.too_long_errors()?;
         self.inferred_values.borrow_mut().clear();
         self.static_values.borrow_mut().clear();
+        self.large_copies.borrow_mut().clear();
+
+        // Which functions make their result in parts depends on sizes,
+        // which are settled now.
+        self.made_in_parts.borrow_mut().clear();
 
         let mut prototypes = Vec::new();
         let (defines, globals, init) = self.constants();

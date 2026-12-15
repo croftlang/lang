@@ -139,6 +139,17 @@ impl<'g, 'a> Writer<'g, 'a> {
 
             let place = format!("{target}.{}", c_field(name));
 
+            // A copy into the field says how to make the value there instead.
+            let outer_advice = self.copy_advice.clone();
+
+            if let Some(owner) = owner {
+                self.copy_advice = Some(format!(
+                    "A `{owner}` holds its own `{name}`. Make the value right where the \
+                     `{owner}` is made, or give it a smaller `Length`",
+                    owner = owner.name
+                ));
+            }
+
             let value = self.growing_into(length, |writer| match &given.value {
                 // Text turned into bytes no longer than the field holds is
                 // written straight into it.
@@ -151,7 +162,27 @@ impl<'g, 'a> Writer<'g, 'a> {
                 Some(value) if matches!(kept_in_own_size, Some(Type::SizedBytes(_))) => {
                     Some(writer.eval(value, None).0)
                 }
+                // A large string or `Bytes` from a call is written straight
+                // into the field, so it's never copied there.
+                Some(value)
+                    if matches!(value.kind, ExprKind::Call(..))
+                        && (kept_in_own_size.as_ref())
+                            .is_some_and(|kept| writer.gen.is_large(kept)) =>
+                {
+                    let kept = kept_in_own_size.clone().unwrap_or(Type::Unknown);
+                    writer.value_into(&place, value, &kept);
+                    None
+                }
                 Some(value) if kept_in_own_size.is_some() => Some(writer.view(value)),
+                // A large value is made straight in the field, and one read
+                // from a name is copied there, which is an error.
+                Some(value)
+                    if writer.gen.is_large(&field_type)
+                        && writer.gen.kept_error(&field_type).is_none() =>
+                {
+                    writer.value_into(&place, value, &field_type);
+                    None
+                }
                 Some(value) if owner.is_none() || writer.gen.is_scalar(&field_type) => {
                     Some(writer.value(value, &field_type))
                 }
@@ -181,7 +212,10 @@ impl<'g, 'a> Writer<'g, 'a> {
             }
 
             // A value assigned in place is already in its field.
-            let Some(value) = value else { continue };
+            let Some(value) = value else {
+                self.copy_advice = outer_advice;
+                continue;
+            };
 
             // Only an error has no owner here, and its field that holds an
             // error keeps it in a narrower type.
@@ -192,10 +226,12 @@ impl<'g, 'a> Writer<'g, 'a> {
 
             if let Some((_, members)) = kept {
                 self.copy_error(&format!("{target}.{}", c_field(name)), &value, &members);
+                self.copy_advice = outer_advice;
                 continue;
             }
 
             self.write_field(owner, target, name, &value);
+            self.copy_advice = outer_advice;
         }
     }
 

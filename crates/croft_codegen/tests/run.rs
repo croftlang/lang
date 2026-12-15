@@ -6449,3 +6449,61 @@ fn keeps_a_large_event_in_static_storage() {
 
     run_target_with_indexes_checked("static_events", "test");
 }
+
+/// A `let` over 64 KiB that an operation gives back is made straight in its
+/// caller's place, so a sequence of ten million letters is kept once, not
+/// twice, and its operation keeps nothing of its own. A map given back is
+/// emptied by clearing only the slots its entries fill, round after round,
+/// and a function that reads its argument before it starts its result can
+/// be given the argument's own place.
+#[test]
+fn makes_a_large_result_in_its_callers_place() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/large_results");
+    let output = generate(&source, "test", "large_results_c");
+    let c = fs::read_to_string(output.join("program.c")).unwrap();
+
+    // The C of the function named `name`, from its signature to its end.
+    let body = |name: &str| {
+        let start = c.find(&format!("\nvoid {name}(")).expect(name);
+        let end = c[start..].find("\n}\n").unwrap();
+
+        c[start..start + end].to_string()
+    };
+
+    for name in [
+        "Kept_Check_sequence",
+        "Kept_Check_dashes",
+        "Kept_Check_tally",
+    ] {
+        let function = body(name);
+
+        assert!(!function.contains("static "), "{function}");
+        assert!(!function.contains("croft_copy"), "{function}");
+    }
+
+    assert!(body("Kept_Check_tally").contains("croft_empty_map_int_int(&(*out));"));
+    assert!(body("Kept_Check_run").contains("Kept_Check_dashes(CROFT_VIEW(t_"));
+    fs::remove_dir_all(output).ok();
+
+    let program = support::check_program(&source);
+    let report = croft_codegen::size_report(&program, "test").unwrap();
+
+    let sequences: Vec<&str> = (report.static_values.iter())
+        .filter(|value| value.bytes >= 10000000)
+        .map(|value| value.holds.as_str())
+        .collect();
+
+    assert_eq!(
+        sequences,
+        [
+            "`letters` at main.croft:73, `same` at main.croft:76",
+            "`short` at main.croft:88"
+        ],
+        "{:?}",
+        report.static_values
+    );
+
+    assert!(report.static_data < 21000000, "{}", report.static_data);
+
+    run_target_with_indexes_checked("large_results", "test");
+}

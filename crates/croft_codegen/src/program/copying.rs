@@ -31,7 +31,9 @@ impl<'a> Generator<'a> {
         let parts = match ty {
             Type::String | Type::Text(_) | Type::Bytes | Type::SizedBytes(_) => true,
             Type::List(_) | Type::SizedList(..) => true,
-            Type::Map(..) | Type::Set(_) => self.sizes.index(ty).is_none(),
+            // One with a hash index is copied in parts only when it's large,
+            // which a program never does, but a large one is never cleared.
+            Type::Map(..) | Type::Set(_) => self.sizes.index(ty).is_none() || self.is_large(ty),
             Type::Option(_) | Type::Result(..) => true,
             Type::Named(named) => matches!(
                 named.kind,
@@ -64,17 +66,28 @@ impl<'a> Generator<'a> {
             ),
             Type::List(_) | Type::SizedList(..) | Type::Set(_) => format!(
                 "{to}.length = {from}.length; \
-                 croft_copy({to}.items, {from}.items, {from}.length * sizeof {from}.items[0]);"
+                 croft_copy({to}.items, {from}.items, {from}.length * sizeof {from}.items[0]);{}",
+                self.slots_copy(to, from, ty)
             ),
             Type::Map(..) => format!(
                 "{to}.length = {from}.length; \
                  croft_copy({to}.keys, {from}.keys, {from}.length * sizeof {from}.keys[0]); \
-                 croft_copy({to}.values, {from}.values, {from}.length * sizeof {from}.values[0]);"
+                 croft_copy({to}.values, {from}.values, {from}.length * sizeof {from}.values[0]);{}",
+                self.slots_copy(to, from, ty)
             ),
             _ => {
                 let name = self.copy_function(ty);
                 format!("{name}(&{to}, &{from});")
             }
+        }
+    }
+
+    /// The copy of the hash index of `from`, a map or set of `ty`, into
+    /// `to`, when it has one: whole, as its slots are spread at random.
+    fn slots_copy(&self, to: &str, from: &str, ty: &Type) -> String {
+        match self.sizes.index(ty) {
+            Some(_) => format!(" croft_copy({to}.slots, {from}.slots, sizeof {from}.slots);"),
+            None => String::new(),
         }
     }
 
