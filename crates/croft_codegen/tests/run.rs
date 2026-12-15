@@ -4616,6 +4616,86 @@ fn works_out_fallbacks_only_when_needed() {
     fs::remove_dir_all(output).ok();
 }
 
+/// `set m = m.set(k, m.get(k).unwrap_or(0) + 1)` looks `k` up once, in a
+/// map that goes through its keys and in one with a hash index, and counts
+/// as two lookups did: with the key another lookup reads, in a fallback,
+/// twice, through `contains`, around `debug`, in an aggregate's own map, and
+/// into a full map.
+#[test]
+fn looks_a_key_up_once_to_update_it() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/map_updates");
+    let output = generate(&source, "test", "map_updates");
+    let c = fs::read_to_string(output.join("program.c")).expect("program.c");
+
+    let function = |name: &str| {
+        let start = c.find(&format!("\nvoid Updates_{name}(")).expect(name);
+        let end = start + c[start..].find("\n}\n").expect("the function's end");
+        c[start..end].to_string()
+    };
+
+    let overfill = function("Check_overfill");
+    assert_eq!(
+        overfill.matches("croft_string_equal(").count(),
+        1,
+        "{overfill}"
+    );
+    assert_eq!(
+        overfill.matches("croft_string_copy(").count(),
+        1,
+        "{overfill}"
+    );
+
+    let mark = function("Tally_Mark");
+    assert_eq!(mark.matches("CROFT_SLOT(").count(), 1, "{mark}");
+
+    let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let ran = std::process::Command::new(output.join("program"))
+        .output()
+        .expect("the program runs");
+
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "others 0 28\nothers 1 26\nothers 2 26\nothers 3 27\nothers 4 25\nothers 5 26\nothers 6 27\ncounted 5 41 7 50\n"
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stderr),
+        "updates.croft:75: small.get(\"a\") = Some(34)\nupdates.croft:76: small.get(\"f\") = None\n"
+    );
+    assert!(ran.status.success());
+    fs::remove_dir_all(output).ok();
+
+    let output = generate(&source, "full", "map_updates_full");
+    let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let ran = std::process::Command::new(output.join("program"))
+        .output()
+        .expect("the program runs");
+
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stderr),
+        "Check.overfill: let small must satisfy Length(0, 8)\n"
+    );
+    assert_eq!(ran.status.code(), Some(1));
+    fs::remove_dir_all(output).ok();
+}
+
 /// An option's `map` keeps the string or `Bytes` its lambda gives in that
 /// value's own size: a one-letter field is copied
 /// whole into a one-letter option, not into a full string through

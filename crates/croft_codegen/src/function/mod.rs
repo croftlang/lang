@@ -249,6 +249,10 @@ pub struct Writer<'g, 'a> {
     /// Variables on the stack holding a large map or set, cleared when the
     /// function starts, so they always hold one.
     pub(crate) cleared_first: Vec<String>,
+    /// The key `set m = m.set(k, ...)` looked up before working out the
+    /// new value, so a `get` or `contains` of the same key in it reads
+    /// where that found it (see `map::set_key_in_place`).
+    looked_up: Option<map::LookedUp>,
 }
 
 impl<'g, 'a> Writer<'g, 'a> {
@@ -301,6 +305,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             result_let: None,
             body_block: false,
             cleared_first: Vec::new(),
+            looked_up: None,
         }
     }
 }
