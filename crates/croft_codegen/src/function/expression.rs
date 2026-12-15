@@ -272,7 +272,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
                 // The message asks for room for the whole literal, even one
                 // longer than any string the program keeps.
-                let whole = Type::Text(text.len().min(usize::from(u16::MAX)) as u16);
+                let whole = Type::Text(text.len().min(self.gen.max_length() as usize) as u32);
                 let message = self.too_long_message(target, &whole, ty, &plain);
 
                 self.line(format!("CROFT_CHECK(0, {message});"));

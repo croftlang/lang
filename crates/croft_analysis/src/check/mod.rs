@@ -141,9 +141,9 @@ impl<'a> Checker<'a> {
     fn shortest_strings(&self) -> (usize, Option<String>) {
         let stored =
             (self.program.contexts.values()).any(|context| !context.repositories.is_empty());
-        let room = |strings: u16| match stored {
-            true => usize::from(strings.max(12)),
-            false => usize::from(strings),
+        let room = |strings: u32| match stored {
+            true => strings.max(12) as usize,
+            false => strings as usize,
         };
 
         let targets = (self.program.manifest.iter()).flat_map(|manifest| &manifest.targets);
@@ -163,11 +163,8 @@ impl<'a> Checker<'a> {
         let shortest = targets.min_by_key(|target| target.bytes_length);
 
         match shortest {
-            Some(target) => (
-                usize::from(target.bytes_length),
-                Some(target.name.name.clone()),
-            ),
-            None => (usize::from(crate::manifest::DEFAULT_BYTES_LENGTH), None),
+            Some(target) => (target.bytes_length as usize, Some(target.name.name.clone())),
+            None => (crate::manifest::DEFAULT_BYTES_LENGTH as usize, None),
         }
     }
 

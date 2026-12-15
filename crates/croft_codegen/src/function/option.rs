@@ -119,7 +119,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
             // A borrowed string, or else the literal, which stays put too.
             if let Type::Borrowed(bound) = item {
-                let ty = Type::Borrowed((*bound).max(length as u16));
+                let ty = Type::Borrowed((*bound).max(length as u32));
                 let temp = self.temp(&ty);
 
                 self.line(format!(

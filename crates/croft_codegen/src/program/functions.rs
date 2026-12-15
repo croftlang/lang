@@ -6,7 +6,7 @@ use croft_analysis::Type;
 use croft_syntax::ast::{ConstraintUse, Expr, ExprKind, TypeExpr};
 
 use super::constraints::{CheckPlace, Checked};
-use super::inference::{is_inferable, TooLong, TooLongPlace, MOST_HELD};
+use super::inference::{is_inferable, TooLong, TooLongPlace};
 
 use super::closure::CAPTURED_PARAMETER;
 use crate::function::{Returns, Writer};
@@ -392,7 +392,7 @@ impl<'a> Generator<'a> {
         let bytes = is_bytes(returned);
         let most = if bytes { asked.1 } else { asked.0 };
 
-        if !inferred || !is_inferable(returned) || most <= MOST_HELD {
+        if !inferred || !is_inferable(returned) || most <= self.max_length() {
             return;
         }
 

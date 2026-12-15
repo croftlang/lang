@@ -89,6 +89,9 @@ pub struct Sizes {
     /// `DEFAULT_LIST_CAPACITY`, unless size hints moved it to see which
     /// sizes come from it.
     pub default_list: i64,
+    /// The most a string, `Bytes`, list, map or set holds on the target:
+    /// its `max_length`. No size worked out here is more.
+    pub max_length: i64,
     /// The longest list of each item type any constraint allows.
     list_capacity: HashMap<Type, i64>,
     /// The most entries each type of map can hold.
@@ -119,6 +122,7 @@ impl Sizes {
             alignment: i64::from(target.alignment),
             struct_alignment: i64::from(target.struct_alignment),
             default_list,
+            max_length: i64::from(target.max_length()),
             list_capacity: HashMap::new(),
             map_capacity: HashMap::new(),
             set_capacity: HashMap::new(),
@@ -201,10 +205,10 @@ impl Sizes {
             sizes.bytes_largest = sizes.bytes_largest.max(*asked);
         }
 
-        // Every length is kept in 16 bits. `croft check` reports a longer
-        // `Length`, so this only keeps a size worked out some other way from
-        // wrapping.
-        let most = i64::from(u16::MAX);
+        // No length is more than the target's `max_length`. `croft check`
+        // reports a longer `Length`, so this only keeps a size worked out
+        // some other way from wrapping.
+        let most = sizes.max_length;
 
         sizes.bytes_largest = sizes.bytes_largest.min(most);
         sizes.string_largest = sizes.string_largest.min(most);

@@ -354,6 +354,31 @@ fn a_target_sizes_strings_without_a_length() {
     }
 }
 
+/// Every target's `max_length` is 65535 for now, so `strings_length` and
+/// `bytes_length` reach it and go no further, even given a number past 32
+/// bits.
+#[test]
+fn a_target_holds_no_more_than_its_max_length() {
+    let text = "[package]\nname = \"game\"\n\n[target.desktop]\nstrings_length = 65535\nbytes_length = 65535\n";
+    let manifest = Manifest::parse(text, SourceId(1)).unwrap();
+    let desktop = manifest.target("desktop").unwrap();
+
+    assert_eq!(desktop.max_length(), 65535);
+    assert_eq!(desktop.strings_length, 65535);
+    assert_eq!(desktop.bytes_length, 65535);
+
+    for wrong in ["70000", "4294967296"] {
+        let text =
+            format!("[package]\nname = \"game\"\n\n[target.desktop]\nstrings_length = {wrong}\n");
+        let error = Manifest::parse(&text, SourceId(1)).unwrap_err();
+
+        assert_eq!(
+            error.message,
+            format!("`strings_length` is {wrong}, but a string holds from 1 to 65535 characters")
+        );
+    }
+}
+
 /// A target says how many tasks can run at once, 16 unless it sets
 /// `tasks`, from 1 to 65535.
 #[test]

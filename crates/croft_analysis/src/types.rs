@@ -31,22 +31,22 @@ pub enum Type {
     /// A string that holds at most this many characters. Only code
     /// generation makes one, once it has worked out how long a string can
     /// be; the checker never does, so every rule about `String` sees it as one.
-    Text(u16),
+    Text(u32),
     /// At most this many characters borrowed from a string that stays put
     /// until the function returns, such as each part of a `split`. Only code
     /// generation makes one.
-    Borrowed(u16),
+    Borrowed(u32),
     /// A sequence of bytes, each from 0 to 255: file contents, a save, a
     /// network message.
     Bytes,
     /// Bytes that hold at most this many values. Only code generation makes
     /// one, as it does `Text` for a string; the checker sees it as `Bytes`.
-    SizedBytes(u16),
+    SizedBytes(u32),
     Unit,
     List(Box<Type>),
     /// A list that holds at most this many items. Only code generation makes
     /// one, as it does `Text` for a string; the checker sees it as a `List`.
-    SizedList(Box<Type>, u16),
+    SizedList(Box<Type>, u32),
     /// Keys, each with a value, such as how many of each item the player holds.
     Map(Box<Type>, Box<Type>),
     /// Items of one type, each held once, such as the rooms a player has seen.

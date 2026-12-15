@@ -350,7 +350,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 items.len(),
                 format!("has {}", counted(items.len(), "item")),
                 "a list constant",
-                (usize::from(DEFAULT_LIST_LENGTH), None),
+                (DEFAULT_LIST_LENGTH as usize, None),
                 DEFAULT_LIST_LENGTH,
             ),
             _ => return,
@@ -361,7 +361,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         }
 
         let on = match target {
-            Some(target) if room != usize::from(default) => format!(" on the `{target}` target"),
+            Some(target) if room != default as usize => format!(" on the `{target}` target"),
             _ => String::new(),
         };
 
