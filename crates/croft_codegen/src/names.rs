@@ -301,7 +301,7 @@ impl<'a> Generator<'a> {
             Type::Named(_) if self.model.is_error(ty) => Type::Errors(Vec::new()),
             Type::List(item) => Type::list(self.canonical(item)),
             Type::SizedList(item, length) => {
-                self.list_type(self.canonical(item), i64::from(*length))
+                self.list_with_room(self.canonical(item), i64::from(*length))
             }
             Type::Map(key, value) => Type::map(self.canonical(key), self.canonical(value)),
             Type::Set(item) => Type::set(self.canonical(item)),

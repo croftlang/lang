@@ -1,0 +1,29 @@
+// `map` over a map's `values` gives a list with room for every value, though
+// lists of what the lambda gives hold only 16 by default.
+context Mapping
+
+import { Map } from Std.Collections
+
+value Tally {
+  n: Int
+}
+
+error WrongAnswer
+
+fn check(holds: Bool): Result<Unit, WrongAnswer> = {
+  if holds {
+    Ok(Unit)
+  }
+  Err(WrongAnswer)
+}
+
+service Check {
+  fn run(): Result<Unit, WrongAnswer> = {
+    let counts: Map<Int, Int> where Length(0, 64) = [:]
+    loop (let i where Range(0, 39)) {
+      set counts = counts.set(i, i * 2)
+    }
+    let tallies = counts.values().map(v -> Tally { n: v })
+    check(tallies.length() == 40 && tallies.sum(t -> t.n) == 1560)
+  }
+}

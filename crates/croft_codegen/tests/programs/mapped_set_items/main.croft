@@ -1,0 +1,29 @@
+// `map` over a set's `items` gives a list with room for every item, though
+// lists of what the lambda gives hold only 16 by default.
+context Mapping
+
+import { Set } from Std.Collections
+
+value Tally {
+  n: Int
+}
+
+error WrongAnswer
+
+fn check(holds: Bool): Result<Unit, WrongAnswer> = {
+  if holds {
+    Ok(Unit)
+  }
+  Err(WrongAnswer)
+}
+
+service Check {
+  fn run(): Result<Unit, WrongAnswer> = {
+    let seen: Set<Int> where Length(0, 64) = []
+    loop (let i where Range(0, 39)) {
+      set seen = seen.add(i)
+    }
+    let tallies = seen.items().map(i -> Tally { n: i })
+    check(tallies.length() == 40 && tallies.sum(t -> t.n) == 780)
+  }
+}

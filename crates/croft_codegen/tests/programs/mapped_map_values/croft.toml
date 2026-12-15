@@ -1,0 +1,5 @@
+[package]
+name = "mapped_map_values"
+
+[target.test]
+main = "Check.run"

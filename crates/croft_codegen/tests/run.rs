@@ -2863,6 +2863,94 @@ fn keeps_lists_in_the_size_they_can_need() {
     run_program("bounded_lists");
 }
 
+/// Builds a program in `tests/programs` with every index into an array of
+/// known size checked, stopping it at once on one past the end, and runs
+/// it. A write past a list's items can land in other variables without
+/// changing what the program prints, so its own checks alone can't show it.
+fn run_with_indexes_checked(name: &str) {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/programs")
+        .join(name);
+
+    let output = generate(&source, "test", name);
+
+    let built = compile(
+        &output,
+        &[
+            "-fsanitize=bounds",
+            "-fsanitize-undefined-trap-on-error",
+            "croft_runtime.c",
+            "program.c",
+            "-o",
+            "program",
+        ],
+    );
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let ran = std::process::Command::new(output.join("program"))
+        .output()
+        .expect("it runs");
+
+    assert!(
+        ran.status.success(),
+        "{name} stopped ({:?}): {}",
+        ran.status,
+        String::from_utf8_lossy(&ran.stderr)
+    );
+
+    fs::remove_dir_all(output).ok();
+}
+
+/// `map` over a map's `keys` has room for every key, though lists of what
+/// the lambda gives hold fewer by default.
+#[test]
+fn maps_every_key_of_a_map() {
+    run_with_indexes_checked("mapped_map_keys");
+}
+
+/// `map` over a map's `values` has room for every value.
+#[test]
+fn maps_every_value_of_a_map() {
+    run_with_indexes_checked("mapped_map_values");
+}
+
+/// `map` over a set's `items` has room for every item.
+#[test]
+fn maps_every_item_of_a_set() {
+    run_with_indexes_checked("mapped_set_items");
+}
+
+/// `map` over a list longer than lists of what the lambda gives has room
+/// for every item, and the answer goes on into fields, parameters, results
+/// and other list methods.
+#[test]
+fn maps_every_item_of_a_long_list() {
+    run_with_indexes_checked("mapped_lists");
+}
+
+/// A map's `keys` and `values` have room for every entry, though a `Length`
+/// elsewhere keeps lists of the same items shorter than the map.
+#[test]
+fn gives_every_key_past_a_shorter_list_length() {
+    run_with_indexes_checked("map_keys_past_list_length");
+}
+
+/// A set's `items` has room for every item, though a `Length` elsewhere
+/// keeps lists of the same items shorter than the set.
+#[test]
+fn gives_every_item_past_a_shorter_list_length() {
+    run_with_indexes_checked("set_items_past_list_length");
+}
+
 /// A list literal joined to a list takes that list's items when its
 /// literals fit them, and one compared with a list of strings is read
 /// item by item in place, so no list is copied to make their items match.

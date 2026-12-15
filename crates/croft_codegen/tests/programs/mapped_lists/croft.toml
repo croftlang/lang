@@ -1,0 +1,5 @@
+[package]
+name = "mapped_lists"
+
+[target.test]
+main = "Check.run"
