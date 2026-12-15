@@ -1,0 +1,5 @@
+[package]
+name = "proven_ranges"
+
+[target.test]
+main = "Proven.Start.run"

@@ -711,6 +711,33 @@ fn keeps_a_result_in_its_range_where_int_has_16_bits() {
     runs_cases_as_on_the_desktop("result_ranges", &RESULT_RANGES);
 }
 
+/// The cases of the `proven_ranges` program, the same as its desktop test
+/// in run.rs runs.
+const PROVEN_RANGES: [&str; 14] = [
+    "square 3",
+    "square 50",
+    "square 51",
+    "square -5",
+    "square 200",
+    "halved 100",
+    "halved 101",
+    "halved -1",
+    "second 2",
+    "second 4",
+    "second 1",
+    "second 0",
+    "tripled 100",
+    "tripled 101",
+];
+
+/// A function leaves out the `Range` checks its calls proved, and gives
+/// the same answers and stops with the same messages where `int` has 16
+/// bits as on the desktop.
+#[test]
+fn leaves_out_proven_range_checks_where_int_has_16_bits() {
+    runs_cases_as_on_the_desktop("proven_ranges", &PROVEN_RANGES);
+}
+
 /// Runs each case of the program `name`, with its `test` target, on z88dk
 /// and on the desktop, and expects the same from both.
 fn runs_cases_as_on_the_desktop(name: &str, cases: &[&str]) {

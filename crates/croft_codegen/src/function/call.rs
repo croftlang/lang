@@ -6,8 +6,10 @@ use croft_analysis::types::Resolved;
 use croft_analysis::{Meaning, Type};
 use croft_syntax::ast::{Argument, Expr, ExprKind};
 
+use super::map::sets_nothing;
 use super::{Into, Writer};
 use crate::names::c_name;
+use crate::program::proven_ranges::PROVEN;
 use crate::types::bounds::{is_bytes, unbounded};
 
 impl<'g, 'a> Writer<'g, 'a> {
@@ -115,19 +117,58 @@ impl<'g, 'a> Writer<'g, 'a> {
     }
 
     /// Calls `found`, which may be given a place its arguments read from
-    /// unless it can write its result in parts.
+    /// unless it can write its result in parts. A call that `proven` every
+    /// `Range` the function could leave out is named for that, until every
+    /// call is written (see `program/proven_ranges.rs`).
     fn call_declared_to(
         &mut self,
         found: &Resolved,
-        passed: Vec<String>,
+        (passed, proven): (Vec<String>, bool),
         result: &Type,
         into: Into<'_>,
     ) -> String {
+        let name = match proven {
+            true => format!("{PROVEN}{}", c_name(found)),
+            false => c_name(found),
+        };
+
         if self.gen.made_in_parts(found) {
-            return self.call_to(&c_name(found), passed, result, into);
+            return self.call_to(&name, passed, result, into);
         }
 
-        self.call_sharing(&c_name(found), passed, result, into)
+        self.call_sharing(&name, passed, result, into)
+    }
+
+    /// Whether every argument of a call to `found` given to a parameter
+    /// with a constant `Range` is already known to be inside it, so the
+    /// function needn't check it. Working out an argument mustn't be able
+    /// to `set` anything, so what's known of each holds at the call.
+    fn proves_ranges(
+        &self,
+        found: &Resolved,
+        arguments: &[Argument],
+        parameters: &[(String, Type)],
+    ) -> bool {
+        let provable = self.gen.provable_ranges(found);
+
+        if provable.is_empty() || !arguments.iter().all(|a| sets_nothing(&a.value)) {
+            return false;
+        }
+
+        let names: Vec<String> = parameters.iter().map(|(name, _)| name.clone()).collect();
+        let values = self.ordered(arguments, &names);
+
+        provable.iter().all(|(index, spans)| {
+            let known = values
+                .get(*index)
+                .copied()
+                .flatten()
+                .and_then(|value| self.range_of(value));
+
+            known.is_some_and(|known| {
+                (spans.iter()).all(|span| known.low >= span.low && known.high <= span.high)
+            })
+        })
     }
 
     /// A call to a function, translation, constraint, service or
@@ -163,7 +204,8 @@ impl<'g, 'a> Writer<'g, 'a> {
             return self.call_constraint(found, passed, into);
         }
 
-        let passed = self.pass_to(arguments, &parameters, found);
+        let proven = self.proves_ranges(found, arguments, &parameters);
+        let passed = (self.pass_to(arguments, &parameters, found), proven);
 
         let result = match self.gen.result_of(found) {
             Some(result) => self.gen.keep_bound(&result, ty),
@@ -180,7 +222,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.line(format!("{mark} = croft_events_mark();"));
 
         let result = if self.task && self.gen.facts.stepped.contains(found) {
-            self.step_call(found, passed, &result, into)
+            self.step_call(found, passed.0, &result, into)
         } else {
             self.call_declared_to(found, passed, &result, into)
         };

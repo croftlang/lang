@@ -305,7 +305,19 @@ impl<'a> Generator<'a> {
 
         // Every copy of a constraint shares one check of its arguments.
         if let Some(call) = self.argument_check(&c_name(found), &place, &checked) {
-            writer.line(&call);
+            let provable = match is_own && !task {
+                true => self.provable_ranges(found),
+                false => Vec::new(),
+            };
+
+            match provable.is_empty() {
+                true => writer.line(&call),
+                false => {
+                    let rest = self.unproven_check(found, &place, &checked);
+                    let assumed = self.assumed_ranges(found, &provable);
+                    writer.line(self.proven_check_line(&c_name(found), (call, rest), assumed));
+                }
+            }
         }
 
         writer.constraint_failures(&checked);

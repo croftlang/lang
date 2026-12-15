@@ -37,6 +37,8 @@ mod load_checks;
 mod lookup;
 /// The C `main` function.
 mod main;
+/// `Range` checks a function's callers have already made.
+pub(crate) mod proven_ranges;
 /// Repositories.
 mod repository;
 /// Which functions may write their result in parts.
@@ -108,29 +110,54 @@ impl<'a> Generator<'a> {
         // Which functions make their result in parts depends on sizes,
         // which are settled now.
         self.made_in_parts.borrow_mut().clear();
+        self.proven_ranges.borrow_mut().clear();
 
         let mut prototypes = Vec::new();
-        let (defines, globals, init) = self.constants();
-        let functions = self.functions(&mut prototypes);
-        let tasks = self.tasks(&mut prototypes);
-        let channels = self.channels(&mut prototypes);
-        let commands = self.commands(&mut prototypes);
-        let events = self.events(&mut prototypes);
-        let (adapter_state, adapters) = self.adapters(&mut prototypes);
-        let repositories = self.repositories(&mut prototypes);
-        let serializers = self.serializer_functions();
-        let storage = self.builtin_storage();
-        let main = self.main_function();
+        let (defines, globals, mut init) = self.constants();
+        let mut functions = self.functions(&mut prototypes);
+        let mut tasks = self.tasks(&mut prototypes);
+        let mut channels = self.channels(&mut prototypes);
+        let mut commands = self.commands(&mut prototypes);
+        let mut events = self.events(&mut prototypes);
+        let (adapter_state, mut adapters) = self.adapters(&mut prototypes);
+        let mut repositories = self.repositories(&mut prototypes);
+        let mut serializers = self.serializer_functions();
+        let mut storage = self.builtin_storage();
+        let mut main = self.main_function();
         let error_names = self.error_names(&mut prototypes);
-        let copies = self.constraint_copies(&mut prototypes);
-        let lifted = self.lifted_functions(&mut prototypes);
-        let chains = self.chain_functions(&mut prototypes);
-        let adapters_of_values = self.adapter_functions(&mut prototypes);
+        let mut copies = self.constraint_copies(&mut prototypes);
+        let mut lifted = self.lifted_functions(&mut prototypes);
+        let mut chains = self.chain_functions(&mut prototypes);
+        let mut adapters_of_values = self.adapter_functions(&mut prototypes);
         let event_definition = self.event_definition();
-        let equalities = self.equality_functions(&mut prototypes);
-        let debugs = self.debug_functions(&mut prototypes);
-        let sorts = self.sort_functions(&mut prototypes);
-        let copy_functions = self.copy_functions(&mut prototypes);
+        let mut equalities = self.equality_functions(&mut prototypes);
+        let mut debugs = self.debug_functions(&mut prototypes);
+        let mut sorts = self.sort_functions(&mut prototypes);
+        let mut copy_functions = self.copy_functions(&mut prototypes);
+
+        // A function's argument check, once every call to it is written.
+        self.settle_proven_ranges(&mut [
+            &mut init,
+            &mut functions,
+            &mut tasks,
+            &mut channels,
+            &mut commands,
+            &mut events,
+            &mut adapters,
+            &mut repositories,
+            &mut serializers,
+            &mut storage,
+            &mut main,
+            &mut copies,
+            &mut lifted,
+            &mut chains,
+            &mut adapters_of_values,
+            &mut equalities,
+            &mut debugs,
+            &mut sorts,
+            &mut copy_functions,
+        ]);
+
         let (check_prototypes, checks) = self.check_functions();
         let standard_natives = self.standard_natives();
 

@@ -152,6 +152,16 @@ void croft_fail(const char *message);
    the compiler couldn't work out, or a value with no room left. */
 #define CROFT_CHECK(condition, message) if (!(condition)) croft_fail(message)
 
+/* Tells the C compiler that a condition holds, with no check, where every
+   call has already checked it: a parameter's `Range` that every caller
+   proved. GCC and Clang can then use it as they would a check's. Other
+   compilers are told nothing. */
+#if defined(__clang__) || (defined(__GNUC__) && (__GNUC__ > 4 || (__GNUC__ == 4 && __GNUC_MINOR__ >= 5)))
+#define CROFT_ASSUME(condition) if (!(condition)) __builtin_unreachable()
+#else
+#define CROFT_ASSUME(condition)
+#endif
+
 /* Sets every byte of a value to zero, so unused parts are never read unset. */
 void croft_clear(void *value, unsigned int size);
 void croft_copy(void *to, const void *from, unsigned int size);
