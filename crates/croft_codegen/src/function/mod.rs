@@ -246,6 +246,10 @@ pub struct Writer<'g, 'a> {
     /// Whether the next block written into `(*out)` is the function's body,
     /// whose last `let` may be kept in `(*out)` from the start.
     pub(crate) body_block: bool,
+    /// The function that checks the result against its constraints, called
+    /// wherever the function gives its value back: at the end, and at each
+    /// guard that returns early.
+    pub(crate) result_check: Option<String>,
     /// Variables on the stack holding a large map or set, cleared when the
     /// function starts, so they always hold one.
     pub(crate) cleared_first: Vec<String>,
@@ -304,6 +308,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             with_advice: None,
             result_let: None,
             body_block: false,
+            result_check: None,
             cleared_first: Vec::new(),
             looked_up: None,
         }

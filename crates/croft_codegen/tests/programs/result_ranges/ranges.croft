@@ -1,0 +1,22 @@
+// A function's result `Range` is checked wherever the function gives back
+// its value: at its last line, and at each `if` that gives one back early.
+// The number comes from the arguments, so it's only known while running.
+context Ranges {
+  import { to_int } from Std.Text
+
+  fn capped(a: Int): Int where Range(0, 10) = {
+    if a > 10 {
+      a * 10
+    }
+    a
+  }
+
+  service Start {
+    fn run(): Unit {
+      calls { Arguments, Console }
+    } = {
+      let a = Arguments.all().first().unwrap_or("0").to_int().unwrap_or(0)
+      Console.print(capped(a).to_string())
+    }
+  }
+}

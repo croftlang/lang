@@ -314,6 +314,9 @@ impl<'a> Generator<'a> {
         let before = self.start_asking();
 
         if let Some(body) = body {
+            writer.result_check =
+                self.result_check(name, &place, &result, return_constraints, result_written);
+
             let length = writer.result_length(&found.context, return_constraints, &result);
 
             // A copy the body makes is an error at its line, or at the
@@ -324,12 +327,7 @@ impl<'a> Generator<'a> {
             let value =
                 writer.growing_into(length, |writer| writer.value_into("(*out)", body, &result));
 
-            if let Some(check) =
-                self.result_check(name, &place, &result, return_constraints, result_written)
-            {
-                let passed = writer.pass(value.clone(), &result);
-                writer.line(format!("{check}({passed});"));
-            }
+            writer.check_result(&value, &result);
         }
 
         writer.wait_for_tasks();
