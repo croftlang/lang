@@ -1,0 +1,64 @@
+// Values over 64 KiB that stay on the stack, though lengths have 32 bits,
+// because a call of their function can start while another is going: a
+// step that a chain lists twice runs inside itself, and in a program that
+// spawns tasks, a task can call an operation while an earlier call of it
+// waits. A function that never runs twice at once keeps its value static.
+context Again
+
+const ROOM: Int = 20000
+
+error WrongAnswer
+
+signature Finish(numbers: List<Int> where Length(0, ROOM)): Int
+signature Step(numbers: List<Int> where Length(0, ROOM), next: Next<Finish>): Int
+
+fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+  if ok {
+    Ok(Unit)
+  }
+  Err(WrongAnswer)
+}
+
+fn first(numbers: List<Int> where Length(0, ROOM)): Int = numbers.get(0).unwrap_or(0)
+
+// Keeps a list of up to ROOM numbers, `numbers` doubled, while the rest of
+// its chain runs, and reads it again afterwards.
+fn doubling(numbers: List<Int> where Length(0, ROOM), next: Next<Finish>): Int = {
+  let doubled = numbers.map(n -> n * 2)
+  next(doubled) + first(doubled)
+}
+
+const STEPS: List<Step> where Length(0, 2) = [doubling, doubling]
+
+// A large value in a function, which nothing runs twice at once.
+fn tripled_sum(numbers: List<Int> where Length(0, ROOM)): Int = {
+  let tripled = numbers.map(n -> n * 3)
+  tripled.fold(0, (total, n) -> total + n)
+}
+
+service Checks {
+  // A large value in an operation of a program that spawns tasks.
+  fn count(n: Int where Range(0, ROOM)): Int = {
+    let items: List<Int> where Length(0, ROOM) = []
+    loop (let i where Range(0, n - 1)) {
+      set items = items + [i]
+    }
+    items.length()
+  }
+
+  fn counted(n: Int where Range(0, ROOM)) = {
+    let total = count(n)
+    if total != n {
+      Unit
+    }
+  }
+
+  fn run(): Result<Unit, WrongAnswer> = {
+    spawn counted(3)
+    check(count(5) == 5)?
+    check(tripled_sum([1, 2]) == 9)?
+    // The first step keeps [2] while the second keeps [4]: 4 from the end,
+    // then 4 and 2 on the way back.
+    check(STEPS.run([1], first) == 10)
+  }
+}

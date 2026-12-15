@@ -69,6 +69,7 @@ impl<'a> Generator<'a> {
         let mut writer = Writer::new(self, &found.context, Returns::Command);
         writer.label = format!("{}.{}", found.name, command.name.name);
         writer.aggregate = Some(found.name.clone());
+        writer.keeps_static = self.keeps_static(found, &parameters).then(|| name.clone());
 
         let declared_fields = self.model.fields(found);
 
@@ -160,6 +161,7 @@ impl<'a> Generator<'a> {
         writer.label = format!("{}.{}", found.name, factory.name.name);
         writer.aggregate = Some(found.name.clone());
         writer.factory = true;
+        writer.keeps_static = self.keeps_static(found, &parameters).then(|| name.clone());
 
         let made = writer.raw_variable("self", &self.c_type(&aggregate_type));
         let mark = writer.raw_variable("mark", "croft_u16");

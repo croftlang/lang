@@ -9,7 +9,7 @@ use croft_analysis::{Facts, Model, Program, Type};
 
 use crate::program::inference::{Inferred, Seen};
 use crate::program::serialize::Serializer;
-use crate::report::InferredValue;
+use crate::report::{InferredValue, StaticDeclared};
 use crate::size_hints::Observed;
 use crate::target_rules::{program_rules, TargetError};
 use crate::types::memory::Layout;
@@ -127,6 +127,9 @@ pub struct Generator<'a> {
     /// Each `let` kept in its inferred size in the final C, with the
     /// function it's in, so a stack too deep can name the largest.
     pub(crate) inferred_values: RefCell<Vec<InferredValue>>,
+    /// Each value the final C keeps in static storage rather than on the
+    /// stack, so `croft size` can name it.
+    pub(crate) static_values: RefCell<Vec<StaticDeclared>>,
     /// Whether writing notes each value given to a field and what each
     /// function's body gives back, for size hints.
     pub(crate) observing: Cell<bool>,
@@ -311,6 +314,7 @@ impl<'a> Generator<'a> {
             settling: Cell::default(),
             let_sources: RefCell::default(),
             inferred_values: RefCell::default(),
+            static_values: RefCell::default(),
             observing: Cell::default(),
             observed: RefCell::default(),
         };

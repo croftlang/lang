@@ -272,11 +272,13 @@ fn an_unknown_target_lists_the_targets() {
 /// and a stack over the default 1 MiB is reported at the domain.
 #[test]
 fn checks_the_desktop_target_of_a_project_without_croft_toml() {
+    // `work` keeps twenty lists of up to 1800 strings, each under 64 KiB,
+    // so they stay on the stack and take more than its 1 MiB.
     let source = "\
 context Probe {
   export { Start }
 
-  fn work(items: List<String> where Length(0, 40000)): Int = items.reverse().length()
+  fn work(items: List<String> where Length(0, 1800)): Int = items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length()
 
   service Start {
     export { run }
@@ -313,7 +315,7 @@ domain Big {
         "{lines:#?}"
     );
 
-    let small = source.replace("40000", "4");
+    let small = source.replace("1800", "4");
     fs::write(folder.join("main.croft"), small).unwrap();
 
     let output = croft(&folder, &["check"]);
@@ -480,38 +482,26 @@ fn reports_a_length_past_max_length_on_its_targets_only() {
     fs::remove_dir_all(&folder).ok();
 }
 
-/// A list of 100,000 numbers, 400 KB, fits the desktop's stack when it's
-/// left at 1 MiB, so it builds. One of 300,000 doesn't: the stack check
-/// stops it, as it stops any frame too large, naming the function.
+/// Lists of 100,000 and 300,000 numbers, 400 KB and 1.2 MB, build on the
+/// desktop with its stack left at 1 MiB: a value over 64 KiB is kept in
+/// static storage there, so it takes none of the stack.
 #[test]
-fn a_list_past_65535_items_builds_when_it_fits_the_stack() {
+fn a_list_past_65535_items_builds_in_static_storage() {
     let desktop = "[package]\nname = \"probe\"\n\n[target.desktop]\nmain = \"Start.run\"\n";
 
-    let folder = project("long_list_fits", &long_list(100000), Some(desktop));
-    let output = croft(&folder, &["check"]);
-    assert_eq!(output.status.code(), Some(0), "{}", errors(&output));
+    for (name, most) in [("long_list", 100000), ("longer_list", 300000)] {
+        let folder = project(name, &long_list(most), Some(desktop));
+        let output = croft(&folder, &["check"]);
+        assert_eq!(output.status.code(), Some(0), "{}", errors(&output));
 
-    let compile = croft(&folder, &["compile"]);
-    assert_eq!(compile.status.code(), Some(0), "{}", errors(&compile));
-    fs::remove_dir_all(&folder).ok();
+        let compile = croft(&folder, &["compile"]);
+        assert_eq!(compile.status.code(), Some(0), "{}", errors(&compile));
 
-    let folder = project("long_list_too_deep", &long_list(300000), Some(desktop));
-    let output = croft(&folder, &["check"]);
-    let lines = error_lines(&output);
+        let c = fs::read_to_string(folder.join("target/croft/desktop/program.c")).unwrap();
+        assert!(c.contains("    static croft_list_int t;"), "{c}");
 
-    assert_eq!(output.status.code(), Some(1), "{}", errors(&output));
-    assert_eq!(lines.len(), 1, "{lines:#?}");
-    assert!(
-        lines[0]
-            .starts_with("./croft.toml:4:9: error: the deepest stack on `desktop` takes at least "),
-        "{lines:#?}"
-    );
-    assert!(
-        lines[0].contains("where `Probe_Start_run` alone takes 1200025"),
-        "{lines:#?}"
-    );
-
-    fs::remove_dir_all(&folder).ok();
+        fs::remove_dir_all(&folder).ok();
+    }
 }
 
 /// An aggregate kept in storage with a string, `Bytes`, list, map or set

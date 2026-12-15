@@ -3,9 +3,23 @@
 use std::collections::HashMap;
 
 use croft_analysis::Type;
+use croft_syntax::Span;
 
 use super::{Into, Returns, Writer};
+use crate::names::source_place;
+use crate::report::StaticDeclared;
 use crate::types::bounds::has_bound;
+use crate::types::memory::Layout;
+
+/// The most bytes one value takes on the stack on a target whose lengths
+/// are 32 bits: a larger one is kept in static storage instead, with no
+/// change to the program. It's a sixteenth of the default `stack` of 1 MiB,
+/// so the values left on the stack can't add up past it quickly, and few
+/// programs have a value this big, so their C doesn't change and their
+/// small values still share the stack between functions that never run
+/// together. A target with 16-bit lengths keeps every value on the stack,
+/// as it always has.
+pub(crate) const MOST_ON_STACK: i64 = 64 * 1024;
 
 impl<'g, 'a> Writer<'g, 'a> {
     /// Declares a C variable with a name not used yet in this function.
@@ -19,9 +33,88 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         let c_type = self.gen.c_type(ty);
-        self.declarations.push(format!("    {c_type} {name};"));
+        self.declare(&c_type, &name, "", |writer| writer.gen.memory_size(ty));
 
         self.typed(name, ty)
+    }
+
+    /// Declares `name`, a C variable of `c_type` followed by `array`, such
+    /// as `[16]` for an array, which takes the bytes `bytes` works out. One
+    /// larger than `MOST_ON_STACK` is kept in static storage when the
+    /// function may keep values there, and noted for `croft size`.
+    fn declare(&mut self, c_type: &str, name: &str, array: &str, bytes: impl FnOnce(&Self) -> i64) {
+        let function = (self.keeps_static.clone())
+            .filter(|_| self.gen.sizes.long_lengths() && bytes(self) > MOST_ON_STACK);
+
+        let Some(function) = function else {
+            self.declarations
+                .push(format!("    {c_type} {name}{array};"));
+            return;
+        };
+
+        self.declarations
+            .push(format!("    static {c_type} {name}{array};"));
+
+        if self.gen.settling.get() {
+            return;
+        }
+
+        let mut kept = self.gen.static_values.borrow_mut();
+        let found = (kept.iter()).any(|value| value.function == function && value.variable == name);
+
+        if !found {
+            kept.push(StaticDeclared {
+                function,
+                variable: name.to_string(),
+                held: Vec::new(),
+            });
+        }
+    }
+
+    /// Notes that the `let` `name`, written at `span`, is held in the C
+    /// variable `c`, when that's kept in static storage, so `croft size`
+    /// can name it.
+    pub(super) fn note_static_let(&self, c: &str, name: &str, span: Span) {
+        if !self.is_kept_static(c) {
+            return;
+        }
+
+        // The file and line, as size hints give them.
+        let place = source_place(self.gen.program, span);
+        let place = place
+            .rsplit_once(':')
+            .map_or(place.as_str(), |(line, _)| line);
+
+        self.note_static_holds(c, format!("`{name}` at {place}"));
+    }
+
+    /// Whether the C variable `c` is kept in static storage.
+    fn is_kept_static(&self, c: &str) -> bool {
+        let Some(function) = &self.keeps_static else {
+            return false;
+        };
+
+        (self.gen.static_values.borrow().iter())
+            .any(|value| &value.function == function && value.variable == c)
+    }
+
+    /// Notes what the C variable `c` holds, such as `` `counts` at
+    /// runs.croft:21 ``, when it's kept in static storage, so `croft size`
+    /// can say.
+    pub(super) fn note_static_holds(&self, c: &str, holds: String) {
+        let Some(function) = &self.keeps_static else {
+            return;
+        };
+
+        let mut kept = self.gen.static_values.borrow_mut();
+        let found =
+            (kept.iter_mut()).find(|value| &value.function == function && value.variable == c);
+
+        if let Some(value) = found {
+            if !value.held.contains(&holds) {
+                value.held.push(holds);
+            }
+        }
     }
 
     /// Records that `c`, a C name or place, holds a value of `ty`, when that
@@ -95,7 +188,9 @@ impl<'g, 'a> Writer<'g, 'a> {
             name = format!("{base}_{count}");
         }
 
-        self.declarations.push(format!("    {c_type} {name};"));
+        self.declare(c_type, &name, "", |writer| {
+            (writer.gen.c_type_layout(c_type)).map_or(0, |layout| layout.size)
+        });
 
         name
     }
@@ -112,8 +207,12 @@ impl<'g, 'a> Writer<'g, 'a> {
             name = format!("{base}_{count}");
         }
 
-        self.declarations
-            .push(format!("    {c_type} {name}[{length}];"));
+        self.declare(c_type, &name, &format!("[{length}]"), |writer| {
+            let item = (writer.gen.c_type_layout(c_type)).unwrap_or(Layout { size: 0, align: 1 });
+            let count = length.trim().parse::<i64>().unwrap_or(1);
+
+            Layout::array(item, count).size
+        });
 
         name
     }

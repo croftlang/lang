@@ -283,6 +283,9 @@ impl<'a> Generator<'a> {
         writer.label = found.name.clone();
         writer.function = name.to_string();
         writer.task = task;
+        writer.keeps_static = self
+            .keeps_static(found, &parameters)
+            .then(|| name.to_string());
         writer.bind_parameters(&parameters);
         writer.note_parameter_ranges(&parameters, &ranges);
         writer.note_parameter_lengths(&parameters, &constraints);
@@ -355,6 +358,26 @@ impl<'a> Generator<'a> {
         }
 
         (writer.finish(&signature), returned)
+    }
+
+    /// Whether `function`, which takes `parameters`, may keep values larger
+    /// than `MOST_ON_STACK` in static storage. That's safe when no call of
+    /// it can start while another is still going, so its values are never
+    /// needed twice at once. Croft has no recursion, so that holds but for
+    /// two cases. A function taking a `Next` runs again inside itself when
+    /// a chain lists it twice. And in a program that spawns tasks, the tasks
+    /// take turns while code outside them waits at a port call or a channel,
+    /// so a task could call an operation or set off a policy while an
+    /// earlier call of it waits. Functions, commands and factories never
+    /// wait, and a task's own operations keep their values in its frame.
+    pub(crate) fn keeps_static(&self, function: &Resolved, parameters: &[(String, Type)]) -> bool {
+        if (parameters.iter()).any(|(_, ty)| matches!(ty, Type::Next(_))) {
+            return false;
+        }
+
+        let waits = matches!(function.kind, SymbolKind::Operation | SymbolKind::Policy);
+
+        !waits || self.facts.spawned.is_empty()
     }
 
     /// Whether `function`'s result gets an inferred size: a private
