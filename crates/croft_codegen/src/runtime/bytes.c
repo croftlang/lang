@@ -91,8 +91,7 @@ croft_bool croft_bytes_get(croft_bytes_view bytes, croft_int index, croft_int *o
     return 1;
 }
 
-/* number as a byte: it must be from 0 to 255, and without checks only its
-   low 8 bits are kept. */
+/* number as a byte, which must be from 0 to 255. */
 unsigned char croft_byte(croft_int number)
 {
     CROFT_CHECK(number >= 0 && number <= 255, "a byte is from 0 to 255");

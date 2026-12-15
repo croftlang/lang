@@ -192,10 +192,9 @@ void croft_float_to_fixed(double value, int places, char *out, croft_length *len
 void croft_format_pad(croft_string_view text, croft_u16 cut, croft_bool plus, char fill, char align, croft_u16 width, char *out, croft_length *length, croft_length capacity);
 croft_bool croft_string_from_hex(croft_string_view text, croft_int *out);
 
-/* Arithmetic that may go past 32 bits, or divide by zero. With checks on
-   either stops the program; with them off the answer wraps around in 32
-   bits, and dividing by zero gives 0. A checked program says which: a
-   whole number, or the smallest units of a decimal, that would need more. */
+/* Arithmetic that may go past 32 bits, or divide by zero, stops the
+   program, saying which: a whole number, or the smallest units of a
+   decimal, that would need more. */
 #define CROFT_WHOLE_TOO_BIG "a whole number doesn't fit in 32 bits"
 #define CROFT_DECIMAL_TOO_BIG "a decimal doesn't fit in 32 bits"
 

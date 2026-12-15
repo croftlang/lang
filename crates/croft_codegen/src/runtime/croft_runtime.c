@@ -376,9 +376,8 @@ croft_bool croft_string_code_at(croft_string_view text, croft_int index, croft_i
     return 1;
 }
 
-/* The one character whose code is code. With checks on, a code that isn't
-   from 0 to 255 stops the program; with them off, its lowest 8 bits are
-   the code. */
+/* The one character whose code is code. A code that isn't from 0 to 255
+   stops the program. */
 void croft_string_from_code(croft_int code, char *out, croft_length *length, croft_length capacity)
 {
     CROFT_CHECK(code >= 0 && code <= 255, "a character code is from 0 to 255");
@@ -643,8 +642,8 @@ croft_int croft_argument_count(void)
     return argument_count > 0 ? argument_count - 1 : 0;
 }
 
-/* One command-line argument. With checks on, one longer than the string
-   stops the program, rather than being cut short. */
+/* One command-line argument. One longer than the string stops the
+   program, rather than being cut short. */
 void croft_argument(croft_int index, char *out, croft_length *length, croft_length capacity)
 {
     const char *text = argument_values[index + 1];
@@ -718,9 +717,8 @@ void croft_console_print_error(croft_string_view text, croft_unit *out)
 }
 
 /* The next line of input, without its "\n" or "\r\n". At the end of the
-   input, with nothing read, *present is 0. With checks on, a line longer
-   than the string stops the program rather than being cut short; with
-   checks off, the rest of that line is skipped. */
+   input, with nothing read, *present is 0. A line longer than the string
+   stops the program rather than being cut short. */
 void croft_console_read_line(croft_bool *present, char *out, croft_length *length, croft_length capacity)
 {
     int character;
@@ -770,9 +768,9 @@ void croft_console_read_line(croft_bool *present, char *out, croft_length *lengt
 /* The value of an environment variable, or *present 0 when it isn't set. A
    name no variable can have, being empty, longer than
    CROFT_ENVIRONMENT_NAME_CAPACITY, or holding '=' or a NUL byte, is never
-   set, so it is never cut short into the name of another variable. With
-   checks on, a value longer than the string stops the program rather than
-   being cut short. z88dk's C library has no getenv, so its machines have no
+   set, so it is never cut short into the name of another variable. A
+   value longer than the string stops the program rather than being cut
+   short. z88dk's C library has no getenv, so its machines have no
    variables set. */
 void croft_environment_get(croft_string_view name, croft_bool *present, char *out, croft_length *length,
                            croft_length capacity)
@@ -808,9 +806,8 @@ void croft_environment_get(croft_string_view name, croft_bool *present, char *ou
     *present = 1;
 }
 
-/* Stops the program with an exit code. The call checks the code against
-   its Range(0, 255) when checks are on; with them off, a code outside 0 to
-   255 keeps only its lowest 8 bits, as most systems do. */
+/* Stops the program with an exit code, which the call has checked against
+   its Range(0, 255). */
 void croft_process_exit(croft_int code, croft_unit *out)
 {
     *out = 0;

@@ -351,8 +351,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
     /// `list.insert(place, item)`: a list one item longer, with `item` at
     /// `place` and the items from there on one place later. A place below
-    /// zero or past the end stops the program; otherwise the item goes
-    /// at the start or the end.
+    /// zero or past the end stops the program, as does a full list.
     fn insert(
         &mut self,
         list: &str,
@@ -397,14 +396,6 @@ impl<'g, 'a> Writer<'g, 'a> {
         let full = self.full_message(&ty, capacity, "a list is full");
         self.line(format!("CROFT_CHECK({temp}.length < {capacity}, {full});"));
 
-        self.line(format!("if ({at} < 0) {at} = 0;"));
-
-        self.line(format!(
-            "if ({at} > (croft_int) {temp}.length) {at} = (croft_int) {temp}.length;"
-        ));
-
-        self.open(format!("if ({temp}.length < {capacity})"));
-
         self.open(format!(
             "for ({index} = {temp}.length; {index} > (croft_length) {at}; {index}--)"
         ));
@@ -418,7 +409,6 @@ impl<'g, 'a> Writer<'g, 'a> {
         let slot = format!("{temp}.items[{at}]");
         self.copy_into(&slot, &added, &given, &kept);
         self.line(format!("{temp}.length++;"));
-        self.close();
 
         temp
     }
@@ -532,10 +522,8 @@ impl<'g, 'a> Writer<'g, 'a> {
             "CROFT_CHECK({inside}, \"a list has no place to set at\");"
         ));
 
-        self.open(format!("if ({inside})"));
         let slot = format!("{list}.items[{at}]");
         self.copy_into(&slot, &item, &given, &kept);
-        self.close();
     }
 
     /// `list.fold(start, (total, item) -> ...)`: `total` starts as `start`,

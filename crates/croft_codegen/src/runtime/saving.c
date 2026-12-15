@@ -150,9 +150,8 @@ croft_bool croft_bytes_take_bytes(croft_bytes_view in, croft_length *at, unsigne
 
 /* The key an aggregate is kept under: the repository's prefix and its
    identity, short enough for the 8.3 names of FAT disks. A key that's
-   longer stops the program with too_long, whether checks are on or not:
-   cut short, it could be another aggregate's key, and saving would
-   overwrite that aggregate. */
+   longer stops the program with too_long: cut short, it could be another
+   aggregate's key, and saving would overwrite that aggregate. */
 void croft_storage_key(const char *prefix, croft_int identity, const char *too_long, croft_string *out)
 {
     croft_string number;
