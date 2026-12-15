@@ -161,7 +161,7 @@ const PROGRAMS: [&str; 52] = [
 
 /// The arguments for each run of the `arithmetic` program, the same as its
 /// desktop test in run.rs gives.
-const ARITHMETIC: [&str; 89] = [
+const ARITHMETIC: [&str; 96] = [
     "add 2147483646 1",
     "add 2147483647 1",
     "subtract -2147483648 1",
@@ -226,6 +226,13 @@ const ARITHMETIC: [&str; 89] = [
     "ranged_let 935 46340",
     "ranged_let 1001 0",
     "ranged_let 0 46341",
+    "steps 42 0",
+    "steps 139967 0",
+    "steps 0 -1",
+    "steps 139968 0",
+    "steps 42 100000",
+    "steps 0 -100000",
+    "steps 42 2147483647",
     "ranged_twice 100",
     "ranged_twice 101",
     "ranged_twice 32868",

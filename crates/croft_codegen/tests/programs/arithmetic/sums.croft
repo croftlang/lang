@@ -185,6 +185,20 @@ context Sums {
     }
 
     service Start {
+        // A `let` that's set keeps to its Range after every check, as fasta's
+        // random number generator does, so working out the next number needs
+        // no overflow checks. Adding `b`, which has no Range, is still
+        // checked, and so is the total against its own Range after each `set`.
+        fn steps(a: Int, b: Int): Int = {
+            let last: Int where Range(0, 139967) = a
+            let total: Int where Range(0, 1000000) = 0
+            loop (let step where Range(1, 10)) {
+                set last = (last * 3877 + 29573) % 139968
+                set total = total + last + b
+            }
+            total
+        }
+
         fn run(): Unit {
             calls { Arguments, Console }
         } = {
@@ -210,10 +224,13 @@ context Sums {
             if operation.starts_with("small") {
                 Console.print(work_out_small(operation, a, b).to_string())
             }
+            if operation == "steps" {
+                Console.print(steps(a, b).to_string())
+            }
             if operation.starts_with("ranged") {
                 Console.print(work_out_ranged(operation, a, b).to_string())
             }
-            let worked = operation.starts_with("checked") || operation.starts_with("ranged") || operation.starts_with("hundredths") || operation.starts_with("whole")
+            let worked = operation == "steps" || operation.starts_with("checked") || operation.starts_with("ranged") || operation.starts_with("hundredths") || operation.starts_with("whole")
             let other = !worked && !operation.starts_with("small")
             if !operation.starts_with("decimal") && other {
                 Console.print(work_out(operation, a, b, c).to_string())

@@ -144,7 +144,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                     // those its `Range` allows too.
                     let never_set = !set_later && ty == Type::Int;
                     let given = never_set.then(|| self.range_of(value)).flatten();
-                    let declared = (never_set)
+                    let declared = (ty == Type::Int)
                         .then(|| self.declared_let_range(constraints))
                         .flatten();
 
@@ -153,7 +153,11 @@ impl<'g, 'a> Writer<'g, 'a> {
                         (given, declared) => given.or(declared),
                     };
 
-                    let width = checked.map(|checked| width_for(checked.low, checked.high));
+                    // One that's set is kept as a `croft_int`, and holds
+                    // what its `Range` allows once each check has run.
+                    let width = (never_set)
+                        .then(|| checked.map(|checked| width_for(checked.low, checked.high)))
+                        .flatten();
 
                     // Every value it can be before its check fits that type.
                     let fits = given.zip(width).is_some_and(|(given, width)| {
@@ -280,8 +284,16 @@ impl<'g, 'a> Writer<'g, 'a> {
                     self.check_let(&name.name);
 
                     // A whole `croft_int` may hold only what its `Range`
-                    // allows once it's checked.
-                    if let (Some(checked), Some((c, _))) = (checked, self.lookup(&name.name)) {
+                    // allows once it's checked. One that's set is checked
+                    // again straight after each `set`, before anything
+                    // reads it, so its `Range` holds wherever it's read.
+                    let kept = self.lookup(&name.name).map(|(c, _)| c);
+
+                    // The function's own result is left out: an early return
+                    // writes other values into it.
+                    let kept = kept.filter(|c| c != "(*out)" && is_plain_read(c));
+
+                    if let (Some(checked), Some(c)) = (checked, kept) {
                         self.note_range(&c, checked);
                     }
                 }
