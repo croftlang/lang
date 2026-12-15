@@ -167,9 +167,18 @@ impl<'g, 'a> Writer<'g, 'a> {
 
                     if let (Some(checked), Some(width), true) = (checked, width, fits) {
                         let c = self.value(value, &ty);
-                        let variable = self.raw_variable(&c_local(&name.name), width);
 
-                        self.line(format!("{variable} = {c};"));
+                        // A whole `croft_int` made just now in a temporary,
+                        // such as a call's result, becomes the name itself.
+                        let variable = match width == "croft_int" && self.handed_since(handed, &c) {
+                            true => c,
+                            false => {
+                                let variable = self.raw_variable(&c_local(&name.name), width);
+                                self.line(format!("{variable} = {c};"));
+                                variable
+                            }
+                        };
+
                         self.gen.note_number_size(name.span, width);
                         self.bind(&name.name, variable.clone(), ty);
                         self.note_range(&variable, given.unwrap_or(checked));

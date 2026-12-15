@@ -3919,7 +3919,8 @@ fn works_out_whole_numbers_in_32_bits() {
 }
 
 /// A function's result `Range` is checked at each `if` that gives back a
-/// value early, as well as at its last line.
+/// value early, as well as at its last line. So a call's result keeps to
+/// it, and arithmetic on it is plain C where it can't go past 32 bits.
 #[test]
 fn checks_a_result_range_wherever_the_function_gives_it_back() {
     if !has_c_compiler() {
@@ -3928,7 +3929,13 @@ fn checks_a_result_range_wherever_the_function_gives_it_back() {
 
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/result_ranges");
     let checked = generate(&source, "test", "result_ranges");
-    let built = compile(&checked, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+    // `-ftrapv` stops the program on any signed overflow the plain C
+    // arithmetic might have.
+    let built = compile(
+        &checked,
+        &["-ftrapv", "croft_runtime.c", "program.c", "-o", "program"],
+    );
 
     assert!(
         built.status.success(),
@@ -3936,9 +3943,18 @@ fn checks_a_result_range_wherever_the_function_gives_it_back() {
         String::from_utf8_lossy(&built.stderr)
     );
 
-    let run = |argument: &str| {
+    let program = fs::read_to_string(checked.join("program.c")).expect("program.c");
+
+    for line in [
+        "Ranges_capped(p_a, &t);\n    (*out) = ((t * 3000) + 1);",
+        "Ranges_capped(p_a, &t);\n    (*out) = croft_int_multiply(t, 300000000L);",
+    ] {
+        assert!(program.contains(line), "program.c lacks {line}");
+    }
+
+    let run = |arguments: &str| {
         let ran = std::process::Command::new(checked.join("program"))
-            .arg(argument)
+            .args(arguments.split(' '))
             .output()
             .expect("it runs");
 
@@ -3956,15 +3972,22 @@ fn checks_a_result_range_wherever_the_function_gives_it_back() {
         "capped: the result must satisfy Range(0, 10)".to_string(),
     );
 
+    let too_big = (Some(1), "a whole number doesn't fit in 32 bits".to_string());
+
     let cases = [
-        ("10", (Some(0), "10".to_string())),
-        ("0", (Some(0), "0".to_string())),
-        ("11", outside.clone()),
-        ("-1", outside.clone()),
+        ("capped 10", (Some(0), "10".to_string())),
+        ("capped 0", (Some(0), "0".to_string())),
+        ("capped 11", outside.clone()),
+        ("capped -1", outside.clone()),
+        ("scaled 10", (Some(0), "30001".to_string())),
+        ("scaled 0", (Some(0), "1".to_string())),
+        ("scaled 11", outside.clone()),
+        ("huge 7", (Some(0), "2100000000".to_string())),
+        ("huge 8", too_big.clone()),
     ];
 
-    for (argument, expected) in cases {
-        assert_eq!(run(argument), expected, "{argument}");
+    for (arguments, expected) in cases {
+        assert_eq!(run(arguments), expected, "{arguments}");
     }
 
     fs::remove_dir_all(checked).ok();

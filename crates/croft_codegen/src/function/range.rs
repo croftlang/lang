@@ -14,6 +14,7 @@
 //! checked against it on the way in.
 
 use croft_analysis::builtin_members::zero_argument_method;
+use croft_analysis::symbols::SymbolKind;
 use croft_analysis::types::Resolved;
 use croft_analysis::{whole_binary, whole_unary, Meaning, Type};
 use croft_syntax::ast::{BinaryOp, ConstraintUse, Expr, ExprKind, UnaryOp};
@@ -282,8 +283,18 @@ impl<'g, 'a> Writer<'g, 'a> {
 
                 self.gen.field_range(&owner, &field.name)
             }
-            ExprKind::Call(callee, arguments) if arguments.is_empty() => {
-                if self.gen.facts.meaning(value.id) != Some(&Meaning::Method) {
+            ExprKind::Call(callee, arguments) => {
+                // A function's result keeps to its `Range`.
+                if let Some(Meaning::Declared(found)) = self.gen.facts.meaning(value.id) {
+                    return self.gen.result_range(found).map(|span| Known {
+                        span,
+                        constant: None,
+                    });
+                }
+
+                if !arguments.is_empty()
+                    || self.gen.facts.meaning(value.id) != Some(&Meaning::Method)
+                {
                     return None;
                 }
 
@@ -441,6 +452,38 @@ impl<'g, 'a> Writer<'g, 'a> {
 }
 
 impl<'a> crate::Generator<'a> {
+    /// The values a call to `function` can give back, from its result's
+    /// `Range`: the function checks its result against it wherever it gives
+    /// one back, so the caller only ever sees values inside it. A function
+    /// running as a task gives back its result in steps, so it's left out.
+    pub fn result_range(&self, function: &Resolved) -> Option<Span> {
+        let gives_back = matches!(
+            function.kind,
+            SymbolKind::Function | SymbolKind::Translation | SymbolKind::Operation
+        );
+
+        let task = self.facts.spawned.contains(function) || self.facts.stepped.contains(function);
+
+        if !gives_back || task {
+            return None;
+        }
+
+        let decl = self.function_decl(function)?;
+
+        if decl.body.is_none() || !decl.type_parameters.is_empty() {
+            return None;
+        }
+
+        let (low, high) = declared_range(
+            self.program,
+            &self.model,
+            &function.context,
+            &decl.return_constraints,
+        )?;
+
+        Span::new(low, high).within(Span::new(WHOLE_LOW, WHOLE_HIGH))
+    }
+
     /// The values a whole-number field can hold, from its `Range`.
     pub fn field_range(&self, owner: &Resolved, field: &str) -> Option<Span> {
         let fields = self.model.fields(owner);

@@ -690,6 +690,27 @@ fn keeps_a_set_let_in_the_size_its_length_gives_where_int_has_16_bits() {
     runs_cases_as_on_the_desktop("let_sizes", &LET_SIZES);
 }
 
+/// The cases of the `result_ranges` program, the same as its desktop test
+/// in run.rs runs.
+const RESULT_RANGES: [&str; 9] = [
+    "capped 10",
+    "capped 0",
+    "capped 11",
+    "capped -1",
+    "scaled 10",
+    "scaled 0",
+    "scaled 11",
+    "huge 7",
+    "huge 8",
+];
+
+/// A call's result keeps to its function's result `Range`, and arithmetic
+/// on it gives the same answers where `int` has 16 bits as on the desktop.
+#[test]
+fn keeps_a_result_in_its_range_where_int_has_16_bits() {
+    runs_cases_as_on_the_desktop("result_ranges", &RESULT_RANGES);
+}
+
 /// Runs each case of the program `name`, with its `test` target, on z88dk
 /// and on the desktop, and expects the same from both.
 fn runs_cases_as_on_the_desktop(name: &str, cases: &[&str]) {
