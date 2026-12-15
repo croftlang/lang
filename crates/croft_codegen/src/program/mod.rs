@@ -10,7 +10,7 @@ mod channels;
 /// Closures, and named signatures that have them.
 pub(crate) mod closure;
 /// Commands and factories.
-mod command;
+pub(crate) mod command;
 /// Constants and adapters' starting values.
 mod constant;
 /// Debug-build constraint checks.

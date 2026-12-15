@@ -31,11 +31,10 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.line("return;");
     }
 
-    /// `value?`. An `issue` or factory call that can't fail gives back its
-    /// aggregate with nothing to check.
+    /// `value?`. An `issue` or factory call gives back its aggregate alone.
     pub fn try_value(&mut self, inner: &Expr) -> String {
-        if self.never_failing(inner).is_some() {
-            return self.made_never_failing(inner, None);
+        if self.made_aggregate(inner).is_some() {
+            return self.made_into(inner, None);
         }
 
         let (result, ty) = self.eval(inner, None);

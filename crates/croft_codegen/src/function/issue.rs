@@ -8,15 +8,16 @@ use croft_syntax::ast::{Expr, ExprKind, FieldValue, Issue, Path};
 use super::arguments::reads_from;
 use super::{Into, Writer};
 use crate::names::{aggregate_kind, c_field, c_member_name, c_name, event_kind};
+use crate::program::command::command_status;
 
 impl<'g, 'a> Writer<'g, 'a> {
     /// Issues a command on an aggregate, given as a value or by its identity.
     pub fn issue(&mut self, value: &Expr, issue: &Issue, ty: &Type, into: Into<'_>) -> String {
         let meaning = self.gen.facts.meaning(value.id).cloned();
 
-        let (aggregate, by_identity) = match meaning {
-            Some(Meaning::IssueOnValue(aggregate)) => (aggregate, false),
-            Some(Meaning::IssueByIdentity(aggregate)) => (aggregate, true),
+        let aggregate = match meaning {
+            Some(Meaning::IssueOnValue(_)) => return self.made_result(value, ty, into),
+            Some(Meaning::IssueByIdentity(aggregate)) => aggregate,
             _ => return "0".to_string(),
         };
 
@@ -24,19 +25,6 @@ impl<'g, 'a> Writer<'g, 'a> {
         let parameters = self.gen.command_parameters(&aggregate, &issue.command.name);
         let aggregate_type = Type::Named(aggregate.clone());
         let label = format!("{}.{}", aggregate.name, issue.command.name);
-
-        let never_fails = self.gen.never_fails(&aggregate);
-
-        if !by_identity && never_fails {
-            return self.result_never_failing(value, ty, into);
-        }
-
-        if !by_identity {
-            let target = self.value(&issue.target, &aggregate_type);
-            let mut passed = vec![format!("&{target}")];
-            passed.extend(self.pass_all(&issue.arguments, &parameters, &label));
-            return self.call_to(&command, passed, ty, into);
-        }
 
         let ExprKind::Call(_, identity) = &issue.target.kind else {
             return "0".to_string();
@@ -58,14 +46,9 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         let find = c_member_name(&repository, &find.name);
         let save = c_member_name(&repository, &save.name);
-        let changed_type = Type::result(aggregate_type, Type::Errors(Vec::new()));
-        let found = self.temp(&changed_type);
+        let found = self.temp(&Type::result(aggregate_type, Type::Errors(Vec::new())));
 
-        let changed = match never_fails {
-            true => String::new(),
-            false => self.temp(&changed_type),
-        };
-
+        let status = (!self.gen.never_fails(&aggregate)).then(|| self.temp(&command_status()));
         let result = self.place_for(ty, into);
 
         self.line(format!("{find}({identity}, &{found});"));
@@ -75,27 +58,25 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.close();
         self.open("else");
 
-        let mut passed = vec![format!("&{found}.value")];
+        // The command changes the aggregate it found where it is.
+        let mut passed = vec![format!("&{found}.value"), format!("&{found}.value")];
         passed.extend(self.pass_all(&issue.arguments, &parameters, &label));
+        passed.extend(status.iter().map(|status| format!("&{status}")));
+        self.line(format!("{command}({});", passed.join(", ")));
 
-        // A command that can't fail changes the aggregate it found where it is.
-        if never_fails {
-            passed.push(format!("&{found}.value"));
-            self.line(format!("{command}({});", passed.join(", ")));
-            self.line(format!("{save}(&{found}.value, &{result});"));
+        if let Some(status) = &status {
+            self.open(format!("if (!{status}.ok)"));
+            self.line(format!("{result}.ok = 0;"));
+            self.line(format!("{result}.error = {status}.error;"));
             self.close();
-
-            return result;
+            self.open("else");
         }
 
-        passed.push(format!("&{changed}"));
-        self.line(format!("{command}({});", passed.join(", ")));
-        self.open(format!("if (!{changed}.ok)"));
-        self.line(format!("{result}.ok = 0;"));
-        self.line(format!("{result}.error = {changed}.error;"));
-        self.close();
+        self.line(format!("{save}(&{found}.value, &{result});"));
 
-        self.line(format!("else {save}(&{changed}.value, &{result});"));
+        if status.is_some() {
+            self.close();
+        }
 
         self.close();
 
@@ -103,64 +84,81 @@ impl<'g, 'a> Writer<'g, 'a> {
     }
 
     /// The aggregate `value` makes, when it's an `issue` on an aggregate
-    /// held or a call to a factory, and its aggregate can't fail.
-    pub fn never_failing(&self, value: &Expr) -> Option<Resolved> {
-        let aggregate = match (&value.kind, self.gen.facts.meaning(value.id)) {
-            (ExprKind::Issue(_), Some(Meaning::IssueOnValue(aggregate))) => aggregate.clone(),
+    /// held or a call to a factory.
+    pub fn made_aggregate(&self, value: &Expr) -> Option<Resolved> {
+        match (&value.kind, self.gen.facts.meaning(value.id)) {
+            (ExprKind::Issue(_), Some(Meaning::IssueOnValue(aggregate))) => Some(aggregate.clone()),
             (ExprKind::Call(..), Some(Meaning::Declared(found)))
                 if found.kind == SymbolKind::Factory =>
             {
-                self.gen.factory_aggregate(found)?
+                self.gen.factory_aggregate(found)
             }
-            _ => return None,
-        };
-
-        self.gen.never_fails(&aggregate).then_some(aggregate)
+            _ => None,
+        }
     }
 
-    /// Writes the aggregate `value` makes, an `issue` or factory call that
-    /// `never_failing` names, into `into` unless an argument reads from it,
-    /// else a temporary, with no `Result` around it. Gives back where it
-    /// was written.
-    pub fn made_never_failing(&mut self, value: &Expr, into: Option<&str>) -> String {
-        let Some(aggregate) = self.never_failing(value) else {
+    /// `value?`, where `value` is an `issue` or factory call that
+    /// `made_aggregate` names: writes the aggregate into `into` unless an
+    /// argument reads from it, else a temporary, and passes up a failure.
+    /// Gives back where it was written. The place may be the aggregate
+    /// issued on, since a failure leaves the function and nothing reads it.
+    pub fn made_into(&mut self, value: &Expr, into: Option<&str>) -> String {
+        let Some(aggregate) = self.made_aggregate(value) else {
             return "0".to_string();
         };
 
         let aggregate_type = Type::Named(aggregate);
 
-        self.call_never_failing(value, |writer, arguments| match into {
+        let (place, status) = self.call_making(value, |writer, arguments| match into {
             Some(place) if !arguments.iter().any(|a| reads_from(a, place)) => place.to_string(),
             _ => writer.temp(&aggregate_type),
-        })
+        });
+
+        if let Some(status) = status {
+            self.open(format!("if (!{status}.ok)"));
+            self.fail(&format!("{status}.error"));
+            self.close();
+        }
+
+        place
     }
 
-    /// The aggregate `value` makes, as `made_never_failing` writes it, in a
-    /// `Result` of type `ty`, for a place that keeps the result rather than
-    /// passing it up with `?`.
-    pub fn result_never_failing(&mut self, value: &Expr, ty: &Type, into: Into<'_>) -> String {
+    /// The aggregate `value` makes, as `made_into` writes it, in a `Result`
+    /// of type `ty`, for a place that keeps the result rather than passing
+    /// it up with `?`.
+    pub fn made_result(&mut self, value: &Expr, ty: &Type, into: Into<'_>) -> String {
         let mut result = String::new();
 
-        self.call_never_failing(value, |writer, arguments| {
+        let (_, status) = self.call_making(value, |writer, arguments| {
             let into = into.filter(|(place, _)| !arguments.iter().any(|a| reads_from(a, place)));
             result = writer.place_for(ty, into);
             format!("{result}.value")
         });
 
-        self.line(format!("{result}.ok = 1;"));
+        match status {
+            Some(status) => {
+                self.line(format!("{result}.ok = {status}.ok;"));
+                self.open(format!("if (!{status}.ok)"));
+                self.line(format!("{result}.error = {status}.error;"));
+                self.close();
+            }
+            None => self.line(format!("{result}.ok = 1;")),
+        }
+
         result
     }
 
-    /// Calls the command or factory of `value`, which `never_failing`
-    /// names, writing the aggregate where `place` says once it has seen
-    /// the C arguments. Gives back that place.
-    fn call_never_failing(
+    /// Calls the command or factory of `value`, which `made_aggregate`
+    /// names, writing the aggregate where `place` says once it has seen the
+    /// C arguments. Gives back that place, and where the call says whether
+    /// it failed, unless it can't.
+    fn call_making(
         &mut self,
         value: &Expr,
         place: impl FnOnce(&mut Self, &[String]) -> String,
-    ) -> String {
-        let Some(aggregate) = self.never_failing(value) else {
-            return "0".to_string();
+    ) -> (String, Option<String>) {
+        let Some(aggregate) = self.made_aggregate(value) else {
+            return ("0".to_string(), None);
         };
 
         let aggregate_type = Type::Named(aggregate.clone());
@@ -177,23 +175,29 @@ impl<'g, 'a> Writer<'g, 'a> {
             ExprKind::Call(_, arguments) => {
                 let Some(Meaning::Declared(found)) = self.gen.facts.meaning(value.id).cloned()
                 else {
-                    return "0".to_string();
+                    return ("0".to_string(), None);
                 };
 
                 let parameters = self.gen.parameters_of(&found);
                 let arguments = self.pass_to(arguments, &parameters, &found);
                 (c_name(&found), None, arguments)
             }
-            _ => return "0".to_string(),
+            _ => return ("0".to_string(), None),
         };
 
         let place = place(self, &arguments);
+
+        // The call always says whether it failed, and gives an error only
+        // if it did, which is all that's read; so there's nothing to clear.
+        let status = (!self.gen.never_fails(&aggregate)).then(|| self.temp(&command_status()));
+
         let mut passed: Vec<String> = target.into_iter().collect();
-        passed.extend(arguments);
         passed.push(format!("&{place}"));
+        passed.extend(arguments);
+        passed.extend(status.iter().map(|status| format!("&{status}")));
         self.line(format!("{function}({});", passed.join(", ")));
 
-        place
+        (place, status)
     }
 
     /// Sets each of `fields` on `target`, the queued `event`'s data.
