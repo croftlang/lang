@@ -176,6 +176,17 @@ impl<'g, 'a> Writer<'g, 'a> {
         range.low >= 0 && range.high < fewest && range.high < self.gen.capacity(list_type)
     }
 
+    /// Whether `place` is never a place a list kept in `list_type` has:
+    /// every value it can be is below zero, or past the most its C array
+    /// holds. Reading the array there is never done, but Linux gcc still
+    /// fails a `-Werror` build over a constant place past its end, or over
+    /// a test that a length kept in 16 bits is above -1, which is always
+    /// true.
+    pub(super) fn never_has_place(&self, place: &Expr, list_type: &Type) -> bool {
+        self.range_of(place)
+            .is_some_and(|range| range.high < 0 || range.low >= self.gen.capacity(list_type))
+    }
+
     /// `list.get(place).unwrap_or(fallback)` when `option` is the
     /// `list.get(place)` and the list always has that place: the item, with
     /// no option and no fallback. `ty` is the type `unwrap_or` gives back.

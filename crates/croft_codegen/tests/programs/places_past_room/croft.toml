@@ -1,0 +1,16 @@
+[package]
+name = "places_past_room"
+
+[target.test]
+main = "Check.run"
+
+# The same program with its runtime checks turned off.
+[target.unchecked]
+main = "Check.run"
+checks = false
+
+# Lengths kept in 16 bits, as on the retro machines, where a test that a
+# length is above -1 is always true, and gcc says so.
+[target.narrow]
+main = "Check.run"
+max_length = 65535

@@ -1,0 +1,63 @@
+// Reading a list at places it can never have: past the room its `Length`
+// gives it, or below 0. Each gives back `None`, so the fallback, and
+// `drop` gives back nothing, with checks on and off. Linux gcc fails a
+// build that reads an array past its end, even in code that never runs.
+context Places
+
+error WrongAnswer
+
+value Shelf {
+  items: List<Int> where Length(0, 10)
+}
+
+fn check(holds: Bool): Result<Unit, WrongAnswer> = {
+  if holds {
+    Ok(Unit)
+  }
+  Err(WrongAnswer)
+}
+
+fn past(items: List<Int> where Length(0, 10)): Int = items.get(10).unwrap_or(-1)
+
+fn far_past(items: List<Int> where Length(0, 10)): Int = items.get(10 + 2).unwrap_or(-2)
+
+fn below(items: List<Int> where Length(0, 10)): Int = items.get(-1).unwrap_or(-3)
+
+fn on_shelf(shelf: Shelf): Bool = shelf.items.get(10).is_none()
+
+fn dropped(items: List<Int> where Length(0, 10)): List<Int> = items.drop(10)
+
+fn dropped_below(items: List<Int> where Length(0, 10)): List<Int> = items.drop(-1)
+
+fn taken_below(items: List<Int> where Length(0, 10)): List<Int> = items.take(-1)
+
+service Check {
+  // A counter whose `Range` is past the room.
+  fn counted(items: List<Int> where Length(0, 10)): Int = {
+    let sum = 0
+    loop (let i where Range(10, 12)) {
+      set sum = sum + items.get(i).unwrap_or(100)
+    }
+    sum
+  }
+
+  // A place worked out from a port's answer, which is still asked.
+  fn asked(items: List<Int> where Length(0, 10)): Int {
+    calls { Arguments }
+  } = items.get(Arguments.all().length() + 10).unwrap_or(-4)
+
+  fn run(): Result<Unit, WrongAnswer> {
+    calls { Arguments }
+  } = {
+    let full = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    check(past(full) == -1)?
+    check(far_past(full) == -2)?
+    check(below(full) == -3)?
+    check(on_shelf(Shelf { items: full }))?
+    check(counted(full) == 300)?
+    check(asked(full) == -4)?
+    check(dropped(full).is_empty())?
+    check(dropped_below(full) == full)?
+    check(taken_below(full).is_empty())
+  }
+}
