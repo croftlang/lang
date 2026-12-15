@@ -95,14 +95,28 @@ impl<'a> Generator<'a> {
     /// A length and `count` of `item` after it, as strings, bytes and
     /// lists keep what they hold.
     fn counted(&self, item: Layout, count: i64) -> Layout {
-        self.record([self.scalar(2), Layout::array(item, count)])
+        self.record([self.length_layout(), Layout::array(item, count)])
+    }
+
+    /// A `croft_length`: 2 bytes, or 4 on a target with 32-bit lengths.
+    fn length_layout(&self) -> Layout {
+        self.scalar(self.length_bytes())
+    }
+
+    /// A view of a string or `Bytes`: a pointer and a length.
+    fn view_layout(&self) -> Layout {
+        self.record([self.scalar(self.sizes.pointer_size), self.length_layout()])
     }
 
     /// The slots of a large map's or set's hash index, or nothing for a
     /// small one.
     fn index_layout(&self, ty: &Type) -> Option<Layout> {
         let index = self.sizes.index(ty)?;
-        let entry = if index.entry == "croft_u8" { 1 } else { 2 };
+        let entry = match index.entry {
+            "croft_u8" => 1,
+            "croft_u16" => 2,
+            _ => self.length_bytes(),
+        };
 
         Some(Layout::array(self.scalar(entry), index.slots))
     }
@@ -129,16 +143,15 @@ impl<'a> Generator<'a> {
     pub fn c_layout(&self, c_type: &str) -> Option<Layout> {
         let layout = match c_type {
             "croft_u8" | "croft_i8" | "croft_bool" | "croft_unit" => self.scalar(1),
-            "croft_u16" | "croft_i16" | "croft_length" => self.scalar(2),
+            "croft_u16" | "croft_i16" => self.scalar(2),
+            "croft_length" => self.length_layout(),
             "char" | "unsigned char" => self.scalar(1),
             // C's `int` is as wide as a pointer on 8-bit and 16-bit machines,
             // and 32 bits on larger ones.
             "int" | "unsigned int" => self.scalar(self.sizes.pointer_size.min(4)),
             "croft_int" | "croft_i32" | "long" | "unsigned long" => self.scalar(4),
             "double" => self.scalar(8),
-            "croft_string_view" | "croft_bytes_view" => {
-                self.record([self.scalar(self.sizes.pointer_size), self.scalar(2)])
-            }
+            "croft_string_view" | "croft_bytes_view" => self.view_layout(),
             _ => {
                 let capacity = (c_type.strip_prefix("croft_text_"))
                     .or_else(|| c_type.strip_prefix("croft_bytes_"))?
@@ -174,9 +187,7 @@ impl<'a> Generator<'a> {
             Type::Bool | Type::Unit => self.scalar(1),
             Type::String => self.counted(self.scalar(1), self.sizes.string_capacity),
             Type::Text(length) => self.counted(self.scalar(1), i64::from(*length)),
-            Type::Borrowed(_) => {
-                self.record([self.scalar(self.sizes.pointer_size), self.scalar(2)])
-            }
+            Type::Borrowed(_) => self.view_layout(),
             Type::Bytes => self.counted(self.scalar(1), self.sizes.bytes_capacity),
             Type::SizedBytes(length) => self.counted(self.scalar(1), i64::from(*length)),
             Type::List(item) | Type::SizedList(item, _) => {
@@ -188,7 +199,7 @@ impl<'a> Generator<'a> {
 
                 self.record(
                     [
-                        self.scalar(2),
+                        self.length_layout(),
                         Layout::array(self.memory_layout(key), capacity),
                         Layout::array(self.memory_layout(value), capacity),
                     ]
@@ -201,7 +212,7 @@ impl<'a> Generator<'a> {
 
                 self.record(
                     [
-                        self.scalar(2),
+                        self.length_layout(),
                         Layout::array(self.memory_layout(item), capacity),
                     ]
                     .into_iter()
@@ -264,8 +275,8 @@ impl<'a> Generator<'a> {
             Type::Signature(_) => self.scalar(self.sizes.pointer_size),
             Type::Next(_) => self.record([
                 self.scalar(self.sizes.pointer_size),
-                self.scalar(2),
-                self.scalar(2),
+                self.length_layout(),
+                self.length_layout(),
                 self.scalar(self.sizes.pointer_size),
                 self.scalar(self.sizes.pointer_size),
             ]),

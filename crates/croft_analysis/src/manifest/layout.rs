@@ -46,6 +46,18 @@ impl Layout {
         }
     }
 
+    /// The most a string, `Bytes`, list, map or set holds on this machine
+    /// when the target doesn't set `max_length`: 65535 on the Z80 and the
+    /// 68000, whose programs keep lengths in 16 bits to save memory, and the
+    /// largest `Int` on 32-bit and 64-bit machines.
+    pub fn max_length(self) -> u32 {
+        if self == Layout::Z80 || self == Layout::M68000 {
+            return super::MAX_LENGTH_IN_16_BITS;
+        }
+
+        super::LARGEST_MAX_LENGTH
+    }
+
     /// The layout of the machine Croft itself runs on, which the host's own
     /// C compiler (`cc`, `clang`, `gcc`) shares: Rust lays out a pointer,
     /// a 64-bit number and a C struct of one byte the way that compiler does.

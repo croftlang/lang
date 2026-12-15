@@ -82,6 +82,13 @@ impl<'a> Generator<'a> {
         let (loaded, written) = self.storage_types();
         let full = self.storage_error("StorageFull");
 
+        // A 32-bit length is a signed `croft_int`, so it's made unsigned
+        // before it's compared with a `sizeof`. A 16-bit one needs no cast.
+        let held = match self.has_32_bit_lengths() {
+            true => "(unsigned long) data.length",
+            false => "data.length",
+        };
+
         format!(
             "static croft_string croft_memory_keys[{slots}];\nstatic {slot} croft_memory_values[{slots}];\nstatic croft_u16 croft_memory_count = 0;\n\n\
              /* Where a key is kept, or croft_memory_count when it isn't. */\nstatic croft_u16 croft_memory_find(croft_string_view key)\n{{\n    croft_u16 index;\n\n    \
@@ -89,7 +96,7 @@ impl<'a> Generator<'a> {
              void croft_memory_storage_load(croft_string_view key, {loaded} *out)\n{{\n    croft_u16 index = croft_memory_find(key);\n\n    \
              croft_clear(out, sizeof *out);\n    out->ok = 1;\n    if (index < croft_memory_count) {{\n        out->value.some = 1;\n        croft_bytes_copy(CROFT_BYTES_VIEW(croft_memory_values[index]), CROFT_BYTES_OUT(out->value.value));\n    }}\n}}\n\n\
              void croft_memory_storage_save(croft_string_view key, croft_bytes_view data, {written} *out)\n{{\n    croft_u16 index = croft_memory_find(key);\n\n    \
-             croft_clear(out, sizeof *out);\n    if (data.length > sizeof croft_memory_values[0].items) {{\n        out->error.code = {full};\n        return;\n    }}\n    \
+             croft_clear(out, sizeof *out);\n    if ({held} > sizeof croft_memory_values[0].items) {{\n        out->error.code = {full};\n        return;\n    }}\n    \
              if (index == croft_memory_count) {{\n        if (croft_memory_count == {slots}) {{\n            out->error.code = {full};\n            return;\n        }}\n        \
              croft_string_copy(key, CROFT_OUT(croft_memory_keys[index]));\n        croft_memory_count++;\n    }}\n    croft_bytes_copy(data, CROFT_BYTES_OUT(croft_memory_values[index]));\n    out->ok = 1;\n}}\n\n\
              void croft_memory_storage_remove(croft_string_view key, {written} *out)\n{{\n    croft_u16 index = croft_memory_find(key);\n\n    \

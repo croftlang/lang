@@ -34,6 +34,29 @@ use std::sync::Mutex;
 
 use support::{check_program, compile, generate, has_c_compiler};
 
+/// Writes the C for one program and target into a fresh folder, as a z88dk
+/// target has it: its `max_length` is 65535, so its lengths have 16 bits.
+fn generate_for_z80(folder: &Path, target: &str, name: &str) -> std::path::PathBuf {
+    let mut program = check_program(folder);
+
+    for config in &mut program.manifest.as_mut().expect("a croft.toml").targets {
+        config.max_length = 65535;
+    }
+
+    let output = std::env::temp_dir().join(format!(
+        "croft_codegen_{name}_{target}_{}",
+        std::process::id()
+    ));
+
+    fs::create_dir_all(&output).unwrap();
+
+    for file in croft_codegen::generate(&program, target).expect("generated C") {
+        fs::write(output.join(&file.name), file.contents).unwrap();
+    }
+
+    output
+}
+
 /// The image z88dk publishes, with zcc and z88dk-ticks.
 const IMAGE: &str = "z88dk/z88dk";
 
@@ -338,7 +361,7 @@ fn works_out_whole_numbers_in_32_bits_where_int_has_16_bits() {
 
     for (target, desktop_name, z88dk_name) in builds {
         let desktop = generate(&source, target, desktop_name);
-        let z80 = generate(&source, target, z88dk_name);
+        let z80 = generate_for_z80(&source, target, z88dk_name);
 
         let expected = run_on_desktop(&desktop, &ARITHMETIC);
         let found = run_on_z88dk(&z80, &ARITHMETIC);
@@ -380,7 +403,7 @@ fn rounds_floats_to_whole_numbers_where_int_has_16_bits() {
 
     for target in ["edges", "edges_unchecked"] {
         let desktop = generate(&source, target, &format!("float_{target}_z88dk_desktop"));
-        let z80 = generate(&source, target, &format!("float_{target}_z88dk"));
+        let z80 = generate_for_z80(&source, target, &format!("float_{target}_z88dk"));
 
         let expected = run_on_desktop(&desktop, &cases);
         let found = run_on_z88dk_linking(&z80, FLOAT_LIBRARY, &cases);
@@ -405,7 +428,7 @@ fn reads_nothing_at_the_ends_of_int_where_int_has_16_bits() {
 
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/byte_index_ends");
     let desktop = generate(&source, "test", "byte_index_ends_z88dk_desktop");
-    let z80 = generate(&source, "test", "byte_index_ends_z88dk");
+    let z80 = generate_for_z80(&source, "test", "byte_index_ends_z88dk");
     let cases = ["2147483647", "-2147483648", "4"];
 
     let expected = run_on_desktop(&desktop, &cases);
@@ -440,7 +463,7 @@ fn repeats_and_pads_text_where_int_has_16_bits() {
 
     for target in ["test", "unchecked"] {
         let desktop = generate(&source, target, &format!("repeat_counts_{target}_desktop"));
-        let z80 = generate(&source, target, &format!("repeat_counts_{target}_z88dk"));
+        let z80 = generate_for_z80(&source, target, &format!("repeat_counts_{target}_z88dk"));
 
         let expected = run_on_desktop(&desktop, &cases);
         let found = run_on_z88dk(&z80, &cases);
@@ -481,7 +504,7 @@ fn runs_programs_where_int_has_16_bits() {
             scope.spawn(|| {
                 while let Some(name) = PROGRAMS.get(next.fetch_add(1, Ordering::Relaxed)) {
                     let folder = programs.join(name);
-                    let output = generate(&folder, "test", &format!("{name}_z88dk"));
+                    let output = generate_for_z80(&folder, "test", &format!("{name}_z88dk"));
 
                     let links = if check_program(&folder).uses_float() {
                         FLOAT_LIBRARY
@@ -516,7 +539,7 @@ fn writes_out_values_with_debug_where_int_has_16_bits() {
 
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/debug");
     let desktop = generate(&source, "test", "debug_z88dk_desktop");
-    let z80 = generate(&source, "test", "debug_z88dk");
+    let z80 = generate_for_z80(&source, "test", "debug_z88dk");
 
     let expected = run_on_desktop(&desktop, &[""]);
     let found = run_on_z88dk(&z80, &[""]);
@@ -538,7 +561,7 @@ fn prints_text_as_written_where_int_has_16_bits() {
 
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/escaped_text");
     let desktop = generate(&source, "test", "escaped_text_z88dk_desktop");
-    let z80 = generate(&source, "test", "escaped_text_z88dk");
+    let z80 = generate_for_z80(&source, "test", "escaped_text_z88dk");
 
     let expected = run_on_desktop(&desktop, &["x"]);
     let found = run_on_z88dk(&z80, &["x"]);
@@ -576,7 +599,7 @@ fn stops_at_a_byte_past_255_where_int_has_16_bits() {
 
     for target in ["test", "unchecked"] {
         let desktop = generate(&source, target, &format!("byte_items_{target}_desktop"));
-        let z80 = generate(&source, target, &format!("byte_items_{target}_z88dk"));
+        let z80 = generate_for_z80(&source, target, &format!("byte_items_{target}_z88dk"));
 
         let expected = run_on_desktop(&desktop, &BYTE_ITEMS);
         let found = run_on_z88dk(&z80, &BYTE_ITEMS);
@@ -680,7 +703,7 @@ fn runs_cases_as_on_the_desktop(name: &str, cases: &[&str]) {
 
     for target in ["test", "unchecked"] {
         let desktop = generate(&source, target, &format!("{name}_{target}_desktop"));
-        let z80 = generate(&source, target, &format!("{name}_{target}_z88dk"));
+        let z80 = generate_for_z80(&source, target, &format!("{name}_{target}_z88dk"));
 
         let expected = run_on_desktop(&desktop, cases);
         let found = run_on_z88dk(&z80, cases);
@@ -705,13 +728,13 @@ fn finds_keys_through_a_hash_index_where_int_has_16_bits() {
     }
 
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/hashed_collections");
-    let checks = generate(&source, "test", "hashed_collections_z88dk");
+    let checks = generate_for_z80(&source, "test", "hashed_collections_z88dk");
     let ran = run_on_z88dk(&checks, &[""]);
 
     assert_eq!(ran[0].0, Some(0), "a check failed: {}", ran[0].1);
 
     let desktop = generate(&source, "full_unchecked", "hashed_full_z88dk_desktop");
-    let z80 = generate(&source, "full_unchecked", "hashed_full_z88dk");
+    let z80 = generate_for_z80(&source, "full_unchecked", "hashed_full_z88dk");
 
     assert_eq!(run_on_z88dk(&z80, &[""]), run_on_desktop(&desktop, &[""]));
 
@@ -752,7 +775,7 @@ fn writes_text_and_bytes_where_int_has_16_bits() {
 
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/console_output");
     let desktop = generate(&source, "test", "console_output_z88dk_desktop");
-    let z80 = generate(&source, "test", "console_output_z88dk");
+    let z80 = generate_for_z80(&source, "test", "console_output_z88dk");
 
     let built = compile(&desktop, &["croft_runtime.c", "program.c", "-o", "program"]);
 

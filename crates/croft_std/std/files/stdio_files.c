@@ -225,7 +225,7 @@ static void put(croft_string_view path, croft_bytes_view data, const char *mode,
 
     written = fwrite(data.items, 1, data.length, file);
 
-    if (fclose(file) != 0 || written != data.length) {
+    if (fclose(file) != 0 || written != (size_t) data.length) {
         fail(&out->error, CROFT_ERROR_Std_Files_NoRoom);
 
         return;
@@ -423,7 +423,7 @@ void croft_files_write(croft_string_view path, croft_bytes_view data, croft_resu
 
     written = fwrite(data.items, 1, data.length, file);
 
-    if (fclose(file) != 0 || written != data.length) {
+    if (fclose(file) != 0 || written != (size_t) data.length) {
         remove(temporary);
         fail(&out->error, CROFT_ERROR_Std_Files_NoRoom);
 
@@ -999,7 +999,7 @@ void croft_files_list(croft_string_view folder, croft_result_list_string_error *
         }
 
         /* Checked before the name is joined to anything. */
-        if (out->value.length >= capacity || length > room) {
+        if (out->value.length >= capacity || length > (size_t) room) {
             stop_listing(dir, out, CROFT_ERROR_Std_Files_NoRoom);
 
             return;
@@ -1013,7 +1013,7 @@ void croft_files_list(croft_string_view folder, croft_result_list_string_error *
 
         inner = is_folder_path(path);
 
-        if (length + inner > room) {
+        if (length + inner > (size_t) room) {
             stop_listing(dir, out, CROFT_ERROR_Std_Files_NoRoom);
 
             return;

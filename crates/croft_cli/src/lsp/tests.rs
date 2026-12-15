@@ -1647,18 +1647,22 @@ fn a_field_shows_its_size_on_every_target() {
 
     let hover = hover_at(state, &path, "text: String where", "text");
     assert!(
-        hover.contains("up to 40 characters, 42 bytes, from your Length (every target)"),
+        hover.contains("up to 40 characters, 44 bytes on desktop and atari_st, from your Length"),
         "{hover}"
     );
     assert!(
-        hover.contains("Note takes 110 bytes on desktop and atari_st, 77 on spectrum_48k"),
+        hover.contains("up to 40 characters, 42 bytes on spectrum_48k, from your Length"),
+        "{hover}"
+    );
+    assert!(
+        hover.contains("Note takes 116 bytes on desktop and atari_st, 77 on spectrum_48k"),
         "{hover}"
     );
 
     let hover = hover_at(state, &path, "tag: String", "tag");
     assert!(
         hover
-            .contains("up to 64 characters, 66 bytes on desktop and atari_st, from strings_length"),
+            .contains("up to 64 characters, 68 bytes on desktop and atari_st, from strings_length"),
         "{hover}"
     );
     assert!(
@@ -1693,7 +1697,11 @@ fn lets_parameters_and_results_show_their_sizes() {
 
     let hover = hover_at(state, &path, "let greeting", "greeting");
     assert!(
-        hover.contains("up to 12 characters, 14 bytes, from the value (every target)"),
+        hover.contains("up to 12 characters, 16 bytes on desktop and atari_st, from the value"),
+        "{hover}"
+    );
+    assert!(
+        hover.contains("up to 12 characters, 14 bytes on spectrum_48k, from the value"),
         "{hover}"
     );
 
@@ -1703,7 +1711,7 @@ fn lets_parameters_and_results_show_their_sizes() {
 
     let hover = hover_at(state, &path, "let names", "names");
     assert!(
-        hover.contains("12 items, 794 bytes on desktop and atari_st, from your Length"),
+        hover.contains("12 items, 820 bytes on desktop and atari_st, from your Length"),
         "{hover}"
     );
     assert!(
@@ -1713,7 +1721,11 @@ fn lets_parameters_and_results_show_their_sizes() {
 
     let hover = hover_at(state, &path, "fn label()", "label");
     assert!(
-        hover.contains("up to 8 characters, 10 bytes, from the body (every target)"),
+        hover.contains("up to 8 characters, 12 bytes on desktop and atari_st, from the body"),
+        "{hover}"
+    );
+    assert!(
+        hover.contains("up to 8 characters, 10 bytes on spectrum_48k, from the body"),
         "{hover}"
     );
 
@@ -1747,7 +1759,11 @@ fn lets_parameters_and_results_show_their_sizes() {
 
     let hover = hover_at(state, &path, "fn echo(text", "echo");
     assert!(
-        hover.contains("up to 12 characters, 14 bytes, inferred size (every target)"),
+        hover.contains("up to 12 characters, 16 bytes on desktop and atari_st, inferred size"),
+        "{hover}"
+    );
+    assert!(
+        hover.contains("up to 12 characters, 14 bytes on spectrum_48k, inferred size"),
         "{hover}"
     );
 }
@@ -2102,7 +2118,7 @@ fn a_result_sized_by_a_parameter_names_it() {
     let hover = kinds_hover("result-per-call", "fn take(most: Int", "take");
     assert!(
         hover.contains(
-            "up to 100 values, 102 bytes, from the largest `most` a call passes (every target)"
+            "up to 100 values, 104 bytes, from the largest `most` a call passes (every target)"
         ),
         "{hover}"
     );

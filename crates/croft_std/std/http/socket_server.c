@@ -834,7 +834,7 @@ static void keep_header(croft_http_headers *headers, const char *name, size_t na
     }
 
     for (at = 0; at < headers->length; at++) {
-        if (headers->keys[at].length != name_length) {
+        if ((size_t) headers->keys[at].length != name_length) {
             continue;
         }
 
@@ -860,7 +860,7 @@ static void keep_header(croft_http_headers *headers, const char *name, size_t na
         return;
     }
 
-    if (at >= sizeof headers->keys / sizeof headers->keys[0]) {
+    if ((size_t) at >= sizeof headers->keys / sizeof headers->keys[0]) {
         return;
     }
 

@@ -59,6 +59,20 @@ use crate::{GeneratedFile, Generator};
 
 /// The runtime header, `croft.h`.
 const RUNTIME_HEADER: &str = include_str!("../runtime/croft.h");
+
+/// The line in `croft.h` that keeps every length in 16 bits, as a target
+/// whose `max_length` is at most 65535 has it.
+const SHORT_LENGTHS: &str = "typedef croft_u16 croft_length;";
+
+/// What `SHORT_LENGTHS` becomes on a target whose `max_length` is past
+/// 65535: lengths of 32 bits, as a `croft_int`, so a 64-bit machine doesn't
+/// spend 8 bytes on each. It's signed, as a 16-bit length is in effect: C
+/// works out sums and comparisons of an `unsigned short` in a signed `int`,
+/// and the runtime counts on that, as in `*length < capacity - 1` when
+/// `capacity` is 0. The largest `max_length`, the largest `Int`, fits.
+const LONG_LENGTHS: &str = "/* 32 bits, as the target's `max_length` is past 65535: a croft_int,
+   signed as a 16-bit length is once C works it out in an int. */
+typedef croft_int croft_length;";
 /// The runtime's C source, before unused functions are left out.
 const RUNTIME_SOURCE: &str = concat!(
     include_str!("../runtime/croft_runtime.c"),
@@ -174,6 +188,14 @@ impl<'a> Generator<'a> {
             .replace(
                 "#ifndef CROFT_BYTES_CAPACITY\n#define CROFT_BYTES_CAPACITY 64\n#endif",
                 &format!("#define CROFT_BYTES_CAPACITY {}", self.sizes.bytes_capacity),
+            )
+            .replace(
+                SHORT_LENGTHS,
+                if self.has_32_bit_lengths() {
+                    LONG_LENGTHS
+                } else {
+                    SHORT_LENGTHS
+                },
             )
             .replace(
                 "#ifndef CROFT_CHECKS\n#define CROFT_CHECKS\n#endif",

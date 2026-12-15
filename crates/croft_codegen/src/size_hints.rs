@@ -339,7 +339,7 @@ fn moved_defaults(program: &Program, target: &str) -> Defaults {
 
     let moved = |config: &TargetConfig, length: u32| {
         let length = i64::from(length);
-        let moved = match length + MOVED_BY > i64::from(config.max_length()) {
+        let moved = match length + MOVED_BY > i64::from(config.max_length) {
             true => length - MOVED_BY,
             false => length + MOVED_BY,
         };

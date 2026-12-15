@@ -397,3 +397,178 @@ fn compile_run_and_size_report_a_float_z88dk_cant_hold_as_before() {
 
     fs::remove_dir_all(&folder).ok();
 }
+
+/// A program whose `let` list holds up to `MOST` numbers, all of them
+/// filled, with `MOST` given by `most`.
+fn long_list(most: u32) -> String {
+    format!(
+        "\
+context Probe {{
+  const MOST: Int = {most}
+
+  service Start {{
+    fn run(): Unit {{
+      calls {{ Console }}
+    }} = {{
+      let items: List<Int> where Length(0, MOST) = []
+      loop (let i where Range(0, MOST - 1)) {{
+        set items = items.add(i)
+      }}
+      Console.print(items.length().to_string())
+    }}
+  }}
+}}
+"
+    )
+}
+
+/// A desktop target, one built with z88dk, and one whose `max_length` is
+/// set lower than the desktop's.
+const THREE_MAX_LENGTHS: &str = "\
+[package]
+name = \"probe\"
+
+[target.desktop]
+main = \"Start.run\"
+
+[target.zx]
+main = \"Start.run\"
+cc = \"zcc +zx -compiler=sdcc\"
+
+[target.capped]
+main = \"Start.run\"
+max_length = 1000
+";
+
+/// A `Length` past a target's `max_length` is an error at the `Length` on
+/// that target, naming it, and not on a desktop target, whose `max_length`
+/// is the largest `Int`. A z88dk target's is 65535 unless it says.
+#[test]
+fn reports_a_length_past_max_length_on_its_targets_only() {
+    let folder = project(
+        "past_max_length",
+        &long_list(70000),
+        Some(THREE_MAX_LENGTHS),
+    );
+    let output = croft(&folder, &["check"]);
+
+    assert_eq!(output.status.code(), Some(1), "{}", errors(&output));
+    assert_eq!(
+        error_lines(&output),
+        vec![
+            "./main.croft:8:34: error: `Length(0, MOST)` is more than target `zx`'s `max_length` \
+             (65535): use a smaller `Length`, or raise `max_length` under `[target.zx]` in \
+             croft.toml",
+            "./main.croft:8:34: error: `Length(0, MOST)` is more than target `capped`'s \
+             `max_length` (1000): use a smaller `Length`, or raise `max_length` under \
+             `[target.capped]` in croft.toml",
+        ]
+    );
+
+    let desktop = croft(&folder, &["check", "--target", "desktop"]);
+    assert_eq!(desktop.status.code(), Some(0), "{}", errors(&desktop));
+
+    let compile = croft(&folder, &["compile", "--target", "zx"]);
+    assert_eq!(compile.status.code(), Some(1));
+    assert_eq!(
+        errors(&compile),
+        "error: main.croft:8:34: `Length(0, MOST)` is more than target `zx`'s `max_length` \
+         (65535): use a smaller `Length`, or raise `max_length` under `[target.zx]` in \
+         croft.toml\n"
+    );
+
+    fs::remove_dir_all(&folder).ok();
+}
+
+/// A list of 100,000 numbers, 400 KB, fits the desktop's stack when it's
+/// left at 1 MiB, so it builds. One of 300,000 doesn't: the stack check
+/// stops it, as it stops any frame too large, naming the function.
+#[test]
+fn a_list_past_65535_items_builds_when_it_fits_the_stack() {
+    let desktop = "[package]\nname = \"probe\"\n\n[target.desktop]\nmain = \"Start.run\"\n";
+
+    let folder = project("long_list_fits", &long_list(100000), Some(desktop));
+    let output = croft(&folder, &["check"]);
+    assert_eq!(output.status.code(), Some(0), "{}", errors(&output));
+
+    let compile = croft(&folder, &["compile"]);
+    assert_eq!(compile.status.code(), Some(0), "{}", errors(&compile));
+    fs::remove_dir_all(&folder).ok();
+
+    let folder = project("long_list_too_deep", &long_list(300000), Some(desktop));
+    let output = croft(&folder, &["check"]);
+    let lines = error_lines(&output);
+
+    assert_eq!(output.status.code(), Some(1), "{}", errors(&output));
+    assert_eq!(lines.len(), 1, "{lines:#?}");
+    assert!(
+        lines[0]
+            .starts_with("./croft.toml:4:9: error: the deepest stack on `desktop` takes at least "),
+        "{lines:#?}"
+    );
+    assert!(
+        lines[0].contains("where `Probe_Start_run` alone takes 1200025"),
+        "{lines:#?}"
+    );
+
+    fs::remove_dir_all(&folder).ok();
+}
+
+/// An aggregate kept in storage with a string, `Bytes`, list, map or set
+/// that has room past 65535 is an error: a save writes each length in two
+/// bytes, so a save made on the desktop still loads on a Z80 or an ST.
+#[test]
+fn a_saved_aggregate_cant_hold_more_than_65535() {
+    let source = "\
+context Archive {
+  import { Map } from Std.Collections
+
+  identity ShelfId for Shelf: Int where Range(1, 9)
+
+  value Label {
+    text: String where Length(0, 100)
+    notes: List<Int> where Length(0, 70000)
+  }
+
+  aggregate Shelf {
+    id: ShelfId
+    label: Label
+  }
+
+  repository Shelves for Shelf
+
+  service Start {
+    fn run(): Unit {
+      calls { Console }
+    } = {
+      Console.print(\"stored\")
+    }
+  }
+}
+";
+
+    let manifest = "[package]\nname = \"probe\"\n\n[target.desktop]\nmain = \"Start.run\"\n";
+    let folder = project("saved_room", source, Some(manifest));
+
+    let output = croft(&folder, &["check"]);
+    assert_eq!(output.status.code(), Some(1), "{}", errors(&output));
+    assert_eq!(
+        error_lines(&output),
+        vec![
+            "./main.croft:11:13: error: `Shelf.label.notes` has room for 70000 \
+             items, but a saved aggregate keeps each length in two bytes, so nothing in `Shelf` \
+             can hold more than 65535: give it a `Length` of at most 65535"
+        ]
+    );
+
+    let compile = croft(&folder, &["compile"]);
+    assert_eq!(compile.status.code(), Some(1));
+    assert_eq!(
+        errors(&compile),
+        "error: main.croft:11:13: `Shelf.label.notes` has room for 70000 items, but a saved \
+         aggregate keeps each length in two bytes, so nothing in `Shelf` can hold more than \
+         65535: give it a `Length` of at most 65535\n"
+    );
+
+    fs::remove_dir_all(&folder).ok();
+}

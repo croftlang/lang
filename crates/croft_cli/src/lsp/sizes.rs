@@ -91,7 +91,7 @@ type Settings = (
     Option<String>,
     Vec<(String, String)>,
     (bool, bool),
-    (u32, u32),
+    (u32, u32, u32),
     (u8, u8, u8),
 );
 
@@ -105,7 +105,11 @@ fn settings_of(target: &TargetConfig) -> Settings {
         target.main.as_ref().map(|main| main.name.clone()),
         adapters,
         (target.checks, target.debug),
-        (target.bytes_length, target.strings_length),
+        (
+            target.bytes_length,
+            target.strings_length,
+            target.max_length,
+        ),
         (
             target.pointer_size,
             target.alignment,

@@ -1,8 +1,8 @@
 //! The rules a program has to keep to be built for a target, beyond the
 //! ones `croft check` applies to every program. They depend on what the
-//! target sets in `croft.toml`, such as `debug = false`, or on the C
-//! compiler it names with `cc`, such as z88dk's `Float`, which can't hold
-//! every whole number exactly.
+//! target sets in `croft.toml`, such as `debug = false` or `max_length`, or
+//! on the C compiler it names with `cc`, such as z88dk's `Float`, which
+//! can't hold every whole number exactly.
 //!
 //! The rules here read only the checked program, so they cost next to
 //! nothing. The rule that needs the program's C, the stack budget, is in
@@ -49,7 +49,29 @@ pub fn program_rules(program: &Program, target: &TargetConfig) -> Vec<TargetErro
         errors.extend(inexact_float(program, name));
     }
 
+    errors.extend(past_max_length(program, target));
+
     errors
+}
+
+/// The first built-in `Length` whose most is more than the target's
+/// `max_length`, the most a string, `Bytes`, list, map or set holds there.
+fn past_max_length(program: &Program, target: &TargetConfig) -> Option<TargetError> {
+    let most = i64::from(target.max_length);
+
+    let first = (program.facts.lengths.iter())
+        .filter(|length| length.most > most)
+        .min_by_key(|length| (length.span.source.0, length.span.line, length.span.column))?;
+
+    let name = &target.name.name;
+
+    Some(TargetError {
+        message: format!(
+            "`{}` is more than target `{name}`'s `max_length` ({most}): use a smaller `Length`, or raise `max_length` under `[target.{name}]` in croft.toml",
+            first.text
+        ),
+        span: Some(first.span),
+    })
 }
 
 /// The first call to `debug` or `debug_stop` in a program built for a

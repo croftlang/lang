@@ -1,5 +1,6 @@
 //! Reading `croft.toml` with the `toml` crate, keeping where each name was written.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use croft_syntax::ast::Identifier;
@@ -10,7 +11,7 @@ use toml::Spanned;
 use super::{
     compiler_layout, span_at, Layout, LayoutSource, Manifest, Optimise, Processes, ServerSettings,
     TargetConfig, DEFAULT_BYTES_LENGTH, DEFAULT_SERVER_SETTINGS, DEFAULT_STRINGS_LENGTH,
-    DEFAULT_TASKS, GENERATED_FILES, MAX_LENGTH,
+    DEFAULT_TASKS, GENERATED_FILES, LARGEST_MAX_LENGTH, MAX_LENGTH_IN_16_BITS,
 };
 
 /// `croft.toml` as written, before it is turned into a `Manifest`.
@@ -44,6 +45,7 @@ struct RawTarget {
     debug: Option<bool>,
     bytes_length: Option<Spanned<i64>>,
     strings_length: Option<Spanned<i64>>,
+    max_length: Option<Spanned<i64>>,
     tasks: Option<Spanned<i64>>,
     server: Option<RawServer>,
     pointer_size: Option<Spanned<i64>>,
@@ -137,6 +139,7 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
         let cc = compiler(text, source, target.cc.as_ref())?;
         let optimise = optimise(text, source, &target_name, target.optimise.as_ref())?;
         let (layout_of_target, layout_source) = target_layout(text, source, target, cc.as_deref())?;
+        let max_length = max_length(text, source, target.max_length.as_ref(), cc.as_deref())?;
 
         targets.push(TargetConfig {
             name: target_name,
@@ -149,8 +152,19 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
                 .collect(),
             checks: target.checks.unwrap_or(true),
             debug: target.debug.unwrap_or(true),
-            bytes_length: length(text, source, target.bytes_length.as_ref(), BYTES_LENGTH)?,
-            strings_length: length(text, source, target.strings_length.as_ref(), STRINGS_LENGTH)?,
+            bytes_length: length(
+                text,
+                source,
+                target.bytes_length.as_ref(),
+                bytes_length(max_length),
+            )?,
+            strings_length: length(
+                text,
+                source,
+                target.strings_length.as_ref(),
+                strings_length(max_length),
+            )?,
+            max_length,
             tasks: count(text, source, target.tasks.as_ref(), TASKS)?,
             server: server_settings(text, source, target.server.as_ref())?,
             pointer_size: layout_of_target.pointer_size,
@@ -313,31 +327,69 @@ struct LengthSetting {
     name: &'static str,
     default: u32,
     most: u32,
-    holds: &'static str,
+    holds: Cow<'static, str>,
 }
 
-/// `bytes_length`: how many values a `Bytes` with no `Length` holds.
-const BYTES_LENGTH: LengthSetting = LengthSetting {
-    name: "bytes_length",
-    default: DEFAULT_BYTES_LENGTH,
-    most: MAX_LENGTH,
-    holds: "a `Bytes` holds from 1 to 65535 values",
-};
+/// `bytes_length`: how many values a `Bytes` with no `Length` holds, at
+/// most the target's `max_length`.
+fn bytes_length(max_length: u32) -> LengthSetting {
+    LengthSetting {
+        name: "bytes_length",
+        default: DEFAULT_BYTES_LENGTH.min(max_length),
+        most: max_length,
+        holds: Cow::Owned(format!(
+            "a `Bytes` holds from 1 to {max_length} values on this target"
+        )),
+    }
+}
 
-/// `strings_length`: how many characters a string with no `Length` holds.
-const STRINGS_LENGTH: LengthSetting = LengthSetting {
-    name: "strings_length",
-    default: DEFAULT_STRINGS_LENGTH,
-    most: MAX_LENGTH,
-    holds: "a string holds from 1 to 65535 characters",
-};
+/// `strings_length`: how many characters a string with no `Length` holds,
+/// at most the target's `max_length`.
+fn strings_length(max_length: u32) -> LengthSetting {
+    LengthSetting {
+        name: "strings_length",
+        default: DEFAULT_STRINGS_LENGTH.min(max_length),
+        most: max_length,
+        holds: Cow::Owned(format!(
+            "a string holds from 1 to {max_length} characters on this target"
+        )),
+    }
+}
+
+/// A target's `max_length`: from 1 to `LARGEST_MAX_LENGTH`, or when it has
+/// none, what the compiler its `cc` names can hold. A compiler Croft
+/// doesn't know gets 65535, as a Z80 does.
+fn max_length(
+    text: &str,
+    source: SourceId,
+    written: Option<&Spanned<i64>>,
+    cc: Option<&str>,
+) -> Result<u32, Diagnostic> {
+    let Some(written) = written else {
+        let (_, layout) = compiler_layout(cc);
+
+        return Ok(layout.map_or(MAX_LENGTH_IN_16_BITS, Layout::max_length));
+    };
+
+    match u32::try_from(*written.get_ref()) {
+        Ok(most) if most > 0 && most <= LARGEST_MAX_LENGTH => Ok(most),
+        _ => Err(Diagnostic::new(
+            format!(
+                "`max_length` is {}, but it's the most a string, `Bytes`, list, map or set \
+                 holds, from 1 to {LARGEST_MAX_LENGTH}",
+                written.get_ref()
+            ),
+            span_at(text, written.span().start, source),
+        )),
+    }
+}
 
 /// `tasks`: how many tasks `spawn` can have running at once.
 const TASKS: LengthSetting = LengthSetting {
     name: "tasks",
     default: DEFAULT_TASKS as u32,
     most: u16::MAX as u32,
-    holds: "a target runs from 1 to 65535 tasks at once",
+    holds: Cow::Borrowed("a target runs from 1 to 65535 tasks at once"),
 };
 
 /// `request_timeout`: how long a client gets to send a whole request.
@@ -345,7 +397,7 @@ const REQUEST_TIMEOUT: LengthSetting = LengthSetting {
     name: "request_timeout",
     default: DEFAULT_SERVER_SETTINGS.request as u32,
     most: u16::MAX as u32,
-    holds: "a timeout is from 1 to 65535 seconds",
+    holds: Cow::Borrowed("a timeout is from 1 to 65535 seconds"),
 };
 
 /// `idle_timeout`: how long an open connection may wait for its next
@@ -354,7 +406,7 @@ const IDLE_TIMEOUT: LengthSetting = LengthSetting {
     name: "idle_timeout",
     default: DEFAULT_SERVER_SETTINGS.idle as u32,
     most: u16::MAX as u32,
-    holds: "a timeout is from 1 to 65535 seconds",
+    holds: Cow::Borrowed("a timeout is from 1 to 65535 seconds"),
 };
 
 /// `send_timeout`: how long a client gets to take an answer.
@@ -362,35 +414,35 @@ const SEND_TIMEOUT: LengthSetting = LengthSetting {
     name: "send_timeout",
     default: DEFAULT_SERVER_SETTINGS.send as u32,
     most: u16::MAX as u32,
-    holds: "a timeout is from 1 to 65535 seconds",
+    holds: Cow::Borrowed("a timeout is from 1 to 65535 seconds"),
 };
 
 const BODY_LENGTH: LengthSetting = LengthSetting {
     name: "body_length",
     default: DEFAULT_SERVER_SETTINGS.body_length as u32,
     most: u16::MAX as u32,
-    holds: "a response's body holds from 1 to 65535 bytes",
+    holds: Cow::Borrowed("a response's body holds from 1 to 65535 bytes"),
 };
 
 const PATH_LENGTH: LengthSetting = LengthSetting {
     name: "path_length",
     default: DEFAULT_SERVER_SETTINGS.path_length as u32,
     most: u16::MAX as u32,
-    holds: "a request's path holds from 1 to 65535 characters",
+    holds: Cow::Borrowed("a request's path holds from 1 to 65535 characters"),
 };
 
 const QUERY_LENGTH: LengthSetting = LengthSetting {
     name: "query_length",
     default: DEFAULT_SERVER_SETTINGS.query_length as u32,
     most: u16::MAX as u32,
-    holds: "a request's query holds from 1 to 65535 characters",
+    holds: Cow::Borrowed("a request's query holds from 1 to 65535 characters"),
 };
 
 const HEADER_LENGTH: LengthSetting = LengthSetting {
     name: "header_length",
     default: DEFAULT_SERVER_SETTINGS.header_length as u32,
     most: u16::MAX as u32,
-    holds: "a header's value holds from 1 to 65535 characters",
+    holds: Cow::Borrowed("a header's value holds from 1 to 65535 characters"),
 };
 
 /// The timeouts and body length a target's `server` table sets, or the
@@ -645,7 +697,7 @@ fn optimise(
 }
 
 /// A target's `bytes_length` or `strings_length`: from 1 to the setting's
-/// most, `MAX_LENGTH`, or the default when it has none.
+/// most, the target's `max_length`, or the default when it has none.
 fn length(
     text: &str,
     source: SourceId,

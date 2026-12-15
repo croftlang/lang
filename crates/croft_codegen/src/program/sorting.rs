@@ -99,7 +99,7 @@ impl<'a> Generator<'a> {
 /// only when it's smaller, so items that are the same keep their order.
 ///
 /// Every sum stays within `length`, so no count wraps around even when a
-/// list holds 65535 items.
+/// list holds as many items as a `croft_length` counts.
 fn sort_values_body(c_type: &str) -> String {
     format!(
         "    croft_length width;
@@ -169,7 +169,7 @@ fn sort_values_body(c_type: &str) -> String {
 /// item at `from[right]` comes before the one at `from[left]`.
 ///
 /// Every sum stays within `length`, so no count wraps around even when a
-/// list holds 65535 items.
+/// list holds as many items as a `croft_length` counts.
 fn sort_order_body(comes_first: &str) -> String {
     format!(
         "    croft_length width;
