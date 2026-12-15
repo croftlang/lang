@@ -22,14 +22,14 @@ void clock_today(Shipping_Day *out)
     out->value = (croft_u16) days;
 }
 
-static void copy_text(char *into, croft_u16 *length, const char *text, unsigned int capacity)
+static void copy_text(char *into, croft_length *length, const char *text, unsigned int capacity)
 {
     unsigned int size = (unsigned int) strlen(text);
     if (size > capacity) {
         size = capacity;
     }
     memcpy(into, text, size);
-    *length = (croft_u16) size;
+    *length = (croft_length) size;
 }
 
 static int handling_type(const char *word, Shipping_HandlingType *out)

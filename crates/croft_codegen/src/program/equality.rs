@@ -63,7 +63,7 @@ impl<'a> Generator<'a> {
                 Some(item) => {
                     let item = self.c_type(item);
                     format!(
-                        "croft_bool {name}(const {item} *a, croft_u16 a_length, const {item} *b, croft_u16 b_length)"
+                        "croft_bool {name}(const {item} *a, croft_length a_length, const {item} *b, croft_length b_length)"
                     )
                 }
                 None => {
@@ -88,7 +88,7 @@ impl<'a> Generator<'a> {
                 let same = self.compare("a[index]", "b[index]", item);
 
                 format!(
-                    "    croft_u16 index;\n\n    if (a_length != b_length) {{\n        return 0;\n    }}\n    \
+                    "    croft_length index;\n\n    if (a_length != b_length) {{\n        return 0;\n    }}\n    \
                      for (index = 0; index < a_length; index++) {{\n        if (!{same}) {{\n            return 0;\n        }}\n    }}\n    return 1;\n"
                 )
             }
@@ -98,7 +98,7 @@ impl<'a> Generator<'a> {
                 let same_value = self.compare("a->values[index]", "b->values[other]", value);
 
                 format!(
-                    "    croft_u16 index;\n    croft_u16 other;\n\n    if (a->length != b->length) {{\n        return 0;\n    }}\n    \
+                    "    croft_length index;\n    croft_length other;\n\n    if (a->length != b->length) {{\n        return 0;\n    }}\n    \
                      for (index = 0; index < a->length; index++) {{\n        \
                      for (other = 0; other < b->length && !{same_key}; other++) {{\n        }}\n        \
                      if (other == b->length || !{same_value}) {{\n            return 0;\n        }}\n    }}\n    return 1;\n"
@@ -110,7 +110,7 @@ impl<'a> Generator<'a> {
                 let same = self.compare("a->items[index]", "b->items[other]", item);
 
                 format!(
-                    "    croft_u16 index;\n    croft_u16 other;\n\n    if (a->length != b->length) {{\n        return 0;\n    }}\n    \
+                    "    croft_length index;\n    croft_length other;\n\n    if (a->length != b->length) {{\n        return 0;\n    }}\n    \
                      for (index = 0; index < a->length; index++) {{\n        \
                      for (other = 0; other < b->length && !{same}; other++) {{\n        }}\n        \
                      if (other == b->length) {{\n            return 0;\n        }}\n    }}\n    return 1;\n"

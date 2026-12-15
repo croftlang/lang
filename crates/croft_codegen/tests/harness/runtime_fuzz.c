@@ -37,7 +37,7 @@ static jmp_buf stopped;
 #define CHECKED 0
 #endif
 
-/* The most a croft_u16 length can be. */
+/* The most a croft_length can be. */
 #define MOST 65535UL
 
 /* Room sizes worth trying: none, a little, the default sizes of a string
@@ -82,16 +82,16 @@ static unsigned long below(unsigned long most)
 }
 
 /* A room size, usually one worth trying and sometimes any. */
-static croft_u16 room(void)
+static croft_length room(void)
 {
     if (below(4) == 0) {
-        return (croft_u16) below(300);
+        return (croft_length) below(300);
     }
-    return (croft_u16) rooms[below(sizeof rooms / sizeof rooms[0])];
+    return (croft_length) rooms[below(sizeof rooms / sizeof rooms[0])];
 }
 
 /* A length at, just under or just over a room, or any length up to it. */
-static croft_u16 length_near(croft_u16 limit)
+static croft_length length_near(croft_length limit)
 {
     unsigned long length;
     switch (below(5)) {
@@ -111,7 +111,7 @@ static croft_u16 length_near(croft_u16 limit)
         length = below(2UL * limit + 3UL);
         break;
     }
-    return (croft_u16) (length > MOST ? MOST : length);
+    return (croft_length) (length > MOST ? MOST : length);
 }
 
 /* A number, usually one worth trying and sometimes any. */
@@ -125,7 +125,7 @@ static croft_int number(void)
 
 /* A place in a value of that length: at, just before or just past its end,
    below its start, or any number. */
-static croft_int place(croft_u16 length)
+static croft_int place(croft_length length)
 {
     switch (below(4)) {
     case 0:
@@ -161,10 +161,10 @@ static void let_go(void)
 }
 
 /* length random characters, as a view. */
-static croft_string_view text(croft_u16 length)
+static croft_string_view text(croft_length length)
 {
     char *characters = (char *) hold(length);
-    croft_u16 index;
+    croft_length index;
     for (index = 0; index < length; index++) {
         characters[index] = below(8) == 0 ? (char) below(256) : letters[below(sizeof letters - 1)];
     }
@@ -172,10 +172,10 @@ static croft_string_view text(croft_u16 length)
 }
 
 /* length random bytes, as a view. */
-static croft_bytes_view bytes(croft_u16 length)
+static croft_bytes_view bytes(croft_length length)
 {
     unsigned char *items = hold(length);
-    croft_u16 index;
+    croft_length index;
     for (index = 0; index < length; index++) {
         items[index] = (unsigned char) below(256);
     }
@@ -190,7 +190,7 @@ static void fail(const char *what, unsigned long detail)
 }
 
 /* Fails when a function wrote a length past its room. */
-static void within(const char *what, croft_u16 length, croft_u16 capacity)
+static void within(const char *what, croft_length length, croft_length capacity)
 {
     if (length > capacity) {
         fail(what, (unsigned long) length);
@@ -208,13 +208,13 @@ static void inside(const char *what, croft_string_view part, croft_string_view w
 /* One case for the string functions. */
 static void strings(void)
 {
-    croft_u16 capacity = room();
+    croft_length capacity = room();
     croft_string_view a = text(length_near(capacity));
-    croft_string_view b = text(length_near((croft_u16) (capacity - a.length)));
+    croft_string_view b = text(length_near((croft_length) (capacity - a.length)));
     char *out = (char *) hold(capacity);
-    croft_u16 length = 0;
-    croft_u16 at = 0;
-    croft_u16 lines = 0;
+    croft_length length = 0;
+    croft_length at = 0;
+    croft_length lines = 0;
     croft_int found;
     croft_int code;
     croft_string_view part;
@@ -236,7 +236,7 @@ static void strings(void)
         }
         break;
     case 3:
-        length = (croft_u16) below(capacity + 1UL);
+        length = (croft_length) below(capacity + 1UL);
         croft_string_append(b, out, &length, capacity);
         within("append", length, capacity);
         break;
@@ -263,15 +263,15 @@ static void strings(void)
         inside("part", croft_string_part(a, place(a.length), place(a.length)), a);
         break;
     case 8:
-        croft_string_replace(a, text((croft_u16) below(4)), b, out, &length, capacity);
+        croft_string_replace(a, text((croft_length) below(4)), b, out, &length, capacity);
         within("replace", length, capacity);
         break;
     case 9:
-        croft_string_repeat(text((croft_u16) below(5)), number(), out, &length, capacity);
+        croft_string_repeat(text((croft_length) below(5)), number(), out, &length, capacity);
         within("repeat", length, capacity);
         break;
     case 10:
-        croft_string_pad(a, number(), text((croft_u16) below(3)), (croft_bool) below(2), out, &length, capacity);
+        croft_string_pad(a, number(), text((croft_length) below(3)), (croft_bool) below(2), out, &length, capacity);
         within("pad", length, capacity);
         break;
     case 11:
@@ -337,11 +337,11 @@ static void strings(void)
 /* One case for the Bytes functions, Std.Encoding among them. */
 static void values(void)
 {
-    croft_u16 capacity = room();
+    croft_length capacity = room();
     croft_bytes_view a = bytes(length_near(capacity));
-    croft_bytes_view b = bytes(length_near((croft_u16) (capacity - a.length)));
+    croft_bytes_view b = bytes(length_near((croft_length) (capacity - a.length)));
     unsigned char *out = hold(capacity);
-    croft_u16 length = 0;
+    croft_length length = 0;
     croft_int got;
     switch (below(12)) {
     case 0:
@@ -361,7 +361,7 @@ static void values(void)
         }
         break;
     case 3:
-        length = (croft_u16) below(capacity + 1UL);
+        length = (croft_length) below(capacity + 1UL);
         croft_bytes_append(b, out, &length, capacity);
         within("bytes append", length, capacity);
         break;
@@ -397,7 +397,7 @@ static void values(void)
     case 10:
         croft_bytes_to_hex(a, (char *) out, &length, capacity);
         within("to hex", length, capacity);
-        (void) croft_bytes_from_hex(text((croft_u16) (2 * below(capacity + 2UL))), out, &length, capacity);
+        (void) croft_bytes_from_hex(text((croft_length) (2 * below(capacity + 2UL))), out, &length, capacity);
         within("from hex", length, capacity);
         (void) croft_bytes_crc16(a);
         (void) croft_bytes_crc32(a);
@@ -405,7 +405,7 @@ static void values(void)
     default:
         croft_bytes_to_base64(a, (char *) out, &length, capacity);
         within("to base64", length, capacity);
-        (void) croft_bytes_from_base64(text((croft_u16) (4 * below(capacity / 2UL + 2UL))), out, &length, capacity);
+        (void) croft_bytes_from_base64(text((croft_length) (4 * below(capacity / 2UL + 2UL))), out, &length, capacity);
         within("from base64", length, capacity);
         break;
     }
@@ -415,19 +415,19 @@ static void values(void)
    cut short or made of random bytes. */
 static void saves(void)
 {
-    croft_u16 capacity = room();
+    croft_length capacity = room();
     unsigned char *items = hold(capacity);
-    croft_u16 length = 0;
+    croft_length length = 0;
     croft_bytes_writer writer = croft_bytes_writer_to(items, &length, capacity);
-    croft_string_view written = text((croft_u16) below(40));
+    croft_string_view written = text((croft_length) below(40));
     croft_bytes_view saved;
-    croft_u16 at = 0;
-    croft_u16 room_left = (croft_u16) below(40);
+    croft_length at = 0;
+    croft_length room_left = (croft_length) below(40);
     char *read = (char *) hold(room_left);
-    croft_u16 read_length;
+    croft_length read_length;
     croft_int whole;
     croft_u8 byte;
-    croft_u16 count;
+    croft_length count;
     int step;
     for (step = 0; step < 6; step++) {
         switch (below(5)) {
@@ -438,7 +438,7 @@ static void saves(void)
             (void) croft_bytes_put_byte(&writer, (croft_u8) below(256));
             break;
         case 2:
-            (void) croft_bytes_put_length(&writer, (croft_u16) below(MOST + 1UL));
+            (void) croft_bytes_put_length(&writer, (croft_length) below(MOST + 1UL));
             break;
         case 3:
             (void) croft_bytes_put_string(&writer, written);
@@ -450,7 +450,7 @@ static void saves(void)
         }
         within("save", length, capacity);
     }
-    saved = below(2) ? croft_bytes_view_from(items, (croft_u16) below(length + 1UL)) : bytes(length_near(capacity));
+    saved = below(2) ? croft_bytes_view_from(items, (croft_length) below(length + 1UL)) : bytes(length_near(capacity));
     for (step = 0; step < 8 && at < saved.length; step++) {
         switch (below(5)) {
         case 0:

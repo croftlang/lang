@@ -48,7 +48,7 @@
    so a path is never cut short into the name of another file. */
 static croft_bool to_path(croft_string_view path, char *out)
 {
-    croft_u16 index;
+    croft_length index;
 
     out[0] = '\0';
 
@@ -158,14 +158,14 @@ void croft_files_read(croft_string_view path, croft_int most, croft_bytes_writer
 
     FILE *file;
 
-    croft_u16 room = into->capacity;
+    croft_length room = into->capacity;
 
     croft_clear(out, sizeof *out);
 
     *into->length = 0;
 
     if (most < (croft_int) room) {
-        room = most > 0 ? (croft_u16) most : 0;
+        room = most > 0 ? (croft_length) most : 0;
     }
 
     if (!to_path(path, name) || !may_open(name)) {
@@ -184,7 +184,7 @@ void croft_files_read(croft_string_view path, croft_int most, croft_bytes_writer
         return;
     }
 
-    *into->length = (croft_u16) fread(into->items, 1, room, file);
+    *into->length = (croft_length) fread(into->items, 1, room, file);
 
     if (ferror(file)) {
         fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
@@ -688,14 +688,14 @@ void croft_files_read_part(croft_string_view path, croft_int offset, croft_int l
 {
     char name[CROFT_PATH_CAPACITY + 1];
     FILE *file;
-    croft_u16 room = into->capacity;
+    croft_length room = into->capacity;
 
     croft_clear(out, sizeof *out);
 
     *into->length = 0;
 
     if (length < (croft_int) room) {
-        room = length > 0 ? (croft_u16) length : 0;
+        room = length > 0 ? (croft_length) length : 0;
     }
 
     if (!to_path(path, name) || !may_open(name)) {
@@ -721,7 +721,7 @@ void croft_files_read_part(croft_string_view path, croft_int offset, croft_int l
         return;
     }
 
-    *into->length = (croft_u16) fread(into->items, 1, room, file);
+    *into->length = (croft_length) fread(into->items, 1, room, file);
 
     if (ferror(file)) {
         *into->length = 0;
@@ -943,7 +943,7 @@ static void stop_listing(DIR *dir, croft_result_list_string_error *out, croft_u1
    the other. */
 static croft_bool comes_before(const croft_string *a, const croft_string *b)
 {
-    croft_u16 index;
+    croft_length index;
 
     for (index = 0; index < a->length && index < b->length; index++) {
         if (a->text[index] != b->text[index]) {
@@ -964,10 +964,10 @@ void croft_files_list(croft_string_view folder, croft_result_list_string_error *
 #ifdef CROFT_HAS_FOLDERS
     char name[CROFT_PATH_CAPACITY + 1];
     char path[CROFT_PATH_CAPACITY + 1];
-    croft_u16 capacity = (croft_u16) (sizeof out->value.items / sizeof out->value.items[0]);
-    croft_u16 room = (croft_u16) sizeof out->value.items[0].text;
+    croft_length capacity = (croft_length) (sizeof out->value.items / sizeof out->value.items[0]);
+    croft_length room = (croft_length) sizeof out->value.items[0].text;
     croft_string found;
-    croft_u16 at;
+    croft_length at;
     DIR *dir;
 
     struct dirent *entry;
@@ -1025,7 +1025,7 @@ void croft_files_list(croft_string_view folder, croft_result_list_string_error *
             found.text[length] = '/';
         }
 
-        found.length = (croft_u16) (length + inner);
+        found.length = (croft_length) (length + inner);
         at = out->value.length;
 
         while (at > 0 && comes_before(&found, &out->value.items[at - 1])) {
@@ -1158,7 +1158,7 @@ void croft_files_read_from(const Std_Files_File *file, croft_int length, croft_b
                            croft_result_unit_error *out)
 {
     FILE **open = find_file(file);
-    croft_u16 room = into->capacity;
+    croft_length room = into->capacity;
 
     croft_clear(out, sizeof *out);
 
@@ -1171,10 +1171,10 @@ void croft_files_read_from(const Std_Files_File *file, croft_int length, croft_b
     }
 
     if (length < (croft_int) room) {
-        room = length > 0 ? (croft_u16) length : 0;
+        room = length > 0 ? (croft_length) length : 0;
     }
 
-    *into->length = (croft_u16) fread(into->items, 1, room, *open);
+    *into->length = (croft_length) fread(into->items, 1, room, *open);
 
     if (ferror(*open)) {
         *into->length = 0;

@@ -8,9 +8,9 @@
    Each is written with fputc: z88dk's fwrite writes nothing to stderr. The
    room left on the line is compared with count, as adding count to the
    column could wrap on a 16-bit int. */
-void croft_debug_chars(croft_debug *debug, const char *text, croft_u16 count)
+void croft_debug_chars(croft_debug *debug, const char *text, croft_length count)
 {
-    croft_u16 index;
+    croft_length index;
     if (debug->column > CROFT_DEBUG_WIDTH || count > CROFT_DEBUG_WIDTH - debug->column) {
         debug->too_long = 1;
         debug->column = CROFT_DEBUG_WIDTH + 1;
@@ -27,7 +27,7 @@ void croft_debug_chars(croft_debug *debug, const char *text, croft_u16 count)
 /* Writes text that ends with a zero. */
 void croft_debug_text(croft_debug *debug, const char *text)
 {
-    croft_u16 count = 0;
+    croft_length count = 0;
     while (text[count] != '\0') {
         count++;
     }
@@ -53,7 +53,7 @@ void croft_debug_new_line(croft_debug *debug)
    whole value fits (CROFT_DEBUG_FITS), or each on a line of its own
    (CROFT_DEBUG_BROKEN). To know whether it fits, write measures the value
    first without writing anything. */
-croft_u8 croft_debug_open(croft_debug *debug, const char *open, croft_debug_writer write, const void *value, croft_u16 count)
+croft_u8 croft_debug_open(croft_debug *debug, const char *open, croft_debug_writer write, const void *value, croft_length count)
 {
     croft_debug trial;
     croft_u8 layout = CROFT_DEBUG_FLAT;
@@ -79,7 +79,7 @@ croft_u8 croft_debug_open(croft_debug *debug, const char *open, croft_debug_writ
    one line are kept apart by `, `; on lines of their own, a list's are
    ended with `,` and a record's fields with nothing. A record's braces have
    a space inside them. */
-void croft_debug_part(croft_debug *debug, croft_u8 layout, croft_u16 index, croft_bool record)
+void croft_debug_part(croft_debug *debug, croft_u8 layout, croft_length index, croft_bool record)
 {
     if (layout == CROFT_DEBUG_BROKEN) {
         if (index > 0 && !record) {
@@ -114,8 +114,8 @@ void croft_debug_close(croft_debug *debug, croft_u8 layout, const char *close, c
 void croft_debug_int(croft_int value, croft_debug *debug)
 {
     char digits[12];
-    croft_u16 length;
-    croft_int_to_string(value, digits, &length, (croft_u16) sizeof digits);
+    croft_length length;
+    croft_int_to_string(value, digits, &length, (croft_length) sizeof digits);
     croft_debug_chars(debug, digits, length);
 }
 
@@ -123,8 +123,8 @@ void croft_debug_int(croft_int value, croft_debug *debug)
 void croft_debug_decimal(croft_int value, croft_int places, croft_debug *debug)
 {
     char digits[24];
-    croft_u16 length;
-    croft_decimal_to_string(value, places, digits, &length, (croft_u16) sizeof digits);
+    croft_length length;
+    croft_decimal_to_string(value, places, digits, &length, (croft_length) sizeof digits);
     croft_debug_chars(debug, digits, length);
 }
 
@@ -146,7 +146,7 @@ void croft_debug_bool(croft_bool value, croft_debug *debug)
    would be in Croft. */
 void croft_debug_string(croft_string_view text, croft_debug *debug)
 {
-    croft_u16 index;
+    croft_length index;
     croft_debug_chars(debug, "\"", 1);
     for (index = 0; index < text.length; index++) {
         switch (text.text[index]) {
@@ -178,7 +178,7 @@ void croft_debug_bytes_values(const void *value, croft_debug *debug)
     const croft_bytes_view *bytes = (const croft_bytes_view *) value;
     const char *digits = "0123456789ABCDEF";
     char hex[4];
-    croft_u16 index;
+    croft_length index;
     croft_u8 layout = croft_debug_open(debug, "[", croft_debug_bytes_values, value, bytes->length);
     hex[0] = '0';
     hex[1] = 'x';

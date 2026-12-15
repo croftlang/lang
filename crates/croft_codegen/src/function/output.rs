@@ -121,7 +121,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 }
 
 /// The name a declaration such as `croft_int total;` or
-/// `croft_u16 order[16];` declares.
+/// `croft_length order[16];` declares.
 pub(super) fn declared_name(declaration: &str) -> &str {
     let before_length = declaration.split('[').next().unwrap_or_default();
 

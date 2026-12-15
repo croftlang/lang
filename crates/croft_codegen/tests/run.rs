@@ -3028,9 +3028,8 @@ fn sizes_lists_from_where_they_come_from() {
     );
     assert!(header.contains("void Packing_total(const croft_list_int *p_weights, croft_int *out);"));
 
-    assert!(
-        header.contains("croft_bool croft_equal_list_int(const croft_int *a, croft_u16 a_length,")
-    );
+    assert!(header
+        .contains("croft_bool croft_equal_list_int(const croft_int *a, croft_length a_length,"));
     assert!(!header.contains("croft_equal_list4_int"), "{header}");
     fs::remove_dir_all(output).ok();
 }
@@ -4197,7 +4196,7 @@ fn sorts_with_one_merge_sort_function_for_each_item_type() {
     let in_order = body("Sorting_in_order");
 
     assert!(in_order.contains("croft_sort_int("), "{in_order}");
-    assert!(!in_order.contains("croft_u16 order"), "{in_order}");
+    assert!(!in_order.contains("croft_length order"), "{in_order}");
 
     fs::remove_dir_all(output).ok();
 }
@@ -6274,7 +6273,7 @@ fn finds_keys_of_large_maps_and_sets_through_a_hash_index() {
 
     let read = function_body(
         &program,
-        "croft_read_map_int_int(croft_bytes_view in, croft_u16 *at, croft_map_int_int *value)\n{",
+        "croft_read_map_int_int(croft_bytes_view in, croft_length *at, croft_map_int_int *value)\n{",
     );
     assert!(read.contains("croft_index_map_int_int(value);"), "{read}");
 

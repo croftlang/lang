@@ -30,7 +30,8 @@ impl<'a> Generator<'a> {
     pub fn sort_in_place_for(&self, item: &Type) -> String {
         let c_type = self.c_type(item);
         let name = format!("croft_sort_{}", c_type.trim_start_matches("croft_"));
-        let signature = format!("void {name}({c_type} *items, croft_u16 length, {c_type} *room)");
+        let signature =
+            format!("void {name}({c_type} *items, croft_length length, {c_type} *room)");
 
         self.add_sort(&name, signature, || sort_values_body(&c_type));
 
@@ -50,7 +51,7 @@ impl<'a> Generator<'a> {
         let c_type = self.c_type(item);
         let name = format!("croft_order_{}", c_type.trim_start_matches("croft_"));
         let signature = format!(
-            "void {name}({c_type} *items, croft_u16 length, croft_u16 *order, croft_u16 *room)"
+            "void {name}({c_type} *items, croft_length length, croft_length *order, croft_length *room)"
         );
 
         let comes_first = if is_string(item) {
@@ -101,22 +102,22 @@ impl<'a> Generator<'a> {
 /// list holds 65535 items.
 fn sort_values_body(c_type: &str) -> String {
     format!(
-        "    croft_u16 width;
-    croft_u16 start;
-    croft_u16 middle;
-    croft_u16 end;
-    croft_u16 left;
-    croft_u16 right;
-    croft_u16 out;
+        "    croft_length width;
+    croft_length start;
+    croft_length middle;
+    croft_length end;
+    croft_length left;
+    croft_length right;
+    croft_length out;
     {c_type} item;
     {c_type} *from;
     {c_type} *to;
     {c_type} *swap;
 
     for (start = 0; start < length; start = end) {{
-        end = length - start > {FIRST_RUN} ? (croft_u16) (start + {FIRST_RUN}) : length;
+        end = length - start > {FIRST_RUN} ? (croft_length) (start + {FIRST_RUN}) : length;
 
-        for (right = (croft_u16) (start + 1); right < end; right++) {{
+        for (right = (croft_length) (start + 1); right < end; right++) {{
             item = items[right];
 
             for (left = right; left > start && item < items[left - 1]; left--) {{
@@ -130,10 +131,10 @@ fn sort_values_body(c_type: &str) -> String {
     from = items;
     to = room;
 
-    for (width = {FIRST_RUN}; width < length; width = width > length - width ? length : (croft_u16) (width + width)) {{
+    for (width = {FIRST_RUN}; width < length; width = width > length - width ? length : (croft_length) (width + width)) {{
         for (start = 0; start < length; start = end) {{
-            middle = length - start > width ? (croft_u16) (start + width) : length;
-            end = length - middle > width ? (croft_u16) (middle + width) : length;
+            middle = length - start > width ? (croft_length) (start + width) : length;
+            end = length - middle > width ? (croft_length) (middle + width) : length;
             left = start;
             right = middle;
 
@@ -171,16 +172,16 @@ fn sort_values_body(c_type: &str) -> String {
 /// list holds 65535 items.
 fn sort_order_body(comes_first: &str) -> String {
     format!(
-        "    croft_u16 width;
-    croft_u16 start;
-    croft_u16 middle;
-    croft_u16 end;
-    croft_u16 left;
-    croft_u16 right;
-    croft_u16 out;
-    croft_u16 *from;
-    croft_u16 *to;
-    croft_u16 *swap;
+        "    croft_length width;
+    croft_length start;
+    croft_length middle;
+    croft_length end;
+    croft_length left;
+    croft_length right;
+    croft_length out;
+    croft_length *from;
+    croft_length *to;
+    croft_length *swap;
 
     for (out = 0; out < length; out++) {{
         order[out] = out;
@@ -189,10 +190,10 @@ fn sort_order_body(comes_first: &str) -> String {
     from = order;
     to = room;
 
-    for (width = 1; width < length; width = width > length - width ? length : (croft_u16) (width + width)) {{
+    for (width = 1; width < length; width = width > length - width ? length : (croft_length) (width + width)) {{
         for (start = 0; start < length; start = end) {{
-            middle = length - start > width ? (croft_u16) (start + width) : length;
-            end = length - middle > width ? (croft_u16) (middle + width) : length;
+            middle = length - start > width ? (croft_length) (start + width) : length;
+            end = length - middle > width ? (croft_length) (middle + width) : length;
             left = start;
             right = middle;
 

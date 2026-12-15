@@ -16,7 +16,7 @@ impl<'a> Generator<'a> {
                 let capacity = self.capacity(ty);
 
                 format!(
-                    "    croft_u16 length;\n    {} items[{capacity}];\n",
+                    "    croft_length length;\n    {} items[{capacity}];\n",
                     self.c_type(item)
                 )
             }
@@ -24,7 +24,7 @@ impl<'a> Generator<'a> {
                 let capacity = self.sizes.map_capacity(ty);
 
                 format!(
-                    "    croft_u16 length;\n    {} keys[{capacity}];\n    {} values[{capacity}];\n{}",
+                    "    croft_length length;\n    {} keys[{capacity}];\n    {} values[{capacity}];\n{}",
                     self.c_type(key),
                     self.c_type(value),
                     self.index_field(ty)
@@ -34,7 +34,7 @@ impl<'a> Generator<'a> {
                 let capacity = self.sizes.set_capacity(ty);
 
                 format!(
-                    "    croft_u16 length;\n    {} items[{capacity}];\n{}",
+                    "    croft_length length;\n    {} items[{capacity}];\n{}",
                     self.c_type(item),
                     self.index_field(ty)
                 )

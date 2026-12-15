@@ -31,7 +31,7 @@ typedef enum {
 typedef struct {
     CURL *curl;
     unsigned char *items;
-    croft_u16 *length;
+    croft_length *length;
     size_t capacity;
     croft_bool too_large;
 } croft_http_answer;
@@ -111,9 +111,9 @@ static croft_bool same_name(const char *known, size_t known_length, const char *
 
 /* Where headers already keeps the header named by the first length
    characters of name, ignoring case, or headers->length when it doesn't. */
-static croft_u16 find_header(const croft_http_headers *headers, const char *name, size_t length)
+static croft_length find_header(const croft_http_headers *headers, const char *name, size_t length)
 {
-    croft_u16 entry;
+    croft_length entry;
 
     for (entry = 0; entry < headers->length; entry++) {
         if (same_name(headers->keys[entry].text, headers->keys[entry].length, name, length)) {
@@ -144,7 +144,7 @@ static size_t keep_header(char *data, size_t size, size_t count, void *user)
     size_t start;
     size_t end;
     size_t index;
-    croft_u16 at;
+    croft_length at;
 
     if (starts_response(data, length)) {
         croft_clear(&out->value.headers, sizeof out->value.headers);
@@ -183,7 +183,7 @@ static size_t keep_header(char *data, size_t size, size_t count, void *user)
             cookie->text[index - start] = data[index];
         }
 
-        cookie->length = (croft_u16) (end - start);
+        cookie->length = (croft_length) (end - start);
         out->value.cookies.length++;
     }
 
@@ -216,13 +216,13 @@ static size_t keep_header(char *data, size_t size, size_t count, void *user)
         headers->keys[at].text[index] = lower(data[index]);
     }
 
-    headers->keys[at].length = (croft_u16) colon;
+    headers->keys[at].length = (croft_length) colon;
 
     for (index = start; index < end; index++) {
         headers->values[at].text[index - start] = data[index];
     }
 
-    headers->values[at].length = (croft_u16) (end - start);
+    headers->values[at].length = (croft_length) (end - start);
     headers->length++;
 
     return length;
@@ -231,9 +231,9 @@ static size_t keep_header(char *data, size_t size, size_t count, void *user)
 /* Whether text holds a carriage return, a line feed or a NUL, any of
    which would end a header line early and could slip another header, or a
    whole request, in after it. */
-static croft_bool breaks_line(const char *text, croft_u16 length)
+static croft_bool breaks_line(const char *text, croft_length length)
 {
-    croft_u16 index;
+    croft_length index;
 
     for (index = 0; index < length; index++) {
         char c = text[index];
@@ -248,9 +248,9 @@ static croft_bool breaks_line(const char *text, croft_u16 length)
 
 /* Whether a header's name is one libcurl sends as it is: not empty, with
    no colon to end it early, and nothing that breaks the line. */
-static croft_bool is_header_name(const char *name, croft_u16 length)
+static croft_bool is_header_name(const char *name, croft_length length)
 {
-    croft_u16 index;
+    croft_length index;
 
     if (length == 0 || breaks_line(name, length)) {
         return 0;
@@ -276,15 +276,15 @@ static croft_bool add_headers(const croft_http_headers *headers, struct curl_sli
 
     struct curl_slist *grown;
 
-    croft_u16 entry;
-    croft_u16 index;
+    croft_length entry;
+    croft_length index;
     size_t at;
 
     for (entry = 0; entry < headers->length; entry++) {
         const char *name = headers->keys[entry].text;
-        croft_u16 name_length = headers->keys[entry].length;
+        croft_length name_length = headers->keys[entry].length;
         const char *value = headers->values[entry].text;
-        croft_u16 value_length = headers->values[entry].length;
+        croft_length value_length = headers->values[entry].length;
 
         if (!is_header_name(name, name_length) || breaks_line(value, value_length)) {
             return 0;
@@ -326,7 +326,7 @@ static croft_bool add_headers(const croft_http_headers *headers, struct curl_sli
    reach libcurl cut short. */
 static croft_bool copy_url(croft_string_view url, char *address)
 {
-    croft_u16 index;
+    croft_length index;
 
     if (url.length > CROFT_HTTP_URL_LENGTH) {
         return 0;

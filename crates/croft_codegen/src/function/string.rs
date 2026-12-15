@@ -233,7 +233,7 @@ impl<'g, 'a> Writer<'g, 'a> {
     fn lines(&mut self, text: &str, ty: &Type, most: i64) -> String {
         let item = list_item(ty).cloned().unwrap_or(Type::String);
         let lines = self.temp(ty);
-        let at = self.raw_variable("at", "croft_u16");
+        let at = self.raw_variable("at", "croft_length");
         let capacity = self.gen.capacity(ty);
 
         self.line(format!("{lines}.length = 0;"));

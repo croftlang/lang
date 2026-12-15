@@ -826,7 +826,7 @@ static int method_of(const char *text, size_t length)
 static void keep_header(croft_http_headers *headers, const char *name, size_t name_length,
                         const char *value, size_t value_length)
 {
-    croft_u16 at;
+    croft_length at;
     size_t index;
 
     if (name_length > NAME_ROOM || value_length > VALUE_ROOM) {
@@ -854,7 +854,7 @@ static void keep_header(croft_http_headers *headers, const char *name, size_t na
             headers->values[at].text[headers->values[at].length] = ',';
             headers->values[at].text[headers->values[at].length + 1] = ' ';
             memcpy(headers->values[at].text + headers->values[at].length + 2, value, value_length);
-            headers->values[at].length = (croft_u16) (headers->values[at].length + 2 + value_length);
+            headers->values[at].length = (croft_length) (headers->values[at].length + 2 + value_length);
         }
 
         return;
@@ -868,9 +868,9 @@ static void keep_header(croft_http_headers *headers, const char *name, size_t na
         headers->keys[at].text[index] = lower(name[index]);
     }
 
-    headers->keys[at].length = (croft_u16) name_length;
+    headers->keys[at].length = (croft_length) name_length;
     memcpy(headers->values[at].text, value, value_length);
-    headers->values[at].length = (croft_u16) value_length;
+    headers->values[at].length = (croft_length) value_length;
     headers->length++;
 }
 
@@ -930,7 +930,7 @@ static int parse(connection *open, size_t end, Std_Http_Request *request, size_t
     }
 
     memcpy(request->path.text, text + start, at - start);
-    request->path.length = (croft_u16) (at - start);
+    request->path.length = (croft_length) (at - start);
 
     if (at < end && text[at] == '?') {
         at++;
@@ -945,7 +945,7 @@ static int parse(connection *open, size_t end, Std_Http_Request *request, size_t
         }
 
         memcpy(request->query.text, text + start, at - start);
-        request->query.length = (croft_u16) (at - start);
+        request->query.length = (croft_length) (at - start);
     }
 
     if (at + 10 >= end || text[at] != ' ' || memcmp(text + at + 1, "HTTP/", 5) != 0) {
@@ -1088,7 +1088,7 @@ void croft_server_read(const Std_Http_Connection *named, croft_option_Std_Http_R
 
             if (open->held >= end + body) {
                 memcpy(out->value.body.items, open->in + end, body);
-                out->value.body.length = (croft_u16) body;
+                out->value.body.length = (croft_length) body;
                 out->value.connection = *named;
                 out->some = 1;
                 open->answering = 1;
@@ -1142,9 +1142,9 @@ void croft_server_read(const Std_Http_Connection *named, croft_option_Std_Http_R
 
 /* Whether a header's name or value, or a cookie, would break the answer's
    lines. */
-static croft_bool breaks_line(const char *text, croft_u16 length)
+static croft_bool breaks_line(const char *text, croft_length length)
 {
-    croft_u16 index;
+    croft_length index;
 
     for (index = 0; index < length; index++) {
         if (text[index] == '\r' || text[index] == '\n' || text[index] == 0) {
@@ -1198,12 +1198,12 @@ static size_t digits_of(unsigned long number, char *into)
 static void write_head(connection *open, const Std_Http_Request *request, const Std_Http_Response *response,
                        unsigned long length)
 {
-    croft_u16 entry;
+    croft_length entry;
     croft_bool no_body = response->status < 200 || response->status == 204 || response->status == 304;
     const char *name;
-    croft_u16 name_length;
+    croft_length name_length;
     const char *value;
-    croft_u16 value_length;
+    croft_length value_length;
     char number[24];
     const char *reason_text;
 

@@ -375,7 +375,7 @@ fn frames(
 
 /// The bytes `variables` take side by side, using `layout` for each C type:
 /// a variable such as `*from` takes a `pointer`, and an array such as
-/// `croft_u16 order[500]` as many items as it holds, its length a number or
+/// `croft_length order[500]` as many items as it holds, its length a number or
 /// a name in `counts`. Each variable starts at a multiple of its alignment,
 /// as a compiler lays them out.
 fn variables_size(
@@ -746,7 +746,7 @@ mod tests {
     fn packed(c_type: &str) -> Option<Layout> {
         let size = match c_type {
             "croft_int" => 4,
-            "croft_u16" => 2,
+            "croft_u16" | "croft_length" => 2,
             "croft_u8" => 1,
             _ => return None,
         };
@@ -778,8 +778,8 @@ mod tests {
     /// whatever it points to, as a sort's index arrays and its places do.
     #[test]
     fn counts_each_item_of_an_array_and_a_pointer_as_a_pointer() {
-        let c = "void Shop_sort(croft_list_int *out)\n{\n    croft_u16 index;\n    \
-                 croft_u16 order[500];\n    croft_int keys[500];\n    croft_int *from;\n\n    index = 0;\n}\n";
+        let c = "void Shop_sort(croft_list_int *out)\n{\n    croft_length index;\n    \
+                 croft_length order[500];\n    croft_int keys[500];\n    croft_int *from;\n\n    index = 0;\n}\n";
 
         assert_eq!(
             frames(c, POINTER, packed),
@@ -825,8 +825,8 @@ mod tests {
         let c = "int main(void)\n{\n    croft_u8 day;\n\n    Shop_open();\n    Shop_close();\n    return 0;\n}\n\n\
                  void Shop_open(void)\n{\n    croft_int t;\n\n    Shop_count();\n}\n\n\
                  void Shop_count(void)\n{\n    croft_int t;\n\n    t = 1;\n}\n\n\
-                 void Shop_close(void)\n{\n    croft_u16 order[3];\n\n    order[0] = 1;\n}\n\n\
-                 void Shop_unused(void)\n{\n    croft_u16 order[100];\n\n    order[0] = 1;\n}\n";
+                 void Shop_close(void)\n{\n    croft_length order[3];\n\n    order[0] = 1;\n}\n\n\
+                 void Shop_unused(void)\n{\n    croft_length order[100];\n\n    order[0] = 1;\n}\n";
 
         let functions = c_source::functions(c);
         let frames = frames(c, POINTER, packed);
@@ -853,7 +853,7 @@ mod tests {
     fn counts_a_function_run_through_a_value_above_those_it_was_passed_through() {
         let c = "int main(void)\n{\n    croft_u8 day;\n\n    Shop_apply(Shop_price);\n    return 0;\n}\n\n\
                  void Shop_apply(Shop_Fare p_fare)\n{\n    croft_int t;\n\n    p_fare();\n}\n\n\
-                 void Shop_price(void)\n{\n    croft_u16 order[3];\n\n    order[0] = 1;\n}\n";
+                 void Shop_price(void)\n{\n    croft_length order[3];\n\n    order[0] = 1;\n}\n";
 
         let functions = c_source::functions(c);
         let frames = frames(c, POINTER, packed);
@@ -913,7 +913,7 @@ mod tests {
         let c = "int main(void)\n{\n    croft_u8 day;\n\n    croft_wait();\n    return 0;\n}\n\n\
                  void croft_wait(void)\n{\n    croft_int t;\n\n    croft_tasks_turn();\n}\n\n\
                  static void croft_tasks_turn(void)\n{\n    croft_int t;\n\n    Shop_step();\n}\n\n\
-                 static int Shop_step(void)\n{\n    croft_u16 order[3];\n\n    croft_wait();\n    return 0;\n}\n";
+                 static int Shop_step(void)\n{\n    croft_length order[3];\n\n    croft_wait();\n    return 0;\n}\n";
 
         let functions = c_source::functions(c);
         let frames = frames(c, POINTER, packed);
