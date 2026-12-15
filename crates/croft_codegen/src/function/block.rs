@@ -533,6 +533,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             let result = result.clone();
             let mark = self.temps_mark();
             self.block_into(statements, "(*out)", &result);
+            self.check_result("(*out)", &result);
             self.line("return;");
             self.release_since(mark);
         } else if self.factory {
@@ -555,6 +556,17 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         self.close();
+    }
+
+    /// Checks `value`, the value of type `ty` the function gives back,
+    /// against its result's constraints, when it has any.
+    pub fn check_result(&mut self, value: &str, ty: &Type) {
+        let Some(check) = self.result_check.clone() else {
+            return;
+        };
+
+        let passed = self.pass(value.to_string(), ty);
+        self.line(format!("{check}({passed});"));
     }
 
     /// Whether a block ends in a step, such as an `if`, a loop or an `emit`,

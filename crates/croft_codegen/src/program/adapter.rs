@@ -160,21 +160,20 @@ impl<'a> Generator<'a> {
                 }
 
                 if let Some(body) = &operation.body {
-                    let length =
-                        writer.result_length(&port.context, expected.result_constraints, &result);
-                    let value = writer
-                        .growing_into(length, |writer| writer.value_into("(*out)", body, &result));
-
-                    if let Some(check) = self.result_check(
+                    writer.result_check = self.result_check(
                         &function,
                         &place,
                         &result,
                         expected.result_constraints,
                         expected.result_type,
-                    ) {
-                        let passed = writer.pass(value.clone(), &result);
-                        writer.line(format!("{check}({passed});"));
-                    }
+                    );
+
+                    let length =
+                        writer.result_length(&port.context, expected.result_constraints, &result);
+                    let value = writer
+                        .growing_into(length, |writer| writer.value_into("(*out)", body, &result));
+
+                    writer.check_result(&value, &result);
                 }
 
                 out.push_str(&writer.finish(&signature));

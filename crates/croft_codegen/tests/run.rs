@@ -3864,6 +3864,58 @@ fn works_out_whole_numbers_in_32_bits() {
     fs::remove_dir_all(checked).ok();
 }
 
+/// A function's result `Range` is checked at each `if` that gives back a
+/// value early, as well as at its last line.
+#[test]
+fn checks_a_result_range_wherever_the_function_gives_it_back() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/result_ranges");
+    let checked = generate(&source, "test", "result_ranges");
+    let built = compile(&checked, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let run = |argument: &str| {
+        let ran = std::process::Command::new(checked.join("program"))
+            .arg(argument)
+            .output()
+            .expect("it runs");
+
+        let printed = format!(
+            "{}{}",
+            String::from_utf8_lossy(&ran.stdout),
+            String::from_utf8_lossy(&ran.stderr)
+        );
+
+        (ran.status.code(), printed.trim().to_string())
+    };
+
+    let outside = (
+        Some(1),
+        "capped: the result must satisfy Range(0, 10)".to_string(),
+    );
+
+    let cases = [
+        ("10", (Some(0), "10".to_string())),
+        ("0", (Some(0), "0".to_string())),
+        ("11", outside.clone()),
+        ("-1", outside.clone()),
+    ];
+
+    for (argument, expected) in cases {
+        assert_eq!(run(argument), expected, "{argument}");
+    }
+
+    fs::remove_dir_all(checked).ok();
+}
+
 /// Std.Time's days_between and add_days, on every date a Date holds,
 /// is_leap_year on every year, and a clock written in Croft.
 #[test]
