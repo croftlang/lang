@@ -81,16 +81,6 @@ void croft_bytes_join(croft_bytes_view a, croft_bytes_view b, unsigned char *out
                 "joined bytes are longer than bytes can hold");
 }
 
-croft_bool croft_bytes_get(croft_bytes_view bytes, croft_int index, croft_int *out)
-{
-    if (index < 0 || index >= (croft_int) bytes.length) {
-        *out = 0;
-        return 0;
-    }
-    *out = bytes.items[index];
-    return 1;
-}
-
 /* number as a byte, which must be from 0 to 255. */
 unsigned char croft_byte(croft_int number)
 {

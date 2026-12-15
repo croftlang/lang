@@ -84,13 +84,15 @@ const RUNTIME_SOURCE: &str = concat!(
 );
 /// The runtime functions written into `program.c` rather than
 /// `croft_runtime.c`: a C compiler only inlines a function whose body it can
-/// see, and `croft_int_add`, `croft_decimal_multiply` or the `croft_clear`
-/// before an Option in a loop is worth inlining.
+/// see, and `croft_int_add`, `croft_decimal_multiply`, the `croft_clear`
+/// before an Option in a loop or `croft_string_code_at` reading a long text
+/// a character at a time is worth inlining.
 /// The functions keep their names and prototypes in croft.h, so runtime
 /// functions still call them, and an 8-bit build has each one once.
 const INLINED_SOURCE: &str = concat!(
     include_str!("../runtime/arithmetic.c"),
-    include_str!("../runtime/clear.c")
+    include_str!("../runtime/clear.c"),
+    include_str!("../runtime/reading.c")
 );
 
 impl<'a> Generator<'a> {
