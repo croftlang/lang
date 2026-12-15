@@ -1,0 +1,7 @@
+[package]
+name = "factory_early_returns"
+
+[target.test]
+
+[target.test.adapters]
+Boards = "MemoryStorage"
