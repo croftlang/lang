@@ -28,7 +28,7 @@ pub use facts::{
     BuiltinName, ContextName, Facts, LocalName, Meaning, Member, MemberKind, Reference, WholeFloat,
 };
 pub use manifest::{
-    Manifest, TargetConfig, DEFAULT_LIST_LENGTH, DEFAULT_MANIFEST_SOURCE, DEFAULT_STACK,
+    Manifest, Optimise, TargetConfig, DEFAULT_LIST_LENGTH, DEFAULT_MANIFEST_SOURCE, DEFAULT_STACK,
     DEFAULT_TARGET, MANIFEST_FILE,
 };
 pub use program::{Context, Program};

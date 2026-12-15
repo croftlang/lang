@@ -2,7 +2,7 @@
 
 use croft_syntax::{parse, SourceId};
 
-use crate::manifest::{LayoutSource, Manifest, Processes, ServerSettings, TargetConfig};
+use crate::manifest::{LayoutSource, Manifest, Optimise, Processes, ServerSettings, TargetConfig};
 
 /// A context with two ports, an adapter for each, and two services.
 const GAME: &str = "context Game {\n\
@@ -629,6 +629,34 @@ fn a_target_says_its_memory_and_compiler() {
         let error = Manifest::parse(&text, SourceId(1)).unwrap_err();
 
         assert_eq!(error.message, message);
+    }
+}
+
+/// A target may say whether its C is built for speed or for size; one
+/// that doesn't says nothing, and is built as before.
+#[test]
+fn a_target_says_what_to_optimise_for() {
+    let text = "[package]\nname = \"game\"\n\n[target.desktop]\n\n[target.fast]\noptimise = \"speed\"\n\n[target.spectrum_48k]\noptimise = \"size\"\n";
+    let manifest = Manifest::parse(text, SourceId(1)).unwrap();
+    let optimise = |name: &str| manifest.target(name).unwrap().optimise;
+
+    assert_eq!(optimise("desktop"), None);
+    assert_eq!(optimise("fast"), Some(Optimise::Speed));
+    assert_eq!(optimise("spectrum_48k"), Some(Optimise::Size));
+
+    for wrong in ["\"fast\"", "\"Size\"", "3", "true"] {
+        let text =
+            format!("[package]\nname = \"game\"\n\n[target.spectrum_48k]\noptimise = {wrong}\n");
+        let error = Manifest::parse(&text, SourceId(1)).unwrap_err();
+
+        assert_eq!(
+            error.message,
+            format!(
+                "`optimise` is {wrong} under `[target.spectrum_48k]`, but it's \"speed\" \
+                 for faster code or \"size\" for smaller code"
+            )
+        );
+        assert_eq!((error.span.line, error.span.column), (5, 12));
     }
 }
 

@@ -492,6 +492,57 @@ fn builds_optimised_with_warnings_as_errors_except_in_native_c() {
     fs::remove_dir_all(folder).ok();
 }
 
+/// A target that sets `optimise` is built for speed with `-O3` or for
+/// size with `-Os` in place of `-O2`, and runs the same.
+#[cfg(unix)]
+#[test]
+fn builds_for_speed_or_size_as_the_target_says() {
+    use std::os::unix::fs::PermissionsExt;
+
+    if !has_c_compiler() {
+        return;
+    }
+
+    let manifest = "[package]\nname = \"greeting\"\n\n[target.fast]\noptimise = \"speed\"\n\n[target.small]\noptimise = \"size\"\n";
+    let folder = project_with("optimise", HELLO, Some(manifest));
+
+    // A compiler that writes each command it is given to a log, then runs `cc`.
+    let log = folder.join("commands.log");
+    let compiler = folder.join("logging_cc");
+    let script = format!(
+        "#!/bin/sh\necho \"$*\" >> '{}'\nexec cc \"$@\"\n",
+        log.display()
+    );
+    fs::write(&compiler, script).unwrap();
+    fs::set_permissions(&compiler, fs::Permissions::from_mode(0o755)).unwrap();
+
+    for (target, option) in [("fast", "-O3"), ("small", "-Os")] {
+        fs::remove_file(&log).ok();
+
+        let ran = Command::new(env!("CARGO_BIN_EXE_croft"))
+            .args(["run", "--target", target])
+            .arg(&folder)
+            .env("CC", &compiler)
+            .output()
+            .expect("croft runs");
+
+        assert!(ran.status.success(), "{target}: {}", errors(&ran));
+        assert_eq!(String::from_utf8_lossy(&ran.stdout), "Hello, World\n");
+
+        let commands = fs::read_to_string(&log).unwrap();
+        let built = commands
+            .lines()
+            .find(|line| line.contains("program.c"))
+            .expect("program.c is compiled");
+        let words: Vec<&str> = built.split(' ').collect();
+
+        assert!(words.contains(&option), "{target}: {built}");
+        assert!(!words.contains(&"-O2"), "{target}: {built}");
+    }
+
+    fs::remove_dir_all(folder).ok();
+}
+
 #[cfg(unix)]
 #[test]
 fn says_which_signal_stopped_the_program() {

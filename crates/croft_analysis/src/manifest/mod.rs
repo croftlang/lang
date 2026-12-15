@@ -173,6 +173,20 @@ pub struct TargetConfig {
     /// `m68k-atari-mint-gcc` or `zcc +zx -compiler=sdcc`, for `croft size`
     /// to measure the program's code: `cc`, if the target sets it.
     pub cc: Option<String>,
+    /// What the C compiler makes the program's code good at on this
+    /// target: `optimise`, if the target sets it. Left out, the C is built
+    /// as it always was.
+    pub optimise: Option<Optimise>,
+}
+
+/// What a target's `optimise` asks the C compiler to make the code good
+/// at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Optimise {
+    /// `"speed"`: faster code, for programs that do heavy work.
+    Speed,
+    /// `"size"`: smaller code, for machines with little memory.
+    Size,
 }
 
 impl Manifest {
@@ -282,6 +296,7 @@ impl Manifest {
                 memory: None,
                 stack: None,
                 cc: None,
+                optimise: None,
             }],
         }
     }

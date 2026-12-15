@@ -8,6 +8,7 @@ use std::path::Path;
 use std::process::Command;
 
 use crate::compile::Output;
+use crate::optimise::optimise_options;
 
 /// The program file a build for `croft size` writes, beside the C.
 const PROGRAM_FILE: &str = "croft_size";
@@ -24,8 +25,15 @@ pub struct Built {
     pub bss: i64,
 }
 
-/// Builds the C in `output` with `cc` and reads the sizes back.
+/// Builds the C in `output` with `cc` and reads the sizes back. A target
+/// that sets `optimise` is built with the options `croft run` gives for
+/// it; one that doesn't is built with `cc` alone, as before.
 pub fn measure(output: &Output, cc: &str) -> Result<Built, String> {
+    let options = match output.optimise {
+        Some(_) => optimise_options(cc, output.optimise).join(" "),
+        None => String::new(),
+    };
+
     let files: Vec<String> = (output.sources.iter())
         .chain(&output.native)
         .map(|file| quoted(file))
@@ -34,7 +42,7 @@ pub fn measure(output: &Output, cc: &str) -> Result<Built, String> {
     if is_z88dk(cc) {
         let program = format!("{PROGRAM_FILE}.bin");
         let library = math_library(cc, output.uses_float, output.uses_math).unwrap_or_default();
-        let arguments = format!("{} -m -o {program} {library}", files.join(" "));
+        let arguments = format!("{options} {} -m -o {program} {library}", files.join(" "));
         build(output, cc, &arguments)?;
 
         let map = output.folder.join(format!("{PROGRAM_FILE}.map"));
@@ -67,7 +75,11 @@ pub fn measure(output: &Output, cc: &str) -> Result<Built, String> {
     build(
         output,
         cc,
-        &format!("{} -o {PROGRAM_FILE} {}", files.join(" "), links.join(" ")),
+        &format!(
+            "{options} {} -o {PROGRAM_FILE} {}",
+            files.join(" "),
+            links.join(" ")
+        ),
     )?;
 
     let sizes = tool_output(output, &size_tool, &[PROGRAM_FILE])?;
