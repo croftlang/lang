@@ -328,3 +328,71 @@ pub fn has_guard(value: &Expr) -> bool {
         }
     }
 }
+
+/// Whether `test` holds for `value` or any expression inside it, blocks,
+/// lambdas and loops included.
+pub fn any_expr(value: &Expr, test: &mut dyn FnMut(&Expr) -> bool) -> bool {
+    if test(value) {
+        return true;
+    }
+
+    let mut inside = |value: &Expr| any_expr(value, test);
+
+    match &value.kind {
+        ExprKind::Name(_)
+        | ExprKind::Int(_)
+        | ExprKind::Float(_)
+        | ExprKind::String(_)
+        | ExprKind::Bool(_)
+        | ExprKind::Break => false,
+        ExprKind::Field(inner, _)
+        | ExprKind::Unary(_, inner)
+        | ExprKind::Try(inner)
+        | ExprKind::Spawn(inner)
+        | ExprKind::Lambda(_, inner)
+        | ExprKind::Loop(_, inner) => inside(inner),
+        ExprKind::Call(callee, arguments) => {
+            inside(callee) || arguments.iter().any(|argument| inside(&argument.value))
+        }
+        ExprKind::Native(_, arguments) => arguments.iter().any(|argument| inside(&argument.value)),
+        ExprKind::Record(_, fields) | ExprKind::Emit(_, fields) => {
+            fields.iter().filter_map(|f| f.value.as_ref()).any(inside)
+        }
+        ExprKind::With(base, fields) => {
+            inside(base) || fields.iter().filter_map(|f| f.value.as_ref()).any(inside)
+        }
+        ExprKind::List(items) => items.iter().any(inside),
+        ExprKind::Interpolated(parts) => {
+            parts.iter().filter_map(InterpolatedPart::value).any(inside)
+        }
+        ExprKind::Map(entries) => entries
+            .iter()
+            .any(|(key, value)| inside(key) || inside(value)),
+        ExprKind::Binary(_, left, right)
+        | ExprKind::OrElse(left, right)
+        | ExprKind::If(left, right) => inside(left) || inside(right),
+        ExprKind::Match(subject, arms) => {
+            inside(subject) || arms.iter().any(|arm| inside(&arm.value))
+        }
+        ExprKind::Block(statements) => statements.iter().any(|statement| match statement {
+            Statement::Let { value, .. } | Statement::Set(_, value) | Statement::Expr(value) => {
+                inside(value)
+            }
+        }),
+        ExprKind::Issue(issue) => {
+            inside(&issue.target)
+                || issue
+                    .arguments
+                    .iter()
+                    .any(|argument| inside(&argument.value))
+        }
+    }
+}
+
+/// The values the statements hold: each `let`'s and `set`'s value, and
+/// each expression.
+pub fn statement_values(statements: &[Statement]) -> impl Iterator<Item = &Expr> {
+    statements.iter().map(|statement| match statement {
+        Statement::Let { value, .. } | Statement::Set(_, value) | Statement::Expr(value) => value,
+    })
+}

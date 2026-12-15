@@ -72,6 +72,8 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         let temp = self.temp(ty);
+        let from = self.bounded_type(&c, ty);
+        self.note_copy(&c, &from, ty);
 
         if is_bytes(ty) {
             self.line(format!("croft_bytes_copy({c}, CROFT_BYTES_OUT({temp}));"));
@@ -87,6 +89,34 @@ impl<'g, 'a> Writer<'g, 'a> {
     /// back `target`. A string literal is copied in once, and each arm of a
     /// `match` writes into it, so neither needs a temporary of its own.
     pub fn value_into(&mut self, target: &str, value: &Expr, ty: &Type) -> String {
+        // A parameter or field given back is copied into the result.
+        let gives_back = target == "(*out)"
+            && matches!(value.kind, ExprKind::Name(_) | ExprKind::Field(..))
+            && self.result_let.is_none();
+
+        if gives_back {
+            let function = (self.label.rsplit_once('.')).map_or(self.label.as_str(), |(_, op)| op);
+            let instead = match function.is_empty() {
+                true => String::new(),
+                false => format!(" instead of calling `{function}`"),
+            };
+
+            let advice = format!(
+                "A function's result is a value of its own. Read `{}` where it's kept{instead}, \
+                 or give it a smaller `Length`",
+                value.text()
+            );
+
+            return self.advising(None, advice, |writer| {
+                writer.value_into_place(target, value, ty)
+            });
+        }
+
+        self.value_into_place(target, value, ty)
+    }
+
+    /// Works out `value` straight into `target`, as `value_into` does.
+    fn value_into_place(&mut self, target: &str, value: &Expr, ty: &Type) -> String {
         match &value.kind {
             ExprKind::String(_) if is_string(ty) => self.assign(target, value, ty),
             ExprKind::Match(subject, arms) if *ty != Type::Unit => {

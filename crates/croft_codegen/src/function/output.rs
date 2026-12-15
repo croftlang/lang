@@ -71,6 +71,14 @@ impl<'g, 'a> Writer<'g, 'a> {
             out.push('\n');
         }
 
+        for declaration in &declarations {
+            let name = declared_name(declaration);
+
+            if self.cleared_first.iter().any(|cleared| cleared == name) {
+                out.push_str(&format!("    croft_clear(&{name}, sizeof {name});\n"));
+            }
+        }
+
         for parameter in &self.parameters {
             if !self.lines.iter().any(|line| mentions(line, parameter)) {
                 out.push_str(&format!("    (void) {parameter};\n"));

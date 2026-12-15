@@ -33,7 +33,14 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         let c_type = self.gen.c_type(ty);
-        self.declare(&c_type, &name, "", |writer| writer.gen.memory_size(ty));
+        let kept_static = self.declare(&c_type, &name, "", |writer| writer.gen.memory_size(ty));
+
+        // A large map or set is emptied by clearing only the slots its
+        // entries fill, so it must always be one: static storage starts
+        // empty, and one on the stack is cleared when its function starts.
+        if !kept_static && self.gen.holds_large_index(ty) {
+            self.cleared_first.push(name.clone());
+        }
 
         self.typed(name, ty)
     }
@@ -42,21 +49,28 @@ impl<'g, 'a> Writer<'g, 'a> {
     /// as `[16]` for an array, which takes the bytes `bytes` works out. One
     /// larger than `MOST_ON_STACK` is kept in static storage when the
     /// function may keep values there, and noted for `croft size`.
-    fn declare(&mut self, c_type: &str, name: &str, array: &str, bytes: impl FnOnce(&Self) -> i64) {
+    /// Gives back whether it's kept in static storage.
+    fn declare(
+        &mut self,
+        c_type: &str,
+        name: &str,
+        array: &str,
+        bytes: impl FnOnce(&Self) -> i64,
+    ) -> bool {
         let function = (self.keeps_static.clone())
             .filter(|_| self.gen.sizes.long_lengths() && bytes(self) > MOST_ON_STACK);
 
         let Some(function) = function else {
             self.declarations
                 .push(format!("    {c_type} {name}{array};"));
-            return;
+            return false;
         };
 
         self.declarations
             .push(format!("    static {c_type} {name}{array};"));
 
         if self.gen.settling.get() {
-            return;
+            return true;
         }
 
         let mut kept = self.gen.static_values.borrow_mut();
@@ -69,6 +83,8 @@ impl<'g, 'a> Writer<'g, 'a> {
                 held: Vec::new(),
             });
         }
+
+        true
     }
 
     /// Notes that the `let` `name`, written at `span`, is held in the C
@@ -133,7 +149,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             return;
         };
 
-        if target != "(*out)" {
+        if target != "(*out)" || self.result_let.is_some() {
             return;
         }
 

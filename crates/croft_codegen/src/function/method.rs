@@ -113,7 +113,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                     && (arguments.first())
                         .is_some_and(|place| self.has_place(receiver, &place.value, &bounded));
 
-                self.list_method(&list, (&bounded, known), name, arguments, ty)
+                self.list_method(&list, (&bounded, known), name, arguments, (ty, into))
             }
             Type::Option(_) if name == "unwrap_or" => {
                 if let Some(item) = self.known_item(receiver, arguments, ty) {

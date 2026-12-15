@@ -91,6 +91,15 @@ impl<'g, 'a> Writer<'g, 'a> {
     /// Makes `place`, a list, set or map of `ty`, empty: its length 0, and
     /// for a large map or set every index slot empty too.
     pub fn make_empty(&mut self, place: &str, ty: &Type) {
+        // A large one only clears the slots its entries fill: whatever
+        // holds it is always a map or set, kept in static storage, which
+        // starts empty, or cleared when its function starts.
+        if self.gen.sizes.index(ty).is_some() && self.gen.is_large(ty) {
+            let name = self.gen.empty_function(&self.gen.canonical(ty));
+            self.line(format!("{name}(&{place});"));
+            return;
+        }
+
         self.line(format!("{place}.length = 0;"));
 
         if self.gen.sizes.index(ty).is_some() {

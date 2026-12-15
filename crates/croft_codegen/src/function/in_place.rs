@@ -11,7 +11,7 @@ use croft_analysis::{Meaning, Type};
 use croft_syntax::ast::{Expr, ExprKind, FieldValue, Statement};
 
 use super::arguments::pointer_of;
-use super::{usage, Writer};
+use super::{usage, Returns, Writer};
 use crate::types::fields::is_text_or_bytes;
 use crate::Generator;
 
@@ -35,6 +35,8 @@ impl<'g, 'a> Writer<'g, 'a> {
             return;
         };
 
+        self.with_advice = Some(super::expression::with_advice(base));
+
         let base = self.value(base, ty);
         let types = self.field_types(&named);
 
@@ -54,6 +56,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             .collect();
 
         self.copy_base(target, &base, ty);
+        self.with_advice = None;
 
         for (name, value) in ready {
             match self.gen.own_size(&named, &name) {
@@ -152,14 +155,20 @@ impl<'g, 'a> Writer<'g, 'a> {
             return;
         }
 
+        let advice = self.with_advice.clone().unwrap_or_else(|| {
+            "`with` makes a new value. Change the value where it's kept with `set` and `with`, \
+             or give it a smaller `Length`"
+                .to_string()
+        });
+
         if let (Some(to), Some(from)) = (pointer_of(target), pointer_of(base)) {
             self.open(format!("if ({to} != {from})"));
-            self.copy_whole(target, base, ty);
+            self.advising(None, advice, |writer| writer.copy_whole(target, base, ty));
             self.close();
             return;
         }
 
-        self.copy_whole(target, base, ty);
+        self.advising(None, advice, |writer| writer.copy_whole(target, base, ty));
     }
 
     /// Whether `set name = value` can write `value` straight into `target`,
@@ -168,13 +177,35 @@ impl<'g, 'a> Writer<'g, 'a> {
     /// to a function that either isn't given the `let` or reads all it's
     /// given before it writes its result.
     pub fn writes_straight_into(&self, target: &str, name: &str, value: &Expr, ty: &Type) -> bool {
-        // A parameter is never changed.
-        if pointer_of(target).is_some() {
+        // A parameter is never changed. The `let` kept in the function's
+        // result is, as any other `let`.
+        if pointer_of(target).is_some() && self.result_let.as_deref() != Some(name) {
             return false;
         }
 
         match &value.kind {
             ExprKind::With(..) => self.changes_in_place(value, ty),
+            // A large value given by a function that can share its result
+            // with its arguments, or isn't given the `let`, is written
+            // straight into it, so it's never copied.
+            ExprKind::Call(_, arguments) if self.gen.is_large(ty) => {
+                // A method makes its value in the `let` when it doesn't read
+                // it; otherwise it's made apart.
+                let found = match self.gen.facts.meaning(value.id) {
+                    Some(Meaning::Method) => return !usage::uses(value, name),
+                    Some(Meaning::Declared(found)) => found,
+                    _ => return false,
+                };
+
+                let is_declared = matches!(
+                    found.kind,
+                    SymbolKind::Function | SymbolKind::Translation | SymbolKind::Operation
+                );
+
+                let given = (arguments.iter()).any(|argument| usage::uses(&argument.value, name));
+
+                is_declared && (!given || !self.gen.made_in_parts(found))
+            }
             ExprKind::Call(_, arguments) => {
                 let Some(Meaning::Declared(found)) = self.gen.facts.meaning(value.id) else {
                     return false;
@@ -193,6 +224,42 @@ impl<'g, 'a> Writer<'g, 'a> {
             }
             _ => false,
         }
+    }
+}
+
+impl Writer<'_, '_> {
+    /// The place among `statements`, the body of the function being
+    /// written, of a large `let` the body gives back, which is made
+    /// straight in the function's result rather than in a place of its own
+    /// copied over it at the end. A caller then never gives the function a
+    /// place one of its arguments reads from, unless the function reads
+    /// them all before the `let` starts (`Generator::made_in_parts`).
+    /// Commands and adapters, which change fields of their own, and
+    /// operations a task pauses in keep their `let`s where they were.
+    pub(super) fn result_let_at(&self, statements: &[Statement]) -> Option<usize> {
+        if self.gen.settling.get() || self.own.is_some() || self.task {
+            return None;
+        }
+
+        let Returns::Value(result) = &self.returns else {
+            return None;
+        };
+
+        if !self.gen.is_large(result) {
+            return None;
+        }
+
+        self.gen.result_let_index(statements)
+    }
+
+    /// Whether a `let` of `ty` can be kept in the function's result: they
+    /// have the same C type.
+    pub(super) fn fits_result(&self, ty: &Type) -> bool {
+        let Returns::Value(result) = &self.returns else {
+            return false;
+        };
+
+        self.gen.c_type(ty) == self.gen.c_type(result)
     }
 }
 

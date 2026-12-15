@@ -315,6 +315,12 @@ impl<'a> Generator<'a> {
 
         if let Some(body) = body {
             let length = writer.result_length(&found.context, return_constraints, &result);
+
+            // A copy the body makes is an error at its line, or at the
+            // body for one that's just a value.
+            writer.at = Some(body.span);
+            writer.body_block = matches!(body.kind, ExprKind::Block(_));
+
             let value =
                 writer.growing_into(length, |writer| writer.value_into("(*out)", body, &result));
 

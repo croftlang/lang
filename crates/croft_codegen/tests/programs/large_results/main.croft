@@ -1,0 +1,100 @@
+// Values over 64 KiB that operations give back, on a target whose lengths
+// have 32 bits. A `let` an operation gives back is made straight in its
+// caller's place, so a sequence of ten million letters is kept once, and
+// a map is emptied by clearing only the slots its entries fill.
+context Kept
+
+import { Map } from Std.Collections
+import { code_at } from Std.Text
+
+const LETTERS: Int = 10000000
+const RUNS: Int = 8192
+
+error WrongAnswer
+
+fn check(holds: Bool): Result<Unit, WrongAnswer> = {
+  if holds {
+    Ok(Unit)
+  }
+  Err(WrongAnswer)
+}
+
+service Check {
+  // A line of 60 letters, from A, C, G and T, which turn with `seed`.
+  fn line(seed: Int): String where Length(0, 60) = {
+    let letters = ["A", "C", "G", "T"]
+    let made: String where Length(0, 60) = ""
+    loop (let i where Range(0, 59)) {
+      set made = made + letters.get((i + seed) % 4).unwrap_or("?")
+    }
+    made
+  }
+
+  // `lines` lines of letters, as a sequence read 60 to a line would be.
+  fn sequence(lines: Int where Range(0, 166666)): String where Length(0, LETTERS) = {
+    let letters: String where Length(0, LETTERS) = ""
+    loop (let i where Range(1, lines)) {
+      set letters = letters + line(i)
+    }
+    letters
+  }
+
+  // As many dashes as `text` has letters. It reads `text` before it
+  // starts its result, so a caller may give it the place `text` is in.
+  fn dashes(text: String where Length(0, LETTERS)): String where Length(0, LETTERS) = {
+    let count = text.length()
+    let made: String where Length(0, LETTERS) = ""
+    loop (let i where Range(1, count)) {
+      set made = made + "-"
+    }
+    made
+  }
+
+  // `text` twice. It reads `text` while it makes its result.
+  fn twice(text: String where Length(0, 40)): String where Length(0, 40) = {
+    let made: String where Length(0, 40) = ""
+    set made = made + text
+    set made = made + text
+    made
+  }
+
+  // How many times each letter code is among the first `most` of
+  // `text`, from `start` on.
+  fn tally(text: String where Length(0, LETTERS), start: Int, most: Int): Map<Int, Int> where Length(0, RUNS) = {
+    let counts: Map<Int, Int> where Length(0, RUNS) = [:]
+    loop (let i where Range(0, most - 1)) {
+      let code = text.code_at(start + i).unwrap_or(0) * 1000 + i % 100
+      set counts = counts.set(code, counts.get(code).unwrap_or(0) + 1)
+    }
+    counts
+  }
+
+  fn run(): Result<Unit, WrongAnswer> = {
+    let letters = sequence(166666)
+    check(letters.length() == 9999960)?
+    check(letters.code_at(0) == Some(67) && letters.code_at(9999959) == Some(67))?
+    let same = letters
+    check(same.length() == letters.length())?
+
+    // A map built again and again in the same place, each time from
+    // empty, from windows that give the same keys in other orders.
+    loop (let round where Range(0, 9)) {
+      let counts = tally(letters, round * 37, 4000)
+      check(counts.length() == 400)?
+      check(counts.keys().fold(0, (total, code) -> total + counts.get(code).unwrap_or(0)) == 4000)?
+      check(counts.get(-1) == None && counts.get(65000 + round % 100) != None)?
+    }
+
+    let short: String where Length(0, LETTERS) = "abc"
+    set short = dashes(short)
+    check(short == "---")?
+    set short = sequence(2)
+    check(short.length() == 120)?
+    set short = dashes(short)
+    check(short.length() == 120 && short.code_at(119) == Some(45))?
+
+    let small: String where Length(0, 40) = "hey"
+    set small = twice(small)
+    check(small == "heyhey")
+  }
+}

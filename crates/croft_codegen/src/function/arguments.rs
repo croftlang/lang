@@ -343,7 +343,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 /// Whether the C argument `argument` reads from `place` or a part of it, or
 /// from what holds it: `&t`, `&t.items[0]` and `CROFT_VIEW(t.name)` all read
 /// from `t.name`.
-fn reads_from(argument: &str, place: &str) -> bool {
+pub(super) fn reads_from(argument: &str, place: &str) -> bool {
     let root = place.split(['.', '[']).next().unwrap_or(place);
     let bytes = argument.as_bytes();
     let mut from = 0;

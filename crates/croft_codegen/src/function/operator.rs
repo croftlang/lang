@@ -360,7 +360,15 @@ impl<'g, 'a> Writer<'g, 'a> {
         let slot = format!("{temp}.items[{temp}.length]");
         let full = self.full_message(&joined, capacity, "a list is full");
 
-        self.copy_into(&temp, &first, &first_type, &joined);
+        let advice = format!(
+            "Add to `{list}` where it's kept with `set {list} = {list} + ...`, or give it a \
+             smaller `Length`",
+            list = left.text()
+        );
+
+        self.advising(None, advice, |writer| {
+            writer.copy_into(&temp, &first, &first_type, &joined)
+        });
 
         self.open(format!(
             "for ({index} = 0; {index} < {second}.length; {index}++)"

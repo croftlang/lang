@@ -21,8 +21,10 @@ aggregate Meter {
 
   factory Install(id: MeterId) = Meter { id, readings: 0, total: 0 }
 
+  // Keeps the readings above zero. The event is made from them where it's
+  // kept, since copying a list over 64 KiB into it would be an error.
   command Record(values: List<Int> where Length(0, ROOM)) = {
-    emit Read { values }
+    emit Read { values: values.filter(reading -> reading > 0) }
   }
 
   command Count(sum: Int) = {

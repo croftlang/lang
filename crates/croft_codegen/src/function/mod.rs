@@ -38,6 +38,8 @@ mod interpolation;
 mod issue;
 /// Places a list is known to have.
 mod known;
+/// Copies of large values, which are errors.
+mod large;
 /// The `Length` of the place a value is written to.
 mod length;
 /// List methods and literals.
@@ -88,7 +90,7 @@ mod view;
 pub(crate) use constraint::has_contents_constraint;
 pub(crate) use unused::mentions;
 /// Whether a name is read or set, and where guards are.
-mod usage;
+pub(crate) mod usage;
 
 use std::collections::{HashMap, HashSet};
 
@@ -216,6 +218,28 @@ pub struct Writer<'g, 'a> {
     /// can start while another is still going (see
     /// `Generator::keeps_static`). Otherwise every value is on the stack.
     pub(crate) keeps_static: Option<String>,
+    /// The statement being written, where an error about a copy it makes
+    /// is reported.
+    pub(crate) at: Option<croft_syntax::Span>,
+    /// What an error about a copy the statement being written makes says
+    /// to do instead, when the statement knows better than the general
+    /// advice.
+    pub(crate) copy_advice: Option<String>,
+    /// How an error about a copy the statement being written makes names
+    /// what's copied, when the statement knows better than the C name.
+    pub(crate) copy_what: Option<String>,
+    /// What an error about the copy of a `with`'s base says to do, while
+    /// the `with` is written.
+    pub(crate) with_advice: Option<String>,
+    /// The `let` kept in the function's own result, `(*out)`, while it's
+    /// in scope, so what's written to it isn't noted as a result of its own.
+    pub(crate) result_let: Option<String>,
+    /// Whether the next block written into `(*out)` is the function's body,
+    /// whose last `let` may be kept in `(*out)` from the start.
+    pub(crate) body_block: bool,
+    /// Variables on the stack holding a large map or set, cleared when the
+    /// function starts, so they always hold one.
+    pub(crate) cleared_first: Vec<String>,
 }
 
 impl<'g, 'a> Writer<'g, 'a> {
@@ -258,6 +282,13 @@ impl<'g, 'a> Writer<'g, 'a> {
             spawns: false,
             chain: None,
             keeps_static: None,
+            at: None,
+            copy_advice: None,
+            copy_what: None,
+            with_advice: None,
+            result_let: None,
+            body_block: false,
+            cleared_first: Vec::new(),
         }
     }
 }

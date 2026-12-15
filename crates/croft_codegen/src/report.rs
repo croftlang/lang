@@ -41,6 +41,9 @@ pub struct SizeReport {
     /// The values functions keep in static storage rather than on the
     /// stack, largest first.
     pub static_values: Vec<StaticValue>,
+    /// Each copy of a value over 64 KiB the C makes, as an error at the
+    /// line that asks for it, in the order they're written.
+    pub large_copies: Vec<crate::TargetError>,
     /// The most stack the program's own variables can take at once.
     pub stack: Stack,
     /// How many characters strings hold.
@@ -235,6 +238,7 @@ pub(crate) fn generate_with_defaults(
         static_data: variables_size(&globals, pointer, &counts, layout)
             + variables_size(&kept_static, pointer, &counts, layout),
         static_values,
+        large_copies: generator.large_copies(),
         stack: with_inferred(
             deepest_stack(&functions, &frames, &generator.through_calls()),
             &generator.inferred_values.borrow(),

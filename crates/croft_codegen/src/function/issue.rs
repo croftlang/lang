@@ -6,7 +6,7 @@ use croft_analysis::{Meaning, Type};
 use croft_syntax::ast::{Expr, ExprKind, FieldValue, Issue, Path};
 
 use super::{Into, Writer};
-use crate::names::{aggregate_kind, c_member_name, c_name, event_kind};
+use crate::names::{aggregate_kind, c_field, c_member_name, c_name, event_kind};
 
 impl<'g, 'a> Writer<'g, 'a> {
     /// Issues a command on an aggregate, given as a value or by its identity.
@@ -91,13 +91,26 @@ impl<'g, 'a> Writer<'g, 'a> {
                 .find(|(f, _)| f == field)
                 .map_or(Type::Unknown, |(_, t)| t.clone());
 
+            let site = given.value.as_ref();
+            self.observe_field(event, field, &field_type, site, given.name.span);
+
+            // A large value is made straight in the field, so it's never
+            // copied there.
+            let kept_in_own_size = self.gen.own_size(event, field).is_some();
+
+            if let (Some(value), true) = (&given.value, self.gen.is_large(&field_type)) {
+                if !kept_in_own_size {
+                    let place = format!("{target}.{}", c_field(field));
+                    self.value_into(&place, value, &field_type);
+                    continue;
+                }
+            }
+
             let value = match &given.value {
                 Some(value) => self.value(value, &field_type),
                 None => self.read_name(field),
             };
 
-            let site = given.value.as_ref();
-            self.observe_field(event, field, &field_type, site, given.name.span);
             self.write_field(Some(event), target, field, &value);
         }
     }

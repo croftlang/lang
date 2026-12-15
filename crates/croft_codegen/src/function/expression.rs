@@ -129,9 +129,10 @@ impl<'g, 'a> Writer<'g, 'a> {
             ExprKind::List(items) => self.list_literal(items, &ty),
             ExprKind::Map(entries) => self.map_literal(entries, &ty),
             ExprKind::Record(_, fields) => self.record(&ty, fields),
-            ExprKind::With(base, fields) => {
-                let base = self.value(base, &ty);
+            ExprKind::With(base_value, fields) => {
+                let base = self.value(base_value, &ty);
                 let temp = self.temp(&ty);
+                let advice = with_advice(base_value);
 
                 // A large record takes only the fields the `with` leaves as
                 // they were; a small one is copied whole.
@@ -140,11 +141,15 @@ impl<'g, 'a> Writer<'g, 'a> {
                         let given: Vec<String> =
                             fields.iter().map(|f| f.name.name.clone()).collect();
 
+                        self.advising(None, advice, |writer| {
+                            writer.note_field_copies(&base, named, &given)
+                        });
+
                         for copy in self.gen.field_copies(&temp, &base, named, &given) {
                             self.line(copy);
                         }
                     }
-                    _ => self.copy_whole(&temp, &base, &ty),
+                    _ => self.advising(None, advice, |writer| writer.copy_whole(&temp, &base, &ty)),
                 }
 
                 self.set_given_fields(&temp, &ty, fields);
@@ -282,7 +287,11 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         if self.is_empty(value, ty) {
-            if matches!(ty, Type::Option(_)) {
+            // A large `None` only says it's empty: clearing all of it would
+            // write every page of its room.
+            if matches!(ty, Type::Option(_)) && self.gen.is_large(ty) {
+                self.clear_unset(target, ty);
+            } else if matches!(ty, Type::Option(_)) {
                 self.line(format!("croft_clear(&{target}, sizeof {target});"));
             } else {
                 self.make_empty(target, ty);
@@ -338,6 +347,10 @@ impl<'g, 'a> Writer<'g, 'a> {
     /// Copies `source` into `target`, two places of `ty` with the same C
     /// type: a large value only as far as it's in use.
     pub fn copy_whole(&mut self, target: &str, source: &str, ty: &Type) {
+        if target != source {
+            self.note_copy(source, ty, ty);
+        }
+
         let copy = self.gen.copy_statement(target, source, ty);
         self.line(copy);
     }
@@ -353,6 +366,8 @@ impl<'g, 'a> Writer<'g, 'a> {
             self.copy_whole(target, source, to);
             return;
         }
+
+        self.note_copy(source, from, to);
 
         match (from, to) {
             (from, to) if is_string(from) && is_string(to) => {
@@ -563,4 +578,13 @@ fn has_unknown(ty: &Type) -> bool {
         Type::Result(value, error) => has_unknown(value) || has_unknown(error),
         _ => false,
     }
+}
+
+/// What an error about a copy a `with` on `base` makes says to do instead.
+pub(super) fn with_advice(base: &Expr) -> String {
+    format!(
+        "`with` makes a new value. To change `{base}` where it's kept, write `set {base} = \
+         {base} with {{ ... }}`, or give it a smaller `Length`",
+        base = base.text()
+    )
 }
