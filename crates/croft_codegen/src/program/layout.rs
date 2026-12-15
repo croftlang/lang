@@ -5,6 +5,7 @@ use croft_analysis::symbols::SymbolKind;
 use croft_analysis::types::Resolved;
 use croft_analysis::Type;
 
+use crate::types::bounds::is_bytes;
 use crate::types::fields::is_text_or_bytes;
 use crate::Generator;
 
@@ -82,6 +83,79 @@ impl<'a> Generator<'a> {
                 4 + largest
             }
             _ => 0,
+        }
+    }
+
+    /// Where a value of `ty`, called `path`, has room for more than a save
+    /// counts: a string, `Bytes`, list, map or set in it with room past
+    /// 65535, as a save writes each length in two bytes. Gives the path to
+    /// it, its room, and what it holds, or `None` when everything fits.
+    pub(crate) fn past_saved_room(
+        &self,
+        ty: &Type,
+        path: &str,
+    ) -> Option<(String, i64, &'static str)> {
+        let ty = self.saved_type(ty);
+        let kept = self.canonical(&ty);
+
+        if self.is_scalar(&ty) {
+            return None;
+        }
+
+        let most = i64::from(croft_analysis::MAX_LENGTH_IN_16_BITS);
+        let too_much = |room: i64, holds| (room > most).then(|| (path.to_string(), room, holds));
+
+        match &ty {
+            Type::String => too_much(self.sizes.string_capacity, "characters"),
+            Type::Text(length) => too_much(i64::from(*length), "characters"),
+            Type::Bytes => too_much(self.sizes.bytes_capacity, "values"),
+            Type::SizedBytes(length) => too_much(i64::from(*length), "values"),
+            Type::List(item) | Type::SizedList(item, _) => {
+                (too_much(self.capacity(&kept), "items"))
+                    .or_else(|| self.past_saved_room(item, path))
+            }
+            Type::Set(item) => (too_much(self.sizes.set_capacity(&kept), "items"))
+                .or_else(|| self.past_saved_room(item, path)),
+            Type::Option(item) => self.past_saved_room(item, path),
+            Type::Map(key, value) => (too_much(self.sizes.map_capacity(&kept), "entries"))
+                .or_else(|| self.past_saved_room(key, path))
+                .or_else(|| self.past_saved_room(value, path)),
+            Type::Named(named) if named.kind == SymbolKind::Enum => {
+                (self.variants(named).into_iter()).find_map(|variant| {
+                    (variant.fields.iter()).find_map(|(field, ty)| {
+                        self.past_saved_room(ty, &format!("{path}.{}.{field}", variant.name))
+                    })
+                })
+            }
+            Type::Named(named) => (self.struct_fields(named).into_iter())
+                .filter(|(field, _, _)| self.flag_bit(named, field).is_none())
+                .find_map(|(field, ty, _)| {
+                    let path = format!("{path}.{field}");
+
+                    match self.own_size(named, &field) {
+                        Some(kept) if is_text_or_bytes(&kept) => {
+                            let holds = match is_bytes(&kept) {
+                                true => "values",
+                                false => "characters",
+                            };
+
+                            (self.bound(&kept) > most).then(|| (path, self.bound(&kept), holds))
+                        }
+                        _ => self.past_saved_room(&ty, &path),
+                    }
+                }),
+            Type::Errors(members) => {
+                let members = saved_errors(members);
+
+                (self.errors().into_iter())
+                    .filter(|(error, _)| members.contains(error))
+                    .find_map(|(error, fields)| {
+                        (fields.iter()).find_map(|(field, ty)| {
+                            self.past_saved_room(ty, &format!("{path}.{}.{field}", error.name))
+                        })
+                    })
+            }
+            _ => None,
         }
     }
 

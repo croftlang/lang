@@ -565,7 +565,7 @@ void croft_format_pad(croft_string_view text, croft_u16 cut, croft_bool plus, ch
     if (sign && align != '=') {
         croft_pad_put('+', out, length, capacity);
     }
-    for (index = start; index < text.length; index++) {
+    for (index = start; index < (unsigned long) text.length; index++) {
         croft_pad_put(text.text[index], out, length, capacity);
     }
     for (index = before; index < room; index++) {

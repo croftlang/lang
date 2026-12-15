@@ -2868,6 +2868,11 @@ fn keeps_lists_in_the_size_they_can_need() {
 /// it. A write past a list's items can land in other variables without
 /// changing what the program prints, so its own checks alone can't show it.
 fn run_with_indexes_checked(name: &str) {
+    run_target_with_indexes_checked(name, "test");
+}
+
+/// As `run_with_indexes_checked`, for the program's `target`.
+fn run_target_with_indexes_checked(name: &str, target: &str) {
     if !has_c_compiler() {
         return;
     }
@@ -2876,7 +2881,7 @@ fn run_with_indexes_checked(name: &str) {
         .join("tests/programs")
         .join(name);
 
-    let output = generate(&source, "test", name);
+    let output = generate(&source, target, name);
 
     let built = compile(
         &output,
@@ -2908,6 +2913,38 @@ fn run_with_indexes_checked(name: &str) {
     );
 
     fs::remove_dir_all(output).ok();
+}
+
+/// On a target whose `max_length` is past 65535, as a desktop's is, a list,
+/// a string, a map, a set and a sort hold more than 65535 items, with
+/// checks on and off. The map's and the set's hash indexes have more than
+/// 65536 slots, so they stay at most half full.
+#[test]
+fn holds_more_than_65535_items_where_lengths_have_32_bits() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/long_lengths");
+    let program = support::check_program(&source);
+
+    for target in ["test", "unchecked"] {
+        let output = generate(&source, target, &format!("long_lengths_c_{target}"));
+        let header = fs::read_to_string(output.join("croft.h")).unwrap();
+        let types = fs::read_to_string(output.join("program.h")).unwrap();
+
+        assert!(
+            header.contains("typedef croft_int croft_length;"),
+            "{header}"
+        );
+        assert!(types.contains("    croft_length slots[262144];"), "{types}");
+        assert!(program
+            .manifest
+            .as_ref()
+            .unwrap()
+            .target(target)
+            .unwrap()
+            .has_32_bit_lengths());
+
+        fs::remove_dir_all(output).ok();
+        run_target_with_indexes_checked("long_lengths", target);
+    }
 }
 
 /// `map` over a map's `keys` has room for every key, though lists of what

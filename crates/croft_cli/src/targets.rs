@@ -76,6 +76,15 @@ pub fn check_target(program: &Program, target: &str, rules: Rules) -> Checked {
         };
     }
 
+    let errors = croft_codegen::Generator::storage_rules(program, target);
+
+    if !errors.is_empty() {
+        return Checked {
+            generated: None,
+            errors,
+        };
+    }
+
     let (files, report) = match croft_codegen::generate_with_report(program, target) {
         Ok(generated) => generated,
         Err(message) => return Checked::failed(message),

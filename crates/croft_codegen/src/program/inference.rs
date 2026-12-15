@@ -297,6 +297,21 @@ impl<'a> Generator<'a> {
         self.sizes.max_length
     }
 
+    /// Whether the C keeps every length in 32 bits on the target, because
+    /// its `max_length` is more than 16 bits count. Each takes 4 bytes then.
+    pub fn has_32_bit_lengths(&self) -> bool {
+        self.sizes.long_lengths()
+    }
+
+    /// The bytes a `croft_length` takes on the target: 2, or 4 when it
+    /// has 32-bit lengths.
+    pub fn length_bytes(&self) -> i64 {
+        match self.has_32_bit_lengths() {
+            true => 4,
+            false => 2,
+        }
+    }
+
     /// The most characters a string worked out only roughly can need, such
     /// as `repeat` with a count of any size: the longest `Length`, the
     /// target's `strings_length`, or the longest literal. Joins don't count

@@ -330,8 +330,9 @@ The built-in constraints. `Range(low, high)` limits a number. `Length(low, high)
 limits the item count of a list or the byte count of a string (UTF-8, so `é`
 counts 2), and
 `Length(n)` means exactly n. The compiler also uses them to decide memory size.
-A string, `Bytes`, list, map or set holds at most 65535, so a `Length` that asks
-for more is an error.
+A string, `Bytes`, list, map or set holds at most the target's `max_length`:
+65535 on a Z80 or an Atari ST, and the largest `Int` on a desktop. A `Length`
+that asks for more is an error on that target.
 
 ### Capacity
 How much a string, list or `Bytes` can hold, fixed when the program is

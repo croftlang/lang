@@ -37,12 +37,24 @@ static jmp_buf stopped;
 #define CHECKED 0
 #endif
 
-/* The most a croft_length can be. */
-#define MOST 65535UL
+/* Whether lengths have 32 bits in this build, as on a target whose
+   max_length is past 65535. */
+#define LONG_LENGTHS (sizeof (croft_length) > 2)
+
+/* The most a length in a case is: 65535, the most 16 bits count, or where
+   lengths have 32 bits, well past that but small enough to allocate. A
+   length near a room less a longer length is cut to this too. */
+#define MOST (LONG_LENGTHS ? 300000UL : 65535UL)
+
+/* The most a save writes for a length: two bytes, whatever the target. */
+#define MOST_SAVED 65535UL
 
 /* Room sizes worth trying: none, a little, the default sizes of a string
-   and of Bytes and either side of them, and the largest a length holds. */
+   and of Bytes and either side of them, and the largest 16 bits count. */
 static const unsigned long rooms[] = {0, 1, 2, 3, 4, 5, 7, 8, 31, 32, 33, 63, 64, 65, 255, 256, 1000, 65534, 65535};
+
+/* Room sizes past 16 bits, tried too when lengths have 32. */
+static const unsigned long long_rooms[] = {65536, 65537, 70000, 131072};
 
 /* Numbers worth trying: the ends of 32 bits and either side of them, and
    the places where 16 bits end. */
@@ -86,6 +98,9 @@ static croft_length room(void)
 {
     if (below(4) == 0) {
         return (croft_length) below(300);
+    }
+    if (LONG_LENGTHS && below(8) == 0) {
+        return (croft_length) long_rooms[below(sizeof long_rooms / sizeof long_rooms[0])];
     }
     return (croft_length) rooms[below(sizeof rooms / sizeof rooms[0])];
 }
@@ -438,7 +453,7 @@ static void saves(void)
             (void) croft_bytes_put_byte(&writer, (croft_u8) below(256));
             break;
         case 2:
-            (void) croft_bytes_put_length(&writer, (croft_length) below(MOST + 1UL));
+            (void) croft_bytes_put_length(&writer, (croft_length) below(MOST_SAVED + 1UL));
             break;
         case 3:
             (void) croft_bytes_put_string(&writer, written);

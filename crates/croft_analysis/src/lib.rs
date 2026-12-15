@@ -26,10 +26,11 @@ pub use check::{
 pub use diagnostics::{error_summary, no_manifest_note, render_diagnostic};
 pub use facts::{
     BuiltinName, ContextName, Facts, LocalName, Meaning, Member, MemberKind, Reference, WholeFloat,
+    WrittenLength,
 };
 pub use manifest::{
     Manifest, Optimise, TargetConfig, DEFAULT_LIST_LENGTH, DEFAULT_MANIFEST_SOURCE, DEFAULT_STACK,
-    DEFAULT_TARGET, MANIFEST_FILE, MAX_LENGTH,
+    DEFAULT_TARGET, LARGEST_MAX_LENGTH, MANIFEST_FILE, MAX_LENGTH_IN_16_BITS,
 };
 pub use program::{Context, Program};
 pub use sources::{check_sources, Source};

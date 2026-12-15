@@ -11,7 +11,7 @@ use crate::program::inference::{Inferred, Seen};
 use crate::program::serialize::Serializer;
 use crate::report::InferredValue;
 use crate::size_hints::Observed;
-use crate::target_rules::program_rules;
+use crate::target_rules::{program_rules, TargetError};
 use crate::types::memory::Layout;
 use crate::types::sizes::{Sizes, DEFAULT_LIST_CAPACITY};
 use crate::value_sizes::{SizeSource, ValueSizes};
@@ -152,6 +152,26 @@ pub(crate) struct Defaults {
 pub(crate) type ConstraintCopy = (Resolved, String, Vec<(String, Type)>);
 
 impl<'a> Generator<'a> {
+    /// The rules for what the target keeps in storage that the program
+    /// breaks: a saved aggregate holding a value with room past 65535,
+    /// which only a target with 32-bit lengths can give. `croft check`
+    /// reports them at their place; writing the C fails on the first.
+    pub fn storage_rules(program: &'a Program, target: &str) -> Vec<TargetError> {
+        let long = (program.manifest.as_ref())
+            .and_then(|manifest| manifest.target(target))
+            .is_some_and(|config| config.has_32_bit_lengths());
+
+        if !long {
+            return Vec::new();
+        }
+
+        let Ok(generator) = Generator::before_storage(program, target, Defaults::default()) else {
+            return Vec::new();
+        };
+
+        generator.saved_room_error().into_iter().collect()
+    }
+
     /// Reads the target's port bindings from `croft.toml` and finds what runs first.
     pub fn new(program: &'a Program, target: &str) -> Result<Generator<'a>, String> {
         Generator::with_defaults(program, target, Defaults::default())
@@ -159,6 +179,24 @@ impl<'a> Generator<'a> {
 
     /// A generator as `new` makes, with `defaults` in place of the target's.
     pub(crate) fn with_defaults(
+        program: &'a Program,
+        target: &str,
+        defaults: Defaults,
+    ) -> Result<Generator<'a>, String> {
+        let mut generator = Generator::before_storage(program, target, defaults)?;
+
+        if let Some(error) = generator.saved_room_error() {
+            return Err(error.located(program));
+        }
+
+        generator.make_room_for_storage();
+
+        Ok(generator)
+    }
+
+    /// A generator for the target, before it checks what's kept in storage
+    /// and makes room for it.
+    fn before_storage(
         program: &'a Program,
         target: &str,
         defaults: Defaults,
@@ -231,7 +269,7 @@ impl<'a> Generator<'a> {
         let default_list = defaults.list.unwrap_or(DEFAULT_LIST_CAPACITY);
         let sizes = Sizes::measure(program, &model, &target_config, default_list);
 
-        let mut generator = Generator {
+        let generator = Generator {
             program,
             model,
             facts: &program.facts,
@@ -277,9 +315,44 @@ impl<'a> Generator<'a> {
             observed: RefCell::default(),
         };
 
-        generator.make_room_for_storage();
-
         Ok(generator)
+    }
+
+    /// The error for an aggregate kept in storage that holds a string,
+    /// `Bytes`, list, map or set with room past 65535, at the aggregate's
+    /// name. A save writes each length in two bytes, so a save made on one
+    /// target loads on any other; only a target with 32-bit lengths can
+    /// give a value that much room.
+    fn saved_room_error(&self) -> Option<TargetError> {
+        if !self.has_32_bit_lengths() {
+            return None;
+        }
+
+        let mut aggregates: Vec<Resolved> = (self.storages.keys())
+            .filter_map(|repository| self.model.repository_aggregate(repository))
+            .collect();
+
+        aggregates.sort_by(|a, b| (&a.context, &a.name).cmp(&(&b.context, &b.name)));
+        aggregates.dedup();
+
+        aggregates.into_iter().find_map(|aggregate| {
+            let (path, room, holds) =
+                self.past_saved_room(&Type::Named(aggregate.clone()), &aggregate.name)?;
+
+            let most = croft_analysis::MAX_LENGTH_IN_16_BITS;
+
+            let declared = self.program.contexts.get(&aggregate.context).and_then(|context| {
+                (context.aggregates.iter()).find(|declared| declared.name.name == aggregate.name)
+            });
+
+            Some(TargetError {
+                message: format!(
+                    "`{path}` has room for {room} {holds}, but a saved aggregate keeps each length in two bytes, so nothing in `{}` can hold more than {most}: give it a `Length` of at most {most}",
+                    aggregate.name
+                ),
+                span: declared.map(|declared| declared.name.span),
+            })
+        })
     }
 
     /// Makes room for a whole saved aggregate in what `Storage.load` gives

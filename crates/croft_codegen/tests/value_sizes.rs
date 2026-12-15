@@ -187,8 +187,10 @@ fn an_exported_operations_result_keeps_the_default() {
     fs::remove_dir_all(folder).ok();
 }
 
-/// A value whose inferred size is more than any string holds is a build
-/// error naming it and the `Length` to give it.
+/// A value whose inferred size is more than any string holds on the
+/// target, its `max_length`, is a build error naming it and the `Length` to
+/// give it. On a desktop target, whose `max_length` is the largest `Int`,
+/// it's kept in its inferred size.
 #[test]
 fn a_let_longer_than_any_string_is_a_build_error() {
     let folder = std::env::temp_dir().join(format!("croft_too_long_{}", std::process::id()));
@@ -196,7 +198,8 @@ fn a_let_longer_than_any_string_is_a_build_error() {
 
     fs::write(
         folder.join("croft.toml"),
-        "[package]\nname = \"too_long\"\n\n[target.test]\nmain = \"Start.run\"\n",
+        "[package]\nname = \"too_long\"\n\n[target.test]\nmain = \"Start.run\"\nmax_length = 65535\n\n\
+         [target.desktop]\nmain = \"Start.run\"\n",
     )
     .unwrap();
 
@@ -233,6 +236,14 @@ fn a_let_longer_than_any_string_is_a_build_error() {
              (65535): give it a `Length`, such as `let report: String where Length(0, 4000) = \"\"`"
         )
     );
+
+    let desktop = croft_codegen::generate(&program, "desktop").expect("C for the desktop");
+    let c = desktop
+        .iter()
+        .find(|file| file.name == "program.c")
+        .unwrap();
+
+    assert!(c.contents.contains("croft_text_80000 "), "{}", c.contents);
 
     fs::remove_dir_all(folder).ok();
 }

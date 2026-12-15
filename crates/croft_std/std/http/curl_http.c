@@ -66,7 +66,7 @@ static size_t collect(char *data, size_t size, size_t count, void *user)
     }
 
     for (index = 0; index < length; index++) {
-        if (*answer->length >= answer->capacity) {
+        if ((size_t) *answer->length >= answer->capacity) {
             answer->too_large = 1;
             return 0;
         }
@@ -176,7 +176,7 @@ static size_t keep_header(char *data, size_t size, size_t count, void *user)
     }
 
     if (same_name("set-cookie", 10, data, colon) && end - start <= CROFT_STRING_CAPACITY
-        && out->value.cookies.length < sizeof out->value.cookies.items / sizeof out->value.cookies.items[0]) {
+        && (size_t) out->value.cookies.length < sizeof out->value.cookies.items / sizeof out->value.cookies.items[0]) {
         cookie = &out->value.cookies.items[out->value.cookies.length];
 
         for (index = start; index < end; index++) {
@@ -208,7 +208,7 @@ static size_t keep_header(char *data, size_t size, size_t count, void *user)
         return length;
     }
 
-    if (at >= sizeof headers->keys / sizeof headers->keys[0]) {
+    if ((size_t) at >= sizeof headers->keys / sizeof headers->keys[0]) {
         return length;
     }
 

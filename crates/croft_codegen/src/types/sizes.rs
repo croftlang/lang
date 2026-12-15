@@ -21,36 +21,49 @@ pub const DEFAULT_LIST_CAPACITY: i64 = croft_analysis::DEFAULT_LIST_LENGTH as i6
 /// machine.
 pub const INDEXED_ABOVE: i64 = 32;
 
+/// The most slots a hash index has where lengths have 16 bits: a slot's
+/// place is a `croft_length`, so it can't count past 65535.
+const MOST_SLOTS_IN_16_BITS: u64 = 65536;
+
 /// The hash index of a map or set with room for more than `INDEXED_ABOVE`
 /// entries: `slots` places, each holding an entry's place + 1, or 0 when
 /// it's empty. It's kept beside the entries, which stay in the order they
 /// were added, and it's never saved.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Index {
-    /// How many slots: a power of two, at least twice the room for entries
-    /// where that fits in a `croft_u16`'s count, so a key looked for is
-    /// soon found or an empty slot is reached.
+    /// How many slots: a power of two, at least twice the room for entries,
+    /// so the index is at most half full and a key looked for is soon found
+    /// or an empty slot is reached. Where lengths have 16 bits, there are
+    /// never more than 65536.
     pub slots: i64,
     /// How far `CROFT_SLOT` shifts a 32-bit hash down to give a slot.
     pub shift: u32,
-    /// The C type of each slot: `croft_u8` when every place + 1 fits one.
+    /// The C type of each slot, the smallest every place + 1 fits:
+    /// `croft_u8`, `croft_u16`, or past 65535 entries a `croft_length`,
+    /// which has 32 bits on any target with room for that many.
     pub entry: &'static str,
 }
 
 impl Index {
     /// The index for a map or set with room for `capacity` entries, or
     /// `None` when it's small enough to go through its keys in order.
-    pub fn for_capacity(capacity: i64) -> Option<Index> {
+    /// `long_lengths` says whether the target keeps lengths in 32 bits.
+    pub fn for_capacity(capacity: i64, long_lengths: bool) -> Option<Index> {
         if capacity <= INDEXED_ABOVE {
             return None;
         }
 
-        let slots = (capacity * 2).min(65536) as u64;
-        let slots = slots.next_power_of_two().min(65536);
-        let entry = if capacity <= 255 {
-            "croft_u8"
-        } else {
-            "croft_u16"
+        let most = match long_lengths {
+            true => u64::MAX,
+            false => MOST_SLOTS_IN_16_BITS,
+        };
+
+        let slots = (capacity as u64 * 2).next_power_of_two().min(most);
+
+        let entry = match capacity {
+            0..=255 => "croft_u8",
+            256..=65535 => "croft_u16",
+            _ => "croft_length",
         };
 
         Some(Index {
@@ -122,7 +135,7 @@ impl Sizes {
             alignment: i64::from(target.alignment),
             struct_alignment: i64::from(target.struct_alignment),
             default_list,
-            max_length: i64::from(target.max_length()),
+            max_length: i64::from(target.max_length),
             list_capacity: HashMap::new(),
             map_capacity: HashMap::new(),
             set_capacity: HashMap::new(),
@@ -341,12 +354,18 @@ impl Sizes {
             .unwrap_or(self.default_list)
     }
 
+    /// Whether the target keeps lengths in 32 bits, as its `max_length` is
+    /// more than 16 bits count.
+    pub fn long_lengths(&self) -> bool {
+        self.max_length > i64::from(croft_analysis::MAX_LENGTH_IN_16_BITS)
+    }
+
     /// The hash index a map or set of this type keeps, or `None` for a small
     /// one, or any other type.
     pub fn index(&self, ty: &Type) -> Option<Index> {
         match ty {
-            Type::Map(..) => Index::for_capacity(self.map_capacity(ty)),
-            Type::Set(_) => Index::for_capacity(self.set_capacity(ty)),
+            Type::Map(..) => Index::for_capacity(self.map_capacity(ty), self.long_lengths()),
+            Type::Set(_) => Index::for_capacity(self.set_capacity(ty), self.long_lengths()),
             _ => None,
         }
     }
@@ -370,5 +389,44 @@ impl Sizes {
             .get(&unbounded(item))
             .copied()
             .unwrap_or(self.default_list)
+    }
+}
+
+/// Tests for the hash index of large maps and sets.
+#[cfg(test)]
+mod tests {
+    use super::Index;
+
+    /// The slots, shift and slot type for `capacity` entries.
+    fn index(capacity: i64, long_lengths: bool) -> Option<(i64, u32, &'static str)> {
+        Index::for_capacity(capacity, long_lengths)
+            .map(|index| (index.slots, index.shift, index.entry))
+    }
+
+    /// A small map or set has no index, and a larger one has twice as many
+    /// slots as entries, rounded up to a power of two, each the smallest
+    /// type that counts them.
+    #[test]
+    fn an_index_has_twice_the_slots_of_its_entries() {
+        assert_eq!(index(32, false), None);
+        assert_eq!(index(33, false), Some((128, 25, "croft_u8")));
+        assert_eq!(index(255, false), Some((512, 23, "croft_u8")));
+        assert_eq!(index(256, false), Some((512, 23, "croft_u16")));
+        assert_eq!(index(1000, true), Some((2048, 21, "croft_u16")));
+    }
+
+    /// Where lengths have 16 bits, a slot's place can't pass 65535, so an
+    /// index stops at 65536 slots. Where they have 32, it keeps growing, so
+    /// it's never more than half full, and past 65535 entries each slot is
+    /// a 32-bit `croft_length`.
+    #[test]
+    fn only_32_bit_lengths_take_an_index_past_65536_slots() {
+        assert_eq!(index(40000, false), Some((65536, 16, "croft_u16")));
+        assert_eq!(index(65535, false), Some((65536, 16, "croft_u16")));
+        assert_eq!(index(40000, true), Some((131072, 15, "croft_u16")));
+        assert_eq!(index(65535, true), Some((131072, 15, "croft_u16")));
+        assert_eq!(index(65536, true), Some((131072, 15, "croft_length")));
+        assert_eq!(index(70000, true), Some((262144, 14, "croft_length")));
+        assert_eq!(index(262144, true), Some((524288, 13, "croft_length")));
     }
 }

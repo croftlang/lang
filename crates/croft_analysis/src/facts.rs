@@ -120,6 +120,20 @@ pub struct Facts {
     /// where it's written, such as the `10` in `let width: Float = 10`, so
     /// a target whose `Float` can't hold it exactly can say so.
     pub whole_floats: Vec<WholeFloat>,
+    /// Each built-in `Length` whose most is known, such as `Length(0,
+    /// 70000)`, so a target whose `max_length` is less can say so.
+    pub lengths: Vec<WrittenLength>,
+}
+
+/// A built-in `Length` whose most is known, as written, and where.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WrittenLength {
+    pub span: Span,
+    /// The constraint as written, such as `Length(0, MOST_LEGS)` or
+    /// `each Length(0, 70000)`.
+    pub text: String,
+    /// The most it allows, worked out: `70000`.
+    pub most: i64,
 }
 
 /// A whole-number literal used as a `Float`, and where it's written.

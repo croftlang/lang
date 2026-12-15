@@ -5,7 +5,7 @@ use croft_syntax::ast::{ConstraintUse, Expr, ExprKind, TypeExpr, UnaryOp};
 use super::evaluate::Bindings;
 use super::known::Known;
 use super::{Checker, Scope};
-use crate::facts::BuiltinName;
+use crate::facts::{BuiltinName, WrittenLength};
 use crate::symbols::SymbolKind;
 use crate::types::{Resolved, Type};
 
@@ -200,7 +200,7 @@ impl<'a> Checker<'a> {
 
         let Checked::Not(checks) = checked else {
             if is_builtin && name == "Length" {
-                self.check_length_limit(scope, constraint, &values);
+                self.keep_known_length(scope, constraint, &values);
             }
 
             return;
@@ -212,17 +212,15 @@ impl<'a> Checker<'a> {
         self.error(message, constraint.name.span());
     }
 
-    /// Reports a built-in `Length` whose most, when it's known, is more than
-    /// the first of `values` with a length can hold. Each keeps its length
-    /// in 16 bits, so none holds more than 65535; a most known only while
-    /// the program runs is left alone.
-    fn check_length_limit(&mut self, scope: &Scope, constraint: &ConstraintUse, values: &[Type]) {
-        let Some((value, counts)) = values
-            .iter()
-            .find_map(|value| Some((value, counted(value)?)))
-        else {
+    /// Keeps a built-in `Length` whose most is known, for the rules of
+    /// each target, which say whether its `max_length` is enough
+    /// (`croft_codegen::program_rules`). A most known only while the
+    /// program runs is left alone. `values` are the types it checks; a
+    /// `Length` on none with a length is reported elsewhere.
+    fn keep_known_length(&mut self, scope: &Scope, constraint: &ConstraintUse, values: &[Type]) {
+        if !values.iter().any(has_length) {
             return;
-        };
+        }
 
         let Some(most) = constraint.arguments.last() else {
             return;
@@ -234,17 +232,11 @@ impl<'a> Checker<'a> {
             return;
         };
 
-        if units <= i128::from(LENGTH_LIMIT) {
-            return;
-        }
-
-        let message = format!(
-            "`{}` is longer than {} can be: it holds at most {LENGTH_LIMIT} {counts}",
-            constraint.text(),
-            with_article(&value.to_string()),
-        );
-
-        self.error(message, constraint.name.span());
+        self.facts.lengths.push(WrittenLength {
+            span: constraint.name.span(),
+            text: constraint.text(),
+            most: i64::try_from(units).unwrap_or(i64::MAX),
+        });
     }
 
     /// The `Int` or `String` an identity is built on, or `None` when `ty`
@@ -340,20 +332,12 @@ fn builtin_checks(name: &str, values: &[Type]) -> Option<Checked> {
     Some(Checked::Not(checks.to_string()))
 }
 
-/// The most a string, `Bytes`, list, map or set holds: each keeps its length
-/// in 16 bits.
-const LENGTH_LIMIT: u32 = crate::manifest::MAX_LENGTH;
-
-/// What a `Length` on `ty` counts, for a message, or `None` when `ty` has no
-/// length.
-fn counted(ty: &Type) -> Option<&'static str> {
-    match ty {
-        Type::String => Some("characters"),
-        Type::Bytes => Some("values"),
-        Type::List(_) | Type::Set(_) => Some("items"),
-        Type::Map(..) => Some("entries"),
-        _ => None,
-    }
+/// Whether `ty` has a length a `Length` can limit.
+fn has_length(ty: &Type) -> bool {
+    matches!(
+        ty,
+        Type::String | Type::Bytes | Type::List(_) | Type::Set(_) | Type::Map(..)
+    )
 }
 
 /// Whether `ty` isn't known, or holds a type that isn't known, such as

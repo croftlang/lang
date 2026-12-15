@@ -1,0 +1,15 @@
+[package]
+name = "long_lengths"
+
+# A desktop target, so lengths have 32 bits and a value holds more than
+# 65535. The largest of these values take a few megabytes of stack, which
+# the 8 MiB main thread of Linux and macOS has.
+[target.test]
+main = "Check.run"
+stack = 4000000
+
+# The same, with checks turned off.
+[target.unchecked]
+main = "Check.run"
+stack = 4000000
+checks = false

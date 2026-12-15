@@ -95,9 +95,15 @@ pub struct ServerSettings {
 /// doesn't set `strings_length`.
 pub const DEFAULT_STRINGS_LENGTH: u32 = 32;
 
-/// The most a string, `Bytes`, list, map or set holds on any target: the C
-/// keeps each length in a `croft_length`, which is 16 bits everywhere.
-pub const MAX_LENGTH: u32 = 65_535;
+/// The most a length kept in 16 bits counts. A target whose `max_length` is
+/// no more keeps every length in the C in 16 bits, and one whose
+/// `max_length` is more keeps them in 32. It's also the most a value in a
+/// save holds, since a save writes each length in two bytes.
+pub const MAX_LENGTH_IN_16_BITS: u32 = 65_535;
+
+/// The largest `max_length` a target can have: the largest `Int`, so a
+/// value's `length()` always fits one.
+pub const LARGEST_MAX_LENGTH: u32 = i32::MAX as u32;
 
 /// The bytes the stack may take when the target doesn't set `stack`: 1 MiB,
 /// the main thread's stack on Windows, the smallest of the desktops. Linux
@@ -145,6 +151,10 @@ pub struct TargetConfig {
     /// How many characters a string with no `Length` of its own holds on
     /// this target: `strings_length`, or `DEFAULT_STRINGS_LENGTH`.
     pub strings_length: u32,
+    /// The most a string, `Bytes`, list, map or set holds on this target:
+    /// `max_length`, or what its compiler can hold (`Layout::max_length`).
+    /// Past `MAX_LENGTH_IN_16_BITS`, the C keeps every length in 32 bits.
+    pub max_length: u32,
     /// How many tasks `spawn` can have running at once on this target: its
     /// task slots, `tasks`, or `DEFAULT_TASKS`.
     pub tasks: u16,
@@ -287,6 +297,7 @@ impl Manifest {
                 debug: true,
                 bytes_length: DEFAULT_BYTES_LENGTH,
                 strings_length: DEFAULT_STRINGS_LENGTH,
+                max_length: host.max_length(),
                 tasks: DEFAULT_TASKS,
                 server: DEFAULT_SERVER_SETTINGS,
                 pointer_size: host.pointer_size,
@@ -313,10 +324,10 @@ impl TargetConfig {
         self.stack.unwrap_or(DEFAULT_STACK)
     }
 
-    /// The most a string, `Bytes`, list, map or set holds on this target:
-    /// `MAX_LENGTH` on every target for now.
-    pub fn max_length(&self) -> u32 {
-        MAX_LENGTH
+    /// Whether the C keeps every length in 32 bits on this target, because
+    /// its `max_length` is more than 16 bits count.
+    pub fn has_32_bit_lengths(&self) -> bool {
+        self.max_length > MAX_LENGTH_IN_16_BITS
     }
 }
 

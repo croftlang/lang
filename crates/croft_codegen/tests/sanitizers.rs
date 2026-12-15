@@ -46,6 +46,11 @@ const FUZZ_CASES: u32 = 25_000;
 const CHECKS_ON: &str = "#ifndef CROFT_CHECKS\n#define CROFT_CHECKS\n#endif";
 const CHECKS_OFF: &str = "/* Off: the target sets `checks = false`. */";
 
+/// The line in `croft.h` that keeps lengths in 16 bits, and what a target
+/// whose `max_length` is past 65535 has in its place.
+const SHORT_LENGTHS: &str = "typedef croft_u16 croft_length;";
+const LONG_LENGTHS: &str = "typedef croft_int croft_length;";
+
 /// Every program folder under `tests/programs`, and the Logistics fixture.
 fn programs() -> Vec<PathBuf> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -243,19 +248,23 @@ fn sanitizes_every_program_with_checks_off() {
 }
 
 /// Builds `tests/harness/runtime_fuzz.c` over the runtime's C, with checks
-/// on or off, and runs it from each of `FUZZ_SEEDS`. The harness fails when
-/// a function writes a length past its room, a part isn't inside its text,
-/// or arithmetic stops when it shouldn't; with the sanitizers, reading or
-/// writing past a value also fails it.
-fn fuzz_the_runtime(checks: bool) {
+/// on or off and lengths of 16 or 32 bits, and runs it from each of
+/// `FUZZ_SEEDS`. The harness fails when a function writes a length past its
+/// room, a part isn't inside its text, or arithmetic stops when it
+/// shouldn't; with the sanitizers, reading or writing past a value also
+/// fails it.
+fn fuzz_the_runtime(checks: bool, long_lengths: bool) {
     if !has_c_compiler() {
         return;
     }
 
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mode = if checks { "checked" } else { "unchecked" };
-    let output =
-        std::env::temp_dir().join(format!("croft_runtime_fuzz_{mode}_{}", std::process::id()));
+    let width = if long_lengths { 32 } else { 16 };
+    let output = std::env::temp_dir().join(format!(
+        "croft_runtime_fuzz_{mode}_{width}_{}",
+        std::process::id()
+    ));
 
     fs::create_dir_all(&output).unwrap();
 
@@ -264,15 +273,19 @@ fn fuzz_the_runtime(checks: bool) {
         fs::copy(&path, output.join(path.file_name().unwrap())).unwrap();
     }
 
+    let mut header = fs::read_to_string(output.join("croft.h")).unwrap();
+
     if !checks {
-        let header = fs::read_to_string(output.join("croft.h")).unwrap();
         assert!(header.contains(CHECKS_ON), "croft.h turns checks on");
-        fs::write(
-            output.join("croft.h"),
-            header.replace(CHECKS_ON, CHECKS_OFF),
-        )
-        .unwrap();
+        header = header.replace(CHECKS_ON, CHECKS_OFF);
     }
+
+    if long_lengths {
+        assert!(header.contains(SHORT_LENGTHS), "croft.h has 16-bit lengths");
+        header = header.replace(SHORT_LENGTHS, LONG_LENGTHS);
+    }
+
+    fs::write(output.join("croft.h"), header).unwrap();
 
     fs::copy(
         root.join("tests/harness/runtime_fuzz.c"),
@@ -307,10 +320,22 @@ fn fuzz_the_runtime(checks: bool) {
 
 #[test]
 fn fuzzes_the_runtime_with_checks_on() {
-    fuzz_the_runtime(true);
+    fuzz_the_runtime(true, false);
 }
 
 #[test]
 fn fuzzes_the_runtime_with_checks_off() {
-    fuzz_the_runtime(false);
+    fuzz_the_runtime(false, false);
+}
+
+/// As a target whose `max_length` is past 65535 builds it, with 32-bit
+/// lengths.
+#[test]
+fn fuzzes_the_runtime_with_32_bit_lengths_and_checks_on() {
+    fuzz_the_runtime(true, true);
+}
+
+#[test]
+fn fuzzes_the_runtime_with_32_bit_lengths_and_checks_off() {
+    fuzz_the_runtime(false, true);
 }
