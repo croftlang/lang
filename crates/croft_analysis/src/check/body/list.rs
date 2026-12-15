@@ -6,6 +6,7 @@ use croft_syntax::Span;
 use super::method::entity_of;
 use super::BodyChecker;
 use crate::check::known::Known;
+use crate::check::room::{place_fault, ListSize};
 use crate::types::Type;
 
 impl<'c, 'a> BodyChecker<'c, 'a> {
@@ -67,14 +68,16 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             }
             "add" => self.fixed(name, arguments, std::slice::from_ref(item), list, span),
             "insert" => {
-                self.check_insert_place(arguments);
-                self.fixed(name, arguments, &[Type::Int, item.clone()], list, span)
+                let ty = self.fixed(name, arguments, &[Type::Int, item.clone()], list, span);
+                self.check_place(name, written, arguments);
+                ty
             }
             // A list of entities changes an entity by its identity, with
             // `replace`, so it has no `set`.
             "set" if entity_of(item).is_none() => {
-                self.check_set_place(written, arguments);
-                self.fixed(name, arguments, &[Type::Int, item.clone()], list, span)
+                let ty = self.fixed(name, arguments, &[Type::Int, item.clone()], list, span);
+                self.check_place(name, written, arguments);
+                ty
             }
             "drop" | "take" => self.fixed(name, arguments, &[Type::Int], list, span),
             "reverse" | "unique" => self.fixed(name, arguments, &[], list, span),
@@ -176,58 +179,40 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         total
     }
 
-    /// Reports `insert` at a place known to be below zero, which no list has.
-    fn check_insert_place(&mut self, arguments: &[Argument]) {
+    /// Reports `set` or `insert`, `method`, on `list` at a place it can
+    /// never have: one known to be below 0, past the end of a list that's
+    /// known, or at or past the most items its `Length` lets it hold. A
+    /// place may be known from literals, constants, arithmetic, or names
+    /// with a known `Range`, such as a loop's counter; only one whose every
+    /// value is out of reach is reported.
+    fn check_place(&mut self, method: &str, list: &Expr, arguments: &[Argument]) {
         let Some(place) = arguments.first() else {
             return;
         };
 
-        let Some(Known::Number { units, places: 0 }) = self.known_local_value(&place.value) else {
-            return;
-        };
-
-        if units < 0 {
-            self.error(
-                format!("`insert` needs a place from 0 to the list's length, found {units}"),
-                place.value.span,
-            );
-        }
-    }
-
-    /// Reports a place for `set` that's known to be below 0, or known to be
-    /// past the end of a list whose length is known.
-    fn check_set_place(&mut self, written: &Expr, arguments: &[Argument]) {
-        let Some(place) = arguments.first() else {
-            return;
-        };
-
-        let Some(Known::Number { units, places: 0 }) = self.known_local_value(&place.value) else {
-            return;
-        };
-
-        let length = match self.known_local_value(written) {
-            Some(Known::List(items)) => Some(items.len()),
-            _ => None,
-        };
-
-        let past_end = length.is_some_and(|length| units >= length as i128);
-
-        if units >= 0 && !past_end {
+        if self.checker.facts.types.get(&place.value.id) != Some(&Type::Int) {
             return;
         }
 
-        let message = match length {
-            Some(0) => format!("`set` has no place to change in an empty list, found {units}"),
-            Some(length) => format!(
-                "`set` needs a place from 0 to {}, found {units}",
-                length - 1
-            ),
-            None => format!(
-                "`set` needs a place from 0 to one less than the list's length, found {units}"
-            ),
+        let Some(found) = self.place_of(&place.value) else {
+            return;
         };
 
-        self.error(message, place.value.span);
+        let room = self.room_of(list);
+
+        let size = match (self.known_local_value(list), &room) {
+            (Some(Known::List(items)), _) => ListSize::Items(items.len()),
+            (_, Some(room)) => ListSize::Room(room),
+            _ => ListSize::Unknown,
+        };
+
+        let Some(message) = place_fault(method, &found, size) else {
+            return;
+        };
+
+        if self.checker.faults.get_mut().report(place.value.id) {
+            self.error(message, place.value.span);
+        }
     }
 
     /// The single lambda argument of a list method, which must give back `result`.

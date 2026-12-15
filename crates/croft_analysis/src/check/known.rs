@@ -61,6 +61,9 @@ pub(crate) enum Outcome {
     RootBelowZero,
     /// `<<` or `>>` by this amount, outside 0 to 31.
     ShiftsTooFar(i128),
+    /// `set` or `insert` at a place the list can never have, with the
+    /// message saying so.
+    NoPlace(String),
     /// A call, made with known arguments in the body of the function called,
     /// whose argument for `parameter` breaks `constraint`.
     BreaksConstraint {
@@ -115,6 +118,10 @@ impl Fault {
                 "`{written}` can't shift by {amount}, only by 0 to {}, in `{operation}`",
                 MAX_SHIFT - 1
             ),
+            Outcome::NoPlace(message) if written == operation => message.clone(),
+            Outcome::NoPlace(message) => {
+                format!("`{written}` works out `{operation}`, where {message}")
+            }
             Outcome::BreaksConstraint {
                 parameter,
                 constraint,
