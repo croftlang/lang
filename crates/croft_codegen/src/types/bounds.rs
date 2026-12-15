@@ -146,6 +146,20 @@ impl<'a> Generator<'a> {
             return Type::list(item);
         }
 
+        self.list_with_room(item, length)
+    }
+
+    /// A list with room for `length` items, fewer or more than the shared
+    /// size for lists of `item`: what a list made from another holds, such
+    /// as `map`'s answer or a map's `keys`, since it has an item for each of
+    /// the other's. Unlike `list_type`, it never has less room than that,
+    /// so every item fits. Like any list, it holds at least one and at most
+    /// 65535.
+    pub fn list_with_room(&self, item: Type, length: i64) -> Type {
+        if length == self.sizes.list_capacity(&item) {
+            return Type::list(item);
+        }
+
         Type::SizedList(Box::new(item), length.clamp(1, i64::from(u16::MAX)) as u16)
     }
 
@@ -158,9 +172,10 @@ impl<'a> Generator<'a> {
         }
     }
 
-    /// A list of `ty`'s size holding items of `item`.
+    /// A list of `ty`'s size holding items of `item`, even when lists of
+    /// `item` hold fewer by default.
     pub fn with_item(&self, ty: &Type, item: Type) -> Type {
-        self.list_type(item, self.capacity(ty))
+        self.list_with_room(item, self.capacity(ty))
     }
 
     /// `ty` with each string as short as it can be and each list as small:
@@ -216,7 +231,7 @@ impl<'a> Generator<'a> {
     pub fn wider(&self, a: &Type, b: &Type) -> Type {
         if let (Some(a_item), Some(b_item)) = (list_item(a), list_item(b)) {
             let length = self.capacity(a).max(self.capacity(b));
-            return self.list_type(self.wider(a_item, b_item), length);
+            return self.list_with_room(self.wider(a_item, b_item), length);
         }
 
         match (a, b) {
@@ -247,7 +262,7 @@ impl<'a> Generator<'a> {
     pub fn narrower(&self, a: &Type, b: &Type) -> Type {
         if let (Some(a_item), Some(b_item)) = (list_item(a), list_item(b)) {
             let length = self.capacity(a).min(self.capacity(b));
-            return self.list_type(self.narrower(a_item, b_item), length);
+            return self.list_with_room(self.narrower(a_item, b_item), length);
         }
 
         match (a, b) {

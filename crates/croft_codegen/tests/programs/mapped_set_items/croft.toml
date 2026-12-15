@@ -1,0 +1,5 @@
+[package]
+name = "mapped_set_items"
+
+[target.test]
+main = "Check.run"

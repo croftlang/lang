@@ -26,7 +26,10 @@ fn check(ok: Bool): Result<Unit, WrongAnswer> = {
   Err(WrongAnswer)
 }
 
-fn shown(numbers: List<Int>): String = numbers.map(n -> n.to_string()).join(",")
+// Its `Length` keeps the strings it joins to 4, not the 1000 every other
+// list of `Int` here has room for.
+fn shown(numbers: List<Int> where Length(0, 4)): String =
+  numbers.map(n -> n.to_string()).join(",")
 
 // At the start, in the middle and at the end.
 fn places(): Result<Unit, WrongAnswer> = {

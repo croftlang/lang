@@ -83,10 +83,12 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
     }
 
-    /// `set.items()`: the set's items as a list, in the order they were added.
+    /// `set.items()`: the set's items as a list, in the order they were
+    /// added, with room for every one of them even when a `Length` on
+    /// another list of the same items holds fewer.
     pub fn set_items(&mut self, set: &str, set_type: &Type, item: &Type) -> String {
         let items = self.gen.sizes.set_capacity(set_type);
-        let list_type = self.gen.list_type(item.clone(), items);
+        let list_type = self.gen.list_with_room(item.clone(), items);
         let list = self.temp(&list_type);
         let index = self.index_variable();
 
