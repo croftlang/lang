@@ -185,6 +185,8 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         match &value.kind {
             ExprKind::With(..) => self.changes_in_place(value, ty),
+            // It's given the `let` only when no argument reads from it.
+            ExprKind::Try(inner) => self.never_failing(inner).is_some(),
             // A large value given by a function that can share its result
             // with its arguments, or isn't given the `let`, is written
             // straight into it, so it's never copied.

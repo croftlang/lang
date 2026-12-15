@@ -20,6 +20,10 @@ impl<'g, 'a> Writer<'g, 'a> {
         ty: &Type,
         into: Into<'_>,
     ) -> String {
+        if self.never_failing(value).is_some() {
+            return self.result_never_failing(value, ty, into);
+        }
+
         match self.gen.facts.meaning(value.id).cloned() {
             Some(Meaning::Method) => {
                 let ExprKind::Field(receiver, method) = &callee.kind else {

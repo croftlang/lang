@@ -1,0 +1,7 @@
+[package]
+name = "commands_that_cant_fail"
+
+[target.test]
+
+[target.test.adapters]
+Boards = "MemoryStorage"

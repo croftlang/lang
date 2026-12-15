@@ -4639,6 +4639,15 @@ fn passes_up_an_enum_of_errors_that_has_none_yet() {
     run_program("empty_errors");
 }
 
+/// An aggregate with no errors gives back its commands' and factories'
+/// changes alone, changed where they're kept unless an argument reads from
+/// that place, and still makes a `Result` where one is kept and raises its
+/// events.
+#[test]
+fn runs_commands_that_cant_fail() {
+    run_program("commands_that_cant_fail");
+}
+
 /// A constraint with `or`, on a parameter or in the contract, fails the call
 /// with its error.
 #[test]

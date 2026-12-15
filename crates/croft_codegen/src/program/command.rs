@@ -1,6 +1,8 @@
 //! Commands and factories. A command works on a copy of its aggregate and
 //! gives back the changed copy only if every constraint and invariant holds;
-//! a factory makes a new one, held to the same invariants.
+//! a factory makes a new one, held to the same invariants. Those of an
+//! aggregate that can't fail give back the aggregate itself, and a command
+//! changes it where it's given.
 
 use croft_analysis::symbols::SymbolKind;
 use croft_analysis::types::Resolved;
@@ -43,7 +45,9 @@ impl<'a> Generator<'a> {
 
     /// A command as a C function taking its aggregate as `p_self`: runs the
     /// body on a copy, and gives back the changed copy only if every
-    /// constraint and invariant holds.
+    /// constraint and invariant holds. One that can't fail runs the body on
+    /// `out`, after copying the aggregate there unless `out` is `p_self`, so
+    /// `set cargo = issue Load(...) on cargo?` changes the cargo where it is.
     fn command(
         &self,
         found: &Resolved,
@@ -52,7 +56,13 @@ impl<'a> Generator<'a> {
         prototypes: &mut Vec<String>,
     ) -> String {
         let aggregate_type = Type::Named(found.clone());
-        let result = Type::result(aggregate_type.clone(), Type::Errors(Vec::new()));
+        let never_fails = self.never_fails(found);
+
+        let result = match never_fails {
+            true => aggregate_type.clone(),
+            false => Type::result(aggregate_type.clone(), Type::Errors(Vec::new())),
+        };
+
         let parameters = self.command_parameters(found, &command.name.name);
         let leading = [format!("const {} *p_self", self.c_type(&aggregate_type))];
         let name = c_member_name(found, &command.name.name);
@@ -69,6 +79,8 @@ impl<'a> Generator<'a> {
         let mut writer = Writer::new(self, &found.context, Returns::Command);
         writer.label = format!("{}.{}", found.name, command.name.name);
         writer.aggregate = Some(found.name.clone());
+        writer.never_fails = never_fails;
+        writer.undoes_events = !never_fails && self.raises_events(found);
         writer.keeps_static = self.keeps_static(found, &parameters).then(|| name.clone());
 
         let declared_fields = self.model.fields(found);
@@ -81,22 +93,34 @@ impl<'a> Generator<'a> {
             .map(|(name, _, field)| (name.clone(), field.constraints.clone()))
             .collect();
 
+        writer.reserve("p_self");
+
+        let own_copy = match never_fails {
+            true => "(*out)".to_string(),
+            false => writer.raw_variable("self", &self.c_type(&aggregate_type)),
+        };
+
         writer.own = Some(OwnFields {
-            prefix: "self.".to_string(),
+            prefix: format!("{own_copy}."),
             fields,
             owner: Some(found.clone()),
             label: found.name.clone(),
             constraints,
         });
 
-        writer.reserve("p_self");
+        if never_fails {
+            writer.open("if (out != p_self)");
+            writer.line("(*out) = *p_self;");
+            writer.close();
+        } else {
+            writer.line(format!("{own_copy} = *p_self;"));
+        }
 
-        let own_copy = writer.raw_variable("self", &self.c_type(&aggregate_type));
-        let mark = writer.raw_variable("mark", "croft_u16");
+        // Where its events start, to undo them if it fails.
+        if writer.undoes_events {
+            writer.mark_events();
+        }
 
-        writer.line(format!("{own_copy} = *p_self;"));
-        writer.line(format!("{mark} = croft_events_mark();"));
-        writer.line(format!("(void) {mark};"));
         writer.bind_parameters(&parameters);
         writer.note_parameter_ranges(&parameters, &ranges);
         writer.note_parameter_lengths(&parameters, &declared);
@@ -135,14 +159,18 @@ impl<'a> Generator<'a> {
 
         writer.invariants(found, aggregate, &own_copy);
         writer.check_fields(&own_copy, &aggregate_type);
-        writer.line("out->ok = 1;");
-        writer.line(format!("out->value = {own_copy};"));
+
+        if !never_fails {
+            writer.line("out->ok = 1;");
+            writer.line(format!("out->value = {own_copy};"));
+        }
 
         writer.finish(&signature)
     }
 
     /// `Cargo_Book(args..., out)`: runs the body, which makes the aggregate,
-    /// and gives it back only if every constraint and invariant holds.
+    /// and gives it back only if every constraint and invariant holds. One
+    /// that can't fail makes it straight in `out`.
     fn factory(
         &self,
         found: &Resolved,
@@ -151,7 +179,13 @@ impl<'a> Generator<'a> {
         prototypes: &mut Vec<String>,
     ) -> String {
         let aggregate_type = Type::Named(found.clone());
-        let result = Type::result(aggregate_type.clone(), Type::Errors(Vec::new()));
+        let never_fails = self.never_fails(found);
+
+        let result = match never_fails {
+            true => aggregate_type.clone(),
+            false => Type::result(aggregate_type.clone(), Type::Errors(Vec::new())),
+        };
+
         let parameters = self.factory_parameters(found, &factory.name.name);
         let name = c_member_name(found, &factory.name.name);
         let signature = self.signature(&name, &[], &parameters, Some(&result));
@@ -161,13 +195,19 @@ impl<'a> Generator<'a> {
         writer.label = format!("{}.{}", found.name, factory.name.name);
         writer.aggregate = Some(found.name.clone());
         writer.factory = true;
+        writer.never_fails = never_fails;
+        writer.undoes_events = !never_fails && self.raises_events(found);
         writer.keeps_static = self.keeps_static(found, &parameters).then(|| name.clone());
 
-        let made = writer.raw_variable("self", &self.c_type(&aggregate_type));
-        let mark = writer.raw_variable("mark", "croft_u16");
+        let made = match never_fails {
+            true => "(*out)".to_string(),
+            false => writer.raw_variable("self", &self.c_type(&aggregate_type)),
+        };
 
-        writer.line(format!("{mark} = croft_events_mark();"));
-        writer.line(format!("(void) {mark};"));
+        // Where its events start, to undo them if it fails, and to give
+        // them their source once the aggregate is made.
+        let mark = self.raises_events(found).then(|| writer.mark_events());
+
         writer.bind_parameters(&parameters);
 
         let label = format!("{}.{}", found.name, factory.name.name);
@@ -199,21 +239,41 @@ impl<'a> Generator<'a> {
         writer.preconditions(&factory.preconditions, &factory.name.name);
 
         if let Some(body) = &factory.body {
-            let value = writer.value(body, &aggregate_type);
-            writer.line(format!("{made} = {value};"));
+            if never_fails {
+                writer.value_into(&made, body, &aggregate_type);
+            } else {
+                let value = writer.value(body, &aggregate_type);
+                writer.line(format!("{made} = {value};"));
+            }
         }
 
+        // The record or `with` that made the aggregate checked its fields.
         writer.invariants(found, aggregate, &made);
-        writer.check_fields(&made, &aggregate_type);
-        writer.claim_events(found, &mark, &made);
-        writer.line("out->ok = 1;");
-        writer.line(format!("out->value = {made};"));
+
+        if let Some(mark) = &mark {
+            writer.claim_events(found, mark, &made);
+        }
+
+        if !never_fails {
+            writer.line("out->ok = 1;");
+            writer.line(format!("out->value = {made};"));
+        }
 
         writer.finish(&signature)
     }
 }
 
 impl<'g, 'a> Writer<'g, 'a> {
+    /// Keeps where the events raised from here on start in `mark`, and
+    /// gives back its name.
+    fn mark_events(&mut self) -> String {
+        let mark = self.raw_variable("mark", "croft_u16");
+
+        self.line(format!("{mark} = croft_events_mark();"));
+        self.line(format!("(void) {mark};"));
+        mark
+    }
+
     /// Fails with an invariant's error when `value` breaks it.
     fn invariants(&mut self, found: &Resolved, aggregate: &AggregateDecl, value: &str) {
         for invariant in &aggregate.invariants {
