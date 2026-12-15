@@ -189,6 +189,28 @@ fn reports_the_stack_on_each_target_it_is_too_deep_for() {
     fs::remove_dir_all(&folder).ok();
 }
 
+/// An `optimise` that's neither "speed" nor "size" is an error in
+/// croft.toml, at the value, naming the target.
+#[test]
+fn reports_an_optimise_that_is_neither_speed_nor_size() {
+    let source = SOURCE.replace("debug(work(Arguments.all()))", "work(Arguments.all())");
+    let manifest =
+        "[package]\nname = \"probe\"\n\n[target.zx]\nmain = \"Start.run\"\noptimise = \"fast\"\n";
+    let folder = project("optimise", &source, Some(manifest));
+    let output = croft(&folder, &["check"]);
+
+    assert_eq!(output.status.code(), Some(1), "{}", errors(&output));
+    assert_eq!(
+        error_lines(&output),
+        vec![
+            "./croft.toml:6:12: error: `optimise` is \"fast\" under `[target.zx]`, but it's \
+             \"speed\" for faster code or \"size\" for smaller code"
+        ]
+    );
+
+    fs::remove_dir_all(&folder).ok();
+}
+
 /// `--target` checks only the target it names.
 #[test]
 fn checks_only_the_target_named() {

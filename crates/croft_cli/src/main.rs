@@ -5,6 +5,7 @@ mod diagnostics;
 mod format;
 mod lsp;
 mod measure;
+mod optimise;
 mod project;
 mod run;
 mod size;

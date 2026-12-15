@@ -3,6 +3,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use croft_analysis::Optimise;
 use croft_codegen::TargetError;
 
 use crate::load_and_check;
@@ -21,6 +22,9 @@ pub struct Output {
     pub native: Vec<String>,
     /// The command that builds C for the target, from its `cc` in `croft.toml`.
     pub cc: Option<String>,
+    /// What the C compiler makes the code good at, from the target's
+    /// `optimise` in `croft.toml`.
+    pub optimise: Option<Optimise>,
     /// Whether any value in the program is a `Float`, which z88dk builds
     /// only with its floating point library.
     pub uses_float: bool,
@@ -138,6 +142,7 @@ pub fn write_c(path: &Path, target: Option<String>) -> Result<Output, String> {
     Ok(Output {
         name: manifest.name.name.clone(),
         cc,
+        optimise: config.and_then(|config| config.optimise),
         target,
         folder,
         sources,

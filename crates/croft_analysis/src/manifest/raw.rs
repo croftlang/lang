@@ -8,7 +8,7 @@ use serde::Deserialize;
 use toml::Spanned;
 
 use super::{
-    compiler_layout, span_at, Layout, LayoutSource, Manifest, Processes, ServerSettings,
+    compiler_layout, span_at, Layout, LayoutSource, Manifest, Optimise, Processes, ServerSettings,
     TargetConfig, DEFAULT_BYTES_LENGTH, DEFAULT_SERVER_SETTINGS, DEFAULT_STRINGS_LENGTH,
     DEFAULT_TASKS, GENERATED_FILES,
 };
@@ -52,6 +52,7 @@ struct RawTarget {
     memory: Option<Spanned<i64>>,
     stack: Option<Spanned<i64>>,
     cc: Option<Spanned<String>>,
+    optimise: Option<Spanned<toml::Value>>,
 }
 
 /// One `[target.<name>.server]` table, as written.
@@ -134,6 +135,7 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
         }
 
         let cc = compiler(text, source, target.cc.as_ref())?;
+        let optimise = optimise(text, source, &target_name, target.optimise.as_ref())?;
         let (layout_of_target, layout_source) = target_layout(text, source, target, cc.as_deref())?;
 
         targets.push(TargetConfig {
@@ -158,6 +160,7 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
             memory: bytes(text, source, target.memory.as_ref(), MEMORY)?,
             stack: bytes(text, source, target.stack.as_ref(), STACK)?,
             cc,
+            optimise,
         });
     }
 
@@ -600,6 +603,33 @@ fn compiler(
     }
 
     Ok(Some(written.get_ref().trim().to_string()))
+}
+
+/// A target's `optimise`: `"speed"` or `"size"`, or nothing when it has
+/// none.
+fn optimise(
+    text: &str,
+    source: SourceId,
+    target: &Identifier,
+    written: Option<&Spanned<toml::Value>>,
+) -> Result<Option<Optimise>, Diagnostic> {
+    let Some(written) = written else {
+        return Ok(None);
+    };
+
+    match written.get_ref().as_str() {
+        Some("speed") => Ok(Some(Optimise::Speed)),
+        Some("size") => Ok(Some(Optimise::Size)),
+        _ => Err(Diagnostic::new(
+            format!(
+                "`optimise` is {} under `[target.{}]`, but it's \"speed\" for faster code \
+                 or \"size\" for smaller code",
+                written.get_ref(),
+                target.name
+            ),
+            span_at(text, written.span().start, source),
+        )),
+    }
 }
 
 /// A target's `bytes_length` or `strings_length`: from 1 to 65535, as a

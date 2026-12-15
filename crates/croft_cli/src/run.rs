@@ -8,15 +8,16 @@ use std::process::{Command, ExitStatus};
 
 use crate::compile::{self, Output};
 use crate::measure::{is_z88dk, math_library, quoted, shell};
+use crate::optimise::optimise_options;
 
-/// Optimised, strict C89 with every warning on, as the codegen tests build it.
-const FLAGS: [&str; 6] = [
+/// Strict C89 with every warning on, as the codegen tests build it. The
+/// option that optimises it comes from the target's `optimise`.
+const FLAGS: [&str; 5] = [
     "-std=c89",
     "-pedantic",
     "-Wall",
     "-Wextra",
     "-Wdeclaration-after-statement",
-    "-O2",
 ];
 
 /// Makes every warning an error for the C the compiler writes, standard adapters
@@ -148,6 +149,9 @@ fn build_objects(
             build.push(WARNINGS_AS_ERRORS.to_string());
         }
     }
+
+    let optimise = optimise_options(compiler, output.optimise);
+    build.extend(optimise.iter().map(|option| option.to_string()));
 
     build.push("-c".to_string());
     build.extend(sources.iter().map(|source| quoted(source)));
