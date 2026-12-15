@@ -80,7 +80,29 @@ context Sums {
 
     fn ranged_get(at: Int where Range(0, 1000)): Int = [7, 8, 9].get(at).unwrap_or(-1)
 
+    // A `let`'s Range holds once it's checked, so `small * 30` is worked
+    // out in an `int`, and `big * big` and their sum need no overflow check.
+    // Adding 60000 can still go past 32 bits, so that's checked.
+    fn ranged_let(a: Int, b: Int): Int = {
+        let small: Int where Range(-1000, 1000) = a
+        let big: Int where Range(0, 46340) = b
+        small * 30 + big * big + 60000
+    }
+
+    // Checked against its Range while it's still 32 bits, and only then kept
+    // in a narrow type: a doubled 32868 would be 200 once cut to 8 bits.
+    fn ranged_twice(a: Int): Int = {
+        let twice: Int where Range(0, 200) = a * 2
+        twice * 100
+    }
+
     fn work_out_ranged(operation: String, a: Int, b: Int): Int = {
+        if operation == "ranged_twice" {
+            ranged_twice(a)
+        }
+        if operation == "ranged_let" {
+            ranged_let(a, b)
+        }
         if operation == "ranged_add" {
             ranged_add(a, b)
         }

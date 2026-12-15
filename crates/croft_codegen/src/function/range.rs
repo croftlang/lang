@@ -16,7 +16,7 @@
 use croft_analysis::builtin_members::zero_argument_method;
 use croft_analysis::types::Resolved;
 use croft_analysis::{whole_binary, whole_unary, Meaning, Type};
-use croft_syntax::ast::{BinaryOp, Expr, ExprKind, UnaryOp};
+use croft_syntax::ast::{BinaryOp, ConstraintUse, Expr, ExprKind, UnaryOp};
 
 use super::Writer;
 use crate::types::bounds::is_string;
@@ -111,6 +111,18 @@ impl Span {
     /// Whether no value is below zero.
     pub fn is_natural(self) -> bool {
         self.low >= 0
+    }
+
+    /// The values both `self` and `other` hold, or `None` when there are none.
+    pub fn within(self, other: Span) -> Option<Span> {
+        let span = Span::new(self.low.max(other.low), self.high.min(other.high));
+
+        (span.low <= span.high).then_some(span)
+    }
+
+    /// Whether every value of `self` is one of `other`'s.
+    pub fn is_inside(self, other: Span) -> bool {
+        self.low >= other.low && self.high <= other.high
     }
 
     /// The largest distance from zero of any value.
@@ -405,6 +417,20 @@ impl<'g, 'a> Writer<'g, 'a> {
             (Some(_), Some(result)) if result.fits_int() => c,
             _ => as_long(&c),
         }
+    }
+
+    /// The values a whole-number `let` with `constraints` may hold, from
+    /// its `Range` when both ends are constants. They hold only once its
+    /// check has run.
+    pub fn declared_let_range(&self, constraints: &[ConstraintUse]) -> Option<Span> {
+        let (low, high) = declared_range(
+            self.gen.program,
+            &self.gen.model,
+            &self.context,
+            constraints,
+        )?;
+
+        Span::new(low, high).within(Span::new(WHOLE_LOW, WHOLE_HIGH))
     }
 
     /// Records the values a C variable or parameter can hold.

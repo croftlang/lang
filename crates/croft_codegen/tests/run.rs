@@ -3671,6 +3671,18 @@ fn works_out_whole_numbers_in_32_bits() {
         "{body}"
     );
 
+    // A `let`'s Range, once checked, keeps it in a narrow type and its
+    // arithmetic plain, but for the one sum that can still overflow.
+    for line in [
+        "croft_i16 v_small;",
+        "croft_u16 v_big;",
+        "CROFT_CHECK((p_a >= -1000L && p_a <= 1000L), \"ranged_let: let small must satisfy Range(-1000, 1000)\");\n    v_small = p_a;",
+        "(*out) = croft_int_add(((croft_int) (v_small * 30) + ((croft_int) v_big * v_big)), 60000L);",
+        "t = croft_int_multiply(p_a, 2);\n    CROFT_CHECK((t >= 0L && t <= 200L), \"ranged_twice: let twice must satisfy Range(0, 200)\");\n    v_twice = t;\n    (*out) = (v_twice * 100);",
+    ] {
+        assert!(body.contains(line), "program.c lacks {line}");
+    }
+
     let too_big = (Some(1), "a whole number doesn't fit in 32 bits".to_string());
     let by_zero = (Some(1), "division by zero".to_string());
     let low_above_high = (Some(1), "clamp's low is above its high".to_string());
@@ -3854,6 +3866,29 @@ fn works_out_whole_numbers_in_32_bits() {
         (
             "ranged_get -5",
             outside("ranged_get", "at", "Range(0, 1000)"),
+        ),
+        (
+            "ranged_let -1000 46340",
+            (Some(0), "2147425600".to_string()),
+        ),
+        ("ranged_let 934 46340", (Some(0), "2147483620".to_string())),
+        ("ranged_let 935 46340", too_big.clone()),
+        (
+            "ranged_let 1001 0",
+            outside("ranged_let", "let small", "Range(-1000, 1000)"),
+        ),
+        (
+            "ranged_let 0 46341",
+            outside("ranged_let", "let big", "Range(0, 46340)"),
+        ),
+        ("ranged_twice 100", (Some(0), "20000".to_string())),
+        (
+            "ranged_twice 101",
+            outside("ranged_twice", "let twice", "Range(0, 200)"),
+        ),
+        (
+            "ranged_twice 32868",
+            outside("ranged_twice", "let twice", "Range(0, 200)"),
         ),
     ];
 
