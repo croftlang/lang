@@ -1,5 +1,5 @@
 // Hex of 20 bytes takes 40 characters, more than the 32 a string with no
-// Length holds: a checked build stops, and an unchecked one cuts it short.
+// Length holds, so the program stops.
 context Encoding
 
 import { to_hex } from Std.Encoding

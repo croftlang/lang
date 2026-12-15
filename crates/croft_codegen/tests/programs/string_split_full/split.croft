@@ -1,6 +1,6 @@
 // A string split into more parts or lines than a list of strings has room
-// for at the shared size (16) stops a checked build, and an unchecked one
-// keeps the first sixteen. The text is built from the arguments, so the C
+// for at the shared size (16) stops the program. The text is built from
+// the arguments, so the C
 // can't fold it away.
 context Splitting {
   export { Check }

@@ -3,7 +3,3 @@ name = "option_map_sizes"
 
 [target.test]
 main = "Check.run"
-
-[target.unchecked]
-main = "Check.run"
-checks = false

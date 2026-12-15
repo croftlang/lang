@@ -24,18 +24,16 @@ context Console {
 
     // The next line of input, without its "\n" or "\r\n", or None at the
     // end of the input. Targets with nothing to read give None. A line is
-    // never cut short with checks on: one longer than a string stops the
-    // program. With checks off, as much of it as a string holds is kept
-    // and the rest of that line is skipped.
+    // never cut short: one longer than a string stops the program.
     fn read_line(): Option<String>
   }
 
   // The words the program was run with, after its own name.
   port Arguments {
     // Each of them, in order. Targets without a command line, such as
-    // the ZX Spectrum, give an empty list. None is ever cut short: with
-    // checks on, an argument longer than a string, or more arguments
-    // than the list holds, stops the program.
+    // the ZX Spectrum, give an empty list. None is ever cut short: an
+    // argument longer than a string, or more arguments than the list
+    // holds, stops the program.
     fn all(): List<String>
   }
 
@@ -44,9 +42,8 @@ context Console {
     // The value of the variable with this name, or None when it isn't
     // set. Targets without variables give None. A name that no variable
     // can have, being empty, longer than 127 characters, or holding "="
-    // or a NUL byte, gives None. A value is never cut short with checks
-    // on: one longer than a string stops the program. With checks off,
-    // as much of it as a string holds is kept.
+    // or a NUL byte, gives None. A value is never cut short: one longer
+    // than a string stops the program.
     fn get(name: String): Option<String>
   }
 

@@ -908,7 +908,7 @@ fn saves_and_finds_aggregates_in_files() {
 
 /// A saved file changed so that a number no longer fits its field, a tag
 /// names no variant, a flag is neither true nor false, or a constraint or
-/// invariant is broken loads as `StorageDamaged`, even with checks off.
+/// invariant is broken loads as `StorageDamaged`.
 #[test]
 fn finds_damaged_aggregates_in_files() {
     if !has_c_compiler() {
@@ -917,44 +917,43 @@ fn finds_damaged_aggregates_in_files() {
 
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/damaged_storage");
 
-    for target in ["test", "unchecked"] {
-        let output = generate(&source, target, "damaged_storage");
+    let target = "test";
+    let output = generate(&source, "test", "damaged_storage");
 
-        let built = compile(
-            &output,
-            &[
-                "croft_runtime.c",
-                "croft_files.c",
-                "program.c",
-                "-o",
-                "program",
-            ],
-        );
+    let built = compile(
+        &output,
+        &[
+            "croft_runtime.c",
+            "croft_files.c",
+            "program.c",
+            "-o",
+            "program",
+        ],
+    );
 
-        assert!(
-            built.status.success(),
-            "{}",
-            String::from_utf8_lossy(&built.stderr)
-        );
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
 
-        let ran = std::process::Command::new(output.join("program"))
-            .current_dir(&output)
-            .output()
-            .expect("it runs");
+    let ran = std::process::Command::new(output.join("program"))
+        .current_dir(&output)
+        .output()
+        .expect("it runs");
 
-        assert_eq!(
-            String::from_utf8_lossy(&ran.stdout),
-            "ok\n",
-            "{target}: {}",
-            String::from_utf8_lossy(&ran.stderr)
-        );
-        assert!(ran.status.success());
-        fs::remove_dir_all(output).ok();
-    }
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "ok\n",
+        "{target}: {}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    assert!(ran.status.success());
+    fs::remove_dir_all(output).ok();
 }
 
-/// A key longer than the 8 characters a key holds stops the program, even
-/// with checks off, instead of being cut short into another aggregate's key.
+/// A key longer than the 8 characters a key holds stops the program,
+/// instead of being cut short into another aggregate's key.
 #[test]
 fn stops_on_a_key_too_long_to_keep() {
     if !has_c_compiler() {
@@ -963,38 +962,37 @@ fn stops_on_a_key_too_long_to_keep() {
 
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/storage_keys");
 
-    for target in ["test", "unchecked"] {
-        let output = generate(&source, target, "storage_keys");
-        let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
+    let target = "test";
+    let output = generate(&source, target, "storage_keys");
+    let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
 
-        assert!(
-            built.status.success(),
-            "{}",
-            String::from_utf8_lossy(&built.stderr)
-        );
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
 
-        let run = |arguments: &[&str]| {
-            std::process::Command::new(output.join("program"))
-                .args(arguments)
-                .output()
-                .expect("it runs")
-        };
+    let run = |arguments: &[&str]| {
+        std::process::Command::new(output.join("program"))
+            .args(arguments)
+            .output()
+            .expect("it runs")
+    };
 
-        let fits = run(&[]);
-        assert_eq!(String::from_utf8_lossy(&fits.stdout), "1\n", "{target}");
-        assert!(fits.status.success(), "{target}");
+    let fits = run(&[]);
+    assert_eq!(String::from_utf8_lossy(&fits.stdout), "1\n", "{target}");
+    assert!(fits.status.success(), "{target}");
 
-        let too_long = run(&["long"]);
-        assert_eq!(String::from_utf8_lossy(&too_long.stdout), "", "{target}");
-        assert_eq!(
+    let too_long = run(&["long"]);
+    assert_eq!(String::from_utf8_lossy(&too_long.stdout), "", "{target}");
+    assert_eq!(
             String::from_utf8_lossy(&too_long.stderr),
             "a key for `Boards` is longer than 8 characters: give `BoardId` a `Range` with fewer digits\n",
             "{target}"
         );
-        assert_eq!(too_long.status.code(), Some(1), "{target}");
+    assert_eq!(too_long.status.code(), Some(1), "{target}");
 
-        fs::remove_dir_all(output).ok();
-    }
+    fs::remove_dir_all(output).ok();
 }
 
 /// `Files.write` never replaces a file already at its temporary name,
@@ -1615,9 +1613,7 @@ fn calls_functions_held_as_values() {
     let header = fs::read_to_string(output.join("program.h")).expect("program.h");
 
     assert!(
-        header.contains(
-            "typedef void (*Ferries_Fare)(CROFT_RANGED(croft_i16) p_miles, croft_int *out);"
-        ),
+        header.contains("typedef void (*Ferries_Fare)(croft_int p_miles, croft_int *out);"),
         "{header}"
     );
     assert!(
@@ -1877,7 +1873,7 @@ fn runs_lists_as_chains() {
     );
     assert!(
         header.contains(
-            "void Shop_Weigh_next(croft_string_view p_given0, CROFT_RANGED(croft_i16) p_given1, const croft_next *p_chain, croft_int *out);"
+            "void Shop_Weigh_next(croft_string_view p_given0, croft_int p_given1, const croft_next *p_chain, croft_int *out);"
         ),
         "{header}"
     );
@@ -1974,8 +1970,7 @@ fn checks_what_a_type_holds_against_its_arguments_constraints() {
     fs::remove_dir_all(output).ok();
 }
 
-/// Each broken constraint stops the program with a message naming it, and a
-/// target that sets `checks = false` doesn't check.
+/// Each broken constraint stops the program with a message naming it.
 #[test]
 fn checks_rules_in_every_build_by_default() {
     if !has_c_compiler() {
@@ -1985,7 +1980,7 @@ fn checks_rules_in_every_build_by_default() {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/constraints");
     let output = generate(&source, "test", "constraints");
 
-    // No flags: a build checks its constraints unless its target turns them off.
+    // No flags: every build checks its constraints.
     let checked = compile(&output, &["croft_runtime.c", "program.c", "-o", "checked"]);
 
     assert!(
@@ -1994,25 +1989,8 @@ fn checks_rules_in_every_build_by_default() {
         String::from_utf8_lossy(&checked.stderr)
     );
 
-    let unchecked_output = generate(&source, "unchecked", "constraints");
-    let unchecked = compile(
-        &unchecked_output,
-        &["croft_runtime.c", "program.c", "-o", "unchecked"],
-    );
-
-    assert!(
-        unchecked.status.success(),
-        "{}",
-        String::from_utf8_lossy(&unchecked.stderr)
-    );
-
     let run = |program: &str, argument: &str| {
-        let folder = if program == "unchecked" {
-            &unchecked_output
-        } else {
-            &output
-        };
-        let ran = std::process::Command::new(folder.join(program))
+        let ran = std::process::Command::new(output.join(program))
             .arg(argument)
             .output()
             .expect("it runs");
@@ -2237,28 +2215,13 @@ fn checks_rules_in_every_build_by_default() {
         (Some(1), "Bed.Changed: turned must satisfy Even".to_string())
     );
 
-    assert_eq!(run("unchecked", "argument"), (Some(0), String::new()));
-    assert_eq!(run("unchecked", "invariant"), (Some(0), String::new()));
-    assert_eq!(run("unchecked", "error_with"), (Some(0), String::new()));
-    assert_eq!(run("unchecked", "variant"), (Some(0), String::new()));
-    assert_eq!(run("unchecked", "variant_error"), (Some(0), String::new()));
-    assert_eq!(run("unchecked", "backwards"), (Some(0), String::new()));
-    assert_eq!(run("unchecked", "let"), (Some(0), String::new()));
-    assert_eq!(run("unchecked", "full"), (Some(0), String::new()));
-    assert_eq!(run("unchecked", "name"), (Some(0), String::new()));
-    assert_eq!(run("unchecked", "port"), (Some(0), String::new()));
-    assert_eq!(run("unchecked", "repository"), (Some(0), String::new()));
-    assert_eq!(run("unchecked", "event"), (Some(0), String::new()));
-    assert_eq!(run("unchecked", "event_custom"), (Some(0), String::new()));
     fs::remove_dir_all(output).ok();
-    fs::remove_dir_all(unchecked_output).ok();
 }
 
 /// A `Bytes` field with no `Length` holds the target's `bytes_length`,
 /// however long a `Length` elsewhere is, and one with a `Length` longer than
-/// that is kept in a size of its own. A longer value going into one stops a
-/// checked build, and is cut short when the target turns checks off. A
-/// `let` that `set` changes keeps its inferred size instead.
+/// that is kept in a size of its own. A longer value going into one stops the
+/// program. A `let` that `set` changes keeps its inferred size instead.
 #[test]
 fn keeps_bytes_without_a_length_in_the_targets_size() {
     if !has_c_compiler() {
@@ -2267,7 +2230,6 @@ fn keeps_bytes_without_a_length_in_the_targets_size() {
 
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/unbounded_bytes");
     let output = generate(&source, "test", "unbounded_bytes");
-    let unchecked_output = generate(&source, "unchecked", "unbounded_bytes");
 
     let runtime = fs::read_to_string(output.join("croft.h")).expect("croft.h");
     assert!(
@@ -2278,15 +2240,13 @@ fn keeps_bytes_without_a_length_in_the_targets_size() {
     let header = fs::read_to_string(output.join("program.h")).expect("program.h");
     assert!(header.contains("    croft_bytes_300 body;"), "{header}");
 
-    for folder in [&output, &unchecked_output] {
-        let built = compile(folder, &["croft_runtime.c", "program.c", "-o", "program"]);
+    let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
 
-        assert!(
-            built.status.success(),
-            "{}",
-            String::from_utf8_lossy(&built.stderr)
-        );
-    }
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
 
     let run = |folder: &Path, argument: &str| {
         let ran = std::process::Command::new(folder.join("program"))
@@ -2305,12 +2265,7 @@ fn keeps_bytes_without_a_length_in_the_targets_size() {
     assert_eq!(run(&output, "long"), stopped);
     assert_eq!(run(&output, "set"), (Some(0), String::new()));
 
-    for argument in ["none", "long", "set"] {
-        assert_eq!(run(&unchecked_output, argument), (Some(0), String::new()));
-    }
-
     fs::remove_dir_all(output).ok();
-    fs::remove_dir_all(unchecked_output).ok();
 }
 
 /// An index at either end of `Int` reads nothing from `Bytes`. The bounds
@@ -2356,9 +2311,8 @@ fn reads_nothing_at_the_ends_of_int() {
 
 /// A string field with no `Length` holds the target's `strings_length`,
 /// however long a `Length` elsewhere is, and one with a `Length` longer than
-/// that is kept in a size of its own. A longer value going into one stops a
-/// checked build, and is cut short when the target turns checks off. A
-/// `let` that `set` changes keeps its inferred size instead.
+/// that is kept in a size of its own. A longer value going into one stops the
+/// program. A `let` that `set` changes keeps its inferred size instead.
 #[test]
 fn keeps_strings_without_a_length_in_the_targets_size() {
     if !has_c_compiler() {
@@ -2367,7 +2321,6 @@ fn keeps_strings_without_a_length_in_the_targets_size() {
 
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/unbounded_strings");
     let output = generate(&source, "test", "unbounded_strings");
-    let unchecked_output = generate(&source, "unchecked", "unbounded_strings");
 
     let runtime = fs::read_to_string(output.join("croft.h")).expect("croft.h");
     assert!(
@@ -2379,15 +2332,13 @@ fn keeps_strings_without_a_length_in_the_targets_size() {
     assert!(header.contains("    croft_text_300 text;"), "{header}");
     assert!(header.contains("    croft_string text;"), "{header}");
 
-    for folder in [&output, &unchecked_output] {
-        let built = compile(folder, &["croft_runtime.c", "program.c", "-o", "program"]);
+    let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
 
-        assert!(
-            built.status.success(),
-            "{}",
-            String::from_utf8_lossy(&built.stderr)
-        );
-    }
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
 
     let run = |folder: &Path, argument: &str| {
         let ran = std::process::Command::new(folder.join("program"))
@@ -2406,12 +2357,7 @@ fn keeps_strings_without_a_length_in_the_targets_size() {
     assert_eq!(run(&output, "long"), stopped);
     assert_eq!(run(&output, "set"), (Some(0), String::new()));
 
-    for argument in ["none", "long", "set"] {
-        assert_eq!(run(&unchecked_output, argument), (Some(0), String::new()));
-    }
-
     fs::remove_dir_all(output).ok();
-    fs::remove_dir_all(unchecked_output).ok();
 }
 
 /// Std.Http's URL takes up to 1024 characters, but is borrowed for the call,
@@ -2916,35 +2862,33 @@ fn run_target_with_indexes_checked(name: &str, target: &str) {
 }
 
 /// On a target whose `max_length` is past 65535, as a desktop's is, a list,
-/// a string, a map, a set and a sort hold more than 65535 items, with
-/// checks on and off. The map's and the set's hash indexes have more than
+/// a string, a map, a set and a sort hold more than 65535 items. The map's and the set's hash indexes have more than
 /// 65536 slots, so they stay at most half full.
 #[test]
 fn holds_more_than_65535_items_where_lengths_have_32_bits() {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/long_lengths");
     let program = support::check_program(&source);
 
-    for target in ["test", "unchecked"] {
-        let output = generate(&source, target, &format!("long_lengths_c_{target}"));
-        let header = fs::read_to_string(output.join("croft.h")).unwrap();
-        let types = fs::read_to_string(output.join("program.h")).unwrap();
+    let target = "test";
+    let output = generate(&source, target, &format!("long_lengths_c_{target}"));
+    let header = fs::read_to_string(output.join("croft.h")).unwrap();
+    let types = fs::read_to_string(output.join("program.h")).unwrap();
 
-        assert!(
-            header.contains("typedef croft_int croft_length;"),
-            "{header}"
-        );
-        assert!(types.contains("    croft_length slots[262144];"), "{types}");
-        assert!(program
-            .manifest
-            .as_ref()
-            .unwrap()
-            .target(target)
-            .unwrap()
-            .has_32_bit_lengths());
+    assert!(
+        header.contains("typedef croft_int croft_length;"),
+        "{header}"
+    );
+    assert!(types.contains("    croft_length slots[262144];"), "{types}");
+    assert!(program
+        .manifest
+        .as_ref()
+        .unwrap()
+        .target(target)
+        .unwrap()
+        .has_32_bit_lengths());
 
-        fs::remove_dir_all(output).ok();
-        run_target_with_indexes_checked("long_lengths", target);
-    }
+    fs::remove_dir_all(output).ok();
+    run_target_with_indexes_checked("long_lengths", target);
 }
 
 /// `map` over a map's `keys` has room for every key, though lists of what
@@ -3088,8 +3032,7 @@ fn runs_a_loop_for_the_values_its_counter_allows() {
 
 /// `set` on lists of numbers, Floats, strings, values, enums and options,
 /// as a copy and in place, over a list of 1000 items. A place the list
-/// doesn't have stops a checked build, and an unchecked one leaves the
-/// list as it was.
+/// doesn't have stops the program.
 #[test]
 fn sets_items_of_lists() {
     run_program("list_set");
@@ -3100,17 +3043,15 @@ fn sets_items_of_lists() {
 
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/list_set");
     let checked_output = generate(&source, "wrong", "list_set_wrong");
-    let unchecked_output = generate(&source, "unchecked", "list_set_unchecked");
 
-    for output in [&checked_output, &unchecked_output] {
-        let built = compile(output, &["croft_runtime.c", "program.c", "-o", "program"]);
+    let output = &checked_output;
+    let built = compile(output, &["croft_runtime.c", "program.c", "-o", "program"]);
 
-        assert!(
-            built.status.success(),
-            "{}",
-            String::from_utf8_lossy(&built.stderr)
-        );
-    }
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
 
     let run = |output: &Path, argument: &str| {
         let ran = std::process::Command::new(output.join("program"))
@@ -3132,20 +3073,14 @@ fn sets_items_of_lists() {
             run(&checked_output, argument),
             (Some(1), String::new(), missing.clone())
         );
-
-        assert_eq!(
-            run(&unchecked_output, argument),
-            (Some(0), "1,2".to_string(), String::new())
-        );
     }
 
     fs::remove_dir_all(checked_output).ok();
-    fs::remove_dir_all(unchecked_output).ok();
 }
 
 /// `get` and `set` at places a list is known to have, from a `Length` or
 /// the items it was made with, give the same answers as at places it may
-/// not have, with checks on and off.
+/// not have.
 #[test]
 fn reads_and_sets_known_places() {
     if !has_c_compiler() {
@@ -3154,40 +3089,36 @@ fn reads_and_sets_known_places() {
 
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/known_places");
 
-    for target in ["test", "unchecked"] {
-        let output = generate(&source, target, "known_places");
-        let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
+    let target = "test";
+    let output = generate(&source, target, "known_places");
+    let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
 
-        assert!(
-            built.status.success(),
-            "{target}: {}",
-            String::from_utf8_lossy(&built.stderr)
-        );
+    assert!(
+        built.status.success(),
+        "{target}: {}",
+        String::from_utf8_lossy(&built.stderr)
+    );
 
-        let ran = std::process::Command::new(output.join("program"))
-            .output()
-            .expect("it runs");
+    let ran = std::process::Command::new(output.join("program"))
+        .output()
+        .expect("it runs");
 
-        assert!(
-            ran.status.success(),
-            "{target}: {}",
-            String::from_utf8_lossy(&ran.stderr)
-        );
+    assert!(
+        ran.status.success(),
+        "{target}: {}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
 
-        fs::remove_dir_all(output).ok();
-    }
+    fs::remove_dir_all(output).ok();
 }
 
 /// A place a list is known to have is read with no option and no test that
-/// it's there, and set with no guard. With checks off a `Length` isn't
-/// checked, so only a list's own items count.
+/// it's there, and set with no guard.
 #[test]
 fn reads_known_places_with_no_test() {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/known_places");
     let checked = generate(&source, "test", "known_places_c");
-    let unchecked = generate(&source, "unchecked", "known_places_c");
     let checked_c = fs::read_to_string(checked.join("program.c")).expect("program.c");
-    let unchecked_c = fs::read_to_string(unchecked.join("program.c")).expect("program.c");
 
     let moved = function_body(&checked_c, "void Places_Check_moved(");
     assert!(moved.contains("t = v_bodies.items[v_i];"), "{moved}");
@@ -3202,30 +3133,24 @@ fn reads_known_places_with_no_test() {
     let field = function_body(&checked_c, "void Places_Check_named(");
     assert!(field.contains("= (*p_pair).items.items[0];"), "{field}");
 
-    let moved = function_body(&unchecked_c, "void Places_Check_moved(");
-    assert!(moved.contains("no place to set at"), "{moved}");
-
-    for program in [&checked_c, &unchecked_c] {
-        let doubled = function_body(program, "void Places_Check_doubled(");
-        assert!(!doubled.contains("no place to set at"), "{doubled}");
-        assert!(!doubled.contains("croft_option"), "{doubled}");
-    }
+    let doubled = function_body(&checked_c, "void Places_Check_doubled(");
+    assert!(!doubled.contains("no place to set at"), "{doubled}");
+    assert!(!doubled.contains("croft_option"), "{doubled}");
 
     fs::remove_dir_all(checked).ok();
-    fs::remove_dir_all(unchecked).ok();
 }
 
 /// `get` at a place a list can never have, past its room or below 0, gives
 /// back `None`, and `drop` and `take` by a count that's at most 0 or at
-/// least the room keep every item or none, with checks on and off, and
-/// with lengths in 16 bits. Linux gcc fails the strict build over a read of
+/// least the room keep every item or none, with lengths in 32 bits and in
+/// 16 bits. Linux gcc fails the strict build over a read of
 /// the array past its end, or a test that's always true, even in code that
 /// never runs.
 #[test]
 fn reads_places_past_the_room() {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/places_past_room");
 
-    for target in ["test", "unchecked", "narrow"] {
+    for target in ["test", "narrow"] {
         let output = generate(&source, target, &format!("places_past_room_{target}"));
         let program = fs::read_to_string(output.join("program.c")).expect("program.c");
 
@@ -3269,8 +3194,7 @@ fn reads_places_past_the_room() {
 }
 
 /// A list split at each matching item, keeping empty groups. More groups
-/// than the list of them has room for stop a checked build, and an
-/// unchecked one keeps the groups that fit.
+/// than the list of them has room for stop the program.
 #[test]
 fn splits_lists_at_matching_items() {
     run_program("list_split");
@@ -3304,12 +3228,11 @@ fn splits_lists_at_matching_items() {
     };
 
     assert_eq!(run("full"), (Some(1), "a list is full".to_string()));
-    assert_eq!(run("unchecked"), (Some(0), String::new()));
 }
 
 /// A string split into exactly as many parts or lines as a list of strings
-/// holds keeps them all. One more stops a checked build, rather than
-/// dropping the rest, and an unchecked one keeps the parts that fit.
+/// holds keeps them all. One more stops the program, rather than dropping
+/// the rest.
 #[test]
 fn stops_when_a_string_splits_into_more_parts_than_a_list_holds() {
     run_program("string_split_full");
@@ -3345,8 +3268,6 @@ fn stops_when_a_string_splits_into_more_parts_than_a_list_holds() {
     let full = (Some(1), "a list is full".to_string());
     assert_eq!(run("split"), full);
     assert_eq!(run("lines"), full);
-    assert_eq!(run("unchecked_split"), (Some(0), String::new()));
-    assert_eq!(run("unchecked_lines"), (Some(0), String::new()));
 }
 
 /// A constraint whose arguments are only known while the program runs is
@@ -3552,7 +3473,7 @@ fn works_out_narrow_numbers_as_if_they_had_32_bits() {
 }
 
 /// `repeat` and `pad_left` given any number up to either end of `Int` stop
-/// with checks on when the text doesn't fit, and cut it short with them off.
+/// when the text doesn't fit.
 /// Working out whether it fits never multiplies the count or takes the
 /// text's length from the width, so `-ftrapv`, which stops a program on any
 /// signed overflow, never fires.
@@ -3564,20 +3485,17 @@ fn repeats_and_pads_text_by_any_number() {
 
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/repeat_counts");
     let checked = generate(&source, "test", "repeat_counts");
-    let unchecked = generate(&source, "unchecked", "repeat_counts_unchecked");
 
-    for folder in [&checked, &unchecked] {
-        let built = compile(
-            folder,
-            &["-ftrapv", "croft_runtime.c", "program.c", "-o", "program"],
-        );
+    let built = compile(
+        &checked,
+        &["-ftrapv", "croft_runtime.c", "program.c", "-o", "program"],
+    );
 
-        assert!(
-            built.status.success(),
-            "{}",
-            String::from_utf8_lossy(&built.stderr)
-        );
-    }
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
 
     let run = |folder: &Path, arguments: &str| {
         let ran = std::process::Command::new(folder.join("program"))
@@ -3604,39 +3522,24 @@ fn repeats_and_pads_text_by_any_number() {
         "padded text is longer than a string can hold".to_string(),
     );
 
-    // What each gives with checks on, and with them off.
     let cases = [
-        ("repeat ab 3", fits("ababab"), fits("ababab")),
-        ("repeat ab 6", fits("abababababab"), fits("abababababab")),
-        ("repeat ab 7", too_long.clone(), fits("abababababab")),
-        ("repeat abc 5", too_long.clone(), fits("abcabcabcabc")),
-        (
-            "repeat ab 1073741824",
-            too_long.clone(),
-            fits("abababababab"),
-        ),
-        (
-            "repeat ab 2147483647",
-            too_long.clone(),
-            fits("abababababab"),
-        ),
-        ("repeat ab -2147483648", fits(""), fits("")),
-        ("pad ab 5", fits("---ab"), fits("---ab")),
-        ("pad ab -2147483648", fits("ab"), fits("ab")),
-        ("pad ab 2147483647", padded_too_long, fits("------------")),
+        ("repeat ab 3", fits("ababab")),
+        ("repeat ab 6", fits("abababababab")),
+        ("repeat ab 7", too_long.clone()),
+        ("repeat abc 5", too_long.clone()),
+        ("repeat ab 1073741824", too_long.clone()),
+        ("repeat ab 2147483647", too_long.clone()),
+        ("repeat ab -2147483648", fits("")),
+        ("pad ab 5", fits("---ab")),
+        ("pad ab -2147483648", fits("ab")),
+        ("pad ab 2147483647", padded_too_long),
     ];
 
-    for (arguments, with_checks, without_checks) in cases {
-        assert_eq!(run(&checked, arguments), with_checks, "{arguments}");
-        assert_eq!(
-            run(&unchecked, arguments),
-            without_checks,
-            "{arguments} without checks"
-        );
+    for (arguments, expected) in cases {
+        assert_eq!(run(&checked, arguments), expected, "{arguments}");
     }
 
     fs::remove_dir_all(checked).ok();
-    fs::remove_dir_all(unchecked).ok();
 }
 
 /// The whole-number arithmetic a program uses is written into its own
@@ -3689,11 +3592,9 @@ fn writes_clearing_into_the_program() {
     fs::remove_dir_all(output).ok();
 }
 
-/// Whole numbers have exactly 32 bits. With checks on, arithmetic past them
-/// and dividing by zero stop the program; with them off the answer wraps
-/// around in 32 bits and dividing by zero gives 0. So it is for `pow`, which
-/// gives 0 for an exponent below zero, and `clamp`, which gives its low when
-/// that is above its high; checked arithmetic gives `None` either way.
+/// Whole numbers have exactly 32 bits. Arithmetic past them and dividing by
+/// zero stop the program, as do `pow` with an exponent below zero and
+/// `clamp` with its low above its high. Checked arithmetic gives `None`.
 #[test]
 fn works_out_whole_numbers_in_32_bits() {
     if !has_c_compiler() {
@@ -3702,22 +3603,19 @@ fn works_out_whole_numbers_in_32_bits() {
 
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/arithmetic");
     let checked = generate(&source, "test", "arithmetic");
-    let unchecked = generate(&source, "unchecked", "arithmetic_unchecked");
 
     // `-ftrapv` stops the program on any signed overflow, which `-O2` could
     // otherwise fold into an answer that happens to look right.
-    for folder in [&checked, &unchecked] {
-        let built = compile(
-            folder,
-            &["-ftrapv", "croft_runtime.c", "program.c", "-o", "program"],
-        );
+    let built = compile(
+        &checked,
+        &["-ftrapv", "croft_runtime.c", "program.c", "-o", "program"],
+    );
 
-        assert!(
-            built.status.success(),
-            "{}",
-            String::from_utf8_lossy(&built.stderr)
-        );
-    }
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
 
     let run = |folder: &Path, arguments: &str| {
         let ran = std::process::Command::new(folder.join("program"))
@@ -3758,285 +3656,183 @@ fn works_out_whole_numbers_in_32_bits() {
         )
     };
 
-    // What each gives with checks on, and with them off.
     let cases = [
-        (
-            "add 2147483646 1",
-            (Some(0), "2147483647".to_string()),
-            "2147483647",
-        ),
-        ("add 2147483647 1", too_big.clone(), "-2147483648"),
-        ("subtract -2147483648 1", too_big.clone(), "2147483647"),
+        ("add 2147483646 1", (Some(0), "2147483647".to_string())),
+        ("add 2147483647 1", too_big.clone()),
+        ("subtract -2147483648 1", too_big.clone()),
         (
             "multiply -65536 32768",
             (Some(0), "-2147483648".to_string()),
-            "-2147483648",
         ),
-        ("multiply 46341 46341", too_big.clone(), "-2147479015"),
-        ("multiply 65536 65536", too_big.clone(), "0"),
-        ("divide -7 2", (Some(0), "-3".to_string()), "-3"),
-        ("divide 10 0", by_zero.clone(), "0"),
-        ("divide -2147483648 -1", too_big.clone(), "-2147483648"),
-        ("remainder -7 2", (Some(0), "-1".to_string()), "-1"),
-        ("remainder 5 0", by_zero.clone(), "0"),
-        ("remainder -2147483648 -1", (Some(0), "0".to_string()), "0"),
-        ("negate -2147483648", too_big.clone(), "-2147483648"),
-        ("abs -2147483648", too_big.clone(), "-2147483648"),
-        (
-            "shift 1 31",
-            (Some(0), "-2147483648".to_string()),
-            "-2147483648",
-        ),
-        ("sum 2147483647 1", too_big.clone(), "-2147483648"),
-        ("small_divide -7 2", (Some(0), "-3".to_string()), "-3"),
-        ("small_divide 7 2", (Some(0), "3".to_string()), "3"),
-        (
-            "small_divide_negative -7 -2",
-            (Some(0), "3".to_string()),
-            "3",
-        ),
-        (
-            "small_divide_negative 7 -2",
-            (Some(0), "-3".to_string()),
-            "-3",
-        ),
-        ("small_remainder -7 -2", (Some(0), "-1".to_string()), "-1"),
-        ("small_remainder 7 -2", (Some(0), "1".to_string()), "1"),
-        (
-            "decimal_add 21474836 1",
-            decimal_too_big.clone(),
-            "-21474835.96",
-        ),
-        (
-            "decimal_add 30000000 0",
-            decimal_too_big.clone(),
-            "-12949672.96",
-        ),
-        (
-            "decimal_subtract -21474836 1",
-            decimal_too_big.clone(),
-            "21474835.96",
-        ),
-        (
-            "decimal_negate 5 2",
-            (Some(0), "-3.00".to_string()),
-            "-3.00",
-        ),
-        (
-            "decimal_times 1000 -3",
-            (Some(0), "-3000.00".to_string()),
-            "-3000.00",
-        ),
-        ("decimal_times 21474836 2", decimal_too_big.clone(), "-0.96"),
-        (
-            "decimal_multiply 50000 50000",
-            decimal_too_big.clone(),
-            "8918968.32",
-        ),
+        ("multiply 46341 46341", too_big.clone()),
+        ("multiply 65536 65536", too_big.clone()),
+        ("divide -7 2", (Some(0), "-3".to_string())),
+        ("divide 10 0", by_zero.clone()),
+        ("divide -2147483648 -1", too_big.clone()),
+        ("remainder -7 2", (Some(0), "-1".to_string())),
+        ("remainder 5 0", by_zero.clone()),
+        ("remainder -2147483648 -1", (Some(0), "0".to_string())),
+        ("negate -2147483648", too_big.clone()),
+        ("abs -2147483648", too_big.clone()),
+        ("shift 1 31", (Some(0), "-2147483648".to_string())),
+        ("sum 2147483647 1", too_big.clone()),
+        ("small_divide -7 2", (Some(0), "-3".to_string())),
+        ("small_divide 7 2", (Some(0), "3".to_string())),
+        ("small_divide_negative -7 -2", (Some(0), "3".to_string())),
+        ("small_divide_negative 7 -2", (Some(0), "-3".to_string())),
+        ("small_remainder -7 -2", (Some(0), "-1".to_string())),
+        ("small_remainder 7 -2", (Some(0), "1".to_string())),
+        ("decimal_add 21474836 1", decimal_too_big.clone()),
+        ("decimal_add 30000000 0", decimal_too_big.clone()),
+        ("decimal_subtract -21474836 1", decimal_too_big.clone()),
+        ("decimal_negate 5 2", (Some(0), "-3.00".to_string())),
+        ("decimal_times 1000 -3", (Some(0), "-3000.00".to_string())),
+        ("decimal_times 21474836 2", decimal_too_big.clone()),
+        ("decimal_multiply 50000 50000", decimal_too_big.clone()),
         (
             "decimal_multiply 40000 500",
             (Some(0), "20000000.00".to_string()),
-            "20000000.00",
         ),
-        (
-            "decimal_multiply -3 7",
-            (Some(0), "-21.00".to_string()),
-            "-21.00",
-        ),
-        ("decimal_divide 1 3", (Some(0), "0.33".to_string()), "0.33"),
-        ("decimal_divide 2 0", by_zero.clone(), "0.00"),
+        ("decimal_multiply -3 7", (Some(0), "-21.00".to_string())),
+        ("decimal_divide 1 3", (Some(0), "0.33".to_string())),
+        ("decimal_divide 2 0", by_zero.clone()),
         // Two whole numbers where a decimal is expected are made decimals
         // first: 10 / 4 is 2.50 there, and 2 as a whole number. Each must
         // fit as a decimal, which holds less than a whole number does.
-        ("whole_divide 10 4", (Some(0), "2.50".to_string()), "2.50"),
-        ("divide 10 4", (Some(0), "2".to_string()), "2"),
-        ("whole_divide -5 8", (Some(0), "-0.62".to_string()), "-0.62"),
-        ("whole_divide 1 0", by_zero.clone(), "0.00"),
-        (
-            "whole_multiply 30000 1000",
-            decimal_too_big.clone(),
-            "-12949672.96",
-        ),
-        (
-            "whole_subtract 30000000 29999999",
-            decimal_too_big.clone(),
-            "1.00",
-        ),
+        ("whole_divide 10 4", (Some(0), "2.50".to_string())),
+        ("divide 10 4", (Some(0), "2".to_string())),
+        ("whole_divide -5 8", (Some(0), "-0.62".to_string())),
+        ("whole_divide 1 0", by_zero.clone()),
+        ("whole_multiply 30000 1000", decimal_too_big.clone()),
+        ("whole_subtract 30000000 29999999", decimal_too_big.clone()),
         // Decimals with hundredths: rounding half to even, and the edges of
         // 32 bits, rounding included.
         (
             "hundredths_multiply 0.05 0.10",
             (Some(0), "0.00".to_string()),
-            "0.00",
         ),
         (
             "hundredths_multiply 0.15 0.10",
             (Some(0), "0.02".to_string()),
-            "0.02",
         ),
         (
             "hundredths_multiply -0.15 0.10",
             (Some(0), "-0.02".to_string()),
-            "-0.02",
         ),
         (
             "hundredths_multiply 0.25 -0.10",
             (Some(0), "-0.02".to_string()),
-            "-0.02",
         ),
         (
             "hundredths_multiply 21474836.47 1.00",
             (Some(0), "21474836.47".to_string()),
-            "21474836.47",
         ),
         (
             "hundredths_multiply -21474836.48 1.00",
             (Some(0), "-21474836.48".to_string()),
-            "-21474836.48",
         ),
         (
             "hundredths_multiply -21474836.48 -1.00",
             decimal_too_big.clone(),
-            "-21474836.48",
         ),
         (
             "hundredths_multiply 3932.22 5461.25",
             decimal_too_big.clone(),
-            "-21474836.48",
         ),
         (
             "hundredths_multiply -3932.22 5461.25",
             (Some(0), "-21474836.48".to_string()),
-            "-21474836.48",
         ),
         (
             "hundredths_multiply 320.50 67004.17",
             decimal_too_big.clone(),
-            "-21474836.48",
         ),
         (
             "hundredths_multiply -320.50 67004.17",
             (Some(0), "-21474836.48".to_string()),
-            "-21474836.48",
         ),
         (
             "hundredths_multiply 5994.79 7164.50",
             decimal_too_big.clone(),
-            "0.00",
         ),
         (
             "hundredths_multiply 21474836.47 21474836.47",
             decimal_too_big.clone(),
-            "9878424.78",
         ),
-        (
-            "hundredths_divide 0.01 2.00",
-            (Some(0), "0.00".to_string()),
-            "0.00",
-        ),
-        (
-            "hundredths_divide 0.03 2.00",
-            (Some(0), "0.02".to_string()),
-            "0.02",
-        ),
+        ("hundredths_divide 0.01 2.00", (Some(0), "0.00".to_string())),
+        ("hundredths_divide 0.03 2.00", (Some(0), "0.02".to_string())),
         (
             "hundredths_divide -2.00 3.00",
             (Some(0), "-0.67".to_string()),
-            "-0.67",
         ),
         (
             "hundredths_divide 21474836.47 -1.00",
             (Some(0), "-21474836.47".to_string()),
-            "-21474836.47",
         ),
         (
             "hundredths_divide -21474836.48 1.00",
             (Some(0), "-21474836.48".to_string()),
-            "-21474836.48",
         ),
-        (
-            "hundredths_divide 8589934.59 0.40",
-            decimal_too_big.clone(),
-            "-21474836.48",
-        ),
+        ("hundredths_divide 8589934.59 0.40", decimal_too_big.clone()),
         (
             "hundredths_divide -8589934.59 0.40",
             (Some(0), "-21474836.48".to_string()),
-            "-21474836.48",
         ),
         (
             "hundredths_divide 21474836.47 0.01",
             decimal_too_big.clone(),
-            "-1.00",
         ),
-        ("hundredths_divide 1.00 0.00", by_zero.clone(), "0.00"),
-        ("clamp 50 0 10", (Some(0), "10".to_string()), "10"),
-        ("clamp -5 0 10", (Some(0), "0".to_string()), "0"),
-        ("clamp 5 10 0", low_above_high.clone(), "10"),
-        ("decimal_clamp 0 3", (Some(0), "0.50".to_string()), "0.50"),
-        ("pow 3 4", (Some(0), "81".to_string()), "81"),
-        ("pow 7 0", (Some(0), "1".to_string()), "1"),
-        (
-            "pow -2 31",
-            (Some(0), "-2147483648".to_string()),
-            "-2147483648",
-        ),
-        ("pow 2 31", too_big.clone(), "-2147483648"),
-        ("pow 65536 2", too_big.clone(), "0"),
-        ("pow 2 -1", below_zero.clone(), "0"),
-        ("sign -9", (Some(0), "-1".to_string()), "-1"),
-        ("sign 0", (Some(0), "0".to_string()), "0"),
-        ("checked_add 2 3", (Some(0), "5".to_string()), "5"),
-        ("checked_add 2147483647 1", none.clone(), "none"),
-        ("checked_subtract -2147483648 1", none.clone(), "none"),
-        ("checked_multiply 65536 32768", none.clone(), "none"),
+        ("hundredths_divide 1.00 0.00", by_zero.clone()),
+        ("clamp 50 0 10", (Some(0), "10".to_string())),
+        ("clamp -5 0 10", (Some(0), "0".to_string())),
+        ("clamp 5 10 0", low_above_high.clone()),
+        ("decimal_clamp 0 3", (Some(0), "0.50".to_string())),
+        ("pow 3 4", (Some(0), "81".to_string())),
+        ("pow 7 0", (Some(0), "1".to_string())),
+        ("pow -2 31", (Some(0), "-2147483648".to_string())),
+        ("pow 2 31", too_big.clone()),
+        ("pow 65536 2", too_big.clone()),
+        ("pow 2 -1", below_zero.clone()),
+        ("sign -9", (Some(0), "-1".to_string())),
+        ("sign 0", (Some(0), "0".to_string())),
+        ("checked_add 2 3", (Some(0), "5".to_string())),
+        ("checked_add 2147483647 1", none.clone()),
+        ("checked_subtract -2147483648 1", none.clone()),
+        ("checked_multiply 65536 32768", none.clone()),
         (
             "checked_multiply -65536 32768",
             (Some(0), "-2147483648".to_string()),
-            "-2147483648",
         ),
-        ("shift 1 40", shift_past.clone(), "256"),
-        ("shift 1 -1", shift_past.clone(), "-2147483648"),
-        ("shift_right -256 36", shift_past.clone(), "-16"),
+        ("shift 1 40", shift_past.clone()),
+        ("shift 1 -1", shift_past.clone()),
+        ("shift_right -256 36", shift_past.clone()),
         (
             "ranged_add 2000000000 2000000000",
             outside("ranged_add", "a", "Range(0, 1000000000)"),
-            "-294967296",
         ),
         (
             "ranged_multiply 65535 65535",
             outside("ranged_multiply", "a", "Range(0, 46340)"),
-            "-131071",
         ),
         (
             "ranged_negate -2147483648",
             outside("ranged_negate", "a", "Range(-2147483647, 2147483647)"),
-            "-2147483648",
         ),
         (
             "ranged_abs -2147483648",
             outside("ranged_abs", "a", "Range(-2147483647, 2147483647)"),
-            "-2147483648",
         ),
         (
             "ranged_get -5",
             outside("ranged_get", "at", "Range(0, 1000)"),
-            "-1",
         ),
     ];
 
-    for (arguments, with_checks, without) in cases {
-        assert_eq!(run(&checked, arguments), with_checks, "{arguments}");
-
-        assert_eq!(
-            run(&unchecked, arguments),
-            (Some(0), without.to_string()),
-            "{arguments} without checks"
-        );
+    for (arguments, expected) in cases {
+        assert_eq!(run(&checked, arguments), expected, "{arguments}");
     }
 
     fs::remove_dir_all(checked).ok();
-    fs::remove_dir_all(unchecked).ok();
 }
 
 /// Std.Time's days_between and add_days, on every date a Date holds,
@@ -4361,8 +4157,7 @@ fn runs_sets_and_more_list_methods() {
 }
 
 /// Inserting at a place a list doesn't have, or adding to a set past its
-/// `let`'s `Length`, stops a checked build. Unchecked, the item goes at the nearest end of the list,
-/// and the set keeps the items it has room for.
+/// `let`'s `Length`, stops the program.
 #[test]
 fn stops_at_a_missing_place_or_a_full_set() {
     if !has_c_compiler() {
@@ -4371,17 +4166,15 @@ fn stops_at_a_missing_place_or_a_full_set() {
 
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/collection_mistakes");
     let checked_output = generate(&source, "test", "collection_mistakes");
-    let unchecked_output = generate(&source, "unchecked", "collection_mistakes_unchecked");
 
-    for output in [&checked_output, &unchecked_output] {
-        let built = compile(output, &["croft_runtime.c", "program.c", "-o", "program"]);
+    let output = &checked_output;
+    let built = compile(output, &["croft_runtime.c", "program.c", "-o", "program"]);
 
-        assert!(
-            built.status.success(),
-            "{}",
-            String::from_utf8_lossy(&built.stderr)
-        );
-    }
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
 
     let run = |output: &Path, argument: &str| {
         let ran = std::process::Command::new(output.join("program"))
@@ -4411,30 +4204,13 @@ fn stops_at_a_missing_place_or_a_full_set() {
 
     assert_eq!(run(&checked_output, "full"), (Some(1), String::new(), full));
 
-    assert_eq!(
-        run(&unchecked_output, "insert"),
-        (Some(0), "1,2,3".to_string(), String::new())
-    );
-
-    assert_eq!(
-        run(&unchecked_output, "below"),
-        (Some(0), "3,1,2".to_string(), String::new())
-    );
-
-    assert_eq!(
-        run(&unchecked_output, "full"),
-        (Some(0), "2,3".to_string(), String::new())
-    );
-
     fs::remove_dir_all(checked_output).ok();
-    fs::remove_dir_all(unchecked_output).ok();
 }
 
 /// A `let` list, set or map grown past its `Length` one step at a time, in
-/// place or through a copy, stops a checked build with the message a whole
+/// place or through a copy, stops the program with the message a whole
 /// new value breaking it gives, naming the service and the `let`. A list
 /// or set grown in a function's result names that result instead.
-/// Unchecked, each keeps the items it has room for.
 #[test]
 fn names_the_let_a_growing_step_breaks() {
     if !has_c_compiler() {
@@ -4443,17 +4219,15 @@ fn names_the_let_a_growing_step_breaks() {
 
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/let_lengths");
     let checked_output = generate(&source, "test", "let_lengths");
-    let unchecked_output = generate(&source, "unchecked", "let_lengths_unchecked");
 
-    for output in [&checked_output, &unchecked_output] {
-        let built = compile(output, &["croft_runtime.c", "program.c", "-o", "program"]);
+    let output = &checked_output;
+    let built = compile(output, &["croft_runtime.c", "program.c", "-o", "program"]);
 
-        assert!(
-            built.status.success(),
-            "{}",
-            String::from_utf8_lossy(&built.stderr)
-        );
-    }
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
 
     let run = |output: &Path, argument: &str| {
         let ran = std::process::Command::new(output.join("program"))
@@ -4499,22 +4273,13 @@ fn names_the_let_a_growing_step_breaks() {
         result("widen: the result must satisfy Length(0, 2)")
     );
 
-    for argument in ["add", "set", "map"] {
-        assert_eq!(
-            run(&unchecked_output, argument),
-            (Some(0), "2".to_string(), String::new()),
-            "{argument}"
-        );
-    }
-
     fs::remove_dir_all(checked_output).ok();
-    fs::remove_dir_all(unchecked_output).ok();
 }
 
 /// A `let` that `set` changes is kept in the size its `Length` gives it,
 /// longer or shorter than the target's own, so it holds every value its
-/// `Length` allows. One more stops a checked build, naming the `let` where
-/// its own room runs out, and is cut short in an unchecked one.
+/// `Length` allows. One more stops the program, naming the `let` where its
+/// own room runs out.
 #[test]
 fn keeps_a_set_let_in_the_size_its_length_gives() {
     if !has_c_compiler() {
@@ -4523,17 +4288,15 @@ fn keeps_a_set_let_in_the_size_its_length_gives() {
 
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/let_sizes");
     let checked_output = generate(&source, "test", "let_sizes");
-    let unchecked_output = generate(&source, "unchecked", "let_sizes_unchecked");
 
-    for output in [&checked_output, &unchecked_output] {
-        let built = compile(output, &["croft_runtime.c", "program.c", "-o", "program"]);
+    let output = &checked_output;
+    let built = compile(output, &["croft_runtime.c", "program.c", "-o", "program"]);
 
-        assert!(
-            built.status.success(),
-            "{}",
-            String::from_utf8_lossy(&built.stderr)
-        );
-    }
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
 
     let run = |output: &Path, arguments: &str| {
         let ran = std::process::Command::new(output.join("program"))
@@ -4550,7 +4313,6 @@ fn keeps_a_set_let_in_the_size_its_length_gives() {
 
     let filled = (Some(0), "12\n4\n20\n3".to_string(), String::new());
     assert_eq!(run(&checked_output, "text short data items"), filled);
-    assert_eq!(run(&unchecked_output, "text short data items"), filled);
 
     let broken = |name: &str, most: i64| {
         (
@@ -4567,22 +4329,14 @@ fn keeps_a_set_let_in_the_size_its_length_gives() {
     assert_eq!(run(&checked_output, "text more").0, Some(1));
     assert_eq!(run(&checked_output, "data more").0, Some(1));
 
-    let cut = |printed: &str| (Some(0), printed.to_string(), String::new());
-
-    assert_eq!(run(&unchecked_output, "text more"), cut("12\n0\n0\n0"));
-    assert_eq!(run(&unchecked_output, "short more"), cut("0\n4\n0\n0"));
-    assert_eq!(run(&unchecked_output, "data more"), cut("0\n0\n20\n0"));
-    assert_eq!(run(&unchecked_output, "items more"), cut("0\n0\n0\n3"));
-
     fs::remove_dir_all(checked_output).ok();
-    fs::remove_dir_all(unchecked_output).ok();
 }
 
 /// A result, field or `let` grown, copied or given a list literal past its
-/// `Length` stops a checked build with the message the result, field or
-/// `let` check gives, for functions, services, values, `with`, factories,
+/// `Length` stops the program with the message the result, field or `let`
+/// check gives, for functions, services, values, `with`, factories,
 /// commands and adapters. A list no `Length` names still says only that
-/// it's full. Unchecked, each keeps the items it has room for.
+/// it's full.
 #[test]
 fn names_the_result_or_field_a_growing_step_breaks() {
     if !has_c_compiler() {
@@ -4591,17 +4345,15 @@ fn names_the_result_or_field_a_growing_step_breaks() {
 
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/result_field_lengths");
     let checked_output = generate(&source, "test", "result_field_lengths");
-    let unchecked_output = generate(&source, "unchecked", "result_field_lengths_unchecked");
 
-    for output in [&checked_output, &unchecked_output] {
-        let built = compile(output, &["croft_runtime.c", "program.c", "-o", "program"]);
+    let output = &checked_output;
+    let built = compile(output, &["croft_runtime.c", "program.c", "-o", "program"]);
 
-        assert!(
-            built.status.success(),
-            "{}",
-            String::from_utf8_lossy(&built.stderr)
-        );
-    }
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
 
     let run = |output: &Path, argument: &str| {
         let ran = std::process::Command::new(output.join("program"))
@@ -4667,45 +4419,13 @@ fn names_the_result_or_field_a_growing_step_breaks() {
         );
     }
 
-    let kept = [
-        ("result", "2"),
-        ("copy", "1"),
-        ("set", "2"),
-        ("map", "2"),
-        ("service", "2"),
-        ("plain", "2"),
-        ("field", "2"),
-        ("tray", "1"),
-        ("factory", "2"),
-        ("command", "2"),
-        ("adapter", "2"),
-        ("literal", "2"),
-        ("literal_with", "2"),
-        ("literal_factory", "2"),
-        ("literal_command", "2"),
-        ("literal_adapter", "2"),
-        ("literal_result", "2"),
-        ("literal_let", "2"),
-        ("literal_plain", "1"),
-    ];
-
-    for (argument, length) in kept {
-        assert_eq!(
-            run(&unchecked_output, argument),
-            (Some(0), length.to_string(), String::new()),
-            "{argument}"
-        );
-    }
-
     fs::remove_dir_all(checked_output).ok();
-    fs::remove_dir_all(unchecked_output).ok();
 }
 
 /// An adapter's field starts with its starting value, whether the adapter
-/// is for a port, a repository or `Storage`. Checked, a starting value
-/// `croft check` can't work out that breaks the field's constraints stops
-/// the program before it runs, with the field check's message. Unchecked,
-/// the field keeps it.
+/// is for a port, a repository or `Storage`. A starting value `croft check`
+/// can't work out that breaks the field's constraints stops the program
+/// before it runs, with the field check's message.
 #[test]
 fn checks_adapter_starting_values() {
     if !has_c_compiler() {
@@ -4735,8 +4455,6 @@ fn checks_adapter_starting_values() {
             "",
             "ListPacks: saved must satisfy Range(0, 9)",
         ),
-        ("long_unchecked", Some(0), "2", ""),
-        ("big_unchecked", Some(0), "12", ""),
     ];
 
     for (target, code, printed, message) in targets {
@@ -4773,7 +4491,7 @@ fn checks_adapter_starting_values() {
 
 /// Lists, sets and maps with room for one or two items, made empty, given
 /// fewer items than they hold, or cut from a longer list, then copied whole.
-/// Checked or not, the C builds without gcc warning that a slot past a
+/// The C builds without gcc warning that a slot past a
 /// collection's length is used unset, and the program runs.
 #[test]
 fn copies_small_collections_without_unset_slots() {
@@ -4783,31 +4501,27 @@ fn copies_small_collections_without_unset_slots() {
 
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/small_collections");
 
-    for (target, name) in [
-        ("test", "small_collections"),
-        ("unchecked", "small_collections_unchecked"),
-    ] {
-        let output = generate(&source, target, name);
-        let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
+    let target = "test";
+    let output = generate(&source, target, "small_collections");
+    let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
 
-        assert!(
-            built.status.success(),
-            "{target}: {}",
-            String::from_utf8_lossy(&built.stderr)
-        );
+    assert!(
+        built.status.success(),
+        "{target}: {}",
+        String::from_utf8_lossy(&built.stderr)
+    );
 
-        let ran = std::process::Command::new(output.join("program"))
-            .output()
-            .expect("it runs");
+    let ran = std::process::Command::new(output.join("program"))
+        .output()
+        .expect("it runs");
 
-        assert!(
-            ran.status.success(),
-            "{target}: {}",
-            String::from_utf8_lossy(&ran.stderr)
-        );
+    assert!(
+        ran.status.success(),
+        "{target}: {}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
 
-        fs::remove_dir_all(output).ok();
-    }
+    fs::remove_dir_all(output).ok();
 }
 
 /// is_ok, is_err, map, map_err, unwrap_or and == on results.
@@ -4874,7 +4588,7 @@ fn works_out_fallbacks_only_when_needed() {
 }
 
 /// An option's `map` keeps the string or `Bytes` its lambda gives in that
-/// value's own size, with checks on and off: a one-letter field is copied
+/// value's own size: a one-letter field is copied
 /// whole into a one-letter option, not into a full string through
 /// `croft_string_copy`, and a field longer than a full string isn't cut to
 /// 32 characters or stopped there.
@@ -4887,7 +4601,7 @@ fn keeps_the_size_an_option_map_gives() {
     }
 
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/option_map_sizes");
-    let output = generate(&source, "unchecked", "option_map_sizes_unchecked");
+    let output = generate(&source, "test", "option_map_sizes_c");
     let c = fs::read_to_string(output.join("program.c")).expect("program.c");
 
     let start = c.find("void Maps_Check_line(").expect("line");
@@ -4926,35 +4640,10 @@ fn passes_up_an_enum_of_errors_that_has_none_yet() {
 }
 
 /// A constraint with `or`, on a parameter or in the contract, fails the call
-/// with its error, with checks on and with the target's checks turned off.
+/// with its error.
 #[test]
 fn fails_with_a_constraints_error() {
     run_program("failing_constraints");
-
-    if !has_c_compiler() {
-        return;
-    }
-
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/failing_constraints");
-    let output = generate(&source, "unchecked", "failing_constraints_unchecked");
-    let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
-
-    assert!(
-        built.status.success(),
-        "{}",
-        String::from_utf8_lossy(&built.stderr)
-    );
-
-    let ran = std::process::Command::new(output.join("program"))
-        .output()
-        .expect("it runs");
-
-    assert!(
-        ran.status.success(),
-        "a check failed: {}",
-        String::from_utf8_lossy(&ran.stderr)
-    );
-    fs::remove_dir_all(output).ok();
 }
 
 /// Builds the `console_input` program for a target, in a folder of its own
@@ -5115,31 +4804,30 @@ fn console_output(target: &str, folder: &str) -> PathBuf {
 /// `Console.write` and `Console.write_bytes` write text and bytes as they
 /// are, with no line started after them, to the same output as
 /// `Console.print` and in the order they're called, so stdout matches byte
-/// for byte, NUL and 255 included, with checks on and off.
+/// for byte, NUL and 255 included.
 #[test]
 fn writes_text_and_bytes_without_new_lines() {
     if !has_c_compiler() {
         return;
     }
 
-    for target in ["test", "unchecked"] {
-        let output = console_output(target, &format!("writes_{target}"));
+    let target = "test";
+    let output = console_output(target, &format!("writes_{target}"));
 
-        let ran = std::process::Command::new(output.join("program"))
-            .args(["one", "two"])
-            .output()
-            .expect("it runs");
+    let ran = std::process::Command::new(output.join("program"))
+        .args(["one", "two"])
+        .output()
+        .expect("it runs");
 
-        assert!(
-            ran.status.success(),
-            "{}",
-            String::from_utf8_lossy(&ran.stderr)
-        );
-        assert_eq!(ran.stdout, CONSOLE_OUTPUT, "for the {target} target");
-        assert!(ran.stderr.is_empty(), "for the {target} target");
+    assert!(
+        ran.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    assert_eq!(ran.stdout, CONSOLE_OUTPUT, "for the {target} target");
+    assert!(ran.stderr.is_empty(), "for the {target} target");
 
-        fs::remove_dir_all(output).ok();
-    }
+    fs::remove_dir_all(output).ok();
 }
 
 /// Text `Console.write` wrote goes out before `Console.read_line` waits
@@ -5185,11 +4873,10 @@ fn writes_a_question_before_reading_the_answer() {
     fs::remove_dir_all(output).ok();
 }
 
-/// With checks on, a line longer than a string and an exit code outside
-/// 0 to 255 stop the program; with checks off, the line keeps what fits and
-/// skips the rest, and the exit code keeps its lowest 8 bits.
+/// A line longer than a string and an exit code outside 0 to 255 stop the
+/// program.
 #[test]
-fn never_cuts_a_line_short_with_checks_on() {
+fn never_cuts_a_line_short() {
     if !has_c_compiler() {
         return;
     }
@@ -5213,18 +4900,6 @@ fn never_cuts_a_line_short_with_checks_on() {
     assert_eq!(bad_code.status.code(), Some(1));
 
     fs::remove_dir_all(checked).ok();
-
-    let (unchecked, run) = console_input("unchecked", "long_lines");
-
-    let kept = run(&long_line, &[]);
-    let expected = format!("32\n{}\n2\nok\nthe end\n", "x".repeat(32));
-    assert_eq!(String::from_utf8_lossy(&kept.stdout), expected);
-    assert_eq!(kept.status.code(), Some(0));
-
-    let wrapped = run("stop\n", &["300"]);
-    assert_eq!(wrapped.status.code(), Some(300 & 255));
-
-    fs::remove_dir_all(unchecked).ok();
 }
 
 /// Environment variables to run a program with, as names and values.
@@ -5265,9 +4940,8 @@ fn environment(
 }
 
 /// `Environment.get` gives a variable's value, an empty one included, and
-/// None for one that isn't set or a name no variable can have. With checks
-/// on, a value longer than a string stops the program; with checks off, it
-/// keeps what fits.
+/// None for one that isn't set or a name no variable can have. A value
+/// longer than a string stops the program.
 #[test]
 fn reads_environment_variables() {
     if !has_c_compiler() {
@@ -5298,15 +4972,6 @@ fn reads_environment_variables() {
     assert_eq!(too_long.status.code(), Some(1));
 
     fs::remove_dir_all(checked).ok();
-
-    let (unchecked, run) = environment("unchecked", "environment_unchecked");
-
-    let kept = run(&[("CROFT_LONG", &long)], &["CROFT_LONG"]);
-    let expected = format!("32\n{}\n", "v".repeat(32));
-    assert_eq!(String::from_utf8_lossy(&kept.stdout), expected);
-    assert_eq!(kept.status.code(), Some(0));
-
-    fs::remove_dir_all(unchecked).ok();
 }
 
 /// Std.Encoding's hex, base64 and percent-encoding there and back, and the
@@ -5324,8 +4989,8 @@ fn reads_hex_as_each_context_imports_it() {
     run_program("hex_both");
 }
 
-/// Hex longer than the string it goes into stops a checked build, and is
-/// cut short with `checks = false`, as any other string is.
+/// Hex longer than the string it goes into stops the program, as any other
+/// string does.
 #[test]
 fn stops_on_hex_longer_than_a_string_holds() {
     if !has_c_compiler() {
@@ -5334,28 +4999,26 @@ fn stops_on_hex_longer_than_a_string_holds() {
 
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/encoding_room");
 
-    for (target, code, stdout, stderr) in [
-        ("test", 1, "", "hex text is longer than a string can hold\n"),
-        ("unchecked", 0, "0102030405060708090A0B0C0D0E0F10\n", ""),
-    ] {
-        let output = generate(&source, target, &format!("encoding_room_{target}"));
-        let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
+    let output = generate(&source, "test", "encoding_room");
+    let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
 
-        assert!(
-            built.status.success(),
-            "{}",
-            String::from_utf8_lossy(&built.stderr)
-        );
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
 
-        let ran = std::process::Command::new(output.join("program"))
-            .output()
-            .expect("it runs");
+    let ran = std::process::Command::new(output.join("program"))
+        .output()
+        .expect("it runs");
 
-        assert_eq!(ran.status.code(), Some(code), "{target}");
-        assert_eq!(String::from_utf8_lossy(&ran.stdout), stdout, "{target}");
-        assert_eq!(String::from_utf8_lossy(&ran.stderr), stderr, "{target}");
-        fs::remove_dir_all(output).ok();
-    }
+    assert_eq!(ran.status.code(), Some(1));
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "");
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stderr),
+        "hex text is longer than a string can hold\n"
+    );
+    fs::remove_dir_all(output).ok();
 }
 
 /// Methods and fields on constants.
@@ -5457,9 +5120,8 @@ const BYTE_ITEMS: [(&str, bool); 9] = [
     ("set -2147483648", true),
 ];
 
-/// A byte worked out while the program runs stops a checked build when it
-/// isn't from 0 to 255, in a literal as in `add` and `set`, and keeps only
-/// its low bits when the target turns checks off.
+/// A byte worked out while the program runs stops the program when it isn't
+/// from 0 to 255, in a literal as in `add` and `set`.
 #[test]
 fn stops_at_a_byte_past_255() {
     if !has_c_compiler() {
@@ -5468,17 +5130,15 @@ fn stops_at_a_byte_past_255() {
 
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/byte_items");
     let output = generate(&source, "test", "byte_items");
-    let unchecked_output = generate(&source, "unchecked", "byte_items_unchecked");
 
-    for folder in [&output, &unchecked_output] {
-        let built = compile(folder, &["croft_runtime.c", "program.c", "-o", "program"]);
+    let folder = &output;
+    let built = compile(folder, &["croft_runtime.c", "program.c", "-o", "program"]);
 
-        assert!(
-            built.status.success(),
-            "{}",
-            String::from_utf8_lossy(&built.stderr)
-        );
-    }
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
 
     let run = |folder: &Path, case: &str| {
         let ran = std::process::Command::new(folder.join("program"))
@@ -5499,15 +5159,9 @@ fn stops_at_a_byte_past_255() {
         };
 
         assert_eq!(run(&output, case), expected, "{case}");
-        assert_eq!(
-            run(&unchecked_output, case),
-            (Some(0), String::new()),
-            "{case}"
-        );
     }
 
     fs::remove_dir_all(output).ok();
-    fs::remove_dir_all(unchecked_output).ok();
 }
 
 /// A save or a `Files.write` that fails part way, here because the program
@@ -5585,9 +5239,9 @@ fn keeps_the_old_copy_when_a_save_fails() {
     fs::remove_dir_all(output).ok();
 }
 
-/// A string or `Bytes` longer than a parameter's size stops a checked build
-/// at the call, and is cut to that size when checks are off, so the body of a
-/// function or an adapter never works with more than it was written for. A
+/// A string or `Bytes` longer than a parameter's size stops the program at
+/// the call, so the body of a function or an adapter never works with more
+/// than it was written for. A
 /// port the runtime supplies takes any length, and so does a constraint,
 /// whose arithmetic on the length is checked for the length it's given.
 #[test]
@@ -5597,20 +5251,16 @@ fn checks_values_longer_than_their_parameters() {
     }
 
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/long_arguments");
-    let mut programs = Vec::new();
+    let output = generate(&source, "test", "long_arguments");
+    let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
 
-    for target in ["test", "unchecked"] {
-        let output = generate(&source, target, "long_arguments");
-        let built = compile(&output, &["croft_runtime.c", "program.c", "-o", target]);
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
 
-        assert!(
-            built.status.success(),
-            "{}",
-            String::from_utf8_lossy(&built.stderr)
-        );
-
-        programs.push(output.join(target));
-    }
+    let checked = output.join("program");
 
     let run = |program: &Path, case: &str| {
         let ran = std::process::Command::new(program)
@@ -5625,63 +5275,51 @@ fn checks_values_longer_than_their_parameters() {
         )
     };
 
-    let (checked, unchecked) = (&programs[0], &programs[1]);
     let printed = |text: &str| (Some(0), text.to_string(), String::new());
     let stopped = |message: &str| (Some(1), String::new(), message.to_string());
     let fits = format!("1200000000\n{}", "x".repeat(20));
 
-    assert_eq!(run(checked, "fits"), printed(&fits));
-    assert_eq!(run(unchecked, "fits"), printed(&fits));
+    assert_eq!(run(&checked, "fits"), printed(&fits));
 
     assert_eq!(
-        run(checked, "text"),
+        run(&checked, "text"),
         stopped("scaled: s is longer than 32 characters")
     );
-    assert_eq!(run(unchecked, "text"), printed("1920000000"));
 
     assert_eq!(
-        run(checked, "kept"),
+        run(&checked, "kept"),
         stopped("keep: s is longer than 32 characters")
     );
-    assert_eq!(run(unchecked, "kept"), printed(&"x".repeat(32)));
 
     assert_eq!(
-        run(checked, "bytes"),
+        run(&checked, "bytes"),
         stopped("weigh: b is longer than 64 bytes")
     );
-    assert_eq!(run(unchecked, "bytes"), printed("1920000000"));
 
     assert_eq!(
-        run(checked, "adapter"),
+        run(&checked, "adapter"),
         stopped("CountedLog.weigh: text is longer than 32 characters")
     );
-    assert_eq!(run(unchecked, "adapter"), printed("1920000000"));
 
     assert_eq!(
-        run(checked, "limited"),
+        run(&checked, "limited"),
         stopped("limited: s must satisfy Length(0, 10)")
     );
-    assert_eq!(run(unchecked, "limited"), printed("2000000000"));
 
     assert_eq!(
-        run(checked, "constraint"),
+        run(&checked, "constraint"),
         stopped("a whole number doesn't fit in 32 bits")
     );
-    assert_eq!(run(unchecked, "constraint"), printed("40"));
 
-    assert_eq!(run(checked, "print"), printed(&"x".repeat(40)));
-    assert_eq!(run(unchecked, "print"), printed(&"x".repeat(40)));
+    assert_eq!(run(&checked, "print"), printed(&"x".repeat(40)));
 
-    for program in &programs {
-        fs::remove_dir_all(program.parent().unwrap()).ok();
-    }
+    fs::remove_dir_all(output).ok();
 }
 
-/// A string or `Bytes` longer than a result's size stops a checked build
+/// A string or `Bytes` longer than a result's size stops the program,
 /// naming what gave it back and how to give the result a `Length` that fits
-/// it, or the result's own `Length` when it has one, and is cut to that size
-/// when checks are off. Functions, early returns, services and adapters say
-/// the same.
+/// it, or the result's own `Length` when it has one. Functions, early
+/// returns, services and adapters say the same.
 #[test]
 fn names_what_gives_back_a_value_longer_than_its_result() {
     if !has_c_compiler() {
@@ -5689,20 +5327,16 @@ fn names_what_gives_back_a_value_longer_than_its_result() {
     }
 
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/long_results");
-    let mut programs = Vec::new();
+    let output = generate(&source, "test", "long_results");
+    let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
 
-    for target in ["test", "unchecked"] {
-        let output = generate(&source, target, "long_results");
-        let built = compile(&output, &["croft_runtime.c", "program.c", "-o", target]);
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
 
-        assert!(
-            built.status.success(),
-            "{}",
-            String::from_utf8_lossy(&built.stderr)
-        );
-
-        programs.push(output.join(target));
-    }
+    let checked = output.join("program");
 
     let run = |program: &Path, case: &str| {
         let ran = std::process::Command::new(program)
@@ -5717,10 +5351,8 @@ fn names_what_gives_back_a_value_longer_than_its_result() {
         )
     };
 
-    let (checked, unchecked) = (&programs[0], &programs[1]);
     let printed = |text: &str| (Some(0), text.to_string(), String::new());
     let stopped = |message: &str| (Some(1), String::new(), message.to_string());
-    let cut = "X".repeat(32);
 
     let longer = |owner: &str| {
         format!(
@@ -5729,8 +5361,7 @@ fn names_what_gives_back_a_value_longer_than_its_result() {
         )
     };
 
-    assert_eq!(run(checked, "fits"), printed(&"X".repeat(20)));
-    assert_eq!(run(unchecked, "fits"), printed(&"X".repeat(20)));
+    assert_eq!(run(&checked, "fits"), printed(&"X".repeat(20)));
 
     for (case, owner) in [
         ("function", "shout"),
@@ -5738,42 +5369,33 @@ fn names_what_gives_back_a_value_longer_than_its_result() {
         ("service", "Notes.say"),
         ("adapter", "PlainEcho.echo"),
     ] {
-        assert_eq!(run(checked, case), stopped(&longer(owner)), "{case}");
-        assert_eq!(run(unchecked, case), printed(&cut), "{case}");
+        assert_eq!(run(&checked, case), stopped(&longer(owner)), "{case}");
     }
 
     assert_eq!(
-        run(checked, "bytes"),
+        run(&checked, "bytes"),
         stopped(
             "raw: the result is longer than 64 bytes: give the result a Length, \
              such as `: Bytes where Length(0, 100)`"
         )
     );
-    assert_eq!(run(unchecked, "bytes"), printed("64"));
 
     // A literal suggests room for all of it, though it's longer than any
     // `Length` in the program.
     assert_eq!(
-        run(checked, "literal"),
+        run(&checked, "literal"),
         stopped(
             "greeting: the result is longer than 32 characters: give the result a Length, \
              such as `: String where Length(0, 108)`"
         )
     );
-    assert_eq!(
-        run(unchecked, "literal"),
-        printed("Good evening, and welcome aboard")
-    );
 
     assert_eq!(
-        run(checked, "capped"),
+        run(&checked, "capped"),
         stopped("capped: the result must satisfy Length(0, 36)")
     );
-    assert_eq!(run(unchecked, "capped"), printed(&"X".repeat(36)));
 
-    for program in &programs {
-        fs::remove_dir_all(program.parent().unwrap()).ok();
-    }
+    fs::remove_dir_all(output).ok();
 }
 
 /// A constraint reads the string or `Bytes` it checks where it is, at any
@@ -5787,20 +5409,16 @@ fn checks_long_values_against_constraints_in_place() {
     }
 
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/constraint_views");
-    let mut programs = Vec::new();
+    let output = generate(&source, "test", "constraint_views");
+    let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
 
-    for target in ["test", "unchecked"] {
-        let output = generate(&source, target, "constraint_views");
-        let built = compile(&output, &["croft_runtime.c", "program.c", "-o", target]);
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
 
-        assert!(
-            built.status.success(),
-            "{}",
-            String::from_utf8_lossy(&built.stderr)
-        );
-
-        programs.push(output.join(target));
-    }
+    let checked = output.join("program");
 
     let run = |program: &Path, case: &str| {
         let ran = std::process::Command::new(program)
@@ -5818,55 +5436,36 @@ fn checks_long_values_against_constraints_in_place() {
     let printed = |text: &str| (Some(0), text.to_string(), String::new());
     let stopped = |message: &str| (Some(1), String::new(), message.to_string());
     let loud = "A".repeat(42);
-    let quiet = format!("{loud}a");
 
     let cases = [
-        ("shout", printed(&loud), printed(&loud)),
+        ("shout", printed(&loud)),
         (
             "long_shout",
             stopped("shout: note must satisfy Length(0, 100)"),
-            printed(&"A".repeat(100)),
         ),
-        (
-            "quiet_shout",
-            stopped("shout: note must satisfy Shouting"),
-            printed(&quiet),
-        ),
-        ("memo", printed(&loud), printed(&loud)),
-        (
-            "quiet_memo",
-            stopped("Memo: text must satisfy Shouting"),
-            printed(&quiet),
-        ),
-        ("let", printed(&loud), printed(&loud)),
-        ("result", printed(&loud), printed(&loud)),
+        ("quiet_shout", stopped("shout: note must satisfy Shouting")),
+        ("memo", printed(&loud)),
+        ("quiet_memo", stopped("Memo: text must satisfy Shouting")),
+        ("let", printed(&loud)),
+        ("result", printed(&loud)),
         (
             "quiet_result",
             stopped("echo: the result must satisfy Shouting"),
-            printed(&quiet),
         ),
-        (
-            "brief",
-            stopped("Brief: text must satisfy Length(0, 10)"),
-            printed(&loud),
-        ),
-        ("begins", printed(&loud), printed(&loud)),
-        ("bytes", printed("84"), printed("84")),
+        ("brief", stopped("Brief: text must satisfy Length(0, 10)")),
+        ("begins", printed(&loud)),
+        ("bytes", printed("84")),
         (
             "odd_bytes",
             stopped("Start.run: let data must satisfy Even"),
-            printed("85"),
         ),
     ];
 
-    for (case, checked, unchecked) in cases {
-        assert_eq!(run(&programs[0], case), checked, "{case} with checks on");
-        assert_eq!(run(&programs[1], case), unchecked, "{case} with checks off");
+    for (case, expected) in cases {
+        assert_eq!(run(&checked, case), expected, "{case}");
     }
 
-    for program in &programs {
-        fs::remove_dir_all(program.parent().unwrap()).ok();
-    }
+    fs::remove_dir_all(output).ok();
 }
 
 /// Float sums, products, quotients, comparisons and the number functions.
@@ -5876,8 +5475,7 @@ fn works_out_floats() {
 }
 
 /// The square root of a number below zero, only known while running, stops
-/// the program when its checks are on. With them off, C's `sqrt` runs as it
-/// is and the program carries on.
+/// the program.
 #[test]
 fn stops_at_the_square_root_of_a_number_below_zero() {
     if !has_c_compiler() {
@@ -5886,35 +5484,29 @@ fn stops_at_the_square_root_of_a_number_below_zero() {
 
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/floats");
 
-    for (target, code, message) in [
-        ("test", Some(1), "sqrt's number is below zero"),
-        ("unchecked", Some(0), ""),
-    ] {
-        let output = generate(&source, target, &format!("floats_below_{target}"));
-        let built = compile(
-            &output,
-            &["croft_runtime.c", "program.c", "-o", "program", "-lm"],
-        );
+    let output = generate(&source, "test", "floats_below");
+    let built = compile(
+        &output,
+        &["croft_runtime.c", "program.c", "-o", "program", "-lm"],
+    );
 
-        assert!(
-            built.status.success(),
-            "{}",
-            String::from_utf8_lossy(&built.stderr)
-        );
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
 
-        let ran = std::process::Command::new(output.join("program"))
-            .arg("below")
-            .output()
-            .expect("it runs");
+    let ran = std::process::Command::new(output.join("program"))
+        .arg("below")
+        .output()
+        .expect("it runs");
 
-        assert_eq!(ran.status.code(), code, "{target}");
-        assert_eq!(
-            String::from_utf8_lossy(&ran.stderr).trim(),
-            message,
-            "{target}"
-        );
-        fs::remove_dir_all(output).ok();
-    }
+    assert_eq!(ran.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stderr).trim(),
+        "sqrt's number is below zero"
+    );
+    fs::remove_dir_all(output).ok();
 }
 
 /// Whole numbers written where a `Float` is expected are written as C
@@ -6077,17 +5669,13 @@ fn writes_records_in_place() {
 
     assert!(!body.contains("Moves_State t"), "{body}");
 
-    let unchecked_output = generate(&source, "unchecked", "records_in_place");
+    let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
 
-    for folder in [&output, &unchecked_output] {
-        let built = compile(folder, &["croft_runtime.c", "program.c", "-o", "program"]);
-
-        assert!(
-            built.status.success(),
-            "{}",
-            String::from_utf8_lossy(&built.stderr)
-        );
-    }
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
 
     let run = |folder: &Path, case: &str| {
         let ran = std::process::Command::new(folder.join("program"))
@@ -6102,20 +5690,12 @@ fn writes_records_in_place() {
     };
 
     assert_eq!(run(&output, ""), (Some(0), String::new()));
-    assert_eq!(run(&unchecked_output, ""), (Some(0), String::new()));
 
     for (case, message) in RECORDS_IN_PLACE {
         assert_eq!(run(&output, case), (Some(1), message.to_string()), "{case}");
-
-        assert_eq!(
-            run(&unchecked_output, case),
-            (Some(0), String::new()),
-            "{case}"
-        );
     }
 
     fs::remove_dir_all(output).ok();
-    fs::remove_dir_all(unchecked_output).ok();
 }
 
 /// Adding to the end of the string or `Bytes` being set writes the new part
@@ -6128,9 +5708,8 @@ fn adds_to_a_string_in_place() {
 }
 
 /// A string or `Bytes` grown in place past its room, its `let`'s `Length`
-/// or its field's room stops a checked build with the message copying it
-/// there gives, and an unchecked one keeps what fits, letters added one at
-/// a time too.
+/// or its field's room stops the program with the message copying it there
+/// gives, letters added one at a time too.
 #[test]
 fn stops_a_string_grown_in_place_past_its_room() {
     if !has_c_compiler() {
@@ -6195,21 +5774,6 @@ fn stops_a_string_grown_in_place_past_its_room() {
         run("grow", "letters"),
         stopped("Grow.run: let short must satisfy Length(0, 10)")
     );
-
-    let kept = |text: &str| (Some(0), text.to_string(), String::new());
-
-    assert_eq!(
-        run("grow_unchecked", "plain"),
-        kept("1,2,3,4,5,6,7,8,9,10,11,12,13,14")
-    );
-
-    // Kept in the 10 characters its `Length` gives it, like the field below.
-    assert_eq!(run("grow_unchecked", "short"), kept("1,2,3,4,5,"));
-
-    assert_eq!(run("grow_unchecked", "field"), kept("1.2.3.4.5.6."));
-    assert_eq!(run("grow_unchecked", "bytes"), kept("64"));
-    assert_eq!(run("grow_unchecked", "marks"), kept("6"));
-    assert_eq!(run("grow_unchecked", "letters"), kept("aaaaaaaaaa"));
 }
 
 /// `set text = text + ...` joins nothing into a new string or `Bytes` to
@@ -6392,9 +5956,8 @@ fn keeps_no_hash_index_for_small_maps_and_sets() {
     }
 }
 
-/// One key more than a large map's `Length` allows stops a checked build
-/// with the `let`'s rule. Unchecked, the map keeps the 64 keys it has room
-/// for, and still finds them.
+/// One key more than a large map's `Length` allows stops the program with
+/// the `let`'s rule.
 #[test]
 fn stops_at_a_full_large_map() {
     if !has_c_compiler() {
@@ -6434,11 +5997,6 @@ fn stops_at_a_full_large_map() {
             "Overfill.run: let marks must satisfy Length(0, 64)".to_string()
         )
     );
-
-    assert_eq!(
-        run("full_unchecked"),
-        (Some(0), "64 yes no".to_string(), String::new())
-    );
 }
 
 /// Removing a key from a map keeps the other keys in the order they were
@@ -6452,7 +6010,7 @@ fn keeps_the_order_of_a_map_after_a_remove() {
 
 /// A literal longer than a string or `Bytes` with no `Length` holds keeps
 /// its own size in a `let` that nothing sets, in a loop and inside `Some`,
-/// so it's never cut short, checked or not, and so does a private
+/// so it's never cut short, and so does a private
 /// function's parameter it's passed to.
 #[test]
 fn keeps_long_literals_whole() {
@@ -6461,20 +6019,16 @@ fn keeps_long_literals_whole() {
     }
 
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/long_literals");
-    let mut programs = Vec::new();
+    let output = generate(&source, "test", "long_literals");
+    let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
 
-    for target in ["test", "unchecked"] {
-        let output = generate(&source, target, "long_literals");
-        let built = compile(&output, &["croft_runtime.c", "program.c", "-o", target]);
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
 
-        assert!(
-            built.status.success(),
-            "{}",
-            String::from_utf8_lossy(&built.stderr)
-        );
-
-        programs.push(output.join(target));
-    }
+    let checked = output.join("program");
 
     let run = |program: &Path, case: &str| {
         let ran = std::process::Command::new(program)
@@ -6489,7 +6043,6 @@ fn keeps_long_literals_whole() {
         )
     };
 
-    let (checked, unchecked) = (&programs[0], &programs[1]);
     let printed = |text: &str| (Some(0), text.to_string(), String::new());
     let line = "Good evening, and welcome aboard the late ferry to the islands.";
 
@@ -6500,21 +6053,19 @@ fn keeps_long_literals_whole() {
         ("bytes", "70".to_string()),
         ("argument", line.to_string()),
     ] {
-        assert_eq!(run(checked, case), printed(&expected), "{case}");
-        assert_eq!(run(unchecked, case), printed(&expected), "{case}");
+        assert_eq!(run(&checked, case), printed(&expected), "{case}");
     }
 
-    for program in &programs {
-        fs::remove_dir_all(program.parent().unwrap()).ok();
-    }
+    fs::remove_dir_all(output).ok();
 }
 
 /// A `let` that `set` changes, a private function's result and parameter,
 /// a context function that isn't exported, text joined from literals, a
-/// list of literals and a `match` giving literals are kept in their inferred size, so none is cut to the 8 characters a
-/// string with no `Length` holds, checked or not. A string set from itself
-/// in a loop has no end the compiler can see, so it keeps the target's 8
-/// and stops a checked build past them.
+/// list of literals and a `match` giving literals are kept in their
+/// inferred size, so none is cut to the 8 characters a string with no
+/// `Length` holds. A string set from itself in a loop has no end the
+/// compiler can see, so it keeps the target's 8 and stops the program past
+/// them.
 #[test]
 fn keeps_values_in_their_inferred_size() {
     if !has_c_compiler() {
@@ -6523,17 +6074,15 @@ fn keeps_values_in_their_inferred_size() {
 
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/inferred_sizes");
     let checked_output = generate(&source, "test", "inferred_sizes");
-    let unchecked_output = generate(&source, "unchecked", "inferred_sizes_unchecked");
 
-    for output in [&checked_output, &unchecked_output] {
-        let built = compile(output, &["croft_runtime.c", "program.c", "-o", "program"]);
+    let output = &checked_output;
+    let built = compile(output, &["croft_runtime.c", "program.c", "-o", "program"]);
 
-        assert!(
-            built.status.success(),
-            "{}",
-            String::from_utf8_lossy(&built.stderr)
-        );
-    }
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
 
     let run = |output: &Path, arguments: &[&str]| {
         let ran = std::process::Command::new(output.join("program"))
@@ -6560,28 +6109,17 @@ fn keeps_values_in_their_inferred_size() {
 
     let fits = (Some(0), format!("{whole}ababab\n"), String::new());
     assert_eq!(run(&checked_output, &["a"]), fits);
-    assert_eq!(run(&unchecked_output, &["a"]), fits);
 
     let stopped = run(&checked_output, &["a", "b"]);
     assert_eq!(stopped.0, Some(1));
     assert_eq!(stopped.2, "text is longer than 8 characters\n");
 
-    let cut = run(&unchecked_output, &["a", "b"]);
-    assert_eq!(cut.0, Some(0));
-    assert!(
-        cut.1
-            .ends_with("Welcome to Leith, where the late ferry ties up for the night.\nabababab\n"),
-        "{}",
-        cut.1
-    );
-
     fs::remove_dir_all(checked_output).ok();
-    fs::remove_dir_all(unchecked_output).ok();
 }
 
 /// A `let` that nothing sets is kept in its written `Length` when its value
-/// can be longer: a checked build stops on a longer value with the `let`'s
-/// own message, and an unchecked one cuts it short to the `Length`.
+/// can be longer: a longer value stops the program with the `let`'s own
+/// message.
 #[test]
 fn keeps_a_let_in_its_written_length() {
     if !has_c_compiler() {
@@ -6590,17 +6128,15 @@ fn keeps_a_let_in_its_written_length() {
 
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/written_lengths");
     let checked_output = generate(&source, "test", "written_lengths");
-    let unchecked_output = generate(&source, "unchecked", "written_lengths_unchecked");
 
-    for output in [&checked_output, &unchecked_output] {
-        let built = compile(output, &["croft_runtime.c", "program.c", "-o", "program"]);
+    let output = &checked_output;
+    let built = compile(output, &["croft_runtime.c", "program.c", "-o", "program"]);
 
-        assert!(
-            built.status.success(),
-            "{}",
-            String::from_utf8_lossy(&built.stderr)
-        );
-    }
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
 
     let run = |output: &Path, word: &str| {
         let ran = std::process::Command::new(output.join("program"))
@@ -6617,7 +6153,6 @@ fn keeps_a_let_in_its_written_length() {
 
     let fits = (Some(0), "abc...!\n7\n".to_string(), String::new());
     assert_eq!(run(&checked_output, "abc"), fits);
-    assert_eq!(run(&unchecked_output, "abc"), fits);
 
     let stopped = run(&checked_output, "abcdefghijkl");
     assert_eq!(stopped.0, Some(1));
@@ -6626,11 +6161,7 @@ fn keeps_a_let_in_its_written_length() {
         "Start.run: let more must satisfy Length(0, 10)\n"
     );
 
-    let cut = (Some(0), "abcdefghij\n10\n".to_string(), String::new());
-    assert_eq!(run(&unchecked_output, "abcdefghijkl"), cut);
-
     fs::remove_dir_all(checked_output).ok();
-    fs::remove_dir_all(unchecked_output).ok();
 }
 
 /// Constants with constraints: a `Length` sizes a string or list constant,
@@ -6642,7 +6173,6 @@ fn keeps_constants_in_their_lengths() {
 
 /// A constant whose value `croft check` can't work out is checked against
 /// its constraints when the program starts, with the constraint's message.
-/// Unchecked, a string too long for its `Length` is cut short.
 #[test]
 fn checks_constants_croft_check_cant_work_out() {
     if !has_c_compiler() {
@@ -6658,18 +6188,16 @@ fn checks_constants_croft_check_cant_work_out() {
             "Range(0, 200)",
             "Range(0, 100)",
             "TOTAL must satisfy Range(0, 100)",
-            "",
         ),
         (
             "code",
             "Length(0, 8) = ",
             "Length(0, 6) = ",
             "CODE must satisfy Length(0, 6)",
-            "Constants.WrongAnswer",
         ),
     ];
 
-    for (name, from, to, checked, unchecked) in cases {
+    for (name, from, to, message) in cases {
         let folder = std::env::temp_dir().join(format!(
             "croft_constant_constraints_{name}_{}",
             std::process::id()
@@ -6679,33 +6207,30 @@ fn checks_constants_croft_check_cant_work_out() {
         fs::copy(program.join("croft.toml"), folder.join("croft.toml")).unwrap();
         fs::write(folder.join("constants.croft"), source.replace(from, to)).unwrap();
 
-        for (target, message) in [("test", checked), ("unchecked", unchecked)] {
-            let output = generate(&folder, target, &format!("constant_constraints_{name}"));
-            let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
+        let target = "test";
+        let output = generate(&folder, target, &format!("constant_constraints_{name}"));
+        let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
 
-            assert!(
-                built.status.success(),
-                "{}",
-                String::from_utf8_lossy(&built.stderr)
-            );
+        assert!(
+            built.status.success(),
+            "{}",
+            String::from_utf8_lossy(&built.stderr)
+        );
 
-            let ran = std::process::Command::new(output.join("program"))
-                .output()
-                .expect("it runs");
+        let ran = std::process::Command::new(output.join("program"))
+            .output()
+            .expect("it runs");
 
-            let code = if message.is_empty() { 0 } else { 1 };
+        assert_eq!(
+            (
+                ran.status.code(),
+                String::from_utf8_lossy(&ran.stderr).trim()
+            ),
+            (Some(1), message),
+            "{name} on {target}"
+        );
 
-            assert_eq!(
-                (
-                    ran.status.code(),
-                    String::from_utf8_lossy(&ran.stderr).trim()
-                ),
-                (Some(code), message),
-                "{name} on {target}"
-            );
-
-            fs::remove_dir_all(output).ok();
-        }
+        fs::remove_dir_all(output).ok();
 
         fs::remove_dir_all(folder).ok();
     }
@@ -6765,10 +6290,8 @@ fn turns_whole_numbers_into_floats_and_back() {
 }
 
 /// `round` and `floor` give a whole number only when it fits in 32 bits.
-/// With checks on, one that doesn't, an infinity, or a Float that isn't a
-/// number stops the program. With them off it gives the nearest end of
-/// `Int`, or 0 for one that isn't a number, since C leaves converting it
-/// undefined. Neither needs the C maths library to link.
+/// One that doesn't, an infinity, or a Float that isn't a number stops the
+/// program. Neither needs the C maths library to link.
 #[test]
 fn rounds_floats_to_whole_numbers_in_32_bits() {
     if !has_c_compiler() {
@@ -6777,20 +6300,18 @@ fn rounds_floats_to_whole_numbers_in_32_bits() {
 
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/float_conversions");
     let checked = generate(&source, "edges", "float_conversions_edges");
-    let unchecked = generate(&source, "edges_unchecked", "float_conversions_unchecked");
 
-    for folder in [&checked, &unchecked] {
-        let built = compile(folder, &["croft_runtime.c", "program.c", "-o", "program"]);
+    let folder = &checked;
+    let built = compile(folder, &["croft_runtime.c", "program.c", "-o", "program"]);
 
-        assert!(
-            built.status.success(),
-            "{}",
-            String::from_utf8_lossy(&built.stderr)
-        );
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
 
-        let program = fs::read_to_string(folder.join("program.c")).expect("the program");
-        assert!(!program.contains("math.h"), "{program}");
-    }
+    let program = fs::read_to_string(folder.join("program.c")).expect("the program");
+    assert!(!program.contains("math.h"), "{program}");
 
     let run = |folder: &Path, arguments: &str| {
         let ran = std::process::Command::new(folder.join("program"))
@@ -6810,73 +6331,65 @@ fn rounds_floats_to_whole_numbers_in_32_bits() {
     let gives = |answer: &str| (Some(0), answer.to_string());
     let too_big = (Some(1), "a whole number doesn't fit in 32 bits".to_string());
 
-    // What each gives with checks on, and with them off.
     let cases = [
-        ("round 5 2", gives("2"), "2"),
-        ("round 7 2", gives("4"), "4"),
-        ("round -3 2", gives("-2"), "-2"),
-        ("round -5 2", gives("-2"), "-2"),
-        ("floor -5 2", gives("-3"), "-3"),
-        ("floor 5 2", gives("2"), "2"),
-        ("round 2147483647 1", gives("2147483647"), "2147483647"),
-        ("floor -2147483648 1", gives("-2147483648"), "-2147483648"),
-        ("round_times 65536 32768", too_big.clone(), "2147483647"),
-        ("floor_times -65536 32769", too_big.clone(), "-2147483648"),
-        ("round 1 0", too_big.clone(), "2147483647"),
-        ("floor -1 0", too_big.clone(), "-2147483648"),
-        ("round 0 0", too_big.clone(), "0"),
+        ("round 5 2", gives("2")),
+        ("round 7 2", gives("4")),
+        ("round -3 2", gives("-2")),
+        ("round -5 2", gives("-2")),
+        ("floor -5 2", gives("-3")),
+        ("floor 5 2", gives("2")),
+        ("round 2147483647 1", gives("2147483647")),
+        ("floor -2147483648 1", gives("-2147483648")),
+        ("round_times 65536 32768", too_big.clone()),
+        ("floor_times -65536 32769", too_big.clone()),
+        ("round 1 0", too_big.clone()),
+        ("floor -1 0", too_big.clone()),
+        ("round 0 0", too_big.clone()),
     ];
 
-    for (arguments, expected, without_checks) in cases {
+    for (arguments, expected) in cases {
         assert_eq!(run(&checked, arguments), expected, "{arguments}");
-        assert_eq!(
-            run(&unchecked, arguments),
-            gives(without_checks),
-            "{arguments} without checks"
-        );
     }
 
     fs::remove_dir_all(checked).ok();
-    fs::remove_dir_all(unchecked).ok();
 }
 
 /// On a target whose lengths have 32 bits, values over 64 KiB are kept in
 /// static storage: three lists of a million numbers in one operation fit
 /// the default 1 MiB stack, `croft size` names each, and operations and
 /// functions called many times, in loops, start each call from their own
-/// values, with checks on and off.
+/// values.
 #[test]
 fn keeps_values_over_64_kib_in_static_storage() {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/static_values");
     let program = support::check_program(&source);
 
-    for target in ["test", "unchecked"] {
-        let output = generate(&source, target, &format!("static_values_c_{target}"));
-        let c = fs::read_to_string(output.join("program.c")).unwrap();
+    let target = "test";
+    let output = generate(&source, target, &format!("static_values_c_{target}"));
+    let c = fs::read_to_string(output.join("program.c")).unwrap();
 
-        assert!(c.contains("    static croft_list_int t_3;"), "{c}");
-        fs::remove_dir_all(output).ok();
+    assert!(c.contains("    static croft_list_int t_3;"), "{c}");
+    fs::remove_dir_all(output).ok();
 
-        let report = croft_codegen::size_report(&program, target).unwrap();
+    let report = croft_codegen::size_report(&program, target).unwrap();
 
-        let croft_codegen::Stack::Deepest { bytes, .. } = report.stack else {
-            panic!("no recursion here");
-        };
+    let croft_codegen::Stack::Deepest { bytes, .. } = report.stack else {
+        panic!("no recursion here");
+    };
 
-        assert!(bytes < 65536, "{bytes}");
-        assert!(report.static_data > 3 * 4000000, "{}", report.static_data);
+    assert!(bytes < 65536, "{bytes}");
+    assert!(report.static_data > 3 * 4000000, "{}", report.static_data);
 
-        let sums: Vec<&str> = (report.static_values.iter())
-            .filter(|value| value.function == "Kept_Check_sums")
-            .map(|value| value.holds.as_str())
-            .collect();
+    let sums: Vec<&str> = (report.static_values.iter())
+        .filter(|value| value.function == "Kept_Check_sums")
+        .map(|value| value.holds.as_str())
+        .collect();
 
-        assert_eq!(sums.len(), 3, "{:?}", report.static_values);
-        assert!(sums.iter().all(|holds| holds.contains(" at ")), "{sums:?}");
-        assert!(sums[0].starts_with("`a` at ") && sums[0].ends_with("main.croft:30"));
+    assert_eq!(sums.len(), 3, "{:?}", report.static_values);
+    assert!(sums.iter().all(|holds| holds.contains(" at ")), "{sums:?}");
+    assert!(sums[0].starts_with("`a` at ") && sums[0].ends_with("main.croft:30"));
 
-        run_target_with_indexes_checked("static_values", target);
-    }
+    run_target_with_indexes_checked("static_values", target);
 }
 
 /// A value over 64 KiB stays on the stack where a call of its function can

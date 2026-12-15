@@ -6,7 +6,3 @@ main = "Check.run"
 
 [target.full]
 main = "Check.full"
-
-[target.unchecked]
-main = "Check.full"
-checks = false

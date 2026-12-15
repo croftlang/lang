@@ -6,9 +6,3 @@ name = "unbounded_strings"
 [target.test]
 main = "Check.run"
 strings_length = 8
-
-# Without checks, a string too long for where it goes is cut short.
-[target.unchecked]
-main = "Check.run"
-strings_length = 8
-checks = false

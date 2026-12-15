@@ -1,6 +1,5 @@
-/* Whole numbers: exactly 32 bits on every machine. Arithmetic past them
-   stops the program when checks are on, and wraps around in 32 bits when
-   they are off; dividing by zero stops it, or gives 0. The work is done in
+/* Whole numbers: exactly 32 bits on every machine. Arithmetic past them,
+   and dividing by zero, stops the program. The work is done in
    unsigned numbers, where C says what happens past the end, and never in
    signed ones, where it does not. These functions are written into the
    program's own C file, not the runtime's, so the C compiler can inline
@@ -92,9 +91,6 @@ croft_int croft_int_divide(croft_int a, croft_int b)
     unsigned long quotient;
     CROFT_CHECK(b != 0, "division by zero");
     CROFT_CHECK(a != CROFT_INT_MIN || b != -1, CROFT_WHOLE_TOO_BIG);
-    if (b == 0) {
-        return 0;
-    }
     quotient = croft_int_magnitude(a) / croft_int_magnitude(b);
     return croft_int_from_bits((a < 0) != (b < 0) ? 0UL - quotient : quotient);
 }
@@ -104,9 +100,6 @@ croft_int croft_int_remainder(croft_int a, croft_int b)
 {
     unsigned long remainder;
     CROFT_CHECK(b != 0, "division by zero");
-    if (b == 0) {
-        return 0;
-    }
     remainder = croft_int_magnitude(a) % croft_int_magnitude(b);
     return croft_int_from_bits(a < 0 ? 0UL - remainder : remainder);
 }
@@ -122,16 +115,13 @@ croft_int croft_int_abs(croft_int a)
 }
 
 /* The base multiplied by itself exponent times, through croft_int_multiply,
-   so a power past 32 bits stops the program or wraps around as `*` does.
-   An exponent below zero stops it, or gives 0. The base is only squared
+   so a power past 32 bits stops the program as `*` does. An exponent below
+   zero stops it too. The base is only squared
    when more of the exponent needs it, so a power that fits never stops. */
 croft_int croft_int_pow(croft_int base, croft_int exponent)
 {
     croft_int power = 1;
     CROFT_CHECK(exponent >= 0, "pow's exponent is below zero");
-    if (exponent < 0) {
-        return 0;
-    }
     while (exponent > 0) {
         if (exponent % 2 == 1) {
             power = croft_int_multiply(power, base);
@@ -145,7 +135,7 @@ croft_int croft_int_pow(croft_int base, croft_int exponent)
 }
 
 /* The number kept from low to high. A low above the high stops the
-   program, or gives the low. Decimals with the same places compare as
+   program. Decimals with the same places compare as
    their whole numbers of smallest units, so they are clamped here too. */
 croft_int croft_int_clamp(croft_int number, croft_int low, croft_int high)
 {
@@ -168,9 +158,8 @@ double croft_float_clamp(double number, double low, double high)
 
 /* The square root of a Float, from the C library's sqrt in <math.h>, which
    program.c includes when it keeps this function. A number below zero
-   stops the program when checks are on; with them off, sqrt gives what it
-   gives there, which isn't a number. A value that's already not a number
-   goes through as it is. */
+   stops the program. A value that's already not a number goes through as
+   it is. */
 double croft_float_sqrt(double number)
 {
     CROFT_CHECK(!(number < 0.0), "sqrt's number is below zero");
@@ -178,19 +167,15 @@ double croft_float_sqrt(double number)
 }
 
 /* The whole number a Float rounds to, or its floor, when that fits in 32
-   bits. One that doesn't, or a Float that isn't a number, stops the program
-   with checks on. C leaves converting such a Float to a whole number
-   undefined, so with checks off it gives the nearest of the lowest and
-   highest whole numbers instead, and 0 for one that isn't a number. Both
+   bits. One that doesn't, or a Float that isn't a number, stops the
+   program, since C leaves converting it to a whole number undefined. Both
    work from the Float cut toward zero, which C defines for every Float
    whose whole part fits, so neither needs the C maths library. */
 static croft_int croft_float_out_of_range(double number)
 {
-    CROFT_CHECK(0, CROFT_WHOLE_TOO_BIG);
-    if (number > 0) {
-        return CROFT_INT_MAX;
-    }
-    return number < 0 ? CROFT_INT_MIN : 0;
+    (void) number;
+    croft_fail(CROFT_WHOLE_TOO_BIG);
+    return 0;
 }
 
 /* A Float from -2147483648 to below 2147483648 cut toward zero. One below
@@ -377,9 +362,6 @@ static unsigned long croft_multiply_divide(unsigned long x, unsigned long y, uns
 croft_int croft_divide_even(croft_int numerator, croft_int denominator)
 {
     CROFT_CHECK(denominator != 0, "division by zero");
-    if (denominator == 0) {
-        return 0;
-    }
     return croft_decimal_with_sign(
         croft_divide_magnitude_even(croft_int_magnitude(numerator), croft_int_magnitude(denominator)),
         (numerator < 0) != (denominator < 0), 0);
@@ -400,9 +382,6 @@ croft_int croft_decimal_divide(croft_int a, croft_int b, croft_int scale)
     croft_bool over;
     unsigned long quotient;
     CROFT_CHECK(b != 0, "division by zero");
-    if (b == 0) {
-        return 0;
-    }
     quotient = croft_multiply_divide(croft_int_magnitude(a), (unsigned long) scale, croft_int_magnitude(b), &over);
     return croft_decimal_with_sign(quotient, (a < 0) != (b < 0), over);
 }

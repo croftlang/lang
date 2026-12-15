@@ -1,6 +1,6 @@
 // Reading a list at places it can never have: past the room its `Length`
 // gives it, or below 0. Each gives back `None`, so the fallback, and
-// `drop` gives back nothing, with checks on and off. Linux gcc fails a
+// `drop` gives back nothing. Linux gcc fails a
 // build that reads an array past its end, even in code that never runs.
 context Places
 

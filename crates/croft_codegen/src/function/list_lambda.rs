@@ -126,7 +126,7 @@ impl<'g, 'a> Writer<'g, 'a> {
     /// `true` for, as one list each. Those items are dropped. Every group is
     /// kept, empty ones too, so there is always one more group than there
     /// are matching items. A group can't outgrow the list, but there can be more groups
-    /// than the list of them has room for, which stops a checked build;
+    /// than the list of them has room for, which stops the program;
     /// otherwise the rest of the items join the last group.
     pub(super) fn split_list(
         &mut self,

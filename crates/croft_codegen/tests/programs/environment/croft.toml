@@ -2,6 +2,3 @@
 name = "environment"
 
 [target.test]
-
-[target.unchecked]
-checks = false

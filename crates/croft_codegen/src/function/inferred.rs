@@ -121,8 +121,8 @@ impl<'g, 'a> Writer<'g, 'a> {
 
     /// The type a `let` that nothing sets is kept in: `kept`, its value's
     /// own size, unless its written `Length` is less. A written `Length` is
-    /// the most it holds, so the value is checked against it as it's kept
-    /// (or cut short with checks off); only a smaller proven size wins
+    /// the most it holds, so the value is checked against it as it's kept;
+    /// only a smaller proven size wins
     /// over a `Length`. A list keeps its items' own sizes, since only an
     /// `each Length` says what those hold.
     pub(super) fn within_written_length(

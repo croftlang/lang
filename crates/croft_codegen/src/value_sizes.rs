@@ -12,7 +12,6 @@ use croft_syntax::ast::{AdapterDecl, ConstraintUse, FunctionDecl, Parameter};
 use croft_syntax::Span;
 
 use crate::types::bounds::{is_bytes, is_string};
-use crate::types::width::{declared_range, width_for};
 use crate::Generator;
 
 /// How much a string, `Bytes` or collection holds.
@@ -396,7 +395,7 @@ impl<'a> Generator<'a> {
                 for operation in &port.operations {
                     // Native code takes every whole number as an `Int`.
                     let parameters = operation.parameters.as_deref();
-                    self.parameter_sizes(name, None, parameters, false, sizes);
+                    self.parameter_sizes(name, None, parameters, sizes);
 
                     if let Some(port) = &found {
                         if let Some(size) = self.operation_size(port, operation) {
@@ -415,7 +414,7 @@ impl<'a> Generator<'a> {
 
                 for command in aggregate.commands.iter().chain(&aggregate.factories) {
                     let parameters = command.parameters.as_deref();
-                    self.parameter_sizes(name, scope, parameters, self.narrows(), sizes);
+                    self.parameter_sizes(name, scope, parameters, sizes);
                 }
             }
         }
@@ -476,7 +475,7 @@ impl<'a> Generator<'a> {
             // The port's parameters, sized where the port is declared.
             let mut port_sizes = ValueSizes::default();
             let parameters = own.parameters.as_deref();
-            self.parameter_sizes(&port.context, None, parameters, false, &mut port_sizes);
+            self.parameter_sizes(&port.context, None, parameters, &mut port_sizes);
 
             let written = operation.parameters.iter().flatten();
             let mirrored = own.parameters.iter().flatten();
@@ -491,13 +490,6 @@ impl<'a> Generator<'a> {
                 sizes.sizes.insert(key(operation.name.span), size);
             }
         }
-    }
-
-    /// Whether a function's or command's `Range` narrows the C type its
-    /// parameter is passed in: only when the target doesn't check
-    /// constraints, since a check must see the number as it was given.
-    fn narrows(&self) -> bool {
-        !self.checks()
     }
 
     /// Adds the size of each field of `named` and what one `named` takes.
@@ -582,7 +574,7 @@ impl<'a> Generator<'a> {
         sizes: &mut ValueSizes,
     ) {
         let parameters = function.parameters.as_deref();
-        self.parameter_sizes(context, aggregate, parameters, self.narrows(), sizes);
+        self.parameter_sizes(context, aggregate, parameters, sizes);
 
         if function.return_type.is_none() || !function.type_parameters.is_empty() {
             return;
@@ -614,14 +606,13 @@ impl<'a> Generator<'a> {
     }
 
     /// Adds the size of each parameter: what it holds, and the view or
-    /// pointer it's passed as. A whole number is passed in the type its
-    /// `Range` fits only when `narrows` says so.
+    /// pointer it's passed as. A whole number is always passed as a
+    /// `croft_int`, so the check on the way in sees it as it was given.
     fn parameter_sizes(
         &self,
         context: &str,
         aggregate: Option<&str>,
         parameters: Option<&[Parameter]>,
-        narrows: bool,
         sizes: &mut ValueSizes,
     ) {
         let parameters = parameters.unwrap_or(&[]);
@@ -630,15 +621,7 @@ impl<'a> Generator<'a> {
         for (parameter, (_, ty)) in parameters.iter().zip(lowered) {
             let mut size = self.parameter_size(&ty, written_source(&parameter.constraints));
 
-            let range = (narrows && ty == Type::Int)
-                .then(|| declared_range(self.program, &self.model, context, &parameter.constraints))
-                .flatten();
-
-            if let Some((low, high)) = range {
-                size.bytes = self.c_layout(width_for(low, high)).map_or(4, |l| l.size);
-            }
-
-            // A `Range` that doesn't narrow it isn't where its size comes from.
+            // A `Range` doesn't narrow it, so isn't where its size comes from.
             if ty == Type::Int && size.bytes == 4 {
                 size.from = SizeSource::Type;
             }

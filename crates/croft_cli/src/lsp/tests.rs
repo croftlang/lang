@@ -740,6 +740,37 @@ fn hovers_in_bodies_when_croft_toml_is_wrong() {
     assert!(hover.contains("*An operation of `Clock`"), "{hover}");
 }
 
+/// A target that still sets `checks`, which has been removed, shows the
+/// error in croft.toml at the key, as `croft check` reports it.
+#[test]
+fn shows_the_removed_checks_setting_in_croft_toml() {
+    let manifest = "[package]\nname = \"probe\"\n\n[target.desktop]\nchecks = false\n";
+    let (session, folder) = scratch(
+        "removed-checks",
+        &[("probe.croft", PROBE), ("croft.toml", manifest)],
+    );
+    let path = folder.0.join("probe.croft");
+    let state = session.project_for(&path).expect("checked");
+    let manifest = state
+        .file_at(&folder.0.join("croft.toml"))
+        .expect("croft.toml");
+
+    let found: Vec<(u32, u32, &str)> = (state.diagnostics.iter())
+        .filter(|diagnostic| diagnostic.span.source == manifest.id)
+        .map(|d| (d.span.line, d.span.column, d.message.as_str()))
+        .collect();
+
+    assert_eq!(
+        found,
+        vec![(
+            5,
+            1,
+            "`checks` under `[target.desktop]` has been removed: Croft always checks its \
+             constraints at run time where it can't at compile time, so delete this line"
+        )]
+    );
+}
+
 #[test]
 fn completes_built_in_methods_with_their_signature_and_doc() {
     let original = std::fs::read_to_string(logistics().join("shipping/booking.croft")).unwrap();
@@ -1915,13 +1946,13 @@ fn an_identity_value_shows_its_type() {
     assert!(hover.contains("identity TrackingId for Cargo"), "{hover}");
 }
 
-/// Two targets that differ only in whether they check constraints, so a
-/// parameter's `Range` narrows it on one of them.
-const CHECKED_AND_NOT: &str = "[package]\nname = \"kinds\"\nversion = \"0.1.0\"\n\n\
-                               [target.desktop]\nmain = \"Start.run\"\npointer_size = 8\nalignment = 8\n\n\
-                               [target.desktop.adapters]\nSay = \"QuietSay\"\n\n\
-                               [target.unchecked]\nmain = \"Start.run\"\npointer_size = 8\nalignment = 8\nchecks = false\n\n\
-                               [target.unchecked.adapters]\nSay = \"QuietSay\"\n";
+/// Two targets with the same settings, so a size that's the same on both
+/// is given once, for every target.
+const TWO_TARGETS: &str = "[package]\nname = \"kinds\"\nversion = \"0.1.0\"\n\n\
+                           [target.desktop]\nmain = \"Start.run\"\npointer_size = 8\nalignment = 8\n\n\
+                           [target.desktop.adapters]\nSay = \"QuietSay\"\n\n\
+                           [target.laptop]\nmain = \"Start.run\"\npointer_size = 8\nalignment = 8\n\n\
+                           [target.laptop.adapters]\nSay = \"QuietSay\"\n";
 
 /// A program with a value of every kind a hover sizes: enums with and
 /// without fields, an identity, packed flags, a port and an adapter whose
@@ -1993,10 +2024,7 @@ service Start {
 
 /// The hover for `word` in `KINDS`, on the first line containing `line`.
 fn kinds_hover(name: &str, line: &str, word: &str) -> String {
-    let (session, folder) = scratch(
-        name,
-        &[("kinds.croft", KINDS), ("croft.toml", CHECKED_AND_NOT)],
-    );
+    let (session, folder) = scratch(name, &[("kinds.croft", KINDS), ("croft.toml", TWO_TARGETS)]);
     let path = folder.0.join("kinds.croft");
     let state = session.project_for(&path).expect("checked");
 
@@ -2038,20 +2066,17 @@ fn an_adapter_parameter_shows_the_ports_size() {
     );
 }
 
-/// A port operation's parameter is passed as a whole `Int` whatever its
-/// `Range`, since native code never sees narrow types, and a function's
-/// is narrowed only on a target that doesn't check constraints.
+/// A parameter is passed as a whole `Int` whatever its `Range`: a port
+/// operation's since native code never sees narrow types, and a function's
+/// so the check on the way in sees the number as it was given.
 #[test]
-fn a_parameter_range_narrows_only_what_c_narrows() {
+fn a_parameter_range_never_narrows_it() {
     let hover = kinds_hover("port-range", "fn go(direction: Int", "direction");
     assert!(hover.contains("4 bytes (every target)"), "{hover}");
 
     let hover = kinds_hover("function-range", "fn level(step", "step");
-    assert!(hover.contains("4 bytes on desktop"), "{hover}");
-    assert!(
-        hover.contains("1 byte on unchecked, from your Range"),
-        "{hover}"
-    );
+    assert!(hover.contains("4 bytes (every target)"), "{hover}");
+    assert!(!hover.contains("from your Range"), "{hover}");
 }
 
 /// A record kept in a `let` that `set` changes takes its bytes, with no

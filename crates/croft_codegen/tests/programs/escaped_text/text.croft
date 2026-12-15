@@ -3,7 +3,7 @@
 context Notes {
   export { Café, keep }
 
-  // Its name says what stops a checked build, so it's quoted in C too.
+  // Its name says what stops the program, so it's quoted in C too.
   value Café {
     name: String where Length(0, 5)
   }

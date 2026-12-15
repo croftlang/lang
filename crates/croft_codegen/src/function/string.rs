@@ -229,7 +229,7 @@ impl<'g, 'a> Writer<'g, 'a> {
     /// `text.lines()`: each line, without its `\n` or `\r\n`, borrowed from
     /// `text` or copied, as the item type of `ty` says. A last line that
     /// ends in `\n` has no empty line after it. When `text` can have more
-    /// than `most` lines, more than the list holds stop a checked build.
+    /// than `most` lines, more than the list holds stop the program.
     fn lines(&mut self, text: &str, ty: &Type, most: i64) -> String {
         let item = list_item(ty).cloned().unwrap_or(Type::String);
         let lines = self.temp(ty);

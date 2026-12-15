@@ -1,6 +1,6 @@
 //! Writing lines with indentation, and the finished function.
 
-use super::unused::{is_write_to, mentions, tidy_condition, unchecked_lines};
+use super::unused::{is_write_to, mentions, tidy_condition};
 use super::Writer;
 
 impl<'g, 'a> Writer<'g, 'a> {
@@ -15,11 +15,6 @@ impl<'g, 'a> Writer<'g, 'a> {
     pub fn open(&mut self, header: impl AsRef<str>) {
         self.line(format!("{} {{", header.as_ref()));
         self.depth += 1;
-    }
-
-    /// A preprocessor line, such as `#ifdef CROFT_CHECKS`, at the start of the line.
-    pub fn directive(&mut self, text: &str) {
-        self.lines.push(text.to_string());
     }
 
     /// Writes `}` and ends the indentation `open` began.
@@ -76,11 +71,8 @@ impl<'g, 'a> Writer<'g, 'a> {
             out.push('\n');
         }
 
-        // A parameter only used in checked lines is still unused otherwise.
-        let unchecked: Vec<&String> = unchecked_lines(&self.lines);
-
         for parameter in &self.parameters {
-            if !unchecked.iter().any(|line| mentions(line, parameter)) {
+            if !self.lines.iter().any(|line| mentions(line, parameter)) {
                 out.push_str(&format!("    (void) {parameter};\n"));
             }
         }
@@ -101,15 +93,11 @@ impl<'g, 'a> Writer<'g, 'a> {
             out.push('\n');
         }
 
-        // A variable a build without checks only writes to, such as a value built
-        // just to be checked when checks are on, is marked as used.
+        // A variable that's only written to is marked as used.
         for declaration in &declarations {
             let name = declared_name(declaration);
 
-            if unchecked
-                .iter()
-                .all(|line| !mentions(line, name) || is_write_to(line, name))
-            {
+            if (self.lines.iter()).all(|line| !mentions(line, name) || is_write_to(line, name)) {
                 out.push_str(&format!("    (void) {name};\n"));
             }
         }

@@ -66,8 +66,7 @@ service Check {
     }
 
     // Seventeen groups from a list of sixteen separators, one more than a
-    // list of lists has room for at the shared size: a checked build stops,
-    // and an unchecked one keeps the first sixteen.
+    // list of lists has room for at the shared size, so the program stops.
     fn full(): Result<Unit, WrongAnswer> {
         calls { Arguments }
     } = {

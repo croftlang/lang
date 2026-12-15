@@ -211,6 +211,29 @@ fn reports_an_optimise_that_is_neither_speed_nor_size() {
     fs::remove_dir_all(&folder).ok();
 }
 
+/// A target that still sets `checks` is an error in croft.toml, at the key,
+/// naming the target: Croft always checks its constraints now.
+#[test]
+fn reports_the_removed_checks_setting() {
+    let source = SOURCE.replace("debug(work(Arguments.all()))", "work(Arguments.all())");
+    let manifest =
+        "[package]\nname = \"probe\"\n\n[target.zx]\nmain = \"Start.run\"\nchecks = false\n";
+    let folder = project("removed_checks", &source, Some(manifest));
+    let output = croft(&folder, &["check"]);
+
+    assert_eq!(output.status.code(), Some(1), "{}", errors(&output));
+    assert_eq!(
+        error_lines(&output),
+        vec![
+            "./croft.toml:6:1: error: `checks` under `[target.zx]` has been removed: Croft \
+             always checks its constraints at run time where it can't at compile time, so \
+             delete this line"
+        ]
+    );
+
+    fs::remove_dir_all(&folder).ok();
+}
+
 /// `--target` checks only the target it names.
 #[test]
 fn checks_only_the_target_named() {

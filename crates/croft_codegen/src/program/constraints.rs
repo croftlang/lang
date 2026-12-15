@@ -1,9 +1,9 @@
-//! Debug-build checks of `where` constraints: on a function's arguments when it
+//! Run-time checks of `where` constraints: on a function's arguments when it
 //! starts, on a port or repository operation's arguments when it is called, on
 //! its result before it returns, on a value's fields when it is built and
 //! against its invariants, on a variant's fields when it is built, and of a
 //! port's contract when an adapter's operation starts. Each check is its own
-//! function, compiled only with `CROFT_CHECKS`.
+//! function.
 
 use croft_analysis::symbols::{split_name, SymbolKind};
 use croft_analysis::types::Resolved;
@@ -431,7 +431,7 @@ impl<'a> Generator<'a> {
             .push((format!("{signature};"), writer.finish(signature)));
     }
 
-    /// Every check function, only when checks are on.
+    /// Every check function: their prototypes, then their definitions.
     pub fn check_functions(&self) -> (String, String) {
         let checks = self.checks.borrow();
 
@@ -443,31 +443,24 @@ impl<'a> Generator<'a> {
         let definitions: String = checks.iter().map(|(_, d)| d.as_str()).collect();
 
         (
-            format!("#ifdef CROFT_CHECKS\n{}\n#endif\n\n", prototypes.join("\n")),
-            format!("#ifdef CROFT_CHECKS\n{definitions}#endif\n\n"),
+            format!("{}\n\n", prototypes.join("\n")),
+            format!("{definitions}\n"),
         )
     }
 }
 
 impl<'g, 'a> Writer<'g, 'a> {
-    /// A call that only happens when checks are on.
-    pub fn checked_call(&mut self, call: &str) {
-        self.directive("#ifdef CROFT_CHECKS");
-        self.line(call);
-        self.directive("#endif");
-    }
-
-    /// Checks a value just built against its type's field constraints, when checks are on.
+    /// Checks a value just built against its type's field constraints.
     pub fn check_fields(&mut self, value: &str, ty: &Type) {
         let Type::Named(named) = ty else { return };
 
         if let Some(check) = self.gen.field_check(named) {
-            self.checked_call(&format!("{check}(&{value});"));
+            self.line(format!("{check}(&{value});"));
         }
     }
 
     /// Checks a variant just built in `value` against the constraints of its
-    /// fields, when checks are on. A variant that stands for an error
+    /// fields. A variant that stands for an error
     /// declared on its own keeps that error's constraints.
     pub fn check_variant(
         &mut self,
@@ -481,12 +474,12 @@ impl<'g, 'a> Writer<'g, 'a> {
                 return;
             };
 
-            self.checked_call(&format!("{check}(&{value});"));
+            self.line(format!("{check}(&{value});"));
             return;
         }
 
         if let Some(call) = self.gen.variant_check(owner, variant, value, ty) {
-            self.checked_call(&call);
+            self.line(&call);
         }
     }
 }

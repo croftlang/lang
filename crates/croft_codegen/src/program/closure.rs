@@ -77,10 +77,9 @@ impl<'a> Generator<'a> {
     pub(crate) fn closing_definition(&self, signature: &Resolved) -> String {
         let name = c_name(signature);
         let parameters = self.signature_parameters(signature);
-        let ranges = self.signature_ranges(signature, &parameters);
         let result = self.signature_result(signature);
         let leading = [CAPTURED_PARAMETER.to_string()];
-        let call = self.ranged_signature("(*call)", &leading, &parameters, &ranges, Some(&result));
+        let call = self.signature("(*call)", &leading, &parameters, Some(&result));
 
         let mut out = String::new();
         let mut members = vec!["        char none;".to_string()];
@@ -117,10 +116,9 @@ impl<'a> Generator<'a> {
         }
 
         let parameters = self.signature_parameters(signature);
-        let ranges = self.signature_ranges(signature, &parameters);
         let result = self.signature_result(signature);
         let leading = [CAPTURED_PARAMETER.to_string()];
-        let written = self.ranged_signature(&name, &leading, &parameters, &ranges, Some(&result));
+        let written = self.signature(&name, &leading, &parameters, Some(&result));
 
         let mut passed: Vec<String> = parameters.iter().map(|(p, _)| c_parameter(p)).collect();
         passed.push("out".to_string());

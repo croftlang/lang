@@ -1,7 +1,6 @@
 //! Builds the C of every program under `tests/programs`, and of the
 //! Logistics fixture, with AddressSanitizer and UndefinedBehaviorSanitizer,
-//! once with checks on and once with `checks = false`, and runs each once
-//! with no arguments and no input. Any report from a sanitizer fails the
+//! and runs each once with no arguments and no input. Any report from a sanitizer fails the
 //! test. The runtime's string, Bytes and number functions are also called
 //! with random values, from fixed seeds so a failure repeats.
 //!
@@ -40,11 +39,6 @@ const REPORTS: [&str; 4] = [
 /// The seeds the runtime is called with, and how many cases each tries.
 const FUZZ_SEEDS: [u32; 4] = [1, 2, 3, 20_261_209];
 const FUZZ_CASES: u32 = 25_000;
-
-/// The line in `croft.h` that turns checks on, and what a target with
-/// `checks = false` has in its place.
-const CHECKS_ON: &str = "#ifndef CROFT_CHECKS\n#define CROFT_CHECKS\n#endif";
-const CHECKS_OFF: &str = "/* Off: the target sets `checks = false`. */";
 
 /// The line in `croft.h` that keeps lengths in 16 bits, and what a target
 /// whose `max_length` is past 65535 has in its place.
@@ -112,29 +106,23 @@ fn run_once(folder: &Path, program: &str, arguments: &[&str]) -> Result<String, 
 }
 
 /// Builds the program in `source` for its `test` target, or its first one,
-/// with checks on or off, and runs it once. Gives back what went wrong:
-/// a build that fails, a run that doesn't finish, or a sanitizer report.
-fn build_and_run(source: &Path, checks: bool) -> Result<(), String> {
-    let mut program = check_program(source);
+/// and runs it once. Gives back what went wrong: a build that fails, a run
+/// that doesn't finish, or a sanitizer report.
+fn build_and_run(source: &Path) -> Result<(), String> {
+    let program = check_program(source);
     let math = program.uses_math();
-    let manifest = program.manifest.as_mut().expect("a croft.toml");
+    let manifest = program.manifest.as_ref().expect("a croft.toml");
 
-    let index = (manifest.targets.iter())
-        .position(|target| target.name.name == "test")
-        .unwrap_or(0);
-    let target = &mut manifest.targets[index];
-
-    target.checks = checks;
+    let target = (manifest.targets.iter())
+        .find(|target| target.name.name == "test")
+        .unwrap_or(&manifest.targets[0]);
 
     let name = target.name.name.clone();
     let natives = target.native.clone();
 
     let folder = source.file_name().unwrap().to_string_lossy();
-    let mode = if checks { "checked" } else { "unchecked" };
-    let output = std::env::temp_dir().join(format!(
-        "croft_sanitize_{folder}_{mode}_{}",
-        std::process::id()
-    ));
+    let output =
+        std::env::temp_dir().join(format!("croft_sanitize_{folder}_{}", std::process::id()));
 
     fs::create_dir_all(&output).unwrap();
 
@@ -197,9 +185,10 @@ fn build_and_run(source: &Path, checks: bool) -> Result<(), String> {
     Ok(())
 }
 
-/// Builds and runs every program with checks on or off, a few at a time,
-/// and fails naming each program a sanitizer reported on.
-fn sanitize_every_program(checks: bool) {
+/// Builds and runs every program, a few at a time, and fails naming each
+/// program a sanitizer reported on.
+#[test]
+fn sanitizes_every_program() {
     if !sanitizing() {
         eprintln!("skipping: set CROFT_SANITIZE=1 to build with the sanitizers");
         return;
@@ -224,7 +213,7 @@ fn sanitize_every_program(checks: bool) {
                     break;
                 };
 
-                if let Err(problem) = build_and_run(source, checks) {
+                if let Err(problem) = build_and_run(source) {
                     let name = source.file_name().unwrap().to_string_lossy();
                     failures.lock().unwrap().push(format!("{name}: {problem}"));
                 }
@@ -237,34 +226,21 @@ fn sanitize_every_program(checks: bool) {
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }
 
-#[test]
-fn sanitizes_every_program_with_checks_on() {
-    sanitize_every_program(true);
-}
-
-#[test]
-fn sanitizes_every_program_with_checks_off() {
-    sanitize_every_program(false);
-}
-
-/// Builds `tests/harness/runtime_fuzz.c` over the runtime's C, with checks
-/// on or off and lengths of 16 or 32 bits, and runs it from each of
+/// Builds `tests/harness/runtime_fuzz.c` over the runtime's C, with
+/// lengths of 16 or 32 bits, and runs it from each of
 /// `FUZZ_SEEDS`. The harness fails when a function writes a length past its
 /// room, a part isn't inside its text, or arithmetic stops when it
 /// shouldn't; with the sanitizers, reading or writing past a value also
 /// fails it.
-fn fuzz_the_runtime(checks: bool, long_lengths: bool) {
+fn fuzz_the_runtime(long_lengths: bool) {
     if !has_c_compiler() {
         return;
     }
 
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let mode = if checks { "checked" } else { "unchecked" };
     let width = if long_lengths { 32 } else { 16 };
-    let output = std::env::temp_dir().join(format!(
-        "croft_runtime_fuzz_{mode}_{width}_{}",
-        std::process::id()
-    ));
+    let output =
+        std::env::temp_dir().join(format!("croft_runtime_fuzz_{width}_{}", std::process::id()));
 
     fs::create_dir_all(&output).unwrap();
 
@@ -274,11 +250,6 @@ fn fuzz_the_runtime(checks: bool, long_lengths: bool) {
     }
 
     let mut header = fs::read_to_string(output.join("croft.h")).unwrap();
-
-    if !checks {
-        assert!(header.contains(CHECKS_ON), "croft.h turns checks on");
-        header = header.replace(CHECKS_ON, CHECKS_OFF);
-    }
 
     if long_lengths {
         assert!(header.contains(SHORT_LENGTHS), "croft.h has 16-bit lengths");
@@ -319,23 +290,13 @@ fn fuzz_the_runtime(checks: bool, long_lengths: bool) {
 }
 
 #[test]
-fn fuzzes_the_runtime_with_checks_on() {
-    fuzz_the_runtime(true, false);
-}
-
-#[test]
-fn fuzzes_the_runtime_with_checks_off() {
-    fuzz_the_runtime(false, false);
+fn fuzzes_the_runtime() {
+    fuzz_the_runtime(false);
 }
 
 /// As a target whose `max_length` is past 65535 builds it, with 32-bit
 /// lengths.
 #[test]
-fn fuzzes_the_runtime_with_32_bit_lengths_and_checks_on() {
-    fuzz_the_runtime(true, true);
-}
-
-#[test]
-fn fuzzes_the_runtime_with_32_bit_lengths_and_checks_off() {
-    fuzz_the_runtime(false, true);
+fn fuzzes_the_runtime_with_32_bit_lengths() {
+    fuzz_the_runtime(true);
 }

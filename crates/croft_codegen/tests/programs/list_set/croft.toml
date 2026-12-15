@@ -7,8 +7,3 @@ main = "Check.run"
 # A place the list doesn't have, chosen by the program's arguments.
 [target.wrong]
 main = "Check.wrong"
-
-# The same with its checks turned off.
-[target.unchecked]
-main = "Check.wrong"
-checks = false

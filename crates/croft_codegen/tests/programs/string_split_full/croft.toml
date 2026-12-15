@@ -9,11 +9,3 @@ main = "Check.split"
 
 [target.lines]
 main = "Check.lines"
-
-[target.unchecked_split]
-main = "Check.split"
-checks = false
-
-[target.unchecked_lines]
-main = "Check.lines"
-checks = false

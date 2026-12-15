@@ -29,18 +29,3 @@ main = "Start.run"
 [target.stored.adapters]
 Shelf = "GoodShelf"
 Packs = "ListPacks"
-
-# The long and big shelves with their checks turned off.
-[target.long_unchecked]
-main = "Start.run"
-checks = false
-
-[target.long_unchecked.adapters]
-Shelf = "LongShelf"
-
-[target.big_unchecked]
-main = "Start.run"
-checks = false
-
-[target.big_unchecked.adapters]
-Shelf = "BigShelf"

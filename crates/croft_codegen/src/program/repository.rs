@@ -85,9 +85,7 @@ impl<'a> Generator<'a> {
 
                     let check = self
                         .argument_check(&function, &place, &checked)
-                        .map_or(String::new(), |call| {
-                            format!("#ifdef CROFT_CHECKS\n    {call}\n#endif\n")
-                        });
+                        .map_or(String::new(), |call| format!("    {call}\n"));
 
                     let stored = Stored {
                         repository: &repository,

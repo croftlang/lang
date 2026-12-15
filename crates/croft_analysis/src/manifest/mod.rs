@@ -138,10 +138,6 @@ pub struct TargetConfig {
     pub native: Vec<Identifier>,
     /// Each port, and the adapter that fills it on this target.
     pub adapters: Vec<(Identifier, Identifier)>,
-    /// Whether the program checks, while it runs, the constraints the compiler
-    /// could not work out, and stops when one is broken. On unless the target
-    /// sets `checks = false`.
-    pub checks: bool,
     /// Whether the program may call `debug` and `debug_stop`. On unless the
     /// target sets `debug = false`, so a release can't be built with one left in.
     pub debug: bool,
@@ -259,7 +255,7 @@ impl Manifest {
     }
 
     /// What a project without a `croft.toml` is given: one `desktop` target
-    /// that runs the domain, with checks on and no adapters, named after the
+    /// that runs the domain, with no adapters, named after the
     /// domain in snake_case. Without a domain there is nothing to run, so it
     /// has no targets and is named `fallback`; the project can still be checked.
     pub fn default_for(files: &[File], fallback: &str) -> Manifest {
@@ -293,7 +289,6 @@ impl Manifest {
                 main: None,
                 native: Vec::new(),
                 adapters: Vec::new(),
-                checks: true,
                 debug: true,
                 bytes_length: DEFAULT_BYTES_LENGTH,
                 strings_length: DEFAULT_STRINGS_LENGTH,

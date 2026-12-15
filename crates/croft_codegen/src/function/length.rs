@@ -1,6 +1,6 @@
 //! The `Length` of the place a value is being written to: a `let`, a
 //! result or a field. A list, set or map that runs out of room while it's
-//! written breaks that `Length`, so a checked build stops with the message
+//! written breaks that `Length`, so the program stops with the message
 //! the place's own check gives rather than only that a list is full.
 
 use croft_analysis::symbols::SymbolKind;
@@ -174,7 +174,7 @@ impl<'g, 'a> Writer<'g, 'a> {
     }
 
     /// The C string a list, set or map of type `ty` with room for
-    /// `capacity` items stops a checked build with when it runs out of
+    /// `capacity` items stops the program with when it runs out of
     /// room: the `Length` of the place being given it as its value, when
     /// one item more than `capacity` breaks it, or `plain`.
     pub fn full_message(&self, ty: &Type, capacity: i64, plain: &str) -> String {
@@ -187,7 +187,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
     }
 
-    /// The C string a checked build stops with when a string or `Bytes` of
+    /// The C string the program stops with when a string or `Bytes` of
     /// type `from` doesn't fit `target`, of type `to`: `plain`, unless the
     /// `let` or field being written has a `Length` that much room can't
     /// hold, which it names, or `target` is the result. A result with a

@@ -1,7 +1,6 @@
 // `set` gives a copy of a list with the item at a place changed, counting
 // from 0. Written as `set items = items.set(place, item)`, it changes the
-// list where it is. A place the list doesn't have stops a checked build,
-// and an unchecked one leaves the list as it was.
+// list where it is. A place the list doesn't have stops the program.
 context Lists
 
 import { join } from Std.Text

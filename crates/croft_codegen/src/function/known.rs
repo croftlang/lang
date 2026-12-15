@@ -6,11 +6,9 @@
 //! item)` just writes it, which lets the C compiler keep a small list's
 //! items in registers across a loop.
 //!
-//! With `checks = false` a `Length` isn't checked, so a list can hold fewer
-//! items than it allows. Then only how a list was made counts: a list
-//! literal has as many items as it's written with, and a `let` that `set`
-//! only ever gives a copy of itself with one item changed keeps as many as
-//! its first value had.
+//! How a list was made counts too: a list literal has as many items as it's
+//! written with, and a `let` that `set` only ever gives a copy of itself
+//! with one item changed keeps as many as its first value had.
 
 use croft_analysis::symbols::SymbolKind;
 use croft_analysis::{Meaning, Type};
@@ -48,10 +46,9 @@ impl<'g, 'a> Writer<'g, 'a> {
                 self.fewest_items(receiver)
             }
             // A field's `Length` is checked whenever a value is made with
-            // it, so with checks on it holds wherever the value is read.
+            // it, so it holds wherever the value is read.
             ExprKind::Field(inner, field) => {
-                if !self.gen.checks() || self.gen.facts.meaning(list.id) != Some(&Meaning::Property)
-                {
+                if self.gen.facts.meaning(list.id) != Some(&Meaning::Property) {
                     return None;
                 }
 
@@ -99,16 +96,12 @@ impl<'g, 'a> Writer<'g, 'a> {
     }
 
     /// Records the fewest items each list parameter holds, from its
-    /// `Length`, which each call checks when the target has checks on.
+    /// `Length`, which each call checks.
     pub fn note_parameter_lengths(
         &mut self,
         parameters: &[(String, Type)],
         constraints: &[&[ConstraintUse]],
     ) {
-        if !self.gen.checks() {
-            return;
-        }
-
         for ((name, ty), constraints) in parameters.iter().zip(constraints) {
             if list_item(ty).is_none() {
                 continue;
@@ -125,9 +118,9 @@ impl<'g, 'a> Writer<'g, 'a> {
 
     /// Records the fewest items the `let` list `name` holds, just given
     /// `value`, with `constraints` written on it and `rest` the statements
-    /// after it. With checks on its `Length` is checked on every value it's
-    /// given. Either way, when `set` only ever changes one of its items, it
-    /// keeps as many as `value` has.
+    /// after it. Its `Length` is checked on every value it's given. When
+    /// `set` only ever changes one of its items, it also keeps as many as
+    /// `value` has.
     pub(super) fn note_let_fewest(
         &mut self,
         name: &str,
@@ -145,9 +138,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         let here = (self.context.as_str(), self.aggregate.as_deref());
 
-        let checked = (self.gen.checks())
-            .then(|| self.fewest_allowed(here, constraints))
-            .flatten();
+        let checked = self.fewest_allowed(here, constraints);
 
         let made = (usage::only_items_set(rest, name))
             .then(|| self.fewest_items(value))

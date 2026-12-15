@@ -3,7 +3,3 @@ name = "long_literals"
 
 [target.test]
 main = "Start.run"
-
-[target.unchecked]
-main = "Start.run"
-checks = false

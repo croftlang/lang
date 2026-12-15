@@ -68,8 +68,7 @@ context Time {
   fn days_between(from: Date, to: Date): Int = day_number(to) - day_number(from)
 
   // The date that many days after `date`, or before it when `days` is
-  // negative. With checks on, a date before year 1 or after 9999 stops the
-  // program.
+  // negative. A date before year 1 or after 9999 stops the program.
   fn add_days(date: Date, days: Int): Date = date_from_day_number(day_number(date) + days)
 
   // The last day number, that of 31 December 9999.

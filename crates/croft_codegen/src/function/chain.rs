@@ -11,18 +11,16 @@ use croft_analysis::types::Resolved;
 use croft_analysis::Type;
 use croft_syntax::ast::{Argument, Expr, ExprKind};
 
-use super::range::Span;
 use super::{Into, Writer};
 use crate::names::{c_name, c_parameter};
 use crate::Generator;
 
 /// What calling a `Next` takes and gives back, the parameters and result of
-/// the named signature that ends its chain, with the values each whole
-/// number can be, and the C name of the `Next` parameter itself.
+/// the named signature that ends its chain, and the C name of the `Next`
+/// parameter itself.
 #[derive(Clone)]
 pub(crate) struct Shape {
     parameters: Vec<(String, Type)>,
-    ranges: Vec<Option<Span>>,
     result: Type,
     next: String,
 }
@@ -35,30 +33,22 @@ impl<'a> Generator<'a> {
             return None;
         };
 
-        let parameters = self.signature_parameters(end);
-        let ranges = self.signature_ranges(end, &parameters);
-
         Some(Shape {
-            parameters,
-            ranges,
+            parameters: self.signature_parameters(end),
             result: self.signature_result(end),
             next: c_parameter(next),
         })
     }
 
     /// The parameters of the function that runs the rest of a chain of
-    /// `shape`, with the values each whole number can be: the end's, under
-    /// names of their own, then the `croft_next`.
-    fn runner_parameters(&self, shape: &Shape) -> (Vec<(String, Type)>, Vec<Option<Span>>) {
+    /// `shape`: the end's, under names of their own, then the `croft_next`.
+    fn runner_parameters(&self, shape: &Shape) -> Vec<(String, Type)> {
         let mut parameters: Vec<(String, Type)> = (shape.parameters.iter().enumerate())
             .map(|(index, (_, ty))| (format!("given{index}"), ty.clone()))
             .collect();
         parameters.push(("chain".to_string(), Type::Next(None)));
 
-        let mut ranges = shape.ranges.clone();
-        ranges.push(None);
-
-        (parameters, ranges)
+        parameters
     }
 
     /// The C function that runs the rest of a chain of `signature`, whose
@@ -70,9 +60,9 @@ impl<'a> Generator<'a> {
             return name;
         }
 
-        let (parameters, ranges) = self.runner_parameters(shape);
+        let parameters = self.runner_parameters(shape);
         let result = Some(&shape.result);
-        let written = self.ranged_signature(&name, &[], &parameters, &ranges, result);
+        let written = self.signature(&name, &[], &parameters, result);
 
         let given: Vec<String> = (parameters.iter().take(shape.parameters.len()))
             .map(|(name, _)| c_parameter(name))
@@ -142,11 +132,9 @@ impl<'g, 'a> Writer<'g, 'a> {
             return "0".to_string();
         };
 
-        let (parameters, ranges) = self.gen.runner_parameters(&shape);
+        let parameters = self.gen.runner_parameters(&shape);
         let result = Some(&shape.result);
-        let runner = self
-            .gen
-            .ranged_signature("(*)", &[], &parameters, &ranges, result);
+        let runner = self.gen.signature("(*)", &[], &parameters, result);
 
         let mut passed = self.pass_all(arguments, &shape.parameters, "next");
         passed.push(shape.next.clone());

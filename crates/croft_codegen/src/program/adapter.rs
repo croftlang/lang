@@ -146,7 +146,7 @@ impl<'a> Generator<'a> {
                 let passed: Vec<String> = renamed.iter().map(|(n, _)| c_parameter(n)).collect();
 
                 if let Some(call) = self.operation_check(&function, &place, &checked, &passed) {
-                    writer.checked_call(&call);
+                    writer.line(&call);
                 }
 
                 if let Some(call) = self.contract_check(
@@ -156,7 +156,7 @@ impl<'a> Generator<'a> {
                     expected.preconditions,
                     &passed,
                 ) {
-                    writer.checked_call(&call);
+                    writer.line(&call);
                 }
 
                 if let Some(body) = &operation.body {
@@ -173,7 +173,7 @@ impl<'a> Generator<'a> {
                         expected.result_type,
                     ) {
                         let passed = writer.pass(value.clone(), &result);
-                        writer.checked_call(&format!("{check}({passed});"));
+                        writer.line(format!("{check}({passed});"));
                     }
                 }
 

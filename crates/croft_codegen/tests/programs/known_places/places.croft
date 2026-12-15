@@ -1,7 +1,7 @@
 // Reading and changing a list at places it's known to have: a counter whose
 // `Range` is below the fewest items the list's `Length` allows, or the items
 // it was made with. Each gives the same answers as a list read past its end,
-// which gives back the fallback, with checks on and off.
+// which gives back the fallback.
 context Places
 
 error WrongAnswer
@@ -57,7 +57,7 @@ service Check {
   }
 
   // A list made with three items, which `set` only changes one of at a
-  // time, so it has three places with checks off too.
+  // time, so it has three places whatever its `Length` says.
   fn doubled(): List<Int> = {
     let items: List<Int> where Length(0, 3) = [3, 5, 7]
     loop (let i where Range(0, 2)) {

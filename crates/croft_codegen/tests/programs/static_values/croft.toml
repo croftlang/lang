@@ -5,8 +5,3 @@ name = "static_values"
 # in static storage. It sets no `stack`, so it has the default of 1 MiB.
 [target.test]
 main = "Check.run"
-
-# The same, with checks turned off.
-[target.unchecked]
-main = "Check.run"
-checks = false
