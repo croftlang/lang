@@ -4925,6 +4925,81 @@ fn never_cuts_a_line_short() {
     fs::remove_dir_all(checked).ok();
 }
 
+/// The desktop runtime reads a line a part at a time: lines longer than a
+/// part, a "\r\n" split between two parts, a "\r" just before the end of the
+/// input and zero bytes all read as they did a character at a time.
+#[test]
+fn reads_lines_longer_than_a_part() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let (output, run) = console_input("long_lines", "line_parts");
+    let echoed = |line: &str| format!("{}\n{line}\n", line.len());
+    let x = |count: usize| "x".repeat(count);
+
+    // Each line as it's written, ending in "\n" or "\r\n", and as it's read.
+    let lines = [
+        ("a\0b\n".to_string(), "a\0b".to_string()),
+        ("a\0\n".to_string(), "a\0".to_string()),
+        ("\0".repeat(300) + "\n", "\0".repeat(300)),
+        (x(254) + "\r\n", x(254)),
+        (x(254) + "\ry\n", x(254) + "\ry"),
+        (x(255) + "\r\n", x(255)),
+        (x(256) + "\n", x(256)),
+        (x(511) + "\n", x(511)),
+        (x(600) + "\n", x(600)),
+        (
+            "a\r\rb\r".to_string() + &x(300) + "\r\n",
+            "a\r\rb\r".to_string() + &x(300),
+        ),
+        ("end\r".to_string(), "end\r".to_string()),
+    ];
+    let input: String = lines.iter().map(|(written, _)| written.as_str()).collect();
+    let expected: String = lines
+        .iter()
+        .map(|(_, read)| echoed(read))
+        .collect::<String>()
+        + "the end\n";
+
+    let ran = run(&input, &[]);
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), expected);
+    assert_eq!(ran.status.code(), Some(0));
+
+    let full = run(&(x(255) + "\n" + &x(255)), &[]);
+    assert_eq!(
+        String::from_utf8_lossy(&full.stdout),
+        echoed(&x(255)) + &echoed(&x(255)) + "the end\n"
+    );
+
+    let ends_on_a_return = run(&(x(254) + "\r"), &[]);
+    assert_eq!(
+        String::from_utf8_lossy(&ends_on_a_return.stdout),
+        echoed(&(x(254) + "\r")) + "the end\n"
+    );
+
+    let too_long = run(&(x(601) + "\nok\n"), &[]);
+    assert!(too_long.stdout.is_empty());
+    assert_eq!(
+        String::from_utf8_lossy(&too_long.stderr),
+        "a line is longer than a string can hold\n"
+    );
+
+    let return_past_the_room = run(&(x(600) + "\ry\n"), &[]);
+    assert_eq!(
+        String::from_utf8_lossy(&return_past_the_room.stderr),
+        "a line is longer than a string can hold\n"
+    );
+
+    let fits_before_its_return = run(&(x(600) + "\r\nok"), &[]);
+    assert_eq!(
+        String::from_utf8_lossy(&fits_before_its_return.stdout),
+        echoed(&x(600)) + &echoed("ok") + "the end\n"
+    );
+
+    fs::remove_dir_all(output).ok();
+}
+
 /// Environment variables to run a program with, as names and values.
 type Variables<'v> = &'v [(&'v str, &'v str)];
 

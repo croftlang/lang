@@ -1,6 +1,7 @@
 /* The Croft runtime: strings, arguments, the console and contract failures. C89. */
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include "croft.h"
 
 static int argument_count = 0;
@@ -721,16 +722,81 @@ void croft_console_print_error(croft_string_view text, croft_unit *out)
    stops the program rather than being cut short. */
 void croft_console_read_line(croft_bool *present, char *out, croft_length *length, croft_length capacity)
 {
+#ifndef __Z88DK
+    /* A part of the line at a time, through fgets, which takes the stream's
+       lock once rather than once a character as getchar does. */
+    char part[256];
+    size_t end;
+    size_t room;
+    croft_bool read = 0;
+    croft_bool full = 0;
+    croft_bool more = 1;
+    croft_bool newline;
+    croft_bool held = 0;
+
+    /* What Console.write wrote, such as a question, goes out before the
+       answer is read. */
+    fflush(stdout);
+    *length = 0;
+    while (more) {
+        /* fgets leaves the bytes past the zero it ends with alone, so the
+           "\n"s set here show which zero is its end when the line holds a
+           zero byte of its own. */
+        memset(part, '\n', sizeof part);
+        if (fgets(part, (int) sizeof part, stdin) == NULL) {
+            break;
+        }
+        read = 1;
+        end = strlen(part);
+        while (end + 1 < sizeof part && !(part[end + 1] == '\n' && (end + 2 == sizeof part || part[end + 2] == '\n'))) {
+            end += 1 + strlen(part + end + 1);
+        }
+        newline = end > 0 && part[end - 1] == '\n';
+        more = !newline && end + 1 == sizeof part;
+        if (newline) {
+            end--;
+        }
+
+        /* A "\r" that ended the last part is kept unless this part is the
+           "\n" after it. */
+        if (held && !(newline && end == 0)) {
+            if (*length == capacity) {
+                full = 1;
+            } else {
+                out[*length] = '\r';
+                (*length)++;
+            }
+        }
+        held = 0;
+        if (end > 0 && part[end - 1] == '\r' && (newline || more)) {
+            held = more;
+            end--;
+        }
+
+        room = (size_t) (capacity - *length);
+        if (end > room) {
+            full = 1;
+            end = room;
+        }
+        memcpy(out + *length, part, end);
+        *length += (croft_length) end;
+    }
+
+    /* A "\r" just before the end of the input is part of the line. */
+    if (held) {
+        if (*length == capacity) {
+            full = 1;
+        } else {
+            out[*length] = '\r';
+            (*length)++;
+        }
+    }
+#else
     int character;
     int next;
     croft_bool read = 0;
     croft_bool full = 0;
 
-    /* What Console.write wrote, such as a question, goes out before the
-       answer is read. */
-#ifndef __Z88DK
-    fflush(stdout);
-#endif
     *length = 0;
     for (;;) {
         character = getchar();
@@ -757,6 +823,7 @@ void croft_console_read_line(croft_bool *present, char *out, croft_length *lengt
         out[*length] = (char) character;
         (*length)++;
     }
+#endif
 
     CROFT_CHECK(!full, "a line is longer than a string can hold");
     *present = read;
