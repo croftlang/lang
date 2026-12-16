@@ -66,19 +66,17 @@ unsigned long croft_bytes_hash(croft_bytes_view bytes)
 void croft_bytes_join(croft_bytes_view a, croft_bytes_view b, unsigned char *out, croft_length *length, croft_length capacity)
 {
     croft_length index;
-    croft_length kept = a.length < capacity ? a.length : capacity;
-    croft_length added = b.length < capacity - kept ? b.length : (croft_length) (capacity - kept);
-    for (index = added; index > 0; index--) {
-        out[kept + index - 1] = b.items[index - 1];
+    CROFT_CHECK(a.length <= capacity && b.length <= capacity - a.length,
+                "joined bytes are longer than bytes can hold");
+    for (index = b.length; index > 0; index--) {
+        out[a.length + index - 1] = b.items[index - 1];
     }
     if (a.items != out) {
-        for (index = 0; index < kept; index++) {
+        for (index = 0; index < a.length; index++) {
             out[index] = a.items[index];
         }
     }
-    *length = (croft_length) (kept + added);
-    CROFT_CHECK(a.length <= capacity && b.length <= capacity - a.length,
-                "joined bytes are longer than bytes can hold");
+    *length = (croft_length) (a.length + b.length);
 }
 
 /* number as a byte, which must be from 0 to 255. */
@@ -94,10 +92,8 @@ void croft_bytes_add(croft_bytes_view bytes, croft_int byte, unsigned char *out,
     croft_bytes_copy(bytes, out, length, capacity);
     kept = croft_byte(byte);
     CROFT_CHECK(bytes.length < capacity, "bytes are full");
-    if (bytes.length < capacity) {
-        out[*length] = kept;
-        (*length)++;
-    }
+    out[*length] = kept;
+    (*length)++;
 }
 
 /* The bytes with the one at index changed, or as they were when there is no
@@ -143,11 +139,9 @@ void croft_bytes_add_u16(croft_bytes_view bytes, croft_int value, croft_bool big
     croft_bytes_copy(bytes, out, length, capacity);
     CROFT_CHECK(value >= 0 && value <= 65535, "a number in two bytes is from 0 to 65535");
     CROFT_CHECK(fits, "bytes are full");
-    if (fits) {
-        out[*length] = big ? high : low;
-        out[*length + 1] = big ? low : high;
-        *length = (croft_length) (*length + 2);
-    }
+    out[*length] = big ? high : low;
+    out[*length + 1] = big ? low : high;
+    *length = (croft_length) (*length + 2);
 }
 
 /* Copies forwards, so out may be where bytes is borrowed from. */

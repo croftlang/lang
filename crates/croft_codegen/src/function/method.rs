@@ -336,7 +336,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         ));
 
         self.open(format!(
-            "for ({index} = 0; {index} < croft_argument_count() && {index} < {capacity}; {index}++)"
+            "for ({index} = 0; {index} < croft_argument_count(); {index}++)"
         ));
 
         self.line(format!(

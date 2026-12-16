@@ -300,15 +300,12 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         // Found, or not found with room left.
         self.line(format!("CROFT_CHECK({index} < {capacity}, {full});"));
-        self.open(format!("if ({index} < {capacity})"));
         self.line(format!("{map}.values[{index}] = {value};"));
 
         self.open(format!("if ({index} == {map}.length)"));
         self.line(format!("{map}.keys[{index}] = {key};"));
         self.line(format!("{map}.length++;"));
         self.note_added(map, &found, ty);
-        self.close();
-
         self.close();
     }
 }

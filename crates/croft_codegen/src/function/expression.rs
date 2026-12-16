@@ -357,8 +357,8 @@ impl<'g, 'a> Writer<'g, 'a> {
 
     /// Writes `source`, of type `from`, into `target`, of type `to`, which
     /// differ at most in the bounds of their strings, `Bytes` and lists. A
-    /// string, `Bytes` or list longer than `to` has room for is cut short,
-    /// and stops the program.
+    /// string, `Bytes` or list longer than `to` has room for stops the
+    /// program.
     pub fn copy_into(&mut self, target: &str, source: &str, from: &Type, to: &Type) {
         self.note_result(target, from);
 
@@ -509,7 +509,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                 "CROFT_CHECK({source}.length <= {room}, {message});"
             ));
 
-            format!("({source}.length < {room} ? {source}.length : {room})")
+            format!("{source}.length")
         };
 
         self.line(format!("{target}.length = {length};"));

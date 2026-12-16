@@ -3362,7 +3362,7 @@ fn copies_no_list_to_add_to_it() {
     let check = function_body(&program, "void Appends_Check_run(");
 
     assert!(
-        check.contains("            t.items[t.length] = (v_i * 2);"),
+        check.contains("        t.items[t.length] = (v_i * 2);"),
         "{check}"
     );
 
@@ -6945,4 +6945,49 @@ fn leaves_out_range_checks_every_call_proves() {
     }
 
     fs::remove_dir_all(checked).ok();
+}
+
+/// A failed check never comes back, so the C written after one doesn't
+/// test the same thing again before writing: adding to a full list, set or
+/// map, and copying a list into a smaller one, write straight after their
+/// check.
+#[test]
+fn writes_straight_after_a_check() {
+    for (name, target) in [
+        ("collections", "test"),
+        ("growing_lists", "test"),
+        ("map_updates", "test"),
+        ("more_lists", "test"),
+        ("appends", "test"),
+    ] {
+        let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/programs")
+            .join(name);
+
+        let output = generate(&source, target, &format!("checked_writes_{name}"));
+        let program = fs::read_to_string(output.join("program.c")).expect("program.c");
+        let lines: Vec<&str> = program.lines().map(str::trim).collect();
+
+        for pair in lines.windows(2) {
+            let Some(checked) = pair[0]
+                .strip_prefix("CROFT_CHECK(")
+                .and_then(|rest| rest.split(", ").next())
+            else {
+                continue;
+            };
+
+            for part in checked.split(" || ").flat_map(|part| part.split(" && ")) {
+                let part = part.trim_matches(['(', ')']);
+
+                assert!(
+                    !pair[1].contains(part),
+                    "{name}: {part} tested again after its check:\n{}\n{}",
+                    pair[0],
+                    pair[1]
+                );
+            }
+        }
+
+        fs::remove_dir_all(output).ok();
+    }
 }

@@ -125,9 +125,9 @@ impl<'g, 'a> Writer<'g, 'a> {
     /// `list.split(lambda)`: the items between those the lambda gives back
     /// `true` for, as one list each. Those items are dropped. Every group is
     /// kept, empty ones too, so there is always one more group than there
-    /// are matching items. A group can't outgrow the list, but there can be more groups
-    /// than the list of them has room for, which stops the program;
-    /// otherwise the rest of the items join the last group.
+    /// are matching items. A group can't outgrow the list, but there can be
+    /// more groups than the list of them has room for, which stops the
+    /// program.
     pub(super) fn split_list(
         &mut self,
         list: &str,
@@ -156,10 +156,8 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.open(format!("if ({value})"));
         let full = self.full_message(ty, capacity, "a list is full");
         self.line(format!("CROFT_CHECK({temp}.length < {capacity}, {full});"));
-        self.open(format!("if ({temp}.length < {capacity})"));
         self.line(format!("{temp}.items[{temp}.length].length = 0;"));
         self.line(format!("{temp}.length++;"));
-        self.close();
         self.close();
 
         self.open("else");
