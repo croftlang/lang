@@ -376,12 +376,9 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         self.line(format!("CROFT_CHECK({temp}.length < {capacity}, {full});"));
 
-        self.open(format!("if ({temp}.length < {capacity})"));
-
         let given = format!("{second}.items[{index}]");
         self.copy_into(&slot, &given, &second_item, &item);
         self.line(format!("{temp}.length++;"));
-        self.close();
         self.close();
 
         temp

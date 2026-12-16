@@ -346,11 +346,9 @@ impl<'g, 'a> Writer<'g, 'a> {
         let full = self.full_message(&ty, capacity, "a list is full");
         self.line(format!("CROFT_CHECK({temp}.length < {capacity}, {full});"));
 
-        self.open(format!("if ({temp}.length < {capacity})"));
         let slot = format!("{temp}.items[{temp}.length]");
         self.copy_into(&slot, &added, &given, &kept);
         self.line(format!("{temp}.length++;"));
-        self.close();
 
         temp
     }
@@ -686,11 +684,9 @@ impl<'g, 'a> Writer<'g, 'a> {
             "CROFT_CHECK({target}.length < {capacity}, {full});"
         ));
 
-        self.open(format!("if ({target}.length < {capacity})"));
         let slot = format!("{target}.items[{target}.length]");
         self.copy_into(&slot, &added, &given, item);
         self.line(format!("{target}.length++;"));
-        self.close();
     }
 
     /// Adds every item of the list `more` to the end of `target`, a list of
@@ -715,12 +711,10 @@ impl<'g, 'a> Writer<'g, 'a> {
             "CROFT_CHECK({target}.length < {capacity}, {full});"
         ));
 
-        self.open(format!("if ({target}.length < {capacity})"));
         let slot = format!("{target}.items[{target}.length]");
         let given = format!("{more}.items[{index}]");
         self.copy_into(&slot, &given, &more_item, item);
         self.line(format!("{target}.length++;"));
-        self.close();
         self.close();
     }
 

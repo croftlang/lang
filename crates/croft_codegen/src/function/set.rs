@@ -146,9 +146,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             "CROFT_CHECK({index} < {set}.length || {set}.length < {capacity}, {full});"
         ));
 
-        self.open(format!(
-            "if ({index} == {set}.length && {set}.length < {capacity})"
-        ));
+        self.open(format!("if ({index} == {set}.length)"));
 
         self.line(format!("{set}.items[{index}] = {item};"));
         self.line(format!("{set}.length++;"));

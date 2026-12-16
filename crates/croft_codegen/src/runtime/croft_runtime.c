@@ -102,19 +102,17 @@ unsigned long croft_string_hash(croft_string_view text)
 void croft_string_join(croft_string_view a, croft_string_view b, char *out, croft_length *length, croft_length capacity)
 {
     croft_length index;
-    croft_length kept = a.length < capacity ? a.length : capacity;
-    croft_length added = b.length < capacity - kept ? b.length : (croft_length) (capacity - kept);
-    for (index = added; index > 0; index--) {
-        out[kept + index - 1] = b.text[index - 1];
+    CROFT_CHECK(a.length <= capacity && b.length <= capacity - a.length,
+                "joined text is longer than a string can hold");
+    for (index = b.length; index > 0; index--) {
+        out[a.length + index - 1] = b.text[index - 1];
     }
     if (a.text != out) {
-        for (index = 0; index < kept; index++) {
+        for (index = 0; index < a.length; index++) {
             out[index] = a.text[index];
         }
     }
-    *length = (croft_length) (kept + added);
-    CROFT_CHECK(a.length <= capacity && b.length <= capacity - a.length,
-                "joined text is longer than a string can hold");
+    *length = (croft_length) (a.length + b.length);
 }
 
 /* Adds text to the end of the string at out, which holds *length
@@ -241,48 +239,39 @@ void croft_string_replace(croft_string_view text, croft_string_view from, croft_
     croft_length at = 0;
     croft_length kept = 0;
     croft_length index;
-    croft_bool fits = 1;
-    croft_string_view rest;
+    croft_string_view part;
     while (at < text.length) {
-        rest = croft_string_part(text, at, text.length);
-        if (from.length > 0 && croft_string_starts_with(rest, from)) {
-            for (index = 0; index < to.length; index++) {
-                if (kept < capacity) {
-                    out[kept++] = to.text[index];
-                } else {
-                    fits = 0;
-                }
-            }
+        part = croft_string_view_from(text.text + at, 1);
+        if (from.length > 0 && croft_string_starts_with(croft_string_part(text, at, text.length), from)) {
+            part = to;
             at = (croft_length) (at + from.length);
         } else {
-            if (kept < capacity) {
-                out[kept++] = text.text[at];
-            } else {
-                fits = 0;
-            }
             at++;
+        }
+        CROFT_CHECK(part.length <= capacity - kept, "replaced text is longer than a string can hold");
+        for (index = 0; index < part.length; index++) {
+            out[kept++] = part.text[index];
         }
     }
     *length = kept;
-    CROFT_CHECK(fits, "replaced text is longer than a string can hold");
 }
 
-/* Text written count times, one after another, stopping once out is full.
-   Whether it fits compares count with how many times text fits, so a count
-   up to the end of croft_int is never multiplied. */
+/* Text written count times, one after another. Whether it fits is checked
+   first, comparing count with how many times text fits, so a count up to
+   the end of croft_int is never multiplied. */
 void croft_string_repeat(croft_string_view text, croft_int count, char *out, croft_length *length, croft_length capacity)
 {
     croft_length kept = 0;
     croft_length index;
     croft_int round;
-    for (round = 0; round < count && text.length > 0 && kept < capacity; round++) {
-        for (index = 0; index < text.length && kept < capacity; index++) {
+    CROFT_CHECK(count <= 0 || text.length == 0 || count <= (croft_int) (capacity / text.length),
+                "repeated text is longer than a string can hold");
+    for (round = 0; round < count && text.length > 0; round++) {
+        for (index = 0; index < text.length; index++) {
             out[kept++] = text.text[index];
         }
     }
     *length = kept;
-    CROFT_CHECK(count <= 0 || text.length == 0 || count <= (croft_int) (capacity / text.length),
-                "repeated text is longer than a string can hold");
 }
 
 /* Text made width characters long with the characters of fill, over and
@@ -292,24 +281,22 @@ void croft_string_repeat(croft_string_view text, croft_int count, char *out, cro
 void croft_string_pad(croft_string_view text, croft_int width, croft_string_view fill, croft_bool before, char *out,
                       croft_length *length, croft_length capacity)
 {
-    croft_int missing = width > (croft_int) text.length ? width - (croft_int) text.length : 0;
-    croft_int added;
-    croft_length kept = 0;
-    croft_length index;
-    if (!before) {
-        croft_string_copy(text, out, &kept, capacity);
-    }
-    for (added = 0; fill.length > 0 && added < missing && kept < capacity; added++) {
-        out[kept++] = fill.text[added % fill.length];
-    }
-    if (before) {
-        for (index = 0; index < text.length && kept < capacity; index++) {
-            out[kept++] = text.text[index];
-        }
-    }
-    *length = kept;
+    croft_length missing;
+    croft_length added;
+    croft_length kept;
     CROFT_CHECK(CROFT_MAX(width, (croft_int) text.length) <= (croft_int) capacity,
                 "padded text is longer than a string can hold");
+    missing = width > (croft_int) text.length ? (croft_length) (width - (croft_int) text.length) : 0;
+    if (fill.length == 0) {
+        missing = 0;
+    }
+    kept = before ? missing : 0;
+    croft_string_copy(text, out + kept, length, capacity);
+    kept = before ? 0 : text.length;
+    for (added = 0; added < missing; added++) {
+        out[kept + added] = fill.text[added % fill.length];
+    }
+    *length = (croft_length) (text.length + missing);
 }
 
 /* The line of text that starts at *at, without its "\n" or "\r\n", still

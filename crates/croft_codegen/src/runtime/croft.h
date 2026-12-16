@@ -139,12 +139,15 @@ typedef struct {
 #define CROFT_SLOT(hash, shift) \
     ((croft_length) ((((unsigned long) (hash) * 2654435761UL) & 0xFFFFFFFFUL) >> (shift)))
 
-/* Stops the program when a contract is broken. GCC and Clang are told it
-   never comes back, which they can't see from program.c: after a check
-   they then know it passed, so the code past it can skip a second test
-   and loops can be vectorised. */
+/* Stops the program when a contract is broken. GCC, Clang and SDCC are
+   told it never comes back, which they can't see from program.c: after a
+   check they then know it passed, so the code past it can skip a second
+   test and loops can be vectorised, and SDCC leaves out what a call that
+   came back would need. */
 #if defined(__GNUC__)
 __attribute__((noreturn))
+#elif defined(__SDCC)
+_Noreturn
 #endif
 void croft_fail(const char *message);
 

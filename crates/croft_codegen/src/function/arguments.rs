@@ -248,14 +248,10 @@ impl<'g, 'a> Writer<'g, 'a> {
         let fitted = self.raw_variable("view", c_type);
 
         self.line(format!("{fitted} = {view};"));
-        self.open(format!("if ({fitted}.length > {room})"));
 
         self.line(format!(
-            "CROFT_CHECK(0, \"{callee}: {name} is longer than {room} {unit}\");"
+            "CROFT_CHECK({fitted}.length <= {room}, \"{callee}: {name} is longer than {room} {unit}\");"
         ));
-
-        self.line(format!("{fitted}.length = {room};"));
-        self.close();
 
         fitted
     }

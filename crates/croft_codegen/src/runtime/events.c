@@ -18,11 +18,9 @@ void croft_events_rollback(croft_u16 mark)
 void croft_events_push(const croft_event *event)
 {
     CROFT_CHECK(croft_event_count < CROFT_EVENT_CAPACITY, "too many events at once");
-    if (croft_event_count < CROFT_EVENT_CAPACITY) {
-        croft_events[croft_event_count] = *event;
-        croft_events[croft_event_count].kept = 0;
-        croft_event_count++;
-    }
+    croft_events[croft_event_count] = *event;
+    croft_events[croft_event_count].kept = 0;
+    croft_event_count++;
 }
 
 /* A queued event, for a factory to fill in what only its finished aggregate knows. */
