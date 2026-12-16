@@ -317,7 +317,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 /// `if`, `match` or loop that could hold a `set`, and no `issue` or `emit`.
 /// Calls are fine, since a function or operation called can only `set` its
 /// own names.
-fn sets_nothing(value: &Expr) -> bool {
+pub(super) fn sets_nothing(value: &Expr) -> bool {
     let mut nothing = true;
 
     each_part(value, &mut |part| {

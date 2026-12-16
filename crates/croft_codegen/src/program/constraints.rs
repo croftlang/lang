@@ -1,6 +1,7 @@
 //! Run-time checks of `where` constraints: on a function's arguments when it
-//! starts, on a port or repository operation's arguments when it is called, on
-//! its result before it returns, on a value's fields when it is built and
+//! starts, but for any `Range` every call proved (see `proven_ranges.rs`),
+//! on a port or repository operation's arguments when it is called, on its
+//! result before it returns, on a value's fields when it is built and
 //! against its invariants, on a variant's fields when it is built, and of a
 //! port's contract when an adapter's operation starts. Each check is its own
 //! function.

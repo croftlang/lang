@@ -53,6 +53,9 @@ pub struct Generator<'a> {
     pub(crate) sorts: RefCell<Vec<(String, String, String)>>,
     /// Debug-build constraint checks: each one's prototype and definition.
     pub(crate) checks: RefCell<Vec<(String, String)>>,
+    /// The argument check of each function whose calls may prove some of
+    /// it, put in place once every call is written.
+    pub(crate) proven_ranges: RefCell<Vec<crate::program::proven_ranges::ProvenCheck>>,
     /// Types whose field-constraint check has been generated.
     pub(crate) checked_types: RefCell<HashSet<Resolved>>,
     /// The capacities of the `croft_text_N` structs string fields are kept in.
@@ -294,6 +297,7 @@ impl<'a> Generator<'a> {
             debugged: RefCell::default(),
             sorts: RefCell::default(),
             checks: RefCell::default(),
+            proven_ranges: RefCell::default(),
             checked_types: RefCell::default(),
             texts: RefCell::default(),
             long_texts: RefCell::default(),

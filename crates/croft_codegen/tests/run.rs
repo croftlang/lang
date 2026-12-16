@@ -6853,3 +6853,96 @@ fn makes_a_large_result_in_its_callers_place() {
 
     run_target_with_indexes_checked("large_results", "test");
 }
+
+/// The cases of the `proven_ranges` program, the same as its z88dk test
+/// runs, with what each prints and how it exits.
+const PROVEN_RANGES: [(&str, i32, &str); 14] = [
+    ("square 3", 0, "385 9 9 49"),
+    ("square 50", 0, "385 2500 2500 49"),
+    (
+        "square 51",
+        1,
+        "Start.run: let kept must satisfy Range(0, 50)",
+    ),
+    (
+        "square -5",
+        1,
+        "Start.run: let kept must satisfy Range(0, 50)",
+    ),
+    (
+        "square 200",
+        1,
+        "Start.run: let kept must satisfy Range(0, 50)",
+    ),
+    ("halved 100", 0, "50 20"),
+    ("halved 101", 1, "halved: n must satisfy Range(0, 100)"),
+    ("halved -1", 1, "halved: n must satisfy Range(0, 100)"),
+    ("second 2", 0, "20"),
+    ("second 4", 0, "20"),
+    ("second 1", 1, "second: items must satisfy Length(2, 4)"),
+    ("second 0", 1, "second: items must satisfy Length(2, 4)"),
+    ("tripled 100", 0, "300 15"),
+    ("tripled 101", 1, "tripled: n must satisfy Range(0, 100)"),
+];
+
+/// A function leaves out the `Range` check every call to it has already
+/// made, and keeps any check a call can't prove, or that a call through a
+/// value needs.
+#[test]
+fn leaves_out_range_checks_every_call_proves() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/proven_ranges");
+    let checked = generate(&source, "test", "proven_ranges");
+    let program = fs::read_to_string(checked.join("program.c")).expect("program.c");
+
+    // The C compiler is still told the `Range` holds, as a check would.
+    let square = function_body(&program, "void Proven_square(");
+    assert!(!square.contains("croft_check"), "{square}");
+    assert!(
+        square.contains("CROFT_ASSUME(p_n >= 0L && p_n <= 100L);"),
+        "{square}"
+    );
+    assert!(!program.contains("croft_check_Proven_square"), "{program}");
+    assert!(!program.contains("croft_proven_"), "{program}");
+
+    for kept in [
+        "croft_check_Proven_halved(p_n);",
+        "croft_check_rest_Proven_second(p_items);",
+        "croft_check_Proven_tripled(p_n);",
+    ] {
+        assert!(program.contains(kept), "program.c lacks {kept}");
+    }
+
+    if !has_c_compiler() {
+        fs::remove_dir_all(checked).ok();
+        return;
+    }
+
+    let built = compile(&checked, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    for (arguments, code, printed) in PROVEN_RANGES {
+        let ran = std::process::Command::new(checked.join("program"))
+            .args(arguments.split(' '))
+            .output()
+            .expect("it runs");
+
+        let found = format!(
+            "{}{}",
+            String::from_utf8_lossy(&ran.stdout),
+            String::from_utf8_lossy(&ran.stderr)
+        );
+
+        assert_eq!(
+            (ran.status.code(), found.trim()),
+            (Some(code), printed),
+            "{arguments}"
+        );
+    }
+
+    fs::remove_dir_all(checked).ok();
+}
