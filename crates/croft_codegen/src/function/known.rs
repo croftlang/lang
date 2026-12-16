@@ -7,8 +7,9 @@
 //! items in registers across a loop.
 //!
 //! How a list was made counts too: a list literal has as many items as it's
-//! written with, and a `let` that `set` only ever gives a copy of itself
-//! with one item changed keeps as many as its first value had.
+//! written with, a function's result has at least as many as its `Length`
+//! allows, and a `let` that `set` only ever gives a copy of itself with one
+//! item changed keeps as many as its first value had.
 
 use croft_analysis::symbols::SymbolKind;
 use croft_analysis::{Meaning, Type};
@@ -31,8 +32,17 @@ impl<'g, 'a> Writer<'g, 'a> {
                 let (c, _) = self.lookup(name)?;
                 self.fewest.get(&c).copied()
             }
-            // `set` changes one item, so the list keeps every place it had.
             ExprKind::Call(callee, arguments) => {
+                // A function checks its result's `Length` wherever it gives
+                // one back, so the list it gives has at least that many.
+                if let Some(Meaning::Declared(found)) = self.gen.facts.meaning(list.id) {
+                    let decl = self.gen.checked_result(found)?;
+                    let written = (found.context.as_str(), None);
+
+                    return self.fewest_allowed(written, &decl.return_constraints);
+                }
+
+                // `set` changes one item, so the list keeps every place it had.
                 let ExprKind::Field(receiver, method) = &callee.kind else {
                     return None;
                 };

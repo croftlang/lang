@@ -3078,8 +3078,8 @@ fn sets_items_of_lists() {
     fs::remove_dir_all(checked_output).ok();
 }
 
-/// `get` and `set` at places a list is known to have, from a `Length` or
-/// the items it was made with, give the same answers as at places it may
+/// `get` and `set` at places a list is known to have, from a `Length`, a
+/// function's result `Length` or the items it was made with, give the same answers as at places it may
 /// not have.
 #[test]
 fn reads_and_sets_known_places() {
@@ -3136,6 +3136,16 @@ fn reads_known_places_with_no_test() {
     let doubled = function_body(&checked_c, "void Places_Check_doubled(");
     assert!(!doubled.contains("no place to set at"), "{doubled}");
     assert!(!doubled.contains("croft_option"), "{doubled}");
+
+    // A list a function gave back has the places its result's `Length`
+    // says; only the read past them keeps its option.
+    let returned = function_body(&checked_c, "void Places_Check_returned(");
+    assert!(!returned.contains("no place to set at"), "{returned}");
+    assert_eq!(
+        returned.matches("croft_option_int ").count(),
+        1,
+        "{returned}"
+    );
 
     fs::remove_dir_all(checked).ok();
 }

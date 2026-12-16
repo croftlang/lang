@@ -17,7 +17,7 @@ use croft_analysis::builtin_members::zero_argument_method;
 use croft_analysis::symbols::SymbolKind;
 use croft_analysis::types::Resolved;
 use croft_analysis::{whole_binary, whole_unary, Meaning, Type};
-use croft_syntax::ast::{BinaryOp, ConstraintUse, Expr, ExprKind, UnaryOp};
+use croft_syntax::ast::{BinaryOp, ConstraintUse, Expr, ExprKind, FunctionDecl, UnaryOp};
 
 use super::Writer;
 use crate::types::bounds::is_string;
@@ -452,11 +452,12 @@ impl<'g, 'a> Writer<'g, 'a> {
 }
 
 impl<'a> crate::Generator<'a> {
-    /// The values a call to `function` can give back, from its result's
-    /// `Range`: the function checks its result against it wherever it gives
-    /// one back, so the caller only ever sees values inside it. A function
-    /// running as a task gives back its result in steps, so it's left out.
-    pub fn result_range(&self, function: &Resolved) -> Option<Span> {
+    /// The declaration of `function` when a call to it gives back only
+    /// what its result's constraints allow: the function checks its result
+    /// against them wherever it gives one back. A function running as a
+    /// task gives back its result in steps, so it's left out, as are
+    /// generic functions and functions with no body.
+    pub fn checked_result(&self, function: &Resolved) -> Option<&'a FunctionDecl> {
         let gives_back = matches!(
             function.kind,
             SymbolKind::Function | SymbolKind::Translation | SymbolKind::Operation
@@ -473,6 +474,15 @@ impl<'a> crate::Generator<'a> {
         if decl.body.is_none() || !decl.type_parameters.is_empty() {
             return None;
         }
+
+        Some(decl)
+    }
+
+    /// The values a call to `function` can give back, from its result's
+    /// `Range`, when its result is checked (`checked_result`), so the caller
+    /// only ever sees values inside it.
+    pub fn result_range(&self, function: &Resolved) -> Option<Span> {
+        let decl = self.checked_result(function)?;
 
         let (low, high) = declared_range(
             self.program,
