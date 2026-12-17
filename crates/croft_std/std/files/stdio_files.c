@@ -1048,9 +1048,14 @@ void croft_files_list(croft_string_view folder, croft_result_list_string_error *
 }
 
 /* How many files `open` keeps open at once: one for each task, or as many
-   as C promises a program can open. */
+   as C promises a program can open. z88dk's `FOPEN_MAX` is the address of
+   a symbol its linker fills in, so it can't size an array. There a program
+   has 10 files open at most unless it asks for more, and stdin, stdout and
+   stderr take three of them, which leaves 7. */
 #ifdef CROFT_TASK_SLOTS
 #define OPEN_FILES CROFT_TASK_SLOTS
+#elif defined(__Z88DK)
+#define OPEN_FILES 7
 #else
 #define OPEN_FILES FOPEN_MAX
 #endif
@@ -1139,8 +1144,10 @@ void croft_files_open(croft_string_view path, croft_result_Std_Files_File_error 
     }
 
     /* Parts go straight into the program's bytes, without stdio's buffer
-       in between. */
+       in between. z88dk's stdio has no `setvbuf`, so it's left out there. */
+#ifdef _IONBF
     setvbuf(file, 0, _IONBF, 0);
+#endif
 
     opened[place] = (opened[place] + 1) % MOST_OPENED;
     open_files[place] = file;
