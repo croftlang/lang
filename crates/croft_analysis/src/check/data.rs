@@ -5,9 +5,10 @@ use std::collections::HashSet;
 use croft_syntax::ast::{
     EnumDecl, Expr, ExprKind, Identifier, IdentityDecl, Invariant, Path, ValueDecl,
 };
+use croft_syntax::Span;
 
 use super::constraints::ConstraintPlace;
-use super::{Checker, Scope};
+use super::{Checker, Resolved, Scope};
 use crate::facts::{BuiltinName, Reference};
 use crate::program::{identifies, Context};
 use crate::symbols::SymbolKind;
@@ -80,10 +81,42 @@ impl<'a> Checker<'a> {
 
         match expr_path(error) {
             Some(path) => {
-                self.expect_kind(scope, &path, &[SymbolKind::Error], "an error");
+                let found = self.expect_kind(scope, &path, &[SymbolKind::Error], "an error");
+
+                if let Some(found) = found {
+                    self.check_invariant_error_is_own(scope, &found, error.span);
+                }
             }
             None => self.error("expected the name of an error", error.span),
         }
+    }
+
+    /// An aggregate's commands and factories fail only with its own errors,
+    /// so an invariant of the aggregate or one of its entities has to name
+    /// one of them: `Board.Error` is all they can pass up.
+    fn check_invariant_error_is_own(&mut self, scope: &Scope, error: &Resolved, span: Span) {
+        let Some(aggregate) = scope.aggregate else {
+            return;
+        };
+
+        let context = &scope.context.name.name;
+
+        let Some(own) = self.lookup(context, &format!("{aggregate}.Error")) else {
+            return;
+        };
+
+        let (own, error) = (Type::Named(own), Type::Named(error.clone()));
+
+        if self.accepts(&own, &error) {
+            return;
+        }
+
+        let message = format!(
+            "`{own}` doesn't include `{error}`, so this invariant can't fail with it: declare the \
+             error in `{aggregate}`"
+        );
+
+        self.error(message, span);
     }
 
     /// An enum's variants are each declared once, and what it includes is an
