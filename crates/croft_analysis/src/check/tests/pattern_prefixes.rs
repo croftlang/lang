@@ -153,3 +153,53 @@ fn reports_anything_in_front_of_a_built_in_variant_or_the_wildcard() {
         "`_` stands for every variant left, so write it without `Coin.` in front",
     );
 }
+
+#[test]
+fn reports_anything_in_front_of_the_wildcard_at_any_depth() {
+    let cases: [(&str, &[&str], &str); 4] = [
+        (
+            "Option<Coin>",
+            &["Some(Coin.Copper) -> 1", "Some(Coin._) -> 2", "None -> 0"],
+            "Coin",
+        ),
+        (
+            "Option<Purse>",
+            &[
+                "Some(Holds(Shop.Coin._)) -> 1",
+                "Some(Empty) -> 2",
+                "None -> 0",
+            ],
+            "Shop.Coin",
+        ),
+        (
+            "Result<Int, DoorError>",
+            &["Ok(n) -> n", "Err(DoorError._) -> 1"],
+            "DoorError",
+        ),
+        (
+            "Result<Int, Short>",
+            &["Ok(n) -> n", "Err(Short { coin: Coin._ }) -> 1"],
+            "Coin",
+        ),
+    ];
+
+    for (ty, arms, front) in cases {
+        let source =
+            matching(ty, arms).replace("fn count(", "error Short { coin: Coin }\nfn count(");
+
+        assert_error(
+            &source,
+            &format!("`_` stands for every variant left, so write it without `{front}.` in front"),
+        );
+    }
+}
+
+#[test]
+fn reports_a_wildcard_naming_fields_at_any_depth() {
+    let arms = ["Some(Copper) -> 1", "Some(_(n)) -> n", "None -> 0"];
+
+    assert_error(
+        &matching("Option<Coin>", &arms),
+        "`_` stands for several variants, so it can't name their fields",
+    );
+}
