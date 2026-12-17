@@ -104,59 +104,63 @@ const FLOAT_LIBRARY: &str = "-lm";
 /// that zsdcc builds in a minute or two. `values`, `more_lists`, `more_text`,
 /// `bounded_lists`, `bounded_bytes` and `encoding` run too, but take zsdcc from several
 /// minutes to a quarter of an hour each.
+///
+/// They're listed slowest first, as zsdcc took on a 4-core machine, so the
+/// slow ones start straight away and the quick ones fill the gaps after.
+/// Put a new program where its time fits.
 const PROGRAMS: [&str; 52] = [
-    "borrowed_strings",
+    "string_appends",
+    "text_codes",
+    "records_in_place",
+    "list_split",
+    "changes_in_place",
+    "copied_in_parts",
     "bounded_strings",
     "c_names",
-    "chains",
-    "changes_in_place",
-    "channels",
-    "closures",
+    "loop_counters",
+    "results_in_place",
+    "constraint_arguments",
+    "format_codes",
+    "error_fields_of_errors",
+    "string_split_full",
+    "list_set",
     "commands_that_can_fail",
     "commands_that_cant_fail",
-    "constant_order",
-    "constraint_arguments",
-    "copied_in_parts",
-    "results_in_place",
-    "early_returns",
-    "error_fields_of_errors",
-    "factories",
-    "factory_early_returns",
-    "failing_constraints",
-    "flags",
-    "float_conversions",
-    "float_ranges",
-    "float_text",
-    "floats",
-    "format_codes",
-    "game",
-    "generic_contexts",
-    "generics",
-    "interpolation",
-    "list_set",
-    "list_split",
+    "channels",
+    "signatures",
     "long_items",
+    "closures",
+    "sorting_numbers",
+    "borrowed_strings",
+    "chains",
     "long_text",
-    "loop_counters",
-    "mapped_map_keys",
-    "narrow_numbers",
-    "places_past_room",
-    "records_in_place",
-    "repository_adapter",
-    "repository_operations",
     "results",
     "service_signatures",
-    "signatures",
-    "sizes",
-    "sorting_numbers",
-    "string_appends",
-    "string_part_ends",
-    "string_split_full",
+    "narrow_numbers",
+    "repository_operations",
+    "flags",
+    "factory_early_returns",
     "tasks",
-    "text_codes",
-    "text_numbers",
+    "repository_adapter",
+    "factories",
+    "interpolation",
+    "game",
+    "float_conversions",
+    "generic_contexts",
+    "mapped_map_keys",
     "whole_decimals",
+    "constant_order",
+    "generics",
+    "string_part_ends",
+    "float_ranges",
+    "early_returns",
     "whole_floats",
+    "places_past_room",
+    "floats",
+    "text_numbers",
+    "failing_constraints",
+    "float_text",
+    "sizes",
 ];
 
 /// The arguments for each run of the `arithmetic` program, the same as its
@@ -481,6 +485,26 @@ fn repeats_and_pads_text_where_int_has_16_bits() {
     fs::remove_dir_all(z80).ok();
 }
 
+/// Which share of `PROGRAMS` this run builds, and how many shares there
+/// are, from `CROFT_Z88DK_SHARD`, such as `2/3` for the second of three.
+/// Without it, one run builds them all.
+fn shard() -> (usize, usize) {
+    let Ok(setting) = std::env::var("CROFT_Z88DK_SHARD") else {
+        return (0, 1);
+    };
+
+    let parsed = setting.split_once('/').and_then(|(shard, shards)| {
+        let shard: usize = shard.trim().parse().ok()?;
+        let shards: usize = shards.trim().parse().ok()?;
+
+        (1..=shards).contains(&shard).then_some((shard - 1, shards))
+    });
+
+    parsed.unwrap_or_else(|| {
+        panic!("CROFT_Z88DK_SHARD is `{setting}`, but it needs a share and a count, such as `2/3`")
+    })
+}
+
 /// Each program's checks pass where `int` has 16 bits, as they do on the
 /// desktop.
 #[test]
@@ -500,13 +524,23 @@ fn runs_programs_where_int_has_16_bits() {
         .unwrap_or_else(|| std::thread::available_parallelism().map_or(2, |n| n.get()))
         .max(1);
 
+    let (shard, shards) = shard();
+
+    // CI splits the programs between machines, each taking every `shards`th
+    // one from its own place, so each gets its share of the slow ones.
+    let programs_here: Vec<&str> = (PROGRAMS.iter().copied())
+        .enumerate()
+        .filter(|(at, _)| at % shards == shard)
+        .map(|(_, name)| name)
+        .collect();
+
     let next = AtomicUsize::new(0);
     let failures = Mutex::new(Vec::new());
 
     std::thread::scope(|scope| {
         for _ in 0..jobs {
             scope.spawn(|| {
-                while let Some(name) = PROGRAMS.get(next.fetch_add(1, Ordering::Relaxed)) {
+                while let Some(name) = programs_here.get(next.fetch_add(1, Ordering::Relaxed)) {
                     let folder = programs.join(name);
                     let output = generate_for_z80(&folder, "test", &format!("{name}_z88dk"));
 
