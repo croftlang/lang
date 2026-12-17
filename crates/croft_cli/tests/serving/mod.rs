@@ -7,6 +7,7 @@ use std::net::{TcpListener, TcpStream};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 /// How long building and starting the server may take.
@@ -61,8 +62,18 @@ fn copy_folder(from: &Path, to: &Path) {
     }
 }
 
-/// A port nothing listens on. The listener that finds one is closed at
-/// once, but a child that another test's thread forks while it's open
+/// Every port `free_port` has given to a test in this process.
+static PORTS_GIVEN: Mutex<Vec<u16>> = Mutex::new(Vec::new());
+
+/// A port nothing listens on, which no other test in this process has
+/// been given. The listener that finds one is closed at once, so the
+/// machine may hand the same port to another test's listener before this
+/// test's server has been built and opened it. Both servers would then try
+/// the port, one of them couldn't listen, and both tests would talk to the
+/// other, which answers to its own settings and stops when its own test
+/// ends. So a port is only given out once.
+///
+/// And a child that another test's thread forks while the listener is open
 /// keeps a copy until the child runs its own program, and that copy takes
 /// connections meanwhile. A server started on the port would then seem to
 /// have started, and requests would go to the copy, to be refused or
@@ -76,6 +87,15 @@ fn free_port() -> u16 {
             .local_addr()
             .unwrap()
             .port();
+
+        let mut given = PORTS_GIVEN.lock().unwrap();
+
+        if given.contains(&port) {
+            continue;
+        }
+
+        given.push(port);
+        drop(given);
 
         let picked = Instant::now();
 
