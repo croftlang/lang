@@ -41,8 +41,8 @@ aggregate Board {
     set pieces = pieces + [Piece { id: 1, size }]
   }
 
-  command Score(points: Int) = {
-    emit Scored { points }
+  command Score(scored: Int) = {
+    emit Scored { points: scored }
   }
 }
 
@@ -79,7 +79,7 @@ service Start {
       let placed = issue Place(size: small) on board
     }
     if chosen == "event" {
-      let scored = issue Score(points: small) on board
+      let scored = issue Score(scored: small) on board
     }
     Ok(Unit)
   }
