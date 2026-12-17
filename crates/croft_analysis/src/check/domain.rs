@@ -47,7 +47,8 @@ impl<'a> Checker<'a> {
         }
 
         let missing: Vec<String> = (self.program.contexts.values())
-            .filter(|c| !c.is_domain && !c.is_standard && !listed.contains(c.name.name.as_str()))
+            .filter(|c| !c.is_domain && !c.is_standard && c.package().is_none())
+            .filter(|c| !listed.contains(c.name.name.as_str()))
             .map(|c| c.name.name.clone())
             .collect();
 
@@ -116,8 +117,10 @@ impl<'a> Checker<'a> {
 
         // Where each context imports from: its `import`s, and the `from` of
         // each port its services call.
+        // A package's contexts use each other as the package says, so only
+        // the program's own contexts are held to its map.
         let imports: Vec<(String, &Path)> = (self.program.contexts.values())
-            .filter(|c| !c.is_domain)
+            .filter(|c| !c.is_domain && c.package().is_none())
             .flat_map(|c| {
                 let uses = c.imports.iter().map(|import| &import.from);
                 let calls = (c.functions.iter())

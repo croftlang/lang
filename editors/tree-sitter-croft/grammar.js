@@ -141,9 +141,12 @@ module.exports = grammar({
 
     // `Scoring uses Dungeon`: the downstream context first, then the one it uses.
     context_relation: $ => seq(
-      field('downstream', typeName($)),
-      optional(seq('uses', field('upstream', typeName($)))),
+      field('downstream', $._context_name),
+      optional(seq('uses', field('upstream', $._context_name))),
     ),
+
+    // A context in the map: `Dungeon`, or a package's, `Money.Pricing`.
+    _context_name: $ => seq(typeName($), repeat(seq('.', typeName($)))),
 
     // Data.
 

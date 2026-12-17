@@ -145,6 +145,7 @@ pub fn handle_request(request: &str) -> String {
         .map(|file| Source {
             name: file.name,
             text: file.text,
+            package: None,
         })
         .collect();
 

@@ -1,0 +1,186 @@
+//! A project that uses a package from a folder beside it: `croft run`
+//! builds the package's contexts into the program, and `croft check` says
+//! what's wrong with the way a package is listed. Skipped where there's no
+//! C compiler.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+/// The package `money`: `Pricing` uses `Rates` by its plain name.
+const MONEY: [(&str, &str); 3] = [
+    (
+        "croft.toml",
+        "[package]\nname = \"money\"\nversion = \"0.1.0\"\n",
+    ),
+    (
+        "rates.croft",
+        "context Rates {\n  export { rate }\n\n  fn rate(): Int = 5\n}\n",
+    ),
+    (
+        "pricing.croft",
+        "context Pricing {\n  import { rate } from Rates\n  export { Price, price }\n\n  value Price { pence: Int }\n\n  fn price(count: Int): Price = Price { pence: count * rate() }\n}\n",
+    ),
+];
+
+/// A shop that prices three things with `money`.
+const SHOP: &str = "\
+context Till {
+  import { price } from Money.Pricing
+  export { Checkout }
+
+  service Checkout {
+    export { run }
+
+    fn run() {
+      calls { Console }
+    } = {
+      let total = price(3)
+
+      Console.print(\"{total.pence}\")
+    }
+  }
+}
+
+domain Shop {
+  contexts {
+    Till uses Money.Pricing
+  }
+
+  import { Checkout } from Till
+} = {
+  Checkout.run()
+}
+";
+
+/// The shop's `croft.toml`, using `money` from `path`.
+fn shop_manifest(path: &str) -> String {
+    format!("[package]\nname = \"shop\"\n\n[dependencies]\nmoney = {{ path = \"{path}\" }}\n\n[target.desktop]\n")
+}
+
+/// A fresh folder holding `shop` and the package at `money_folder` inside
+/// it, the shop using it from `path`.
+fn workspace(name: &str, money_folder: &str, path: &str) -> PathBuf {
+    let root =
+        std::env::temp_dir().join(format!("croft_cli_packages_{name}_{}", std::process::id()));
+    fs::remove_dir_all(&root).ok();
+
+    let shop = root.join("shop");
+    fs::create_dir_all(&shop).unwrap();
+    fs::write(shop.join("shop.croft"), SHOP).unwrap();
+    fs::write(shop.join("croft.toml"), shop_manifest(path)).unwrap();
+
+    let money = root.join(money_folder);
+    fs::create_dir_all(&money).unwrap();
+
+    for (file, text) in MONEY {
+        fs::write(money.join(file), text).unwrap();
+    }
+
+    root
+}
+
+/// Runs a `croft` command on `folder`, with `CC` unset.
+fn croft(command: &str, folder: &Path) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_croft"))
+        .arg(command)
+        .arg(folder)
+        .env_remove("CC")
+        .output()
+        .expect("croft runs")
+}
+
+/// What a command wrote to standard output and standard error.
+fn printed(output: &Output) -> (String, String) {
+    (
+        String::from_utf8_lossy(&output.stdout).into_owned(),
+        String::from_utf8_lossy(&output.stderr).into_owned(),
+    )
+}
+
+/// Whether a C compiler named `cc` is installed.
+fn has_c_compiler() -> bool {
+    Command::new("cc")
+        .arg("--version")
+        .output()
+        .is_ok_and(|output| output.status.success())
+}
+
+/// The package's contexts are built into the program, and their C names
+/// start with the package's prefix.
+#[test]
+fn runs_a_program_with_a_package_beside_it() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let root = workspace("beside", "money", "../money");
+    let shop = root.join("shop");
+
+    let ran = croft("run", &shop);
+    let (out, errors) = printed(&ran);
+
+    assert!(ran.status.success(), "{errors}");
+    assert_eq!(out, "15\n");
+
+    let c = fs::read_to_string(shop.join("target/croft/desktop/program.c")).unwrap();
+    assert!(c.contains("Money_Pricing_price"), "{c}");
+    assert!(c.contains("Money_Rates_rate"), "{c}");
+
+    fs::remove_dir_all(root).ok();
+}
+
+/// A package kept inside the project's folder is read only as the
+/// package, so its contexts aren't the project's own as well.
+#[test]
+fn reads_a_package_inside_the_project_once() {
+    let root = workspace("inside", "shop/vendor/money", "vendor/money");
+
+    let checked = croft("check", &root.join("shop"));
+    let (out, errors) = printed(&checked);
+
+    assert!(checked.status.success(), "{errors}");
+    assert!(out.contains("domain Shop with 3 contexts"), "{out}");
+
+    fs::remove_dir_all(root).ok();
+}
+
+/// A package is listed by the name its own croft.toml gives it, in a
+/// folder that holds one.
+#[test]
+fn says_what_is_wrong_with_a_listed_package() {
+    let root = workspace("wrong", "money", "../money");
+    let shop = root.join("shop");
+
+    let wrong = [
+        (
+            "../cash",
+            "croft.toml says package `money` is in `../cash`, but there's no folder there",
+        ),
+        (
+            "../shop",
+            "`money` is called `shop` in its croft.toml: use that name in [dependencies]",
+        ),
+    ];
+
+    for (path, message) in wrong {
+        fs::write(shop.join("croft.toml"), shop_manifest(path)).unwrap();
+
+        let checked = croft("check", &shop);
+        let (_, errors) = printed(&checked);
+
+        assert!(!checked.status.success());
+        assert!(errors.contains(message), "{errors}");
+    }
+
+    fs::remove_file(root.join("money/croft.toml")).unwrap();
+    fs::write(shop.join("croft.toml"), shop_manifest("../money")).unwrap();
+
+    let (_, errors) = printed(&croft("check", &shop));
+    assert!(
+        errors.contains("`../money` has no croft.toml, so it isn't a package: package `money` needs one that names it"),
+        "{errors}"
+    );
+
+    fs::remove_dir_all(root).ok();
+}

@@ -1341,9 +1341,13 @@
     "named": true,
     "fields": {
       "downstream": {
-        "multiple": false,
+        "multiple": true,
         "required": true,
         "types": [
+          {
+            "type": ".",
+            "named": false
+          },
           {
             "type": "type_identifier",
             "named": true
@@ -1351,9 +1355,13 @@
         ]
       },
       "upstream": {
-        "multiple": false,
+        "multiple": true,
         "required": false,
         "types": [
+          {
+            "type": ".",
+            "named": false
+          },
           {
             "type": "type_identifier",
             "named": true

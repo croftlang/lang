@@ -239,6 +239,21 @@ fn reads_a_context_map() {
     assert_eq!(uses, [("Scoring", "Dungeon"), ("Reports", "Scoring")]);
 }
 
+/// A package's context is named with its prefix in the map, kept as one
+/// name placed where it starts.
+#[test]
+fn reads_a_package_context_in_a_context_map() {
+    let source = "domain Shop {\n  contexts {\n    Till uses Money.Pricing\n  }\n} = Unit";
+    let file = parse_ok(source);
+    let uses = &file.domains[0].relations[0];
+
+    assert_eq!(uses.upstream.name, "Money.Pricing");
+    assert_eq!(
+        (uses.upstream.span.line, uses.upstream.span.column),
+        (3, 15)
+    );
+}
+
 #[test]
 fn rejects_an_arrow_in_a_context_map() {
     let source = "domain Logistics {\n  contexts {\n    Routing -> Shipping\n  }\n} = Unit";

@@ -13,6 +13,9 @@ pub struct Source {
     pub name: String,
     /// What the file holds.
     pub text: String,
+    /// The prefix of the package the file is part of, such as `Money`, or
+    /// `None` for the program's own files.
+    pub package: Option<String>,
 }
 
 /// Parses and checks `sources` as one program. Each source's `SourceId` is
@@ -39,7 +42,10 @@ pub fn check_sources(sources: &[Source], fallback_name: &str) -> Result<Program,
         }
 
         match parse(&file.text, source) {
-            Ok(module) => modules.push(module),
+            Ok(mut module) => {
+                module.package = file.package.clone();
+                modules.push(module);
+            }
             Err(error) => errors.push(error),
         }
     }

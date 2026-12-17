@@ -46,6 +46,7 @@ pub fn analyze(files: Vec<File>, manifest: Option<Manifest>) -> Analysis {
         .map(|(_, adapter)| adapter.name.clone())
         .collect();
 
+    let package_errors = crate::packages::add_package_contexts(&mut files, &bound);
     crate::standard::add_standard_sources(&mut files, &bound);
     super::constraint_names::order_constraint_arguments(&mut files, &manifest);
 
@@ -53,6 +54,9 @@ pub fn analyze(files: Vec<File>, manifest: Option<Manifest>) -> Analysis {
 
     loop {
         let (mut analysis, requests) = check_round(files.clone(), manifest.clone(), &made);
+        analysis
+            .diagnostics
+            .splice(0..0, package_errors.iter().cloned());
         let new: Vec<Request> = requests.into_iter().filter(|r| !made.contains(r)).collect();
 
         if new.is_empty() {

@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use croft_analysis::manifest::Manifest;
+use croft_analysis::manifest::{package_prefix, Manifest};
 use croft_analysis::{check_sources, Program, Source, MANIFEST_FILE};
 use croft_syntax::{Diagnostic, SourceId};
 
@@ -11,6 +11,9 @@ use croft_syntax::{Diagnostic, SourceId};
 pub struct SourceFile {
     pub path: PathBuf,
     pub text: String,
+    /// The prefix of the package the file is part of, such as `Money` for
+    /// the package `money`, or `None` for the project's own files.
+    pub package: Option<String>,
 }
 
 /// A project is a folder of source files (`.croft`, or `.cro` on machines with
@@ -40,7 +43,28 @@ impl Project {
             path.to_path_buf()
         };
 
-        let paths = project_paths(path)?;
+        let manifest_path = folder.join(MANIFEST_FILE);
+
+        let manifest_text = match manifest_path.is_file() {
+            true => Some(read(&manifest_path)?),
+            false => None,
+        };
+
+        let packages = match &manifest_text {
+            Some(text) => packages(&folder, text)?,
+            None => Vec::new(),
+        };
+
+        // A package kept inside the project's folder is read as the
+        // package, not as part of the project.
+        let paths: Vec<PathBuf> = project_paths(path)?
+            .into_iter()
+            .filter(|path| {
+                !packages
+                    .iter()
+                    .any(|package| is_inside(path, &package.folder))
+            })
+            .collect();
 
         if paths.is_empty() {
             return Err(format!(
@@ -52,19 +76,32 @@ impl Project {
         let mut files = Vec::new();
 
         for path in paths {
-            let text = fs::read_to_string(&path)
-                .map_err(|error| format!("can't read `{}`: {error}", path.display()))?;
-            files.push(SourceFile { path, text });
+            let text = read(&path)?;
+
+            files.push(SourceFile {
+                path,
+                text,
+                package: None,
+            });
         }
 
-        let manifest_path = folder.join(MANIFEST_FILE);
-        if manifest_path.is_file() {
-            let text = fs::read_to_string(&manifest_path)
-                .map_err(|error| format!("can't read `{}`: {error}", manifest_path.display()))?;
+        for package in &packages {
+            for path in source_paths(&package.folder)? {
+                let text = read(&path)?;
 
+                files.push(SourceFile {
+                    path,
+                    text,
+                    package: Some(package.prefix.clone()),
+                });
+            }
+        }
+
+        if let Some(text) = manifest_text {
             files.push(SourceFile {
                 path: manifest_path,
                 text,
+                package: None,
             });
         }
 
@@ -88,12 +125,103 @@ impl Project {
                 Source {
                     name: path.to_string_lossy().replace('\\', "/"),
                     text: file.text.clone(),
+                    package: file.package.clone(),
                 }
             })
             .collect();
 
         check_sources(&sources, &self.fallback_name)
     }
+}
+
+/// A package the project uses, found by its `path` in `[dependencies]`.
+struct Package {
+    /// The folder that holds it, from the project folder.
+    folder: PathBuf,
+    /// The name its contexts are imported by, such as `Money`.
+    prefix: String,
+}
+
+/// The packages the project's `croft.toml`, `text`, lists in
+/// `[dependencies]`, each checked to be a package of that name that uses
+/// no packages itself. When the file doesn't read, there are none, and
+/// checking the project reports what's wrong with it.
+fn packages(folder: &Path, text: &str) -> Result<Vec<Package>, String> {
+    let Ok(manifest) = Manifest::parse(text, SourceId(0)) else {
+        return Ok(Vec::new());
+    };
+
+    let mut packages: Vec<(String, Package)> = Vec::new();
+
+    for dependency in &manifest.dependencies {
+        let name = &dependency.name.name;
+        let package_folder = folder.join(&dependency.path.name);
+        let written = &dependency.path.name;
+
+        if !package_folder.is_dir() {
+            return Err(format!(
+                "croft.toml says package `{name}` is in `{written}`, but there's no folder there"
+            ));
+        }
+
+        let own = package_folder.join(MANIFEST_FILE);
+
+        let Ok(own_text) = fs::read_to_string(&own) else {
+            return Err(format!(
+                "`{written}` has no croft.toml, so it isn't a package: package `{name}` needs one that names it"
+            ));
+        };
+
+        let own_manifest = Manifest::parse(&own_text, SourceId(0))
+            .map_err(|error| format!("can't read `{}`: {}", own.display(), error.message))?;
+
+        let called = &own_manifest.name.name;
+
+        if called != name {
+            return Err(format!(
+                "`{name}` is called `{called}` in its croft.toml: use that name in [dependencies]"
+            ));
+        }
+
+        if !own_manifest.dependencies.is_empty() {
+            return Err(format!(
+                "package `{name}` uses packages of its own, which Croft can't do yet"
+            ));
+        }
+
+        // `read_dependency` has already checked the name makes a prefix.
+        let prefix = package_prefix(name).unwrap_or_default();
+
+        if let Some((other, _)) = packages.iter().find(|(_, p)| p.prefix == prefix) {
+            return Err(format!(
+                "packages `{other}` and `{name}` are both imported as `{prefix}`, so a program can only use one of them"
+            ));
+        }
+
+        packages.push((
+            name.clone(),
+            Package {
+                folder: package_folder,
+                prefix,
+            },
+        ));
+    }
+
+    Ok(packages.into_iter().map(|(_, package)| package).collect())
+}
+
+/// Whether `path` is inside `folder`, comparing where both really are.
+fn is_inside(path: &Path, folder: &Path) -> bool {
+    let (Ok(path), Ok(folder)) = (fs::canonicalize(path), fs::canonicalize(folder)) else {
+        return false;
+    };
+
+    path.starts_with(folder)
+}
+
+/// The text of the file at `path`.
+fn read(path: &Path) -> Result<String, String> {
+    fs::read_to_string(path).map_err(|error| format!("can't read `{}`: {error}", path.display()))
 }
 
 /// The name of the folder at `path`, or of the file without its extension.

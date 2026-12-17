@@ -827,6 +827,28 @@ domain Logistics {
     (identifier)))
 
 ================================================================================
+A context map can use a package's context
+================================================================================
+
+domain Shop {
+  contexts {
+    Till uses Money.Pricing
+  }
+} = Unit
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (domain_declaration
+    (type_identifier)
+    (context_map
+      (context_relation
+        (type_identifier)
+        (type_identifier)
+        (type_identifier)))
+    (identifier)))
+
+================================================================================
 A constant can take constraints
 ================================================================================
 

@@ -188,6 +188,9 @@ pub fn wrong_standard_type_message(
 /// every target supplies.
 pub const CONSOLE_CONTEXT: &str = "Std.Console";
 
+/// The name in front of every standard context, as in `Std.Files`.
+pub const STANDARD_PREFIX: &str = "Std";
+
 /// The standard context every program with a repository has, whose names
 /// need no import: `StorageError` and its errors.
 pub const STORAGE_CONTEXT: &str = "Std.Storage";

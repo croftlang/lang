@@ -175,11 +175,18 @@ impl Session {
     /// Parses and checks the project at `key`. A file the editor has open is
     /// read as it is there, and `changed` is included even when it is not saved.
     fn check(&mut self, key: &Path, changed: &Path) -> Result<ProjectState, String> {
-        let mut paths: Vec<PathBuf> = match Project::load(key) {
-            Ok(project) => project.files.into_iter().map(|file| file.path).collect(),
+        let files = match Project::load(key) {
+            Ok(project) => project.files,
             Err(_) if self.open.contains_key(changed) => Vec::new(),
             Err(message) => return Err(message),
         };
+
+        // Which package each package file is part of.
+        let packages: HashMap<PathBuf, String> = (files.iter())
+            .filter_map(|file| Some((file.path.clone(), file.package.clone()?)))
+            .collect();
+
+        let mut paths: Vec<PathBuf> = files.into_iter().map(|file| file.path).collect();
 
         // New files open in the editor that have not been saved yet.
         let is_source = |path: &Path| croft_syntax::is_source_file(path);
@@ -222,7 +229,8 @@ impl Session {
             }
 
             let checked_text = match parse(&text, id) {
-                Ok(tree) => {
+                Ok(mut tree) => {
+                    tree.package = packages.get(&path).cloned();
                     self.last_parsed
                         .insert(path.clone(), (text.clone(), tree.clone()));
                     sources.push(tree);
@@ -233,7 +241,9 @@ impl Session {
 
                     match self.last_parsed.get(&path) {
                         Some((old_text, tree)) => {
-                            sources.push(tree.clone());
+                            let mut tree = tree.clone();
+                            tree.package = packages.get(&path).cloned();
+                            sources.push(tree);
                             old_text.clone()
                         }
                         None => text,
