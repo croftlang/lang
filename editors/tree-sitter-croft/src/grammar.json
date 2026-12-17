@@ -557,36 +557,8 @@
           "type": "FIELD",
           "name": "downstream",
           "content": {
-            "type": "CHOICE",
-            "members": [
-              {
-                "type": "ALIAS",
-                "content": {
-                  "type": "SYMBOL",
-                  "name": "identifier"
-                },
-                "named": true,
-                "value": "type_identifier"
-              },
-              {
-                "type": "ALIAS",
-                "content": {
-                  "type": "STRING",
-                  "value": "event"
-                },
-                "named": true,
-                "value": "type_identifier"
-              },
-              {
-                "type": "ALIAS",
-                "content": {
-                  "type": "STRING",
-                  "value": "error"
-                },
-                "named": true,
-                "value": "type_identifier"
-              }
-            ]
+            "type": "SYMBOL",
+            "name": "_context_name"
           }
         },
         {
@@ -603,36 +575,8 @@
                   "type": "FIELD",
                   "name": "upstream",
                   "content": {
-                    "type": "CHOICE",
-                    "members": [
-                      {
-                        "type": "ALIAS",
-                        "content": {
-                          "type": "SYMBOL",
-                          "name": "identifier"
-                        },
-                        "named": true,
-                        "value": "type_identifier"
-                      },
-                      {
-                        "type": "ALIAS",
-                        "content": {
-                          "type": "STRING",
-                          "value": "event"
-                        },
-                        "named": true,
-                        "value": "type_identifier"
-                      },
-                      {
-                        "type": "ALIAS",
-                        "content": {
-                          "type": "STRING",
-                          "value": "error"
-                        },
-                        "named": true,
-                        "value": "type_identifier"
-                      }
-                    ]
+                    "type": "SYMBOL",
+                    "name": "_context_name"
                   }
                 }
               ]
@@ -641,6 +585,87 @@
               "type": "BLANK"
             }
           ]
+        }
+      ]
+    },
+    "_context_name": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "ALIAS",
+              "content": {
+                "type": "SYMBOL",
+                "name": "identifier"
+              },
+              "named": true,
+              "value": "type_identifier"
+            },
+            {
+              "type": "ALIAS",
+              "content": {
+                "type": "STRING",
+                "value": "event"
+              },
+              "named": true,
+              "value": "type_identifier"
+            },
+            {
+              "type": "ALIAS",
+              "content": {
+                "type": "STRING",
+                "value": "error"
+              },
+              "named": true,
+              "value": "type_identifier"
+            }
+          ]
+        },
+        {
+          "type": "REPEAT",
+          "content": {
+            "type": "SEQ",
+            "members": [
+              {
+                "type": "STRING",
+                "value": "."
+              },
+              {
+                "type": "CHOICE",
+                "members": [
+                  {
+                    "type": "ALIAS",
+                    "content": {
+                      "type": "SYMBOL",
+                      "name": "identifier"
+                    },
+                    "named": true,
+                    "value": "type_identifier"
+                  },
+                  {
+                    "type": "ALIAS",
+                    "content": {
+                      "type": "STRING",
+                      "value": "event"
+                    },
+                    "named": true,
+                    "value": "type_identifier"
+                  },
+                  {
+                    "type": "ALIAS",
+                    "content": {
+                      "type": "STRING",
+                      "value": "error"
+                    },
+                    "named": true,
+                    "value": "type_identifier"
+                  }
+                ]
+              }
+            ]
+          }
         }
       ]
     },

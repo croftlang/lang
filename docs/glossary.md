@@ -970,6 +970,15 @@ names are limited to 8.3. Either is read in capitals too, as in `CARGO.CRO`.
 A folder of source files compiled together as one program, with a `croft.toml`
 when it needs more than the default.
 
+### Package
+A project whose contexts another program uses. The program lists it in
+`[dependencies]` in its project file (`tariffs = { path = "../tariffs" }`)
+and imports its contexts with the package's name in front, in PascalCase:
+`import { duty } from Tariffs.Customs`. The prefix is the package's
+prefix. Inside the package, its contexts name each other without it. Only
+the contexts the program reaches are read, and the package's domain and
+targets are left out.
+
 ### Debug
 `debug(value)` writes a value to standard error and gives it back, so it can
 go around any expression: its file, line and expression, then the value as

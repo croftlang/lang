@@ -10,6 +10,7 @@ pub mod formatting;
 pub mod generics;
 pub mod manifest;
 pub mod naming;
+pub mod packages;
 pub mod program;
 pub mod sources;
 pub mod standard;

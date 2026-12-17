@@ -64,7 +64,7 @@ impl Parser {
         self.expect(&TokenKind::LeftBrace)?;
 
         while !self.eat(&TokenKind::RightBrace) {
-            let downstream = self.expect_identifier()?;
+            let downstream = self.context_name()?;
 
             if self.check(&TokenKind::Arrow) {
                 return Err(self.old_arrow(downstream));
@@ -75,7 +75,7 @@ impl Parser {
             if self.check_word("uses") {
                 self.advance();
 
-                let upstream = self.expect_identifier()?;
+                let upstream = self.context_name()?;
                 contexts.push(upstream.clone());
 
                 if self.check_word("uses") {
@@ -92,6 +92,18 @@ impl Parser {
         }
 
         Ok(())
+    }
+
+    /// A context's name in the map, which has dots when it's a package's,
+    /// such as `Money.Pricing`. It's kept as one name, placed where it starts.
+    fn context_name(&mut self) -> ParseResult<Identifier> {
+        let path = self.parse_path()?;
+        let span = path.span();
+
+        Ok(Identifier {
+            name: path.text(),
+            span,
+        })
     }
 
     /// `Routing -> Shipping`, the old way to write the map: the error shows

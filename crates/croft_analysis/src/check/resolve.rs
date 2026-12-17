@@ -124,13 +124,9 @@ impl<'a> Checker<'a> {
             .collect();
 
         for end in (1..names.len()).rev() {
-            let context = names[..end].join(".");
-            let known = self.program.contexts.contains_key(&context)
-                || crate::standard::standard_names(&context).is_some();
-
-            if !known {
+            let Some(context) = self.context_named(scope, &names[..end].join(".")) else {
                 continue;
-            }
+            };
 
             let front = Path {
                 segments: path.segments[..end].to_vec(),
@@ -216,7 +212,7 @@ impl<'a> Checker<'a> {
             }
         }
 
-        let (context, rest) = self.split_context(path)?;
+        let (context, rest) = self.split_context(scope, path)?;
 
         // A context sees all its own names, so `Back.Secret` inside `Back`
         // needn't be exported.
@@ -236,20 +232,41 @@ impl<'a> Checker<'a> {
     /// and `FileError` for `Std.Files.FileError`, since a context's name can
     /// have dots in it. The longest context name wins. `None` when no part
     /// in front names a context.
-    fn split_context(&self, path: &Path) -> Option<(String, String)> {
+    fn split_context(&self, scope: &Scope, path: &Path) -> Option<(String, String)> {
         let names: Vec<&str> = (path.segments.iter())
             .map(|segment| segment.name.as_str())
             .collect();
 
         for end in (1..names.len()).rev() {
-            let context = names[..end].join(".");
+            let context = self.context_named(scope, &names[..end].join("."));
 
-            if self.program.contexts.contains_key(&context) {
+            // Standard contexts built into the compiler, such as `Std.Text`,
+            // have no names to find here.
+            if let Some(context) = context.filter(|c| self.program.contexts.contains_key(c)) {
                 return Some((context, names[end..].join(".")));
             }
         }
 
         None
+    }
+
+    /// The context `written` names, seen from `scope`: in a package's
+    /// context, another context of the same package first, so `Rates`
+    /// inside the package `money` is `Money.Rates`. Then any context, or a
+    /// standard one. `None` when it names none.
+    fn context_named(&self, scope: &Scope, written: &str) -> Option<String> {
+        let own = (scope.context.package())
+            .map(|prefix| format!("{prefix}.{written}"))
+            .filter(|full| self.program.contexts.contains_key(full));
+
+        if own.is_some() {
+            return own;
+        }
+
+        let known = self.program.contexts.contains_key(written)
+            || crate::standard::standard_names(written).is_some();
+
+        known.then(|| written.to_string())
     }
 
     /// Why `text` names nothing when it starts with `Std.` but no standard

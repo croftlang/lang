@@ -369,4 +369,9 @@ pub struct File {
     /// `hero.health`, in the order written, so the contexts a file names in
     /// full can be found without walking its tree.
     pub dotted_names: Vec<Path>,
+    /// The name a package's contexts are imported by, such as `Money` for
+    /// the package `money`, when the file is part of a package the program
+    /// uses. Nothing for the program's own files. The parser leaves it
+    /// empty; whoever reads the package fills it in.
+    pub package: Option<String>,
 }

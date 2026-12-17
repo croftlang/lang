@@ -9,9 +9,10 @@ use serde::Deserialize;
 use toml::Spanned;
 
 use super::{
-    compiler_layout, span_at, Layout, LayoutSource, Manifest, Optimise, Processes, ServerSettings,
-    TargetConfig, DEFAULT_BYTES_LENGTH, DEFAULT_SERVER_SETTINGS, DEFAULT_STRINGS_LENGTH,
-    DEFAULT_TASKS, GENERATED_FILES, LARGEST_MAX_LENGTH, MAX_LENGTH_IN_16_BITS,
+    compiler_layout, package_prefix, span_at, Dependency, Layout, LayoutSource, Manifest, Optimise,
+    Processes, ServerSettings, TargetConfig, DEFAULT_BYTES_LENGTH, DEFAULT_SERVER_SETTINGS,
+    DEFAULT_STRINGS_LENGTH, DEFAULT_TASKS, GENERATED_FILES, LARGEST_MAX_LENGTH,
+    MAX_LENGTH_IN_16_BITS,
 };
 
 /// `croft.toml` as written, before it is turned into a `Manifest`.
@@ -20,7 +21,20 @@ use super::{
 struct RawManifest {
     package: RawPackage,
     #[serde(default)]
+    dependencies: BTreeMap<Spanned<String>, Spanned<RawDependency>>,
+    #[serde(default)]
     target: BTreeMap<Spanned<String>, RawTarget>,
+}
+
+/// One package in `[dependencies]`, as written.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawDependency {
+    path: Option<Spanned<String>>,
+    /// Kept only to say that packages can't be fetched with git yet.
+    git: Option<Spanned<String>>,
+    /// Kept only to say that packages can't be fetched with git yet.
+    version: Option<Spanned<String>>,
 }
 
 /// The `[package]` table.
@@ -234,11 +248,77 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
         ));
     }
 
+    let mut dependencies = Vec::new();
+
+    for (key, dependency) in &raw.dependencies {
+        dependencies.push(read_dependency(text, source, name(key), dependency)?);
+    }
+
     Ok(Manifest {
         name: package_name,
         version: raw.package.version,
         domain,
+        dependencies,
         targets,
+    })
+}
+
+/// One package from `[dependencies]`: its name, which must be one a prefix
+/// can be made from, and the folder it's in. Packages can only be found by
+/// `path` for now, so `git` and `version` are reported.
+fn read_dependency(
+    text: &str,
+    source: SourceId,
+    name: Identifier,
+    dependency: &Spanned<RawDependency>,
+) -> Result<Dependency, Diagnostic> {
+    if package_prefix(&name.name).is_none() {
+        let message = format!(
+            "`{}` can't be imported as a package: a package's name starts with a letter, and is made of ASCII letters, digits, `_` and `-`, such as `money`",
+            name.name
+        );
+
+        return Err(Diagnostic::new(message, name.span));
+    }
+
+    let written = dependency.get_ref();
+    let fetched = written.git.as_ref().or(written.version.as_ref());
+
+    if let Some(fetched) = fetched {
+        let message = format!(
+            "Croft can't fetch packages with `git` yet, so give `{}` the `path` of a folder that holds it",
+            name.name
+        );
+
+        return Err(Diagnostic::new(
+            message,
+            span_at(text, fetched.span().start, source),
+        ));
+    }
+
+    let Some(path) = &written.path else {
+        let message = format!(
+            "package `{}` needs the `path` of the folder that holds it, such as `{} = {{ path = \"../{}\" }}`",
+            name.name, name.name, name.name
+        );
+
+        return Err(Diagnostic::new(message, name.span));
+    };
+
+    let at = span_at(text, path.span().start + 1, source);
+
+    if path.get_ref().trim().is_empty() {
+        let message = format!("package `{}` has an empty `path`", name.name);
+
+        return Err(Diagnostic::new(message, at));
+    }
+
+    Ok(Dependency {
+        name,
+        path: Identifier {
+            name: path.get_ref().clone(),
+            span: at,
+        },
     })
 }
 

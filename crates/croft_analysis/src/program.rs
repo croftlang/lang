@@ -88,6 +88,18 @@ pub struct AdapterPart {
 }
 
 impl Context {
+    /// The prefix of the package this context comes from, such as `Money`
+    /// for `Money.Pricing`, or `None` for the program's own and the
+    /// standard contexts. The program can't name its own contexts with
+    /// dots, so a dotted name that isn't standard is a package's.
+    pub fn package(&self) -> Option<&str> {
+        if self.is_standard {
+            return None;
+        }
+
+        self.name.name.split_once('.').map(|(prefix, _)| prefix)
+    }
+
     /// Whether the operation `full`, written with its service in front as
     /// `Game.play`, is in an `export` of any part of its service, so other
     /// services can call it.

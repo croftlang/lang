@@ -125,7 +125,45 @@ pub struct Manifest {
     /// that file and the files declaring the contexts its domain lists; with
     /// none, it's every source file in the folder.
     pub domain: Option<Identifier>,
+    /// The packages the program uses, from `[dependencies]`.
+    pub dependencies: Vec<Dependency>,
     pub targets: Vec<TargetConfig>,
+}
+
+/// A package the program uses, from `[dependencies]`: `money = { path =
+/// "../money" }`.
+#[derive(Debug, Clone)]
+pub struct Dependency {
+    /// Its name, which must be the one its own `croft.toml` gives it.
+    pub name: Identifier,
+    /// The folder that holds it, from the project folder.
+    pub path: Identifier,
+}
+
+/// The name a package's contexts are imported by: its name in PascalCase,
+/// so `Money` for `money` and `MyMoney` for `my-money` or `my_money`.
+/// `None` for a name that doesn't start with a letter or holds anything but
+/// ASCII letters, digits, `_` and `-`, since the prefix must be a name.
+pub fn package_prefix(name: &str) -> Option<String> {
+    let starts_with_letter = name.starts_with(|c: char| c.is_ascii_alphabetic());
+    let plain = (name.chars()).all(|c| c.is_ascii_alphanumeric() || "_-".contains(c));
+
+    if !starts_with_letter || !plain {
+        return None;
+    }
+
+    let words = name.split(['_', '-']).filter(|word| !word.is_empty());
+
+    let prefix = words
+        .map(|word| {
+            let mut letters = word.chars();
+            let first = letters.next().map(|c| c.to_ascii_uppercase());
+
+            first.into_iter().chain(letters).collect::<String>()
+        })
+        .collect();
+
+    Some(prefix)
 }
 
 /// One `[target.<name>]` table.
@@ -281,6 +319,7 @@ impl Manifest {
                 name: named(fallback),
                 version: Some("0.1.0".to_string()),
                 domain: None,
+                dependencies: Vec::new(),
                 targets: Vec::new(),
             };
         };
@@ -292,6 +331,7 @@ impl Manifest {
             name: named(&to_snake_case(&domain.name.name)),
             version: Some("0.1.0".to_string()),
             domain: None,
+            dependencies: Vec::new(),
             targets: vec![TargetConfig {
                 name: named(DEFAULT_TARGET),
                 main: None,

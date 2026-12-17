@@ -2491,3 +2491,47 @@ domain Big {
         )]
     );
 }
+
+/// A project using the package `money` from a folder beside it, written to
+/// a fresh folder: the shop's folder, then the package's.
+fn project_with_a_package() -> (PathBuf, PathBuf) {
+    let folder = std::env::temp_dir().join(format!("croft_lsp_package_{}", std::process::id()));
+    std::fs::remove_dir_all(&folder).ok();
+
+    let files = [
+        ("money/croft.toml", "[package]\nname = \"money\"\n"),
+        ("money/pricing.croft", "context Pricing {\n  export { price }\n\n  fn price(count: Int): Int = count * 5\n}\n"),
+        ("shop/croft.toml", "[package]\nname = \"shop\"\n\n[dependencies]\nmoney = { path = \"../money\" }\n\n[target.desktop]\n"),
+        ("shop/shop.croft", "context Till {\n  import { price } from Money.Pricing\n  export { total }\n\n  fn total(): Int = price(3)\n}\n\ndomain Shop {\n  contexts {\n    Till uses Money.Pricing\n  }\n\n  import { total } from Till\n} = {\n  let pence = total()\n}\n"),
+    ];
+
+    for (path, text) in files {
+        let path = folder.join(path);
+        std::fs::create_dir_all(path.parent().expect("a folder")).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+
+    let folder = folder.canonicalize().expect("written");
+
+    (folder.join("shop"), folder.join("money"))
+}
+
+#[test]
+fn a_package_name_goes_to_the_package_file() {
+    let (shop, money) = project_with_a_package();
+    let path = shop.join("shop.croft");
+    let mut session = Session::new(Some(shop.clone()));
+    session.refresh(&path).expect("the project loads");
+
+    let state = session.project_for(&path).expect("checked");
+    assert_eq!(state.diagnostics, []);
+
+    let pricing = money.join("pricing.croft");
+    let file = definition_file(state, &path, "fn total(): Int = price(3)", "price");
+    assert_eq!(file.canonicalize().unwrap(), pricing);
+
+    let file = definition_file(state, &path, "from Money.Pricing", "Pricing");
+    assert_eq!(file.canonicalize().unwrap(), pricing);
+
+    std::fs::remove_dir_all(shop.parent().expect("the folder")).ok();
+}
