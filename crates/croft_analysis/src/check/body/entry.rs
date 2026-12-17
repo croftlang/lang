@@ -81,6 +81,18 @@ impl<'a> Checker<'a> {
             self.check_sibling_calls(scope, function, &references);
         }
 
+        // A named signature has no body, but a lambda given as a value of
+        // one checks its constraints when it starts, as a function that
+        // fits it does, so their arguments and errors are checked here.
+        for signature in &context.signatures {
+            if self.is_faulty(&context.name.name, &signature.name.name) {
+                continue;
+            }
+
+            let service = split_name(&signature.name.name).map(|(service, _)| service);
+            self.check_signature_constraints(Scope { service, ..scope }, signature);
+        }
+
         for aggregate in &context.aggregates {
             let scope = Scope {
                 context,
@@ -225,6 +237,31 @@ impl<'a> Checker<'a> {
             }
             (Some(value), _, _) => body.expect_body(value),
             (None, _, _) => {}
+        }
+    }
+
+    /// Checks the arguments of a named signature's constraints, on its
+    /// parameters and its result, and the error each one with `or` fails
+    /// with, as `check_function_body` does for a function's.
+    fn check_signature_constraints(&mut self, scope: Scope<'a>, signature: &FunctionDecl) {
+        let result =
+            (signature.return_type.as_ref()).map_or(Type::Unit, |ty| self.lower_type(&scope, ty));
+
+        let parameters = signature.parameters.as_deref().unwrap_or(&[]);
+        let mut results = BodyChecker::new(self, scope, BodyKind::Constant, result.clone());
+
+        for constraint in &signature.return_constraints {
+            results.check_result_constraint_arguments(constraint, &result, parameters);
+        }
+
+        let mut body = BodyChecker::new(self, scope, BodyKind::Function, result);
+        body.bind_parameters(parameters);
+        body.check_constraint_arguments(parameters);
+
+        for parameter in parameters {
+            for error in (parameter.constraints.iter()).filter_map(|c| c.error.as_ref()) {
+                body.check_failure(error);
+            }
         }
     }
 

@@ -128,7 +128,7 @@ impl<'a> Generator<'a> {
 
 impl<'a> Generator<'a> {
     /// The declaration of a signature.
-    fn signature_decl(&self, signature: &Resolved) -> Option<&'a FunctionDecl> {
+    pub(crate) fn signature_decl(&self, signature: &Resolved) -> Option<&'a FunctionDecl> {
         let context = self.program.contexts.get(&signature.context)?;
 
         (context.signatures.iter()).find(|s| s.name.name == signature.name)
