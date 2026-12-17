@@ -409,3 +409,49 @@ fn uses_the_projects_own_folder_for_a_package() {
 
     fs::remove_dir_all(root).ok();
 }
+
+/// `croft add` says whether the package, or any package it uses, has
+/// native C.
+#[test]
+fn says_when_a_package_it_uses_has_native_c() {
+    if !has_tools() {
+        return;
+    }
+
+    let root = workspace("native");
+
+    let money = root.join("money");
+    let files = [
+        (
+            "croft.toml",
+            "[package]\nname = \"money\"\nversion = \"0.1.0\"\n\n[adapter.CRates]\nnative = [\"rates.c\"]\nlibraries = [\"m\"]\n".to_string(),
+        ),
+        (
+            "pricing.croft",
+            "context Pricing {\n  export { price }\n\n  fn price(count: Int): Int = count * 5\n}\n".to_string(),
+        ),
+        ("rates.c", "int money_rate(void) { return 5; }\n".to_string()),
+    ];
+    release(&money, &files, "v0.1.0");
+    release_tax(&root, "0.1.0", "0.1.0");
+
+    let shop = root.join("shop");
+    fs::create_dir_all(&shop).unwrap();
+    fs::write(shop.join("croft.toml"), "[package]\nname = \"shop\"\n").unwrap();
+    fs::write(
+        shop.join("till.croft"),
+        "context Till {\n  fn one(): Int = 1\n}\n",
+    )
+    .unwrap();
+
+    let added = croft(&root, &shop, &["add", &address(&root.join("tax"))]);
+    let (out, errors) = printed(&added);
+
+    assert!(added.status.success(), "{errors}");
+    assert!(
+        out.ends_with("money has native C for these adapters: `CRates`, linking m. Native C can do anything the program can, so read it before you bind one.\n"),
+        "{out}"
+    );
+
+    fs::remove_dir_all(root).ok();
+}

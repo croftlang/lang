@@ -13,7 +13,7 @@ use croft_syntax::SourceId;
 use toml_edit::{DocumentMut, InlineTable, Item, Table};
 
 use crate::fetch::newest_version;
-use crate::project::Project;
+use crate::project::{Package, Project};
 
 /// Adds the package at the address in `arguments` to the project at the
 /// path after it, or the current folder.
@@ -54,13 +54,19 @@ pub fn add(arguments: &[String]) -> Result<(), String> {
 
     // Loading the project fetches the package and locks it. If anything
     // about it is wrong, croft.toml goes back to how it was.
-    if let Err(error) = Project::load(&folder) {
-        write(&manifest_path, &before)?;
-        return Err(error);
-    }
+    let project = match Project::load(&folder) {
+        Ok(project) => project,
+        Err(error) => {
+            write(&manifest_path, &before)?;
+            return Err(error);
+        }
+    };
 
     println!("Added {name} {version} from {address}");
-    println!("{}", what_it_runs(&package));
+
+    for line in what_they_run(&name, &project.packages) {
+        println!("{line}");
+    }
 
     Ok(())
 }
@@ -91,10 +97,50 @@ fn with_dependency(text: &str, name: &str, address: &str, version: &str) -> Resu
     Ok(document.to_string())
 }
 
-/// Says whether the package carries native C, which adapters it's for and
-/// which C libraries they link.
-fn what_it_runs(package: &Manifest) -> String {
-    let native: Vec<String> = (package.adapters.iter())
+/// Says whether the package `name`, or any package it uses, carries
+/// native C, which adapters it's for and which C libraries they link.
+fn what_they_run(name: &str, packages: &[Package]) -> Vec<String> {
+    let mut waiting = vec![name.to_string()];
+    let mut reached: Vec<&Package> = Vec::new();
+
+    while let Some(next) = waiting.pop() {
+        let Some(package) = packages.iter().find(|p| p.name == next || p.prefix == next) else {
+            continue;
+        };
+
+        if reached.iter().any(|seen| seen.name == package.name) {
+            continue;
+        }
+
+        reached.push(package);
+        waiting.extend(package.uses.iter().cloned());
+    }
+
+    reached.sort_by(|a, b| a.name.cmp(&b.name));
+
+    let lines: Vec<String> = (reached.iter())
+        .filter_map(|package| native_c(package).map(|adapters| (package, adapters)))
+        .map(|(package, adapters)| {
+            format!(
+                "{} has native C for these adapters: {adapters}. Native C can do anything the program can, so read it before you bind one.",
+                package.name
+            )
+        })
+        .collect();
+
+    match (lines.is_empty(), reached.len()) {
+        (false, _) => lines,
+        (true, 0 | 1) => vec![format!("{name} is all Croft. It has no native C.")],
+        (true, _) => vec![format!(
+            "{name} and the packages it uses are all Croft. None of them has native C."
+        )],
+    }
+}
+
+/// The adapters of `package` that carry native C, with the libraries they
+/// link, or `None` when it has none.
+fn native_c(package: &Package) -> Option<String> {
+    let adapters: Vec<String> = (package.adapters.iter())
         .filter(|adapter| !adapter.native.is_empty() || !adapter.libraries.is_empty())
         .map(|adapter| {
             let libraries: Vec<&str> = (adapter.libraries.iter())
@@ -108,15 +154,7 @@ fn what_it_runs(package: &Manifest) -> String {
         })
         .collect();
 
-    let name = &package.name.name;
-
-    match native[..] {
-        [] => format!("{name} is all Croft. It has no native C."),
-        _ => format!(
-            "{name} has native C for these adapters: {}. Native C can do anything the program can, so read it before you bind one.",
-            native.join("; ")
-        ),
-    }
+    (!adapters.is_empty()).then(|| adapters.join("; "))
 }
 
 /// Writes `text` to the file at `path`.
