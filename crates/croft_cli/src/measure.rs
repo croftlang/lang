@@ -35,7 +35,7 @@ pub fn measure(output: &Output, cc: &str) -> Result<Built, String> {
         None => String::new(),
     };
 
-    let libraries = libraries::find(output)?;
+    let libraries = libraries::find(output, cc)?;
 
     let files: Vec<String> = (libraries.compile.iter().cloned())
         .chain(

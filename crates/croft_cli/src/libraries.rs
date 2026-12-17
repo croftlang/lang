@@ -8,21 +8,25 @@
 //! `lib` in front, since libpq's is `libpq` and libcurl's is `libcurl`. A
 //! library that nothing describes is linked by name alone, and the linker
 //! looks in its usual folders.
+//!
+//! A library's headers are given to GCC and Clang as system headers, with
+//! `-isystem`, so warnings in them, such as `-pedantic` ones in libpq's,
+//! aren't shown for every build. z88dk's `zcc` only takes `-I`.
 
 use std::env;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
 
 use croft_analysis::manifest::builds_for_host;
 
 use crate::compile::Output;
-use crate::measure::quoted;
+use crate::measure::{is_z88dk, quoted};
 
 /// The options that build and link a program with its C libraries.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Libraries {
     /// Options for the C compiler, given for every C file, such as
-    /// `-I/opt/homebrew/opt/libpq/include`.
+    /// `-isystem /opt/homebrew/opt/libpq/include`.
     pub compile: Vec<String>,
     /// Options for the linker, given after the object files, such as `-lpq`.
     pub link: Vec<String>,
@@ -65,8 +69,9 @@ pub struct Described {
 }
 
 /// The options that build and link the program in `output` with its C
-/// libraries. Fails when a folder the target names isn't there.
-pub fn find(output: &Output) -> Result<Libraries, String> {
+/// libraries, for the C compiler `compiler`. Fails when a folder the
+/// target names isn't there.
+pub fn find(output: &Output, compiler: &str) -> Result<Libraries, String> {
     let settings = [
         ("include_folders", &output.include_folders),
         ("library_folders", &output.library_folders),
@@ -88,24 +93,32 @@ pub fn find(output: &Output) -> Result<Libraries, String> {
         &output.libraries,
         &output.include_folders,
         &output.library_folders,
+        !is_z88dk(compiler),
         |name| asks.then(|| pkg_config(name)).flatten(),
     ))
 }
 
 /// The options for `names`, found in `include_folders` and
 /// `library_folders` when either is set, or else by `describe`, which
-/// asks pkg-config about one library.
+/// asks pkg-config about one library. With `system_headers`, each header
+/// folder is given with `-isystem` in place of `-I`.
 pub fn place(
     names: &[String],
     include_folders: &[PathBuf],
     library_folders: &[PathBuf],
+    system_headers: bool,
     describe: impl Fn(&str) -> Option<Described>,
 ) -> Libraries {
     let mut libraries = Libraries::default();
 
-    let folder = |option: &str, folder: &Path| quoted(&format!("{option}{}", folder.display()));
-    let includes = include_folders.iter().map(|path| folder("-I", path));
-    let links = library_folders.iter().map(|path| folder("-L", path));
+    let header = |folder: &str| match system_headers {
+        true => format!("-isystem {folder}"),
+        false => format!("-I{folder}"),
+    };
+
+    let includes =
+        (include_folders.iter()).map(|path| header(&quoted(&path.display().to_string())));
+    let links = (library_folders.iter()).map(|path| quoted(&format!("-L{}", path.display())));
 
     libraries.compile.extend(includes);
     libraries.link.extend(links);
@@ -133,7 +146,14 @@ pub fn place(
             continue;
         };
 
-        add(&mut libraries.compile, words(&described.compile));
+        let compile = words(&described.compile).into_iter().map(|word| {
+            match word.strip_prefix("-I").filter(|folder| !folder.is_empty()) {
+                Some(folder) => header(folder),
+                None => word,
+            }
+        });
+
+        add(&mut libraries.compile, compile);
         add(&mut libraries.link, words(&described.link));
     }
 
@@ -195,7 +215,7 @@ mod tests {
     /// used. A library it doesn't know is linked by name alone.
     #[test]
     fn asks_pkg_config_by_name_then_with_lib_in_front() {
-        let libraries = place(&names(&["pq", "m"]), &[], &[], knows_libpq);
+        let libraries = place(&names(&["pq", "m"]), &[], &[], false, knows_libpq);
 
         assert_eq!(libraries.compile, ["-I/opt/pq/include"]);
         assert_eq!(libraries.link, ["-L/opt/pq/lib", "-lpq", "-lm"]);
@@ -208,7 +228,7 @@ mod tests {
         let include = [PathBuf::from("/opt/sdl/include")];
         let lib = [PathBuf::from("/opt/my libs")];
 
-        let libraries = place(&names(&["sdl2"]), &include, &lib, |_| {
+        let libraries = place(&names(&["sdl2"]), &include, &lib, false, |_| {
             panic!("pkg-config was asked")
         });
 
@@ -230,19 +250,36 @@ mod tests {
             })
         };
 
-        let libraries = place(&names(&["png", "z"]), &[], &[], describe);
+        let libraries = place(&names(&["png", "z"]), &[], &[], false, describe);
 
         assert_eq!(libraries.compile, ["-I/opt/homebrew/include"]);
         assert_eq!(libraries.link, ["-L/opt/homebrew/lib", "-lpng", "-lz"]);
+    }
+
+    /// Header folders become system headers for GCC and Clang, whether the
+    /// target named them or pkg-config did. z88dk only takes `-I`.
+    #[test]
+    fn gives_header_folders_as_system_headers_unless_told_not_to() {
+        let include = [PathBuf::from("/opt/my headers")];
+        let named = place(&names(&["sdl2"]), &include, &[], true, |_| None);
+        let described = place(&names(&["pq"]), &[], &[], true, knows_libpq);
+        let z88dk = place(&names(&["pq"]), &[], &[], false, knows_libpq);
+
+        assert_eq!(
+            named.compile,
+            [format!("-isystem {}", quoted("/opt/my headers"))]
+        );
+        assert_eq!(described.compile, ["-isystem /opt/pq/include"]);
+        assert_eq!(z88dk.compile, ["-I/opt/pq/include"]);
     }
 
     /// A failed build names the libraries linked by name alone, and the
     /// settings that say where they are.
     #[test]
     fn notes_the_libraries_it_did_not_find() {
-        let one = place(&names(&["pq"]), &[], &[], |_| None);
-        let two = place(&names(&["pq", "ssl", "z"]), &[], &[], |_| None);
-        let none = place(&names(&["pq"]), &[], &[], knows_libpq);
+        let one = place(&names(&["pq"]), &[], &[], false, |_| None);
+        let two = place(&names(&["pq", "ssl", "z"]), &[], &[], false, |_| None);
+        let none = place(&names(&["pq"]), &[], &[], false, knows_libpq);
 
         assert_eq!(
             one.note("desktop"),

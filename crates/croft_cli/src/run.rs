@@ -43,7 +43,7 @@ pub fn run(arguments: &[String]) -> Result<i32, String> {
         .or_else(|| env::var("CC").ok())
         .unwrap_or_else(|| "cc".to_string());
 
-    let libraries = libraries::find(&output)?;
+    let libraries = libraries::find(&output, &compiler)?;
 
     build_objects(&compiler, &output, &libraries, &output.sources, true)?;
 
