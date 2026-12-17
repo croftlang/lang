@@ -154,11 +154,19 @@ pub fn connect(server: &Running) -> TcpStream {
     stream
 }
 
-/// Everything the server sends on `stream` until it closes it.
+/// Everything the server sends on `stream` until it closes it. When the
+/// read fails before anything comes, it says why instead, so a test that
+/// gets no answer shows whether the connection was reset or the three
+/// seconds ran out. What came before a failure is kept: a server that
+/// refuses a request it hasn't read all of answers, then closes, and the
+/// close can reset the connection after the answer has arrived.
 pub fn read_all(stream: &mut TcpStream) -> String {
     let mut read = Vec::new();
-    stream.read_to_end(&mut read).ok();
-    String::from_utf8_lossy(&read).into_owned()
+
+    match stream.read_to_end(&mut read) {
+        Err(error) if read.is_empty() => format!("<no answer: {:?}>", error.kind()),
+        _ => String::from_utf8_lossy(&read).into_owned(),
+    }
 }
 
 /// Sends `request` on a new connection and gives back everything the
