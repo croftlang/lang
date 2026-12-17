@@ -144,6 +144,53 @@ fn checks_invariants_name_an_error() {
     );
 }
 
+/// An aggregate's commands and factories fail only with its own errors, so
+/// its invariants and its entities' invariants name one of those.
+#[test]
+fn checks_an_invariant_names_one_of_its_aggregates_errors() {
+    let aggregate = |invariant: &str, entity_invariant: &str| {
+        dungeon(&format!(
+            "identity EnemyId for Enemy: Int\n\
+             error Lost\n\
+             constraint Ready(room: Room) = true\n\
+             constraint Alive(enemy: Room.Enemy) = enemy.lives > 0\n\
+             aggregate Hall {{\n id: HallId\n error Gone\n}}\n\
+             identity HallId for Hall: Int\n\
+             aggregate Room {{\n id: RoomId\n {invariant}\n error NotReady\n\
+             entity Enemy {{\n id: EnemyId\n lives: Int\n {entity_invariant}\n }}\n}}"
+        ))
+    };
+
+    assert_eq!(
+        errors(&aggregate(
+            "invariant Ready or NotReady",
+            "invariant Alive or NotReady"
+        )),
+        Vec::<String>::new()
+    );
+
+    assert_error(
+        &aggregate("invariant Ready or Lost", "invariant Alive or NotReady"),
+        "`Room.Error` doesn't include `Lost`, so this invariant can't fail with it: declare the \
+         error in `Room`",
+    );
+
+    assert_error(
+        &aggregate("invariant Ready or NotReady", "invariant Alive or Lost"),
+        "`Room.Error` doesn't include `Lost`, so this invariant can't fail with it: declare the \
+         error in `Room`",
+    );
+
+    assert_error(
+        &aggregate(
+            "invariant Ready or Hall.Gone",
+            "invariant Alive or NotReady",
+        ),
+        "`Room.Error` doesn't include `Hall.Gone`, so this invariant can't fail with it: declare \
+         the error in `Room`",
+    );
+}
+
 /// Making a value can't fail, so its invariant has no error: it must hold.
 #[test]
 fn checks_a_values_invariant_has_no_error() {
