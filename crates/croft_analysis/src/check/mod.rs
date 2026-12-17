@@ -95,6 +95,10 @@ pub(crate) struct Checker<'a> {
     /// name: a function, an aggregate or a port. Their bodies aren't checked
     /// and a call to one gives back an unknown type, so the mistake isn't
     /// reported again wherever it's used.
+    /// Each native function an adapter calls, with the prefix of the package
+    /// whose adapter called it first, or `None` for the program's own. Two
+    /// packages can't share one, since each brings its own C for it.
+    natives: HashMap<String, Option<String>>,
     faulty: std::collections::HashSet<(String, String)>,
     /// Whether the type being checked is the last parameter of a function
     /// or named signature, the one place a `Next` can be written.
@@ -120,6 +124,7 @@ impl<'a> Checker<'a> {
             faults: RefCell::default(),
             constant_values: RefCell::default(),
             settings: HashMap::new(),
+            natives: Default::default(),
             faulty: Default::default(),
             next_allowed: false,
         }

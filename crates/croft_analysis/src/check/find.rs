@@ -22,12 +22,29 @@ impl<'a> Checker<'a> {
             .filter_map(|context| self.lookup(context, &text))
             .collect();
 
-        if let [first, rest @ ..] = &path.segments[..] {
-            let rest: Vec<&str> = rest.iter().map(|segment| segment.name.as_str()).collect();
-            found.extend(self.lookup(&first.name, &rest.join(".")));
+        // A context's name can have dots in it, as `Money.Storage` does, so
+        // every split of the path is tried.
+        for end in 1..path.segments.len() {
+            let part = |segments: &[croft_syntax::ast::Identifier]| {
+                let names: Vec<&str> = segments.iter().map(|s| s.name.as_str()).collect();
+                names.join(".")
+            };
+
+            let (context, rest) = path.segments.split_at(end);
+            found.extend(self.lookup(&part(context), &part(rest)));
         }
 
         found.retain(|resolved| resolved.kind == kind);
+
+        let mut unique: Vec<Resolved> = Vec::new();
+
+        for resolved in found {
+            if !unique.contains(&resolved) {
+                unique.push(resolved);
+            }
+        }
+
+        let mut found = unique;
 
         // A port the program declares replaces the standard one it is named after.
         if found

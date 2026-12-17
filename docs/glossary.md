@@ -977,7 +977,8 @@ and imports its contexts with the package's name in front, in PascalCase:
 `import { duty } from Tariffs.Customs`. The prefix is the package's
 prefix. Inside the package, its contexts name each other without it. Only
 the contexts the program reaches are read, and the package's domain and
-targets are left out.
+targets are left out. Its `[adapter.<name>]` tables come with it, so a
+program builds the C an adapter needs only on targets that bind it.
 
 ### Debug
 `debug(value)` writes a value to standard error and gives it back, so it can

@@ -1,5 +1,6 @@
 //! The `croft` command-line tool.
 
+mod adapter_c;
 mod compile;
 mod diagnostics;
 mod format;

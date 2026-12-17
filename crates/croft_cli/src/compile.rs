@@ -8,6 +8,7 @@ use croft_analysis::Optimise;
 use croft_codegen::TargetError;
 use croft_syntax::ast::Identifier;
 
+use crate::adapter_c::{adapter_c, AdapterC};
 use crate::load_and_check;
 use crate::targets::{check_target, Rules};
 
@@ -148,11 +149,31 @@ pub fn write_c(path: &Path, target: Option<String>) -> Result<Output, String> {
     let config = manifest.target(&target);
     let cc = config.and_then(|config| config.cc.clone());
 
+    let adapter_c = match config {
+        Some(config) => adapter_c(&project, &program, config)?,
+        None => AdapterC::default(),
+    };
+
+    for (source, name) in &adapter_c.native {
+        fs::copy(source, folder.join(name))
+            .map_err(|error| format!("can't copy native file `{}`: {error}", source.display()))?;
+
+        if name.ends_with(".c") && !native_sources.contains(name) {
+            native_sources.push(name.clone());
+        }
+    }
+
     let mut libraries: Vec<String> = config
         .map_or(&[][..], |config| &config.libraries[..])
         .iter()
         .map(|library| library.name.clone())
         .collect();
+
+    for library in adapter_c.libraries {
+        if !libraries.contains(&library) {
+            libraries.push(library);
+        }
+    }
 
     // A standard adapter's C can need a library, as `CurlHttp` needs libcurl.
     for library in sources
