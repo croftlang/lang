@@ -23,6 +23,34 @@ fn reports_a_value_that_holds_itself_in_a_list() {
 }
 
 #[test]
+fn reports_a_value_whose_field_is_itself() {
+    assert_error(
+        &dungeon("value Node { size: Int, next: Node }"),
+        "value `Node` holds itself, so it has no known size, and every type needs one; \
+         hold an index into a list instead of `Node`, such as `next: Int`",
+    );
+}
+
+#[test]
+fn reports_a_value_that_holds_itself_in_a_map() {
+    assert_error(
+        &dungeon("value Node { children: Std.Collections.Map<String, Node> }"),
+        "value `Node` holds itself, so it has no known size, and every type needs one; \
+         hold an index into a list instead of `Node`, such as \
+         `children: Std.Collections.Map<String, Int>`",
+    );
+}
+
+#[test]
+fn reports_a_value_that_holds_itself_in_a_result() {
+    assert_error(
+        &dungeon("error Lost {}\nvalue Node { found: Result<Node, Lost> }"),
+        "value `Node` holds itself, so it has no known size, and every type needs one; \
+         hold an index into a list instead of `Node`, such as `found: Result<Int, Lost>`",
+    );
+}
+
+#[test]
 fn reports_a_single_value_type_that_holds_itself() {
     assert_error(
         &dungeon("value Id: Id"),
@@ -63,6 +91,35 @@ fn reports_types_that_hold_each_other_once() {
         "value `A` goes round in a circle: `A` holds `B`, which holds `A`, \
          so they have no known size, and every type needs one; \
          hold an index into a list instead of one of them, such as `value A: Int`",
+    );
+}
+
+#[test]
+fn reports_values_whose_fields_are_each_other() {
+    assert_error(
+        &dungeon("value Pair { other: Link }\nvalue Link { back: Pair }"),
+        "value `Pair` goes round in a circle: `Pair` holds `Link`, which holds `Pair`, \
+         so they have no known size, and every type needs one; \
+         hold an index into a list instead of one of them, such as `other: Int`",
+    );
+}
+
+#[test]
+fn reports_a_circle_through_several_values_once() {
+    assert_error(
+        &dungeon("value A { b: B }\nvalue B { c: Option<C> }\nvalue C { a: List<A> }"),
+        "value `A` goes round in a circle: `A` holds `B`, which holds `C`, \
+         which holds `A`, so they have no known size, and every type needs one; \
+         hold an index into a list instead of one of them, such as `b: Int`",
+    );
+}
+
+#[test]
+fn reports_a_circle_through_an_error_at_the_error() {
+    assert_error(
+        &dungeon("value Node { problem: Option<Lost> }\nerror Lost { at: Node }"),
+        "error `Lost` can only hold another error directly, but its field `at` keeps \
+         `Lost` inside `Node`; give `Lost` a field of type `Lost` instead",
     );
 }
 
