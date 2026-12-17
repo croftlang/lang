@@ -3,9 +3,11 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use croft_analysis::manifest::{package_prefix, AdapterFiles, Manifest};
+use croft_analysis::manifest::{package_prefix, AdapterFiles, Manifest, PackageSource};
 use croft_analysis::{check_sources, Program, Source, MANIFEST_FILE};
 use croft_syntax::{Diagnostic, SourceId};
+
+use crate::fetch::{fetch, Fetching, Lock};
 
 /// A file of the project, and its text.
 pub struct SourceFile {
@@ -31,8 +33,16 @@ pub struct Project {
 }
 
 impl Project {
-    /// Reads the project at `path`: a folder, or a single source file.
+    /// Reads the project at `path`: a folder, or a single source file. A
+    /// package fetched with git that isn't in the cache yet is fetched, and
+    /// `croft.lock` is written when what's locked changes.
     pub fn load(path: &Path) -> Result<Project, String> {
+        Project::load_fetching(path, Fetching::Allowed)
+    }
+
+    /// Reads the project at `path` like `load`, fetching only when
+    /// `fetching` allows it. The language server never fetches.
+    pub fn load_fetching(path: &Path, fetching: Fetching) -> Result<Project, String> {
         let metadata = fs::metadata(path)
             .map_err(|error| format!("can't open `{}`: {error}", path.display()))?;
 
@@ -53,7 +63,7 @@ impl Project {
         };
 
         let packages = match &manifest_text {
-            Some(text) => packages(&folder, text)?,
+            Some(text) => packages(&folder, text, fetching)?,
             None => Vec::new(),
         };
 
@@ -137,11 +147,12 @@ impl Project {
     }
 }
 
-/// A package the project uses, found by its `path` in `[dependencies]`.
+/// A package the project uses, from `[dependencies]`.
 pub struct Package {
     /// Its name, such as `money`.
     pub name: String,
-    /// The folder that holds it, from the project folder.
+    /// The folder that holds it: its `path` from the project folder, or
+    /// where it was fetched to in the cache.
     pub folder: PathBuf,
     /// The name its contexts are imported by, such as `Money`.
     pub prefix: String,
@@ -153,17 +164,27 @@ pub struct Package {
 /// `[dependencies]`, each checked to be a package of that name that uses
 /// no packages itself. When the file doesn't read, there are none, and
 /// checking the project reports what's wrong with it.
-fn packages(folder: &Path, text: &str) -> Result<Vec<Package>, String> {
+fn packages(folder: &Path, text: &str, fetching: Fetching) -> Result<Vec<Package>, String> {
     let Ok(manifest) = Manifest::parse(text, SourceId(0)) else {
         return Ok(Vec::new());
     };
 
+    let lock = Lock::read(folder)?;
+    let mut locked = Lock::default();
     let mut packages: Vec<(String, Package)> = Vec::new();
 
     for dependency in &manifest.dependencies {
         let name = &dependency.name.name;
-        let package_folder = folder.join(&dependency.path.name);
-        let written = &dependency.path.name;
+
+        let (package_folder, written, wanted) = match &dependency.source {
+            PackageSource::Path(path) => (folder.join(&path.name), path.name.clone(), None),
+            PackageSource::Git { address, version } => {
+                let (fetched, entry) = fetch(name, &address.name, &version.name, &lock, fetching)?;
+                locked.packages.push(entry);
+
+                (fetched, address.name.clone(), Some(&version.name))
+            }
+        };
 
         if !package_folder.is_dir() {
             return Err(format!(
@@ -187,6 +208,15 @@ fn packages(folder: &Path, text: &str) -> Result<Vec<Package>, String> {
         if called != name {
             return Err(format!(
                 "`{name}` is called `{called}` in its croft.toml: use that name in [dependencies]"
+            ));
+        }
+
+        if let Some(wanted) = wanted.filter(|wanted| own_manifest.version.as_ref() != Some(*wanted))
+        {
+            let holds = own_manifest.version.as_deref().unwrap_or("no version");
+
+            return Err(format!(
+                "the tag `v{wanted}` of package `{name}` has {holds} in its croft.toml, so Croft won't use it as {wanted}"
             ));
         }
 
@@ -214,6 +244,10 @@ fn packages(folder: &Path, text: &str) -> Result<Vec<Package>, String> {
                 adapters: own_manifest.adapters,
             },
         ));
+    }
+
+    if fetching == Fetching::Allowed {
+        locked.write(folder, &lock)?;
     }
 
     Ok(packages.into_iter().map(|(_, package)| package).collect())

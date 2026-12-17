@@ -10,9 +10,9 @@ use toml::Spanned;
 
 use super::{
     compiler_layout, package_prefix, span_at, AdapterFiles, Dependency, Layout, LayoutSource,
-    Manifest, Optimise, Processes, ServerSettings, TargetConfig, DEFAULT_BYTES_LENGTH,
-    DEFAULT_SERVER_SETTINGS, DEFAULT_STRINGS_LENGTH, DEFAULT_TASKS, GENERATED_FILES,
-    LARGEST_MAX_LENGTH, MAX_LENGTH_IN_16_BITS,
+    Manifest, Optimise, PackageSource, Processes, ServerSettings, TargetConfig,
+    DEFAULT_BYTES_LENGTH, DEFAULT_SERVER_SETTINGS, DEFAULT_STRINGS_LENGTH, DEFAULT_TASKS,
+    GENERATED_FILES, LARGEST_MAX_LENGTH, MAX_LENGTH_IN_16_BITS,
 };
 
 /// `croft.toml` as written, before it is turned into a `Manifest`.
@@ -331,44 +331,115 @@ fn read_dependency(
     }
 
     let written = dependency.get_ref();
-    let fetched = written.git.as_ref().or(written.version.as_ref());
-
-    if let Some(fetched) = fetched {
-        let message = format!(
-            "Croft can't fetch packages with `git` yet, so give `{}` the `path` of a folder that holds it",
-            name.name
-        );
-
-        return Err(Diagnostic::new(
-            message,
-            span_at(text, fetched.span().start, source),
-        ));
-    }
-
-    let Some(path) = &written.path else {
-        let message = format!(
-            "package `{}` needs the `path` of the folder that holds it, such as `{} = {{ path = \"../{}\" }}`",
-            name.name, name.name, name.name
-        );
-
-        return Err(Diagnostic::new(message, name.span));
+    let at = |value: &Spanned<String>| span_at(text, value.span().start + 1, source);
+    let spelled = |value: &Spanned<String>| Identifier {
+        name: value.get_ref().clone(),
+        span: at(value),
     };
 
-    let at = span_at(text, path.span().start + 1, source);
+    let origin = match (&written.path, &written.git, &written.version) {
+        (Some(path), None, None) => {
+            if path.get_ref().trim().is_empty() {
+                let message = format!("package `{}` has an empty `path`", name.name);
 
-    if path.get_ref().trim().is_empty() {
-        let message = format!("package `{}` has an empty `path`", name.name);
+                return Err(Diagnostic::new(message, at(path)));
+            }
 
-        return Err(Diagnostic::new(message, at));
-    }
+            PackageSource::Path(spelled(path))
+        }
+        (None, Some(git), Some(version)) => {
+            if !is_fetchable_address(git.get_ref()) {
+                let message = format!(
+                    "package `{}` has the `git` address `{}`, but Croft only fetches from `https://` and `ssh://` addresses, or ones such as `git@github.com:croftlang/money.git`",
+                    name.name,
+                    git.get_ref()
+                );
+
+                return Err(Diagnostic::new(message, at(git)));
+            }
+
+            if !is_version(version.get_ref()) {
+                let message = format!(
+                    "package `{}` has the `version` `{}`, but a version is three whole numbers, such as `\"0.1.0\"`",
+                    name.name,
+                    version.get_ref()
+                );
+
+                return Err(Diagnostic::new(message, at(version)));
+            }
+
+            PackageSource::Git {
+                address: spelled(git),
+                version: spelled(version),
+            }
+        }
+        (None, Some(_), None) => {
+            let message = format!(
+                "package `{}` needs the `version` to fetch with its `git` address, such as `version = \"0.1.0\"`",
+                name.name
+            );
+
+            return Err(Diagnostic::new(message, name.span));
+        }
+        (Some(path), Some(_), _) | (Some(path), _, Some(_)) => {
+            let message = format!(
+                "package `{}` has both a `path` and a `git` address: give it one, a `path` for a folder on this machine or `git` and `version` to fetch it",
+                name.name
+            );
+
+            return Err(Diagnostic::new(message, at(path)));
+        }
+        _ => {
+            let message = format!(
+                "package `{}` needs the `path` of the folder that holds it, such as `{} = {{ path = \"../{}\" }}`, or a `git` address and `version` to fetch it",
+                name.name, name.name, name.name
+            );
+
+            return Err(Diagnostic::new(message, name.span));
+        }
+    };
 
     Ok(Dependency {
         name,
-        path: Identifier {
-            name: path.get_ref().clone(),
-            span: at,
-        },
+        source: origin,
     })
+}
+
+/// Whether `address` is one Croft fetches packages from: `https://` or
+/// `ssh://`, or `user@host:path` as ssh writes it. Git also takes addresses
+/// that run commands, so nothing else is, and neither is anything with a
+/// space or a host starting with `-`, which git could read as an option.
+pub fn is_fetchable_address(address: &str) -> bool {
+    if address.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return false;
+    }
+
+    let host = match address.split_once("://") {
+        Some(("https" | "ssh", rest)) => rest,
+        // Only for Croft's own tests, which fetch from folders.
+        Some(("file", rest)) if std::env::var_os("CROFT_ALLOW_FILE_PACKAGES").is_some() => {
+            return !rest.is_empty();
+        }
+        Some(_) => return false,
+        None => match address.split_once(':') {
+            Some((user_host, _)) if user_host.contains('@') && !user_host.contains('/') => {
+                user_host
+            }
+            _ => return false,
+        },
+    };
+
+    let host = host.rsplit_once('@').map_or(host, |(_, host)| host);
+
+    !host.is_empty() && !host.starts_with('-')
+}
+
+/// Whether `version` is three whole numbers with dots between, `0.1.0`.
+pub fn is_version(version: &str) -> bool {
+    let parts: Vec<&str> = version.split('.').collect();
+
+    parts.len() == 3
+        && (parts.iter()).all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit()))
 }
 
 /// Whether `path`, from `domain`, names a place inside the project folder:

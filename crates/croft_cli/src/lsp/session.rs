@@ -16,6 +16,7 @@ use croft_syntax::ast::File;
 use croft_syntax::{parse, Diagnostic, SourceId};
 
 use super::sizes::{self, TargetSizes};
+use crate::fetch::Fetching;
 use crate::project::{declares_any, domain_contexts, domain_file, Project};
 use crate::targets::{self, Rules};
 
@@ -175,7 +176,9 @@ impl Session {
     /// Parses and checks the project at `key`. A file the editor has open is
     /// read as it is there, and `changed` is included even when it is not saved.
     fn check(&mut self, key: &Path, changed: &Path) -> Result<ProjectState, String> {
-        let files = match Project::load(key) {
+        // The editor never fetches: opening a project mustn't run git
+        // against the addresses a file in it names.
+        let files = match Project::load_fetching(key, Fetching::Never) {
             Ok(project) => project.files,
             Err(_) if self.open.contains_key(changed) => Vec::new(),
             Err(message) => return Err(message),

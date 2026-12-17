@@ -3,7 +3,7 @@
 
 use croft_syntax::{parse, SourceId};
 
-use crate::manifest::{package_prefix, Manifest};
+use crate::manifest::{package_prefix, Manifest, PackageSource};
 use crate::program::Program;
 
 /// The package `money`: `Pricing` uses `Rates` plainly, and `Unused`
@@ -169,27 +169,65 @@ fn makes_a_prefix_from_a_package_name() {
     assert_eq!(package_prefix("-x"), None);
 }
 
-/// `[dependencies]` names each package and the folder it's in. Packages
-/// can't be fetched with git yet.
+/// `[dependencies]` names each package and where it comes from: a folder
+/// by `path`, or a repository by `git` and `version`.
 #[test]
 fn reads_the_packages_croft_toml_lists() {
-    let text = "[package]\nname = \"shop\"\n\n[dependencies]\nmoney = { path = \"../money\" }\nmy-tax = { path = \"vendor/tax\" }\n";
+    let text = "[package]\nname = \"shop\"\n\n[dependencies]\nmoney = { path = \"../money\" }\nmy-tax = { git = \"https://github.com/croftlang/tax\", version = \"1.2.0\" }\nrates = { git = \"git@github.com:croftlang/rates.git\", version = \"0.1.0\" }\n";
     let manifest = Manifest::parse(text, SourceId(1)).unwrap();
 
-    let listed: Vec<(&str, &str)> = (manifest.dependencies.iter())
-        .map(|d| (d.name.name.as_str(), d.path.name.as_str()))
+    let listed: Vec<(&str, String)> = (manifest.dependencies.iter())
+        .map(|d| {
+            let from = match &d.source {
+                PackageSource::Path(path) => path.name.clone(),
+                PackageSource::Git { address, version } => {
+                    format!("{} {}", address.name, version.name)
+                }
+            };
+
+            (d.name.name.as_str(), from)
+        })
         .collect();
 
-    assert_eq!(listed, [("money", "../money"), ("my-tax", "vendor/tax")]);
+    assert_eq!(
+        listed,
+        [
+            ("money", "../money".to_string()),
+            (
+                "my-tax",
+                "https://github.com/croftlang/tax 1.2.0".to_string()
+            ),
+            (
+                "rates",
+                "git@github.com:croftlang/rates.git 0.1.0".to_string()
+            ),
+        ]
+    );
 
     let wrong = [
         (
-            "money = { git = \"https://github.com/croftlang/money\", version = \"0.1.0\" }",
-            "Croft can't fetch packages with `git` yet, so give `money` the `path` of a folder that holds it",
+            "money = { git = \"https://github.com/croftlang/money\" }",
+            "package `money` needs the `version` to fetch with its `git` address, such as `version = \"0.1.0\"`",
+        ),
+        (
+            "money = { git = \"ext::helper\", version = \"0.1.0\" }",
+            "package `money` has the `git` address `ext::helper`, but Croft only fetches from `https://` and `ssh://` addresses, or ones such as `git@github.com:croftlang/money.git`",
+        ),
+        (
+            "money = { git = \"ssh://-oProxyCommand=x/money\", version = \"0.1.0\" }",
+            "package `money` has the `git` address `ssh://-oProxyCommand=x/money`, but Croft only fetches from `https://` and `ssh://` addresses, or ones such as `git@github.com:croftlang/money.git`",
+        ),
+        (
+            "money = { git = \"https://github.com/croftlang/money\", version = \"1.2\" }",
+            "package `money` has the `version` `1.2`, but a version is three whole numbers, such as `\"0.1.0\"`",
+        ),
+        (
+            "money = { path = \"../money\", git = \"https://github.com/croftlang/money\", version = \"0.1.0\" }",
+            "package `money` has both a `path` and a `git` address: give it one, a `path` for a folder on this machine or `git` and `version` to fetch it",
         ),
         (
             "money = {}",
-            "package `money` needs the `path` of the folder that holds it, such as `money = { path = \"../money\" }`",
+            "package `money` needs the `path` of the folder that holds it, such as `money = { path = \"../money\" }`, or a `git` address and `version` to fetch it",
         ),
         (
             "2d = { path = \"../2d\" }",
