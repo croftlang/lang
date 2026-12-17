@@ -111,21 +111,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             );
         }
 
-        if !arm.pattern.arguments.is_empty() || arm.pattern.fields.is_some() {
-            self.error(
-                "`_` stands for several variants, so it can't name their fields",
-                span,
-            );
-        }
-
-        if let Some(front) = front_of(&arm.pattern.path) {
-            let message = format!(
-                "`_` stands for every variant left, so write it without `{}.` in front",
-                front.text()
-            );
-
-            self.error(message, span);
-        }
+        self.check_wildcard_form(&arm.pattern);
 
         let has_variants = self.match_variants(subject).is_some_and(|v| !v.is_empty());
 
@@ -137,9 +123,34 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         }
     }
 
+    /// `_` is written on its own, at the top of an arm or at any depth
+    /// inside one: it stands for every variant left, so it can't name
+    /// their fields or have a type in front.
+    fn check_wildcard_form(&mut self, pattern: &Pattern) {
+        let span = pattern.path.span();
+
+        if !pattern.arguments.is_empty() || pattern.fields.is_some() {
+            self.error(
+                "`_` stands for several variants, so it can't name their fields",
+                span,
+            );
+        }
+
+        if let Some(front) = front_of(&pattern.path) {
+            let message = format!(
+                "`_` stands for every variant left, so write it without `{}.` in front",
+                front.text()
+            );
+
+            self.error(message, span);
+        }
+    }
+
     /// What a variant's pattern matches, adding the names it binds and
     /// their types to `bindings`. Nothing when the variant isn't one of
-    /// `ty`'s, which is reported.
+    /// `ty`'s, which is reported. A `_` written wrongly inside brackets is
+    /// reported as one and still matches everything, so the arms after it
+    /// aren't blamed for what it would have handled.
     fn pattern_shape(
         &mut self,
         ty: &Type,
@@ -147,6 +158,13 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         bindings: &mut Vec<(Identifier, Type)>,
     ) -> Option<Shape> {
         let written = pattern.path.last();
+
+        if written.name == WILDCARD {
+            self.check_wildcard_form(pattern);
+            bind_unknown(pattern, bindings);
+
+            return Some(Shape::Any);
+        }
 
         if ty.is_unknown() {
             bind_unknown(pattern, bindings);
