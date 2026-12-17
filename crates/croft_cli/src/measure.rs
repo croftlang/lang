@@ -8,6 +8,7 @@ use std::path::Path;
 use std::process::Command;
 
 use crate::compile::Output;
+use crate::libraries;
 use crate::optimise::optimise_options;
 
 /// The program file a build for `croft size` writes, beside the C.
@@ -34,16 +35,32 @@ pub fn measure(output: &Output, cc: &str) -> Result<Built, String> {
         None => String::new(),
     };
 
-    let files: Vec<String> = (output.sources.iter())
-        .chain(&output.native)
-        .map(|file| quoted(file))
+    let libraries = libraries::find(output)?;
+
+    let files: Vec<String> = (libraries.compile.iter().cloned())
+        .chain(
+            output
+                .sources
+                .iter()
+                .chain(&output.native)
+                .map(|file| quoted(file)),
+        )
         .collect();
 
     if is_z88dk(cc) {
         let program = format!("{PROGRAM_FILE}.bin");
-        let library = math_library(cc, output.uses_float, output.uses_math).unwrap_or_default();
-        let arguments = format!("{options} {} -m -o {program} {library}", files.join(" "));
-        build(output, cc, &arguments)?;
+
+        let links: Vec<&str> = (libraries.link.iter().map(String::as_str))
+            .chain(math_library(cc, output.uses_float, output.uses_math))
+            .collect();
+
+        let arguments = format!(
+            "{options} {} -m -o {program} {}",
+            files.join(" "),
+            links.join(" ")
+        );
+
+        build(output, cc, &arguments).map_err(|error| error + &libraries.note(&output.target))?;
 
         let map = output.folder.join(format!("{PROGRAM_FILE}.map"));
         let text = fs::read_to_string(&map).map_err(|error| {
@@ -65,10 +82,9 @@ pub fn measure(output: &Output, cc: &str) -> Result<Built, String> {
         format!("can't tell which `size` tool goes with `cc = \"{cc}\"`; name a compiler ending in gcc, clang or cc")
     })?;
 
-    // A standard adapter's C can need a library, as `CurlHttp` needs libcurl.
-    let links: Vec<&str> = (output.sources.iter())
-        .flat_map(|name| croft_std::links_for(name))
-        .copied()
+    // Libraries go after the files, since a linker only takes from a
+    // library what the files before it still need.
+    let links: Vec<&str> = (libraries.link.iter().map(String::as_str))
         .chain(math_library(cc, output.uses_float, output.uses_math))
         .collect();
 
@@ -80,7 +96,8 @@ pub fn measure(output: &Output, cc: &str) -> Result<Built, String> {
             files.join(" "),
             links.join(" ")
         ),
-    )?;
+    )
+    .map_err(|error| error + &libraries.note(&output.target))?;
 
     let sizes = tool_output(output, &size_tool, &[PROGRAM_FILE])?;
 

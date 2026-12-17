@@ -7,6 +7,7 @@ use std::path::Path;
 use std::process::{Command, ExitStatus};
 
 use crate::compile::{self, Output};
+use crate::libraries::{self, Libraries};
 use crate::measure::{is_z88dk, math_library, quoted, shell};
 use crate::optimise::optimise_options;
 
@@ -42,10 +43,12 @@ pub fn run(arguments: &[String]) -> Result<i32, String> {
         .or_else(|| env::var("CC").ok())
         .unwrap_or_else(|| "cc".to_string());
 
-    build_objects(&compiler, &output, &output.sources, true)?;
+    let libraries = libraries::find(&output)?;
+
+    build_objects(&compiler, &output, &libraries, &output.sources, true)?;
 
     if !output.native.is_empty() {
-        build_objects(&compiler, &output, &output.native, false)?;
+        build_objects(&compiler, &output, &libraries, &output.native, false)?;
     }
 
     let file_name = format!("{}{}", output.name, env::consts::EXE_SUFFIX);
@@ -54,20 +57,16 @@ pub fn run(arguments: &[String]) -> Result<i32, String> {
     link.push("-o".to_string());
     link.push(quoted(&file_name));
 
-    // A standard adapter's C can need a library, as `CurlHttp` needs libcurl.
-    for name in &output.sources {
-        link.extend(
-            croft_std::links_for(name)
-                .iter()
-                .map(|library| library.to_string()),
-        );
-    }
+    // Libraries go after the object files, since a linker only takes from a
+    // library what the files before it still need.
+    link.extend(libraries.link.iter().cloned());
 
     if let Some(library) = math_library(&compiler, output.uses_float, output.uses_math) {
         link.push(library.to_string());
     }
 
-    run_compiler(&compiler, &output, &link)?;
+    run_compiler(&compiler, &output, &link)
+        .map_err(|error| error + &libraries.note(&output.target))?;
 
     let program = output.folder.join(&file_name);
     let ran = Command::new(&program)
@@ -132,10 +131,12 @@ fn signal_name(signal: i32) -> Option<&'static str> {
 }
 
 /// Compiles C files in the output folder to object files beside them, with
-/// every warning an error when `strict`.
+/// every warning an error when `strict`. The libraries' options let the C
+/// find their headers.
 fn build_objects(
     compiler: &str,
     output: &Output,
+    libraries: &Libraries,
     sources: &[String],
     strict: bool,
 ) -> Result<(), String> {
@@ -153,10 +154,11 @@ fn build_objects(
     let optimise = optimise_options(compiler, output.optimise);
     build.extend(optimise.iter().map(|option| option.to_string()));
 
+    build.extend(libraries.compile.iter().cloned());
     build.push("-c".to_string());
     build.extend(sources.iter().map(|source| quoted(source)));
 
-    run_compiler(compiler, output, &build)
+    run_compiler(compiler, output, &build).map_err(|error| error + &libraries.note(&output.target))
 }
 
 /// Runs one step of the build, the compiler then `arguments`, through the

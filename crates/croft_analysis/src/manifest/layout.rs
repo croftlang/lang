@@ -115,6 +115,31 @@ pub fn compiler_layout(cc: Option<&str>) -> (Option<String>, Option<Layout>) {
     (Some(name.to_string()), named_layout(name))
 }
 
+/// Whether the compiler a target's `cc` names builds programs for this
+/// machine: no `cc`, or a host compiler such as `cc`, `gcc-13` or `clang`
+/// run directly, not in a container and not asked to build for another
+/// machine. Only then can pkg-config, which describes this machine's
+/// libraries, say where a C library is.
+pub fn builds_for_host(cc: Option<&str>) -> bool {
+    let Some(cc) = cc else {
+        return true;
+    };
+
+    let words: Vec<&str> = cc.split_whitespace().collect();
+
+    let Some(at) = compiler_word(&words) else {
+        return false;
+    };
+
+    let in_container = words[..at]
+        .iter()
+        .any(|word| matches!(base_name(word), "docker" | "podman"));
+
+    !in_container
+        && is_host_compiler(base_name(words[at]))
+        && target_flag(&words[at + 1..]).is_none()
+}
+
 /// Where the compiler is among the words of `cc`: the first word, after any
 /// `NAME=value` settings and tools that run the compiler (`env`, `ccache`).
 /// A container (`docker run ... zcc`) runs the first compiler Croft knows.
