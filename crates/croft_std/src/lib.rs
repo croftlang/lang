@@ -25,8 +25,9 @@ pub struct Adapter {
     pub file: &'static str,
     /// The C source of its native functions.
     pub c: &'static str,
-    /// What a program using it is linked with, such as `-lcurl`.
-    pub links: &'static [&'static str],
+    /// The C libraries a program using it is linked with, by the name the
+    /// linker uses, such as `curl` for libcurl.
+    pub libraries: &'static [&'static str],
 }
 
 /// Every standard context written in Croft. A context's place in this list
@@ -39,7 +40,7 @@ pub const CONTEXTS: [Context; 6] = [
             name: "StdioFiles",
             file: "croft_files.c",
             c: include_str!("../std/files/stdio_files.c"),
-            links: &[],
+            libraries: &[],
         }],
     },
     Context {
@@ -50,13 +51,13 @@ pub const CONTEXTS: [Context; 6] = [
                 name: "CurlHttp",
                 file: "croft_http.c",
                 c: include_str!("../std/http/curl_http.c"),
-                links: &["-lcurl"],
+                libraries: &["curl"],
             },
             Adapter {
                 name: "SocketServer",
                 file: "croft_server.c",
                 c: include_str!("../std/http/socket_server.c"),
-                links: &[],
+                libraries: &[],
             },
         ],
     },
@@ -82,7 +83,7 @@ pub const CONTEXTS: [Context; 6] = [
                     "\n",
                     include_str!("../std/random/between.c")
                 ),
-                links: &[],
+                libraries: &[],
             },
             Adapter {
                 name: "SystemRandom",
@@ -92,7 +93,7 @@ pub const CONTEXTS: [Context; 6] = [
                     "\n",
                     include_str!("../std/random/between.c")
                 ),
-                links: &[],
+                libraries: &[],
             },
         ],
     },
@@ -103,7 +104,7 @@ pub const CONTEXTS: [Context; 6] = [
             name: "SystemClock",
             file: "croft_time.c",
             c: include_str!("../std/time/system_clock.c"),
-            links: &[],
+            libraries: &[],
         }],
     },
 ];
@@ -121,13 +122,13 @@ pub fn adapter(context: &str, name: &str) -> Option<&'static Adapter> {
         .find(|adapter| adapter.name == name)
 }
 
-/// What a program is linked with for the C file called `file`, one of the
-/// adapters' files: nothing for a file that is not.
-pub fn links_for(file: &str) -> &'static [&'static str] {
+/// The C libraries a program is linked with for the C file called `file`,
+/// one of the adapters' files: none for a file that isn't.
+pub fn libraries_for(file: &str) -> &'static [&'static str] {
     (CONTEXTS.iter())
         .flat_map(|context| context.adapters)
         .find(|adapter| adapter.file == file)
-        .map_or(&[], |adapter| adapter.links)
+        .map_or(&[], |adapter| adapter.libraries)
 }
 
 /// Tests that the standard contexts and their C agree.
@@ -192,7 +193,7 @@ mod tests {
         }
     }
 
-    /// Adapters with C kept here are found by name, with what they link with.
+    /// Adapters with C kept here are found by name, with the libraries they link.
     #[test]
     fn finds_adapters_and_what_they_link_with() {
         assert_eq!(
@@ -204,18 +205,18 @@ mod tests {
             Some("croft_time.c")
         );
         assert!(adapter("Std.Storage", "MemoryStorage").is_none());
-        assert_eq!(links_for("croft_http.c"), ["-lcurl"]);
-        assert!(links_for("croft_files.c").is_empty());
+        assert_eq!(libraries_for("croft_http.c"), ["curl"]);
+        assert!(libraries_for("croft_files.c").is_empty());
         assert_eq!(
             adapter("Std.Random", "SeededRandom").map(|a| a.file),
             Some("croft_random.c")
         );
-        assert!(links_for("croft_random.c").is_empty());
+        assert!(libraries_for("croft_random.c").is_empty());
         assert_eq!(
             adapter("Std.Random", "SystemRandom").map(|a| a.file),
             Some("croft_system_random.c")
         );
-        assert!(links_for("croft_system_random.c").is_empty());
-        assert!(links_for("program.c").is_empty());
+        assert!(libraries_for("croft_system_random.c").is_empty());
+        assert!(libraries_for("program.c").is_empty());
     }
 }

@@ -2,7 +2,9 @@
 
 use croft_syntax::{parse, SourceId};
 
-use crate::manifest::{LayoutSource, Manifest, Optimise, Processes, ServerSettings, TargetConfig};
+use crate::manifest::{
+    builds_for_host, LayoutSource, Manifest, Optimise, Processes, ServerSettings, TargetConfig,
+};
 
 /// A context with two ports, an adapter for each, and two services.
 const GAME: &str = "context Game {\n\
@@ -979,5 +981,86 @@ fn a_target_says_how_much_stack_it_has() {
         let error = Manifest::parse(&text, SourceId(1)).unwrap_err();
 
         assert_eq!(error.message, message);
+    }
+}
+
+/// A target lists the C libraries it links by the linker's name for each,
+/// and may say which folders hold them.
+#[test]
+fn a_target_lists_its_c_libraries_and_their_folders() {
+    let text = "[package]\nname = \"shop\"\n\n[target.desktop]\nlibraries = [\"pq\", \"stdc++\", \"gtk-3.0\"]\ninclude_folders = [\"/opt/pq/include\"]\nlibrary_folders = [\"vendor/lib\"]\n\n[target.spectrum]\n";
+    let manifest = Manifest::parse(text, SourceId(1)).unwrap();
+    let desktop = manifest.target("desktop").unwrap();
+    let spectrum = manifest.target("spectrum").unwrap();
+
+    let names = |list: &[croft_syntax::ast::Identifier]| -> Vec<String> {
+        list.iter().map(|name| name.name.clone()).collect()
+    };
+
+    assert_eq!(names(&desktop.libraries), ["pq", "stdc++", "gtk-3.0"]);
+    assert_eq!(names(&desktop.include_folders), ["/opt/pq/include"]);
+    assert_eq!(names(&desktop.library_folders), ["vendor/lib"]);
+    assert!(spectrum.libraries.is_empty());
+    assert!(spectrum.include_folders.is_empty());
+}
+
+/// A library's name ends up on the shell line that links the C, so it's
+/// plain. One written as the linker's option is told the name to write.
+#[test]
+fn c_library_names_are_plain() {
+    let plain = |name: &str| {
+        format!("library `{name}` needs a name of ASCII letters, digits, `_`, `-`, `.` and `+`, not starting with `-` or `.`, such as `\"pq\"` for libpq")
+    };
+
+    let wrong = [
+        ("libraries = [\"-lpq\"]", "library `-lpq` is written without `-l`: use `\"pq\"`".to_string()),
+        ("libraries = [\"pq $(rm x)\"]", plain("pq $(rm x)")),
+        ("libraries = [\"\"]", plain("")),
+        ("libraries = [\"-o\"]", plain("-o")),
+        ("libraries = [\".pq\"]", plain(".pq")),
+        ("libraries = [\"pq;ls\"]", plain("pq;ls")),
+        (
+            "include_folders = [\" \"]",
+            "`include_folders` has an empty folder: name one, such as `\"/opt/homebrew/opt/libpq/lib\"`".to_string(),
+        ),
+        (
+            "library_folders = [\"\"]",
+            "`library_folders` has an empty folder: name one, such as `\"/opt/homebrew/opt/libpq/lib\"`".to_string(),
+        ),
+    ];
+
+    for (setting, message) in wrong {
+        let text = format!("[package]\nname = \"shop\"\n\n[target.desktop]\n{setting}\n");
+        let error = Manifest::parse(&text, SourceId(1)).unwrap_err();
+
+        assert_eq!((error.span.line, error.message), (5, message), "{text}");
+    }
+}
+
+/// pkg-config describes this machine's libraries, so it's asked only when
+/// the target's compiler builds for this machine.
+#[test]
+fn tells_which_compilers_build_for_this_machine() {
+    let host = [
+        None,
+        Some("cc"),
+        Some("gcc-13 -O2"),
+        Some("/usr/bin/clang"),
+        Some("ccache cc"),
+    ];
+    let other = [
+        "zcc +zx -compiler=sdcc",
+        "m68k-atari-mint-gcc",
+        "clang --target=wasm32-wasi",
+        "docker run --rm -v \"$PWD\":/src gcc:14 gcc",
+        "x86_64-w64-mingw32-gcc",
+    ];
+
+    for cc in host {
+        assert!(builds_for_host(cc), "{cc:?}");
+    }
+
+    for cc in other {
+        assert!(!builds_for_host(Some(cc)), "{cc}");
     }
 }

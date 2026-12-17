@@ -6,7 +6,7 @@
 mod layout;
 mod raw;
 
-pub use layout::{compiler_layout, Layout, LayoutSource};
+pub use layout::{builds_for_host, compiler_layout, Layout, LayoutSource};
 
 use croft_syntax::ast::{File, Identifier, Path};
 
@@ -136,6 +136,14 @@ pub struct TargetConfig {
     pub main: Option<Identifier>,
     /// C files, relative to the project folder, holding the native functions.
     pub native: Vec<Identifier>,
+    /// The C libraries the program is linked with on this target, by the
+    /// name the linker uses, such as `pq` for libpq.
+    pub libraries: Vec<Identifier>,
+    /// Folders the C compiler looks in for the libraries' headers. When
+    /// this or `library_folders` is set, pkg-config isn't asked.
+    pub include_folders: Vec<Identifier>,
+    /// Folders the linker looks in for the libraries themselves.
+    pub library_folders: Vec<Identifier>,
     /// Each port, and the adapter that fills it on this target.
     pub adapters: Vec<(Identifier, Identifier)>,
     /// Whether the program may call `debug` and `debug_stop`. On unless the
@@ -288,6 +296,9 @@ impl Manifest {
                 name: named(DEFAULT_TARGET),
                 main: None,
                 native: Vec::new(),
+                libraries: Vec::new(),
+                include_folders: Vec::new(),
+                library_folders: Vec::new(),
                 adapters: Vec::new(),
                 debug: true,
                 bytes_length: DEFAULT_BYTES_LENGTH,

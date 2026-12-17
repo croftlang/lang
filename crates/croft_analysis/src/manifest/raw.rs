@@ -40,6 +40,12 @@ struct RawTarget {
     #[serde(default)]
     native: Vec<Spanned<String>>,
     #[serde(default)]
+    libraries: Vec<Spanned<String>>,
+    #[serde(default)]
+    include_folders: Vec<Spanned<String>>,
+    #[serde(default)]
+    library_folders: Vec<Spanned<String>>,
+    #[serde(default)]
     adapters: BTreeMap<Spanned<String>, Spanned<String>>,
     /// The old `checks` setting, kept only to say it has been removed.
     checks: Option<Spanned<toml::Value>>,
@@ -95,6 +101,19 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
         }
     };
 
+    // A folder can be anywhere on the machine, so only an empty one is wrong.
+    let folders = |written: &[Spanned<String>], setting: &str| {
+        let folders: Vec<Identifier> = written.iter().map(name).collect();
+
+        match folders.iter().find(|folder| folder.name.trim().is_empty()) {
+            Some(empty) => Err(Diagnostic::new(
+                format!("`{setting}` has an empty folder: name one, such as `\"/opt/homebrew/opt/libpq/lib\"`"),
+                empty.span,
+            )),
+            None => Ok(folders),
+        }
+    };
+
     let mut targets = Vec::new();
 
     for (target_name, target) in &raw.target {
@@ -137,6 +156,18 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
             ));
         }
 
+        let libraries: Vec<Identifier> = target.libraries.iter().map(name).collect();
+
+        if let Some(library) = libraries
+            .iter()
+            .find(|library| !is_plain_library(&library.name))
+        {
+            return Err(library_error(library));
+        }
+
+        let include_folders = folders(&target.include_folders, "include_folders")?;
+        let library_folders = folders(&target.library_folders, "library_folders")?;
+
         if let Some(checks) = &target.checks {
             return Err(removed_checks(text, source, &target_name, checks));
         }
@@ -150,6 +181,9 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
             name: target_name,
             main: target.main.as_ref().map(name),
             native,
+            libraries,
+            include_folders,
+            library_folders,
             adapters: target
                 .adapters
                 .iter()
@@ -265,6 +299,40 @@ fn is_plain_file(path: &str) -> bool {
         && file
             .chars()
             .all(|character| character.is_ascii_alphanumeric() || "_-.".contains(character))
+}
+
+/// Whether `name` can name a C library: ASCII letters, digits, `_`, `-`,
+/// `.` and `+`, not starting with `-` or `.`. It's given to the linker as
+/// `-l<name>` on the shell line that builds the C, so it must mean nothing
+/// to the shell.
+fn is_plain_library(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with(['-', '.'])
+        && name
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || "_-.+".contains(character))
+}
+
+/// The error for a library whose name isn't plain. One written as the
+/// linker's option, `-lpq`, is told the name to write instead.
+fn library_error(library: &Identifier) -> Diagnostic {
+    let bare = library
+        .name
+        .strip_prefix("-l")
+        .filter(|rest| is_plain_library(rest));
+
+    let message = match bare {
+        Some(bare) => format!(
+            "library `{}` is written without `-l`: use `\"{bare}\"`",
+            library.name
+        ),
+        None => format!(
+            "library `{}` needs a name of ASCII letters, digits, `_`, `-`, `.` and `+`, not starting with `-` or `.`, such as `\"pq\"` for libpq",
+            library.name
+        ),
+    };
+
+    Diagnostic::new(message, library.span)
 }
 
 /// The file a native file's `path` is copied to in the target's folder:

@@ -3,8 +3,10 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use croft_analysis::manifest::TargetConfig;
 use croft_analysis::Optimise;
 use croft_codegen::TargetError;
+use croft_syntax::ast::Identifier;
 
 use crate::load_and_check;
 use crate::targets::{check_target, Rules};
@@ -20,6 +22,13 @@ pub struct Output {
     pub sources: Vec<String>,
     /// The project's own native C files from `croft.toml`, copied into `folder`.
     pub native: Vec<String>,
+    /// The C libraries the program is linked with: the target's
+    /// `libraries`, then those the standard adapters it binds need.
+    pub libraries: Vec<String>,
+    /// The target's `include_folders`, from the project folder.
+    pub include_folders: Vec<PathBuf>,
+    /// The target's `library_folders`, from the project folder.
+    pub library_folders: Vec<PathBuf>,
     /// The command that builds C for the target, from its `cc` in `croft.toml`.
     pub cc: Option<String>,
     /// What the C compiler makes the code good at, from the target's
@@ -139,6 +148,30 @@ pub fn write_c(path: &Path, target: Option<String>) -> Result<Output, String> {
     let config = manifest.target(&target);
     let cc = config.and_then(|config| config.cc.clone());
 
+    let mut libraries: Vec<String> = config
+        .map_or(&[][..], |config| &config.libraries[..])
+        .iter()
+        .map(|library| library.name.clone())
+        .collect();
+
+    // A standard adapter's C can need a library, as `CurlHttp` needs libcurl.
+    for library in sources
+        .iter()
+        .flat_map(|name| croft_std::libraries_for(name))
+    {
+        if !libraries.iter().any(|named| named == library) {
+            libraries.push(library.to_string());
+        }
+    }
+
+    let folders = |pick: fn(&TargetConfig) -> &Vec<Identifier>| -> Vec<PathBuf> {
+        config
+            .map_or(&[][..], |config| &pick(config)[..])
+            .iter()
+            .map(|folder| project.folder.join(&folder.name))
+            .collect()
+    };
+
     Ok(Output {
         name: manifest.name.name.clone(),
         cc,
@@ -147,6 +180,9 @@ pub fn write_c(path: &Path, target: Option<String>) -> Result<Output, String> {
         folder,
         sources,
         native: native_sources,
+        libraries,
+        include_folders: folders(|config| &config.include_folders),
+        library_folders: folders(|config| &config.library_folders),
         uses_float: program.uses_float(),
         uses_math: program.uses_math(),
         broken,

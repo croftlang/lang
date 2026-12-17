@@ -3,6 +3,7 @@
 mod compile;
 mod diagnostics;
 mod format;
+mod libraries;
 mod lsp;
 mod measure;
 mod optimise;

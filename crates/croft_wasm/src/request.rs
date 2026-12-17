@@ -238,10 +238,12 @@ fn compile(sources: &[Source], target: Option<String>) -> Response {
 
     for library in generated
         .iter()
-        .flat_map(|file| croft_std::links_for(&file.name))
+        .flat_map(|file| croft_std::libraries_for(&file.name))
     {
-        if !links.iter().any(|link| link == library) {
-            links.push(library.to_string());
+        let link = format!("-l{library}");
+
+        if !links.contains(&link) {
+            links.push(link);
         }
     }
 
