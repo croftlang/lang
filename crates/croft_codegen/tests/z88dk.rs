@@ -763,6 +763,37 @@ fn works_with_narrow_parameters_where_int_has_16_bits() {
     runs_cases_as_on_the_desktop("narrow_parameters", &NARROW_PARAMETERS);
 }
 
+/// The cases of the `lambda_ranges` program, the same as its desktop test
+/// in run.rs runs.
+const LAMBDA_RANGES: [&str; 18] = [
+    "step 5",
+    "step 100",
+    "step 101",
+    "step 500",
+    "step -1",
+    "direct 5",
+    "direct 500",
+    "mix 3 5",
+    "mix 3 2",
+    "mix 11 20",
+    "size abcde",
+    "size abcdef",
+    "half 5",
+    "half 6",
+    "twice ab",
+    "twice abc",
+    "capped 100",
+    "capped 101",
+];
+
+/// A lambda given as a value of a named signature checks the signature's
+/// constraints, and gives the same answers and stops with the same
+/// messages where `int` has 16 bits as on the desktop.
+#[test]
+fn checks_a_lambdas_signature_constraints_where_int_has_16_bits() {
+    runs_cases_as_on_the_desktop("lambda_ranges", &LAMBDA_RANGES);
+}
+
 /// Runs each case of the program `name`, with its `test` target, on z88dk
 /// and on the desktop, and expects the same from both.
 fn runs_cases_as_on_the_desktop(name: &str, cases: &[&str]) {

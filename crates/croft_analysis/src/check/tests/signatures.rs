@@ -196,3 +196,49 @@ fn a_call_through_a_value_from_anywhere_reaches_every_function_given_as_it() {
 
     assert_eq!(errors(&source).len(), 1);
 }
+
+/// A lambda given as a value of a signature checks the signature's
+/// constraints when it starts, so their arguments are checked as a
+/// function's are.
+#[test]
+fn a_signatures_constraint_arguments_are_checked() {
+    let source = shipping(
+        "constraint AtLeast(number: Int, least: Int) = number >= least\n\
+         signature Leg(start: Int, end: Int where AtLeast(\"start\")): Int",
+    );
+
+    assert_error(&source, "expected `Int`, found `String`");
+
+    let reading = shipping("signature Leg(start: Int): Int where Range(0, start)");
+
+    assert_error(
+        &reading,
+        "`Range(0, start)` on the result reads the parameter `start`, which only a parameter's \
+         constraint can",
+    );
+}
+
+/// A signature's parameter constraint with `or` fails a lambda given as a
+/// value of it, so the signature must give back a `Result` that can hold
+/// the error.
+#[test]
+fn a_signatures_constraint_with_or_needs_a_result() {
+    let source = shipping(
+        "error TooFar\n\
+         signature Leg(miles: Int where Range(0, 500) or TooFar): Int",
+    );
+
+    assert_error(
+        &source,
+        "this body can't fail: give it a `Result` return type",
+    );
+
+    let fits = shipping(
+        "error TooFar\n\
+         signature Leg(miles: Int where Range(0, 500) or TooFar): Result<Int, TooFar>\n\
+         fn go(leg: Leg): Result<Int, TooFar> = leg(600)\n\
+         fn far(): Result<Int, TooFar> = go(miles -> Ok(miles))",
+    );
+
+    assert_eq!(errors(&fits), Vec::<String>::new());
+}

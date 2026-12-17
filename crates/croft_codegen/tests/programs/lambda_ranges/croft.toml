@@ -1,0 +1,5 @@
+[package]
+name = "lambda_ranges"
+
+[target.test]
+main = "Lambdas.Start.run"

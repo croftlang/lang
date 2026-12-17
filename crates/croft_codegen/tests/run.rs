@@ -7111,3 +7111,118 @@ fn works_with_a_checked_parameter_in_its_narrow_type() {
 
     fs::remove_dir_all(checked).ok();
 }
+
+/// The cases of the `lambda_ranges` program, the same as its z88dk test
+/// runs, with what each prints and how it exits.
+const LAMBDA_RANGES: [(&str, i32, &str); 18] = [
+    ("step 5", 0, "100000000 45"),
+    ("step 100", 0, "2000000000 900"),
+    ("step 101", 1, "Step: n must satisfy Range(0, 100)"),
+    ("step 500", 1, "Step: n must satisfy Range(0, 100)"),
+    ("step -1", 1, "Step: n must satisfy Range(0, 100)"),
+    ("direct 5", 0, "100000000"),
+    ("direct 500", 1, "Step: n must satisfy Range(0, 100)"),
+    ("mix 3 5", 0, "300000005"),
+    ("mix 3 2", 1, "Mix: high must satisfy AtLeast(low)"),
+    ("mix 11 20", 1, "Mix: low must satisfy Range(0, 10)"),
+    ("size abcde", 0, "5"),
+    ("size abcdef", 1, "Size: text must satisfy Length(0, 5)"),
+    ("half 5", 0, "10"),
+    ("half 6", 1, "Half: the result must satisfy Range(0, 10)"),
+    ("twice ab", 0, "abab"),
+    (
+        "twice abc",
+        1,
+        "Twice: the result must satisfy Length(0, 5)",
+    ),
+    ("capped 100", 0, "200"),
+    ("capped 101", 0, "too big"),
+];
+
+/// A lambda given as a value of a named signature checks the signature's
+/// constraints on its arguments when it starts and on its result before it
+/// gives it back, as a named function that fits the signature does, so the
+/// `Range` its arithmetic relies on holds. Every lambda of one signature
+/// shares one check, and a call through the value doesn't check again.
+#[test]
+fn checks_a_lambdas_signature_constraints() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/lambda_ranges");
+    let checked = generate(&source, "test", "lambda_ranges");
+    let program = fs::read_to_string(checked.join("program.c")).expect("program.c");
+
+    // One check of `Step` for its three lambdas, each of which calls it
+    // once before multiplying as plain C, which its `Range` allows.
+    assert_eq!(
+        program
+            .matches("void croft_check_Lambdas_Step(croft_int p_n)\n{")
+            .count(),
+        1,
+        "{program}"
+    );
+    assert_eq!(
+        program
+            .matches("    croft_check_Lambdas_Step(p_n);")
+            .count(),
+        3,
+        "{program}"
+    );
+
+    let lambda = function_body(&program, "void Lambdas_lambda_0_0_43_28(");
+    let check = lambda.find("croft_check_Lambdas_Step(p_n);").expect(lambda);
+    let multiply = lambda
+        .find("(*out) = ((croft_int) p_n * 20000000L);")
+        .expect(lambda);
+    assert!(check < multiply, "{lambda}");
+
+    // A call through the value leaves the checks to the lambda.
+    let step = function_body(&program, "void Lambdas_step(");
+    assert!(!step.contains("croft_check"), "{step}");
+
+    // Its one call is from a lambda that checked `n`, so it proves the
+    // `Range` and the function leaves out its own check.
+    let tripled = function_body(&program, "void Lambdas_tripled(");
+    assert!(!tripled.contains("croft_check"), "{tripled}");
+
+    for kept in [
+        "croft_check_Lambdas_Mix(p_low, p_high);",
+        "croft_check_Lambdas_Size(p_text);",
+        "croft_check_result_Lambdas_Half((*out));",
+        "croft_check_result_Lambdas_Twice(CROFT_VIEW((*out)));",
+    ] {
+        assert!(program.contains(kept), "program.c lacks {kept}");
+    }
+
+    if !has_c_compiler() {
+        fs::remove_dir_all(checked).ok();
+        return;
+    }
+
+    let built = compile(&checked, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    for (arguments, code, printed) in LAMBDA_RANGES {
+        let ran = std::process::Command::new(checked.join("program"))
+            .args(arguments.split(' '))
+            .output()
+            .expect("it runs");
+
+        let found = format!(
+            "{}{}",
+            String::from_utf8_lossy(&ran.stdout),
+            String::from_utf8_lossy(&ran.stderr)
+        );
+
+        assert_eq!(
+            (ran.status.code(), found.trim()),
+            (Some(code), printed),
+            "{arguments}"
+        );
+    }
+
+    fs::remove_dir_all(checked).ok();
+}

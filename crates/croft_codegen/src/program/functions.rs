@@ -3,7 +3,7 @@
 use croft_analysis::symbols::SymbolKind;
 use croft_analysis::types::Resolved;
 use croft_analysis::Type;
-use croft_syntax::ast::{ConstraintUse, Expr, ExprKind, TypeExpr};
+use croft_syntax::ast::{ConstraintUse, Expr, ExprKind, Parameter, TypeExpr};
 
 use super::constraints::{CheckPlace, Checked};
 use super::inference::{is_inferable, TooLong, TooLongPlace};
@@ -11,7 +11,7 @@ use super::inference::{is_inferable, TooLong, TooLongPlace};
 use super::closure::CAPTURED_PARAMETER;
 use crate::function::usage::computes_with;
 use crate::function::{Returns, Writer};
-use crate::names::c_name;
+use crate::names::{c_name, c_parameter};
 use crate::types::bounds::{is_bytes, is_string};
 use crate::value_sizes::SizeSource;
 use crate::Generator;
@@ -68,6 +68,15 @@ impl<'a> Generator<'a> {
         let ranges = self.signature_ranges(signature, &parameters);
         let written = self.signature(name, &leading, &parameters, Some(&result));
 
+        let decl = self.signature_decl(signature);
+        let declared: Vec<&Parameter> = (decl.iter())
+            .flat_map(|decl| decl.parameters.iter().flatten())
+            .collect();
+        let constraints: Vec<&[ConstraintUse]> =
+            declared.iter().map(|p| p.constraints.as_slice()).collect();
+        let return_constraints = decl.map_or(&[][..], |decl| decl.return_constraints.as_slice());
+        let return_written = decl.and_then(|decl| decl.return_type.as_ref());
+
         let mut writer = Writer::new(self, context, Returns::Value(result.clone()));
         writer.label = signature.name.clone();
         writer.function = name.to_string();
@@ -77,10 +86,68 @@ impl<'a> Generator<'a> {
         }
 
         writer.bind_parameters(&parameters);
-        writer.note_parameter_ranges(&parameters, &ranges);
 
-        let length = writer.result_length(context, &[], &result);
-        writer.growing_into(length, |writer| writer.value_into("(*out)", body, &result));
+        // The lambda checks what the signature says of its arguments when
+        // it starts, as a named function that fits the signature does, so
+        // its body can rely on each `Range` and `Length`. The checks read
+        // the signature's own names, so every lambda of one signature
+        // shares one check function.
+        let place = CheckPlace {
+            context: &signature.context,
+            aggregate: None,
+            label: &signature.name,
+        };
+
+        let checked: Vec<Checked> = (self.signature_parameters(signature).into_iter())
+            .zip(&declared)
+            .map(|((own, ty), parameter)| {
+                (
+                    own,
+                    ty,
+                    parameter.constraints.as_slice(),
+                    parameter.types.first(),
+                )
+            })
+            .collect();
+
+        let arguments: Vec<String> = names.iter().map(|name| c_parameter(name)).collect();
+
+        if let Some(call) = self.operation_check(&c_name(signature), &place, &checked, &arguments) {
+            writer.line(&call);
+        }
+
+        // A constraint with `or` fails the call instead, and may read the
+        // other parameters by the signature's names.
+        writer.push_scope();
+
+        for ((own, ty, _, _), argument) in checked.iter().zip(&arguments) {
+            let value = match self.is_scalar(ty) || is_string(ty) || is_bytes(ty) {
+                true => argument.clone(),
+                false => format!("(*{argument})"),
+            };
+
+            writer.bind(own, value, ty.clone());
+        }
+
+        writer.constraint_failures(&checked);
+        writer.pop_scope();
+
+        writer.note_parameter_ranges(&parameters, &ranges);
+        writer.note_parameter_lengths(&parameters, &constraints);
+
+        writer.result_check = self.result_check(
+            &c_name(signature),
+            &place,
+            &result,
+            return_constraints,
+            return_written,
+        );
+
+        let length = writer.result_length(&signature.context, return_constraints, &result);
+        let value =
+            writer.growing_into(length, |writer| writer.value_into("(*out)", body, &result));
+
+        writer.check_result(&value, &result);
 
         let code = writer.finish(&written);
         let prototype = format!("{written};");

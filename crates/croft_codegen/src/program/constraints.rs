@@ -156,8 +156,18 @@ impl<'a> Generator<'a> {
         }
 
         let name = format!("croft_check_result_{function}");
-        let mut writer = self.check_writer(place);
         let parameters = [("result".to_string(), ty.clone())];
+        let signature = self.signature(&name, &[], &parameters, None);
+
+        // Every lambda given as a value of one signature shares its check.
+        let written = (self.checks.borrow().iter())
+            .any(|(prototype, _)| prototype.strip_suffix(';') == Some(signature.as_str()));
+
+        if written {
+            return Some(name);
+        }
+
+        let mut writer = self.check_writer(place);
         writer.bind_parameters(&parameters);
 
         let (value, _) = writer.lookup("result").expect("a bound parameter");
@@ -172,7 +182,7 @@ impl<'a> Generator<'a> {
             writer.check_contents(&value, ty, written, &what);
         }
 
-        self.add_check(writer, &self.signature(&name, &[], &parameters, None));
+        self.add_check(writer, &signature);
 
         Some(name)
     }
