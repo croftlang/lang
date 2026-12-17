@@ -908,3 +908,48 @@ fn writes_text_and_bytes_where_int_has_16_bits() {
     fs::remove_dir_all(desktop).ok();
     fs::remove_dir_all(z80).ok();
 }
+
+/// Std.Files's `StdioFiles` builds and runs where `int` has 16 bits: z88dk's
+/// `FOPEN_MAX` isn't a number C can size a table with, so the adapter keeps
+/// its own count there. Open files read in parts and fail as on the desktop,
+/// `NoRoom` included once every place is taken.
+#[test]
+fn reads_open_files_in_parts_where_int_has_16_bits() {
+    if !has_c_compiler() || !has_z88dk() {
+        eprintln!("skipping: no C compiler, or no docker with the {IMAGE} image");
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/open_files");
+    let z80 = generate_for_z80(&source, "test", "open_files_z88dk");
+
+    fs::write(z80.join("hello.txt"), "hello world").expect("a file");
+    fs::write(z80.join("empty.txt"), "").expect("a file");
+
+    let cases = [
+        "parts hello.txt",
+        "parts empty.txt",
+        "parts missing.txt",
+        "closed hello.txt",
+        "reused hello.txt",
+        "full hello.txt",
+    ];
+
+    // The adapter's C goes in with what zcc links.
+    let found = run_on_z88dk_linking(&z80, "croft_files.c", &cases);
+
+    let expected = [
+        (Some(0), "hell\no wo\nrld\n2"),
+        (Some(0), "2"),
+        (Some(1), "Std.Files.NotFound"),
+        (Some(1), "Std.Files.Unreadable"),
+        (Some(1), "hell\nStd.Files.Unreadable"),
+        (Some(1), "Std.Files.NoRoom"),
+    ];
+
+    for ((case, (code, printed)), found) in cases.iter().zip(expected).zip(found) {
+        assert_eq!(found, (code, printed.to_string()), "{case}");
+    }
+
+    fs::remove_dir_all(z80).ok();
+}
