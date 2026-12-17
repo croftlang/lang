@@ -143,7 +143,8 @@ impl<'g, 'a> Writer<'g, 'a> {
                     // its value can be, and once its check has run, only
                     // those its `Range` allows too.
                     let never_set = !set_later && ty == Type::Int;
-                    let given = never_set.then(|| self.range_of(value)).flatten();
+                    let first = (ty == Type::Int).then(|| self.range_of(value)).flatten();
+                    let given = first.filter(|_| never_set);
                     let declared = (ty == Type::Int)
                         .then(|| self.declared_let_range(constraints))
                         .flatten();
@@ -182,7 +183,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                         self.gen.note_number_size(name.span, width);
                         self.bind(&name.name, variable.clone(), ty);
                         self.note_range(&variable, given.unwrap_or(checked));
-                        self.check_let(&name.name);
+                        self.check_let_given(&name.name, given);
                         self.note_range(&variable, checked);
                         continue;
                     }
@@ -290,7 +291,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
                     let rest = &statements[index + 1..];
                     self.note_let_fewest(&name.name, value, constraints, rest);
-                    self.check_let(&name.name);
+                    self.check_let_given(&name.name, first);
 
                     // A whole `croft_int` may hold only what its `Range`
                     // allows once it's checked. One that's set is checked
@@ -382,6 +383,10 @@ impl<'g, 'a> Writer<'g, 'a> {
                         self.copy_advice = Some(advice);
                     }
 
+                    // The values a whole number can be given, worked out
+                    // before it's changed.
+                    let given = (ty == Type::Int).then(|| self.range_of(value)).flatten();
+
                     // Any string or `Bytes` can be written into a field of its own size.
                     let c = match &kept_in_own_size {
                         Some(Type::SizedBytes(_)) => self.eval(value, None).0,
@@ -404,7 +409,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                         }
                         None => {
                             self.copy_whole(&target, &c, &ty);
-                            self.check_let(&name.name);
+                            self.check_let_given(&name.name, given);
                         }
                     }
                 }
@@ -495,6 +500,13 @@ impl<'g, 'a> Writer<'g, 'a> {
     /// has its first value and after each `set`, with the arguments worked
     /// out when it was named.
     fn check_let(&mut self, name: &str) {
+        self.check_let_given(name, None);
+    }
+
+    /// `check_let`, for a whole number just given a value that can only be
+    /// one of `given`, when that's known: a `Range` with constant ends that
+    /// holds every one of them can't fail, so it isn't checked.
+    fn check_let_given(&mut self, name: &str, given: Option<Span>) {
         let Some(constraints) = self.let_constraints.get(name).cloned() else {
             return;
         };
@@ -507,6 +519,21 @@ impl<'g, 'a> Writer<'g, 'a> {
         let what = self.let_label(name);
 
         for (index, constraint) in constraints.iter().enumerate() {
+            let holds = given.is_some_and(|given| {
+                let plain = !constraint.each
+                    && constraint.error.is_none()
+                    && self.find_constraint(constraint).is_none();
+
+                (plain && ty == Type::Int)
+                    .then(|| self.declared_let_range(std::slice::from_ref(constraint)))
+                    .flatten()
+                    .is_some_and(|range| given.is_inside(range))
+            });
+
+            if holds {
+                continue;
+            }
+
             let arguments = held.get(index).map_or(&[][..], Vec::as_slice);
             self.check_constraint_with(&value, &ty, constraint, arguments, &what);
         }
@@ -679,7 +706,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
 /// Whether `c` only reads a C variable or a field of one, such as `p_count`
 /// or `(*p_connection).id`, so reading it twice works nothing out again.
-fn is_plain_read(c: &str) -> bool {
+pub(super) fn is_plain_read(c: &str) -> bool {
     let is_name = |part: &str| {
         part.starts_with(|ch: char| ch.is_ascii_alphabetic() || ch == '_')
             && part

@@ -6,10 +6,11 @@ use croft_analysis::types::Resolved;
 use croft_analysis::{Meaning, Type};
 use croft_syntax::ast::{Argument, Expr, ExprKind};
 
+use super::block::is_plain_read;
 use super::map::sets_nothing;
 use super::{Into, Writer};
-use crate::names::c_name;
-use crate::program::proven_ranges::PROVEN;
+use crate::names::{c_name, c_parameter};
+use crate::program::proven_ranges::{CHECKED, PROVEN};
 use crate::types::bounds::{is_bytes, unbounded};
 
 impl<'g, 'a> Writer<'g, 'a> {
@@ -117,20 +118,18 @@ impl<'g, 'a> Writer<'g, 'a> {
     }
 
     /// Calls `found`, which may be given a place its arguments read from
-    /// unless it can write its result in parts. A call that `proven` every
-    /// `Range` the function could leave out is named for that, until every
+    /// unless it can write its result in parts. A call that proves every
+    /// `Range` the function could leave out, or could check them itself, is
+    /// named with `renamed` (`PROVEN` or `CHECKED`, else empty) until every
     /// call is written (see `program/proven_ranges.rs`).
     fn call_declared_to(
         &mut self,
         found: &Resolved,
-        (passed, proven): (Vec<String>, bool),
+        (passed, renamed): (Vec<String>, &str),
         result: &Type,
         into: Into<'_>,
     ) -> String {
-        let name = match proven {
-            true => format!("{PROVEN}{}", c_name(found)),
-            false => c_name(found),
-        };
+        let name = format!("{renamed}{}", c_name(found));
 
         if self.gen.made_in_parts(found) {
             return self.call_to(&name, passed, result, into);
@@ -171,6 +170,41 @@ impl<'g, 'a> Writer<'g, 'a> {
         })
     }
 
+    /// For a call to `found` that doesn't prove the `Range`s it could leave
+    /// out, the marker for those `Range`s' check, written here so the call
+    /// can make it itself, and `CHECKED` to name the call with. Only a call
+    /// passing each of those arguments as a plain read can: the check reads
+    /// it again just before the call, so it must be the same number. Any
+    /// other call is named as it is, and the function checks.
+    fn may_check_ranges(
+        &mut self,
+        found: &Resolved,
+        parameters: &[(String, Type)],
+        passed: &[String],
+    ) -> &'static str {
+        let provable = self.gen.provable_ranges(found);
+
+        let arguments: Option<Vec<(String, String)>> = (provable.iter())
+            .map(|(index, _)| {
+                let (name, _) = parameters.get(*index)?;
+                let argument = passed
+                    .get(*index)
+                    .filter(|argument| is_plain_read(argument))?;
+
+                Some((c_parameter(name), argument.clone()))
+            })
+            .collect();
+
+        match arguments {
+            Some(arguments) if !arguments.is_empty() => {
+                let line = self.gen.checked_call_line(&c_name(found), arguments);
+                self.line(line);
+                CHECKED
+            }
+            _ => "",
+        }
+    }
+
     /// A call to a function, translation, constraint, service or
     /// single-value type declared in Croft.
     fn call_declared(
@@ -205,7 +239,14 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         let proven = self.proves_ranges(found, arguments, &parameters);
-        let passed = (self.pass_to(arguments, &parameters, found), proven);
+        let passed = self.pass_to(arguments, &parameters, found);
+
+        let renamed = match proven {
+            true => PROVEN,
+            false => self.may_check_ranges(found, &parameters, &passed),
+        };
+
+        let passed = (passed, renamed);
 
         let result = match self.gen.result_of(found) {
             Some(result) => self.gen.keep_bound(&result, ty),

@@ -738,6 +738,31 @@ fn leaves_out_proven_range_checks_where_int_has_16_bits() {
     runs_cases_as_on_the_desktop("proven_ranges", &PROVEN_RANGES);
 }
 
+/// The cases of the `narrow_parameters` program, the same as its desktop
+/// test in run.rs runs.
+const NARROW_PARAMETERS: [&str; 12] = [
+    "next 3",
+    "next 127",
+    "next 128",
+    "next 32868",
+    "next -1",
+    "sums 5",
+    "sums -7",
+    "step 1000",
+    "step 1001",
+    "step 65537",
+    "lets 0",
+    "lets 1",
+];
+
+/// A parameter checked as it was given and then worked with in a narrower
+/// type gives the same answers, and stops with the same messages, where
+/// `int` has 16 bits as on the desktop.
+#[test]
+fn works_with_narrow_parameters_where_int_has_16_bits() {
+    runs_cases_as_on_the_desktop("narrow_parameters", &NARROW_PARAMETERS);
+}
+
 /// Runs each case of the program `name`, with its `test` target, on z88dk
 /// and on the desktop, and expects the same from both.
 fn runs_cases_as_on_the_desktop(name: &str, cases: &[&str]) {

@@ -279,6 +279,28 @@ fn any_uses<'e>(values: impl IntoIterator<Item = &'e Expr>, name: &str) -> bool 
     values.into_iter().any(|value| uses(value, name))
 }
 
+/// Whether `value` works something out from the number `name` itself,
+/// rather than only passing it on: as an operand of an operator, as what a
+/// `match` tests, as an argument to a method such as `get`, or as an end of
+/// a loop counter's constraint. Those are what a narrower C type makes
+/// cheaper; passing it whole to a function or into a string doesn't gain.
+pub fn computes_with(value: &Expr, name: &str) -> bool {
+    let is_name = |value: &Expr| matches!(&value.kind, ExprKind::Name(found) if found == name);
+
+    any_expr(value, &mut |value| match &value.kind {
+        ExprKind::Binary(_, left, right) => is_name(left) || is_name(right),
+        ExprKind::Unary(_, inner) | ExprKind::Match(inner, _) => is_name(inner),
+        ExprKind::Call(callee, arguments) => {
+            matches!(callee.kind, ExprKind::Field(..))
+                && arguments.iter().any(|argument| is_name(&argument.value))
+        }
+        ExprKind::Loop(Some(counter), _) => (counter.constraints.iter())
+            .flat_map(|constraint| &constraint.arguments)
+            .any(is_name),
+        _ => false,
+    })
+}
+
 /// Whether `value` holds a guard anywhere, which can give back the
 /// function's value before the rest of it runs.
 pub fn has_guard(value: &Expr) -> bool {
