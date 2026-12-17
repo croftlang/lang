@@ -209,3 +209,111 @@ fn reads_the_packages_croft_toml_lists() {
         );
     }
 }
+
+/// A package whose `Database` context has a port, an adapter calling the
+/// native function `native`, and one that calls nothing.
+fn database(native: &str) -> String {
+    format!(
+        "context Database {{\n  export {{ Server, LibpqDatabase, NoDatabase }}\n\n  port Server {{\n    fn version(): Int\n  }}\n\n  adapter LibpqDatabase for Server {{\n    fn version() = native {native}()\n  }}\n\n  adapter NoDatabase for Server {{\n    fn version() = 0\n  }}\n}}\n"
+    )
+}
+
+/// A program calling `Server` from the package's `Database`, with its own
+/// adapter calling the native function `native`, binding `Server` to `bound`.
+fn checked_with_database(native: &str, bound: &str) -> Result<Program, Vec<String>> {
+    let till = format!(
+        "context Till {{\n  export {{ Report }}\n\n  adapter Fixed for Money.Database.Server {{\n    fn version() = native {native}()\n  }}\n\n  service Report {{\n    export {{ run }}\n\n    fn run(): Int {{\n      calls {{ Server }} from Money.Database\n    }} = Server.version()\n  }}\n}}\n\n\
+         domain Shop {{\n  contexts {{\n    Till uses Money.Database\n  }}\n\n  import {{ Report }} from Till\n}} = {{\n  let version = Report.run()\n}}\n"
+    );
+    let toml = format!("[package]\nname = \"shop\"\n\n[target.desktop]\n\n[target.desktop.adapters]\nServer = \"{bound}\"\n");
+
+    let manifest = Manifest::parse(&toml, SourceId(9)).unwrap();
+    let mut package = parse(&database("pg_version"), SourceId(1)).unwrap();
+    package.package = Some("Money".to_string());
+
+    let files = vec![parse(&till, SourceId(0)).unwrap(), package];
+
+    crate::check::check(files, Some(manifest))
+        .map_err(|errors| errors.into_iter().map(|error| error.message).collect())
+}
+
+/// An adapter written in full, with its package's context in front, is
+/// found, although that context's name has a dot in it.
+#[test]
+fn binds_an_adapter_named_with_its_package_context() {
+    let program = checked_with_database("own_version", "Money.Database.LibpqDatabase");
+
+    assert!(program.is_ok(), "{program:?}");
+}
+
+/// A package and the program can't both call a native function of one
+/// name, since each defines it in its own C.
+#[test]
+fn a_native_function_belongs_to_one_package() {
+    let errors = checked_with_database("pg_version", "LibpqDatabase").unwrap_err();
+
+    assert_eq!(
+        errors,
+        ["`pg_version` is already a native function of the package imported as `Money`, and the C can't have two functions with one name: give one of them another name"]
+    );
+}
+
+/// `[adapter.<name>]` lists an adapter's C files, inside the project, and
+/// the libraries they call.
+#[test]
+fn reads_the_c_an_adapter_needs() {
+    let text = "[package]\nname = \"postgres\"\n\n[adapter.LibpqDatabase]\nnative = [\"c/libpq.c\"]\nlibraries = [\"pq\"]\n";
+    let manifest = Manifest::parse(text, SourceId(1)).unwrap();
+    let table = &manifest.adapters[0];
+
+    assert_eq!(table.name.name, "LibpqDatabase");
+    assert_eq!(table.native[0].name, "c/libpq.c");
+    assert_eq!(table.libraries[0].name, "pq");
+
+    let wrong = [
+        (
+            "native = [\"../shared/libpq.c\"]",
+            "native file `../shared/libpq.c` isn't inside the project: an adapter's C files must be, so they go wherever the project does",
+        ),
+        (
+            "native = [\"/usr/src/libpq.c\"]",
+            "native file `/usr/src/libpq.c` isn't inside the project: an adapter's C files must be, so they go wherever the project does",
+        ),
+        (
+            "native = [\"lib pq.c\"]",
+            "native file `lib pq.c` needs a name of ASCII letters, digits, `_`, `-` and `.`, not starting with `-` or `.`, such as `platform/desktop.c`",
+        ),
+        ("libraries = [\"-lpq\"]", "library `-lpq` is written without `-l`: use `\"pq\"`"),
+    ];
+
+    for (line, message) in wrong {
+        let text = format!("[package]\nname = \"postgres\"\n\n[adapter.LibpqDatabase]\n{line}\n");
+        let error = Manifest::parse(&text, SourceId(1)).unwrap_err();
+
+        assert_eq!(
+            (error.span.line, error.message.as_str()),
+            (5, message),
+            "{text}"
+        );
+    }
+}
+
+/// An `[adapter.<name>]` table names one of the program's own adapters.
+#[test]
+fn an_adapter_table_names_an_adapter_of_the_program() {
+    let source = database("pg_version");
+    let toml = "[package]\nname = \"postgres\"\n\n[adapter.LibpqDatabase]\nlibraries = [\"pq\"]\n\n[adapter.PqDatabase]\nlibraries = [\"pq\"]\n";
+
+    let manifest = Manifest::parse(toml, SourceId(9)).unwrap();
+    let files = vec![parse(&source, SourceId(0)).unwrap()];
+
+    let errors: Vec<String> = match crate::check::check(files, Some(manifest)) {
+        Ok(_) => Vec::new(),
+        Err(errors) => errors.into_iter().map(|error| error.message).collect(),
+    };
+
+    assert_eq!(
+        errors,
+        ["croft.toml has `[adapter.PqDatabase]`, but the program declares no adapter called `PqDatabase`"]
+    );
+}

@@ -32,6 +32,28 @@ impl<'a> Checker<'a> {
             self.check_target(target, &needed);
             self.check_storage_keys(target, &mut clashes);
         }
+
+        self.check_adapter_files(manifest);
+    }
+
+    /// Each `[adapter.<name>]` table names an adapter of the program's own.
+    /// A package's adapters have their tables in the package's croft.toml.
+    fn check_adapter_files(&mut self, manifest: &Manifest) {
+        for table in &manifest.adapters {
+            let declared = (self.program.contexts.values())
+                .filter(|context| !context.is_standard && context.package().is_none())
+                .flat_map(|context| &context.adapters)
+                .any(|adapter| adapter.name.name == table.name.name);
+
+            if !declared {
+                let message = format!(
+                    "croft.toml has `[adapter.{}]`, but the program declares no adapter called `{}`",
+                    table.name.name, table.name.name
+                );
+
+                self.error(message, table.name.span);
+            }
+        }
     }
 
     /// A target's `main` names a service's operation, which runs instead of

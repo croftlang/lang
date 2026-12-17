@@ -84,6 +84,36 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             self.expr(&argument.value, None);
         }
 
+        self.native_once(function);
+
         expected.cloned().unwrap_or(Type::Unknown)
+    }
+
+    /// Notes that this context's package calls the native function, and
+    /// reports it when another package, or the program, already calls one
+    /// of that name: each defines it in its own C, so the C would hold two.
+    fn native_once(&mut self, function: &Identifier) {
+        let package = self.scope.context.package().map(str::to_string);
+
+        let Some(first) = self.checker.natives.get(&function.name) else {
+            self.checker.natives.insert(function.name.clone(), package);
+            return;
+        };
+
+        if *first == package {
+            return;
+        }
+
+        let other = match first {
+            Some(prefix) => format!("the package imported as `{prefix}`"),
+            None => "the program".to_string(),
+        };
+
+        let message = format!(
+            "`{}` is already a native function of {other}, and the C can't have two functions with one name: give one of them another name",
+            function.name
+        );
+
+        self.error(message, function.span);
     }
 }

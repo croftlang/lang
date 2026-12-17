@@ -127,7 +127,25 @@ pub struct Manifest {
     pub domain: Option<Identifier>,
     /// The packages the program uses, from `[dependencies]`.
     pub dependencies: Vec<Dependency>,
+    /// The C each adapter needs, from its `[adapter.<name>]` table, built
+    /// and linked only on targets that bind the adapter.
+    pub adapters: Vec<AdapterFiles>,
     pub targets: Vec<TargetConfig>,
+}
+
+/// An `[adapter.<name>]` table: the C files that hold an adapter's native
+/// functions, and the C libraries they call. A target builds and links
+/// them only when it binds the adapter, so a desktop build can link libpq
+/// while a Spectrum build of the same program never sees it. A package's
+/// tables travel with it to the programs that use it.
+#[derive(Debug, Clone)]
+pub struct AdapterFiles {
+    /// The adapter's name.
+    pub name: Identifier,
+    /// Its C files, inside the project folder.
+    pub native: Vec<Identifier>,
+    /// The C libraries those call, by the name the linker uses.
+    pub libraries: Vec<Identifier>,
 }
 
 /// A package the program uses, from `[dependencies]`: `money = { path =
@@ -320,6 +338,7 @@ impl Manifest {
                 version: Some("0.1.0".to_string()),
                 domain: None,
                 dependencies: Vec::new(),
+                adapters: Vec::new(),
                 targets: Vec::new(),
             };
         };
@@ -332,6 +351,7 @@ impl Manifest {
             version: Some("0.1.0".to_string()),
             domain: None,
             dependencies: Vec::new(),
+            adapters: Vec::new(),
             targets: vec![TargetConfig {
                 name: named(DEFAULT_TARGET),
                 main: None,

@@ -9,10 +9,10 @@ use serde::Deserialize;
 use toml::Spanned;
 
 use super::{
-    compiler_layout, package_prefix, span_at, Dependency, Layout, LayoutSource, Manifest, Optimise,
-    Processes, ServerSettings, TargetConfig, DEFAULT_BYTES_LENGTH, DEFAULT_SERVER_SETTINGS,
-    DEFAULT_STRINGS_LENGTH, DEFAULT_TASKS, GENERATED_FILES, LARGEST_MAX_LENGTH,
-    MAX_LENGTH_IN_16_BITS,
+    compiler_layout, package_prefix, span_at, AdapterFiles, Dependency, Layout, LayoutSource,
+    Manifest, Optimise, Processes, ServerSettings, TargetConfig, DEFAULT_BYTES_LENGTH,
+    DEFAULT_SERVER_SETTINGS, DEFAULT_STRINGS_LENGTH, DEFAULT_TASKS, GENERATED_FILES,
+    LARGEST_MAX_LENGTH, MAX_LENGTH_IN_16_BITS,
 };
 
 /// `croft.toml` as written, before it is turned into a `Manifest`.
@@ -23,7 +23,19 @@ struct RawManifest {
     #[serde(default)]
     dependencies: BTreeMap<Spanned<String>, Spanned<RawDependency>>,
     #[serde(default)]
+    adapter: BTreeMap<Spanned<String>, RawAdapter>,
+    #[serde(default)]
     target: BTreeMap<Spanned<String>, RawTarget>,
+}
+
+/// One `[adapter.<name>]` table, as written.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawAdapter {
+    #[serde(default)]
+    native: Vec<Spanned<String>>,
+    #[serde(default)]
+    libraries: Vec<Spanned<String>>,
 }
 
 /// One package in `[dependencies]`, as written.
@@ -254,11 +266,48 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
         dependencies.push(read_dependency(text, source, name(key), dependency)?);
     }
 
+    let mut adapters = Vec::new();
+
+    for (adapter_name, adapter) in &raw.adapter {
+        let native: Vec<Identifier> = adapter.native.iter().map(name).collect();
+        let libraries: Vec<Identifier> = adapter.libraries.iter().map(name).collect();
+
+        if let Some(file) = native.iter().find(|file| !is_plain_file(&file.name)) {
+            return Err(Diagnostic::new(
+                format!("native file `{}` needs a name of ASCII letters, digits, `_`, `-` and `.`, not starting with `-` or `.`, such as `platform/desktop.c`", file.name),
+                file.span,
+            ));
+        }
+
+        if let Some(outside) = native.iter().find(|file| !is_inside(&file.name)) {
+            let message = format!(
+                "native file `{}` isn't inside the project: an adapter's C files must be, so they go wherever the project does",
+                outside.name
+            );
+
+            return Err(Diagnostic::new(message, outside.span));
+        }
+
+        if let Some(library) = libraries
+            .iter()
+            .find(|library| !is_plain_library(&library.name))
+        {
+            return Err(library_error(library));
+        }
+
+        adapters.push(AdapterFiles {
+            name: name(adapter_name),
+            native,
+            libraries,
+        });
+    }
+
     Ok(Manifest {
         name: package_name,
         version: raw.package.version,
         domain,
         dependencies,
+        adapters,
         targets,
     })
 }

@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use croft_analysis::manifest::{package_prefix, Manifest};
+use croft_analysis::manifest::{package_prefix, AdapterFiles, Manifest};
 use croft_analysis::{check_sources, Program, Source, MANIFEST_FILE};
 use croft_syntax::{Diagnostic, SourceId};
 
@@ -21,6 +21,8 @@ pub struct SourceFile {
 /// folder. Without one, it is given the default (`Manifest::default_for`).
 pub struct Project {
     pub folder: PathBuf,
+    /// The packages the project uses, from `[dependencies]`.
+    pub packages: Vec<Package>,
     /// The source files, then `croft.toml` last when there is one.
     pub files: Vec<SourceFile>,
     /// What to call the program when there is no `croft.toml` and no domain:
@@ -109,6 +111,7 @@ impl Project {
 
         Ok(Project {
             folder,
+            packages,
             files,
             fallback_name,
         })
@@ -135,11 +138,15 @@ impl Project {
 }
 
 /// A package the project uses, found by its `path` in `[dependencies]`.
-struct Package {
+pub struct Package {
+    /// Its name, such as `money`.
+    pub name: String,
     /// The folder that holds it, from the project folder.
-    folder: PathBuf,
+    pub folder: PathBuf,
     /// The name its contexts are imported by, such as `Money`.
-    prefix: String,
+    pub prefix: String,
+    /// The C its adapters need, from its own croft.toml.
+    pub adapters: Vec<AdapterFiles>,
 }
 
 /// The packages the project's `croft.toml`, `text`, lists in
@@ -201,8 +208,10 @@ fn packages(folder: &Path, text: &str) -> Result<Vec<Package>, String> {
         packages.push((
             name.clone(),
             Package {
+                name: name.clone(),
                 folder: package_folder,
                 prefix,
+                adapters: own_manifest.adapters,
             },
         ));
     }
