@@ -111,6 +111,7 @@ impl<'a> Generator<'a> {
         // which are settled now.
         self.made_in_parts.borrow_mut().clear();
         self.proven_ranges.borrow_mut().clear();
+        self.checked_calls.borrow_mut().clear();
 
         let mut prototypes = Vec::new();
         let (defines, globals, mut init) = self.constants();
@@ -136,27 +137,30 @@ impl<'a> Generator<'a> {
         let mut copy_functions = self.copy_functions(&mut prototypes);
 
         // A function's argument check, once every call to it is written.
-        self.settle_proven_ranges(&mut [
-            &mut init,
-            &mut functions,
-            &mut tasks,
-            &mut channels,
-            &mut commands,
-            &mut events,
-            &mut adapters,
-            &mut repositories,
-            &mut serializers,
-            &mut storage,
-            &mut main,
-            &mut copies,
-            &mut lifted,
-            &mut chains,
-            &mut adapters_of_values,
-            &mut equalities,
-            &mut debugs,
-            &mut sorts,
-            &mut copy_functions,
-        ]);
+        self.settle_proven_ranges(
+            &mut [
+                &mut init,
+                &mut functions,
+                &mut tasks,
+                &mut channels,
+                &mut commands,
+                &mut events,
+                &mut adapters,
+                &mut repositories,
+                &mut serializers,
+                &mut storage,
+                &mut main,
+                &mut copies,
+                &mut lifted,
+                &mut chains,
+                &mut adapters_of_values,
+                &mut equalities,
+                &mut debugs,
+                &mut sorts,
+                &mut copy_functions,
+            ],
+            &mut prototypes,
+        );
 
         let (check_prototypes, checks) = self.check_functions();
         let standard_natives = self.standard_natives();

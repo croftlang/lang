@@ -9,9 +9,9 @@ use croft_syntax::ast::{ConstraintUse, FunctionDecl, Parameter};
 
 use crate::function::range::Span;
 use crate::function::Writer;
-use crate::names::{c_name, c_parameter};
+use crate::names::{c_local, c_name, c_parameter};
 use crate::types::bounds::{is_bytes, is_string};
-use crate::types::width::declared_range;
+use crate::types::width::{declared_range, ranged_width, width_for};
 use crate::Generator;
 
 impl<'a> Generator<'a> {
@@ -40,7 +40,8 @@ impl<'a> Generator<'a> {
 
     /// `void name(croft_int p_a, const Position *p_b, Result *out)`. A whole
     /// number is passed as a `croft_int` whatever its `Range`, so the check
-    /// on the way in sees the number as it was given.
+    /// on the way in sees the number as it was given (`narrowed_signature`
+    /// is the exception).
     pub fn signature(
         &self,
         name: &str,
@@ -51,6 +52,35 @@ impl<'a> Generator<'a> {
         let mut list: Vec<String> = leading.to_vec();
         list.extend(self.parameter_list(parameters));
 
+        self.signature_from(name, list, result)
+    }
+
+    /// `signature`, with each whole-number parameter named in `narrow`, by
+    /// its place among `parameters`, passed in the C type given with it.
+    /// Only a function every call to which proves those parameters' `Range`s
+    /// is written this way, so a number is never cut short on the way in.
+    pub fn narrowed_signature(
+        &self,
+        name: &str,
+        parameters: &[(String, Type)],
+        narrow: &[(usize, String)],
+        result: Option<&Type>,
+    ) -> String {
+        let mut list = self.parameter_list(parameters);
+
+        for (index, width) in narrow {
+            if let (Some(written), Some((parameter, _))) =
+                (list.get_mut(*index), parameters.get(*index))
+            {
+                *written = format!("{width} {}", c_parameter(parameter));
+            }
+        }
+
+        self.signature_from(name, list, result)
+    }
+
+    /// `void name(list..., Result *out)`.
+    fn signature_from(&self, name: &str, mut list: Vec<String>, result: Option<&Type>) -> String {
         if let Some(result) = result {
             list.push(format!("{} *out", self.c_type(result)));
         }
@@ -210,6 +240,39 @@ impl<'g, 'a> Writer<'g, 'a> {
             if let Some(range) = range {
                 self.note_range(&c_parameter(name), *range);
             }
+        }
+    }
+
+    /// Copies each whole-number parameter whose `Range`, in `ranges`, fits
+    /// a narrower C type than `croft_int` into a local of that type (as
+    /// `ranged_width` names it, narrow only where `int` has 16 bits), and
+    /// makes its Croft name refer to the local, so the body's arithmetic on
+    /// it is worked out in an `int` on the Z80. It must be written after the parameters' checks: the check
+    /// sees the number as it was given, and only a number inside the
+    /// `Range` is copied, so none is ever cut short. `worked_with` says
+    /// whether the body works anything out from a parameter; one it only
+    /// passes on is left as it is, since a copy wouldn't gain anything.
+    pub fn narrow_parameters(
+        &mut self,
+        parameters: &[(String, Type)],
+        ranges: &[Option<Span>],
+        worked_with: impl Fn(&str) -> bool,
+    ) {
+        for ((name, ty), range) in parameters.iter().zip(ranges) {
+            let Some(range) = range.filter(|_| *ty == Type::Int) else {
+                continue;
+            };
+
+            let width = width_for(range.low, range.high);
+
+            if width == "croft_int" || !worked_with(name) {
+                continue;
+            }
+
+            let variable = self.raw_variable(&c_local(name), &ranged_width(width));
+            self.line(format!("{variable} = {};", c_parameter(name)));
+            self.bind(name, variable.clone(), Type::Int);
+            self.note_range(&variable, range);
         }
     }
 

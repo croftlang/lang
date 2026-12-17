@@ -39,6 +39,22 @@ typedef unsigned short croft_u16;
 typedef short croft_i16;
 typedef croft_int croft_i32;
 
+/* A whole-number parameter whose Range fits a narrower type, once it's been
+   checked. Where int has 16 bits (the Z80) it's kept in that type, so its
+   arithmetic is worked out in an int rather than a 32-bit long. Where int
+   is wider, a narrow type would only add conversions, so it's a croft_int. */
+#if INT_MAX > 32767
+typedef croft_int croft_ranged_u8;
+typedef croft_int croft_ranged_i8;
+typedef croft_int croft_ranged_u16;
+typedef croft_int croft_ranged_i16;
+#else
+typedef croft_u8 croft_ranged_u8;
+typedef croft_i8 croft_ranged_i8;
+typedef croft_u16 croft_ranged_u16;
+typedef croft_i16 croft_ranged_i16;
+#endif
+
 /* The length of a string, Bytes, list, map or set, the room it has, and a
    place in one. Every length in the runtime and the generated C is one of
    these, so a target is given one width for them all here. */

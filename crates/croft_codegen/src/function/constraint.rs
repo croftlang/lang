@@ -308,7 +308,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
     /// The constraint declared with `constraint`'s name, or `None` for a
     /// built-in one such as `Range`.
-    fn find_constraint(&self, constraint: &ConstraintUse) -> Option<Resolved> {
+    pub(super) fn find_constraint(&self, constraint: &ConstraintUse) -> Option<Resolved> {
         let aggregate = self.aggregate.clone();
 
         self.gen

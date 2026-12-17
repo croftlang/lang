@@ -3673,11 +3673,12 @@ fn works_out_whole_numbers_in_32_bits() {
         (ran.status.code(), printed.trim().to_string())
     };
 
-    // A small divisor that is never zero divides inline, with its sign tested.
+    // A small divisor that is never zero divides inline, with its sign
+    // tested, on copies of the parameters kept in their narrow types.
     let body = fs::read_to_string(checked.join("program.c")).expect("the program");
 
     assert!(
-        body.contains("(*out) = (p_a < 0 ? (-((-p_a) / p_b)) : (p_a / p_b));"),
+        body.contains("(*out) = (v_a < 0 ? (-((-v_a) / v_b)) : (v_a / v_b));"),
         "{body}"
     );
 
@@ -6886,7 +6887,7 @@ const PROVEN_RANGES: [(&str, i32, &str); 14] = [
 ];
 
 /// A function leaves out the `Range` check every call to it has already
-/// made, and keeps any check a call can't prove, or that a call through a
+/// made, or checks before calling it, and keeps any check a call through a
 /// value needs.
 #[test]
 fn leaves_out_range_checks_every_call_proves() {
@@ -6895,7 +6896,7 @@ fn leaves_out_range_checks_every_call_proves() {
     let program = fs::read_to_string(checked.join("program.c")).expect("program.c");
 
     // The C compiler is still told the `Range` holds, as a check would.
-    let square = function_body(&program, "void Proven_square(");
+    let square = function_body(&program, "void Proven_square(croft_ranged_u8 p_n");
     assert!(!square.contains("croft_check"), "{square}");
     assert!(
         square.contains("CROFT_ASSUME(p_n >= 0L && p_n <= 100L);"),
@@ -6903,9 +6904,15 @@ fn leaves_out_range_checks_every_call_proves() {
     );
     assert!(!program.contains("croft_check_Proven_square"), "{program}");
     assert!(!program.contains("croft_proven_"), "{program}");
+    assert!(!program.contains("croft_checked_"), "{program}");
+
+    // Given a number from the arguments once, which that call checks.
+    let halved = function_body(&program, "void Proven_halved(");
+    assert!(!halved.contains("croft_check"), "{halved}");
+    assert!(!program.contains("croft_check_Proven_halved("), "{program}");
 
     for kept in [
-        "croft_check_Proven_halved(p_n);",
+        "croft_check_range_Proven_halved(t_7);",
         "croft_check_rest_Proven_second(p_items);",
         "croft_check_Proven_tripled(p_n);",
     ] {
@@ -6990,4 +6997,117 @@ fn writes_straight_after_a_check() {
 
         fs::remove_dir_all(output).ok();
     }
+}
+
+/// The cases of the `narrow_parameters` program, the same as its z88dk test
+/// runs, with what each prints and how it exits.
+const NARROW_PARAMETERS: [(&str, i32, &str); 12] = [
+    ("next 3", 0, "7"),
+    ("next 127", 0, "255"),
+    ("next 128", 1, "next_byte: n must satisfy Range(0, 255)"),
+    ("next 32868", 1, "next_byte: n must satisfy Range(0, 255)"),
+    ("next -1", 1, "next_byte: n must satisfy Range(0, 255)"),
+    ("sums 5", 0, "0 65280 1500"),
+    ("sums -7", 0, "0 65280 -2100"),
+    ("step 1000", 0, "30000"),
+    ("step 1001", 1, "stepped: n must satisfy Range(0, 1000)"),
+    ("step 65537", 1, "stepped: n must satisfy Range(0, 1000)"),
+    ("lets 0", 0, "2000 2000"),
+    (
+        "lets 1",
+        1,
+        "Start.run: let more must satisfy Range(0, 2000)",
+    ),
+];
+
+/// A whole-number parameter whose `Range` fits a narrower C type is checked
+/// as it was given and then worked with in that type, and a function every
+/// call to which proves the `Range`, or checks it before the call, takes
+/// that type itself. A `let` or `set` whose value is already inside its
+/// `Range` isn't checked again.
+#[test]
+fn works_with_a_checked_parameter_in_its_narrow_type() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/narrow_parameters");
+    let checked = generate(&source, "test", "narrow_parameters");
+    let program = fs::read_to_string(checked.join("program.c")).expect("program.c");
+
+    // Checked while it's a whole `croft_int`, then copied into a byte
+    // (where `int` has 16 bits; see croft.h).
+    let next = function_body(&program, "void Narrow_next_byte(croft_int p_n");
+    let check = next.find("croft_check_Narrow_next_byte(p_n);").expect(next);
+    let copy = next.find("v_n = p_n;").expect(next);
+    assert!(check < copy, "{next}");
+    assert!(next.contains("croft_ranged_u8 v_n;"), "{next}");
+    assert!(next.contains("(*out) = (v_n + 1);"), "{next}");
+
+    // Called from a loop counter as well as with a number worked out from
+    // the arguments, so it keeps a `croft_int` and its check.
+    let scaled = function_body(&program, "void Narrow_scaled(croft_int p_n");
+    assert!(
+        scaled.contains("croft_check_Narrow_scaled(p_n);"),
+        "{scaled}"
+    );
+    assert!(scaled.contains("croft_ranged_i8 v_n;"), "{scaled}");
+    assert!(scaled.contains("(*out) = (v_n * 300);"), "{scaled}");
+
+    // Its one call checks the whole number before passing it.
+    let stepped = function_body(&program, "void Narrow_stepped(croft_ranged_i16 p_n");
+    assert!(!stepped.contains("croft_check"), "{stepped}");
+    assert!(
+        stepped.contains("CROFT_ASSUME(p_n >= 0L && p_n <= 1000L);"),
+        "{stepped}"
+    );
+    assert!(
+        !program.contains("croft_check_Narrow_stepped("),
+        "{program}"
+    );
+
+    // Every call proves its `Range`.
+    let doubled = function_body(&program, "void Narrow_doubled(croft_ranged_u8 p_n");
+    assert!(!doubled.contains("croft_check"), "{doubled}");
+    assert!(!program.contains("croft_check_Narrow_doubled"), "{program}");
+
+    let run = function_body(&program, "void Narrow_Start_run(");
+    let check = run
+        .find("croft_check_range_Narrow_stepped(t_7);")
+        .expect(run);
+    let call = run.find("Narrow_stepped(t_7, ").expect(run);
+    assert!(check < call, "{run}");
+    assert!(!run.contains("let twice must"), "{run}");
+    assert!(!run.contains("let kept must"), "{run}");
+    assert_eq!(run.matches("let more must").count(), 1, "{run}");
+
+    if !has_c_compiler() {
+        fs::remove_dir_all(checked).ok();
+        return;
+    }
+
+    let built = compile(&checked, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    for (arguments, code, printed) in NARROW_PARAMETERS {
+        let ran = std::process::Command::new(checked.join("program"))
+            .args(arguments.split(' '))
+            .output()
+            .expect("it runs");
+
+        let found = format!(
+            "{}{}",
+            String::from_utf8_lossy(&ran.stdout),
+            String::from_utf8_lossy(&ran.stderr)
+        );
+
+        assert_eq!(
+            (ran.status.code(), found.trim()),
+            (Some(code), printed),
+            "{arguments}"
+        );
+    }
+
+    fs::remove_dir_all(checked).ok();
 }

@@ -16,6 +16,22 @@
 //! function by its own name again. A function reached any other way (as a
 //! value, from `main`, by a call that doesn't prove them) keeps its whole
 //! check, at no cost to the calls that proved theirs.
+//!
+//! A function every call to which proves a parameter's `Range` also takes
+//! that parameter in the narrowest C type the `Range` fits,
+//! `croft_ranged_u8` for `Range(0, 100)` (a byte where `int` has 16 bits,
+//! see croft.h): each call has checked the whole number already, so passing
+//! it narrower never cuts it short, and on the Z80 a byte is cheaper to pass
+//! than a 32-bit `croft_int`.
+//!
+//! A call that can't prove them, but passes plain names, is written as
+//! `croft_checked_` and the function's C name, after a marker line. When a
+//! function has no more than `MOST_CHECKED_CALLS` of those, every other call
+//! proves its `Range`s, and the `Range`s are all it checks, each such call
+//! checks its arguments itself, in place of the marker, while they're still
+//! whole `croft_int`s. Then the function takes the narrow types and checks
+//! nothing. Otherwise the markers are taken out and the function checks
+//! its arguments as before.
 
 use croft_analysis::symbols::SymbolKind;
 use croft_analysis::types::Resolved;
@@ -27,6 +43,7 @@ use crate::function::has_contents_constraint;
 use crate::function::range::Span;
 use crate::names::{c_name, c_parameter};
 use crate::types::constant::evaluate;
+use crate::types::width::{ranged_width, width_for};
 use crate::Generator;
 
 /// What a call to a function is renamed to when it proves every `Range`
@@ -38,6 +55,30 @@ pub const PROVEN: &str = "croft_proven_";
 /// place in `Generator::proven_ranges`. User text can't hold it: strings
 /// reach C with control characters written as octal codes.
 const MARK: char = '\u{1}';
+
+/// What a call to a function is renamed to when it can't prove the
+/// `Range`s the function could leave out, but could check them itself.
+pub const CHECKED: &str = "croft_checked_";
+
+/// The most calls that may check a function's `Range`s themselves. On the
+/// Z80 (zsdcc) a call checking its own arguments came to 6 bytes more than a
+/// call to a function that checks them, while the function's own check and
+/// the copy of each argument into its narrow type came to 19 bytes, and
+/// each call that passes a byte rather than a 32-bit number saves about 4.
+pub const MOST_CHECKED_CALLS: usize = 3;
+
+/// A call that would check a function's `Range`s itself, before calling it.
+/// The arguments it would check are written in its marker line, after the
+/// marker, so whatever rewrites the function's lines (a task keeps its
+/// variables in a frame) rewrites them too.
+#[derive(Clone, Debug)]
+pub struct CheckedCall {
+    /// The function's C name.
+    function: String,
+    /// The C name of each whole-number parameter whose `Range` the call
+    /// would check, in the order its marker line lists the arguments.
+    parameters: Vec<String>,
+}
 
 /// A function's argument check, written once every call is known.
 #[derive(Clone, Debug)]
@@ -52,6 +93,13 @@ pub struct ProvenCheck {
     /// Those `Range`s, as conditions the C compiler may take as true when
     /// every call proves them, as it would after a check.
     assumed: Vec<String>,
+    /// The function's signature, and the same with the parameters whose
+    /// `Range`s every call proves in narrower C types, to put in its place
+    /// when they do. `None` when no parameter would be narrower.
+    narrowed: Option<(String, String)>,
+    /// The call to a check of just those `Range`s, for a call to make
+    /// itself, when they're all the function checks.
+    ranges: Option<String>,
 }
 
 impl<'a> Generator<'a> {
@@ -97,6 +145,38 @@ impl<'a> Generator<'a> {
             (!spans.is_empty()).then_some((index, spans))
         })
         .collect()
+    }
+
+    /// The parameters of `found` that every call proving `provable` (from
+    /// `provable_ranges`) lets it take in a narrower C type, by place, with
+    /// that type. Only one whose every constraint is such a `Range` is
+    /// narrowed, so nothing else in the function tests it in the narrow type.
+    pub fn narrowed_by_calls(
+        &self,
+        found: &Resolved,
+        provable: &[(usize, Vec<Span>)],
+    ) -> Vec<(usize, String)> {
+        let Some(decl) = self.function_decl(found) else {
+            return Vec::new();
+        };
+
+        let declared: Vec<_> = decl.parameters.iter().flatten().collect();
+
+        (provable.iter())
+            .filter(|(index, _)| {
+                declared.get(*index).is_some_and(|parameter| {
+                    (parameter.constraints.iter())
+                        .all(|constraint| self.constant_range(&found.context, constraint).is_some())
+                })
+            })
+            .filter_map(|(index, spans)| {
+                let low = spans.iter().map(|span| span.low).max()?;
+                let high = spans.iter().map(|span| span.high).min()?;
+                let width = width_for(low, high);
+
+                (width != "croft_int").then(|| (*index, ranged_width(width)))
+            })
+            .collect()
     }
 
     /// The `Range`s in `provable` (from `provable_ranges`) as C conditions on
@@ -160,6 +240,58 @@ impl<'a> Generator<'a> {
         self.argument_check(&format!("rest_{}", c_name(found)), place, &rest)
     }
 
+    /// The call to a check of just the constant `Range`s of `found`'s
+    /// whole-number parameters, for a call to make before it calls `found`,
+    /// when they're all `found` checks (`rest` is `None`). `checked` is
+    /// what its whole check checks.
+    pub fn range_check(
+        &self,
+        found: &Resolved,
+        place: &CheckPlace,
+        checked: &[Checked],
+        rest: Option<&String>,
+    ) -> Option<String> {
+        if rest.is_some() {
+            return None;
+        }
+
+        let ranges: Vec<Vec<ConstraintUse>> = (checked.iter())
+            .map(|(_, ty, constraints, _)| {
+                (constraints.iter())
+                    .filter(|constraint| {
+                        *ty == Type::Int
+                            && self.constant_range(&found.context, constraint).is_some()
+                    })
+                    .cloned()
+                    .collect()
+            })
+            .collect();
+
+        let kept: Vec<Checked> = (checked.iter().zip(&ranges))
+            .filter(|(_, ranges)| !ranges.is_empty())
+            .map(|((name, ty, _, written), ranges)| {
+                (name.clone(), ty.clone(), ranges.as_slice(), *written)
+            })
+            .collect();
+
+        self.argument_check(&format!("range_{}", c_name(found)), place, &kept)
+    }
+
+    /// The marker line a call to `function` that would check its `Range`s
+    /// itself writes before the call, with the C name of each parameter
+    /// whose `Range` it would check and the argument it passes.
+    pub fn checked_call_line(&self, function: &str, arguments: Vec<(String, String)>) -> String {
+        let mut calls = self.checked_calls.borrow_mut();
+        let (parameters, passed): (Vec<String>, Vec<String>) = arguments.into_iter().unzip();
+
+        calls.push(CheckedCall {
+            function: function.to_string(),
+            parameters,
+        });
+
+        format!("{MARK}c{}{MARK}{}", calls.len() - 1, passed.join(", "))
+    }
+
     /// The values `constraint`, written in `context`, allows, when it's the
     /// built-in `Range` with constant ends and no `or`.
     fn constant_range(&self, context: &str, constraint: &ConstraintUse) -> Option<Span> {
@@ -186,12 +318,16 @@ impl<'a> Generator<'a> {
 
     /// The line a function starts with in place of its argument check,
     /// `whole`, when some of it is `Range`s its calls could prove; `rest`
-    /// is the check without them, if anything's left.
+    /// is the check without them, if anything's left, and `ranges` the
+    /// check of just them (`range_check`). `narrowed` is the function's
+    /// signature and the one to put in its place when every call proves or
+    /// checks those `Range`s, if that's narrower.
     pub fn proven_check_line(
         &self,
         function: &str,
-        (whole, rest): (String, Option<String>),
+        (whole, rest, ranges): (String, Option<String>, Option<String>),
         assumed: Vec<String>,
+        narrowed: Option<(String, String)>,
     ) -> String {
         let mut checks = self.proven_ranges.borrow_mut();
 
@@ -200,6 +336,8 @@ impl<'a> Generator<'a> {
             whole,
             rest,
             assumed,
+            narrowed,
+            ranges,
         });
 
         format!("{MARK}{}{MARK}", checks.len() - 1)
@@ -207,13 +345,17 @@ impl<'a> Generator<'a> {
 
     /// Puts each function's argument check in place of its marker in
     /// `texts`, every function written: without the `Range`s its calls
-    /// prove when they all prove them, and otherwise whole. Calls renamed
-    /// for proving them call the function by its own name again, and a
-    /// check function nothing calls any more isn't written.
-    pub fn settle_proven_ranges(&self, written: &mut [&mut String]) {
+    /// prove when they all prove them, and otherwise whole. A function
+    /// whose calls all prove them, or a few check them themselves, takes
+    /// those parameters in narrower C types, in its definition and in its
+    /// prototype among `prototypes`. Calls renamed for proving or checking
+    /// them call the function by its own name again, and a check function
+    /// nothing calls any more isn't written.
+    pub fn settle_proven_ranges(&self, written: &mut [&mut String], prototypes: &mut [String]) {
         let checks = std::mem::take(&mut *self.proven_ranges.borrow_mut());
+        let calls = std::mem::take(&mut *self.checked_calls.borrow_mut());
 
-        if checks.is_empty() {
+        if checks.is_empty() && calls.is_empty() {
             return;
         }
 
@@ -234,13 +376,35 @@ impl<'a> Generator<'a> {
 
         for (index, check) in checks.iter().enumerate() {
             let proven = count(&texts, &format!("{PROVEN}{}", check.function));
+            let checking = count(&texts, &format!("{CHECKED}{}", check.function));
 
             // The function's own definition names it once.
             let others = count(&texts, &check.function).saturating_sub(1);
 
-            let lines: Vec<String> = match proven > 0 && others == 0 {
+            let calls_check = checking > 0
+                && checking <= MOST_CHECKED_CALLS
+                && check.ranges.is_some()
+                && check.narrowed.is_some();
+
+            let left_out = others == 0 && ((proven > 0 && checking == 0) || calls_check);
+
+            let lines: Vec<String> = match left_out {
                 true => {
                     dropped.push(check_name(&check.whole));
+
+                    if let Some((signature, narrowed)) = &check.narrowed {
+                        for text in texts.iter_mut() {
+                            if text.contains(signature.as_str()) {
+                                **text = text.replace(signature.as_str(), narrowed);
+                            }
+                        }
+
+                        for prototype in prototypes.iter_mut() {
+                            if *prototype == format!("{signature};") {
+                                *prototype = format!("{narrowed};");
+                            }
+                        }
+                    }
 
                     (check.assumed.iter())
                         .map(|condition| format!("CROFT_ASSUME({condition});"))
@@ -253,6 +417,10 @@ impl<'a> Generator<'a> {
                 }
             };
 
+            if !(left_out && calls_check) {
+                dropped.extend(check.ranges.as_deref().map(check_name));
+            }
+
             let marker = format!("{MARK}{index}{MARK}");
 
             for text in texts.iter_mut() {
@@ -260,11 +428,54 @@ impl<'a> Generator<'a> {
                     **text = put_lines(text, &marker, &lines);
                 }
             }
+
+            // Each call that checks its arguments itself does so now, or
+            // leaves it to the function.
+            for (at, call) in calls.iter().enumerate() {
+                if call.function != check.function {
+                    continue;
+                }
+
+                let ranges = check.ranges.as_deref().filter(|_| left_out && calls_check);
+                let marker = format!("{MARK}c{at}{MARK}");
+
+                for text in texts.iter_mut() {
+                    let Some(passed) = marked_arguments(text, &marker) else {
+                        continue;
+                    };
+
+                    let lines: Vec<String> = (ranges.iter())
+                        .map(|ranges| {
+                            let arguments: Vec<(String, String)> =
+                                (call.parameters.iter().cloned())
+                                    .zip(passed.clone())
+                                    .collect();
+
+                            with_arguments(ranges, &arguments)
+                        })
+                        .collect();
+
+                    **text = put_lines(text, &marker, &lines);
+                }
+            }
+        }
+
+        // A call to a function with no argument check left to settle.
+        for (at, _) in calls.iter().enumerate() {
+            let marker = format!("{MARK}c{at}{MARK}");
+
+            for text in texts.iter_mut() {
+                if text.contains(&marker) {
+                    **text = put_lines(text, &marker, &[]);
+                }
+            }
         }
 
         for text in texts.iter_mut() {
-            if text.contains(PROVEN) {
-                **text = text.replace(PROVEN, "");
+            for renamed in [PROVEN, CHECKED] {
+                if text.contains(renamed) {
+                    **text = text.replace(renamed, "");
+                }
             }
         }
 
@@ -287,6 +498,35 @@ impl<'a> Generator<'a> {
                 .any(|name| prototype.contains(&format!(" {name}(")))
         });
     }
+}
+
+/// The arguments written after `marker` on its line in `text`, if it's
+/// there.
+fn marked_arguments(text: &str, marker: &str) -> Option<Vec<String>> {
+    let at = text.find(marker)? + marker.len();
+    let end = text[at..].find('\n').map_or(text.len(), |found| at + found);
+
+    Some(text[at..end].split(", ").map(str::to_string).collect())
+}
+
+/// `call`, a call to a check of a function's parameters such as
+/// `croft_check_range_A_f(p_a, p_b);`, made with the arguments a call to the
+/// function passes instead, from `arguments` (each parameter's C name and
+/// the argument for it).
+fn with_arguments(call: &str, arguments: &[(String, String)]) -> String {
+    let Some((name, list)) = call.split_once('(') else {
+        return call.to_string();
+    };
+
+    let passed: Vec<String> = (list.trim_end_matches(");").split(", "))
+        .map(|parameter| {
+            (arguments.iter())
+                .find(|(name, _)| name == parameter)
+                .map_or(parameter.to_string(), |(_, argument)| argument.clone())
+        })
+        .collect();
+
+    format!("{name}({});", passed.join(", "))
 }
 
 /// The name a check's call calls: `croft_check_X` in `croft_check_X(a, b);`.
@@ -330,7 +570,32 @@ fn count_name(text: &str, name: &str) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use super::{count_name, put_lines};
+    use super::{count_name, marked_arguments, put_lines, with_arguments};
+
+    #[test]
+    fn reads_the_arguments_after_a_marker() {
+        let text =
+            "    f->t_1 = 2;\n    \u{1}c0\u{1}f->t_10, v_kept\n    A_f(f->t_10, v_kept, &t);\n";
+
+        assert_eq!(
+            marked_arguments(text, "\u{1}c0\u{1}"),
+            Some(vec!["f->t_10".to_string(), "v_kept".to_string()])
+        );
+        assert_eq!(marked_arguments(text, "\u{1}c1\u{1}"), None);
+    }
+
+    #[test]
+    fn checks_a_call_s_own_arguments() {
+        let arguments = [
+            ("p_a".to_string(), "t_7".to_string()),
+            ("p_b".to_string(), "v_kept".to_string()),
+        ];
+
+        assert_eq!(
+            with_arguments("croft_check_range_A_f(p_a, p_b);", &arguments),
+            "croft_check_range_A_f(t_7, v_kept);"
+        );
+    }
 
     #[test]
     fn counts_whole_names_only() {

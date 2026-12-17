@@ -9,6 +9,7 @@ use croft_analysis::Type;
 use croft_syntax::ast::{AggregateDecl, FunctionDecl, Invariant};
 
 use super::constraints::{CheckPlace, Checked};
+use crate::function::usage::computes_with;
 use crate::function::{OwnFields, Returns, Writer};
 use crate::names::{c_member_name, c_name, event_kind};
 use crate::Generator;
@@ -145,6 +146,11 @@ impl<'a> Generator<'a> {
         }
 
         writer.constraint_failures(&checked);
+
+        // Once checked, a whole number whose `Range` fits a narrower C type
+        // is worked with as a copy in that type.
+        writer.narrow_parameters(&parameters, &ranges, |name| works_with(command, name));
+
         writer.preconditions(&command.preconditions, &command.name.name);
 
         if let Some(body) = &command.body {
@@ -224,6 +230,18 @@ impl<'a> Generator<'a> {
         }
 
         writer.constraint_failures(&checked);
+
+        let declared: Vec<&[croft_syntax::ast::ConstraintUse]> = (factory.parameters.iter())
+            .flatten()
+            .map(|p| p.constraints.as_slice())
+            .collect();
+
+        let ranges = self.parameter_ranges(&found.context, &parameters, &declared);
+
+        // Once checked, a whole number whose `Range` fits a narrower C type
+        // is worked with as a copy in that type.
+        writer.narrow_parameters(&parameters, &ranges, |name| works_with(factory, name));
+
         writer.preconditions(&factory.preconditions, &factory.name.name);
 
         if let Some(body) = &factory.body {
@@ -394,4 +412,14 @@ impl<'g, 'a> Writer<'g, 'a> {
             _ => self.value(error, &Type::Errors(Vec::new())),
         }
     }
+}
+
+/// Whether `function`'s body or contract works anything out from its
+/// parameter `name` (`computes_with`).
+fn works_with(function: &FunctionDecl, name: &str) -> bool {
+    function
+        .body
+        .as_ref()
+        .is_some_and(|body| computes_with(body, name))
+        || (function.preconditions.iter()).any(|line| computes_with(line, name))
 }

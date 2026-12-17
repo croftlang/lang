@@ -9,6 +9,7 @@ use super::constraints::{CheckPlace, Checked};
 use super::inference::{is_inferable, TooLong, TooLongPlace};
 
 use super::closure::CAPTURED_PARAMETER;
+use crate::function::usage::computes_with;
 use crate::function::{Returns, Writer};
 use crate::names::c_name;
 use crate::types::bounds::{is_bytes, is_string};
@@ -314,13 +315,39 @@ impl<'a> Generator<'a> {
                 true => writer.line(&call),
                 false => {
                     let rest = self.unproven_check(found, &place, &checked);
+                    let ranges = self.range_check(found, &place, &checked, rest.as_ref());
                     let assumed = self.assumed_ranges(found, &provable);
-                    writer.line(self.proven_check_line(&c_name(found), (call, rest), assumed));
+                    let narrow = self.narrowed_by_calls(found, &provable);
+                    let narrowed = (!narrow.is_empty()).then(|| {
+                        let narrowed =
+                            self.narrowed_signature(name, &parameters, &narrow, Some(&result));
+                        (signature.clone(), narrowed)
+                    });
+
+                    writer.line(self.proven_check_line(
+                        &c_name(found),
+                        (call, rest, ranges),
+                        assumed,
+                        narrowed,
+                    ));
                 }
             }
         }
 
         writer.constraint_failures(&checked);
+
+        // Once checked, a whole number whose `Range` fits a narrower C type
+        // is worked with as a copy in that type. A task keeps its parameters
+        // between steps, so it reads them where they are.
+        if !task {
+            let read = |name: &str| {
+                body.is_some_and(|body| computes_with(body, name))
+                    || preconditions.iter().any(|line| computes_with(line, name))
+            };
+
+            writer.narrow_parameters(&parameters, &ranges, read);
+        }
+
         writer.preconditions(preconditions, &found.name);
 
         let before = self.start_asking();

@@ -144,6 +144,15 @@ impl<'a> Generator<'a> {
         let layout = match c_type {
             "croft_u8" | "croft_i8" | "croft_bool" | "croft_unit" => self.scalar(1),
             "croft_u16" | "croft_i16" => self.scalar(2),
+            // Narrow only where `int` has 16 bits, which is where it's as
+            // wide as a pointer (see croft.h).
+            "croft_ranged_u8" | "croft_ranged_i8" if self.sizes.pointer_size <= 2 => self.scalar(1),
+            "croft_ranged_u16" | "croft_ranged_i16" if self.sizes.pointer_size <= 2 => {
+                self.scalar(2)
+            }
+            "croft_ranged_u8" | "croft_ranged_i8" | "croft_ranged_u16" | "croft_ranged_i16" => {
+                self.scalar(4)
+            }
             "croft_length" => self.length_layout(),
             "char" | "unsigned char" => self.scalar(1),
             // C's `int` is as wide as a pointer on 8-bit and 16-bit machines,

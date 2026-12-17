@@ -66,3 +66,14 @@ pub fn width_for(low: i64, high: i64) -> &'static str {
         _ => "croft_int",
     }
 }
+
+/// The C type a whole-number parameter whose `Range` fits `width` (from
+/// `width_for`) is kept in once it's checked: `croft_ranged_u8` for
+/// `croft_u8`, which croft.h makes the narrow type only where `int` has 16
+/// bits, and a `croft_int` where it's wider. `croft_int` stays itself.
+pub fn ranged_width(width: &str) -> String {
+    match width.strip_prefix("croft_") {
+        Some(narrow) if width != "croft_int" => format!("croft_ranged_{narrow}"),
+        _ => width.to_string(),
+    }
+}
