@@ -16,6 +16,9 @@ pub struct Source {
     /// The prefix of the package the file is part of, such as `Money`, or
     /// `None` for the program's own files.
     pub package: Option<String>,
+    /// The prefixes of the packages the file may use, from its package's
+    /// `[dependencies]`, or the program's. `None` lets it use any.
+    pub uses_packages: Option<Vec<String>>,
 }
 
 /// Parses and checks `sources` as one program. Each source's `SourceId` is
@@ -44,6 +47,7 @@ pub fn check_sources(sources: &[Source], fallback_name: &str) -> Result<Program,
         match parse(&file.text, source) {
             Ok(mut module) => {
                 module.package = file.package.clone();
+                module.uses_packages = file.uses_packages.clone();
                 modules.push(module);
             }
             Err(error) => errors.push(error),

@@ -3,11 +3,13 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use croft_analysis::manifest::{package_prefix, AdapterFiles, Manifest, PackageSource};
+use croft_analysis::manifest::Manifest;
 use croft_analysis::{check_sources, Program, Source, MANIFEST_FILE};
 use croft_syntax::{Diagnostic, SourceId};
 
-use crate::fetch::{fetch, Fetching, Lock};
+use crate::fetch::Fetching;
+pub use crate::resolve::Package;
+use crate::resolve::{resolve, Packages};
 
 /// A file of the project, and its text.
 pub struct SourceFile {
@@ -16,6 +18,9 @@ pub struct SourceFile {
     /// The prefix of the package the file is part of, such as `Money` for
     /// the package `money`, or `None` for the project's own files.
     pub package: Option<String>,
+    /// The prefixes of the packages the file may use: those its package,
+    /// or the project, lists in `[dependencies]`.
+    pub uses_packages: Vec<String>,
 }
 
 /// A project is a folder of source files (`.croft`, or `.cro` on machines with
@@ -62,9 +67,17 @@ impl Project {
             false => None,
         };
 
-        let packages = match &manifest_text {
-            Some(text) => packages(&folder, text, fetching)?,
-            None => Vec::new(),
+        // A croft.toml that doesn't read has no packages, and checking the
+        // project reports what's wrong with it.
+        let manifest =
+            (manifest_text.as_deref()).and_then(|text| Manifest::parse(text, SourceId(0)).ok());
+
+        let Packages { packages, uses } = match &manifest {
+            Some(manifest) => resolve(&folder, manifest, fetching)?,
+            None => Packages {
+                packages: Vec::new(),
+                uses: Vec::new(),
+            },
         };
 
         // A package kept inside the project's folder is read as the
@@ -94,6 +107,7 @@ impl Project {
                 path,
                 text,
                 package: None,
+                uses_packages: uses.clone(),
             });
         }
 
@@ -105,6 +119,7 @@ impl Project {
                     path,
                     text,
                     package: Some(package.prefix.clone()),
+                    uses_packages: package.uses.clone(),
                 });
             }
         }
@@ -114,6 +129,7 @@ impl Project {
                 path: manifest_path,
                 text,
                 package: None,
+                uses_packages: Vec::new(),
             });
         }
 
@@ -139,118 +155,13 @@ impl Project {
                     name: path.to_string_lossy().replace('\\', "/"),
                     text: file.text.clone(),
                     package: file.package.clone(),
+                    uses_packages: Some(file.uses_packages.clone()),
                 }
             })
             .collect();
 
         check_sources(&sources, &self.fallback_name)
     }
-}
-
-/// A package the project uses, from `[dependencies]`.
-pub struct Package {
-    /// Its name, such as `money`.
-    pub name: String,
-    /// The folder that holds it: its `path` from the project folder, or
-    /// where it was fetched to in the cache.
-    pub folder: PathBuf,
-    /// The name its contexts are imported by, such as `Money`.
-    pub prefix: String,
-    /// The C its adapters need, from its own croft.toml.
-    pub adapters: Vec<AdapterFiles>,
-}
-
-/// The packages the project's `croft.toml`, `text`, lists in
-/// `[dependencies]`, each checked to be a package of that name that uses
-/// no packages itself. When the file doesn't read, there are none, and
-/// checking the project reports what's wrong with it.
-fn packages(folder: &Path, text: &str, fetching: Fetching) -> Result<Vec<Package>, String> {
-    let Ok(manifest) = Manifest::parse(text, SourceId(0)) else {
-        return Ok(Vec::new());
-    };
-
-    let lock = Lock::read(folder)?;
-    let mut locked = Lock::default();
-    let mut packages: Vec<(String, Package)> = Vec::new();
-
-    for dependency in &manifest.dependencies {
-        let name = &dependency.name.name;
-
-        let (package_folder, written, wanted) = match &dependency.source {
-            PackageSource::Path(path) => (folder.join(&path.name), path.name.clone(), None),
-            PackageSource::Git { address, version } => {
-                let (fetched, entry) = fetch(name, &address.name, &version.name, &lock, fetching)?;
-                locked.packages.push(entry);
-
-                (fetched, address.name.clone(), Some(&version.name))
-            }
-        };
-
-        if !package_folder.is_dir() {
-            return Err(format!(
-                "croft.toml says package `{name}` is in `{written}`, but there's no folder there"
-            ));
-        }
-
-        let own = package_folder.join(MANIFEST_FILE);
-
-        let Ok(own_text) = fs::read_to_string(&own) else {
-            return Err(format!(
-                "`{written}` has no croft.toml, so it isn't a package: package `{name}` needs one that names it"
-            ));
-        };
-
-        let own_manifest = Manifest::parse(&own_text, SourceId(0))
-            .map_err(|error| format!("can't read `{}`: {}", own.display(), error.message))?;
-
-        let called = &own_manifest.name.name;
-
-        if called != name {
-            return Err(format!(
-                "`{name}` is called `{called}` in its croft.toml: use that name in [dependencies]"
-            ));
-        }
-
-        if let Some(wanted) = wanted.filter(|wanted| own_manifest.version.as_ref() != Some(*wanted))
-        {
-            let holds = own_manifest.version.as_deref().unwrap_or("no version");
-
-            return Err(format!(
-                "the tag `v{wanted}` of package `{name}` has {holds} in its croft.toml, so Croft won't use it as {wanted}"
-            ));
-        }
-
-        if !own_manifest.dependencies.is_empty() {
-            return Err(format!(
-                "package `{name}` uses packages of its own, which Croft can't do yet"
-            ));
-        }
-
-        // `read_dependency` has already checked the name makes a prefix.
-        let prefix = package_prefix(name).unwrap_or_default();
-
-        if let Some((other, _)) = packages.iter().find(|(_, p)| p.prefix == prefix) {
-            return Err(format!(
-                "packages `{other}` and `{name}` are both imported as `{prefix}`, so a program can only use one of them"
-            ));
-        }
-
-        packages.push((
-            name.clone(),
-            Package {
-                name: name.clone(),
-                folder: package_folder,
-                prefix,
-                adapters: own_manifest.adapters,
-            },
-        ));
-    }
-
-    if fetching == Fetching::Allowed {
-        locked.write(folder, &lock)?;
-    }
-
-    Ok(packages.into_iter().map(|(_, package)| package).collect())
 }
 
 /// Whether `path` is inside `folder`, comparing where both really are.

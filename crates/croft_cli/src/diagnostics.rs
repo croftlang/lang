@@ -13,6 +13,7 @@ pub fn print_diagnostics(project: &Project, diagnostics: &[Diagnostic]) {
             name: file.path.display().to_string(),
             text: file.text.clone(),
             package: file.package.clone(),
+            uses_packages: Some(file.uses_packages.clone()),
         })
         .collect();
 
