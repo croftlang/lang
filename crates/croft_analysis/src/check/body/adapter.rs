@@ -47,6 +47,7 @@ impl<'a> Checker<'a> {
                 .map(|p| (p.name.name.clone(), p.name.span));
 
             for ((name, span), (_, ty)) in names.zip(parameters) {
+                body.check_hides_field(&name, span, "parameter");
                 body.bind(&name, ty, false, Some(span));
             }
 

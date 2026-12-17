@@ -113,6 +113,29 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         self.note_member(&member, &receiver, ty, MemberKind::Field, defined);
     }
 
+    /// A name a command or adapter operation binds, such as a parameter or a
+    /// `let`, can't share a name with one of the fields the body can read and
+    /// `set`: the body would read the new name, so the field is hidden while
+    /// `set` still changes it. `what` says what the name is ("parameter").
+    pub(super) fn check_hides_field(&mut self, name: &str, span: Span, what: &str) {
+        let (owner, body, fields) = match self.kind {
+            BodyKind::Command(aggregate) => (&aggregate.name.name, "command", &aggregate.fields),
+            BodyKind::Adapter(adapter) => (&adapter.name.name, "operation", &adapter.fields),
+            _ => return,
+        };
+
+        if !fields.iter().any(|field| field.name.name == name) {
+            return;
+        }
+
+        let message = format!(
+            "`{owner}` has a field named `{name}`, so in this {body} `{name}` would mean the \
+             {what} and the field couldn't be read: give the {what} a different name"
+        );
+
+        self.error(message, span);
+    }
+
     /// A field of the command's aggregate or of the adapter. `for_set` leaves
     /// out the identity, which never changes.
     pub(super) fn own_field(&self, name: &str, _span: Span, for_set: bool) -> Option<Type> {

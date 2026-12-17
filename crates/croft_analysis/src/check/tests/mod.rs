@@ -28,6 +28,7 @@ mod float_exponents;
 mod functions;
 mod generics;
 mod held_errors;
+mod hidden_fields;
 mod identity_values;
 mod import_aliases;
 mod interpolation;

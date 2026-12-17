@@ -157,6 +157,10 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             false => BodyKind::Function,
         };
 
+        for parameter in written {
+            self.check_hides_field(&parameter.name, parameter.span, "lambda's parameter");
+        }
+
         let locals = std::mem::replace(&mut self.locals, vec![HashMap::new()]);
         let kind = std::mem::replace(&mut self.kind, lambda_kind);
         let outer_result = std::mem::replace(&mut self.result, result.clone());

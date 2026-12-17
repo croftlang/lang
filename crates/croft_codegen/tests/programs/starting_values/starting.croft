@@ -39,15 +39,15 @@ aggregate Board {
         Board { id, tiles: [Tile { id: 1 }] }
     }
 
-    command Welcome(lives: Int, note: String) = {
-        set welcomed = lives == 3 && note == "opened"
+    command Welcome(given: Int, note: String) = {
+        set welcomed = given == 3 && note == "opened"
     }
 }
 
 repository Boards for Board
 
 policy WelcomeOnOpen when Board.Opened = {
-    issue Welcome(lives: event.lives, note: event.note) on Board(event.source)
+    issue Welcome(given: event.lives, note: event.note) on Board(event.source)
 }
 
 enum GameError {

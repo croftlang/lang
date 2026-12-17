@@ -68,6 +68,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
             let found = self.nested(|body| {
                 for (binding, ty) in bindings {
+                    body.check_hides_field(&binding.name, binding.span, "name in the pattern");
                     body.bind(&binding.name, ty, false, Some(binding.span));
                 }
 
