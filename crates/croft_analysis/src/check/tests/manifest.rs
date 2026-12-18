@@ -320,6 +320,18 @@ fn a_target_allows_debug_unless_it_turns_it_off() {
     assert!(!manifest.target("spectrum_48k").unwrap().debug);
 }
 
+/// A failed check prints its whole message unless the target sets
+/// `error_short_codes = true`.
+#[test]
+fn a_target_prints_whole_messages_unless_it_asks_for_short_codes() {
+    let text = "[package]\nname = \"game\"\n\n[target.desktop]\n\n\
+                [target.spectrum_48k]\nerror_short_codes = true\n";
+    let manifest = Manifest::parse(text, SourceId(1)).unwrap();
+
+    assert!(!manifest.target("desktop").unwrap().error_short_codes);
+    assert!(manifest.target("spectrum_48k").unwrap().error_short_codes);
+}
+
 /// A target says how many values a `Bytes` with no `Length` holds, 64 unless
 /// it sets `bytes_length`, from 1 to its `max_length`.
 #[test]

@@ -152,6 +152,7 @@ struct RawTarget {
     /// The old `checks` setting, kept only to say it has been removed.
     checks: Option<Spanned<toml::Value>>,
     debug: Option<bool>,
+    error_short_codes: Option<bool>,
     bytes_length: Option<Spanned<i64>>,
     strings_length: Option<Spanned<i64>>,
     max_length: Option<Spanned<i64>>,
@@ -299,6 +300,7 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
                 .collect(),
             machine,
             debug: target.debug.unwrap_or(true),
+            error_short_codes: target.error_short_codes.unwrap_or(false),
             bytes_length: length(
                 text,
                 source,

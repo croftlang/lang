@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use croft_analysis::manifest::TargetConfig;
+use croft_analysis::manifest::{TargetConfig, ERRORS_FILE};
 use croft_analysis::Optimise;
 use croft_codegen::TargetError;
 use croft_syntax::ast::Identifier;
@@ -120,6 +120,15 @@ pub fn write_c(path: &Path, target: Option<String>) -> Result<Output, String> {
     let folder = project.folder.join("target").join("croft").join(&target);
     fs::create_dir_all(&folder)
         .map_err(|error| format!("can't create `{}`: {error}", folder.display()))?;
+
+    // A list of short codes from a build before `error_short_codes` was
+    // turned off would no longer match the C.
+    let errors = folder.join(ERRORS_FILE);
+
+    if errors.exists() && !files.iter().any(|file| file.name == ERRORS_FILE) {
+        fs::remove_file(&errors)
+            .map_err(|error| format!("can't remove `{}`: {error}", errors.display()))?;
+    }
 
     let mut sources = Vec::new();
 

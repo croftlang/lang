@@ -8,7 +8,7 @@
 
 use std::path::{Path, PathBuf};
 
-use croft_analysis::manifest::GENERATED_FILES;
+use croft_analysis::manifest::{ERRORS_FILE, GENERATED_FILES};
 use croft_analysis::{Program, TargetConfig};
 use croft_syntax::ast::Identifier;
 
@@ -165,6 +165,7 @@ fn croft_file(name: &str) -> Option<&'static str> {
         .map(|adapter| adapter.file);
 
     (GENERATED_FILES.into_iter())
+        .chain([ERRORS_FILE])
         .chain(adapters)
         .find(|file| file.eq_ignore_ascii_case(name))
 }

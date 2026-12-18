@@ -24,6 +24,10 @@ pub const MANIFEST_FILE: &str = "croft.toml";
 /// in would replace Croft's own.
 pub const GENERATED_FILES: [&str; 4] = ["croft.h", "croft_runtime.c", "program.h", "program.c"];
 
+/// The file beside the C that lists each failure message by its short
+/// code, on a target with `error_short_codes = true`.
+pub const ERRORS_FILE: &str = "errors.txt";
+
 /// The target a project without a `croft.toml` is built for.
 pub const DEFAULT_TARGET: &str = "desktop";
 
@@ -261,6 +265,11 @@ pub struct TargetConfig {
     /// Whether the program may call `debug` and `debug_stop`. On unless the
     /// target sets `debug = false`, so a release can't be built with one left in.
     pub debug: bool,
+    /// Whether a failed check prints a short code, such as `E12 Screen.fill`,
+    /// in place of its whole message, with every message listed by its code
+    /// in `errors.txt` beside the C. Off unless the target sets
+    /// `error_short_codes = true`.
+    pub error_short_codes: bool,
     /// How many values a `Bytes` with no `Length` of its own holds on this
     /// target: `bytes_length`, or `DEFAULT_BYTES_LENGTH`.
     pub bytes_length: u32,
@@ -419,6 +428,7 @@ impl Manifest {
                 adapters: Vec::new(),
                 machine: None,
                 debug: true,
+                error_short_codes: false,
                 bytes_length: DEFAULT_BYTES_LENGTH,
                 strings_length: DEFAULT_STRINGS_LENGTH,
                 max_length: host.max_length(),
