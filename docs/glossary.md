@@ -972,13 +972,20 @@ when it needs more than the default.
 
 ### Package
 A project whose contexts another program uses. The program lists it in
-`[dependencies]` in its project file (`tariffs = { path = "../tariffs" }`)
+`[dependencies]` in its project file, by a folder (`tariffs = { path =
+"../tariffs" }`) or by a git repository and a version tag (`git = "...",
+version = "0.1.0"`, fetched at `v0.1.0` into a cache every project shares),
 and imports its contexts with the package's name in front, in PascalCase:
-`import { duty } from Tariffs.Customs`. The prefix is the package's
-prefix. Inside the package, its contexts name each other without it. Only
+`import { duty } from Tariffs.Customs`. Inside the package, its contexts name each other without it. Only
 the contexts the program reaches are read, and the package's domain and
 targets are left out. Its `[adapter.<name>]` tables come with it, so a
 program builds the C an adapter needs only on targets that bind it.
+
+### Lock file
+`croft.lock`, beside the project file, written by Croft: for each package
+fetched with git, the commit its tag pointed at and a hash of its files. It's
+committed with the project, so every machine builds the same files, and a tag
+moved since is refused.
 
 ### Debug
 `debug(value)` writes a value to standard error and gives it back, so it can

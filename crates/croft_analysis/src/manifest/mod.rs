@@ -7,6 +7,7 @@ mod layout;
 mod raw;
 
 pub use layout::{builds_for_host, compiler_layout, Layout, LayoutSource};
+pub use raw::{is_fetchable_address, is_version};
 
 use croft_syntax::ast::{File, Identifier, Path};
 
@@ -154,8 +155,21 @@ pub struct AdapterFiles {
 pub struct Dependency {
     /// Its name, which must be the one its own `croft.toml` gives it.
     pub name: Identifier,
-    /// The folder that holds it, from the project folder.
-    pub path: Identifier,
+    /// Where it comes from.
+    pub source: PackageSource,
+}
+
+/// Where a package comes from.
+#[derive(Debug, Clone, PartialEq)]
+pub enum PackageSource {
+    /// `path`: a folder on this machine, from the project folder.
+    Path(Identifier),
+    /// `git` and `version`: fetched from a repository, at the tag `v` and
+    /// the version, such as `v0.1.0`.
+    Git {
+        address: Identifier,
+        version: Identifier,
+    },
 }
 
 /// The name a package's contexts are imported by: its name in PascalCase,

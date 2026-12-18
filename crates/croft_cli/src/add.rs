@@ -1,0 +1,148 @@
+//! `croft add <address> [path]`: adds a package fetched with git to the
+//! project's `[dependencies]`, at the newest version its repository tags,
+//! fetches it and locks it. Then it says whether the package carries native
+//! C, since pure Croft can only reach the world through ports the program
+//! binds, while native C can do anything.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use croft_analysis::manifest::{is_fetchable_address, Manifest};
+use croft_analysis::MANIFEST_FILE;
+use croft_syntax::SourceId;
+use toml_edit::{DocumentMut, InlineTable, Item, Table};
+
+use crate::fetch::newest_version;
+use crate::project::Project;
+
+/// Adds the package at the address in `arguments` to the project at the
+/// path after it, or the current folder.
+pub fn add(arguments: &[String]) -> Result<(), String> {
+    let (address, folder) = match arguments {
+        [address] => (address, PathBuf::from(".")),
+        [address, folder] => (address, PathBuf::from(folder)),
+        _ => return Err("`croft add` needs a git address, such as `croft add https://github.com/croftlang/postgres`".to_string()),
+    };
+
+    if !is_fetchable_address(address) {
+        return Err(format!(
+            "Croft only fetches from `https://` and `ssh://` addresses, or ones such as `git@github.com:croftlang/postgres.git`, not `{address}`"
+        ));
+    }
+
+    let manifest_path = folder.join(MANIFEST_FILE);
+    let before = fs::read_to_string(&manifest_path).map_err(|_| {
+        format!(
+            "`{}` has no croft.toml to add the package to",
+            folder.display()
+        )
+    })?;
+
+    let (version, package_text) = newest_version(address)?;
+
+    let package = Manifest::parse(&package_text, SourceId(0)).map_err(|error| {
+        format!(
+            "the croft.toml of `{address}` at `v{version}` doesn't read: {}",
+            error.message
+        )
+    })?;
+
+    let name = package.name.name.clone();
+    let after = with_dependency(&before, &name, address, &version)?;
+
+    write(&manifest_path, &after)?;
+
+    // Loading the project fetches the package and locks it. If anything
+    // about it is wrong, croft.toml goes back to how it was.
+    if let Err(error) = Project::load(&folder) {
+        write(&manifest_path, &before)?;
+        return Err(error);
+    }
+
+    println!("Added {name} {version} from {address}");
+    println!("{}", what_it_runs(&package));
+
+    Ok(())
+}
+
+/// `text`, a project's croft.toml, with `name` added to `[dependencies]`,
+/// keeping everything else as written.
+fn with_dependency(text: &str, name: &str, address: &str, version: &str) -> Result<String, String> {
+    let mut document: DocumentMut = text
+        .parse()
+        .map_err(|error| format!("croft.toml doesn't read: {error}"))?;
+
+    let dependencies = document
+        .entry("dependencies")
+        .or_insert_with(|| Item::Table(Table::new()))
+        .as_table_mut()
+        .ok_or("`dependencies` in croft.toml isn't a table")?;
+
+    if dependencies.contains_key(name) {
+        return Err(format!("croft.toml already has `{name}` in [dependencies]"));
+    }
+
+    let mut package = InlineTable::new();
+    package.insert("git", address.into());
+    package.insert("version", version.into());
+
+    dependencies.insert(name, toml_edit::value(package));
+
+    Ok(document.to_string())
+}
+
+/// Says whether the package carries native C, which adapters it's for and
+/// which C libraries they link.
+fn what_it_runs(package: &Manifest) -> String {
+    let native: Vec<String> = (package.adapters.iter())
+        .filter(|adapter| !adapter.native.is_empty() || !adapter.libraries.is_empty())
+        .map(|adapter| {
+            let libraries: Vec<&str> = (adapter.libraries.iter())
+                .map(|library| library.name.as_str())
+                .collect();
+
+            match libraries[..] {
+                [] => format!("`{}`", adapter.name.name),
+                _ => format!("`{}`, linking {}", adapter.name.name, libraries.join(", ")),
+            }
+        })
+        .collect();
+
+    let name = &package.name.name;
+
+    match native[..] {
+        [] => format!("{name} is all Croft. It has no native C."),
+        _ => format!(
+            "{name} has native C for these adapters: {}. Native C can do anything the program can, so read it before you bind one.",
+            native.join("; ")
+        ),
+    }
+}
+
+/// Writes `text` to the file at `path`.
+fn write(path: &Path, text: &str) -> Result<(), String> {
+    fs::write(path, text).map_err(|error| format!("can't write `{}`: {error}", path.display()))
+}
+
+/// Tests for editing croft.toml.
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn adds_a_package_keeping_the_rest_as_written() {
+        let text = "[package]\nname = \"shop\" # the shop\n\n[target.desktop]\n";
+        let added = with_dependency(text, "money", "https://example.com/money", "0.2.0").unwrap();
+
+        assert_eq!(
+            added,
+            "[package]\nname = \"shop\" # the shop\n\n[target.desktop]\n\n[dependencies]\nmoney = { git = \"https://example.com/money\", version = \"0.2.0\" }\n"
+        );
+
+        let again = with_dependency(&added, "money", "https://example.com/money", "0.2.0");
+        assert_eq!(
+            again.unwrap_err(),
+            "croft.toml already has `money` in [dependencies]"
+        );
+    }
+}

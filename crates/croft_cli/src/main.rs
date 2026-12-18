@@ -1,8 +1,10 @@
 //! The `croft` command-line tool.
 
 mod adapter_c;
+mod add;
 mod compile;
 mod diagnostics;
+mod fetch;
 mod format;
 mod libraries;
 mod lsp;
@@ -41,6 +43,9 @@ Usage:
     croft size [path] [--target <name>]
                         Show how much memory the program, its types and its
                         functions take on a target
+    croft add <git address> [path]
+                        Add the newest version of a package to croft.toml's
+                        [dependencies], fetch it and lock it in croft.lock
     croft fmt [path] [--check]
                         Lay out the source files in the Croft style, or with
                         --check, list the ones that aren't
@@ -68,6 +73,7 @@ fn main() -> ExitCode {
         "compile" => compile::compile(rest),
         "size" => size::size(rest),
         "fmt" => format::format(rest),
+        "add" => add::add(rest),
         "run" => match run::run(rest) {
             Ok(0) => Ok(()),
             Ok(code) => return ExitCode::from(u8::try_from(code).unwrap_or(1)),
