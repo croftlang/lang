@@ -381,6 +381,16 @@ impl<'a> Generator<'a> {
         }
     }
 
+    /// Whether `function` is one the program's own contexts export, which C
+    /// outside the program may call. A standard context's or a package's
+    /// exports are for the Croft that uses them, so they don't count.
+    pub fn is_own_export(&self, function: &Resolved) -> bool {
+        let own = (self.program.contexts.get(&function.context))
+            .is_some_and(|context| !context.is_standard && context.package().is_none());
+
+        own && self.is_exported(function)
+    }
+
     /// How many characters or values a string or `Bytes` of `ty` holds,
     /// alone or in an `Option`, or 0 for anything else.
     fn held(&self, ty: &Type) -> i64 {
