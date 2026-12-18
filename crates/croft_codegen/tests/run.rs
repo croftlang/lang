@@ -4629,6 +4629,7 @@ fn leaves_out_operations_and_functions_nothing_calls() {
         "croft_check_range_Docks_HarbourCrane_lower",
         "Docks_unloaded",
         "croft_check_Docks_unloaded",
+        "Docks_Scales_zeroed",
     ] {
         let defined = format!("{name}(");
 
@@ -4647,6 +4648,79 @@ fn leaves_out_operations_and_functions_nothing_calls() {
 
     fs::remove_dir_all(output).ok();
     run_program("unused_operations");
+}
+
+/// A function a context exports, and an operation a service exports, stay
+/// in program.c and program.h though nothing in Croft calls them, along
+/// with what they call, since C outside the program may call them.
+#[test]
+fn keeps_exported_functions_nothing_in_croft_calls() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/unused_operations");
+    let output = generate(&source, "test", "unused_operations_exported");
+
+    let header = fs::read_to_string(output.join("program.h")).expect("the header");
+
+    for name in ["Docks_weigh(", "Docks_tared(", "Docks_Scales_reading("] {
+        assert!(header.contains(name), "{name} in {header}");
+    }
+
+    let harness = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/harness/exported_functions.c");
+    fs::copy(harness, output.join("exported.c")).unwrap();
+
+    let renamed = compile(&output, &["-c", "-Dmain=croft_program_main", "program.c"]);
+
+    assert!(
+        renamed.status.success(),
+        "{}",
+        String::from_utf8_lossy(&renamed.stderr)
+    );
+
+    let built = compile(
+        &output,
+        &[
+            "-I.",
+            "exported.c",
+            "program.o",
+            "croft_runtime.c",
+            "-o",
+            "exported",
+        ],
+    );
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let ran = std::process::Command::new(output.join("exported"))
+        .output()
+        .expect("the harness runs");
+
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "42\nweigh 13\nreading 130\n"
+    );
+
+    fs::remove_dir_all(output).ok();
+}
+
+/// What a standard context exports is for the Croft that uses it, so a
+/// function of Std.Time the program never calls stays out of program.c.
+#[test]
+fn leaves_out_standard_functions_nothing_calls() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/std_type_arguments");
+    let output = generate(&source, "test", "std_type_arguments_unused");
+
+    let program = fs::read_to_string(output.join("program.c")).expect("the program");
+
+    assert!(!program.contains("Std_Time_add_days("), "{program}");
+
+    fs::remove_dir_all(output).ok();
 }
 
 /// An adapter's field starts with its starting value, whether the adapter

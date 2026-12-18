@@ -215,8 +215,10 @@ impl<'a> Generator<'a> {
         // an operation of a bound adapter costs nothing until it's used.
         // Macros, the standard adapters' C, native C through what the
         // header gives it, and the runtime's `croft_fail` in a program with
-        // tasks may call functions too.
+        // tasks may call functions too, and so may C outside the program
+        // call any function the program's own contexts export.
         let header_uses = unused::uses_in_prototypes(&prototypes);
+        let exported = self.exported_functions();
 
         let failing = match self.has_task_slots() {
             true => format!("{}{}", tasks::FAIL[1], tasks::FAIL_STOP[1]),
@@ -234,6 +236,7 @@ impl<'a> Generator<'a> {
                 &reached,
                 &header_uses,
                 &failing,
+                &exported,
             ],
         );
 

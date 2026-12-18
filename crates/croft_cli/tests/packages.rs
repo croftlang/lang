@@ -7,7 +7,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-/// The package `money`: `Pricing` uses `Rates` by its plain name.
+/// The package `money`: `Pricing` uses `Rates` by its plain name, and
+/// exports `refund`, which the shop never calls.
 const MONEY: [(&str, &str); 3] = [
     (
         "croft.toml",
@@ -19,7 +20,7 @@ const MONEY: [(&str, &str); 3] = [
     ),
     (
         "pricing.croft",
-        "context Pricing {\n  import { rate } from Rates\n  export { Price, price }\n\n  value Price { pence: Int }\n\n  fn price(count: Int): Price = Price { pence: count * rate() }\n}\n",
+        "context Pricing {\n  import { rate } from Rates\n  export { Price, price, refund }\n\n  value Price { pence: Int }\n\n  fn price(count: Int): Price = Price { pence: count * rate() }\n\n  fn refund(price: Price): Int = 0 - price.pence\n}\n",
     ),
 ];
 
@@ -107,7 +108,9 @@ fn has_c_compiler() -> bool {
 }
 
 /// The package's contexts are built into the program, and their C names
-/// start with the package's prefix.
+/// start with the package's prefix. A function the package exports that
+/// the program never calls is left out: a package's exports are for the
+/// Croft that uses it.
 #[test]
 fn runs_a_program_with_a_package_beside_it() {
     if !has_c_compiler() {
@@ -126,6 +129,7 @@ fn runs_a_program_with_a_package_beside_it() {
     let c = fs::read_to_string(shop.join("target/croft/desktop/program.c")).unwrap();
     assert!(c.contains("Money_Pricing_price"), "{c}");
     assert!(c.contains("Money_Rates_rate"), "{c}");
+    assert!(!c.contains("Money_Pricing_refund"), "{c}");
 
     fs::remove_dir_all(root).ok();
 }

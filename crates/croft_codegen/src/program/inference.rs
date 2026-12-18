@@ -350,17 +350,31 @@ impl<'a> Generator<'a> {
             return false;
         }
 
+        if !self.program.contexts.contains_key(&function.context) {
+            return false;
+        }
+
+        match function.kind {
+            SymbolKind::Operation | SymbolKind::Function => !self.is_exported(function),
+            _ => false,
+        }
+    }
+
+    /// Whether `function` is a context's function its `export` lists, or a
+    /// service's operation its service's `export` lists, so code outside the
+    /// context may call it, C outside the program too.
+    pub fn is_exported(&self, function: &Resolved) -> bool {
         let Some(context) = self.program.contexts.get(&function.context) else {
             return false;
         };
 
         match function.kind {
-            SymbolKind::Operation => !context.exports_operation(&function.name),
+            SymbolKind::Operation => context.exports_operation(&function.name),
             SymbolKind::Function => {
                 // A generic's instance is exported when the generic is.
                 let name = function.name.split('<').next().unwrap_or(&function.name);
 
-                !(context.exports.iter())
+                (context.exports.iter())
                     .any(|path| path.text() == name || path.text() == function.name)
             }
             _ => false,

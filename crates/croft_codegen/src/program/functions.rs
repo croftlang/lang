@@ -36,6 +36,30 @@ impl<'a> Generator<'a> {
         out
     }
 
+    /// The C names of the functions and service operations the program's
+    /// own contexts export, one to a line. C outside the program may call
+    /// them, as a host's shim calls a WebAssembly build's, so they're kept
+    /// in `program.c` with everything they call, though nothing in Croft
+    /// calls them. What a standard context or a package exports is for the
+    /// Croft that uses it, so it's kept only when that calls it.
+    pub fn exported_functions(&self) -> String {
+        let mut out = String::new();
+
+        for kind in [SymbolKind::Function, SymbolKind::Operation] {
+            for found in self.model.all(kind) {
+                let own = (self.program.contexts.get(&found.context))
+                    .is_some_and(|context| !context.is_standard && context.package().is_none());
+
+                if own && self.is_exported(&found) {
+                    out.push_str(&c_name(&found));
+                    out.push('\n');
+                }
+            }
+        }
+
+        out
+    }
+
     /// Writes `body`, a lambda given as a value of `signature`, as the C
     /// function `name`, taking the signature's parameters under the
     /// lambda's names. For a named signature with closures, it takes what
