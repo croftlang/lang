@@ -9,6 +9,8 @@ use croft_syntax::ast::{ConstraintUse, ExprKind};
 
 use super::super::types::define::struct_definition;
 use super::constraints::{CheckPlace, Checked};
+use super::proven_ranges::Checking;
+use crate::function::usage::computes_with;
 use crate::function::{OwnFields, Returns, Writer};
 use crate::names::{c_field, c_member_name, c_name, c_parameter};
 use crate::Generator;
@@ -90,15 +92,6 @@ impl<'a> Generator<'a> {
                 // Typed as a call passes them: a list in the size its `Length` gives.
                 let parameters = self.operation_parameters(port, &operation.name.name);
 
-                let signature = self.signature(
-                    &c_member_name(adapter, &operation.name.name),
-                    &[],
-                    &parameters,
-                    Some(&result),
-                );
-
-                prototypes.push(format!("{signature};"));
-
                 let mut writer =
                     Writer::new(self, &adapter.context, Returns::Value(result.clone()));
 
@@ -129,6 +122,8 @@ impl<'a> Generator<'a> {
                 let signature = self.signature(&function, &[], &renamed, Some(&result));
                 let label = format!("{}.{}", adapter.name, operation.name.name);
 
+                prototypes.push(format!("{signature};"));
+
                 let place = CheckPlace {
                     context: &port.context,
                     aggregate: None,
@@ -145,8 +140,31 @@ impl<'a> Generator<'a> {
 
                 let passed: Vec<String> = renamed.iter().map(|(n, _)| c_parameter(n)).collect();
 
+                // The `Range`s every call proves, or a few check themselves,
+                // are left out of the check, and the operation takes those
+                // numbers in narrower C types, as a function does.
                 if let Some(call) = self.operation_check(&function, &place, &checked, &passed) {
-                    writer.line(&call);
+                    let provable = self.operation_ranges(port, &operation.name.name);
+
+                    let written: Vec<&[ConstraintUse]> = checked
+                        .iter()
+                        .map(|(_, _, constraints, _)| *constraints)
+                        .collect();
+
+                    let checking = Checking {
+                        function: &function,
+                        context: &port.context,
+                        parameters: &renamed,
+                        constraints: &written,
+                        result: &result,
+                    };
+
+                    match provable.is_empty() {
+                        true => writer.line(&call),
+                        false => writer.line(
+                            self.argument_check_line(&checking, &place, &checked, call, &provable),
+                        ),
+                    }
                 }
 
                 // A native given a parameter takes it in a type that holds
@@ -157,9 +175,16 @@ impl<'a> Generator<'a> {
                     .collect();
                 let ranges = self.parameter_ranges(&port.context, &renamed, &written);
 
-                for ((name, _), range) in renamed.iter().zip(ranges) {
-                    writer.note_written_range(&c_parameter(name), range);
+                for ((name, _), range) in renamed.iter().zip(&ranges) {
+                    writer.note_written_range(&c_parameter(name), *range);
                 }
+
+                // Once checked, a whole number whose `Range` fits a narrower
+                // C type is worked with as a copy in that type.
+                let body = operation.body.as_ref();
+                writer.narrow_parameters(&renamed, &ranges, |name| {
+                    body.is_some_and(|body| computes_with(body, name))
+                });
 
                 if let Some(call) = self.contract_check(
                     &function,
@@ -193,6 +218,21 @@ impl<'a> Generator<'a> {
         }
 
         (state, out)
+    }
+
+    /// The C name of each parameter of `adapter`'s `operation`, as the
+    /// adapter names them, which may differ from its port's names.
+    pub fn adapter_parameters(&self, adapter: &Resolved, operation: &str) -> Vec<String> {
+        let context = &self.program.contexts[&adapter.context];
+
+        let decl = (context.adapters.iter()).find(|a| a.name.name == adapter.name);
+        let operation =
+            decl.and_then(|decl| (decl.operations.iter()).find(|op| op.name.name == operation));
+
+        (operation.into_iter())
+            .flat_map(|operation| operation.parameters.iter().flatten())
+            .map(|parameter| c_parameter(&parameter.name.name))
+            .collect()
     }
 
     /// Whether `adapter`'s `operation` hands its parameters straight to

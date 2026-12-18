@@ -11,6 +11,7 @@ use super::range::{is_atom, Span};
 use super::{Into, Writer};
 use crate::names::c_member_name;
 use crate::program::constraints::{CheckPlace, Checked};
+use crate::program::proven_ranges::PROVEN;
 
 /// The most characters a whole number takes as text: `-2147483648`.
 const INT_DIGITS: i64 = 11;
@@ -224,6 +225,12 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         let native = self.gen.is_native_operation(&adapter, name);
 
+        // A call that proves the `Range`s the adapter could leave out, or
+        // could check them itself, is renamed as a call to a function is
+        // (see `program/proven_ranges.rs`).
+        let provable = self.gen.operation_ranges(port, name);
+        let proven = self.proves_ranges(&provable, arguments, &parameters);
+
         let passed = if native {
             self.pass_any_length(arguments, &parameters)
         } else {
@@ -231,16 +238,25 @@ impl<'g, 'a> Writer<'g, 'a> {
             self.pass_all(arguments, &parameters, &label)
         };
 
+        let function = c_member_name(&adapter, name);
+
+        let renamed = match proven {
+            true => PROVEN,
+            false => {
+                let names = self.gen.adapter_parameters(&adapter, name);
+                self.may_check_ranges(&function, &provable, &names, &passed)
+            }
+        };
+
+        let function = format!("{renamed}{function}");
         let result = self.gen.operation_result(port, name);
         let result = self.gen.keep_bound(&result, ty);
 
         if !native {
-            return self.call_to(&c_member_name(&adapter, name), passed, &result, into);
+            return self.call_to(&function, passed, &result, into);
         }
 
-        self.may_wait(|writer| {
-            writer.call_to_fill(&c_member_name(&adapter, name), passed, &result, into)
-        })
+        self.may_wait(|writer| writer.call_to_fill(&function, passed, &result, into))
     }
 
     /// An operation of `Console`, `Arguments`, `Environment` or `Process`,

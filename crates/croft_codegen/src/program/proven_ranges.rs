@@ -24,6 +24,12 @@
 //! it narrower never cuts it short, and on the Z80 a byte is cheaper to pass
 //! than a 32-bit `croft_int`.
 //!
+//! An adapter's operation is written the same way, with the `Range`s its
+//! port gives its parameters, and a call to the port's operation proves or
+//! checks them as a call to a function does. So a service calling a native
+//! through the adapter passes it a byte where every call proves the
+//! `Range`.
+//!
 //! A call that can't prove them, but passes plain names, is written as
 //! `croft_checked_` and the function's C name, after a marker line. When a
 //! function has no more than `MOST_CHECKED_CALLS` of those, every other call
@@ -41,7 +47,7 @@ use croft_syntax::ast::ConstraintUse;
 use super::constraints::{CheckPlace, Checked};
 use crate::function::has_contents_constraint;
 use crate::function::range::Span;
-use crate::names::{c_name, c_parameter};
+use crate::names::c_parameter;
 use crate::types::constant::evaluate;
 use crate::types::width::{ranged_width, width_for};
 use crate::Generator;
@@ -102,6 +108,56 @@ pub struct ProvenCheck {
     ranges: Option<String>,
 }
 
+/// A function or adapter operation whose calls may prove the `Range`s it
+/// checks, as `argument_check_line` needs it.
+pub struct Checking<'c> {
+    /// Its C name.
+    pub function: &'c str,
+    /// The context its parameters' constraints are written in: a port's,
+    /// for an adapter's operation.
+    pub context: &'c str,
+    /// Its parameters, under the names its own definition gives them.
+    pub parameters: &'c [(String, Type)],
+    /// The constraints of each parameter.
+    pub constraints: &'c [&'c [ConstraintUse]],
+    /// What it gives back.
+    pub result: &'c Type,
+}
+
+impl Checking<'_> {
+    /// The C name of each parameter, as a check called from inside the
+    /// function passes them.
+    fn arguments(&self) -> Vec<String> {
+        (self.parameters.iter())
+            .map(|(name, _)| c_parameter(name))
+            .collect()
+    }
+}
+
+/// The `Range`s in `provable` (from `provable_ranges`) as C conditions on
+/// `parameters`, leaving out an end at the edge of what an `Int` holds,
+/// which every value is inside anyway.
+fn assumed_ranges(parameters: &[(String, Type)], provable: &[(usize, Vec<Span>)]) -> Vec<String> {
+    (provable.iter())
+        .filter_map(|(index, spans)| Some((c_parameter(&parameters.get(*index)?.0), spans)))
+        .flat_map(|(name, spans)| {
+            spans.iter().filter_map(move |span| {
+                let mut ends = Vec::new();
+
+                if span.low > i64::from(i32::MIN) {
+                    ends.push(format!("{name} >= {}L", span.low));
+                }
+
+                if span.high < i64::from(i32::MAX) {
+                    ends.push(format!("{name} <= {}L", span.high));
+                }
+
+                (!ends.is_empty()).then(|| ends.join(" && "))
+            })
+        })
+        .collect()
+}
+
 impl<'a> Generator<'a> {
     /// The constant `Range`s on whole-number parameters of `found` that a
     /// call could prove, by parameter: each one's place among the
@@ -129,44 +185,106 @@ impl<'a> Generator<'a> {
         }
 
         let parameters = self.parameters_of(found);
+        let constraints: Vec<&[ConstraintUse]> = (decl.parameters.iter().flatten())
+            .map(|parameter| parameter.constraints.as_slice())
+            .collect();
 
-        (decl
-            .parameters
-            .iter()
-            .flatten()
-            .zip(&parameters)
-            .enumerate())
-        .filter(|(_, (_, (_, ty)))| *ty == Type::Int)
-        .filter_map(|(index, (parameter, _))| {
-            let spans: Vec<Span> = (parameter.constraints.iter())
-                .filter_map(|constraint| self.constant_range(&found.context, constraint))
-                .collect();
-
-            (!spans.is_empty()).then_some((index, spans))
-        })
-        .collect()
+        self.constant_ranges(&found.context, &parameters, &constraints)
     }
 
-    /// The parameters of `found` that every call proving `provable` (from
-    /// `provable_ranges`) lets it take in a narrower C type, by place, with
-    /// that type. Only one whose every constraint is such a `Range` is
-    /// narrowed, so nothing else in the function tests it in the narrow type.
-    pub fn narrowed_by_calls(
-        &self,
-        found: &Resolved,
-        provable: &[(usize, Vec<Span>)],
-    ) -> Vec<(usize, String)> {
-        let Some(decl) = self.function_decl(found) else {
+    /// The constant `Range`s on whole-number parameters of a port's
+    /// `operation` that a call could prove, as `provable_ranges` gives a
+    /// function's. The adapter bound to the port leaves them out of its
+    /// check the same way.
+    pub fn operation_ranges(&self, port: &Resolved, operation: &str) -> Vec<(usize, Vec<Span>)> {
+        let operations = self.model.operations_of(port);
+
+        let Some(found) = operations.iter().find(|op| op.name == operation) else {
             return Vec::new();
         };
 
-        let declared: Vec<_> = decl.parameters.iter().flatten().collect();
+        let parameters = self.operation_parameters(port, operation);
+        let constraints: Vec<&[ConstraintUse]> = (found.parameters.iter())
+            .map(|(_, _, constraints)| *constraints)
+            .collect();
 
+        self.constant_ranges(&port.context, &parameters, &constraints)
+    }
+
+    /// Each whole-number parameter among `parameters` with a constant
+    /// `Range` among its `constraints`, written in `context`: its place
+    /// among the parameters and every such `Range` it has.
+    fn constant_ranges(
+        &self,
+        context: &str,
+        parameters: &[(String, Type)],
+        constraints: &[&[ConstraintUse]],
+    ) -> Vec<(usize, Vec<Span>)> {
+        (constraints.iter().zip(parameters).enumerate())
+            .filter(|(_, (_, (_, ty)))| *ty == Type::Int)
+            .filter_map(|(index, (constraints, _))| {
+                let spans: Vec<Span> = (constraints.iter())
+                    .filter_map(|constraint| self.constant_range(context, constraint))
+                    .collect();
+
+                (!spans.is_empty()).then_some((index, spans))
+            })
+            .collect()
+    }
+
+    /// The line a function or adapter operation starts with in place of
+    /// its argument check, `whole` (which checks `checked`), when calls
+    /// could prove some of it: the `Range`s in `provable`, from
+    /// `provable_ranges` or `operation_ranges`. See `proven_check_line`.
+    pub fn argument_check_line(
+        &self,
+        checking: &Checking,
+        place: &CheckPlace,
+        checked: &[Checked],
+        whole: String,
+        provable: &[(usize, Vec<Span>)],
+    ) -> String {
+        let rest = self.unproven_check(checking, place, checked);
+        let ranges = self.range_check(checking, place, checked, rest.as_ref());
+        let assumed = assumed_ranges(checking.parameters, provable);
+        let narrow = self.narrowed_by_calls(checking, provable);
+
+        let narrowed = (!narrow.is_empty()).then(|| {
+            let signature = self.signature(
+                checking.function,
+                &[],
+                checking.parameters,
+                Some(checking.result),
+            );
+            let narrowed = self.narrowed_signature(
+                checking.function,
+                checking.parameters,
+                &narrow,
+                Some(checking.result),
+            );
+
+            (signature, narrowed)
+        });
+
+        self.proven_check_line(checking.function, (whole, rest, ranges), assumed, narrowed)
+    }
+
+    /// The parameters that every call proving `provable` (from
+    /// `provable_ranges`) lets the function take in a narrower C type, by
+    /// place, with that type. Only one whose every constraint is such a
+    /// `Range` is narrowed, so nothing else in the function tests it in the
+    /// narrow type.
+    fn narrowed_by_calls(
+        &self,
+        checking: &Checking,
+        provable: &[(usize, Vec<Span>)],
+    ) -> Vec<(usize, String)> {
         (provable.iter())
             .filter(|(index, _)| {
-                declared.get(*index).is_some_and(|parameter| {
-                    (parameter.constraints.iter())
-                        .all(|constraint| self.constant_range(&found.context, constraint).is_some())
+                checking.constraints.get(*index).is_some_and(|constraints| {
+                    (constraints.iter()).all(|constraint| {
+                        self.constant_range(checking.context, constraint).is_some()
+                    })
                 })
             })
             .filter_map(|(index, spans)| {
@@ -179,39 +297,13 @@ impl<'a> Generator<'a> {
             .collect()
     }
 
-    /// The `Range`s in `provable` (from `provable_ranges`) as C conditions on
-    /// `found`'s parameters, leaving out an end at the edge of what an `Int`
-    /// holds, which every value is inside anyway.
-    pub fn assumed_ranges(&self, found: &Resolved, provable: &[(usize, Vec<Span>)]) -> Vec<String> {
-        let parameters = self.parameters_of(found);
-
-        (provable.iter())
-            .filter_map(|(index, spans)| Some((c_parameter(&parameters.get(*index)?.0), spans)))
-            .flat_map(|(name, spans)| {
-                spans.iter().filter_map(move |span| {
-                    let mut ends = Vec::new();
-
-                    if span.low > i64::from(i32::MIN) {
-                        ends.push(format!("{name} >= {}L", span.low));
-                    }
-
-                    if span.high < i64::from(i32::MAX) {
-                        ends.push(format!("{name} <= {}L", span.high));
-                    }
-
-                    (!ends.is_empty()).then(|| ends.join(" && "))
-                })
-            })
-            .collect()
-    }
-
-    /// The call to a check of `found`'s arguments without the constant
+    /// The call to a check of the function's arguments without the constant
     /// `Range`s of its whole-number parameters, for when every call proves
     /// them, or `None` when that leaves nothing to check. `checked` is what
     /// its whole check checks.
-    pub fn unproven_check(
+    fn unproven_check(
         &self,
-        found: &Resolved,
+        checking: &Checking,
         place: &CheckPlace,
         checked: &[Checked],
     ) -> Option<String> {
@@ -220,7 +312,7 @@ impl<'a> Generator<'a> {
                 (constraints.iter())
                     .filter(|constraint| {
                         *ty != Type::Int
-                            || self.constant_range(&found.context, constraint).is_none()
+                            || self.constant_range(checking.context, constraint).is_none()
                     })
                     .cloned()
                     .collect()
@@ -228,25 +320,30 @@ impl<'a> Generator<'a> {
             .collect();
 
         // Parameters with nothing left to check aren't passed to it.
-        let rest: Vec<Checked> = (checked.iter().zip(&left))
-            .filter(|((_, _, _, written), left)| {
-                !left.is_empty() || written.is_some_and(has_contents_constraint)
-            })
-            .map(|((name, ty, _, written), left)| {
-                (name.clone(), ty.clone(), left.as_slice(), *written)
-            })
-            .collect();
+        let (rest, arguments): (Vec<Checked>, Vec<String>) =
+            (checked.iter().zip(&left).zip(checking.arguments()))
+                .filter(|(((_, _, _, written), left), _)| {
+                    !left.is_empty() || written.is_some_and(has_contents_constraint)
+                })
+                .map(|(((name, ty, _, written), left), argument)| {
+                    (
+                        (name.clone(), ty.clone(), left.as_slice(), *written),
+                        argument,
+                    )
+                })
+                .unzip();
 
-        self.argument_check(&format!("rest_{}", c_name(found)), place, &rest)
+        let name = format!("rest_{}", checking.function);
+        self.operation_check(&name, place, &rest, &arguments)
     }
 
-    /// The call to a check of just the constant `Range`s of `found`'s
-    /// whole-number parameters, for a call to make before it calls `found`,
-    /// when they're all `found` checks (`rest` is `None`). `checked` is
-    /// what its whole check checks.
-    pub fn range_check(
+    /// The call to a check of just the constant `Range`s of the function's
+    /// whole-number parameters, for a call to make before it calls the
+    /// function, when they're all it checks (`rest` is `None`). `checked`
+    /// is what its whole check checks.
+    fn range_check(
         &self,
-        found: &Resolved,
+        checking: &Checking,
         place: &CheckPlace,
         checked: &[Checked],
         rest: Option<&String>,
@@ -260,21 +357,26 @@ impl<'a> Generator<'a> {
                 (constraints.iter())
                     .filter(|constraint| {
                         *ty == Type::Int
-                            && self.constant_range(&found.context, constraint).is_some()
+                            && self.constant_range(checking.context, constraint).is_some()
                     })
                     .cloned()
                     .collect()
             })
             .collect();
 
-        let kept: Vec<Checked> = (checked.iter().zip(&ranges))
-            .filter(|(_, ranges)| !ranges.is_empty())
-            .map(|((name, ty, _, written), ranges)| {
-                (name.clone(), ty.clone(), ranges.as_slice(), *written)
-            })
-            .collect();
+        let (kept, arguments): (Vec<Checked>, Vec<String>) =
+            (checked.iter().zip(&ranges).zip(checking.arguments()))
+                .filter(|((_, ranges), _)| !ranges.is_empty())
+                .map(|(((name, ty, _, written), ranges), argument)| {
+                    (
+                        (name.clone(), ty.clone(), ranges.as_slice(), *written),
+                        argument,
+                    )
+                })
+                .unzip();
 
-        self.argument_check(&format!("range_{}", c_name(found)), place, &kept)
+        let name = format!("range_{}", checking.function);
+        self.operation_check(&name, place, &kept, &arguments)
     }
 
     /// The marker line a call to `function` that would check its `Range`s
@@ -322,7 +424,7 @@ impl<'a> Generator<'a> {
     /// check of just them (`range_check`). `narrowed` is the function's
     /// signature and the one to put in its place when every call proves or
     /// checks those `Range`s, if that's narrower.
-    pub fn proven_check_line(
+    fn proven_check_line(
         &self,
         function: &str,
         (whole, rest, ranges): (String, Option<String>, Option<String>),

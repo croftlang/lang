@@ -1,0 +1,8 @@
+[package]
+name = "narrow_adapter_parameters"
+
+[target.test]
+main = "Plotting.Start.run"
+
+[target.test.adapters]
+Plotter = "CroftPlotter"

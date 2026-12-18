@@ -462,9 +462,11 @@ fn sizes_reads_parts_of_and_renames_files() {
     let output = generate(&source, "test", "file_parts");
 
     // An `Int` is never past 2147483647, so that end of `offset`'s range is
-    // not tested: GCC warns the test is always true.
+    // left out: GCC warns a test of it is always true. Every call passes a
+    // number inside the `Range`, so the adapter takes it as holding rather
+    // than checking it.
     let program = fs::read_to_string(output.join("program.c")).expect("the program");
-    assert!(program.contains("CROFT_CHECK((p_offset >= 0L), "));
+    assert!(program.contains("CROFT_ASSUME(p_offset >= 0L);"));
 
     let built = compile(
         &output,
@@ -7151,6 +7153,139 @@ fn works_with_a_checked_parameter_in_its_narrow_type() {
     );
 
     for (arguments, code, printed) in NARROW_PARAMETERS {
+        let ran = std::process::Command::new(checked.join("program"))
+            .args(arguments.split(' '))
+            .output()
+            .expect("it runs");
+
+        let found = format!(
+            "{}{}",
+            String::from_utf8_lossy(&ran.stdout),
+            String::from_utf8_lossy(&ran.stderr)
+        );
+
+        assert_eq!(
+            (ran.status.code(), found.trim()),
+            (Some(code), printed),
+            "{arguments}"
+        );
+    }
+
+    fs::remove_dir_all(checked).ok();
+}
+
+/// The cases of the `narrow_adapter_parameters` program, the same as its
+/// z88dk test runs, with what each prints and how it exits.
+const NARROW_ADAPTER_PARAMETERS: [(&str, i32, &str); 8] = [
+    ("put", 0, "8372096"),
+    ("step 1000", 0, "30000"),
+    (
+        "step 1001",
+        1,
+        "CroftPlotter.step: steps must satisfy Range(0, 1000)",
+    ),
+    (
+        "step 65537",
+        1,
+        "CroftPlotter.step: steps must satisfy Range(0, 1000)",
+    ),
+    ("next 127", 0, "255"),
+    (
+        "next 128",
+        1,
+        "CroftPlotter.next: n must satisfy Range(0, 255)",
+    ),
+    (
+        "next 32868",
+        1,
+        "CroftPlotter.next: n must satisfy Range(0, 255)",
+    ),
+    (
+        "next -1",
+        1,
+        "CroftPlotter.next: n must satisfy Range(0, 255)",
+    ),
+];
+
+/// An adapter operation takes a whole-number parameter whose `Range`, from
+/// its port, fits a narrower C type the way a function does: in that type
+/// itself when every call proves the `Range` or checks it before the call,
+/// and otherwise checked as it was given and then worked with as a copy in
+/// that type.
+#[test]
+fn gives_adapter_operations_narrow_numbers() {
+    let source =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/narrow_adapter_parameters");
+    let checked = generate(&source, "test", "narrow_adapter_parameters");
+    let program = fs::read_to_string(checked.join("program.c")).expect("program.c");
+
+    // Every call gives it loop counters.
+    let put = function_body(
+        &program,
+        "void Plotting_CroftPlotter_put(croft_ranged_u8 p_x, croft_ranged_u8 p_y",
+    );
+    assert!(!put.contains("croft_check"), "{put}");
+    assert!(
+        put.contains("CROFT_ASSUME(p_x >= 0L && p_x <= 255L);"),
+        "{put}"
+    );
+
+    let header = fs::read_to_string(checked.join("program.h")).expect("program.h");
+    let prototype =
+        "void Plotting_CroftPlotter_put(croft_ranged_u8 p_x, croft_ranged_u8 p_y, croft_int *out);";
+    assert!(header.contains(prototype), "{header}");
+
+    assert!(
+        !program.contains("croft_check_Plotting_CroftPlotter_put"),
+        "{program}"
+    );
+    assert!(!program.contains("croft_proven_"), "{program}");
+    assert!(!program.contains("croft_checked_"), "{program}");
+
+    // Its one call checks the whole number before passing it.
+    let step = function_body(
+        &program,
+        "void Plotting_CroftPlotter_step(croft_ranged_i16 p_count",
+    );
+    assert!(!step.contains("croft_check"), "{step}");
+    assert!(
+        !program.contains("croft_check_Plotting_CroftPlotter_step("),
+        "{program}"
+    );
+
+    let run = function_body(&program, "void Plotting_Start_run(");
+    let check = run
+        .find("croft_check_range_Plotting_CroftPlotter_step(t_7);")
+        .expect(run);
+    let call = run.find("Plotting_CroftPlotter_step(t_7, ").expect(run);
+    assert!(check < call, "{run}");
+
+    // Checked while it's a whole `croft_int`, then copied into a byte.
+    let next = function_body(
+        &program,
+        "void Plotting_CroftPlotter_next(croft_int p_number",
+    );
+    let check = next
+        .find("croft_check_Plotting_CroftPlotter_next(p_number);")
+        .expect(next);
+    let copy = next.find("v_number = p_number;").expect(next);
+    assert!(check < copy, "{next}");
+    assert!(next.contains("croft_ranged_u8 v_number;"), "{next}");
+
+    if !has_c_compiler() {
+        fs::remove_dir_all(checked).ok();
+        return;
+    }
+
+    let built = compile(&checked, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    for (arguments, code, printed) in NARROW_ADAPTER_PARAMETERS {
         let ran = std::process::Command::new(checked.join("program"))
             .args(arguments.split(' '))
             .output()
