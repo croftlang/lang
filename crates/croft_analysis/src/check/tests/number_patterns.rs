@@ -216,3 +216,84 @@ fn reports_a_number_inside_brackets_on_a_field_that_isnt_an_int() {
         "`0` can't match `Status`, which isn't an `Int`",
     );
 }
+
+#[test]
+fn needs_no_underscore_for_a_remainder_of_a_number_never_below_zero() {
+    let arms = ["0 -> 1", "1 -> 2", "2 -> 3", "3 -> 4"];
+
+    assert_eq!(
+        errors(&label("bay: Int where Range(0, 1000)", "bay % 4", &arms)),
+        Vec::<String>::new()
+    );
+
+    assert_eq!(
+        errors(&label(
+            "bay: Int where Range(5, 1000)",
+            "(bay + 1) % 4",
+            &arms
+        )),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn reads_a_remainder_by_a_constant() {
+    let source = depot(
+        "const BAYS: Int = 2\n\
+         fn label(bay: Int where Range(0, 9)): Int = match bay % BAYS {\n0 -> 10\n1 -> 20\n}",
+    );
+
+    assert_eq!(errors(&source), Vec::<String>::new());
+}
+
+#[test]
+fn reads_a_remainder_of_a_length_or_a_field() {
+    let source =
+        depot("fn label(bays: List<Int>): Int = match bays.length() % 2 {\n0 -> 10\n1 -> 20\n}");
+
+    assert_eq!(errors(&source), Vec::<String>::new());
+
+    let source = depot(
+        "value Dock { bay: Int where Range(0, 40) }\n\
+         fn label(dock: Dock): Int = match dock.bay % 2 {\n0 -> 10\n1 -> 20\n}",
+    );
+
+    assert_eq!(errors(&source), Vec::<String>::new());
+}
+
+#[test]
+fn needs_an_underscore_for_a_remainder_that_can_be_below_zero() {
+    let arms = ["0 -> 1", "1 -> 2", "2 -> 3", "3 -> 4"];
+    let message = "this match doesn't handle every number: add a `_` arm for the rest";
+
+    assert_error(&label("bay: Int", "bay % 4", &arms), message);
+    assert_error(
+        &label("bay: Int where Range(-1, 1000)", "bay % 4", &arms),
+        message,
+    );
+    assert_error(
+        &label("bay: Int where Range(0, 1000)", "bay % -4", &arms),
+        message,
+    );
+}
+
+#[test]
+fn reports_a_number_a_remainder_never_reaches() {
+    assert_error(
+        &label(
+            "bay: Int where Range(0, 2)",
+            "bay % 4",
+            &["0 -> 1", "1 -> 2", "2 -> 3", "3 -> 4"],
+        ),
+        "`bay % 4` is only ever 0 to 2, so `3` never matches",
+    );
+
+    assert_error(
+        &label(
+            "bay: Int where Range(0, 1000)",
+            "bay % 4",
+            &["0 -> 1", "1 -> 2", "2 -> 3", "3 -> 4", "_ -> 5"],
+        ),
+        "every number from 0 to 3 is already handled, so `_` is never reached",
+    );
+}

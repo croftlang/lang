@@ -6,16 +6,19 @@
 use croft_syntax::ast::{BinaryOp, ConstraintUse, Expr, ExprKind, UnaryOp};
 
 use super::{BodyChecker, BodyKind};
+use crate::builtin_members::zero_argument_method;
 use crate::check::evaluate::Bindings;
 use crate::check::known::Known;
 use crate::check::room::{Place, Room};
 use crate::check::Scope;
+use crate::facts::Meaning;
 use crate::types::Type;
 
 impl<'c, 'a> BodyChecker<'c, 'a> {
     /// Every value `place`, a whole number, can be, when that's known: a
     /// value known now, a name with a `Range` whose ends are known, such as a
-    /// loop's counter, or `+`, `-` and `*` on them.
+    /// loop's counter, `+`, `-` and `*` on them, or `%` (see
+    /// `remainder_range`).
     pub(super) fn place_of(&self, place: &Expr) -> Option<Place> {
         let (low, high) = self.whole_range(place)?;
 
@@ -37,6 +40,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 let (low, high) = self.whole_range(operand)?;
                 Some((high.checked_neg()?, low.checked_neg()?))
             }
+            ExprKind::Binary(BinaryOp::Remainder, left, right) => self.remainder_range(left, right),
             ExprKind::Binary(op, left, right) => {
                 let (left, right) = (self.whole_range(left)?, self.whole_range(right)?);
 
@@ -62,6 +66,50 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             }
             _ => None,
         }
+    }
+
+    /// The values `left % right` can be when `left` is never below 0 and
+    /// `right` is a number above 0 known now: from 0 to one less than
+    /// `right`, or to `left`'s highest when that's lower. `left` is never
+    /// below 0 when its lowest value is known and isn't, or it's a length.
+    fn remainder_range(&self, left: &Expr, right: &Expr) -> Option<(i128, i128)> {
+        let divisor = match self.known_local_value(right) {
+            Some(Known::Number { units, places: 0 }) if units >= 1 => units,
+            _ => return None,
+        };
+
+        let highest = match self.value_range(left) {
+            Some((low, high)) if low >= 0 => high.min(divisor - 1),
+            Some(_) => return None,
+            None if self.is_length(left) => divisor - 1,
+            None => return None,
+        };
+
+        Some((0, highest))
+    }
+
+    /// Whether `value` is the `length()` of a string, `Bytes`, list, map or
+    /// set, which is never below 0.
+    fn is_length(&self, value: &Expr) -> bool {
+        let ExprKind::Call(callee, arguments) = &value.kind else {
+            return false;
+        };
+
+        let ExprKind::Field(receiver, method) = &callee.kind else {
+            return false;
+        };
+
+        let facts = &self.checker.facts;
+
+        if !arguments.is_empty()
+            || method.name != "length"
+            || facts.meaning(value.id) != Some(&Meaning::Method)
+        {
+            return false;
+        }
+
+        (facts.types.get(&receiver.id))
+            .is_some_and(|ty| zero_argument_method(ty, "length").is_some())
     }
 
     /// The lowest and highest values `value`, a whole number, can be, when
