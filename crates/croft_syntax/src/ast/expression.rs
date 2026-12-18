@@ -145,10 +145,12 @@ pub struct MatchArm {
     pub value: Expr,
 }
 
-/// `Coins(count)`, `Item.Gold(amount)`, `None`, `Err(FileError.NotFound)`
-/// or `Blocked { reason, at }`.
+/// `Coins(count)`, `Item.Gold(amount)`, `None`, `Err(FileError.NotFound)`,
+/// `Blocked { reason, at }`, or a whole number such as `0` or `-1`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Pattern {
+    /// The variant's name, or for a number the number in decimal, where
+    /// it's written, so messages and editors can point at it.
     pub path: Path,
     /// One pattern for each of the variant's fields, in brackets after it.
     /// A plain name there binds the field, unless the field's type has a
@@ -158,13 +160,18 @@ pub struct Pattern {
     /// The fields named in braces after it, in the order written, as in
     /// `Blocked { reason, at: 3 }`. Nothing when it has no braces.
     pub fields: Option<Vec<FieldPattern>>,
+    /// The whole number the pattern matches, when it's a number, such as
+    /// `0`, `-1` or `0x4F`. A number has nothing in brackets or braces.
+    pub number: Option<i64>,
 }
 
 impl Pattern {
     /// The name, when the pattern is one plain name with nothing in
     /// brackets or braces after it, such as `count` or `NotFound`.
     pub fn plain_name(&self) -> Option<&Identifier> {
-        if self.path.segments.len() != 1 || !self.arguments.is_empty() || self.fields.is_some() {
+        let has_more = !self.arguments.is_empty() || self.fields.is_some();
+
+        if self.path.segments.len() != 1 || has_more || self.number.is_some() {
             return None;
         }
 

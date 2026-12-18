@@ -361,6 +361,97 @@ fn code(found: Result<Int, FileError>): Int = match found {
           (integer))))))
 
 ================================================================================
+Whole numbers as patterns, alone and in brackets and braces
+================================================================================
+
+context A
+fn code(found: Option<Int>, n: Int): Int = match found {
+    Some(0) -> match n {
+        0 -> 1
+        -1 -> 2
+        0x4F -> 3
+        _ -> 4
+    }
+    Some(-2) -> 5
+    Err(Blocked { at: 1_000 }) -> 6
+    _ -> 7
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (context_declaration
+    (type_identifier)
+    (function_declaration
+      (identifier)
+      (parameters
+        (parameter
+          (identifier)
+          (type
+            (type_identifier)
+            (type_arguments
+              (type
+                (type_identifier)))))
+        (parameter
+          (identifier)
+          (type
+            (type_identifier))))
+      (type
+        (type_identifier))
+      (match_expression
+        (identifier)
+        (match_arm
+          (pattern
+            (path
+              (identifier))
+            (pattern
+              (integer)))
+          (match_expression
+            (identifier)
+            (match_arm
+              (pattern
+                (integer))
+              (integer))
+            (match_arm
+              (pattern
+                (integer))
+              (integer))
+            (match_arm
+              (pattern
+                (integer))
+              (integer))
+            (match_arm
+              (pattern
+                (path
+                  (identifier)))
+              (integer))))
+        (match_arm
+          (pattern
+            (path
+              (identifier))
+            (pattern
+              (integer)))
+          (integer))
+        (match_arm
+          (pattern
+            (path
+              (identifier))
+            (pattern
+              (path
+                (identifier))
+              (field_patterns
+                (field_pattern
+                  (field_identifier)
+                  (pattern
+                    (integer))))))
+          (integer))
+        (match_arm
+          (pattern
+            (path
+              (identifier)))
+          (integer))))))
+
+================================================================================
 Patterns inside patterns at any depth
 ================================================================================
 

@@ -108,7 +108,7 @@ const FLOAT_LIBRARY: &str = "-lm";
 /// They're listed slowest first, as zsdcc took on a 4-core machine, so the
 /// slow ones start straight away and the quick ones fill the gaps after.
 /// Put a new program where its time fits.
-const PROGRAMS: [&str; 52] = [
+const PROGRAMS: [&str; 53] = [
     "string_appends",
     "text_codes",
     "records_in_place",
@@ -161,6 +161,7 @@ const PROGRAMS: [&str; 52] = [
     "failing_constraints",
     "float_text",
     "sizes",
+    "number_patterns",
 ];
 
 /// The arguments for each run of the `arithmetic` program, the same as its

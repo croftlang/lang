@@ -560,16 +560,20 @@ module.exports = grammar({
     // A plain name there is a binding here; the compiler reads it as a
     // variant when the field's type has one by that name, as in `Err(NotFound)`.
     // An error's fields can be named in braces instead: `Blocked { reason, at }`.
-    pattern: $ => seq(
-      field('name', $.path),
-      optional(choice(
-        seq(
-          '(',
-          repeat(seq(choice(prec(1, nameAs($, 'binding')), field('argument', $.pattern)), optional(','))),
-          ')',
-        ),
-        field('fields', $.field_patterns),
-      )),
+    // A whole number, such as `0` or `-1`, matches an `Int`, at any depth.
+    pattern: $ => choice(
+      field('number', choice($.integer, alias($._negative_integer, $.integer))),
+      seq(
+        field('name', $.path),
+        optional(choice(
+          seq(
+            '(',
+            repeat(seq(choice(prec(1, nameAs($, 'binding')), field('argument', $.pattern)), optional(','))),
+            ')',
+          ),
+          field('fields', $.field_patterns),
+        )),
+      ),
     ),
 
     // `{ reason, at: when }`: each field binds its own name, or what comes after `:`.
@@ -660,6 +664,11 @@ module.exports = grammar({
     identifier: _ => /[\p{L}_][\p{L}\p{N}_]*/,
 
     integer: _ => token(choice(/0x[0-9A-Fa-f_]+/, /0b[01_]+/, /[0-9][0-9_]*/)),
+
+    // `-1` in a pattern, read as one token so that a pattern starting with
+    // `-` on the line after an arm starts a new arm, rather than taking
+    // away from the arm's value above it: `0 -> 1` then `-1 -> 2`.
+    _negative_integer: _ => token(seq('-', choice(/0x[0-9A-Fa-f_]+/, /0b[01_]+/, /[0-9][0-9_]*/))),
 
     // `2.5`, or a number with an exponent such as `1.5e-3` or `1e9`.
     float: _ => token(choice(

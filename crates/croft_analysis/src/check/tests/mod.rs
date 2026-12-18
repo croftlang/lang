@@ -38,6 +38,7 @@ mod let_constraints;
 mod machines;
 mod manifest;
 mod misspelt_contexts;
+mod number_patterns;
 mod numbers;
 mod packages;
 mod pattern_prefixes;

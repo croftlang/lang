@@ -1,6 +1,8 @@
 //! `match`: arms tried in order, each a variant with a binding or a pattern
-//! for each of its fields, or `_` for the rest. Together the arms handle
-//! every value, and each arm handles something the arms above it don't.
+//! for each of its fields, a whole number, or `_` for the rest. Together the
+//! arms handle every value, and each arm handles something the arms above
+//! it don't. Numbers handle every value of an `Int` only when it has a
+//! `Range` of at most `MOST_NUMBERS` numbers and each of them has an arm.
 
 use croft_syntax::ast::{Expr, FieldPattern, Identifier, MatchArm, Path, Pattern};
 
@@ -20,8 +22,9 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         expected: Option<&Type>,
     ) -> Type {
         let subject_type = self.expr(subject, None);
+        let is_int = subject_type == Type::Int;
 
-        if self.match_variants(&subject_type).is_none() {
+        if !is_int && self.match_variants(&subject_type).is_none() {
             let message = match &subject_type {
                 Type::Named(named) if self.made_cant_fail(subject, named) => format!(
                     "can't match on `{subject_type}`, which isn't a `Result`: `{}` has no errors or invariants, so its commands and factories give back the `{}` itself",
@@ -34,6 +37,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             return Type::Unknown;
         }
 
+        let range = is_int.then(|| self.value_range(subject)).flatten();
         let mut result = expected.cloned();
         let mut handled: Vec<Shape> = Vec::new();
         let mut after_wildcard = false;
@@ -44,12 +48,15 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
             if is_wildcard {
                 self.check_wildcard(arm, index + 1 == arms.len(), &subject_type, &handled);
+                self.check_wildcard_after_numbers(arm, range, &handled);
             }
 
             let shape = match is_wildcard {
                 true => Some(Shape::Any),
                 false => self.pattern_shape(&subject_type, &arm.pattern, &mut bindings),
             };
+
+            let shape = shape.filter(|shape| self.in_range(subject, range, shape, arm));
 
             if let Some(shape) = shape {
                 let reached = self.is_useful(&handled, &shape, &subject_type);
@@ -83,7 +90,9 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             }
         }
 
-        if !subject_type.is_unknown() {
+        if is_int {
+            self.check_numbers_handled(subject, range, &handled);
+        } else if !subject_type.is_unknown() {
             let missing: Vec<String> = (self.missing(&handled, &subject_type).iter())
                 .map(Shape::to_string)
                 .collect();
@@ -121,6 +130,80 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 span,
             );
         }
+    }
+
+    /// On an `Int` whose `Range` is covered by the numbers above it, `_`
+    /// has nothing left to handle.
+    fn check_wildcard_after_numbers(
+        &mut self,
+        arm: &MatchArm,
+        range: Option<(i128, i128)>,
+        handled: &[Shape],
+    ) {
+        let Some((low, high)) = range else {
+            return;
+        };
+
+        if covers(handled, low, high) {
+            let message = format!(
+                "every number from {low} to {high} is already handled, so `_` is never reached"
+            );
+
+            self.error(message, arm.pattern.path.span());
+        }
+    }
+
+    /// Whether `shape`, an arm's on `subject`, can match a value `subject`
+    /// can be. A number outside its `range` can't, which is reported.
+    fn in_range(
+        &mut self,
+        subject: &Expr,
+        range: Option<(i128, i128)>,
+        shape: &Shape,
+        arm: &MatchArm,
+    ) -> bool {
+        let (Some((low, high)), Shape::Number(number)) = (range, shape) else {
+            return true;
+        };
+
+        if (low..=high).contains(&i128::from(*number)) {
+            return true;
+        }
+
+        let message = format!(
+            "`{}` is only ever {low} to {high}, so `{number}` never matches",
+            subject.text()
+        );
+
+        self.error(message, arm.pattern.path.span());
+        false
+    }
+
+    /// The arms of a `match` on an `Int` handle every value: one of them is
+    /// `_`, or the value's `Range` is covered. When only a few numbers of
+    /// a small `Range` are left, they're named.
+    fn check_numbers_handled(
+        &mut self,
+        subject: &Expr,
+        range: Option<(i128, i128)>,
+        handled: &[Shape],
+    ) {
+        if handled.contains(&Shape::Any) {
+            return;
+        }
+
+        let missing = range
+            .filter(|(low, high)| high - low < MOST_NUMBERS)
+            .map(|(low, high)| left_out(handled, low, high))
+            .unwrap_or_default();
+
+        let message = match missing.len() {
+            0 if range.is_some_and(|(low, high)| covers(handled, low, high)) => return,
+            1..=MOST_NAMED => format!("this match doesn't handle {}", quote_all(&missing)),
+            _ => "this match doesn't handle every number: add a `_` arm for the rest".to_string(),
+        };
+
+        self.error(message, subject.span);
     }
 
     /// `_` is written on its own, at the top of an arm or at any depth
@@ -168,6 +251,24 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
         if ty.is_unknown() {
             bind_unknown(pattern, bindings);
+            return None;
+        }
+
+        if let Some(number) = pattern.number {
+            return self.number_shape(ty, pattern, number);
+        }
+
+        // A name on its own where a number goes, as in `Zero`. Anything
+        // more is reported as any other missing variant.
+        if *ty == Type::Int && pattern.plain_name().is_some() {
+            let message = format!(
+                "`{}` isn't a number: an `Int` is matched with numbers such as `0`, and `_` for the rest",
+                pattern.path.text()
+            );
+
+            self.error(message, pattern.path.span());
+            bind_unknown(pattern, bindings);
+
             return None;
         }
 
@@ -227,6 +328,32 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         }
 
         Some(Shape::Variant(written.name.clone(), shapes))
+    }
+
+    /// What a whole number written as a pattern for a value of `ty`
+    /// matches. Only an `Int` is matched with numbers, and only with those
+    /// that fit in one.
+    fn number_shape(&mut self, ty: &Type, pattern: &Pattern, number: i64) -> Option<Shape> {
+        let span = pattern.path.span();
+
+        if *ty != Type::Int {
+            let message = match ty {
+                Type::Option(item) if **item == Type::Int => format!(
+                    "`{number}` can't match `{ty}`, which isn't an `Int`: write `Some({number})`"
+                ),
+                _ => format!("`{number}` can't match `{ty}`, which isn't an `Int`"),
+            };
+
+            self.error(message, span);
+            return None;
+        }
+
+        if !crate::check::known::fits(i128::from(number)) {
+            self.check_int_literal(number, span);
+            return None;
+        }
+
+        Some(Shape::Number(number))
     }
 
     /// What a pattern that names its variant's fields in braces matches,
@@ -515,6 +642,35 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
 /// The pattern that matches every variant not handled above it.
 const WILDCARD: &str = "_";
+
+/// The most numbers a `Range` can hold for numbers alone to handle every
+/// value of an `Int` with it, so `croft check` never has to try more.
+const MOST_NUMBERS: i128 = 256;
+
+/// The most numbers a `match` names when it leaves some out of a `Range`.
+const MOST_NAMED: usize = 4;
+
+/// Whether `handled` has an arm for every number from `low` to `high`, a
+/// range of at most `MOST_NUMBERS` numbers.
+fn covers(handled: &[Shape], low: i128, high: i128) -> bool {
+    high - low < MOST_NUMBERS && left_out(handled, low, high).is_empty()
+}
+
+/// The numbers from `low` to `high` none of `handled` match, each written
+/// out. Only used on a range of at most `MOST_NUMBERS` numbers.
+fn left_out(handled: &[Shape], low: i128, high: i128) -> Vec<String> {
+    let numbers: Vec<i128> = (handled.iter())
+        .filter_map(|shape| match shape {
+            Shape::Number(number) => Some(i128::from(*number)),
+            _ => None,
+        })
+        .collect();
+
+    (low..=high)
+        .filter(|number| !numbers.contains(number))
+        .map(|number| number.to_string())
+        .collect()
+}
 
 /// Binds every plain name inside `pattern`'s brackets or braces, at any
 /// depth, to an unknown type, so an arm whose pattern is wrong reports

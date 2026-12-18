@@ -1,6 +1,8 @@
 //! Whether a `match`'s arms handle every value, and whether an arm handles
 //! anything the arms above it don't. Each arm is read as a shape: a
-//! variant with a shape for each field, or anything at all.
+//! variant with a shape for each field, a whole number, or anything at all.
+//! Numbers never handle every value of their type here: a `match` on an
+//! `Int` whose `Range` is covered is worked out in `pattern.rs`.
 
 use std::fmt;
 
@@ -14,14 +16,19 @@ pub(super) enum Shape {
     Any,
     /// One variant, with a shape for each of its fields.
     Variant(String, Vec<Shape>),
+    /// One whole number, such as `0` or `-1`.
+    Number(i64),
 }
 
 impl fmt::Display for Shape {
-    /// `_`, a variant's name, or its name with its fields' shapes when one
-    /// of them isn't `_`: `Err`, `Err(NotFound)`, `Holds(Gold(_))`.
+    /// `_`, a number, a variant's name, or its name with its fields'
+    /// shapes when one of them isn't `_`: `Err`, `Err(NotFound)`,
+    /// `Holds(Gold(_))`, `Some(0)`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let Shape::Variant(name, fields) = self else {
-            return write!(f, "_");
+        let (name, fields) = match self {
+            Shape::Any => return write!(f, "_"),
+            Shape::Number(number) => return write!(f, "{number}"),
+            Shape::Variant(name, fields) => (name, fields),
         };
 
         if fields.iter().all(|field| *field == Shape::Any) {
@@ -74,6 +81,10 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 &[fields.as_slice(), rest].concat(),
                 &[field_types.as_slice(), rest_types].concat(),
             );
+        }
+
+        if let Shape::Number(number) = first {
+            return self.row_is_useful(&number_rows(rows, *number), rest, rest_types);
         }
 
         // `_` is only worth taking apart when the rows name every variant.
@@ -164,13 +175,22 @@ fn specialize(rows: &[Vec<Shape>], name: &str, count: usize) -> Vec<Vec<Shape>> 
         let fields = match first {
             Shape::Any => vec![Shape::Any; count],
             Shape::Variant(variant, fields) if variant == name => fields.clone(),
-            Shape::Variant(..) => continue,
+            Shape::Variant(..) | Shape::Number(_) => continue,
         };
 
         specialized.push([fields.as_slice(), rest].concat());
     }
 
     specialized
+}
+
+/// The rows whose first shape matches the whole number `number`, with that
+/// shape taken off.
+fn number_rows(rows: &[Vec<Shape>], number: i64) -> Vec<Vec<Shape>> {
+    (rows.iter())
+        .filter(|row| matches!(row[0], Shape::Any) || row[0] == Shape::Number(number))
+        .map(|row| row[1..].to_vec())
+        .collect()
 }
 
 /// The rows whose first shape matches anything, with that shape taken off.

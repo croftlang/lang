@@ -109,8 +109,8 @@ fn checks_every_variant_is_matched() {
     let source = game("fn f(d: Option<Int>): Int = match d {\n Some(n) -> n\n None -> 0\n}");
     assert_eq!(errors(&source), Vec::<String>::new());
 
-    let source = game("fn f(n: Int): Int = match n {\n _ -> 0\n}");
-    assert_error(&source, "can't match on `Int`");
+    let source = game("fn f(n: Float): Int = match n {\n _ -> 0\n}");
+    assert_error(&source, "can't match on `Float`");
 }
 
 #[test]

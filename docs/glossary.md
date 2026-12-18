@@ -623,8 +623,8 @@ steps (`set`, `emit`, `break`, a port call) runs them and the body carries on.
 Every body ends with an unconditional line.
 
 ### Match
-Chooses by enum variant and must handle every variant. A last arm of `_`
-handles every variant the arms above it don't: `_ -> 0`. Inside a variant's
+Chooses by enum variant or whole number and must handle every value. A last
+arm of `_` handles everything the arms above it don't: `_ -> 0`. Inside a variant's
 brackets, a plain name binds that field, and a pattern matches only what it
 names, at any depth: `Err(NotFound) -> 2` handles one error, and
 `Some(Ok(Coins(count)))` one variant inside two others. Arms are tried in
@@ -633,7 +633,11 @@ variant names the type matched there, written any way that type can be:
 `Coin.Copper` or `Shop.Coin.Copper`, but not `Purse.Copper`. An error is made
 with braces, so its pattern can name its fields in braces too, in any order:
 `Blocked { reason, at: when }` binds `reason`, and binds `at` to `when`. It
-names every field, or leaves the braces out.
+names every field, or leaves the braces out. A whole number, written as
+anywhere else (`0`, `-1`, `0x4F`, `1_000`), matches an `Int`, on its own or
+inside brackets as in `Some(0)`. A match on an `Int` ends with `_`, unless the
+`Int` has a `Range` of at most 256 numbers and each of them has an arm. Inside
+brackets, a name that binds the field handles the numbers left as well.
 
 ### `?` and `or`
 How failure is handled. `?` passes a failure up when the body's error type
