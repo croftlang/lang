@@ -86,7 +86,7 @@ static croft_u16 {name}_count = 0;
    a task still could, so the caller waits. */
 {receive}
 {{
-    croft_clear(out, sizeof *out);
+    croft_clear(out, sizeof (*out));
     if ({name}_count == 0) {{
         return croft_tasks_stalled;
     }}

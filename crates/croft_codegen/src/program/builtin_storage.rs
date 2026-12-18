@@ -94,13 +94,13 @@ impl<'a> Generator<'a> {
              /* Where a key is kept, or croft_memory_count when it isn't. */\nstatic croft_u16 croft_memory_find(croft_string_view key)\n{{\n    croft_u16 index;\n\n    \
              for (index = 0; index < croft_memory_count; index++) {{\n        if (croft_string_equal(CROFT_VIEW(croft_memory_keys[index]), key)) {{\n            return index;\n        }}\n    }}\n    return croft_memory_count;\n}}\n\n\
              void croft_memory_storage_load(croft_string_view key, {loaded} *out)\n{{\n    croft_u16 index = croft_memory_find(key);\n\n    \
-             croft_clear(out, sizeof *out);\n    out->ok = 1;\n    if (index < croft_memory_count) {{\n        out->value.some = 1;\n        croft_bytes_copy(CROFT_BYTES_VIEW(croft_memory_values[index]), CROFT_BYTES_OUT(out->value.value));\n    }}\n}}\n\n\
+             croft_clear(out, sizeof (*out));\n    out->ok = 1;\n    if (index < croft_memory_count) {{\n        out->value.some = 1;\n        croft_bytes_copy(CROFT_BYTES_VIEW(croft_memory_values[index]), CROFT_BYTES_OUT(out->value.value));\n    }}\n}}\n\n\
              void croft_memory_storage_save(croft_string_view key, croft_bytes_view data, {written} *out)\n{{\n    croft_u16 index = croft_memory_find(key);\n\n    \
-             croft_clear(out, sizeof *out);\n    if ({held} > sizeof croft_memory_values[0].items) {{\n        out->error.code = {full};\n        return;\n    }}\n    \
+             croft_clear(out, sizeof (*out));\n    if ({held} > sizeof (croft_memory_values[0].items)) {{\n        out->error.code = {full};\n        return;\n    }}\n    \
              if (index == croft_memory_count) {{\n        if (croft_memory_count == {slots}) {{\n            out->error.code = {full};\n            return;\n        }}\n        \
              croft_string_copy(key, CROFT_OUT(croft_memory_keys[index]));\n        croft_memory_count++;\n    }}\n    croft_bytes_copy(data, CROFT_BYTES_OUT(croft_memory_values[index]));\n    out->ok = 1;\n}}\n\n\
              void croft_memory_storage_remove(croft_string_view key, {written} *out)\n{{\n    croft_u16 index = croft_memory_find(key);\n\n    \
-             croft_clear(out, sizeof *out);\n    out->ok = 1;\n    if (index < croft_memory_count) {{\n        croft_memory_count--;\n        \
+             croft_clear(out, sizeof (*out));\n    out->ok = 1;\n    if (index < croft_memory_count) {{\n        croft_memory_count--;\n        \
              croft_memory_keys[index] = croft_memory_keys[croft_memory_count];\n        croft_memory_values[index] = croft_memory_values[croft_memory_count];\n    }}\n}}\n\n"
         )
     }
@@ -126,13 +126,13 @@ impl<'a> Generator<'a> {
             "/* The file for a key: the key and \".dat\". */\nstatic void croft_file_path(croft_string_view key, croft_string *out)\n{{\n    \
              croft_string_join(key, croft_string_view_from(\".dat\", 4), CROFT_OUT(*out));\n}}\n\n\
              void croft_file_storage_load(croft_string_view key, {loaded} *out)\n{{\n    croft_string path;\n    {read} file;\n\n    \
-             croft_clear(out, sizeof *out);\n    croft_file_path(key, &path);\n    {files}_read(CROFT_VIEW(path), {most}L, &file);\n    \
+             croft_clear(out, sizeof (*out));\n    croft_file_path(key, &path);\n    {files}_read(CROFT_VIEW(path), {most}L, &file);\n    \
              if (file.ok) {{\n        out->ok = 1;\n        out->value.some = 1;\n        croft_bytes_copy(CROFT_BYTES_VIEW(file.value), CROFT_BYTES_OUT(out->value.value));\n    }} else if (file.error.code == {missing}) {{\n        out->ok = 1;\n    }} else {{\n        out->error.code = {unavailable};\n    }}\n}}\n\n\
              void croft_file_storage_save(croft_string_view key, croft_bytes_view data, {written} *out)\n{{\n    croft_string path;\n    {written} file;\n\n    \
-             croft_clear(out, sizeof *out);\n    croft_file_path(key, &path);\n    {files}_write(CROFT_VIEW(path), data, &file);\n    \
+             croft_clear(out, sizeof (*out));\n    croft_file_path(key, &path);\n    {files}_write(CROFT_VIEW(path), data, &file);\n    \
              if (file.ok) {{\n        out->ok = 1;\n    }} else {{\n        out->error.code = file.error.code == {no_room} ? {full} : {unavailable};\n    }}\n}}\n\n\
              void croft_file_storage_remove(croft_string_view key, {written} *out)\n{{\n    croft_string path;\n    {written} file;\n\n    \
-             croft_clear(out, sizeof *out);\n    croft_file_path(key, &path);\n    {files}_remove(CROFT_VIEW(path), &file);\n    \
+             croft_clear(out, sizeof (*out));\n    croft_file_path(key, &path);\n    {files}_remove(CROFT_VIEW(path), &file);\n    \
              if (file.ok || file.error.code == {missing}) {{\n        out->ok = 1;\n    }} else {{\n        out->error.code = {unavailable};\n    }}\n}}\n\n"
         )
     }

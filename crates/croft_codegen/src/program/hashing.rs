@@ -167,7 +167,7 @@ impl<'a> Generator<'a> {
             out.push_str(&format!(
                 "/* Fills the hash index from the entries, each in the first empty slot\n   from the one its hash points to. */\n\
                  {signature}\n{{\n    croft_length index;\n    croft_length slot;\n\n    \
-                 croft_clear(value->slots, sizeof value->slots);\n    \
+                 croft_clear(value->slots, sizeof (value->slots));\n    \
                  for (index = 0; index < value->length; index++) {{\n        \
                  slot = CROFT_SLOT({hash}, {shift});\n        \
                  while (value->slots[slot] != 0) {{\n            slot = (croft_length) ((slot + 1) & {mask}U);\n        }}\n        \

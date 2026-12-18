@@ -292,7 +292,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             let items = format!("{place}.{array}");
 
             self.line(format!(
-                "croft_clear_unused({items}, sizeof {items}, sizeof {items}[0], {place}.length);"
+                "croft_clear_unused({items}, sizeof ({items}), sizeof ({items}[0]), {place}.length);"
             ));
         }
     }
@@ -310,10 +310,10 @@ impl<'g, 'a> Writer<'g, 'a> {
             (true, _) => {
                 self.line(format!("{place}.ok = 0;"));
                 self.line(format!(
-                    "croft_clear(&{place}.error, sizeof {place}.error);"
+                    "croft_clear(&{place}.error, sizeof ({place}.error));"
                 ));
             }
-            (false, _) => self.line(format!("croft_clear(&{place}, sizeof {place});")),
+            (false, _) => self.line(format!("croft_clear(&{place}, sizeof ({place}));")),
         }
     }
 

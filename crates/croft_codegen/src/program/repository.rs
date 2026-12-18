@@ -216,12 +216,12 @@ impl<'a> Generator<'a> {
 
                 format!(
                     "    croft_string key;\n    {loaded} kept;\n    croft_length at = 0;\n    croft_int layout = 0;\n\n{check}    \
-                     croft_clear(out, sizeof *out);\n    croft_storage_key({prefix}, (croft_int) {value}, {too_long}, &key);\n    {storage}_load(CROFT_VIEW(key), &kept);\n    \
+                     croft_clear(out, sizeof (*out));\n    croft_storage_key({prefix}, (croft_int) {value}, {too_long}, &key);\n    {storage}_load(CROFT_VIEW(key), &kept);\n    \
                      if (!kept.ok) {{\n        out->error = kept.error;\n        return;\n    }}\n    \
                      if (!kept.value.some) {{\n        {missing}\n    }}\n    \
                      if (!croft_bytes_take_int(CROFT_BYTES_VIEW(kept.value.value), &at, &layout) || layout != {hash}L\n        \
                      || !croft_read_{serializer}(CROFT_BYTES_VIEW(kept.value.value), &at, &{into}) || at != kept.value.value.length) {{\n        \
-                     croft_clear(out, sizeof *out);\n        out->error.code = {damaged};\n        return;\n    }}{found}\n    out->ok = 1;\n"
+                     croft_clear(out, sizeof (*out));\n        out->error.code = {damaged};\n        return;\n    }}{found}\n    out->ok = 1;\n"
                 )
             }
             StorageShape::Save => {
@@ -235,7 +235,7 @@ impl<'a> Generator<'a> {
 
                 format!(
                     "    croft_string key;\n    {data} data;\n    croft_bytes_writer writer;\n    {written} kept;\n\n{check}    \
-                     croft_clear(out, sizeof *out);\n    writer = croft_bytes_writer_to(CROFT_BYTES_OUT(data));\n    \
+                     croft_clear(out, sizeof (*out));\n    writer = croft_bytes_writer_to(CROFT_BYTES_OUT(data));\n    \
                      if (!croft_bytes_put_int(&writer, {hash}L) || !croft_write_{serializer}(&{value}, &writer)) {{\n        \
                      out->error.code = {full};\n        return;\n    }}\n    \
                      croft_storage_key({prefix}, (croft_int) {value}.{field}, {too_long}, &key);\n    {storage}_save(CROFT_VIEW(key), CROFT_BYTES_VIEW(data), &kept);\n    \
@@ -245,7 +245,7 @@ impl<'a> Generator<'a> {
             }
             StorageShape::Remove => format!(
                 "    croft_string key;\n    {written} kept;\n\n{check}    \
-                 croft_clear(out, sizeof *out);\n    croft_storage_key({prefix}, (croft_int) {value}, {too_long}, &key);\n    {storage}_remove(CROFT_VIEW(key), &kept);\n    \
+                 croft_clear(out, sizeof (*out));\n    croft_storage_key({prefix}, (croft_int) {value}, {too_long}, &key);\n    {storage}_remove(CROFT_VIEW(key), &kept);\n    \
                  if (!kept.ok) {{\n        out->error = kept.error;\n        return;\n    }}\n    out->ok = 1;\n"
             ),
         }

@@ -114,7 +114,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                 match name {
                     "contains" => self.line(format!("{temp} = 0;")),
                     "remove" => self.line(format!("{temp}.length = 0;")),
-                    _ => self.line(format!("croft_clear(&{temp}, sizeof {temp});")),
+                    _ => self.line(format!("croft_clear(&{temp}, sizeof ({temp}));")),
                 }
 
                 self.open(&each);

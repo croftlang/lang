@@ -90,7 +90,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             .collect();
 
         if !with_fields.is_empty() {
-            self.line(format!("croft_clear(&{to}, sizeof {to});"));
+            self.line(format!("croft_clear(&{to}, sizeof ({to}));"));
         }
 
         self.line(format!("{to}.code = {from}.code;"));

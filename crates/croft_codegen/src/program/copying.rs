@@ -66,13 +66,13 @@ impl<'a> Generator<'a> {
             ),
             Type::List(_) | Type::SizedList(..) | Type::Set(_) => format!(
                 "{to}.length = {from}.length; \
-                 croft_copy({to}.items, {from}.items, {from}.length * sizeof {from}.items[0]);{}",
+                 croft_copy({to}.items, {from}.items, {from}.length * sizeof ({from}.items[0]));{}",
                 self.slots_copy(to, from, ty)
             ),
             Type::Map(..) => format!(
                 "{to}.length = {from}.length; \
-                 croft_copy({to}.keys, {from}.keys, {from}.length * sizeof {from}.keys[0]); \
-                 croft_copy({to}.values, {from}.values, {from}.length * sizeof {from}.values[0]);{}",
+                 croft_copy({to}.keys, {from}.keys, {from}.length * sizeof ({from}.keys[0])); \
+                 croft_copy({to}.values, {from}.values, {from}.length * sizeof ({from}.values[0]));{}",
                 self.slots_copy(to, from, ty)
             ),
             _ => {
@@ -86,7 +86,7 @@ impl<'a> Generator<'a> {
     /// `to`, when it has one: whole, as its slots are spread at random.
     fn slots_copy(&self, to: &str, from: &str, ty: &Type) -> String {
         match self.sizes.index(ty) {
-            Some(_) => format!(" croft_copy({to}.slots, {from}.slots, sizeof {from}.slots);"),
+            Some(_) => format!(" croft_copy({to}.slots, {from}.slots, sizeof ({from}.slots));"),
             None => String::new(),
         }
     }

@@ -115,7 +115,7 @@ void croft_debug_int(croft_int value, croft_debug *debug)
 {
     char digits[12];
     croft_length length;
-    croft_int_to_string(value, digits, &length, (croft_length) sizeof digits);
+    croft_int_to_string(value, digits, &length, (croft_length) sizeof (digits));
     croft_debug_chars(debug, digits, length);
 }
 
@@ -124,7 +124,7 @@ void croft_debug_decimal(croft_int value, croft_int places, croft_debug *debug)
 {
     char digits[24];
     croft_length length;
-    croft_decimal_to_string(value, places, digits, &length, (croft_length) sizeof digits);
+    croft_decimal_to_string(value, places, digits, &length, (croft_length) sizeof (digits));
     croft_debug_chars(debug, digits, length);
 }
 

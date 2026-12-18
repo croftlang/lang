@@ -292,7 +292,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             if matches!(ty, Type::Option(_)) && self.gen.is_large(ty) {
                 self.clear_unset(target, ty);
             } else if matches!(ty, Type::Option(_)) {
-                self.line(format!("croft_clear(&{target}, sizeof {target});"));
+                self.line(format!("croft_clear(&{target}, sizeof ({target}));"));
             } else {
                 self.make_empty(target, ty);
                 self.clear_unused(target, ty);
