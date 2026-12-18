@@ -35,6 +35,7 @@ mod interpolation;
 mod known_constraints;
 mod length_limits;
 mod let_constraints;
+mod machines;
 mod manifest;
 mod misspelt_contexts;
 mod numbers;

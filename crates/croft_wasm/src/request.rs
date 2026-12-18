@@ -178,7 +178,8 @@ fn checked(sources: &[Source]) -> Result<Program, Box<Response>> {
         return Err(Box::new(Response::failed("no .croft or .cro files given")));
     }
 
-    check_sources(sources, FALLBACK_NAME)
+    // A program checked here has no packages.
+    check_sources(sources, FALLBACK_NAME, &[])
         .map_err(|diagnostics| Box::new(Response::diagnosed(sources, &diagnostics)))
 }
 

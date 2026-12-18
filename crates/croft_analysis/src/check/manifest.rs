@@ -29,7 +29,7 @@ impl<'a> Checker<'a> {
                 None => {}
             }
 
-            self.check_target(target, &needed);
+            self.check_target(manifest, target, &needed);
             self.check_storage_keys(target, &mut clashes);
         }
 
@@ -105,12 +105,17 @@ impl<'a> Checker<'a> {
 
     /// Each adapter a target binds is for the port it is bound to, no port is
     /// bound twice, and every port in `needed` has an adapter.
-    fn check_target(&mut self, target: &TargetConfig, needed: &BTreeSet<(String, String)>) {
+    fn check_target(
+        &mut self,
+        manifest: &Manifest,
+        target: &TargetConfig,
+        needed: &BTreeSet<(String, String)>,
+    ) {
         let mut bound = BTreeSet::new();
 
         for (port_name, adapter_name) in &target.adapters {
             if let Some(repository) = self.find_quietly(port_name, SymbolKind::Repository) {
-                self.check_storage(target, &repository, adapter_name);
+                self.check_storage(manifest, target, &repository, adapter_name);
                 continue;
             }
 
@@ -166,6 +171,9 @@ impl<'a> Checker<'a> {
 
                 self.error(message, adapter_name.span);
             }
+
+            let package = context.package().map(str::to_string);
+            self.check_machine(manifest, target, &adapter.name, package, adapter_name);
         }
 
         // A repository the target doesn't bind is kept in `MemoryStorage`.
@@ -191,17 +199,85 @@ impl<'a> Checker<'a> {
         }
     }
 
+    /// An adapter whose `[adapter.<name>]` table has C for some machines
+    /// only builds on a target that says which machine it's for, with
+    /// `machine`, and only for one of those machines. `package` is the
+    /// prefix of the package that declares the adapter, whose croft.toml
+    /// has its table, or `None` for the program's own.
+    fn check_machine(
+        &mut self,
+        manifest: &Manifest,
+        target: &TargetConfig,
+        adapter: &str,
+        package: Option<String>,
+        written: &Identifier,
+    ) {
+        let tables = match &package {
+            None => &manifest.adapters,
+            Some(prefix) => {
+                match (manifest.package_adapters.iter()).find(|p| &p.prefix == prefix) {
+                    Some(found) => &found.adapters,
+                    None => return,
+                }
+            }
+        };
+
+        let Some(table) = tables.iter().find(|table| table.name.name == adapter) else {
+            return;
+        };
+
+        if table.machines.is_empty() {
+            return;
+        }
+
+        let machines: Vec<String> = (table.machines.iter())
+            .map(|machine| format!("`{}`", machine.name.name))
+            .collect();
+
+        let listed = and_list(&machines);
+        let target_name = &target.name.name;
+
+        // A machine whose name is in the target's, as `spectrum` is in
+        // `spectrum_48k`, is likely the one it's for.
+        let suggested = (table.machines.iter())
+            .find(|machine| target_name.contains(&machine.name.name))
+            .unwrap_or(&table.machines[0]);
+        let suggested = &suggested.name.name;
+
+        let message = match &target.machine {
+            None => format!(
+                "`{adapter}` has C for the machines {listed}, but target `{target_name}` doesn't say which machine it's for: add one under `[target.{target_name}]`, such as `machine = \"{suggested}\"`"
+            ),
+            Some(machine) if table.machine(&machine.name).is_none() => format!(
+                "`{adapter}` has C for the machines {listed}, but target `{target_name}` is for the machine `{}`: set its `machine` to one of those, or bind another adapter",
+                machine.name
+            ),
+            Some(_) => return,
+        };
+
+        self.error(message, written.span);
+    }
+
     /// A repository is bound to an adapter for `Storage`, such as
     /// `MemoryStorage` or one of the program's own, or to an adapter written
     /// for the repository itself. `FileStorage` saves through whatever
     /// adapter the target binds to `Files`.
-    fn check_storage(&mut self, target: &TargetConfig, repository: &Resolved, name: &Identifier) {
+    fn check_storage(
+        &mut self,
+        manifest: &Manifest,
+        target: &TargetConfig,
+        repository: &Resolved,
+        name: &Identifier,
+    ) {
         let Some(adapter) = self.find_anywhere(&to_path(name), SymbolKind::Adapter, "an adapter")
         else {
             return;
         };
 
         let context = &self.program.contexts[&adapter.context];
+        let package = context.package().map(str::to_string);
+
+        self.check_machine(manifest, target, &adapter.name, package, name);
 
         let Some(decl) = context
             .adapters
@@ -380,5 +456,14 @@ impl<'a> Checker<'a> {
             .keys()
             .filter_map(|context| self.lookup(context, &path.text()))
             .find(|r| r.kind == kind)
+    }
+}
+
+/// `items` joined for a message: `a`, `a and b`, or `a, b and c`.
+fn and_list(items: &[String]) -> String {
+    match items {
+        [] => String::new(),
+        [only] => only.clone(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
     }
 }

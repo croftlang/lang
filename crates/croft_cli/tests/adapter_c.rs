@@ -224,3 +224,201 @@ fn a_package_runs_by_itself_with_its_adapter_c() {
 
     fs::remove_dir_all(root).ok();
 }
+
+/// The package `freight`: one adapter whose C is shared by every machine,
+/// `c/board.c` with its header, plus a file of its own for `desktop` and
+/// for `terminal`. Each machine's file gives a different number. Its own
+/// target is for `terminal`.
+const FREIGHT: [(&str, &str); 7] = [
+    (
+        "croft.toml",
+        "[package]\nname = \"freight\"\nversion = \"0.1.0\"\n\n\
+         [adapter.NativeDisplay]\nnative = [\"c/board.c\", \"c/board.h\"]\n\n\
+         [adapter.NativeDisplay.desktop]\nnative = [\"c/desktop.c\"]\n\n\
+         [adapter.NativeDisplay.terminal]\nnative = [\"c/terminal.c\"]\n\n\
+         [target.own]\nmain = \"Board.run\"\nmachine = \"terminal\"\n\n\
+         [target.own.adapters]\nDisplay = \"NativeDisplay\"\n",
+    ),
+    (
+        "dispatch.croft",
+        "context Dispatch {\n  export { Display, NativeDisplay, Board }\n\n  port Display {\n    fn bay(): Int\n  }\n\n  adapter NativeDisplay for Display {\n    fn bay() = native board_bay()\n  }\n\n  service Board {\n    fn run() {\n      calls { Console }\n      calls { Display }\n    } = {\n      let bay = Display.bay()\n\n      Console.print(\"bay {bay}\")\n    }\n  }\n}\n",
+    ),
+    (
+        "c/board.h",
+        "long machine_bay(void);\n",
+    ),
+    (
+        "c/board.c",
+        "#include \"program.h\"\n#include \"freight_board.h\"\n\nvoid board_bay(croft_int *out)\n{\n    *out = (croft_int) machine_bay();\n}\n",
+    ),
+    (
+        "c/desktop.c",
+        "#include \"freight_board.h\"\n\nlong machine_bay(void)\n{\n    return 1;\n}\n",
+    ),
+    (
+        "c/terminal.c",
+        "#include \"freight_board.h\"\n\nlong machine_bay(void)\n{\n    return 2;\n}\n",
+    ),
+    (
+        "c/unused.c",
+        "This file isn't C, so building it would fail.\n",
+    ),
+];
+
+/// A program with two targets binding `freight`'s adapter, one for each
+/// machine.
+const YARD_MANIFEST: &str = "\
+[package]
+name = \"yard\"
+
+[dependencies]
+freight = { path = \"../freight\" }
+
+[target.desktop]
+machine = \"desktop\"
+
+[target.desktop.adapters]
+Display = \"NativeDisplay\"
+
+[target.terminal]
+machine = \"terminal\"
+
+[target.terminal.adapters]
+Display = \"NativeDisplay\"
+";
+
+/// A program that prints the bay the bound display gives.
+const YARD: &str = "\
+context Gate {
+  export { Report }
+
+  service Report {
+    export { run }
+
+    fn run() {
+      calls { Console }
+      calls { Display } from Freight.Dispatch
+    } = {
+      let bay = Display.bay()
+
+      Console.print(\"{bay}\")
+    }
+  }
+}
+
+domain Yard {
+  contexts {
+    Gate uses Freight.Dispatch
+  }
+
+  import { Report } from Gate
+} = {
+  Report.run()
+}
+";
+
+/// A fresh folder with `yard` and `freight` beside it.
+fn machines_workspace(name: &str) -> PathBuf {
+    let root =
+        std::env::temp_dir().join(format!("croft_cli_adapter_c_{name}_{}", std::process::id()));
+    fs::remove_dir_all(&root).ok();
+
+    let freight = root.join("freight");
+    fs::create_dir_all(freight.join("c")).unwrap();
+
+    for (file, text) in FREIGHT {
+        fs::write(freight.join(file), text).unwrap();
+    }
+
+    let yard = root.join("yard");
+    fs::create_dir_all(&yard).unwrap();
+    fs::write(yard.join("yard.croft"), YARD).unwrap();
+    fs::write(yard.join("croft.toml"), YARD_MANIFEST).unwrap();
+
+    root
+}
+
+/// The files Croft wrote for `target` in `folder`.
+fn built_files(folder: &Path, target: &str) -> Vec<String> {
+    let mut files: Vec<String> = fs::read_dir(folder.join("target/croft").join(target))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|file| file.starts_with("freight_") && !file.ends_with(".o"))
+        .collect();
+
+    files.sort();
+    files
+}
+
+/// Two targets binding one adapter for two machines each build the
+/// adapter's own C and only their own machine's.
+#[test]
+fn each_target_builds_the_c_for_its_machine() {
+    let root = machines_workspace("machines");
+    let yard = root.join("yard");
+
+    for (target, bay) in [("desktop", "1\n"), ("terminal", "2\n")] {
+        let ran = croft_run(&yard, target);
+        let (out, errors) = printed(&ran);
+
+        assert!(ran.status.success(), "{target}: {errors}");
+        assert_eq!(out, bay, "{target}");
+
+        assert_eq!(
+            built_files(&yard, target),
+            [
+                "freight_board.c".to_string(),
+                "freight_board.h".to_string(),
+                format!("freight_{target}.c"),
+            ]
+        );
+    }
+
+    fs::remove_dir_all(root).ok();
+}
+
+/// A package's own target says which machine it's for too.
+#[test]
+fn a_package_target_builds_the_c_for_its_machine() {
+    let root = machines_workspace("own_machine");
+    let freight = root.join("freight");
+
+    let ran = croft_run(&freight, "own");
+    let (out, errors) = printed(&ran);
+
+    assert!(ran.status.success(), "{errors}");
+    assert_eq!(out, "bay 2\n");
+    assert_eq!(
+        built_files(&freight, "own"),
+        ["freight_board.c", "freight_board.h", "freight_terminal.c"]
+    );
+
+    fs::remove_dir_all(root).ok();
+}
+
+/// `croft check` stops a target that binds the adapter without saying
+/// which machine it's for, at the binding. A machine whose name is in the
+/// target's is the one it suggests.
+#[test]
+fn reports_a_target_without_a_machine_at_its_binding() {
+    let root = machines_workspace("no_machine");
+    let yard = root.join("yard");
+
+    let manifest = YARD_MANIFEST.replace("machine = \"terminal\"\n", "");
+    fs::write(yard.join("croft.toml"), manifest).unwrap();
+
+    let checked = Command::new(env!("CARGO_BIN_EXE_croft"))
+        .args(["check"])
+        .arg(&yard)
+        .output()
+        .expect("croft runs");
+    let (out, errors) = printed(&checked);
+
+    assert!(!checked.status.success(), "{out}");
+    assert!(
+        errors.contains("croft.toml:16:12: error: `NativeDisplay` has C for the machines `desktop` and `terminal`, but target `terminal` doesn't say which machine it's for: add one under `[target.terminal]`, such as `machine = \"terminal\"`"),
+        "{errors}"
+    );
+
+    fs::remove_dir_all(root).ok();
+}

@@ -1007,6 +1007,13 @@ files holding its native functions, the number of task slots (`tasks`), the
 server's timeouts (`[target.desktop.server]`), and optionally a `main` operation to run instead of the domain. A project without one runs its domain on one
 `desktop` target with no adapters.
 
+### Machine
+What a target builds for, named by its `machine` setting (`machine =
+"spectrum"`). An adapter's `[adapter.<name>]` table can have a table for each
+machine (`[adapter.NativeDisplay.spectrum]`) with the C it needs there only,
+and a target that binds the adapter builds the adapter's own C and the C for
+its machine. Such a target has to say which machine it's for.
+
 ### Domain
 The whole program: `domain Logistics { ... } = { ... }`, one per program, outside
 every context. Like a function, it has a contract block and a body. The

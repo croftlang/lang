@@ -188,9 +188,12 @@ impl Session {
     fn check(&mut self, key: &Path, changed: &Path) -> Result<ProjectState, String> {
         // The editor never fetches: opening a project mustn't run git
         // against the addresses a file in it names.
-        let files = match Project::load_fetching(key, Fetching::Never) {
-            Ok(project) => project.files,
-            Err(_) if self.open.contains_key(changed) => Vec::new(),
+        let (files, package_adapters) = match Project::load_fetching(key, Fetching::Never) {
+            Ok(project) => {
+                let package_adapters = project.package_adapters();
+                (project.files, package_adapters)
+            }
+            Err(_) if self.open.contains_key(changed) => (Vec::new(), Vec::new()),
             Err(message) => return Err(message),
         };
 
@@ -272,10 +275,15 @@ impl Session {
         }
 
         // Without a croft.toml, the program gets the one `croft check` gives it.
-        let manifest = manifest.or_else(|| {
+        let mut manifest = manifest.unwrap_or_else(|| {
             let name = key.file_stem().unwrap_or_default().to_string_lossy();
-            Some(Manifest::default_for(&sources, &name))
+            Manifest::default_for(&sources, &name)
         });
+
+        // The packages' adapter tables, for the targets that bind them.
+        manifest.package_adapters = package_adapters;
+
+        let manifest = Some(manifest);
 
         let analysis = croft_analysis::analyze(sources, manifest);
         diagnostics.extend(analysis.diagnostics.iter().cloned());

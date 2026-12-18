@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use croft_analysis::manifest::Manifest;
+use croft_analysis::manifest::{Manifest, PackageAdapters};
 use croft_analysis::{check_sources, Program, Source, MANIFEST_FILE};
 use croft_syntax::{Diagnostic, SourceId};
 
@@ -154,7 +154,18 @@ impl Project {
             })
             .collect();
 
-        check_sources(&sources, &self.fallback_name)
+        check_sources(&sources, &self.fallback_name, &self.package_adapters())
+    }
+
+    /// The `[adapter.<name>]` tables of the packages the project uses, each
+    /// with its package's prefix, for checking the targets that bind them.
+    pub fn package_adapters(&self) -> Vec<PackageAdapters> {
+        (self.packages.iter())
+            .map(|package| PackageAdapters {
+                prefix: package.prefix.clone(),
+                adapters: package.adapters.clone(),
+            })
+            .collect()
     }
 }
 
