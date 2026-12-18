@@ -86,9 +86,9 @@ context Clinic {
     fn pair(): List<Int> where Length(0, 2) = []
 
     // A port whose adapter names its parameters its own way: a check names
-    // them as the port does, and the adapter's operation.
+    // them and the operation as the port does.
     port Pharmacy {
-        fn dispense(amount: Int where Range(1, 50), doses: List<Int> where Length(0, 4), each Even): Int
+        fn dispense(amount: Int where Range(1, 50), doses: List<Int> where Length(0, 4), each Even): Int where Range(0, 52)
     }
 
     adapter CountingPharmacy for Pharmacy {
@@ -202,6 +202,9 @@ context Clinic {
             }
             if chosen.contains("port_each") {
                 let dispensed = Pharmacy.dispense(5, [2, chosen.length() * 2 + 1])
+            }
+            if chosen.contains("port_result") {
+                let dispensed = Pharmacy.dispense(50, [2, 4, chosen.length() * 2])
             }
             if chosen.contains("repository") {
                 let kept = Beds.keep(Bed.Strip(id: 1, sheets: chosen.length() - 1)).is_ok()

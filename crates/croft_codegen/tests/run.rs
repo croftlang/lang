@@ -146,9 +146,9 @@ fn run_in(folder: &Path, arguments: &[&str]) -> std::process::Output {
 
 /// Thousands of rolls each land in their range, whole range included, and
 /// every side of a die comes up. With `low` above `high`, known only while
-/// running, the program stops, naming `adapter`. Two runs straight after
+/// running, the program stops, naming the port. Two runs straight after
 /// each other draw different numbers.
-fn rolls_through(folder: &Path, adapter: &str) {
+fn rolls_through(folder: &Path) {
     let rolled = run_in(folder, &[]);
     assert_eq!(String::from_utf8_lossy(&rolled.stdout), "ok\n");
     assert!(rolled.status.success());
@@ -161,7 +161,7 @@ fn rolls_through(folder: &Path, adapter: &str) {
 
     assert_eq!(
         String::from_utf8_lossy(&reversed.stderr),
-        format!("{adapter}.between: low <= high must hold\n")
+        "Random.between: low <= high must hold\n"
     );
 
     let first = run_in(folder, &["draw"]);
@@ -180,7 +180,7 @@ fn rolls_within_range() {
         return;
     };
 
-    rolls_through(&output, "SeededRandom");
+    rolls_through(&output);
     fs::remove_dir_all(output).ok();
 }
 
@@ -192,7 +192,7 @@ fn rolls_through_the_system() {
         return;
     };
 
-    rolls_through(&output, "SystemRandom");
+    rolls_through(&output);
     fs::remove_dir_all(output).ok();
 }
 
@@ -234,7 +234,7 @@ fn stops_when_the_system_has_no_random_numbers() {
         return;
     };
 
-    rolls_through(&output, "SystemRandom");
+    rolls_through(&output);
     fs::remove_dir_all(output).ok();
 }
 
@@ -2249,7 +2249,7 @@ fn checks_rules_in_every_build_by_default() {
         run("checked", "port"),
         (
             Some(1),
-            "CountingPharmacy.dispense: amount must satisfy Range(1, 50)".to_string()
+            "Pharmacy.dispense: amount must satisfy Range(1, 50)".to_string()
         )
     );
 
@@ -2257,7 +2257,15 @@ fn checks_rules_in_every_build_by_default() {
         run("checked", "port_each"),
         (
             Some(1),
-            "CountingPharmacy.dispense: doses must satisfy each Even".to_string()
+            "Pharmacy.dispense: doses must satisfy each Even".to_string()
+        )
+    );
+
+    assert_eq!(
+        run("checked", "port_result"),
+        (
+            Some(1),
+            "Pharmacy.dispense: the result must satisfy Range(0, 52)".to_string()
         )
     );
 
@@ -5852,7 +5860,7 @@ fn checks_values_longer_than_their_parameters() {
 
     assert_eq!(
         run(&checked, "adapter"),
-        stopped("CountedLog.weigh: text is longer than 32 characters")
+        stopped("Log.weigh: text is longer than 32 characters")
     );
 
     assert_eq!(
@@ -5921,7 +5929,7 @@ fn names_what_gives_back_a_value_longer_than_its_result() {
         ("function", "shout"),
         ("early", "early"),
         ("service", "Notes.say"),
-        ("adapter", "PlainEcho.echo"),
+        ("adapter", "Echo.echo"),
     ] {
         assert_eq!(run(&checked, case), stopped(&longer(owner)), "{case}");
     }
@@ -7327,29 +7335,21 @@ const NARROW_ADAPTER_PARAMETERS: [(&str, i32, &str); 8] = [
     (
         "step 1001",
         1,
-        "CroftPlotter.step: steps must satisfy Range(0, 1000)",
+        "Plotter.step: steps must satisfy Range(0, 1000)",
     ),
     (
         "step 65537",
         1,
-        "CroftPlotter.step: steps must satisfy Range(0, 1000)",
+        "Plotter.step: steps must satisfy Range(0, 1000)",
     ),
     ("next 127", 0, "255"),
-    (
-        "next 128",
-        1,
-        "CroftPlotter.next: n must satisfy Range(0, 255)",
-    ),
+    ("next 128", 1, "Plotter.next: n must satisfy Range(0, 255)"),
     (
         "next 32868",
         1,
-        "CroftPlotter.next: n must satisfy Range(0, 255)",
+        "Plotter.next: n must satisfy Range(0, 255)",
     ),
-    (
-        "next -1",
-        1,
-        "CroftPlotter.next: n must satisfy Range(0, 255)",
-    ),
+    ("next -1", 1, "Plotter.next: n must satisfy Range(0, 255)"),
 ];
 
 /// An adapter operation takes a whole-number parameter whose `Range`, from

@@ -234,7 +234,9 @@ impl<'g, 'a> Writer<'g, 'a> {
         let passed = if native {
             self.pass_any_length(arguments, &parameters)
         } else {
-            let label = format!("{}.{name}", adapter.name);
+            // The parameters have the port's names, so the message names
+            // the port's operation too.
+            let label = format!("{}.{name}", port.name);
             self.pass_all(arguments, &parameters, &label)
         };
 

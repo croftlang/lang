@@ -95,7 +95,14 @@ impl<'a> Generator<'a> {
                 let mut writer =
                     Writer::new(self, &adapter.context, Returns::Value(result.clone()));
 
+                // The port declares the checks on the arguments and the
+                // result, so their messages name the port's operation, as
+                // `Screen.fill`. Checks the adapter writes itself, such as a
+                // `let`'s, name the adapter's.
+                let label = format!("{}.{}", port.name, operation.name.name);
+
                 writer.label = format!("{}.{}", adapter.name, operation.name.name);
+                writer.result_label = Some(label.clone());
                 writer.own = Some(OwnFields {
                     prefix: format!("{name}_state."),
                     fields: fields.clone(),
@@ -120,7 +127,6 @@ impl<'a> Generator<'a> {
 
                 let function = c_member_name(adapter, &operation.name.name);
                 let signature = self.signature(&function, &[], &renamed, Some(&result));
-                let label = format!("{}.{}", adapter.name, operation.name.name);
 
                 prototypes.push(format!("{signature};"));
 
