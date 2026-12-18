@@ -639,8 +639,12 @@ with braces, so its pattern can name its fields in braces too, in any order:
 names every field, or leaves the braces out. A whole number, written as
 anywhere else (`0`, `-1`, `0x4F`, `1_000`), matches an `Int`, on its own or
 inside brackets as in `Some(0)`. A match on an `Int` ends with `_`, unless the
-`Int` has a `Range` of at most 256 numbers and each of them has an arm. Inside
-brackets, a name that binds the field handles the numbers left as well.
+`Int` has a `Range` of at most 256 numbers and each of them has an arm. A
+remainder `x % k` counts as having the `Range` 0 to `k - 1` when `x` is never
+below 0 (its `Range` starts at 0 or above, or it's a `length()`) and `k` is a
+number above 0 known as the program is compiled, so `match frame % 4` needs
+arms for 0 to 3 and no `_`. Inside brackets, a name that binds the field
+handles the numbers left as well.
 
 ### `?` and `or`
 How failure is handled. `?` passes a failure up when the body's error type

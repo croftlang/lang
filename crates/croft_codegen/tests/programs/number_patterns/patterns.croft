@@ -1,7 +1,8 @@
 // Whole numbers as `match` patterns: on an `Int` with `_` for the rest, on
-// an `Int` whose `Range` has an arm for every number, written in hex, binary
-// and with `_`, past what a C `int` holds on a small machine, and inside
-// `Some(...)` and an error's braces. Each value depends on the arguments,
+// an `Int` whose `Range` has an arm for every number, on a remainder with
+// an arm for every number it can be, written in hex, binary and with `_`,
+// past what a C `int` holds on a small machine, and inside `Some(...)` and
+// an error's braces. Each value depends on the arguments,
 // so the C tests it while running.
 context Depot
 
@@ -34,6 +35,20 @@ fn dock(bay: Int where Range(1, 3)): Int = match bay {
   1 -> 10
   2 -> 20
   3 -> 30
+}
+
+// A remainder of a number that's never below 0 is from 0 to one less than
+// the number it's divided by, so there's no `_`.
+fn pose(frame: Int where Range(0, 1000)): Int = match frame % 4 {
+  0 -> 10
+  1 -> 11
+  2 -> 12
+  3 -> 13
+}
+
+fn side(bays: List<Int>): Int = match bays.length() % 2 {
+  0 -> 20
+  1 -> 21
 }
 
 fn first(n: Int): Option<Int> = {
@@ -114,6 +129,12 @@ service Start {
     check(dock(zero + 1) == 10)?
     check(dock(zero + 2) == 20)?
     check(dock(zero + 3) == 30)?
+
+    check(pose(zero + 8) == 10)?
+    check(pose(zero + 1) == 11)?
+    check(pose(zero + 999) == 13)?
+    check(side([zero, zero]) == 20)?
+    check(side([zero]) == 21)?
 
     check(first_label(zero) == 100)?
     check(first_label(zero - 2) == 200)?
