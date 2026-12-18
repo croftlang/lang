@@ -82,8 +82,8 @@ pub(crate) const FAIL: [&str; 2] = [
 
 /// The same, for the line that stops the program.
 pub(crate) const FAIL_STOP: [&str; 2] = [
-    "    fputc('\\n', stderr);\n    exit(1);\n}",
-    "    fputc('\\n', stderr);\n    croft_tasks_fail();\n    exit(1);\n}",
+    "#endif\n    exit(1);\n}",
+    "#endif\n    croft_tasks_fail();\n    exit(1);\n}",
 ];
 
 /// What `program.c` defines before its first `#include` when it has a

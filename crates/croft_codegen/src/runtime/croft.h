@@ -160,13 +160,31 @@ typedef struct {
    told it never comes back, which they can't see from program.c: after a
    check they then know it passed, so the code past it can skip a second
    test and loops can be vectorised, and SDCC leaves out what a call that
-   came back would need. */
+   came back would need.
+
+   z88dk's zsdcc is given the message in the HL register
+   (__z88dk_fastcall), which saves a byte at every check. */
+#if defined(__SDCC) && defined(__Z88DK)
+#define CROFT_FAIL_CALL __z88dk_fastcall
+#else
+#define CROFT_FAIL_CALL
+#endif
+
 #if defined(__GNUC__)
 __attribute__((noreturn))
 #elif defined(__SDCC)
 _Noreturn
 #endif
-void croft_fail(const char *message);
+void croft_fail(const char *message) CROFT_FAIL_CALL;
+
+/* A Commodore, built by cc65 for that machine (__CBM__), or for no machine
+   in particular (-t none) with __C64__ or __PLUS4__ defined by hand, where
+   croft_fail prints through the KERNAL. cbm_k_bsout is cc65's call to the
+   KERNAL's CHROUT, from cbm.h, which a build for no machine can't include. */
+#if defined(__CC65__) && (defined(__CBM__) || defined(__C64__) || defined(__PLUS4__))
+#define CROFT_CBM
+void cbm_k_bsout(unsigned char character);
+#endif
 
 /* Stops the program when a check made while it runs fails: a constraint
    the compiler couldn't work out, or a value with no room left. */

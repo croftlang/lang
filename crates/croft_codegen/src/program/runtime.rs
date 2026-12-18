@@ -10,6 +10,47 @@ struct Piece<'r> {
     text: String,
 }
 
+/// The runtime functions that write to the console or read from it, where
+/// what's typed is shown: the `Console` port's operations and `debug`.
+const CONSOLE_FUNCTIONS: [&str; 6] = [
+    "croft_console_print",
+    "croft_console_write",
+    "croft_console_write_bytes",
+    "croft_console_print_error",
+    "croft_console_read_line",
+    "croft_debug_start",
+];
+
+/// What's added to the runtime of a program that never writes to the
+/// console. On a Spectrum, z88dk's classic library otherwise draws its
+/// console itself, with a font of its own for 64 columns, which costs about
+/// 1.6 KB even when nothing is printed. Then only a failed check prints, and
+/// the ROM prints it in 32 columns through `fputc_cons_rom_rst`. A program
+/// whose own C prints through z88dk's console keeps it with
+/// `-DCROFT_Z88DK_CONSOLE` in the target's `cc`.
+const ROM_CONSOLE: &str = "
+/* Nothing in this program writes to the console, so on a Spectrum a failed
+   check is printed by the ROM, and z88dk's own console, which costs about
+   1.6 KB, is left out. -DCROFT_Z88DK_CONSOLE keeps it. */
+#if defined(__SPECTRUM) && !defined(__ROM__) && !defined(__Z88DK_NEWLIB) && !defined(CROFT_Z88DK_CONSOLE)
+#pragma redirect fputc_cons=fputc_cons_rom_rst
+#endif
+";
+
+/// The trimmed `runtime` with the lines that print a failed check through
+/// the ROM added, when neither it nor the runtime functions `inlined` into
+/// the program write to the console.
+pub fn on_rom_console(runtime: String, inlined: &str) -> String {
+    let prints =
+        (CONSOLE_FUNCTIONS.iter()).any(|name| mentions(&runtime, name) || mentions(inlined, name));
+
+    if prints {
+        return runtime;
+    }
+
+    runtime + ROM_CONSOLE
+}
+
 /// The runtime source with every function that `program` doesn't reach,
 /// directly or through other runtime functions, left out.
 #[cfg(test)]
@@ -151,7 +192,7 @@ fn is_comment_or_blank(line: &str) -> bool {
 /// Tests for leaving out runtime functions the program never calls.
 #[cfg(test)]
 mod tests {
-    use super::{trim_parts, trim_runtime};
+    use super::{on_rom_console, trim_parts, trim_runtime};
 
     /// A small runtime: one function used directly, one through it, and one
     /// never called.
@@ -168,6 +209,22 @@ mod tests {
         assert!(trimmed.contains("/* Used by both. */"));
         assert!(!trimmed.contains("croft_unused"));
         assert!(!trimmed.contains("Never called"));
+    }
+
+    /// A runtime that never writes to the console sends z88dk's console on
+    /// a Spectrum through the ROM. One whose `Console` port prints, or
+    /// whose program uses `debug`, keeps z88dk's own console.
+    #[test]
+    fn prints_through_the_rom_only_without_the_console() {
+        let quiet = on_rom_console(RUNTIME.to_string(), "");
+        assert!(quiet.starts_with(RUNTIME));
+        assert!(quiet.contains("#pragma redirect fputc_cons=fputc_cons_rom_rst"));
+
+        let printing = format!("{RUNTIME}void croft_console_print(void)\n{{\n}}\n");
+        assert_eq!(on_rom_console(printing.clone(), ""), printing);
+
+        let debugging = "x = croft_debug_start(\"a\");";
+        assert_eq!(on_rom_console(RUNTIME.to_string(), debugging), RUNTIME);
     }
 
     /// A function kept in one part keeps what it calls in another, and each

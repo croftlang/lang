@@ -1100,3 +1100,84 @@ fn gives_natives_plain_enums_where_int_has_16_bits() {
 
     fs::remove_dir_all(z80).ok();
 }
+
+/// Builds the C in the folder for a ZX Spectrum, keeping a link map, and
+/// runs it on `rom.bin`, a stand-in for the Spectrum's ROM, in
+/// `z88dk-ticks`, keeping what it printed in `printed` and how it exited in
+/// `exited`.
+const ON_A_SPECTRUM: &str = "zcc +zx -compiler=sdcc --reserve-regs-iy -m \
+     -o program.bin croft_runtime.c program.c || exit 1
+cat rom.bin program.bin > memory.bin
+z88dk-ticks memory.bin > printed
+echo $? > exited";
+
+/// The first 32 KB of a Spectrum's memory for `z88dk-ticks`, holding only
+/// what a program printing through the ROM needs: at 0, a start that calls
+/// the program where z88dk puts it, at 32768, and stops the simulator with
+/// the exit code the program gives back in BC; and at 16 (`RST 0x10`), a
+/// printing routine that hands the character in A to the simulator, as
+/// the ROM puts it on the screen, with the ROM's new line (13) as a `\n`.
+fn spectrum_rom() -> Vec<u8> {
+    let mut memory = vec![0u8; 32768];
+
+    // ld sp, 0xff00; call 0x8000; ld h, b; ld l, c; ld a, 0 (exit); trap; halt.
+    let start = [
+        0x31, 0x00, 0xff, 0xcd, 0x00, 0x80, 0x60, 0x69, 0x3e, 0x00, 0xed, 0xfe, 0x76,
+    ];
+
+    // cp 13; jr nz, +2; ld a, 10; ld l, a; ld h, 0; ld a, 1 (print); trap; ret.
+    let print = [
+        0xfe, 0x0d, 0x20, 0x02, 0x3e, 0x0a, 0x6f, 0x26, 0x00, 0x3e, 0x01, 0xed, 0xfe, 0xc9,
+    ];
+
+    memory[..start.len()].copy_from_slice(&start);
+    memory[0x10..0x10 + print.len()].copy_from_slice(&print);
+
+    memory
+}
+
+/// On a ZX Spectrum a program that prints nothing of its own prints a failed
+/// check through the ROM's `RST 0x10`, and z88dk's own console, with its
+/// 64-column font, is left out of the program.
+#[test]
+fn prints_a_failed_check_through_the_spectrum_rom() {
+    if !has_z88dk() {
+        eprintln!("skipping: no docker with the {IMAGE} image");
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/quiet_failure");
+    let z80 = generate_for_z80(&source, "test", "quiet_failure_spectrum");
+
+    fs::write(z80.join("rom.bin"), spectrum_rom()).expect("the ROM");
+
+    let mount = format!("{}:/src", z80.display());
+
+    let built = Command::new("docker")
+        .args(["run", "--rm", "-v", &mount, "-w", "/src", IMAGE])
+        .args(["sh", "-c", ON_A_SPECTRUM])
+        .output()
+        .expect("docker runs");
+
+    assert!(
+        built.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&built.stdout),
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let printed = fs::read_to_string(z80.join("printed")).expect("what it printed");
+    let exited = fs::read_to_string(z80.join("exited")).expect("how it exited");
+    let map = fs::read_to_string(z80.join("program.map")).expect("the link map");
+
+    // z88dk-ticks ends with the count of ticks the run took.
+    let (printed, _) = printed.split_once("Ticks:").unwrap_or((&printed, ""));
+
+    assert_eq!(printed.trim(), "halved: number must satisfy Range(0, 9)");
+    assert_eq!(exited.trim(), "1");
+    assert!(map.contains("fputc_cons_rom_rst"));
+    assert!(!map.contains("fputc_cons_generic_full"));
+    assert!(!map.contains("CRT_FONT_64"));
+
+    fs::remove_dir_all(z80).ok();
+}

@@ -9,12 +9,48 @@ static char **argument_values = 0;
 
 /* Prints the failure on standard error, apart from what the program
    prints, and stops with exit code 1. What the program printed first is
-   flushed first, so the two still come out in order. */
-void croft_fail(const char *message)
+   flushed first, so the two still come out in order.
+
+   On an 8-bit machine it's printed without the C library's standard
+   output, so a program that prints nothing of its own leaves that out.
+   z88dk's classic library writes it a character at a time straight to
+   its console (fputc_cons), where standard output and standard error go
+   too, unbuffered. On a Spectrum whose program never prints, the compiler
+   also sends that console through the ROM. On a Commodore the KERNAL's
+   CHROUT prints it, as cc65's standard output does, through cc65's
+   cbm_k_bsout, which switches a Plus/4's ROM in for the call. A program
+   built for no machine in particular (-t none) keeps its strings in
+   ASCII, so its letters are turned into PETSCII's, as cc65 turns them in
+   a program built for the machine: cc65 starts a program with the
+   Commodore's second character set, of small letters and capitals, where
+   PETSCII has its small letters at ASCII's capitals and its capitals 128
+   further on. Where cc65 turned the strings into PETSCII itself, 'a'
+   isn't ASCII's 0x61 either, so they stay as they are. */
+void croft_fail(const char *message) CROFT_FAIL_CALL
 {
+#if defined(__Z88DK) && !defined(__Z88DK_NEWLIB)
+    for (; *message != '\0'; message++) {
+        fputc_cons(*message);
+    }
+    fputc_cons('\n');
+#elif defined(CROFT_CBM)
+    unsigned char code;
+
+    for (; *message != '\0'; message++) {
+        code = (unsigned char) *message;
+        if ('a' == 0x61 && code >= 0x61 && code <= 0x7a) {
+            code -= 0x20;
+        } else if ('a' == 0x61 && code >= 0x41 && code <= 0x5a) {
+            code += 0x80;
+        }
+        cbm_k_bsout(code);
+    }
+    cbm_k_bsout(0x0d);
+#else
     fflush(stdout);
     fputs(message, stderr);
     fputc('\n', stderr);
+#endif
     exit(1);
 }
 

@@ -304,6 +304,9 @@ impl<'a> Generator<'a> {
             false => runtime_source,
         };
 
+        // On a Spectrum, a program that never prints leaves z88dk's console out.
+        let runtime_source = runtime::on_rom_console(runtime_source, &inlined);
+
         let mut files = vec![
             GeneratedFile {
                 name: runtime_header_file.to_string(),
