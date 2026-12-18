@@ -1,9 +1,11 @@
 //! What the server knows: the files open in the editor, and each project's
 //! latest analysis.
 //!
-//! A project is the folder holding the nearest `croft.toml`, or a source file on
-//! its own when there is none, or when `croft.toml` names a `domain` file and
-//! the file isn't part of that domain's program. It is checked again whenever
+//! A project is the folder holding the nearest `croft.toml`, so a folder with
+//! a `croft.toml` of its own inside another project is a project of its own.
+//! A source file is a project on its own when there's no `croft.toml`, or when
+//! `croft.toml` names a `domain` file and the file isn't part of that domain's
+//! program. A project is checked again whenever
 //! one of its files changes. A file that no longer parses keeps its last good syntax tree, so
 //! hover and go to definition keep working while it is being edited.
 
@@ -105,8 +107,16 @@ impl Session {
         self.open.remove(path);
     }
 
-    /// The project a file belongs to.
+    /// The project a file belongs to: its own project when that has been
+    /// checked, or else any checked project that reads it, as a program
+    /// reads the files of the packages it uses.
     pub fn project_for(&self, path: &Path) -> Option<&ProjectState> {
+        let own = self.projects.get(&self.project_key(path));
+
+        if let Some(project) = own.filter(|project| project.file_at(path).is_some()) {
+            return Some(project);
+        }
+
         self.projects
             .values()
             .find(|project| project.file_at(path).is_some())

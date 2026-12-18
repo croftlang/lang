@@ -968,7 +968,9 @@ names are limited to 8.3. Either is read in capitals too, as in `CARGO.CRO`.
 
 ### Project
 A folder of source files compiled together as one program, with a `croft.toml`
-when it needs more than the default.
+when it needs more than the default. A folder inside it that has its own
+`croft.toml` is a project of its own, so its files are left out, as Cargo
+leaves out a package kept inside another.
 
 ### Package
 A project whose contexts another program uses. The program lists it in
