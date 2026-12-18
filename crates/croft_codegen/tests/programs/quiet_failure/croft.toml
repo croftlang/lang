@@ -1,0 +1,5 @@
+[package]
+name = "quiet_failure"
+
+[target.test]
+main = "Halve.run"

@@ -1445,6 +1445,51 @@ fn ends_only_the_task_whose_check_fails() {
     fs::remove_dir_all(output).ok();
 }
 
+/// A program that prints nothing of its own still prints a failed check on
+/// the desktop. Its runtime sends z88dk's console through the ROM on a
+/// Spectrum, which a program whose `Console` port prints doesn't.
+#[test]
+fn prints_a_failed_check_without_the_console() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/quiet_failure");
+    let output = generate(&source, "test", "quiet_failure");
+    let runtime = fs::read_to_string(output.join("croft_runtime.c")).expect("the runtime");
+
+    assert!(runtime.contains("#pragma redirect fputc_cons=fputc_cons_rom_rst"));
+
+    let printing = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/failing_tasks");
+    let printing = generate(&printing, "test", "quiet_failure_printing");
+    let printing_runtime =
+        fs::read_to_string(printing.join("croft_runtime.c")).expect("the runtime");
+
+    assert!(!printing_runtime.contains("#pragma"));
+    fs::remove_dir_all(printing).ok();
+
+    if !has_c_compiler() {
+        return;
+    }
+
+    let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let ran = std::process::Command::new(output.join("program"))
+        .output()
+        .expect("the program runs");
+
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "");
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stderr),
+        "halved: number must satisfy Range(0, 9)\n"
+    );
+    assert_eq!(ran.status.code(), Some(1));
+
+    fs::remove_dir_all(output).ok();
+}
+
 /// Tasks pass values through a channel in the order they were sent,
 /// waiting while it's full or empty, and get None once no task is left
 /// that could send. Code outside a task sends and receives too.
