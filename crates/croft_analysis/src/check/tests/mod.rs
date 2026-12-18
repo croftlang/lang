@@ -20,6 +20,7 @@ mod declarations;
 mod domain;
 mod effects;
 mod encoding;
+mod enum_variant_limits;
 mod error_fields;
 mod factories;
 mod failing_constraints;

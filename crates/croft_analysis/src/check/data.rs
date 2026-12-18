@@ -14,6 +14,10 @@ use crate::program::{identifies, Context};
 use crate::symbols::SymbolKind;
 use crate::types::Type;
 
+/// The most variants an enum can have: generated C keeps which one a value
+/// is in a `croft_u8`.
+const MOST_VARIANTS: usize = 256;
+
 impl<'a> Checker<'a> {
     /// A value's fields and invariants. Making a value can't fail, so each
     /// invariant must hold and names no error.
@@ -150,6 +154,8 @@ impl<'a> Checker<'a> {
                 let name = format!("{}.{}", enum_decl.name.name, variant.name.name);
                 self.check_held_errors(scope, &name, &variant.fields);
             }
+        } else {
+            self.check_variant_count(scope, enum_decl);
         }
 
         let kinds = [SymbolKind::Enum, SymbolKind::Error, SymbolKind::ErrorSet];
@@ -157,6 +163,36 @@ impl<'a> Checker<'a> {
         for include in &enum_decl.includes {
             self.expect_kind(scope, include, &kinds, "an enum or errors to include");
         }
+    }
+
+    /// An enum that isn't made of errors keeps which variant it is in one
+    /// byte, so it has at most 256 variants, counting the ones it includes.
+    /// Errors keep a wider code, so an enum of errors has no such limit.
+    fn check_variant_count(&mut self, scope: &Scope<'a>, enum_decl: &EnumDecl) {
+        let Some(named) = self.lookup(&scope.context.name.name, &enum_decl.name.name) else {
+            return;
+        };
+
+        let count = self.variants_of(&named).len();
+
+        if count <= MOST_VARIANTS {
+            return;
+        }
+
+        let name = &enum_decl.name.name;
+
+        let counted = if count > enum_decl.variants.len() {
+            format!("{count} variants with the ones it includes")
+        } else {
+            format!("{count} variants")
+        };
+
+        let message = format!(
+            "enum `{name}` has {counted}, but an enum can't have more than {MOST_VARIANTS}; \
+             split it into smaller enums"
+        );
+
+        self.error(message, enum_decl.name.span);
     }
 
     /// Notes a variant's own name where its enum declares it, for editors,

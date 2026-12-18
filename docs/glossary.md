@@ -280,7 +280,10 @@ id of the other one instead, such as `List<TrackingId>`, or, for a value with
 no identity, its index into a list, such as `next: Option<Int>`.
 
 ### Enum
-A fixed set of named variants, which can carry data: `Held(days: Int)`.
+A fixed set of named variants, which can carry data: `Held(days: Int)`. An
+enum can have up to 256 variants, counting the ones it includes, and
+`croft check` reports one that has more. An enum of errors doesn't have this
+limit.
 
 ### Const
 A named value fixed at compile time, in UPPER_SNAKE_CASE. It can take
