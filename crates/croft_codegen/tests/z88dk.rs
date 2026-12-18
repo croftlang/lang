@@ -800,6 +800,27 @@ fn works_with_narrow_parameters_where_int_has_16_bits() {
     runs_cases_as_on_the_desktop("narrow_parameters", &NARROW_PARAMETERS);
 }
 
+/// The cases of the `narrow_adapter_parameters` program, the same as its
+/// desktop test in run.rs runs.
+const NARROW_ADAPTER_PARAMETERS: [&str; 8] = [
+    "put",
+    "step 1000",
+    "step 1001",
+    "step 65537",
+    "next 127",
+    "next 128",
+    "next 32868",
+    "next -1",
+];
+
+/// An adapter operation taking its numbers in narrower types gives the same
+/// answers, and stops with the same messages, where `int` has 16 bits as on
+/// the desktop.
+#[test]
+fn gives_adapter_operations_narrow_numbers_where_int_has_16_bits() {
+    runs_cases_as_on_the_desktop("narrow_adapter_parameters", &NARROW_ADAPTER_PARAMETERS);
+}
+
 /// The cases of the `lambda_ranges` program, the same as its desktop test
 /// in run.rs runs.
 const LAMBDA_RANGES: [&str; 18] = [

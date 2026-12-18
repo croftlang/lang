@@ -7,6 +7,7 @@ use croft_syntax::ast::{ConstraintUse, Expr, ExprKind, Parameter, TypeExpr};
 
 use super::constraints::{CheckPlace, Checked};
 use super::inference::{is_inferable, TooLong, TooLongPlace};
+use super::proven_ranges::Checking;
 
 use super::closure::CAPTURED_PARAMETER;
 use crate::function::usage::computes_with;
@@ -364,10 +365,10 @@ impl<'a> Generator<'a> {
             label: &found.name,
         };
 
-        let checked: Vec<Checked> = (parameters.iter().zip(constraints).enumerate())
+        let checked: Vec<Checked> = (parameters.iter().zip(&constraints).enumerate())
             .map(|(index, ((name, ty), constraints))| {
                 let written = written.get(index).copied().flatten();
-                (name.clone(), ty.clone(), constraints, written)
+                (name.clone(), ty.clone(), *constraints, written)
             })
             .collect();
 
@@ -381,22 +382,17 @@ impl<'a> Generator<'a> {
             match provable.is_empty() {
                 true => writer.line(&call),
                 false => {
-                    let rest = self.unproven_check(found, &place, &checked);
-                    let ranges = self.range_check(found, &place, &checked, rest.as_ref());
-                    let assumed = self.assumed_ranges(found, &provable);
-                    let narrow = self.narrowed_by_calls(found, &provable);
-                    let narrowed = (!narrow.is_empty()).then(|| {
-                        let narrowed =
-                            self.narrowed_signature(name, &parameters, &narrow, Some(&result));
-                        (signature.clone(), narrowed)
-                    });
+                    let checking = Checking {
+                        function: name,
+                        context: &found.context,
+                        parameters: &parameters,
+                        constraints: &constraints,
+                        result: &result,
+                    };
 
-                    writer.line(self.proven_check_line(
-                        &c_name(found),
-                        (call, rest, ranges),
-                        assumed,
-                        narrowed,
-                    ));
+                    writer.line(
+                        self.argument_check_line(&checking, &place, &checked, call, &provable),
+                    );
                 }
             }
         }

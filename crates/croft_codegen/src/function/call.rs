@@ -8,6 +8,7 @@ use croft_syntax::ast::{Argument, Expr, ExprKind};
 
 use super::block::is_plain_read;
 use super::map::sets_nothing;
+use super::range::Span;
 use super::{Into, Writer};
 use crate::names::{c_name, c_parameter};
 use crate::program::natives::{NativeCall, NativeParameter};
@@ -139,18 +140,17 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.call_sharing(&name, passed, result, into)
     }
 
-    /// Whether every argument of a call to `found` given to a parameter
-    /// with a constant `Range` is already known to be inside it, so the
-    /// function needn't check it. Working out an argument mustn't be able
-    /// to `set` anything, so what's known of each holds at the call.
-    fn proves_ranges(
+    /// Whether every argument of a call given to a parameter with a constant
+    /// `Range` in `provable` (from `provable_ranges` or `operation_ranges`)
+    /// is already known to be inside it, so the function needn't check it.
+    /// Working out an argument mustn't be able to `set` anything, so what's
+    /// known of each holds at the call.
+    pub(super) fn proves_ranges(
         &self,
-        found: &Resolved,
+        provable: &[(usize, Vec<Span>)],
         arguments: &[Argument],
         parameters: &[(String, Type)],
     ) -> bool {
-        let provable = self.gen.provable_ranges(found);
-
         if provable.is_empty() || !arguments.iter().all(|a| sets_nothing(&a.value)) {
             return false;
         }
@@ -171,34 +171,35 @@ impl<'g, 'a> Writer<'g, 'a> {
         })
     }
 
-    /// For a call to `found` that doesn't prove the `Range`s it could leave
-    /// out, the marker for those `Range`s' check, written here so the call
-    /// can make it itself, and `CHECKED` to name the call with. Only a call
-    /// passing each of those arguments as a plain read can: the check reads
-    /// it again just before the call, so it must be the same number. Any
-    /// other call is named as it is, and the function checks.
-    fn may_check_ranges(
+    /// For a call to `function` that doesn't prove the `Range`s in
+    /// `provable` it could leave out, the marker for those `Range`s' check,
+    /// written here so the call can make it itself, and `CHECKED` to name
+    /// the call with. `parameters` are the C names the function's own
+    /// definition gives its parameters. Only a call passing each of those
+    /// arguments as a plain read can: the check reads it again just before
+    /// the call, so it must be the same number. Any other call is named as
+    /// it is, and the function checks.
+    pub(super) fn may_check_ranges(
         &mut self,
-        found: &Resolved,
-        parameters: &[(String, Type)],
+        function: &str,
+        provable: &[(usize, Vec<Span>)],
+        parameters: &[String],
         passed: &[String],
     ) -> &'static str {
-        let provable = self.gen.provable_ranges(found);
-
         let arguments: Option<Vec<(String, String)>> = (provable.iter())
             .map(|(index, _)| {
-                let (name, _) = parameters.get(*index)?;
+                let name = parameters.get(*index)?;
                 let argument = passed
                     .get(*index)
                     .filter(|argument| is_plain_read(argument))?;
 
-                Some((c_parameter(name), argument.clone()))
+                Some((name.clone(), argument.clone()))
             })
             .collect();
 
         match arguments {
             Some(arguments) if !arguments.is_empty() => {
-                let line = self.gen.checked_call_line(&c_name(found), arguments);
+                let line = self.gen.checked_call_line(function, arguments);
                 self.line(line);
                 CHECKED
             }
@@ -239,12 +240,19 @@ impl<'g, 'a> Writer<'g, 'a> {
             return self.call_constraint(found, passed, into);
         }
 
-        let proven = self.proves_ranges(found, arguments, &parameters);
+        let provable = self.gen.provable_ranges(found);
+        let proven = self.proves_ranges(&provable, arguments, &parameters);
         let passed = self.pass_to(arguments, &parameters, found);
 
         let renamed = match proven {
             true => PROVEN,
-            false => self.may_check_ranges(found, &parameters, &passed),
+            false => {
+                let names: Vec<String> = (parameters.iter())
+                    .map(|(name, _)| c_parameter(name))
+                    .collect();
+
+                self.may_check_ranges(&c_name(found), &provable, &names, &passed)
+            }
         };
 
         let passed = (passed, renamed);
