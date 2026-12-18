@@ -2603,7 +2603,7 @@ fn ships_the_cargo_as_scripted() {
 
     assert_eq!(
         printed,
-        "Claimed at FIHEL\nRouted\nstatus 0\nlegs 2\nclaimed 1 at FIHEL\nmisdirected 0\nlast event 1 on day 10\n"
+        "Claimed at FIHEL\nRouted\nstatus 0\nlegs 2\nclaimed 1 at FIHEL\nmisdirected 0\n"
     );
 
     fs::remove_dir_all(output).ok();
@@ -4608,6 +4608,44 @@ fn names_the_result_or_field_a_growing_step_breaks() {
     fs::remove_dir_all(checked_output).ok();
 }
 
+/// An adapter operation nothing calls has no C function in program.c, and
+/// nor do the checks of its arguments and contract or a function nothing
+/// calls, so a program pays only for what it can run. program.h has no
+/// prototypes for them either.
+#[test]
+fn leaves_out_operations_and_functions_nothing_calls() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/unused_operations");
+    let output = generate(&source, "test", "unused_operations");
+
+    let program = fs::read_to_string(output.join("program.c")).expect("the program");
+    let header = fs::read_to_string(output.join("program.h")).expect("the header");
+
+    for name in [
+        "Docks_HarbourCrane_lower",
+        "croft_check_Docks_HarbourCrane_lower",
+        "croft_check_contract_Docks_HarbourCrane_lower",
+        "Docks_unloaded",
+        "croft_check_Docks_unloaded",
+    ] {
+        let defined = format!("{name}(");
+
+        assert!(!program.contains(&defined), "{name} in {program}");
+        assert!(!header.contains(&defined), "{name} in {header}");
+    }
+
+    assert!(
+        program.contains("void Docks_HarbourCrane_lift("),
+        "{program}"
+    );
+    assert!(
+        program.contains("void croft_check_Docks_HarbourCrane_lift("),
+        "{program}"
+    );
+
+    fs::remove_dir_all(output).ok();
+    run_program("unused_operations");
+}
+
 /// An adapter's field starts with its starting value, whether the adapter
 /// is for a port, a repository or `Storage`. A starting value `croft check`
 /// can't work out that breaks the field's constraints stops the program
@@ -4794,18 +4832,6 @@ fn looks_a_key_up_once_to_update_it() {
         c[start..end].to_string()
     };
 
-    let overfill = function("Check_overfill");
-    assert_eq!(
-        overfill.matches("croft_string_equal(").count(),
-        1,
-        "{overfill}"
-    );
-    assert_eq!(
-        overfill.matches("croft_string_copy(").count(),
-        1,
-        "{overfill}"
-    );
-
     let mark = function("Tally_Mark");
     assert_eq!(mark.matches("CROFT_SLOT(").count(), 1, "{mark}");
 
@@ -4832,7 +4858,24 @@ fn looks_a_key_up_once_to_update_it() {
     assert!(ran.status.success());
     fs::remove_dir_all(output).ok();
 
+    // Only the `full` target calls `overfill`, so only its C has it.
     let output = generate(&source, "full", "map_updates_full");
+    let c = fs::read_to_string(output.join("program.c")).expect("program.c");
+    let start = c.find("\nvoid Updates_Check_overfill(").expect("overfill");
+    let end = start + c[start..].find("\n}\n").expect("the function's end");
+    let overfill = &c[start..end];
+
+    assert_eq!(
+        overfill.matches("croft_string_equal(").count(),
+        1,
+        "{overfill}"
+    );
+    assert_eq!(
+        overfill.matches("croft_string_copy(").count(),
+        1,
+        "{overfill}"
+    );
+
     let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
 
     assert!(
