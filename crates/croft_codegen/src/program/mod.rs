@@ -55,6 +55,8 @@ mod signature;
 mod sorting;
 /// The scheduler and tasks.
 mod tasks;
+/// Functions nothing calls, left out.
+mod unused;
 
 use croft_analysis::manifest::Processes;
 use croft_analysis::Type;
@@ -205,14 +207,42 @@ impl<'a> Generator<'a> {
             self.target
         );
 
-        let header = format!(
-            "{banner}#ifndef CROFT_PROGRAM_H\n#define CROFT_PROGRAM_H\n\n#include \"croft.h\"\n\n{types}{event_definition}{defines}\
-             void croft_init(void);\n{}\n\n{check_prototypes}/* Native functions the adapters call. */\n{natives}\n#endif\n",
-            prototypes.join("\n")
-        );
-
         let source = format!(
             "{globals}\n{adapter_state}{init}{checks}{equalities}{copy_functions}{indexes}{debugs}{sorts}{functions}{lifted}{chains}{adapters_of_values}{tasks}{channels}{copies}{commands}{events}{storage}{adapters}{serializers}{repositories}{error_names}{main}"
+        );
+
+        // A function nothing can call is left out, with its prototype, so
+        // an operation of a bound adapter costs nothing until it's used.
+        // Macros, the standard adapters' C, native C through what the
+        // header gives it, and the runtime's `croft_fail` in a program with
+        // tasks may call functions too.
+        let header_uses = unused::uses_in_prototypes(&prototypes);
+
+        let failing = match self.has_task_slots() {
+            true => format!("{}{}", tasks::FAIL[1], tasks::FAIL_STOP[1]),
+            false => String::new(),
+        };
+
+        let (source, left_out) = unused::without_unused(
+            &source,
+            &[
+                RUNTIME_HEADER,
+                &types,
+                &event_definition,
+                &defines,
+                &natives,
+                &reached,
+                &header_uses,
+                &failing,
+            ],
+        );
+
+        let prototypes = unused::without_prototypes(&prototypes.join("\n"), &left_out);
+        let check_prototypes = unused::without_prototypes(&check_prototypes, &left_out);
+
+        let header = format!(
+            "{banner}#ifndef CROFT_PROGRAM_H\n#define CROFT_PROGRAM_H\n\n#include \"croft.h\"\n\n{types}{event_definition}{defines}\
+             void croft_init(void);\n{prototypes}\n\n{check_prototypes}/* Native functions the adapters call. */\n{natives}\n#endif\n"
         );
 
         // Text too long for one string literal is kept in arrays before it's used.

@@ -1,0 +1,36 @@
+// A port with an operation the program never calls, and a function nothing
+// calls. Neither has any C in program.c, and nor do the checks of the
+// operation's arguments and contract.
+context Docks
+
+port Crane {
+  fn lift(weight: Int where Range(1, 40)): Int
+
+  fn lower(weight: Int where Range(1, 40), height: Int where Range(0, 9)): Int {
+    weight > height
+  }
+}
+
+adapter HarbourCrane for Crane {
+  lifted: Int where Range(0, 400) = 0
+
+  fn lift(weight) = {
+    set lifted = lifted + weight
+    lifted
+  }
+
+  fn lower(weight, height) = weight - height
+}
+
+// Nothing calls this.
+fn unloaded(weight: Int where Range(1, 40)): Int = weight * 2
+
+service Start {
+  fn run(): Unit {
+    calls { Console, Crane }
+  } = {
+    Crane.lift(12)
+    let total = Crane.lift(30)
+    Console.print(total.to_string())
+  }
+}

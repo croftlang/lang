@@ -108,7 +108,7 @@ const FLOAT_LIBRARY: &str = "-lm";
 /// They're listed slowest first, as zsdcc took on a 4-core machine, so the
 /// slow ones start straight away and the quick ones fill the gaps after.
 /// Put a new program where its time fits.
-const PROGRAMS: [&str; 54] = [
+const PROGRAMS: [&str; 55] = [
     "string_appends",
     "text_codes",
     "records_in_place",
@@ -142,6 +142,7 @@ const PROGRAMS: [&str; 54] = [
     "factory_early_returns",
     "tasks",
     "repository_adapter",
+    "unused_operations",
     "factories",
     "interpolation",
     "game",
