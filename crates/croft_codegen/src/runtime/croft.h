@@ -214,6 +214,8 @@ void croft_string_pad(croft_string_view text, croft_int width, croft_string_view
 croft_string_view croft_string_line(croft_string_view text, croft_length *at);
 int croft_string_compare(croft_string_view a, croft_string_view b);
 void croft_int_to_string(croft_int value, char *out, croft_length *length, croft_length capacity);
+void croft_u16_to_string(unsigned int value, char *out, croft_length *length, croft_length capacity);
+void croft_i16_to_string(int value, char *out, croft_length *length, croft_length capacity);
 croft_bool croft_string_code_at(croft_string_view text, croft_int index, croft_int *out);
 void croft_string_from_code(croft_int code, char *out, croft_length *length, croft_length capacity);
 void croft_int_to_hex(croft_int value, char *out, croft_length *length, croft_length capacity);

@@ -829,6 +829,48 @@ fn checks_a_lambdas_signature_constraints_where_int_has_16_bits() {
     runs_cases_as_on_the_desktop("lambda_ranges", &LAMBDA_RANGES);
 }
 
+/// The cases of the `whole_text` program, the same as its desktop test in
+/// run.rs runs.
+const WHOLE_TEXT: [&str; 29] = [
+    "natural 0",
+    "natural 9",
+    "natural 10",
+    "natural 10000",
+    "natural 65535",
+    "natural 65536",
+    "natural -1",
+    "signed -32767",
+    "signed 32767",
+    "signed -10",
+    "signed -1",
+    "signed 0",
+    "signed -32768",
+    "small -9",
+    "small 9",
+    "small 0",
+    "small 10",
+    "wide 65536",
+    "wide 9",
+    "whole 2147483647",
+    "whole -2147483648",
+    "whole 1000000000",
+    "whole 0",
+    "whole -1",
+    "whole -65536",
+    "padded 42",
+    "padded 65535",
+    "count 7",
+    "count 1234",
+];
+
+/// A whole number whose `Range` fits 16 bits is turned into text in an
+/// `unsigned int`, and any other in 32 bits, giving the same text where
+/// `int` has 16 bits as on the desktop.
+#[test]
+fn turns_whole_numbers_into_text_where_int_has_16_bits() {
+    runs_cases_as_on_the_desktop("whole_text", &WHOLE_TEXT);
+}
+
 /// Runs each case of the program `name`, with its `test` target, on z88dk
 /// and on the desktop, and expects the same from both.
 fn runs_cases_as_on_the_desktop(name: &str, cases: &[&str]) {

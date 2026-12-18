@@ -118,12 +118,13 @@ fn a_function_not_exported_counts_as_private() {
 }
 
 /// An unexported operation's parameter holds the longest any call passes, and
-/// takes only a view's bytes.
+/// takes only a view's bytes. The call passes 48 characters and a count of
+/// arguments, which can't be more than two digits.
 #[test]
 fn an_unexported_parameter_holds_the_longest_argument() {
     let size = size_at(span_of("show(", "text"));
 
-    assert_eq!(size.holds, Some(Holds::Characters(59)));
+    assert_eq!(size.holds, Some(Holds::Characters(50)));
     assert_eq!(size.from, SizeSource::Inferred);
     assert_eq!(size.bytes, 4);
 }
