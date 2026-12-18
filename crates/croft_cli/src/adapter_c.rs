@@ -15,8 +15,10 @@ use crate::project::Project;
 #[derive(Debug, Default)]
 pub struct AdapterC {
     /// Each native file, and the name it's copied to beside the generated
-    /// C. A package's files get the package's name in front, so two
-    /// packages can each have a `storage.c`.
+    /// C. Every file from an `[adapter]` table gets its package's name in
+    /// front, whether the package is the project or one it uses, so two
+    /// packages can each have a `storage.c` and a file's C includes its
+    /// package's other files by one name.
     pub native: Vec<(PathBuf, String)>,
     /// The C libraries they call, each once.
     pub libraries: Vec<String>,
@@ -33,19 +35,22 @@ pub fn adapter_c(
     let bound = bound_adapters(program, target);
     let mut needed = AdapterC::default();
 
-    let own = program
-        .manifest
-        .as_ref()
-        .map_or(&[][..], |m| &m.adapters[..]);
-    let own_tables = own.iter().map(|table| (None, &project.folder, table));
+    let Some(manifest) = program.manifest.as_ref() else {
+        return Ok(needed);
+    };
+
+    let own_tables = (manifest.adapters.iter())
+        .map(|table| (None, manifest.name.name.as_str(), &project.folder, table));
 
     let package_tables = (project.packages.iter()).flat_map(|package| {
-        (package.adapters.iter()).map(move |table| (Some(package), &package.folder, table))
+        (package.adapters.iter()).map(move |table| {
+            let prefix = Some(package.prefix.as_str());
+
+            (prefix, package.name.as_str(), &package.folder, table)
+        })
     });
 
-    for (package, folder, table) in own_tables.chain(package_tables) {
-        let prefix = package.map(|package| package.prefix.as_str());
-
+    for (prefix, package_name, folder, table) in own_tables.chain(package_tables) {
         let binds = (bound.iter()).any(|(context, adapter)| {
             *adapter == table.name.name && program.contexts[context].package() == prefix
         });
@@ -54,13 +59,10 @@ pub fn adapter_c(
             continue;
         }
 
+        // The package's own targets copy its C by the same name a program
+        // using it does, so its C can include its other files by one name.
         for native in &table.native {
-            let file = file_name(&native.name);
-
-            let copy_as = match package {
-                Some(package) => format!("{}_{file}", package.name),
-                None => file.to_string(),
-            };
+            let copy_as = format!("{package_name}_{}", file_name(&native.name));
 
             add_native(
                 &mut needed,

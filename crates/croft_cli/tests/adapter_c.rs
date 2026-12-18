@@ -11,12 +11,13 @@ use std::process::{Command, Output};
 
 /// The package `greetings`, in the folder `greeter`: a port, an adapter calling the library, and one
 /// that calls nothing. Its own target binds the native one, so it runs by
-/// itself too.
-const GREETER: [(&str, &str); 4] = [
+/// itself too. The adapter's C includes its own header by the name it's
+/// copied to, `greetings_offset.h`, which works both ways.
+const GREETER: [(&str, &str); 5] = [
     (
         "croft.toml",
         "[package]\nname = \"greetings\"\nversion = \"0.1.0\"\n\n\
-         [adapter.NativeGreeter]\nnative = [\"greet.c\"]\nlibraries = [\"greet\"]\n\n\
+         [adapter.NativeGreeter]\nnative = [\"greet.c\", \"offset.h\"]\nlibraries = [\"greet\"]\n\n\
          [target.desktop]\nmain = \"Tests.run\"\ninclude_folders = [\"vendor/include\"]\nlibrary_folders = [\"vendor/lib\"]\n\n\
          [target.desktop.adapters]\nGreeter = \"NativeGreeter\"\n",
     ),
@@ -30,8 +31,9 @@ const GREETER: [(&str, &str); 4] = [
     ),
     (
         "greet.c",
-        "#include <greet.h>\n#include \"program.h\"\n\nvoid read_greeting(croft_int *out)\n{\n    *out = greet_number();\n}\n",
+        "#include <greet.h>\n#include \"program.h\"\n#include \"greetings_offset.h\"\n\nvoid read_greeting(croft_int *out)\n{\n    *out = greet_number() + GREETING_OFFSET;\n}\n",
     ),
+    ("offset.h", "#define GREETING_OFFSET 0\n"),
 ];
 
 /// A program that prints the number the bound greeter gives.
@@ -198,18 +200,27 @@ fn builds_a_package_adapter_c_only_where_it_is_bound() {
 }
 
 /// A package's own targets use its `[adapter]` tables too, so it runs by
-/// itself without listing its C again.
+/// itself without listing its C again. Its C is copied with the package's
+/// name in front there as well, so it includes its header by one name.
 #[test]
 fn a_package_runs_by_itself_with_its_adapter_c() {
     let Some(root) = workspace("alone") else {
         return;
     };
 
-    let ran = croft_run(&root.join("greeter"), "desktop");
+    let greeter = root.join("greeter");
+
+    let ran = croft_run(&greeter, "desktop");
     let (out, errors) = printed(&ran);
 
     assert!(ran.status.success(), "{errors}");
     assert_eq!(out, "package 42\n");
+
+    let built = greeter.join("target/croft/desktop");
+
+    assert!(built.join("greetings_greet.c").is_file());
+    assert!(built.join("greetings_offset.h").is_file());
+    assert!(!built.join("greet.c").exists());
 
     fs::remove_dir_all(root).ok();
 }
