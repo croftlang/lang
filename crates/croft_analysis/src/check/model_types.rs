@@ -42,6 +42,12 @@ impl<'a> Model<'a> {
         self.checker.error_members(named)
     }
 
+    /// What the enum `named` names in its `include` lines, leaving out any
+    /// that lead back round to it.
+    pub fn includes(&self, named: &Resolved) -> Vec<Resolved> {
+        self.checker.includes_of(named)
+    }
+
     /// Every declaration of one kind, across all contexts.
     pub fn all(&self, kind: SymbolKind) -> Vec<Resolved> {
         self.checker.all_of(kind)

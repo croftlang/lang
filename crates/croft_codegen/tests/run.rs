@@ -1518,6 +1518,15 @@ fn matches_whole_numbers() {
     run_program("number_patterns");
 }
 
+/// A value of an included enum keeps its variant wherever it becomes the
+/// enum that includes it, which numbers its variants another way: results,
+/// arguments, `let`s, fields, list items, `match` arms, `Some`, `Ok` and
+/// `==`, with fields kept, and an error enum's own variant passed up.
+#[test]
+fn keeps_variants_of_included_enums() {
+    run_program("included_enums");
+}
+
 /// An error with a field that holds another error, an error set or an enum
 /// of errors, two deep and in an aggregate's error: built, read with `.`,
 /// changed with `with`, matched inside patterns and passed up.

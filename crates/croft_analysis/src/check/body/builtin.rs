@@ -81,7 +81,9 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                     _ => None,
                 };
 
-                Type::option(self.one_argument(name, arguments, 0, 1, span, item.as_ref()))
+                let given = self.one_argument(name, arguments, 0, 1, span, item.as_ref());
+
+                Type::option(self.translated_to(item.as_ref(), given))
             }
             "Ok" | "Err" => {
                 let (value, error) = match expected {
@@ -90,15 +92,13 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 };
 
                 if name == "Ok" {
-                    Type::result(
-                        self.one_argument(name, arguments, 0, 1, span, Some(&value)),
-                        error,
-                    )
+                    let given = self.one_argument(name, arguments, 0, 1, span, Some(&value));
+
+                    Type::result(self.translated_to(Some(&value), given), error)
                 } else {
-                    Type::result(
-                        value,
-                        self.one_argument(name, arguments, 0, 1, span, Some(&error)),
-                    )
+                    let given = self.one_argument(name, arguments, 0, 1, span, Some(&error));
+
+                    Type::result(value, self.translated_to(Some(&error), given))
                 }
             }
             // Each gives back the value it's given, after writing it out. A
@@ -249,6 +249,21 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         }
 
         first
+    }
+
+    /// The type `Some(x)`, `Ok(x)` or `Err(x)` holds: the enum expected when `x` is a
+    /// value of an enum it includes, which is translated as it's put in, and
+    /// otherwise the type of `x`.
+    fn translated_to(&self, expected: Option<&Type>, given: Type) -> Type {
+        match expected {
+            Some(expected)
+                if self.checker.is_translated(expected, &given)
+                    && self.checker.accepts(expected, &given) =>
+            {
+                expected.clone()
+            }
+            _ => given,
+        }
     }
 
     /// Checks argument `index` of `count`, reporting a wrong count once.

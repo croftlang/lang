@@ -6,6 +6,7 @@ use super::expect::{given_back, mismatch};
 use super::whole_literal::is_whole_literal;
 use super::BodyChecker;
 use crate::facts::Meaning;
+use crate::symbols::SymbolKind;
 use crate::types::Type;
 
 /// `2147483648`, which is a whole number only as `-2147483648`.
@@ -197,7 +198,21 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             Equal | NotEqual => {
                 let ty = self.expr(left, None);
                 self.check_comparable(&ty, left.span);
-                self.expect(right, &ty);
+
+                if ty.named(&[SymbolKind::Enum]).is_none() {
+                    self.expect(right, &ty);
+                    return Type::Bool;
+                }
+
+                // An enum is also compared with one that includes it, in that one.
+                let found = self.expr(right, Some(&ty));
+                let either = self.accepts(&ty, &found, right)
+                    || self.checker.is_translated(&found, &ty) && self.checker.accepts(&found, &ty);
+
+                if !either {
+                    self.error(mismatch(&ty, &found, right), given_back(right).span);
+                }
+
                 Type::Bool
             }
             Less | LessEqual | Greater | GreaterEqual => {

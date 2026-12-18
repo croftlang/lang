@@ -221,8 +221,13 @@ impl<'g, 'a> Writer<'g, 'a> {
     }
 
     /// Converts a value to another type with the same meaning: a plain value
-    /// into a successful `Result`. Every error is already `croft_error`.
+    /// into a successful `Result`, or a value of an included enum into the
+    /// enum that includes it. Every error is already `croft_error`.
     pub fn convert(&mut self, c: String, from: &Type, to: &Type) -> String {
+        if let Some(translated) = self.translated_enum(&c, from, to) {
+            return translated;
+        }
+
         if let (Type::Decimal(places), Type::Int) = (to, from) {
             return format!("croft_decimal_scale({c}, {}L)", scale(*places));
         }
