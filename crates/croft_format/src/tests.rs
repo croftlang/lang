@@ -101,6 +101,16 @@ fn writes_a_signature_as_a_function_with_no_body() {
 }
 
 #[test]
+fn keeps_a_minus_in_front_of_a_number_pattern() {
+    let source = "context A {\nfn f(n: Int): Int = match n {\n0->1\n- 1->n\n0x4F ->n- 1\n_->0\n}\nfn g(): Int = match found() {\nSome( -1 )->1\nErr(Held{at:-2})->2\n_->0\n}\n}\n";
+
+    let expected = "context A {\n  fn f(n: Int): Int = match n {\n    0 -> 1\n    -1 -> n\n    0x4F -> n - 1\n    _ -> 0\n  }\n  fn g(): Int = match found() {\n    Some(-1) -> 1\n    Err(Held { at: -2 }) -> 2\n    _ -> 0\n  }\n}\n";
+
+    assert_eq!(formatted(source), expected);
+    assert_eq!(formatted(expected), expected);
+}
+
+#[test]
 fn spaces_patterns_inside_a_patterns_brackets() {
     let source = "context A {\nfn f(): Int = match open() {\nErr( Std.Files.FileError.NotFound )->1\nErr(Blocked( reason ,at ))->at\nErr(other)->0\nOk(n)->n\n}\n}\n";
 

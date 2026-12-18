@@ -1,7 +1,7 @@
 //! Blocks, statements, guards and `match`.
 
 use super::{ParseResult, Parser};
-use crate::ast::{Expr, ExprKind, FieldPattern, MatchArm, Path, Pattern, Statement};
+use crate::ast::{Expr, ExprKind, FieldPattern, Identifier, MatchArm, Path, Pattern, Statement};
 use crate::keyword::Keyword;
 use crate::token::TokenKind;
 
@@ -108,14 +108,19 @@ impl Parser {
         Ok(self.make_expr(ExprKind::Match(Box::new(subject), arms), span))
     }
 
-    /// `Coins(count)`, `Item.Gold(amount)`, `None`, or a pattern for each
-    /// field in the brackets, as in `Err(FileError.NotFound)`.
+    /// `Coins(count)`, `Item.Gold(amount)`, `None`, a whole number such as
+    /// `0`, or a pattern for each field in the brackets, as in
+    /// `Err(FileError.NotFound)` or `Some(-1)`.
     fn parse_pattern(&mut self) -> ParseResult<Pattern> {
         self.nested(Self::parse_pattern_inside)
     }
 
     /// A pattern, read one level deeper than the pattern around it.
     fn parse_pattern_inside(&mut self) -> ParseResult<Pattern> {
+        if let Some(number) = self.parse_number_pattern() {
+            return Ok(number);
+        }
+
         let path = self.parse_path()?;
         let mut arguments = Vec::new();
         let mut fields = None;
@@ -133,6 +138,42 @@ impl Parser {
             path,
             arguments,
             fields,
+            number: None,
+        })
+    }
+
+    /// A whole number written as a pattern, `0`, `-1` or `0x4F`, when one
+    /// comes next. Nothing, having read nothing, when it doesn't.
+    fn parse_number_pattern(&mut self) -> Option<Pattern> {
+        let span = self.span();
+        let negative = self.check(&TokenKind::Minus);
+        let offset = usize::from(negative);
+
+        let TokenKind::Int(written) = self.peek_nth(offset).kind else {
+            return None;
+        };
+
+        for _ in 0..=offset {
+            self.advance();
+        }
+
+        let number = match negative {
+            true => -written,
+            false => written,
+        };
+
+        let text = Identifier {
+            name: number.to_string(),
+            span,
+        };
+
+        Some(Pattern {
+            path: Path {
+                segments: vec![text],
+            },
+            arguments: Vec::new(),
+            fields: None,
+            number: Some(number),
         })
     }
 
@@ -154,6 +195,7 @@ impl Parser {
                     },
                     arguments: Vec::new(),
                     fields: None,
+                    number: None,
                 },
             };
 

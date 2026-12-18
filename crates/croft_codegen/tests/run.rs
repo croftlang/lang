@@ -1510,6 +1510,14 @@ fn matches_variants_inside_variants() {
     run_program("nested_patterns");
 }
 
+/// Whole numbers as patterns, on an `Int`, on one whose `Range` has an arm
+/// for every number, and inside `Some(...)`, a variant's brackets and an
+/// error's braces.
+#[test]
+fn matches_whole_numbers() {
+    run_program("number_patterns");
+}
+
 /// An error with a field that holds another error, an error set or an enum
 /// of errors, two deep and in an aggregate's error: built, read with `.`,
 /// changed with `with`, matched inside patterns and passed up.

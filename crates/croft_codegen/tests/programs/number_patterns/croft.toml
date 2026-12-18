@@ -1,0 +1,5 @@
+[package]
+name = "number_patterns"
+
+[target.test]
+main = "Start.run"

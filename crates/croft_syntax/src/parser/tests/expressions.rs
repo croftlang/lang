@@ -207,6 +207,42 @@ fn reads_a_pattern_that_names_fields_in_braces() {
 }
 
 #[test]
+fn reads_whole_numbers_as_patterns() {
+    let body = function_body(
+        "fn f(): Int = match n {\n    0 -> 1\n    -1 -> 2\n    0x4F -> 3\n    1_000 -> 4\n    _ -> 5\n}",
+    );
+
+    let ExprKind::Match(_, arms) = body.kind else {
+        panic!("expected a match")
+    };
+
+    let numbers: Vec<Option<i64>> = arms.iter().map(|arm| arm.pattern.number).collect();
+
+    assert_eq!(numbers, vec![Some(0), Some(-1), Some(79), Some(1000), None]);
+    assert_eq!(arms[1].pattern.path.text(), "-1");
+    assert!(arms[0].pattern.plain_name().is_none());
+}
+
+#[test]
+fn reads_a_whole_number_inside_a_patterns_brackets() {
+    let body = function_body(
+        "fn f(): Int = match found {\n    Some(-3) -> 1\n    Err(Blocked { at: 0 }) -> 2\n    _ -> 0\n}",
+    );
+
+    let ExprKind::Match(_, arms) = body.kind else {
+        panic!("expected a match")
+    };
+
+    assert_eq!(arms[0].pattern.arguments[0].number, Some(-3));
+
+    let fields = arms[1].pattern.arguments[0]
+        .fields
+        .as_ref()
+        .expect("fields in braces");
+    assert_eq!(fields[0].pattern.number, Some(0));
+}
+
+#[test]
 fn needs_a_comma_between_fields_of_a_pattern_on_the_same_line() {
     let message = parse_error(
         "context Test {\nfn f(): Int = match found {\n    Blocked { at  reason } -> at\n}\n}",

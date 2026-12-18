@@ -1,11 +1,13 @@
 //! `match`, written as a chain of `if`s so a `break` inside an arm still
 //! ends the loop around it. A last arm of `_` is the final `else`. A
 //! pattern inside another's brackets or braces adds its own test with `&&`.
+//! A whole number is tested with `==`.
 
 use croft_analysis::symbols::SymbolKind;
 use croft_analysis::Type;
 use croft_syntax::ast::{Expr, MatchArm, Pattern};
 
+use super::range::c_number;
 use super::Writer;
 use crate::names::{c_field, c_member_name, c_name, error_code};
 use crate::types::bounds::is_string;
@@ -87,6 +89,17 @@ impl<'g, 'a> Writer<'g, 'a> {
     fn arms(&mut self, subject: &Expr, arms: &[MatchArm], ty: &Type, result: Option<&str>) {
         let (subject, subject_type) = self.eval(subject, None);
 
+        // A number worked out, such as `n * 2`, is worked out once, when
+        // more than one arm tests it.
+        let subject = match subject_type == Type::Int && arms.len() > 2 && !is_place(&subject) {
+            true => {
+                let kept = self.temp(&subject_type);
+                self.line(format!("{kept} = {subject};"));
+                kept
+            }
+            false => subject,
+        };
+
         for (index, arm) in arms.iter().enumerate() {
             let (test, bindings) = self.arm_test(&subject, &subject_type, &arm.pattern);
 
@@ -166,8 +179,8 @@ impl<'g, 'a> Writer<'g, 'a> {
         (test, bindings)
     }
 
-    /// Adds the tests that `subject`, of type `ty`, is the variant
-    /// `pattern` names, and those for the patterns inside its brackets, and
+    /// Adds the tests that `subject`, of type `ty`, is the number or the
+    /// variant `pattern` names, and those for the patterns inside its brackets, and
     /// what each name it binds refers to.
     fn pattern_test(
         &mut self,
@@ -177,6 +190,11 @@ impl<'g, 'a> Writer<'g, 'a> {
         tests: &mut Vec<String>,
         bindings: &mut Vec<Binding>,
     ) {
+        if let Some(number) = pattern.number {
+            tests.push(format!("{subject} == {}", c_number(number)));
+            return;
+        }
+
         let (test, fields) = self.variant_test(subject, ty, &pattern.path.last().name);
         tests.push(test);
 
@@ -304,4 +322,11 @@ impl<'g, 'a> Writer<'g, 'a> {
             _ => ("0".to_string(), Vec::new()),
         }
     }
+}
+
+/// Whether `c` is a name or a place, such as `v_bay` or `t.value`, which
+/// costs nothing to read again.
+fn is_place(c: &str) -> bool {
+    c.chars()
+        .all(|ch| ch.is_ascii_alphanumeric() || "_.[]".contains(ch))
 }
