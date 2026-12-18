@@ -103,7 +103,9 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.line(format!("{place}.length = 0;"));
 
         if self.gen.sizes.index(ty).is_some() {
-            self.line(format!("croft_clear({place}.slots, sizeof {place}.slots);"));
+            self.line(format!(
+                "croft_clear({place}.slots, sizeof ({place}.slots));"
+            ));
         }
     }
 

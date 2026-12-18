@@ -469,7 +469,7 @@ unsigned long croft_float_hash(double value)
     if (value == 0) {
         return 0;
     }
-    for (index = 0; index < sizeof value; index++) {
+    for (index = 0; index < sizeof (value); index++) {
         hash = (hash << 5) + hash + bytes[index];
     }
     return hash;
@@ -776,17 +776,17 @@ void croft_console_read_line(croft_bool *present, char *out, croft_length *lengt
         /* fgets leaves the bytes past the zero it ends with alone, so the
            "\n"s set here show which zero is its end when the line holds a
            zero byte of its own. */
-        memset(part, '\n', sizeof part);
-        if (fgets(part, (int) sizeof part, stdin) == NULL) {
+        memset(part, '\n', sizeof (part));
+        if (fgets(part, (int) sizeof (part), stdin) == NULL) {
             break;
         }
         read = 1;
         end = strlen(part);
-        while (end + 1 < sizeof part && !(part[end + 1] == '\n' && (end + 2 == sizeof part || part[end + 2] == '\n'))) {
+        while (end + 1 < sizeof (part) && !(part[end + 1] == '\n' && (end + 2 == sizeof (part) || part[end + 2] == '\n'))) {
             end += 1 + strlen(part + end + 1);
         }
         newline = end > 0 && part[end - 1] == '\n';
-        more = !newline && end + 1 == sizeof part;
+        more = !newline && end + 1 == sizeof (part);
         if (newline) {
             end--;
         }

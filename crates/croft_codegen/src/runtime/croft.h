@@ -83,7 +83,7 @@ typedef struct {
    written by a runtime function given CROFT_OUT: where its characters go,
    where its length goes, and how many characters there is room for. */
 #define CROFT_VIEW(s) croft_string_view_from((s).text, (s).length)
-#define CROFT_OUT(s) (s).text, &(s).length, (croft_length) sizeof (s).text
+#define CROFT_OUT(s) (s).text, &(s).length, (croft_length) sizeof ((s).text)
 
 #ifndef CROFT_BYTES_CAPACITY
 #define CROFT_BYTES_CAPACITY 64
@@ -105,7 +105,7 @@ typedef struct {
 } croft_bytes_view;
 
 #define CROFT_BYTES_VIEW(b) croft_bytes_view_from((b).items, (b).length)
-#define CROFT_BYTES_OUT(b) (b).items, &(b).length, (croft_length) sizeof (b).items
+#define CROFT_BYTES_OUT(b) (b).items, &(b).length, (croft_length) sizeof ((b).items)
 
 /* Where a save is written: the values of Bytes of any size, where their
    length goes, and how many values there is room for. */
@@ -146,7 +146,7 @@ typedef struct {
 #ifdef __Z88DK
 #define CROFT_HAS_ROOM(s) 0
 #else
-#define CROFT_HAS_ROOM(s) ((s).length < (croft_length) sizeof (s).text)
+#define CROFT_HAS_ROOM(s) ((s).length < (croft_length) sizeof ((s).text))
 #endif
 
 /* The slot a key's hash points to first in a large map's or set's hash

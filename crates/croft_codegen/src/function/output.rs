@@ -75,7 +75,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             let name = declared_name(declaration);
 
             if self.cleared_first.iter().any(|cleared| cleared == name) {
-                out.push_str(&format!("    croft_clear(&{name}, sizeof {name});\n"));
+                out.push_str(&format!("    croft_clear(&{name}, sizeof ({name}));\n"));
             }
         }
 
