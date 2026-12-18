@@ -13,18 +13,24 @@
 //! files import from, call ports from or name in full, those holding an
 //! adapter `croft.toml` binds, and whatever those reach in turn. A package's
 //! `domain` is never read.
+//!
+//! A package can use packages of its own. The program and each package may
+//! only use the packages their own croft.toml lists: one a package reaches
+//! through another isn't theirs to import, so it can be dropped or moved
+//! without breaking them.
 
 use std::collections::{BTreeSet, HashMap};
 
 use croft_syntax::ast::{ContextItem, File, FunctionDecl, Identifier, Path};
-use croft_syntax::Diagnostic;
+use croft_syntax::{Diagnostic, Span};
 
 use crate::standard::STANDARD_PREFIX;
 
 /// Renames the package contexts in `files` with their packages' prefixes,
 /// drops the package contexts the program doesn't reach, and reports a
-/// context of the program's own that takes a package's prefix, or `Std`,
-/// as its name. `bound` holds the adapters `croft.toml` binds.
+/// context that takes a package's prefix, or `Std`, as its name, and a
+/// package used by a file whose croft.toml doesn't list it. `bound` holds
+/// the adapters `croft.toml` binds.
 pub fn add_package_contexts(files: &mut Vec<File>, bound: &[String]) -> Vec<Diagnostic> {
     let mut own: HashMap<String, BTreeSet<String>> = HashMap::new();
 
@@ -37,11 +43,13 @@ pub fn add_package_contexts(files: &mut Vec<File>, bound: &[String]) -> Vec<Diag
         own.entry(prefix.clone()).or_default().extend(names);
     }
 
-    let errors = clashing_names(files, &own);
+    let mut errors = clashing_names(files, &own);
 
     if own.is_empty() {
         return errors;
     }
+
+    errors.extend(unlisted_packages(files, &own));
 
     for file in files.iter_mut() {
         let Some(prefix) = file.package.clone() else {
@@ -75,28 +83,68 @@ pub fn add_package_contexts(files: &mut Vec<File>, bound: &[String]) -> Vec<Diag
     errors
 }
 
-/// A context of the program's own named like a package's prefix, or `Std`:
-/// `Money.Pricing` would then name both a package's context and something
-/// inside the program's `Money`, and their C names would clash.
+/// A context named like a package's prefix, or `Std`: `Money.Pricing`
+/// would then name both a package's context and something inside the
+/// other `Money`, and their C names could clash. This holds in packages
+/// too, for every package the program uses.
 fn clashing_names(files: &[File], own: &HashMap<String, BTreeSet<String>>) -> Vec<Diagnostic> {
-    let program_contexts = (files.iter())
-        .filter(|file| file.package.is_none())
-        .flat_map(|file| &file.contexts);
+    let contexts = files.iter().flat_map(|file| &file.contexts);
 
     let mut errors = Vec::new();
 
-    for context in program_contexts {
+    for context in contexts {
         let name = &context.name.name;
 
         let message = if name == STANDARD_PREFIX {
             format!("a context can't be called `{name}`, because the standard contexts are imported by that name")
         } else if own.contains_key(name) {
-            format!("a context can't be called `{name}`, because the program imports a package by that name")
+            format!("a context can't be called `{name}`, because the program uses a package by that name")
         } else {
             continue;
         };
 
         errors.push(Diagnostic::new(message, context.name.span));
+    }
+
+    errors
+}
+
+/// Each name in a file that reaches into a package its croft.toml doesn't
+/// list in `[dependencies]`. A file's own package is always its to use.
+fn unlisted_packages(files: &[File], own: &HashMap<String, BTreeSet<String>>) -> Vec<Diagnostic> {
+    let mut errors = Vec::new();
+
+    for file in files {
+        let Some(uses) = &file.uses_packages else {
+            continue;
+        };
+
+        for (text, span) in named_where(file) {
+            let Some((prefix, _)) = text.split_once('.') else {
+                continue;
+            };
+
+            let is_package = own.contains_key(prefix);
+            let allowed =
+                file.package.as_deref() == Some(prefix) || uses.iter().any(|used| used == prefix);
+
+            // A name inside the file's own package, such as `Rates.Rate`,
+            // starts with one of its contexts, not a prefix.
+            let inside = (file.package.as_ref())
+                .and_then(|mine| own.get(mine))
+                .is_some_and(|mine| mine.contains(prefix));
+
+            if !is_package || allowed || inside {
+                continue;
+            }
+
+            let message = match &file.package {
+                Some(package) => format!("`{text}` is in a package that the croft.toml of `{package}` doesn't list in [dependencies]. Add it there to use it"),
+                None => format!("`{text}` is in a package that this project's croft.toml doesn't list in [dependencies]. Add it there to use it"),
+            };
+
+            errors.push(Diagnostic::new(message, span));
+        }
     }
 
     errors
@@ -174,16 +222,26 @@ fn reached(
 /// Every name in `file` that can lead to another context: what it imports
 /// from, calls ports from, names in full, and its domain's context map.
 fn named(file: &File) -> Vec<String> {
+    named_where(file)
+        .into_iter()
+        .map(|(text, _)| text)
+        .collect()
+}
+
+/// The names `named` gives, each with where it's written.
+fn named_where(file: &File) -> Vec<(String, Span)> {
     let mut items: Vec<ContextItem> = (file.contexts.iter())
         .flat_map(|context| context.items.clone())
         .collect();
 
-    let mut names: Vec<String> = froms(&mut items)
+    let written = |path: &Path| (path.text(), path.span());
+
+    let mut names: Vec<(String, Span)> = froms(&mut items)
         .into_iter()
-        .map(|from| from.text())
+        .map(|from| written(from))
         .collect();
 
-    names.extend(file.dotted_names.iter().map(Path::text));
+    names.extend(file.dotted_names.iter().map(written));
 
     for domain in &file.domains {
         let calls = domain
@@ -191,9 +249,14 @@ fn named(file: &File) -> Vec<String> {
             .iter()
             .filter_map(|called| called.from.as_ref());
 
-        names.extend(domain.imports.iter().map(|import| import.from.text()));
-        names.extend(calls.map(Path::text));
-        names.extend(domain.contexts.iter().map(|context| context.name.clone()));
+        names.extend(domain.imports.iter().map(|import| written(&import.from)));
+        names.extend(calls.map(written));
+        names.extend(
+            domain
+                .contexts
+                .iter()
+                .map(|context| (context.name.clone(), context.span)),
+        );
     }
 
     names

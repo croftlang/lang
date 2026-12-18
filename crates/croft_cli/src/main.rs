@@ -11,12 +11,14 @@ mod lsp;
 mod measure;
 mod optimise;
 mod project;
+mod resolve;
 mod run;
 mod size;
 mod stack;
 mod style;
 mod table;
 mod targets;
+mod update;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -46,6 +48,9 @@ Usage:
     croft add <git address> [path]
                         Add the newest version of a package to croft.toml's
                         [dependencies], fetch it and lock it in croft.lock
+    croft update [name]
+                        Move the project's packages from git, or just one,
+                        to the newest compatible version
     croft fmt [path] [--check]
                         Lay out the source files in the Croft style, or with
                         --check, list the ones that aren't
@@ -74,6 +79,7 @@ fn main() -> ExitCode {
         "size" => size::size(rest),
         "fmt" => format::format(rest),
         "add" => add::add(rest),
+        "update" => update::update(rest),
         "run" => match run::run(rest) {
             Ok(0) => Ok(()),
             Ok(code) => return ExitCode::from(u8::try_from(code).unwrap_or(1)),

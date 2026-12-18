@@ -979,7 +979,8 @@ and imports its contexts with the package's name in front, in PascalCase:
 `import { duty } from Tariffs.Customs`. Inside the package, its contexts name each other without it. Only
 the contexts the program reaches are read, and the package's domain and
 targets are left out. Its `[adapter.<name>]` tables come with it, so a
-program builds the C an adapter needs only on targets that bind it.
+program builds the C an adapter needs only on targets that bind it. A package can list packages of its own. The program gets one version of each,
+the highest of the lowest versions asked for.
 
 ### Lock file
 `croft.lock`, beside the project file, written by Croft: for each package

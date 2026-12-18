@@ -132,6 +132,7 @@ pub fn instance_file(request: &Request, files: &[File], source: SourceId) -> Opt
         domains: Vec::new(),
         dotted_names: Vec::new(),
         package: None,
+        uses_packages: None,
     })
 }
 

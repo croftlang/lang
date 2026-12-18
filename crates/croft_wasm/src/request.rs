@@ -146,6 +146,7 @@ pub fn handle_request(request: &str) -> String {
             name: file.name,
             text: file.text,
             package: None,
+            uses_packages: None,
         })
         .collect();
 

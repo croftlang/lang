@@ -374,4 +374,8 @@ pub struct File {
     /// uses. Nothing for the program's own files. The parser leaves it
     /// empty; whoever reads the package fills it in.
     pub package: Option<String>,
+    /// The prefixes of the packages the file's package, or the program for
+    /// its own files, lists in `[dependencies]`: the only packages it may
+    /// use. `None` when nothing says, and then any package may be used.
+    pub uses_packages: Option<Vec<String>>,
 }

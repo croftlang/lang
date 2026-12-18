@@ -121,7 +121,7 @@ fn a_context_cant_take_a_package_prefix_or_std() {
 
         let expected = match name {
             "Std" => "a context can't be called `Std`, because the standard contexts are imported by that name",
-            _ => "a context can't be called `Money`, because the program imports a package by that name",
+            _ => "a context can't be called `Money`, because the program uses a package by that name",
         };
 
         assert_eq!(errors_with_money(&[&program, &own]), [expected]);

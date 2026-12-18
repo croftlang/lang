@@ -179,34 +179,124 @@ pub fn fetch(
 /// The newest version tagged in the repository at `address`, with the
 /// text of `croft.toml` at that tag, for `croft add`.
 pub fn newest_version(address: &str) -> Result<(String, String), String> {
-    let cache = cache_folder()?;
-    let repository = update_repository(&cache, address)?;
+    let versions = tagged_versions(address)?;
 
-    let tags = git(&repository, &["tag", "--list", "v*"])?;
-
-    let newest = (tags.lines())
-        .filter_map(|tag| {
-            let version = tag.strip_prefix('v')?;
-            let numbers: Vec<u64> = (version.split('.').map(str::parse))
-                .collect::<Result<_, _>>()
-                .ok()?;
-
-            (numbers.len() == 3).then(|| (numbers, version.to_string()))
-        })
-        .max_by(|a, b| a.0.cmp(&b.0));
-
-    let Some((_, version)) = newest else {
+    let Some(version) = versions.last() else {
         return Err(format!(
             "`{address}` has no version tags, such as `v0.1.0`, so there's nothing to add"
         ));
     };
+
+    let repository = repository_folder(&cache_folder()?, address);
 
     let manifest =
         git(&repository, &["show", &format!("v{version}:croft.toml")]).map_err(|_| {
             format!("`{address}` has no croft.toml at `v{version}`, so it isn't a package")
         })?;
 
-    Ok((version, manifest))
+    Ok((version.clone(), manifest))
+}
+
+/// Every version the repository at `address` has a tag for, oldest first,
+/// fetched from it now.
+pub fn tagged_versions(address: &str) -> Result<Vec<String>, String> {
+    let cache = cache_folder()?;
+    let repository = update_repository(&cache, address)?;
+
+    let tags = git(&repository, &["tag", "--list", "v*"])?;
+
+    let mut versions: Vec<String> = (tags.lines())
+        .filter_map(|tag| tag.strip_prefix('v'))
+        .filter(|version| version_numbers(version).is_some())
+        .map(str::to_string)
+        .collect();
+
+    versions.sort_by_key(|version| version_numbers(version));
+
+    Ok(versions)
+}
+
+/// The text of the croft.toml of the package `name` at `version`, which
+/// says what it uses. It's read from the cache when the cache has it, so a
+/// version that isn't the one built still needs no network once seen.
+pub fn manifest_at(
+    name: &str,
+    address: &str,
+    version: &str,
+    lock: &Lock,
+    fetching: Fetching,
+) -> Result<String, String> {
+    let cache = cache_folder()?;
+
+    let locked = (lock.find(name))
+        .filter(|locked| locked.git == address && locked.version == version)
+        .map(|locked| version_folder(&cache, name, version, &locked.commit));
+
+    if let Some(folder) = locked.filter(|folder| finished_hash(folder).is_some()) {
+        if let Ok(text) = fs::read_to_string(folder.join("croft.toml")) {
+            return Ok(text);
+        }
+    }
+
+    let repository = repository_folder(&cache, address);
+    let tag = format!("v{version}");
+
+    if repository.join("HEAD").is_file() && tag_commit(&repository, &tag).is_some() {
+        return show_manifest(&repository, name, address, &tag);
+    }
+
+    if fetching == Fetching::Never {
+        return Err(format!(
+            "package `{name}` {version} hasn't been fetched yet: run `croft check` to fetch it"
+        ));
+    }
+
+    let repository = update_repository(&cache, address)?;
+
+    if tag_commit(&repository, &tag).is_none() {
+        return Err(format!(
+            "package `{name}` has no tag `{tag}` at `{address}`, so version {version} can't be fetched"
+        ));
+    }
+
+    show_manifest(&repository, name, address, &tag)
+}
+
+/// The croft.toml at `tag` in the repository.
+fn show_manifest(
+    repository: &Path,
+    name: &str,
+    address: &str,
+    tag: &str,
+) -> Result<String, String> {
+    git(repository, &["show", &format!("{tag}:croft.toml")]).map_err(|_| {
+        format!(
+            "package `{name}` has no croft.toml at `{tag}` in `{address}`, so it isn't a package"
+        )
+    })
+}
+
+/// A version's three numbers, or `None` when it isn't three whole numbers.
+pub fn version_numbers(version: &str) -> Option<(u64, u64, u64)> {
+    let mut parts = version.split('.').map(str::parse::<u64>);
+
+    let numbers = (
+        parts.next()?.ok()?,
+        parts.next()?.ok()?,
+        parts.next()?.ok()?,
+    );
+
+    parts.next().is_none().then_some(numbers)
+}
+
+/// Whether one version can stand in for another: the same first number,
+/// and before 1.0.0 the same second number too, as in semantic versioning.
+pub fn compatible(a: &str, b: &str) -> bool {
+    let (Some(a), Some(b)) = (version_numbers(a), version_numbers(b)) else {
+        return false;
+    };
+
+    a.0 == b.0 && (a.0 != 0 || a.1 == b.1)
 }
 
 /// The cache shared by every project on the machine: `CROFT_PACKAGES`, or
@@ -247,9 +337,7 @@ fn finished_hash(folder: &Path) -> Option<String> {
 /// The bare clone of `address` in the cache, made or brought up to date
 /// with every tag, moved ones included, so a moved tag can be seen.
 fn update_repository(cache: &Path, address: &str) -> Result<PathBuf, String> {
-    let repository = cache
-        .join("git")
-        .join(&hex(&Sha256::digest(address.as_bytes()))[..16]);
+    let repository = repository_folder(cache, address);
 
     if !repository.join("HEAD").is_file() {
         fs::create_dir_all(cache.join("git"))
@@ -277,6 +365,13 @@ fn update_repository(cache: &Path, address: &str) -> Result<PathBuf, String> {
     .map_err(|error| format!("can't fetch `{address}`: {error}"))?;
 
     Ok(repository)
+}
+
+/// Where the bare clone of `address` is kept in the cache.
+fn repository_folder(cache: &Path, address: &str) -> PathBuf {
+    cache
+        .join("git")
+        .join(&hex(&Sha256::digest(address.as_bytes()))[..16])
 }
 
 /// The commit `tag` points at, if the repository has it.
@@ -442,6 +537,16 @@ mod tests {
         assert!(!is_safe_path("a/../../b"));
         assert!(!is_safe_path("/etc/passwd"));
         assert!(!is_safe_path("c:/x"));
+    }
+
+    #[test]
+    fn tells_compatible_versions() {
+        assert!(compatible("1.2.0", "1.9.3"));
+        assert!(!compatible("1.4.0", "2.0.0"));
+        assert!(compatible("0.2.0", "0.2.5"));
+        assert!(!compatible("0.1.0", "0.2.0"));
+        assert_eq!(version_numbers("1.10.2"), Some((1, 10, 2)));
+        assert_eq!(version_numbers("1.2"), None);
     }
 
     #[test]
