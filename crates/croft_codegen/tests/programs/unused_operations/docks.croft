@@ -1,7 +1,11 @@
 // A port with an operation the program never calls, and a function nothing
 // calls. Neither has any C in program.c, and nor do the checks of the
-// operation's arguments and contract.
+// operation's arguments and contract. The functions the context and its
+// `Scales` service export stay, though nothing in Croft calls them, since C
+// outside the program may.
 context Docks
+
+export { weigh, Scales }
 
 port Crane {
   fn lift(weight: Int where Range(1, 40)): Int
@@ -24,6 +28,22 @@ adapter HarbourCrane for Crane {
 
 // Nothing calls this.
 fn unloaded(weight: Int where Range(1, 40)): Int = weight * 2
+
+// Nothing in Croft calls this, but the context exports it.
+fn weigh(weight: Int where Range(1, 40)): Int = tared(weight) + 1
+
+// Only `weigh` calls this.
+fn tared(weight: Int): Int = weight * 3
+
+service Scales {
+  export { reading }
+
+  // Nothing in Croft calls this, but the service exports it.
+  fn reading(weight: Int where Range(1, 40)): Int = weigh(weight) * 10
+
+  // Nothing calls this, and the service doesn't export it.
+  fn zeroed(): Int = 0
+}
 
 service Start {
   fn run(): Unit {
