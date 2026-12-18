@@ -81,19 +81,16 @@ fn update_in(folder: &Path, names: &[String]) -> Result<(), String> {
             .filter(|version| compatible(version, &locked.version))
             .max_by_key(|version| version_numbers(version));
 
-        if let Some(newer) = versions
-            .last()
-            .filter(|newer| !compatible(newer, &locked.version))
-        {
-            held_back.push(format!(
-                "{} {newer} is out too, but it isn't compatible with {}. To move to it, change its version in croft.toml.",
-                locked.name, locked.version
-            ));
-        }
-
         let Some(newest) = newest.cloned() else {
             continue;
         };
+
+        if let Some(newer) = versions.last().filter(|newer| !compatible(newer, &newest)) {
+            held_back.push(format!(
+                "{} {newer} is out too, but it isn't compatible with {}. To move to it, change its version in croft.toml.",
+                locked.name, newest
+            ));
+        }
 
         let from = listed.clone().unwrap_or_else(|| locked.version.clone());
 

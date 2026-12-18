@@ -78,6 +78,10 @@ fn with_dependency(text: &str, name: &str, address: &str, version: &str) -> Resu
         .parse()
         .map_err(|error| format!("croft.toml doesn't read: {error}"))?;
 
+    if !document.contains_key("dependencies") {
+        add_dependencies_table(&mut document);
+    }
+
     let dependencies = document
         .entry("dependencies")
         .or_insert_with(|| Item::Table(Table::new()))
@@ -95,6 +99,39 @@ fn with_dependency(text: &str, name: &str, address: &str, version: &str) -> Resu
     dependencies.insert(name, toml_edit::value(package));
 
     Ok(document.to_string())
+}
+
+/// Adds an empty `[dependencies]` table straight after `[package]`, before
+/// any `[target]` or `[adapter]` table, where people expect to find it.
+fn add_dependencies_table(document: &mut DocumentMut) {
+    let after = (document.get("package"))
+        .and_then(Item::as_table)
+        .and_then(Table::position)
+        .unwrap_or(0);
+
+    // Tables are written in position order, so make room after `[package]`.
+    shift_tables_after(document.as_table_mut(), after);
+
+    let mut table = Table::new();
+    table.set_position(after + 1);
+    document.insert("dependencies", Item::Table(table));
+}
+
+/// Moves every table in `table`, and the tables inside them, such as
+/// `[target.desktop]` inside `target`, one place later when it comes after
+/// `after`.
+fn shift_tables_after(table: &mut Table, after: usize) {
+    for (_, item) in table.iter_mut() {
+        let Some(inner) = item.as_table_mut() else {
+            continue;
+        };
+
+        if let Some(position) = inner.position().filter(|position| *position > after) {
+            inner.set_position(position + 1);
+        }
+
+        shift_tables_after(inner, after);
+    }
 }
 
 /// Says whether the package `name`, or any package it uses, carries
@@ -174,7 +211,7 @@ mod tests {
 
         assert_eq!(
             added,
-            "[package]\nname = \"shop\" # the shop\n\n[target.desktop]\n\n[dependencies]\nmoney = { git = \"https://example.com/money\", version = \"0.2.0\" }\n"
+            "[package]\nname = \"shop\" # the shop\n\n[dependencies]\nmoney = { git = \"https://example.com/money\", version = \"0.2.0\" }\n\n[target.desktop]\n"
         );
 
         let again = with_dependency(&added, "money", "https://example.com/money", "0.2.0");

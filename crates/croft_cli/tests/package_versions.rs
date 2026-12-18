@@ -242,7 +242,7 @@ fn takes_the_highest_version_asked_for_until_updated() {
     assert!(updated.status.success(), "{errors}");
     assert_eq!(
         out,
-        "Updated money 0.1.0 to 0.1.2\nmoney 0.2.0 is out too, but it isn't compatible with 0.1.1. To move to it, change its version in croft.toml.\n"
+        "Updated money 0.1.0 to 0.1.2\nmoney 0.2.0 is out too, but it isn't compatible with 0.1.2. To move to it, change its version in croft.toml.\n"
     );
 
     let manifest = fs::read_to_string(shop.join("croft.toml")).unwrap();
@@ -311,10 +311,10 @@ fn updates_a_package_reached_through_another_in_the_lock() {
     let (_, errors) = printed(&checked);
 
     assert!(!checked.status.success());
-    assert!(
-        errors.contains("`Money.Pricing` is in a package that this project's croft.toml doesn't list in [dependencies]. Add it there to use it"),
-        "{errors}"
-    );
+    let message = "`Money.Pricing` is in a package that this project's croft.toml doesn't list in [dependencies]. Add it there to use it";
+
+    // Reported once, though the import's `from` is also a name with dots.
+    assert_eq!(errors.matches(message).count(), 1, "{errors}");
 
     fs::remove_dir_all(root).ok();
 }
