@@ -242,7 +242,7 @@ fn takes_the_highest_version_asked_for_until_updated() {
     assert!(updated.status.success(), "{errors}");
     assert_eq!(
         out,
-        "Updated money 0.1.0 to 0.1.2\nmoney 0.2.0 is out too, but it isn't compatible with 0.1.1. To move to it, change its version in croft.toml.\n"
+        "Updated money 0.1.0 to 0.1.2\nmoney 0.2.0 is out too, but it isn't compatible with 0.1.2. To move to it, change its version in croft.toml.\n"
     );
 
     let manifest = fs::read_to_string(shop.join("croft.toml")).unwrap();

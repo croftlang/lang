@@ -133,9 +133,7 @@ pub fn fetch(
     }
 
     if fetching == Fetching::Never {
-        return Err(format!(
-            "package `{name}` {version} hasn't been fetched yet: run `croft check` to fetch it"
-        ));
+        return Err(not_fetched(name, version));
     }
 
     let repository = update_repository(&cache, address)?;
@@ -145,11 +143,7 @@ pub fn fetch(
     })?;
 
     if let Some(locked) = locked.filter(|locked| locked.commit != commit) {
-        return Err(format!(
-            "the tag `{tag}` of package `{name}` has moved since croft.lock was written: it was at {} and is now at {}, so Croft won't use it. If you trust the new commit, take `{name}` out of croft.lock",
-            short(&locked.commit),
-            short(&commit)
-        ));
+        return Err(moved_tag(name, &tag, &locked.commit, &commit));
     }
 
     let folder = version_folder(&cache, name, version, &commit);
@@ -218,7 +212,9 @@ pub fn tagged_versions(address: &str) -> Result<Vec<String>, String> {
 
 /// The text of the croft.toml of the package `name` at `version`, which
 /// says what it uses. It's read from the cache when the cache has it, so a
-/// version that isn't the one built still needs no network once seen.
+/// version that isn't the one built still needs no network once seen. A
+/// locked version is read at its locked commit, never at whatever the tag
+/// points at in the cache now.
 pub fn manifest_at(
     name: &str,
     address: &str,
@@ -227,28 +223,46 @@ pub fn manifest_at(
     fetching: Fetching,
 ) -> Result<String, String> {
     let cache = cache_folder()?;
-
-    let locked = (lock.find(name))
-        .filter(|locked| locked.git == address && locked.version == version)
-        .map(|locked| version_folder(&cache, name, version, &locked.commit));
-
-    if let Some(folder) = locked.filter(|folder| finished_hash(folder).is_some()) {
-        if let Ok(text) = fs::read_to_string(folder.join("croft.toml")) {
-            return Ok(text);
-        }
-    }
-
     let repository = repository_folder(&cache, address);
     let tag = format!("v{version}");
 
+    let locked =
+        (lock.find(name)).filter(|locked| locked.git == address && locked.version == version);
+
+    if let Some(locked) = locked {
+        let folder = version_folder(&cache, name, version, &locked.commit);
+
+        if finished_hash(&folder).is_some() {
+            if let Ok(text) = fs::read_to_string(folder.join("croft.toml")) {
+                return Ok(text);
+            }
+        }
+
+        if has_commit(&repository, &locked.commit) {
+            return show_manifest(&repository, name, address, &locked.commit, &tag);
+        }
+
+        if fetching == Fetching::Never {
+            return Err(not_fetched(name, version));
+        }
+
+        let repository = update_repository(&cache, address)?;
+
+        if has_commit(&repository, &locked.commit) {
+            return show_manifest(&repository, name, address, &locked.commit, &tag);
+        }
+
+        let now = tag_commit(&repository, &tag).unwrap_or_default();
+
+        return Err(moved_tag(name, &tag, &locked.commit, &now));
+    }
+
     if repository.join("HEAD").is_file() && tag_commit(&repository, &tag).is_some() {
-        return show_manifest(&repository, name, address, &tag);
+        return show_manifest(&repository, name, address, &tag, &tag);
     }
 
     if fetching == Fetching::Never {
-        return Err(format!(
-            "package `{name}` {version} hasn't been fetched yet: run `croft check` to fetch it"
-        ));
+        return Err(not_fetched(name, version));
     }
 
     let repository = update_repository(&cache, address)?;
@@ -259,17 +273,43 @@ pub fn manifest_at(
         ));
     }
 
-    show_manifest(&repository, name, address, &tag)
+    show_manifest(&repository, name, address, &tag, &tag)
 }
 
-/// The croft.toml at `tag` in the repository.
+/// The message for a package that isn't in the cache when Croft can't fetch.
+fn not_fetched(name: &str, version: &str) -> String {
+    format!("package `{name}` {version} hasn't been fetched yet: run `croft check` to fetch it")
+}
+
+/// The message for a tag that points somewhere else than croft.lock says.
+fn moved_tag(name: &str, tag: &str, locked: &str, now: &str) -> String {
+    format!(
+        "the tag `{tag}` of package `{name}` has moved since croft.lock was written: it was at {} and is now at {}, so Croft won't use it. If you trust the new commit, take `{name}` out of croft.lock",
+        short(locked),
+        short(now)
+    )
+}
+
+/// Whether the repository in the cache has the commit `commit`.
+fn has_commit(repository: &Path, commit: &str) -> bool {
+    repository.join("HEAD").is_file()
+        && git(
+            repository,
+            &["cat-file", "-e", &format!("{commit}^{{commit}}")],
+        )
+        .is_ok()
+}
+
+/// The croft.toml at `at`, a tag or a commit, in the repository. `tag` is
+/// the version's tag, for the message.
 fn show_manifest(
     repository: &Path,
     name: &str,
     address: &str,
+    at: &str,
     tag: &str,
 ) -> Result<String, String> {
-    git(repository, &["show", &format!("{tag}:croft.toml")]).map_err(|_| {
+    git(repository, &["show", &format!("{at}:croft.toml")]).map_err(|_| {
         format!(
             "package `{name}` has no croft.toml at `{tag}` in `{address}`, so it isn't a package"
         )

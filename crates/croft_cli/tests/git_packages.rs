@@ -186,7 +186,7 @@ fn adds_a_package_and_builds_from_the_cache() {
     let manifest = fs::read_to_string(shop.join("croft.toml")).unwrap();
     assert!(
         manifest.ends_with(&format!(
-            "[dependencies]\nmoney = {{ git = \"{}\", version = \"0.1.0\" }}\n",
+            "[dependencies]\nmoney = {{ git = \"{}\", version = \"0.1.0\" }}\n\n[target.desktop]\n",
             address(&money)
         )),
         "{manifest}"
@@ -242,6 +242,13 @@ fn refuses_a_tag_moved_since_it_was_locked() {
         "context Rates {\n  export { rate }\n\n  fn rate(): Int = 6\n}\n",
     )
     .unwrap();
+    // The moved tag points at a commit whose croft.toml has gone on to the
+    // next version, which once hid the move behind a version mismatch.
+    fs::write(
+        money.join("croft.toml"),
+        "[package]\nname = \"money\"\nversion = \"0.2.0\"\n",
+    )
+    .unwrap();
     commit(&money, "a different rate");
     git(&money, &["tag", "--force", "v0.1.0"]);
     fs::remove_dir_all(root.join("cache")).unwrap();
@@ -255,6 +262,13 @@ fn refuses_a_tag_moved_since_it_was_locked() {
             .contains("the tag `v0.1.0` of package `money` has moved since croft.lock was written"),
         "{errors}"
     );
+
+    // Once the tag is back where croft.lock says, the cache, which saw it
+    // moved, still builds from the locked commit.
+    git(&money, &["tag", "--force", "v0.1.0", "HEAD~1"]);
+
+    let checked = croft(&root, &["check", &shop_path]);
+    assert!(checked.status.success(), "{}", printed(&checked).1);
 
     fs::remove_dir_all(root).ok();
 }
