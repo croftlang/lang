@@ -1,0 +1,9 @@
+[package]
+name = "native_enums"
+
+[target.test]
+main = "Signals.Start.run"
+native = ["natives.c"]
+
+[target.test.adapters]
+Lamp = "NativeLamp"
