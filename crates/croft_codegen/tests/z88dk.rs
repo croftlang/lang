@@ -987,3 +987,29 @@ fn reads_open_files_in_parts_where_int_has_16_bits() {
 
     fs::remove_dir_all(z80).ok();
 }
+
+/// Natives given narrow numbers build and run where `int` has 16 bits,
+/// where `croft_ranged_*` are narrow types: natives.c declares each with the
+/// types program.h gives it, so a wrong one doesn't build, and each number
+/// reaches the native whole.
+#[test]
+fn gives_natives_narrow_numbers_where_int_has_16_bits() {
+    if !has_c_compiler() || !has_z88dk() {
+        eprintln!("skipping: no C compiler, or no docker with the {IMAGE} image");
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/narrow_natives");
+    let z80 = generate_for_z80(&source, "test", "narrow_natives_z88dk");
+
+    fs::copy(source.join("natives.c"), z80.join("natives.c")).expect("the natives");
+
+    let found = run_on_z88dk_linking(&z80, "natives.c", &[""]);
+
+    assert_eq!(
+        found,
+        vec![(Some(0), "95570\n-8 300\n8 -8\n270004\n6".to_string())]
+    );
+
+    fs::remove_dir_all(z80).ok();
+}

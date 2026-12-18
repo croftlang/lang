@@ -182,6 +182,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
                         self.gen.note_number_size(name.span, width);
                         self.bind(&name.name, variable.clone(), ty);
+                        self.note_written_range(&variable, declared);
                         self.note_range(&variable, given.unwrap_or(checked));
                         self.check_let_given(&name.name, given);
                         self.note_range(&variable, checked);
@@ -210,6 +211,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                             self.line(format!("{variable} = {whole};"));
                             self.gen.note_number_size(name.span, width);
                             self.bind(&name.name, variable.clone(), ty);
+                            self.note_written_range(&variable, declared);
                             self.note_range(&variable, checked);
                             continue;
                         }
@@ -302,6 +304,10 @@ impl<'g, 'a> Writer<'g, 'a> {
                     // The function's own result is left out: an early return
                     // writes other values into it.
                     let kept = kept.filter(|c| c != "(*out)" && is_plain_read(c));
+
+                    if let Some(c) = &kept {
+                        self.note_written_range(c, declared);
+                    }
 
                     if let (Some(checked), Some(c)) = (checked, kept) {
                         self.note_range(&c, checked);

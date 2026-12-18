@@ -1,0 +1,9 @@
+[package]
+name = "narrow_natives"
+
+[target.test]
+main = "Start.run"
+native = ["natives.c"]
+
+[target.test.adapters]
+Crane = "NativeCrane"

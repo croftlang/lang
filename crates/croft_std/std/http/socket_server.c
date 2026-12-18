@@ -646,7 +646,7 @@ static void run_workers(long count, croft_int port_number)
 }
 #endif
 
-void croft_server_listen(croft_int port_number, croft_result_unit_error *out)
+void croft_server_listen(croft_ranged_u16 port_number, croft_result_unit_error *out)
 {
     croft_u16 error = 0;
 

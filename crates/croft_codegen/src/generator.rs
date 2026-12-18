@@ -8,6 +8,7 @@ use croft_analysis::types::Resolved;
 use croft_analysis::{Facts, Model, Program, Type};
 
 use crate::program::inference::{Inferred, Seen};
+use crate::program::natives::NativeCall;
 use crate::program::serialize::Serializer;
 use crate::report::{InferredValue, StaticDeclared};
 use crate::size_hints::Observed;
@@ -69,8 +70,9 @@ pub struct Generator<'a> {
     pub(crate) long_texts: RefCell<Vec<String>>,
     /// The sizes of `croft_bytes_N` the program uses, as `texts` for strings.
     pub(crate) byte_sizes: RefCell<std::collections::BTreeSet<i64>>,
-    /// Native C functions called by adapters, with their prototypes.
-    pub(crate) natives: RefCell<Vec<(String, String)>>,
+    /// Each call an adapter makes to native C, which its prototype is
+    /// written from.
+    pub(crate) natives: RefCell<Vec<NativeCall>>,
     /// What each function and translation gives back, with the bounds of its
     /// strings worked out from its body. One that isn't here gives back
     /// its declared type.
@@ -426,7 +428,7 @@ pub(crate) struct SavedState {
     checked_types: HashSet<Resolved>,
     texts: std::collections::BTreeSet<i64>,
     byte_sizes: std::collections::BTreeSet<i64>,
-    natives: Vec<(String, String)>,
+    natives: Vec<NativeCall>,
     constraint_copies: (Vec<ConstraintCopy>, HashMap<String, bool>),
 }
 

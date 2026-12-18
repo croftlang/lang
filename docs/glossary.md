@@ -954,7 +954,9 @@ variant's fields have none, since they are given like arguments.
 
 ### Native
 Calls a C function from an adapter: `native terminal_next_report()`.
-Only allowed inside adapters.
+Only allowed inside adapters. Its prototype in `program.h` is written from
+the calls: a whole number whose own `Range` fits 8 or 16 bits is passed as
+the `croft_ranged_*` type that holds it, and any other as a `croft_int`.
 
 ### Translation
 The anti-corruption layer: maps one context's term to another's, such as

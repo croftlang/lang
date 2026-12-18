@@ -10,6 +10,7 @@ use super::block::is_plain_read;
 use super::map::sets_nothing;
 use super::{Into, Writer};
 use crate::names::{c_name, c_parameter};
+use crate::program::natives::{NativeCall, NativeParameter};
 use crate::program::proven_ranges::{CHECKED, PROVEN};
 use crate::types::bounds::{is_bytes, unbounded};
 
@@ -333,14 +334,23 @@ impl<'g, 'a> Writer<'g, 'a> {
             let ty = self.type_of(&argument.value, None);
 
             if ty == Type::String {
-                parameters.push("croft_string_view".to_string());
+                parameters.push(other("croft_string_view"));
                 passed.push(self.view(&argument.value));
                 continue;
             }
 
             if is_bytes(&ty) {
-                parameters.push("croft_bytes_view".to_string());
+                parameters.push(other("croft_bytes_view"));
                 passed.push(self.bytes_view(&argument.value));
+                continue;
+            }
+
+            // A whole number with a `Range` is given in a type that holds
+            // it, which C converts it to as it's passed. Its `Range` was
+            // checked where it was made, so none is cut short.
+            if ty == Type::Int {
+                parameters.push(NativeParameter::Whole(self.written_range(&argument.value)));
+                passed.push(self.value(&argument.value, &Type::Int));
                 continue;
             }
 
@@ -359,11 +369,11 @@ impl<'g, 'a> Writer<'g, 'a> {
             let c = self.convert(c, &kept, &ty);
             let c_type = self.gen.c_type(&ty);
 
-            parameters.push(if self.gen.is_scalar(&ty) {
+            parameters.push(NativeParameter::Other(if self.gen.is_scalar(&ty) {
                 c_type
             } else {
                 format!("const {c_type} *")
-            });
+            }));
 
             passed.push(self.pass(c, &ty));
         }
@@ -376,12 +386,15 @@ impl<'g, 'a> Writer<'g, 'a> {
         // wanted, but `Bytes` in the size wanted, as `Storage.load` has room
         // for the largest save.
         let result = want.map_or(Type::Unit, full_keeping_bytes);
-        parameters.push(format!("{} *", self.gen.c_type(&result)));
+        parameters.push(NativeParameter::Other(format!(
+            "{} *",
+            self.gen.c_type(&result)
+        )));
 
-        self.gen.natives.borrow_mut().push((
-            function.to_string(),
-            format!("void {function}({});", parameters.join(", ")),
-        ));
+        self.gen.natives.borrow_mut().push(NativeCall {
+            name: function.to_string(),
+            parameters,
+        });
 
         self.call_to(function, passed, &result, into)
     }
@@ -392,7 +405,7 @@ impl<'g, 'a> Writer<'g, 'a> {
     fn native_bytes(
         &mut self,
         function: &str,
-        (mut passed, mut parameters): (Vec<String>, Vec<String>),
+        (mut passed, mut parameters): (Vec<String>, Vec<NativeParameter>),
         wanted: &Type,
         into: Into<'_>,
     ) -> String {
@@ -409,7 +422,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             "{writer} = croft_bytes_writer_to(CROFT_BYTES_OUT({bytes}));"
         ));
 
-        parameters.push("croft_bytes_writer *".to_string());
+        parameters.push(other("croft_bytes_writer *"));
         passed.push(format!("&{writer}"));
 
         let outcome = match &wanted {
@@ -419,17 +432,20 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         let done = outcome.as_ref().map(|outcome| {
             let done = self.temp(outcome);
-            parameters.push(format!("{} *", self.gen.c_type(outcome)));
+            parameters.push(NativeParameter::Other(format!(
+                "{} *",
+                self.gen.c_type(outcome)
+            )));
             passed.push(format!("&{done}"));
             done
         });
 
         self.line(format!("{function}({});", passed.join(", ")));
 
-        self.gen.natives.borrow_mut().push((
-            function.to_string(),
-            format!("void {function}({});", parameters.join(", ")),
-        ));
+        self.gen.natives.borrow_mut().push(NativeCall {
+            name: function.to_string(),
+            parameters,
+        });
 
         let Some(done) = done else {
             return temp;
@@ -440,6 +456,11 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         temp
     }
+}
+
+/// A native's parameter of the C type `c_type`.
+fn other(c_type: &str) -> NativeParameter {
+    NativeParameter::Other(c_type.to_string())
 }
 
 /// `ty` with every string and list full, as `unbounded` makes it, but each

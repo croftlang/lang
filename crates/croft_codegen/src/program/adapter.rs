@@ -149,6 +149,18 @@ impl<'a> Generator<'a> {
                     writer.line(&call);
                 }
 
+                // A native given a parameter takes it in a type that holds
+                // its `Range` from the port, checked by the line above.
+                let written: Vec<&[ConstraintUse]> = checked
+                    .iter()
+                    .map(|(_, _, constraints, _)| *constraints)
+                    .collect();
+                let ranges = self.parameter_ranges(&port.context, &renamed, &written);
+
+                for ((name, _), range) in renamed.iter().zip(ranges) {
+                    writer.note_written_range(&c_parameter(name), range);
+                }
+
                 if let Some(call) = self.contract_check(
                     &function,
                     &place,

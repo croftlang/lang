@@ -40,7 +40,8 @@ typedef short croft_i16;
 typedef croft_int croft_i32;
 
 /* A whole-number parameter whose Range fits a narrower type, once it's been
-   checked. Where int has 16 bits (the Z80) it's kept in that type, so its
+   checked, and a whole number with such a Range given to native C, whose
+   prototype in program.h names these. Where int has 16 bits (the Z80) it's kept in that type, so its
    arithmetic is worked out in an int rather than a 32-bit long. Where int
    is wider, a narrow type would only add conversions, so it's a croft_int. */
 #if INT_MAX > 32767

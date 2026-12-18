@@ -444,6 +444,73 @@ impl<'g, 'a> Writer<'g, 'a> {
         Span::new(low, high).within(Span::new(WHOLE_LOW, WHOLE_HIGH))
     }
 
+    /// The `Range` written for a whole number a native is given, when it has
+    /// one whose ends are constants: a parameter, `let` or loop counter's
+    /// own, a field's, or the result's of the function called. It holds,
+    /// since each is checked where the number is made: a parameter as the
+    /// operation starts (or by every caller, when they prove it), a `let`
+    /// or field when it's given a value, and a result before it's given
+    /// back. Anything else, such as a literal or a sum, has none, so a
+    /// native's types follow only what the program declares.
+    pub fn written_range(&self, value: &Expr) -> Option<Span> {
+        if self.type_of(value, None) != Type::Int {
+            return None;
+        }
+
+        match &value.kind {
+            ExprKind::Name(name) => match self.gen.facts.meaning(value.id) {
+                Some(Meaning::OwnField) => {
+                    let own = self.own.as_ref()?;
+
+                    // An adapter's fields are its own, with no type to
+                    // look them up in.
+                    let Some(owner) = &own.owner else {
+                        let (low, high) = declared_range(
+                            self.gen.program,
+                            &self.gen.model,
+                            &self.context,
+                            own.constraints.get(name)?,
+                        )?;
+
+                        return Some(Span::new(low, high));
+                    };
+
+                    self.gen.field_range(owner, name)
+                }
+                Some(Meaning::Local) => {
+                    let (c, _) = self.lookup(name)?;
+                    self.written_ranges.get(&c).copied()
+                }
+                _ => None,
+            },
+            ExprKind::Field(inner, field) => {
+                if self.gen.facts.meaning(value.id) != Some(&Meaning::Property) {
+                    return None;
+                }
+
+                let Type::Named(owner) = self.type_of(inner, None) else {
+                    return None;
+                };
+
+                self.gen.field_range(&owner, &field.name)
+            }
+            ExprKind::Call(..) => match self.gen.facts.meaning(value.id) {
+                Some(Meaning::Declared(found)) => self.gen.result_range(found),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// Records that the C variable or parameter `c` holds a whole number
+    /// whose own `Range`, `written`, has constant ends, for natives given it.
+    pub fn note_written_range(&mut self, c: &str, written: Option<Span>) {
+        match written {
+            Some(written) => self.written_ranges.insert(c.to_string(), written),
+            None => self.written_ranges.remove(c),
+        };
+    }
+
     /// Records the values a C variable or parameter can hold.
     pub fn note_range(&mut self, c: &str, range: Span) {
         self.forget_ranges();

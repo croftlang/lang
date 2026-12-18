@@ -152,7 +152,7 @@ static croft_bool may_open(const char *name)
 
 /* Reads the whole file into the Bytes `into` writes, failing with NoRoom
    when it holds more than `most` bytes, or more than there is room for. */
-void croft_files_read(croft_string_view path, croft_int most, croft_bytes_writer *into, croft_result_unit_error *out)
+void croft_files_read(croft_string_view path, croft_ranged_u16 most, croft_bytes_writer *into, croft_result_unit_error *out)
 {
     char name[CROFT_PATH_CAPACITY + 1];
 
@@ -683,7 +683,7 @@ static croft_bool is_folder_path(const char *path)
    `into` writes, or as many as there is room for. A stream may seek past
    its end, and then reads nothing, so an offset at or past the end gives
    no bytes. */
-void croft_files_read_part(croft_string_view path, croft_int offset, croft_int length,
+void croft_files_read_part(croft_string_view path, croft_int offset, croft_ranged_u16 length,
                            croft_bytes_writer *into, croft_result_unit_error *out)
 {
     char name[CROFT_PATH_CAPACITY + 1];
@@ -1161,7 +1161,7 @@ void croft_files_open(croft_string_view path, croft_result_Std_Files_File_error 
     out->value.id = (croft_int) (opened[place] * OPEN_FILES + place);
 }
 
-void croft_files_read_from(const Std_Files_File *file, croft_int length, croft_bytes_writer *into,
+void croft_files_read_from(const Std_Files_File *file, croft_ranged_u16 length, croft_bytes_writer *into,
                            croft_result_unit_error *out)
 {
     FILE **open = find_file(file);
