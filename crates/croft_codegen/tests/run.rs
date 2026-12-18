@@ -7280,3 +7280,49 @@ fn gives_natives_narrow_numbers() {
 
     fs::remove_dir_all(output).ok();
 }
+
+/// A plain enum reaches native C as its variant's number in the enum's own
+/// C type, a `croft_u8`, both as an argument and as a result, and
+/// program.h names each number. An enum with fields comes by pointer.
+#[test]
+fn gives_natives_plain_enums_as_numbers() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/native_enums");
+    let output = generate(&source, "test", "native_enums");
+
+    let header = fs::read_to_string(output.join("program.h")).unwrap();
+
+    for line in [
+        "typedef croft_u8 Signals_Light;",
+        "#define Signals_Light_Off 0",
+        "#define Signals_Light_Green 3",
+        "void lamp_last(Signals_Light *);",
+        "void lamp_show(Signals_Light, const Signals_Flash *, croft_int *);",
+    ] {
+        assert!(header.contains(line), "{line} in:\n{header}");
+    }
+
+    if !has_c_compiler() {
+        return;
+    }
+
+    fs::copy(source.join("natives.c"), output.join("natives.c")).unwrap();
+
+    let built = compile(
+        &output,
+        &["croft_runtime.c", "program.c", "natives.c", "-o", "program"],
+    );
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let ran = std::process::Command::new(output.join("program"))
+        .output()
+        .expect("it runs");
+
+    assert_eq!(String::from_utf8_lossy(&ran.stdout).trim(), "20\n33\ngreen");
+
+    fs::remove_dir_all(output).ok();
+}

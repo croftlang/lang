@@ -956,7 +956,9 @@ variant's fields have none, since they are given like arguments.
 Calls a C function from an adapter: `native terminal_next_report()`.
 Only allowed inside adapters. Its prototype in `program.h` is written from
 the calls: a whole number whose own `Range` fits 8 or 16 bits is passed as
-the `croft_ranged_*` type that holds it, and any other as a `croft_int`.
+the `croft_ranged_*` type that holds it, and any other as a `croft_int`. A
+plain enum is passed as its variant's number, 0 for the first, in the enum's
+own C type, and `program.h` has a `#define` naming each number.
 
 ### Translation
 The anti-corruption layer: maps one context's term to another's, such as

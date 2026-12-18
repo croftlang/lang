@@ -1013,3 +1013,24 @@ fn gives_natives_narrow_numbers_where_int_has_16_bits() {
 
     fs::remove_dir_all(z80).ok();
 }
+
+/// Natives given plain enums build and run where `int` has 16 bits, each
+/// enum arriving as its variant's number.
+#[test]
+fn gives_natives_plain_enums_where_int_has_16_bits() {
+    if !has_c_compiler() || !has_z88dk() {
+        eprintln!("skipping: no C compiler, or no docker with the {IMAGE} image");
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/native_enums");
+    let z80 = generate_for_z80(&source, "test", "native_enums_z88dk");
+
+    fs::copy(source.join("natives.c"), z80.join("natives.c")).expect("the natives");
+
+    let found = run_on_z88dk_linking(&z80, "natives.c", &[""]);
+
+    assert_eq!(found, vec![(Some(0), "20\n33\ngreen".to_string())]);
+
+    fs::remove_dir_all(z80).ok();
+}
