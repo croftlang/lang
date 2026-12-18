@@ -4626,6 +4626,7 @@ fn leaves_out_operations_and_functions_nothing_calls() {
         "Docks_HarbourCrane_lower",
         "croft_check_Docks_HarbourCrane_lower",
         "croft_check_contract_Docks_HarbourCrane_lower",
+        "croft_check_range_Docks_HarbourCrane_lower",
         "Docks_unloaded",
         "croft_check_Docks_unloaded",
     ] {
@@ -4640,7 +4641,7 @@ fn leaves_out_operations_and_functions_nothing_calls() {
         "{program}"
     );
     assert!(
-        program.contains("void croft_check_Docks_HarbourCrane_lift("),
+        program.contains("void croft_check_range_Docks_HarbourCrane_lift("),
         "{program}"
     );
 

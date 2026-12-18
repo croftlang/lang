@@ -27,10 +27,14 @@ fn unloaded(weight: Int where Range(1, 40)): Int = weight * 2
 
 service Start {
   fn run(): Unit {
-    calls { Console, Crane }
+    calls { Arguments, Console, Crane }
   } = {
     Crane.lift(12)
-    let total = Crane.lift(30)
+
+    // Known only while the program runs, so the call keeps its check.
+    let weight = 30 + Arguments.all().length()
+    let total = Crane.lift(weight)
+
     Console.print(total.to_string())
   }
 }
