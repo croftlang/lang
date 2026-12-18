@@ -66,6 +66,12 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         let left_type = self.type_of(left, None);
 
+        // An enum compared with one that includes it is compared as that one.
+        let left_type = match op {
+            Equal | NotEqual => self.compared_enum(left_type, right),
+            _ => left_type,
+        };
+
         if is_string(&left_type) && matches!(op, Equal | NotEqual | Add) {
             return self.string_operator(op, left, right);
         }

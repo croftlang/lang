@@ -30,6 +30,8 @@ mod find;
 mod formatting;
 /// Records written straight into the place they're kept.
 mod in_place;
+/// A value of an included enum becoming the enum that includes it.
+mod included_enums;
 /// `let`s kept in their inferred size.
 mod inferred;
 /// Strings with values put in them.

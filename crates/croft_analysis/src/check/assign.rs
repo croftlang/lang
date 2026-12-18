@@ -70,22 +70,48 @@ impl<'a> Checker<'a> {
             // passed on, against the function it's passed to.
             (Type::Next(_), Type::Next(_)) => true,
             (Type::Map(to_key, to_value), Type::Map(from_key, from_value)) => {
-                self.accepts(to_key, from_key)
-                    && self.accepts(to_value, from_value)
-                    && !matches!((&**to_value, &**from_value), (Type::Decimal(_), Type::Int))
+                self.accepts_inside(to_key, from_key) && self.accepts_inside(to_value, from_value)
             }
             (Type::List(to), Type::List(from))
             | (Type::Set(to), Type::Set(from))
-            | (Type::Option(to), Type::Option(from)) => {
-                self.accepts(to, from) && !matches!((&**to, &**from), (Type::Decimal(_), Type::Int))
-            }
+            | (Type::Option(to), Type::Option(from)) => self.accepts_inside(to, from),
+            // An included enum's value is translated only on its own, as in `Ok(low)`.
             (Type::Result(to_value, to_error), Type::Result(from_value, from_error)) => {
-                self.accepts(to_value, from_value) && self.accepts(to_error, from_error)
+                self.accepts(to_value, from_value)
+                    && !self.is_translated(to_value, from_value)
+                    && self.accepts(to_error, from_error)
+                    && !self.is_translated(to_error, from_error)
             }
             (Type::Result(to_value, _), _) if self.accepts(to_value, from) => true,
             (Type::Named(to), Type::Named(from)) => to == from || self.includes_errors(to, from),
             _ => to == from,
         }
+    }
+
+    /// Whether a value of type `from` can be used where `to` is expected
+    /// inside a list, set, map or option. A value that changes on the way,
+    /// such as an `Int` for a `Decimal`, isn't taken there, since every item
+    /// would need changing.
+    fn accepts_inside(&self, to: &Type, from: &Type) -> bool {
+        self.accepts(to, from)
+            && !matches!((to, from), (Type::Decimal(_), Type::Int))
+            && !self.is_translated(to, from)
+    }
+
+    /// Whether a value of the enum `from` is translated to become the enum
+    /// `to` that includes it. Each enum numbers its variants its own way, own
+    /// variants first, so `Low.A` is 0 in `Low` and 1 in `enum Tile { include
+    /// Low, X }`, and an enum of errors holds an error code instead. Errors
+    /// all share one numbering, so one is never translated.
+    pub(crate) fn is_translated(&self, to: &Type, from: &Type) -> bool {
+        let (Type::Named(to), Type::Named(from)) = (to, from) else {
+            return false;
+        };
+
+        to != from
+            && to.kind == SymbolKind::Enum
+            && from.kind == SymbolKind::Enum
+            && !self.is_error_type(from)
     }
 
     /// Whether every error `from` stands for is one of the errors `to` stands for.

@@ -42,20 +42,60 @@ impl<'a> Generator<'a> {
                 .into_iter()
                 .filter(|v| v.error.is_none())
             {
-                errors.push((self.own_error(&enum_decl, &variant), variant.fields));
+                let error = self.own_error(&enum_decl, &variant);
+
+                // An included enum's variant is the same error in every enum
+                // that includes it, so it's listed once.
+                if errors.iter().all(|(listed, _)| *listed != error) {
+                    errors.push((error, variant.fields));
+                }
             }
         }
 
         errors
     }
 
-    /// The error a variant of an error enum stands for.
+    /// The error a variant of `owner`, an error enum, stands for. A variant
+    /// an error enum declares itself is an error named after that enum, such
+    /// as `Inner.Closed`, and stays that error in an enum that includes
+    /// `Inner`, so it's matched the same however it was passed up.
     pub fn own_error(&self, owner: &Resolved, variant: &VariantInfo) -> Resolved {
-        variant.error.clone().unwrap_or_else(|| Resolved {
-            context: owner.context.clone(),
-            name: format!("{}.{}", owner.name, variant.name),
+        if let Some(error) = &variant.error {
+            return error.clone();
+        }
+
+        let holder = self.error_holder(owner, variant);
+
+        Resolved {
+            context: holder.context.clone(),
+            name: format!("{}.{}", holder.name, variant.name),
             kind: SymbolKind::Error,
-        })
+        }
+    }
+
+    /// The error enum a variant of `owner` is an error of: the enum that
+    /// declares it, or for a variant of an enum that isn't one of errors,
+    /// such as `Coin` in `enum Trouble { include Coin, include Locked }`, the
+    /// error enum that includes that enum, found through `owner`'s includes.
+    fn error_holder(&self, owner: &Resolved, variant: &VariantInfo) -> Resolved {
+        let declared = &variant.declared_in;
+
+        if self.model.is_error(&Type::Named(declared.clone())) {
+            return declared.clone();
+        }
+
+        for included in self.model.includes(owner) {
+            let is_error = self.model.is_error(&Type::Named(included.clone()));
+
+            let holds = (self.model.variants(&included).iter())
+                .any(|v| v.name == variant.name && v.declared_in == *declared);
+
+            if is_error && holds {
+                return self.error_holder(&included, variant);
+            }
+        }
+
+        owner.clone()
     }
 
     /// Where the fields of one error are kept in `value`, a `croft_error`
@@ -87,7 +127,7 @@ impl<'a> Generator<'a> {
         }
 
         let mut members: Vec<Resolved> = (self.model.variants(named).into_iter())
-            .map(|variant| self.own_error(&variant.declared_in, &variant))
+            .map(|variant| self.own_error(named, &variant))
             .collect();
 
         members.sort_by(|a, b| (&a.context, &a.name).cmp(&(&b.context, &b.name)));

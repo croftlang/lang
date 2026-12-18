@@ -32,6 +32,7 @@ mod held_errors;
 mod hidden_fields;
 mod identity_values;
 mod import_aliases;
+mod included_enums;
 mod interpolation;
 mod known_constraints;
 mod length_limits;

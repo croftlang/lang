@@ -129,11 +129,21 @@ impl<'g, 'a> Writer<'g, 'a> {
         let as_error = error.cloned().or_else(|| {
             let owner_type = Type::Named(owner.clone());
 
-            self.gen.model.is_error(&owner_type).then(|| Resolved {
-                context: owner.context.clone(),
-                name: format!("{}.{variant}", owner.name),
-                kind: SymbolKind::Error,
-            })
+            if !self.gen.model.is_error(&owner_type) {
+                return None;
+            }
+
+            // A variant of an enum this one includes keeps that enum's error.
+            let declared = (self.gen.variants(owner).into_iter()).find(|v| v.name == variant);
+
+            Some(declared.map_or_else(
+                || Resolved {
+                    context: owner.context.clone(),
+                    name: format!("{}.{variant}", owner.name),
+                    kind: SymbolKind::Error,
+                },
+                |declared| self.gen.own_error(owner, &declared),
+            ))
         });
 
         if let Some(error) = as_error {
