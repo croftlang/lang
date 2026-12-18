@@ -80,16 +80,10 @@ impl Project {
             },
         };
 
-        // A package kept inside the project's folder is read as the
-        // package, not as part of the project.
-        let paths: Vec<PathBuf> = project_paths(path)?
-            .into_iter()
-            .filter(|path| {
-                !packages
-                    .iter()
-                    .any(|package| is_inside(path, &package.folder))
-            })
-            .collect();
+        // A package kept inside the project's folder has its own
+        // croft.toml, so the project's files leave it out and it's read
+        // once, as the package.
+        let paths = project_paths(path)?;
 
         if paths.is_empty() {
             return Err(format!(
@@ -162,15 +156,6 @@ impl Project {
 
         check_sources(&sources, &self.fallback_name)
     }
-}
-
-/// Whether `path` is inside `folder`, comparing where both really are.
-fn is_inside(path: &Path, folder: &Path) -> bool {
-    let (Ok(path), Ok(folder)) = (fs::canonicalize(path), fs::canonicalize(folder)) else {
-        return false;
-    };
-
-    path.starts_with(folder)
 }
 
 /// The text of the file at `path`.
@@ -289,7 +274,8 @@ pub fn project_paths(path: &Path) -> Result<Vec<PathBuf>, String> {
 }
 
 /// The source files at a path: the file itself, or every source file in the
-/// folder and the folders inside it, sorted.
+/// folder and the folders inside it, sorted. A folder inside it with its own
+/// `croft.toml` is a project of its own, so its files are left out.
 pub fn source_paths(path: &Path) -> Result<Vec<PathBuf>, String> {
     let metadata =
         fs::metadata(path).map_err(|error| format!("can't open `{}`: {error}", path.display()))?;
@@ -309,8 +295,10 @@ pub fn source_paths(path: &Path) -> Result<Vec<PathBuf>, String> {
 }
 
 /// Adds every source file under `dir` to `found`, skipping names that
-/// start with `.`, folders called `target`, where croft writes its C, and
-/// folders called `node_modules`, which hold other tools' packages.
+/// start with `.`, folders called `target`, where croft writes its C,
+/// folders called `node_modules`, which hold other tools' packages, and
+/// folders with a `croft.toml` of their own, which are projects of their
+/// own, as Cargo leaves out a package inside another.
 fn find_source_files(dir: &Path, found: &mut Vec<PathBuf>) -> std::io::Result<()> {
     for entry in fs::read_dir(dir)? {
         let path = entry?.path();
@@ -325,6 +313,10 @@ fn find_source_files(dir: &Path, found: &mut Vec<PathBuf>) -> std::io::Result<()
         }
 
         if path.is_dir() {
+            if path.join(MANIFEST_FILE).is_file() {
+                continue;
+            }
+
             find_source_files(&path, found)?;
         } else if croft_syntax::is_source_file(&path) {
             found.push(path);

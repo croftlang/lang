@@ -2535,3 +2535,59 @@ fn a_package_name_goes_to_the_package_file() {
 
     std::fs::remove_dir_all(shop.parent().expect("the folder")).ok();
 }
+
+/// The package `money` with an example program in `examples/demo` that has
+/// its own `croft.toml` and uses the package by `path = "../.."`, written to
+/// a fresh folder: the package's folder, then the example's.
+fn package_with_an_example() -> (PathBuf, PathBuf) {
+    let folder = std::env::temp_dir().join(format!("croft_lsp_nested_{}", std::process::id()));
+    std::fs::remove_dir_all(&folder).ok();
+
+    let files = [
+        ("croft.toml", "[package]\nname = \"money\"\n"),
+        ("pricing.croft", "context Pricing {\n  export { price }\n\n  fn price(count: Int): Int = count * 5\n}\n"),
+        ("examples/demo/croft.toml", "[package]\nname = \"demo\"\n\n[dependencies]\nmoney = { path = \"../..\" }\n\n[target.desktop]\n"),
+        ("examples/demo/demo.croft", "context Till {\n  import { price } from Money.Pricing\n  export { total }\n\n  fn total(): Int = price(3)\n}\n\ndomain Shop {\n  contexts {\n    Till uses Money.Pricing\n  }\n\n  import { total } from Till\n} = {\n  let pence = total()\n}\n"),
+    ];
+
+    for (path, text) in files {
+        let path = folder.join(path);
+        std::fs::create_dir_all(path.parent().expect("a folder")).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+
+    let folder = folder.canonicalize().expect("written");
+    let demo = folder.join("examples/demo");
+
+    (folder, demo)
+}
+
+#[test]
+fn a_folder_with_its_own_croft_toml_is_a_project_of_its_own() {
+    let (money, demo) = package_with_an_example();
+    let pricing = money.join("pricing.croft");
+    let program = demo.join("demo.croft");
+    let mut session = Session::new(Some(money.clone()));
+
+    // The package doesn't read the example's files.
+    assert_eq!(session.refresh(&pricing).expect("the package loads"), money);
+
+    let state = session.project_for(&pricing).expect("checked");
+    assert_eq!(state.diagnostics, []);
+    assert!(state.file_at(&program).is_none());
+
+    // The example is its own project, with the package's files in it.
+    assert_eq!(session.refresh(&program).expect("the example loads"), demo);
+
+    let state = session.project_for(&program).expect("checked");
+    assert_eq!(state.diagnostics, []);
+
+    let file = definition_file(state, &program, "fn total(): Int = price(3)", "price");
+    assert_eq!(file.canonicalize().unwrap(), pricing);
+
+    // The package's own file still belongs to the package's project.
+    let state = session.project_for(&pricing).expect("checked");
+    assert!(state.file_at(&program).is_none());
+
+    std::fs::remove_dir_all(money).ok();
+}
