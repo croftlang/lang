@@ -47,10 +47,7 @@ impl<'a> Generator<'a> {
 
         for kind in [SymbolKind::Function, SymbolKind::Operation] {
             for found in self.model.all(kind) {
-                let own = (self.program.contexts.get(&found.context))
-                    .is_some_and(|context| !context.is_standard && context.package().is_none());
-
-                if own && self.is_exported(&found) {
+                if self.is_own_export(&found) {
                     out.push_str(&c_name(&found));
                     out.push('\n');
                 }

@@ -4664,7 +4664,12 @@ fn keeps_exported_functions_nothing_in_croft_calls() {
 
     let header = fs::read_to_string(output.join("program.h")).expect("the header");
 
-    for name in ["Docks_weigh(", "Docks_tared(", "Docks_Scales_reading("] {
+    for name in [
+        "Docks_weigh(",
+        "Docks_label(",
+        "Docks_tared(",
+        "Docks_Scales_reading(",
+    ] {
         assert!(header.contains(name), "{name} in {header}");
     }
 
@@ -4703,8 +4708,28 @@ fn keeps_exported_functions_nothing_in_croft_calls() {
 
     assert_eq!(
         String::from_utf8_lossy(&ran.stdout),
-        "42\nweigh 13\nreading 130\n"
+        "42\nweigh 13\nreading 135\nlabel 5\n"
     );
+
+    // Every call in Croft passes arguments that fit, yet each exported
+    // function still stops at one from outside that doesn't.
+    for (argument, message) in [
+        ("heavy", "weigh: weight must satisfy Range(1, 40)"),
+        ("long", "label: name must satisfy Length(1, 4)"),
+        ("seven", "label: weight != 7 must hold"),
+    ] {
+        let ran = std::process::Command::new(output.join("exported"))
+            .arg(argument)
+            .output()
+            .expect("the harness runs");
+
+        let stdout = String::from_utf8_lossy(&ran.stdout);
+        let stderr = String::from_utf8_lossy(&ran.stderr);
+
+        assert!(!ran.status.success(), "{argument}: {stdout}");
+        assert_eq!(stdout, "43\n", "{argument}");
+        assert!(stderr.contains(message), "{argument}: {stderr}");
+    }
 
     fs::remove_dir_all(output).ok();
 }

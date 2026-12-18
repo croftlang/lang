@@ -17,6 +17,11 @@
 //! value, from `main`, by a call that doesn't prove them) keeps its whole
 //! check, at no cost to the calls that proved theirs.
 //!
+//! A function or service operation the program's own contexts export is
+//! never written this way. C outside the program may call it with any
+//! number, so it always checks every argument itself, as a whole
+//! `croft_int`, and the Croft that calls it doesn't check at the call.
+//!
 //! A function every call to which proves a parameter's `Range` also takes
 //! that parameter in the narrowest C type the `Range` fits,
 //! `croft_ranged_u8` for `Range(0, 100)` (a byte where `int` has 16 bits,
@@ -163,7 +168,9 @@ impl<'a> Generator<'a> {
     /// call could prove, by parameter: each one's place among the
     /// parameters and every such `Range` it has. Only plain functions,
     /// translations and operations count: a task's arguments are checked
-    /// in steps, and a constraint's where it's used.
+    /// in steps, and a constraint's where it's used. A function the
+    /// program's own contexts export has none, since C outside the program
+    /// may call it with any number, so it always checks its arguments.
     pub fn provable_ranges(&self, found: &Resolved) -> Vec<(usize, Vec<Span>)> {
         let plain = matches!(
             found.kind,
@@ -172,7 +179,7 @@ impl<'a> Generator<'a> {
 
         let task = self.facts.spawned.contains(found) || self.facts.stepped.contains(found);
 
-        if !plain || task {
+        if !plain || task || self.is_own_export(found) {
             return Vec::new();
         }
 
