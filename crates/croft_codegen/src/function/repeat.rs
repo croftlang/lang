@@ -59,6 +59,11 @@ impl<'g, 'a> Writer<'g, 'a> {
                     None => self.variable(&base, &Type::Int),
                 };
 
+                // A native given the counter takes it in a type that holds
+                // its `Range`, when both of its ends are constants.
+                let written = self.declared_let_range(&counter.constraints);
+                self.note_written_range(&variable, written);
+
                 let (low, high) = (
                     bounds.first().cloned().unwrap_or_default(),
                     bounds.get(1).cloned().unwrap_or_default(),

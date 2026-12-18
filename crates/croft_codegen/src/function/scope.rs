@@ -249,6 +249,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                 let (_, name) = self.free.remove(index);
                 self.bounded.remove(&name);
                 self.fewest.remove(&name);
+                self.written_ranges.remove(&name);
 
                 // What it held before, and so the values it could be, are gone.
                 if self.ranges.remove(&name).is_some() {

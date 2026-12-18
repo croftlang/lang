@@ -182,6 +182,10 @@ pub struct Writer<'g, 'a> {
     /// C names holding a whole number whose values are known, such as a
     /// parameter with a `Range` or a `let` of a sum of two of them.
     pub(crate) ranges: HashMap<String, range::Span>,
+    /// C names holding a whole number whose own `Range` has constant ends:
+    /// a parameter, a `let` or a loop counter. A native given one takes it
+    /// in a type that holds that `Range` (`written_range`).
+    pub(crate) written_ranges: HashMap<String, range::Span>,
     /// C names holding a list known to have at least so many items, such
     /// as a parameter whose `Length` is checked.
     fewest: HashMap<String, i64>,
@@ -289,6 +293,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             handed: Vec::new(),
             free: Vec::new(),
             ranges: HashMap::new(),
+            written_ranges: HashMap::new(),
             fewest: HashMap::new(),
             known_ranges: Default::default(),
             let_constraints: HashMap::new(),

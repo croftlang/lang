@@ -7226,3 +7226,57 @@ fn checks_a_lambdas_signature_constraints() {
 
     fs::remove_dir_all(checked).ok();
 }
+
+/// What the `narrow_natives` program prints, the same on every machine.
+const NARROW_NATIVES_PRINT: &str = "95570\n-8 300\n8 -8\n270004\n6";
+
+/// A native is given each whole number with a `Range` that fits 8 or 16
+/// bits in the `croft_ranged_*` type that holds it, and any other in a
+/// `croft_int`: one with no `Range`, one too wide, a literal or a sum. A
+/// native called in two places takes the type that holds what both give.
+/// Its result is still a `croft_int`.
+#[test]
+fn gives_natives_narrow_numbers() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/narrow_natives");
+    let output = generate(&source, "test", "narrow_natives");
+
+    let header = fs::read_to_string(output.join("program.h")).unwrap();
+
+    for prototype in [
+        "void crane_count(croft_int, croft_int *);",
+        "void crane_lift(croft_ranged_u8, croft_ranged_i8, croft_ranged_i16, croft_ranged_u16, croft_int *);",
+        "void crane_mark(croft_ranged_i16, croft_int *);",
+        "void crane_note(croft_int, croft_int, croft_int, croft_int, croft_int *);",
+        "void crane_row(croft_ranged_u8, croft_ranged_u8, croft_int *);",
+    ] {
+        assert!(header.contains(prototype), "{prototype} in:\n{header}");
+    }
+
+    if !has_c_compiler() {
+        return;
+    }
+
+    fs::copy(source.join("natives.c"), output.join("natives.c")).unwrap();
+
+    let built = compile(
+        &output,
+        &["croft_runtime.c", "program.c", "natives.c", "-o", "program"],
+    );
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let ran = std::process::Command::new(output.join("program"))
+        .output()
+        .expect("it runs");
+
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout).trim(),
+        NARROW_NATIVES_PRINT
+    );
+
+    fs::remove_dir_all(output).ok();
+}

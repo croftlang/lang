@@ -37,6 +37,8 @@ mod load_checks;
 mod lookup;
 /// The C `main` function.
 mod main;
+/// The prototypes of the natives adapters call.
+pub(crate) mod natives;
 /// `Range` checks a function's callers have already made.
 pub(crate) mod proven_ranges;
 /// Repositories.
@@ -342,13 +344,9 @@ impl<'a> Generator<'a> {
 
     /// The prototype of each native function the adapters call, once each.
     fn native_prototypes(&self) -> String {
-        let mut natives = self.natives.borrow().clone();
-        natives.sort();
-        natives.dedup_by(|a, b| a.0 == b.0);
-
-        let mut out: String = natives
+        let mut out: String = natives::native_prototypes(&self.natives.borrow())
             .into_iter()
-            .map(|(_, prototype)| format!("{prototype}\n"))
+            .map(|prototype| format!("{prototype}\n"))
             .collect();
 
         // Std.Http's natives name its header maps by this one name, since

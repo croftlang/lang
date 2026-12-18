@@ -239,6 +239,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         for ((name, _), range) in parameters.iter().zip(ranges) {
             if let Some(range) = range {
                 self.note_range(&c_parameter(name), *range);
+                self.note_written_range(&c_parameter(name), Some(*range));
             }
         }
     }
@@ -273,6 +274,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             self.line(format!("{variable} = {};", c_parameter(name)));
             self.bind(name, variable.clone(), Type::Int);
             self.note_range(&variable, range);
+            self.note_written_range(&variable, Some(range));
         }
     }
 
