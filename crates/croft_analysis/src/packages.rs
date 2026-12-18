@@ -119,7 +119,17 @@ fn unlisted_packages(files: &[File], own: &HashMap<String, BTreeSet<String>>) ->
             continue;
         };
 
+        // A name can be found twice, as an import's `from` and as a name
+        // written with dots, so each place is reported once.
+        let mut seen: Vec<(String, Span)> = Vec::new();
+
         for (text, span) in named_where(file) {
+            if seen.contains(&(text.clone(), span)) {
+                continue;
+            }
+
+            seen.push((text.clone(), span));
+
             let Some((prefix, _)) = text.split_once('.') else {
                 continue;
             };
