@@ -330,27 +330,85 @@ int croft_string_compare(croft_string_view a, croft_string_view b)
     return a.length == b.length ? 0 : (a.length < b.length ? -1 : 1);
 }
 
+/* The digits of value, with a "-" first when it's below zero. Each digit
+   takes one division, and its remainder comes from the low bytes alone,
+   since it's only from 0 to 9: a Z80 then calls its 32-bit division once a
+   digit rather than twice. */
 void croft_int_to_string(croft_int value, char *out, croft_length *length, croft_length capacity)
 {
-    char digits[20];
-    int count = 0;
-    croft_bool negative = value < 0;
-    unsigned long remaining = negative ? 0UL - (unsigned long) value : (unsigned long) value;
+    char digits[10];
+    char *at = digits;
+    unsigned long remaining = value < 0 ? 0UL - (unsigned long) value : (unsigned long) value;
+    unsigned long next;
+    croft_length kept = 0;
     do {
-        digits[count] = (char) ('0' + remaining % 10);
-        remaining /= 10;
-        count++;
+        next = remaining / 10;
+        *at = (char) ('0' + (unsigned char) ((unsigned char) remaining - (unsigned char) next * 10));
+        remaining = next;
+        at++;
     } while (remaining > 0);
-    *length = 0;
-    if (negative && capacity > 0) {
-        out[*length] = '-';
-        (*length)++;
+    if (value < 0 && capacity > 0) {
+        out[0] = '-';
+        kept = 1;
     }
-    while (count > 0 && *length < capacity) {
-        count--;
-        out[*length] = digits[count];
-        (*length)++;
+    while (at != digits && kept < capacity) {
+        at--;
+        out[kept] = *at;
+        kept++;
     }
+    *length = kept;
+}
+
+/* The digits of value, which is at most 65535, so it fits an unsigned int
+   on every machine. Each digit is how many times its power of ten can be
+   taken away, so there's no division at all, which a Z80 has to do in a
+   library routine. Codegen calls this for a whole number whose Range it
+   has checked fits. */
+void croft_u16_to_string(unsigned int value, char *out, croft_length *length, croft_length capacity)
+{
+    static const unsigned int powers[] = {10000U, 1000U, 100U, 10U};
+    unsigned char place;
+    unsigned int power;
+    char digit;
+    croft_bool started = 0;
+    croft_length kept = 0;
+    for (place = 0; place < 4; place++) {
+        power = powers[place];
+        digit = '0';
+        while (value >= power) {
+            value -= power;
+            digit++;
+        }
+        if (digit != '0' || started) {
+            started = 1;
+            if (kept < capacity) {
+                out[kept] = digit;
+                kept++;
+            }
+        }
+    }
+    if (kept < capacity) {
+        out[kept] = (char) ('0' + value);
+        kept++;
+    }
+    *length = kept;
+}
+
+/* The digits of value, which is from -32767 to 32767, with a "-" first
+   when it's below zero. */
+void croft_i16_to_string(int value, char *out, croft_length *length, croft_length capacity)
+{
+    unsigned int magnitude = (unsigned int) value;
+    croft_length sign = 0;
+    if (value < 0) {
+        magnitude = 0U - magnitude;
+        if (capacity > 0) {
+            out[0] = '-';
+            sign = 1;
+        }
+    }
+    croft_u16_to_string(magnitude, out + sign, length, (croft_length) (capacity - sign));
+    *length = (croft_length) (*length + sign);
 }
 
 /* The one character whose code is code. A code that isn't from 0 to 255

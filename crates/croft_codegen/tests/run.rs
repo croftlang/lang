@@ -7120,6 +7120,130 @@ fn works_with_a_checked_parameter_in_its_narrow_type() {
     fs::remove_dir_all(checked).ok();
 }
 
+/// The cases of the `whole_text` program, the same as its z88dk test runs,
+/// with what each prints and how it exits.
+const WHOLE_TEXT: [(&str, i32, &str); 29] = [
+    ("natural 0", 0, "0"),
+    ("natural 9", 0, "9"),
+    ("natural 10", 0, "10"),
+    ("natural 10000", 0, "10000"),
+    ("natural 65535", 0, "65535"),
+    (
+        "natural 65536",
+        1,
+        "natural: n must satisfy Range(0, 65535)",
+    ),
+    ("natural -1", 1, "natural: n must satisfy Range(0, 65535)"),
+    ("signed -32767", 0, "[-32767]"),
+    ("signed 32767", 0, "[32767]"),
+    ("signed -10", 0, "[-10]"),
+    ("signed -1", 0, "[-1]"),
+    ("signed 0", 0, "[0]"),
+    (
+        "signed -32768",
+        1,
+        "signed: n must satisfy Range(-32767, 32767)",
+    ),
+    ("small -9", 0, "-9"),
+    ("small 9", 0, "9"),
+    ("small 0", 0, "0"),
+    ("small 10", 1, "small: n must satisfy Range(-9, 9)"),
+    ("wide 65536", 0, "65536"),
+    ("wide 9", 0, "9"),
+    ("whole 2147483647", 0, "2147483647"),
+    ("whole -2147483648", 0, "-2147483648"),
+    ("whole 1000000000", 0, "1000000000"),
+    ("whole 0", 0, "0"),
+    ("whole -1", 0, "-1"),
+    ("whole -65536", 0, "-65536"),
+    ("padded 42", 0, "<     42|42    |00042>"),
+    ("padded 65535", 0, "<  65535|65535 |65535>"),
+    ("count 7", 0, "Frame 84"),
+    ("count 1234", 0, "Frame 4808"),
+];
+
+/// A whole number whose `Range` fits 16 bits is turned into text by a
+/// runtime function that works in an `unsigned int`, with room for only as
+/// many characters as its `Range` can need. Any other is turned into text
+/// in 32 bits.
+#[test]
+fn turns_a_narrow_whole_number_into_text_in_16_bits() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/whole_text");
+    let checked = generate(&source, "test", "whole_text");
+    let program = fs::read_to_string(checked.join("program.c")).expect("program.c");
+
+    let natural = function_body(&program, "void Digits_natural(");
+    assert!(
+        natural.contains("croft_u16_to_string((unsigned int) p_n, CROFT_OUT("),
+        "{natural}"
+    );
+    assert!(natural.contains("croft_text_5 "), "{natural}");
+
+    let signed = function_body(&program, "void Digits_signed(");
+    assert!(
+        signed.contains("croft_i16_to_string((int) p_n, CROFT_OUT("),
+        "{signed}"
+    );
+    assert!(signed.contains("croft_text_6 "), "{signed}");
+
+    let small = function_body(&program, "void Digits_small(");
+    assert!(
+        small.contains("croft_i16_to_string((int) p_n, CROFT_OUT("),
+        "{small}"
+    );
+    assert!(small.contains("croft_text_2 "), "{small}");
+
+    for name in ["wide", "whole"] {
+        let body = function_body(&program, &format!("void Digits_{name}("));
+        assert!(
+            body.contains("croft_int_to_string(p_n, CROFT_OUT("),
+            "{body}"
+        );
+        assert!(!body.contains("16_to_string"), "{body}");
+    }
+
+    let run = function_body(&program, "void Digits_Start_run(");
+    assert!(
+        run.contains("croft_u16_to_string((unsigned int) v_frames, CROFT_OUT("),
+        "{run}"
+    );
+    assert!(!run.contains("croft_int_to_string"), "{run}");
+
+    if !has_c_compiler() {
+        fs::remove_dir_all(checked).ok();
+        return;
+    }
+
+    let built = compile(&checked, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    for (arguments, code, printed) in WHOLE_TEXT {
+        let ran = std::process::Command::new(checked.join("program"))
+            .args(arguments.split(' '))
+            .output()
+            .expect("it runs");
+
+        let found = format!(
+            "{}{}",
+            String::from_utf8_lossy(&ran.stdout),
+            String::from_utf8_lossy(&ran.stderr)
+        );
+
+        assert_eq!(
+            (ran.status.code(), found.trim()),
+            (Some(code), printed),
+            "{arguments}"
+        );
+    }
+
+    fs::remove_dir_all(checked).ok();
+}
+
 /// The cases of the `lambda_ranges` program, the same as its z88dk test
 /// runs, with what each prints and how it exits.
 const LAMBDA_RANGES: [(&str, i32, &str); 18] = [
