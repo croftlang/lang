@@ -2591,3 +2591,42 @@ fn a_folder_with_its_own_croft_toml_is_a_project_of_its_own() {
 
     std::fs::remove_dir_all(money).ok();
 }
+
+/// The editor reads the adapter tables of a package too, so a target that
+/// binds a package's adapter without saying which machine it's for shows
+/// the error at the binding in croft.toml.
+#[test]
+fn a_package_adapter_needs_the_target_machine() {
+    let folder = std::env::temp_dir().join(format!("croft_lsp_machine_{}", std::process::id()));
+    std::fs::remove_dir_all(&folder).ok();
+
+    let files = [
+        ("freight/croft.toml", "[package]\nname = \"freight\"\n\n[adapter.NativeDisplay]\nnative = [\"c/board.c\"]\n\n[adapter.NativeDisplay.desktop]\nnative = [\"c/desktop.c\"]\n\n[adapter.NativeDisplay.spectrum]\nnative = [\"c/spectrum.c\"]\n"),
+        ("freight/dispatch.croft", "context Dispatch {\n  export { Display, NativeDisplay }\n\n  port Display {\n    fn bay(): Int\n  }\n\n  adapter NativeDisplay for Display {\n    fn bay() = native board_bay()\n  }\n}\n"),
+        ("yard/croft.toml", "[package]\nname = \"yard\"\n\n[dependencies]\nfreight = { path = \"../freight\" }\n\n[target.zx]\n\n[target.zx.adapters]\nDisplay = \"NativeDisplay\"\n"),
+        ("yard/yard.croft", "context Gate {\n  export { Report }\n\n  service Report {\n    export { run }\n\n    fn run(): Int {\n      calls { Display } from Freight.Dispatch\n    } = Display.bay()\n  }\n}\n\ndomain Yard {\n  contexts {\n    Gate uses Freight.Dispatch\n  }\n\n  import { Report } from Gate\n} = {\n  let bay = Report.run()\n}\n"),
+    ];
+
+    for (path, text) in files {
+        let path = folder.join(path);
+        std::fs::create_dir_all(path.parent().expect("a folder")).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+
+    let yard = folder.canonicalize().expect("written").join("yard");
+    let path = yard.join("yard.croft");
+    let mut session = Session::new(Some(yard.clone()));
+    session.refresh(&path).expect("the project loads");
+
+    let state = session.project_for(&path).expect("checked");
+
+    assert_eq!(
+        lines_and_messages(&state.diagnostics),
+        [(
+            10,
+            "`NativeDisplay` has C for the machines `desktop` and `spectrum`, but target `zx` doesn't say which machine it's for: add one under `[target.zx]`, such as `machine = \"desktop\"`".to_string()
+        )]
+    );
+
+    std::fs::remove_dir_all(folder).ok();
+}

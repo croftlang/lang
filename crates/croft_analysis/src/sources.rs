@@ -3,6 +3,7 @@
 
 use croft_syntax::{parse, Diagnostic, SourceId};
 
+use crate::manifest::PackageAdapters;
 use crate::{check, Manifest, Program, MANIFEST_FILE};
 
 /// A file of a program, and its text.
@@ -26,8 +27,14 @@ pub struct Source {
 /// called `croft.toml`, which comes last by convention, is read as the
 /// project file; without one, the program is given the default
 /// (`Manifest::default_for`), named `fallback_name` when it has no domain.
-/// The program's `sources` are the sources' names.
-pub fn check_sources(sources: &[Source], fallback_name: &str) -> Result<Program, Vec<Diagnostic>> {
+/// The program's `sources` are the sources' names. `package_adapters` are
+/// the `[adapter.<name>]` tables of the packages the program uses, read
+/// from their own croft.toml files.
+pub fn check_sources(
+    sources: &[Source],
+    fallback_name: &str,
+    package_adapters: &[PackageAdapters],
+) -> Result<Program, Vec<Diagnostic>> {
     let mut modules = Vec::new();
     let mut errors = Vec::new();
     let mut manifest = None;
@@ -58,7 +65,8 @@ pub fn check_sources(sources: &[Source], fallback_name: &str) -> Result<Program,
         return Err(errors);
     }
 
-    let manifest = manifest.unwrap_or_else(|| Manifest::default_for(&modules, fallback_name));
+    let mut manifest = manifest.unwrap_or_else(|| Manifest::default_for(&modules, fallback_name));
+    manifest.package_adapters = package_adapters.to_vec();
 
     let mut program = check(modules, Some(manifest))?;
 

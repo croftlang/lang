@@ -2,12 +2,15 @@
 //! table, the project's own and its packages', whose adapter the target
 //! binds in `croft.toml`. A table for an adapter the target doesn't bind is
 //! left out, so a desktop build can link libpq while a Spectrum build of
-//! the same program never sees it.
+//! the same program never sees it. An adapter's table can also have a
+//! table for each machine, `[adapter.<name>.<machine>]`, whose C a target
+//! builds only when its `machine` is that one.
 
 use std::path::{Path, PathBuf};
 
-use croft_analysis::manifest::{AdapterFiles, GENERATED_FILES};
+use croft_analysis::manifest::GENERATED_FILES;
 use croft_analysis::{Program, TargetConfig};
+use croft_syntax::ast::Identifier;
 
 use crate::project::Project;
 
@@ -59,9 +62,21 @@ pub fn adapter_c(
             continue;
         }
 
+        // A machine's table adds to the adapter's own. A target with no
+        // `machine`, or one the adapter has no table for, has already been
+        // told so by `croft check`.
+        let machine = (target.machine.as_ref()).and_then(|machine| table.machine(&machine.name));
+
+        let native = table
+            .native
+            .iter()
+            .chain(machine.map_or(&[][..], |m| &m.native[..]));
+        let libraries =
+            (table.libraries.iter()).chain(machine.map_or(&[][..], |m| &m.libraries[..]));
+
         // The package's own targets copy its C by the same name a program
         // using it does, so its C can include its other files by one name.
-        for native in &table.native {
+        for native in native {
             let copy_as = format!("{package_name}_{}", file_name(&native.name));
 
             add_native(
@@ -72,7 +87,7 @@ pub fn adapter_c(
             )?;
         }
 
-        add_libraries(&mut needed, table);
+        add_libraries(&mut needed, libraries);
     }
 
     Ok(needed)
@@ -134,9 +149,9 @@ fn add_native(
     }
 }
 
-/// Adds the libraries an adapter's table lists, each once.
-fn add_libraries(needed: &mut AdapterC, table: &AdapterFiles) {
-    for library in &table.libraries {
+/// Adds the libraries an adapter's tables list, each once.
+fn add_libraries<'a>(needed: &mut AdapterC, libraries: impl Iterator<Item = &'a Identifier>) {
+    for library in libraries {
         if !needed.libraries.contains(&library.name) {
             needed.libraries.push(library.name.clone());
         }

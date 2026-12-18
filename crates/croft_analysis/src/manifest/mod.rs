@@ -132,6 +132,21 @@ pub struct Manifest {
     /// and linked only on targets that bind the adapter.
     pub adapters: Vec<AdapterFiles>,
     pub targets: Vec<TargetConfig>,
+    /// The `[adapter.<name>]` tables of the packages the program uses, so a
+    /// target that binds one of their adapters can be checked against its
+    /// machines. `parse` leaves it empty, and whoever reads the packages
+    /// fills it in.
+    pub package_adapters: Vec<PackageAdapters>,
+}
+
+/// A package's `[adapter.<name>]` tables, with the prefix its contexts are
+/// imported by.
+#[derive(Debug, Clone)]
+pub struct PackageAdapters {
+    /// The package's prefix, such as `Money`.
+    pub prefix: String,
+    /// The tables in its croft.toml.
+    pub adapters: Vec<AdapterFiles>,
 }
 
 /// An `[adapter.<name>]` table: the C files that hold an adapter's native
@@ -142,6 +157,29 @@ pub struct Manifest {
 #[derive(Debug, Clone)]
 pub struct AdapterFiles {
     /// The adapter's name.
+    pub name: Identifier,
+    /// Its C files, inside the project folder.
+    pub native: Vec<Identifier>,
+    /// The C libraries those call, by the name the linker uses.
+    pub libraries: Vec<Identifier>,
+    /// The C it needs on one machine only, from each
+    /// `[adapter.<name>.<machine>]` table. A target that binds the adapter
+    /// builds the adapter's own files and those of the machine it's for.
+    pub machines: Vec<MachineFiles>,
+}
+
+impl AdapterFiles {
+    /// The table for `machine`, if the adapter has one.
+    pub fn machine(&self, machine: &str) -> Option<&MachineFiles> {
+        (self.machines.iter()).find(|table| table.name.name == machine)
+    }
+}
+
+/// An `[adapter.<name>.<machine>]` table: the C an adapter needs on one
+/// machine, added to the C in the adapter's own table.
+#[derive(Debug, Clone)]
+pub struct MachineFiles {
+    /// The machine's name, such as `spectrum`.
     pub name: Identifier,
     /// Its C files, inside the project folder.
     pub native: Vec<Identifier>,
@@ -216,6 +254,10 @@ pub struct TargetConfig {
     pub library_folders: Vec<Identifier>,
     /// Each port, and the adapter that fills it on this target.
     pub adapters: Vec<(Identifier, Identifier)>,
+    /// The machine the target builds for, such as `spectrum`, from
+    /// `machine`. An adapter with C for several machines gives the target
+    /// the C for this one.
+    pub machine: Option<Identifier>,
     /// Whether the program may call `debug` and `debug_stop`. On unless the
     /// target sets `debug = false`, so a release can't be built with one left in.
     pub debug: bool,
@@ -354,6 +396,7 @@ impl Manifest {
                 dependencies: Vec::new(),
                 adapters: Vec::new(),
                 targets: Vec::new(),
+                package_adapters: Vec::new(),
             };
         };
 
@@ -374,6 +417,7 @@ impl Manifest {
                 include_folders: Vec::new(),
                 library_folders: Vec::new(),
                 adapters: Vec::new(),
+                machine: None,
                 debug: true,
                 bytes_length: DEFAULT_BYTES_LENGTH,
                 strings_length: DEFAULT_STRINGS_LENGTH,
@@ -393,6 +437,7 @@ impl Manifest {
                 cc: None,
                 optimise: None,
             }],
+            package_adapters: Vec::new(),
         }
     }
 }

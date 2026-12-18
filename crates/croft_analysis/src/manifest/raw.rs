@@ -2,15 +2,18 @@
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
+use std::fmt;
 
 use croft_syntax::ast::Identifier;
 use croft_syntax::{Diagnostic, SourceId};
-use serde::Deserialize;
+use serde::de::value::MapAccessDeserializer;
+use serde::de::{MapAccess, Visitor};
+use serde::{Deserialize, Deserializer};
 use toml::Spanned;
 
 use super::{
     compiler_layout, package_prefix, span_at, AdapterFiles, Dependency, Layout, LayoutSource,
-    Manifest, Optimise, PackageSource, Processes, ServerSettings, TargetConfig,
+    MachineFiles, Manifest, Optimise, PackageSource, Processes, ServerSettings, TargetConfig,
     DEFAULT_BYTES_LENGTH, DEFAULT_SERVER_SETTINGS, DEFAULT_STRINGS_LENGTH, DEFAULT_TASKS,
     GENERATED_FILES, LARGEST_MAX_LENGTH, MAX_LENGTH_IN_16_BITS,
 };
@@ -28,14 +31,86 @@ struct RawManifest {
     target: BTreeMap<Spanned<String>, RawTarget>,
 }
 
-/// One `[adapter.<name>]` table, as written.
+/// One `[adapter.<name>]` table, as written: the C the adapter needs on
+/// every machine, and a table for each machine that needs more.
+#[derive(Default)]
+struct RawAdapter {
+    native: Vec<Spanned<String>>,
+    libraries: Vec<Spanned<String>>,
+    machines: BTreeMap<Spanned<String>, RawMachine>,
+}
+
+/// One `[adapter.<name>.<machine>]` table, as written.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct RawAdapter {
+struct RawMachine {
     #[serde(default)]
     native: Vec<Spanned<String>>,
     #[serde(default)]
     libraries: Vec<Spanned<String>>,
+}
+
+impl<'de> Deserialize<'de> for RawAdapter {
+    /// Reads `native` and `libraries`, and takes every other key as the
+    /// name of a machine with a table of its own.
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<RawAdapter, D::Error> {
+        deserializer.deserialize_map(AdapterVisitor)
+    }
+}
+
+/// Reads an `[adapter.<name>]` table for `RawAdapter`.
+struct AdapterVisitor;
+
+impl<'de> Visitor<'de> for AdapterVisitor {
+    type Value = RawAdapter;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        formatter.write_str("an adapter's table")
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<RawAdapter, A::Error> {
+        let mut adapter = RawAdapter::default();
+
+        while let Some(key) = map.next_key::<Spanned<String>>()? {
+            match key.get_ref().as_str() {
+                "native" => adapter.native = map.next_value()?,
+                "libraries" => adapter.libraries = map.next_value()?,
+                _ => {
+                    let MachineTable(machine) = map.next_value()?;
+                    adapter.machines.insert(key, machine);
+                }
+            }
+        }
+
+        Ok(adapter)
+    }
+}
+
+/// A machine's table, read so that a key that isn't one, such as a
+/// misspelt `native`, says what was expected there.
+struct MachineTable(RawMachine);
+
+impl<'de> Deserialize<'de> for MachineTable {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<MachineTable, D::Error> {
+        deserializer.deserialize_map(MachineVisitor)
+    }
+}
+
+/// Reads an `[adapter.<name>.<machine>]` table for `MachineTable`.
+struct MachineVisitor;
+
+impl<'de> Visitor<'de> for MachineVisitor {
+    type Value = MachineTable;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        formatter.write_str(
+            "`native`, `libraries`, or a machine's table such as `[adapter.NativeScreen.spectrum]`",
+        )
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<MachineTable, A::Error> {
+        RawMachine::deserialize(MapAccessDeserializer::new(map)).map(MachineTable)
+    }
 }
 
 /// One package in `[dependencies]`, as written.
@@ -73,6 +148,7 @@ struct RawTarget {
     library_folders: Vec<Spanned<String>>,
     #[serde(default)]
     adapters: BTreeMap<Spanned<String>, Spanned<String>>,
+    machine: Option<Spanned<String>>,
     /// The old `checks` setting, kept only to say it has been removed.
     checks: Option<Spanned<toml::Value>>,
     debug: Option<bool>,
@@ -191,6 +267,12 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
             return Err(library_error(library));
         }
 
+        let machine = target.machine.as_ref().map(name);
+
+        if let Some(machine) = machine.as_ref().filter(|m| !is_plain_name(&m.name)) {
+            return Err(name_error(machine, MACHINE_NAME));
+        }
+
         let include_folders = folders(&target.include_folders, "include_folders")?;
         let library_folders = folders(&target.library_folders, "library_folders")?;
 
@@ -215,6 +297,7 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
                 .iter()
                 .map(|(port, adapter)| (name(port), name(adapter)))
                 .collect(),
+            machine,
             debug: target.debug.unwrap_or(true),
             bytes_length: length(
                 text,
@@ -272,33 +355,34 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
         let native: Vec<Identifier> = adapter.native.iter().map(name).collect();
         let libraries: Vec<Identifier> = adapter.libraries.iter().map(name).collect();
 
-        if let Some(file) = native.iter().find(|file| !is_plain_file(&file.name)) {
-            return Err(Diagnostic::new(
-                format!("native file `{}` needs a name of ASCII letters, digits, `_`, `-` and `.`, not starting with `-` or `.`, such as `platform/desktop.c`", file.name),
-                file.span,
-            ));
-        }
+        check_adapter_files(&native, &libraries)?;
 
-        if let Some(outside) = native.iter().find(|file| !is_inside(&file.name)) {
-            let message = format!(
-                "native file `{}` isn't inside the project: an adapter's C files must be, so they go wherever the project does",
-                outside.name
-            );
+        let mut machines = Vec::new();
 
-            return Err(Diagnostic::new(message, outside.span));
-        }
+        for (machine_name, machine) in &adapter.machines {
+            let machine_name = name(machine_name);
 
-        if let Some(library) = libraries
-            .iter()
-            .find(|library| !is_plain_library(&library.name))
-        {
-            return Err(library_error(library));
+            if !is_plain_name(&machine_name.name) {
+                return Err(name_error(&machine_name, MACHINE_NAME));
+            }
+
+            let native: Vec<Identifier> = machine.native.iter().map(name).collect();
+            let libraries: Vec<Identifier> = machine.libraries.iter().map(name).collect();
+
+            check_adapter_files(&native, &libraries)?;
+
+            machines.push(MachineFiles {
+                name: machine_name,
+                native,
+                libraries,
+            });
         }
 
         adapters.push(AdapterFiles {
             name: name(adapter_name),
             native,
             libraries,
+            machines,
         });
     }
 
@@ -309,7 +393,38 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
         dependencies,
         adapters,
         targets,
+        package_adapters: Vec::new(),
     })
+}
+
+/// The C files and libraries of an `[adapter.<name>]` table, or of one of
+/// its machines: each file has a plain name and is inside the project,
+/// and each library has a plain name.
+fn check_adapter_files(native: &[Identifier], libraries: &[Identifier]) -> Result<(), Diagnostic> {
+    if let Some(file) = native.iter().find(|file| !is_plain_file(&file.name)) {
+        return Err(Diagnostic::new(
+            format!("native file `{}` needs a name of ASCII letters, digits, `_`, `-` and `.`, not starting with `-` or `.`, such as `platform/desktop.c`", file.name),
+            file.span,
+        ));
+    }
+
+    if let Some(outside) = native.iter().find(|file| !is_inside(&file.name)) {
+        let message = format!(
+            "native file `{}` isn't inside the project: an adapter's C files must be, so they go wherever the project does",
+            outside.name
+        );
+
+        return Err(Diagnostic::new(message, outside.span));
+    }
+
+    if let Some(library) = libraries
+        .iter()
+        .find(|library| !is_plain_library(&library.name))
+    {
+        return Err(library_error(library));
+    }
+
+    Ok(())
 }
 
 /// One package from `[dependencies]`: its name, which must be one a prefix
@@ -474,7 +589,15 @@ const TARGET_NAME: NameSetting = NameSetting {
     example: "`[target.desktop]`",
 };
 
-/// Whether `name` can name the package or a target: ASCII letters, digits,
+/// `machine` under `[target.<name>]`, and the `<machine>` in
+/// `[adapter.<name>.<machine>]`.
+const MACHINE_NAME: NameSetting = NameSetting {
+    called: "a machine name",
+    plainly: "machine name",
+    example: "`machine = \"spectrum\"`",
+};
+
+/// Whether `name` can name the package, a target or a machine: ASCII letters, digits,
 /// `_` and `-`, not empty and not starting with `-`. Both end up in file
 /// names, a C comment and the shell line that builds the C, so nothing in
 /// them may mean anything there.

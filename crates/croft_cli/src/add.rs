@@ -178,11 +178,26 @@ fn what_they_run(name: &str, packages: &[Package]) -> Vec<String> {
 /// link, or `None` when it has none.
 fn native_c(package: &Package) -> Option<String> {
     let adapters: Vec<String> = (package.adapters.iter())
-        .filter(|adapter| !adapter.native.is_empty() || !adapter.libraries.is_empty())
+        .filter(|adapter| {
+            let machines = (adapter.machines.iter())
+                .any(|machine| !machine.native.is_empty() || !machine.libraries.is_empty());
+
+            !adapter.native.is_empty() || !adapter.libraries.is_empty() || machines
+        })
         .map(|adapter| {
-            let libraries: Vec<&str> = (adapter.libraries.iter())
-                .map(|library| library.name.as_str())
-                .collect();
+            let mut libraries: Vec<&str> = Vec::new();
+
+            // A library one of its machines links is listed too, once.
+            let machines = adapter
+                .machines
+                .iter()
+                .flat_map(|machine| &machine.libraries);
+
+            for library in adapter.libraries.iter().chain(machines) {
+                if !libraries.contains(&library.name.as_str()) {
+                    libraries.push(&library.name);
+                }
+            }
 
             match libraries[..] {
                 [] => format!("`{}`", adapter.name.name),
