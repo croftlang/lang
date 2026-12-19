@@ -1,0 +1,11 @@
+[package]
+name = "target_constants"
+
+[target.test]
+main = "Check.run"
+
+# The values the program checks for, in place of the ones in the code.
+[target.test.constants]
+COLUMNS = 32
+FAST = true
+"Screen.TITLE" = "Spectrum"

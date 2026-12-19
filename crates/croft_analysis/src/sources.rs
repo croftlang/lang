@@ -4,7 +4,7 @@
 use croft_syntax::{parse, Diagnostic, SourceId};
 
 use crate::manifest::PackageAdapters;
-use crate::{check, Manifest, Program, MANIFEST_FILE};
+use crate::{analyze_target, check, Manifest, Program, MANIFEST_FILE};
 
 /// A file of a program, and its text.
 #[derive(Debug, Clone)]
@@ -73,4 +73,43 @@ pub fn check_sources(
     program.sources = sources.iter().map(|file| file.name.clone()).collect();
 
     Ok(program)
+}
+
+/// The program as `target` builds it, checked again with the constants the
+/// target sets in `[target.<name>.constants]`, or `None` when it sets none
+/// and the program is built as checked. A mistake that only shows on the
+/// target says so, "on target `spectrum_48k`, ...", unless it's reported
+/// in croft.toml, where its message already names the target.
+pub fn check_for_target(
+    program: &Program,
+    target: &str,
+) -> Option<Result<Program, Vec<Diagnostic>>> {
+    let manifest = program.manifest.as_ref()?;
+    let config = manifest.target(target)?;
+
+    if config.constants.is_empty() {
+        return None;
+    }
+
+    let in_manifest = config.name.span.source;
+    let analysis = analyze_target(program.parsed.clone(), Some(manifest.clone()), target);
+
+    if analysis.diagnostics.is_empty() {
+        let mut checked = analysis.program;
+        checked.sources = program.sources.clone();
+
+        return Some(Ok(checked));
+    }
+
+    let errors = (analysis.diagnostics.into_iter())
+        .map(|mut error| {
+            if error.span.source != in_manifest {
+                error.message = format!("on target `{target}`, {}", error.message);
+            }
+
+            error
+        })
+        .collect();
+
+    Some(Err(errors))
 }

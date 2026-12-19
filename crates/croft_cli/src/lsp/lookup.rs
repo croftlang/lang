@@ -619,7 +619,32 @@ fn describe(state: &ProjectState, target: &Resolved, written: &str) -> Option<St
 
     markdown.push_str(&format!("\n\n*{what} in `{owner}`*"));
 
+    if target.kind == SymbolKind::Const {
+        markdown.push_str(&target_values_note(state, target));
+    }
+
     Some(markdown)
+}
+
+/// The value each target in croft.toml gives a constant in place of the
+/// one in the code, as a paragraph to go under its hover, or nothing when
+/// no target sets it.
+fn target_values_note(state: &ProjectState, target: &Resolved) -> String {
+    let program = &state.analysis.program;
+    let values = croft_analysis::target_values(program, &target.context, &target.name);
+
+    if values.is_empty() {
+        return String::new();
+    }
+
+    let lines: Vec<String> = (values.iter())
+        .map(|(name, value)| format!("On `{name}`, croft.toml sets it to `{}`.", value.written()))
+        .collect();
+
+    format!(
+        "\n\nEvery other target uses the value in the code. {}",
+        lines.join(" ")
+    )
 }
 
 /// A built-in type, function or constraint, which has no declaration to show,

@@ -81,7 +81,7 @@ fn closest_context(written: &str, names: &[&'static str]) -> Option<&'static str
 
 /// The fewest single letter insertions, deletions, substitutions and swaps
 /// of two neighbouring letters that turn `from` into `to`.
-fn edit_distance(from: &str, to: &str) -> usize {
+pub(crate) fn edit_distance(from: &str, to: &str) -> usize {
     let from: Vec<char> = from.chars().collect();
     let to: Vec<char> = to.chars().collect();
 

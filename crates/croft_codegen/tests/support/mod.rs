@@ -64,7 +64,8 @@ pub fn source_files(folder: &Path) -> Vec<PathBuf> {
     found
 }
 
-/// Parses and checks the program in a folder, with its croft.toml.
+/// Parses and checks the program in a folder, with its croft.toml, as the
+/// `test` target builds it.
 pub fn check_program(folder: &Path) -> croft_analysis::Program {
     let files = source_files(folder)
         .iter()
@@ -81,6 +82,11 @@ pub fn check_program(folder: &Path) -> croft_analysis::Program {
 
     let mut program =
         croft_analysis::check(files, Some(manifest)).unwrap_or_else(|errors| panic!("{errors:#?}"));
+
+    // Every test builds for `test`, so with the constants it sets.
+    if let Some(checked) = croft_analysis::check_for_target(&program, "test") {
+        program = checked.unwrap_or_else(|errors| panic!("{errors:#?}"));
+    }
 
     program.sources = (source_files(folder).iter())
         .map(|path| {

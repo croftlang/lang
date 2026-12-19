@@ -31,6 +31,9 @@ pub struct Program {
     /// such as `engine/parser.croft`, for what `debug` writes out. Empty
     /// until whoever read the files fills it in.
     pub sources: Vec<String>,
+    /// The files the program was checked from, as they were given, so it
+    /// can be checked again for a target that sets constants of its own.
+    pub parsed: Vec<File>,
 }
 
 /// One context, with the declarations from every file's part of it.

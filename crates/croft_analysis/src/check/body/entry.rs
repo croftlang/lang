@@ -24,7 +24,16 @@ impl<'a> Checker<'a> {
 
         for constant in &context.consts {
             let ty = self.lower_type(&scope, &constant.ty);
+            let key = (context.name.name.clone(), constant.name.name.clone());
+            let set = self.target_constants.get(&key).cloned();
             let mut body = BodyChecker::new(self, scope, BodyKind::Constant, ty.clone());
+
+            // A value the target sets is checked against the constant's
+            // type and constraints, and reported where croft.toml sets it.
+            if let Some(set) = set {
+                body.check_constant_setting(constant, &ty, &set);
+                continue;
+            }
 
             body.expect(&constant.value, &ty);
             body.check_constant_constraints(constant, &ty);

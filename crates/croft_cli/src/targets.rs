@@ -67,6 +67,19 @@ pub fn check_target(program: &Program, target: &str, rules: Rules) -> Checked {
         Err(message) => return Checked::failed(message),
     };
 
+    // A target that sets constants of its own builds the program checked
+    // again with them.
+    let program = match target_program(program, target) {
+        Ok(program) => program,
+        Err(errors) => {
+            return Checked {
+                generated: None,
+                errors,
+            }
+        }
+    };
+
+    let program = program.program();
     let errors = croft_codegen::program_rules(program, config);
 
     if !errors.is_empty() || rules == Rules::WithoutC {
@@ -103,6 +116,42 @@ pub fn check_target(program: &Program, target: &str, rules: Rules) -> Checked {
     Checked {
         generated: Some((files, report)),
         errors,
+    }
+}
+
+/// The program a target builds: the one checked, or the one checked again
+/// with the constants the target sets.
+pub enum ForTarget<'p> {
+    Same(&'p Program),
+    Checked(Box<Program>),
+}
+
+impl ForTarget<'_> {
+    /// The program the target builds.
+    pub fn program(&self) -> &Program {
+        match self {
+            ForTarget::Same(program) => program,
+            ForTarget::Checked(program) => program,
+        }
+    }
+}
+
+/// The program as `target` builds it: checked again with the constants the
+/// target sets in `[target.<name>.constants]`, or `program` itself when it
+/// sets none. Fails with each mistake that only shows on the target.
+pub fn target_program<'p>(
+    program: &'p Program,
+    target: &str,
+) -> Result<ForTarget<'p>, Vec<TargetError>> {
+    match croft_analysis::check_for_target(program, target) {
+        None => Ok(ForTarget::Same(program)),
+        Some(Ok(checked)) => Ok(ForTarget::Checked(Box::new(checked))),
+        Some(Err(errors)) => Err((errors.into_iter())
+            .map(|error| TargetError {
+                message: error.message,
+                span: Some(error.span),
+            })
+            .collect()),
     }
 }
 

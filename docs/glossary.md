@@ -294,6 +294,12 @@ it's kept in. Without one, it's kept in the target's `strings_length` or
 `bytes_length`, or 16 items for a list, and `croft check` reports a value
 that's longer.
 
+A target can give an exported `Int`, `Bool` or `String` constant a value of its
+own in croft.toml, under `[target.<name>.constants]`: `COLUMNS = 32` for one of
+the program's own, or `"Air.Screen.COLUMNS" = 32` for a package's. Constants
+worked out from it follow, and `croft check` checks the program again with
+each target's values.
+
 ### Identity
 A distinct type whose only job is to tell entities apart. A `TrackingId` can
 never be used where a `HandlingEventId` is expected. Each names what it

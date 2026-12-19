@@ -11,7 +11,9 @@ use std::collections::HashSet;
 
 use crate::check::evaluate::Bindings;
 use crate::check::known::Known;
+use crate::check::target_constants::TargetConstant;
 use crate::check::Scope;
+use crate::manifest::SettingValue;
 use crate::types::{Resolved, Type};
 use croft_syntax::Span;
 
@@ -313,6 +315,144 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         }
     }
 
+    /// Checks the value a target gives `constant` in croft.toml against the
+    /// constant's type and constraints, reporting where croft.toml sets it.
+    /// Only `Int`, `Bool` and `String` constants can be set for now.
+    pub(super) fn check_constant_setting(
+        &mut self,
+        constant: &ConstDecl,
+        ty: &Type,
+        set: &TargetConstant,
+    ) {
+        let sets = set.sets();
+        let value = &set.setting.value;
+        let at = set.setting.value_span;
+        let name = &constant.name.name;
+
+        let fits = matches!(
+            (ty, value),
+            (Type::Int, SettingValue::Int(_))
+                | (Type::Bool, SettingValue::Bool(_))
+                | (Type::String, SettingValue::Text(_))
+        );
+
+        if !matches!(ty, Type::Int | Type::Bool | Type::String) {
+            let message = format!(
+                "{sets}, but `{name}` is {}, and croft.toml can only set `Int`, `Bool` and `String` constants for now",
+                crate::check::constraints::with_article(&ty.to_string())
+            );
+
+            self.error(message, at);
+            return;
+        }
+
+        if !fits {
+            let message = format!(
+                "{sets} to {}, but `{name}` is {}",
+                value.written(),
+                crate::check::constraints::with_article(&ty.to_string())
+            );
+
+            self.error(message, at);
+            return;
+        }
+
+        self.expect(&constant.value, ty);
+
+        for constraint in &constant.constraints {
+            self.check_arguments_of(constraint, ty);
+        }
+
+        let Some(known) =
+            (self.checker).known_value(&self.scope, &Bindings::new(), &constant.value)
+        else {
+            return;
+        };
+
+        self.check_constant_room(constant, ty, &known);
+
+        for constraint in constant.constraints.iter().filter(|c| c.error.is_none()) {
+            let keeps =
+                (self.checker).keeps_constraint(&self.scope, &Bindings::new(), constraint, &known);
+
+            if keeps != Some(false) {
+                continue;
+            }
+
+            let message = format!(
+                "{sets} to {}, but `{name}` must satisfy `{}`",
+                known.describe(),
+                constraint.text()
+            );
+
+            self.error(message, at);
+        }
+    }
+
+    /// For a program checked for a target that sets constants of its own,
+    /// what each constant the constraint reads is on that target, when the
+    /// target changes it: "`LAST_COLUMN` is 31 there". It's empty when the
+    /// program is checked with the values in the code.
+    fn target_values_read(&self, constraint: &ConstraintUse, place: &KnownPlace<'_, 'a>) -> String {
+        if self.checker.target.is_none() {
+            return String::new();
+        }
+
+        let mut names = Vec::new();
+
+        for argument in &constraint.arguments {
+            names_in(argument, &mut names);
+        }
+
+        let mut seen = HashSet::new();
+        let mut said = Vec::new();
+
+        for name in names.into_iter().filter(|name| seen.insert(name.clone())) {
+            if place.bindings.contains_key(&name) {
+                continue;
+            }
+
+            let path = croft_syntax::ast::Path {
+                segments: vec![croft_syntax::ast::Identifier {
+                    name: name.clone(),
+                    span: Span::default(),
+                }],
+            };
+
+            let Some(found) = (self.checker.find_path(place.owner, &path))
+                .filter(|found| found.kind == crate::symbols::SymbolKind::Const)
+            else {
+                continue;
+            };
+
+            if !self.checker.follows_target(&found, &mut HashSet::new()) {
+                continue;
+            }
+
+            let Some(known) = self.checker.known_value(
+                place.owner,
+                &Bindings::new(),
+                &Expr {
+                    kind: ExprKind::Name(name.clone()),
+                    span: Span::default(),
+                    id: ExprId {
+                        source: croft_syntax::SourceId(u32::MAX),
+                        index: u32::MAX,
+                    },
+                },
+            ) else {
+                continue;
+            };
+
+            said.push(format!("`{name}` is {}", known.describe()));
+        }
+
+        match said.is_empty() {
+            true => String::new(),
+            false => format!(", and {} there", said.join(" and ")),
+        }
+    }
+
     /// Reports a string, `Bytes` or list constant with no `Length` whose
     /// known value is longer than one without a `Length` holds, which would
     /// stop the program as it starts. A string or `Bytes` is measured
@@ -474,6 +614,8 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 message.push_str(&format!(", with {}", named.join(" and ")));
             }
 
+            message.push_str(&self.target_values_read(constraint, place));
+
             self.error(message, value.span);
         }
     }
@@ -609,6 +751,51 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             .flat_map(|scope| scope.iter())
             .filter_map(|(name, local)| Some((name.clone(), local.known.clone()?)))
             .collect()
+    }
+}
+
+impl<'a> crate::check::Checker<'a> {
+    /// Whether the constant `found` has a value of its own on the target
+    /// the program is checked for: the target sets it, or it's worked out
+    /// from one that does. `seen` keeps a constant that reads itself from
+    /// being followed for ever.
+    pub(in crate::check) fn follows_target(
+        &self,
+        found: &Resolved,
+        seen: &mut HashSet<(String, String)>,
+    ) -> bool {
+        let key = (found.context.clone(), found.name.clone());
+
+        if self.target_constants.contains_key(&key) {
+            return true;
+        }
+
+        if !seen.insert(key) {
+            return false;
+        }
+
+        let owner = self.scope_of(found);
+
+        let Some(constant) = (owner.context.consts.iter()).find(|c| c.name.name == found.name)
+        else {
+            return false;
+        };
+
+        let mut names = Vec::new();
+        names_in(&constant.value, &mut names);
+
+        names.into_iter().any(|name| {
+            let path = croft_syntax::ast::Path {
+                segments: vec![croft_syntax::ast::Identifier {
+                    name,
+                    span: Span::default(),
+                }],
+            };
+
+            (self.find_path(&owner, &path))
+                .filter(|read| read.kind == crate::symbols::SymbolKind::Const)
+                .is_some_and(|read| self.follows_target(&read, seen))
+        })
     }
 }
 

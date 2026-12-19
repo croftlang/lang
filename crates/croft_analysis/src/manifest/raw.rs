@@ -12,10 +12,11 @@ use serde::{Deserialize, Deserializer};
 use toml::Spanned;
 
 use super::{
-    compiler_layout, package_prefix, span_at, AdapterFiles, Dependency, Layout, LayoutSource,
-    MachineFiles, Manifest, Optimise, PackageSource, Processes, ServerSettings, TargetConfig,
-    DEFAULT_BYTES_LENGTH, DEFAULT_SERVER_SETTINGS, DEFAULT_STRINGS_LENGTH, DEFAULT_TASKS,
-    GENERATED_FILES, LARGEST_MAX_LENGTH, MAX_LENGTH_IN_16_BITS,
+    compiler_layout, package_prefix, span_at, AdapterFiles, ConstantSetting, Dependency, Layout,
+    LayoutSource, MachineFiles, Manifest, Optimise, PackageSource, Processes, ServerSettings,
+    SettingValue, TargetConfig, DEFAULT_BYTES_LENGTH, DEFAULT_SERVER_SETTINGS,
+    DEFAULT_STRINGS_LENGTH, DEFAULT_TASKS, GENERATED_FILES, LARGEST_MAX_LENGTH,
+    MAX_LENGTH_IN_16_BITS,
 };
 
 /// `croft.toml` as written, before it is turned into a `Manifest`.
@@ -165,6 +166,8 @@ struct RawTarget {
     stack: Option<Spanned<i64>>,
     cc: Option<Spanned<String>>,
     optimise: Option<Spanned<toml::Value>>,
+    #[serde(default)]
+    constants: BTreeMap<Spanned<String>, Spanned<toml::Value>>,
 }
 
 /// One `[target.<name>.server]` table, as written.
@@ -285,6 +288,7 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
         let optimise = optimise(text, source, &target_name, target.optimise.as_ref())?;
         let (layout_of_target, layout_source) = target_layout(text, source, target, cc.as_deref())?;
         let max_length = max_length(text, source, target.max_length.as_ref(), cc.as_deref())?;
+        let constants = constant_settings(text, source, &target_name, &target.constants)?;
 
         targets.push(TargetConfig {
             name: target_name,
@@ -324,6 +328,7 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
             stack: bytes(text, source, target.stack.as_ref(), STACK)?,
             cc,
             optimise,
+            constants,
         });
     }
 
@@ -1138,6 +1143,84 @@ fn length(
             ),
             span_at(text, written.span().start, source),
         )),
+    }
+}
+
+/// A target's `[target.<name>.constants]` table, in the order it's written.
+/// A value can be a whole number, `true` or `false`, or text for now, so
+/// anything else is an error at the value. Whether each name is a constant
+/// the target can set is checked with the program.
+fn constant_settings(
+    text: &str,
+    source: SourceId,
+    target: &Identifier,
+    written: &BTreeMap<Spanned<String>, Spanned<toml::Value>>,
+) -> Result<Vec<ConstantSetting>, Diagnostic> {
+    let mut settings = Vec::new();
+
+    for (key, value) in written {
+        // A quoted key's span starts at its quote; point at the name inside.
+        let start = key.span().start;
+        let inside = start + usize::from(text[start..].starts_with('"'));
+
+        let name = Identifier {
+            name: key.get_ref().clone(),
+            span: span_at(text, inside, source),
+        };
+
+        let value_span = span_at(text, value.span().start, source);
+
+        let value = match value.get_ref() {
+            toml::Value::Integer(number) if i32::try_from(*number).is_ok() => {
+                SettingValue::Int(*number)
+            }
+            toml::Value::Integer(number) => {
+                let message = format!(
+                    "[target.{}.constants] sets `{}` to {number}, but an `Int` holds from {} to {}",
+                    target.name,
+                    name.name,
+                    i32::MIN,
+                    i32::MAX
+                );
+
+                return Err(Diagnostic::new(message, value_span));
+            }
+            toml::Value::Boolean(value) => SettingValue::Bool(*value),
+            toml::Value::String(text) => SettingValue::Text(text.clone()),
+            other => {
+                let message = format!(
+                    "[target.{}.constants] sets `{}` to {}, but croft.toml can only give a constant a whole number, `true` or `false`, or text for now",
+                    target.name,
+                    name.name,
+                    kind_of(other)
+                );
+
+                return Err(Diagnostic::new(message, value_span));
+            }
+        };
+
+        settings.push(ConstantSetting {
+            name,
+            value,
+            value_span,
+        });
+    }
+
+    settings.sort_by_key(|setting| (setting.name.span.line, setting.name.span.column));
+
+    Ok(settings)
+}
+
+/// What a TOML value is, for an error about a constant's value: `a list`.
+fn kind_of(value: &toml::Value) -> &'static str {
+    match value {
+        toml::Value::Float(_) => "a number with a fraction",
+        toml::Value::Array(_) => "a list",
+        toml::Value::Table(_) => "a table",
+        toml::Value::Datetime(_) => "a date",
+        toml::Value::Integer(_) => "a whole number",
+        toml::Value::Boolean(_) => "`true` or `false`",
+        toml::Value::String(_) => "text",
     }
 }
 

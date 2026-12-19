@@ -33,10 +33,26 @@ pub struct Whole {
 /// `croft size`: prints the report for one target.
 pub fn size(arguments: &[String]) -> Result<(), String> {
     let (path, target) = parse_arguments(arguments)?;
-    let (_, program) = load_and_check(&path)?;
-    let target = choose_target(&program, target, &path)?;
-    let report = croft_codegen::size_report(&program, &target)?;
-    let hints = croft_codegen::size_hints(&program, &target)?;
+    let (project, checked) = load_and_check(&path)?;
+    let target = choose_target(&checked, target, &path)?;
+
+    // Sized as the target builds it, with the constants it sets.
+    let for_target = match crate::targets::target_program(&checked, &target) {
+        Ok(for_target) => for_target,
+        Err(errors) => {
+            let diagnostics: Vec<croft_syntax::Diagnostic> = (errors.into_iter())
+                .filter_map(|error| Some(croft_syntax::Diagnostic::new(error.message, error.span?)))
+                .collect();
+
+            crate::diagnostics::print_diagnostics(&project, &diagnostics);
+            return Err(String::new());
+        }
+    };
+
+    let program = for_target.program();
+
+    let report = croft_codegen::size_report(program, &target)?;
+    let hints = croft_codegen::size_hints(program, &target)?;
 
     let config = (program.manifest.as_ref()).and_then(|manifest| manifest.target(&target));
     let cc = config.and_then(|config| config.cc.clone());

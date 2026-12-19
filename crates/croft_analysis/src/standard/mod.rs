@@ -208,7 +208,7 @@ pub fn standard_source(context: &str) -> Option<&'static str> {
     croft_std::context(context).map(|context| context.source)
 }
 
-mod closest;
+pub(crate) mod closest;
 mod sources;
 
 pub use closest::{standard_context_names, wrong_standard_context_message};

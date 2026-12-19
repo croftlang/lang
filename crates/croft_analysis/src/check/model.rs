@@ -65,6 +65,8 @@ impl<'a> Model<'a> {
                 natives: Default::default(),
                 faulty: Default::default(),
                 next_allowed: false,
+                target: None,
+                target_constants: HashMap::new(),
             },
         }
     }
