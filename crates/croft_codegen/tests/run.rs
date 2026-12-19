@@ -3265,6 +3265,29 @@ fn fills_in_known_constant_values_with_initialisers() {
     fs::remove_dir_all(checked).ok();
 }
 
+/// A `let` with no type given a call whose result has a `Range`, a port
+/// operation's as well as a function's, takes that `Range` when nothing
+/// `set`s it, so multiplying it needs no check that the answer fits in 32
+/// bits. One that's `set` later takes none and is checked as before.
+#[test]
+fn takes_the_range_of_a_call_into_a_plain_let() {
+    run_program("call_ranges");
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/call_ranges");
+    let checked = generate(&source, "test", "call_ranges_c");
+    let program = fs::read_to_string(checked.join("program.c")).expect("program.c");
+    let run = function_body(&program, "void Rolls_Check_run(");
+
+    assert!(run.contains("croft_u8 v_rolled;"), "{run}");
+    assert!(
+        run.contains("v_far = ((croft_int) (v_rolled * v_walked) * 1000000L);"),
+        "{run}"
+    );
+    assert_eq!(run.matches("croft_int_multiply(").count(), 1, "{run}");
+
+    fs::remove_dir_all(checked).ok();
+}
+
 /// A place a list is known to have is read with no option and no test that
 /// it's there, and set with no guard.
 #[test]

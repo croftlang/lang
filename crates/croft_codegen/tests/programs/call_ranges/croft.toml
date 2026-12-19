@@ -1,0 +1,8 @@
+[package]
+name = "call_ranges"
+
+[target.test]
+main = "Check.run"
+
+[target.test.adapters]
+Dice = "LoadedDice"

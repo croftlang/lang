@@ -1,7 +1,9 @@
 //! Which whole numbers an expression can be. Code generation works out a
 //! range for each `Int` it can: from literals and constants, the `Range` of a
-//! field, parameter or loop counter, the length of a string or list, and the
-//! arithmetic that joins them. A number with no range is a full `croft_int`.
+//! field, parameter or loop counter, the `Range` on the result of a function
+//! or port operation it calls, the length of a string or list, and the
+//! arithmetic that joins them. A `let` with no type that nothing `set`s has
+//! the range of its value. A number with no range is a full `croft_int`.
 //!
 //! Arithmetic whose operands and result all fit a C `int`, which has at
 //! least 16 bits, is written in `int`, which an 8-bit machine works out far
@@ -14,6 +16,7 @@
 //! checked against it on the way in.
 
 use croft_analysis::builtin_members::zero_argument_method;
+use croft_analysis::standard::CONSOLE_CONTEXT;
 use croft_analysis::symbols::SymbolKind;
 use croft_analysis::types::Resolved;
 use croft_analysis::{whole_binary, whole_unary, Meaning, Type};
@@ -292,9 +295,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                     });
                 }
 
-                if !arguments.is_empty()
-                    || self.gen.facts.meaning(value.id) != Some(&Meaning::Method)
-                {
+                if self.gen.facts.meaning(value.id) != Some(&Meaning::Method) {
                     return None;
                 }
 
@@ -303,6 +304,20 @@ impl<'g, 'a> Writer<'g, 'a> {
                 };
 
                 let ty = self.type_of(inner, None);
+
+                // A port operation's result keeps to the port's `Range`.
+                if let Type::Port(port) = &ty {
+                    return (self.gen.operation_result_range(port, &method.name)).map(|span| {
+                        Known {
+                            span,
+                            constant: None,
+                        }
+                    });
+                }
+
+                if !arguments.is_empty() {
+                    return None;
+                }
 
                 if method.name != "length" || zero_argument_method(&ty, "length").is_none() {
                     return None;
@@ -556,6 +571,29 @@ impl<'a> crate::Generator<'a> {
             &self.model,
             &function.context,
             &decl.return_constraints,
+        )?;
+
+        Span::new(low, high).within(Span::new(WHOLE_LOW, WHOLE_HIGH))
+    }
+
+    /// The values a call to `operation` of `port` can give back, from the
+    /// `Range` on the port operation's result. The adapter the target binds
+    /// to the port checks its result against it before giving it back, so
+    /// the caller only ever sees values inside it. The operations of
+    /// `Std.Console`, which the runtime gives every target, have none.
+    pub fn operation_result_range(&self, port: &Resolved, operation: &str) -> Option<Span> {
+        if port.context == CONSOLE_CONTEXT || !self.bindings.contains_key(port) {
+            return None;
+        }
+
+        let operations = self.model.operations_of(port);
+        let found = (operations.iter()).find(|found| found.name == operation)?;
+
+        let (low, high) = declared_range(
+            self.program,
+            &self.model,
+            &port.context,
+            found.result_constraints,
         )?;
 
         Span::new(low, high).within(Span::new(WHOLE_LOW, WHOLE_HIGH))
