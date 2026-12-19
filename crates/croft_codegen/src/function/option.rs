@@ -193,10 +193,12 @@ impl<'g, 'a> Writer<'g, 'a> {
         // there.
         let steps = (lazy && self.mark() > start).then(|| self.take_since(start));
 
-        // A small value is picked whole; a large one is copied in parts.
+        // A number or a borrowed string is picked with `?:`; anything else
+        // is copied in an `if`, as cc65 stops with an internal error on a
+        // `?:` between structs that aren't 1, 2 or 4 bytes.
         if self.gen.c_type(item) == self.gen.c_type(&ty)
             && self.gen.c_type(&given) == self.gen.c_type(&ty)
-            && !self.gen.copied_in_parts(&ty)
+            && (self.gen.is_scalar(&ty) || matches!(ty, Type::Borrowed(_)))
             && steps.is_none()
         {
             self.line(format!("{temp} = {present} ? {value} : {fallback};"));

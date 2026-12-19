@@ -235,7 +235,7 @@ impl<'a> Generator<'a> {
 
                 format!(
                     "    croft_string key;\n    {data} data;\n    croft_bytes_writer writer;\n    {written} kept;\n\n{check}    \
-                     croft_clear(out, sizeof (*out));\n    writer = croft_bytes_writer_to(CROFT_BYTES_OUT(data));\n    \
+                     croft_clear(out, sizeof (*out));\n    croft_bytes_writer_to(CROFT_BYTES_OUT(data), &writer);\n    \
                      if (!croft_bytes_put_int(&writer, {hash}L) || !croft_write_{serializer}(&{value}, &writer)) {{\n        \
                      out->error.code = {full};\n        return;\n    }}\n    \
                      croft_storage_key({prefix}, (croft_int) {value}.{field}, {too_long}, &key);\n    {storage}_save(CROFT_VIEW(key), CROFT_BYTES_VIEW(data), &kept);\n    \

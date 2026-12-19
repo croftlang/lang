@@ -26,12 +26,21 @@
 #[allow(dead_code)]
 mod support;
 
+// Shared with cc65.rs; this file uses only part of it.
+#[allow(dead_code)]
+mod cases;
+
 use std::fs;
 use std::path::Path;
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
+use cases::{
+    ARITHMETIC, BYTE_INDEX_ENDS, BYTE_ITEMS, CONSTRAINT_VIEWS, LAMBDA_RANGES, LET_SIZES,
+    LONG_ARGUMENTS, LONG_RESULTS, NARROW_ADAPTER_PARAMETERS, NARROW_PARAMETERS, PROGRAMS,
+    PROVEN_RANGES, REPEAT_COUNTS, RESULT_RANGES, WHOLE_TEXT,
+};
 use support::{check_program, compile, generate, has_c_compiler};
 
 /// Writes the C for one program and target into a fresh folder, as a z88dk
@@ -99,173 +108,6 @@ done < cases.txt";
 /// The library zsdcc calls for every sum and comparison of a `Float`,
 /// which `croft run` and `croft size` link too when a program has one.
 const FLOAT_LIBRARY: &str = "-lm";
-
-/// The programs in `tests/programs` that need no files or network, and
-/// that zsdcc builds in a minute or two. `values`, `more_lists`, `more_text`,
-/// `bounded_lists`, `bounded_bytes` and `encoding` run too, but take zsdcc from several
-/// minutes to a quarter of an hour each.
-///
-/// They're listed slowest first, as zsdcc took on a 4-core machine, so the
-/// slow ones start straight away and the quick ones fill the gaps after.
-/// Put a new program where its time fits.
-const PROGRAMS: [&str; 55] = [
-    "string_appends",
-    "text_codes",
-    "records_in_place",
-    "list_split",
-    "changes_in_place",
-    "copied_in_parts",
-    "bounded_strings",
-    "c_names",
-    "loop_counters",
-    "results_in_place",
-    "constraint_arguments",
-    "format_codes",
-    "error_fields_of_errors",
-    "string_split_full",
-    "list_set",
-    "commands_that_can_fail",
-    "commands_that_cant_fail",
-    "channels",
-    "signatures",
-    "long_items",
-    "closures",
-    "sorting_numbers",
-    "borrowed_strings",
-    "chains",
-    "long_text",
-    "results",
-    "service_signatures",
-    "narrow_numbers",
-    "repository_operations",
-    "flags",
-    "factory_early_returns",
-    "tasks",
-    "repository_adapter",
-    "unused_operations",
-    "factories",
-    "interpolation",
-    "game",
-    "float_conversions",
-    "generic_contexts",
-    "mapped_map_keys",
-    "whole_decimals",
-    "constant_order",
-    "generics",
-    "string_part_ends",
-    "float_ranges",
-    "early_returns",
-    "whole_floats",
-    "places_past_room",
-    "floats",
-    "text_numbers",
-    "failing_constraints",
-    "float_text",
-    "included_enums",
-    "sizes",
-    "number_patterns",
-];
-
-/// The arguments for each run of the `arithmetic` program, the same as its
-/// desktop test in run.rs gives.
-const ARITHMETIC: [&str; 96] = [
-    "add 2147483646 1",
-    "add 2147483647 1",
-    "subtract -2147483648 1",
-    "multiply -65536 32768",
-    "multiply 46341 46341",
-    "multiply 65536 65536",
-    "divide -7 2",
-    "divide 10 0",
-    "divide -2147483648 -1",
-    "remainder -7 2",
-    "remainder 5 0",
-    "remainder -2147483648 -1",
-    "negate -2147483648",
-    "abs -2147483648",
-    "shift 1 31",
-    "sum 2147483647 1",
-    "small_divide -7 2",
-    "small_divide 7 2",
-    "small_divide_negative -7 -2",
-    "small_divide_negative 7 -2",
-    "small_remainder -7 -2",
-    "small_remainder 7 -2",
-    "decimal_add 21474836 1",
-    "decimal_add 30000000 0",
-    "decimal_subtract -21474836 1",
-    "decimal_negate 5 2",
-    "decimal_times 1000 -3",
-    "decimal_times 21474836 2",
-    "decimal_multiply 50000 50000",
-    "decimal_multiply 40000 500",
-    "decimal_multiply -3 7",
-    "decimal_divide 1 3",
-    "decimal_divide 2 0",
-    "add -1 -2147483647",
-    "clamp 50 0 10",
-    "clamp -5 0 10",
-    "clamp 5 10 0",
-    "pow 3 4",
-    "pow 7 0",
-    "pow -2 31",
-    "pow 2 31",
-    "pow 65536 2",
-    "pow 2 -1",
-    "sign -9",
-    "sign 0",
-    "checked_add 2 3",
-    "checked_add 2147483647 1",
-    "checked_subtract -2147483648 1",
-    "checked_multiply 65536 32768",
-    "checked_multiply -65536 32768",
-    "decimal_clamp 0 3",
-    "shift 1 40",
-    "shift 1 -1",
-    "shift_right -256 36",
-    "ranged_add 2000000000 2000000000",
-    "ranged_multiply 65535 65535",
-    "ranged_negate -2147483648",
-    "ranged_abs -2147483648",
-    "ranged_get -5",
-    "ranged_let -1000 46340",
-    "ranged_let 934 46340",
-    "ranged_let 935 46340",
-    "ranged_let 1001 0",
-    "ranged_let 0 46341",
-    "steps 42 0",
-    "steps 139967 0",
-    "steps 0 -1",
-    "steps 139968 0",
-    "steps 42 100000",
-    "steps 0 -100000",
-    "steps 42 2147483647",
-    "ranged_twice 100",
-    "ranged_twice 101",
-    "ranged_twice 32868",
-    "hundredths_multiply 0.05 0.10",
-    "hundredths_multiply 0.15 0.10",
-    "hundredths_multiply -0.15 0.10",
-    "hundredths_multiply 0.25 -0.10",
-    "hundredths_multiply 21474836.47 1.00",
-    "hundredths_multiply -21474836.48 1.00",
-    "hundredths_multiply -21474836.48 -1.00",
-    "hundredths_multiply 3932.22 5461.25",
-    "hundredths_multiply -3932.22 5461.25",
-    "hundredths_multiply 320.50 67004.17",
-    "hundredths_multiply -320.50 67004.17",
-    "hundredths_multiply 5994.79 7164.50",
-    "hundredths_multiply 21474836.47 21474836.47",
-    "hundredths_divide 0.01 2.00",
-    "hundredths_divide 0.03 2.00",
-    "hundredths_divide -2.00 3.00",
-    "hundredths_divide 21474836.47 -1.00",
-    "hundredths_divide -21474836.48 1.00",
-    "hundredths_divide 8589934.59 0.40",
-    "hundredths_divide -8589934.59 0.40",
-    "hundredths_divide 21474836.47 0.01",
-    "hundredths_divide 1.00 0.00",
-];
 
 /// Whether docker runs and already has the z88dk image.
 fn has_z88dk() -> bool {
@@ -442,10 +284,8 @@ fn reads_nothing_at_the_ends_of_int_where_int_has_16_bits() {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/byte_index_ends");
     let desktop = generate(&source, "test", "byte_index_ends_z88dk_desktop");
     let z80 = generate_for_z80(&source, "test", "byte_index_ends_z88dk");
-    let cases = ["2147483647", "-2147483648", "4"];
-
-    let expected = run_on_desktop(&desktop, &cases);
-    let found = run_on_z88dk(&z80, &cases);
+    let expected = run_on_desktop(&desktop, &BYTE_INDEX_ENDS);
+    let found = run_on_z88dk(&z80, &BYTE_INDEX_ENDS);
 
     assert_eq!(found, expected);
     assert!(found.iter().all(|(code, _)| *code == Some(0)), "{found:?}");
@@ -464,14 +304,7 @@ fn repeats_and_pads_text_where_int_has_16_bits() {
     }
 
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/repeat_counts");
-    let cases = [
-        "repeat ab 6",
-        "repeat ab 7",
-        "repeat ab 2147483647",
-        "repeat ab -2147483648",
-        "pad ab -2147483648",
-        "pad ab 2147483647",
-    ];
+    let cases = REPEAT_COUNTS;
 
     let target = "test";
     let desktop = generate(&source, target, &format!("repeat_counts_{target}_desktop"));
@@ -613,20 +446,6 @@ fn prints_text_as_written_where_int_has_16_bits() {
     fs::remove_dir_all(z80).ok();
 }
 
-/// The arguments for each run of the `byte_items` program, the same as its
-/// desktop test in run.rs gives.
-const BYTE_ITEMS: [&str; 9] = [
-    "literal 7",
-    "literal 300",
-    "literal -1",
-    "add 255",
-    "add 300",
-    "add -1",
-    "set 0",
-    "set 256",
-    "set -2147483648",
-];
-
 /// A byte past 255 stops the program where `int` has 16 bits, as on the
 /// desktop.
 #[test]
@@ -653,42 +472,12 @@ fn stops_at_a_byte_past_255_where_int_has_16_bits() {
     fs::remove_dir_all(z80).ok();
 }
 
-/// The cases of the `long_arguments` program, the same as its desktop test
-/// in run.rs runs.
-const LONG_ARGUMENTS: [&str; 8] = [
-    "fits",
-    "text",
-    "kept",
-    "bytes",
-    "adapter",
-    "limited",
-    "constraint",
-    "print",
-];
-
 /// A string or `Bytes` longer than its parameter stops the program where
 /// `int` has 16 bits, as on the desktop.
 #[test]
 fn fits_long_values_to_their_parameters_where_int_has_16_bits() {
     runs_cases_as_on_the_desktop("long_arguments", &LONG_ARGUMENTS);
 }
-
-/// The cases of the `constraint_views` program, the same as its desktop
-/// test in run.rs runs.
-const CONSTRAINT_VIEWS: [&str; 12] = [
-    "shout",
-    "long_shout",
-    "quiet_shout",
-    "memo",
-    "quiet_memo",
-    "let",
-    "result",
-    "quiet_result",
-    "brief",
-    "begins",
-    "bytes",
-    "odd_bytes",
-];
 
 /// A constraint reads a string or `Bytes` longer than its parameter's size
 /// where it is, where `int` has 16 bits, as on the desktop.
@@ -697,28 +486,12 @@ fn checks_long_values_against_constraints_where_int_has_16_bits() {
     runs_cases_as_on_the_desktop("constraint_views", &CONSTRAINT_VIEWS);
 }
 
-/// The cases of the `long_results` program, the same as its desktop test in
-/// run.rs runs.
-const LONG_RESULTS: [&str; 7] = [
-    "fits", "function", "bytes", "capped", "early", "service", "adapter",
-];
-
 /// A string or `Bytes` longer than its result stops the program naming
 /// what gave it back, where `int` has 16 bits, as on the desktop.
 #[test]
 fn fits_long_values_to_their_results_where_int_has_16_bits() {
     runs_cases_as_on_the_desktop("long_results", &LONG_RESULTS);
 }
-
-/// The cases of the `let_sizes` program, the same as its desktop test in
-/// run.rs runs.
-const LET_SIZES: [&str; 5] = [
-    "text short data items",
-    "text more",
-    "short more",
-    "data more",
-    "items more",
-];
 
 /// A `let` that `set` changes holds every value its `Length` allows where
 /// `int` has 16 bits, as on the desktop.
@@ -727,45 +500,12 @@ fn keeps_a_set_let_in_the_size_its_length_gives_where_int_has_16_bits() {
     runs_cases_as_on_the_desktop("let_sizes", &LET_SIZES);
 }
 
-/// The cases of the `result_ranges` program, the same as its desktop test
-/// in run.rs runs.
-const RESULT_RANGES: [&str; 9] = [
-    "capped 10",
-    "capped 0",
-    "capped 11",
-    "capped -1",
-    "scaled 10",
-    "scaled 0",
-    "scaled 11",
-    "huge 7",
-    "huge 8",
-];
-
 /// A call's result keeps to its function's result `Range`, and arithmetic
 /// on it gives the same answers where `int` has 16 bits as on the desktop.
 #[test]
 fn keeps_a_result_in_its_range_where_int_has_16_bits() {
     runs_cases_as_on_the_desktop("result_ranges", &RESULT_RANGES);
 }
-
-/// The cases of the `proven_ranges` program, the same as its desktop test
-/// in run.rs runs.
-const PROVEN_RANGES: [&str; 14] = [
-    "square 3",
-    "square 50",
-    "square 51",
-    "square -5",
-    "square 200",
-    "halved 100",
-    "halved 101",
-    "halved -1",
-    "second 2",
-    "second 4",
-    "second 1",
-    "second 0",
-    "tripled 100",
-    "tripled 101",
-];
 
 /// A function leaves out the `Range` checks its calls proved, and gives
 /// the same answers and stops with the same messages where `int` has 16
@@ -775,23 +515,6 @@ fn leaves_out_proven_range_checks_where_int_has_16_bits() {
     runs_cases_as_on_the_desktop("proven_ranges", &PROVEN_RANGES);
 }
 
-/// The cases of the `narrow_parameters` program, the same as its desktop
-/// test in run.rs runs.
-const NARROW_PARAMETERS: [&str; 12] = [
-    "next 3",
-    "next 127",
-    "next 128",
-    "next 32868",
-    "next -1",
-    "sums 5",
-    "sums -7",
-    "step 1000",
-    "step 1001",
-    "step 65537",
-    "lets 0",
-    "lets 1",
-];
-
 /// A parameter checked as it was given and then worked with in a narrower
 /// type gives the same answers, and stops with the same messages, where
 /// `int` has 16 bits as on the desktop.
@@ -799,19 +522,6 @@ const NARROW_PARAMETERS: [&str; 12] = [
 fn works_with_narrow_parameters_where_int_has_16_bits() {
     runs_cases_as_on_the_desktop("narrow_parameters", &NARROW_PARAMETERS);
 }
-
-/// The cases of the `narrow_adapter_parameters` program, the same as its
-/// desktop test in run.rs runs.
-const NARROW_ADAPTER_PARAMETERS: [&str; 8] = [
-    "put",
-    "step 1000",
-    "step 1001",
-    "step 65537",
-    "next 127",
-    "next 128",
-    "next 32868",
-    "next -1",
-];
 
 /// An adapter operation taking its numbers in narrower types gives the same
 /// answers, and stops with the same messages, where `int` has 16 bits as on
@@ -821,29 +531,6 @@ fn gives_adapter_operations_narrow_numbers_where_int_has_16_bits() {
     runs_cases_as_on_the_desktop("narrow_adapter_parameters", &NARROW_ADAPTER_PARAMETERS);
 }
 
-/// The cases of the `lambda_ranges` program, the same as its desktop test
-/// in run.rs runs.
-const LAMBDA_RANGES: [&str; 18] = [
-    "step 5",
-    "step 100",
-    "step 101",
-    "step 500",
-    "step -1",
-    "direct 5",
-    "direct 500",
-    "mix 3 5",
-    "mix 3 2",
-    "mix 11 20",
-    "size abcde",
-    "size abcdef",
-    "half 5",
-    "half 6",
-    "twice ab",
-    "twice abc",
-    "capped 100",
-    "capped 101",
-];
-
 /// A lambda given as a value of a named signature checks the signature's
 /// constraints, and gives the same answers and stops with the same
 /// messages where `int` has 16 bits as on the desktop.
@@ -851,40 +538,6 @@ const LAMBDA_RANGES: [&str; 18] = [
 fn checks_a_lambdas_signature_constraints_where_int_has_16_bits() {
     runs_cases_as_on_the_desktop("lambda_ranges", &LAMBDA_RANGES);
 }
-
-/// The cases of the `whole_text` program, the same as its desktop test in
-/// run.rs runs.
-const WHOLE_TEXT: [&str; 29] = [
-    "natural 0",
-    "natural 9",
-    "natural 10",
-    "natural 10000",
-    "natural 65535",
-    "natural 65536",
-    "natural -1",
-    "signed -32767",
-    "signed 32767",
-    "signed -10",
-    "signed -1",
-    "signed 0",
-    "signed -32768",
-    "small -9",
-    "small 9",
-    "small 0",
-    "small 10",
-    "wide 65536",
-    "wide 9",
-    "whole 2147483647",
-    "whole -2147483648",
-    "whole 1000000000",
-    "whole 0",
-    "whole -1",
-    "whole -65536",
-    "padded 42",
-    "padded 65535",
-    "count 7",
-    "count 1234",
-];
 
 /// A whole number whose `Range` fits 16 bits is turned into text in an
 /// `unsigned int`, and any other in 32 bits, giving the same text where

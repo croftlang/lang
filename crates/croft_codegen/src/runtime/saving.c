@@ -6,16 +6,18 @@
    back from a croft_bytes_view. A writer's length never passes its capacity,
    and a reader's place never passes the end, so the room left is found by
    taking one from the other: adding to the length or the place instead
-   could wrap on a 16-bit int. */
+   could wrap on a 16-bit int.
 
-croft_bytes_writer croft_bytes_writer_to(unsigned char *items, croft_length *length, croft_length capacity)
+   The writer is filled in through a pointer rather than given back: it
+   takes six bytes on an 8-bit machine, and cc65 can't give back a struct
+   of that size. */
+
+void croft_bytes_writer_to(unsigned char *items, croft_length *length, croft_length capacity, croft_bytes_writer *out)
 {
-    croft_bytes_writer writer;
-    writer.items = items;
-    writer.length = length;
-    writer.capacity = capacity;
+    out->items = items;
+    out->length = length;
+    out->capacity = capacity;
     *length = 0;
-    return writer;
 }
 
 croft_bool croft_bytes_put_int(croft_bytes_writer *out, croft_int value)
