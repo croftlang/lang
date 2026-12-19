@@ -1,8 +1,10 @@
 //! Constants a target sets in `[target.<name>.constants]`: `croft check`
 //! checks the program again for each target that sets any, a call that
 //! only breaks on one target is reported there alone, and `croft compile`
-//! writes each target's values into its `program.h`. A package's exported
-//! constant is set with its package and context in front.
+//! writes each target's values into its `program.h`. A target can raise a
+//! constant past the code's value, and builds checking only its own
+//! values. A package's exported constant is set with its package and
+//! context in front.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -153,6 +155,60 @@ fn compile_stops_on_a_call_the_target_breaks() {
         String::from_utf8_lossy(&output.stderr).contains("on target `spectrum`"),
         "{:?}",
         error_lines(&output)
+    );
+}
+
+/// A screen 40 columns wide in the code, drawn on at column 64, with a
+/// `wide` target that raises it to 80 and `desktop`, which keeps the 40.
+const RAISED: [(&str, &str); 2] = [
+    (
+        "main.croft",
+        "context Screen {
+  export { COLUMNS, Draw }
+
+  const COLUMNS: Int where Range(1, 80) = 40
+
+  fn draw(column: Int where Range(0, COLUMNS)): Int = column
+
+  service Draw {
+    fn run(): Int = draw(64)
+  }
+}
+",
+    ),
+    (
+        "croft.toml",
+        "[package]
+name = \"screen\"
+
+[target.desktop]
+main = \"Draw.run\"
+
+[target.wide]
+main = \"Draw.run\"
+
+[target.wide.constants]
+COLUMNS = 80
+",
+    ),
+];
+
+#[test]
+fn a_target_that_raises_a_constant_checks_only_its_own_values() {
+    let folder = project("raised", &RAISED);
+
+    let output = croft(&folder, &["compile", "--target", "wide"]);
+    assert!(output.status.success(), "{:?}", error_lines(&output));
+    assert!(croft(&folder, &["check", "--target", "wide"])
+        .status
+        .success());
+
+    let output = croft(&folder, &["check"]);
+
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(
+        error_lines(&output),
+        ["./main.croft:9:26: error: on target `desktop`, `draw` is given `64` for `column`, which breaks `Range(0, COLUMNS)`"]
     );
 }
 

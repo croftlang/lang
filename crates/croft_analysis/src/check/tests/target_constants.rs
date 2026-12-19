@@ -229,3 +229,108 @@ fn a_value_croft_toml_cant_give_is_an_error() {
         Some("[target.small.constants] sets `COLUMNS` to 5000000000, but an `Int` holds from -2147483648 to 2147483647")
     );
 }
+
+/// A map whose widest row the code leaves at 0, for targets to raise, with
+/// a call at 64 that only fits a target that raises it that far, and a
+/// third of it given to a call that takes 1 to 40.
+const MAP: &str = "context Map {
+  export { WIDEST, Draw }
+
+  const WIDEST: Int where Range(0, 255) = 0
+
+  fn draw(columns: Int where Range(1, WIDEST)): Int = columns
+  fn fit(columns: Int where Range(1, 40)): Int = columns
+
+  service Draw {
+    fn run(): Int = draw(64) + fit(WIDEST / 3)
+  }
+}
+";
+
+/// A croft.toml whose `wide` target's constants table is `wide` and whose
+/// `small` one's is `small`, each left out when it's empty.
+fn two_targets(wide: &str, small: &str) -> String {
+    let table = |name: &str, constants: &str| match constants.is_empty() {
+        true => format!("[target.{name}]\nmain = \"Draw.run\"\n\n"),
+        false => format!(
+            "[target.{name}]\nmain = \"Draw.run\"\n\n[target.{name}.constants]\n{constants}\n\n"
+        ),
+    };
+
+    format!(
+        "[package]\nname = \"map\"\n\n{}{}",
+        table("wide", wide),
+        table("small", small)
+    )
+}
+
+#[test]
+fn a_target_can_raise_a_constant_past_the_codes_value() {
+    let toml = two_targets("WIDEST = 96", "WIDEST = 64");
+    let program = checked(&[MAP], &toml);
+
+    for target in ["wide", "small"] {
+        assert!(
+            matches!(crate::check_for_target(&program, target), Some(Ok(_))),
+            "{target}"
+        );
+    }
+}
+
+#[test]
+fn each_target_checks_only_its_own_values() {
+    let toml = two_targets("WIDEST = 96", "WIDEST = 32");
+
+    assert!(target_errors(&[MAP], &toml, "wide").is_empty());
+    assert_eq!(
+        target_errors(&[MAP], &toml, "small"),
+        vec!["on target `small`, `draw` is given `64` for `columns`, which breaks `Range(1, WIDEST)`, and `WIDEST` is 32 there"]
+    );
+}
+
+#[test]
+fn a_target_that_sets_nothing_checks_the_codes_values() {
+    let toml = two_targets("WIDEST = 96", "");
+    let program = checked(&[MAP], &toml);
+
+    assert!(matches!(
+        crate::check_for_target(&program, "wide"),
+        Some(Ok(_))
+    ));
+    assert_eq!(
+        target_errors(&[MAP], &toml, "small"),
+        vec![
+            "on target `small`, `draw` is given `64` for `columns`, which breaks `Range(1, WIDEST)`",
+            "on target `small`, `fit` is given `0` for `columns`, which breaks `Range(1, 40)`"
+        ]
+    );
+}
+
+#[test]
+fn a_value_worked_out_from_a_targets_constant_is_checked_on_that_target() {
+    let toml = two_targets("WIDEST = 96", "WIDEST = 150");
+
+    assert!(target_errors(&[MAP], &toml, "wide").is_empty());
+    assert_eq!(
+        target_errors(&[MAP], &toml, "small"),
+        vec!["on target `small`, `fit` is given `50` for `columns`, which breaks `Range(1, 40)`"]
+    );
+}
+
+#[test]
+fn a_program_no_target_changes_is_checked_with_the_codes_values() {
+    let manifest = Manifest::parse(&two_targets("", ""), SourceId(99)).expect("a croft.toml");
+    let files = vec![parse(MAP, SourceId(0)).expect("valid syntax")];
+
+    let Err(errors) = crate::check(files, Some(manifest)) else {
+        panic!("`draw(64)` breaks `Range(1, WIDEST)` with WIDEST at 0");
+    };
+
+    let messages: Vec<String> = errors.into_iter().map(|error| error.message).collect();
+    assert!(
+        messages.contains(
+            &"`draw` is given `64` for `columns`, which breaks `Range(1, WIDEST)`".to_string()
+        ),
+        "{messages:#?}"
+    );
+}

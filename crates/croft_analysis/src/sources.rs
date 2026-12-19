@@ -77,7 +77,9 @@ pub fn check_sources(
 
 /// The program as `target` builds it, checked again with the constants the
 /// target sets in `[target.<name>.constants]`, or `None` when it sets none
-/// and the program is built as checked. A mistake that only shows on the
+/// and the program is built as checked. A target that sets none is checked
+/// again too when checking with the code's values left a check to each
+/// target, since the code's values are its own. A mistake that only shows on the
 /// target says so, "on target `spectrum_48k`, ...", unless it's reported
 /// in croft.toml, where its message already names the target.
 pub fn check_for_target(
@@ -87,12 +89,19 @@ pub fn check_for_target(
     let manifest = program.manifest.as_ref()?;
     let config = manifest.target(target)?;
 
-    if config.constants.is_empty() {
+    // A target that sets no constants uses the code's values, which were
+    // checked already, unless a check was left to each target.
+    if config.constants.is_empty() && !program.facts.left_for_targets {
         return None;
     }
 
     let in_manifest = config.name.span.source;
     let analysis = analyze_target(program.parsed.clone(), Some(manifest.clone()), target);
+
+    // Its program is the one checked, which has the code's values.
+    if config.constants.is_empty() && analysis.diagnostics.is_empty() {
+        return None;
+    }
 
     if analysis.diagnostics.is_empty() {
         let mut checked = analysis.program;

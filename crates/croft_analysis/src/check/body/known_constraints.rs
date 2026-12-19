@@ -586,6 +586,8 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             return;
         }
 
+        let before = self.checker.target_reads.get();
+
         let Some(known) = self.known_local_value(value) else {
             return;
         };
@@ -595,7 +597,9 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             let keeps =
                 (self.checker).keeps_constraint(place.owner, place.bindings, constraint, &known);
 
-            if keeps != Some(false) {
+            // A value worked out from a constant a target sets is checked
+            // for each target, with its own value.
+            if keeps != Some(false) || self.checker.reads_target_constants(before) {
                 continue;
             }
 

@@ -81,6 +81,11 @@ pub struct Facts {
     /// each after the constants its value and constraints read, through
     /// any functions they call, and otherwise by context and name.
     pub constant_order: Vec<Resolved>,
+    /// Whether checking with the values in the code left a check to each
+    /// target, because it failed on a constant some target sets. Each
+    /// target then checks the program again with its own values, even one
+    /// that sets none.
+    pub left_for_targets: bool,
     /// Each closure, a lambda given as a value that reads names from around
     /// it, by the lambda: those names and their types, in the order it
     /// first reads them. Each is copied into the closure when it's made.

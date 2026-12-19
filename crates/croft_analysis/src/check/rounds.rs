@@ -163,6 +163,12 @@ fn check_round(
     checker.target = target.map(str::to_string);
     checker.target_constants = target_constants;
 
+    // With the values in the code, checks that read a constant a target
+    // sets are left to each target.
+    if target.is_none() {
+        checker.set_by_targets = super::target_constants::set_by_targets(&program);
+    }
+
     for context in program.contexts.values() {
         checker.check_context(context);
     }
@@ -190,6 +196,8 @@ fn check_round(
     for (message, span) in checker.faults.get_mut().unreported() {
         checker.error(message, span);
     }
+
+    let left_for_targets = checker.left_for_targets.get();
 
     let Checker {
         errors,
@@ -222,6 +230,7 @@ fn check_round(
     let mut seen = std::collections::HashSet::new();
     (facts.formats).retain(|f| seen.insert((f.span.source.0, f.span.line, f.span.column)));
 
+    facts.left_for_targets = left_for_targets;
     program.facts = facts;
 
     let mut diagnostics = errors;
