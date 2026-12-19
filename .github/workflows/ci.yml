@@ -113,6 +113,48 @@ jobs:
           CROFT_Z88DK_SHARD: ${{ matrix.shard }}
         run: cargo test -p croft_codegen --test z88dk -- ${{ matrix.test }}
 
+  cc65:
+    name: cc65, for the 6502
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    # The cc65 releases pass a 4-byte struct by value wrongly, and Croft
+    # passes its strings that way, so cc65 is built from its git source at
+    # this commit. It's pinned so a new cc65 can't change what CI runs. To
+    # move it on, take a newer commit from github.com/cc65/cc65.
+    env:
+      CC65_COMMIT: 374b4ea28f9ac31594ee63ecf6f83be114398bea
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      # Building cc65 takes a few minutes, so the build is kept for the
+      # next run, under the commit it was built from.
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        id: cc65
+        with:
+          path: ~/cc65
+          key: cc65-${{ runner.os }}-${{ env.CC65_COMMIT }}
+
+      - name: Build cc65
+        if: steps.cc65.outputs.cache-hit != 'true'
+        run: |
+          git init ~/cc65
+          git -C ~/cc65 fetch --depth 1 https://github.com/cc65/cc65.git "$CC65_COMMIT"
+          git -C ~/cc65 checkout --quiet FETCH_HEAD
+          make -C ~/cc65 -j"$(nproc)"
+
+      # The tests build each program for cc65's simulated 6502 and run it in
+      # sim65, and build it for a Commodore 64 and a Plus/4 too.
+      - name: Test
+        run: CC65_HOME="$HOME/cc65" cargo test -p croft_codegen --test cc65
+
   sanitizers:
     name: sanitizers on the generated C
     runs-on: ubuntu-latest
