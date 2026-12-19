@@ -73,6 +73,9 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         let settable = matches!(self.kind, BodyKind::Service);
         let changed = settable && self.changed.contains(&name.name);
         let known = self.known_local_value(value);
+        let range = (!changed && ty == Type::Int)
+            .then(|| self.let_range(value, constraints))
+            .flatten();
 
         self.check_let_constraints(name, &ty, constraints, value, known.as_ref());
 
@@ -111,6 +114,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         // known when nothing in the body changes it.
         if !changed {
             local.known = known;
+            local.range = range;
         }
 
         Type::Unit

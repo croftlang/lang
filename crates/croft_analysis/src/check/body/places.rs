@@ -2,6 +2,12 @@
 //! list: the values the place can be, from what's known of the names in it,
 //! and the most items the list can hold, from its `Length`. Also the values
 //! a whole number matched by a `match` can be.
+//!
+//! A whole-number `let` that's never `set` can be what its value can be,
+//! such as the `Range` on the result of the function or port operation it's
+//! given (see `call_results.rs`), kept to its own `Range` too. Code
+//! generation keeps it in the C type that holds those values, by the same
+//! rule.
 
 use croft_syntax::ast::{BinaryOp, ConstraintUse, Expr, ExprKind, UnaryOp};
 
@@ -17,7 +23,8 @@ use crate::types::Type;
 impl<'c, 'a> BodyChecker<'c, 'a> {
     /// Every value `place`, a whole number, can be, when that's known: a
     /// value known now, a name with a `Range` whose ends are known, such as a
-    /// loop's counter, `+`, `-` and `*` on them, or `%` (see
+    /// loop's counter, a `let` that's never `set` (see `let_range`), a field
+    /// or a call (see `value_range`), `+`, `-` and `*` on them, or `%` (see
     /// `remainder_range`).
     pub(super) fn place_of(&self, place: &Expr) -> Option<Place> {
         let (low, high) = self.whole_range(place)?;
@@ -34,15 +41,15 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         match &value.kind {
             ExprKind::Name(name) => {
                 let local = self.local(name)?;
-                self.range_in(&local.constraints)
+                (local.range).or_else(|| self.range_in(&local.constraints))
             }
             ExprKind::Unary(UnaryOp::Negate, operand) => {
-                let (low, high) = self.whole_range(operand)?;
+                let (low, high) = self.value_range(operand)?;
                 Some((high.checked_neg()?, low.checked_neg()?))
             }
             ExprKind::Binary(BinaryOp::Remainder, left, right) => self.remainder_range(left, right),
             ExprKind::Binary(op, left, right) => {
-                let (left, right) = (self.whole_range(left)?, self.whole_range(right)?);
+                let (left, right) = (self.value_range(left)?, self.value_range(right)?);
 
                 match op {
                     BinaryOp::Add => {
@@ -114,8 +121,9 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
     /// The lowest and highest values `value`, a whole number, can be, when
     /// they're known: from what's known of the names in it, as for a place,
-    /// or from the `Range` on the field it reads, as `crates` or
-    /// `shipment.crates`.
+    /// from the `Range` on the field it reads, as `crates` or
+    /// `shipment.crates`, or from the `Range` on the result of the function
+    /// or port operation it calls, which checks its result against it.
     pub(super) fn value_range(&self, value: &Expr) -> Option<(i128, i128)> {
         if let Some(range) = self.whole_range(value) {
             return Some(range);
@@ -143,7 +151,62 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 let scope = self.checker.scope_of(named);
                 self.declared_range(&scope, &declared.constraints)
             }
+            ExprKind::Call(..) => self.call_range(value),
             _ => None,
+        }
+    }
+
+    /// The lowest and highest values `call` can give back, from the `Range`
+    /// on its result, when every call keeps to it.
+    fn call_range(&self, call: &Expr) -> Option<(i128, i128)> {
+        let ExprKind::Call(callee, _) = &call.kind else {
+            return None;
+        };
+
+        let facts = &self.checker.facts;
+
+        if let Some(Meaning::Declared(found)) = facts.meaning(call.id) {
+            let decl = self.checker.checked_result(found)?;
+            let scope = self.checker.scope_of(found);
+
+            return self.declared_range(&scope, &decl.return_constraints);
+        }
+
+        let ExprKind::Field(receiver, operation) = &callee.kind else {
+            return None;
+        };
+
+        if facts.meaning(call.id) != Some(&Meaning::Method) {
+            return None;
+        }
+
+        let Some(Type::Port(port)) = facts.types.get(&receiver.id) else {
+            return None;
+        };
+
+        let constraints = (self.checker).operation_result_constraints(port, &operation.name)?;
+        let scope = self.checker.scope_of(port);
+
+        self.declared_range(&scope, constraints)
+    }
+
+    /// The lowest and highest values a whole-number `let` with
+    /// `constraints` that's never `set` can be: those `value` can be, and
+    /// once its check has run, only those its own `Range` allows too.
+    pub(super) fn let_range(
+        &self,
+        value: &Expr,
+        constraints: &[ConstraintUse],
+    ) -> Option<(i128, i128)> {
+        let given = self.value_range(value);
+        let declared = self.range_in(constraints);
+
+        match (given, declared) {
+            (Some(given), Some(declared)) => {
+                let (low, high) = (given.0.max(declared.0), given.1.min(declared.1));
+                Some(if low <= high { (low, high) } else { given })
+            }
+            (given, declared) => given.or(declared),
         }
     }
 

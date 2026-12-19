@@ -2,7 +2,8 @@
 // function's or a port operation's, when nothing `set`s it, so arithmetic
 // on it is known to fit and needs no check that it fits in 32 bits. One
 // that's `set` later takes no `Range`, as a `let` given a literal doesn't,
-// so it may be set to any whole number.
+// so it may be set to any whole number. A `match` on one that isn't set
+// needs no `_` when every number in its `Range` has an arm.
 context Rolls
 
 error WrongAnswer
@@ -41,6 +42,23 @@ service Check {
     // Set past the `Range` of the call it was given.
     let moved = Dice.roll()
     set moved = moved * 100000000
-    check(moved == 300000000)
+    check(moved == 300000000)?
+
+    // Every number the roll can be has an arm.
+    let face = Dice.roll()
+    let points = match face {
+      1 -> 10
+      2 -> 20
+      3 -> 30
+      4 -> 40
+      5 -> 50
+      6 -> 60
+    }
+    let turn = match face % 3 {
+      0 -> 30
+      1 -> 10
+      2 -> 20
+    }
+    check(points == 40 && turn == 10)
   }
 }

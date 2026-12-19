@@ -143,6 +143,25 @@ impl<'a> Model<'a> {
         self.checker.operations_of(port)
     }
 
+    /// The declaration of `function` when a call to it gives back only
+    /// what its result's constraints allow, as `croft check` reads them.
+    pub fn checked_result(
+        &self,
+        function: &Resolved,
+    ) -> Option<&'a croft_syntax::ast::FunctionDecl> {
+        self.checker.checked_result(function)
+    }
+
+    /// The constraints on the result of `operation` of `port` that every
+    /// call keeps to, as `croft check` reads them.
+    pub fn operation_result_constraints(
+        &self,
+        port: &Resolved,
+        operation: &str,
+    ) -> Option<&'a [ConstraintUse]> {
+        self.checker.operation_result_constraints(port, operation)
+    }
+
     /// The type of an aggregate's identity field.
     pub fn identity_of(&self, aggregate: &Resolved) -> Type {
         self.checker.identity_of(aggregate)
