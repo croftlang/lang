@@ -89,6 +89,9 @@ pub(super) struct Local {
     /// 200)`, checked on each value `set` gives it, or a parameter's or loop
     /// counter's, which say what values it can have.
     pub(super) constraints: Vec<croft_syntax::ast::ConstraintUse>,
+    /// The lowest and highest values a whole-number `let` that's never
+    /// `set` can be: those its value can be, kept to its own `Range` too.
+    pub(super) range: Option<(i128, i128)>,
     /// How many items a service's list starts with, when that is known and
     /// every `set` of it only adds to it, so a loop that adds more than its
     /// `Length` allows can be found.
@@ -172,6 +175,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             defined,
             known: None,
             constraints: Vec::new(),
+            range: None,
             grows_from: None,
         };
 

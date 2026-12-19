@@ -16,8 +16,6 @@
 //! checked against it on the way in.
 
 use croft_analysis::builtin_members::zero_argument_method;
-use croft_analysis::standard::CONSOLE_CONTEXT;
-use croft_analysis::symbols::SymbolKind;
 use croft_analysis::types::Resolved;
 use croft_analysis::{whole_binary, whole_unary, Meaning, Type};
 use croft_syntax::ast::{BinaryOp, ConstraintUse, Expr, ExprKind, FunctionDecl, UnaryOp};
@@ -535,29 +533,17 @@ impl<'g, 'a> Writer<'g, 'a> {
 
 impl<'a> crate::Generator<'a> {
     /// The declaration of `function` when a call to it gives back only
-    /// what its result's constraints allow: the function checks its result
-    /// against them wherever it gives one back. A function running as a
-    /// task gives back its result in steps, so it's left out, as are
-    /// generic functions and functions with no body.
+    /// what its result's constraints allow, by the rule `croft check` uses
+    /// (`Model::checked_result`). A function running as a task gives back
+    /// its result in steps, so it's left out here too.
     pub fn checked_result(&self, function: &Resolved) -> Option<&'a FunctionDecl> {
-        let gives_back = matches!(
-            function.kind,
-            SymbolKind::Function | SymbolKind::Translation | SymbolKind::Operation
-        );
-
         let task = self.facts.spawned.contains(function) || self.facts.stepped.contains(function);
 
-        if !gives_back || task {
+        if task {
             return None;
         }
 
-        let decl = self.function_decl(function)?;
-
-        if decl.body.is_none() || !decl.type_parameters.is_empty() {
-            return None;
-        }
-
-        Some(decl)
+        self.model.checked_result(function)
     }
 
     /// The values a call to `function` can give back, from its result's
@@ -579,22 +565,15 @@ impl<'a> crate::Generator<'a> {
     /// The values a call to `operation` of `port` can give back, from the
     /// `Range` on the port operation's result. The adapter the target binds
     /// to the port checks its result against it before giving it back, so
-    /// the caller only ever sees values inside it. The operations of
-    /// `Std.Console`, which the runtime gives every target, have none.
+    /// the caller only ever sees values inside it. Which operations keep to
+    /// it is `croft check`'s rule (`Model::operation_result_constraints`).
     pub fn operation_result_range(&self, port: &Resolved, operation: &str) -> Option<Span> {
-        if port.context == CONSOLE_CONTEXT || !self.bindings.contains_key(port) {
+        if !self.bindings.contains_key(port) {
             return None;
         }
 
-        let operations = self.model.operations_of(port);
-        let found = (operations.iter()).find(|found| found.name == operation)?;
-
-        let (low, high) = declared_range(
-            self.program,
-            &self.model,
-            &port.context,
-            found.result_constraints,
-        )?;
+        let constraints = self.model.operation_result_constraints(port, operation)?;
+        let (low, high) = declared_range(self.program, &self.model, &port.context, constraints)?;
 
         Span::new(low, high).within(Span::new(WHOLE_LOW, WHOLE_HIGH))
     }
