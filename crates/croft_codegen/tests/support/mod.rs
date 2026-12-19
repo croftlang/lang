@@ -67,6 +67,12 @@ pub fn source_files(folder: &Path) -> Vec<PathBuf> {
 /// Parses and checks the program in a folder, with its croft.toml, as the
 /// `test` target builds it.
 pub fn check_program(folder: &Path) -> croft_analysis::Program {
+    check_program_for(folder, "test")
+}
+
+/// Parses and checks the program in a folder, with its croft.toml, as
+/// `target` builds it, with the constants that target sets.
+pub fn check_program_for(folder: &Path, target: &str) -> croft_analysis::Program {
     let files = source_files(folder)
         .iter()
         .enumerate()
@@ -83,8 +89,7 @@ pub fn check_program(folder: &Path) -> croft_analysis::Program {
     let mut program =
         croft_analysis::check(files, Some(manifest)).unwrap_or_else(|errors| panic!("{errors:#?}"));
 
-    // Every test builds for `test`, so with the constants it sets.
-    if let Some(checked) = croft_analysis::check_for_target(&program, "test") {
+    if let Some(checked) = croft_analysis::check_for_target(&program, target) {
         program = checked.unwrap_or_else(|errors| panic!("{errors:#?}"));
     }
 
@@ -102,7 +107,7 @@ pub fn check_program(folder: &Path) -> croft_analysis::Program {
 
 /// Writes the C for one program and target into a fresh folder.
 pub fn generate(folder: &Path, target: &str, name: &str) -> PathBuf {
-    let program = check_program(folder);
+    let program = check_program_for(folder, target);
 
     let output = std::env::temp_dir().join(format!(
         "croft_codegen_{name}_{target}_{}",

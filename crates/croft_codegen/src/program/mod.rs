@@ -390,12 +390,20 @@ impl<'a> Generator<'a> {
         )
     }
 
-    /// The prototype of each native function the adapters call, once each.
+    /// The prototype of each native function the adapters call, once each,
+    /// with a type name for each whole number it takes.
     fn native_prototypes(&self) -> String {
-        let mut out: String = natives::native_prototypes(&self.natives.borrow())
-            .into_iter()
-            .map(|prototype| format!("{prototype}\n"))
-            .collect();
+        let prototypes = natives::native_prototypes(&self.natives.borrow());
+
+        let mut out = match prototypes.is_empty() {
+            true => String::new(),
+            false => "/* Each whole number a native takes has a type named after the native and the argument. Its C type can change from target to target, so native C declares it by that name. */\n".to_string(),
+        };
+
+        for prototype in prototypes {
+            out.push_str(&prototype);
+            out.push('\n');
+        }
 
         // Std.Http's natives name its header maps by this one name, since
         // their C type changes with the target's `header_length`.

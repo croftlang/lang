@@ -7855,11 +7855,11 @@ fn gives_natives_narrow_numbers() {
     let header = fs::read_to_string(output.join("program.h")).unwrap();
 
     for prototype in [
-        "void crane_count(croft_int, croft_int *);",
-        "void crane_lift(croft_ranged_u8, croft_ranged_i8, croft_ranged_i16, croft_ranged_u16, croft_int *);",
-        "void crane_mark(croft_ranged_i16, croft_int *);",
-        "void crane_note(croft_int, croft_int, croft_int, croft_int, croft_int *);",
-        "void crane_row(croft_ranged_u8, croft_ranged_u8, croft_int *);",
+        "typedef croft_int crane_count_argument_1;\nvoid crane_count(crane_count_argument_1, croft_int *);",
+        "typedef croft_ranged_u8 crane_lift_bay;\ntypedef croft_ranged_i8 crane_lift_tier;\ntypedef croft_ranged_i16 crane_lift_argument_3;\ntypedef croft_ranged_u16 crane_lift_length;\n",
+        "typedef croft_ranged_i16 crane_mark_argument_1;\nvoid crane_mark(crane_mark_argument_1, croft_int *);",
+        "typedef croft_int crane_note_seal;\ntypedef croft_int crane_note_distance;\ntypedef croft_int crane_note_argument_3;\ntypedef croft_int crane_note_argument_4;\n",
+        "typedef croft_ranged_u8 crane_row_row;\ntypedef croft_ranged_u8 crane_row_rows;\nvoid crane_row(crane_row_row, crane_row_rows, croft_int *);",
     ] {
         assert!(header.contains(prototype), "{prototype} in:\n{header}");
     }
@@ -7891,6 +7891,72 @@ fn gives_natives_narrow_numbers() {
     );
 
     fs::remove_dir_all(output).ok();
+}
+
+/// What the `native_target_ranges` program prints for each target.
+const NATIVE_TARGET_RANGES: [(&str, &str); 2] = [("test", "495\n913"), ("narrow", "431\n721")];
+
+/// Each whole number a native takes has a type in program.h named after
+/// the native and the argument, or its place when the argument has no
+/// name, and the prototype uses it. A `Range` that reads a constant the
+/// target sets gives a different type on each target, and the same
+/// natives.c builds for both by naming it.
+#[test]
+fn names_the_types_of_natives_whole_numbers() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/native_target_ranges");
+
+    for (target, x) in [("test", "croft_ranged_i16"), ("narrow", "croft_ranged_u8")] {
+        let output = generate(&source, target, "native_target_ranges");
+        let header = fs::read_to_string(output.join("program.h")).unwrap();
+
+        for line in [
+            format!("typedef {x} screen_draw_x;"),
+            "typedef croft_ranged_u8 screen_draw_y;".to_string(),
+            "void screen_draw(screen_draw_x, screen_draw_y, croft_int *);".to_string(),
+            format!("typedef {x} screen_mark_x;"),
+            "typedef croft_int screen_mark_argument_2;".to_string(),
+            "typedef croft_int screen_mark_argument_3;".to_string(),
+            "void screen_mark(screen_mark_x, screen_mark_argument_2, screen_mark_argument_3, croft_int *);"
+                .to_string(),
+        ] {
+            assert!(header.contains(&line), "{target}: {line} in:\n{header}");
+        }
+
+        fs::remove_dir_all(output).ok();
+    }
+
+    if !has_c_compiler() {
+        return;
+    }
+
+    for (target, printed) in NATIVE_TARGET_RANGES {
+        let output = generate(&source, target, "native_target_ranges_built");
+
+        fs::copy(source.join("natives.c"), output.join("natives.c")).unwrap();
+
+        let built = compile(
+            &output,
+            &["croft_runtime.c", "program.c", "natives.c", "-o", "program"],
+        );
+
+        assert!(
+            built.status.success(),
+            "{target}: {}",
+            String::from_utf8_lossy(&built.stderr)
+        );
+
+        let ran = std::process::Command::new(output.join("program"))
+            .output()
+            .expect("it runs");
+
+        assert_eq!(
+            String::from_utf8_lossy(&ran.stdout).trim(),
+            printed,
+            "{target}"
+        );
+
+        fs::remove_dir_all(output).ok();
+    }
 }
 
 /// A plain enum reaches native C as its variant's number in the enum's own
