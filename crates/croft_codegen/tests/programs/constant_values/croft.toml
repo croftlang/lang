@@ -1,0 +1,5 @@
+[package]
+name = "constant_values"
+
+[target.test]
+main = "Check.run"

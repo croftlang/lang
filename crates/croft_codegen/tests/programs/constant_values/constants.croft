@@ -1,0 +1,89 @@
+// Constants whose values C can fill in before the program starts, written
+// as C initialisers, and constants `croft_init` still sets as the program
+// starts. Each reads back as it was written.
+context Constants
+
+import { Decimal } from Std.Numbers
+
+error WrongAnswer
+
+enum Colour {
+  Black
+  Red
+  Blue
+}
+
+const SPACE: Int = 32
+const LAST: Int = 255
+
+value Tile: Int where Range(0, LAST)
+
+value Paint {
+  ink: Colour
+  paper: Colour
+}
+
+value Flags {
+  shown: Bool
+  solid: Bool
+  bright: Bool
+}
+
+value Brush {
+  paint: Paint
+  tile: Tile
+  size: Int where Range(1, 9) = 3
+  price: Decimal<2>
+  flags: Flags
+}
+
+value Area {
+  column: Int
+  width: Int
+
+  invariant FitsAcross
+}
+
+constraint FitsAcross(area: Area) = area.column + area.width <= 40
+
+value Named {
+  name: String where Length(0, 8)
+  ink: Colour
+}
+
+const BRICK: Tile = Tile(SPACE + 96)
+const WALLS: Paint = Paint { ink: Colour.Red, paper: Colour.Blue }
+const SAME: Paint = WALLS
+const FLAGS: Flags = Flags { shown: true, solid: false, bright: true }
+const BRUSH: Brush = Brush { paint: WALLS, tile: BRICK, price: 2.5, flags: FLAGS }
+const WHOLE: Area = Area { column: 4, width: 36 }
+const ON: Bool = true
+const START: Colour = Colour.Blue
+
+// Set by `croft_init`: a string, and a value made by a call.
+const NAMED: Named = Named { name: "Red", ink: Colour.Red }
+const MADE: Paint = paint_of(Colour.Black)
+
+fn paint_of(colour: Colour): Paint = Paint { ink: colour, paper: colour }
+
+fn check(holds: Bool): Result<Unit, WrongAnswer> = {
+  if holds {
+    Ok(Unit)
+  }
+  Err(WrongAnswer)
+}
+
+service Check {
+  fn run(): Result<Unit, WrongAnswer> = {
+    check(BRICK.value == 128)?
+    check(WALLS.ink == Colour.Red && WALLS.paper == Colour.Blue)?
+    check(SAME == WALLS)?
+    check(FLAGS.shown && !FLAGS.solid && FLAGS.bright)?
+    check(BRUSH.paint == WALLS && BRUSH.tile.value == 128 && BRUSH.size == 3)?
+    check(BRUSH.price == 2.50 && BRUSH.flags == FLAGS)?
+    check(WHOLE.column + WHOLE.width == 40)?
+    check(ON && START == Colour.Blue)?
+    check(NAMED.name == "Red" && NAMED.ink == Colour.Red)?
+    check(MADE.ink == Colour.Black)
+  }
+}
