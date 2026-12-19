@@ -222,6 +222,26 @@ fn keeps_block_comments_as_doc() {
 }
 
 #[test]
+fn a_comment_at_the_end_of_a_line_is_not_the_next_declarations_doc() {
+    let file = parse_ok(
+        "context Dungeon {\n  const A: Int = 1 // one\n  const B: Int = 2 /* two */\n  \
+         fn walk(): Unit\n}",
+    );
+
+    let docs: Vec<&Vec<String>> = only_context(&file)
+        .items
+        .iter()
+        .map(|item| match item {
+            ContextItem::Const(constant) => &constant.doc,
+            ContextItem::Function(function) => &function.doc,
+            _ => panic!("expected constants and a function"),
+        })
+        .collect();
+
+    assert_eq!(docs, [&Vec::<String>::new(); 3]);
+}
+
+#[test]
 fn reads_a_domain() {
     let source = "domain Game {\n    contexts { Dungeon, Scoring }\n    import { PlayTurn } from Dungeon\n    calls { Keyboard }\n} = {\n    PlayTurn()?\n}";
     let file = parse_ok(source);

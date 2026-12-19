@@ -172,6 +172,17 @@ fn keeps_a_block_comment_doc_above_its_declaration() {
 }
 
 #[test]
+fn keeps_a_comment_at_the_end_of_a_line_where_it_is() {
+    let source =
+        "context A {\nconst A: Int = 1 // one\nconst B: Int = 2 /* two */\nfn f(): Int = 3\n}\n";
+
+    let expected = "context A {\n  const A: Int = 1 // one\n  const B: Int = 2 /* two */\n  fn f(): Int = 3\n}\n";
+
+    assert_eq!(formatted(source), expected);
+    assert_eq!(formatted(expected), expected);
+}
+
+#[test]
 fn keeps_code_after_a_block_comment_over_several_lines_on_its_last_line() {
     let source = "context A {\nfn f(): Int = 1 /* one\n  two */ fn g(): Int = 2\n}\n";
 
