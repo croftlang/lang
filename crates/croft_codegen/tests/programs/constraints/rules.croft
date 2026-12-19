@@ -44,12 +44,21 @@ context Clinic {
 
     constraint Ordered(dosage: Dosage) = dosage.least <= dosage.most
 
+    // `Ordered` compares numbers a C `int` holds, so it's written straight
+    // into the check. This one has more than one line, so it's a function
+    // of its own that the check calls.
+    constraint Gentle(dosage: Dosage) = {
+        let gap = dosage.most - dosage.least
+        gap <= 40
+    }
+
     // Its least must not be above its most, however it is made.
     value Dosage {
-        least: Int
-        most: Int
+        least: Int where Range(0, 1000)
+        most: Int where Range(0, 1000)
 
         invariant Ordered
+        invariant Gentle
     }
 
     value Score: Int where Range(0, 999)

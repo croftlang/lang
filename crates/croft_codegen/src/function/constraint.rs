@@ -1,5 +1,11 @@
 //! Testing a value against a `where` constraint, and a value read back from
 //! `Storage` against the constraints it was saved with.
+//!
+//! A constraint declared in Croft is a function the test calls, unless its
+//! body is one line of arithmetic and comparisons a C `int` holds, such as
+//! `area.column + area.width <= COLUMNS`. That line is written straight into
+//! the test instead, which is smaller on the Z80 than the call, and the
+//! constraint's function is then left out of the program.
 
 use croft_analysis::symbols::SymbolKind;
 use croft_analysis::types::Resolved;
@@ -8,7 +14,7 @@ use croft_syntax::ast::{
     Argument, ConstraintUse, Expr, ExprKind, InterpolatedPart, TypeExpr, UnaryOp,
 };
 
-use super::range::c_number;
+use super::range::{c_number, is_atom};
 use super::{Into, Writer};
 use crate::program::constraints::Checked;
 use crate::types::bounds::list_item;
@@ -299,11 +305,121 @@ impl<'g, 'a> Writer<'g, 'a> {
         passed: Vec<(String, Type)>,
         into: Into<'_>,
     ) -> String {
+        if into.is_none() {
+            if let Some(test) = self.constraint_here(constraint, &passed) {
+                return test;
+            }
+        }
+
         let given: Vec<Type> = passed.iter().map(|(_, ty)| ty.clone()).collect();
         let function = self.gen.constraint_function(constraint, &given);
         let passed = passed.into_iter().map(|(c, _)| c).collect();
 
         self.call_to(&function, passed, &Type::Bool, into)
+    }
+
+    /// The test `constraint` makes of `passed`, written here as one C
+    /// expression rather than as a call to the constraint's own function,
+    /// when its body is one line that only reads its parameters, their
+    /// fields and constants, with arithmetic, comparisons and logic on them,
+    /// and every whole number in it fits a C `int`. Its parameters then read
+    /// what's passed in place, so each argument must be a number or other
+    /// plain value, or a value passed by pointer, and only read places. On
+    /// the Z80 this saves the call and the pointers it passes, and once no
+    /// test calls the constraint, its function too. `None` when it's
+    /// written as a call.
+    fn constraint_here(
+        &mut self,
+        constraint: &Resolved,
+        passed: &[(String, Type)],
+    ) -> Option<String> {
+        let context = self.gen.program.contexts.get(&constraint.context)?;
+        let decl = (context.constraints.iter()).find(|c| c.name.name == constraint.name)?;
+
+        // A constraint's own parameter constraints are checked where it's
+        // used, so the first time it's written is kept as it was.
+        if !self.is_one_line(&decl.body)
+            || decl.parameters.len() != passed.len()
+            || decl.parameters.iter().any(|p| !p.constraints.is_empty())
+        {
+            return None;
+        }
+
+        let parameters = self.gen.parameters_of(constraint);
+        let mut bound = Vec::new();
+
+        for ((name, ty), (c, _)) in parameters.iter().zip(passed) {
+            let value = match self.gen.is_scalar(ty) {
+                true => c.clone(),
+                false if matches!(ty, Type::Named(_)) => match c.strip_prefix('&') {
+                    Some(place) => pointed_at(place),
+                    None => format!("(*{c})"),
+                },
+                false => return None,
+            };
+
+            if !only_reads(&value) {
+                return None;
+            }
+
+            bound.push((name.clone(), value, ty.clone()));
+        }
+
+        // The body's names are looked up where it's written.
+        let context = std::mem::replace(&mut self.context, constraint.context.clone());
+        let aggregate = self.aggregate.take();
+        let label = std::mem::replace(&mut self.label, constraint.name.clone());
+
+        self.push_scope();
+
+        for (name, c, ty) in bound {
+            self.bind(&name, c, ty);
+        }
+
+        // Only arithmetic and comparisons a C `int` holds are short enough
+        // to write again at each use. Anything wider is worked out by a
+        // runtime function or in 32 bits, which costs more each time than
+        // calling the constraint does.
+        let written = self.fits_int_throughout(&decl.body).then(|| {
+            let lines = self.lines.len();
+            let test = self.value(&decl.body, &Type::Bool);
+
+            (test, lines == self.lines.len())
+        });
+
+        self.pop_scope();
+        self.context = context;
+        self.aggregate = aggregate;
+        self.label = label;
+
+        // Nothing was written for it but the test itself, so a test that
+        // calls a function is left for the constraint's own function.
+        let test = match written? {
+            (test, true) if calls_a_function(&test) => return None,
+            (test, _) => test,
+        };
+
+        match is_atom(&test) {
+            true => Some(test),
+            false => Some(format!("({test})")),
+        }
+    }
+
+    /// Whether every whole number in `body` is known to fit a C `int`.
+    fn fits_int_throughout(&self, body: &Expr) -> bool {
+        let fits = match self.gen.facts.type_of(body.id) {
+            Type::Int => self.range_of(body).is_some_and(|range| range.fits_int()),
+            _ => true,
+        };
+
+        fits && match &body.kind {
+            ExprKind::Field(receiver, _) => self.fits_int_throughout(receiver),
+            ExprKind::Unary(_, operand) => self.fits_int_throughout(operand),
+            ExprKind::Binary(_, left, right) => {
+                self.fits_int_throughout(left) && self.fits_int_throughout(right)
+            }
+            _ => true,
+        }
     }
 
     /// The constraint declared with `constraint`'s name, or `None` for a
@@ -401,6 +517,26 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         typed && !names.is_empty() && names.iter().all(readable)
     }
+
+    /// Whether `body`, a constraint's, is one line that reads only names,
+    /// their fields and literals, with arithmetic, comparisons and logic on
+    /// numbers, `Bool`s and other values C holds plainly, so it's one short C
+    /// expression wherever the constraint is used. Comparing strings or
+    /// records calls a function, which would be written again at each use,
+    /// so a constraint that does stays a function of its own.
+    fn is_one_line(&self, body: &Expr) -> bool {
+        let plain = |value: &Expr| self.gen.is_scalar(self.gen.facts.type_of(value.id));
+
+        match &body.kind {
+            ExprKind::Int(_) | ExprKind::Bool(_) | ExprKind::Name(_) => true,
+            ExprKind::Field(receiver, _) => self.is_one_line(receiver),
+            ExprKind::Unary(_, operand) => plain(operand) && self.is_one_line(operand),
+            ExprKind::Binary(_, left, right) => {
+                plain(left) && plain(right) && self.is_one_line(left) && self.is_one_line(right)
+            }
+            _ => false,
+        }
+    }
 }
 
 /// Whether `argument` is a number written out, such as the `60.5` of a
@@ -412,6 +548,34 @@ fn written_number(argument: &Expr) -> bool {
         ExprKind::Unary(UnaryOp::Negate, operand) => written_number(operand),
         _ => false,
     }
+}
+
+/// Whether `c` calls a function: a name followed by `(`.
+fn calls_a_function(c: &str) -> bool {
+    (c.char_indices()).any(|(at, ch)| {
+        ch == '('
+            && (c[..at].trim_end().chars().last())
+                .is_some_and(|before| before.is_ascii_alphanumeric() || before == '_')
+    })
+}
+
+/// `place`, or what it points to when it's written `(*(&x))`, which is `x`.
+fn pointed_at(place: &str) -> String {
+    let inner = (place.strip_prefix("(*(&")).and_then(|rest| rest.strip_suffix("))"));
+
+    match inner {
+        Some(inner) if is_atom(inner) => inner.to_string(),
+        _ => place.to_string(),
+    }
+}
+
+/// Whether `c` only reads: a name, a number, a field or an item of one,
+/// or what a pointer points to, with no call that could work something out
+/// or change anything, so reading it more than once is the same as once.
+fn only_reads(c: &str) -> bool {
+    let allowed = (c.chars()).all(|ch| ch.is_ascii_alphanumeric() || "_.[]()*->& ".contains(ch));
+
+    allowed && !calls_a_function(c)
 }
 
 /// One end of a `Range` or `Length`: a number known now, or C that reads it
