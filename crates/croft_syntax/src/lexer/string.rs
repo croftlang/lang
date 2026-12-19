@@ -71,7 +71,7 @@ impl Lexer<'_> {
 
         loop {
             let start_line = self.line;
-            let doc = self.skip_whitespace_and_comments();
+            let doc = self.skip_whitespace_and_comments()?;
             let newline_before = self.line > start_line;
             let span = self.current_span();
 

@@ -79,6 +79,15 @@ A word the language reserves, such as `fn`, `let`, `if`, `match` or `where`.
 It can't be used as a name. Words such as `on`, `for`, `from` and `when` are
 only special in one place, so they stay ordinary names elsewhere.
 
+### Comment
+Text the compiler skips. A line comment runs from `//` to the end of the
+line. A block comment runs from `/*` to the first `*/`, as in C, so block
+comments don't nest. It can sit anywhere a space can, even in the middle of a
+line, and one with a line break in it counts as a line break. Comments
+directly above a declaration, with no blank line between, are its doc
+comment, which the editor shows on hover. A block comment written with a
+column of stars, as in `/** ... */`, is shown without them.
+
 ### Signature
 How code is called, written before its contract: the keyword, the name, any
 type parameters, the parameters and the return type, as in

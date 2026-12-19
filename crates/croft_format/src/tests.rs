@@ -142,6 +142,46 @@ fn keeps_every_comment_and_indents_it_with_the_code() {
 }
 
 #[test]
+fn keeps_block_comments_in_the_middle_of_a_line() {
+    let source = "context A {\nfn f(  /* first */  x: Int ,y:Int  /* last */ ): Int = x /*  sum  */ // note\n}\n";
+
+    let expected = "context A {\n  fn f(/* first */ x: Int, y: Int /* last */): Int = x /*  sum  */ // note\n}\n";
+
+    assert_eq!(formatted(source), expected);
+    assert_eq!(formatted(expected), expected);
+}
+
+#[test]
+fn keeps_the_text_of_a_block_comment_over_several_lines() {
+    let source = "context A {\n      /* Keeps\n     this   text\n\n       as it is. */\nfn f(): Int = 1\n/* before */ fn g(): Int = 2\n}\n";
+
+    let expected = "context A {\n  /* Keeps\n     this   text\n\n       as it is. */\n  fn f(): Int = 1\n  /* before */ fn g(): Int = 2\n}\n";
+
+    assert_eq!(formatted(source), expected);
+    assert_eq!(formatted(expected), expected);
+}
+
+#[test]
+fn keeps_a_block_comment_doc_above_its_declaration() {
+    let source = "/**\n * The greeter.\n */\ncontext Greeter {\n/* Says hello. */\nfn greet(): String = \"Hello\"\n\n  /* Not a doc. */\n\nfn wave(): String = \"Hi\"\n}\n";
+
+    let expected = "/**\n * The greeter.\n */\ncontext Greeter {\n  /* Says hello. */\n  fn greet(): String = \"Hello\"\n\n  /* Not a doc. */\n\n  fn wave(): String = \"Hi\"\n}\n";
+
+    assert_eq!(formatted(source), expected);
+    assert_eq!(formatted(expected), expected);
+}
+
+#[test]
+fn keeps_code_after_a_block_comment_over_several_lines_on_its_last_line() {
+    let source = "context A {\nfn f(): Int = 1 /* one\n  two */ fn g(): Int = 2\n}\n";
+
+    let expected = "context A {\n  fn f(): Int = 1 /* one\n  two */ fn g(): Int = 2\n}\n";
+
+    assert_eq!(formatted(source), expected);
+    assert_eq!(formatted(expected), expected);
+}
+
+#[test]
 fn cuts_blank_lines_to_one_and_drops_them_inside_brackets() {
     let source = "\n\ncontext A {\n\n\nconst X: Int = 1\n\n\n\nconst Y: Int = 2\n\n}\n\n\n";
 
@@ -245,6 +285,31 @@ fn moves_a_contexts_export_to_the_top_with_its_comments() {
     let expected = r#"context Routing {
   // What other contexts see.
   export { Edge } // just the one
+
+  value Edge { from: Int, to: Int }
+}
+"#;
+
+    formats_to(source, expected);
+}
+
+#[test]
+fn moves_a_contexts_export_to_the_top_with_a_block_comment_above_it() {
+    let source = r#"context Routing {
+  value Edge { from: Int, to: Int }
+
+  /*
+   * What other contexts see.
+   */
+  export { Edge } /* just the one */
+}
+"#;
+
+    let expected = r#"context Routing {
+  /*
+   * What other contexts see.
+   */
+  export { Edge } /* just the one */
 
   value Edge { from: Int, to: Int }
 }
@@ -551,15 +616,19 @@ fn leaves_the_logistics_fixture_and_the_standard_library_as_written() {
     }
 }
 
-/// The numbers, from 1, of the lines a string written across lines carries
-/// on onto, whose indentation is part of the string.
+/// The numbers, from 1, of the lines a string or a `/* */` comment written
+/// across lines carries on onto, whose indentation is part of its text.
 fn lines_inside_strings(source: &str) -> std::collections::HashSet<usize> {
     let tokenized = croft_syntax::lexer::tokenize_with_comments(source, croft_syntax::SourceId(0))
         .expect("the source tokenizes");
 
-    (tokenized.tokens.iter().zip(&tokenized.ranges))
-        .flat_map(|(token, range)| {
-            let first = token.span.line as usize;
+    let comments = (tokenized.comments.iter()).map(|comment| (comment.span, &comment.range));
+
+    (tokenized.tokens.iter().map(|token| token.span))
+        .zip(&tokenized.ranges)
+        .chain(comments)
+        .flat_map(|(span, range)| {
+            let first = span.line as usize;
             let breaks = source[range.clone()].matches('\n').count();
 
             first + 1..=first + breaks

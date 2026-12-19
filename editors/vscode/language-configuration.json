@@ -1,5 +1,5 @@
 {
-  "comments": { "lineComment": "//" },
+  "comments": { "lineComment": "//", "blockComment": ["/*", "*/"] },
   "brackets": [
     ["{", "}"],
     ["[", "]"],
@@ -23,6 +23,19 @@
     "decreaseIndentPattern": "^\\s*[}\\])]"
   },
   "onEnterRules": [
+    {
+      "beforeText": "^\\s*/\\*\\*?(?!/)([^*]|\\*(?!/))*$",
+      "afterText": "^\\s*\\*/$",
+      "action": { "indent": "indentOutdent", "appendText": " * " }
+    },
+    {
+      "beforeText": "^\\s*/\\*\\*?(?!/)([^*]|\\*(?!/))*$",
+      "action": { "indent": "none", "appendText": " * " }
+    },
+    {
+      "beforeText": "^(\\t|[ ])*[ ]\\*([ ]([^*]|\\*(?!/))*)?$",
+      "action": { "indent": "none", "appendText": "* " }
+    },
     {
       "beforeText": "^\\s*//.*$",
       "afterText": "^.+$",

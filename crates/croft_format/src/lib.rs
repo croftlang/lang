@@ -98,8 +98,8 @@ fn check_same_program(before: &TokenizedSource, formatted: &str) -> Result<(), D
         }
     }
 
-    let old_comments = before.comments.iter().map(|comment| &comment.text);
-    let new_comments = after.comments.iter().map(|comment| &comment.text);
+    let old_comments = (before.comments.iter()).map(|comment| (comment.kind, &comment.text));
+    let new_comments = (after.comments.iter()).map(|comment| (comment.kind, &comment.text));
 
     if !old_comments.eq(new_comments) {
         return Err(changed(end));

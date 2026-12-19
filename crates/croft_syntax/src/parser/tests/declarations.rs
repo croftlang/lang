@@ -207,6 +207,21 @@ fn keeps_doc_comments() {
 }
 
 #[test]
+fn keeps_block_comments_as_doc() {
+    let file = parse_ok(
+        "/* Rooms and what is in them. */\ncontext Dungeon {\n  /**\n   * Moves the player.\n   */\n  fn walk(/* how far */ steps: Int): Unit\n}",
+    );
+
+    assert_eq!(only_context(&file).doc, vec!["Rooms and what is in them."]);
+
+    let ContextItem::Function(walk) = &only_context(&file).items[0] else {
+        panic!("expected a function")
+    };
+
+    assert_eq!(walk.doc, vec!["Moves the player.".to_string()]);
+}
+
+#[test]
 fn reads_a_domain() {
     let source = "domain Game {\n    contexts { Dungeon, Scoring }\n    import { PlayTurn } from Dungeon\n    calls { Keyboard }\n} = {\n    PlayTurn()?\n}";
     let file = parse_ok(source);

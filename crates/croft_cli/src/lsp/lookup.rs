@@ -11,6 +11,7 @@ use croft_analysis::{
     MemberKind, Model, Reference,
 };
 use croft_syntax::ast::{DomainDecl, Field, Identifier};
+use croft_syntax::lexer::block_comment_doc;
 use croft_syntax::{SourceId, Span};
 
 use super::session::ProjectState;
@@ -809,25 +810,47 @@ fn capitalize(text: &str) -> String {
     }
 }
 
-/// The `//` lines directly above a line, without their slashes.
+/// The comments directly above a line, `//` lines and `/* */` comments
+/// that start their own line, without their slashes and stars.
 fn doc_above(text: &str, line: u32) -> String {
     let lines: Vec<&str> = text.lines().collect();
-    let mut doc = Vec::new();
+    let mut parts: Vec<Vec<String>> = Vec::new();
     let mut index = line as usize - 1;
 
     while index > 0 {
         index -= 1;
 
-        let Some(comment) = lines[index].trim().strip_prefix("//") else {
+        let trimmed = lines[index].trim();
+
+        if let Some(comment) = trimmed.strip_prefix("//") {
+            parts.push(vec![comment.trim().to_string()]);
+            continue;
+        }
+
+        if !trimmed.ends_with("*/") {
+            break;
+        }
+
+        // The `/*` that starts the comment is the nearest one above, since
+        // comments don't nest.
+        let Some(start) = (0..=index).rev().find(|&at| lines[at].contains("/*")) else {
             break;
         };
 
-        doc.push(comment.trim());
+        let written = lines[start..=index].join("\n");
+        let written = written.trim();
+
+        let Some(inside) = (written.strip_prefix("/*")).and_then(|w| w.strip_suffix("*/")) else {
+            break;
+        };
+
+        parts.push(block_comment_doc(inside));
+        index = start;
     }
 
-    doc.reverse();
+    parts.reverse();
 
-    doc.join("\n")
+    parts.concat().join("\n")
 }
 
 /// How a declaration is written. Small declarations whose body says what
@@ -841,8 +864,10 @@ fn declaration_text(text: &str, line: u32, kind: SymbolKind, is_variant: bool) -
     let mut taken = Vec::new();
     let (mut parens, mut braces) = (0i32, 0i32);
 
+    let mut in_block = false;
+
     for line in &lines {
-        let code = strip_comment(line);
+        let code = line_code(line, &mut in_block);
 
         for c in code.chars() {
             match c {
@@ -856,7 +881,7 @@ fn declaration_text(text: &str, line: u32, kind: SymbolKind, is_variant: bool) -
 
         // Comments and blank lines are left out of the lines shown.
         if !code.trim().is_empty() {
-            taken.push(code.trim_end());
+            taken.push(code.trim_end().to_string());
         }
 
         let open = parens > 0 || (whole && braces > 0);
@@ -1017,22 +1042,68 @@ fn parameter_text(line: &str, column: u32) -> String {
     rest.trim_end().to_string()
 }
 
-/// A line without its `//` comment, ignoring `//` inside strings.
-fn strip_comment(line: &str) -> &str {
+/// A line without its comments, ignoring comment marks inside strings.
+fn strip_comment(line: &str) -> String {
+    line_code(line, &mut false)
+}
+
+/// A line's code without its `//` and `/* */` comments, ignoring comment
+/// marks inside strings. `in_block` says whether the line starts inside a
+/// `/* */` comment, and is left saying whether it ends inside one. Where a
+/// comment is left out, the spaces around it are tidied so that
+/// `f(/* note */ x)` reads `f(x)`.
+fn line_code(line: &str, in_block: &mut bool) -> String {
+    let mut code = String::new();
+    let mut chars = line.chars().peekable();
     let mut in_string = false;
     let mut previous = ' ';
 
-    for (index, c) in line.char_indices() {
+    while let Some(c) = chars.next() {
+        if *in_block {
+            if c == '*' && chars.peek() == Some(&'/') {
+                chars.next();
+                *in_block = false;
+                tidy_after_comment(&mut code, &mut chars);
+            }
+
+            continue;
+        }
+
         match c {
             '"' if previous != '\\' => in_string = !in_string,
-            '/' if !in_string && previous == '/' => return &line[..index - 1],
+            '/' if !in_string && chars.peek() == Some(&'/') => break,
+            '/' if !in_string && chars.peek() == Some(&'*') => {
+                chars.next();
+                *in_block = true;
+                continue;
+            }
             _ => {}
         }
 
+        code.push(c);
         previous = c;
     }
 
-    line
+    code
+}
+
+/// Tidies the spaces where a `/* */` comment was left out of `code`, with
+/// the rest of the line still to read in `rest`.
+fn tidy_after_comment(code: &mut String, rest: &mut std::iter::Peekable<std::str::Chars>) {
+    let spaced = code.ends_with(char::is_whitespace) || code.is_empty();
+    let opened = code.ends_with(['(', '[']);
+
+    if spaced || opened {
+        while rest.next_if(|c| c.is_whitespace()).is_some() {}
+    }
+
+    let closes = rest.peek().is_none_or(|c| matches!(c, ',' | ')' | ']'));
+
+    if closes && !code.trim().is_empty() {
+        code.truncate(code.trim_end().len());
+    } else if !spaced && !opened && rest.peek().is_some_and(|c| !c.is_whitespace()) {
+        code.push(' ');
+    }
 }
 
 /// A declaration's line without the body that follows: `= { ...`, `{` or,
@@ -1113,6 +1184,27 @@ mod tests {
         );
 
         assert_eq!(doc_above(text, 2), "The screen.");
+    }
+
+    #[test]
+    fn a_port_is_shown_without_its_block_comments() {
+        let text = "/**\n * The screen.\n */\nport Screen {\n    /* Wipes\n       it. */\n    fn clear(/* now */ at: Int /* row */, b: Int): Unit /* wipes it */\n}\nport Other {}";
+
+        assert_eq!(
+            declaration_text(text, 4, SymbolKind::Port, false),
+            "port Screen {\n    fn clear(at: Int, b: Int): Unit\n}"
+        );
+
+        assert_eq!(doc_above(text, 4), "The screen.");
+        assert_eq!(doc_above(text, 7), "Wipes\nit.");
+    }
+
+    #[test]
+    fn line_and_block_comments_above_make_one_doc() {
+        let text = "// First.\n/* Second. */\nconst A: Int = 1\nconst B: Int = 2 /* not a doc */\nconst C: Int = 3";
+
+        assert_eq!(doc_above(text, 3), "First.\nSecond.");
+        assert_eq!(doc_above(text, 5), "");
     }
 
     #[test]

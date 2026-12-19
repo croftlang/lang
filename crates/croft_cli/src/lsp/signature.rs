@@ -52,6 +52,7 @@ pub fn call_at(text: &str, line: u32, column: u32) -> Option<Call> {
     let (mut at_line, mut at_column) = (1u32, 1u32);
     let mut chars = text.char_indices().peekable();
     let (mut in_string, mut in_comment, mut escaped) = (false, false, false);
+    let mut in_block = false;
 
     while let Some((at, c)) = chars.next() {
         if (at_line, at_column) >= (line, column) {
@@ -70,6 +71,17 @@ pub fn call_at(text: &str, line: u32, column: u32) -> Option<Call> {
             continue;
         }
 
+        // A `/* */` comment ends at the first `*/`, on this line or a later one.
+        if in_block {
+            if c == '*' && chars.peek().is_some_and(|(_, next)| *next == '/') {
+                chars.next();
+                at_column += 1;
+                in_block = false;
+            }
+
+            continue;
+        }
+
         if in_string {
             match c {
                 _ if escaped => escaped = false,
@@ -84,6 +96,11 @@ pub fn call_at(text: &str, line: u32, column: u32) -> Option<Call> {
         match c {
             '"' => in_string = true,
             '/' if chars.peek().is_some_and(|(_, next)| *next == '/') => in_comment = true,
+            '/' if chars.peek().is_some_and(|(_, next)| *next == '*') => {
+                chars.next();
+                at_column += 1;
+                in_block = true;
+            }
             '(' | '[' | '{' => stack.push(Open {
                 bracket: c,
                 at,
@@ -111,7 +128,7 @@ pub fn call_at(text: &str, line: u32, column: u32) -> Option<Call> {
         }
     }
 
-    if in_comment || in_string {
+    if in_comment || in_block || in_string {
         return None;
     }
 
@@ -379,6 +396,14 @@ mod tests {
         assert_eq!(call("items.fold(0, add)|"), None);
         assert_eq!(call("// items.fold(|"), None);
         assert_eq!(call("\"items.fold(|\""), None);
+    }
+
+    #[test]
+    fn block_comments_dont_count() {
+        let found = call("send(1, /* a, b ( */ 2, /* c\n , */ |").unwrap();
+        assert_eq!((found.name.as_str(), found.argument), ("send", 2));
+
+        assert_eq!(call("send(1, /* items.fold(|"), None);
     }
 
     #[test]

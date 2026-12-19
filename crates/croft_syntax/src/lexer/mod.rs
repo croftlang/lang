@@ -9,6 +9,8 @@ mod tests;
 
 use std::ops::Range;
 
+pub use comment::block_comment_doc;
+
 use crate::span::{Diagnostic, SourceId, Span};
 use crate::token::{Comment, Token, TokenKind};
 
@@ -107,7 +109,7 @@ impl<'a> Lexer<'a> {
 
         loop {
             let start_line = self.line;
-            let doc = self.skip_whitespace_and_comments();
+            let doc = self.skip_whitespace_and_comments()?;
             let newline_before = self.line > start_line || tokens.is_empty();
             let span = self.current_span();
             let start = self.offset;

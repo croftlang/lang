@@ -3,7 +3,7 @@
 use super::{tokenize, tokenize_with_comments};
 use crate::keyword::Keyword;
 use crate::span::SourceId;
-use crate::token::{InterpolatedPiece, Token, TokenKind};
+use crate::token::{CommentKind, InterpolatedPiece, Token, TokenKind};
 
 /// The tokens of `source`, which must tokenize.
 fn tokens(source: &str) -> Vec<Token> {
@@ -394,4 +394,135 @@ fn rejects_a_backtick() {
 
     let error = tokenize(r#""a \` b""#, SourceId(0)).unwrap_err();
     assert_eq!(error.message, "unknown escape `\\``");
+}
+
+#[test]
+fn skips_a_block_comment_like_a_space() {
+    let found = tokens("a /* note */ b");
+
+    assert_eq!(found[1].kind, TokenKind::Identifier("b".into()));
+    assert!(!found[1].newline_before);
+    assert_eq!(found.len(), 3);
+}
+
+#[test]
+fn a_block_comment_over_several_lines_is_a_line_break() {
+    let found = tokens("a /* one\ntwo */ b");
+
+    assert_eq!(found[1].kind, TokenKind::Identifier("b".into()));
+    assert!(found[1].newline_before);
+}
+
+#[test]
+fn block_comments_end_at_the_first_close() {
+    assert_eq!(
+        token_kinds("/* a /* b */ c"),
+        vec![TokenKind::Identifier("c".into()), TokenKind::EndOfFile]
+    );
+}
+
+#[test]
+fn a_block_comment_start_inside_a_string_is_text() {
+    assert_eq!(
+        token_kinds("\"/* not a comment */\""),
+        vec![
+            TokenKind::String("/* not a comment */".into()),
+            TokenKind::EndOfFile
+        ]
+    );
+}
+
+#[test]
+fn takes_a_block_comment_directly_above_as_doc() {
+    let found = tokens("/* Resets the score. */\ncommand Reset");
+    assert_eq!(found[0].doc, vec!["Resets the score."]);
+}
+
+#[test]
+fn takes_a_starred_block_comment_as_doc_without_its_stars() {
+    let source = "/**\n * Resets the score.\n *\n * Keeps the high score.\n */\ncommand Reset";
+    let found = tokens(source);
+
+    assert_eq!(
+        found[0].doc,
+        vec!["Resets the score.", "", "Keeps the high score."]
+    );
+}
+
+#[test]
+fn takes_a_plain_block_comment_over_several_lines_as_doc() {
+    let found = tokens("/* Resets\n   the score. */\ncommand Reset");
+    assert_eq!(found[0].doc, vec!["Resets", "the score."]);
+}
+
+#[test]
+fn joins_line_and_block_comments_above_into_one_doc() {
+    let found = tokens("// First.\n/* Second. */\ncommand Reset");
+    assert_eq!(found[0].doc, vec!["First.", "Second."]);
+}
+
+#[test]
+fn a_block_comment_on_the_same_line_is_not_doc() {
+    let found = tokens("// Above.\nfn f(/* note */ x: Int)");
+
+    assert_eq!(found[0].doc, vec!["Above."]);
+    assert!(found[3].doc.is_empty());
+}
+
+#[test]
+fn keeps_every_block_comment_as_written() {
+    let source = "a /*  one  */ b\n/* two\n  three */\nc";
+    let tokenized = tokenize_with_comments(source, SourceId(0)).expect("source should tokenize");
+
+    let comments: Vec<(&str, CommentKind, u32, u32, u32)> = tokenized
+        .comments
+        .iter()
+        .map(|comment| {
+            (
+                comment.text.as_str(),
+                comment.kind,
+                comment.span.line,
+                comment.span.column,
+                comment.end_line(),
+            )
+        })
+        .collect();
+
+    assert_eq!(
+        comments,
+        vec![
+            ("  one  ", CommentKind::Block, 1, 3, 1),
+            (" two\n  three ", CommentKind::Block, 2, 1, 3),
+        ]
+    );
+
+    let ranges: Vec<&str> = tokenized
+        .comments
+        .iter()
+        .map(|comment| &source[comment.range.clone()])
+        .collect();
+
+    assert_eq!(ranges, vec!["/*  one  */", "/* two\n  three */"]);
+}
+
+#[test]
+fn reports_a_block_comment_that_never_ends_where_it_starts() {
+    let error = tokenize("a\n  /* open\nb", SourceId(0)).unwrap_err();
+
+    assert_eq!(
+        error.message,
+        "this comment starts here and never ends: close it with `*/`"
+    );
+    assert_eq!((error.span.line, error.span.column), (2, 3));
+}
+
+#[test]
+fn reports_a_comment_close_with_no_comment_open() {
+    let error = tokenize("a */ b", SourceId(0)).unwrap_err();
+
+    assert_eq!(
+        error.message,
+        "this `*/` doesn't close anything, since no `/*` comment is open here"
+    );
+    assert_eq!((error.span.line, error.span.column), (1, 3));
 }
