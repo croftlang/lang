@@ -273,9 +273,19 @@ fn written_lines(body: &str, passing: &Passing) -> Option<(Vec<String>, bool)> {
 
     let (mut declared, statements) = split_declarations(body)?;
 
-    let given: Vec<String> = (parameters.iter().zip(arguments))
+    // Each argument that isn't just a name is given to its parameter after
+    // every declaration, not in it: cc65 can't start a struct, such as a
+    // croft_bytes_view, from a call.
+    let passed: Vec<_> = (parameters.iter().zip(arguments))
         .filter(|(parameter, argument)| **argument != parameter.name && !names_a_place(argument))
-        .map(|(parameter, argument)| format!("    {} = {argument};", parameter.declared))
+        .collect();
+
+    let given: Vec<String> = (passed.iter())
+        .map(|(parameter, _)| format!("    {};", parameter.declared))
+        .collect();
+
+    let assigned: Vec<String> = (passed.iter())
+        .map(|(parameter, argument)| format!("    {} = {argument};", parameter.name))
         .collect();
 
     let mut declared_names: Vec<&str> = declared.iter().filter_map(|d| declared_name(d)).collect();
@@ -328,6 +338,7 @@ fn written_lines(body: &str, passing: &Passing) -> Option<(Vec<String>, bool)> {
     let mut lines: Vec<String> = given;
 
     lines.extend(declared.drain(..).map(str::to_string));
+    lines.extend(assigned);
 
     lines.extend(
         (statements.iter())
@@ -596,6 +607,8 @@ mod tests {
         );
     }
 
+    // Declared first and given its value after, since cc65 can't start a
+    // struct from a call.
     #[test]
     fn works_out_an_argument_once() {
         let source = "void croft_check_A_f(croft_bytes_view p_result)\n{\n    CROFT_CHECK((p_result.length >= 8 && p_result.length <= 8), \"f\");\n}\n\n\
@@ -613,7 +626,7 @@ mod tests {
         assert_eq!(
             written.as_deref(),
             Some(
-                "void A_f(croft_bytes_8 *out)\n{\n    {\n        croft_bytes_view p_result = CROFT_BYTES_VIEW((*out));\n        CROFT_CHECK((p_result.length >= 8 && p_result.length <= 8), \"f\");\n    }\n}\n\n"
+                "void A_f(croft_bytes_8 *out)\n{\n    {\n        croft_bytes_view p_result;\n        p_result = CROFT_BYTES_VIEW((*out));\n        CROFT_CHECK((p_result.length >= 8 && p_result.length <= 8), \"f\");\n    }\n}\n\n"
             )
         );
     }
