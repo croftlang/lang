@@ -2042,6 +2042,36 @@ fn checks_what_a_type_holds_against_its_arguments_constraints() {
     fs::remove_dir_all(output).ok();
 }
 
+/// A constraint whose body is one line, with arithmetic and comparisons a C
+/// `int` holds, is written straight into each check that uses it, with no
+/// function of its own. One with more lines, or with wider numbers, stays a
+/// function that its checks call.
+#[test]
+fn writes_a_one_line_constraint_into_its_check() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/constraints");
+    let output = generate(&source, "test", "constraint_lines");
+    let program = fs::read_to_string(output.join("program.c")).expect("program.c");
+    let check = function_body(&program, "void croft_check_Clinic_Dosage(");
+
+    assert!(
+        check.contains(
+            "CROFT_CHECK(((*p_value).least <= (*p_value).most), \"Dosage must satisfy Ordered\");"
+        ),
+        "{check}"
+    );
+    assert!(check.contains("Clinic_Gentle(&(*p_value), &t);"), "{check}");
+    assert!(!program.contains("Clinic_Ordered("), "{program}");
+
+    // Comparing two whole `croft_int`s costs more at each use than a call.
+    let span = function_body(&program, "void Clinic_span(");
+    assert!(
+        span.contains("Clinic_AtLeast(p_high, p_low, &t);"),
+        "{span}"
+    );
+
+    fs::remove_dir_all(output).ok();
+}
+
 /// Each broken constraint stops the program with a message naming it.
 #[test]
 fn checks_rules_in_every_build_by_default() {
