@@ -6454,7 +6454,7 @@ fn adds_to_a_string_in_place() {
 
 /// A string or `Bytes` grown in place past its room, its `let`'s `Length`
 /// or its field's room stops the program with the message copying it there
-/// gives, letters added one at a time too.
+/// gives, letters and bytes added one at a time too.
 #[test]
 fn stops_a_string_grown_in_place_past_its_room() {
     if !has_c_compiler() {
@@ -6519,10 +6519,22 @@ fn stops_a_string_grown_in_place_past_its_room() {
         run("grow", "letters"),
         stopped("Grow.run: let short must satisfy Length(0, 10)")
     );
+
+    assert_eq!(
+        run("grow", "small"),
+        stopped("Grow.run: let small must satisfy Length(0, 10)")
+    );
+
+    assert_eq!(
+        run("grow", "ticks"),
+        stopped("Note: marks holds at most 6 bytes")
+    );
+
+    assert_eq!(run("grow", "big"), stopped("a byte is from 0 to 255"));
 }
 
-/// `set text = text + ...` joins nothing into a new string or `Bytes` to
-/// copy back, in a service or a command, and a string nothing sets
+/// `set text = text + ...` and `set bytes = bytes.add(byte)` join nothing
+/// into a new string or `Bytes` to copy back, in a service or a command, and a string nothing sets
 /// afterwards is split into parts that borrow from it.
 #[test]
 fn copies_no_string_to_add_to_it() {
@@ -6564,6 +6576,13 @@ fn copies_no_string_to_add_to_it() {
 
     let mark = function_body(&program, "void Appending_Note_Mark(");
     assert!(!mark.contains("croft_bytes_join("), "{mark}");
+
+    // `add` writes its byte straight onto the end, in a service or a
+    // command, with no copy of the `Bytes`.
+    assert!(!check.contains("croft_bytes_add("), "{check}");
+    let tick = function_body(&program, "void Appending_Note_Tick(");
+    assert!(!tick.contains("croft_bytes_add("), "{tick}");
+    assert!(!tick.contains("croft_bytes_copy("), "{tick}");
 
     fs::remove_dir_all(output).ok();
 }
