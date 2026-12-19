@@ -1,0 +1,46 @@
+// A `let` with no type takes the `Range` of the call it's given, a
+// function's or a port operation's, when nothing `set`s it, so arithmetic
+// on it is known to fit and needs no check that it fits in 32 bits. One
+// that's `set` later takes no `Range`, as a `let` given a literal doesn't,
+// so it may be set to any whole number.
+context Rolls
+
+error WrongAnswer
+
+port Dice {
+  fn roll(): Int where Range(1, 6)
+}
+
+adapter LoadedDice for Dice {
+  turns: Int = 0
+
+  fn roll() = {
+    set turns = turns + 1
+    turns % 6 + 1
+  }
+}
+
+fn steps(): Int where Range(1, 4) = 3
+
+fn check(holds: Bool): Result<Unit, WrongAnswer> = {
+  if holds {
+    Ok(Unit)
+  }
+  Err(WrongAnswer)
+}
+
+service Check {
+  calls { Dice }
+
+  fn run(): Result<Unit, WrongAnswer> = {
+    let rolled = Dice.roll()
+    let walked = steps()
+    let far = rolled * walked * 1000000
+    check(far == 6000000)?
+
+    // Set past the `Range` of the call it was given.
+    let moved = Dice.roll()
+    set moved = moved * 100000000
+    check(moved == 300000000)
+  }
+}
