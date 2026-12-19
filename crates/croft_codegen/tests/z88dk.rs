@@ -779,6 +779,28 @@ fn gives_natives_plain_enums_where_int_has_16_bits() {
     fs::remove_dir_all(z80).ok();
 }
 
+/// Native C that leaves out the natives the program doesn't call, by the
+/// `CROFT_USES_` defines in program.h, builds and runs where `int` has 16
+/// bits: the native it calls is built, and the one it doesn't isn't.
+#[test]
+fn defines_the_natives_the_program_calls_where_int_has_16_bits() {
+    if !has_c_compiler() || !has_z88dk() {
+        eprintln!("skipping: no C compiler, or no docker with the {IMAGE} image");
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/native_uses");
+    let z80 = generate_for_z80(&source, "test", "native_uses_z88dk");
+
+    fs::copy(source.join("natives.c"), z80.join("natives.c")).expect("the natives");
+
+    let found = run_on_z88dk_linking(&z80, "natives.c", &[""]);
+
+    assert_eq!(found, vec![(Some(0), "42".to_string())]);
+
+    fs::remove_dir_all(z80).ok();
+}
+
 /// Builds the C in the folder for a ZX Spectrum, keeping a link map, and
 /// runs it on `rom.bin`, a stand-in for the Spectrum's ROM, in
 /// `z88dk-ticks`, keeping what it printed in `printed` and how it exited in

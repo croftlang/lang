@@ -250,6 +250,17 @@ impl<'a> Generator<'a> {
         // A check one place calls is written there, now that what's left out is known.
         let (source, check_prototypes) = self.inline_checks(&source, &check_prototypes);
 
+        // Native C can leave out a native the program no longer calls.
+        let uses = natives::native_uses(&self.natives.borrow(), &source);
+
+        let natives = match uses.is_empty() {
+            true => natives,
+            false => format!(
+                "{natives}/* The natives the program calls, so native C can leave out the rest with `#ifdef`. */\n{}\n",
+                uses.join("\n")
+            ),
+        };
+
         let header = format!(
             "{banner}#ifndef CROFT_PROGRAM_H\n#define CROFT_PROGRAM_H\n\n#include \"croft.h\"\n\n{types}{event_definition}{defines}\
              void croft_init(void);\n{prototypes}\n\n{check_prototypes}/* Native functions the adapters call. */\n{natives}\n#endif\n"

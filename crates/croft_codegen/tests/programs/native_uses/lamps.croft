@@ -1,0 +1,28 @@
+// An adapter whose natives the program calls only in part. program.h
+// defines `CROFT_USES_` followed by a native's name for each native the
+// program calls, and natives.c leaves the others out with `#ifdef`. The
+// program never uses `Lamp.dim`, so Croft leaves that operation out, and
+// `lamp_dim`, which only it calls, isn't defined either.
+context Lamps
+
+export { Lamp, NativeLamp, Start }
+
+port Lamp {
+  fn light(level: Int where Range(0, 9)): Int
+  fn dim(level: Int where Range(0, 9)): Int
+}
+
+adapter NativeLamp for Lamp {
+  fn light(level) = native lamp_light(level)
+  fn dim(level) = native lamp_dim(level)
+}
+
+service Start {
+  export { run }
+
+  fn run() {
+    calls { Console, Lamp }
+  } = {
+    Console.print("{Lamp.light(7)}")
+  }
+}

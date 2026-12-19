@@ -982,6 +982,11 @@ argument's, such as `air_draw_sprite_x`, and native C declares the
 parameter with that name, so the same C builds for every target. A
 plain enum is passed as its variant's number, 0 for the first, in the enum's
 own C type, and `program.h` has a `#define` naming each number.
+`program.h` declares every native the adapters call, and also defines
+`CROFT_USES_` and the native's name, such as `CROFT_USES_air_draw_map`, for
+each one the program still calls once unused functions are left out. Native
+C can wrap a native in `#ifdef` with it, so programs that never call it
+don't carry its code.
 
 ### Translation
 The anti-corruption layer: maps one context's term to another's, such as
