@@ -301,7 +301,7 @@ void croft_bytes_slice(croft_bytes_view bytes, croft_int start, croft_int end, u
                        croft_length capacity);
 void croft_bytes_to_text(croft_bytes_view bytes, char *out, croft_length *length, croft_length capacity);
 void croft_string_to_bytes(croft_string_view text, unsigned char *out, croft_length *length, croft_length capacity);
-croft_bytes_writer croft_bytes_writer_to(unsigned char *items, croft_length *length, croft_length capacity);
+void croft_bytes_writer_to(unsigned char *items, croft_length *length, croft_length capacity, croft_bytes_writer *out);
 croft_bool croft_bytes_put_int(croft_bytes_writer *out, croft_int value);
 croft_bool croft_bytes_take_int(croft_bytes_view in, croft_length *at, croft_int *out);
 croft_bool croft_bytes_put_byte(croft_bytes_writer *out, croft_u8 value);

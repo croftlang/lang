@@ -427,7 +427,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         };
 
         self.line(format!(
-            "{writer} = croft_bytes_writer_to(CROFT_BYTES_OUT({bytes}));"
+            "croft_bytes_writer_to(CROFT_BYTES_OUT({bytes}), &{writer});"
         ));
 
         parameters.push(other("croft_bytes_writer *"));

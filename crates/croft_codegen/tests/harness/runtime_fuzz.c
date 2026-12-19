@@ -453,7 +453,7 @@ static void saves(void)
     croft_length capacity = room();
     unsigned char *items = hold(capacity);
     croft_length length = 0;
-    croft_bytes_writer writer = croft_bytes_writer_to(items, &length, capacity);
+    croft_bytes_writer writer;
     croft_string_view written = text((croft_length) below(40));
     croft_bytes_view saved;
     croft_length at = 0;
@@ -464,6 +464,7 @@ static void saves(void)
     croft_u8 byte;
     croft_length count;
     int step;
+    croft_bytes_writer_to(items, &length, capacity, &writer);
     for (step = 0; step < 6; step++) {
         switch (below(5)) {
         case 0:
