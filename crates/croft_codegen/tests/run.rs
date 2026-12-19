@@ -3199,8 +3199,13 @@ fn reads_known_places_with_no_test() {
     assert!(!moved.contains("croft_option"), "{moved}");
 
     // A counter past the fewest items still gives back the fallback.
+    // Its argument check, written at its start, reads the length too.
     let total = function_body(&checked_c, "void Places_Check_total(");
-    assert_eq!(total.matches(".length").count(), 1, "{total}");
+    let tested = (total.lines())
+        .filter(|line| !line.trim().starts_with("CROFT_CHECK("))
+        .filter(|line| line.contains(".length"))
+        .count();
+    assert_eq!(tested, 1, "{total}");
 
     let field = function_body(&checked_c, "void Places_Check_named(");
     assert!(field.contains("= (*p_pair).items.items[0];"), "{field}");
@@ -4694,10 +4699,12 @@ fn leaves_out_operations_and_functions_nothing_calls() {
         program.contains("void Docks_HarbourCrane_lift("),
         "{program}"
     );
+    // Its one call checks the weight itself, written where it calls.
     assert!(
-        program.contains("void croft_check_range_Docks_HarbourCrane_lift("),
+        program.contains("\"Crane.lift: weight must satisfy Range(1, 40)\");\n    Docks_HarbourCrane_lift(v_weight, "),
         "{program}"
     );
+    assert!(!program.contains("croft_check_"), "{program}");
 
     fs::remove_dir_all(output).ok();
     run_program("unused_operations");
@@ -7126,13 +7133,34 @@ fn leaves_out_range_checks_every_call_proves() {
     assert!(!halved.contains("croft_check"), "{halved}");
     assert!(!program.contains("croft_check_Proven_halved("), "{program}");
 
+    // Each check one place calls is written in that place.
     for kept in [
-        "croft_check_range_Proven_halved(t_7);",
-        "croft_check_rest_Proven_second(p_items);",
-        "croft_check_Proven_tripled(p_n);",
+        "CROFT_CHECK((t_7 >= 0L && t_7 <= 100L), \"halved: n must satisfy Range(0, 100)\");\n        Proven_halved(t_7, ",
+        "CROFT_CHECK(((*p_items).length >= 2 && (*p_items).length <= 4), \"second: items must satisfy Length(2, 4)\");",
+        "CROFT_CHECK((p_n >= 0L && p_n <= 100L), \"tripled: n must satisfy Range(0, 100)\");",
     ] {
         assert!(program.contains(kept), "program.c lacks {kept}");
     }
+
+    for inlined in [
+        "range_Proven_halved",
+        "rest_Proven_second",
+        "Proven_tripled",
+    ] {
+        assert!(
+            !program.contains(&format!("croft_check_{inlined}")),
+            "{program}"
+        );
+    }
+
+    // A check three places call stays a function of its own.
+    assert_eq!(
+        program
+            .matches("croft_check_result_Proven_capped((*out));")
+            .count(),
+        3,
+        "{program}"
+    );
 
     if !has_c_compiler() {
         fs::remove_dir_all(checked).ok();
@@ -7249,7 +7277,9 @@ fn works_with_a_checked_parameter_in_its_narrow_type() {
     // Checked while it's a whole `croft_int`, then copied into a byte
     // (where `int` has 16 bits; see croft.h).
     let next = function_body(&program, "void Narrow_next_byte(croft_int p_n");
-    let check = next.find("croft_check_Narrow_next_byte(p_n);").expect(next);
+    let check = next
+        .find("CROFT_CHECK((p_n >= 0L && p_n <= 255L), ")
+        .expect(next);
     let copy = next.find("v_n = p_n;").expect(next);
     assert!(check < copy, "{next}");
     assert!(next.contains("croft_ranged_u8 v_n;"), "{next}");
@@ -7259,7 +7289,7 @@ fn works_with_a_checked_parameter_in_its_narrow_type() {
     // the arguments, so it keeps a `croft_int` and its check.
     let scaled = function_body(&program, "void Narrow_scaled(croft_int p_n");
     assert!(
-        scaled.contains("croft_check_Narrow_scaled(p_n);"),
+        scaled.contains("CROFT_CHECK((p_n >= -100L && p_n <= 100L), "),
         "{scaled}"
     );
     assert!(scaled.contains("croft_ranged_i8 v_n;"), "{scaled}");
@@ -7284,7 +7314,7 @@ fn works_with_a_checked_parameter_in_its_narrow_type() {
 
     let run = function_body(&program, "void Narrow_Start_run(");
     let check = run
-        .find("croft_check_range_Narrow_stepped(t_7);")
+        .find("CROFT_CHECK((t_7 >= 0L && t_7 <= 1000L), ")
         .expect(run);
     let call = run.find("Narrow_stepped(t_7, ").expect(run);
     assert!(check < call, "{run}");
@@ -7400,7 +7430,7 @@ fn gives_adapter_operations_narrow_numbers() {
 
     let run = function_body(&program, "void Plotting_Start_run(");
     let check = run
-        .find("croft_check_range_Plotting_CroftPlotter_step(t_7);")
+        .find("CROFT_CHECK((t_7 >= 0L && t_7 <= 1000L), ")
         .expect(run);
     let call = run.find("Plotting_CroftPlotter_step(t_7, ").expect(run);
     assert!(check < call, "{run}");
@@ -7411,7 +7441,7 @@ fn gives_adapter_operations_narrow_numbers() {
         "void Plotting_CroftPlotter_next(croft_int p_number",
     );
     let check = next
-        .find("croft_check_Plotting_CroftPlotter_next(p_number);")
+        .find("CROFT_CHECK((p_number >= 0L && p_number <= 255L), ")
         .expect(next);
     let copy = next.find("v_number = p_number;").expect(next);
     assert!(check < copy, "{next}");
@@ -7647,13 +7677,27 @@ fn checks_a_lambdas_signature_constraints() {
     let tripled = function_body(&program, "void Lambdas_tripled(");
     assert!(!tripled.contains("croft_check"), "{tripled}");
 
+    // A signature only one lambda has gets its check written in that
+    // lambda.
     for kept in [
-        "croft_check_Lambdas_Mix(p_low, p_high);",
-        "croft_check_Lambdas_Size(p_text);",
-        "croft_check_result_Lambdas_Half((*out));",
-        "croft_check_result_Lambdas_Twice(CROFT_VIEW((*out)));",
+        "\"Mix: high must satisfy AtLeast(low)\");",
+        "\"Size: text must satisfy Length(0, 5)\");",
+        "\"Half: the result must satisfy Range(0, 10)\");",
+        "croft_string_view p_result = CROFT_VIEW((*out));",
     ] {
         assert!(program.contains(kept), "program.c lacks {kept}");
+    }
+
+    for inlined in [
+        "Lambdas_Mix",
+        "Lambdas_Size",
+        "result_Lambdas_Half",
+        "result_Lambdas_Twice",
+    ] {
+        assert!(
+            !program.contains(&format!("croft_check_{inlined}")),
+            "{program}"
+        );
     }
 
     if !has_c_compiler() {

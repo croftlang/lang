@@ -3,8 +3,9 @@
 //! on a port or repository operation's arguments when it is called, on its
 //! result before it returns, on a value's fields when it is built and
 //! against its invariants, on a variant's fields when it is built, and of a
-//! port's contract when an adapter's operation starts. Each check is its own
-//! function.
+//! port's contract when an adapter's operation starts. Each check is written
+//! as a function of its own, and later into the one place that calls it when
+//! only one does (see `inline_checks.rs`).
 
 use croft_analysis::symbols::{split_name, SymbolKind};
 use croft_analysis::types::Resolved;
@@ -108,7 +109,7 @@ impl<'a> Generator<'a> {
             }
         }
 
-        self.add_check(writer, &signature);
+        self.add_check(writer, &signature, &typed);
 
         Some(call)
     }
@@ -135,7 +136,11 @@ impl<'a> Generator<'a> {
         writer.bind_parameters(parameters);
         writer.preconditions(preconditions, place.label);
 
-        self.add_check(writer, &self.signature(&name, &[], parameters, None));
+        self.add_check(
+            writer,
+            &self.signature(&name, &[], parameters, None),
+            parameters,
+        );
 
         Some(format!("{name}({});", arguments.join(", ")))
     }
@@ -182,7 +187,7 @@ impl<'a> Generator<'a> {
             writer.check_contents(&value, ty, written, &what);
         }
 
-        self.add_check(writer, &signature);
+        self.add_check(writer, &signature, &parameters);
 
         Some(name)
     }
@@ -279,9 +284,11 @@ impl<'a> Generator<'a> {
             writer.line(format!("CROFT_CHECK({holds}, {});", self.c_text(&message)));
         }
 
+        let parameters = [("value".to_string(), ty)];
         self.add_check(
             writer,
-            &self.signature(&name, &[], &[("value".to_string(), ty)], None),
+            &self.signature(&name, &[], &parameters, None),
+            &parameters,
         );
 
         Some(name)
@@ -317,7 +324,7 @@ impl<'a> Generator<'a> {
         let what = format!("{}: {field}", named.name);
         writer.check_constraint(&value, &Type::Int, &range, &what);
 
-        self.add_check(writer, &signature);
+        self.add_check(writer, &signature, &parameters);
 
         Some(name)
     }
@@ -410,7 +417,7 @@ impl<'a> Generator<'a> {
             writer.check_contents(&place, field_type, written, &what);
         }
 
-        self.add_check(writer, &signature);
+        self.add_check(writer, &signature, &parameters);
 
         Some(call)
     }
@@ -435,8 +442,17 @@ impl<'a> Generator<'a> {
         writer
     }
 
-    /// Keeps a finished check function and its prototype.
-    fn add_check(&self, writer: Writer, signature: &str) {
+    /// Keeps a finished check function and its prototype, and how its
+    /// `parameters` are passed.
+    fn add_check(&self, writer: Writer, signature: &str, parameters: &[(String, Type)]) {
+        if let Some(name) = signature
+            .split('(')
+            .next()
+            .and_then(|s| s.rsplit(' ').next())
+        {
+            self.note_check_parameters(name, parameters);
+        }
+
         self.checks
             .borrow_mut()
             .push((format!("{signature};"), writer.finish(signature)));

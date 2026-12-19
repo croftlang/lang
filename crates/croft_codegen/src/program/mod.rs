@@ -29,6 +29,8 @@ mod functions;
 mod hashing;
 /// Inferred sizes, worked out in rounds.
 pub(crate) mod inference;
+/// Check functions written into the one place that calls them.
+pub(crate) mod inline_checks;
 /// Saved value sizes and layout hashes.
 mod layout;
 /// What a value read back from `Storage` must hold.
@@ -242,6 +244,9 @@ impl<'a> Generator<'a> {
 
         let prototypes = unused::without_prototypes(&prototypes.join("\n"), &left_out);
         let check_prototypes = unused::without_prototypes(&check_prototypes, &left_out);
+
+        // A check one place calls is written there, now that what's left out is known.
+        let (source, check_prototypes) = self.inline_checks(&source, &check_prototypes);
 
         let header = format!(
             "{banner}#ifndef CROFT_PROGRAM_H\n#define CROFT_PROGRAM_H\n\n#include \"croft.h\"\n\n{types}{event_definition}{defines}\

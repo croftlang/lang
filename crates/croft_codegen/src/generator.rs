@@ -54,6 +54,10 @@ pub struct Generator<'a> {
     pub(crate) sorts: RefCell<Vec<(String, String, String)>>,
     /// Debug-build constraint checks: each one's prototype and definition.
     pub(crate) checks: RefCell<Vec<(String, String)>>,
+    /// How each check function declares its parameters, by its name (see
+    /// `inline_checks.rs`).
+    pub(crate) check_parameters:
+        RefCell<HashMap<String, Vec<crate::program::inline_checks::CheckParameter>>>,
     /// The argument check of each function whose calls may prove some of
     /// it, put in place once every call is written.
     pub(crate) proven_ranges: RefCell<Vec<crate::program::proven_ranges::ProvenCheck>>,
@@ -302,6 +306,7 @@ impl<'a> Generator<'a> {
             debugged: RefCell::default(),
             sorts: RefCell::default(),
             checks: RefCell::default(),
+            check_parameters: RefCell::default(),
             proven_ranges: RefCell::default(),
             checked_calls: RefCell::default(),
             checked_types: RefCell::default(),
