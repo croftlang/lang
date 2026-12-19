@@ -51,6 +51,8 @@ mod results;
 mod runtime;
 /// Turning values into bytes and back.
 pub(crate) mod serialize;
+/// Short codes in place of failure messages.
+mod short_codes;
 /// Parameters and C signatures.
 mod signature;
 /// Sort functions.
@@ -334,6 +336,11 @@ impl<'a> Generator<'a> {
         ];
 
         files.extend(standard_natives);
+
+        if self.error_short_codes {
+            let errors = short_codes::shorten(&mut files);
+            files.push(errors);
+        }
 
         Ok(files)
     }

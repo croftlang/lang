@@ -27,6 +27,9 @@ pub struct Generator<'a> {
     pub(crate) model: Model<'a>,
     pub(crate) facts: &'a Facts,
     pub(crate) target: String,
+    /// Whether a failure prints a short code in place of its message: the
+    /// target's `error_short_codes`.
+    pub(crate) error_short_codes: bool,
     /// Which adapter fills each port on this target.
     pub(crate) bindings: HashMap<Resolved, Resolved>,
     /// The adapter for `Storage` that keeps each repository's aggregates.
@@ -293,6 +296,7 @@ impl<'a> Generator<'a> {
             model,
             facts: &program.facts,
             target: target.to_string(),
+            error_short_codes: target_config.error_short_codes,
             bindings,
             storages,
             serialized: RefCell::default(),

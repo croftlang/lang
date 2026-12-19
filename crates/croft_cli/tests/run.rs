@@ -566,3 +566,32 @@ fn says_which_signal_stopped_the_program() {
 
     fs::remove_dir_all(folder).ok();
 }
+
+/// `croft compile` writes errors.txt beside the C for a target with
+/// `error_short_codes = true`, and takes it away again once the target
+/// turns it off, so an old list never sits beside C it doesn't match.
+#[test]
+fn writes_the_short_codes_only_while_the_target_asks_for_them() {
+    let folder = project("short_codes", HELLO);
+    let listing = folder.join("target/croft/desktop/errors.txt");
+
+    fs::write(
+        folder.join("croft.toml"),
+        format!("{MANIFEST}error_short_codes = true\n"),
+    )
+    .unwrap();
+
+    let compiled = croft("compile", &folder, &["--target", "desktop"]);
+    assert!(compiled.status.success(), "{}", errors(&compiled));
+
+    let listed = fs::read_to_string(&listing).expect("errors.txt");
+    assert!(listed.starts_with("E1 "), "{listed}");
+
+    fs::write(folder.join("croft.toml"), MANIFEST).unwrap();
+
+    let compiled = croft("compile", &folder, &["--target", "desktop"]);
+    assert!(compiled.status.success(), "{}", errors(&compiled));
+    assert!(!listing.exists());
+
+    fs::remove_dir_all(folder).ok();
+}

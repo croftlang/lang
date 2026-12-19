@@ -1014,6 +1014,14 @@ same way and stops the program with exit code 1, like Laravel's `dd`. A
 target that sets `debug = false` can't be built while the program calls
 either one, and `croft check` reports the call for each such target.
 
+### Short code
+What a failed check prints on a target that sets `error_short_codes = true`:
+`E12 Screen.fill` in place of `Screen.fill: column must satisfy Range(0,
+LAST_COLUMN)`, so the messages don't take room on a small machine. The build
+writes every message the program can stop with, by its code, to `errors.txt`
+beside the C. Codes are numbered in the order the messages come in the C, so
+they can change when the program does.
+
 ### Project file
 `croft.toml`, beside the source files. Like Rust's `Cargo.toml`, it holds what
 is about the build rather than the domain: the program's name, and for each

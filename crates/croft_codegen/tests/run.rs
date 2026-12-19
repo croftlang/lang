@@ -7834,3 +7834,97 @@ fn gives_natives_plain_enums_as_numbers() {
 
     fs::remove_dir_all(output).ok();
 }
+
+/// With `error_short_codes = true`, a failed check prints its code and what
+/// failed, and errors.txt beside the C lists every message by its code. The
+/// same program built for a target without it prints the whole message.
+#[test]
+fn prints_short_codes_with_the_messages_beside_the_c() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/short_codes");
+    let coded = generate(&source, "test", "short_codes");
+    let whole = generate(&source, "whole", "short_codes_whole");
+
+    let errors = fs::read_to_string(coded.join("errors.txt")).expect("errors.txt");
+
+    assert_eq!(
+        errors,
+        "E1 halve: n must satisfy Range(0, 100)\n\
+         E2 there are more arguments than a list can hold\n\
+         E3 Span must satisfy Ordered\n\
+         E4 too many events at once\n\
+         E5 Screen.fill: column must satisfy Range(0, 39)\n\
+         E6 Screen.fill: width must satisfy Range(1, 40)\n\
+         E7 Screen.fill: column + width <= 40 must hold\n\
+         E8 an argument is longer than a string can hold\n\
+         E9 a whole number doesn't fit in 32 bits\n"
+    );
+    assert!(!whole.join("errors.txt").exists());
+
+    let program = fs::read_to_string(coded.join("program.c")).expect("program.c");
+    assert!(!program.contains("must satisfy"), "{program}");
+
+    if !has_c_compiler() {
+        fs::remove_dir_all(coded).ok();
+        fs::remove_dir_all(whole).ok();
+        return;
+    }
+
+    for folder in [&coded, &whole] {
+        let built = compile(folder, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+        assert!(
+            built.status.success(),
+            "{}",
+            String::from_utf8_lossy(&built.stderr)
+        );
+    }
+
+    let cases = [
+        ("none", "", ""),
+        (
+            "column",
+            "E5 Screen.fill",
+            "Screen.fill: column must satisfy Range(0, 39)",
+        ),
+        (
+            "again",
+            "E6 Screen.fill",
+            "Screen.fill: width must satisfy Range(1, 40)",
+        ),
+        (
+            "contract",
+            "E7 Screen.fill",
+            "Screen.fill: column + width <= 40 must hold",
+        ),
+        (
+            "function",
+            "E1 halve",
+            "halve: n must satisfy Range(0, 100)",
+        ),
+        ("invariant", "E3 Span", "Span must satisfy Ordered"),
+        ("overflow", "E9", "a whole number doesn't fit in 32 bits"),
+    ];
+
+    for (case, short, message) in cases {
+        let coded_run = run_in(&coded, &[case]);
+        let whole_run = run_in(&whole, &[case]);
+
+        let failed = if short.is_empty() { Some(0) } else { Some(1) };
+
+        assert_eq!(coded_run.status.code(), failed, "{case}");
+        assert_eq!(whole_run.status.code(), failed, "{case}");
+        assert_eq!(
+            String::from_utf8_lossy(&coded_run.stderr).trim(),
+            short,
+            "{case}"
+        );
+        assert_eq!(
+            String::from_utf8_lossy(&whole_run.stderr).trim(),
+            message,
+            "{case}"
+        );
+    }
+
+    fs::remove_dir_all(coded).ok();
+    fs::remove_dir_all(whole).ok();
+}
