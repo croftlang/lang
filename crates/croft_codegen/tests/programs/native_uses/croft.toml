@@ -1,0 +1,9 @@
+[package]
+name = "native_uses"
+
+[target.test]
+main = "Start.run"
+native = ["natives.c"]
+
+[target.test.adapters]
+Lamp = "NativeLamp"

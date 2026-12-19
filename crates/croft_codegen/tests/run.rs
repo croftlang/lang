@@ -8118,6 +8118,53 @@ fn gives_natives_plain_enums_as_numbers() {
     fs::remove_dir_all(output).ok();
 }
 
+/// program.h defines `CROFT_USES_` and a native's name for each native the
+/// program calls, and none for one that only an unused adapter operation
+/// calls, though it still declares both. natives.c wraps each native in
+/// `#ifdef`, and the one it leaves out wouldn't build.
+#[test]
+fn defines_the_natives_the_program_calls() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/native_uses");
+    let output = generate(&source, "test", "native_uses");
+
+    let header = fs::read_to_string(output.join("program.h")).unwrap();
+
+    for line in [
+        "void lamp_light(lamp_light_level, croft_int *);",
+        "void lamp_dim(lamp_dim_level, croft_int *);",
+        "#define CROFT_USES_lamp_light\n",
+    ] {
+        assert!(header.contains(line), "{line} in:\n{header}");
+    }
+
+    assert!(!header.contains("CROFT_USES_lamp_dim"), "{header}");
+
+    if !has_c_compiler() {
+        return;
+    }
+
+    fs::copy(source.join("natives.c"), output.join("natives.c")).unwrap();
+
+    let built = compile(
+        &output,
+        &["croft_runtime.c", "program.c", "natives.c", "-o", "program"],
+    );
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let ran = std::process::Command::new(output.join("program"))
+        .output()
+        .expect("it runs");
+
+    assert_eq!(String::from_utf8_lossy(&ran.stdout).trim(), "42");
+
+    fs::remove_dir_all(output).ok();
+}
+
 /// With `error_short_codes = true`, a failed check prints its code and what
 /// failed, and errors.txt beside the C lists every message by its code. The
 /// same program built for a target without it prints the whole message.
