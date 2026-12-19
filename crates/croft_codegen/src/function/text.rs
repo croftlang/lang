@@ -192,6 +192,20 @@ impl<'g, 'a> Writer<'g, 'a> {
     /// assignment, or through `store_text` or `store_bytes` when it is kept
     /// in its own size.
     pub fn write_field(&mut self, owner: Option<&Resolved>, place: &str, field: &str, value: &str) {
+        self.write_given_field(owner, place, field, value, None);
+    }
+
+    /// `write_field` for `value` worked out from `given`, the expression
+    /// written for the field, whose values, when they're known, may show
+    /// that it needs no check to fit the field.
+    pub fn write_given_field(
+        &mut self,
+        owner: Option<&Resolved>,
+        place: &str,
+        field: &str,
+        value: &str,
+        given: Option<&Expr>,
+    ) {
         if let Some((byte, mask)) = owner.and_then(|owner| self.gen.flag_bit(owner, field)) {
             let flags = format!("{place}.croft_flags[{byte}]");
 
@@ -247,7 +261,8 @@ impl<'g, 'a> Writer<'g, 'a> {
             Some(kept) if !is_text_or_bytes(&kept) => self.line(format!("{target} = {value};")),
             Some(kept) => self.store_text(&target, value, self.gen.bound(&kept), &label),
             None => {
-                self.check_before_narrowing(owner, field, value);
+                let known = given.and_then(|given| self.range_of(given));
+                self.check_before_narrowing(owner, field, value, known);
                 self.line(format!("{target} = {value};"));
             }
         }
@@ -255,16 +270,29 @@ impl<'g, 'a> Writer<'g, 'a> {
 
     /// Checks `value`, a whole number given to field `field` of `owner`,
     /// against the `Range` that keeps the field in a narrower C type, before
-    /// it's cut down to fit. A value known to be inside that `Range` isn't
+    /// it's cut down to fit. A value known to be inside that `Range`, from
+    /// `known`, what's known of the expression it was worked out from, isn't
     /// checked.
-    fn check_before_narrowing(&mut self, owner: Option<&Resolved>, field: &str, value: &str) {
+    fn check_before_narrowing(
+        &mut self,
+        owner: Option<&Resolved>,
+        field: &str,
+        value: &str,
+        known: Option<Span>,
+    ) {
         let Some(owner) = owner else { return };
         let Some(range) = self.gen.field_range(owner, field) else {
             return;
         };
 
-        let known = (value.trim_end_matches('L').parse::<i64>().ok())
-            .map(|number| Span::new(number, number))
+        let known = known
+            .or_else(|| {
+                value
+                    .trim_end_matches('L')
+                    .parse::<i64>()
+                    .ok()
+                    .map(|n| Span::new(n, n))
+            })
             .or_else(|| self.ranges.get(value).copied());
 
         if known.is_some_and(|known| known.low >= range.low && known.high <= range.high) {
