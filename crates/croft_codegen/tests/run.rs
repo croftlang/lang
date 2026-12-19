@@ -7418,7 +7418,7 @@ fn gives_adapter_operations_narrow_numbers() {
 
 /// The cases of the `whole_text` program, the same as its z88dk test runs,
 /// with what each prints and how it exits.
-const WHOLE_TEXT: [(&str, i32, &str); 29] = [
+const WHOLE_TEXT: [(&str, i32, &str); 33] = [
     ("natural 0", 0, "0"),
     ("natural 9", 0, "9"),
     ("natural 10", 0, "10"),
@@ -7456,12 +7456,19 @@ const WHOLE_TEXT: [(&str, i32, &str); 29] = [
     ("padded 65535", 0, "<  65535|65535 |65535>"),
     ("count 7", 0, "Frame 84"),
     ("count 1234", 0, "Frame 4808"),
+    ("mixed 0", 0, "0 to you, 1 left   !"),
+    ("mixed -32767 me", 0, "-32767 to me, -66 left   !"),
+    ("mixed 32767 them", 0, "32767 to them, 68 left   !"),
+    ("mixed 5", 0, "5 to you, 6 left   !"),
 ];
 
 /// A whole number whose `Range` fits 16 bits is turned into text by a
 /// runtime function that works in an `unsigned int`, with room for only as
 /// many characters as its `Range` can need. Any other is turned into text
-/// in 32 bits.
+/// in 32 bits. Put in a string with room for every part, its digits are
+/// added straight onto the end of the string, and literal text is copied
+/// in through `croft_string_add`, so nothing goes through
+/// `croft_string_append`.
 #[test]
 fn turns_a_narrow_whole_number_into_text_in_16_bits() {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/whole_text");
@@ -7470,21 +7477,26 @@ fn turns_a_narrow_whole_number_into_text_in_16_bits() {
 
     let natural = function_body(&program, "void digits_natural(");
     assert!(
-        natural.contains("croft_u16_to_string((unsigned int) p_n, CROFT_OUT("),
+        natural.contains("croft_u16_append((unsigned int) p_n, CROFT_END("),
         "{natural}"
     );
     assert!(natural.contains("croft_text_5 "), "{natural}");
 
     let signed = function_body(&program, "void digits_signed(");
     assert!(
-        signed.contains("croft_i16_to_string((int) p_n, CROFT_OUT("),
+        signed.contains("croft_i16_append((int) p_n, CROFT_END("),
         "{signed}"
     );
-    assert!(signed.contains("croft_text_6 "), "{signed}");
+    assert!(
+        signed.contains("croft_string_add(\"[\", 1, CROFT_END("),
+        "{signed}"
+    );
+    assert!(!signed.contains("croft_string_append"), "{signed}");
+    assert!(signed.contains("croft_text_8 "), "{signed}");
 
     let small = function_body(&program, "void digits_small(");
     assert!(
-        small.contains("croft_i16_to_string((int) p_n, CROFT_OUT("),
+        small.contains("croft_i16_append((int) p_n, CROFT_END("),
         "{small}"
     );
     assert!(small.contains("croft_text_2 "), "{small}");
@@ -7495,15 +7507,20 @@ fn turns_a_narrow_whole_number_into_text_in_16_bits() {
             body.contains("croft_int_to_string(p_n, CROFT_OUT("),
             "{body}"
         );
-        assert!(!body.contains("16_to_string"), "{body}");
+        assert!(!body.contains("16_append"), "{body}");
     }
 
     let run = function_body(&program, "void digits_run(");
     assert!(
-        run.contains("croft_u16_to_string((unsigned int) v_frames, CROFT_OUT("),
+        run.contains("croft_u16_append((unsigned int) v_frames, CROFT_END("),
+        "{run}"
+    );
+    assert!(
+        run.contains("croft_string_add(\"Frame \", 6, CROFT_END("),
         "{run}"
     );
     assert!(!run.contains("croft_int_to_string"), "{run}");
+    assert!(!run.contains("croft_string_view_from(\"Frame \""), "{run}");
 
     if !has_c_compiler() {
         fs::remove_dir_all(checked).ok();

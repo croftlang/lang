@@ -7,6 +7,7 @@ use croft_analysis::types::Resolved;
 use croft_analysis::{Meaning, Type};
 use croft_syntax::ast::{Argument, Expr, ExprKind};
 
+use super::interpolation::digits_function;
 use super::range::{is_atom, Span};
 use super::{Into, Writer};
 use crate::names::c_name;
@@ -15,9 +16,6 @@ use crate::program::proven_ranges::{KNOWN, PROVEN};
 
 /// The most characters a whole number takes as text: `-2147483648`.
 const INT_DIGITS: i64 = 11;
-
-/// The highest whole number an `unsigned int` holds on every machine.
-const U16_HIGH: i64 = 65535;
 
 /// The most characters a whole number takes in hexadecimal: its 32 bits.
 const HEX_DIGITS: i64 = 8;
@@ -172,8 +170,9 @@ impl<'g, 'a> Writer<'g, 'a> {
 
     /// `number.to_string()` for a whole number that's always inside `span`,
     /// with room for only as many characters as `span` can need. One that
-    /// fits 16 bits is turned into text in an `unsigned int` or an `int`,
-    /// which an 8-bit machine works out far faster than a 32-bit `long`.
+    /// fits 16 bits has its digits added to an empty string in an
+    /// `unsigned int` or an `int`, which an 8-bit machine works out far
+    /// faster than a 32-bit `long`.
     fn ranged_number_text(&mut self, number: &Expr, span: Span) -> (String, Type) {
         let longest = span.low.to_string().len().max(span.high.to_string().len());
         let digits = self.gen.text_type(longest as i64);
@@ -181,15 +180,18 @@ impl<'g, 'a> Writer<'g, 'a> {
         let value = self.value(number, &Type::Int);
         let temp = self.temp(&digits);
 
-        let call = if span.is_natural() && span.high <= U16_HIGH {
-            format!("croft_u16_to_string({}", cast("unsigned int", &value))
-        } else if span.fits_int() {
-            format!("croft_i16_to_string({}", cast("int", &value))
-        } else {
-            format!("croft_int_to_string({value}")
+        let fitting = digits_function(span).filter(|_| self.gen.bound(&digits) >= longest as i64);
+
+        let Some((function, ty, _)) = fitting else {
+            self.line(format!("croft_int_to_string({value}, CROFT_OUT({temp}));"));
+            return (temp, digits);
         };
 
-        self.line(format!("{call}, CROFT_OUT({temp}));"));
+        self.line(format!("{temp}.length = 0;"));
+        self.line(format!(
+            "{function}({}, CROFT_END({temp}));",
+            cast(ty, &value)
+        ));
 
         (temp, digits)
     }
@@ -518,7 +520,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
 /// `c` cast to the C type `ty`, in brackets unless it's a name, a place or
 /// already in brackets, so the cast takes the whole of it.
-fn cast(ty: &str, c: &str) -> String {
+pub(super) fn cast(ty: &str, c: &str) -> String {
     if is_atom(c) {
         format!("({ty}) {c}")
     } else {

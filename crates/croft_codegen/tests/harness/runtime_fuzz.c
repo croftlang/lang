@@ -202,28 +202,51 @@ static void within(const char *what, croft_length length, croft_length capacity)
     }
 }
 
-/* Fails unless the 16-bit functions give the text croft_int_to_string
-   gives for the low 16 bits of value, as far as capacity holds, read as a
-   whole number from 0 to 65535 and as one from -32767 to 32767. */
-static void same_digits(croft_int value, char *out, croft_length capacity)
+/* Fails unless the 16-bit functions add the text croft_int_to_string
+   gives for the low 16 bits of value, read as a whole number from 0 to
+   65535 and as one from -32767 to 32767, after the characters a string
+   already holds. Each writes into room for exactly what it should add, so
+   a character past it is caught by the sanitizers. */
+static void same_digits(croft_int value)
 {
     char expected[12];
     croft_length expected_length;
+    croft_length start = (croft_length) below(8);
     croft_length length;
+    char *out;
     unsigned int natural = (unsigned int) ((unsigned long) value & 0xFFFFUL);
     int whole = (int) ((long) natural - 32768L);
     if (whole == -32768) {
         whole = -32767;
     }
-    croft_int_to_string((croft_int) natural, expected, &expected_length, capacity < 11 ? capacity : 11);
-    croft_u16_to_string(natural, out, &length, capacity);
-    if (length != expected_length || memcmp(out, expected, length) != 0) {
-        fail("u16 to string", (unsigned long) natural);
+    croft_int_to_string((croft_int) natural, expected, &expected_length, 11);
+    out = (char *) hold((unsigned long) (start + expected_length));
+    length = start;
+    croft_u16_append(natural, out, &length);
+    if (length != start + expected_length || memcmp(out + start, expected, expected_length) != 0) {
+        fail("u16 append", (unsigned long) natural);
     }
-    croft_int_to_string((croft_int) whole, expected, &expected_length, capacity < 11 ? capacity : 11);
-    croft_i16_to_string(whole, out, &length, capacity);
-    if (length != expected_length || memcmp(out, expected, length) != 0) {
-        fail("i16 to string", (unsigned long) natural);
+    croft_int_to_string((croft_int) whole, expected, &expected_length, 11);
+    out = (char *) hold((unsigned long) (start + expected_length));
+    length = start;
+    croft_i16_append(whole, out, &length);
+    if (length != start + expected_length || memcmp(out + start, expected, expected_length) != 0) {
+        fail("i16 append", (unsigned long) natural);
+    }
+}
+
+/* Fails unless croft_string_add adds a text after the characters a string
+   already holds, into room for exactly that much, so a character past it
+   is caught by the sanitizers. */
+static void same_text_added(void)
+{
+    croft_length start = (croft_length) below(8);
+    croft_string_view added = text(length_near(8));
+    croft_length length = start;
+    char *out = (char *) hold((unsigned long) (start + added.length));
+    croft_string_add(added.text, added.length, out, &length);
+    if (length != start + added.length || memcmp(out + start, added.text, added.length) != 0) {
+        fail("string add", (unsigned long) added.length);
     }
 }
 
@@ -317,7 +340,8 @@ static void strings(void)
     case 12:
         croft_int_to_string(number(), out, &length, capacity);
         within("int to string", length, capacity);
-        same_digits(number(), out, capacity);
+        same_digits(number());
+        same_text_added();
         croft_int_to_hex(number(), out, &length, capacity);
         within("int to hex", length, capacity);
         break;

@@ -395,56 +395,78 @@ void croft_int_to_string(croft_int value, char *out, croft_length *length, croft
     *length = kept;
 }
 
-/* The digits of value, which is at most 65535, so it fits an unsigned int
-   on every machine. Each digit is how many times its power of ten can be
-   taken away, so there's no division at all, which a Z80 has to do in a
-   library routine. Codegen calls this for a whole number whose Range it
-   has checked fits. */
-void croft_u16_to_string(unsigned int value, char *out, croft_length *length, croft_length capacity)
+/* Adds count characters of text to the end of the string whose characters
+   are at out and whose length is at length. Codegen calls this only on a
+   string it has made room in for them, so nothing here checks for room. */
+void croft_string_add(const char *text, croft_length count, char *out, croft_length *length)
 {
-    static const unsigned int powers[] = {10000U, 1000U, 100U, 10U};
-    unsigned char place;
-    unsigned int power;
-    char digit;
-    croft_bool started = 0;
-    croft_length kept = 0;
-    for (place = 0; place < 4; place++) {
-        power = powers[place];
-        digit = '0';
-        while (value >= power) {
-            value -= power;
-            digit++;
-        }
-        if (digit != '0' || started) {
-            started = 1;
-            if (kept < capacity) {
-                out[kept] = digit;
-                kept++;
-            }
-        }
-    }
-    if (kept < capacity) {
-        out[kept] = (char) ('0' + value);
-        kept++;
-    }
-    *length = kept;
+    memcpy(out + *length, text, count);
+    *length = (croft_length) (*length + count);
 }
 
-/* The digits of value, which is from -32767 to 32767, with a "-" first
-   when it's below zero. */
-void croft_i16_to_string(int value, char *out, croft_length *length, croft_length capacity)
+/* Adds the digits of value, which is at most 65535, so it fits an unsigned
+   int on every machine, to the end of the string whose characters are at
+   out and whose length is at length. Codegen calls this for a whole number
+   whose Range it has checked fits, on a string it has made room in for the
+   most digits that Range can have, so nothing here checks for room.
+
+   Each digit is how many times its power of ten can be taken away, so
+   there's no division at all, which a Z80 has to do in a library routine.
+   Each power is written out, so it's compared and taken away as a constant,
+   and the last two digits are worked out in an unsigned char. */
+void croft_u16_append(unsigned int value, char *out, croft_length *length)
+{
+    char *at = out + *length;
+    char *first = at;
+    unsigned char small;
+    char digit = '0';
+    while (value >= 10000U) {
+        value -= 10000U;
+        digit++;
+    }
+    if (digit != '0') {
+        *at++ = digit;
+    }
+    digit = '0';
+    while (value >= 1000U) {
+        value -= 1000U;
+        digit++;
+    }
+    if (digit != '0' || at != first) {
+        *at++ = digit;
+    }
+    digit = '0';
+    while (value >= 100U) {
+        value -= 100U;
+        digit++;
+    }
+    if (digit != '0' || at != first) {
+        *at++ = digit;
+    }
+    small = (unsigned char) value;
+    digit = '0';
+    while (small >= 10) {
+        small -= 10;
+        digit++;
+    }
+    if (digit != '0' || at != first) {
+        *at++ = digit;
+    }
+    *at++ = (char) ('0' + small);
+    *length = (croft_length) (at - out);
+}
+
+/* Adds the digits of value, which is from -32767 to 32767, with a "-"
+   first when it's below zero, as croft_u16_append adds them. */
+void croft_i16_append(int value, char *out, croft_length *length)
 {
     unsigned int magnitude = (unsigned int) value;
-    croft_length sign = 0;
     if (value < 0) {
         magnitude = 0U - magnitude;
-        if (capacity > 0) {
-            out[0] = '-';
-            sign = 1;
-        }
+        out[*length] = '-';
+        *length = (croft_length) (*length + 1);
     }
-    croft_u16_to_string(magnitude, out + sign, length, (croft_length) (capacity - sign));
-    *length = (croft_length) (*length + sign);
+    croft_u16_append(magnitude, out, length);
 }
 
 /* The one character whose code is code. A code that isn't from 0 to 255
