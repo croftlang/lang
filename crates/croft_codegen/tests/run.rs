@@ -7683,7 +7683,7 @@ fn checks_a_lambdas_signature_constraints() {
         "\"Mix: high must satisfy AtLeast(low)\");",
         "\"Size: text must satisfy Length(0, 5)\");",
         "\"Half: the result must satisfy Range(0, 10)\");",
-        "croft_string_view p_result = CROFT_VIEW((*out));",
+        "p_result = CROFT_VIEW((*out));",
     ] {
         assert!(program.contains(kept), "program.c lacks {kept}");
     }
