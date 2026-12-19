@@ -9,16 +9,25 @@ impl<'a> Lexer<'a> {
     /// Skips whitespace and comments. Returns the comment lines that sit
     /// directly above the next token, with no blank line between. A `/* */`
     /// comment with a line break in it counts as a line break, and one
-    /// without counts as a space.
+    /// without counts as a space. A comment that starts after code on its
+    /// line belongs to that code, so it's never part of a doc.
     pub(crate) fn skip_whitespace_and_comments(&mut self) -> Result<Vec<String>, Diagnostic> {
         let mut doc = Vec::new();
         let mut last_comment_line = 0;
+
+        // The token before this point is code, unless this is the start of
+        // the file.
+        let mut after_code = self.offset > 0;
 
         loop {
             let line = self.current_span().line;
 
             let lines = match self.peek() {
                 Some(c) if c.is_whitespace() => {
+                    if c == '\n' {
+                        after_code = false;
+                    }
+
                     self.advance();
                     continue;
                 }
@@ -26,6 +35,10 @@ impl<'a> Lexer<'a> {
                 Some('/') if self.peek_second() == Some('*') => self.read_block_comment()?,
                 _ => break,
             };
+
+            if after_code {
+                continue;
+            }
 
             // Comments on the same line or the next carry the doc on.
             if !doc.is_empty() && line > last_comment_line + 1 {

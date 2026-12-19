@@ -844,6 +844,11 @@ fn doc_above(text: &str, line: u32) -> String {
             break;
         };
 
+        // A `*/` inside means these are two comments with code between them.
+        if inside.contains("*/") {
+            break;
+        }
+
         parts.push(block_comment_doc(inside));
         index = start;
     }
@@ -1205,6 +1210,13 @@ mod tests {
 
         assert_eq!(doc_above(text, 3), "First.\nSecond.");
         assert_eq!(doc_above(text, 5), "");
+    }
+
+    #[test]
+    fn a_line_with_code_between_two_block_comments_is_not_doc() {
+        let text = "/* one */ const A: Int = 1 /* two */\nconst B: Int = 2";
+
+        assert_eq!(doc_above(text, 2), "");
     }
 
     #[test]

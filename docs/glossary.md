@@ -85,7 +85,8 @@ line. A block comment runs from `/*` to the first `*/`, as in C, so block
 comments don't nest. It can sit anywhere a space can, even in the middle of a
 line, and one with a line break in it counts as a line break. Comments
 directly above a declaration, with no blank line between, are its doc
-comment, which the editor shows on hover. A block comment written with a
+comment, which the editor shows on hover. A comment at the end of a line of
+code belongs to that line, so it's never a doc. A block comment written with a
 column of stars, as in `/** ... */`, is shown without them.
 
 ### Signature

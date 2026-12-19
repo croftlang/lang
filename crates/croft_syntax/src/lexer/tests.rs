@@ -470,6 +470,34 @@ fn a_block_comment_on_the_same_line_is_not_doc() {
 }
 
 #[test]
+fn a_line_comment_after_code_is_not_the_next_lines_doc() {
+    let found = tokens("let x = 1 // note\nlet y = 2");
+
+    assert!(found[4].doc.is_empty());
+}
+
+#[test]
+fn a_block_comment_after_code_is_not_the_next_lines_doc() {
+    let found = tokens("let x = 1 /* note */\nlet y = 2");
+
+    assert!(found[4].doc.is_empty());
+}
+
+#[test]
+fn a_block_comment_after_code_over_several_lines_is_not_doc() {
+    let found = tokens("let x = 1 /* one\n   two */\nlet y = 2");
+
+    assert!(found[4].doc.is_empty());
+}
+
+#[test]
+fn a_comment_after_code_is_left_out_of_the_doc_below_it() {
+    let found = tokens("let x = 1 // note\n// The second.\nlet y = 2");
+
+    assert_eq!(found[4].doc, vec!["The second."]);
+}
+
+#[test]
 fn keeps_every_block_comment_as_written() {
     let source = "a /*  one  */ b\n/* two\n  three */\nc";
     let tokenized = tokenize_with_comments(source, SourceId(0)).expect("source should tokenize");
