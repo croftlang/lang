@@ -41,12 +41,12 @@ use cases::{
     LONG_ARGUMENTS, LONG_RESULTS, NARROW_ADAPTER_PARAMETERS, NARROW_PARAMETERS, PROGRAMS,
     PROVEN_RANGES, REPEAT_COUNTS, RESULT_RANGES, WHOLE_TEXT,
 };
-use support::{check_program, compile, generate, has_c_compiler};
+use support::{check_program, check_program_for, compile, generate, has_c_compiler};
 
 /// Writes the C for one program and target into a fresh folder, as a z88dk
 /// target has it: its `max_length` is 65535, so its lengths have 16 bits.
 fn generate_for_z80(folder: &Path, target: &str, name: &str) -> std::path::PathBuf {
-    let mut program = check_program(folder);
+    let mut program = check_program_for(folder, target);
 
     for config in &mut program.manifest.as_mut().expect("a croft.toml").targets {
         config.max_length = 65535;
@@ -731,6 +731,31 @@ fn gives_natives_narrow_numbers_where_int_has_16_bits() {
     );
 
     fs::remove_dir_all(z80).ok();
+}
+
+/// One natives.c builds for two targets where `int` has 16 bits, though a
+/// `Range` reading a constant one of them sets makes `x` a byte on one and
+/// 16 bits on the other, since it names the type program.h gives `x`.
+#[test]
+fn names_natives_types_on_each_target_where_int_has_16_bits() {
+    if !has_c_compiler() || !has_z88dk() {
+        eprintln!("skipping: no C compiler, or no docker with the {IMAGE} image");
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/native_target_ranges");
+
+    for (target, printed) in [("test", "495\n913"), ("narrow", "431\n721")] {
+        let z80 = generate_for_z80(&source, target, "native_target_ranges_z88dk");
+
+        fs::copy(source.join("natives.c"), z80.join("natives.c")).expect("the natives");
+
+        let found = run_on_z88dk_linking(&z80, "natives.c", &[""]);
+
+        assert_eq!(found, vec![(Some(0), printed.to_string())], "{target}");
+
+        fs::remove_dir_all(z80).ok();
+    }
 }
 
 /// Natives given plain enums build and run where `int` has 16 bits, each

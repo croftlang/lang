@@ -44,7 +44,7 @@ use cases::{
     LONG_ARGUMENTS, LONG_RESULTS, NARROW_ADAPTER_PARAMETERS, NARROW_PARAMETERS, PROGRAMS,
     PROVEN_RANGES, REPEAT_COUNTS, RESULT_RANGES, SLOW_ON_ZSDCC, WHOLE_TEXT,
 };
-use support::{check_program, compile, generate, has_c_compiler};
+use support::{check_program, check_program_for, compile, generate, has_c_compiler};
 
 /// How every C file is compiled, after the machine: optimised for size, as
 /// Air's examples are, with locals in static memory and no warning for a
@@ -145,7 +145,7 @@ fn find_cc65() -> Option<Cc65> {
 /// Writes the C for one program and target into a fresh folder, as a 6502
 /// target has it: its `max_length` is 65535, so its lengths have 16 bits.
 fn generate_for_6502(folder: &Path, target: &str, name: &str) -> PathBuf {
-    let mut program = check_program(folder);
+    let mut program = check_program_for(folder, target);
 
     for config in &mut program.manifest.as_mut().expect("a croft.toml").targets {
         config.max_length = 65535;
@@ -345,7 +345,7 @@ struct Compared {
 /// runs against what it expects instead. `hashed_collections` runs only its
 /// `full` target: its `test` target's maps don't fit in a 6502's 64 KB,
 /// where it's 25 KB too large.
-const COMPARED: [Compared; 21] = [
+const COMPARED: [Compared; 23] = [
     on_its_own("arithmetic", &ARITHMETIC),
     on_its_own("byte_index_ends", &BYTE_INDEX_ENDS),
     on_its_own("repeat_counts", &REPEAT_COUNTS),
@@ -373,6 +373,18 @@ const COMPARED: [Compared; 21] = [
     Compared {
         name: "narrow_natives",
         target: "test",
+        natives: &["natives.c"],
+        cases: &[""],
+    },
+    Compared {
+        name: "native_target_ranges",
+        target: "test",
+        natives: &["natives.c"],
+        cases: &[""],
+    },
+    Compared {
+        name: "native_target_ranges",
+        target: "narrow",
         natives: &["natives.c"],
         cases: &[""],
     },

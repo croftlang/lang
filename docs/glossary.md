@@ -973,7 +973,11 @@ variant's fields have none, since they are given like arguments.
 Calls a C function from an adapter: `native terminal_next_report()`.
 Only allowed inside adapters. Its prototype in `program.h` is written from
 the calls: a whole number whose own `Range` fits 8 or 16 bits is passed as
-the `croft_ranged_*` type that holds it, and any other as a `croft_int`. A
+the `croft_ranged_*` type that holds it, and any other as a `croft_int`.
+Since a `Range` can read a constant a target sets, `program.h` also gives
+each whole number a type name made of the native's name and the
+argument's, such as `air_draw_sprite_x`, and native C declares the
+parameter with that name, so the same C builds for every target. A
 plain enum is passed as its variant's number, 0 for the first, in the enum's
 own C type, and `program.h` has a `#define` naming each number.
 

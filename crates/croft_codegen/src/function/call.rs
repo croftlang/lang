@@ -363,7 +363,10 @@ impl<'g, 'a> Writer<'g, 'a> {
             // it, which C converts it to as it's passed. Its `Range` was
             // checked where it was made, so none is cut short.
             if ty == Type::Int {
-                parameters.push(NativeParameter::Whole(self.written_range(&argument.value)));
+                parameters.push(NativeParameter::Whole {
+                    range: self.written_range(&argument.value),
+                    name: argument_name(argument),
+                });
                 passed.push(self.value(&argument.value, &Type::Int));
                 continue;
             }
@@ -469,6 +472,21 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.line(format!("{temp}.error = {done}.error;"));
 
         temp
+    }
+}
+
+/// The name a native's argument gives the C type of its parameter: the one
+/// written before it, `x: ...`, or else the name it reads, the `x` of `x`
+/// or of `position.x`. Anything else has none.
+fn argument_name(argument: &Argument) -> Option<String> {
+    if let Some(name) = &argument.name {
+        return Some(name.name.clone());
+    }
+
+    match &argument.value.kind {
+        ExprKind::Name(name) => Some(name.clone()),
+        ExprKind::Field(_, field) => Some(field.name.clone()),
+        _ => None,
     }
 }
 

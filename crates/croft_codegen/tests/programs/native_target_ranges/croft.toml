@@ -1,0 +1,20 @@
+[package]
+name = "native_target_ranges"
+
+[target.test]
+main = "Start.run"
+native = ["natives.c"]
+
+[target.test.adapters]
+Screen = "NativeScreen"
+
+# A screen whose last sprite column fits in a byte.
+[target.narrow]
+main = "Start.run"
+native = ["natives.c"]
+
+[target.narrow.adapters]
+Screen = "NativeScreen"
+
+[target.narrow.constants]
+LAST_X = 240
