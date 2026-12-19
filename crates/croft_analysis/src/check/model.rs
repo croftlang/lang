@@ -68,6 +68,9 @@ impl<'a> Model<'a> {
                 next_allowed: false,
                 target: None,
                 target_constants: HashMap::new(),
+                set_by_targets: Default::default(),
+                target_reads: std::cell::Cell::new(0),
+                left_for_targets: std::cell::Cell::new(false),
             },
         }
     }

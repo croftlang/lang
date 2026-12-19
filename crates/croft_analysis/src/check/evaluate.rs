@@ -113,7 +113,42 @@ impl<'a> Checker<'a> {
     /// when that depends on what happens while the program runs. `bindings`
     /// are the known values of the names its arguments can read, such as the
     /// other parameters of a call.
+    ///
+    /// Checked with the values in the code, a constraint that fails only
+    /// because it reads a constant a target sets has no answer here: each
+    /// target checks it again with its own values.
     pub(super) fn keeps_constraint(
+        &self,
+        scope: &Scope,
+        bindings: &Bindings,
+        used: &ConstraintUse,
+        value: &Known,
+    ) -> Option<bool> {
+        let before = self.target_reads.get();
+        let answer = self.constraint_kept(scope, bindings, used, value);
+
+        if answer == Some(false) && self.reads_target_constants(before) {
+            return None;
+        }
+
+        answer
+    }
+
+    /// Whether working out a value, since `target_reads` was `before`, read
+    /// a constant a target sets, when the program is checked with the
+    /// values in the code. When it did, the check it was for is noted as
+    /// left to each target.
+    pub(super) fn reads_target_constants(&self, before: u32) -> bool {
+        if self.target_reads.get() == before {
+            return false;
+        }
+
+        self.left_for_targets.set(true);
+        true
+    }
+
+    /// `keeps_constraint`, whatever constants the answer reads.
+    fn constraint_kept(
         &self,
         scope: &Scope,
         bindings: &Bindings,
@@ -673,6 +708,10 @@ impl<'a> Checker<'a> {
                 units: i128::from(*value),
                 places: 0,
             });
+        }
+
+        if (self.set_by_targets).contains(&(found.context.clone(), found.name.clone())) {
+            self.target_reads.set(self.target_reads.get() + 1);
         }
 
         let owner = self.scope_of(&found);

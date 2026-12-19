@@ -50,7 +50,7 @@ mod type_cycles;
 mod types;
 mod variant;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
 use croft_syntax::{Diagnostic, Span};
@@ -117,6 +117,17 @@ pub(crate) struct Checker<'a> {
     /// The constants that target sets, by context and name. Their values
     /// are already in the program in place of the ones in the code.
     target_constants: HashMap<(String, String), target_constants::TargetConstant>,
+    /// When the program is checked with the values in the code, the
+    /// constants any target sets, by context and name. A constraint that
+    /// reads one, or a value worked out from one, is checked again for each
+    /// target with that target's values, so it isn't reported here.
+    set_by_targets: std::collections::HashSet<(String, String)>,
+    /// How many times working out a value has read a constant in
+    /// `set_by_targets`, so a check can tell whether its answer did.
+    target_reads: Cell<u32>,
+    /// Whether a check was left to each target, because its answer read a
+    /// constant a target sets and it failed with the code's values.
+    left_for_targets: Cell<bool>,
 }
 
 impl<'a> Checker<'a> {
@@ -143,6 +154,9 @@ impl<'a> Checker<'a> {
             next_allowed: false,
             target: None,
             target_constants: HashMap::new(),
+            set_by_targets: Default::default(),
+            target_reads: Cell::new(0),
+            left_for_targets: Cell::new(false),
         }
     }
 

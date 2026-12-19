@@ -6,7 +6,7 @@
 //! put in place of the one written in the code, so constants worked out
 //! from them, and every check that reads them, follow the target.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use croft_syntax::ast::{Expr, ExprKind};
 use croft_syntax::Diagnostic;
@@ -104,6 +104,20 @@ pub(crate) fn apply(
     }
 
     (set, errors)
+}
+
+/// Every constant some target in croft.toml sets, by context and name. A
+/// name that isn't one a target can set is left out: checking that target
+/// reports it.
+pub(crate) fn set_by_targets(program: &Program) -> HashSet<(String, String)> {
+    let Some(manifest) = &program.manifest else {
+        return HashSet::new();
+    };
+
+    (manifest.targets.iter())
+        .flat_map(|target| &target.constants)
+        .filter_map(|setting| find_setting(program, &setting.name.name).ok())
+        .collect()
 }
 
 /// The value croft.toml gives as an expression, written where croft.toml
