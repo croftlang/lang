@@ -151,6 +151,7 @@ impl<'a> Generator<'a> {
                 // numbers in narrower C types, as a function does.
                 if let Some(call) = self.operation_check(&function, &place, &checked, &passed) {
                     let provable = self.operation_ranges(port, &operation.name.name);
+                    let knowable = self.operation_known(port, &operation.name.name);
 
                     let written: Vec<&[ConstraintUse]> = checked
                         .iter()
@@ -165,11 +166,15 @@ impl<'a> Generator<'a> {
                         result: &result,
                     };
 
-                    match provable.is_empty() {
+                    match provable.is_empty() && knowable.is_empty() {
                         true => writer.line(&call),
-                        false => writer.line(
-                            self.argument_check_line(&checking, &place, &checked, call, &provable),
-                        ),
+                        false => writer.line(self.argument_check_line(
+                            &checking,
+                            &place,
+                            &checked,
+                            call,
+                            (&provable, &knowable),
+                        )),
                     }
                 }
 

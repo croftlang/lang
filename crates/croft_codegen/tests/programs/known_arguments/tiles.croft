@@ -1,0 +1,55 @@
+// Arguments `croft check` works out and finds keep their parameters'
+// constraints, so the function or adapter they're given to doesn't check
+// them again: a single value made from a number, a constant, a whole
+// number, and bytes a function gives back. A function also given an
+// argument worked out while the program runs still checks every call.
+context Tiles
+
+error WrongAnswer
+
+const FIRST_TILE: Int = 128
+
+value Tile: Int where Range(32, 191)
+
+constraint OwnTile(tile: Tile) = tile.value >= FIRST_TILE
+
+constraint Even(number: Int) = number % 2 == 0
+
+const BRICK: Tile = 128
+
+port Screen {
+  fn load_tile(tile: Tile where OwnTile, pixels: Bytes where Length(2, 2)): Int
+}
+
+adapter Pictures for Screen {
+  fn load_tile(tile, pixels) = tile.value + pixels.length()
+}
+
+fn brick(): Bytes = [0x81, 0xFF]
+
+fn known_only(tile: Tile where OwnTile): Int = tile.value
+
+fn even_only(number: Int where Even): Int = number / 2
+
+fn any_tile(tile: Tile where OwnTile): Int = tile.value
+
+fn check(holds: Bool): Result<Unit, WrongAnswer> = {
+  if holds {
+    Ok(Unit)
+  }
+  Err(WrongAnswer)
+}
+
+service Check {
+  calls { Screen, Arguments }
+
+  fn run(): Result<Unit, WrongAnswer> = {
+    let given = Arguments.all().length()
+    check(known_only(BRICK) == 128)?
+    check(known_only(Tile(FIRST_TILE + 2)) == 130)?
+    check(even_only(64) == 32)?
+    check(Screen.load_tile(BRICK, brick()) == 130)?
+    check(any_tile(BRICK) == 128)?
+    check(any_tile(Tile(given + 140)) == 140)
+  }
+}

@@ -52,6 +52,7 @@ value Named {
 }
 
 const BRICK: Tile = Tile(SPACE + 96)
+const ROOF: Tile = 130
 const WALLS: Paint = Paint { ink: Colour.Red, paper: Colour.Blue }
 const SAME: Paint = WALLS
 const FLAGS: Flags = Flags { shown: true, solid: false, bright: true }
@@ -75,7 +76,7 @@ fn check(holds: Bool): Result<Unit, WrongAnswer> = {
 
 service Check {
   fn run(): Result<Unit, WrongAnswer> = {
-    check(BRICK.value == 128)?
+    check(BRICK.value == 128 && ROOF.value == 130)?
     check(WALLS.ink == Colour.Red && WALLS.paper == Colour.Blue)?
     check(SAME == WALLS)?
     check(FLAGS.shown && !FLAGS.solid && FLAGS.bright)?

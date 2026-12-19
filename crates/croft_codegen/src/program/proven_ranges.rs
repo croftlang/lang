@@ -71,6 +71,12 @@ const MARK: char = '\u{1}';
 /// `Range`s the function could leave out, but could check them itself.
 pub const CHECKED: &str = "croft_checked_";
 
+/// What a call to a function is renamed to when it proves every `Range` the
+/// function could leave out, as `PROVEN`, and `croft check` has also worked
+/// out each argument given for a parameter with other constraints and found
+/// it keeps them.
+pub const KNOWN: &str = "croft_known_";
+
 /// The most calls that may check a function's `Range`s themselves. On the
 /// Z80 (zsdcc) a call checking its own arguments came to 6 bytes more than a
 /// call to a function that checks them, while the function's own check and
@@ -111,6 +117,10 @@ pub struct ProvenCheck {
     /// The call to a check of just those `Range`s, for a call to make
     /// itself, when they're all the function checks.
     ranges: Option<String>,
+    /// When the function has constraints only a known argument proves,
+    /// the call to its check without those or the `Range`s, if anything's
+    /// left, for when every call is named with `KNOWN`.
+    known: Option<Option<String>>,
 }
 
 /// A function or adapter operation whose calls may prove the `Range`s it
@@ -138,6 +148,14 @@ impl Checking<'_> {
             .collect()
     }
 }
+
+/// A parameter's place among its function's parameters, and the
+/// constraints on it a call proves only by knowing its argument, as
+/// `provable_known` gives them.
+pub type Knowable = (usize, Vec<ConstraintUse>);
+
+/// What `ProvenCheck::known` holds.
+type Known = Option<Option<String>>;
 
 /// The `Range`s in `provable` (from `provable_ranges`) as C conditions on
 /// `parameters`, leaving out an end at the edge of what an `Int` holds,
@@ -172,6 +190,36 @@ impl<'a> Generator<'a> {
     /// program's own contexts export has none, since C outside the program
     /// may call it with any number, so it always checks its arguments.
     pub fn provable_ranges(&self, found: &Resolved) -> Vec<(usize, Vec<Span>)> {
+        let Some(constraints) = self.provable_constraints(found) else {
+            return Vec::new();
+        };
+
+        let parameters = self.parameters_of(found);
+
+        self.constant_ranges(&found.context, &parameters, &constraints)
+    }
+
+    /// The constraints on parameters of `found` that a call could know its
+    /// arguments keep, by parameter: each one's place among the parameters
+    /// and every such constraint it has. Those are the ones without `or`
+    /// that `provable_ranges` doesn't give. A function whose every call
+    /// passes values `croft check` worked out and found keep them, such as
+    /// `load_tile(BRICK)`, leaves them out of its check.
+    pub fn provable_known(&self, found: &Resolved) -> Vec<Knowable> {
+        let Some(constraints) = self.provable_constraints(found) else {
+            return Vec::new();
+        };
+
+        let parameters = self.parameters_of(found);
+
+        self.knowable_constraints(&found.context, &parameters, &constraints)
+    }
+
+    /// The constraints of each parameter of `found`, when calls to it may
+    /// prove them: only plain functions, translations and operations with
+    /// bodies, not generic, not tasks and not exported from the program's
+    /// own contexts, as `provable_ranges` says.
+    fn provable_constraints(&self, found: &Resolved) -> Option<Vec<&'a [ConstraintUse]>> {
         let plain = matches!(
             found.kind,
             SymbolKind::Function | SymbolKind::Translation | SymbolKind::Operation
@@ -180,23 +228,20 @@ impl<'a> Generator<'a> {
         let task = self.facts.spawned.contains(found) || self.facts.stepped.contains(found);
 
         if !plain || task || self.is_own_export(found) {
-            return Vec::new();
+            return None;
         }
 
-        let Some(decl) = self.function_decl(found) else {
-            return Vec::new();
-        };
+        let decl = self.function_decl(found)?;
 
         if decl.body.is_none() || !decl.type_parameters.is_empty() {
-            return Vec::new();
+            return None;
         }
 
-        let parameters = self.parameters_of(found);
-        let constraints: Vec<&[ConstraintUse]> = (decl.parameters.iter().flatten())
+        let constraints = (decl.parameters.iter().flatten())
             .map(|parameter| parameter.constraints.as_slice())
             .collect();
 
-        self.constant_ranges(&found.context, &parameters, &constraints)
+        Some(constraints)
     }
 
     /// The constant `Range`s on whole-number parameters of a port's
@@ -216,6 +261,51 @@ impl<'a> Generator<'a> {
             .collect();
 
         self.constant_ranges(&port.context, &parameters, &constraints)
+    }
+
+    /// The constraints on parameters of a port's `operation` that a call
+    /// could know its arguments keep, as `provable_known` gives a
+    /// function's. The adapter bound to the port leaves them out of its
+    /// check the same way.
+    pub fn operation_known(&self, port: &Resolved, operation: &str) -> Vec<Knowable> {
+        let operations = self.model.operations_of(port);
+
+        let Some(found) = operations.iter().find(|op| op.name == operation) else {
+            return Vec::new();
+        };
+
+        let parameters = self.operation_parameters(port, operation);
+        let constraints: Vec<&[ConstraintUse]> = (found.parameters.iter())
+            .map(|(_, _, constraints)| *constraints)
+            .collect();
+
+        self.knowable_constraints(&port.context, &parameters, &constraints)
+    }
+
+    /// Each parameter among `parameters` with constraints, written in
+    /// `context`, that only a call knowing its argument can prove: every
+    /// one without `or`, other than a whole number's constant `Range`,
+    /// which `constant_ranges` gives. Its place among the parameters and
+    /// those constraints.
+    fn knowable_constraints(
+        &self,
+        context: &str,
+        parameters: &[(String, Type)],
+        constraints: &[&[ConstraintUse]],
+    ) -> Vec<Knowable> {
+        (constraints.iter().zip(parameters).enumerate())
+            .filter_map(|(index, (constraints, (_, ty)))| {
+                let knowable: Vec<ConstraintUse> = (constraints.iter())
+                    .filter(|constraint| constraint.error.is_none())
+                    .filter(|constraint| {
+                        *ty != Type::Int || self.constant_range(context, constraint).is_none()
+                    })
+                    .cloned()
+                    .collect();
+
+                (!knowable.is_empty()).then_some((index, knowable))
+            })
+            .collect()
     }
 
     /// Each whole-number parameter among `parameters` with a constant
@@ -249,10 +339,12 @@ impl<'a> Generator<'a> {
         place: &CheckPlace,
         checked: &[Checked],
         whole: String,
-        provable: &[(usize, Vec<Span>)],
+        (provable, knowable): (&[(usize, Vec<Span>)], &[Knowable]),
     ) -> String {
         let rest = self.unproven_check(checking, place, checked);
         let ranges = self.range_check(checking, place, checked, rest.as_ref());
+        let known =
+            (!knowable.is_empty()).then(|| self.unknown_check(checking, place, checked, knowable));
         let assumed = assumed_ranges(checking.parameters, provable);
         let narrow = self.narrowed_by_calls(checking, provable);
 
@@ -273,7 +365,12 @@ impl<'a> Generator<'a> {
             (signature, narrowed)
         });
 
-        self.proven_check_line(checking.function, (whole, rest, ranges), assumed, narrowed)
+        self.proven_check_line(
+            checking.function,
+            (whole, rest, ranges, known),
+            assumed,
+            narrowed,
+        )
     }
 
     /// The parameters that every call proving `provable` (from
@@ -341,6 +438,53 @@ impl<'a> Generator<'a> {
                 .unzip();
 
         let name = format!("rest_{}", checking.function);
+        self.operation_check(&name, place, &rest, &arguments)
+    }
+
+    /// The call to a check of the function's arguments without the
+    /// constant `Range`s of its whole-number parameters or the constraints
+    /// in `knowable` (from `provable_known`), for when every call proves
+    /// the one and is known to keep the other, or `None` when that leaves
+    /// nothing to check. `checked` is what its whole check checks.
+    fn unknown_check(
+        &self,
+        checking: &Checking,
+        place: &CheckPlace,
+        checked: &[Checked],
+        knowable: &[Knowable],
+    ) -> Option<String> {
+        let left: Vec<Vec<ConstraintUse>> = (checked.iter().enumerate())
+            .map(|(index, (_, ty, constraints, _))| {
+                let known = (knowable.iter())
+                    .find(|(at, _)| *at == index)
+                    .map_or(&[][..], |(_, known)| known.as_slice());
+
+                (constraints.iter())
+                    .filter(|constraint| {
+                        *ty != Type::Int
+                            || self.constant_range(checking.context, constraint).is_none()
+                    })
+                    .filter(|constraint| !known.contains(constraint))
+                    .cloned()
+                    .collect()
+            })
+            .collect();
+
+        // Parameters with nothing left to check aren't passed to it.
+        let (rest, arguments): (Vec<Checked>, Vec<String>) =
+            (checked.iter().zip(&left).zip(checking.arguments()))
+                .filter(|(((_, _, _, written), left), _)| {
+                    !left.is_empty() || written.is_some_and(has_contents_constraint)
+                })
+                .map(|(((name, ty, _, written), left), argument)| {
+                    (
+                        (name.clone(), ty.clone(), left.as_slice(), *written),
+                        argument,
+                    )
+                })
+                .unzip();
+
+        let name = format!("known_{}", checking.function);
         self.operation_check(&name, place, &rest, &arguments)
     }
 
@@ -434,7 +578,7 @@ impl<'a> Generator<'a> {
     fn proven_check_line(
         &self,
         function: &str,
-        (whole, rest, ranges): (String, Option<String>, Option<String>),
+        (whole, rest, ranges, known): (String, Option<String>, Option<String>, Known),
         assumed: Vec<String>,
         narrowed: Option<(String, String)>,
     ) -> String {
@@ -447,6 +591,7 @@ impl<'a> Generator<'a> {
             assumed,
             narrowed,
             ranges,
+            known,
         });
 
         format!("{MARK}{}{MARK}", checks.len() - 1)
@@ -485,6 +630,7 @@ impl<'a> Generator<'a> {
 
         for (index, check) in checks.iter().enumerate() {
             let proven = count(&texts, &format!("{PROVEN}{}", check.function));
+            let known = count(&texts, &format!("{KNOWN}{}", check.function));
             let checking = count(&texts, &format!("{CHECKED}{}", check.function));
 
             // The function's own definition names it once.
@@ -495,7 +641,12 @@ impl<'a> Generator<'a> {
                 && check.ranges.is_some()
                 && check.narrowed.is_some();
 
-            let left_out = others == 0 && ((proven > 0 && checking == 0) || calls_check);
+            let left_out = others == 0 && ((proven + known > 0 && checking == 0) || calls_check);
+
+            // Every call was known to keep the constraints only a known
+            // argument proves, as well as proving the `Range`s.
+            let all_known = left_out && proven == 0 && checking == 0;
+            let unknown = check.known.clone().filter(|_| all_known);
 
             let lines: Vec<String> = match left_out {
                 true => {
@@ -515,9 +666,17 @@ impl<'a> Generator<'a> {
                         }
                     }
 
+                    let left = match &unknown {
+                        Some(left) => {
+                            dropped.extend(check.rest.as_deref().map(check_name));
+                            left.clone()
+                        }
+                        None => check.rest.clone(),
+                    };
+
                     (check.assumed.iter())
                         .map(|condition| format!("CROFT_ASSUME({condition});"))
-                        .chain(check.rest.clone())
+                        .chain(left)
                         .collect()
                 }
                 false => {
@@ -525,6 +684,10 @@ impl<'a> Generator<'a> {
                     vec![check.whole.clone()]
                 }
             };
+
+            if unknown.is_none() {
+                dropped.extend(check.known.iter().flatten().map(|call| check_name(call)));
+            }
 
             if !(left_out && calls_check) {
                 dropped.extend(check.ranges.as_deref().map(check_name));
@@ -581,7 +744,7 @@ impl<'a> Generator<'a> {
         }
 
         for text in texts.iter_mut() {
-            for renamed in [PROVEN, CHECKED] {
+            for renamed in [PROVEN, KNOWN, CHECKED] {
                 if text.contains(renamed) {
                     **text = text.replace(renamed, "");
                 }

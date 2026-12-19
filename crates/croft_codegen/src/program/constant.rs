@@ -206,6 +206,14 @@ impl<'a> Generator<'a> {
 
                 vec![("value".to_string(), &arguments[0].value)]
             }
+            // A single value written as the value it holds, `const BRICK:
+            // Tile = 128`, holds that.
+            _ if (self.model)
+                .single_value_inner(&Type::Named(named.clone()))
+                .is_some() =>
+            {
+                vec![("value".to_string(), value)]
+            }
             _ => return None,
         };
 

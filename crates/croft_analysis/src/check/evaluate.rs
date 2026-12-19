@@ -215,6 +215,13 @@ impl<'a> Checker<'a> {
                 None if name == "None" => Some(Known::Option(None)),
                 None => self.constant_value(scope, &expr_path(value)?, depth),
             },
+            // A single value or an identity is known as the value it holds,
+            // so its `.value` is that.
+            ExprKind::Field(receiver, member)
+                if member.name == "value" && self.holds_one_value(receiver) =>
+            {
+                known(receiver)
+            }
             ExprKind::Field(receiver, member) => match known(receiver) {
                 Some(record) => record.field(&member.name),
                 None => self.constant_value(scope, &expr_path(value)?, depth),
@@ -296,6 +303,17 @@ impl<'a> Checker<'a> {
                 let arguments: Vec<Known> = (arguments.iter())
                     .map(|argument| known(&argument.value))
                     .collect::<Option<_>>()?;
+
+                // `Tile(65)` is known as the 65 it holds, as a constant
+                // `Tile` written as 65 is.
+                if found
+                    .as_ref()
+                    .is_some_and(|found| self.makes_one_value(found))
+                {
+                    let [held] = <[Known; 1]>::try_from(arguments).ok()?;
+
+                    return Some(held);
+                }
 
                 if found.is_none() {
                     let name = path.text();
@@ -665,6 +683,25 @@ impl<'a> Checker<'a> {
             .find(|c| c.name.name == found.name)?;
 
         self.known_at(&owner, &Bindings::new(), &constant.value, depth)
+    }
+
+    /// Whether `found` is a single-value type or an identity, which a call
+    /// such as `Tile(65)` makes from the one value it holds.
+    fn makes_one_value(&self, found: &Resolved) -> bool {
+        match found.kind {
+            SymbolKind::Identity => true,
+            SymbolKind::Value => (self.single_value_inner(&Type::Named(found.clone()))).is_some(),
+            _ => false,
+        }
+    }
+
+    /// Whether `value` is a single value or an identity, whose `.value` is
+    /// the value it holds.
+    fn holds_one_value(&self, value: &Expr) -> bool {
+        match self.checked_type(value) {
+            Some(Type::Named(named)) => self.makes_one_value(named),
+            _ => false,
+        }
     }
 
     /// Whether `value` keeps the constraint named `name` with these arguments,

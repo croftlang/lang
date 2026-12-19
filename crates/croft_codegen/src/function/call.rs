@@ -12,7 +12,7 @@ use super::range::Span;
 use super::{Into, Writer};
 use crate::names::{c_name, c_parameter};
 use crate::program::natives::{NativeCall, NativeParameter};
-use crate::program::proven_ranges::{CHECKED, PROVEN};
+use crate::program::proven_ranges::{Knowable, CHECKED, KNOWN, PROVEN};
 use crate::types::bounds::{is_bytes, unbounded};
 
 impl<'g, 'a> Writer<'g, 'a> {
@@ -171,6 +171,42 @@ impl<'g, 'a> Writer<'g, 'a> {
         })
     }
 
+    /// Whether every argument of a call given to a parameter with
+    /// constraints in `knowable` (from `provable_known` or
+    /// `operation_known`) is one `croft check` worked out and found keeps
+    /// them, while the call also proves every `Range` the function could
+    /// leave out (`proven`, for those in `provable`). `owner` declares the
+    /// parameters: the function, or the port of an adapter's operation.
+    pub(super) fn knows_kept(
+        &self,
+        knowable: &[Knowable],
+        (provable, proven): (&[(usize, Vec<Span>)], bool),
+        arguments: &[Argument],
+        parameters: &[(String, Type)],
+        owner: &Resolved,
+    ) -> bool {
+        if knowable.is_empty() || (!provable.is_empty() && !proven) {
+            return false;
+        }
+
+        if !arguments.iter().all(|a| sets_nothing(&a.value)) {
+            return false;
+        }
+
+        let names: Vec<String> = parameters.iter().map(|(name, _)| name.clone()).collect();
+        let values = self.ordered(arguments, &names);
+
+        knowable.iter().all(|(index, constraints)| {
+            let Some(value) = values.get(*index).copied().flatten() else {
+                return false;
+            };
+
+            (constraints.iter()).all(|constraint| {
+                (self.gen.model).known_to_keep(&self.context, value, owner, constraint)
+            })
+        })
+    }
+
     /// For a call to `function` that doesn't prove the `Range`s in
     /// `provable` it could leave out, the marker for those `Range`s' check,
     /// written here so the call can make it itself, and `CHECKED` to name
@@ -241,12 +277,21 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         let provable = self.gen.provable_ranges(found);
+        let knowable = self.gen.provable_known(found);
         let proven = self.proves_ranges(&provable, arguments, &parameters);
+        let known = self.knows_kept(
+            &knowable,
+            (&provable, proven),
+            arguments,
+            &parameters,
+            found,
+        );
         let passed = self.pass_to(arguments, &parameters, found);
 
-        let renamed = match proven {
-            true => PROVEN,
-            false => {
+        let renamed = match (known, proven) {
+            (true, _) => KNOWN,
+            (false, true) => PROVEN,
+            (false, false) => {
                 let names: Vec<String> = (parameters.iter())
                     .map(|(name, _)| c_parameter(name))
                     .collect();
