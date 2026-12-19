@@ -5,7 +5,7 @@
 //! and `Bytes` added to in place are written the same way.
 
 use croft_analysis::types::Resolved;
-use croft_analysis::Type;
+use croft_analysis::{Meaning, Type};
 use croft_syntax::ast::{BinaryOp, Expr, ExprKind};
 
 use super::builtin::is_place;
@@ -35,11 +35,12 @@ impl<'g, 'a> Writer<'g, 'a> {
 
     /// `set text = text + a + b` on a string or `Bytes`: `a`, then `b`,
     /// written straight onto the end of `target`, the place `text` is kept
-    /// in, rather than joined into a new value and copied back. `ty` is the
-    /// type of `text`, and `kept` the size its field is kept in, if any.
+    /// in, rather than joined into a new value and copied back. `set bytes =
+    /// bytes.add(byte)` writes its byte onto the end the same way. `ty` is
+    /// the type of `text`, and `kept` the size its field is kept in, if any.
     /// Gives `false`, writing nothing, when `value` doesn't start with
-    /// `text +`, or when a later part reads `text`, which must see it as it
-    /// was.
+    /// `text +` or `bytes.add(`, or when a later part reads `text`, which
+    /// must see it as it was.
     pub fn join_in_place(
         &mut self,
         target: &str,
@@ -50,16 +51,29 @@ impl<'g, 'a> Writer<'g, 'a> {
         let mut added = Vec::new();
         let mut first = value;
 
-        while let ExprKind::Binary(BinaryOp::Add, left, right) = &first.kind {
-            added.push(&**right);
-            first = left;
+        // The byte `bytes.add(byte)` adds, when that's the value.
+        let byte = self.added_byte(value);
+
+        match byte {
+            Some((receiver, _)) => first = receiver,
+            None => {
+                while let ExprKind::Binary(BinaryOp::Add, left, right) = &first.kind {
+                    added.push(&**right);
+                    first = left;
+                }
+            }
         }
 
         let is_target = matches!(&first.kind, ExprKind::Name(read) if read == name);
         let first_type = self.type_of(first, None);
         let bytes = is_bytes(&first_type);
 
-        if !is_target || added.is_empty() || !(bytes || is_string(&first_type)) {
+        if !is_target || (added.is_empty() && byte.is_none()) || !(bytes || is_string(&first_type))
+        {
+            return false;
+        }
+
+        if byte.is_some() && !bytes {
             return false;
         }
 
@@ -74,12 +88,12 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         // Too long for its room says what copying it there would say, naming
         // a `let` kept in the size its `Length` gives it.
-        let message = match (kept, &self.own) {
+        let (message, room) = match (kept, &self.own) {
             (Some(kept), Some(own)) if is_string(kept) || is_bytes(kept) => {
                 let owner = own.owner.as_ref().map_or("", |owner| owner.name.as_str());
                 let room = self.gen.bound(kept);
 
-                self.gen.c_text(&match bytes {
+                let message = self.gen.c_text(&match bytes {
                     true => format!(
                         "{owner}: {name} holds at most {}",
                         croft_analysis::naming::counted(room, "byte")
@@ -88,7 +102,9 @@ impl<'g, 'a> Writer<'g, 'a> {
                         "{owner}: {name} is longer than {}",
                         croft_analysis::naming::counted(room, "character")
                     ),
-                })
+                });
+
+                (message, room)
             }
             (Some(_), _) => return false,
             (None, _) => {
@@ -103,9 +119,26 @@ impl<'g, 'a> Writer<'g, 'a> {
                     ),
                 };
 
-                self.too_long_message(target, &first_type, &to, &plain)
+                (
+                    self.too_long_message(target, &first_type, &to, &plain),
+                    room,
+                )
             }
         };
+
+        // The byte is checked before it's written, as `croft_bytes_add`
+        // checks it, then the room.
+        if let Some((_, added)) = byte {
+            let value = self.byte_value(added);
+            let kept = self.raw_variable("byte", "unsigned char");
+
+            self.line(format!("{kept} = {value};"));
+            self.line(format!("CROFT_CHECK({target}.length < {room}, {message});"));
+            self.line(format!("{target}.items[{target}.length] = {kept};"));
+            self.line(format!("{target}.length++;"));
+
+            return true;
+        }
 
         for part in added.into_iter().rev() {
             let append = match bytes {
@@ -125,6 +158,29 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         true
+    }
+
+    /// `bytes.add(byte)`'s `bytes` and `byte`, when `value` is that call.
+    fn added_byte<'e>(&self, value: &'e Expr) -> Option<(&'e Expr, &'e Expr)> {
+        let ExprKind::Call(callee, arguments) = &value.kind else {
+            return None;
+        };
+
+        let ExprKind::Field(receiver, method) = &callee.kind else {
+            return None;
+        };
+
+        let [argument] = arguments.as_slice() else {
+            return None;
+        };
+
+        let is_method = matches!(self.gen.facts.meaning(value.id), Some(Meaning::Method));
+
+        if !is_method || method.name != "add" {
+            return None;
+        }
+
+        Some((receiver, &argument.value))
     }
 
     /// Writes `part`, a string, onto the end of `target`, stopping a checked

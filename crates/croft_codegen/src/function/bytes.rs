@@ -75,7 +75,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
     /// `value` as an `unsigned char`: cast when it's known to be from 0 to
     /// 255, and checked by `croft_byte` when it isn't.
-    fn byte_value(&mut self, value: &Expr) -> String {
+    pub(super) fn byte_value(&mut self, value: &Expr) -> String {
         let in_a_byte = self
             .range_of(value)
             .is_some_and(|range| range.low >= 0 && range.high <= 255);
