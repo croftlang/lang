@@ -26,6 +26,10 @@ fn bay(number: Int): String = "bay {number:03}"
 
 fn row(name: String, count: Int): String = "{name:<8}|{count:>4}"
 
+// A number that's never below zero has no room for a `-` in its longest
+// text, so the `+` needs room of its own.
+fn signed(count: Int where Range(0, 99)): String = "{count:+}"
+
 // Widths, alignment, fills, signs and zeros on an `Int`.
 fn widths(count: Int, below: Int): Result<Unit, WrongText> = {
   check("{count:5}|", "   42|")?
@@ -43,6 +47,7 @@ fn widths(count: Int, below: Int): Result<Unit, WrongText> = {
   check(bay(7), "bay 007")?
   check(bay(1234), "bay 1234")?
   check(row("crate", 12), "crate   |  12")?
+  check(signed(count), "+42")?
   Ok(Unit)
 }
 

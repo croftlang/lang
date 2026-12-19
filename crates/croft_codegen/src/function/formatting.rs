@@ -99,9 +99,11 @@ impl<'g, 'a> Writer<'g, 'a> {
     /// its own, with the most characters that can hold. `text` is whether
     /// it's a string, which goes at the start of its width unless the codes
     /// say, rather than a number, which goes at the end. A number's longest
-    /// text has room for a `-`, which a `+` takes the place of.
+    /// text has room for a `-` only when it can be below zero, so a `+`
+    /// gets a character of its own.
     fn padded(&mut self, view: &str, format: &Format, cut: i64, text: bool) -> (String, i64) {
-        let longest = format.longest(cut);
+        let sign = i64::from(!text && format.plus());
+        let longest = format.longest(cut + sign);
         let temp = self.temp(&self.gen.joined_text_type(longest));
 
         let (fill, align) = match (format.zeros, format.align) {
