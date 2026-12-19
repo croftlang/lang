@@ -70,6 +70,9 @@ pub use storage_key::{whole_binary, whole_unary, KEY_LENGTH};
 pub use rounds::{analyze, analyze_target, check, Analysis};
 pub use target_constants::target_values;
 
+/// A constant's context and name.
+type ConstantName = (String, String);
+
 /// Checks a program's declarations and bodies, collecting errors and what it learns.
 pub(crate) struct Checker<'a> {
     program: &'a Program,
@@ -87,8 +90,9 @@ pub(crate) struct Checker<'a> {
     /// Arithmetic with no 32-bit answer, found in bodies and through calls.
     faults: RefCell<evaluate::Faults>,
     /// The value of each constant worked out so far, by context and name,
-    /// so one read many times is worked out once.
-    constant_values: RefCell<HashMap<(String, String), Option<i64>>>,
+    /// and whether calls to `Std.Numbers` were worked out too, so one read
+    /// many times is worked out once.
+    constant_values: RefCell<HashMap<(ConstantName, bool), Option<i64>>>,
     /// Constants whose value a target sets in `croft.toml`, by context and
     /// name, such as `Std.Http`'s `BODY_LENGTH` from `body_length`. Codegen
     /// sets them for the target it writes; `croft check` reads the values
