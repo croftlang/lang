@@ -158,7 +158,7 @@ pub fn c_array_text(text: &str) -> String {
 /// One byte as a C character constant: printable ASCII as itself, and any
 /// other byte, or a quote, backslash or `?`, escaped. A byte past ASCII is an
 /// octal escape, so it fits a `char` that's signed without a warning.
-fn c_character(byte: u8) -> String {
+pub(crate) fn c_character(byte: u8) -> String {
     match byte {
         b'\'' => "'\\''".to_string(),
         b'\\' => "'\\\\'".to_string(),

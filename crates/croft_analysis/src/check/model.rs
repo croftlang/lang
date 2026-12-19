@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use croft_syntax::ast::{ConstraintUse, Expr, Field, Path, TypeExpr};
 
 use super::evaluate::Bindings;
+use super::known::Known;
 use super::{Checker, Scope};
 use crate::facts::Facts;
 use crate::program::Program;
@@ -257,6 +258,36 @@ impl<'a> Model<'a> {
         let scope = self.checker.scope_of(owner);
 
         (self.checker).keeps_constraint(&scope, &Bindings::new(), used, &known) == Some(true)
+    }
+
+    /// The text of `value`, looked up from `context`, when `croft check` can
+    /// work it out, such as `"Ada"` or a constant holding it.
+    pub fn known_text(&self, context: &str, value: &Expr) -> Option<String> {
+        let scope = self.scope(context, None);
+
+        match (self.checker).known_value(&scope, &Bindings::new(), value)? {
+            Known::Text(text) => Some(text),
+            _ => None,
+        }
+    }
+
+    /// The bytes of `value`, looked up from `context`, when `croft check`
+    /// can work out every one of them, such as `[128, 129]` or a constant
+    /// holding it. Gives `None` when any isn't a whole number from 0 to 255.
+    pub fn known_bytes(&self, context: &str, value: &Expr) -> Option<Vec<u8>> {
+        let scope = self.scope(context, None);
+
+        let Known::List(items) = (self.checker).known_value(&scope, &Bindings::new(), value)?
+        else {
+            return None;
+        };
+
+        (items.iter())
+            .map(|item| match item {
+                Known::Number { units, places: 0 } => u8::try_from(*units).ok(),
+                _ => None,
+            })
+            .collect()
     }
 
     /// The value of `value`, looked up from `context`, as a whole number of
