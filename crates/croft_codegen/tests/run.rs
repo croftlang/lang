@@ -1853,6 +1853,14 @@ fn sets_constants_after_those_they_read() {
     run_program("constant_order");
 }
 
+/// The constants a target sets in croft.toml have its values when the
+/// program runs, and so does one worked out from them, with the `Range` it
+/// gives a parameter.
+#[test]
+fn gives_constants_the_values_the_target_sets() {
+    run_program("target_constants");
+}
+
 /// Text longer than the 509 characters C90 compilers must take in one
 /// string literal builds under `-pedantic` and keeps every byte: a page over
 /// several lines, a constant, text around values, a `match` answer, `==` on

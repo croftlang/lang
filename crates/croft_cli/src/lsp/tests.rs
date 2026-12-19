@@ -2630,3 +2630,70 @@ fn a_package_adapter_needs_the_target_machine() {
 
     std::fs::remove_dir_all(folder).ok();
 }
+
+/// A screen whose width two targets set in croft.toml, drawn on at a
+/// column only the narrower one doesn't have.
+const SCREEN: &str = "context Screen {
+  export { COLUMNS, LAST_COLUMN, Draw }
+
+  const COLUMNS: Int = 40
+  const LAST_COLUMN: Int = COLUMNS - 1
+
+  fn draw(column: Int where Range(0, LAST_COLUMN)): Int = column
+
+  service Draw {
+    fn run(): Int = draw(34)
+  }
+}
+";
+
+/// `SCREEN`'s croft.toml: `desktop` keeps the code's width, `spectrum` sets
+/// 32 and `amstrad` 36.
+const SCREEN_TARGETS: &str = "[package]\nname = \"screen\"\n\n[target.desktop]\nmain = \"Draw.run\"\n\n\
+     [target.spectrum]\nmain = \"Draw.run\"\n\n[target.spectrum.constants]\nCOLUMNS = 32\n\n\
+     [target.amstrad]\nmain = \"Draw.run\"\n\n[target.amstrad.constants]\n\"Screen.COLUMNS\" = 36\n";
+
+/// Hovering over a constant some targets set shows the value in the code
+/// and what each of those targets sets.
+#[test]
+fn hover_shows_what_each_target_sets_a_constant_to() {
+    let (session, folder) = scratch(
+        "target-constants",
+        &[("screen.croft", SCREEN), ("croft.toml", SCREEN_TARGETS)],
+    );
+    let path = folder.0.join("screen.croft");
+    let state = session.project_for(&path).expect("checked");
+
+    let hover = hover_at(state, &path, "const LAST_COLUMN", "COLUMNS - 1");
+    assert!(hover.contains("const COLUMNS: Int = 40"), "{hover}");
+    assert!(
+        hover.contains(
+            "Every other target uses the value in the code. On `spectrum`, croft.toml sets it to `32`. On `amstrad`, croft.toml sets it to `36`."
+        ),
+        "{hover}"
+    );
+
+    let hover = hover_at(state, &path, "const LAST_COLUMN", "LAST_COLUMN");
+    assert!(!hover.contains("croft.toml sets it"), "{hover}");
+}
+
+/// A call that breaks only on a target that sets a constant shows as you
+/// type, naming the target.
+#[test]
+fn a_call_a_targets_constants_break_shows_as_you_type() {
+    let (session, folder) = scratch(
+        "target-constants-call",
+        &[("screen.croft", SCREEN), ("croft.toml", SCREEN_TARGETS)],
+    );
+    let path = folder.0.join("screen.croft");
+    let state = session.project_for(&path).expect("checked");
+
+    assert!(state.diagnostics.is_empty(), "{:?}", state.diagnostics);
+    assert_eq!(
+        lines_and_messages(&state.target_diagnostics),
+        vec![(
+            10,
+            "on target `spectrum`, `draw` is given `34` for `column`, which breaks `Range(0, LAST_COLUMN)`, and `LAST_COLUMN` is 31 there".to_string()
+        )]
+    );
+}

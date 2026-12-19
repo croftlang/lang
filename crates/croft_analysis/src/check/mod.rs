@@ -39,6 +39,7 @@ mod saved_fields;
 mod services;
 mod signatures;
 mod storage_key;
+mod target_constants;
 mod tasks;
 #[cfg(test)]
 mod tests;
@@ -65,7 +66,8 @@ pub use repository::StorageShape;
 pub(crate) use resolve::{Resolved, Scope};
 pub use storage_key::{whole_binary, whole_unary, KEY_LENGTH};
 
-pub use rounds::{analyze, check, Analysis};
+pub use rounds::{analyze, analyze_target, check, Analysis};
+pub use target_constants::target_values;
 
 /// Checks a program's declarations and bodies, collecting errors and what it learns.
 pub(crate) struct Checker<'a> {
@@ -103,6 +105,13 @@ pub(crate) struct Checker<'a> {
     /// Whether the type being checked is the last parameter of a function
     /// or named signature, the one place a `Next` can be written.
     next_allowed: bool,
+    /// The target the program is checked for when croft.toml gives that
+    /// target constants of its own, or `None` when the program is checked
+    /// with the values written in the code.
+    target: Option<String>,
+    /// The constants that target sets, by context and name. Their values
+    /// are already in the program in place of the ones in the code.
+    target_constants: HashMap<(String, String), target_constants::TargetConstant>,
 }
 
 impl<'a> Checker<'a> {
@@ -127,6 +136,8 @@ impl<'a> Checker<'a> {
             natives: Default::default(),
             faulty: Default::default(),
             next_allowed: false,
+            target: None,
+            target_constants: HashMap::new(),
         }
     }
 

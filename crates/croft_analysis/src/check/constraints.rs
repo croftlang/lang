@@ -354,7 +354,7 @@ fn mentions_unknown(ty: &Type) -> bool {
 }
 
 /// A type written for a message with its article, such as "an `Int`".
-fn with_article(written: &str) -> String {
+pub(super) fn with_article(written: &str) -> String {
     let vowel = written.starts_with(['A', 'E', 'I', 'O'])
         || (written.starts_with('U') && !written.starts_with("Uni"));
 

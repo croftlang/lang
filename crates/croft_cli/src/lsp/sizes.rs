@@ -46,7 +46,12 @@ pub fn measure(state: &ProjectState) -> TargetSizes {
     let measured: Vec<(Settings, Measured)> = std::thread::scope(|scope| {
         let running: Vec<_> = (distinct.into_iter())
             .map(|(own, name)| {
-                let thread = scope.spawn(move || sizes_and_hints(program, name).ok());
+                // Measured as the target builds the program, with the
+                // constants it sets.
+                let thread = scope.spawn(move || {
+                    let built = crate::targets::target_program(program, name).ok()?;
+                    sizes_and_hints(built.program(), name).ok()
+                });
                 (own, name, thread)
             })
             .collect();
@@ -86,13 +91,15 @@ pub fn measure(state: &ProjectState) -> TargetSizes {
 }
 
 /// What a target sets that can change a value's size: its starting
-/// service, adapters, `debug` and every size and layout setting.
+/// service, adapters, `debug`, every size and layout setting, and the
+/// constants it sets.
 type Settings = (
     Option<String>,
     Vec<(String, String)>,
     bool,
     (u32, u32, u32),
     (u8, u8, u8),
+    Vec<(String, String)>,
 );
 
 /// The settings of `target` that can change a value's size.
@@ -115,6 +122,9 @@ fn settings_of(target: &TargetConfig) -> Settings {
             target.alignment,
             target.struct_alignment,
         ),
+        (target.constants.iter())
+            .map(|setting| (setting.name.name.clone(), setting.value.written()))
+            .collect(),
     )
 }
 

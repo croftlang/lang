@@ -39,6 +39,29 @@ pub struct Analysis {
 /// stop early only when instances keep asking for bigger ones of their own
 /// kind, which would never end.
 pub fn analyze(files: Vec<File>, manifest: Option<Manifest>) -> Analysis {
+    analyze_for(files, manifest, None)
+}
+
+/// Checks the program like `analyze`, as `target` builds it: each constant
+/// the target sets in `[target.<name>.constants]` has the target's value in
+/// place of the one in the code, so constants worked out from it, and every
+/// check that reads them, follow the target. A name there that isn't a
+/// constant the target can set is an error.
+pub fn analyze_target(files: Vec<File>, manifest: Option<Manifest>, target: &str) -> Analysis {
+    analyze_for(files, manifest, Some(target))
+}
+
+/// `analyze`, for `target` when there is one. The program keeps the files
+/// as they were given, so it can be checked again for another target.
+fn analyze_for(files: Vec<File>, manifest: Option<Manifest>, target: Option<&str>) -> Analysis {
+    let mut analysis = analyze_rounds(files.clone(), manifest, target);
+    analysis.program.parsed = files;
+
+    analysis
+}
+
+/// Checks the program in rounds, for `analyze_for`.
+fn analyze_rounds(files: Vec<File>, manifest: Option<Manifest>, target: Option<&str>) -> Analysis {
     let mut files = files;
 
     let bound: Vec<String> = (manifest.iter().flat_map(|m| &m.targets))
@@ -53,7 +76,7 @@ pub fn analyze(files: Vec<File>, manifest: Option<Manifest>) -> Analysis {
     let mut made: Vec<Request> = Vec::new();
 
     loop {
-        let (mut analysis, requests) = check_round(files.clone(), manifest.clone(), &made);
+        let (mut analysis, requests) = check_round(files.clone(), manifest.clone(), &made, target);
         analysis
             .diagnostics
             .splice(0..0, package_errors.iter().cloned());
@@ -107,6 +130,7 @@ fn check_round(
     files: Vec<File>,
     manifest: Option<Manifest>,
     made: &[Request],
+    target: Option<&str>,
 ) -> (Analysis, Vec<Request>) {
     let mut program = Program::from_files(files);
     program.instances = made.to_vec();
@@ -119,6 +143,16 @@ fn check_round(
 
     let mut errors = Vec::new();
 
+    let target_constants = match target {
+        Some(target) => {
+            let (set, mut wrong) = super::target_constants::apply(&mut program, target);
+            errors.append(&mut wrong);
+
+            set
+        }
+        None => HashMap::new(),
+    };
+
     let tables = program
         .contexts
         .iter()
@@ -126,6 +160,8 @@ fn check_round(
         .collect();
 
     let mut checker = Checker::new(&program, tables, errors);
+    checker.target = target.map(str::to_string);
+    checker.target_constants = target_constants;
 
     for context in program.contexts.values() {
         checker.check_context(context);

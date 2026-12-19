@@ -316,6 +316,45 @@ pub struct TargetConfig {
     /// target: `optimise`, if the target sets it. Left out, the C is built
     /// as it always was.
     pub optimise: Option<Optimise>,
+    /// The exported constants the target gives values of its own, from
+    /// `[target.<name>.constants]`, in the order they're written.
+    pub constants: Vec<ConstantSetting>,
+}
+
+/// One line of a target's `[target.<name>.constants]` table, such as
+/// `"Air.Screen.COLUMNS" = 32`: an exported constant and the value it has
+/// on that target.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ConstantSetting {
+    /// The constant as written: `MY_CONSTANT` for one of the program's own,
+    /// or with its context in front, `Story.MY_CONSTANT` or
+    /// `Air.Screen.COLUMNS`.
+    pub name: Identifier,
+    /// Its value on the target.
+    pub value: SettingValue,
+    /// Where the value is written.
+    pub value_span: Span,
+}
+
+/// A value croft.toml can give a constant: a whole number, `true` or
+/// `false`, or text.
+#[derive(Debug, Clone, PartialEq)]
+pub enum SettingValue {
+    Int(i64),
+    Bool(bool),
+    Text(String),
+}
+
+impl SettingValue {
+    /// The value as Croft writes it, for messages and the editor: `32`,
+    /// `true` or `"wide"`.
+    pub fn written(&self) -> String {
+        match self {
+            SettingValue::Int(number) => number.to_string(),
+            SettingValue::Bool(value) => value.to_string(),
+            SettingValue::Text(text) => format!("{text:?}"),
+        }
+    }
 }
 
 /// What a target's `optimise` asks the C compiler to make the code good
@@ -446,6 +485,7 @@ impl Manifest {
                 stack: None,
                 cc: None,
                 optimise: None,
+                constants: Vec::new(),
             }],
             package_adapters: Vec::new(),
         }
