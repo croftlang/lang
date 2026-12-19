@@ -1,0 +1,8 @@
+[package]
+name = "known_arguments"
+
+[target.test]
+main = "Check.run"
+
+[target.test.adapters]
+Screen = "Pictures"

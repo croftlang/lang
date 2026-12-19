@@ -3273,6 +3273,7 @@ fn fills_in_known_constant_values_with_initialisers() {
 
     for line in [
         "Constants_Tile Constants_BRICK = { 128 };",
+        "Constants_Tile Constants_ROOF = { 130 };",
         "Constants_Paint Constants_WALLS = { Constants_Colour_Red, Constants_Colour_Blue };",
         "Constants_Paint Constants_SAME = { Constants_Colour_Red, Constants_Colour_Blue };",
         "Constants_Flags Constants_FLAGS = { { 5 } };",
@@ -3291,6 +3292,35 @@ fn fills_in_known_constant_values_with_initialisers() {
     assert!(init.contains("Constants_NAMED = "), "{init}");
     assert!(!init.contains("Constants_WALLS"), "{init}");
     assert!(!init.contains("Constants_BRICK"), "{init}");
+    assert!(!init.contains("Constants_ROOF"), "{init}");
+
+    fs::remove_dir_all(checked).ok();
+}
+
+/// A function or adapter whose every call passes values `croft check`
+/// worked out and found keep its parameters' constraints doesn't check them
+/// again: a single value made from a number or a constant, a whole number,
+/// and bytes a function gives back. One also given a value worked out while
+/// the program runs checks every call.
+#[test]
+fn leaves_out_checks_every_call_is_known_to_keep() {
+    run_program("known_arguments");
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/known_arguments");
+    let checked = generate(&source, "test", "known_arguments_c");
+    let program = fs::read_to_string(checked.join("program.c")).expect("program.c");
+
+    for known in [
+        "void Tiles_known_only(",
+        "void Tiles_even_only(",
+        "void Tiles_Pictures_load_tile(",
+    ] {
+        let body = function_body(&program, known);
+        assert!(!body.contains("CROFT_CHECK"), "{body}");
+    }
+
+    let body = function_body(&program, "void Tiles_any_tile(");
+    assert!(body.contains("OwnTile"), "{body}");
 
     fs::remove_dir_all(checked).ok();
 }

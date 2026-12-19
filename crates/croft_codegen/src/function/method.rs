@@ -11,7 +11,7 @@ use super::range::{is_atom, Span};
 use super::{Into, Writer};
 use crate::names::c_member_name;
 use crate::program::constraints::{CheckPlace, Checked};
-use crate::program::proven_ranges::PROVEN;
+use crate::program::proven_ranges::{KNOWN, PROVEN};
 
 /// The most characters a whole number takes as text: `-2147483648`.
 const INT_DIGITS: i64 = 11;
@@ -229,7 +229,9 @@ impl<'g, 'a> Writer<'g, 'a> {
         // could check them itself, is renamed as a call to a function is
         // (see `program/proven_ranges.rs`).
         let provable = self.gen.operation_ranges(port, name);
+        let knowable = self.gen.operation_known(port, name);
         let proven = self.proves_ranges(&provable, arguments, &parameters);
+        let known = self.knows_kept(&knowable, (&provable, proven), arguments, &parameters, port);
 
         let passed = if native {
             self.pass_any_length(arguments, &parameters)
@@ -242,9 +244,10 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         let function = c_member_name(&adapter, name);
 
-        let renamed = match proven {
-            true => PROVEN,
-            false => {
+        let renamed = match (known, proven) {
+            (true, _) => KNOWN,
+            (false, true) => PROVEN,
+            (false, false) => {
                 let names = self.gen.adapter_parameters(&adapter, name);
                 self.may_check_ranges(&function, &provable, &names, &passed)
             }
