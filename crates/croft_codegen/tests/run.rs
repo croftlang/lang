@@ -3259,10 +3259,10 @@ fn makes_values_from_known_numbers_with_no_checks() {
     fs::remove_dir_all(checked).ok();
 }
 
-/// A constant whose whole value is known, such as a value of enum variants
-/// or `Tile(SPACE)`, is a global with a C initialiser, so nothing sets it
-/// as the program starts. One with a string, or made by a call, is still
-/// set by `croft_init`. Each reads back as written.
+/// A constant whose whole value is known, such as a value of enum variants,
+/// `Tile(SPACE)`, a string or `Bytes`, is a global with a C initialiser, so
+/// nothing sets it as the program starts. One made by a call, or holding a
+/// variant beside a field with a check, is still set by `croft_init`. Each reads back as written.
 #[test]
 fn fills_in_known_constant_values_with_initialisers() {
     run_program("constant_values");
@@ -3283,13 +3283,25 @@ fn fills_in_known_constant_values_with_initialisers() {
         "Constants_Colour Constants_START = Constants_Colour_Blue;",
         "Constants_Paint Constants_MADE;",
         "Constants_Named Constants_NAMED;",
+        "Constants_Label Constants_LABEL = { { 3, \"Red\" }, 2 };",
+        "croft_text_20 Constants_TITLE = { 15, \"Crypt \\\"one\\\"\\? \\303\\251\" };",
+        "croft_text_5 Constants_FULL = { 5, { 'H', 'e', 'l', 'l', 'o' } };",
+        "croft_string Constants_NOTHING = { 0, { 0 } };",
+        "croft_bytes_20 Constants_MAP = { 18, {\n    128, 128, 128, 128, 128, 128, 128, 128, 128, 129, 129, 129, 129, 129, 129, 128,\n    0, 255\n} };",
+        "croft_bytes_20 Constants_SAME_MAP = { 18, {",
+        "croft_bytes Constants_NO_BYTES = { 0, { 0 } };",
+        "croft_text_20 Constants_JOINED;",
     ] {
         assert!(program.contains(line), "{line}\n{program}");
     }
 
     let init = function_body(&program, "void croft_init(void)");
     assert!(init.contains("Constants_MADE = "), "{init}");
+    assert!(init.contains("Constants_JOINED = "), "{init}");
     assert!(init.contains("Constants_NAMED = "), "{init}");
+    assert!(!init.contains("Constants_LABEL"), "{init}");
+    assert!(!init.contains("Constants_TITLE"), "{init}");
+    assert!(!init.contains("Constants_MAP"), "{init}");
     assert!(!init.contains("Constants_WALLS"), "{init}");
     assert!(!init.contains("Constants_BRICK"), "{init}");
     assert!(!init.contains("Constants_ROOF"), "{init}");

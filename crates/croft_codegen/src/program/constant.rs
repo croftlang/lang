@@ -11,9 +11,13 @@ use croft_syntax::ast::{Expr, ExprKind};
 
 use crate::function::range::c_number;
 use crate::function::{Returns, Writer};
-use crate::names::{c_field, c_member_name, c_name};
+use crate::names::{c_character, c_field, c_member_name, c_name, c_string, LONGEST_C_STRING};
 use crate::types::constant::evaluate;
+use crate::types::fields::is_text_or_bytes;
 use crate::Generator;
+
+/// How many bytes of a string's or `Bytes`' initialiser go on each line.
+const BYTES_PER_LINE: usize = 16;
 
 /// How many constants deep an initialiser follows one constant naming
 /// another, as a guard: `croft check` reports constants that go round in a
@@ -117,7 +121,8 @@ impl<'a> Generator<'a> {
     /// nothing about it is left to check while the program runs: a whole
     /// number or `Decimal` that's known, `true` or `false`, a variant of a
     /// plain enum, or a value whose fields are all of those, such as
-    /// `Paint { ink: Colour.Red, paper: Colour.Blue }` or `Tile(SPACE)`.
+    /// `Paint { ink: Colour.Red, paper: Colour.Blue }` or `Tile(SPACE)`,
+    /// or a string or `Bytes` whose every byte is known and fits its room.
     /// Gives `None` for anything else, which `croft_init` sets instead.
     fn initialiser(&self, context: &str, value: &Expr, ty: &Type, depth: u32) -> Option<String> {
         if depth > MOST_NAMED {
@@ -161,8 +166,28 @@ impl<'a> Generator<'a> {
             Type::Named(named) if named.kind == SymbolKind::Value => {
                 self.value_initialiser(context, value, named, depth)
             }
+            Type::String | Type::Text(_) => {
+                let text = self.model.known_text(context, value)?;
+                text_initialiser(text.as_bytes(), self.room(ty)?)
+            }
+            Type::Bytes | Type::SizedBytes(_) => {
+                let bytes = self.model.known_bytes(context, value)?;
+                bytes_initialiser(&bytes, self.room(ty)?)
+            }
             _ => None,
         }
+    }
+
+    /// How many bytes a string or `Bytes` of type `ty` has room for.
+    fn room(&self, ty: &Type) -> Option<usize> {
+        let room = match ty {
+            Type::String => self.sizes.string_capacity,
+            Type::Bytes => self.sizes.bytes_capacity,
+            Type::Text(length) | Type::SizedBytes(length) => i64::from(*length),
+            _ => return None,
+        };
+
+        usize::try_from(room).ok()
     }
 
     /// The C initialiser for `value`, a value of the type `named` made with
@@ -230,6 +255,12 @@ impl<'a> Generator<'a> {
                     let (_, _, decl) = declared.iter().find(|(name, _, _)| *name == field)?;
                     (named.context.as_str(), decl.value.as_ref()?)
                 }
+            };
+
+            // A string or `Bytes` field has room for its own `Length`.
+            let field_type = match self.own_size(named, &field) {
+                Some(kept) if is_text_or_bytes(&kept) => kept,
+                _ => field_type,
             };
 
             let part = self.initialiser(from, written, &field_type, depth + 1)?;
@@ -322,4 +353,57 @@ impl<'a> Generator<'a> {
             }
         }
     }
+}
+
+/// The C initialiser for a string holding `text`, in a struct with room for
+/// `room` bytes: its length, then its text as a string literal. Text that
+/// fills its room, or is longer than one literal can hold, is written as
+/// character constants instead, since the literal would need a byte more
+/// for the 0 that ends it. Gives `None` when the text doesn't fit.
+fn text_initialiser(text: &[u8], room: usize) -> Option<String> {
+    if text.len() > room {
+        return None;
+    }
+
+    if text.is_empty() {
+        return Some("{ 0, { 0 } }".to_string());
+    }
+
+    if text.len() < room && text.len() <= LONGEST_C_STRING {
+        let literal = c_string(std::str::from_utf8(text).ok()?);
+        return Some(format!("{{ {}, {literal} }}", text.len()));
+    }
+
+    let characters: Vec<String> = text.iter().map(|byte| c_character(*byte)).collect();
+    Some(format!("{{ {}, {} }}", text.len(), in_lines(&characters)))
+}
+
+/// The C initialiser for `Bytes` holding `bytes`, in a struct with room for
+/// `room` of them: its length, then its bytes. Gives `None` when they don't
+/// fit.
+fn bytes_initialiser(bytes: &[u8], room: usize) -> Option<String> {
+    if bytes.len() > room {
+        return None;
+    }
+
+    if bytes.is_empty() {
+        return Some("{ 0, { 0 } }".to_string());
+    }
+
+    let numbers: Vec<String> = bytes.iter().map(|byte| byte.to_string()).collect();
+    Some(format!("{{ {}, {} }}", bytes.len(), in_lines(&numbers)))
+}
+
+/// Items in braces, all on one line when there are few, or else
+/// `BYTES_PER_LINE` to a line, so a long map stays readable.
+fn in_lines(items: &[String]) -> String {
+    if items.len() <= BYTES_PER_LINE {
+        return format!("{{ {} }}", items.join(", "));
+    }
+
+    let lines: Vec<String> = (items.chunks(BYTES_PER_LINE))
+        .map(|line| line.join(", "))
+        .collect();
+
+    format!("{{\n    {}\n}}", lines.join(",\n    "))
 }
