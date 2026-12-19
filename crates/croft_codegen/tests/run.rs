@@ -3229,6 +3229,42 @@ fn makes_values_from_known_numbers_with_no_checks() {
     fs::remove_dir_all(checked).ok();
 }
 
+/// A constant whose whole value is known, such as a value of enum variants
+/// or `Tile(SPACE)`, is a global with a C initialiser, so nothing sets it
+/// as the program starts. One with a string, or made by a call, is still
+/// set by `croft_init`. Each reads back as written.
+#[test]
+fn fills_in_known_constant_values_with_initialisers() {
+    run_program("constant_values");
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/constant_values");
+    let checked = generate(&source, "test", "constant_values_c");
+    let program = fs::read_to_string(checked.join("program.c")).expect("program.c");
+
+    for line in [
+        "Constants_Tile Constants_BRICK = { 128 };",
+        "Constants_Paint Constants_WALLS = { Constants_Colour_Red, Constants_Colour_Blue };",
+        "Constants_Paint Constants_SAME = { Constants_Colour_Red, Constants_Colour_Blue };",
+        "Constants_Flags Constants_FLAGS = { { 5 } };",
+        "Constants_Brush Constants_BRUSH = { { Constants_Colour_Red, Constants_Colour_Blue }, { 128 }, 3, 250, { { 5 } } };",
+        "Constants_Area Constants_WHOLE = { 4, 36 };",
+        "croft_bool Constants_ON = 1;",
+        "Constants_Colour Constants_START = Constants_Colour_Blue;",
+        "Constants_Paint Constants_MADE;",
+        "Constants_Named Constants_NAMED;",
+    ] {
+        assert!(program.contains(line), "{line}\n{program}");
+    }
+
+    let init = function_body(&program, "void croft_init(void)");
+    assert!(init.contains("Constants_MADE = "), "{init}");
+    assert!(init.contains("Constants_NAMED = "), "{init}");
+    assert!(!init.contains("Constants_WALLS"), "{init}");
+    assert!(!init.contains("Constants_BRICK"), "{init}");
+
+    fs::remove_dir_all(checked).ok();
+}
+
 /// A place a list is known to have is read with no option and no test that
 /// it's there, and set with no guard.
 #[test]

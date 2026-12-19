@@ -68,6 +68,7 @@ pub const PROGRAMS: [&str; 57] = [
     "number_patterns",
     "target_constants",
     "known_values",
+    "constant_values",
 ];
 
 /// The programs that need no files or network, like `PROGRAMS`, that zsdcc

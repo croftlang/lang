@@ -1,17 +1,24 @@
-//! Constants: a `#define` when the value is a number known now, otherwise a
-//! global set once by `croft_init` when the program starts, each after the
-//! constants it reads. `croft_init` then gives adapters' fields their
-//! starting values, which may read any constant.
+//! Constants: a `#define` when the value is a number known now, a global
+//! with a C initialiser when C can fill in its whole value before the
+//! program starts, otherwise a global set once by `croft_init` when the
+//! program starts, each after the constants it reads. `croft_init` then
+//! gives adapters' fields their starting values, which may read any constant.
 
 use croft_analysis::symbols::SymbolKind;
 use croft_analysis::types::Resolved;
-use croft_analysis::Type;
-use croft_syntax::ast::Expr;
+use croft_analysis::{Meaning, Type};
+use croft_syntax::ast::{Expr, ExprKind};
 
+use crate::function::range::c_number;
 use crate::function::{Returns, Writer};
-use crate::names::{c_field, c_name};
+use crate::names::{c_field, c_member_name, c_name};
 use crate::types::constant::evaluate;
 use crate::Generator;
+
+/// How many constants deep an initialiser follows one constant naming
+/// another, as a guard: `croft check` reports constants that go round in a
+/// circle.
+const MOST_NAMED: u32 = 32;
 
 impl<'a> Generator<'a> {
     /// The `#define`s for the header, the globals, and `croft_init`, which
@@ -37,6 +44,20 @@ impl<'a> Generator<'a> {
                     defines.push_str(&format!("#define {name} ({value}L)\n"));
                     continue;
                 }
+            }
+
+            // `croft check` checked the constant's own constraints when
+            // it could work its value out, and otherwise `croft_init` does.
+            let checked = constant.constraints.is_empty()
+                || self.model.is_known(&found.context, &constant.value);
+
+            let initialiser = checked
+                .then(|| self.initialiser(&found.context, &constant.value, &ty, 0))
+                .flatten();
+
+            if let Some(initialiser) = initialiser {
+                globals.push_str(&format!("{} {name} = {initialiser};\n", self.c_type(&ty)));
+                continue;
             }
 
             globals.push_str(&format!("{} {name};\n", self.c_type(&ty)));
@@ -89,6 +110,154 @@ impl<'a> Generator<'a> {
             Type::Decimal(places) => self.model.decimal_units(context, value, *places),
             _ => evaluate(self.program, &self.model, context, value),
         }
+    }
+
+    /// The C initialiser for `value`, of type `ty` and looked up from
+    /// `context`, when C can fill it in before the program starts and
+    /// nothing about it is left to check while the program runs: a whole
+    /// number or `Decimal` that's known, `true` or `false`, a variant of a
+    /// plain enum, or a value whose fields are all of those, such as
+    /// `Paint { ink: Colour.Red, paper: Colour.Blue }` or `Tile(SPACE)`.
+    /// Gives `None` for anything else, which `croft_init` sets instead.
+    fn initialiser(&self, context: &str, value: &Expr, ty: &Type, depth: u32) -> Option<String> {
+        if depth > MOST_NAMED {
+            return None;
+        }
+
+        // Another constant is filled in from its own value, since C89 can't
+        // start one global from another.
+        if let Some(Meaning::Const(other)) = self.facts.meaning(value.id) {
+            let declared = self.program.contexts.get(&other.context)?;
+            let constant = declared.consts.iter().find(|c| c.name.name == other.name)?;
+
+            if !constant.constraints.is_empty()
+                && !self.model.is_known(&other.context, &constant.value)
+            {
+                return None;
+            }
+
+            return self.initialiser(&other.context, &constant.value, ty, depth + 1);
+        }
+
+        match ty {
+            Type::Int | Type::Decimal(_) => {
+                Some(c_number(self.known_constant(context, value, ty)?))
+            }
+            Type::Bool => match value.kind {
+                ExprKind::Bool(true) => Some("1".to_string()),
+                ExprKind::Bool(false) => Some("0".to_string()),
+                _ => None,
+            },
+            Type::Named(named) if named.kind == SymbolKind::Enum => {
+                match self.facts.meaning(value.id) {
+                    Some(Meaning::Variant(owner, variant, None))
+                        if owner == named && self.is_plain_enum(named) =>
+                    {
+                        Some(c_member_name(named, variant))
+                    }
+                    _ => None,
+                }
+            }
+            Type::Named(named) if named.kind == SymbolKind::Value => {
+                self.value_initialiser(context, value, named, depth)
+            }
+            _ => None,
+        }
+    }
+
+    /// The C initialiser for `value`, a value of the type `named` made with
+    /// `Name { ... }` or, for a single-value type, `Name(...)`: its fields in
+    /// the order its C struct keeps them, with its `Bool`s packed into
+    /// `croft_flags` when it packs them. A value with checks of its own is
+    /// filled in only when `croft check` has worked out the whole value,
+    /// since it has then checked each one.
+    fn value_initialiser(
+        &self,
+        context: &str,
+        value: &Expr,
+        named: &Resolved,
+        depth: u32,
+    ) -> Option<String> {
+        if self.model.is_error(&Type::Named(named.clone())) {
+            return None;
+        }
+
+        if self.has_field_checks(named) && !self.model.is_known(context, value) {
+            return None;
+        }
+
+        let given: Vec<(String, &Expr)> = match &value.kind {
+            ExprKind::Record(_, fields) => (fields.iter())
+                .map(|field| Some((field.name.name.clone(), field.value.as_ref()?)))
+                .collect::<Option<_>>()?,
+            ExprKind::Call(_, arguments) if arguments.len() == 1 => {
+                let Some(Meaning::Declared(made)) = self.facts.meaning(value.id) else {
+                    return None;
+                };
+
+                if made != named
+                    || self
+                        .model
+                        .single_value_inner(&Type::Named(made.clone()))
+                        .is_none()
+                {
+                    return None;
+                }
+
+                vec![("value".to_string(), &arguments[0].value)]
+            }
+            _ => return None,
+        };
+
+        let declared = self.model.fields(named);
+        let mut parts = Vec::new();
+        let mut flags = vec![0u8; self.flag_bytes(named)];
+
+        for (field, field_type, _) in self.struct_fields(named) {
+            // A field left out is filled in from its starting value, which
+            // is written where the type is declared.
+            let (from, written) = match given.iter().find(|(name, _)| *name == field) {
+                Some((_, written)) => (context, *written),
+                None => {
+                    let (_, _, decl) = declared.iter().find(|(name, _, _)| *name == field)?;
+                    (named.context.as_str(), decl.value.as_ref()?)
+                }
+            };
+
+            let part = self.initialiser(from, written, &field_type, depth + 1)?;
+
+            // A number kept in a narrower C type than a `croft_int` must be
+            // inside the `Range` that narrows it.
+            if let Some(range) = self.field_range(named, &field) {
+                let number = self.known_constant(from, written, &field_type)?;
+
+                if number < range.low || number > range.high {
+                    return None;
+                }
+            }
+
+            if let Some((byte, mask)) = self.flag_bit(named, &field) {
+                if part == "1" {
+                    flags[byte] |= mask;
+                }
+
+                continue;
+            }
+
+            parts.push(part);
+        }
+
+        if !flags.is_empty() {
+            let bytes: Vec<String> = flags.iter().map(|byte| byte.to_string()).collect();
+            parts.push(format!("{{ {} }}", bytes.join(", ")));
+        }
+
+        // A value with no fields keeps a placeholder, as its C struct does.
+        if parts.is_empty() {
+            parts.push("0".to_string());
+        }
+
+        Some(format!("{{ {} }}", parts.join(", ")))
     }
 
     /// The type a constant is kept in: its written type, sized by its
