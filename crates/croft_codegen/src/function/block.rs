@@ -564,6 +564,12 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
     }
 
+    /// What the checks of the result call the function: `grow`, or
+    /// `Screen.fill` for an adapter's operation.
+    pub(super) fn result_label(&self) -> &str {
+        self.result_label.as_deref().unwrap_or(&self.label)
+    }
+
     /// How a message names the `let` name `name`: `Build: let items`.
     pub(super) fn let_label(&self, name: &str) -> String {
         if self.label.is_empty() {

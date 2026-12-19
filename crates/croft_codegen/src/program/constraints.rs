@@ -55,8 +55,8 @@ impl<'a> Generator<'a> {
 
     /// A function that checks each argument of a port or repository operation
     /// against the constraints of its parameters, and the call to it with
-    /// `arguments`, when any parameter has constraints. The messages read the
-    /// operation's names for the parameters, whatever an adapter calls them.
+    /// `arguments`, when any parameter has constraints. The messages name the
+    /// port's operation and its parameters, whatever an adapter calls them.
     /// Each operation's function is written once, however many places call it.
     pub fn operation_check(
         &self,

@@ -138,6 +138,10 @@ pub struct Writer<'g, 'a> {
     /// What runtime checks call the function in their messages, such as
     /// `heal` or `Room.enter`, or nothing for code outside one.
     pub label: String,
+    /// What the checks of the result call the function, when it isn't
+    /// `label`: an adapter's operation is named by its port, as
+    /// `Screen.fill`, since the port declares the result's constraints.
+    pub result_label: Option<String>,
     pub aggregate: Option<String>,
     pub own: Option<OwnFields>,
     pub returns: Returns,
@@ -273,6 +277,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             gen,
             context: context.to_string(),
             label: String::new(),
+            result_label: None,
             aggregate: None,
             own: None,
             returns,

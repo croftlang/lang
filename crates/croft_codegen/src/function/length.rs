@@ -124,7 +124,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         let place = LengthPlace {
             context,
             aggregate: None,
-            what: format!("{}: the result", self.label),
+            what: format!("{}: the result", self.result_label()),
         };
 
         self.target_length(&place, constraints, ty)
@@ -212,7 +212,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             return self.gen.c_text(plain);
         };
 
-        if self.label.is_empty() || !target.starts_with("(*out)") {
+        if self.result_label().is_empty() || !target.starts_with("(*out)") {
             return self.gen.c_text(plain);
         }
 
@@ -226,7 +226,10 @@ impl<'g, 'a> Writer<'g, 'a> {
             ("characters", "String")
         };
 
-        let longer = format!("{}: the result is longer than {room} {unit}", self.label);
+        let longer = format!(
+            "{}: the result is longer than {room} {unit}",
+            self.result_label()
+        );
 
         // Only a result that is the string or `Bytes` itself takes the
         // `Length` shown.
