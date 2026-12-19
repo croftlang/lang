@@ -129,12 +129,37 @@ pub struct Token {
     pub doc: Vec<String>,
 }
 
-/// A `//` comment where it was written. The compiler only reads `Token::doc`;
-/// the formatter needs every comment.
+/// A `//` or `/* */` comment where it was written. The compiler only reads
+/// `Token::doc`; the formatter needs every comment.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Comment {
-    /// Everything after `//`, without trailing whitespace.
+    /// Which kind of comment it is.
+    pub kind: CommentKind,
+    /// For a `//` comment, everything after `//` without trailing
+    /// whitespace. For a `/* */` comment, everything between `/*` and `*/`,
+    /// exactly as written.
     pub text: String,
-    /// Where the `//` starts.
+    /// Where the comment starts.
     pub span: Span,
+    /// Where the whole comment is in the source, in bytes, with its
+    /// slashes and stars.
+    pub range: std::ops::Range<usize>,
+}
+
+impl Comment {
+    /// The line the comment ends on. Only a `/* */` comment can end on a
+    /// later line than it starts on.
+    pub fn end_line(&self) -> u32 {
+        self.span.line + self.text.matches('\n').count() as u32
+    }
+}
+
+/// Whether a comment runs to the end of its line or between `/*` and `*/`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CommentKind {
+    /// `// ...`, up to the end of the line.
+    Line,
+    /// `/* ... */`, which can sit anywhere a space can and can run over
+    /// several lines.
+    Block,
 }

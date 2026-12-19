@@ -237,7 +237,7 @@ fn move_lists(text: &str, tokenized: &TokenizedSource, block: &Block) -> Option<
     }
 
     let comment_lines: HashSet<usize> = (tokenized.comments.iter())
-        .map(|comment| comment.span.line as usize)
+        .flat_map(|comment| comment.span.line as usize..=comment.end_line() as usize)
         .filter(|line| !covered.contains(line))
         .collect();
 

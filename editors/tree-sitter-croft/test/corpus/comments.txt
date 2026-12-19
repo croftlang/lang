@@ -1,0 +1,57 @@
+================================================================================
+Block comments sit anywhere a space can and don't nest
+================================================================================
+
+/**
+ * Shipping.
+ */
+context Shipping
+
+/* The fee. /* still the same comment */
+fn fee(/* in pence */ weight: Int /* grams */, rate: Int): Int = weight * rate
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (comment)
+  (context_declaration
+    (type_identifier)
+    (comment)
+    (function_declaration
+      (identifier)
+      (parameters
+        (comment)
+        (parameter
+          (identifier)
+          (type
+            (type_identifier)))
+        (comment)
+        (parameter
+          (identifier)
+          (type
+            (type_identifier))))
+      (type
+        (type_identifier))
+      (binary_expression
+        (identifier)
+        (identifier)))))
+
+================================================================================
+A string's /* is text, not a comment
+================================================================================
+
+context Shipping
+
+fn note(): String = "/* not a comment */"
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (context_declaration
+    (type_identifier)
+    (function_declaration
+      (identifier)
+      (parameters)
+      (type
+        (type_identifier))
+      (string))))

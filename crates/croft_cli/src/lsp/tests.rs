@@ -1286,6 +1286,46 @@ fn a_named_argument_shows_what_it_fills() {
     assert_eq!(span.line, 33, "the parameter's line");
 }
 
+/// A `/* */` comment directly above a declaration is its doc, the same as
+/// `//` lines, shown without its stars.
+#[test]
+fn hover_shows_a_block_comment_as_doc() {
+    let source = "/**
+ * Pills and beds.
+ */
+context Clinic
+
+/*
+ * How many pills a day.
+ *
+ * Never more than four.
+ */
+const MOST: Int = 4
+
+/* Counts the pills. */
+fn pills(/* each day */ days: Int): Int = days * MOST
+";
+
+    let (session, folder) = scratch("block-comment-docs", &[("clinic.croft", source)]);
+    let path = folder.0.join("clinic.croft");
+    let state = session.project_for(&path).expect("checked");
+    assert!(state.diagnostics.is_empty(), "{:?}", state.diagnostics);
+
+    let hover = hover_at(state, &path, "days * MOST", "MOST");
+    assert!(
+        hover.contains("How many pills a day.\n\nNever more than four."),
+        "{hover}"
+    );
+    assert!(!hover.contains("/*"), "{hover}");
+
+    let hover = hover_at(state, &path, "fn pills(", "pills");
+    assert!(hover.contains("fn pills(days: Int): Int"), "{hover}");
+    assert!(hover.contains("Counts the pills."), "{hover}");
+
+    let hover = hover_at(state, &path, "context Clinic", "Clinic");
+    assert!(hover.contains("Pills and beds."), "{hover}");
+}
+
 /// A named argument to a constraint shows the parameter it gives a value
 /// for: a declared constraint's as declared, and `Range`'s from the compiler.
 #[test]

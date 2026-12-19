@@ -33,6 +33,12 @@ impl Lexer<'_> {
             ':' => TokenKind::Colon,
             '.' => TokenKind::Dot,
             '+' => TokenKind::Plus,
+            '*' if self.peek() == Some('/') => {
+                return Err(Diagnostic::new(
+                    "this `*/` doesn't close anything, since no `/*` comment is open here",
+                    span,
+                ))
+            }
             '*' => TokenKind::Star,
             '/' => TokenKind::Slash,
             '%' => TokenKind::Percent,

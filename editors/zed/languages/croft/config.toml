@@ -2,6 +2,8 @@ name = "Croft"
 grammar = "croft"
 path_suffixes = ["croft", "cro"]
 line_comments = ["// "]
+block_comment = { start = "/*", prefix = "", end = "*/", tab_size = 1 }
+documentation_comment = { start = "/*", prefix = "* ", end = "*/", tab_size = 1 }
 tab_size = 2
 autoclose_before = ";:.,=}])"
 brackets = [

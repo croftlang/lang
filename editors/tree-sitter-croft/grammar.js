@@ -69,7 +69,12 @@ module.exports = grammar({
   rules: {
     source_file: $ => repeat(choice($.domain_declaration, $.context_declaration)),
 
-    comment: _ => token(seq('//', /[^\n]*/)),
+    // `// ...` to the end of the line, or `/* ... */`, which ends at the first
+    // `*/` as in C, so block comments don't nest.
+    comment: _ => token(choice(
+      seq('//', /[^\n]*/),
+      seq('/*', /[^*]*\*+([^/*][^*]*\*+)*/, '/'),
+    )),
 
     // Files and contexts.
 
