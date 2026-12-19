@@ -6929,10 +6929,32 @@ fn keeps_a_let_in_its_written_length() {
 }
 
 /// Constants with constraints: a `Length` sizes a string or list constant,
-/// so text longer than a string holds is kept whole.
+/// so text longer than a string holds is kept whole. One made with `max`
+/// or `clamp` is a number in the header, worked out when the program is
+/// compiled, and so is a `Range` that reads it.
 #[test]
 fn keeps_constants_in_their_lengths() {
     run_program("constant_constraints");
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/constant_constraints");
+    let output = generate(&source, "test", "constant_constraints_c");
+    let header = fs::read_to_string(output.join("program.h")).expect("program.h");
+    let program = fs::read_to_string(output.join("program.c")).expect("program.c");
+
+    assert!(
+        header.contains("#define Constants_WIDEST (300L)"),
+        "{header}"
+    );
+    assert!(header.contains("#define Constants_LAST (320L)"), "{header}");
+
+    let init = function_body(&program, "void croft_init(void)");
+    assert!(!init.contains("Constants_WIDEST"), "{init}");
+    assert!(!init.contains("Constants_LAST"), "{init}");
+
+    let at_most = function_body(&program, "void Constants_at_most(");
+    assert!(!at_most.contains("Constants_WIDEST"), "{at_most}");
+
+    fs::remove_dir_all(output).ok();
 }
 
 /// A constant whose value `croft check` can't work out is checked against

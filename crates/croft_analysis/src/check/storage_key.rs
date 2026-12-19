@@ -3,9 +3,13 @@
 //! cut short to leave room for the identity's digits, so two repositories
 //! can start their keys the same way and overwrite each other's aggregates.
 
-use croft_syntax::ast::{BinaryOp, Expr, ExprKind, Identifier, Path, UnaryOp};
+use croft_syntax::ast::{Argument, BinaryOp, Expr, ExprKind, Identifier, Path, UnaryOp};
 
+use super::data::expr_path;
+use super::known::Known;
+use super::numbers::number_function;
 use super::{Checker, Resolved, Scope};
+use crate::standard::standard_context_of;
 use crate::symbols::SymbolKind;
 use crate::types::Type;
 
@@ -61,12 +65,22 @@ impl<'a> Checker<'a> {
 
     /// The value of a whole-number expression made of literals and
     /// constants, looked up from `scope`, or `None` when it isn't one or
-    /// goes past the 32 bits of an `Int`.
+    /// goes past the 32 bits of an `Int`. Storage keys are worked out from
+    /// this, so what it knows must never change: a key saved under one
+    /// length must still be found.
     pub(super) fn whole_number(&self, scope: &Scope, value: &Expr) -> Option<i64> {
-        self.worked_out(scope, value, &mut Vec::new())
+        self.worked_out(scope, value, &mut Vec::new(), false)
     }
 
-    /// The value of `value`, like `whole_number`. `using` holds the context
+    /// `whole_number`, also working out calls to `Std.Numbers`' functions,
+    /// such as `max(300, COLUMNS * 8)`, so code generation can write a
+    /// constant made with one as a number.
+    pub(super) fn folded_whole_number(&self, scope: &Scope, value: &Expr) -> Option<i64> {
+        self.worked_out(scope, value, &mut Vec::new(), true)
+    }
+
+    /// The value of `value`, like `whole_number`, and like
+    /// `folded_whole_number` when `fold` is set. `using` holds the context
     /// and name of each constant whose value is being worked out on the way
     /// here, so one that comes back round to itself has no value instead of
     /// never ending. `croft check` reports those circles, but it works out
@@ -82,21 +96,25 @@ impl<'a> Checker<'a> {
         scope: &Scope,
         value: &Expr,
         using: &mut Vec<(String, String)>,
+        fold: bool,
     ) -> Option<i64> {
         match &value.kind {
             ExprKind::Int(_) if self.is_float(value) => None,
             ExprKind::Binary(..) if self.decimal_places(value).is_some() => None,
             ExprKind::Int(number) => Some(*number),
             ExprKind::Unary(op, operand) => {
-                whole_unary(*op, self.worked_out(scope, operand, using)?)
+                whole_unary(*op, self.worked_out(scope, operand, using, fold)?)
             }
             ExprKind::Binary(op, left, right) => {
                 let (left, right) = (
-                    self.worked_out(scope, left, using)?,
-                    self.worked_out(scope, right, using)?,
+                    self.worked_out(scope, left, using, fold)?,
+                    self.worked_out(scope, right, using, fold)?,
                 );
 
                 whole_binary(*op, left, right)
+            }
+            ExprKind::Call(callee, arguments) if fold => {
+                self.number_call(scope, (callee, arguments), using, value)
             }
             ExprKind::Name(name) => {
                 let path = Path {
@@ -122,7 +140,9 @@ impl<'a> Checker<'a> {
                     return None;
                 }
 
-                if let Some(number) = self.constant_values.borrow().get(&named) {
+                let kept = (named.clone(), fold);
+
+                if let Some(number) = self.constant_values.borrow().get(&kept) {
                     return *number;
                 }
 
@@ -134,14 +154,55 @@ impl<'a> Checker<'a> {
                     instance: None,
                 };
 
-                using.push(named.clone());
-                let number = self.worked_out(&scope, &constant.value, using);
+                using.push(named);
+                let number = self.worked_out(&scope, &constant.value, using, fold);
                 using.pop();
 
-                self.constant_values.borrow_mut().insert(named, number);
+                self.constant_values.borrow_mut().insert(kept, number);
 
                 number
             }
+            _ => None,
+        }
+    }
+
+    /// A call to one of `Std.Numbers`' functions, such as `max` or `clamp`,
+    /// with whole numbers worked out as `worked_out` does, as `croft check`
+    /// works it out. `None` for any other call, a `Decimal` or `Float`, or
+    /// one with no answer in 32 bits.
+    fn number_call(
+        &self,
+        scope: &Scope,
+        (callee, arguments): (&Expr, &[Argument]),
+        using: &mut Vec<(String, String)>,
+        value: &Expr,
+    ) -> Option<i64> {
+        if self.decimal_places(value).is_some() || self.is_float(value) {
+            return None;
+        }
+
+        let path = expr_path(callee)?;
+
+        // A function of the program's own with the same name is called instead.
+        if self.find_path(scope, &path).is_some() {
+            return None;
+        }
+
+        let name = path.text();
+
+        if standard_context_of(&name) != Some("Std.Numbers") {
+            return None;
+        }
+
+        let given: Vec<Known> = (arguments.iter())
+            .map(|argument| {
+                let number = self.worked_out(scope, &argument.value, using, true)?;
+                Some(Known::int(number))
+            })
+            .collect::<Option<_>>()?;
+
+        match number_function(&name, &given)? {
+            Known::Number { units, places: 0 } => whole(i64::try_from(units).ok()?),
             _ => None,
         }
     }

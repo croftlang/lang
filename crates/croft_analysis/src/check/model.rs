@@ -222,10 +222,12 @@ impl<'a> Model<'a> {
             .copied()
     }
 
-    /// The value of a whole-number expression made of literals and
-    /// constants, looked up from `context`.
+    /// The value of a whole-number expression made of literals, constants
+    /// and calls to `Std.Numbers`' functions, such as `max(300, COLUMNS *
+    /// 8)`, looked up from `context`.
     pub fn whole_number(&self, context: &str, value: &Expr) -> Option<i64> {
-        self.checker.whole_number(&self.scope(context, None), value)
+        self.checker
+            .folded_whole_number(&self.scope(context, None), value)
     }
 
     /// Whether `value`, looked up from `context`, is known when the program
