@@ -42,7 +42,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         self.set_fields(&temp, ty, fields);
-        self.check_fields(&temp, ty);
+        self.check_made_fields(&temp, ty, &given_values(fields));
 
         temp
     }
@@ -230,7 +230,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                 continue;
             }
 
-            self.write_field(owner, target, name, &value);
+            self.write_given_field(owner, target, name, &value, given.value.as_ref());
             self.copy_advice = outer_advice;
         }
     }
@@ -255,7 +255,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         self.set_fields(place, &made, fields);
-        self.check_fields(place, &made);
+        self.check_made_fields(place, &made, &given_values(fields));
         true
     }
 
@@ -382,4 +382,12 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         temp
     }
+}
+
+/// Each field given in a record and the expression written for it, which
+/// is `None` for shorthand, `{ day }`.
+fn given_values(fields: &[FieldValue]) -> Vec<(&str, Option<&Expr>)> {
+    (fields.iter())
+        .map(|given| (given.name.name.as_str(), given.value.as_ref()))
+        .collect()
 }

@@ -1,0 +1,71 @@
+// Values made from numbers `croft check` works out, which it has already
+// checked against their constraints, so the program doesn't check them
+// again. The same types made from a number worked out while the program
+// runs are still checked.
+context Known
+
+error WrongAnswer
+
+const SPACE: Int = 32
+const LAST: Int = 255
+
+value Tile: Int where Range(0, LAST)
+
+value Small: Int where Range(1, 40)
+
+value Pair {
+  low: Int where Range(0, 255)
+  wide: Int where Range(1, 40) = 20
+}
+
+identity CrateId for Crate: Int where Range(1, 99)
+
+aggregate Crate {
+  id: CrateId
+}
+
+fn check(holds: Bool): Result<Unit, WrongAnswer> = {
+  if holds {
+    Ok(Unit)
+  }
+  Err(WrongAnswer)
+}
+
+fn space(): Tile = Tile(SPACE)
+
+fn last_but_space(): Tile = Tile(LAST - SPACE)
+
+fn small(): Small = Small(SPACE + 1)
+
+fn pair(): Pair = Pair { low: SPACE, wide: SPACE }
+
+fn started(): Pair = Pair { low: LAST }
+
+fn crate_id(): CrateId = CrateId(SPACE)
+
+// The same types, from a number the caller gives.
+fn any_tile(number: Int): Tile = Tile(number)
+
+fn any_small(number: Int): Small = Small(number)
+
+fn any_pair(number: Int): Pair = Pair { low: number, wide: number }
+
+fn any_crate_id(number: Int): CrateId = CrateId(number)
+
+service Check {
+  calls { Arguments }
+
+  fn run(): Result<Unit, WrongAnswer> = {
+    let given = Arguments.all().length()
+    check(space().value == 32)?
+    check(last_but_space().value == 223)?
+    check(small().value == 33)?
+    check(pair() == Pair { low: 32, wide: 32 })?
+    check(started().wide == 20)?
+    check(crate_id().value == 32)?
+    check(any_tile(given + 8).value == 8)?
+    check(any_small(given + 8).value == 8)?
+    check(any_pair(given + 8).low == 8)?
+    check(any_crate_id(given + 8).value == 8)
+  }
+}

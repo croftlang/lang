@@ -26,6 +26,17 @@ impl<'g, 'a> Writer<'g, 'a> {
             return temp;
         }
 
+        // A whole number where a single-value type is expected is wrapped
+        // knowing what it was worked out from.
+        if let Some(inner) = self.gen.model.single_value_inner(want) {
+            let made = self.type_of(value, Some(want));
+
+            if inner == Type::Int && made == Type::Int {
+                let c = self.value(value, &inner);
+                return self.wrap_single_value(c, want, Some(value));
+            }
+        }
+
         let (c, ty) = self.eval(value, Some(want));
         self.convert(c, &ty, want)
     }
@@ -235,7 +246,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         if let Some(inner) = self.gen.model.single_value_inner(to) {
             if inner != *to && self.gen.c_type(from) != self.gen.c_type(to) {
                 let value = self.convert(c, from, &inner);
-                return self.wrap_single_value(value, to);
+                return self.wrap_single_value(value, to, None);
             }
         }
 
@@ -533,8 +544,10 @@ impl<'g, 'a> Writer<'g, 'a> {
     }
 
     /// A single-value type around `value`, checked against its constraints:
-    /// `Score(120)`, or `120` where a `Score` is expected.
-    pub fn wrap_single_value(&mut self, value: String, ty: &Type) -> String {
+    /// `Score(120)`, or `120` where a `Score` is expected. `given` is the
+    /// expression `value` was worked out from, when there is one: a value
+    /// `croft check` knows keeps the constraints isn't checked again.
+    pub fn wrap_single_value(&mut self, value: String, ty: &Type, given: Option<&Expr>) -> String {
         let temp = self.temp(ty);
 
         let owner = match ty {
@@ -542,8 +555,8 @@ impl<'g, 'a> Writer<'g, 'a> {
             _ => None,
         };
 
-        self.write_field(owner.as_ref(), &temp, "value", &value);
-        self.check_fields(&temp, ty);
+        self.write_given_field(owner.as_ref(), &temp, "value", &value, given);
+        self.check_made_fields(&temp, ty, &[("value", given)]);
 
         temp
     }

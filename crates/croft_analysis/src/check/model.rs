@@ -217,6 +217,29 @@ impl<'a> Model<'a> {
             .is_some()
     }
 
+    /// Whether `croft check` has worked out `value`, looked up from
+    /// `context`, and found that it keeps `used`, a constraint written on
+    /// `owner`, such as one of its fields'. It reports a value it knows
+    /// breaks one, so a value it knows keeps one needs no check while the
+    /// program runs.
+    pub fn known_to_keep(
+        &self,
+        context: &str,
+        value: &Expr,
+        owner: &Resolved,
+        used: &ConstraintUse,
+    ) -> bool {
+        let scope = self.scope(context, None);
+
+        let Some(known) = (self.checker).known_value(&scope, &Bindings::new(), value) else {
+            return false;
+        };
+
+        let scope = self.checker.scope_of(owner);
+
+        (self.checker).keeps_constraint(&scope, &Bindings::new(), used, &known) == Some(true)
+    }
+
     /// The value of `value`, looked up from `context`, as a whole number of
     /// the smallest units of a `Decimal` with `places` places, when it's
     /// known and fits: 2.50 is 250 with two. Whole numbers are worked out

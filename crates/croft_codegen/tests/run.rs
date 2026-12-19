@@ -3192,6 +3192,43 @@ fn reads_and_sets_known_places() {
     fs::remove_dir_all(output).ok();
 }
 
+/// A single-value type, a value's fields or an identity made from a number
+/// `croft check` works out, such as `Tile(SPACE)`, was checked against its
+/// constraints by `croft check`, so the C doesn't check it again. The same
+/// types made from a number given while the program runs are checked.
+#[test]
+fn makes_values_from_known_numbers_with_no_checks() {
+    run_program("known_values");
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/known_values");
+    let checked = generate(&source, "test", "known_values_c");
+    let program = fs::read_to_string(checked.join("program.c")).expect("program.c");
+
+    for known in [
+        "Known_space(",
+        "Known_last_but_space(",
+        "Known_small(",
+        "Known_pair(",
+        "Known_started(",
+        "Known_crate_id(",
+    ] {
+        let body = function_body(&program, &format!("void {known}"));
+        assert!(!body.to_lowercase().contains("check"), "{body}");
+    }
+
+    for given in [
+        "Known_any_tile(",
+        "Known_any_small(",
+        "Known_any_pair(",
+        "Known_any_crate_id(",
+    ] {
+        let body = function_body(&program, &format!("void {given}"));
+        assert!(body.to_lowercase().contains("check"), "{body}");
+    }
+
+    fs::remove_dir_all(checked).ok();
+}
+
 /// A place a list is known to have is read with no option and no test that
 /// it's there, and set with no guard.
 #[test]

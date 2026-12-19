@@ -4,7 +4,7 @@
 use croft_analysis::symbols::SymbolKind;
 use croft_analysis::types::Resolved;
 use croft_analysis::{Meaning, Type};
-use croft_syntax::ast::{Argument, Expr, ExprKind};
+use croft_syntax::ast::{Argument, ConstraintUse, Expr, ExprKind};
 
 use super::block::is_plain_read;
 use super::map::sets_nothing;
@@ -223,9 +223,9 @@ impl<'g, 'a> Writer<'g, 'a> {
                 .single_value_inner(ty)
                 .unwrap_or(Type::Unknown);
 
-            let value = arguments.first().map(|argument| &argument.value);
-            let value = value.map_or("0".to_string(), |value| self.value(value, &inner));
-            return self.wrap_single_value(value, ty);
+            let given = arguments.first().map(|argument| &argument.value);
+            let value = given.map_or("0".to_string(), |value| self.value(value, &inner));
+            return self.wrap_single_value(value, ty, given);
         }
 
         if found.kind == SymbolKind::Identity {
@@ -298,11 +298,17 @@ impl<'g, 'a> Writer<'g, 'a> {
         let held = self.temp(&inner);
         self.line(format!("{held} = {value};"));
 
+        // A number `croft check` knows keeps a constraint isn't checked again.
+        let model = &self.gen.model;
+        let unknown: Vec<&ConstraintUse> = (constraints.iter())
+            .filter(|used| !model.known_to_keep(&self.context, &argument.value, found, used))
+            .collect();
+
         // Named as a single-value type's check is: `TrackingId: value`.
         let what = format!("{}: value", found.name);
         let context = std::mem::replace(&mut self.context, found.context.clone());
 
-        for constraint in constraints {
+        for constraint in unknown {
             self.check_constraint(&held, &inner, constraint, &what);
         }
 

@@ -486,6 +486,63 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
     }
 
+    /// Checks a value just made in `value` from `given`, the value of each
+    /// field it was given, as `check_fields` does. When `croft check` has
+    /// worked out every field that has a constraint and found it keeps
+    /// them all, there's nothing left to check while the program runs, so
+    /// `Tile(SPACE)` or `Area { width: COLUMNS, ... }` writes no check.
+    pub fn check_made_fields(&mut self, value: &str, ty: &Type, given: &[(&str, Option<&Expr>)]) {
+        if self.keeps_known_constraints(ty, given) {
+            return;
+        }
+
+        self.check_fields(value, ty);
+    }
+
+    /// Whether every constraint on the fields of `ty` is one `croft check`
+    /// worked out and found kept by the value `given` for that field, or
+    /// by its starting value when it's left out. A value with invariants,
+    /// or with constraints inside a field's type, is always checked.
+    fn keeps_known_constraints(&self, ty: &Type, given: &[(&str, Option<&Expr>)]) -> bool {
+        let Type::Named(named) = ty else {
+            return false;
+        };
+
+        if !self.gen.value_invariants(named).is_empty() {
+            return false;
+        }
+
+        for (name, _, field) in self.gen.model.fields(named) {
+            if has_contents_constraint(&field.ty) {
+                return false;
+            }
+
+            if field.constraints.is_empty() {
+                continue;
+            }
+
+            // A starting value is written where the type is declared.
+            let (context, value) = match given.iter().find(|(field, _)| *field == name) {
+                Some((_, value)) => (self.context.as_str(), *value),
+                None => (named.context.as_str(), field.value.as_ref()),
+            };
+
+            let Some(value) = value else {
+                return false;
+            };
+
+            let model = &self.gen.model;
+
+            if !(field.constraints.iter())
+                .all(|used| model.known_to_keep(context, value, named, used))
+            {
+                return false;
+            }
+        }
+
+        true
+    }
+
     /// Checks a variant just built in `value` against the constraints of its
     /// fields. A variant that stands for an error
     /// declared on its own keeps that error's constraints.
