@@ -188,3 +188,15 @@ void croft_string_to_bytes(croft_string_view text, unsigned char *out, croft_len
     *length = count;
     CROFT_CHECK(count == text.length, "text is longer than bytes can hold");
 }
+
+/* Points a croft_bytes_writer at Bytes of any size, emptied, for a native
+   that fills them. The writer is filled in through a pointer rather than
+   given back: it takes six bytes on an 8-bit machine, and cc65 can't give
+   back a struct of that size. */
+void croft_bytes_writer_to(unsigned char *items, croft_length *length, croft_length capacity, croft_bytes_writer *out)
+{
+    out->items = items;
+    out->length = length;
+    out->capacity = capacity;
+    *length = 0;
+}

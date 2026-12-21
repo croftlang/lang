@@ -38,14 +38,6 @@ impl<'a> Generator<'a> {
             Type::Bytes | Type::SizedBytes(_) => one(format!(
                 "croft_debug_bytes(CROFT_BYTES_VIEW({place}), {debug});"
             )),
-            Type::Named(named) if named.kind == SymbolKind::Identity => vec![
-                format!(
-                    "croft_debug_text({debug}, {});",
-                    self.c_text(&format!("{}(", named.name))
-                ),
-                format!("croft_debug_int((croft_int) {place}, {debug});"),
-                format!("croft_debug_text({debug}, \")\");"),
-            ],
             Type::List(_)
             | Type::SizedList(..)
             | Type::Map(..)
@@ -58,11 +50,9 @@ impl<'a> Generator<'a> {
                 "croft_debug_text({debug}, {});",
                 self.c_text(&format!("<{}>", signature.name))
             )),
-            Type::Unknown
-            | Type::Port(_)
-            | Type::Repository(_)
-            | Type::Channel(_)
-            | Type::Next(_) => one(format!("croft_debug_text({debug}, \"?\");")),
+            Type::Unknown | Type::Port(_) | Type::Channel(_) | Type::Next(_) => {
+                one(format!("croft_debug_text({debug}, \"?\");"))
+            }
         }
     }
 
@@ -198,7 +188,7 @@ impl<'a> Generator<'a> {
         out
     }
 
-    /// Writes a value, entity, aggregate or event, `Dose { mg: 250 }`, or
+    /// Writes a value, `Dose { mg: 250 }`, or
     /// a single value, `Score(5)`.
     fn debug_record(&self, named: &Resolved, ty: &Type, name: &str) -> String {
         let fields: Vec<(String, String, Type)> = (self.struct_fields(named).into_iter())

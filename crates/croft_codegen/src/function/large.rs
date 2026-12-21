@@ -251,7 +251,7 @@ impl Writer<'_, '_> {
     ) -> Option<String> {
         let makes_list = matches!(
             name,
-            "remove" | "filter" | "map" | "reverse" | "drop" | "take" | "unique"
+            "filter" | "map" | "reverse" | "drop" | "take" | "unique"
         );
 
         let (target, wanted) = into?;

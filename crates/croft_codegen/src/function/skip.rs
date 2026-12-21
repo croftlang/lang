@@ -144,7 +144,7 @@ impl<'g, 'a> Writer<'g, 'a> {
     }
 
     /// Whether `call`, a call to a function declared in Croft, can be
-    /// skipped: a function or translation with no type parameters and no
+    /// skipped: a function with no type parameters and no
     /// constraint on its parameters or result, given arguments that can be
     /// skipped, whose body can be skipped too.
     fn calls_quietly(&self, call: &Expr, arguments: &[Argument], calls: usize) -> bool {
@@ -152,7 +152,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             return false;
         };
 
-        let is_function = matches!(found.kind, SymbolKind::Function | SymbolKind::Translation);
+        let is_function = matches!(found.kind, SymbolKind::Function);
 
         let Some(decl) = self.gen.function_decl(found).filter(|_| is_function) else {
             return false;

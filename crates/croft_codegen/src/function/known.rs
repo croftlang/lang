@@ -16,7 +16,6 @@ use croft_analysis::{Meaning, Type};
 use croft_syntax::ast::{Argument, ConstraintUse, Expr, ExprKind};
 
 use super::{usage, Writer};
-use crate::program::constraints::owner_aggregate;
 use crate::types::bounds::list_item;
 use crate::types::constant::evaluate;
 
@@ -37,9 +36,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                 // one back, so the list it gives has at least that many.
                 if let Some(Meaning::Declared(found)) = self.gen.facts.meaning(list.id) {
                     let decl = self.gen.checked_result(found)?;
-                    let written = (found.context.as_str(), None);
-
-                    return self.fewest_allowed(written, &decl.return_constraints);
+                    return self.fewest_allowed(&found.context, &decl.return_constraints);
                 }
 
                 // `set` changes one item, so the list keeps every place it had.
@@ -69,24 +66,23 @@ impl<'g, 'a> Writer<'g, 'a> {
                 let fields = self.gen.model.fields(&owner);
                 let (_, _, declared) = fields.iter().find(|(name, _, _)| *name == field.name)?;
 
-                let written = (owner.context.as_str(), owner_aggregate(&owner));
-                self.fewest_allowed(written, &declared.constraints)
+                self.fewest_allowed(&owner.context, &declared.constraints)
             }
             _ => None,
         }
     }
 
     /// The fewest items the built-in `Length` among `constraints` allows,
-    /// when it's known now. They were written in a context and maybe inside
-    /// an aggregate, where their names are looked up.
+    /// when it's known now. They were written in `context`, where their
+    /// names are looked up.
     pub(super) fn fewest_allowed(
         &self,
-        (context, aggregate): (&str, Option<&str>),
+        context: &str,
         constraints: &[ConstraintUse],
     ) -> Option<i64> {
         let length = constraints.iter().find(|constraint| {
             let declared = (self.gen.model)
-                .resolve(context, aggregate, &constraint.name)
+                .resolve(context, None, &constraint.name)
                 .is_some_and(|found| found.kind == SymbolKind::Constraint);
 
             !constraint.each && !declared && constraint.name.text() == "Length"
@@ -117,8 +113,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                 continue;
             }
 
-            let here = (self.context.as_str(), self.aggregate.as_deref());
-            let fewest = self.fewest_allowed(here, constraints);
+            let fewest = self.fewest_allowed(&self.context, constraints);
 
             if let Some((c, _)) = self.lookup(name) {
                 self.note_fewest(&c, fewest);
@@ -146,9 +141,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             return;
         }
 
-        let here = (self.context.as_str(), self.aggregate.as_deref());
-
-        let checked = self.fewest_allowed(here, constraints);
+        let checked = self.fewest_allowed(&self.context, constraints);
 
         let made = (usage::only_items_set(rest, name))
             .then(|| self.fewest_items(value))
@@ -161,12 +154,7 @@ impl<'g, 'a> Writer<'g, 'a> {
     /// has: every value it can be is at least zero and below both the
     /// fewest items the list holds and the most its C array holds.
     pub(super) fn has_place(&self, list: &Expr, place: &Expr, list_type: &Type) -> bool {
-        let Some(item) = list_item(list_type) else {
-            return false;
-        };
-
-        // A list of entities is read by identity rather than by place.
-        if self.identity_field(item).is_some() {
+        if list_item(list_type).is_none() {
             return false;
         }
 

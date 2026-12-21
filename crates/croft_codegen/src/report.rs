@@ -30,7 +30,7 @@ pub struct SizeReport {
     /// Where the three sizes above come from: the target's compiler or
     /// its settings in `croft.toml`.
     pub layout_source: LayoutSource,
-    /// Each aggregate, entity and value, largest first.
+    /// Each value, largest first.
     pub types: Vec<TypeSize>,
     /// The functions whose own variables take the most stack, largest first.
     pub frames: Vec<FrameSize>,
@@ -65,15 +65,12 @@ impl SizeReport {
     }
 }
 
-/// The bytes one aggregate, entity or value takes.
+/// The bytes one value takes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TypeSize {
-    /// The type with its context, such as `Shop.Shelf`.
+    /// The type with its context, such as `Snake.Game`.
     pub name: String,
     pub in_memory: i64,
-    /// The bytes a repository's aggregate takes when saved, for one that
-    /// has a repository.
-    pub stored: Option<i64>,
 }
 
 /// The bytes the variables at the top of one generated C function take.
@@ -252,31 +249,19 @@ pub(crate) fn generate_with_defaults(
 }
 
 impl<'a> Generator<'a> {
-    /// Each aggregate, entity and value, in memory and, for a repository's
-    /// aggregate, saved.
+    /// Each value, in memory.
     fn type_sizes(&self) -> Vec<TypeSize> {
         let mut types = Vec::new();
 
-        for kind in [SymbolKind::Aggregate, SymbolKind::Entity, SymbolKind::Value] {
-            for named in self.model.all(kind) {
-                if named.context.starts_with("Std.") {
-                    continue;
-                }
-
-                let ty = Type::Named(named.clone());
-                let stored = (kind == SymbolKind::Aggregate
-                    && self
-                        .storages
-                        .keys()
-                        .any(|r| self.model.repository_aggregate(r).as_ref() == Some(&named)))
-                .then(|| 4 + self.serialized_size(&ty));
-
-                types.push(TypeSize {
-                    name: format!("{}.{}", named.context, named.name),
-                    in_memory: self.memory_size(&ty),
-                    stored,
-                });
+        for named in self.model.all(SymbolKind::Value) {
+            if named.context.starts_with("Std.") {
+                continue;
             }
+
+            types.push(TypeSize {
+                name: format!("{}.{}", named.context, named.name),
+                in_memory: self.memory_size(&Type::Named(named.clone())),
+            });
         }
 
         types.sort_by(|a, b| b.in_memory.cmp(&a.in_memory).then(a.name.cmp(&b.name)));

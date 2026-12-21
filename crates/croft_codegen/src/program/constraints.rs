@@ -1,13 +1,13 @@
 //! Run-time checks of `where` constraints: on a function's arguments when it
 //! starts, but for any `Range` every call proved (see `proven_ranges.rs`),
-//! on a port or repository operation's arguments when it is called, on its
+//! on a port operation's arguments when it is called, on its
 //! result before it returns, on a value's fields when it is built and
 //! against its invariants, on a variant's fields when it is built, and of a
 //! port's contract when an adapter's operation starts. Each check is written
 //! as a function of its own, and later into the one place that calls it when
 //! only one does (see `inline_checks.rs`).
 
-use croft_analysis::symbols::{split_name, SymbolKind};
+use croft_analysis::symbols::SymbolKind;
 use croft_analysis::types::Resolved;
 use croft_analysis::{Type, VariantInfo};
 use croft_syntax::ast::{ConstraintUse, Expr, Invariant, TypeExpr};
@@ -24,18 +24,7 @@ pub type Checked<'c> = (String, Type, &'c [ConstraintUse], Option<&'c TypeExpr>)
 /// Where a check's constraints are looked up, and how its messages name things.
 pub struct CheckPlace<'r> {
     pub context: &'r str,
-    pub aggregate: Option<&'r str>,
     pub label: &'r str,
-}
-
-/// The aggregate a value, entity, aggregate or event's fields were declared
-/// inside, if any: `Pack` for `Pack` and `Pack.Item`.
-pub(crate) fn owner_aggregate(named: &Resolved) -> Option<&str> {
-    match split_name(&named.name) {
-        Some((aggregate, _)) => Some(aggregate),
-        None if named.kind == SymbolKind::Aggregate => Some(&named.name),
-        None => None,
-    }
 }
 
 impl<'a> Generator<'a> {
@@ -54,7 +43,7 @@ impl<'a> Generator<'a> {
         self.operation_check(function, place, parameters, &arguments)
     }
 
-    /// A function that checks each argument of a port or repository operation
+    /// A function that checks each argument of a port operation
     /// against the constraints of its parameters, and the call to it with
     /// `arguments`, when any parameter has constraints. The messages name the
     /// port's operation and its parameters, whatever an adapter calls them.
@@ -238,7 +227,6 @@ impl<'a> Generator<'a> {
 
         let place = CheckPlace {
             context: &named.context,
-            aggregate: owner_aggregate(named),
             label: &named.name,
         };
 
@@ -313,7 +301,6 @@ impl<'a> Generator<'a> {
 
         let place = CheckPlace {
             context: &named.context,
-            aggregate: owner_aggregate(named),
             label: &named.name,
         };
 
@@ -399,7 +386,6 @@ impl<'a> Generator<'a> {
 
         let place = CheckPlace {
             context: &declared.context,
-            aggregate: owner_aggregate(owner),
             label: &label,
         };
 
@@ -423,8 +409,7 @@ impl<'a> Generator<'a> {
     }
 
     /// The invariants of a value declared in its context, which every one
-    /// the program makes or reads back keeps. Other types have none kept
-    /// this way: an aggregate's fail its commands instead.
+    /// the program makes keeps. Other types have none.
     pub(crate) fn value_invariants(&self, named: &Resolved) -> Vec<Invariant> {
         if named.kind != SymbolKind::Value {
             return Vec::new();
@@ -437,8 +422,7 @@ impl<'a> Generator<'a> {
 
     /// A writer for the body of a check function at `place`.
     fn check_writer(&self, place: &CheckPlace) -> Writer<'_, 'a> {
-        let mut writer = Writer::new(self, place.context, Returns::Nothing);
-        writer.aggregate = place.aggregate.map(str::to_string);
+        let writer = Writer::new(self, place.context, Returns::Nothing);
         writer
     }
 
@@ -477,6 +461,37 @@ impl<'a> Generator<'a> {
 }
 
 impl<'g, 'a> Writer<'g, 'a> {
+    /// A C expression that's true when `value`, a value of `found`, keeps
+    /// `invariant`, or `None` when it names no constraint.
+    pub(crate) fn invariant_holds(
+        &mut self,
+        found: &Resolved,
+        invariant: &Invariant,
+        value: &str,
+    ) -> Option<String> {
+        let constraint = self
+            .gen
+            .model
+            .resolve(&found.context, None, &invariant.constraint.name);
+        let constraint = constraint.filter(|c| c.kind == SymbolKind::Constraint)?;
+
+        let rest: Vec<(String, Type)> = (self.gen.parameters_of(&constraint).into_iter())
+            .skip(1)
+            .collect();
+
+        let arguments: Vec<croft_syntax::ast::Argument> = (invariant.constraint.arguments.iter())
+            .map(|value| croft_syntax::ast::Argument {
+                name: None,
+                value: value.clone(),
+            })
+            .collect();
+
+        let mut passed = vec![(format!("&{value}"), Type::Named(found.clone()))];
+        passed.extend(self.pass_to_constraint(&arguments, &rest));
+
+        Some(self.call_constraint(&constraint, passed, None))
+    }
+
     /// Checks a value just built against its type's field constraints.
     pub fn check_fields(&mut self, value: &str, ty: &Type) {
         let Type::Named(named) = ty else { return };

@@ -172,7 +172,7 @@ fn each_set_in(value: &Expr, visit: &mut dyn FnMut(&Identifier, &Expr)) {
                 .iter()
                 .for_each(|argument| inside(&argument.value));
         }
-        ExprKind::Record(_, fields) | ExprKind::Emit(_, fields) => {
+        ExprKind::Record(_, fields) => {
             fields
                 .iter()
                 .filter_map(|f| f.value.as_ref())
@@ -205,13 +205,6 @@ fn each_set_in(value: &Expr, visit: &mut dyn FnMut(&Identifier, &Expr)) {
             inside(subject);
             arms.iter().for_each(|arm| inside(&arm.value));
         }
-        ExprKind::Issue(issue) => {
-            inside(&issue.target);
-            issue
-                .arguments
-                .iter()
-                .for_each(|argument| inside(&argument.value));
-        }
     }
 }
 
@@ -233,12 +226,10 @@ pub fn uses(value: &Expr, name: &str) -> bool {
             uses(callee, name) || any_uses(arguments.iter().map(|a| &a.value), name)
         }
         ExprKind::Native(_, arguments) => any_uses(arguments.iter().map(|a| &a.value), name),
-        ExprKind::Record(_, fields) | ExprKind::Emit(_, fields) => {
-            fields.iter().any(|f| match &f.value {
-                Some(value) => uses(value, name),
-                None => f.name.name == name,
-            })
-        }
+        ExprKind::Record(_, fields) => fields.iter().any(|f| match &f.value {
+            Some(value) => uses(value, name),
+            None => f.name.name == name,
+        }),
         ExprKind::With(base, fields) => {
             uses(base, name)
                 || fields.iter().any(|f| {
@@ -262,9 +253,6 @@ pub fn uses(value: &Expr, name: &str) -> bool {
             uses(subject, name) || arms.iter().any(|arm| uses(&arm.value, name))
         }
         ExprKind::Block(statements) => statements_use(statements, name),
-        ExprKind::Issue(issue) => {
-            uses(&issue.target, name) || any_uses(issue.arguments.iter().map(|a| &a.value), name)
-        }
         ExprKind::Loop(counter, body) => {
             let constraints = counter.iter().flat_map(|counter| &counter.constraints);
             let arguments = constraints.flat_map(|constraint| &constraint.arguments);
@@ -322,9 +310,7 @@ pub fn has_guard(value: &Expr) -> bool {
             has_guard(callee) || arguments.iter().any(|a| has_guard(&a.value))
         }
         ExprKind::Native(_, arguments) => arguments.iter().any(|a| has_guard(&a.value)),
-        ExprKind::Record(_, fields) | ExprKind::Emit(_, fields) => {
-            fields.iter().flat_map(|f| &f.value).any(has_guard)
-        }
+        ExprKind::Record(_, fields) => fields.iter().flat_map(|f| &f.value).any(has_guard),
         ExprKind::With(base, fields) => {
             has_guard(base) || fields.iter().flat_map(|f| &f.value).any(has_guard)
         }
@@ -345,9 +331,6 @@ pub fn has_guard(value: &Expr) -> bool {
                 has_guard(value)
             }
         }),
-        ExprKind::Issue(issue) => {
-            has_guard(&issue.target) || issue.arguments.iter().any(|a| has_guard(&a.value))
-        }
     }
 }
 
@@ -377,9 +360,7 @@ pub fn any_expr(value: &Expr, test: &mut dyn FnMut(&Expr) -> bool) -> bool {
             inside(callee) || arguments.iter().any(|argument| inside(&argument.value))
         }
         ExprKind::Native(_, arguments) => arguments.iter().any(|argument| inside(&argument.value)),
-        ExprKind::Record(_, fields) | ExprKind::Emit(_, fields) => {
-            fields.iter().filter_map(|f| f.value.as_ref()).any(inside)
-        }
+        ExprKind::Record(_, fields) => fields.iter().filter_map(|f| f.value.as_ref()).any(inside),
         ExprKind::With(base, fields) => {
             inside(base) || fields.iter().filter_map(|f| f.value.as_ref()).any(inside)
         }
@@ -401,13 +382,6 @@ pub fn any_expr(value: &Expr, test: &mut dyn FnMut(&Expr) -> bool) -> bool {
                 inside(value)
             }
         }),
-        ExprKind::Issue(issue) => {
-            inside(&issue.target)
-                || issue
-                    .arguments
-                    .iter()
-                    .any(|argument| inside(&argument.value))
-        }
     }
 }
 

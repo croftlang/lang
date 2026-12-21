@@ -6,37 +6,18 @@ use croft_syntax::ast::Expr;
 use super::{Returns, Writer};
 
 impl<'g, 'a> Writer<'g, 'a> {
-    /// Ends the function with an error. A command also undoes its events.
-    /// One that can't fail never gets here: the checker only lets it fail
-    /// with its aggregate's errors, and it has none.
+    /// Ends the function with an error.
     pub fn fail(&mut self, error: &str) {
-        match &self.returns {
-            Returns::Value(Type::Result(..)) => {
-                self.line("out->ok = 0;");
-                self.line(format!("out->error = {error};"));
-            }
-            Returns::Command => {
-                debug_assert!(!self.never_fails, "{} can't fail", self.label);
-
-                if self.undoes_events {
-                    self.line("croft_events_rollback(mark);");
-                }
-
-                self.line("out->ok = 0;");
-                self.line(format!("out->error = {error};"));
-            }
-            _ => {}
+        if let Returns::Value(Type::Result(..)) = &self.returns {
+            self.line("out->ok = 0;");
+            self.line(format!("out->error = {error};"));
         }
 
         self.line("return;");
     }
 
-    /// `value?`. An `issue` or factory call gives back its aggregate alone.
+    /// `value?`.
     pub fn try_value(&mut self, inner: &Expr) -> String {
-        if self.made_aggregate(inner).is_some() {
-            return self.made_into(inner, None);
-        }
-
         let (result, ty) = self.eval(inner, None);
         self.open(format!("if (!{result}.ok)"));
         self.fail(&format!("{result}.error"));

@@ -24,16 +24,6 @@ impl<'a> Generator<'a> {
             .map(|(port, adapter)| (port.clone(), adapter.clone()))
             .collect();
 
-        let storage = self.model.lookup("Std.Storage", "Storage");
-
-        for (repository, adapter) in &self.storages {
-            if self.is_repository_adapter(repository, adapter) {
-                bound.push((repository.clone(), adapter.clone()));
-            } else if let Some(storage) = &storage {
-                bound.push((storage.clone(), adapter.clone()));
-            }
-        }
-
         bound.sort_by_key(|(_, adapter)| c_name(adapter));
         bound.dedup_by(|a, b| a.1 == b.1);
 
@@ -106,7 +96,6 @@ impl<'a> Generator<'a> {
                 writer.own = Some(OwnFields {
                     prefix: format!("{name}_state."),
                     fields: fields.clone(),
-                    owner: None,
                     label: adapter.name.clone(),
                     constraints: constraints.clone(),
                 });
@@ -132,7 +121,6 @@ impl<'a> Generator<'a> {
 
                 let place = CheckPlace {
                     context: &port.context,
-                    aggregate: None,
                     label: &label,
                 };
 
@@ -263,20 +251,5 @@ impl<'a> Generator<'a> {
         let body = operation.and_then(|operation| operation.body.as_ref());
 
         matches!(body.map(|body| &body.kind), Some(ExprKind::Native(..)))
-    }
-
-    /// Whether `adapter` was written for `repository` itself, giving the
-    /// operations it declares, rather than for `Storage`.
-    pub fn is_repository_adapter(&self, repository: &Resolved, adapter: &Resolved) -> bool {
-        let context = &self.program.contexts[&adapter.context];
-
-        let decl = context
-            .adapters
-            .iter()
-            .find(|a| a.name.name == adapter.name);
-
-        let port = decl.and_then(|decl| self.model.resolve(&adapter.context, None, &decl.port));
-
-        port.as_ref() == Some(repository)
     }
 }

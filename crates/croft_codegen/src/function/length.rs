@@ -9,7 +9,6 @@ use croft_analysis::Type;
 use croft_syntax::ast::ConstraintUse;
 
 use super::{Returns, Writer};
-use crate::program::constraints::owner_aggregate;
 use crate::types::bounds::{is_bytes, unbounded};
 use crate::types::constant::evaluate;
 
@@ -30,8 +29,6 @@ pub struct TargetLength {
 struct LengthPlace<'p> {
     /// The context the constraint was written in.
     context: &'p str,
-    /// The aggregate it was written inside, if any.
-    aggregate: Option<&'p str>,
     /// How a message names the place, such as `Kit: items`.
     what: String,
 }
@@ -46,7 +43,6 @@ impl<'g, 'a> Writer<'g, 'a> {
     ) -> Option<TargetLength> {
         let place = LengthPlace {
             context: &self.context,
-            aggregate: self.aggregate.as_deref(),
             what: self.let_label(name),
         };
 
@@ -54,7 +50,7 @@ impl<'g, 'a> Writer<'g, 'a> {
     }
 
     /// The `Length` of what `set name` changes: a `let` name, or an own
-    /// field of an aggregate's command or an adapter.
+    /// field of an adapter.
     pub(super) fn set_length(&self, name: &str) -> Option<TargetLength> {
         if let Some((_, ty)) = self.lookup(name) {
             let constraints = self.let_constraints.get(name)?;
@@ -68,22 +64,20 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         let place = LengthPlace {
             context: &self.context,
-            aggregate: self.aggregate.as_deref(),
             what: format!("{}: {name}", own.label),
         };
 
         self.target_length(&place, constraints, ty)
     }
 
-    /// The `Length` of the field `field` of `owner`, a value, entity,
-    /// aggregate or event, named as its field check names it: `Kit: items`.
+    /// The `Length` of the field `field` of `owner`, a value, named as its
+    /// field check names it: `Kit: items`.
     pub(super) fn field_length(&self, owner: &Resolved, field: &str) -> Option<TargetLength> {
         let fields = self.gen.model.fields(owner);
         let (_, ty, decl) = fields.iter().find(|(name, _, _)| name == field)?;
 
         let place = LengthPlace {
             context: &owner.context,
-            aggregate: owner_aggregate(owner),
             what: format!("{}: {field}", owner.name),
         };
 
@@ -91,7 +85,7 @@ impl<'g, 'a> Writer<'g, 'a> {
     }
 
     /// The `Length` among `constraints` on a place of type `ty` written in
-    /// this writer's context, outside any aggregate, such as an adapter's
+    /// this writer's context, such as an adapter's
     /// field. `what` names the place as its check does: `ListShelf: items`.
     pub fn place_length(
         &self,
@@ -101,7 +95,6 @@ impl<'g, 'a> Writer<'g, 'a> {
     ) -> Option<TargetLength> {
         let place = LengthPlace {
             context: &self.context,
-            aggregate: None,
             what: what.to_string(),
         };
 
@@ -123,7 +116,6 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         let place = LengthPlace {
             context,
-            aggregate: None,
             what: format!("{}: the result", self.result_label()),
         };
 
@@ -141,7 +133,7 @@ impl<'g, 'a> Writer<'g, 'a> {
     ) -> Option<TargetLength> {
         let length = constraints.iter().find(|constraint| {
             let declared = (self.gen.model)
-                .resolve(place.context, place.aggregate, &constraint.name)
+                .resolve(place.context, None, &constraint.name)
                 .is_some_and(|found| found.kind == SymbolKind::Constraint);
 
             !constraint.each && !declared && constraint.name.text() == "Length"

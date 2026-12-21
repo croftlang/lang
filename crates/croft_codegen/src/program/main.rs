@@ -1,6 +1,6 @@
-//! `main`: sets up the program, runs the domain (or the target's `main`
-//! service), and hands the events it raised to policies. If it fails, the program
-//! prints the error's name and stops with exit code 1.
+//! `main`: sets up the program and runs the operation the target's `main`
+//! names. If it fails, the program prints the error's name and stops with
+//! exit code 1.
 
 use croft_analysis::Type;
 
@@ -8,8 +8,8 @@ use crate::names::{c_name, error_code};
 use crate::Generator;
 
 impl<'a> Generator<'a> {
-    /// The C `main`: stores the arguments, runs `croft_init`, then what runs
-    /// first, and hands out the events it raised.
+    /// The C `main`: stores the arguments, runs `croft_init`, then the
+    /// operation the program starts at.
     pub fn main_function(&self) -> String {
         let context = &self.program.contexts[&self.start.context];
 
@@ -34,7 +34,7 @@ impl<'a> Generator<'a> {
 
         format!(
             "int main(int argc, char **argv)\n{{\n    {} result;\n\n    croft_arguments_set(argc, argv);\n    croft_init();\n    \
-             {}(&result);\n    croft_events_dispatch_from(0);\n{failure}    return {status};\n}}\n",
+             {}(&result);\n{failure}    return {status};\n}}\n",
             self.c_type(&result),
             c_name(&self.start)
         )

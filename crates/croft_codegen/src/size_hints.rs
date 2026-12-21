@@ -65,9 +65,7 @@ enum Sentence {
         length: String,
         instead: Option<String>,
         owner: String,
-        field: String,
         adapter: Option<String>,
-        saved: bool,
     },
     /// A field can be given `given`, at `at`, more than the `room` its
     /// type holds.
@@ -130,9 +128,8 @@ impl SizeHint {
                 length,
                 instead,
                 owner,
-                field,
                 adapter,
-                saved,
+                ..
             } => {
                 let instead = (instead.as_ref())
                     .map(|written| format!(" instead of `{written}`"))
@@ -147,12 +144,6 @@ impl SizeHint {
                 if let Some(adapter) = adapter {
                     message += &format!(
                         ". That's exactly what `{adapter}` has now, so adding a value there means raising it"
-                    );
-                }
-
-                if *saved {
-                    message += &format!(
-                        ". `{owner}` is saved, so older saves with a longer `{field}` won't load"
                     );
                 }
 
@@ -381,7 +372,7 @@ impl<'a> Generator<'a> {
         observed.results.insert(function.clone(), widest);
     }
 
-    /// Notes every value, entity, aggregate and enum a value of `ty`
+    /// Notes every value and enum a value of `ty`
     /// holds, itself included, in `outside`.
     pub(crate) fn made_outside(&self, ty: &Type, outside: &mut HashSet<Resolved>) {
         for named in self.types_in(ty) {
@@ -389,7 +380,7 @@ impl<'a> Generator<'a> {
         }
     }
 
-    /// Every value, entity, aggregate and enum a value of `ty` holds,
+    /// Every value and enum a value of `ty` holds,
     /// itself included.
     fn types_in(&self, ty: &Type) -> HashSet<Resolved> {
         let mut found = HashSet::new();
@@ -402,10 +393,7 @@ impl<'a> Generator<'a> {
                         let fields = self.variants(&named).into_iter().flat_map(|v| v.fields);
                         waiting.extend(fields.map(|(_, ty)| ty));
                     }
-                    SymbolKind::Value
-                    | SymbolKind::Entity
-                    | SymbolKind::Aggregate
-                    | SymbolKind::Event => {
+                    SymbolKind::Value => {
                         let fields = self.struct_fields(&named).into_iter();
                         waiting.extend(fields.map(|(_, ty, _)| ty));
                     }
@@ -459,44 +447,38 @@ impl<'a> Generator<'a> {
     /// Every size hint, from `watched`, this writing, and `moved`, the one
     /// with the defaults moved.
     fn hints(&self, watched: &Watched, moved: &Watched) -> Vec<SizeHint> {
-        use SymbolKind::{Aggregate, Entity, Event, Value};
-
-        let saved = self.saved_types();
         let mut hints = Vec::new();
 
         // What each field with the target's default size never holds more
         // than, by its name, when that's known: a setting can't go lower.
         let mut defaults: Given = HashMap::new();
 
-        for kind in [Value, Entity, Aggregate, Event] {
-            for named in self.model.all(kind) {
-                let skipped = named.context.starts_with("Std.")
-                    || self.model.is_error(&Type::Named(named.clone()))
-                    || self.is_single_value(&named);
+        for named in self.model.all(SymbolKind::Value) {
+            let skipped = named.context.starts_with("Std.")
+                || self.model.is_error(&Type::Named(named.clone()))
+                || self.is_single_value(&named);
 
-                if skipped {
-                    continue;
-                }
+            if skipped {
+                continue;
+            }
 
-                for (name, ty, field) in self.model.fields(&named) {
-                    let current = self.own_size(&named, &name).unwrap_or_else(|| ty.clone());
-                    let this = FieldHint {
-                        owner: &named,
-                        variant: None,
-                        name: &name,
-                        ty: &ty,
-                        current,
-                        field,
-                        saved: saved.contains(&named),
-                    };
+            for (name, ty, field) in self.model.fields(&named) {
+                let current = self.own_size(&named, &name).unwrap_or_else(|| ty.clone());
+                let this = FieldHint {
+                    owner: &named,
+                    variant: None,
+                    name: &name,
+                    ty: &ty,
+                    current,
+                    field,
+                };
 
-                    hints.extend(self.field_hints(&this, watched, moved, &mut defaults));
-                }
+                hints.extend(self.field_hints(&this, watched, moved, &mut defaults));
             }
         }
 
         for named in self.model.all(SymbolKind::Enum) {
-            hints.extend(self.variant_hints(&named, watched, moved, &saved, &mut defaults));
+            hints.extend(self.variant_hints(&named, watched, moved, &mut defaults));
         }
 
         hints.extend(self.result_hints(watched, moved));
@@ -521,7 +503,6 @@ impl<'a> Generator<'a> {
         named: &Resolved,
         watched: &Watched,
         moved: &Watched,
-        saved: &HashSet<Resolved>,
         defaults: &mut Given,
     ) -> Vec<SizeHint> {
         if named.context.starts_with("Std.") || self.model.is_error(&Type::Named(named.clone())) {
@@ -555,7 +536,6 @@ impl<'a> Generator<'a> {
                     ty: &checked,
                     current: ty.clone(),
                     field,
-                    saved: saved.contains(named),
                 };
 
                 hints.extend(self.field_hints(&this, watched, moved, defaults));
@@ -695,10 +675,6 @@ impl<'a> Generator<'a> {
             notes.push("no room to add more".to_string());
         }
 
-        if this.saved {
-            notes.push("changes the save format".to_string());
-        }
-
         Some(SizeHint {
             span: this.field.name.span,
             place: self.place(this.field.name.span),
@@ -711,9 +687,7 @@ impl<'a> Generator<'a> {
                 length,
                 instead: written_length,
                 owner: owner_name(this.owner),
-                field: this.name.to_string(),
                 adapter,
-                saved: this.saved,
             },
         })
     }
@@ -1079,14 +1053,6 @@ impl<'a> Generator<'a> {
             .is_some_and(|decl| decl.single)
     }
 
-    /// Every type a saved aggregate holds, itself included: what's saved.
-    fn saved_types(&self) -> HashSet<Resolved> {
-        (self.storages.keys())
-            .filter_map(|repository| self.model.repository_aggregate(repository))
-            .flat_map(|aggregate| self.types_in(&Type::Named(aggregate)))
-            .collect()
-    }
-
     /// Where `span` is, as `file:line`.
     fn place(&self, span: Span) -> String {
         let place = source_place(self.program, span);
@@ -1100,7 +1066,7 @@ impl<'a> Generator<'a> {
 
 /// One field a size hint may be for.
 struct FieldHint<'f> {
-    /// The value, entity, aggregate, event or enum it's a field of.
+    /// The value or enum it's a field of.
     owner: &'f Resolved,
     /// The variant it's in, for an enum.
     variant: Option<&'f str>,
@@ -1110,8 +1076,6 @@ struct FieldHint<'f> {
     /// The type it's kept in.
     current: Type,
     field: &'f Field,
-    /// Whether its owner is saved.
-    saved: bool,
 }
 
 impl FieldHint<'_> {
@@ -1132,7 +1096,7 @@ impl FieldHint<'_> {
     }
 }
 
-/// A type's name as messages give it: an event's is `Bed.Admitted`.
+/// A type's name as messages give it, such as `Position`.
 fn owner_name(owner: &Resolved) -> String {
     owner.name.clone()
 }

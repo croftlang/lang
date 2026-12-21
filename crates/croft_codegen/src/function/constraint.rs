@@ -1,5 +1,4 @@
-//! Testing a value against a `where` constraint, and a value read back from
-//! `Storage` against the constraints it was saved with.
+//! Testing a value against a `where` constraint.
 //!
 //! A constraint declared in Croft is a function the test calls, unless its
 //! body is one line of arithmetic and comparisons a C `int` holds, such as
@@ -101,18 +100,6 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         self.when_broken(value, ty, constraint, held, |writer, test| {
             writer.line(format!("CROFT_CHECK({test}, {message});"));
-        });
-    }
-
-    /// Writes a test that makes the function give back 0 when `value`
-    /// breaks `constraint`, as reading a saved value does: what is read is
-    /// outside the program, so this is written whatever the target's
-    /// `checks` setting.
-    pub fn require_constraint(&mut self, value: &str, ty: &Type, constraint: &ConstraintUse) {
-        self.when_broken(value, ty, constraint, &[], |writer, test| {
-            writer.open(format!("if (!{test})"));
-            writer.line("return 0;");
-            writer.close();
         });
     }
 
@@ -367,7 +354,6 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         // The body's names are looked up where it's written.
         let context = std::mem::replace(&mut self.context, constraint.context.clone());
-        let aggregate = self.aggregate.take();
         let label = std::mem::replace(&mut self.label, constraint.name.clone());
 
         self.push_scope();
@@ -389,7 +375,6 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         self.pop_scope();
         self.context = context;
-        self.aggregate = aggregate;
         self.label = label;
 
         // Nothing was written for it but the test itself, so a test that
@@ -425,11 +410,9 @@ impl<'g, 'a> Writer<'g, 'a> {
     /// The constraint declared with `constraint`'s name, or `None` for a
     /// built-in one such as `Range`.
     pub(super) fn find_constraint(&self, constraint: &ConstraintUse) -> Option<Resolved> {
-        let aggregate = self.aggregate.clone();
-
         self.gen
             .model
-            .resolve(&self.context, aggregate.as_deref(), &constraint.name)
+            .resolve(&self.context, None, &constraint.name)
             .filter(|found| found.kind == SymbolKind::Constraint)
     }
 

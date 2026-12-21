@@ -2,7 +2,7 @@
 //! keys were added, as many as the longest `Length` constraint on that type
 //! of map allows. A small map's
 //! lookups go through the keys in order, which is quick for the small maps a
-//! domain keeps and needs no hashing on an 8-bit machine; a large one also
+//! program keeps and needs no hashing on an 8-bit machine; a large one also
 //! keeps a hash index (see `find.rs`).
 
 use croft_analysis::{Meaning, Type};
@@ -311,7 +311,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 }
 
 /// Whether working out `value` can't `set` anything: it holds no block,
-/// `if`, `match` or loop that could hold a `set`, and no `issue` or `emit`.
+/// `if`, `match` or loop that could hold a `set`.
 /// Calls are fine, since a function or operation called can only `set` its
 /// own names.
 pub(super) fn sets_nothing(value: &Expr) -> bool {

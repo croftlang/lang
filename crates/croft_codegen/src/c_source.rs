@@ -79,7 +79,7 @@ pub fn functions(c: &str) -> Vec<Function> {
 
 /// The variables the C keeps outside any function: lines at the left
 /// edge such as `static croft_string croft_memory_keys[16];` or
-/// `croft_u16 croft_event_count = 0;`, leaving out types and prototypes.
+/// `croft_u16 croft_task_count = 0;`, leaving out types and prototypes.
 pub fn globals(c: &str) -> Vec<Declaration> {
     (c.lines())
         .filter(|line| line.starts_with(|first: char| first.is_ascii_alphabetic() || first == '_'))
@@ -127,7 +127,7 @@ pub fn typedefs(c: &str) -> HashMap<String, (bool, Vec<Declaration>)> {
 }
 
 /// The whole numbers the C names with `#define`, such as
-/// `#define CROFT_EVENT_CAPACITY 16`.
+/// `#define CROFT_TASK_SLOTS 16`.
 pub fn defines(c: &str) -> HashMap<String, i64> {
     (c.lines())
         .filter_map(|line| line.strip_prefix("#define "))
@@ -140,8 +140,8 @@ pub fn defines(c: &str) -> HashMap<String, i64> {
         .collect()
 }
 
-/// The name a function signature defines: `croft_event *croft_events_at(croft_u16 index)`
-/// gives `croft_events_at`.
+/// The name a function signature defines: `croft_task *croft_tasks_at(croft_u16 index)`
+/// gives `croft_tasks_at`.
 fn function_name(signature: &str) -> Option<String> {
     let (head, _) = signature.split_once('(')?;
     let name = head.split_whitespace().last()?.trim_start_matches('*');
@@ -279,14 +279,14 @@ mod tests {
     /// read whatever it returns and however many lines its signature takes.
     #[test]
     fn reads_each_function_with_its_variables_and_calls() {
-        let c = "croft_event *croft_events_at(croft_u16 index)\n{\n    return &croft_events[index];\n}\n\n\
+        let c = "croft_task *croft_tasks_at(croft_u16 index)\n{\n    return &croft_tasks[index];\n}\n\n\
                  void Shop_restock(croft_u8 p_day,\n    croft_bool *out)\n{\n    croft_u16 index;\n    croft_int *from;\n\n    \
                  index = croft_count(p_day);\n    puts(\"never(called)\");\n    /* skipped(x) */\n    CROFT_CHECK (index > 0, \"x\");\n}\n";
 
         let read = functions(c);
 
         assert_eq!(read.len(), 2);
-        assert_eq!(read[0].name, "croft_events_at");
+        assert_eq!(read[0].name, "croft_tasks_at");
         assert!(read[0].variables.is_empty());
         assert!(read[0].calls.is_empty());
 
@@ -308,8 +308,8 @@ mod tests {
     /// prototypes, types and lines inside functions.
     #[test]
     fn reads_the_variables_kept_outside_functions() {
-        let c = "#define CROFT_EVENT_CAPACITY 16\n\
-                 croft_event croft_events[CROFT_EVENT_CAPACITY];\n\
+        let c = "#define CROFT_TASK_SLOTS 16\n\
+                 croft_task croft_tasks[CROFT_TASK_SLOTS];\n\
                  static unsigned long croft_random_state = 0;\n\
                  static char **argument_values = 0;\n\
                  void croft_init(void);\n\
@@ -319,12 +319,12 @@ mod tests {
         assert_eq!(
             globals(c),
             vec![
-                declared("croft_event", "croft_events[CROFT_EVENT_CAPACITY]"),
+                declared("croft_task", "croft_tasks[CROFT_TASK_SLOTS]"),
                 kept_static("unsigned long", "croft_random_state"),
                 kept_static("char", "**argument_values"),
             ]
         );
-        assert_eq!(defines(c).get("CROFT_EVENT_CAPACITY"), Some(&16));
+        assert_eq!(defines(c).get("CROFT_TASK_SLOTS"), Some(&16));
     }
 
     /// A variable a function keeps in static storage is read as one, apart

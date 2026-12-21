@@ -3,14 +3,10 @@
 
 /// Adapters and their state.
 mod adapter;
-/// The built-in `Storage` adapters.
-mod builtin_storage;
 /// Channels.
 mod channels;
 /// Closures, and named signatures that have them.
 pub(crate) mod closure;
-/// Commands and factories.
-pub(crate) mod command;
 /// Constants and adapters' starting values.
 mod constant;
 /// Debug-build constraint checks.
@@ -21,9 +17,7 @@ pub(crate) mod copying;
 mod debug;
 /// Equality functions.
 mod equality;
-/// Events and policies.
-mod events;
-/// Functions, translations, services and constraints.
+/// Functions, services and constraints.
 mod functions;
 /// Hash indexes for large maps and sets.
 mod hashing;
@@ -31,10 +25,6 @@ mod hashing;
 pub(crate) mod inference;
 /// Check functions written into the one place that calls them.
 pub(crate) mod inline_checks;
-/// Saved value sizes and layout hashes.
-mod layout;
-/// What a value read back from `Storage` must hold.
-mod load_checks;
 /// Facts about declarations that generated code needs.
 mod lookup;
 /// The C `main` function.
@@ -43,14 +33,10 @@ mod main;
 pub(crate) mod natives;
 /// `Range` checks a function's callers have already made.
 pub(crate) mod proven_ranges;
-/// Repositories.
-mod repository;
 /// Which functions may write their result in parts.
 mod results;
 /// The runtime functions a program calls.
 mod runtime;
-/// Turning values into bytes and back.
-pub(crate) mod serialize;
 /// Short codes in place of failure messages.
 mod short_codes;
 /// Parameters and C signatures.
@@ -88,7 +74,6 @@ const RUNTIME_SOURCE: &str = concat!(
     include_str!("../runtime/croft_runtime.c"),
     include_str!("../runtime/decimal.c"),
     include_str!("../runtime/bytes.c"),
-    include_str!("../runtime/saving.c"),
     include_str!("../runtime/encoding.c"),
     include_str!("../runtime/debug.c")
 );
@@ -126,19 +111,13 @@ impl<'a> Generator<'a> {
         let mut functions = self.functions(&mut prototypes);
         let mut tasks = self.tasks(&mut prototypes);
         let mut channels = self.channels(&mut prototypes);
-        let mut commands = self.commands(&mut prototypes);
-        let mut events = self.events(&mut prototypes);
         let (adapter_state, mut adapters) = self.adapters(&mut prototypes);
-        let mut repositories = self.repositories(&mut prototypes);
-        let mut serializers = self.serializer_functions();
-        let mut storage = self.builtin_storage();
         let mut main = self.main_function();
         let error_names = self.error_names(&mut prototypes);
         let mut copies = self.constraint_copies(&mut prototypes);
         let mut lifted = self.lifted_functions(&mut prototypes);
         let mut chains = self.chain_functions(&mut prototypes);
         let mut adapters_of_values = self.adapter_functions(&mut prototypes);
-        let event_definition = self.event_definition();
         let mut equalities = self.equality_functions(&mut prototypes);
         let mut debugs = self.debug_functions(&mut prototypes);
         let mut sorts = self.sort_functions(&mut prototypes);
@@ -151,12 +130,7 @@ impl<'a> Generator<'a> {
                 &mut functions,
                 &mut tasks,
                 &mut channels,
-                &mut commands,
-                &mut events,
                 &mut adapters,
-                &mut repositories,
-                &mut serializers,
-                &mut storage,
                 &mut main,
                 &mut copies,
                 &mut lifted,
@@ -182,12 +156,7 @@ impl<'a> Generator<'a> {
             &functions,
             &tasks,
             &channels,
-            &commands,
-            &events,
             &adapters,
-            &repositories,
-            &serializers,
-            &storage,
             &main,
             &copies,
             &lifted,
@@ -212,7 +181,7 @@ impl<'a> Generator<'a> {
         );
 
         let source = format!(
-            "{globals}\n{adapter_state}{init}{checks}{equalities}{copy_functions}{indexes}{debugs}{sorts}{functions}{lifted}{chains}{adapters_of_values}{tasks}{channels}{copies}{commands}{events}{storage}{adapters}{serializers}{repositories}{error_names}{main}"
+            "{globals}\n{adapter_state}{init}{checks}{equalities}{copy_functions}{indexes}{debugs}{sorts}{functions}{lifted}{chains}{adapters_of_values}{tasks}{channels}{copies}{adapters}{error_names}{main}"
         );
 
         // A function nothing can call is left out, with its prototype, so
@@ -234,7 +203,6 @@ impl<'a> Generator<'a> {
             &[
                 RUNTIME_HEADER,
                 &types,
-                &event_definition,
                 &defines,
                 &natives,
                 &reached,
@@ -262,7 +230,7 @@ impl<'a> Generator<'a> {
         };
 
         let header = format!(
-            "{banner}#ifndef CROFT_PROGRAM_H\n#define CROFT_PROGRAM_H\n\n#include \"croft.h\"\n\n{types}{event_definition}{defines}\
+            "{banner}#ifndef CROFT_PROGRAM_H\n#define CROFT_PROGRAM_H\n\n#include \"croft.h\"\n\n{types}{defines}\
              void croft_init(void);\n{prototypes}\n\n{check_prototypes}/* Native functions the adapters call. */\n{natives}\n#endif\n"
         );
 
@@ -363,10 +331,7 @@ impl<'a> Generator<'a> {
 
         self.constants();
         self.functions(&mut prototypes);
-        self.commands(&mut prototypes);
-        self.events(&mut prototypes);
         self.adapters(&mut prototypes);
-        self.repositories(&mut prototypes);
         self.main_function();
         self.constraint_copies(&mut prototypes);
     }

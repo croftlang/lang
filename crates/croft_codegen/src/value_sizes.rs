@@ -57,7 +57,7 @@ pub enum SizeSource {
     /// An enum whose variants carry fields: room for the largest of them,
     /// and a tag saying which it is.
     LargestVariant,
-    /// The `Range` on the identity or single-value type named here, which
+    /// The `Range` on the single-value type named here, which
     /// lets its number take fewer bytes than an `Int`.
     RangeOn(String),
     /// Nothing sizes it but its type, as for a record or a plain `Int`.
@@ -158,8 +158,6 @@ impl<'a> Generator<'a> {
         let mut prototypes = Vec::new();
         self.constants();
         self.functions(&mut prototypes);
-        self.commands(&mut prototypes);
-        self.events(&mut prototypes);
         self.adapters(&mut prototypes);
         self.main_function();
 
@@ -261,8 +259,8 @@ impl<'a> Generator<'a> {
     }
 
     /// Why a value of the type `named` takes the bytes it does, when that
-    /// isn't plain: an enum's variants, or the `Range` that narrows an
-    /// identity's or single-value type's number.
+    /// isn't plain: an enum's variants, or the `Range` that narrows a
+    /// single-value type's number.
     fn named_source(&self, named: &Resolved) -> SizeSource {
         let ty = Type::Named(named.clone());
 
@@ -272,9 +270,6 @@ impl<'a> Generator<'a> {
                 SizeSource::Variants(self.variants(named).len())
             }
             SymbolKind::Enum => SizeSource::LargestVariant,
-            SymbolKind::Identity if self.memory_size(&ty) < 4 => {
-                SizeSource::RangeOn(named.name.clone())
-            }
             SymbolKind::Value if self.model.single_value_inner(&ty) == Some(Type::Int) => {
                 let narrow = (self.struct_fields(named).into_iter())
                     .any(|(_, _, c_type)| c_type != "croft_int");
@@ -369,11 +364,9 @@ impl<'a> Generator<'a> {
 
     /// Adds the sizes written in declarations: every field, every
     /// function's and port operation's parameters and result, and every
-    /// adapter operation's, command's and factory's parameters.
+    /// adapter operation's parameters.
     fn declared_sizes(&self, sizes: &mut ValueSizes) {
-        use SymbolKind::{Adapter, Aggregate, Entity, Event, Value};
-
-        for kind in [Value, Entity, Aggregate, Event, Adapter] {
+        for kind in [SymbolKind::Value, SymbolKind::Adapter] {
             for named in self.model.all(kind) {
                 self.field_sizes(&named, sizes);
             }
@@ -407,15 +400,6 @@ impl<'a> Generator<'a> {
 
             for adapter in &context.adapters {
                 self.adapter_sizes(name, adapter, sizes);
-            }
-
-            for aggregate in &context.aggregates {
-                let scope = Some(aggregate.name.name.as_str());
-
-                for command in aggregate.commands.iter().chain(&aggregate.factories) {
-                    let parameters = command.parameters.as_deref();
-                    self.parameter_sizes(name, scope, parameters, sizes);
-                }
             }
         }
     }
@@ -568,13 +552,13 @@ impl<'a> Generator<'a> {
     fn function_sizes(
         &self,
         context: &str,
-        aggregate: Option<&str>,
+        service: Option<&str>,
         function: &FunctionDecl,
         found: Option<&Resolved>,
         sizes: &mut ValueSizes,
     ) {
         let parameters = function.parameters.as_deref();
-        self.parameter_sizes(context, aggregate, parameters, sizes);
+        self.parameter_sizes(context, service, parameters, sizes);
 
         if function.return_type.is_none() || !function.type_parameters.is_empty() {
             return;
@@ -611,12 +595,12 @@ impl<'a> Generator<'a> {
     fn parameter_sizes(
         &self,
         context: &str,
-        aggregate: Option<&str>,
+        service: Option<&str>,
         parameters: Option<&[Parameter]>,
         sizes: &mut ValueSizes,
     ) {
         let parameters = parameters.unwrap_or(&[]);
-        let lowered = self.lower_parameters(context, aggregate, parameters);
+        let lowered = self.lower_parameters(context, service, parameters);
 
         for (parameter, (_, ty)) in parameters.iter().zip(lowered) {
             let mut size = self.parameter_size(&ty, written_source(&parameter.constraints));

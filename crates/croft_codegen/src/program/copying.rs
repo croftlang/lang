@@ -35,14 +35,7 @@ impl<'a> Generator<'a> {
             // which a program never does, but a large one is never cleared.
             Type::Map(..) | Type::Set(_) => self.sizes.index(ty).is_none() || self.is_large(ty),
             Type::Option(_) | Type::Result(..) => true,
-            Type::Named(named) => matches!(
-                named.kind,
-                SymbolKind::Value
-                    | SymbolKind::Entity
-                    | SymbolKind::Aggregate
-                    | SymbolKind::Event
-                    | SymbolKind::Enum
-            ),
+            Type::Named(named) => matches!(named.kind, SymbolKind::Value | SymbolKind::Enum),
             _ => false,
         };
 

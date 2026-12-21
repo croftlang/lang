@@ -1,5 +1,5 @@
-//! Method calls: port operations through the target's adapter, repository
-//! operations, and the built-in methods of every other type.
+//! Method calls: port operations through the target's adapter, and the
+//! built-in methods of every other type.
 
 use croft_analysis::builtin_members::zero_argument_method;
 use croft_analysis::standard::CONSOLE_CONTEXT;
@@ -45,13 +45,6 @@ impl<'g, 'a> Writer<'g, 'a> {
         match &receiver_type {
             Type::Port(port) => self.port_call(port, name, arguments, ty, into),
             Type::Channel(channel) => self.channel_call(channel, name, arguments, ty),
-            Type::Repository(repository) => {
-                let parameters = self.gen.operation_parameters(repository, name);
-                let label = format!("{}.{name}", repository.name);
-                let passed = self.pass_all(arguments, &parameters, &label);
-                let function = c_member_name(repository, name);
-                self.call_to(&function, passed, ty, into)
-            }
             Type::Int | Type::Float | Type::Decimal(_) | Type::String if name == "format" => {
                 let Some(ExprKind::String(codes)) = arguments.first().map(|a| &a.value.kind) else {
                     return "0".to_string();
@@ -336,7 +329,6 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         let place = CheckPlace {
             context: &port.context,
-            aggregate: None,
             label: &label,
         };
 

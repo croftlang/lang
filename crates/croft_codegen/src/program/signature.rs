@@ -19,12 +19,12 @@ impl<'a> Generator<'a> {
     pub(crate) fn lower_parameters(
         &self,
         context: &str,
-        aggregate: Option<&str>,
+        service: Option<&str>,
         parameters: &[Parameter],
     ) -> Vec<(String, Type)> {
         let lower = |p: &Parameter| {
             p.types.first().map_or(Type::Unknown, |ty| {
-                self.model.lower_type(context, aggregate, ty)
+                self.model.lower_type(context, service, ty)
             })
         };
 

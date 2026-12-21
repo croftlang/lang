@@ -312,13 +312,10 @@ impl<'a> Generator<'a> {
         self.parameter_type(&found.context, ty, &constant.constraints)
     }
 
-    /// Sets the fields of each adapter the target uses, for a port, a
-    /// repository or `Storage`, to their starting values, and checks each
-    /// against its field's constraints.
+    /// Sets the fields of each adapter the target binds to a port to their
+    /// starting values, and checks each against its field's constraints.
     fn adapter_starting_values(&self, writer: &mut Writer) {
-        let mut adapters: Vec<_> = (self.bindings.values())
-            .chain(self.storages.values())
-            .collect();
+        let mut adapters: Vec<_> = self.bindings.values().collect();
 
         adapters.sort_by_key(|adapter| c_name(adapter));
         adapters.dedup();

@@ -184,8 +184,6 @@ impl<'g, 'a> Writer<'g, 'a> {
                 self.guard(condition, block);
                 "0".to_string()
             }
-            ExprKind::Issue(issue) => self.issue(value, issue, &ty, None),
-            ExprKind::Emit(event, fields) => self.emit(event, fields),
             ExprKind::Native(function, arguments) => self.native(&function.name, arguments, want),
             ExprKind::Loop(counter, block) => self.repeat(counter.as_ref(), block),
             ExprKind::Break => {

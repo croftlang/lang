@@ -234,12 +234,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         match ty {
             Type::Option(_) => ["Some", "None"].contains(&name),
             Type::Result(..) => ["Ok", "Err"].contains(&name),
-            Type::Named(owner)
-                if matches!(
-                    owner.kind,
-                    SymbolKind::Enum | SymbolKind::ErrorSet | SymbolKind::Error
-                ) =>
-            {
+            Type::Named(owner) if matches!(owner.kind, SymbolKind::Enum | SymbolKind::Error) => {
                 self.gen.variants(owner).iter().any(|v| v.name == name)
             }
             _ => false,

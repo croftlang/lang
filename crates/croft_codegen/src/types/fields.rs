@@ -1,12 +1,12 @@
-//! The fields of the structs for values, entities, aggregates and events. A
+//! The fields of the structs for values and errors. A
 //! string field with a `Length` other than the target's `strings_length` is
 //! kept in a `croft_text_N` of just that many characters, a `Bytes` field
 //! with one other than the target's `bytes_length` in a `croft_bytes_N`, and a list
 //! field with one shorter than the longest list of its items in a
-//! `croft_listN_...`. When a value, entity or aggregate has two or more `Bool`
+//! `croft_listN_...`. When a value has two or more `Bool`
 //! fields, each is one bit of `croft_flags`, eight to a byte.
 
-use croft_analysis::symbols::{name_parts, SymbolKind};
+use croft_analysis::symbols::SymbolKind;
 use croft_analysis::types::Resolved;
 use croft_analysis::{Type, VariantInfo};
 use croft_syntax::ast::{ConstraintUse, TypeExpr};
@@ -28,9 +28,9 @@ pub fn is_text_or_bytes(kept: &Type) -> bool {
 impl<'a> Generator<'a> {
     /// A struct's fields: name, Croft type and C type. Whole numbers with a
     /// `Range` get the smallest C type that fits, and a list kept in its own
-    /// size has that size in its type. Events also carry `source`.
+    /// size has that size in its type.
     pub fn struct_fields(&self, named: &Resolved) -> Vec<(String, Type, String)> {
-        let mut fields: Vec<(String, Type, String)> = (self.model.fields(named).into_iter())
+        (self.model.fields(named).into_iter())
             .map(|(name, ty, field)| {
                 let kept = self.own_size(named, &name);
 
@@ -55,23 +55,7 @@ impl<'a> Generator<'a> {
 
                 (name, ty, c)
             })
-            .collect();
-
-        if named.kind == SymbolKind::Event {
-            let aggregate = name_parts(&named.name)[0];
-
-            if let Some(aggregate) = self.model.lookup(&named.context, aggregate) {
-                let identity = self.model.identity_of(&aggregate);
-
-                fields.push((
-                    "source".to_string(),
-                    identity.clone(),
-                    self.c_type(&identity),
-                ));
-            }
-        }
-
-        fields
+            .collect()
     }
 
     /// How many characters a string field keeps, when that is more or fewer
@@ -272,13 +256,10 @@ impl<'a> Generator<'a> {
         }
     }
 
-    /// Whether `owner` keeps fields in sizes of their own: values, entities,
-    /// aggregates and events do, but errors and adapters keep full ones.
+    /// Whether `owner` keeps fields in sizes of their own: values do, but
+    /// errors and adapters keep full ones.
     fn keeps_own_sizes(&self, owner: &Resolved) -> bool {
-        use SymbolKind::{Aggregate, Entity, Event, Value};
-
-        matches!(owner.kind, Value | Entity | Aggregate | Event)
-            && !self.model.is_error(&Type::Named(owner.clone()))
+        owner.kind == SymbolKind::Value && !self.model.is_error(&Type::Named(owner.clone()))
     }
 
     /// The `Length` of a field of type `kind`, `String` or `Bytes`, when it
@@ -397,14 +378,10 @@ impl<'a> Generator<'a> {
         self.flag_fields(owner).len().div_ceil(8)
     }
 
-    /// The `Bool` fields packed into bits, in order: those of a value,
-    /// entity or aggregate with at least two of them.
+    /// The `Bool` fields packed into bits, in order: those of a value with
+    /// at least two of them.
     fn flag_fields(&self, owner: &Resolved) -> Vec<String> {
-        use SymbolKind::{Aggregate, Entity, Value};
-
-        if !matches!(owner.kind, Value | Entity | Aggregate)
-            || self.model.is_error(&Type::Named(owner.clone()))
-        {
+        if owner.kind != SymbolKind::Value || self.model.is_error(&Type::Named(owner.clone())) {
             return Vec::new();
         }
 

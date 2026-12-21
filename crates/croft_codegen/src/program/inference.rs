@@ -431,14 +431,13 @@ impl<'a> Generator<'a> {
     }
 
     /// Whether `function`'s parameters, and its result when it has no
-    /// `Length`, get inferred sizes: a private function or operation. A
-    /// translation's are part of what it means, so they never do.
+    /// `Length`, get inferred sizes: a private function or operation.
     pub fn infers_sizes(&self, function: &Resolved) -> bool {
         matches!(function.kind, SymbolKind::Function | SymbolKind::Operation)
             && self.is_private(function)
     }
 
-    /// The declaration of a function, translation or operation.
+    /// The declaration of a function or operation.
     pub fn function_decl(&self, function: &Resolved) -> Option<&'a FunctionDecl> {
         (self.program.contexts.get(&function.context))?
             .functions

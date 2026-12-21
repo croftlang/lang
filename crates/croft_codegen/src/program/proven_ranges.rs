@@ -184,8 +184,8 @@ fn assumed_ranges(parameters: &[(String, Type)], provable: &[(usize, Vec<Span>)]
 impl<'a> Generator<'a> {
     /// The constant `Range`s on whole-number parameters of `found` that a
     /// call could prove, by parameter: each one's place among the
-    /// parameters and every such `Range` it has. Only plain functions,
-    /// translations and operations count: a task's arguments are checked
+    /// parameters and every such `Range` it has. Only plain functions and
+    /// operations count: a task's arguments are checked
     /// in steps, and a constraint's where it's used. A function the
     /// program's own contexts export has none, since C outside the program
     /// may call it with any number, so it always checks its arguments.
@@ -216,14 +216,11 @@ impl<'a> Generator<'a> {
     }
 
     /// The constraints of each parameter of `found`, when calls to it may
-    /// prove them: only plain functions, translations and operations with
+    /// prove them: only plain functions and operations with
     /// bodies, not generic, not tasks and not exported from the program's
     /// own contexts, as `provable_ranges` says.
     fn provable_constraints(&self, found: &Resolved) -> Option<Vec<&'a [ConstraintUse]>> {
-        let plain = matches!(
-            found.kind,
-            SymbolKind::Function | SymbolKind::Translation | SymbolKind::Operation
-        );
+        let plain = matches!(found.kind, SymbolKind::Function | SymbolKind::Operation);
 
         let task = self.facts.spawned.contains(found) || self.facts.stepped.contains(found);
 

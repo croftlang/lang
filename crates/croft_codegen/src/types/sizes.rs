@@ -142,68 +142,42 @@ impl Sizes {
         };
 
         for (name, context) in &program.contexts {
-            let mut fields: Vec<(&TypeExpr, &[ConstraintUse], Option<&str>)> = Vec::new();
+            let mut fields: Vec<(&TypeExpr, &[ConstraintUse])> = Vec::new();
 
             let records = (context.values.iter())
-                .map(|v| (&v.fields, None))
-                .chain(context.errors.iter().map(|e| (&e.fields, None)));
+                .map(|v| &v.fields)
+                .chain(context.errors.iter().map(|e| &e.fields))
+                .chain(context.adapters.iter().map(|a| &a.fields))
+                .chain((context.enums.iter()).flat_map(|e| e.variants.iter().map(|v| &v.fields)));
 
-            let records = records.chain((context.adapters.iter()).map(|a| (&a.fields, None)));
-
-            let records = records.chain(
-                (context.enums.iter()).flat_map(|e| e.variants.iter().map(|v| (&v.fields, None))),
-            );
-
-            let aggregates = context.aggregates.iter().flat_map(|a| {
-                let scope = Some(a.name.name.as_str());
-                let nested = a.entities.iter().map(move |e| (&e.fields, scope));
-                let records = (a.errors.iter().chain(&a.events)).map(move |r| (&r.fields, scope));
-
-                std::iter::once((&a.fields, scope))
-                    .chain(nested)
-                    .chain(records)
-            });
-
-            for (list, aggregate) in records.chain(aggregates) {
-                fields.extend(
-                    list.iter()
-                        .map(|f| (&f.ty, f.constraints.as_slice(), aggregate)),
-                );
+            for list in records {
+                fields.extend(list.iter().map(|f| (&f.ty, f.constraints.as_slice())));
             }
 
-            let functions = (context.functions.iter()).map(|f| (f, None)).chain(
-                context
-                    .ports
-                    .iter()
-                    .flat_map(|p| p.operations.iter().map(|f| (f, None))),
-            );
-
-            let commands = context.aggregates.iter().flat_map(|a| {
-                let scope = Some(a.name.name.as_str());
-                (a.commands.iter().chain(&a.factories)).map(move |c| (c, scope))
-            });
+            let functions = (context.functions.iter())
+                .chain(context.ports.iter().flat_map(|p| p.operations.iter()));
 
             // A `where` on a parameter or on the result counts as much as
             // one on a field does.
-            for (function, aggregate) in functions.chain(commands) {
+            for function in functions {
                 for parameter in function.parameters.iter().flatten() {
                     if let Some(ty) = parameter.types.first() {
-                        fields.push((ty, &parameter.constraints, aggregate));
+                        fields.push((ty, &parameter.constraints));
                     }
                 }
 
                 if let Some(ty) = &function.return_type {
-                    fields.push((ty, &function.return_constraints, aggregate));
+                    fields.push((ty, &function.return_constraints));
                 }
             }
 
             // So does one on a constant.
             for constant in &context.consts {
-                fields.push((&constant.ty, &constant.constraints, None));
+                fields.push((&constant.ty, &constant.constraints));
             }
 
-            for (ty, constraints, aggregate) in fields {
-                sizes.add(program, model, name, aggregate, ty, constraints);
+            for (ty, constraints) in fields {
+                sizes.add(program, model, name, ty, constraints);
             }
         }
 
@@ -243,7 +217,6 @@ impl Sizes {
         program: &Program,
         model: &Model,
         context: &str,
-        aggregate: Option<&str>,
         ty: &TypeExpr,
         constraints: &[ConstraintUse],
     ) {
@@ -269,7 +242,7 @@ impl Sizes {
                 );
             }
 
-            self.add(program, model, context, aggregate, argument, &own);
+            self.add(program, model, context, argument, &own);
         }
 
         let Some(longest) = constraints
@@ -286,12 +259,12 @@ impl Sizes {
         let lowered = match (type_name(&ty.path).as_str(), ty.arguments.as_slice()) {
             ("String", _) => Type::String,
             ("Bytes", _) => Type::Bytes,
-            ("List", [item]) => Type::list(model.lower_type(context, aggregate, item)),
+            ("List", [item]) => Type::list(model.lower_type(context, None, item)),
             ("Map", [key, value]) => Type::map(
-                model.lower_type(context, aggregate, key),
-                model.lower_type(context, aggregate, value),
+                model.lower_type(context, None, key),
+                model.lower_type(context, None, value),
             ),
-            ("Set", [item]) => Type::set(model.lower_type(context, aggregate, item)),
+            ("Set", [item]) => Type::set(model.lower_type(context, None, item)),
             _ => return,
         };
 

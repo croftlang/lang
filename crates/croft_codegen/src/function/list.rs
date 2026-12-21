@@ -1,12 +1,9 @@
-//! The built-in methods of lists, written as loops. A list of entities is
-//! also looked up, replaced and removed by identity.
+//! The built-in methods of lists, written as loops.
 
-use croft_analysis::symbols::SymbolKind;
 use croft_analysis::{Meaning, Type};
 use croft_syntax::ast::{Argument, BinaryOp, Expr, ExprKind};
 
 use super::{usage, Into, Writer};
-use crate::names::c_field;
 use crate::types::bounds::{is_bytes, list_item, unbounded};
 use crate::types::constant::evaluate;
 
@@ -26,12 +23,6 @@ impl<'g, 'a> Writer<'g, 'a> {
         };
 
         let item = &item.clone();
-        let identity = self.identity_field(item);
-
-        let key_type = match &identity {
-            Some((_, key)) => key.clone(),
-            None => Type::Int,
-        };
 
         let first = |writer: &mut Self, want: &Type| match arguments.first() {
             Some(argument) => writer.value(&argument.value, want),
@@ -44,11 +35,9 @@ impl<'g, 'a> Writer<'g, 'a> {
             ("get" | "find" | "min_by" | "max_by", _) => {
                 self.gen.keep_bound(&Type::option(item.clone()), ty)
             }
-            (
-                "remove" | "replace" | "set" | "drop" | "take" | "filter" | "reverse" | "sort"
-                | "sort_by" | "unique",
-                _,
-            ) => self.gen.keep_bound(list_type, ty),
+            ("set" | "drop" | "take" | "filter" | "reverse" | "sort" | "sort_by" | "unique", _) => {
+                self.gen.keep_bound(list_type, ty)
+            }
             ("map", Some(mapped)) => self.gen.with_item(list_type, mapped.clone()),
             // Each group is no longer than the list, and there's one more
             // group than there are items the lambda gives back `true` for.
@@ -97,44 +86,21 @@ impl<'g, 'a> Writer<'g, 'a> {
             None => self.temp(ty),
         };
 
-        let matches = |writer: &mut Self, key: &str| match &identity {
-            Some((field, _)) => format!("({current}.{field} == {key})"),
-            None => writer.equal(&current, key, item),
-        };
-
         let never_there = name == "get"
             && (arguments.first())
                 .is_some_and(|place| self.never_has_place(&place.value, list_type));
 
         match name {
-            "contains" | "get" | "remove" if identity.is_some() || name == "contains" => {
-                let key = first(self, if identity.is_some() { &key_type } else { item });
-                let test = matches(self, &key);
+            "contains" => {
+                let key = first(self, item);
+                let test = self.equal(&current, &key, item);
 
-                match name {
-                    "contains" => self.line(format!("{temp} = 0;")),
-                    "remove" => self.line(format!("{temp}.length = 0;")),
-                    _ => self.line(format!("croft_clear(&{temp}, sizeof ({temp}));")),
-                }
-
+                self.line(format!("{temp} = 0;"));
                 self.open(&each);
 
-                match name {
-                    // Comparing items can't show anything, so the rest needn't be compared.
-                    "contains" => {
-                        self.line(format!("if ({test}) {{ {temp} = 1; CROFT_END_SEARCH; }}"))
-                    }
-                    "get" => self.line(format!("if ({test}) {temp} = {current};")),
-                    _ => self.line(format!(
-                        "if (!({test})) {temp}.items[{temp}.length++] = {current};"
-                    )),
-                }
-
+                // Comparing items can't show anything, so the rest needn't be compared.
+                self.line(format!("if ({test}) {{ {temp} = 1; CROFT_END_SEARCH; }}"));
                 self.close();
-
-                if name == "remove" {
-                    self.clear_unused(&temp, ty);
-                }
             }
             "get" if known => {
                 let position = first(self, &Type::Int);
@@ -175,18 +141,9 @@ impl<'g, 'a> Writer<'g, 'a> {
                 );
                 self.close();
             }
-            "replace" => {
-                let replacement = first(self, item);
-                let field = identity.map_or_else(String::new, |(field, _)| field);
-
-                self.line(format!("{temp} = {list};"));
-                self.open(&each);
-                self.line(format!("if ({current}.{field} == {replacement}.{field}) {temp}.items[{index}] = {replacement};"));
-                self.close();
-            }
             "index_of" => {
                 let wanted = first(self, item);
-                let test = matches(self, &wanted);
+                let test = self.equal(&current, &wanted, item);
 
                 self.line(format!("{temp}.some = 0;"));
                 self.line(format!("{temp}.value = 0;"));
@@ -202,10 +159,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                 let seen = self.index_variable();
                 let earlier = format!("{temp}.items[{seen}]");
 
-                let same = match &identity {
-                    Some((field, _)) => format!("({earlier}.{field} == {current}.{field})"),
-                    None => self.equal(&earlier, &current, item),
-                };
+                let same = self.equal(&earlier, &current, item);
 
                 self.line(format!("{temp}.length = 0;"));
                 self.open(&each);
@@ -818,14 +772,6 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.clear_unused(&sorted, ty);
 
         sorted
-    }
-
-    /// The C name of an entity's identity field, and its type.
-    pub(super) fn identity_field(&self, item: &Type) -> Option<(String, Type)> {
-        let entity = item.named(&[SymbolKind::Entity])?;
-        let fields = self.gen.model.fields(entity);
-        let (name, ty, _) = fields.into_iter().find(|(_, _, field)| field.is_identity)?;
-        Some((c_field(&name), ty))
     }
 
     /// `[a, b, c]`: a list of exactly these items, with room for no more.

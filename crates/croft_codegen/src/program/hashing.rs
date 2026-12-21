@@ -86,7 +86,7 @@ impl<'a> Generator<'a> {
 
     /// The function that fills the hash index of each large map and set
     /// type the program uses, for the types whose function the `written` C
-    /// calls: after a `remove`, a load from `Storage` or a copy entry by
+    /// calls: after a `remove` or a copy entry by
     /// entry, or, through its `CROFT_INDEX_` macro, from a standard
     /// adapter's C that fills such a map itself. Each one's prototype and
     /// macro go in `prototypes`. Then every hash function those need.

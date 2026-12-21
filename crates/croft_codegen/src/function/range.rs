@@ -264,10 +264,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         let span = match &value.kind {
             ExprKind::Name(name) => match self.gen.facts.meaning(value.id) {
-                Some(Meaning::OwnField) => {
-                    let owner = self.own.as_ref()?.owner.as_ref()?;
-                    self.gen.field_range(owner, name)
-                }
+                Some(Meaning::OwnField) => None,
                 _ => {
                     let (c, _) = self.lookup(name)?;
                     self.ranges.get(&c).copied()
@@ -477,18 +474,14 @@ impl<'g, 'a> Writer<'g, 'a> {
 
                     // An adapter's fields are its own, with no type to
                     // look them up in.
-                    let Some(owner) = &own.owner else {
-                        let (low, high) = declared_range(
-                            self.gen.program,
-                            &self.gen.model,
-                            &self.context,
-                            own.constraints.get(name)?,
-                        )?;
+                    let (low, high) = declared_range(
+                        self.gen.program,
+                        &self.gen.model,
+                        &self.context,
+                        own.constraints.get(name)?,
+                    )?;
 
-                        return Some(Span::new(low, high));
-                    };
-
-                    self.gen.field_range(owner, name)
+                    Some(Span::new(low, high))
                 }
                 Some(Meaning::Local) => {
                     let (c, _) = self.lookup(name)?;

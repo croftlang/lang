@@ -1,10 +1,10 @@
-//! Calls to functions, translations, constraints and services declared in
+//! Calls to functions, constraints and services declared in
 //! Croft, to enum variants, and to native C code.
 
 use croft_analysis::symbols::SymbolKind;
 use croft_analysis::types::Resolved;
 use croft_analysis::{Meaning, Type};
-use croft_syntax::ast::{Argument, ConstraintUse, Expr, ExprKind};
+use croft_syntax::ast::{Argument, Expr, ExprKind};
 
 use super::block::is_plain_read;
 use super::map::sets_nothing;
@@ -25,10 +25,6 @@ impl<'g, 'a> Writer<'g, 'a> {
         ty: &Type,
         into: Into<'_>,
     ) -> String {
-        if self.made_aggregate(value).is_some() {
-            return self.made(value, ty, into);
-        }
-
         match self.gen.facts.meaning(value.id).cloned() {
             Some(Meaning::Method) => {
                 let ExprKind::Field(receiver, method) = &callee.kind else {
@@ -243,7 +239,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
     }
 
-    /// A call to a function, translation, constraint, service or
+    /// A call to a function, constraint, service or
     /// single-value type declared in Croft.
     fn call_declared(
         &mut self,
@@ -262,10 +258,6 @@ impl<'g, 'a> Writer<'g, 'a> {
             let given = arguments.first().map(|argument| &argument.value);
             let value = given.map_or("0".to_string(), |value| self.value(value, &inner));
             return self.wrap_single_value(value, ty, given);
-        }
-
-        if found.kind == SymbolKind::Identity {
-            return self.make_identity(found, arguments, ty);
         }
 
         let parameters = self.gen.parameters_of(found);
@@ -307,63 +299,15 @@ impl<'g, 'a> Writer<'g, 'a> {
             None => ty.clone(),
         };
 
-        if found.kind != SymbolKind::Operation {
-            return self.call_declared_to(found, passed, &result, into);
+        let stepped = found.kind == SymbolKind::Operation
+            && self.task
+            && self.gen.facts.stepped.contains(found);
+
+        if stepped {
+            return self.step_call(found, passed.0, &result, into);
         }
 
-        // The events the service raises and keeps are handed to policies
-        // once it ends.
-        let mark = self.raw_variable("mark", "croft_u16");
-        self.line(format!("{mark} = croft_events_mark();"));
-
-        let result = if self.task && self.gen.facts.stepped.contains(found) {
-            self.step_call(found, passed.0, &result, into)
-        } else {
-            self.call_declared_to(found, passed, &result, into)
-        };
-
-        self.line(format!("croft_events_dispatch_from({mark});"));
-
-        result
-    }
-
-    /// `TrackingId(number)`: the number, checked against the identity's
-    /// constraints while it's still the value it was worked out as, before
-    /// it's kept in the identity's own type.
-    fn make_identity(&mut self, found: &Resolved, arguments: &[Argument], ty: &Type) -> String {
-        let Some((inner, constraints)) = self.gen.model.identity_inner(found) else {
-            return "0".to_string();
-        };
-
-        let Some(argument) = arguments.first() else {
-            return "0".to_string();
-        };
-
-        let value = self.value(&argument.value, &inner);
-        let held = self.temp(&inner);
-        self.line(format!("{held} = {value};"));
-
-        // A number `croft check` knows keeps a constraint isn't checked again.
-        let model = &self.gen.model;
-        let unknown: Vec<&ConstraintUse> = (constraints.iter())
-            .filter(|used| !model.known_to_keep(&self.context, &argument.value, found, used))
-            .collect();
-
-        // Named as a single-value type's check is: `TrackingId: value`.
-        let what = format!("{}: value", found.name);
-        let context = std::mem::replace(&mut self.context, found.context.clone());
-
-        for constraint in unknown {
-            self.check_constraint(&held, &inner, constraint, &what);
-        }
-
-        self.context = context;
-
-        if self.gen.c_type(&inner) == self.gen.c_type(ty) {
-            return held;
-        }
-
-        format!("(({}) {held})", self.gen.c_type(ty))
+        self.call_declared_to(found, passed, &result, into)
     }
 
     /// `native zx_cls()`: arguments as Croft passes them, and a pointer for the
@@ -445,8 +389,8 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         // Native C always writes a full string or list, whatever size is
-        // wanted, but `Bytes` in the size wanted, as `Storage.load` has room
-        // for the largest save.
+        // wanted, but `Bytes` in the size wanted, as `Files.read(path, most)`
+        // has room for the most any call asks for.
         let result = want.map_or(Type::Unit, full_keeping_bytes);
         parameters.push(NativeParameter::Other(format!(
             "{} *",

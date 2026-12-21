@@ -5,7 +5,6 @@ use std::collections::HashSet;
 use croft_analysis::symbols::SymbolKind;
 use croft_analysis::Type;
 
-use super::width::int_width;
 use crate::names::{c_field, c_name};
 use crate::Generator;
 
@@ -85,7 +84,6 @@ impl<'a> Generator<'a> {
                     .flat_map(|v| v.fields)
                     .map(|(_, ty)| ty)
                     .collect(),
-                SymbolKind::Identity => Vec::new(),
                 _ => self
                     .struct_fields(named)
                     .into_iter()
@@ -109,17 +107,6 @@ impl<'a> Generator<'a> {
             | Type::Option(_)
             | Type::Result(..) => self.generic_definition(ty),
             Type::Named(named) => match named.kind {
-                SymbolKind::Identity => {
-                    let scope = &self.program.contexts[&named.context];
-                    let identity = scope.identities.iter().find(|i| i.name.name == named.name);
-                    let constraints = identity.map_or(&[][..], |i| &i.constraints[..]);
-
-                    format!(
-                        "typedef {} {};\n\n",
-                        int_width(self.program, &self.model, &named.context, constraints),
-                        c_name(named)
-                    )
-                }
                 SymbolKind::Enum => self.enum_definition(named),
                 _ => {
                     let mut fields: Vec<String> = (self.struct_fields(named).into_iter())

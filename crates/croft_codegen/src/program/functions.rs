@@ -1,4 +1,4 @@
-//! Functions, translations, services and constraints.
+//! Functions, services and constraints.
 
 use croft_analysis::symbols::SymbolKind;
 use croft_analysis::types::Resolved;
@@ -18,14 +18,13 @@ use crate::value_sizes::SizeSource;
 use crate::Generator;
 
 impl<'a> Generator<'a> {
-    /// Every function, translation, service and constraint, as C.
+    /// Every function, service operation and constraint, as C.
     pub fn functions(&self, prototypes: &mut Vec<String>) -> String {
         let mut out = String::new();
 
         for kind in [
             SymbolKind::Constraint,
             SymbolKind::Function,
-            SymbolKind::Translation,
             SymbolKind::Operation,
         ] {
             for found in self.model.all(kind) {
@@ -116,7 +115,6 @@ impl<'a> Generator<'a> {
         // shares one check function.
         let place = CheckPlace {
             context: &signature.context,
-            aggregate: None,
             label: &signature.name,
         };
 
@@ -382,7 +380,6 @@ impl<'a> Generator<'a> {
 
         let place = CheckPlace {
             context: &found.context,
-            aggregate: None,
             label: &found.name,
         };
 
@@ -498,22 +495,21 @@ impl<'a> Generator<'a> {
     /// two cases. A function taking a `Next` runs again inside itself when
     /// a chain lists it twice. And in a program that spawns tasks, the tasks
     /// take turns while code outside them waits at a port call or a channel,
-    /// so a task could call an operation or set off a policy while an
-    /// earlier call of it waits. Functions, commands and factories never
-    /// wait, and a task's own operations keep their values in its frame.
+    /// so a task could call an operation while an earlier call of it
+    /// waits. Functions never wait, and a task's own operations keep their values in its frame.
     pub(crate) fn keeps_static(&self, function: &Resolved, parameters: &[(String, Type)]) -> bool {
         if (parameters.iter()).any(|(_, ty)| matches!(ty, Type::Next(_))) {
             return false;
         }
 
-        let waits = matches!(function.kind, SymbolKind::Operation | SymbolKind::Policy);
+        let waits = matches!(function.kind, SymbolKind::Operation);
 
         !waits || self.facts.spawned.is_empty()
     }
 
     /// Whether `function`'s result gets an inferred size: a private
     /// function's or operation's with no `Length`, whose body gives it a
-    /// string or `Bytes`. A translation's result is part of what it means.
+    /// string or `Bytes`.
     fn infers_result(&self, function: &Resolved) -> bool {
         self.infers_sizes(function) && !self.has_result_length(function)
     }
@@ -533,7 +529,7 @@ impl<'a> Generator<'a> {
         }
 
         let kept = match function.kind {
-            SymbolKind::Function | SymbolKind::Translation => !self.has_result_length(function),
+            SymbolKind::Function => !self.has_result_length(function),
             _ => inferred,
         };
 

@@ -1,7 +1,7 @@
 //! Sets in C: a length and the items, as many as the longest `Length`
 //! constraint on that type of set allows, kept in the order they were added.
 //! Like a map's keys, finding an item in a small set goes through them in
-//! order, which is quick for the small sets a domain keeps and needs no
+//! order, which is quick for the small sets a program keeps and needs no
 //! hashing on an 8-bit machine; a large one also keeps a hash index (see
 //! `find.rs`).
 

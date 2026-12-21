@@ -77,23 +77,6 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.gen.observe_site(owner, field, site);
     }
 
-    /// Notes that field `field` of `owner` was changed at `span` in a way
-    /// whose size isn't known, such as adding to a list in place.
-    pub(super) fn observe_unknown_field(&self, owner: &Resolved, field: &str, span: Span) {
-        if !self.gen.watching() {
-            return;
-        }
-
-        let site = FieldSite {
-            span,
-            held: None,
-            range: None,
-            adapter: self.adapter_name(),
-        };
-
-        self.gen.observe_site(owner, field, site);
-    }
-
     /// How many characters, values or items `value` holds, as it was worked
     /// out, or nothing when it isn't a string, `Bytes` or collection.
     fn observed_held(&self, value: &Expr) -> Option<i64> {
@@ -114,8 +97,6 @@ impl<'g, 'a> Writer<'g, 'a> {
 
     /// The adapter whose operation is being written, if it is one.
     fn adapter_name(&self) -> Option<String> {
-        (self.own.as_ref())
-            .filter(|own| own.owner.is_none())
-            .map(|own| own.label.clone())
+        self.own.as_ref().map(|own| own.label.clone())
     }
 }

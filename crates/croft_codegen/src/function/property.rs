@@ -53,15 +53,12 @@ impl<'g, 'a> Writer<'g, 'a> {
             return self.local_or_field(name);
         };
 
-        let (prefix, owner) = (
-            own.prefix.trim_end_matches('.').to_string(),
-            own.owner.clone(),
-        );
+        let prefix = own.prefix.trim_end_matches('.').to_string();
 
-        self.read_field(owner.as_ref(), &prefix, name)
+        self.read_field(None, &prefix, name)
     }
 
-    /// A local name, or else a field of the command's aggregate or the adapter.
+    /// A local name, or else a field of the adapter.
     pub fn local_or_field(&self, name: &str) -> String {
         if let Some((c, _)) = self.lookup(name) {
             return c;
@@ -234,8 +231,6 @@ impl<'g, 'a> Writer<'g, 'a> {
                 let place = self.read_field(None, &fields, field);
                 self.error_field_value(place, &field_type)
             }
-            // An identity is kept as the value it's built on.
-            (Type::Named(owner), "value") if owner.kind == SymbolKind::Identity => c,
             (Type::Named(owner), _) => {
                 let owner = owner.clone();
                 self.read_field(Some(&owner), &c, field)
