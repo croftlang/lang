@@ -156,7 +156,7 @@ pub fn find_at(state: &ProjectState, id: SourceId, line: u32, column: u32) -> Op
         return Some(Found::Local(local));
     }
 
-    // Any part of `Std.Files` in `Std.Files.FileError` is the context.
+    // Any part of `std.files` in `std.files.FileError` is the context.
     if let Some(context) = facts.contexts.iter().find(|c| at(c.span, &c.name)) {
         return Some(Found::Context(context.name.clone(), context.span));
     }
@@ -223,7 +223,7 @@ fn context_names(state: &ProjectState) -> impl Iterator<Item = (String, Span)> +
         .flat_map(|c| &c.imports)
         .map(|import| (import.from.text(), import.from.span()));
 
-    // `Std.Files` in `calls { Files } from Std.Files`, in an operation or a
+    // `std.files` in `calls { Files } from std.files`, in an operation or a
     // service part's shared `calls`.
     let called = (program.contexts.values())
         .flat_map(|c| {
@@ -453,7 +453,7 @@ pub fn declared_signature(state: &ProjectState, found: &Found) -> Option<(String
 }
 
 /// What a built-in field or method does, and what it belongs to: its doc, and
-/// `*A method of `String`, from `Std.Text`*`.
+/// `*A method of `String`, from `std.text`*`.
 pub fn about_built_in_member(member: &BuiltInMember, receiver: &Type) -> String {
     let what = match member.kind {
         MemberKind::Field => "A field",
@@ -618,7 +618,7 @@ fn describe_builtin(name: &str, from: Option<&str>) -> Option<String> {
 }
 
 /// A method a standard context provides, as named in an import such as
-/// `import { split } from Std.Text`: each type it's a method of, from there.
+/// `import { split } from std.text`: each type it's a method of, from there.
 fn describe_imported_method(name: &str, from: &str) -> Option<String> {
     let receivers = [
         Type::String,
@@ -639,7 +639,7 @@ fn describe_imported_method(name: &str, from: &str) -> Option<String> {
     (!described.is_empty()).then(|| described.join("\n\n---\n\n"))
 }
 
-/// A context: what it exports, or what a standard context provides.
+/// A module: what it exports, or what a standard module provides.
 fn describe_context(state: &ProjectState, name: &str) -> Option<String> {
     let program = &state.analysis.program;
 
@@ -648,8 +648,8 @@ fn describe_context(state: &ProjectState, name: &str) -> Option<String> {
             let names: Vec<String> = context.exports.iter().map(|path| path.text()).collect();
 
             let what = match context.is_standard {
-                true => "A standard context",
-                false => "A context",
+                true => "A standard module",
+                false => "A module",
             };
 
             (names, context.doc.join("\n"), what)
@@ -659,16 +659,16 @@ fn describe_context(state: &ProjectState, name: &str) -> Option<String> {
                 .map(|n| n.to_string())
                 .collect();
 
-            (names, String::new(), "A standard context")
+            (names, String::new(), "A standard module")
         }
     };
 
-    let header = match names.is_empty() {
-        true => format!("context {name}"),
-        false => format!("context {name} {{\n  export {{ {} }}\n}}", names.join(", ")),
-    };
+    let mut markdown = format!("```croft\nmodule {name}\n```");
 
-    let mut markdown = format!("```croft\n{header}\n```");
+    if !names.is_empty() {
+        let names: Vec<String> = names.iter().map(|n| format!("`{n}`")).collect();
+        markdown.push_str(&format!("\n\nExports {}", names.join(", ")));
+    }
 
     if !doc.is_empty() {
         markdown.push_str(&format!("\n\n{doc}"));
@@ -710,6 +710,11 @@ fn doc_above(text: &str, line: u32) -> String {
         index -= 1;
 
         let trimmed = lines[index].trim();
+
+        // Decorators sit between a declaration and its doc.
+        if trimmed.starts_with('@') && parts.is_empty() {
+            continue;
+        }
 
         if let Some(comment) = trimmed.strip_prefix("//") {
             parts.push(vec![comment.trim().to_string()]);
@@ -849,10 +854,6 @@ fn service_outline(state: &ProjectState, target: &Resolved) -> Option<String> {
         .map(|name| name.name.as_str())
         .collect();
 
-    if !exports.is_empty() {
-        lines.push(format!("  export {{ {} }}", exports.join(", ")));
-    }
-
     let operations = parts().flat_map(|part| &part.operations);
 
     for operation in operations {
@@ -860,9 +861,18 @@ fn service_outline(state: &ProjectState, target: &Resolved) -> Option<String> {
             continue;
         };
 
+        let exported = exports.contains(&operation.name.name.as_str());
+        let decorator = if exported { "@export " } else { "" };
+
         let line = operation.name.span.line;
         let written = declaration_text(text, line, SymbolKind::Operation, false);
-        lines.extend(written.lines().map(|line| format!("  {line}")));
+
+        for (index, line) in written.lines().enumerate() {
+            match index {
+                0 => lines.push(format!("  {decorator}{line}")),
+                _ => lines.push(format!("  {line}")),
+            }
+        }
     }
 
     lines.push("}".to_string());

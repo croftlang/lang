@@ -5,37 +5,29 @@ use serde_json::{json, Value};
 use crate::handle_request;
 
 /// The hello world program.
-const HELLO: &str = r#"context Greeter {
-  export { greet }
-
-  fn greet(): String where Length(0, 12) = {
-    "Hello, World"
-  }
+const HELLO: &str = r#"fn greet(): String where Length(0, 12) = {
+  "Hello, World"
 }
 
-context Application {
-  import { greet } from Greeter
+service Main {
+  fn run(): Unit {
+    calls { Console }
+  } = {
+    let output = greet()
 
-  service Main {
-    fn run(): Unit {
-      calls { Console }
-    } = {
-      let output = greet()
-
-      Console.print(output) // Hello, World
-    }
+    Console.print(output) // Hello, World
   }
 }
 "#;
 
 /// A `croft.toml` for `HELLO`, whose desktop target starts at `Main.run`.
 const HELLO_MANIFEST: &str =
-    "[package]\nname = \"hello\"\n\n[target.desktop]\nmain = \"Application.Main.run\"\n";
+    "[package]\nname = \"hello\"\n\n[target.desktop]\nmain = \"hello.Main.run\"\n";
 
-/// A program that gets a page through `Std.Http`, which `CurlHttp` serves.
-const FETCH: &str = r#"context Fetch {
-  import { Http, HttpError } from Std.Http
-  import { to_text } from Std.Text
+/// A program that gets a page through `std.http`, which `CurlHttp` serves.
+const FETCH: &str = r#"module fetch
+  import { Http, HttpError } from std.http
+  import { to_text } from std.text
 
   service Talk {
     fn run(): Result<Unit, HttpError> {
@@ -45,14 +37,13 @@ const FETCH: &str = r#"context Fetch {
       Console.print(page.body.to_text())
     }
   }
-}
 "#;
 
 /// A `croft.toml` for `FETCH`, whose test target binds `CurlHttp`.
-const FETCH_MANIFEST: &str = "[package]\nname = \"fetch\"\n\n[target.test]\nmain = \"Fetch.Talk.run\"\n\n[target.test.adapters]\nHttp = \"CurlHttp\"\n";
+const FETCH_MANIFEST: &str = "[package]\nname = \"fetch\"\n\n[target.test]\nmain = \"fetch.Talk.run\"\n\n[target.test.adapters]\nHttp = \"CurlHttp\"\n";
 
 /// A program that breaks a constraint at line 11.
-const CLINIC: &str = r#"context Clinic {
+const CLINIC: &str = r#"module clinic
   // Never more than can safely be given at once.
   constraint Overdose(mg: Int, max: Int) = mg <= max
 
@@ -65,7 +56,6 @@ const CLINIC: &str = r#"context Clinic {
       let given = give(5000)
     }
   }
-}
 "#;
 
 /// Sends `request` and reads the response.
@@ -121,7 +111,7 @@ fn hello_world_checks_without_croft_toml() {
     }));
 
     assert_eq!(response["ok"], true, "{response}");
-    assert_eq!(response["contexts"], 2);
+    assert_eq!(response["contexts"], 1);
 }
 
 #[test]
@@ -151,7 +141,7 @@ main.croft:11:24: error: `give` is given `5000` for `mg`, which breaks `Overdose
 
 #[test]
 fn a_diagnostic_about_the_default_croft_toml_has_no_file() {
-    let source = "context App {\n import { FileError } from Std.Files\n service Main { fn run(): Unit {\n  calls { Files } from Std.Files\n } = {\n  let found = Files.exists(\"x\")\n} }\n}\n";
+    let source = "module app\n import { FileError } from std.files\n service Main { fn run(): Unit {\n  calls { Files } from std.files\n } = {\n  let found = Files.exists(\"x\")\n} }\n";
 
     let response = send(json!({
         "command": "check",
@@ -184,11 +174,11 @@ fn compiling_a_broken_program_gives_diagnostics_and_no_files() {
 fn format_lays_out_the_first_file() {
     let response = send(json!({
         "command": "format",
-        "files": [{ "name": "main.croft", "text": "context A {\nfn f(): Int = 1\n}\n" }],
+        "files": [{ "name": "main.croft", "text": "module a\n  fn f(): Int = 1\n" }],
     }));
 
     assert_eq!(response["ok"], true, "{response}");
-    assert_eq!(response["text"], "context A {\n  fn f(): Int = 1\n}\n");
+    assert_eq!(response["text"], "module a\nfn f(): Int = 1\n");
 }
 
 #[test]
@@ -251,7 +241,7 @@ fn a_program_using_curl_http_must_link_libcurl() {
 
 #[test]
 fn several_targets_need_one_named() {
-    let manifest = "[package]\nname = \"hello\"\n\n[target.desktop]\nmain = \"Application.Main.run\"\n\n[target.other]\nmain = \"Application.Main.run\"\n";
+    let manifest = "[package]\nname = \"hello\"\n\n[target.desktop]\nmain = \"hello.Main.run\"\n\n[target.other]\nmain = \"hello.Main.run\"\n";
     let files = json!([
         { "name": "main.croft", "text": HELLO },
         { "name": "croft.toml", "text": manifest },

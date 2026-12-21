@@ -157,14 +157,14 @@ fn check(arguments: &[String]) -> Result<(), String> {
         return Err(String::new());
     }
 
-    let contexts = program.contexts.values().filter(|c| !c.is_standard).count();
+    let modules = program.contexts.values().filter(|c| !c.is_standard).count();
 
     let files = project.files.len();
 
     println!(
-        "Checked {files} file{}: {contexts} context{}, no errors",
+        "Checked {files} file{}: {modules} module{}, no errors",
         plural(files),
-        plural(contexts)
+        plural(modules)
     );
 
     Ok(())

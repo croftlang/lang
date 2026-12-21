@@ -19,7 +19,7 @@ use super::lookup::{self, declared_members};
 use super::session::ProjectState;
 
 /// Words with a meaning in one place only, which the lexer leaves as names.
-const CONTEXTUAL_WORDS: [&str; 6] = ["from", "as", "for", "in", "when", "include"];
+const CONTEXTUAL_WORDS: [&str; 7] = ["module", "from", "as", "for", "in", "when", "include"];
 
 /// The built-in types, offered anywhere.
 const BUILT_IN_TYPES: [&str; 13] = [
