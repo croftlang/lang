@@ -81,10 +81,6 @@ pub fn declared_members<'a>(context: &'a Context) -> Vec<DeclaredMember<'a>> {
         }
     }
 
-    for adapter in &context.adapters {
-        fields(&mut members, &adapter.name.name, &adapter.fields);
-    }
-
     let ports = (context.ports.iter()).map(|p| (&p.name.name, &p.operations));
     let adapters = (context.adapters.iter()).map(|a| (&a.name.name, &a.operations));
 
@@ -177,7 +173,7 @@ pub fn find_at(state: &ProjectState, id: SourceId, line: u32, column: u32) -> Op
 
     // An adapter's function names the adapter.
     for context in state.analysis.program.contexts.values() {
-        let adapters = context.adapter_parts.iter().map(|part| &part.name);
+        let adapters = context.adapters.iter().map(|adapter| &adapter.name);
 
         for part in adapters {
             if !at(part.span, &part.name) {

@@ -11,7 +11,7 @@ use croft_syntax::ast::{Expr, ExprKind};
 
 use crate::function::range::c_number;
 use crate::function::{Returns, Writer};
-use crate::names::{c_character, c_field, c_member_name, c_name, c_string, LONGEST_C_STRING};
+use crate::names::{c_character, c_member_name, c_name, c_string, LONGEST_C_STRING};
 use crate::types::constant::evaluate;
 use crate::types::fields::is_text_or_bytes;
 use crate::Generator;
@@ -110,8 +110,6 @@ impl<'a> Generator<'a> {
                 writer.check_constraint(&target, &ty, constraint, &what);
             }
         }
-
-        self.adapter_starting_values(&mut writer);
 
         if !defines.is_empty() {
             defines.push('\n');
@@ -333,45 +331,6 @@ impl<'a> Generator<'a> {
 
         let ty = self.model.lower_type(&found.context, None, &constant.ty);
         self.parameter_type(&found.context, ty, &constant.constraints)
-    }
-
-    /// Sets the fields of each adapter the target binds to a port to their
-    /// starting values, and checks each against its field's constraints.
-    fn adapter_starting_values(&self, writer: &mut Writer) {
-        let mut adapters: Vec<_> = self.bindings.values().collect();
-
-        adapters.sort_by_key(|adapter| c_name(adapter));
-        adapters.dedup();
-
-        for adapter in adapters {
-            let context = &self.program.contexts[&adapter.context];
-
-            let Some(decl) = context
-                .adapters
-                .iter()
-                .find(|a| a.name.name == adapter.name)
-            else {
-                continue;
-            };
-
-            writer.context = adapter.context.clone();
-
-            for field in &decl.fields {
-                let Some(value) = &field.value else { continue };
-                let ty = self.model.lower_type(&adapter.context, None, &field.ty);
-                let target = format!("{}_state.{}", c_name(adapter), c_field(&field.name.name));
-                let what = format!("{}: {}", adapter.name, field.name.name);
-
-                let length = writer.place_length(&what, &field.constraints, &ty);
-                let value = writer.growing_into(length, |writer| writer.value(value, &ty));
-
-                writer.line(format!("{target} = {value};"));
-
-                for constraint in &field.constraints {
-                    writer.check_constraint(&target, &ty, constraint, &what);
-                }
-            }
-        }
     }
 }
 

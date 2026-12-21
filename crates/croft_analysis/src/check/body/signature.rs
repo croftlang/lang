@@ -13,13 +13,11 @@ use crate::types::{Resolved, Type};
 
 /// A lambda being checked as a value of a signature: the signature, the
 /// names around the lambda, each with its type, where it's bound and
-/// whether a `set` changes it, the fields of the adapter, which it can't
-/// read, and the names it reads from around it,
-/// in the order it first reads them, which are copied when it's made.
+/// whether an assignment changes it, and the names it reads from around
+/// it, in the order it first reads them, which are copied when it's made.
 pub(super) struct Lifting {
     pub(super) signature: Resolved,
     pub(super) outside: HashMap<String, Outside>,
-    pub(super) own_fields: HashSet<String>,
     pub(super) captures: Vec<(String, Type)>,
 }
 
@@ -108,12 +106,6 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             }
         }
 
-        let mut own_fields = HashSet::new();
-
-        if let BodyKind::Adapter(adapter) = self.kind {
-            own_fields.extend(adapter.fields.iter().map(|f| f.name.name.clone()));
-        }
-
         let error = match &result {
             Type::Result(_, error) => Some((**error).clone()),
             _ => None,
@@ -122,7 +114,6 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         let lifting = Lifting {
             signature: signature.clone(),
             outside,
-            own_fields,
             captures: Vec::new(),
         };
 
@@ -130,12 +121,12 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         // outside world, as a function marked `@io` may.
         let io = self.checker.is_io_signature(signature);
         let lambda_kind = match io {
-            true => BodyKind::Service,
+            true => BodyKind::Io,
             false => BodyKind::Function,
         };
 
         for parameter in written {
-            self.check_hides_field(&parameter.name, parameter.span, "lambda's parameter");
+            self.check_hides_module_let(&parameter.name, parameter.span, "lambda's parameter");
         }
 
         let locals = std::mem::replace(&mut self.locals, vec![HashMap::new()]);
@@ -203,14 +194,6 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
     pub(super) fn captured(&mut self, id: Option<ExprId>, name: &str, span: Span) -> Option<Type> {
         let lifting = self.lifting.as_ref()?;
         let wanted = lifting.signature.name.clone();
-
-        if lifting.own_fields.contains(name) && !lifting.outside.contains_key(name) {
-            let message = format!(
-                "this lambda reads `{name}`, a field of what's being changed, so it can't be a `{wanted}`: copy it into a `let` first, and read that"
-            );
-            self.error(message, span);
-            return Some(Type::Unknown);
-        }
 
         let found = lifting.outside.get(name)?.clone();
         let signature = lifting.signature.clone();

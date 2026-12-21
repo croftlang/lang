@@ -1,8 +1,6 @@
 //! Declarations with behaviour, and the boundary with the outside world.
 
-use super::{
-    CalledPort, ConstraintUse, Decorator, Expr, Field, Identifier, Parameter, Path, TypeExpr,
-};
+use super::{CalledPort, ConstraintUse, Decorator, Expr, Identifier, Parameter, Path, TypeExpr};
 
 /// Which kind of declaration a `FunctionDecl` is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -90,6 +88,5 @@ pub struct AdapterDecl {
     pub doc: Vec<String>,
     pub name: Identifier,
     pub port: Path,
-    pub fields: Vec<Field>,
     pub operations: Vec<FunctionDecl>,
 }

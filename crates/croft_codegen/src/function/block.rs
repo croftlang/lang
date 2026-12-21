@@ -328,11 +328,6 @@ impl<'g, 'a> Writer<'g, 'a> {
 
                     let (target, ty) = self.set_target(&name.name);
 
-                    // An adapter's own fields are checked each time they're set.
-                    let own = (self.own.as_ref())
-                        .filter(|_| self.lookup(&name.name).is_none())
-                        .map(|own| own.prefix.trim_end_matches('.').to_string());
-
                     // A list, set, map, string or `Bytes` changed in place is still
                     // checked against its constraints.
                     let in_place = self.append_in_place(&target, &ty, &name.name, value)
@@ -342,17 +337,13 @@ impl<'g, 'a> Writer<'g, 'a> {
                         || self.join_in_place(&target, &ty, &name.name, value);
 
                     if in_place {
-                        match own {
-                            Some(_) => self.check_adapter_field(&name.name, &target, &ty),
-                            None => self.check_let(&name.name),
-                        }
-
+                        self.check_let(&name.name);
                         continue;
                     }
 
                     // A `with` or a call that may write over the `let` it reads
                     // writes straight into it, and is checked the same.
-                    if own.is_none() && self.writes_straight_into(&target, &name.name, value, &ty) {
+                    if self.writes_straight_into(&target, &name.name, value, &ty) {
                         self.value_into(&target, value, &ty);
                         self.check_let(&name.name);
                         continue;
@@ -371,16 +362,8 @@ impl<'g, 'a> Writer<'g, 'a> {
 
                     let c = self.value(value, &ty);
 
-                    match own {
-                        Some(prefix) => {
-                            self.write_field(None, &prefix, &name.name, &c);
-                            self.check_adapter_field(&name.name, &target, &ty);
-                        }
-                        None => {
-                            self.copy_whole(&target, &c, &ty);
-                            self.check_let_given(&name.name, given);
-                        }
-                    }
+                    self.copy_whole(&target, &c, &ty);
+                    self.check_let_given(&name.name, given);
                 }
                 Statement::Expr(value) => match &value.kind {
                     ExprKind::If(condition, block) => self.guard(condition, block),
@@ -512,21 +495,6 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
     }
 
-    /// Checks an adapter's field `name`, just given `value` of type `ty`,
-    /// against the constraints it was declared with.
-    fn check_adapter_field(&mut self, name: &str, value: &str, ty: &Type) {
-        let Some(own) = self.own.as_ref() else { return };
-        let Some(constraints) = own.constraints.get(name).cloned() else {
-            return;
-        };
-
-        let what = format!("{}: {name}", own.label);
-
-        for constraint in &constraints {
-            self.check_constraint(value, ty, constraint, &what);
-        }
-    }
-
     /// What the checks of the result call the function: `grow`, or
     /// `Screen.fill` for an adapter's operation.
     pub(super) fn result_label(&self) -> &str {
@@ -571,17 +539,8 @@ impl<'g, 'a> Writer<'g, 'a> {
 
     /// What `name = ...` changes: a `let mut` name.
     fn set_target(&self, name: &str) -> (String, Type) {
-        if let Some((c, ty)) = self.lookup(name) {
-            return (c, ty);
-        }
-
-        let own = self.own.as_ref();
-
-        let ty = own
-            .and_then(|own| own.fields.iter().find(|(f, _)| f == name))
-            .map_or(Type::Unknown, |(_, ty)| ty.clone());
-
-        (self.local_or_field(name), ty)
+        self.lookup(name)
+            .unwrap_or_else(|| (name.to_string(), Type::Unknown))
     }
 
     /// The arguments of `value` when it calls the built-in method `method` on

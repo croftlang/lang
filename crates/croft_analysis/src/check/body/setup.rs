@@ -5,7 +5,6 @@ use croft_syntax::ast::{CalledPort, Expr, ExprKind, Parameter};
 
 use super::BodyChecker;
 use crate::check::Checker;
-use crate::naming::to_snake_case;
 use crate::symbols::SymbolKind;
 use crate::types::Type;
 
@@ -30,7 +29,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 self.note_local(&again.name, &ty, again.span, Some(parameter.name.span));
             }
 
-            self.check_hides_field(&parameter.name.name, parameter.name.span, "parameter");
+            self.check_hides_module_let(&parameter.name.name, parameter.name.span, "parameter");
             self.bind(&parameter.name.name, ty, false, Some(parameter.name.span));
             self.keep_constraints(&parameter.name.name, &parameter.constraints);
         }
@@ -48,22 +47,6 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
             self.bind(&called.name.local_name(), handle, false, None);
         }
-    }
-
-    /// The name a port or channel in `calls` goes by, when the body wrote
-    /// `name` for it instead: its declared name when an alias replaced it, or
-    /// the snake_case name ports were once called by.
-    pub(super) fn called_port_name(&self, name: &str) -> Option<String> {
-        let mut names = self.locals.iter().flat_map(|scope| scope.iter());
-
-        names.find_map(|(local, value)| match &value.ty {
-            Type::Port(port) | Type::Channel(port) => {
-                let declared = port.name.as_str();
-                let means = name == declared || name == to_snake_case(declared);
-                (means && local != name).then(|| local.clone())
-            }
-            _ => None,
-        })
     }
 
     /// A line of a contract: a constraint such as `from != to`, or with `or`,

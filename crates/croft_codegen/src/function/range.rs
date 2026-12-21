@@ -263,13 +263,10 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         let span = match &value.kind {
-            ExprKind::Name(name) => match self.gen.facts.meaning(value.id) {
-                Some(Meaning::OwnField) => None,
-                _ => {
-                    let (c, _) = self.lookup(name)?;
-                    self.ranges.get(&c).copied()
-                }
-            },
+            ExprKind::Name(name) => {
+                let (c, _) = self.lookup(name)?;
+                self.ranges.get(&c).copied()
+            }
             ExprKind::Field(inner, field) => {
                 if self.gen.facts.meaning(value.id) != Some(&Meaning::Property) {
                     return None;

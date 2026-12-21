@@ -42,30 +42,11 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
     }
 
-    /// A local name's value, or an own field's, read as a full string when
-    /// it is kept in its own size, or copied when it is a borrowed parameter.
+    /// A local name's value, read as a full string when it is kept in its
+    /// own size, or copied when it is a borrowed parameter.
     pub fn read_name(&mut self, name: &str) -> String {
-        if let Some((c, ty)) = self.lookup(name) {
-            return self.owned(c, &ty);
-        }
-
-        let Some(own) = &self.own else {
-            return self.local_or_field(name);
-        };
-
-        let prefix = own.prefix.trim_end_matches('.').to_string();
-
-        self.read_field(None, &prefix, name)
-    }
-
-    /// A local name, or else a field of the adapter.
-    pub fn local_or_field(&self, name: &str) -> String {
-        if let Some((c, _)) = self.lookup(name) {
-            return c;
-        }
-
-        match &self.own {
-            Some(own) => format!("{}{}", own.prefix, c_field(name)),
+        match self.lookup(name) {
+            Some((c, ty)) => self.owned(c, &ty),
             None => name.to_string(),
         }
     }

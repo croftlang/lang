@@ -4,7 +4,7 @@
 
 use croft_syntax::ast::*;
 
-use super::{AdapterPart, Context};
+use super::Context;
 
 impl Context {
     /// An empty context named `name`.
@@ -26,7 +26,6 @@ impl Context {
             channels: Vec::new(),
             is_standard: false,
             parts: Vec::new(),
-            adapter_parts: Vec::new(),
         }
     }
 
@@ -78,16 +77,10 @@ impl Context {
             span: function.name.span,
         };
 
-        self.adapter_parts.push(AdapterPart {
-            name: function.name.clone(),
-            port: port.clone(),
-        });
-
         self.adapters.push(AdapterDecl {
             doc: function.doc,
             name: function.name,
             port,
-            fields: Vec::new(),
             operations: vec![operation],
         });
     }

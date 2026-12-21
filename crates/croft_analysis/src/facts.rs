@@ -12,8 +12,6 @@ use crate::types::{Resolved, Type};
 pub enum Meaning {
     /// A parameter, `let` name, match binding, lambda parameter or loop counter.
     Local,
-    /// A field of the adapter.
-    OwnField,
     Const(Resolved),
     /// An error with no fields used as a value, such as `ExitBlocked`.
     Error(Resolved),

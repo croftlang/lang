@@ -232,10 +232,10 @@ impl Writer<'_, '_> {
     /// copied over it at the end. A caller then never gives the function a
     /// place one of its arguments reads from, unless the function reads
     /// them all before the `let` starts (`Generator::made_in_parts`).
-    /// Adapters, which change fields of their own, and
-    /// operations a task pauses in keep their `let`s where they were.
+    /// Adapters, and functions a task pauses in, keep their `let`s where
+    /// they were.
     pub(super) fn result_let_at(&self, statements: &[Statement]) -> Option<usize> {
-        if self.gen.settling.get() || self.own.is_some() || self.task {
+        if self.gen.settling.get() || self.adapter.is_some() || self.task {
             return None;
         }
 

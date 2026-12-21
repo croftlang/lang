@@ -1,5 +1,5 @@
-//! Adapters: their fields' starting values, and their operations, whose
-//! parameter and return types come from their port.
+//! Adapters: their operations, whose parameter and return types come from
+//! the port function they fill.
 
 use croft_syntax::ast::AdapterDecl;
 
@@ -10,8 +10,6 @@ use crate::types::Type;
 impl<'a> Checker<'a> {
     /// An adapter operation's parameter and return types come from its port.
     pub(super) fn check_adapter_bodies(&mut self, scope: Scope<'a>, adapter: &'a AdapterDecl) {
-        self.check_starting_values(scope, &adapter.name.name, &adapter.fields);
-
         let Some(port) = self.resolve(&scope, &adapter.port) else {
             return;
         };
@@ -38,7 +36,7 @@ impl<'a> Checker<'a> {
                 .map(|(name, ty, _)| (name.clone(), ty.clone()))
                 .collect();
 
-            let mut body = BodyChecker::new(self, scope, BodyKind::Adapter(adapter), result);
+            let mut body = BodyChecker::new(self, scope, BodyKind::Adapter, result);
 
             let names = operation
                 .parameters
@@ -47,7 +45,7 @@ impl<'a> Checker<'a> {
                 .map(|p| (p.name.name.clone(), p.name.span));
 
             for ((name, span), (_, ty)) in names.zip(parameters) {
-                body.check_hides_field(&name, span, "parameter");
+                body.check_hides_module_let(&name, span, "parameter");
                 body.bind(&name, ty, false, Some(span));
             }
 

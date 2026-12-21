@@ -68,7 +68,7 @@ impl<'a> Checker<'a> {
             // A function that may reach the outside world can loop over
             // what it reads and hold functions that do too.
             let kind = match self.counts_as_io(&context.name.name, function) {
-                true => BodyKind::Service,
+                true => BodyKind::Io,
                 false => BodyKind::Function,
             };
 
@@ -112,7 +112,7 @@ impl<'a> Checker<'a> {
     pub(super) fn check_function_body(
         &mut self,
         scope: Scope<'a>,
-        kind: BodyKind<'a>,
+        kind: BodyKind,
         function: &FunctionDecl,
     ) {
         let result = match &function.return_type {

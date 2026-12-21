@@ -11,7 +11,7 @@
 
 use croft_syntax::ast::{BinaryOp, ConstraintUse, Expr, ExprKind, UnaryOp};
 
-use super::{BodyChecker, BodyKind};
+use super::BodyChecker;
 use crate::builtin_members::zero_argument_method;
 use crate::check::evaluate::Bindings;
 use crate::check::known::Known;
@@ -130,14 +130,6 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         }
 
         match &value.kind {
-            ExprKind::Name(name) => {
-                let BodyKind::Adapter(adapter) = self.kind else {
-                    return None;
-                };
-
-                let field = (adapter.fields.iter()).find(|field| field.name.name == *name)?;
-                self.declared_range(&self.scope, &field.constraints)
-            }
             ExprKind::Field(owner, field) => {
                 let Some(Type::Named(named)) = self.checker.facts.types.get(&owner.id) else {
                     return None;
@@ -253,16 +245,8 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
     pub(super) fn room_of(&self, list: &Expr) -> Option<Room> {
         match &list.kind {
             ExprKind::Name(name) => {
-                if let Some(local) = self.local(name) {
-                    return self.checker.room_in(&self.scope, &local.constraints);
-                }
-
-                let BodyKind::Adapter(adapter) = self.kind else {
-                    return None;
-                };
-
-                let field = (adapter.fields.iter()).find(|field| field.name.name == *name)?;
-                self.checker.room_in(&self.scope, &field.constraints)
+                let local = self.local(name)?;
+                self.checker.room_in(&self.scope, &local.constraints)
             }
             ExprKind::Field(owner, field) => {
                 let Some(Type::Named(named)) = self.checker.facts.types.get(&owner.id) else {

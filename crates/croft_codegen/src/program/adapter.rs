@@ -1,24 +1,21 @@
-//! The adapters this target uses. An adapter's fields live in one global
-//! struct, which its operations read and `set`.
-
-use std::collections::HashMap;
+//! The adapters this target uses: each `@adapter` function in the modules
+//! it lists, written as a C function the port function's calls go to.
 
 use croft_analysis::types::Resolved;
 use croft_analysis::Type;
 use croft_syntax::ast::{ConstraintUse, ExprKind};
 
-use super::super::types::define::struct_definition;
 use super::constraints::{CheckPlace, Checked};
 use super::proven_ranges::Checking;
 use crate::function::usage::computes_with;
-use crate::function::{OwnFields, Returns, Writer};
-use crate::names::{c_field, c_name, c_parameter};
+use crate::function::{Returns, Writer};
+use crate::names::{c_name, c_parameter};
 use crate::Generator;
 
 impl<'a> Generator<'a> {
-    /// The adapters' state structs, and their operations.
-    pub fn adapters(&self, prototypes: &mut Vec<String>) -> (String, String) {
-        let (mut state, mut out) = (String::new(), String::new());
+    /// The adapters' C functions.
+    pub fn adapters(&self, prototypes: &mut Vec<String>) -> String {
+        let mut out = String::new();
 
         let mut bound: Vec<(Resolved, Resolved)> = (self.bindings.iter())
             .map(|(port, adapter)| (port.clone(), adapter.clone()))
@@ -41,31 +38,6 @@ impl<'a> Generator<'a> {
             };
 
             let name = c_name(adapter);
-
-            let fields: Vec<(String, Type)> = decl
-                .fields
-                .iter()
-                .map(|f| {
-                    (
-                        f.name.name.clone(),
-                        self.model.lower_type(&adapter.context, None, &f.ty),
-                    )
-                })
-                .collect();
-
-            let constraints: HashMap<String, Vec<ConstraintUse>> = (decl.fields.iter())
-                .map(|f| (f.name.name.clone(), f.constraints.clone()))
-                .collect();
-
-            if !fields.is_empty() {
-                let members: String = fields
-                    .iter()
-                    .map(|(f, ty)| format!("    {} {};\n", self.c_type(ty), c_field(f)))
-                    .collect();
-
-                state.push_str(&struct_definition(&format!("{name}_fields"), &members));
-                state.push_str(&format!("{name}_fields {name}_state;\n\n"));
-            }
 
             let expected_operations = self.model.operations_of(port);
 
@@ -93,12 +65,7 @@ impl<'a> Generator<'a> {
 
                 writer.label = adapter.name.clone();
                 writer.result_label = Some(label.clone());
-                writer.own = Some(OwnFields {
-                    prefix: format!("{name}_state."),
-                    fields: fields.clone(),
-                    label: format!("{}.{}", adapter.context, adapter.name),
-                    constraints: constraints.clone(),
-                });
+                writer.adapter = Some(format!("{}.{}", adapter.context, adapter.name));
 
                 let names: Vec<String> = operation
                     .parameters
@@ -216,7 +183,7 @@ impl<'a> Generator<'a> {
             }
         }
 
-        (state, out)
+        out
     }
 
     /// The C name of each parameter of `adapter`'s `operation`, as the

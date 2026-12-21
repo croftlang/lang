@@ -147,7 +147,6 @@ impl Sizes {
             let records = (context.values.iter())
                 .map(|v| &v.fields)
                 .chain(context.errors.iter().map(|e| &e.fields))
-                .chain(context.adapters.iter().map(|a| &a.fields))
                 .chain((context.enums.iter()).flat_map(|e| e.variants.iter().map(|v| &v.fields)));
 
             for list in records {

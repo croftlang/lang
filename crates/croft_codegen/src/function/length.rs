@@ -49,25 +49,12 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.target_length(&place, constraints, ty)
     }
 
-    /// The `Length` of what `name = ...` changes: a `let` name, or an own
-    /// field of an adapter.
+    /// The `Length` of what `name = ...` changes: a `let mut` name.
     pub(super) fn set_length(&self, name: &str) -> Option<TargetLength> {
-        if let Some((_, ty)) = self.lookup(name) {
-            let constraints = self.let_constraints.get(name)?;
+        let (_, ty) = self.lookup(name)?;
+        let constraints = self.let_constraints.get(name)?;
 
-            return self.let_length(name, constraints, &ty);
-        }
-
-        let own = self.own.as_ref()?;
-        let (_, ty) = own.fields.iter().find(|(field, _)| field == name)?;
-        let constraints = own.constraints.get(name)?;
-
-        let place = LengthPlace {
-            context: &self.context,
-            what: format!("{}: {name}", own.label),
-        };
-
-        self.target_length(&place, constraints, ty)
+        self.let_length(name, constraints, &ty)
     }
 
     /// The `Length` of the field `field` of `owner`, a value, named as its
@@ -85,8 +72,8 @@ impl<'g, 'a> Writer<'g, 'a> {
     }
 
     /// The `Length` among `constraints` on a place of type `ty` written in
-    /// this writer's context, such as an adapter's
-    /// field. `what` names the place as its check does: `ListShelf: items`.
+    /// this writer's context, such as a module's `let mut`. `what` names the
+    /// place as its check does: `list_shelf.items`.
     pub fn place_length(
         &self,
         what: &str,

@@ -97,7 +97,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 _ => None,
             });
 
-        self.check_hides_field(&name.name, name.span, "`let`");
+        self.check_hides_module_let(&name.name, name.span, "`let`");
         self.bind(&name.name, ty, settable, Some(name.span));
 
         let Some(local) = self

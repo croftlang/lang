@@ -5,8 +5,7 @@
 //! by the brackets it is inside, tokens on a line are spaced the same way
 //! everywhere, and blank lines are cut to one. It reads tokens rather than
 //! the syntax tree, since the tree leaves out brackets, comments and how
-//! numbers were written. The one thing it moves is a context's `export`
-//! and a service's `export` and `calls`, which go to the top.
+//! numbers were written. It moves nothing.
 //!
 //! Two items written on one line without a comma between them, as fields
 //! once were (`{ x: Int  y: Int }`), get one, since that's the only way the

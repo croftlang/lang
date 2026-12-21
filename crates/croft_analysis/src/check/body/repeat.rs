@@ -64,7 +64,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         self.checker
             .reject_constraint_errors(&counter.constraints, place);
 
-        self.check_hides_field(&counter.name.name, counter.name.span, "loop counter");
+        self.check_hides_module_let(&counter.name.name, counter.name.span, "loop counter");
         self.bind(
             &counter.name.name,
             Type::Int,

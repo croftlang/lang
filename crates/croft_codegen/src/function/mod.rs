@@ -113,16 +113,6 @@ pub enum Returns {
     Nothing,
 }
 
-/// The fields a body can read and `set` without naming their owner.
-pub struct OwnFields {
-    pub prefix: String,
-    pub fields: Vec<(String, Type)>,
-    /// How messages name the fields' owner, such as `TerminalScreen`.
-    pub label: String,
-    /// The constraints each field was declared with, by its name.
-    pub constraints: HashMap<String, Vec<ConstraintUse>>,
-}
-
 /// Writes the C for one function: its declarations, its lines, and what
 /// each Croft name in scope refers to.
 pub struct Writer<'g, 'a> {
@@ -135,9 +125,9 @@ pub struct Writer<'g, 'a> {
     /// `label`: an adapter's operation is named by its port, as
     /// `Screen.fill`, since the port declares the result's constraints.
     pub result_label: Option<String>,
-    /// The fields of the adapter being written, which its body reads and
-    /// `set`s by name.
-    pub own: Option<OwnFields>,
+    /// The adapter function being written, named in full, as
+    /// `quayside.all`, if it is one.
+    pub adapter: Option<String>,
     pub returns: Returns,
     declarations: Vec<String>,
     lines: Vec<String>,
@@ -259,7 +249,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             context: context.to_string(),
             label: String::new(),
             result_label: None,
-            own: None,
+            adapter: None,
             returns,
             declarations: Vec::new(),
             lines: Vec::new(),

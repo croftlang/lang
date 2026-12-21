@@ -61,16 +61,6 @@ pub struct Context {
     /// The name of each part of the context, where its file names it, such
     /// as each `context Shipping` header line. The first is `name`.
     pub parts: Vec<Identifier>,
-    /// Each adapter function's name, with the port function it fills.
-    pub adapter_parts: Vec<AdapterPart>,
-}
-
-/// An adapter function's name and the port function it fills, as
-/// `@adapter(console.print)` names it.
-#[derive(Debug)]
-pub struct AdapterPart {
-    pub name: Identifier,
-    pub port: Path,
 }
 
 impl Context {

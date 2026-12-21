@@ -95,7 +95,11 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
         self.nested(|checker| {
             for (parameter, ty) in written.iter().zip(parameters) {
-                checker.check_hides_field(&parameter.name, parameter.span, "lambda's parameter");
+                checker.check_hides_module_let(
+                    &parameter.name,
+                    parameter.span,
+                    "lambda's parameter",
+                );
                 checker.bind(&parameter.name, ty.clone(), false, Some(parameter.span));
             }
 

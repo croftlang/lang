@@ -16,7 +16,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         span: Span,
         expected: Option<&Type>,
     ) -> Type {
-        if !matches!(self.kind, BodyKind::Adapter(_)) {
+        if !matches!(self.kind, BodyKind::Adapter) {
             self.error(
                 format!(
                     "only an adapter can call native code such as `{}`",

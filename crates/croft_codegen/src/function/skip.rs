@@ -40,7 +40,6 @@ impl<'g, 'a> Writer<'g, 'a> {
                 meaning,
                 Some(
                     Meaning::Local
-                        | Meaning::OwnField
                         | Meaning::Const(_)
                         | Meaning::Variant(..)
                         | Meaning::Unit

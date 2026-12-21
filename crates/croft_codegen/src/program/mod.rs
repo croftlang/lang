@@ -111,7 +111,7 @@ impl<'a> Generator<'a> {
         let mut functions = self.functions(&mut prototypes);
         let mut tasks = self.tasks(&mut prototypes);
         let mut channels = self.channels(&mut prototypes);
-        let (adapter_state, mut adapters) = self.adapters(&mut prototypes);
+        let mut adapters = self.adapters(&mut prototypes);
         let mut main = self.main_function();
         let error_names = self.error_names(&mut prototypes);
         let mut copies = self.constraint_copies(&mut prototypes);
@@ -181,7 +181,7 @@ impl<'a> Generator<'a> {
         );
 
         let source = format!(
-            "{globals}\n{adapter_state}{init}{checks}{equalities}{copy_functions}{indexes}{debugs}{sorts}{functions}{lifted}{chains}{adapters_of_values}{tasks}{channels}{copies}{adapters}{error_names}{main}"
+            "{globals}\n{init}{checks}{equalities}{copy_functions}{indexes}{debugs}{sorts}{functions}{lifted}{chains}{adapters_of_values}{tasks}{channels}{copies}{adapters}{error_names}{main}"
         );
 
         // A function nothing can call is left out, with its prototype, so

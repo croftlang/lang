@@ -24,9 +24,6 @@ impl<'g, 'a> Writer<'g, 'a> {
     pub(super) fn fewest_items(&self, list: &Expr) -> Option<i64> {
         match &list.kind {
             ExprKind::List(items) => Some(items.len() as i64),
-            ExprKind::Name(_) if self.gen.facts.meaning(list.id) == Some(&Meaning::OwnField) => {
-                None
-            }
             ExprKind::Name(name) => {
                 let (c, _) = self.lookup(name)?;
                 self.fewest.get(&c).copied()

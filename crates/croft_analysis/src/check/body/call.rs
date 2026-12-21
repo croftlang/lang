@@ -42,22 +42,6 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         }
 
         if let ExprKind::Field(receiver, method) = &callee.kind {
-            if let ExprKind::Name(name) = &receiver.kind {
-                if self.local(name).is_none() {
-                    if let Some(called) = self.called_port_name(name) {
-                        let message =
-                            format!("can't find `{name}` here: `calls` names it `{called}`");
-                        self.error(message, receiver.span);
-
-                        for argument in arguments {
-                            self.expr(&argument.value, None);
-                        }
-
-                        return Type::Unknown;
-                    }
-                }
-            }
-
             if self.as_type_path(callee).is_none() {
                 let receiver_type = self.expr(receiver, None);
 

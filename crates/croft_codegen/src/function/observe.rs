@@ -95,8 +95,8 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
     }
 
-    /// The adapter whose operation is being written, if it is one.
+    /// The adapter function being written, if it is one.
     fn adapter_name(&self) -> Option<String> {
-        self.own.as_ref().map(|own| own.label.clone())
+        self.adapter.clone()
     }
 }

@@ -8,31 +8,9 @@ use crate::symbols::SymbolKind;
 use crate::types::Type;
 
 impl<'a> Checker<'a> {
-    /// An adapter provides every operation of its port, and nothing else.
-    /// An adapter split across files is checked as one, once its parts agree
-    /// on the port.
+    /// An adapter fills the port function its `@adapter(...)` names, with
+    /// the same parameters and result.
     pub(super) fn check_adapter(&mut self, scope: &Scope<'a>, adapter: &AdapterDecl) {
-        let before = self.errors.len();
-        self.check_adapter_parts(scope, adapter);
-
-        // Its operations would be checked against the wrong port, so its
-        // bodies aren't checked either.
-        if self.errors.len() > before {
-            self.note_faulty(scope.context, &adapter.name.name, before);
-            return;
-        }
-
-        self.check_fields(scope, &adapter.fields);
-
-        for field in adapter.fields.iter().filter(|f| f.value.is_none()) {
-            let message = format!(
-                "adapter field `{}` needs a starting value: `{}: ... = ...`",
-                field.name.name, field.name.name
-            );
-
-            self.error(message, field.name.span);
-        }
-
         let kinds = [SymbolKind::Port];
 
         let Some(found) = self.expect_kind(scope, &adapter.port, &kinds, "a port") else {
@@ -92,37 +70,6 @@ impl<'a> Checker<'a> {
 
                 self.error(message, adapter.name.span);
             }
-        }
-    }
-
-    /// Every part of a split adapter, `adapter FixedClock for Clock` at the
-    /// top of each of its files, names the same port as the first part.
-    fn check_adapter_parts(&mut self, scope: &Scope<'a>, adapter: &AdapterDecl) {
-        let parts = (scope.context.adapter_parts.iter())
-            .filter(|p| p.name.name == adapter.name.name && p.name.span != adapter.name.span);
-        let port = adapter.port.text();
-
-        for part in parts {
-            if part.port.text() == port {
-                // Each later header line names the port again, so editors show it there too.
-                self.resolve(scope, &part.port);
-                continue;
-            }
-
-            let (place, every) = if part.name.span.source == adapter.name.span.source {
-                ("earlier in this file", "part")
-            } else {
-                ("in another file", "file")
-            };
-
-            let message = format!(
-                "`{name}` is an adapter for `{port}` {place}, but this part is for `{other}`: \
-                 write `adapter {name} for {port}` in every {every}",
-                name = adapter.name.name,
-                other = part.port.text(),
-            );
-
-            self.error(message, part.port.span());
         }
     }
 

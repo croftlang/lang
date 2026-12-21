@@ -50,7 +50,7 @@ pub(super) use let_constraints::children;
 
 use std::collections::HashMap;
 
-use croft_syntax::ast::{AdapterDecl, Identifier};
+use croft_syntax::ast::Identifier;
 use croft_syntax::Span;
 
 use super::{Checker, Scope};
@@ -58,15 +58,16 @@ use crate::types::Type;
 
 /// What kind of body is being checked, which decides what it may do.
 #[derive(Clone, Copy)]
-pub(super) enum BodyKind<'a> {
-    /// A function: pure, no ports.
+pub(super) enum BodyKind {
+    /// A pure function.
     Function,
     Constraint,
     Constant,
-    /// A service uses ports and can loop.
-    Service,
-    /// An adapter operation changes its adapter's fields and calls native code.
-    Adapter(&'a AdapterDecl),
+    /// A function that's `@io`, or counts as it: it may reach ports and
+    /// hold functions that do.
+    Io,
+    /// An `@adapter` function, which may also call native code.
+    Adapter,
 }
 
 /// A name a body can see: a parameter, `let` name, match binding, lambda
@@ -96,7 +97,7 @@ pub(super) struct Local {
 pub(super) struct BodyChecker<'c, 'a> {
     checker: &'c mut Checker<'a>,
     scope: Scope<'a>,
-    kind: BodyKind<'a>,
+    kind: BodyKind,
     locals: Vec<HashMap<String, Local>>,
     loops: usize,
     /// What the body gives back; a guard that returns a value must match it.
@@ -120,7 +121,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
     pub(super) fn new(
         checker: &'c mut Checker<'a>,
         scope: Scope<'a>,
-        kind: BodyKind<'a>,
+        kind: BodyKind,
         result: Type,
     ) -> Self {
         let error = match &result {
