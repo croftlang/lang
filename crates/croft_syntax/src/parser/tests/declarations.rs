@@ -468,6 +468,21 @@ fn asks_how_many_a_channel_holds() {
     );
 }
 
+/// A channel with no count is reported at its own name, not at whatever
+/// comes on the next line.
+#[test]
+fn reports_a_channel_with_no_count_at_its_name() {
+    let source = "module kitchen\nchannel orders: Channel<Order>\n\nfn main() {}\n";
+    let error = super::super::parse(source, crate::span::SourceId(0)).expect_err("an error");
+
+    assert_eq!(
+        (error.span.line, error.span.column),
+        (2, 9),
+        "{}",
+        error.message
+    );
+}
+
 /// The old form wrote the message type alone, with the count after it.
 #[test]
 fn shows_the_bracketed_form_for_the_old_one() {
