@@ -383,7 +383,7 @@ fn capacities(report: &SizeReport, style: Style) -> String {
     }
 
     table.render(style)
-        + &style.dim("A value with no Length of its own is kept in the shared size. That's the longest Length or literal of its type in the program.")
+        + &style.dim("No Length is the shared size a value with no size of its own is kept in. For a list, it's the most any list Length or literal in the program holds.")
         + "\n"
 }
 
@@ -583,7 +583,7 @@ Each frame is one function's variables. It doesn't include the functions it call
 Capacity                 No Length   In memory   With a Length
 String, characters              32          34   5 sizes, 11 to 2000
 List<Shop.Item>, items          16          66   20
-A value with no Length of its own is kept in the shared size. That's the longest Length or literal of its type in the program.
+No Length is the shared size a value with no size of its own is kept in. For a list, it's the most any list Length or literal in the program holds.
 ";
 
         assert_eq!(
