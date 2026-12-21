@@ -12,8 +12,9 @@ import { arguments, print } from std.console
 // A request's path, once percent-decoded, that stays inside the folder:
 // it starts with `/`, and has no `..` or backslash in it. The server
 // refuses a path with a NUL in it as `NoFile`.
-constraint SafePath(path: String) =
+constraint SafePath(path: String) {
   path.starts_with("/") && !path.contains("..") && !path.contains("\\")
+}
 
 // A path that would leave the folder.
 error UnsafePath
@@ -21,7 +22,7 @@ error UnsafePath
 // Listens on the port given as the first argument, 8080 when there's
 // none, and serves the folder given as the second, `public` when
 // there's none.
-fn run() = {
+fn run() {
   let given = arguments()
   let port_number = given.first().unwrap_or("8080").to_int().unwrap_or(8080)
   let folder = given.get(1).unwrap_or("public")
@@ -39,24 +40,28 @@ fn run() = {
 
 // Answers each request on `connection` until it closes.
 @task
-fn serve(connection: Connection, folder: String where Length(1, 255)) = loop {
-  match read(connection) {
-    Some(request) -> answer(request, folder)
-    None -> break
+fn serve(connection: Connection, folder: String & Length(1, 255)) {
+  loop {
+    match read(connection) {
+      Some(request) -> answer(request, folder)
+      None -> break
+    }
   }
 }
 
 // Answers `request` with the file it asks for, or why not.
 @io
-fn answer(request: Request, folder: String where Length(1, 255)) = match plan(request) {
-  Send(path) -> send(request, folder + path)
-  Refuse(status) -> respond(request, refusal(status))
+fn answer(request: Request, folder: String & Length(1, 255)) {
+  match plan(request) {
+    Send(path) -> send(request, folder + path)
+    Refuse(status) -> respond(request, refusal(status))
+  }
 }
 
 // Sends the file at `path`, or that folder's `index.html` when `path`
 // names a folder.
 @io
-fn send(request: Request, path: String where Length(1, 1300)) =
+fn send(request: Request, path: String & Length(1, 1300)) {
   match send_file(request, found(path), path) {
     Ok(_) -> Unit
     Err(NotAFile) -> match send_file(request, found(path + "/index.html"), path + "/index.html") {
@@ -65,20 +70,22 @@ fn send(request: Request, path: String where Length(1, 1300)) =
     }
     Err(NoFile) -> respond(request, refusal(404))
   }
+}
 
 // The answer for a file found at `path`, before its body.
-fn found(path: String where Length(1, 1300)): Response =
+fn found(path: String & Length(1, 1300)): Response {
   Response { status: 200, headers: ["content-type": mime_type(path)], cookies: [], body: [] }
+}
 
 // What to answer a request with: the file to send, or a refusal.
 enum Plan {
-  Send(path: String where Length(1, 1034))
+  Send(path: String & Length(1, 1034))
   Refuse(status: Int)
 }
 
 // The plan for `request`: only GET and HEAD are served, and only paths
 // that stay inside the folder.
-fn plan(request: Request): Plan = {
+fn plan(request: Request): Plan {
   if request.method != Get && request.method != Head {
     Refuse(405)
   }
@@ -93,7 +100,7 @@ fn plan(request: Request): Plan = {
 
 // An answer with `status` and no body, which says which methods are
 // served when it's 405.
-fn refusal(status: Int): Response = {
+fn refusal(status: Int): Response {
   if status == 405 {
     Response { status: 405, headers: ["allow": "GET, HEAD"], cookies: [], body: [] }
   }
@@ -101,7 +108,7 @@ fn refusal(status: Int): Response = {
 }
 
 // The file a request's path names, with `index.html` added after a `/`.
-fn file_for(path: String where Length(1, 1024), SafePath or UnsafePath): Result<Plan, UnsafePath> = {
+fn file_for(path: String & Length(1, 1024) & SafePath or UnsafePath): Result<Plan, UnsafePath> {
   if path.ends_with("/") {
     Ok(Send(path + "index.html"))
   }
@@ -109,7 +116,7 @@ fn file_for(path: String where Length(1, 1024), SafePath or UnsafePath): Result<
 }
 
 // The MIME type for a file, from its name's extension.
-fn mime_type(path: String where Length(1, 1300)): String = {
+fn mime_type(path: String & Length(1, 1300)): String {
   let types = [
     ".html": "text/html; charset=utf-8",
     ".css": "text/css; charset=utf-8",

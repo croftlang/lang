@@ -19,53 +19,55 @@ fn write_later(number: Int): Unit
 
 // The reader gives up its turn while the pipe is empty, so the writer
 // runs.
-fn run() = {
+fn run() {
   spawn reader()
   spawn writer()
 }
 
 // Code outside the tasks gives them turns while it waits.
-fn outside() = {
+fn outside() {
   spawn writer()
   print("read " + read().to_string())
 }
 
 // Every task waits until the other process writes.
-fn later() = {
+fn later() {
   write_later(9)
   spawn reader()
 }
 
 // A task that waits on the pipe two operations down.
-fn helped() = {
+fn helped() {
   spawn deep_reader()
   spawn writer()
 }
 
 @task
-fn deep_reader() = {
+fn deep_reader() {
   print("waiting")
   let number = read_through()
   print("read " + number.to_string())
 }
 
 @io
-fn read_through(): Int = read_one() * 2
+fn read_through(): Int {
+  read_one() * 2
+}
 
 @io
-fn read_one(): Int = {
+fn read_one(): Int {
   print("reading")
   read()
 }
 
 @task
-fn reader() = {
+fn reader() {
   print("waiting")
   print("read " + read().to_string())
 }
 
 @task
-fn writer() = {
+fn writer() {
   print("one")
   print("two")
   write(7)

@@ -7,7 +7,7 @@ import { print } from std.console
 // Three tasks wait for different times. They take turns while they
 // wait, so the shortest wait finishes first, and the whole run takes
 // about as long as the longest wait, not all three added up.
-fn run() = {
+fn run() {
   let started = elapsed()
   spawn sleep("slow", 300)
   spawn sleep("fast", 100)
@@ -21,14 +21,14 @@ fn run() = {
 
 // Code outside the tasks waits longer than they do, and they finish
 // first.
-fn outside() = {
+fn outside() {
   spawn sleep("task", 100)
   wait(250)
   print("outside")
 }
 
 // With no tasks, the program just waits.
-fn alone() = {
+fn alone() {
   let started = elapsed()
   wait(120)
   if elapsed() - started >= 120 {
@@ -38,12 +38,12 @@ fn alone() = {
 
 // An operation that spawns waits for its tasks when it ends.
 @io
-fn wait_for_tasks() = {
+fn wait_for_tasks() {
   spawn sleep("first", 0)
 }
 
 @task
-fn sleep(name: String, milliseconds: Int where Range(0, 1000)) = {
+fn sleep(name: String, milliseconds: Int & Range(0, 1000)) {
   wait(milliseconds)
   print(name)
 }

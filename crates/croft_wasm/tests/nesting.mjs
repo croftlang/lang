@@ -80,17 +80,19 @@ function chain(operator) {
 }
 
 // A program whose `f` has `signature` and `body`, a `same` for it to call,
-// and a `main` to start at.
+// and a `main` to start at. A body that isn't already a block goes in braces.
 function program(signature, body) {
   return `import { to_upper } from std.text
 import { print } from std.console
 
 @export
-${signature} = ${body}
+${signature} ${body.startsWith("{") ? body : `{\n${body}\n}`}
 
-fn same(x: Int): Int = x
+fn same(x: Int): Int {
+  x
+}
 
-fn main() = {
+fn main() {
   print("deep")
 }
 `;
