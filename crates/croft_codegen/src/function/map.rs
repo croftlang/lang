@@ -29,6 +29,10 @@ impl<'g, 'a> Writer<'g, 'a> {
             return "0".to_string();
         };
 
+        // Its keys and values have room for the string literals among them.
+        let (key, value) = &self.room_for_entries(entries, key, value);
+        let ty = &Type::map(key.clone(), value.clone());
+
         let map = self.temp(ty);
         self.make_empty(&map, ty);
 

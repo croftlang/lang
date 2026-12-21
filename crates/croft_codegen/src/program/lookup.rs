@@ -277,7 +277,7 @@ impl<'a> Generator<'a> {
 
 /// Whether `ty` holds a string or `Bytes` of the shared size, one with no
 /// `Length` of its own, inside a list, set, map, option or result.
-fn holds_shared_text_inside(ty: &Type) -> bool {
+pub(crate) fn holds_shared_text_inside(ty: &Type) -> bool {
     let shared =
         |ty: &Type| matches!(ty, Type::String | Type::Bytes) || holds_shared_text_inside(ty);
 

@@ -329,7 +329,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                 return;
             }
 
-            let room = self.room_for_literals(items.iter(), item);
+            let room = self.room_for_items(items.iter(), item);
             let literal = self.room_for(room, items.len() as i64);
             self.fill_list(target, items, ty);
             self.note_result(target, &literal);

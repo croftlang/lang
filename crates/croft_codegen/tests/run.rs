@@ -1258,6 +1258,13 @@ fn sizes_results_and_constants_from_their_bodies() {
     run_program("sized_from_bodies");
 }
 
+/// A constant or `let` with a `Length` on its list or map but none on the
+/// strings in it has room for the strings its value holds, nested too.
+#[test]
+fn sizes_the_strings_in_lists_with_lengths_from_their_values() {
+    run_program("long_strings_in_sized_lists");
+}
+
 /// Lists get room from the `Length` on a function's result and parameter,
 /// not only from fields.
 #[test]

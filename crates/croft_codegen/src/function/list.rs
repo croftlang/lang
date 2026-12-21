@@ -832,7 +832,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             return list;
         }
 
-        let mut room = self.room_for_literals(items.iter(), item);
+        let mut room = self.room_for_items(items.iter(), item);
 
         // Items that aren't literals are worked out first when they can
         // have sizes of their own, so the list has room for the longest:

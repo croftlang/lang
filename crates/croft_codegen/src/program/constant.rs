@@ -11,6 +11,7 @@ use croft_analysis::types::Resolved;
 use croft_analysis::{Meaning, Type};
 use croft_syntax::ast::{ConstDecl, Expr, ExprKind};
 
+use super::lookup::holds_shared_text_inside;
 use crate::function::range::c_number;
 use crate::function::{Returns, Writer};
 use crate::names::{c_character, c_member_name, c_name, c_string, LONGEST_C_STRING};
@@ -390,7 +391,7 @@ impl<'a> Generator<'a> {
 
         let ty = self.model.lower_type(&found.context, None, &constant.ty);
 
-        if self.sizes_from_value(constant) {
+        if !constant.mutable {
             if let Some(held) = self.inferred.borrow().constants.get(found) {
                 return held.clone();
             }
@@ -413,13 +414,37 @@ impl<'a> Generator<'a> {
     /// Notes what the value of `constant`, declared as `found`, holds, so
     /// it's kept with room for that when it has no `Length` of its own: a
     /// string joined from literals as long as they are together, and a list
-    /// of strings with room for its longest.
+    /// of strings with room for its longest. A `Length` on a list or map
+    /// says how many items it holds, and the strings in it with no `Length`
+    /// of their own have room for the longest its value holds (decision Q).
     fn see_constant_value(&self, found: &Resolved, constant: &ConstDecl) {
-        if !self.sizes_from_value(constant) {
+        if constant.mutable {
             return;
         }
 
         let declared = self.model.lower_type(&found.context, None, &constant.ty);
+
+        if !self.sizes_from_value(constant) {
+            let sized =
+                self.parameter_type(&found.context, declared.clone(), &constant.constraints);
+
+            if !holds_shared_text_inside(&sized) {
+                return;
+            }
+
+            let mut writer = Writer::new(self, &found.context, Returns::Nothing);
+            let (_, held) = writer.eval(&constant.value, Some(&declared));
+
+            if unbounded(&held) == unbounded(&declared) {
+                let within = self.within_declared(&sized, &self.owned_type(&held));
+
+                if within != sized {
+                    self.see_constant(found, within);
+                }
+            }
+
+            return;
+        }
 
         if !holds_sized_parts(&declared) {
             return;
