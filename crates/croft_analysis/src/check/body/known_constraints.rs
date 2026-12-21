@@ -304,8 +304,14 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 continue;
             }
 
+            // A module's `let mut` only starts with its value.
+            let is = match constant.mutable {
+                true => "starts as",
+                false => "is",
+            };
+
             let message = format!(
-                "`{}` is `{}`, which breaks `{}`",
+                "`{}` {is} `{}`, which breaks `{}`",
                 constant.name.name,
                 known.describe(),
                 constraint.text()

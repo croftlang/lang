@@ -10,7 +10,7 @@ fn rejects_a_parameter_named_like_a_modules_let_mut() {
                   @export\n@port\nfn add(count: Int): Int \n\
                   \nmodule counter\n\nlet mut \
                       count: Int = 0\n\
-                      \n@adapter(shipping.add)\nfn add(count: Int): Int = {\ncount = count + count\ncount\n}\n\
+                      \n@adapter(shipping.add)\nfn add(count: Int): Int = count + 1\n\
                   ";
 
     assert_error(

@@ -1,5 +1,5 @@
-//! Starting values: what a field holds when a record, error or adapter
-//! leaves it out.
+//! Starting values: what a field holds when a record or error leaves it out,
+//! and what a module's `let mut` starts as.
 
 use super::{assert_error, dungeon, errors};
 
@@ -98,49 +98,33 @@ fn explains_that_variant_fields_have_no_starting_values() {
 }
 
 #[test]
-fn still_needs_a_starting_value_on_every_adapter_field() {
-    let source = dungeon(
-        "@export\n@port\n fn tick(): Unit \n\
-         module fixed_clock\n\nlet mut \
-             ticks: Int\n\n@adapter(main.tick)\n\
-             fn tick() = Unit\n\
-         ",
-    );
-
-    assert_error(
-        &source,
-        "adapter field `ticks` needs a starting value: `ticks: ... = ...`",
-    );
-}
-
-#[test]
-fn reports_an_adapter_starting_value_that_breaks_its_constraints() {
+fn reports_a_modules_let_mut_that_starts_breaking_its_constraints() {
     let source = dungeon(
         "@export\n@port\n fn tick(): Unit \n\
          module fixed_clock\n\nlet mut \
              ticks: Int where Range(0, 9) = 10\n\
-             \n@adapter(main.tick)\nfn tick() = Unit\n\
+             \n@adapter(dungeon.tick)\nfn tick(): Unit = Unit\n\
          ",
     );
 
     assert_error(
         &source,
-        "`FixedClock` starts with `10` for `ticks`, which breaks `Range(0, 9)`",
+        "`ticks` starts as `10`, which breaks `Range(0, 9)`",
     );
 }
 
 #[test]
-fn reports_an_adapter_list_that_starts_longer_than_its_length() {
+fn reports_a_modules_let_mut_list_that_starts_longer_than_its_length() {
     let source = dungeon(
         "@export\n@port\n fn tick(): Unit \n\
          module fixed_clock\n\nlet mut \
              ticks: List<Int> where Length(0, 1) = [1, 2]\n\
-             \n@adapter(main.tick)\nfn tick() = Unit\n\
+             \n@adapter(dungeon.tick)\nfn tick(): Unit = Unit\n\
          ",
     );
 
     assert_error(
         &source,
-        "`FixedClock` starts with `[1, 2]` for `ticks`, which breaks `Length(0, 1)`",
+        "`ticks` starts as `[1, 2]`, which breaks `Length(0, 1)`",
     );
 }
