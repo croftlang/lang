@@ -1,5 +1,5 @@
-//! A standard context written wrongly, such as `Std.Tiem` for `Std.Time`:
-//! the error says there's no such standard context and suggests the closest
+//! A standard module written wrongly, such as `std.tiem` for `std.time`:
+//! the error says there's no such standard module and suggests the closest
 //! one, or lists them all when none is close.
 
 use super::{assert_error, check_files};
@@ -13,7 +13,7 @@ fn program(items: &str) -> Vec<String> {
          "
     );
 
-    let main = "module program\nimport { count } from shop\nimport { print } from std.console\n fn run(): Unit = print(count().to_string()) \n";
+    let main = "module program\nimport { count } from shop\nimport { print } from std.console\n@io\nfn run(): Unit = print(count().to_string()) \n";
 
     check_files(&[&shop, main]).err().unwrap_or_default()
 }
@@ -55,8 +55,9 @@ fn lists_the_standard_contexts_when_none_is_close() {
     assert_error(
         "module shop\nfn f(day: std.calendar.Date): Int = 0\n",
         "there's no standard module `std.calendar`; the standard modules are \
-         `std.collections`, `std.console`, `std.encoding`, `std.files`, `std.http`, \
-         `std.numbers`, `std.random`, `std.text` and `std.time`",
+         `std.collections`, `std.console`, `std.curl_http`, `std.encoding`, `std.files`, \
+         `std.http`, `std.numbers`, `std.random`, `std.seeded_random`, `std.socket_server`, \
+         `std.stdio_files`, `std.system_clock`, `std.system_random`, `std.text` and `std.time`",
     );
 }
 
@@ -112,7 +113,7 @@ fn suggests_the_standard_context_a_context_imports_from() {
 fn suggests_the_built_in_standard_context_the_domain_imports_from() {
     let shop = "module shop\n@export fn count(): Int = 1\n";
 
-    let main = "module program\nimport { count } from shop\nimport { trim } from std.txt\nimport { print } from std.console\n fn run(): Unit = print(count().to_string()) \n";
+    let main = "module program\nimport { count } from shop\nimport { trim } from std.txt\nimport { print } from std.console\n@io\nfn run(): Unit = print(count().to_string()) \n";
 
     assert_eq!(
         check_files(&[shop, main]).err().unwrap_or_default(),
@@ -141,12 +142,10 @@ fn suggests_the_standard_context_of_a_misspelt_variant_in_a_match_arm() {
 }
 
 #[test]
-fn suggests_the_standard_context_a_service_calls_a_port_from() {
+fn suggests_the_standard_context_a_port_call_is_written_with() {
     assert_program_error(
         "fn count(): Int = 1\n\
-          fn run(): Int {\n\
-             \
-         } = 1 ",
+         @io\nfn tick(): Int = std.tiem.elapsed()",
         "there's no standard module `std.tiem`; did you mean `std.time`?",
     );
 }
