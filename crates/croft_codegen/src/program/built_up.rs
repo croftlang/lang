@@ -26,6 +26,9 @@ enum Keeper<'p> {
     },
     /// The result of the function declared here.
     Result(&'p FunctionDecl),
+    /// A call further along a chain, `x.set(a, 1).set(b, 2)`, that's
+    /// already reported for building this value up.
+    Reported,
 }
 
 /// Finds the values one program builds up with no size.
@@ -102,7 +105,9 @@ impl<'g, 'a> Finder<'g, 'a> {
             }
             ExprKind::Call(callee, arguments) => {
                 if let ExprKind::Field(receiver, method) = &callee.kind {
-                    self.method(expr, &method.name, method.span, keeper);
+                    let reported = self.method(expr, &method.name, method.span, keeper);
+                    let keeper = keeper.or(reported.then_some(Keeper::Reported));
+
                     self.read(receiver, keeper);
                 } else {
                     self.read(callee, None);
@@ -122,10 +127,11 @@ impl<'g, 'a> Finder<'g, 'a> {
     }
 
     /// Reports the call `call` to the method `method`, written at `at`,
-    /// when it builds up a list, map or set with no `Length` on its type.
-    fn method(&mut self, call: &Expr, method: &str, at: Span, keeper: Option<Keeper>) {
+    /// when it builds up a list, map or set with no `Length` on its type,
+    /// and says whether it did.
+    fn method(&mut self, call: &Expr, method: &str, at: Span, keeper: Option<Keeper>) -> bool {
         let Some(ty) = self.gen.facts.types.get(&call.id).map(unbounded) else {
-            return;
+            return false;
         };
 
         let builds = matches!(
@@ -135,7 +141,7 @@ impl<'g, 'a> Finder<'g, 'a> {
         );
 
         if !builds || self.has_length(&ty) {
-            return;
+            return false;
         }
 
         let items = match ty {
@@ -174,6 +180,7 @@ impl<'g, 'a> Finder<'g, 'a> {
 
                 (function.name.span, message)
             }
+            Some(Keeper::Reported) => return true,
             None => {
                 let message = format!(
                     "this `{method}` builds up a `{ty}` with no `Length` anywhere on its type, \
@@ -186,6 +193,8 @@ impl<'g, 'a> Finder<'g, 'a> {
         };
 
         self.found.push((span, message));
+
+        true
     }
 
     /// Whether a `Length` anywhere in the program is on a list, map or set

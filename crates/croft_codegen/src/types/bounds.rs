@@ -138,10 +138,15 @@ impl<'a> Generator<'a> {
     }
 
     /// A list of at most `length` items: sized when that is less than the
-    /// shared size for lists of `item`. Like a string, it holds at least one,
-    /// and like any list, at most the target's `max_length`.
+    /// shared size for lists of `item`, or more when no `Length` sets that
+    /// size. Like a string, it holds at least one, and like any list, at
+    /// most the target's `max_length`.
     pub fn list_type(&self, item: Type, length: i64) -> Type {
-        if length >= self.sizes.list_capacity(&item) {
+        let shared = self.sizes.list_capacity(&item);
+
+        // With no `Length` on lists of `item`, the shared size is only the
+        // longest literal, so a longer list keeps a size of its own.
+        if length == shared || (length > shared && self.sizes.has_list_length(&item)) {
             return Type::list(item);
         }
 

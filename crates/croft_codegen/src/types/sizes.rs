@@ -157,8 +157,11 @@ impl Sizes {
             }
 
             // A `Length` on a parameter or on the result counts as much as
-            // one on a field does, an adapter's included.
+            // one on a field does, an adapter's included. An adapter's
+            // result is its port's, though, so it counts as a port's does,
+            // below.
             let adapters = (context.adapters.iter()).flat_map(|a| a.operations.iter());
+            let mut results: Vec<(&TypeExpr, &[ConstraintUse])> = Vec::new();
 
             for function in context.functions.iter().chain(adapters) {
                 for parameter in function.parameters.iter().flatten() {
@@ -167,8 +170,13 @@ impl Sizes {
                     }
                 }
 
-                if let Some(ty) = &function.return_type {
-                    fields.push((ty, &function.return_constraints));
+                let Some(ty) = &function.return_type else {
+                    continue;
+                };
+
+                match function.adapted_port().is_some() {
+                    true => results.push((ty, &function.return_constraints)),
+                    false => fields.push((ty, &function.return_constraints)),
                 }
             }
 
@@ -179,7 +187,6 @@ impl Sizes {
             // (`Generator::operation_result`), so it doesn't grow every
             // other list of its items, as `std.console`'s `arguments` would.
             // It still counts for lists with no `Length` on their type.
-            let mut results: Vec<(&TypeExpr, &[ConstraintUse])> = Vec::new();
 
             for operation in context.ports.iter().flat_map(|p| p.operations.iter()) {
                 if let Some(ty) = &operation.return_type {
