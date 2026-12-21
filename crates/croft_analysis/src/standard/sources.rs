@@ -17,9 +17,10 @@ pub fn standard_source_id(context: &str) -> SourceId {
 }
 
 /// Adds the standard contexts written in Croft that the program needs:
-/// `std.console` always, those any file imports from, or writes in front of
-/// a name, as in `std.time.Date`, any standard adapter module a target in
-/// croft.toml lists, such as `std.stdio_files`, and those these import.
+/// `std.console` always, those any file imports from, writes in front of a
+/// name, as in `std.time.Date`, or names in an `@adapter(...)`, any
+/// standard adapter module a target in croft.toml lists, such as
+/// `std.stdio_files`, and those these name in the same ways.
 pub fn add_standard_sources(files: &mut Vec<File>, bound: &[String]) {
     let mut imported: Vec<String> = vec![CONSOLE_CONTEXT.to_string()];
 
@@ -30,21 +31,8 @@ pub fn add_standard_sources(files: &mut Vec<File>, bound: &[String]) {
     }
 
     for file in files.iter() {
-        let context_imports = file
-            .contexts
-            .iter()
-            .flat_map(|c| &c.items)
-            .filter_map(|item| match item {
-                ContextItem::Import(import) => Some(import),
-                _ => None,
-            });
-
-        let uses = context_imports.map(|import| &import.from);
-
-        for from in uses {
-            let from = from.text();
-
-            if standard_source(&from).is_some() && !imported.contains(&from) {
+        for from in standard_contexts_named(file) {
+            if !imported.contains(&from) {
                 imported.push(from);
             }
         }
@@ -78,22 +66,36 @@ pub fn add_standard_sources(files: &mut Vec<File>, bound: &[String]) {
 
         for context in &mut file.contexts {
             context.name.name = name.clone();
+        }
 
-            // A standard module may import another, as `std.stdio_files`
-            // imports `std.files`, whose ports it fills.
-            for item in &context.items {
-                if let ContextItem::Import(import) = item {
-                    let from = import.from.text();
-
-                    if standard_source(&from).is_some() && !added.contains(&from) {
-                        imported.push(from);
-                    }
-                }
+        // A standard module may import another, as `std.stdio_files`
+        // imports `std.files`, or fill another's ports, as
+        // `std.seeded_random` fills `std.random.between`.
+        for from in standard_contexts_named(&file) {
+            if !added.contains(&from) {
+                imported.push(from);
             }
         }
 
         files.push(file);
     }
+}
+
+/// The standard contexts written in Croft that `file` names without
+/// writing them in front of a name in a body: those it imports from, and
+/// those whose port one of its adapters fills, as
+/// `@adapter(std.random.between)` does, which needs no import.
+fn standard_contexts_named(file: &File) -> Vec<String> {
+    let items = file.contexts.iter().flat_map(|context| &context.items);
+
+    items
+        .filter_map(|item| match item {
+            ContextItem::Import(import) => Some(import.from.text()),
+            ContextItem::Function(function) => standard_context_in_front(&function.adapted_port()?),
+            _ => None,
+        })
+        .filter(|from| standard_source(from).is_some())
+        .collect()
 }
 
 /// The standard context written in Croft in front of `name`, such as

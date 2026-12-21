@@ -959,3 +959,22 @@ fn needs_adapters_for_the_ports_an_adapter_calls() {
         Vec::<String>::new()
     );
 }
+
+/// A target may list a module of adapters for ports the program never
+/// uses, such as `std.seeded_random` in a program that never imports
+/// `std.random`: its adapters fill nothing the target reaches.
+#[test]
+fn a_target_lists_adapters_for_ports_the_program_never_uses() {
+    let source = "module game\n\n@io\nfn run(): Unit { Unit }\n";
+
+    assert_eq!(
+        check_listing(source, "\"std.seeded_random\""),
+        Vec::<String>::new()
+    );
+
+    let own = "module game\n\n@io\nfn run(): Unit { Unit }\n\
+        module fixed_random\n\n\
+        @adapter(std.random.between)\nfn between(low: Int, high: Int): Int { low }\n";
+
+    assert_eq!(check_listing(own, "\"fixed_random\""), Vec::<String>::new());
+}
