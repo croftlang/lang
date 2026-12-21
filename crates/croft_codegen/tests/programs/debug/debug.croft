@@ -12,7 +12,7 @@ enum Side {
 
 enum Remedy {
   Rest
-  Pills(count: Int, note: String)
+  Pills(count: Int, note: String & Length(0, 32))
 }
 
 struct Dose {

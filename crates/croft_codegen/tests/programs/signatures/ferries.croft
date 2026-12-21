@@ -18,7 +18,7 @@ fn Greeting(name: String): String & Length(0, 40)
 fn Checked(miles: Int): Result<Int, WrongAnswer>
 
 struct Route {
-  name: String
+  name: String & Length(0, 32)
   fare: Fare
 }
 

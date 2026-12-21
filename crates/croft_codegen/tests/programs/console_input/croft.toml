@@ -8,4 +8,6 @@ main = "echo.run"
 # at a time.
 [target.long_lines]
 main = "echo.run"
-strings_length = 600
+
+[target.long_lines.constants]
+"std.console.TEXT_LENGTH" = 600

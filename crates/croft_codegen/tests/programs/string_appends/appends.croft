@@ -43,7 +43,7 @@ fn check(holds: Bool): Result<Unit, WrongAnswer> {
 
 fn check_run(): Result<Unit, WrongAnswer> {
   let extra = arguments().length()
-  let mut text = ""
+  let mut text: String & Length(0, 32) = ""
   loop (let n: Int & Range(1, 5 + extra)) {
     text = text + n.to_string() + ","
   }
@@ -81,15 +81,15 @@ fn check_run(): Result<Unit, WrongAnswer> {
   }
   check(pieces == ["1", "z"])?
   // `first` is kept while `word` changes.
-  let mut word = "ab"
-  let mut seen = ""
+  let mut word: String & Length(0, 32) = "ab"
+  let mut seen: String & Length(0, 32) = ""
   loop (let n: Int & Range(1, 2 + extra)) {
     let first = word.slice(0, 1)
     word = n.to_string() + word
     seen = seen + first
   }
   check(word == "21ab" && seen == "a1")?
-  let mut log: Bytes = []
+  let mut log: Bytes & Length(0, 64) = []
   loop (let n: Int & Range(1, 3 + extra)) {
     log = log + [n] + [0]
   }
@@ -104,7 +104,7 @@ fn check_run(): Result<Unit, WrongAnswer> {
   check(tiles == [9, 2, 4, 6, 4])?
   // Parts of at most one character are written straight onto the end.
   let letters = [Letter { code: "x", spare: "" }, Letter { code: "y", spare: "z" }]
-  let mut spelled = ""
+  let mut spelled: String & Length(0, 32) = ""
   loop (let i: Int & Range(0, 2 + extra)) {
     spelled = spelled + letters.get(i).map(l -> l.code).unwrap_or("?") + "-"
     spelled = spelled + letters.get(i).map(l -> l.spare).unwrap_or("")
@@ -124,9 +124,9 @@ fn check_run(): Result<Unit, WrongAnswer> {
 fn grow_run(): Unit {
   let chosen = arguments()
   let count = chosen.length() + 19
-  let mut plain = ""
+  let mut plain: String & Length(0, 32) = ""
   let mut short: String & Length(0, 10) = ""
-  let mut data: Bytes = []
+  let mut data: Bytes & Length(0, 64) = []
   let mut small: Bytes & Length(0, 10) = []
   loop (let n: Int & Range(1, count)) {
     if chosen.contains("small") {

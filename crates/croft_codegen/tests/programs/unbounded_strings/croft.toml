@@ -5,4 +5,6 @@ name = "unbounded_strings"
 # a `Length` elsewhere is.
 [target.test]
 main = "notes.run"
-strings_length = 8
+
+[target.test.constants]
+"std.console.TEXT_LENGTH" = 8

@@ -9,8 +9,8 @@ error WrongAnswer
 // Prices by name, room for 20 of them.
 @export
 struct Stock {
-  prices: std.collections.Map<String, std.numbers.Decimal<2>> & Length(0, 20)
-  seen: std.collections.Set<Int>
+  prices: std.collections.Map<String & Length(0, 32), std.numbers.Decimal<2>> & Length(0, 20)
+  seen: std.collections.Set<Int> & Length(0, 16)
 }
 
 // A count for each of up to 20 numbers, more than a map holds without a `Length`.

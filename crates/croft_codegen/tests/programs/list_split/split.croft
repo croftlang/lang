@@ -64,14 +64,14 @@ fn run(): Result<Unit, WrongAnswer> {
   check(thirds.length() == 3)
 }
 
-// Seventeen groups from a list of sixteen separators, one more than a
-// list of lists has room for at the shared size, so the program stops.
+// Seventeen groups from a list of sixteen separators, one more than the
+// `Length` on `groups` has room for, so the program stops.
 fn full(): Result<Unit, WrongAnswer> {
   let count = arguments().length() + 15
   let mut zeros: List<Int> & Length(0, 16) = []
   loop (let i: Int & Range(0, count)) {
     zeros = zeros.add(0)
   }
-  let groups = zeros.split(n -> n == 0)
+  let groups: List<List<Int>> & Length(0, 16) = zeros.split(n -> n == 0)
   check(groups.length() == 16)
 }

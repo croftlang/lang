@@ -1,8 +1,10 @@
 [package]
 name = "repeat_counts"
 
-# Strings hold 12 characters, so a few repeats fill one, and any count
-# still fits in an argument.
+# Arguments hold 12 characters, so any count still fits in one, and a
+# repeated or padded string fills the shared 32 after a few.
 [target.test]
 main = "repeats.run"
-strings_length = 12
+
+[target.test.constants]
+"std.console.TEXT_LENGTH" = 12

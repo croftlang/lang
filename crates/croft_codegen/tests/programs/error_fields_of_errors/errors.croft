@@ -12,7 +12,7 @@ error WrongAnswer
 error Locked
 
 error Blocked {
-  reason: String
+  reason: String & Length(0, 32)
   at: Int
 }
 

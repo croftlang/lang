@@ -20,7 +20,7 @@ fn heal(amount: Int & Range(1, 50)): Int {
 
 error Overdose {
   amount: Int & Range(1, 50)
-  note: String
+  note: String & Length(0, 32)
 }
 
 // A variant's fields keep their constraints as a value's do, however

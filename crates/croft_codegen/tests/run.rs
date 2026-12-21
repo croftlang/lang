@@ -361,10 +361,11 @@ fn lists_folders_with_long_names() {
     assert_eq!(String::from_utf8_lossy(&listed.stdout), "a.md\ndocs/\n");
     assert_eq!(listed.status.code(), Some(0));
 
-    // 200 + 1 + 100 bytes, past the longest path StdioFiles passes on.
-    let deep = "d".repeat(200);
+    // 240 + 1 + 20 bytes, past the longest path StdioFiles passes on, with
+    // a name short enough for the strings `list` gives back.
+    let deep = "d".repeat(240);
     fs::create_dir_all(output.join(&deep)).expect("a folder");
-    fs::write(output.join(&deep).join("n".repeat(100)), "").expect("a file");
+    fs::write(output.join(&deep).join("n".repeat(20)), "").expect("a file");
 
     let too_long = run(&deep);
     assert_eq!(
@@ -2172,12 +2173,12 @@ fn checks_rules_in_every_build_by_default() {
     fs::remove_dir_all(output).ok();
 }
 
-/// A `Bytes` field with no `Length` holds the target's `bytes_length`,
-/// however long a `Length` elsewhere is, and one with a `Length` longer than
-/// that is kept in a size of its own. A longer value going into one stops the
-/// program. A `let` that `set` changes keeps its inferred size instead.
+/// A `Bytes` field holds what its own `Length` says, however long a
+/// `Length` elsewhere is, shorter or longer than the shared size. A longer
+/// value going into one stops the program, naming the field. A `let` that
+/// `set` changes keeps its inferred size instead.
 #[test]
-fn keeps_bytes_without_a_length_in_the_targets_size() {
+fn keeps_bytes_fields_in_their_own_length() {
     if !has_c_compiler() {
         return;
     }
@@ -2185,14 +2186,9 @@ fn keeps_bytes_without_a_length_in_the_targets_size() {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/unbounded_bytes");
     let output = generate(&source, "test", "unbounded_bytes");
 
-    let runtime = fs::read_to_string(output.join("croft.h")).expect("croft.h");
-    assert!(
-        runtime.contains("#define CROFT_BYTES_CAPACITY 8"),
-        "{runtime}"
-    );
-
     let header = fs::read_to_string(output.join("program.h")).expect("program.h");
     assert!(header.contains("    croft_bytes_300 body;"), "{header}");
+    assert!(header.contains("    croft_bytes_8 body;"), "{header}");
 
     let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
 
@@ -2214,7 +2210,7 @@ fn keeps_bytes_without_a_length_in_the_targets_size() {
         )
     };
 
-    let stopped = (Some(1), "bytes hold at most 8".to_string());
+    let stopped = (Some(1), "Packet: body holds at most 8 bytes".to_string());
     assert_eq!(run(&output, "none"), (Some(0), String::new()));
     assert_eq!(run(&output, "long"), stopped);
     assert_eq!(run(&output, "set"), (Some(0), String::new()));
@@ -2263,12 +2259,12 @@ fn reads_nothing_at_the_ends_of_int() {
     fs::remove_dir_all(output).ok();
 }
 
-/// A string field with no `Length` holds the target's `strings_length`,
-/// however long a `Length` elsewhere is, and one with a `Length` longer than
-/// that is kept in a size of its own. A longer value going into one stops the
-/// program. A `let` that `set` changes keeps its inferred size instead.
+/// A string field holds what its own `Length` says, however long a
+/// `Length` elsewhere is, shorter or longer than the shared size. A longer
+/// value going into one stops the program, naming the field. A `let` that
+/// `set` changes keeps its inferred size instead.
 #[test]
-fn keeps_strings_without_a_length_in_the_targets_size() {
+fn keeps_string_fields_in_their_own_length() {
     if !has_c_compiler() {
         return;
     }
@@ -2276,15 +2272,9 @@ fn keeps_strings_without_a_length_in_the_targets_size() {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/unbounded_strings");
     let output = generate(&source, "test", "unbounded_strings");
 
-    let runtime = fs::read_to_string(output.join("croft.h")).expect("croft.h");
-    assert!(
-        runtime.contains("#define CROFT_STRING_CAPACITY 8"),
-        "{runtime}"
-    );
-
     let header = fs::read_to_string(output.join("program.h")).expect("program.h");
     assert!(header.contains("    croft_text_300 text;"), "{header}");
-    assert!(header.contains("    croft_string text;"), "{header}");
+    assert!(header.contains("    croft_text_8 text;"), "{header}");
 
     let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
 
@@ -2306,7 +2296,10 @@ fn keeps_strings_without_a_length_in_the_targets_size() {
         )
     };
 
-    let stopped = (Some(1), "text is longer than 8 characters".to_string());
+    let stopped = (
+        Some(1),
+        "Note: text is longer than 8 characters".to_string(),
+    );
     assert_eq!(run(&output, "none"), (Some(0), String::new()));
     assert_eq!(run(&output, "long"), stopped);
     assert_eq!(run(&output, "set"), (Some(0), String::new()));
@@ -3294,12 +3287,86 @@ fn splits_lists_at_matching_items() {
         )
     };
 
-    assert_eq!(run("full"), (Some(1), "a list is full".to_string()));
+    assert_eq!(
+        run("full"),
+        (
+            Some(1),
+            "full: let groups must satisfy Length(0, 16)".to_string()
+        )
+    );
 }
 
-/// A string split into exactly as many parts or lines as a list of strings
-/// holds keeps them all. One more stops the program, rather than dropping
-/// the rest.
+/// A port's list result keeps the room its own `Length` gives, 40 here,
+/// without making the shared list of whole numbers, which a field's
+/// `Length` sizes at 4, any larger. Counting the arguments reads how many
+/// there are without making their list. A message longer than its
+/// channel's `Length` stops the program when it's sent.
+#[test]
+fn keeps_sizes_where_they_are_written() {
+    run_program("kept_sizes");
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/kept_sizes");
+    let output = generate(&source, "test", "kept_sizes_c");
+
+    let header = fs::read_to_string(output.join("program.h")).expect("program.h");
+    assert!(
+        header.contains("    croft_int items[40];\n} croft_list40_int;"),
+        "{header}"
+    );
+    assert!(
+        header.contains("    croft_int items[4];\n} croft_list_int;"),
+        "{header}"
+    );
+
+    let program = fs::read_to_string(output.join("program.c")).expect("program.c");
+    let counted = function_body(&program, "void kept_counted(");
+    assert!(counted.contains("croft_argument_count()"), "{counted}");
+    assert!(!counted.contains("croft_argument("), "{counted}");
+
+    if !has_c_compiler() {
+        return;
+    }
+
+    let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let run = |argument: &str| {
+        let ran = std::process::Command::new(output.join("program"))
+            .arg(argument)
+            .output()
+            .expect("it runs");
+
+        (
+            ran.status.code(),
+            String::from_utf8_lossy(&ran.stdout).trim().to_string(),
+            String::from_utf8_lossy(&ran.stderr).trim().to_string(),
+        )
+    };
+
+    assert_eq!(
+        run("short"),
+        (Some(0), "30 4 1\nsent short".to_string(), String::new())
+    );
+    assert_eq!(
+        run("much too long"),
+        (
+            Some(1),
+            "30 4 1".to_string(),
+            "notes.send: message must satisfy Length(0, 8)".to_string()
+        )
+    );
+
+    fs::remove_dir_all(output).ok();
+}
+
+/// A string split into exactly as many parts or lines as a `let`'s
+/// `Length` allows keeps them all. One more stops the program, naming the
+/// `let`, rather than dropping the rest.
 #[test]
 fn stops_when_a_string_splits_into_more_parts_than_a_list_holds() {
     run_program("string_split_full");
@@ -3332,9 +3399,20 @@ fn stops_when_a_string_splits_into_more_parts_than_a_list_holds() {
         )
     };
 
-    let full = (Some(1), "a list is full".to_string());
-    assert_eq!(run("split"), full);
-    assert_eq!(run("lines"), full);
+    assert_eq!(
+        run("split"),
+        (
+            Some(1),
+            "split: let parts must satisfy Length(0, 16)".to_string()
+        )
+    );
+    assert_eq!(
+        run("lines"),
+        (
+            Some(1),
+            "lines: let lines must satisfy Length(0, 16)".to_string()
+        )
+    );
 }
 
 /// A constraint whose arguments are only known while the program runs is
@@ -3561,9 +3639,9 @@ fn repeats_and_pads_text_by_any_number() {
 
     let cases = [
         ("repeat ab 3", fits("ababab")),
-        ("repeat ab 6", fits("abababababab")),
-        ("repeat ab 7", too_long.clone()),
-        ("repeat abc 5", too_long.clone()),
+        ("repeat ab 16", fits("abababababababababababababababab")),
+        ("repeat ab 17", too_long.clone()),
+        ("repeat abc 11", too_long.clone()),
         ("repeat ab 1073741824", too_long.clone()),
         ("repeat ab 2147483647", too_long.clone()),
         ("repeat ab -2147483648", fits("")),
@@ -5744,10 +5822,11 @@ fn checks_values_longer_than_their_parameters() {
     fs::remove_dir_all(output).ok();
 }
 
-/// A string or `Bytes` longer than a result's size stops the program,
-/// naming what gave it back and how to give the result a `Length` that fits
-/// it, or the result's own `Length` when it has one. Functions, early
-/// returns, services and adapters say the same.
+/// A function's result with no `Length` is as long as its body can give
+/// back, even an `@extern` one's, so a long string or `Bytes` comes back
+/// whole from a function, an early return and a literal. A result with a
+/// `Length`, a port's included, stops the program when it's given more,
+/// naming the function and its `Length`.
 #[test]
 fn names_what_gives_back_a_value_longer_than_its_result() {
     if !has_c_compiler() {
@@ -5782,40 +5861,25 @@ fn names_what_gives_back_a_value_longer_than_its_result() {
     let printed = |text: &str| (Some(0), text.to_string(), String::new());
     let stopped = |message: &str| (Some(1), String::new(), message.to_string());
 
-    let longer = |owner: &str| {
-        format!(
-            "{owner}: the result is longer than 32 characters: give the result a Length, \
-             such as `: String & Length(0, 100)`"
-        )
-    };
-
     assert_eq!(run(&checked, "fits"), printed(&"X".repeat(20)));
 
-    for (case, owner) in [
-        ("function", "shout"),
-        ("early", "early"),
-        ("service", "say"),
-        ("adapter", "echo"),
-    ] {
-        assert_eq!(run(&checked, case), stopped(&longer(owner)), "{case}");
+    for case in ["function", "early", "service"] {
+        assert_eq!(run(&checked, case), printed(&"X".repeat(40)), "{case}");
     }
 
+    assert_eq!(run(&checked, "bytes"), printed("80"));
+
     assert_eq!(
-        run(&checked, "bytes"),
-        stopped(
-            "raw: the result is longer than 64 bytes: give the result a Length, \
-             such as `: Bytes & Length(0, 100)`"
+        run(&checked, "literal"),
+        printed(
+            "Good evening, and welcome aboard the late ferry to the islands. Please keep \
+             your tickets ready for the crew."
         )
     );
 
-    // A literal suggests room for all of it, though it's longer than any
-    // `Length` in the program.
     assert_eq!(
-        run(&checked, "literal"),
-        stopped(
-            "greeting: the result is longer than 32 characters: give the result a Length, \
-             such as `: String & Length(0, 108)`"
-        )
+        run(&checked, "adapter"),
+        stopped("echo: the result must satisfy Length(0, 32)")
     );
 
     assert_eq!(
@@ -6175,7 +6239,7 @@ fn stops_a_string_grown_in_place_past_its_room() {
 
     assert_eq!(
         run("grow", "plain"),
-        stopped("text is longer than 32 characters")
+        stopped("grow_run: let plain must satisfy Length(0, 32)")
     );
 
     assert_eq!(
@@ -6188,7 +6252,10 @@ fn stops_a_string_grown_in_place_past_its_room() {
         stopped("Note: text is longer than 12 characters")
     );
 
-    assert_eq!(run("grow", "bytes"), stopped("bytes hold at most 64"));
+    assert_eq!(
+        run("grow", "bytes"),
+        stopped("grow_run: let data must satisfy Length(0, 64)")
+    );
 
     assert_eq!(
         run("grow", "marks"),
@@ -6539,7 +6606,7 @@ fn keeps_values_in_their_inferred_size() {
 
     let stopped = run(&checked_output, &["a", "b"]);
     assert_eq!(stopped.0, Some(1));
-    assert_eq!(stopped.2, "text is longer than 8 characters\n");
+    assert_eq!(stopped.2, "run: let report must satisfy Length(0, 8)\n");
 
     fs::remove_dir_all(checked_output).ok();
 }

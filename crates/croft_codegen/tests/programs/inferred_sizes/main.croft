@@ -58,7 +58,7 @@ fn run(): Unit {
     Stop.Hamburg -> "Hi"
   }
   print(greeting)
-  let mut report = ""
+  let mut report: String & Length(0, 8) = ""
   loop (let i: Int & Range(1, 9)) {
     if i <= n * 3 {
       report = report + "ab"

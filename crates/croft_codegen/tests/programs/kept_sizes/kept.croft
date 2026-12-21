@@ -1,0 +1,39 @@
+// Sizes kept where they're written. A port's list result keeps the room
+// its own `Length` gives without making other lists of its items larger,
+// counting the arguments doesn't make their list, and a channel's message
+// longer than its `Length` stops the program when it's sent.
+module kept
+
+import { arguments, print } from std.console
+
+@export
+@port
+fn readings(): List<Int> & Length(0, 40)
+
+// Lists of whole numbers with no room of their own hold 4.
+struct Recent {
+  values: List<Int> & Length(0, 4)
+}
+
+channel notes: Channel<String & Length(0, 8)> & Length(0, 2)
+
+// How many arguments there are, read without making their list.
+@io
+fn counted(): Int {
+  arguments().length()
+}
+
+@io
+fn run() {
+  let all = readings()
+  let recent = Recent { values: all.take(4) }
+  print("{all.length()} {recent.values.length()} {counted()}")
+
+  match arguments().first() {
+    Some(note) -> {
+      notes.send(note)
+      print("sent {note}")
+    }
+    None -> Unit
+  }
+}

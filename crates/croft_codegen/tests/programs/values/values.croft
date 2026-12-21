@@ -120,12 +120,12 @@ fn run(): Result<Unit, WrongAnswer> {
   check(bonus(best).value == 110 && best == Score(100) && best != Score(5))?
   check(greet("Bri") == "Hello, Bri")?
   let stock: Map<String, Int> = ["sword": 1, "key": 2]
-  let more = stock.set("key", 5).set("map", 1)
+  let more: Map<String, Int> & Length(0, 16) = stock.set("key", 5).set("map", 1)
   check(stock_of(stock, "key") == 2 && stock_of(more, "key") == 5 && stock_of(more, "map") == 1)?
   check(more.length() == 3 && stock.contains("sword") && !stock.contains("map"))?
   check(more.remove("sword").length() == 2 && !more.remove("sword").contains("sword"))?
   check(more.keys().length() == 3 && more.values().sum(n -> n) == 7)?
-  let empty: Map<Int, Bool> = [:]
+  let empty: Map<Int, Bool> & Length(0, 16) = [:]
   check(empty.is_empty() && empty.set(3, true).get(3) == Some(true))?
   check(["a": 1, "b": 2] == ["b": 2, "a": 1] && ["a": 1] != ["a": 2])?
   let header: Bytes = [0x44, 0x4E, 1]

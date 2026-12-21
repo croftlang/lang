@@ -1,7 +1,6 @@
-// A string split into more parts or lines than a list of strings has room
-// for at the shared size (16) stops the program. The text is built from
-// the arguments, so the C
-// can't fold it away.
+// A string split into more parts or lines than a `let` of strings with a
+// `Length` of 16 has room for stops the program. The text is built from
+// the arguments, so the C can't fold it away.
 module splitting
 
 import { split, lines, repeat } from std.text
@@ -42,14 +41,14 @@ fn run(): Result<Unit, WrongAnswer> {
 
 // Seventeen parts.
 fn split(): Result<Unit, WrongAnswer> {
-  let parts = repeated(",", arguments().length() + 16, "x").split(",")
+  let parts: List<String> & Length(0, 16) = repeated(",", arguments().length() + 16, "x").split(",")
   check(parts.length() == 16)?
   check(parts.last() == Some(""))
 }
 
 // Seventeen lines.
 fn lines(): Result<Unit, WrongAnswer> {
-  let lines = repeated("\n", arguments().length() + 16, "z").lines()
+  let lines: List<String> & Length(0, 16) = repeated("\n", arguments().length() + 16, "z").lines()
   check(lines.length() == 16)?
   check(lines.last() == Some(""))
 }

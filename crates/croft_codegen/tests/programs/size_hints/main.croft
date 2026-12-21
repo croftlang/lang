@@ -7,16 +7,16 @@ import { arguments, print } from std.console
 
 @export
 struct Note {
-  text: String
+  text: String & Length(0, 32)
   title: String & Length(1, 40)
-  body: String
-  stops: List<String>
+  body: String & Length(0, 32)
+  stops: List<String & Length(0, 32)> & Length(0, 16)
   count: Int
-  route: String
+  route: String & Length(0, 32)
 }
 
 enum Stop {
-  Quay(name: String)
+  Quay(name: String & Length(0, 32))
   Anchorage
 }
 

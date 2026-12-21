@@ -1,5 +1,5 @@
-// `Bytes` with no `Length` hold the target's `bytes_length`, 8 here, while
-// one with a `Length` is kept in a size of its own, longer or shorter.
+// Each `Bytes` field is kept in its own `Length`, 8 values or 300 here,
+// shorter or longer than the shared size.
 module packets
 
 import { arguments } from std.console
@@ -7,7 +7,7 @@ import { arguments } from std.console
 error WrongAnswer
 
 struct Packet {
-  body: Bytes
+  body: Bytes & Length(0, 8)
 }
 
 struct Page {

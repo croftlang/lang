@@ -6,13 +6,13 @@ const START_LIVES: Int = 3
 
 error WrongAnswer
 
-error Blocked { reason: String = "a wall", at: Int }
+error Blocked { reason: String & Length(0, 32) = "a wall", at: Int }
 
 enum Direction { North, South }
 
 struct Speed { x: Int, y: Int = 5 }
 
-struct Shelf<T> { items: List<T> & Length(0, 4) = [], name: String }
+struct Shelf<T> { items: List<T> & Length(0, 4) = [], name: String & Length(0, 32) }
 
 struct Tile {
   lit: Bool = true

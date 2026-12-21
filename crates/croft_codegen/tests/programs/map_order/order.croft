@@ -63,7 +63,7 @@ fn few(count: Int): Result<Unit, WrongAnswer> {
   check(all_gone.is_empty() && walk(all_gone.set("f", 6).set("g", 7)) == "fg")?
 
   // A key added again goes to the end; one set again stays where it is.
-  let again = first_gone.set("d", 9).set("a", 8)
+  let again: Map<String, Int> & Length(0, 16) = first_gone.set("d", 9).set("a", 8)
   check(again.keys() == ["a", "c", "e", "b", "d"] && again.values() == [8, 3, 5, 2, 9])
 }
 

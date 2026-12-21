@@ -38,7 +38,7 @@ fn check(holds: Bool): Result<Unit, WrongAnswer> {
 
 // A field's constraint that reads a constant.
 struct Code {
-  text: String & StartsWith(PREFIX)
+  text: String & StartsWith(PREFIX) & Length(0, 32)
 }
 
 // A result's constraint that reads a constant.

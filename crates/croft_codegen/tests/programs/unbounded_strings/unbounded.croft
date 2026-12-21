@@ -1,5 +1,5 @@
-// Strings with no `Length` hold the target's `strings_length`, 8 here,
-// while one with a `Length` is kept in a size of its own, longer or shorter.
+// Each string field is kept in its own `Length`, 8 characters or 300 here,
+// shorter or longer than the shared size.
 module notes
 
 import { repeat } from std.text
@@ -8,7 +8,7 @@ import { arguments } from std.console
 error WrongAnswer
 
 struct Note {
-  text: String
+  text: String & Length(0, 8)
 }
 
 struct Page {

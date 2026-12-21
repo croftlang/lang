@@ -7,7 +7,7 @@ import { to_upper } from std.text
 error WrongAnswer
 
 struct Bag {
-  names: List<String> & Length(0, 4)
+  names: List<String & Length(0, 32)> & Length(0, 4)
 }
 
 fn check(ok: Bool): Result<Unit, WrongAnswer> {

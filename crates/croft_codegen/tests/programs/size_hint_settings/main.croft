@@ -7,15 +7,15 @@ import { print } from std.console
 
 @export
 struct Berth {
-  name: String
+  name: String & Length(0, 32)
 }
 
 @export
 @port
-fn all(): List<Berth>
+fn all(): List<Berth> & Length(0, 16)
 
 struct Harbour {
-  name: String
+  name: String & Length(0, 32)
 }
 
 fn run(): Unit {

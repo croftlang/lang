@@ -5,4 +5,3 @@ name = "unbounded_bytes"
 # `Length` elsewhere is.
 [target.test]
 main = "packets.run"
-bytes_length = 8

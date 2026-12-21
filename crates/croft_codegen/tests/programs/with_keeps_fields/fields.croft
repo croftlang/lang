@@ -21,7 +21,7 @@ struct Box {
   name: String & Length(0, 8) = "box"
 }
 
-struct Outer { inner: Box = Box {}, label: String = "start" }
+struct Outer { inner: Box = Box {}, label: String & Length(0, 32) = "start" }
 
 struct Shelf<T> { items: List<T> & Length(0, 4) = [], count: Int = 1, item: T }
 

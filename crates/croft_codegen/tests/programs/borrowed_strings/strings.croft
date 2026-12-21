@@ -8,7 +8,7 @@ error WrongAnswer
 
 struct Label {
   name: String & Length(0, 8)
-  note: String
+  note: String & Length(0, 32)
 }
 
 enum Shape { Circle, Square }

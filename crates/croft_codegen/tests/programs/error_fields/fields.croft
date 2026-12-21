@@ -11,7 +11,7 @@ struct Spot { x: Int, y: Int }
 error WrongAnswer
 
 error Blocked {
-  reason: String
+  reason: String & Length(0, 32)
   at: Int
   spot: Spot
   tries: Int = 4

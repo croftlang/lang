@@ -13,12 +13,12 @@ fn check(ok: Bool): Result<Unit, WrongAnswer> {
 }
 
 struct Order {
-  dish: String
+  dish: String & Length(0, 32)
   table: Int & Range(1, 9)
 }
 
 // Room for two orders at once.
-channel orders: Order & Length(0, 2)
+channel orders: Channel<Order> & Length(0, 2)
 
 // Where tasks write, in the order they wrote.
 @export
@@ -27,7 +27,7 @@ fn write(entry: String): Unit
 
 @export
 @port
-fn entries(): List<String>
+fn entries(): List<String & Length(0, 32)> & Length(0, 16)
 
 @export
 @port

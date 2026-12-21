@@ -42,7 +42,7 @@ enum Coin {
 }
 
 enum Loot {
-  Gem(name: String),
+  Gem(name: String & Length(0, 32)),
   ..Coin
 }
 
@@ -50,7 +50,7 @@ enum Loot {
 enum Shape { Dot, Line }
 
 enum Drawing {
-  Text(words: String),
+  Text(words: String & Length(0, 32)),
   ..Shape
 }
 

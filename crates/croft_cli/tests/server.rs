@@ -89,6 +89,37 @@ fn reads_a_body_and_leaves_it_out_of_an_answer_to_head() {
     assert!(head.ends_with("\r\n\r\n"), "{head}");
 }
 
+/// A request's body holds up to `std.http.REQUEST_BODY_LENGTH` bytes, 64
+/// unless the target sets it: a body of 64 bytes reaches the program, and
+/// one of 65 gets 413 from the server itself.
+#[test]
+fn reads_request_bodies_up_to_request_body_length() {
+    let Some(server) = start("request_bodies") else {
+        return;
+    };
+
+    let body = "b".repeat(64);
+    let posted = exchange(
+        &server,
+        &format!("POST /notes HTTP/1.1\r\nContent-Length: 64\r\nConnection: close\r\n\r\n{body}"),
+    );
+
+    assert!(
+        posted.ends_with(&format!("POST\n/notes\n\n-\n{body}")),
+        "{posted}"
+    );
+
+    let refused = exchange(
+        &server,
+        &format!("POST /notes HTTP/1.1\r\nContent-Length: 65\r\nConnection: close\r\n\r\n{body}b"),
+    );
+
+    assert!(
+        refused.starts_with("HTTP/1.1 413 Content Too Large\r\n"),
+        "{refused}"
+    );
+}
+
 /// Requests the server won't hand to Croft code get an answer from the
 /// server itself, and the connection closes.
 #[test]
