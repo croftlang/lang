@@ -1,0 +1,5 @@
+[package]
+name = "known_formats"
+
+[target.test]
+main = "formats.run"

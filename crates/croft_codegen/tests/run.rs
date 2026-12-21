@@ -7912,3 +7912,51 @@ fn finds_nothing_longer_than_an_item() {
 
     fs::remove_dir_all(output).ok();
 }
+
+/// Every format code writes the same text for a value the compiler knows,
+/// such as `let change = 3`, as for one read from the program's arguments:
+/// `{change:+}` once gave `+`, with no room for the sign.
+#[test]
+fn formats_known_values_as_unknown_ones() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/known_formats");
+    let output = generate(&source, "test", "known_formats");
+    let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    // In the order `run` reads them: whole numbers, decimals, then text.
+    let given = [
+        "0",
+        "3",
+        "42",
+        "-5",
+        "255",
+        "1000",
+        "2147483647",
+        "-2147483648",
+        "2.50",
+        "-1.25",
+        "0.00",
+        "Ada",
+        "",
+        "abcdefghij",
+    ];
+
+    let ran = run_in(&output, &given);
+
+    assert!(
+        ran.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
+
+    fs::remove_dir_all(output).ok();
+}
