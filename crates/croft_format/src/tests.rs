@@ -495,3 +495,108 @@ fn collect_sources(folder: &Path, found: &mut Vec<PathBuf>) {
         }
     }
 }
+
+#[test]
+fn orders_imports_by_length_with_blocks_last() {
+    let source = "import { print } from console
+import {
+  Booking, Route, Overbooked, Pence, Priced,
+  seats, fare, discounted, islander, concession, season_ticket, cheapest
+} from fares
+import { SailingError, next_sailing, delayed, clock } from timetable
+import { quotes, quote_every_route } from harbour
+import { high_water } from tides
+import { pad_left as padded } from std.text
+
+fn main() {
+  print(\"hi\")
+}
+";
+
+    let expected = "import { print } from console
+import { high_water } from tides
+import { pad_left as padded } from std.text
+import { quotes, quote_every_route } from harbour
+import { SailingError, next_sailing, delayed, clock } from timetable
+
+import {
+  Booking, Route, Overbooked, Pence, Priced,
+  seats, fare, discounted, islander, concession, season_ticket, cheapest
+} from fares
+
+fn main() {
+  print(\"hi\")
+}
+";
+
+    assert_eq!(formatted(source), expected);
+    assert_eq!(formatted(expected), expected);
+}
+
+#[test]
+fn puts_a_blank_line_around_each_block_import() {
+    let source = "module a
+import {
+  b, c, d
+} from longer_module
+import {
+  b
+} from m
+import { x } from y
+fn f() {}
+";
+
+    let expected = "module a
+import { x } from y
+
+import {
+  b
+} from m
+
+import {
+  b, c, d
+} from longer_module
+
+fn f() {}
+";
+
+    assert_eq!(formatted(source), expected);
+    assert_eq!(formatted(expected), expected);
+}
+
+#[test]
+fn moves_a_comment_with_the_import_below_it() {
+    let source = "// The file's own comment stays at the top.
+import { quotes, quote_every_route } from harbour
+// Printing goes through the console port.
+import { print } from console
+";
+
+    let expected = "// The file's own comment stays at the top.
+// Printing goes through the console port.
+import { print } from console
+import { quotes, quote_every_route } from harbour
+";
+
+    assert_eq!(formatted(source), expected);
+    assert_eq!(formatted(expected), expected);
+}
+
+#[test]
+fn leaves_imports_alone_when_a_comment_stands_on_its_own() {
+    let source = "import { quotes, quote_every_route } from harbour
+
+// Not about any one import.
+
+import { print } from console
+";
+
+    assert_eq!(formatted(source), source);
+}
+
+#[test]
+fn keeps_imports_of_the_same_length_in_the_order_written() {
+    let source = "import { b } from y\nimport { a } from z\n";
+
+    assert_eq!(formatted(source), source);
+}
