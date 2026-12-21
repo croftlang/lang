@@ -6,7 +6,7 @@ use croft_syntax::ast::{Argument, Expr};
 
 use super::{Into, Writer};
 use crate::program::inference::{TooLong, TooLongPlace};
-use crate::types::bounds::{is_bytes, is_string};
+use crate::types::bounds::{is_bytes, is_string, list_item};
 
 /// What a call passes its strings and `Bytes` to, which decides whether
 /// each is fitted to its parameter's size first.
@@ -95,6 +95,13 @@ impl<'g, 'a> Writer<'g, 'a> {
         given: &Type,
         asked: (i64, i64),
     ) {
+        // A list is kept in the widest any call passes too, so a list
+        // parameter needs no `Length` of its own.
+        if list_item(given).is_some() {
+            self.gen.see_argument(function, index, given);
+            return;
+        }
+
         if !is_string(given) && !is_bytes(given) {
             return;
         }

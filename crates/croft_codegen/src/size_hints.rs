@@ -294,7 +294,6 @@ fn moved_defaults(generator: &Generator) -> Defaults {
     Defaults {
         string: Some(moved(sizes.string_capacity)),
         bytes: Some(moved(sizes.bytes_capacity)),
-        list: Some(i64::from(moved(sizes.default_list))),
     }
 }
 

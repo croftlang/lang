@@ -32,8 +32,8 @@ pub const SHARED_STRING: &str = "the shared string size";
 pub const SHARED_BYTES: &str = "the shared Bytes size";
 
 /// The shared size of a list, map or set of a type no `Length` sizes: the
-/// most any list `Length` or literal in the program holds.
-pub const SHARED_LIST: &str = "the longest list in the program";
+/// most any literal of its type, or a port's result, holds.
+pub const SHARED_LIST: &str = "the longest literal of its type";
 
 /// Where a size comes from.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -48,8 +48,8 @@ pub enum SizeSource {
     /// An inferred size: the most the compiler worked out it can hold.
     Inferred,
     /// The shared size a value with no size of its own is kept in: `shared`
-    /// names it, as `the shared string size` or `the longest list in the
-    /// program`, and `reason` says why nothing smaller was worked out, when
+    /// names it, as `the shared string size` or `the longest literal of its
+    /// type`, and `reason` says why nothing smaller was worked out, when
     /// there's one to give.
     Default {
         shared: String,

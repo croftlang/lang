@@ -3,6 +3,8 @@
 
 /// Adapters and their state.
 mod adapter;
+/// Lists, maps and sets built up with no `Length` on their type.
+mod built_up;
 /// Channels.
 mod channels;
 /// Closures, and named signatures that have them.

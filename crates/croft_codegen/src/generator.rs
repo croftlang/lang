@@ -161,8 +161,6 @@ pub(crate) struct Defaults {
     pub string: Option<u32>,
     /// In place of the values the shared `Bytes` type holds.
     pub bytes: Option<u32>,
-    /// In place of the items a list, set or map with no `Length` holds.
-    pub list: Option<i64>,
 }
 
 /// A copy of a constraint written for longer strings or `Bytes`: the

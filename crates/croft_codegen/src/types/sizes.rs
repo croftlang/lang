@@ -103,14 +103,11 @@ pub struct Sizes {
     /// The least bytes a struct is aligned to on the target, for `croft size`.
     pub struct_alignment: i64,
     /// How many items a list, set or map holds when no `Length` in the
-    /// program is on one of its type: the most any list, map or set
-    /// `Length` or list literal in the program has, unless size hints
-    /// moved it to see which sizes come from it.
-    pub default_list: i64,
-    /// The most items any list kept in a size of its own holds, such as a
-    /// port's result: it doesn't grow other lists of its items, but a list
-    /// with no `Length` anywhere on its type holds at least as many.
-    longest_kept_list: i64,
+    /// program is on one of its type: the most a literal of its type, or a
+    /// list of its items a port gives back, holds. Lists by their item
+    /// type, maps and sets by their own. A value built up past that, by
+    /// `fold` or `set`, is an error asking for a `Length` (`built_up`).
+    from_values: HashMap<Type, i64>,
     /// The most a string, `Bytes`, list, map or set holds on the target:
     /// its `max_length`. No size worked out here is more.
     pub max_length: i64,
@@ -140,8 +137,7 @@ impl Sizes {
             pointer_size: i64::from(target.pointer_size),
             alignment: i64::from(target.alignment),
             struct_alignment: i64::from(target.struct_alignment),
-            default_list: 0,
-            longest_kept_list: 0,
+            from_values: HashMap::new(),
             max_length: i64::from(target.max_length),
             list_capacity: HashMap::new(),
             map_capacity: HashMap::new(),
@@ -222,20 +218,15 @@ impl Sizes {
             sizes.bytes_largest = sizes.bytes_largest.max(*asked);
         }
 
-        // A list with no `Length` on any of its type holds the most any
-        // `Length` or literal in the program does.
-        let literals = Literals::measure(program);
-        let lists = (sizes.list_capacity.values())
-            .chain(sizes.map_capacity.values())
-            .chain(sizes.set_capacity.values())
-            .copied()
-            .max()
-            .unwrap_or(0)
-            .max(sizes.longest_kept_list);
+        // A list, map or set with no `Length` on any of its type holds the
+        // most a literal of its type does.
+        for (ty, items) in Literals::measure(program) {
+            let most = sizes.from_values.entry(ty).or_insert(0);
+            *most = (*most).max(items);
+        }
 
         sizes.string_capacity = (defaults.string).map(i64::from).unwrap_or(SHARED_TEXT);
         sizes.bytes_capacity = (defaults.bytes).map(i64::from).unwrap_or(SHARED_BYTES);
-        sizes.default_list = (defaults.list).unwrap_or(lists.max(literals.items).max(1));
 
         sizes.string_largest = sizes.string_largest.max(sizes.string_capacity);
         sizes.bytes_largest = sizes.bytes_largest.max(sizes.bytes_capacity);
@@ -249,11 +240,10 @@ impl Sizes {
         sizes.string_largest = sizes.string_largest.min(most);
         sizes.bytes_capacity = sizes.bytes_capacity.min(most);
         sizes.string_capacity = sizes.string_capacity.min(most);
-        sizes.default_list = sizes.default_list.min(most);
-
         let collections = (sizes.list_capacity.values_mut())
             .chain(sizes.map_capacity.values_mut())
-            .chain(sizes.set_capacity.values_mut());
+            .chain(sizes.set_capacity.values_mut())
+            .chain(sizes.from_values.values_mut());
 
         for capacity in collections {
             *capacity = (*capacity).min(most);
@@ -312,8 +302,10 @@ impl Sizes {
         let lowered = match (type_name(&ty.path).as_str(), ty.arguments.as_slice()) {
             ("String", _) => Type::String,
             ("Bytes", _) => Type::Bytes,
-            ("List", [_]) if !lists => {
-                self.longest_kept_list = self.longest_kept_list.max(longest);
+            ("List", [item]) if !lists => {
+                let item = unbounded(&model.lower_type(context, None, item));
+                let most = self.from_values.entry(item).or_insert(0);
+                *most = (*most).max(longest);
                 return;
             }
             ("List", [item]) => Type::list(model.lower_type(context, None, item)),
@@ -364,18 +356,21 @@ impl Sizes {
 
     /// The most entries a map of this type can hold.
     pub fn map_capacity(&self, map: &Type) -> i64 {
-        self.map_capacity
-            .get(&unbounded(map))
-            .copied()
-            .unwrap_or(self.default_list)
+        let map = unbounded(map);
+        (self.map_capacity.get(&map).copied()).unwrap_or_else(|| self.most_given(&map))
     }
 
     /// The most items a set of this type can hold.
     pub fn set_capacity(&self, set: &Type) -> i64 {
-        self.set_capacity
-            .get(&unbounded(set))
-            .copied()
-            .unwrap_or(self.default_list)
+        let set = unbounded(set);
+        (self.set_capacity.get(&set).copied()).unwrap_or_else(|| self.most_given(&set))
+    }
+
+    /// The most items a list, map or set no `Length` sizes holds: the most
+    /// any of its values does, and at least one. `key` is a list's item
+    /// type, or a map's or set's own type.
+    fn most_given(&self, key: &Type) -> i64 {
+        (self.from_values.get(key).copied()).unwrap_or(1).max(1)
     }
 
     /// Whether the target keeps lengths in 32 bits, as its `max_length` is
@@ -409,24 +404,27 @@ impl Sizes {
 
     /// The most items a list of this item type can hold.
     pub fn list_capacity(&self, item: &Type) -> i64 {
-        self.list_capacity
-            .get(&unbounded(item))
-            .copied()
-            .unwrap_or(self.default_list)
+        let item = unbounded(item);
+        (self.list_capacity.get(&item).copied()).unwrap_or_else(|| self.most_given(&item))
     }
 }
 
-/// The longest list literal a program writes.
-#[derive(Default)]
-struct Literals {
-    /// The most items a list literal has.
-    items: i64,
+/// The longest list, map and set literal of each type a program writes:
+/// lists by their item type, maps and sets by their own.
+struct Literals<'p> {
+    /// The program, whose facts give each literal's type.
+    program: &'p Program,
+    /// The most items a literal of each type has.
+    items: HashMap<Type, i64>,
 }
 
-impl Literals {
+impl<'p> Literals<'p> {
     /// Reads every constant's value and every function's body.
-    fn measure(program: &Program) -> Literals {
-        let mut literals = Literals::default();
+    fn measure(program: &'p Program) -> HashMap<Type, i64> {
+        let mut literals = Literals {
+            program,
+            items: HashMap::new(),
+        };
 
         for context in program.contexts.values() {
             for constant in &context.consts {
@@ -446,7 +444,7 @@ impl Literals {
             }
         }
 
-        literals
+        literals.items
     }
 
     /// Reads `expr` and everything inside it.
@@ -454,11 +452,22 @@ impl Literals {
         let mut waiting = vec![expr];
 
         while let Some(expr) = waiting.pop() {
-            if let ExprKind::List(items) = &expr.kind {
-                self.items = self.items.max(items.len() as i64);
-            }
-
             waiting.extend(expr.children());
+
+            let items = match &expr.kind {
+                ExprKind::List(items) => items.len() as i64,
+                ExprKind::Map(entries) => entries.len() as i64,
+                _ => continue,
+            };
+
+            let key = match self.program.facts.types.get(&expr.id).map(unbounded) {
+                Some(Type::List(item)) => *item,
+                Some(ty @ (Type::Map(..) | Type::Set(_))) => ty,
+                _ => continue,
+            };
+
+            let most = self.items.entry(key).or_insert(0);
+            *most = (*most).max(items);
         }
     }
 }

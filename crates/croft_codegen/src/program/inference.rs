@@ -209,6 +209,7 @@ impl<'a> Generator<'a> {
             .map(|value| (value.span, too_long_message(value, self.max_length())))
             .chain((inferred.no_size.iter()).map(|value| (value.span, value.message.clone())))
             .chain(self.unsized_results())
+            .chain(self.built_up_errors())
             .collect();
 
         if found.is_empty() {
@@ -509,8 +510,8 @@ impl<'a> Generator<'a> {
     }
 
     /// The type the parameter at `index` of `function` is kept in: the
-    /// widest argument any call passes, when it's a private string or
-    /// `Bytes` with no `Length` that every call is known for, or else
+    /// widest argument any call passes, when it's a private string, `Bytes`
+    /// or list with no `Length` that every call is known for, or else
     /// `declared`.
     pub(crate) fn inferred_parameter(
         &self,
@@ -518,7 +519,9 @@ impl<'a> Generator<'a> {
         index: usize,
         declared: Type,
     ) -> Type {
-        if !matches!(declared, Type::String | Type::Bytes) || !self.infers_sizes(function) {
+        let inferable = matches!(declared, Type::String | Type::Bytes | Type::List(_));
+
+        if !inferable || !self.infers_sizes(function) {
             return declared;
         }
 
