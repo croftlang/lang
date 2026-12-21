@@ -1222,9 +1222,11 @@ once with an exit code from 0 to 255. Every target fills it, through C's
 
 ### Adapter
 A function with `@adapter` above it that fills a port on the targets that
-list its module. The decorator names the port, and the function matches it
-exactly: the same parameter types and constraints, and the same result, as a
-function must to fit a named signature. Adapters usually sit in a module of
+list its module. The decorator names the port, and the function matches it:
+the same parameter types and the same result, as a function must to fit a
+named signature. It can leave the constraints out, and then it keeps the
+port's. If it writes them, they're the port's, in any order, and every name
+in them is one its own module can see. Adapters usually sit in a module of
 their own, such as Snake's `platform`, which draws with native C:
 
 ```croft

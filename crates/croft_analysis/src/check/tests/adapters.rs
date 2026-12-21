@@ -87,3 +87,165 @@ fn an_adapter_calls_a_port_it_imports() {
         assert_eq!(check_files(&[game, &adapters]).err(), None, "{import}");
     }
 }
+
+/// A port with constraints on its parameters and its result, and one
+/// parameter with none.
+const DICE: &str = "module dice\n\n\
+    import { AtLeast } from std.numbers\n\n\
+    const LAST: Int = 6\n\n\
+    @export\n@port\nfn between(low: Int, high: Int & AtLeast(low)): Int\n\n\
+    @export\n@port\nfn roll(sides: Int & Range(1, LAST) & AtLeast(1)): Int & Range(1, 6)\n\n\
+    @export\n@port\nfn score(points: Int)\n";
+
+/// Checks the dice ports with a module of adapters whose functions are
+/// `adapters`, and gives back the errors.
+fn dice_errors(adapters: &str) -> Vec<String> {
+    let module =
+        format!("module fixed_dice\n\nimport {{ AtLeast }} from std.numbers\n\n{adapters}");
+
+    check_files(&[DICE, &module]).err().unwrap_or_default()
+}
+
+/// The message for an adapter's parameter or result whose constraints
+/// aren't its port's.
+const KEEP: &str = "an adapter keeps its port's constraints, so leave them out or write the port's";
+
+#[test]
+fn an_adapter_leaves_its_ports_constraints_out_or_writes_them_all() {
+    let left_out = "@adapter(dice.between)\nfn between(low: Int, high: Int): Int { low }\n\
+        @adapter(dice.roll)\nfn roll(sides: Int): Int { 1 }\n";
+    assert_eq!(dice_errors(left_out), Vec::<String>::new());
+
+    // Written as the port writes them, in any order.
+    let written =
+        "@adapter(dice.between)\nfn between(low: Int, high: Int & AtLeast(low)): Int { low }\n";
+    assert_eq!(dice_errors(written), Vec::<String>::new());
+
+    let reordered = "import { LAST } from dice\n\n\
+        @adapter(dice.roll)\nfn roll(sides: Int & AtLeast(1) & Range(1, LAST)): Int & Range(1, 6) { 1 }\n";
+    let exported = DICE.replace("const LAST", "@export\nconst LAST");
+    let module = format!("module fixed_dice\n\nimport {{ AtLeast }} from std.numbers\n{reordered}");
+    assert_eq!(check_files(&[&exported, &module]).err(), None);
+}
+
+#[test]
+fn reports_an_adapters_constraint_its_port_doesnt_have() {
+    let adapters = "@adapter(dice.score)\nfn score(points: Int & Range(0, 1)) { Unit }\n";
+
+    assert_eq!(
+        dice_errors(adapters),
+        [format!(
+            "`points` is `Int` in port function `dice.score`, found `Int & Range(0, 1)`: {KEEP}"
+        )]
+    );
+}
+
+#[test]
+fn reports_an_adapters_constraints_that_arent_its_ports() {
+    let adapters =
+        "@adapter(dice.between)\nfn between(low: Int, high: Int & Range(0, 5)): Int { low }\n";
+
+    assert_eq!(
+        dice_errors(adapters),
+        [format!("`high` is `Int & AtLeast(low)` in port function `dice.between`, found `Int & Range(0, 5)`: {KEEP}")]
+    );
+
+    // Only some of them is a mistake too.
+    let adapters = "@adapter(dice.roll)\nfn roll(sides: Int & AtLeast(1)): Int { 1 }\n";
+
+    assert_eq!(
+        dice_errors(adapters),
+        [format!("`sides` is `Int & Range(1, LAST) & AtLeast(1)` in port function `dice.roll`, found `Int & AtLeast(1)`: {KEEP}")]
+    );
+}
+
+#[test]
+fn reports_an_adapters_result_constraints_that_arent_its_ports() {
+    let adapters = "@adapter(dice.roll)\nfn roll(sides: Int): Int & Range(0, 9) { 1 }\n";
+
+    assert_eq!(
+        dice_errors(adapters),
+        [format!("`roll` gives back `Int & Range(1, 6)` in port function `dice.roll`, found `Int & Range(0, 9)`: {KEEP}")]
+    );
+
+    let adapters =
+        "@adapter(dice.between)\nfn between(low: Int, high: Int): Int & Range(0, 9) { low }\n";
+
+    assert_eq!(
+        dice_errors(adapters),
+        [format!("`between` gives back `Int` in port function `dice.between`, found `Int & Range(0, 9)`: {KEEP}")]
+    );
+}
+
+/// Every name an adapter's constraints write must be one its own module
+/// can see, and mean what it means in the port.
+#[test]
+fn reports_names_an_adapters_constraints_cant_find() {
+    let adapters =
+        "@adapter(dice.roll)\nfn roll(sides: Int & Range(1, LAST) & AtLeast(1)): Int { 1 }\n";
+    assert_eq!(dice_errors(adapters), ["can't find `LAST` here"]);
+
+    // A name that isn't there at all is reported as that, not as a
+    // mismatch.
+    let adapters = "@adapter(dice.roll)\nfn roll(sides: Int & Range(1, NOT_DECLARED) & AtLeast(1)): Int { 1 }\n";
+    assert_eq!(dice_errors(adapters), ["can't find `NOT_DECLARED` here"]);
+
+    let adapters = "@adapter(dice.score)\nfn score(points: Int & Rnage(0, 1)) { Unit }\n";
+    assert_eq!(
+        dice_errors(adapters),
+        ["can't find a constraint named `Rnage`"]
+    );
+
+    let adapters = "const LAST: Int = 9\n\n\
+        @adapter(dice.roll)\nfn roll(sides: Int & Range(1, LAST) & AtLeast(1)): Int { 1 }\n";
+
+    assert_eq!(
+        dice_errors(adapters),
+        ["`LAST` in `sides`'s constraints is `fixed_dice.LAST` here, but `dice.LAST` in port function `dice.roll`: use the port's"]
+    );
+}
+
+/// The constraints inside a type's angle brackets are the port's too.
+#[test]
+fn reports_an_adapters_item_constraints_that_arent_its_ports() {
+    let port = "module names\n\n\
+        @export\n@port\nfn names(): List<String & Length(0, 8)> & Length(0, 4)\n";
+
+    let adapter = |result: &str| {
+        let module =
+            format!("module fixed_names\n\n@adapter(names.names)\nfn names(): {result} {{ [] }}\n");
+        check_files(&[port, &module]).err().unwrap_or_default()
+    };
+
+    assert_eq!(adapter("List<String>"), Vec::<String>::new());
+    assert_eq!(
+        adapter("List<String & Length(0, 8)> & Length(0, 4)"),
+        Vec::<String>::new()
+    );
+
+    assert_eq!(
+        adapter("List<String & Length(0, 9)> & Length(0, 4)"),
+        [format!("`names` gives back `List<String & Length(0, 8)> & Length(0, 4)` in port function `names.names`, found `List<String & Length(0, 9)> & Length(0, 4)`: {KEEP}")]
+    );
+}
+
+/// An adapter may name its parameters differently, and its constraints
+/// then read them by its own names.
+#[test]
+fn an_adapters_constraints_read_its_own_parameter_names() {
+    let adapters = "@adapter(dice.between)\nfn between(least: Int, most: Int & AtLeast(least)): Int { least }\n";
+    assert_eq!(dice_errors(adapters), Vec::<String>::new());
+
+    let adapters =
+        "@adapter(dice.between)\nfn between(least: Int, most: Int & AtLeast(low)): Int { least }\n";
+    assert_eq!(dice_errors(adapters), ["can't find `low` here"]);
+
+    // The port's constraints are shown with the adapter's names.
+    let adapters =
+        "@adapter(dice.between)\nfn between(least: Int, most: Int & AtLeast(0)): Int { least }\n";
+
+    assert_eq!(
+        dice_errors(adapters),
+        [format!("`most` is `Int & AtLeast(least)` in port function `dice.between`, found `Int & AtLeast(0)`: {KEEP}")]
+    );
+}
