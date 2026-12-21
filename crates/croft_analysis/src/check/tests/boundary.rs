@@ -32,17 +32,57 @@ fn checks_adapters_fit_their_port() {
 
     assert_error(
         &with_adapter(wrong),
-        "`draw` takes 1 parameter in port function `dungeon.draw`, found 0",
+        "adapter `draw` takes 0 parameters, but port function `dungeon.draw` takes 1: give it \
+         the same parameters as the port",
+    );
+}
+
+/// When the counts differ, an adapter's parameters are compared with the
+/// port's by name, since their places don't line up.
+#[test]
+fn compares_parameters_by_name_when_the_counts_differ() {
+    let port = "@export\n@port\nfn paint(column: Int, offset: Int, flipped: Bool): Unit";
+    let source = |adapter: &str| {
+        dungeon(&format!(
+            "{port}\nmodule test_screen\n\n@adapter(dungeon.paint)\n{adapter}"
+        ))
+    };
+    let counts = "adapter `paint` takes 2 parameters, but port function `dungeon.paint` takes \
+                  3: give it the same parameters as the port";
+
+    assert_eq!(
+        errors(&source(
+            "fn paint(column: Int, flipped: Bool): Unit { Unit }"
+        )),
+        vec![counts.to_string()]
+    );
+
+    assert_eq!(
+        errors(&source(
+            "fn paint(column: Int, flipped: Int): Unit { Unit }"
+        )),
+        vec![
+            counts.to_string(),
+            "`flipped` is `Bool` in port function `dungeon.paint`, found `Int`".to_string()
+        ]
     );
 }
 
 #[test]
 fn checks_only_io_functions_call_ports() {
-    let source = dungeon(&format!("{SCREEN}\n@io\nfn run(): Unit {{ clear() }}"));
+    let screened = |run: &str| {
+        dungeon(&format!("{SCREEN}\n{run}")).replacen(
+            "struct Position",
+            "@export\nstruct Position",
+            1,
+        )
+    };
+
+    let source = screened("@io\nfn run(): Unit { clear() }");
     assert_eq!(errors(&source), Vec::<String>::new());
 
     assert_error(
-        &dungeon(&format!("{SCREEN}\nfn run(): Unit {{ clear() }}")),
+        &screened("fn run(): Unit { clear() }"),
         "`run` calls `clear`, a port, so it needs `@io`",
     );
 }
@@ -237,4 +277,22 @@ fn a_parameter_constraint_reads_only_earlier_parameters() {
         "`AtLeast(high)` on `high` reads `high` itself: a parameter's constraints read only the \
          parameters before it",
     );
+}
+
+/// A local named like a port doesn't stop a call to the port by its name,
+/// as a local named like a function doesn't stop a call to the function.
+#[test]
+fn calls_a_port_named_like_a_local() {
+    let port = "@export\n@port\nfn prop(prop: Int)";
+    let shown = |body: &str| dungeon(&format!("{port}\n\n@io\nfn show(seen: Int) {{\n{body}\n}}"));
+
+    let matched = |call: &str| {
+        shown(&format!(
+            "  match Some(seen) {{\n    Some(prop) -> {call}\n    None -> {{}}\n  }}"
+        ))
+    };
+
+    assert_eq!(errors(&matched("prop(prop)")), Vec::<String>::new());
+
+    assert_error(&matched("prop.prop(prop)"), "`Int` has no method `prop`");
 }

@@ -43,9 +43,9 @@ fn checks_constraint_arguments() {
     assert_error(&source, "`Wide` takes 1 argument here, found 0");
 }
 
-/// Making a value can't fail, so its invariant has no error: it must hold.
+/// Making a struct can't fail, so its invariant has no error: it must hold.
 #[test]
-fn checks_a_values_invariant_has_no_error() {
+fn checks_a_structs_invariant_has_no_error() {
     let value = |invariant: &str| {
         dungeon(&format!(
             "constraint Ordered(span: Span) {{ span.low <= span.high }}\n\
@@ -58,6 +58,16 @@ fn checks_a_values_invariant_has_no_error() {
 
     assert_error(
         &value("invariant Ordered or Unordered"),
-        "making a value can't fail, so its invariant must hold: `invariant Ordered`, without `or`",
+        "making a struct can't fail, so its invariant must hold: `invariant Ordered`, without `or`",
+    );
+}
+
+/// Fields in braces after a name that isn't a struct or an error say what
+/// the name is.
+#[test]
+fn names_what_braces_after_a_constant_need() {
+    assert_error(
+        &dungeon("const LIMIT: Int = 1\nfn made(): Int {\n  let wrong = LIMIT { n: 1 }\n  1\n}"),
+        "expected a struct or error, but `LIMIT` is a constant",
     );
 }

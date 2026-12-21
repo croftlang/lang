@@ -83,13 +83,15 @@ impl<'a> Checker<'a> {
         let name = &operation.name;
         let parameters = operation.parameters.as_deref().unwrap_or_default();
         let wanted = expected.parameters.len();
+        let same_count = parameters.len() == wanted;
 
-        if parameters.len() != wanted {
+        if !same_count {
             let message = format!(
-                "`{}` takes {} in {port}, found {}",
+                "adapter `{}` takes {}, but {port} takes {}: give it the same parameters as \
+                 the port",
                 name.name,
-                crate::naming::counted(wanted, "parameter"),
-                parameters.len()
+                crate::naming::counted(parameters.len(), "parameter"),
+                wanted
             );
 
             self.error(message, name.span);
@@ -102,8 +104,22 @@ impl<'a> Checker<'a> {
             );
         }
 
-        for (parameter, (_, wanted, _)) in parameters.iter().zip(&expected.parameters) {
+        for (index, parameter) in parameters.iter().enumerate() {
             let Some(written) = parameter.types.first() else {
+                continue;
+            };
+
+            // With as many parameters as the port, each is compared with the
+            // port's in its place. Otherwise the places don't line up, so
+            // each is compared with the port's of the same name, if any.
+            let paired = match same_count {
+                true => expected.parameters.get(index),
+                false => (expected.parameters.iter())
+                    .find(|(port_name, ..)| *port_name == parameter.name.name),
+            };
+
+            let Some((_, wanted, _)) = paired else {
+                self.check_type(scope, written, false);
                 continue;
             };
 

@@ -80,7 +80,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
         let Some(found) = self
             .checker
-            .expect_kind(&self.scope, path, &kinds, "a value or error")
+            .expect_kind(&self.scope, path, &kinds, "a struct or error")
         else {
             return Type::Unknown;
         };

@@ -42,6 +42,13 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         }
 
         if let ExprKind::Field(receiver, method) = &callee.kind {
+            if let Some(port) = self.port_called_by_name(receiver, method) {
+                self.checker.facts.types.insert(receiver.id, port.clone());
+                self.note(Some(id), Meaning::Method);
+
+                return self.method((receiver, &port), method, arguments, expected);
+            }
+
             if self.as_type_path(callee).is_none() {
                 let receiver_type = self.expr(receiver, None);
 
@@ -181,14 +188,6 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 let ty = self.call_declared(&found, arguments, span);
                 self.check_next_passed(&found, span);
                 ty
-            }
-            SymbolKind::Service => {
-                let message = format!(
-                    "`{name}` is a service, so call one of its operations: `{name}.operation(...)`"
-                );
-
-                self.error(message, span);
-                Type::Unknown
             }
             SymbolKind::Value => match self.checker.single_value_inner(&Type::Named(found.clone()))
             {

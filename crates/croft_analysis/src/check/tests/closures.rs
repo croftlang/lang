@@ -49,7 +49,7 @@ fn a_closure_cant_hold_its_own_named_signature() {
 }
 
 #[test]
-fn a_closure_cant_copy_a_name_a_set_changes() {
+fn a_closure_cant_copy_a_let_mut_that_changes() {
     assert_error(
         &shipping(
             "@io\n\
@@ -59,7 +59,7 @@ fn a_closure_cant_copy_a_name_a_set_changes() {
              let fare: Fare = miles -> miles + count\n\
              }",
         ),
-        "this lambda reads `count`, which a `set` changes, so the copy it keeps could be out of date: give it a `let` of the value it needs",
+        "this lambda reads `count`, a `let mut` that changes, so the copy it keeps could be out of date: give it a `let` of the value it needs",
     );
 }
 

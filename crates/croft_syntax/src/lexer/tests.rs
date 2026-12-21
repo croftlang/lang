@@ -346,6 +346,24 @@ fn gives_values_in_a_string_where_they_were_written() {
 }
 
 #[test]
+fn reports_a_brace_with_no_close_at_the_brace() {
+    for source in [
+        "\"Hello {name\"",
+        "\"Hello { name\"\n}\n\nfn other() {\n  let b = \"x {1}\"\n}",
+        "\"Hello {name\" + x\nlet y = \"{z}\"",
+    ] {
+        let error = tokenize(source, SourceId(0)).unwrap_err();
+
+        assert_eq!(
+            error.message,
+            "This string's `{` has no closing `}`. To write a `{` itself, write `\\{`.",
+            "{source}"
+        );
+        assert_eq!((error.span.line, error.span.column), (1, 8), "{source}");
+    }
+}
+
+#[test]
 fn reports_a_brace_with_no_close() {
     for source in [
         "\"Hello {name\"",

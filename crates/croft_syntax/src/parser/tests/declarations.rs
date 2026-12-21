@@ -141,6 +141,77 @@ fn reads_an_item_error_before_the_closing_bracket() {
     assert_eq!(doses.fields[0].constraints.len(), 1);
 }
 
+/// The constraints on the only parameter of the only function in `source`,
+/// each as written, error included.
+fn parameter_constraints(source: &str) -> Vec<String> {
+    let file = parse_ok(source);
+
+    let ContextItem::Function(function) = &only_context(&file).items[0] else {
+        panic!("expected a function");
+    };
+
+    let parameter = &function.parameters.as_ref().expect("parameters")[0];
+
+    parameter
+        .constraints
+        .iter()
+        .map(|constraint| match &constraint.error {
+            Some(error) => format!("{} or {}", constraint.text(), error.text()),
+            None => constraint.text(),
+        })
+        .collect()
+}
+
+/// The error after `or` ends before the next `&`, so another constraint can
+/// follow it, whether the error is a name, a variant call or a struct.
+#[test]
+fn ends_a_constraint_error_before_the_next_constraint() {
+    let cases = [
+        ("OffGrid", "OffGrid"),
+        ("Grid.Off(column)", "Grid.Off(column)"),
+        ("OffGrid { column }", "OffGrid { column }"),
+    ];
+
+    for (error, expected) in cases {
+        let source = format!(
+            "module grid\nfn a(column: Int & Range(0, 9) or {error} & Even): Int {{ column }}\n"
+        );
+
+        assert_eq!(
+            parameter_constraints(&source),
+            vec![format!("Range(0, 9) or {expected}"), "Even".to_string()],
+            "{source}"
+        );
+    }
+}
+
+/// In angle brackets, the error after `or` ends before the next `&` too.
+#[test]
+fn ends_an_item_error_before_the_next_constraint() {
+    for error in ["OddDose", "Doses.Odd(1)", "OddDose { dose: 1 }"] {
+        let source = format!(
+            "module ports\nfn load(all: List<Int & Even or {error} & Small>): Int {{ 0 }}\n"
+        );
+        let file = parse_ok(&source);
+
+        let ContextItem::Function(load) = &only_context(&file).items[0] else {
+            panic!("expected a function");
+        };
+
+        let all = &load.parameters.as_ref().expect("parameters")[0];
+        let item = &all.types[0].arguments[0];
+
+        assert_eq!(all.constraints.len(), 1, "{source}");
+        assert_eq!(all.constraints[0].name.text(), "Even");
+        assert_eq!(
+            all.constraints[0].error.as_ref().map(|error| error.text()),
+            Some(error.to_string())
+        );
+        assert_eq!(item.constraints.len(), 1, "{source}");
+        assert_eq!(item.constraints[0].name.text(), "Small");
+    }
+}
+
 /// `error` declares an error with fields, with none, or with variants,
 /// and stays a name everywhere else.
 #[test]
@@ -394,6 +465,21 @@ fn asks_how_many_a_channel_holds() {
     assert_eq!(
         parse_error("module kitchen\nchannel Orders: Channel<Order> & Length(0, 8)\n"),
         "a channel's name is written in snake_case, as other values are: `channel orders`"
+    );
+}
+
+/// A channel with no count is reported at its own name, not at whatever
+/// comes on the next line.
+#[test]
+fn reports_a_channel_with_no_count_at_its_name() {
+    let source = "module kitchen\nchannel orders: Channel<Order>\n\nfn main() {}\n";
+    let error = super::super::parse(source, crate::span::SourceId(0)).expect_err("an error");
+
+    assert_eq!(
+        (error.span.line, error.span.column),
+        (2, 9),
+        "{}",
+        error.message
     );
 }
 

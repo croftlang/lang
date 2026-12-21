@@ -40,6 +40,13 @@ impl Parser {
         self.parse_binary(1)
     }
 
+    /// The error after a constraint's `or`: an expression whose operators
+    /// all bind tighter than `&`, so a `&` after it starts the next
+    /// constraint, as in `& Range(0, 9) or OffGrid { column } & Even`.
+    pub(super) fn parse_constraint_error(&mut self) -> ParseResult<Expr> {
+        self.parse_binary(BinaryOp::BitAnd.precedence() + 1)
+    }
+
     /// An expression with no binary operator, such as the error after `or`
     /// inside angle brackets, where a `>` closes them.
     pub(super) fn parse_unary_operand(&mut self) -> ParseResult<Expr> {

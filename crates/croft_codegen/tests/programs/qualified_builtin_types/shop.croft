@@ -4,6 +4,7 @@ import { Box, twin } from lib
 import { Map, Set } from std.collections
 import { Decimal } from std.numbers
 
+@export
 error WrongAnswer
 
 // Prices by name, room for 20 of them.

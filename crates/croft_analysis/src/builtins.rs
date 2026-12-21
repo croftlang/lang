@@ -51,8 +51,7 @@ pub fn built_in_doc(name: &str, from: Option<&str>) -> Option<(&'static str, &'s
         ),
         "Unit" => (
             "Unit",
-            "No value: what a function, service or port operation with no \
-             return type gives back.",
+            "No value: what a function with no return type gives back.",
         ),
         "List" => (
             "List<T>",

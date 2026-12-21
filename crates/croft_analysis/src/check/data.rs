@@ -30,7 +30,7 @@ impl<'a> Checker<'a> {
             }
 
             let message = format!(
-                "making a value can't fail, so its invariant must hold: `invariant {}`, without `or`",
+                "making a struct can't fail, so its invariant must hold: `invariant {}`, without `or`",
                 invariant.constraint.text()
             );
 
@@ -112,7 +112,7 @@ impl<'a> Checker<'a> {
     }
 
     /// An enum that isn't made of errors keeps which variant it is in one
-    /// byte, so it has at most 256 variants, counting the ones it includes.
+    /// byte, so it has at most 256 variants, counting the ones it takes in.
     /// Errors keep a wider code, so an enum of errors has no such limit.
     fn check_variant_count(&mut self, scope: &Scope<'a>, enum_decl: &EnumDecl) {
         let Some(named) = self.lookup(&scope.context.name.name, &enum_decl.name.name) else {
@@ -128,7 +128,7 @@ impl<'a> Checker<'a> {
         let name = &enum_decl.name.name;
 
         let counted = if count > enum_decl.variants.len() {
-            format!("{count} variants with the ones it includes")
+            format!("{count} variants with the ones it takes in")
         } else {
             format!("{count} variants")
         };

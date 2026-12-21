@@ -4,6 +4,7 @@ module packets
 
 import { arguments } from std.console
 
+@export
 error WrongAnswer
 
 struct Packet {

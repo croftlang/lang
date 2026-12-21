@@ -216,7 +216,7 @@ fn reads_an_instance_it_is_given_without_importing_its_types() {
     let middle = "module middle\n\
          import { Box } from front\n\
          import { Map } from std.collections\n\
-         struct Secret { n: Int }\n\
+         @export struct Secret { n: Int }\n\
          @export fn given(): Box<Map<String, Secret>> { Box { item: [\"a\": Secret { n: 2 }], count: 1 } }\n\
      ";
 

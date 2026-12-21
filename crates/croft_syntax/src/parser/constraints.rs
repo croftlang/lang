@@ -9,8 +9,9 @@ use crate::token::TokenKind;
 
 impl Parser {
     /// `& Range(0, MAX_ENEMIES) & Alive`, where each may end with the error
-    /// it fails with: `& Overdose(4000) or Overdosed`. Nothing when no `&`
-    /// follows. The old `where` gets an error that shows the new form.
+    /// it fails with: `& Overdose(4000) or Overdosed`. The error ends before
+    /// the next `&`, so another constraint can follow it. Nothing when no
+    /// `&` follows. The old `where` gets an error that shows the new form.
     pub(super) fn parse_constraints(&mut self) -> ParseResult<Vec<ConstraintUse>> {
         self.parse_constraints_ending(false)
     }
@@ -34,7 +35,7 @@ impl Parser {
                 let error = if in_angles {
                     self.parse_unary_operand()?
                 } else {
-                    self.parse_or_operand()?
+                    self.parse_constraint_error()?
                 };
 
                 constraint.error = Some(error);

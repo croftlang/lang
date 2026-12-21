@@ -203,6 +203,7 @@ impl<'a> Checker<'a> {
 
         self.check_names(context);
         self.check_exports(context);
+        self.check_exported_signatures(context);
         self.check_imports(context);
         self.check_import_cycles(context);
 

@@ -76,10 +76,10 @@ struct Response {
     /// What went wrong that isn't about a place in the program, such as a
     /// request that isn't JSON or a target that doesn't exist.
     error: Option<String>,
-    /// For `check`: how many contexts the program declares, leaving out
-    /// the standard contexts.
+    /// For `check`: how many modules the program has, leaving out the
+    /// standard modules.
     #[serde(skip_serializing_if = "Option::is_none")]
-    contexts: Option<usize>,
+    modules: Option<usize>,
     /// For `compile`: the target the C was written for.
     #[serde(skip_serializing_if = "Option::is_none")]
     target: Option<String>,
@@ -183,20 +183,20 @@ fn checked(sources: &[Source]) -> Result<Program, Box<Response>> {
         .map_err(|diagnostics| Box::new(Response::diagnosed(sources, &diagnostics)))
 }
 
-/// `check`: checks the program and counts its contexts, as `croft check` does.
+/// `check`: checks the program and counts its modules, as `croft check` does.
 fn check(sources: &[Source]) -> Response {
     let program = match checked(sources) {
         Ok(program) => program,
         Err(response) => return *response,
     };
 
-    let contexts = (program.contexts.values())
-        .filter(|context| !context.is_standard)
+    let modules = (program.contexts.values())
+        .filter(|module| !module.is_standard)
         .count();
 
     Response {
         ok: true,
-        contexts: Some(contexts),
+        modules: Some(modules),
         ..Response::new()
     }
 }

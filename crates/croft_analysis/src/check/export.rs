@@ -1,6 +1,6 @@
 //! What a context exports, and what it imports from others.
 
-use croft_syntax::ast::{ImportedName, Path};
+use croft_syntax::ast::{ImportedName, Path, TypeExpr};
 use croft_syntax::Span;
 
 use super::{Checker, Context, Scope};
@@ -45,6 +45,87 @@ impl<'a> Checker<'a> {
                 target,
             });
         }
+    }
+
+    /// An exported function, port function or named signature can only
+    /// take and give back types other modules can use too: each type its
+    /// own module declares in its signature must be exported as well, as
+    /// Rust won't let a private type into a public function's signature.
+    pub(super) fn check_exported_signatures(&mut self, context: &Context) {
+        let scope = Scope {
+            context,
+            arguments: &[],
+            instance: None,
+        };
+
+        let functions = (context.functions.iter()).map(|function| ("function", function));
+        let ports = (context.ports.iter())
+            .flat_map(|port| port.operations.iter().map(|op| ("port function", op)));
+        let signatures = (context.signatures.iter()).map(|signature| ("signature", signature));
+
+        for (kind, function) in functions.chain(ports).chain(signatures) {
+            let name = &function.name.name;
+
+            if !self.is_exported(&context.name.name, name) {
+                continue;
+            }
+
+            let mut reported: Vec<String> = Vec::new();
+
+            for parameter in function.parameters.iter().flatten() {
+                for written in &parameter.types {
+                    let place = format!("takes `{{}}` in `{}`", parameter.name.name);
+                    self.check_exported_type(&scope, written, (kind, name), &place, &mut reported);
+                }
+            }
+
+            if let Some(written) = &function.return_type {
+                let place = "gives back `{}`";
+                self.check_exported_type(&scope, written, (kind, name), place, &mut reported);
+            }
+        }
+    }
+
+    /// Reports each type in `written`, its arguments included, that its own
+    /// module declares and doesn't export, once per function. `place` says
+    /// how the function uses it, with `{}` where the type's name goes.
+    fn check_exported_type(
+        &mut self,
+        scope: &Scope,
+        written: &TypeExpr,
+        (kind, function): (&str, &str),
+        place: &str,
+        reported: &mut Vec<String>,
+    ) {
+        for argument in &written.arguments {
+            self.check_exported_type(scope, argument, (kind, function), place, reported);
+        }
+
+        let Some(found) = self.find_path(scope, &written.path) else {
+            return;
+        };
+
+        let own = found.context == scope.context.name.name;
+
+        if !own || !found.kind.is_type() || self.is_exported(&found.context, &found.name) {
+            return;
+        }
+
+        if reported.contains(&found.name) {
+            return;
+        }
+
+        reported.push(found.name.clone());
+
+        let type_name = written.path.text();
+        let uses = place.replace("{}", &type_name);
+
+        let message = format!(
+            "exported {kind} `{function}` {uses}, which isn't exported: put `@export` above \
+             `{type_name}` too, so the modules that use `{function}` can use it"
+        );
+
+        self.error(message, written.path.span());
     }
 
     /// `import { ... } from X` imports only what context `X` exports, or what

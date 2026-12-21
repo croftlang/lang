@@ -215,7 +215,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
         if found.changed {
             let message = format!(
-                "this lambda reads `{name}`, which a `set` changes, so the copy it keeps could be out of date: give it a `let` of the value it needs"
+                "this lambda reads `{name}`, a `let mut` that changes, so the copy it keeps could be out of date: give it a `let` of the value it needs"
             );
             self.error(message, span);
             return Some(Type::Unknown);

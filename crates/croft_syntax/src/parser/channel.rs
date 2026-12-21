@@ -59,7 +59,7 @@ impl Parser {
                 written.text()
             );
 
-            return Err(Diagnostic::new(message, self.span()));
+            return Err(Diagnostic::new(message, name.span));
         }
 
         let constraints = self.parse_constraints()?;

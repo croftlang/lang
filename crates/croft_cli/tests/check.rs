@@ -592,6 +592,7 @@ fn run() {
   let doc = wrapped(b)
   let other = { ..doc, n: 5 }
   let total = text_of(renumbered(other)).length() + ys.length()
+  let kept = Some(doc)
   debug(total)
   Unit
 }
@@ -645,6 +646,10 @@ fn reports_each_copy_of_a_large_value() {
                 "./main.croft:30:7: error: this copies `doc.text`, which takes 100004 bytes. \
                  {rule} `{{ ..doc }}` makes a new value. To change `doc` where it's kept, write \
                  `doc = {{ ..doc, ... }}`, or give it a smaller `Length`"
+            ),
+            format!(
+                "./main.croft:32:7: error: this copies `doc`, which takes 100008 bytes. {rule} \
+                 Use the value where it's kept, or give it a smaller `Length`"
             ),
         ]
     );
