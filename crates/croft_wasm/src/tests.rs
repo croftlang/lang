@@ -106,7 +106,8 @@ fn hello_world_checks_without_croft_toml() {
     }));
 
     assert_eq!(response["ok"], true, "{response}");
-    assert_eq!(response["contexts"], 1);
+    assert_eq!(response["modules"], 1);
+    assert!(response.get("contexts").is_none(), "{response}");
 }
 
 #[test]
@@ -182,7 +183,7 @@ fn format_reports_a_parse_error_in_the_named_file() {
         "command": "format",
         "files": [
             { "name": "main.croft", "text": HELLO },
-            { "name": "broken.croft", "text": "context {" },
+            { "name": "broken.croft", "text": "fn {" },
         ],
         "file": "broken.croft",
     }));
