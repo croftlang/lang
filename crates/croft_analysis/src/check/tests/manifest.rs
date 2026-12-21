@@ -202,7 +202,8 @@ fn the_old_length_settings_are_errors() {
             "bytes_length = 512",
             "`bytes_length` under `[target.desktop]` was removed from Croft: delete this line and \
              put a `Length` on each field or port that holds a `Bytes`, such as `name: Bytes & \
-             Length(0, 512)`",
+             Length(0, 512)`. For the bodies of the requests a server reads, set \
+             `\"std.http.REQUEST_BODY_LENGTH\" = 512` under `[target.desktop.constants]`",
         ),
     ];
 

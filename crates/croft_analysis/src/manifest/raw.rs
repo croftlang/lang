@@ -1112,16 +1112,25 @@ fn removed_length(
         .rfind(setting)
         .unwrap_or(written.span().start);
 
-    Diagnostic::new(
-        format!(
-            "`{setting}` under `[target.{}]` was removed from Croft: delete this line and put a \
-             `Length` on each field or port that holds a `{kind}`, such as \
-             `name: {kind} & Length(0, {})`",
-            target.name,
-            written.get_ref()
-        ),
-        span_at(text, key, source),
-    )
+    let mut message = format!(
+        "`{setting}` under `[target.{}]` was removed from Croft: delete this line and put a \
+         `Length` on each field or port that holds a `{kind}`, such as \
+         `name: {kind} & Length(0, {})`",
+        target.name,
+        written.get_ref()
+    );
+
+    // A server's requests were the one `Bytes` std kept in that size.
+    if setting == "bytes_length" {
+        message.push_str(&format!(
+            ". For the bodies of the requests a server reads, set \
+             `\"std.http.REQUEST_BODY_LENGTH\" = {}` under `[target.{}.constants]`",
+            written.get_ref(),
+            target.name
+        ));
+    }
+
+    Diagnostic::new(message, span_at(text, key, source))
 }
 
 /// The error for a target that still sets `checks`, at the key: Croft

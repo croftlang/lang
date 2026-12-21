@@ -29,6 +29,14 @@ error HttpError {
 @export
 const BODY_LENGTH: Int = 16384
 
+// The most bytes a request's body holds. A request with a longer body is
+// answered with 413 Content Too Large and never reaches the program. A
+// target raises it with `"std.http.REQUEST_BODY_LENGTH" = 65535` under
+// `[target.<name>.constants]` in croft.toml. Each request the server
+// hands out keeps room for that many bytes.
+@export
+const REQUEST_BODY_LENGTH: Int = 64
+
 // The most characters a request's path holds, and its query. A target
 // sets them with `path_length` and `query_length` in its `server` table
 // in `croft.toml`; `croft check` reads these values.
@@ -127,7 +135,7 @@ struct Request {
   path: String & Length(1, PATH_LENGTH)
   query: String & Length(0, QUERY_LENGTH)
   headers: Map<String & Length(0, 64), String & Length(0, HEADER_LENGTH)> & Length(0, 16)
-  body: Bytes & Length(0, 64)
+  body: Bytes & Length(0, REQUEST_BODY_LENGTH)
 }
 
 // Another program is already listening on the port.

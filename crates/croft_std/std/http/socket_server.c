@@ -69,6 +69,10 @@
 /* The most a request's line and headers take, before its body. */
 #define HEAD_ROOM 8192
 
+/* The most bytes a request's body holds: std.http's REQUEST_BODY_LENGTH,
+   which a target sets in croft.toml and which sizes the request's body. */
+#define BODY_ROOM (sizeof ((std_http_Request *) 0)->body.items)
+
 /* The most characters a header's name holds, 64, and its value, the
    target's `header_length`, read from the header map's own type. */
 #define NAME_ROOM (sizeof ((croft_http_headers *) 0)->keys[0].text)
@@ -139,7 +143,7 @@ typedef struct {
 } connection;
 
 /* How much a connection keeps of what it has read and not handed out yet. */
-#define IN_ROOM (HEAD_ROOM + CROFT_BYTES_CAPACITY)
+#define IN_ROOM (HEAD_ROOM + BODY_ROOM)
 
 static connection connections[CONNECTIONS];
 
@@ -1024,7 +1028,7 @@ static int parse(connection *open, size_t end, std_http_Request *request, size_t
         at = line_end + 2;
     }
 
-    if (length > CROFT_BYTES_CAPACITY) {
+    if (length > BODY_ROOM) {
         return 413;
     }
 
