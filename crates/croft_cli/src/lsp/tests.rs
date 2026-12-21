@@ -538,7 +538,7 @@ fn a_method_from_a_standard_context_says_so() {
 #[test]
 fn hovers_in_bodies_when_croft_toml_is_wrong() {
     let toml = std::fs::read_to_string(snake().join("croft.toml")).unwrap();
-    let broken = toml.replace("Controls = \"ScriptedControls\"\n", "");
+    let broken = toml.replace("\"scripted_controls\", ", "");
     assert_ne!(toml, broken);
 
     let root = snake().canonicalize().unwrap();
@@ -554,13 +554,13 @@ fn hovers_in_bodies_when_croft_toml_is_wrong() {
     assert!(
         messages
             .iter()
-            .any(|m| m.contains("no adapter for port `Controls`")),
+            .any(|m| m.contains("no adapter for port `snake.pressed`")),
         "{messages:?}"
     );
 
-    let hover = hover_at(state, &path, "let key = Controls.pressed()", "pressed");
+    let hover = hover_at(state, &path, "let key = pressed()", "pressed");
     assert!(hover.contains("fn pressed("), "{hover}");
-    assert!(hover.contains("*An operation of `Controls`"), "{hover}");
+    assert!(hover.contains("*A port in `snake`"), "{hover}");
 }
 
 /// A target that still sets `checks`, which has been removed, shows the
@@ -1506,7 +1506,7 @@ fn lets_parameters_and_results_show_their_sizes() {
     let hover = hover_at(state, &path, "shout(greeting)", "greeting");
     assert!(hover.contains("up to 12 characters, 14 bytes"), "{hover}");
 
-    let hover = hover_at(state, &path, "let names", "names");
+    let hover = hover_at(state, &path, "let mut names", "names");
     assert!(
         hover.contains("12 items, 820 bytes on desktop and atari_st, from your Length"),
         "{hover}"
@@ -1627,7 +1627,7 @@ fn size_hints_show_once_when_every_target_agrees() {
 
     assert!(
         messages.contains(&(
-            4,
+            6,
             "size hint: `Note.text` never holds more than 1 character; `Length(0, 1)` instead \
              of `Length(0, 40)` would save 39 bytes per `Note`"
                 .to_string()
@@ -1636,7 +1636,7 @@ fn size_hints_show_once_when_every_target_agrees() {
     );
     assert!(
         messages.contains(&(
-            5,
+            7,
             "size hint: `Note.tag` never holds more than 1 character on `desktop` and \
              `atari_st`; `Length(0, 1)` would save 63 bytes per `Note`"
                 .to_string()
@@ -1645,7 +1645,7 @@ fn size_hints_show_once_when_every_target_agrees() {
     );
     assert!(
         messages.contains(&(
-            5,
+            7,
             "size hint: `Note.tag` never holds more than 1 character on `spectrum_48k`; \
              `Length(0, 1)` would save 31 bytes per `Note`"
                 .to_string()
@@ -1762,7 +1762,14 @@ fn kinds_hover(name: &str, line: &str, word: &str) -> String {
         ("croft.toml", TWO_TARGETS),
     ];
     let (session, folder) = scratch(name, &files);
-    let path = folder.0.join("kinds.croft");
+
+    // A line only the adapters have is looked for in their file.
+    let file = match kinds.contains(line) {
+        true => "kinds.croft",
+        false => "quiet_say.croft",
+    };
+
+    let path = folder.0.join(file);
     let state = session.project_for(&path).expect("checked");
 
     hover_at(state, &path, line, word)
@@ -1775,7 +1782,7 @@ fn a_unit_result_shows_no_size() {
         ("  print(trimmed)", "print"),
         ("fn write(text: String", "write"),
         ("fn tell()", "tell"),
-        ("    tell()", "tell"),
+        ("  tell()", "tell"),
     ] {
         let hover = kinds_hover("unit-results", line, word);
         assert!(!hover.contains("byte"), "{word}: {hover}");
@@ -2302,11 +2309,12 @@ fn a_package_adapter_needs_the_target_machine() {
     std::fs::remove_dir_all(&folder).ok();
 
     let files = [
-        ("freight/croft.toml", "[package]\nname = \"freight\"\n\n[adapter.NativeDisplay]\nnative = [\"c/board.c\"]\n\n[adapter.NativeDisplay.desktop]\nnative = [\"c/desktop.c\"]\n\n[adapter.NativeDisplay.spectrum]\nnative = [\"c/spectrum.c\"]\n"),
-        ("freight/dispatch.croft", "module dispatch\n\n  @export\n  @port\n    fn display_bay(): Int\n\nmodule native_display\n\n@adapter(dispatch.display_bay)\nfn bay(): Int = native board_bay()\n"),
-        ("yard/croft.toml", "[package]\nname = \"yard\"\n\n[dependencies]\nfreight = { path = \"../freight\" }\n\n[target.zx]\nadapters = [\"native_display\"]\n"),
-        ("yard/gate.croft", "module gate\n\n@export\n@io\nfn run(): Int = Display.bay()\n"),
-        ("yard/yard.croft", "import { Report } from gate\n\n@io\nfn run(): Unit = {\n let bay = Report.run()\n} \n"),
+        ("freight/croft.toml", "[package]\nname = \"freight\"\n\n[adapter.native_display]\nnative = [\"c/board.c\"]\n\n[adapter.native_display.desktop]\nnative = [\"c/desktop.c\"]\n\n[adapter.native_display.spectrum]\nnative = [\"c/spectrum.c\"]\n"),
+        ("freight/dispatch.croft", "module dispatch\n\n@export\n@port\nfn display_bay(): Int\n"),
+        ("freight/native_display.croft", "module native_display\n\n@adapter(dispatch.display_bay)\nfn display_bay(): Int = native board_bay()\n"),
+        ("yard/croft.toml", "[package]\nname = \"yard\"\n\n[dependencies]\nfreight = { path = \"../freight\" }\n\n[target.zx]\nadapters = [\"freight.native_display\"]\n"),
+        ("yard/gate.croft", "module gate\n\nimport { display_bay } from freight.dispatch\n\n@export\n@io\nfn bay(): Int = display_bay()\n"),
+        ("yard/yard.croft", "import { bay } from gate\n\nfn main(): Unit = {\n  let found = bay()\n}\n"),
     ];
 
     for (path, text) in files {
@@ -2325,8 +2333,8 @@ fn a_package_adapter_needs_the_target_machine() {
     assert_eq!(
         lines_and_messages(&state.diagnostics),
         [(
-            10,
-            "`NativeDisplay` has C for the machines `desktop` and `spectrum`, but target `zx` doesn't say which machine it's for: add one under `[target.zx]`, such as `machine = \"desktop\"`".to_string()
+            8,
+            "`freight.native_display` has C for the machines `desktop` and `spectrum`, but target `zx` doesn't say which machine it's for: add one under `[target.zx]`, such as `machine = \"desktop\"`".to_string()
         )]
     );
 
@@ -2362,7 +2370,7 @@ fn hover_shows_what_each_target_sets_a_constant_to() {
     let state = session.project_for(&path).expect("checked");
 
     let hover = hover_at(state, &path, "const LAST_COLUMN", "COLUMNS - 1");
-    assert!(hover.contains("@export const COLUMNS: Int = 40"), "{hover}");
+    assert!(hover.contains("const COLUMNS: Int = 40"), "{hover}");
     assert!(
         hover.contains(
             "Every other target uses the value in the code. On `spectrum`, croft.toml sets it to `32`. On `amstrad`, croft.toml sets it to `36`."
