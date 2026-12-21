@@ -110,10 +110,10 @@ fn reports_unknown_keys_in_the_file() {
 }
 
 /// Checks `source` with a `croft.toml` whose test target runs `Main` and
-/// binds `adapters`.
+/// lists the modules `adapters`, such as `\"beeper\"`.
 pub(super) fn check_source(source: &str, adapters: &str) -> Vec<String> {
     let text = toml(&format!(
-        "[target.test]\nmain = \"Main.run\"\nadapters = []\n"
+        "[target.test]\nmain = \"Main.run\"\nadapters = [{adapters}]\n"
     ));
 
     let manifest = Manifest::parse(&text, SourceId(1)).unwrap_or_else(|e| panic!("{}", e.message));
