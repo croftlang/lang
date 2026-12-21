@@ -1,0 +1,9 @@
+module loud
+
+import { show } from ports
+
+@adapter(ports.twice)
+fn twice(n: Int) {
+  show(n)
+  show(n + 1)
+}

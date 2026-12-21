@@ -49,6 +49,9 @@ impl<'a> Checker<'a> {
                 body.bind(&name, ty, false, Some(span));
             }
 
+            // An adapter counts as `@io`, so it may call ports too.
+            body.bind_calls(&operation.calls);
+
             if let Some(value) = &operation.body {
                 body.expect_body(value);
             }

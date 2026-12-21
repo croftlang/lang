@@ -71,3 +71,19 @@ fn reports_a_function_a_module_of_adapters_declares_twice() {
         [(1, 10, "`now` is declared more than once".to_string())]
     );
 }
+
+/// An adapter counts as `@io`, so it may call a port it imports, under its
+/// own name or another.
+#[test]
+fn an_adapter_calls_a_port_it_imports() {
+    let game = "module game\n\n@export\n@port\nfn show(n: Int)\n";
+
+    for (import, call) in [("print", "print"), ("print as say", "say")] {
+        let adapters = format!(
+            "module shout\n\nimport {{ {import} }} from std.console\n\n\
+             @adapter(game.show)\nfn show(n: Int) {{\n  {call}(\"{{n}}\")\n}}\n"
+        );
+
+        assert_eq!(check_files(&[game, &adapters]).err(), None, "{import}");
+    }
+}
