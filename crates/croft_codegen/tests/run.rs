@@ -4623,9 +4623,8 @@ fn keeps_a_set_let_in_the_size_its_length_gives() {
 
 /// A result, field or `let` grown, copied or given a list literal past its
 /// `Length` stops the program with the message the result, field or `let`
-/// check gives, for functions, services, values, `with` and adapters. A
-/// list no `Length` names still says only that
-/// it's full.
+/// check gives, for functions, services, values, `with` and adapters. An
+/// item added to a parameter's list with no `Length` to keep to has room.
 #[test]
 fn names_the_result_or_field_a_growing_step_breaks() {
     if !has_c_compiler() {
@@ -4666,7 +4665,6 @@ fn names_the_result_or_field_a_growing_step_breaks() {
             "service",
             "gather_run: the result must satisfy Length(0, 2)",
         ),
-        ("plain", "a list is full"),
         ("field", "Kit: items must satisfy Length(0, 2)"),
         ("with", "Kit: items must satisfy Length(0, 2)"),
         ("tray", "Tray: items must satisfy Length(0, 1)"),
@@ -4696,6 +4694,13 @@ fn names_the_result_or_field_a_growing_step_breaks() {
             "{argument}"
         );
     }
+
+    // An item added to a parameter holding as many as its `Length` allows
+    // makes a list of its own, which no `Length` cuts short.
+    assert_eq!(
+        run(&checked_output, "plain"),
+        (Some(0), "3".to_string(), String::new())
+    );
 
     fs::remove_dir_all(checked_output).ok();
 }

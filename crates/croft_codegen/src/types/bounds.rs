@@ -148,14 +148,9 @@ impl<'a> Generator<'a> {
     }
 
     /// The list `add` or `insert` gives back: room for one more item of
-    /// `item` than `list` has. A list in the shared room a `Length` gives
-    /// lists of `item` stays in it, so adding to a full one stops the
-    /// program there, as it did before the item was added.
+    /// `item` than `list` has, even past the shared size a `Length` on
+    /// another list gives.
     pub fn one_more(&self, item: Type, list: &Type) -> Type {
-        if matches!(list, Type::List(_)) && self.sizes.has_list_length(&item) {
-            return Type::list(item);
-        }
-
         self.list_with_room(item, self.capacity(list) + 1)
     }
 

@@ -27,7 +27,8 @@ fn mark(counts: Map<Int, Int> & Length(0, 2), number: Int): Map<Int, Int> & Leng
   counts.set(number, number)
 }
 
-// No `Length` names the room the list runs out of.
+// A list one item longer than the parameter's `Length` allows, which
+// only the parameter keeps to, so it's counted whole.
 fn total(numbers: List<Int> & Length(0, 2), number: Int): Int {
   numbers.add(number).length()
 }
