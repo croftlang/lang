@@ -143,6 +143,13 @@ impl<'g, 'a> Writer<'g, 'a> {
     /// `inner.field`: a field, or a built-in method that takes no arguments,
     /// such as `inner.length()`, which `method` hands on here.
     pub fn property(&mut self, inner: &Expr, field: &str) -> String {
+        // `arguments().length()` reads the count without making the list.
+        if let Some(port) =
+            (self.builtin_arguments(inner)).filter(|_| field == "length" || field == "is_empty")
+        {
+            return self.argument_count(&port, field);
+        }
+
         let inner_type = self.type_of(inner, None);
 
         if is_string(&inner_type) && matches!(field, "length" | "is_empty") {

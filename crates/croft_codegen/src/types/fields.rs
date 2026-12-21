@@ -361,6 +361,42 @@ impl<'a> Generator<'a> {
         }
     }
 
+    /// The type a port's result, of type `ty`, is kept in: like
+    /// `written_parameter_type`, but each list, however deep, has the room
+    /// its own `Length` gives it, more or less than other lists of its
+    /// items. `Sizes::measure` doesn't count those `Length`s, so a port
+    /// giving back up to 16 arguments doesn't make every list of strings
+    /// hold 16.
+    pub fn port_result_type(
+        &self,
+        context: &str,
+        ty: Type,
+        constraints: &[ConstraintUse],
+        written: Option<&TypeExpr>,
+    ) -> Type {
+        let argument =
+            |index: usize, inner: Type| match written.and_then(|w| w.arguments.get(index)) {
+                Some(written) => {
+                    self.port_result_type(context, inner, &written.constraints, Some(written))
+                }
+                None => inner,
+            };
+
+        let ty = match ty {
+            Type::List(item) => Type::List(Box::new(argument(0, *item))),
+            Type::Option(item) => Type::Option(Box::new(argument(0, *item))),
+            Type::Set(item) => Type::Set(Box::new(argument(0, *item))),
+            Type::Map(key, value) => Type::map(argument(0, *key), argument(1, *value)),
+            Type::Result(value, error) => Type::result(argument(0, *value), *error),
+            ty => ty,
+        };
+
+        match (ty, self.length_bound(context, constraints)) {
+            (Type::List(item), Some(length)) => self.list_with_room(*item, length),
+            (ty, _) => self.parameter_type(context, ty, constraints),
+        }
+    }
+
     /// Where a `Bool` field is kept when its owner's flags are packed: the
     /// byte of `croft_flags`, and the mask for its bit.
     pub fn flag_bit(&self, owner: &Resolved, field: &str) -> Option<(usize, u8)> {

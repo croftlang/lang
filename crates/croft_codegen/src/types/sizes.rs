@@ -107,6 +107,10 @@ pub struct Sizes {
     /// `Length` or list literal in the program has, unless size hints
     /// moved it to see which sizes come from it.
     pub default_list: i64,
+    /// The most items any list kept in a size of its own holds, such as a
+    /// port's result: it doesn't grow other lists of its items, but a list
+    /// with no `Length` anywhere on its type holds at least as many.
+    longest_kept_list: i64,
     /// The most a string, `Bytes`, list, map or set holds on the target:
     /// its `max_length`. No size worked out here is more.
     pub max_length: i64,
@@ -137,6 +141,7 @@ impl Sizes {
             alignment: i64::from(target.alignment),
             struct_alignment: i64::from(target.struct_alignment),
             default_list: 0,
+            longest_kept_list: 0,
             max_length: i64::from(target.max_length),
             list_capacity: HashMap::new(),
             map_capacity: HashMap::new(),
@@ -173,11 +178,21 @@ impl Sizes {
 
             // A port's results count too, but not its parameters: those
             // only say how much its callers may pass, and the parameters of
-            // the adapter that fills it say what it keeps.
+            // the adapter that fills it say what it keeps. A list it gives
+            // back is kept in the room its own `Length` gives
+            // (`Generator::operation_result`), so it doesn't grow every
+            // other list of its items, as `std.console`'s `arguments` would.
+            // It still counts for lists with no `Length` on their type.
+            let mut results: Vec<(&TypeExpr, &[ConstraintUse])> = Vec::new();
+
             for operation in context.ports.iter().flat_map(|p| p.operations.iter()) {
                 if let Some(ty) = &operation.return_type {
-                    fields.push((ty, &operation.return_constraints));
+                    results.push((ty, &operation.return_constraints));
                 }
+            }
+
+            for (ty, constraints) in results {
+                sizes.add(program, model, name, ty, constraints, false);
             }
 
             // So does one on a constant.
@@ -192,7 +207,7 @@ impl Sizes {
             }
 
             for (ty, constraints) in fields {
-                sizes.add(program, model, name, ty, constraints);
+                sizes.add(program, model, name, ty, constraints, true);
             }
         }
 
@@ -215,7 +230,8 @@ impl Sizes {
             .chain(sizes.set_capacity.values())
             .copied()
             .max()
-            .unwrap_or(0);
+            .unwrap_or(0)
+            .max(sizes.longest_kept_list);
 
         sizes.string_capacity = (defaults.string).map(i64::from).unwrap_or(SHARED_TEXT);
         sizes.bytes_capacity = (defaults.bytes).map(i64::from).unwrap_or(SHARED_BYTES);
@@ -247,6 +263,8 @@ impl Sizes {
     }
 
     /// Grows the capacity for one field, parameter or result by its `Length`.
+    /// Without `lists`, a `Length` on a list, at any depth, grows nothing,
+    /// since that list is kept in a size of its own.
     fn add(
         &mut self,
         program: &Program,
@@ -254,6 +272,7 @@ impl Sizes {
         context: &str,
         ty: &TypeExpr,
         constraints: &[ConstraintUse],
+        lists: bool,
     ) {
         // A type argument's own `Length`, as in `List<String & Length(0,
         // 8)>`, counts as much as one on a field does, and so does an `each
@@ -276,7 +295,7 @@ impl Sizes {
                 );
             }
 
-            self.add(program, model, context, argument, &own);
+            self.add(program, model, context, argument, &own, lists);
         }
 
         let Some(longest) = constraints
@@ -293,6 +312,10 @@ impl Sizes {
         let lowered = match (type_name(&ty.path).as_str(), ty.arguments.as_slice()) {
             ("String", _) => Type::String,
             ("Bytes", _) => Type::Bytes,
+            ("List", [_]) if !lists => {
+                self.longest_kept_list = self.longest_kept_list.max(longest);
+                return;
+            }
             ("List", [item]) => Type::list(model.lower_type(context, None, item)),
             ("Map", [key, value]) => Type::map(
                 model.lower_type(context, None, key),

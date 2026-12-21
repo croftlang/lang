@@ -4,7 +4,7 @@
 use croft_analysis::builtin_members::zero_argument_method;
 use croft_analysis::standard::CONSOLE_CONTEXT;
 use croft_analysis::types::Resolved;
-use croft_analysis::Type;
+use croft_analysis::{Meaning, Type};
 use croft_syntax::ast::{Argument, Expr, ExprKind};
 
 use super::range::{is_atom, Span};
@@ -378,6 +378,54 @@ impl<'g, 'a> Writer<'g, 'a> {
         ));
 
         value
+    }
+
+    /// The port `expr` calls `std.console`'s `arguments` on, when the
+    /// runtime supplies it, with no module adapting it.
+    pub(super) fn builtin_arguments(&self, expr: &Expr) -> Option<Resolved> {
+        let ExprKind::Call(callee, arguments) = &expr.kind else {
+            return None;
+        };
+
+        let ExprKind::Field(inner, method) = &callee.kind else {
+            return None;
+        };
+
+        if !arguments.is_empty() || method.name != "arguments" {
+            return None;
+        }
+
+        if self.gen.facts.meaning(expr.id) != Some(&Meaning::Method) {
+            return None;
+        }
+
+        match self.type_of(inner, None) {
+            Type::Port(port)
+                if port.context == CONSOLE_CONTEXT && !self.gen.bindings.contains_key(&port) =>
+            {
+                Some(port)
+            }
+            _ => None,
+        }
+    }
+
+    /// `arguments().length()` or `arguments().is_empty()`, read from the
+    /// runtime's count without making the list. More arguments than the
+    /// list holds still stop the program, as making it would.
+    pub(super) fn argument_count(&mut self, port: &Resolved, field: &str) -> String {
+        self.pause_point();
+
+        let sized = self.gen.operation_result(port, "arguments");
+        let capacity = self.gen.capacity(&sized);
+
+        self.line(format!(
+            "CROFT_CHECK(croft_argument_count() <= {capacity}, \"there are more arguments than a list can hold\");"
+        ));
+
+        match field {
+            "length" => "((croft_int) croft_argument_count())".to_string(),
+            _ => "(croft_argument_count() == 0)".to_string(),
+        }
     }
 
     /// `Arguments.all()`: the program's command-line arguments. With checks

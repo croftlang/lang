@@ -185,7 +185,7 @@ impl<'a> Generator<'a> {
             return with_bytes(&op.result, &self.bytes_type(most));
         }
 
-        self.written_parameter_type(
+        self.port_result_type(
             &port.context,
             op.result,
             op.result_constraints,
