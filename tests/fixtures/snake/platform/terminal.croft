@@ -1,8 +1,8 @@
 // The machine's side of the game: a screen of text and a keyboard.
-context Platform
+module platform
 
-import { Screen, Controls, Key, Tile } from Snake
-import { Random } from Std.Random
+import { Screen, Controls, Key, Tile } from snake
+import { Random } from std.random
 
 // Draws each frame as lines of text, a character for each cell.
 adapter TextScreen for Screen {

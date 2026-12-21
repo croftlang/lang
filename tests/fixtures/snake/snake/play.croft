@@ -1,13 +1,11 @@
 // The game loop: read the controls, move the game on a step, draw it.
-context Snake
 
-import { Random } from Std.Random
+import { Random } from std.random
 
 service Play {
-  export { play }
-
   calls { Screen, Controls, Random }
 
+  @export
   fn play() = {
     let game = new_game()
     draw(game)

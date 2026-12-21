@@ -1,8 +1,6 @@
 // A game in play: the snake, the food and the score, moved on a step at a time.
-context Snake
 
-export { Game, Tile, new_game, steer, tick, tile_at }
-
+@export
 value Game {
   snake: Snake
   // Where the food is, or None while there's none on the grid.
@@ -11,18 +9,22 @@ value Game {
 }
 
 // What a cell of the grid shows.
+@export
 enum Tile { Empty, Body, Head, Food }
 
+@export
 fn new_game(): Game = Game {
   snake: start(),
   food: Some(Position { column: 6, row: 2 }),
   score: 0
 }
 
+@export
 fn steer(game: Game, direction: Direction): Game = game with { snake: turn(game.snake, direction) }
 
 // Moves the game on one step. The snake moves, and eats the food when its
 // head lands on it.
+@export
 fn tick(game: Game): Result<Game, Crash> = {
   let moved = move(game.snake)?
   if is_food(game.food, head(moved)) {
@@ -31,6 +33,7 @@ fn tick(game: Game): Result<Game, Crash> = {
   Ok(game with { snake: moved })
 }
 
+@export
 fn tile_at(game: Game, position: Position): Tile = {
   if head(game.snake) == position {
     Tile.Head

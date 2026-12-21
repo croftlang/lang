@@ -1,9 +1,7 @@
 // What the game needs from the machine it runs on.
-context Snake
-
-export { Screen, Controls, Key }
 
 // Draws one frame at a time: clear, draw, then show.
+@export
 port Screen {
   fn clear()
   fn tile(column: Int where Range(0, 39), row: Int where Range(0, 23), tile: Tile)
@@ -14,8 +12,10 @@ port Screen {
 }
 
 // A key pressed since the last frame.
+@export
 enum Key { Nothing, Up, Down, Left, Right, Quit }
 
+@export
 port Controls {
   fn pressed(): Key
 }

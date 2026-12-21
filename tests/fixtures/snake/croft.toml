@@ -8,7 +8,7 @@ version = "0.1.0"
 # Played in a terminal: w, a, s and d turn the snake, q stops, and Enter
 # moves it on a step.
 [target.desktop]
-main = "Snake.Play.play"
+main = "snake.Play.play"
 native = ["platform/terminal.c"]
 
 [target.desktop.adapters]
@@ -19,7 +19,7 @@ Random = "SeededRandom"
 # Played through from a script with food in fixed places, so every run
 # prints the same frames.
 [target.test]
-main = "Snake.Play.play"
+main = "snake.Play.play"
 native = ["platform/terminal.c"]
 
 [target.test.adapters]

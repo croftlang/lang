@@ -17,7 +17,7 @@ void text_clear(croft_unit *out)
     used_rows = 0;
 }
 
-void text_tile(text_tile_column column, text_tile_row row, Snake_Tile tile, croft_unit *out)
+void text_tile(text_tile_column column, text_tile_row row, snake_Tile tile, croft_unit *out)
 {
     static const char shown[] = ".o@*";
 
@@ -59,7 +59,7 @@ void text_over(croft_string_view message, text_over_points points, croft_unit *o
     printf(". Final score %ld\n", (long) points);
 }
 
-void keyboard_key(Snake_Key *out)
+void keyboard_key(snake_Key *out)
 {
     int c = getchar();
     int rest = c;
@@ -68,11 +68,11 @@ void keyboard_key(Snake_Key *out)
         rest = getchar();
     }
     switch (c) {
-    case 'w': *out = Snake_Key_Up; break;
-    case 's': *out = Snake_Key_Down; break;
-    case 'a': *out = Snake_Key_Left; break;
-    case 'd': *out = Snake_Key_Right; break;
-    case 'q': case EOF: *out = Snake_Key_Quit; break;
-    default: *out = Snake_Key_Nothing; break;
+    case 'w': *out = snake_Key_Up; break;
+    case 's': *out = snake_Key_Down; break;
+    case 'a': *out = snake_Key_Left; break;
+    case 'd': *out = snake_Key_Right; break;
+    case 'q': case EOF: *out = snake_Key_Quit; break;
+    default: *out = snake_Key_Nothing; break;
     }
 }
