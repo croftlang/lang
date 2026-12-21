@@ -27,6 +27,38 @@ fn argument_for<'e>(
 }
 
 impl<'c, 'a> BodyChecker<'c, 'a> {
+    /// The port a call written by its name, `prop(x)`, reaches when a local
+    /// of the same name, such as a pattern's `Some(prop)`, hides the port.
+    /// Calls to port functions are read as `prop.prop(x)` before bodies are
+    /// checked, so the local would otherwise be taken as the port. A call
+    /// by name reaches the port, as one reaches a function past a local of
+    /// the same name. Nothing for `prop.prop(x)` as written, or when no
+    /// local hides the port.
+    pub(super) fn port_called_by_name(
+        &self,
+        receiver: &croft_syntax::ast::Expr,
+        method: &Identifier,
+    ) -> Option<Type> {
+        let ExprKind::Name(name) = &receiver.kind else {
+            return None;
+        };
+
+        if receiver.span != method.span || *name != method.name {
+            return None;
+        }
+
+        let innermost = self.local(name)?;
+
+        if matches!(innermost.ty, Type::Port(_) | Type::Channel(_)) {
+            return None;
+        }
+
+        (self.locals.iter().rev())
+            .filter_map(|scope| scope.get(name))
+            .find(|local| matches!(local.ty, Type::Port(_)))
+            .map(|local| local.ty.clone())
+    }
+
     /// A call to a port operation, checked against its signature, and its
     /// known arguments against its parameters' constraints and contract.
     pub(super) fn port_operation(

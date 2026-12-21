@@ -270,3 +270,21 @@ fn a_parameter_constraint_reads_only_earlier_parameters() {
          parameters before it",
     );
 }
+
+/// A local named like a port doesn't stop a call to the port by its name,
+/// as a local named like a function doesn't stop a call to the function.
+#[test]
+fn calls_a_port_named_like_a_local() {
+    let port = "@export\n@port\nfn prop(prop: Int)";
+    let shown = |body: &str| dungeon(&format!("{port}\n\n@io\nfn show(seen: Int) {{\n{body}\n}}"));
+
+    let matched = |call: &str| {
+        shown(&format!(
+            "  match Some(seen) {{\n    Some(prop) -> {call}\n    None -> {{}}\n  }}"
+        ))
+    };
+
+    assert_eq!(errors(&matched("prop(prop)")), Vec::<String>::new());
+
+    assert_error(&matched("prop.prop(prop)"), "`Int` has no method `prop`");
+}
