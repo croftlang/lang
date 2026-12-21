@@ -40,7 +40,7 @@ impl<'a> Checker<'a> {
         };
 
         let expected = self.operations_of(&found);
-        let noun = "port";
+        let port = format!("port function `{}.{}`", found.context, found.name);
 
         for (index, operation) in adapter.operations.iter().enumerate() {
             let earlier = &adapter.operations[..index];
@@ -63,7 +63,7 @@ impl<'a> Checker<'a> {
                         scope,
                         operation,
                         expected,
-                        &format!("{noun} `{}`", found.name),
+                        &port,
                     );
 
                     // An operation whose own types are wrong isn't checked again in its body.
@@ -71,11 +71,11 @@ impl<'a> Checker<'a> {
                     self.note_faulty(scope.context, &name, before);
 
                     // Its body is still checked: the port gives it every type.
-                    self.check_no_contract(operation, noun, &found.name);
+                    self.check_no_contract(operation, &port);
                 }
                 None => {
                     let message = format!(
-                        "{noun} `{}` has no operation `{}`",
+                        "port `{}` has no operation `{}`",
                         found.name, operation.name.name
                     );
 
@@ -91,7 +91,7 @@ impl<'a> Checker<'a> {
                 .any(|op| op.name.name == expected.name)
             {
                 let message = format!(
-                    "adapter `{}` doesn't provide `{}` from {noun} `{}`",
+                    "adapter `{}` doesn't provide `{}` from port `{}`",
                     adapter.name.name, expected.name, found.name
                 );
 
@@ -131,10 +131,9 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// An adapter operation takes as many parameters as the port's operation,
-    /// `expected`, and has a body. It may leave its types out, taking the
-    /// port's, but a type it writes must be one its own context can name, and
-    /// the same as the port's.
+    /// An adapter takes as many parameters as the port function it fills,
+    /// `expected`, and has a body. Each type it writes must be one its own
+    /// module can name, and the same as the port's.
     fn check_adapter_operation(
         &mut self,
         scope: &Scope<'a>,
@@ -190,14 +189,12 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// An adapter operation fills in its port's operation, so it has no
-    /// contract block of its own: its constraints go on the port, where
-    /// callers keep them, and only a service calls ports.
-    fn check_no_contract(&mut self, operation: &FunctionDecl, noun: &str, owner: &str) {
-        let name = &operation.name.name;
-
+    /// An adapter fills in a port function, so it has no contract block of
+    /// its own: its constraints go on the port function, `port`, where
+    /// callers keep them.
+    fn check_no_contract(&mut self, operation: &FunctionDecl, port: &str) {
         let put = |rule: String| {
-            format!("an adapter operation can't have a contract block: put `{rule}` on `{name}` in {noun} `{owner}`")
+            format!("an adapter can't have a contract block: put `{rule}` on {port}")
         };
 
         for line in &operation.preconditions {
