@@ -607,12 +607,14 @@ module.exports = grammar({
 
     // Names and literals.
 
-    // A name. `from` is a keyword only after `import { ... }`;
-    // elsewhere, such as a parameter called `from`, it's a name.
+    // A name. `from` is a keyword only after `import { ... }`, and `error`
+    // only where a declaration starts; elsewhere, such as a parameter
+    // called `from` or `error`, each is a name.
     _name: $ => choice(
       $.identifier,
       alias('from', $.identifier),
       alias('channel', $.identifier),
+      alias('error', $.identifier),
     ),
 
     _type_name: $ => typeName($),

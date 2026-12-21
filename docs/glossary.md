@@ -113,10 +113,11 @@ keyword, such as `fn`, `struct`, `error` or `let`. Ports, adapters, tasks and na
 signatures are functions with a decorator above them.
 
 ### Keyword
-A word the language reserves, such as `fn`, `struct`, `error`, `let`, `mut`,
-`if` or `match`. It can't be used as a name. Words such as `from`, `as` and
+A word the language reserves, such as `fn`, `struct`, `let`, `mut`, `if` or
+`match`. It can't be used as a name. Words such as `from`, `as` and
 `channel` are only special in one place, so they stay ordinary names
-elsewhere. Words Croft has dropped, such as `where`, `each`, `with`, `value`
+elsewhere. `error` is special only where a declaration starts, as in
+`error Closed`, so a parameter or a `let` can be called `error`. Words Croft has dropped, such as `where`, `each`, `with`, `value`
 and `include`, are names again. A decorator's name, such as `port` or `io`, isn't a keyword.
 
 ### Comment

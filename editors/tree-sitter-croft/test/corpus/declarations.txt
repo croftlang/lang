@@ -1734,6 +1734,42 @@ error Empty {}
     (record_body)))
 
 ================================================================================
+`error` is a name outside the start of a declaration
+================================================================================
+
+error Blocked
+
+fn at_of(error: Blocked): Int {
+  let held = error
+  explain(error: held)
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (error_declaration
+    (type_identifier))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type
+          (type_identifier))))
+    (type
+      (type_identifier))
+    (block
+      (let_statement
+        (identifier)
+        (identifier))
+      (call_expression
+        (identifier)
+        (arguments
+          (named_argument
+            (identifier)
+            (identifier)))))))
+
+================================================================================
 An error has variants, and takes in other errors with `..`
 ================================================================================
 
