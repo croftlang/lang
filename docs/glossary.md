@@ -58,9 +58,10 @@ value Position {
 }
 ```
 
-Anything without it is private to its module. An operation in a service is
-reached from another module only when the service and the operation both
-have `@export`.
+Anything without it is private to its module. An operation is kept closer
+still: without `@export`, only its own service's operations can call it,
+even when other services sit in the same module. Another module reaches an
+operation only when the service and the operation both have `@export`.
 
 ### Import
 How a module brings in names another module exports: `import { Screen,
@@ -510,7 +511,8 @@ What a service does, written with `fn` inside it: it lists the ports it
 uses in `calls` in its contract block, and calls ports. Called with its
 service in front, `Play.play()`, from another service's operation; an
 operation names the others in its own service without it, as `play` calls
-`draw(game)`. An operation in another module can call it only when it and
+`draw(game)`. Without `@export` above it, only its own service's operations
+can call it. An operation in another module can call it only when it and
 its service both have `@export` above them. An operation that calls another in its
 own service lists every port that one calls. Ports and adapters have
 operations too, written the same way.
