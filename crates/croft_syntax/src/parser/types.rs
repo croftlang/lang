@@ -27,20 +27,6 @@ impl Parser {
         Ok(Path { segments })
     }
 
-    /// `{ RoomId, Room.EnemyDefeated }`, with optional commas.
-    pub(super) fn parse_path_list(&mut self) -> ParseResult<Vec<Path>> {
-        self.expect(&TokenKind::LeftBrace)?;
-
-        let mut paths = Vec::new();
-
-        while !self.eat(&TokenKind::RightBrace) {
-            paths.push(self.parse_path()?);
-            self.end_item(&TokenKind::RightBrace, "names")?;
-        }
-
-        Ok(paths)
-    }
-
     /// `{ RoomId, Room.EnemyDefeated as Defeated }`, with optional commas: the
     /// names a `import` or `calls` brings in, each with an optional alias after `as`.
     pub(super) fn parse_imported_names(
@@ -76,7 +62,7 @@ impl Parser {
     }
 
     /// The error for `from` written inside the braces after `name`, as in
-    /// `calls { Console, Files from Std.Files }`: a `from` comes after the
+    /// `calls { Console, Files from std.files }`: a `from` comes after the
     /// `}` and applies to every name in the list.
     fn misplaced_from(&mut self, list: ImportedList, name: &str) -> Diagnostic {
         let span = self.span();

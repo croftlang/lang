@@ -33,11 +33,10 @@ impl Parser {
     }
 
     /// `adapter SpectrumScreen for Screen { ... }`: fields and operations in
-    /// braces, with no body. In a file with a context header line it
-    /// can also be a header line, `adapter SpectrumScreen for Screen`, that
+    /// braces, with no body. It can also be a header line, `adapter SpectrumScreen for Screen`, that
     /// claims the rest of the file, as a service can. Which targets use it is
     /// chosen in `croft.toml`.
-    pub(super) fn parse_adapter(&mut self, context_braced: bool) -> ParseResult<AdapterDecl> {
+    pub(super) fn parse_adapter(&mut self) -> ParseResult<AdapterDecl> {
         let doc = self.doc();
 
         self.expect_keyword(Keyword::Adapter)?;
@@ -60,16 +59,6 @@ impl Parser {
         }
 
         let braced = self.eat(&TokenKind::LeftBrace);
-
-        if context_braced && !braced {
-            let message = format!(
-                "an adapter inside a braced context must be braced too: `adapter {} for {} {{ ... }}`",
-                name.name,
-                port.text()
-            );
-
-            return Err(Diagnostic::new(message, name.span));
-        }
 
         let end = if braced {
             TokenKind::RightBrace

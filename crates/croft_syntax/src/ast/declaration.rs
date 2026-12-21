@@ -5,17 +5,29 @@ use super::{
     Path, PortDecl, ServiceDecl, TypeExpr,
 };
 
-/// A context, or the part of one written in a single file.
+/// The part of a module written in one file. The compiler still calls a
+/// module a context inside, from when Croft had them.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ContextDecl {
     pub doc: Vec<String>,
+    /// The module's name from the file's header line, `module fares`.
+    /// Empty when the file has none, until analysis names the root module.
     pub name: Identifier,
     pub items: Vec<ContextItem>,
 }
 
-/// One declaration inside a context.
+/// A decorator above a declaration: `@export`, or `@name(arguments)`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Decorator {
+    pub name: Identifier,
+    pub arguments: Vec<Expr>,
+}
+
+/// One declaration inside a module.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ContextItem {
+    /// The names of declarations with `@export` above them, each placed at
+    /// its decorator's name.
     Export(Vec<Path>),
     Import(ImportDecl),
     Value(ValueDecl),
@@ -36,7 +48,7 @@ pub enum ContextItem {
 #[derive(Debug, Clone, PartialEq)]
 pub struct ImportDecl {
     pub names: Vec<ImportedName>,
-    /// A context, or a standard context such as `Std.Text`.
+    /// A context, or a standard context such as `std.text`.
     pub from: Path,
 }
 
@@ -73,7 +85,7 @@ impl ImportedName {
 #[derive(Debug, Clone, PartialEq)]
 pub struct CalledPort {
     pub name: ImportedName,
-    /// A context, or a standard context such as `Std.Http`. Left out for a
+    /// A context, or a standard context such as `std.http`. Left out for a
     /// port the code can already see.
     pub from: Option<Path>,
 }

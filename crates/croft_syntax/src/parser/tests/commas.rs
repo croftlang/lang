@@ -5,8 +5,8 @@ use crate::ast::ContextItem;
 
 #[test]
 fn reads_a_comma_after_each_member_of_an_adapter() {
-    let source = "context Shop {\n adapter ListFeed for Feed {\n left: Int = 3,\n \
-                  fn next() = left,\n fn done() = true,\n }\n}";
+    let source = "module shop\nadapter ListFeed for Feed {\nleft: Int = 3,\n\
+                  fn next() = left,\nfn done() = true,\n}\n";
     let file = parse_ok(source);
 
     let [ContextItem::Adapter(adapter)] = &only_context(&file).items[..] else {
@@ -19,8 +19,8 @@ fn reads_a_comma_after_each_member_of_an_adapter() {
 
 #[test]
 fn reads_a_comma_after_an_invariant_and_after_a_constraint() {
-    let source = "context Shop {\n value Spot {\n x: Int where Range(0, 9),\n invariant Inside,\n \
-                  y: Int where Range(0, 9), Even,\n }\n}";
+    let source = "module shop\nvalue Spot {\nx: Int where Range(0, 9),\ninvariant Inside,\n\
+                  y: Int where Range(0, 9), Even,\n}\n";
     let file = parse_ok(source);
 
     let [ContextItem::Value(spot)] = &only_context(&file).items[..] else {
@@ -34,8 +34,7 @@ fn reads_a_comma_after_an_invariant_and_after_a_constraint() {
 
 #[test]
 fn still_reads_a_constraint_on_the_line_after_a_comma() {
-    let file =
-        parse_ok("context Shop {\n value Spot {\n x: Int where Range(0, 9),\n   Even\n }\n}");
+    let file = parse_ok("module shop\nvalue Spot {\nx: Int where Range(0, 9),\n  Even\n}\n");
 
     let [ContextItem::Value(spot)] = &only_context(&file).items[..] else {
         panic!("expected one value");
@@ -46,9 +45,8 @@ fn still_reads_a_constraint_on_the_line_after_a_comma() {
 
 #[test]
 fn reads_a_comma_after_each_member_of_an_enum_and_port() {
-    let source =
-        "context Shop {\n enum Fault {\n include Shelf.Error,\n Jammed(turns: Int),\n }\n \
-                  port Feed {\n fn next(): Int,\n fn done(): Bool,\n }\n}";
+    let source = "module shop\nenum Fault {\ninclude Shelf.Error,\nJammed(turns: Int),\n}\n\
+                  port Feed {\nfn next(): Int,\nfn done(): Bool,\n}\n";
     let file = parse_ok(source);
     let items = &only_context(&file).items;
 
@@ -68,9 +66,9 @@ fn reads_a_comma_after_each_member_of_an_enum_and_port() {
 
 #[test]
 fn reads_a_comma_after_each_member_of_a_service_and_a_contract() {
-    let source = "context Shop {\n service Selling {\n calls { Shelves },\n \
-                  fn sell(from: Int, to: Int) {\n from != to,\n to where Range(0, 9),\n \
-                  from where Range(0, 9),\n calls { Feed },\n } = Unit,\n fn count() = 1,\n }\n}";
+    let source = "module shop\nservice Selling {\ncalls { Shelves },\n\
+                  fn sell(from: Int, to: Int) {\nfrom != to,\nto where Range(0, 9),\n\
+                  from where Range(0, 9),\ncalls { Feed },\n} = Unit,\nfn count() = 1,\n}\n";
     let file = parse_ok(source);
 
     let [ContextItem::Service(selling)] = &only_context(&file).items[..] else {
@@ -91,21 +89,21 @@ fn reads_a_comma_after_each_member_of_a_service_and_a_contract() {
 
 #[test]
 fn reads_a_comma_after_each_declaration_of_a_context() {
-    let file = parse_ok("context Shop {\n const MOST: Int = 9,\n value Spot { x: Int },\n}");
+    let file = parse_ok("module shop\nconst MOST: Int = 9,\nvalue Spot { x: Int },\n");
     assert_eq!(only_context(&file).items.len(), 2);
 
-    let file = parse_ok("context Shop\n\nconst MOST: Int = 9,\nvalue Spot { x: Int },\n");
+    let file = parse_ok("module shop\n\nconst MOST: Int = 9,\nvalue Spot { x: Int },\n");
     assert_eq!(only_context(&file).items.len(), 2);
 }
 
 #[test]
 fn needs_a_comma_between_fields_on_the_same_line() {
     assert_eq!(
-        parse_error("context Race {\n  value Speed { x: Int  y: Int }\n}"),
+        parse_error("module race\nvalue Speed { x: Int  y: Int }\n"),
         "fields on the same line are separated by commas: `value Speed { x: Int, y: Int }`"
     );
     assert_eq!(
-        parse_error("context Race {\n  error Blocked { reason: String  at: Int }\n}"),
+        parse_error("module race\nerror Blocked { reason: String  at: Int }\n"),
         "fields on the same line are separated by commas: `error Blocked { reason: String, at: Int }`"
     );
 }
@@ -113,15 +111,15 @@ fn needs_a_comma_between_fields_on_the_same_line() {
 #[test]
 fn needs_a_comma_between_variant_fields_and_patterns_on_the_same_line() {
     assert_eq!(
-        parse_error("context Loot {\n  enum Item { Coins(count: Int  extra: Int) }\n}"),
+        parse_error("module loot\nenum Item { Coins(count: Int  extra: Int) }\n"),
         "fields on the same line are separated by commas: `enum Item { Coins(count: Int, extra: Int) }`"
     );
     assert_eq!(
-        parse_error("context Loot {\n  enum Item { Coins  Flask }\n}"),
+        parse_error("module loot\nenum Item { Coins  Flask }\n"),
         "variants on the same line are separated by commas: `enum Item { Coins, Flask }`"
     );
     assert_eq!(
-        parse_error("context Loot {\n  fn worth(item: Item): Int = match item {\n    Coins(count extra) -> count\n  }\n}"),
+        parse_error("module loot\nfn worth(item: Item): Int = match item {\n  Coins(count extra) -> count\n}\n"),
         "patterns on the same line are separated by commas: `Coins(count, extra) -> count`"
     );
 }
@@ -129,25 +127,23 @@ fn needs_a_comma_between_variant_fields_and_patterns_on_the_same_line() {
 #[test]
 fn needs_a_comma_between_other_items_on_the_same_line() {
     assert_eq!(
-        parse_error("context Loot {\n  fn worth(item: Item): Int = match item { Coins -> 1  Flask -> 2 }\n}"),
+        parse_error("module loot\nfn worth(item: Item): Int = match item { Coins -> 1  Flask -> 2 }\n"),
         "arms on the same line are separated by commas: `fn worth(item: Item): Int = match item { Coins -> 1, Flask -> 2 }`"
     );
     assert_eq!(
-        parse_error("context Loot {\n  import { Item  Coins } from Bank\n}"),
+        parse_error("module loot\nimport { Item  Coins } from Bank\n"),
         "names on the same line are separated by commas: `import { Item, Coins } from Bank`"
     );
     assert_eq!(
-        parse_error("context Loot {\n  fn spot(): Spot = Spot { x: 1  y: 2 }\n}"),
+        parse_error("module loot\nfn spot(): Spot = Spot { x: 1  y: 2 }\n"),
         "fields on the same line are separated by commas: `fn spot(): Spot = Spot { x: 1, y: 2 }`"
     );
 }
 
 #[test]
 fn adds_the_missing_commas() {
-    let source =
-        "context Race {\n  value Speed { x: Int  y: Int   z: Int }\n  enum Gear { Low  High }\n}\n";
-    let expected =
-        "context Race {\n  value Speed { x: Int, y: Int, z: Int }\n  enum Gear { Low, High }\n}\n";
+    let source = "module race\nvalue Speed { x: Int  y: Int   z: Int }\nenum Gear { Low  High }\n";
+    let expected = "module race\nvalue Speed { x: Int, y: Int, z: Int }\nenum Gear { Low, High }\n";
 
     assert_eq!(crate::add_missing_commas(source), expected);
 }
@@ -155,7 +151,7 @@ fn adds_the_missing_commas() {
 #[test]
 fn reads_a_comma_after_each_member_of_an_adapter_header() {
     let file =
-        parse_ok("context Shop\nadapter ListFeed for Feed\n\nleft: Int = 3,\nfn next() = left,\n");
+        parse_ok("module shop\nadapter ListFeed for Feed\n\nleft: Int = 3,\nfn next() = left,\n");
 
     let [ContextItem::Adapter(adapter)] = &only_context(&file).items[..] else {
         panic!("expected one adapter");

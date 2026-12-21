@@ -76,7 +76,7 @@ pub fn add_missing_commas(source: &str) -> String {
     }
 }
 
-/// Every run of names joined by dots in `tokens`, such as `Std.Time.Date`
+/// Every run of names joined by dots in `tokens`, such as `std.time.Date`
 /// or `hero.health`, in the order written.
 fn dotted_names(tokens: &[Token]) -> Vec<Path> {
     let mut names = Vec::new();

@@ -201,7 +201,7 @@ impl Parser {
 pub(super) enum Owner<'a> {
     /// An operation of the service with this name.
     Service(&'a str),
-    /// A function of the context with this name.
+    /// A function of the module with this name.
     Context(&'a str),
     /// An operation of a port or adapter, or a named signature.
     Other,
@@ -211,18 +211,23 @@ impl Owner<'_> {
     /// The error for `private` written on `name`, saying what to do now.
     fn private_message(self, name: &str) -> String {
         let (owner, what) = match self {
+            Owner::Context("") => {
+                return format!(
+                    "`private` is gone: the root module's functions are private unless \
+                     `@export` is written above them, so drop `private` from `{name}`"
+                );
+            }
             Owner::Service(service) => (service, "operations"),
             Owner::Context(context) => (context, "functions"),
             Owner::Other => {
-                return "`private` is gone, so drop it: a context's or a service's `export` \
-                        decides what other code can call"
+                return "`private` is gone, so drop it: `@export` decides what other code can call"
                     .to_string();
             }
         };
 
         format!(
-            "`private` is gone: `{owner}`'s {what} are private unless its `export` lists \
-             them, so drop `private` and leave `{name}` out of `export {{ ... }}`"
+            "`private` is gone: `{owner}`'s {what} are private unless `@export` is written \
+             above them, so drop `private` from `{name}`"
         )
     }
 }

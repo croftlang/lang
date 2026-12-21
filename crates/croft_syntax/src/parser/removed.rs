@@ -7,11 +7,12 @@ use crate::span::Diagnostic;
 use crate::token::TokenKind;
 
 /// Each removed declaration, and what to write instead.
-const REMOVED_DECLARATIONS: [(&str, &str); 10] = [
+const REMOVED_DECLARATIONS: [(&str, &str); 11] = [
+    ("context", "start the file with `module name`"),
     (
         "domain",
         "a program starts at the `main` under its target in croft.toml, such as \
-         `main = \"Snake.Play.play\"`",
+         `main = \"snake.Play.play\"`",
     ),
     ("aggregate", "use a `value` and a service"),
     ("entity", "use a `value`"),

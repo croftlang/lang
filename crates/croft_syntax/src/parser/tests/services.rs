@@ -5,10 +5,10 @@ use crate::ast::{ContextItem, FunctionKind};
 
 #[test]
 fn reads_a_service_with_export_calls_and_operations() {
-    let source = "context Dungeon {\n    service Movement {\n        export { take }\n        calls { Rooms, Console as console }\n\n        \
-                  fn take(id: RoomId) = describe(id)\n\n        \
+    let source = "module dungeon\nservice Movement {\n    calls { Rooms, Console as console }\n\n    @export \
+                  fn take(id: RoomId) = describe(id)\n\n    \
                   fn describe(id: RoomId) {
-            calls { Console }\n        } = Unit\n    }\n}";
+        calls { Console }\n    } = Unit\n}\n";
     let file = parse_ok(source);
 
     let [ContextItem::Service(service)] = &only_context(&file).items[..] else {
@@ -40,9 +40,9 @@ fn reads_a_service_with_export_calls_and_operations() {
 
 #[test]
 fn reads_a_service_header_that_claims_the_rest_of_the_file() {
-    let source = "context World\nservice Movement\nexport { look, take }\ncalls { Rooms }\n\n\
-                  // Looks around.\nfn look() = Unit\n\n\
-                  // Takes it.\nfn take(id: Int) = Unit\n";
+    let source = "module world\nservice Movement\ncalls { Rooms }\n\n\
+                  // Looks around.\n@export fn look() = Unit\n\n\
+                  // Takes it.\n@export fn take(id: Int) = Unit\n";
     let file = parse_ok(source);
 
     let [ContextItem::Service(service)] = &only_context(&file).items[..] else {
@@ -58,8 +58,7 @@ fn reads_a_service_header_that_claims_the_rest_of_the_file() {
 
 #[test]
 fn reads_a_service_with_no_export() {
-    let file =
-        parse_ok("context Dungeon {\n    service Movement {\n        fn look() = Unit\n    }\n}");
+    let file = parse_ok("module dungeon\nservice Movement {\n    fn look() = Unit\n}\n");
 
     let [ContextItem::Service(service)] = &only_context(&file).items[..] else {
         panic!("expected a service")
@@ -71,10 +70,10 @@ fn reads_a_service_with_no_export() {
 #[test]
 fn reads_export_and_calls_anywhere_among_the_operations() {
     let braced =
-        "context Dungeon {\n  service Movement {\n    fn look() = Unit\n    calls { Rooms }\n    \
-                  fn take(id: Int) = Unit\n    export { take }\n  }\n}";
-    let header = "context Dungeon\nservice Movement\n\nfn look() = Unit\ncalls { Rooms }\n\n\
-                  fn take(id: Int) = Unit\nexport { take }\n";
+        "module dungeon\nservice Movement {\n  fn look() = Unit\n  calls { Rooms }\n  @export \
+                  fn take(id: Int) = Unit\n}\n";
+    let header = "module dungeon\nservice Movement\n\nfn look() = Unit\ncalls { Rooms }\n\n\
+                  @export fn take(id: Int) = Unit\n";
 
     for source in [braced, header] {
         let file = parse_ok(source);
@@ -98,9 +97,9 @@ fn reads_export_and_calls_anywhere_among_the_operations() {
 
 #[test]
 fn joins_a_services_export_and_calls_written_more_than_once() {
-    let source = "context Dungeon {\n  service Movement {\n    export { look }\n    \
-                  calls { Console as console }\n    fn look() = Unit\n    export { take }\n    \
-                  calls { Files } from Std.Files\n    fn take() = Unit\n  }\n}";
+    let source = "module dungeon\nservice Movement {\n  \
+                  calls { Console as console }\n  @export fn look() = Unit\n  \
+                  calls { Files } from std.files\n  @export fn take() = Unit\n}\n";
     let file = parse_ok(source);
 
     let [ContextItem::Service(service)] = &only_context(&file).items[..] else {
@@ -122,28 +121,28 @@ fn joins_a_services_export_and_calls_written_more_than_once() {
 
 #[test]
 fn shows_the_export_for_a_private_operation() {
-    let message = "`private` is gone: `Movement`'s operations are private unless its `export` \
-                   lists them, so drop `private` and leave `describe` out of `export { ... }`";
+    let message = "`private` is gone: `Movement`'s operations are private unless `@export` \
+                   is written above them, so drop `private` from `describe`";
 
     for source in [
-        "context Dungeon {\n    service Movement {\n        private fn describe(id: RoomId) = Unit\n    }\n}",
-        "context Dungeon {\n    service Movement {\n        fn private describe(id: RoomId) = Unit\n    }\n}",
-        "context Dungeon\nservice Movement\n\nprivate fn describe(id: Int) = Unit\n",
-        "context Dungeon\nservice Movement\nexport { look }\nfn look() = Unit\nprivate fn describe() = Unit\n",
+        "module dungeon\nservice Movement {\n    private fn describe(id: RoomId) = Unit\n}\n",
+        "module dungeon\nservice Movement {\n    fn private describe(id: RoomId) = Unit\n}\n",
+        "module dungeon\nservice Movement\n\nprivate fn describe(id: Int) = Unit\n",
+        "module dungeon\nservice Movement\n@export fn look() = Unit\nprivate fn describe() = Unit\n",
     ] {
         assert_eq!(parse_error(source), message, "{source}");
     }
 
     assert_eq!(
-        parse_error("context Dungeon {\n    service Movement {\n        private fn private() = Unit\n    }\n}"),
-        "`private` is gone: `Movement`'s operations are private unless its `export` \
-         lists them, so drop `private` and leave `private` out of `export { ... }`"
+        parse_error("module dungeon\nservice Movement {\n    private fn private() = Unit\n}\n"),
+        "`private` is gone: `Movement`'s operations are private unless `@export` \
+         is written above them, so drop `private` from `private`"
     );
 }
 
 #[test]
 fn keeps_private_a_name_after_fn() {
-    let source = "context Dungeon {\n    fn private(a: Int): Int = a\n}";
+    let source = "module dungeon\nfn private(a: Int): Int = a\n";
     let file = parse_ok(source);
 
     let [ContextItem::Function(function)] = &only_context(&file).items[..] else {
@@ -156,12 +155,12 @@ fn keeps_private_a_name_after_fn() {
 #[test]
 fn shows_the_new_form_for_a_service_written_as_a_function() {
     assert_eq!(
-        parse_error("context Dungeon {\n    service PlayTurn(id: Int) = Unit\n}"),
+        parse_error("module dungeon\nservice PlayTurn(id: Int) = Unit\n"),
         "a service holds its operations: `service PlayTurn { fn play_turn(...) = ... }`"
     );
 
     assert_eq!(
-        parse_error("context Dungeon {\n    service Play(): Unit = Unit\n}"),
+        parse_error("module dungeon\nservice Play(): Unit = Unit\n"),
         "a service holds its operations: `service Play { fn play(...) = ... }`"
     );
 }
@@ -169,50 +168,39 @@ fn shows_the_new_form_for_a_service_written_as_a_function() {
 #[test]
 fn reports_a_service_written_wrongly() {
     assert_eq!(
-        parse_error("context Dungeon {\n    service Movement\n}"),
-        "a service inside a braced context must be braced too: `service Movement { ... }`"
+        parse_error(
+            "module dungeon\nservice Movement {\n    value Spot { x: Int }\n}\n"
+        ),
+        "a service holds its `calls`, its operations, each written with `fn`, and its named signatures"
     );
 
     assert_eq!(
         parse_error(
-            "context Dungeon {\n    service Movement {\n        value Spot { x: Int }\n    }\n}"
+            "module dungeon\nservice Movement {\n    fn first<T>(items: List<T>) = Unit\n}\n"
         ),
-        "a service holds its `export`, its `calls`, its operations, each written with `fn`, and its named signatures"
-    );
-
-    assert_eq!(
-        parse_error(
-            "context Dungeon {\n    service Movement {\n        export { Movement.look }\n        fn look() = Unit\n    }\n}"
-        ),
-        "a service exports its operations by their own names: `export { look }`"
-    );
-
-    assert_eq!(
-        parse_error("context Dungeon {\n    service Movement {\n        fn first<T>(items: List<T>) = Unit\n    }\n}"),
         "a service's operations can't be generic"
     );
 }
 
 #[test]
 fn shows_what_to_do_instead_of_private_outside_a_service() {
-    let functions = "`private` is gone: `Dungeon`'s functions are private unless its `export` \
-                     lists them, so drop `private` and leave `helper` out of `export { ... }`";
+    let functions = "`private` is gone: `dungeon`'s functions are private unless `@export` \
+                     is written above them, so drop `private` from `helper`";
 
     for source in [
-        "context Dungeon {\n    private fn helper() = Unit\n}",
-        "context Dungeon {\n    fn private helper() = Unit\n}",
-        "context Dungeon\n\nprivate fn helper() = Unit\n",
+        "module dungeon\nprivate fn helper() = Unit\n",
+        "module dungeon\nfn private helper() = Unit\n",
+        "module dungeon\n\nprivate fn helper() = Unit\n",
     ] {
         assert_eq!(parse_error(source), functions, "{source}");
     }
 
-    let others = "`private` is gone, so drop it: a context's or a service's `export` \
-                  decides what other code can call";
+    let others = "`private` is gone, so drop it: `@export` decides what other code can call";
 
     for source in [
-        "context Dungeon {\n    port Screen {\n        private fn clear()\n    }\n}",
-        "context Dungeon {\n    adapter Lcd for Screen {\n        private fn clear() = Unit\n    }\n}",
-        "context Dungeon {\n    port Screen {\n        fn private clear()\n    }\n}",
+        "module dungeon\nport Screen {\n    private fn clear()\n}\n",
+        "module dungeon\nadapter Lcd for Screen {\n    private fn clear() = Unit\n}\n",
+        "module dungeon\nport Screen {\n    fn private clear()\n}\n",
     ] {
         assert_eq!(parse_error(source), others, "{source}");
     }

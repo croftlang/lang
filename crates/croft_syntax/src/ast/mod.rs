@@ -361,7 +361,7 @@ pub struct Parameter {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct File {
     pub contexts: Vec<ContextDecl>,
-    /// Every name written with dots, such as `Std.Time.Date` or
+    /// Every name written with dots, such as `std.time.Date` or
     /// `hero.health`, in the order written, so the contexts a file names in
     /// full can be found without walking its tree.
     pub dotted_names: Vec<Path>,

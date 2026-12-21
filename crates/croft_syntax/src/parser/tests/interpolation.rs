@@ -119,9 +119,9 @@ fn puts_a_value_where_it_was_written() {
 
 #[test]
 fn names_the_close_of_a_value_that_ends_early() {
-    let source = "context Test {\nfn test(): String = \"a {n +}\"\n}";
+    let source = "module test\nfn test(): String = \"a {n +}\"\n";
     assert_eq!(parse_error(source), "expected an expression, found `}`");
 
-    let source = "context Test {\nfn test(): String = \"a {n m}\"\n}";
+    let source = "module test\nfn test(): String = \"a {n m}\"\n";
     assert_eq!(parse_error(source), "expected `}`, found `m`");
 }

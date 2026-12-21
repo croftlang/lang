@@ -2,17 +2,18 @@
 
 use super::behaviour::Owner;
 use super::{ParseResult, Parser};
-use crate::ast::{Identifier, Path, ServiceDecl};
+use crate::ast::{Identifier, ServiceDecl};
 use crate::keyword::Keyword;
 use crate::span::Diagnostic;
 use crate::token::TokenKind;
 
 impl Parser {
-    /// A service in braces or, in a file with a context header, as a header
-    /// line that claims the rest of the file. It holds its operations, each
-    /// written with `fn`, its named signatures, and its `export` and `calls`,
-    /// which may go anywhere among them; `croft fmt` moves them to the top.
-    pub(super) fn parse_service(&mut self, context_braced: bool) -> ParseResult<ServiceDecl> {
+    /// A service in braces or as a header line that claims the rest of the
+    /// file. It holds its operations, each written with `fn`, its named
+    /// signatures, and its `calls`, which may go anywhere among them;
+    /// `croft fmt` moves them to the top. An operation or named signature
+    /// with `@export` above it can be called by other services.
+    pub(super) fn parse_service(&mut self) -> ParseResult<ServiceDecl> {
         let doc = self.doc();
 
         self.expect_keyword(Keyword::Service)?;
@@ -22,15 +23,6 @@ impl Parser {
         self.reject_old_service(&name.name)?;
 
         let braced = self.eat(&TokenKind::LeftBrace);
-
-        if context_braced && !braced {
-            let message = format!(
-                "a service inside a braced context must be braced too: `service {} {{ ... }}`",
-                name.name
-            );
-
-            return Err(Diagnostic::new(message, name.span));
-        }
 
         let end = if braced {
             TokenKind::RightBrace
@@ -57,44 +49,58 @@ impl Parser {
         Ok(service)
     }
 
-    /// One of the service's `export` lists, one of its `calls`, one
-    /// operation or one named signature. Lists written more than once join,
-    /// as a context's do.
+    /// One of the service's `calls`, or one operation or named signature
+    /// with its decorators. `calls` written more than once join.
     fn parse_service_member(&mut self, service: &mut ServiceDecl) -> ParseResult<()> {
+        let decorators = self.parse_decorators()?;
+
         self.reject_uses()?;
         self.reject_private(Owner::Service(&service.name.name))?;
 
-        match self.peek().kind {
-            TokenKind::Keyword(Keyword::Export) => {
-                self.advance();
+        if self.check_word("export") && self.peek_nth(1).kind == TokenKind::LeftBrace {
+            return Err(Diagnostic::new(
+                super::file::EXPORT_LIST_REMOVED,
+                self.span(),
+            ));
+        }
 
-                let paths = self.parse_path_list()?;
-                add_service_exports(service, paths)
-            }
-            TokenKind::Keyword(Keyword::Calls) => {
+        let exported = decorators.iter().find(|d| d.name.name == "export");
+
+        let name = match self.peek().kind {
+            TokenKind::Keyword(Keyword::Calls) if exported.is_none() => {
                 let calls = self.parse_calls()?;
                 service.calls.extend(calls);
 
-                Ok(())
+                return Ok(());
             }
-            TokenKind::Keyword(Keyword::Fn) => self.parse_service_function(service),
+            TokenKind::Keyword(Keyword::Fn) => self.parse_service_function(service)?,
             TokenKind::Keyword(Keyword::Signature) => {
                 let signature = self.parse_signature_declaration()?;
+                let name = signature.name.name.clone();
                 service.signatures.push(signature);
 
-                Ok(())
+                name
             }
-            TokenKind::EndOfFile => Err(self.unexpected("`}`")),
+            TokenKind::EndOfFile => return Err(self.unexpected("`}`")),
             _ => {
                 let message =
-                    "a service holds its `export`, its `calls`, its operations, each written with `fn`, and its named signatures";
-                Err(Diagnostic::new(message, self.span()))
+                    "a service holds its `calls`, its operations, each written with `fn`, and its named signatures";
+                return Err(Diagnostic::new(message, self.span()));
             }
+        };
+
+        if let Some(export) = exported {
+            service.exports.push(Identifier {
+                name,
+                span: export.name.span,
+            });
         }
+
+        Ok(())
     }
 
-    /// One operation of the service, `fn take(...)`.
-    fn parse_service_function(&mut self, service: &mut ServiceDecl) -> ParseResult<()> {
+    /// One operation of the service, `fn take(...)`, and its name.
+    fn parse_service_function(&mut self, service: &mut ServiceDecl) -> ParseResult<String> {
         let operation = self.parse_service_operation(&service.name.name)?;
 
         if let Some(parameter) = operation.type_parameters.first() {
@@ -102,9 +108,10 @@ impl Parser {
             return Err(Diagnostic::new(message, parameter.span));
         }
 
+        let name = operation.name.name.clone();
         service.operations.push(operation);
 
-        Ok(())
+        Ok(name)
     }
 
     /// A service was once one function, `service Play(id: RoomId) = ...`, so
@@ -142,24 +149,4 @@ fn example_operation(service: &str) -> String {
     }
 
     name
-}
-
-/// Adds the names in `export { ... }` to the service's exports. Each name
-/// is one of its operations or named signatures, written as the service
-/// names it.
-fn add_service_exports(service: &mut ServiceDecl, paths: Vec<Path>) -> ParseResult<()> {
-    for path in paths {
-        let [name] = path.segments.as_slice() else {
-            let message = format!(
-                "a service exports its operations by their own names: `export {{ {} }}`",
-                path.last().name
-            );
-
-            return Err(Diagnostic::new(message, path.span()));
-        };
-
-        service.exports.push(Identifier::clone(name));
-    }
-
-    Ok(())
 }

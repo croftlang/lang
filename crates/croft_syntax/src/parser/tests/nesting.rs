@@ -25,14 +25,14 @@ fn parse(source: &str) -> Result<File, Diagnostic> {
 
 /// The error a one line function body fails to parse with.
 fn body_error(body: &str) -> Diagnostic {
-    let source = format!("context Test\n\nfn f(x: Int): Int = {body}\n");
+    let source = format!("module test\n\nfn f(x: Int): Int = {body}\n");
 
     parse(&source).expect_err("expected a parse error")
 }
 
 /// Whether a one line function body parses.
 fn body_parses(body: &str) -> bool {
-    let source = format!("context Test\n\nfn f(x: Int): Int = {body}\n");
+    let source = format!("module test\n\nfn f(x: Int): Int = {body}\n");
 
     parse(&source).is_ok()
 }
@@ -80,7 +80,7 @@ fn rejects_blocks_nested_too_deep() {
 fn rejects_guards_nested_too_deep() {
     let guards = |depth: usize| {
         parse(&format!(
-            "context Test\n\nfn f(b: Bool): Int = {{\n{}1\n{}2\n}}\n",
+            "module test\n\nfn f(b: Bool): Int = {{\n{}1\n{}2\n}}\n",
             "if b {\n".repeat(depth),
             "}\n".repeat(depth)
         ))
@@ -185,7 +185,7 @@ fn counts_a_chain_on_top_of_what_a_later_operand_nests() {
 fn rejects_types_nested_too_deep() {
     let parses = |depth: usize| {
         let ty = format!("{}Int{}", "List<".repeat(depth), ">".repeat(depth));
-        parse(&format!("context Test\n\nfn f(x: {ty}): Int = 1\n"))
+        parse(&format!("module test\n\nfn f(x: {ty}): Int = 1\n"))
     };
 
     assert!(parses(256).is_ok());
@@ -201,7 +201,7 @@ fn rejects_patterns_nested_too_deep() {
     let parses = |depth: usize| {
         let pattern = format!("{}v{}", "Some(".repeat(depth), ")".repeat(depth));
         parse(&format!(
-            "context Test\n\nfn f(x: Int): Int = match x {{\n{pattern} -> 1\n}}\n"
+            "module test\n\nfn f(x: Int): Int = match x {{\n{pattern} -> 1\n}}\n"
         ))
     };
 

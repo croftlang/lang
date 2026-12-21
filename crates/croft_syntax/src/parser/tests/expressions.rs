@@ -74,7 +74,7 @@ fn reads_a_lambda_with_two_parameters() {
 #[test]
 fn rejects_one_lambda_parameter_in_brackets() {
     assert_eq!(
-        parse_error("context Test {\nfn f(): List<Int> = [1, 2].map((item) -> item * 2)\n}"),
+        parse_error("module test\nfn f(): List<Int> = [1, 2].map((item) -> item * 2)\n"),
         "a lambda with one parameter is written without brackets: `item -> ...`"
     );
 }
@@ -226,7 +226,7 @@ fn reads_a_whole_number_inside_a_patterns_brackets() {
 #[test]
 fn needs_a_comma_between_fields_of_a_pattern_on_the_same_line() {
     let message = parse_error(
-        "context Test {\nfn f(): Int = match found {\n    Blocked { at  reason } -> at\n}\n}",
+        "module test\nfn f(): Int = match found {\n    Blocked { at  reason } -> at\n}\n",
     );
 
     assert_eq!(

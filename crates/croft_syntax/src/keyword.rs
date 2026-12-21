@@ -5,8 +5,6 @@
 /// A reserved word.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Keyword {
-    Context,
-    Export,
     Import,
     Value,
     Enum,
@@ -37,9 +35,7 @@ pub enum Keyword {
 }
 
 /// Each reserved word as written, and the keyword it reads as.
-const KEYWORDS: [(&str, Keyword); 29] = [
-    ("context", Keyword::Context),
-    ("export", Keyword::Export),
+const KEYWORDS: [(&str, Keyword); 27] = [
     ("import", Keyword::Import),
     ("value", Keyword::Value),
     ("enum", Keyword::Enum),

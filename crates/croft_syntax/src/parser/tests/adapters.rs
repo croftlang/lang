@@ -5,7 +5,7 @@ use crate::ast::{ContextItem, FunctionKind};
 
 #[test]
 fn reads_an_adapter_header_line_that_claims_the_rest_of_the_file() {
-    let source = "context Time\n\nport Clock {\n  fn now(): Int\n}\n\n\
+    let source = "module time\n\nport Clock {\n  fn now(): Int\n}\n\n\
                   // Always the same time.\nadapter FixedClock for Clock\n\n\
                   start: Int = 3\n\n// Gives the time.\nfn now() = start\n";
     let file = parse_ok(source);
@@ -28,7 +28,7 @@ fn reads_an_adapter_header_line_that_claims_the_rest_of_the_file() {
 #[test]
 fn reads_a_braced_adapter_after_a_context_header_line() {
     let source =
-        "context Time\nadapter FixedClock for Clock {\n  fn now() = 3\n}\n\nfn later(): Int = 4\n";
+        "module time\nadapter FixedClock for Clock {\n  fn now() = 3\n}\n\nfn later(): Int = 4\n";
     let file = parse_ok(source);
 
     let [ContextItem::Adapter(adapter), ContextItem::Function(_)] = &only_context(&file).items[..]
@@ -42,24 +42,19 @@ fn reads_a_braced_adapter_after_a_context_header_line() {
 #[test]
 fn reports_an_adapter_written_wrongly() {
     assert_eq!(
-        parse_error("context Time {\n  adapter FixedClock for Clock\n  fn now() = 3\n}"),
-        "an adapter inside a braced context must be braced too: `adapter FixedClock for Clock { ... }`"
-    );
-
-    assert_eq!(
         parse_error(
-            "context Time\nadapter FixedClock for Clock\n\nport Timer {\n  fn tick(): Int\n}\n"
+            "module time\nadapter FixedClock for Clock\n\nport Timer {\n  fn tick(): Int\n}\n"
         ),
         "an adapter holds only its fields and its operations, each written with `fn`"
     );
 
     assert_eq!(
-        parse_error("context Time\nadapter FixedClock for Clock\n\nfn private now() = 3\n"),
-        "`private` is gone, so drop it: a context's or a service's `export` decides what other code can call"
+        parse_error("module time\nadapter FixedClock for Clock\n\nfn private now() = 3\n"),
+        "`private` is gone, so drop it: `@export` decides what other code can call"
     );
 
     assert_eq!(
-        parse_error("context Time\nadapter FixedClock for Clock = {\n}\n"),
+        parse_error("module time\nadapter FixedClock for Clock = {\n}\n"),
         "an adapter's fields and operations go straight in braces, with no `=`: `adapter FixedClock for Clock { ... }`"
     );
 }

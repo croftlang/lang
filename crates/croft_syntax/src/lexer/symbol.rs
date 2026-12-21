@@ -43,6 +43,7 @@ impl Lexer<'_> {
             '/' => TokenKind::Slash,
             '%' => TokenKind::Percent,
             '?' => TokenKind::Question,
+            '@' => TokenKind::At,
             '-' if self.advance_if('>') => TokenKind::Arrow,
             '-' => TokenKind::Minus,
             '<' if self.advance_if('=') => TokenKind::LessEqual,

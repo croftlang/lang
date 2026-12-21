@@ -47,6 +47,8 @@ pub enum TokenKind {
     ShiftLeft,
     ShiftRight,
     Question,
+    /// `@`, before a decorator's name: `@export`.
+    At,
     EndOfFile,
 }
 
@@ -92,6 +94,7 @@ impl TokenKind {
             TokenKind::ShiftLeft => "<<",
             TokenKind::ShiftRight => ">>",
             TokenKind::Question => "?",
+            TokenKind::At => "@",
         };
 
         format!("`{symbol}`")

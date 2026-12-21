@@ -135,6 +135,14 @@ impl Parser {
         self.peek().doc.clone()
     }
 
+    /// Gives the next token `doc`, the comment above the decorators in
+    /// front of it, so the declaration it starts keeps its doc.
+    pub(super) fn give_doc(&mut self, doc: Vec<String>) {
+        if let Some(token) = self.tokens.get_mut(self.position) {
+            token.doc = doc;
+        }
+    }
+
     /// An error saying what was expected and what the next token is instead.
     pub(super) fn unexpected(&self, expected: &str) -> Diagnostic {
         let found = match &self.peek().kind {
