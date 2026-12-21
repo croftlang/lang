@@ -65,8 +65,8 @@ fn needs_a_length_on_a_set_that_set_changes() {
 
     assert_error(
         &source,
-        "`seen` is changed with `set`, so say how many items it can hold with a `Length`, \
-         such as `let seen: Set<Int> where Length(0, 100) = ...`",
+        "`seen` is assigned again later, so say how many items it can hold with a `Length`, \
+         such as `let mut seen: Set<Int> where Length(0, 100) = ...`",
     );
 
     let source = with_sets(

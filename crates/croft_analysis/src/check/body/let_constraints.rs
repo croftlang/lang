@@ -135,8 +135,8 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         let written = written.map_or_else(|| ty.to_string(), TypeExpr::text);
 
         let message = format!(
-            "`{name}` is changed with `set`, so say how many {what} it can hold with a \
-             `Length`, such as `let {name}: {written} where Length(0, 100) = ...`",
+            "`{name}` is assigned again later, so say how many {what} it can hold with a \
+             `Length`, such as `let mut {name}: {written} where Length(0, 100) = ...`",
             name = name.name
         );
 
