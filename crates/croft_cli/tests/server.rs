@@ -1,4 +1,4 @@
-//! `Std.Http`'s `Server` through `SocketServer`, driven over real sockets.
+//! `std.http`'s `Server` through `SocketServer`, driven over real sockets.
 //! POSIX only, like the adapter.
 //! The program in `tests/server` answers each request with what it read,
 //! and its target's timeouts are a second or two, so slow clients are

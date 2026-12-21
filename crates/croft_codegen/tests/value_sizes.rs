@@ -143,9 +143,10 @@ fn an_exported_operations_result_keeps_the_default() {
     )
     .unwrap();
 
-    let source = "context Port\n\n\
+    let source = "module ports\n\n\
+                  @export\n\
                   service Harbour {\n\
-                  \x20 export { notice }\n\n\
+                  \x20 @export\n\
                   \x20 fn notice(): String = quiet()\n\n\
                   \x20 fn quiet(): String = \"Quiet\"\n\
                   }\n\n\
@@ -206,8 +207,8 @@ fn a_let_longer_than_any_string_is_a_build_error() {
 
     fs::write(
         folder.join("main.croft"),
-        "context Long\n\n\
-         import { repeat } from Std.Text\n\n\
+        "module long\n\n\
+         import { repeat } from std.text\n\n\
          service Start {\n\
          \x20 fn run(): Unit {\n\
          \x20   calls { Arguments, Console }\n\
@@ -261,7 +262,7 @@ fn a_let_never_set_is_kept_in_its_written_length() {
     let span = Span {
         source: croft_syntax::SourceId(0),
         line: 12,
-        column: 11,
+        column: 9,
     };
     let size = sizes.get(span).cloned().expect("a size for `more`");
 
@@ -284,7 +285,7 @@ fn unit_results_have_no_size_and_record_lets_name_no_setting() {
     )
     .unwrap();
 
-    let source = "context Port\n\n\
+    let source = "module ports\n\n\
                   value Spot { x: Int, y: Int }\n\n\
                   service Start {\n\
                   \x20 fn run() {\n\

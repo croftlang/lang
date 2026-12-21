@@ -5,10 +5,10 @@ use std::path::PathBuf;
 use std::process::{Command, Output};
 
 /// A source file that `croft fmt` would change.
-const MESSY: &str = "context Greeter {\n  fn greet( ):String={\n\"Hello\"\n  }\n}\n";
+const MESSY: &str = "module greeter\n  fn greet( ):String={\n\"Hello\"\n  }\n";
 
 /// `MESSY` as `croft fmt` writes it.
-const TIDY: &str = "context Greeter {\n  fn greet(): String = {\n    \"Hello\"\n  }\n}\n";
+const TIDY: &str = "module greeter\nfn greet(): String = {\n  \"Hello\"\n}\n";
 
 /// A fresh folder holding one source file with the given text.
 fn folder_with(name: &str, source: &str) -> PathBuf {
@@ -60,7 +60,7 @@ fn formats_files_in_place() {
 
 #[test]
 fn reports_a_file_that_does_not_parse() {
-    let folder = folder_with("broken", "context Greeter {\n");
+    let folder = folder_with("broken", "fn greet(): String = {\n");
     let formatted = croft_fmt(&folder, &[]);
 
     assert!(!formatted.status.success());

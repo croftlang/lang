@@ -11,7 +11,7 @@ use std::process::{Command, Output};
 /// A program that calls `debug`, and whose `work` keeps a copy of a list of
 /// up to 200 strings on the stack.
 const SOURCE: &str = "\
-context Probe {
+module probe
   fn work(items: List<String> where Length(0, 200)): Int = items.reverse().length()
 
   service Start {
@@ -21,7 +21,6 @@ context Probe {
       Console.print(debug(work(Arguments.all())).to_string())
     }
   }
-}
 ";
 
 /// Two targets that turn `debug` off, one that keeps it, and none whose
@@ -64,7 +63,7 @@ stack = 3000
 /// A program that multiplies a `Float` by 16777217, a whole number z88dk's
 /// `Float` can't hold exactly.
 const INEXACT_FLOAT: &str = "\
-context Probe {
+module probe
   fn far(x: Float): Float = x * -16777217
 
   service Start {
@@ -74,7 +73,6 @@ context Probe {
       Console.print(far(2.0).to_string())
     }
   }
-}
 ";
 
 /// A desktop target and one built with z88dk.
@@ -244,7 +242,7 @@ fn checks_only_the_target_named() {
     assert_eq!(roomy.status.code(), Some(0), "{}", errors(&roomy));
     assert_eq!(
         String::from_utf8_lossy(&roomy.stdout),
-        "Checked 2 files: 1 context, no errors\n"
+        "Checked 2 files: 1 module, no errors\n"
     );
 
     let tiny = croft(&folder, &["check", ".", "--target=tiny"]);
@@ -300,21 +298,18 @@ fn checks_the_default_stack_and_asks_for_main_without_croft_toml() {
     // `work` keeps twenty lists of up to 1800 strings, each under 64 KiB,
     // so they stay on the stack and take more than its 1 MiB.
     let source = "\
-context Probe {
-  export { Start }
+module probe
 
   fn work(items: List<String> where Length(0, 1800)): Int = items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length()
 
-  service Start {
-    export { run }
+  @export service Start {
 
-    fn run(): Unit {
+    @export fn run(): Unit {
       calls { Arguments, Console }
     } = {
       Console.print(work(Arguments.all()).to_string())
     }
   }
-}
 ";
 
     let manifest = "[package]\nname = \"probe\"\n\n[target.desktop]\nmain = \"Start.run\"\n";
@@ -361,13 +356,13 @@ fn never_reads_node_modules() {
     let package = folder.join("node_modules/package");
 
     fs::create_dir_all(&package).unwrap();
-    fs::write(package.join("broken.croft"), "context Broken {\n").unwrap();
+    fs::write(package.join("broken.croft"), "module broken\n").unwrap();
 
     let output = croft(&folder, &["check"]);
     let printed = String::from_utf8_lossy(&output.stdout).into_owned();
 
     assert_eq!(output.status.code(), Some(0), "{}", errors(&output));
-    assert!(printed.contains(": 1 context, no errors"), "{printed}");
+    assert!(printed.contains(": 1 module, no errors"), "{printed}");
 
     fs::remove_dir_all(&folder).ok();
 }
@@ -420,7 +415,7 @@ fn reports_a_float_z88dk_cant_hold_on_its_targets_only() {
     assert_eq!(desktop.status.code(), Some(0), "{}", errors(&desktop));
     assert_eq!(
         String::from_utf8_lossy(&desktop.stdout),
-        "Checked 2 files: 1 context, no errors\n"
+        "Checked 2 files: 1 module, no errors\n"
     );
 
     fs::remove_dir_all(&folder).ok();
@@ -453,7 +448,7 @@ fn compile_run_and_size_report_a_float_z88dk_cant_hold_as_before() {
 fn long_list(most: u32) -> String {
     format!(
         "\
-context Probe {{
+module probe
   const MOST: Int = {most}
 
   service Start {{
@@ -467,7 +462,6 @@ context Probe {{
       Console.print(items.length().to_string())
     }}
   }}
-}}
 "
     )
 }
@@ -557,7 +551,7 @@ fn a_list_past_65535_items_builds_in_static_storage() {
 /// a place is one at the call.
 #[test]
 fn reports_set_past_the_length_at_the_place_and_the_call() {
-    let source = "context Shipping {
+    let source = "module shipping
   fn past(items: List<Int> where Length(0, 10)): List<Int> = items.set(10, 0)
 
   fn put(items: List<Int> where Length(0, 10), at: Int): List<Int> = items.set(at, 0)
@@ -570,7 +564,6 @@ fn reports_set_past_the_length_at_the_place_and_the_call() {
       Console.print(past(items).length().to_string())
     }
   }
-}
 ";
 
     let manifest = "[package]\nname = \"probe\"\n\n[target.desktop]\nmain = \"Start.run\"\n";
@@ -595,7 +588,7 @@ fn reports_set_past_the_length_at_the_place_and_the_call() {
 /// A program that copies values over 64 KiB in each way that's left once
 /// the compiler makes what it can in place.
 const LARGE_COPIES: &str = "\
-context Big
+module big
 
 const MOST: Int = 100000
 

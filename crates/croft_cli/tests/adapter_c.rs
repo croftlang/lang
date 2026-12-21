@@ -23,11 +23,11 @@ const GREETER: [(&str, &str); 5] = [
     ),
     (
         "greeting.croft",
-        "context Greeting {\n  export { Greeter, NativeGreeter, PlainGreeter }\n\n  port Greeter {\n    fn number(): Int\n  }\n\n  adapter NativeGreeter for Greeter {\n    fn number() = native read_greeting()\n  }\n\n  adapter PlainGreeter for Greeter {\n    fn number() = 7\n  }\n}\n",
+        "module greeting\n\n  @export port Greeter {\n    fn number(): Int\n  }\n\n  @export adapter NativeGreeter for Greeter {\n    fn number() = native read_greeting()\n  }\n\n  @export adapter PlainGreeter for Greeter {\n    fn number() = 7\n  }\n",
     ),
     (
         "tests.croft",
-        "context Tests {\n  service Tests {\n    fn run() {\n      calls { Console }\n      calls { Greeter } from Greeting\n    } = {\n      let number = Greeter.number()\n\n      Console.print(\"package {number}\")\n    }\n  }\n}\n",
+        "module tests\n  service Tests {\n    fn run() {\n      calls { Console }\n      calls { Greeter } from greeting\n    } = {\n      let number = Greeter.number()\n\n      Console.print(\"package {number}\")\n    }\n  }\n",
     ),
     (
         "greet.c",
@@ -38,22 +38,19 @@ const GREETER: [(&str, &str); 5] = [
 
 /// A program that prints the number the bound greeter gives.
 const SHOP: &str = "\
-context Till {
-  export { Report }
+module till
 
-  service Report {
-    export { run }
+  @export service Report {
 
-    fn run() {
+    @export fn run() {
       calls { Console }
-      calls { Greeter } from Greetings.Greeting
+      calls { Greeter } from greetings.greeting
     } = {
       let number = Greeter.number()
 
       Console.print(\"{number}\")
     }
   }
-}
 ";
 
 /// The program's croft.toml: `desktop` binds the native greeter, `plain`
@@ -67,7 +64,7 @@ name = \"shop\"
 greetings = { path = \"../greeter\" }
 
 [target.desktop]
-main = \"Till.Report.run\"
+main = \"till.Report.run\"
 include_folders = [\"../greeter/vendor/include\"]
 library_folders = [\"../greeter/vendor/lib\"]
 
@@ -75,7 +72,7 @@ library_folders = [\"../greeter/vendor/lib\"]
 Greeter = \"NativeGreeter\"
 
 [target.plain]
-main = \"Till.Report.run\"
+main = \"till.Report.run\"
 
 [target.plain.adapters]
 Greeter = \"PlainGreeter\"
@@ -233,7 +230,7 @@ const FREIGHT: [(&str, &str); 7] = [
     ),
     (
         "dispatch.croft",
-        "context Dispatch {\n  export { Display, NativeDisplay, Board }\n\n  port Display {\n    fn bay(): Int\n  }\n\n  adapter NativeDisplay for Display {\n    fn bay() = native board_bay()\n  }\n\n  service Board {\n    fn run() {\n      calls { Console }\n      calls { Display }\n    } = {\n      let bay = Display.bay()\n\n      Console.print(\"bay {bay}\")\n    }\n  }\n}\n",
+        "module dispatch\n\n  @export port Display {\n    fn bay(): Int\n  }\n\n  @export adapter NativeDisplay for Display {\n    fn bay() = native board_bay()\n  }\n\n  @export service Board {\n    fn run() {\n      calls { Console }\n      calls { Display }\n    } = {\n      let bay = Display.bay()\n\n      Console.print(\"bay {bay}\")\n    }\n  }\n",
     ),
     (
         "c/board.h",
@@ -267,14 +264,14 @@ name = \"yard\"
 freight = { path = \"../freight\" }
 
 [target.desktop]
-main = \"Gate.Report.run\"
+main = \"gate.Report.run\"
 machine = \"desktop\"
 
 [target.desktop.adapters]
 Display = \"NativeDisplay\"
 
 [target.terminal]
-main = \"Gate.Report.run\"
+main = \"gate.Report.run\"
 machine = \"terminal\"
 
 [target.terminal.adapters]
@@ -283,22 +280,19 @@ Display = \"NativeDisplay\"
 
 /// A program that prints the bay the bound display gives.
 const YARD: &str = "\
-context Gate {
-  export { Report }
+module gate
 
-  service Report {
-    export { run }
+  @export service Report {
 
-    fn run() {
+    @export fn run() {
       calls { Console }
-      calls { Display } from Freight.Dispatch
+      calls { Display } from freight.dispatch
     } = {
       let bay = Display.bay()
 
       Console.print(\"{bay}\")
     }
   }
-}
 ";
 
 /// A fresh folder with `yard` and `freight` beside it.

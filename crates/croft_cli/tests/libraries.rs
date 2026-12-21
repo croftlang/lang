@@ -12,8 +12,7 @@ use std::process::{Command, Output};
 
 /// A service that prints the number a native adapter reads from the library.
 const SOURCE: &str = "\
-context Greeting {
-  export { Read }
+module greeting
 
   port Greeter {
     fn number(): Int
@@ -23,10 +22,9 @@ context Greeting {
     fn number() = native read_greeting()
   }
 
-  service Read {
-    export { run }
+  @export service Read {
 
-    fn run(): Unit {
+    @export fn run(): Unit {
       calls { Greeter, Console }
     } = {
       let number = Greeter.number()
@@ -34,7 +32,6 @@ context Greeting {
       Console.print(\"{number}\")
     }
   }
-}
 ";
 
 /// The native function, which includes the library's header from its
@@ -64,7 +61,7 @@ fn project(name: &str, settings: &str) -> Option<PathBuf> {
     fs::write(
         folder.join("croft.toml"),
         format!(
-            "[package]\nname = \"greetings\"\n\n[target.desktop]\nmain = \"Greeting.Read.run\"\nnative = [\"greet.c\"]\n{settings}\n\n[target.desktop.adapters]\nGreeter = \"NativeGreeter\"\n"
+            "[package]\nname = \"greetings\"\n\n[target.desktop]\nmain = \"greeting.Read.run\"\nnative = [\"greet.c\"]\n{settings}\n\n[target.desktop.adapters]\nGreeter = \"NativeGreeter\"\n"
         ),
     )
     .unwrap();

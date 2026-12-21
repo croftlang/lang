@@ -8,8 +8,7 @@ use std::process::{Command, Output};
 
 /// A program whose `down` calls itself, so its stack has no limit.
 const RECURSIVE: &str = "\
-context Count {
-  export { Start }
+module count
 
   fn down(n: Int): Int = {
     if n <= 0 {
@@ -18,19 +17,16 @@ context Count {
     1 + down(n - 1)
   }
 
-  service Start {
-    export { run }
+  @export service Start {
 
-    fn run(): Int = down(10)
+    @export fn run(): Int = down(10)
   }
-}
 ";
 
 /// A program whose notes only ever hold literals, so a size hint can
 /// suggest a shorter `Length` for each field.
 const NOTES: &str = "\
-context Notes {
-  export { Start }
+module notes
 
   value Note {
     text: String
@@ -44,12 +40,10 @@ context Notes {
     Note { text: \"Rotterdam\", tag: \"dock\" }
   }
 
-  service Start {
-    export { run }
+  @export service Start {
 
-    fn run(): Int = note_for(3).text.length()
+    @export fn run(): Int = note_for(3).text.length()
   }
-}
 ";
 
 /// A `croft.toml` with a target that has `memory`, laid out as a Z80, and
@@ -127,9 +121,9 @@ fn lists_the_size_hints_for_the_target() {
 
     let expected = "\
 Size hints     Saves   Write                             Note
-app.croft:5       23   text: String where Length(0, 9)
+app.croft:4       23   text: String where Length(0, 9)
 croft.toml:4      23   strings_length = 9
-app.croft:6       16   tag: String where Length(0, 4)    lowers your Length
+app.croft:5       16   tag: String where Length(0, 4)    lowers your Length
 Size hints would save about 39 bytes on small (";
 
     assert!(printed.contains(expected), "{printed}");

@@ -79,7 +79,7 @@ fn release_money(root: &Path, version: &str, rate: i64) {
         ),
         (
             "pricing.croft",
-            format!("context Pricing {{\n  export {{ price }}\n\n  fn price(count: Int): Int = count * {rate}\n}}\n"),
+            format!("module pricing\n\n  @export fn price(count: Int): Int = count * {rate}\n"),
         ),
     ];
 
@@ -97,7 +97,7 @@ fn release_tax(root: &Path, version: &str, money_version: &str) {
         ),
         (
             "duty.croft",
-            "context Duty {\n  export { duty }\n\n  import { price } from Money.Pricing\n\n  fn duty(count: Int): Int = price(count) + 1\n}\n".to_string(),
+            "module duty\n\n  import { price } from money.pricing\n\n  @export fn duty(count: Int): Int = price(count) + 1\n".to_string(),
         ),
     ];
 
@@ -119,7 +119,7 @@ fn write_shop(root: &Path, dependencies: &[(&str, &str)]) -> PathBuf {
 
     fs::write(
         shop.join("croft.toml"),
-        format!("[package]\nname = \"shop\"\n\n[dependencies]\n{listed}\n[target.desktop]\nmain = \"Till.Checkout.run\"\n"),
+        format!("[package]\nname = \"shop\"\n\n[dependencies]\n{listed}\n[target.desktop]\nmain = \"till.Checkout.run\"\n"),
     )
     .unwrap();
 
@@ -127,28 +127,25 @@ fn write_shop(root: &Path, dependencies: &[(&str, &str)]) -> PathBuf {
 
     let (import, print) = match uses_money {
         true => (
-            "  import { price } from Money.Pricing\n",
+            "  import { price } from money.pricing\n",
             "      Console.print(\"{price(3)}\")\n",
         ),
         false => ("", ""),
     };
 
     let text = format!(
-        "context Till {{
-  export {{ Checkout }}
+        "module till
 
-  import {{ duty }} from Tax.Duty
+  import {{ duty }} from tax.duty
 {import}
-  service Checkout {{
-    export {{ run }}
+  @export service Checkout {{
 
-    fn run() {{
+    @export fn run() {{
       calls {{ Console }}
     }} = {{
 {print}      Console.print(\"{{duty(3)}}\")
     }}
   }}
-}}
 "
     );
 
@@ -291,8 +288,8 @@ fn updates_a_package_reached_through_another_in_the_lock() {
     // Importing money without listing it is refused.
     let text = fs::read_to_string(shop.join("shop.croft")).unwrap();
     let text = text.replace(
-        "  import { duty } from Tax.Duty\n",
-        "  import { duty } from Tax.Duty\n  import { price } from Money.Pricing\n",
+        "  import { duty } from tax.duty\n",
+        "  import { duty } from tax.duty\n  import { price } from money.pricing\n",
     );
     fs::write(shop.join("shop.croft"), text).unwrap();
 
@@ -300,7 +297,7 @@ fn updates_a_package_reached_through_another_in_the_lock() {
     let (_, errors) = printed(&checked);
 
     assert!(!checked.status.success());
-    let message = "`Money.Pricing` is in a package that this project's croft.toml doesn't list in [dependencies]. Add it there to use it";
+    let message = "`money.pricing` is in a package that this project's croft.toml doesn't list in [dependencies]. Add it there to use it";
 
     // Reported once, though the import's `from` is also a name with dots.
     assert_eq!(errors.matches(message).count(), 1, "{errors}");
@@ -362,7 +359,7 @@ fn uses_the_projects_own_folder_for_a_package() {
     .unwrap();
     fs::write(
         local.join("pricing.croft"),
-        "context Pricing {\n  export { price }\n\n  fn price(count: Int): Int = count * 100\n}\n",
+        "module pricing\n\n  @export fn price(count: Int): Int = count * 100\n",
     )
     .unwrap();
 
@@ -417,7 +414,7 @@ fn says_when_a_package_it_uses_has_native_c() {
         ),
         (
             "pricing.croft",
-            "context Pricing {\n  export { price }\n\n  fn price(count: Int): Int = count * 5\n}\n".to_string(),
+            "module pricing\n\n  @export fn price(count: Int): Int = count * 5\n".to_string(),
         ),
         ("rates.c", "int money_rate(void) { return 5; }\n".to_string()),
     ];
@@ -429,7 +426,7 @@ fn says_when_a_package_it_uses_has_native_c() {
     fs::write(shop.join("croft.toml"), "[package]\nname = \"shop\"\n").unwrap();
     fs::write(
         shop.join("till.croft"),
-        "context Till {\n  fn one(): Int = 1\n}\n",
+        "module till\n  fn one(): Int = 1\n",
     )
     .unwrap();
 

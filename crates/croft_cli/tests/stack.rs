@@ -9,7 +9,7 @@ use std::process::{Command, Output};
 /// A program whose `work` keeps a copy of a list of up to `LENGTH` strings
 /// on the stack, so its stack grows with `LENGTH`.
 const SOURCE: &str = "\
-context Probe {
+module probe
   fn work(items: List<String> where Length(0, LENGTH)): Int = items.reverse().length()
 
   service Start {
@@ -19,7 +19,6 @@ context Probe {
       Console.print(work(Arguments.all()).to_string())
     }
   }
-}
 ";
 
 /// A target whose `stack` is too small for the program, one with plenty,
@@ -103,11 +102,11 @@ fn compile_and_run_stop_over_the_targets_stack() {
         );
         assert!(
             errors
-                .contains("more than its stack of 4000: `main` > `Probe_Start_run` > `Probe_work`"),
+                .contains("more than its stack of 4000: `main` > `probe_Start_run` > `probe_work`"),
             "{errors}"
         );
         assert!(
-            errors.contains(", where `Probe_Start_run` alone takes "),
+            errors.contains(", where `probe_Start_run` alone takes "),
             "{errors}"
         );
         assert!(
@@ -177,7 +176,7 @@ fn a_desktop_keeps_a_value_over_64_kib_out_of_the_stack() {
     assert!(printed.contains("Largest static values"), "{printed}");
     assert!(
         (printed.lines())
-            .any(|line| line.starts_with("a temporary") && line.contains(" Probe_work ")),
+            .any(|line| line.starts_with("a temporary") && line.contains(" probe_work ")),
         "{printed}"
     );
 
@@ -231,9 +230,9 @@ fn stops_a_frame_of_many_values_under_64_kib() {
 
     // Twenty lists of up to 1800 strings, each just under 64 KiB.
     let source = format!(
-        "context Probe {{\n  fn work(items: List<String> where Length(0, 1800)): Int = {{\n{}\n    {}\n  }}\n\n  \
+        "module probe\n  fn work(items: List<String> where Length(0, 1800)): Int = {{\n{}\n    {}\n  }}\n\n  \
          service Start {{\n    fn run(): Unit {{\n      calls {{ Arguments, Console }}\n    }} = {{\n      \
-         Console.print(work(Arguments.all()).to_string())\n    }}\n  }}\n}}\n",
+         Console.print(work(Arguments.all()).to_string())\n    }}\n  }}\n",
         lets.join("\n"),
         lengths.join(" + ")
     );
@@ -250,7 +249,7 @@ fn stops_a_frame_of_many_values_under_64_kib() {
         "{errors}"
     );
     assert!(
-        errors.contains("where `Probe_work` alone takes "),
+        errors.contains("where `probe_work` alone takes "),
         "{errors}"
     );
 

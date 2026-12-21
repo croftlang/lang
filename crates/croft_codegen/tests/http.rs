@@ -1,4 +1,4 @@
-//! Std.Http through CurlHttp, against a small server the test runs itself.
+//! std.http through CurlHttp, against a small server the test runs itself.
 //! Skipped where there is no C compiler or no libcurl to build against.
 
 // Shared with run.rs; this file uses only part of it.

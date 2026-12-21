@@ -10,7 +10,7 @@ use std::process::{Command, Output};
 /// variables in its slot, so `loud`, a plain function with a long string
 /// on the stack, makes the step the deepest way down.
 const SOURCE: &str = "\
-context Probe {
+module probe
   service Start {
     calls { Console }
 
@@ -23,7 +23,6 @@ context Probe {
   }
 
   fn loud(word: String): String where Length(0, 200) = word + word + word + \"!\"
-}
 ";
 
 /// The same program with four, eight and twelve task slots.
@@ -110,7 +109,7 @@ fn size_counts_task_slots_and_steps() {
 
     assert!(
         printed[2]
-            .contains("croft_tasks_turn > croft_tasks_run > Probe_Start_shout_step > Probe_loud"),
+            .contains("croft_tasks_turn > croft_tasks_run > probe_Start_shout_step > probe_loud"),
         "the deepest stack doesn't go through the step:\n{}",
         printed[2]
     );

@@ -12,18 +12,16 @@ use std::process::{Command, Output};
 
 /// A screen whose last column is worked out from its width, drawn on at
 /// the column given in `{column}`.
-const SCREEN: &str = "context Screen {
-  export { COLUMNS, LAST_COLUMN, Draw }
+const SCREEN: &str = "module screen
 
-  const COLUMNS: Int where Range(1, 40) = 40
-  const LAST_COLUMN: Int = COLUMNS - 1
+  @export const COLUMNS: Int where Range(1, 40) = 40
+  @export const LAST_COLUMN: Int = COLUMNS - 1
 
   fn draw(column: Int where Range(0, LAST_COLUMN)): Int = column
 
-  service Draw {
+  @export service Draw {
     fn run(): Int = draw({column})
   }
-}
 ";
 
 /// Two targets with screens of their own: `spectrum` 32 columns wide and
@@ -97,7 +95,7 @@ fn check_without_a_target_checks_each_targets_constants() {
     assert_eq!(output.status.code(), Some(1));
     assert_eq!(
         error_lines(&output),
-        ["./main.croft:10:26: error: on target `spectrum`, `draw` is given `34` for `column`, which breaks `Range(0, LAST_COLUMN)`, and `LAST_COLUMN` is 31 there"]
+        ["./main.croft:9:26: error: on target `spectrum`, `draw` is given `34` for `column`, which breaks `Range(0, LAST_COLUMN)`, and `LAST_COLUMN` is 31 there"]
     );
 }
 
@@ -135,11 +133,11 @@ fn compile_writes_each_targets_values_into_program_h() {
             fs::read_to_string(folder.join(format!("target/croft/{target}/program.h"))).unwrap();
 
         assert!(
-            header.contains(&format!("#define Screen_COLUMNS ({columns}L)")),
+            header.contains(&format!("#define screen_COLUMNS ({columns}L)")),
             "{header}"
         );
         assert!(
-            header.contains(&format!("#define Screen_LAST_COLUMN ({last}L)")),
+            header.contains(&format!("#define screen_LAST_COLUMN ({last}L)")),
             "{header}"
         );
     }
@@ -163,17 +161,15 @@ fn compile_stops_on_a_call_the_target_breaks() {
 const RAISED: [(&str, &str); 2] = [
     (
         "main.croft",
-        "context Screen {
-  export { COLUMNS, Draw }
+        "module screen
 
-  const COLUMNS: Int where Range(1, 80) = 40
+  @export const COLUMNS: Int where Range(1, 80) = 40
 
   fn draw(column: Int where Range(0, COLUMNS)): Int = column
 
-  service Draw {
+  @export service Draw {
     fn run(): Int = draw(64)
   }
-}
 ",
     ),
     (
@@ -208,7 +204,7 @@ fn a_target_that_raises_a_constant_checks_only_its_own_values() {
     assert_eq!(output.status.code(), Some(1));
     assert_eq!(
         error_lines(&output),
-        ["./main.croft:9:26: error: on target `desktop`, `draw` is given `64` for `column`, which breaks `Range(0, COLUMNS)`"]
+        ["./main.croft:8:26: error: on target `desktop`, `draw` is given `64` for `column`, which breaks `Range(0, COLUMNS)`"]
     );
 }
 
@@ -220,19 +216,17 @@ const AIR: [(&str, &str); 2] = [
     ),
     (
         "air/screen.croft",
-        "context Screen {\n  export { COLUMNS, LAST_COLUMN, draw }\n\n  const COLUMNS: Int = 40\n  const LAST_COLUMN: Int = COLUMNS - 1\n\n  fn draw(column: Int where Range(0, LAST_COLUMN)): Int = column\n}\n",
+        "module screen\n\n  @export const COLUMNS: Int = 40\n  @export const LAST_COLUMN: Int = COLUMNS - 1\n\n  @export fn draw(column: Int where Range(0, LAST_COLUMN)): Int = column\n",
     ),
 ];
 
 /// A game drawing at column 35 with `air`.
-const GAME: &str = "context Game {
-  import { draw } from Air.Screen
-  export { Play }
+const GAME: &str = "module game
+  import { draw } from air.screen
 
-  service Play {
+  @export service Play {
     fn run(): Int = draw(35)
   }
-}
 ";
 
 /// The game's croft.toml, setting `name` to 32 on `spectrum`.
@@ -252,12 +246,12 @@ fn game(folder: &str, name: &str) -> PathBuf {
 
 #[test]
 fn sets_a_packages_constant_by_its_full_name() {
-    let folder = game("package", "\"Air.Screen.COLUMNS\"");
+    let folder = game("package", "\"air.screen.COLUMNS\"");
     let output = croft(&folder, &["check"]);
 
     assert_eq!(
         error_lines(&output),
-        ["./game.croft:6:26: error: on target `spectrum`, `draw` is given `35` for `column`, which breaks `Range(0, LAST_COLUMN)`, and `LAST_COLUMN` is 31 there"]
+        ["./game.croft:5:26: error: on target `spectrum`, `draw` is given `35` for `column`, which breaks `Range(0, LAST_COLUMN)`, and `LAST_COLUMN` is 31 there"]
     );
 }
 
@@ -268,6 +262,6 @@ fn a_packages_constant_by_its_bare_name_says_its_full_name() {
 
     assert_eq!(
         error_lines(&output),
-        ["./croft.toml:14:1: error: [target.spectrum.constants] sets `COLUMNS`, but no context exports a constant by that name. Did you mean `\"Air.Screen.COLUMNS\"`?"]
+        ["./croft.toml:14:1: error: [target.spectrum.constants] sets `COLUMNS`, but no module exports a constant by that name. Did you mean `\"air.screen.COLUMNS\"`?"]
     );
 }

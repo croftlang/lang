@@ -16,11 +16,11 @@ const FILES: [(&str, &str); 4] = [
     ),
     (
         "rates.croft",
-        "context Rates {\n  export { rate }\n\n  fn rate(): Int = 5\n}\n",
+        "module rates\n\n  @export fn rate(): Int = 5\n",
     ),
     (
         "examples/demo/croft.toml",
-        "[package]\nname = \"demo\"\n\n[dependencies]\nmoney = { path = \"../..\" }\n\n[target.desktop]\nmain = \"Till.Checkout.run\"\n",
+        "[package]\nname = \"demo\"\n\n[dependencies]\nmoney = { path = \"../..\" }\n\n[target.desktop]\nmain = \"till.Checkout.run\"\n",
     ),
     ("examples/demo/demo.croft", DEMO),
 ];
@@ -29,20 +29,17 @@ const FILES: [(&str, &str); 4] = [
 /// is one `croft fmt` would change, so formatting the package shows
 /// whether the example was touched.
 const DEMO: &str = "\
-context Till {
-  import { rate } from Money.Rates
-  export {Checkout}
+module till
+  import { rate } from money.rates
 
-  service Checkout {
-    export { run }
+  @export service Checkout {
 
-    fn run() {
+    @export fn run() {
       calls { Console }
     } = {
       Console.print(\"{rate() * 3}\")
     }
   }
-}
 ";
 
 /// A fresh folder holding the package and its example.
@@ -144,7 +141,7 @@ fn formatting_a_package_leaves_its_example_alone() {
     assert!(formatted.status.success(), "{errors}");
     assert!(fs::read_to_string(&demo)
         .unwrap()
-        .contains("export { Checkout }"));
+        .contains("\n@export service Checkout {\n  @export fn run()"));
 
     fs::remove_dir_all(root).ok();
 }

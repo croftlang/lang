@@ -29,14 +29,13 @@ main = \"Start.run\"
 
 /// A context with nothing to run.
 const LIBRARY: &str = "\
-context Sums {
+module sums
   fn add(a: Int, b: Int): Int = a + b
-}
 ";
 
 /// A program that prints a greeting through `Console`.
 const HELLO: &str = "\
-context Greeter {
+module greeter
   fn greet(): String where Length(0, 12) = {
     \"Hello, World\"
   }
@@ -48,24 +47,22 @@ context Greeter {
       Console.print(greet())
     }
   }
-}
 ";
 
 /// A program whose main operation fails, so it exits with 1.
 const FAILING: &str = "\
-context Shop {
+module shop
   error Closed
 
   service Start {
     fn run(): Result<Unit, Closed> = Err(Closed)
   }
-}
 ";
 
 /// A service that prints a line on each turn and stops on a failed check on
 /// the sixth, when `half` gives back 3.
 const STOPPING: &str = "\
-context Counting {
+module counting
   fn half(n: Int): Int where Range(0, 2) = n / 2
 
   service Start {
@@ -79,7 +76,6 @@ context Counting {
       Unit
     }
   }
-}
 ";
 
 /// A `croft.toml` whose desktop target fills `Keyboard` with native C.
@@ -98,7 +94,7 @@ Keyboard = \"NativeKeyboard\"
 /// A port with an adapter calling a native function, and a line printed
 /// once the key is read.
 const NATIVE_KEYBOARD: &str = "\
-context Game {
+module game
   port Keyboard {
     fn pressed(): Int
   }
@@ -116,7 +112,6 @@ context Game {
       Console.print(\"Read a key\")
     }
   }
-}
 ";
 
 /// The native function for `NativeKeyboard`, with an unused variable so that
@@ -232,7 +227,7 @@ fn exits_with_the_program_exit_code() {
     );
 
     // The error's name goes to standard error, apart from what the program prints.
-    assert!(errors(&ran).ends_with("Shop.Closed\n"), "{}", errors(&ran));
+    assert!(errors(&ran).ends_with("shop.Closed\n"), "{}", errors(&ran));
     assert_eq!(String::from_utf8_lossy(&ran.stdout), "");
 
     fs::remove_dir_all(folder).ok();
@@ -329,7 +324,7 @@ fn runs_a_file_with_the_croft_toml_beside_it() {
 }
 
 #[test]
-fn checks_contexts_with_nothing_to_run_but_does_not_run_them() {
+fn checks_modules_with_nothing_to_run_but_does_not_run_them() {
     let folder = project_with("library", LIBRARY, None);
 
     let checked = croft("check", &folder, &[]);

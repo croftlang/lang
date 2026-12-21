@@ -37,7 +37,7 @@ fn said(hint: Option<SizeHint>) -> Option<(String, String, i64)> {
 #[test]
 fn a_field_given_only_literals_holds_the_longest() {
     assert_eq!(
-        said(hint_on("size_hints", 9)),
+        said(hint_on("size_hints", 8)),
         Some((
             "`Note.text` never holds more than 17 characters; `Length(0, 17)` would save 15 \
              bytes per `Note`"
@@ -52,7 +52,7 @@ fn a_field_given_only_literals_holds_the_longest() {
 /// smaller than that `Length` (decision 9b).
 #[test]
 fn a_field_with_a_length_is_listed_as_smaller_than_it() {
-    let hint = hint_on("size_hints", 10).expect("a size hint for `title`");
+    let hint = hint_on("size_hints", 9).expect("a size hint for `title`");
 
     assert_eq!(hint.write, "title: String where Length(1, 4)");
     assert_eq!(hint.notes, vec!["lowers your Length".to_string()]);
@@ -67,14 +67,14 @@ fn a_field_with_a_length_is_listed_as_smaller_than_it() {
 /// leaves a field with no size hint.
 #[test]
 fn a_field_given_a_value_of_unknown_size_gets_no_size_hint() {
-    assert_eq!(said(hint_on("size_hints", 11)), None);
+    assert_eq!(said(hint_on("size_hints", 10)), None);
 }
 
 /// A list field's `Length` counts its items.
 #[test]
 fn a_list_field_gets_room_for_its_most_items() {
     assert_eq!(
-        said(hint_on("size_hints", 12)),
+        said(hint_on("size_hints", 11)),
         Some((
             "`Note.stops` never holds more than 2 items; `Length(0, 2)` would save 476 bytes \
              per `Note`"
@@ -90,7 +90,7 @@ fn a_list_field_gets_room_for_its_most_items() {
 #[test]
 fn a_whole_number_field_whose_values_are_known_gets_a_range() {
     assert_eq!(
-        said(hint_on("size_hints", 13)),
+        said(hint_on("size_hints", 12)),
         Some((
             "`Note.count` is only ever 3 to 7; `Range(3, 7)` would keep it in 1 byte instead \
              of 4"
@@ -123,7 +123,7 @@ fn a_field_given_more_than_it_holds_gets_a_bigger_length() {
 #[test]
 fn a_variant_field_gets_a_size_hint() {
     assert_eq!(
-        said(hint_on("size_hints", 18)),
+        said(hint_on("size_hints", 17)),
         Some((
             "`Stop.Quay.name` never holds more than 5 characters; `Length(0, 5)` would save 27 \
              bytes per `Stop`"
@@ -141,7 +141,7 @@ fn an_exported_result_gets_the_most_its_body_gives_back() {
     assert_eq!(
         said(hint_on("size_hints", 22)),
         Some((
-            "`Hints.summary` never gives back more than 8 characters; `: String where \
+            "`hints.summary` never gives back more than 8 characters; `: String where \
              Length(0, 8)` would save 42 bytes in each copy"
                 .to_string(),
             ": String where Length(0, 8)".to_string(),
@@ -162,7 +162,7 @@ fn size_hints_come_most_saved_first() {
 /// values (decision 10a).
 #[test]
 fn a_size_from_an_adapters_literals_has_no_room_for_more() {
-    let hint = hint_on("size_hint_settings", 9).expect("a size hint for `Berth.name`");
+    let hint = hint_on("size_hint_settings", 7).expect("a size hint for `Berth.name`");
 
     assert_eq!(
         hint.message(None),

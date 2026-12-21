@@ -1,5 +1,5 @@
 //! The static file server in `tests/fixtures/static-server`, a Croft
-//! program built on `Std.Http`'s `Server` and `Std.Files`'s `Files`,
+//! program built on `std.http`'s `Server` and `std.files`'s `Files`,
 //! serving its `public` folder over real sockets.
 
 #![cfg(unix)]

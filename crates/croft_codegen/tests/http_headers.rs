@@ -1,4 +1,4 @@
-//! The headers Std.Http's CurlHttp keeps, against a small server the test
+//! The headers std.http's CurlHttp keeps, against a small server the test
 //! runs itself. Skipped where there is no C compiler or no libcurl to build
 //! against.
 
@@ -61,8 +61,8 @@ fn leaves_out_headers_longer_than_they_can_be_and_joins_repeated_ones() {
 fn finds_headers_in_a_map_with_a_hash_index() {
     print_headers("http_headers_indexed", |text| {
         text.replace(
-            "import { join } from Std.Text",
-            "import { join } from Std.Text\n  import { Map } from Std.Collections\n  import { HEADER_LENGTH } from Std.Http",
+            "import { join } from std.text",
+            "import { join } from std.text\n  import { Map } from std.collections\n  import { HEADER_LENGTH } from std.http",
         )
         .replace(
             "      let page = Http.get(\"http://SERVER/headers\", [:])?",

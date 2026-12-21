@@ -9,7 +9,7 @@
    a failure repeats. A broken check comes back here through longjmp instead
    of stopping the program, so one run goes through every case, and the
    harness checks that the arithmetic stops exactly when the checked
-   arithmetic of Std.Numbers says the answer doesn't fit. */
+   arithmetic of std.numbers says the answer doesn't fit. */
 #include <math.h>
 #include <setjmp.h>
 #include <stdio.h>
@@ -365,7 +365,7 @@ static void strings(void)
     }
 }
 
-/* One case for the Bytes functions, Std.Encoding among them. */
+/* One case for the Bytes functions, std.encoding among them. */
 static void values(void)
 {
     croft_length capacity = room();
@@ -528,7 +528,7 @@ static int stops(void)
 
 /* One case for the arithmetic. Adding, taking away, multiplying, negating
    and dividing must stop exactly when the answer doesn't fit, and otherwise
-   give what Std.Numbers' checked arithmetic gives. */
+   give what std.numbers' checked arithmetic gives. */
 static void arithmetic(void)
 {
     croft_int checked = 0;

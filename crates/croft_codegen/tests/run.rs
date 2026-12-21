@@ -23,7 +23,7 @@ fn gives_every_name_its_own_c_name() {
 }
 
 /// The C written for names with letters past ASCII is ASCII only: gcc and
-/// z88dk can't build a name like `croft_check_field_Names_Box_año`, though
+/// z88dk can't build a name like `croft_check_field_names_Box_año`, though
 /// clang can.
 #[test]
 fn writes_c_names_in_ascii() {
@@ -66,7 +66,7 @@ fn prints_through_the_console() {
     fs::remove_dir_all(output).ok();
 }
 
-/// Std.Files through StdioFiles: the file is written, read back and removed,
+/// std.files through StdioFiles: the file is written, read back and removed,
 /// and reading it again stops the program with `NotFound`.
 #[test]
 fn reads_and_writes_files() {
@@ -105,7 +105,7 @@ fn reads_and_writes_files() {
         String::from_utf8_lossy(&ran.stdout),
         "first line, then more\n70\nlonger than 50\n"
     );
-    assert_eq!(String::from_utf8_lossy(&ran.stderr), "Std.Files.NotFound\n");
+    assert_eq!(String::from_utf8_lossy(&ran.stderr), "std.files.NotFound\n");
 
     assert!(!output.join("notes.txt").exists());
     fs::remove_dir_all(output).ok();
@@ -172,7 +172,7 @@ fn rolls_through(folder: &Path) {
     assert_ne!(first.stdout, second.stdout);
 }
 
-/// Std.Random through SeededRandom, whose seed mixes in the process, so
+/// std.random through SeededRandom, whose seed mixes in the process, so
 /// runs in the same second still differ.
 #[test]
 fn rolls_within_range() {
@@ -184,7 +184,7 @@ fn rolls_within_range() {
     fs::remove_dir_all(output).ok();
 }
 
-/// Std.Random through SystemRandom, which reads the operating system's
+/// std.random through SystemRandom, which reads the operating system's
 /// random numbers.
 #[test]
 fn rolls_through_the_system() {
@@ -299,13 +299,13 @@ fn lists_the_names_in_a_folder() {
 
     let full = run("many");
     assert_eq!(full.status.code(), Some(1));
-    assert_eq!(String::from_utf8_lossy(&full.stderr), "Std.Files.NoRoom\n");
+    assert_eq!(String::from_utf8_lossy(&full.stderr), "std.files.NoRoom\n");
 
     let missing = run("missing");
     assert_eq!(missing.status.code(), Some(1));
     assert_eq!(
         String::from_utf8_lossy(&missing.stderr),
-        "Std.Files.NotFound\n"
+        "std.files.NotFound\n"
     );
 
     fs::remove_dir_all(output).ok();
@@ -369,7 +369,7 @@ fn lists_folders_with_long_names() {
     let too_long = run(&deep);
     assert_eq!(
         String::from_utf8_lossy(&too_long.stderr),
-        "Std.Files.Unreadable\n"
+        "std.files.Unreadable\n"
     );
     assert_eq!(too_long.status.code(), Some(1));
 
@@ -378,7 +378,7 @@ fn lists_folders_with_long_names() {
 
     if fs::write(output.join("wide").join("日".repeat(200)), "").is_ok() {
         let wide = run("wide");
-        assert_eq!(String::from_utf8_lossy(&wide.stderr), "Std.Files.NoRoom\n");
+        assert_eq!(String::from_utf8_lossy(&wide.stderr), "std.files.NoRoom\n");
         assert_eq!(wide.status.code(), Some(1));
     }
 
@@ -440,7 +440,7 @@ fn makes_folders_and_copies_files() {
     assert_eq!(missing.status.code(), Some(1));
     assert_eq!(
         String::from_utf8_lossy(&missing.stderr),
-        "Std.Files.NotFound\n"
+        "std.files.NotFound\n"
     );
 
     fs::remove_dir_all(output).ok();
@@ -506,7 +506,7 @@ fn sizes_reads_parts_of_and_renames_files() {
     };
 
     let printed = |text: &str| (format!("{text}\n"), String::new());
-    let failed = |error: &str| (String::new(), format!("Std.Files.{error}\n"));
+    let failed = |error: &str| (String::new(), format!("std.files.{error}\n"));
 
     assert_eq!(run("size", "hello.txt"), printed("11"));
     assert_eq!(run("size", "empty.txt"), printed("0"));
@@ -536,7 +536,7 @@ fn sizes_reads_parts_of_and_renames_files() {
     fs::remove_dir_all(output).ok();
 }
 
-/// Std.Files's open files: a file is read in parts with one open, a closed
+/// std.files's open files: a file is read in parts with one open, a closed
 /// `File` reads nothing even once another file takes its place, and `open`
 /// fails with `NoRoom` once the adapter has all the files open it keeps.
 #[test]
@@ -581,7 +581,7 @@ fn reads_open_files_in_parts() {
         )
     };
 
-    let failed = |printed: &str, error: &str| (printed.to_string(), format!("Std.Files.{error}\n"));
+    let failed = |printed: &str, error: &str| (printed.to_string(), format!("std.files.{error}\n"));
 
     assert_eq!(
         run("parts", "hello.txt"),
@@ -680,7 +680,7 @@ fn never_opens_a_fifo() {
     for operation in ["size", "read", "part", "copy", "copy_to", "write", "append"] {
         assert_eq!(
             run(operation),
-            (String::new(), "Std.Files.Unreadable\n".to_string()),
+            (String::new(), "std.files.Unreadable\n".to_string()),
             "`{operation}` on the FIFO"
         );
     }
@@ -749,8 +749,8 @@ fn tells_a_missing_file_from_one_it_may_not_open() {
         )
     };
 
-    let failed = |error: &str| (String::new(), format!("Std.Files.{error}\n"));
-    let there = |error: &str| ("there\n".to_string(), format!("Std.Files.{error}\n"));
+    let failed = |error: &str| (String::new(), format!("std.files.{error}\n"));
+    let there = |error: &str| ("there\n".to_string(), format!("std.files.{error}\n"));
 
     assert_eq!(
         run("read", "open.txt"),
@@ -838,14 +838,14 @@ fn fails_instead_of_cutting_paths_and_arguments_short() {
     let with_nul = run(&[]);
     assert_eq!(
         String::from_utf8_lossy(&with_nul.stderr),
-        "Std.Files.Unreadable\n"
+        "std.files.Unreadable\n"
     );
     assert_eq!(with_nul.status.code(), Some(1));
 
     let too_long = run(&["a".repeat(300)]);
     assert_eq!(
         String::from_utf8_lossy(&too_long.stderr),
-        "Std.Files.Unreadable\n"
+        "std.files.Unreadable\n"
     );
     assert_eq!(too_long.status.code(), Some(1));
 
@@ -930,7 +930,7 @@ fn writes_files_safely_beside_others() {
     fs::write(output.join("note.tx~"), "mine").expect("a file");
     assert_eq!(
         run("note.txt"),
-        (String::new(), "Std.Files.Unreadable\n".to_string())
+        (String::new(), "std.files.Unreadable\n".to_string())
     );
     assert_eq!(read("note.txt"), "old");
     assert_eq!(read("note.tx~"), "mine");
@@ -949,7 +949,7 @@ fn writes_files_safely_beside_others() {
     symlink("gone.txt", output.join("dangling.txt")).expect("a link");
     assert_eq!(
         run("dangling.txt"),
-        (String::new(), "Std.Files.NotFound\n".to_string())
+        (String::new(), "std.files.NotFound\n".to_string())
     );
     assert!(!output.join("gone.txt").exists());
     assert!(fs::symlink_metadata(output.join("dangling.txt")).is_ok());
@@ -1023,7 +1023,7 @@ fn copies_files_safely_onto_others() {
 
     let run = |from: &str, to: &str| run_limited("unlimited", from, to);
     let copied = ("copied\n".to_string(), String::new());
-    let failed = |error: &str| (String::new(), format!("Std.Files.{error}\n"));
+    let failed = |error: &str| (String::new(), format!("std.files.{error}\n"));
     let read = |name: &str| fs::read_to_string(output.join(name)).expect("a file");
     let mode = |name: &str| {
         fs::metadata(output.join(name))
@@ -1513,7 +1513,7 @@ fn keeps_what_a_type_holds_in_the_size_its_arguments_give() {
         "{header}"
     );
     assert!(
-        header.contains("} Visitors_Pair_String_where_Length_0_50_Int;"),
+        header.contains("} visitors_Pair_String_where_Length_0_50_Int;"),
         "{header}"
     );
 
@@ -1533,14 +1533,14 @@ fn calls_functions_held_as_values() {
     let header = fs::read_to_string(output.join("program.h")).expect("program.h");
 
     assert!(
-        header.contains("typedef void (*Ferries_Fare)(croft_int p_miles, croft_int *out);"),
+        header.contains("typedef void (*ferries_Fare)(croft_int p_miles, croft_int *out);"),
         "{header}"
     );
     assert!(
-        header.contains("void Ferries_hello(croft_string_view p_name, croft_text_40 *out);"),
+        header.contains("void ferries_hello(croft_string_view p_name, croft_text_40 *out);"),
         "{header}"
     );
-    assert!(header.contains("    Ferries_Fare fare;"), "{header}");
+    assert!(header.contains("    ferries_Fare fare;"), "{header}");
 
     fs::remove_dir_all(output).ok();
 }
@@ -1747,9 +1747,9 @@ fn copies_large_values_in_parts() {
     let program = fs::read_to_string(output.join("program.c")).expect("program.c");
 
     for copy in [
-        "croft_copy_Parts_Note",
-        "croft_copy_option_Parts_Note",
-        "croft_copy_Parts_Message",
+        "croft_copy_parts_Note",
+        "croft_copy_option_parts_Note",
+        "croft_copy_parts_Message",
     ] {
         assert!(
             program.contains(&format!("void {copy}(")),
@@ -1773,7 +1773,7 @@ fn calls_operations_held_as_values() {
 
     assert!(
         header.contains(
-            "typedef void (*Park_Kernel_Handler)(const Park_DinosaurId *p_id, croft_string *out);"
+            "typedef void (*park_Kernel_Handler)(const park_DinosaurId *p_id, croft_string *out);"
         ),
         "{header}"
     );
@@ -1795,13 +1795,13 @@ fn runs_lists_as_chains() {
 
     assert!(
         header.contains(
-            "void Shop_noted(const Shop_Order *p_order, const croft_next *p_next, croft_result_int_error *out);"
+            "void shop_noted(const shop_Order *p_order, const croft_next *p_next, croft_result_int_error *out);"
         ),
         "{header}"
     );
     assert!(
         header.contains(
-            "void Shop_Weigh_next(croft_string_view p_given0, croft_int p_given1, const croft_next *p_chain, croft_int *out);"
+            "void shop_Weigh_next(croft_string_view p_given0, croft_int p_given1, const croft_next *p_chain, croft_int *out);"
         ),
         "{header}"
     );
@@ -1829,7 +1829,7 @@ fn copies_what_closures_read() {
     );
     assert!(
         header.contains(
-            "void Greet_hello_as_Greet_Greeting(const void *p_captured, croft_string_view p_name, croft_text_80 *out);"
+            "void greet_hello_as_greet_Greeting(const void *p_captured, croft_string_view p_name, croft_text_80 *out);"
         ),
         "{header}"
     );
@@ -1907,7 +1907,7 @@ fn writes_a_one_line_constraint_into_its_check() {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/constraints");
     let output = generate(&source, "test", "constraint_lines");
     let program = fs::read_to_string(output.join("program.c")).expect("program.c");
-    let check = function_body(&program, "void croft_check_Clinic_Dosage(");
+    let check = function_body(&program, "void croft_check_clinic_Dosage(");
 
     assert!(
         check.contains(
@@ -1915,13 +1915,13 @@ fn writes_a_one_line_constraint_into_its_check() {
         ),
         "{check}"
     );
-    assert!(check.contains("Clinic_Gentle(&(*p_value), &t);"), "{check}");
-    assert!(!program.contains("Clinic_Ordered("), "{program}");
+    assert!(check.contains("clinic_Gentle(&(*p_value), &t);"), "{check}");
+    assert!(!program.contains("clinic_Ordered("), "{program}");
 
     // Comparing two whole `croft_int`s costs more at each use than a call.
-    let span = function_body(&program, "void Clinic_span(");
+    let span = function_body(&program, "void clinic_span(");
     assert!(
-        span.contains("Clinic_AtLeast(p_high, p_low, &t);"),
+        span.contains("clinic_AtLeast(p_high, p_low, &t);"),
         "{span}"
     );
 
@@ -2308,7 +2308,7 @@ fn keeps_strings_without_a_length_in_the_targets_size() {
     fs::remove_dir_all(output).ok();
 }
 
-/// Std.Http's URL takes up to 1024 characters, but is borrowed for the call,
+/// std.http's URL takes up to 1024 characters, but is borrowed for the call,
 /// so every other string, the headers of a `Response` among them, keeps the
 /// target's `strings_length`.
 #[test]
@@ -2324,7 +2324,7 @@ fn keeps_strings_short_beside_a_long_url() {
 
     let header = fs::read_to_string(output.join("program.h")).expect("program.h");
     assert!(!header.contains("croft_text_1024"), "{header}");
-    assert!(header.contains("void Std_Http_CurlHttp_get(croft_string_view p_url,"));
+    assert!(header.contains("void std_http_CurlHttp_get(croft_string_view p_url,"));
 
     fs::remove_dir_all(output).ok();
 }
@@ -2350,7 +2350,7 @@ fn stops_with_the_error_when_the_domain_fails() {
         .expect("the program runs");
 
     assert_eq!(ran.status.code(), Some(1));
-    assert_eq!(String::from_utf8_lossy(&ran.stderr), "Shop.Closed\n");
+    assert_eq!(String::from_utf8_lossy(&ran.stderr), "shop.Closed\n");
     assert_eq!(String::from_utf8_lossy(&ran.stdout), "");
     fs::remove_dir_all(output).ok();
 }
@@ -2581,7 +2581,7 @@ fn writes_string_literals_straight_into_results() {
     let output = generate(&source, "test", "borrowed_strings_c");
     let c = fs::read_to_string(output.join("program.c")).expect("program.c");
 
-    let start = c.find("void Words_name_of(").expect("name_of");
+    let start = c.find("void words_name_of(").expect("name_of");
     let body = &c[start..start + c[start..].find("\n}\n").expect("its end")];
 
     assert!(
@@ -2617,7 +2617,7 @@ fn reports_sizes_for_a_target() {
     let program = support::check_program(&source);
     let report = croft_codegen::size_report(&program, "test").expect("a report");
 
-    let note = report.types.iter().find(|ty| ty.name == "Hints.Note");
+    let note = report.types.iter().find(|ty| ty.name == "hints.Note");
 
     assert!(note.is_some_and(|note| note.in_memory > 0), "{report:?}");
     assert!(!report.frames.is_empty(), "{report:?}");
@@ -2639,7 +2639,7 @@ fn sizes_strings_from_where_they_come_from() {
     let output = generate(&source, "test", "bounded_strings_c");
     let c = fs::read_to_string(output.join("program.c")).expect("program.c");
 
-    let start = c.find("void Words_words(").expect("words");
+    let start = c.find("void words_words(").expect("words");
     let body = &c[start..start + c[start..].find("\n}\n").expect("its end")];
 
     // Each part is borrowed from the lowered line, and copied only to be
@@ -2649,9 +2649,9 @@ fn sizes_strings_from_where_they_come_from() {
     assert!(!body.contains("croft_string t"), "{body}");
 
     // Results are as long as what the body gives back, or their own `Length`.
-    assert!(c.contains("void Words_noun_of(const Words_Command *p_given, croft_text_7 *out)"));
-    assert!(c.contains("void Words_second(croft_string_view p_line, croft_text_23 *out)"));
-    assert!(c.contains("void Words_code(croft_text_10 *out)"));
+    assert!(c.contains("void words_noun_of(const words_Command *p_given, croft_text_7 *out)"));
+    assert!(c.contains("void words_second(croft_string_view p_line, croft_text_23 *out)"));
+    assert!(c.contains("void words_code(croft_text_10 *out)"));
     fs::remove_dir_all(output).ok();
 }
 
@@ -2677,13 +2677,13 @@ fn sizes_bytes_from_where_they_come_from() {
     );
     assert!(header.contains("    croft_bytes_3 tag;"), "{header}");
 
-    assert!(header.contains("void Packets_magic(croft_bytes_2 *out);"));
-    assert!(header.contains("void Packets_framed(croft_bytes_view p_payload, croft_bytes_7 *out);"));
+    assert!(header.contains("void packets_magic(croft_bytes_2 *out);"));
+    assert!(header.contains("void packets_framed(croft_bytes_view p_payload, croft_bytes_7 *out);"));
     assert!(header
-        .contains("void Packets_token_of(const Packets_Message *p_given, croft_bytes_2 *out);"));
-    assert!(header.contains("void Packets_body_length(croft_bytes_view p_body, croft_int *out);"));
+        .contains("void packets_token_of(const packets_Message *p_given, croft_bytes_2 *out);"));
+    assert!(header.contains("void packets_body_length(croft_bytes_view p_body, croft_int *out);"));
     assert!(
-        header.contains("void Packets_wrapped(croft_bytes_view p_payload, croft_bytes_6 *out);")
+        header.contains("void packets_wrapped(croft_bytes_view p_payload, croft_bytes_6 *out);")
     );
     fs::remove_dir_all(output).ok();
 }
@@ -2698,7 +2698,7 @@ fn sizes_arguments_by_what_they_hold() {
 
     // The magic of a copied header goes to `body_length` where it is.
     assert!(
-        c.contains("Packets_body_length(CROFT_BYTES_VIEW(t_43.magic), &t_45);"),
+        c.contains("packets_body_length(CROFT_BYTES_VIEW(t_43.magic), &t_45);"),
         "{c}"
     );
 
@@ -2853,7 +2853,7 @@ fn copies_no_list_to_match_a_list_literal() {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/bounded_lists");
     let output = generate(&source, "test", "bounded_lists_literals_c");
     let program = fs::read_to_string(output.join("program.c")).expect("program.c");
-    let check = function_body(&program, "void Packing_Check_run(");
+    let check = function_body(&program, "void packing_Check_run(");
 
     // `words("up the") + ["ma"]`: the words' items, whole.
     assert!(check.contains("croft_list1_text_9 "), "{check}");
@@ -2893,7 +2893,7 @@ fn sizes_lists_from_where_they_come_from() {
     let header = fs::read_to_string(output.join("program.h")).expect("program.h");
 
     assert!(
-        header.contains("    croft_list3_Packing_Item items;"),
+        header.contains("    croft_list3_packing_Item items;"),
         "{header}"
     );
     assert!(header.contains("    croft_list4_int weights;"), "{header}");
@@ -2902,25 +2902,25 @@ fn sizes_lists_from_where_they_come_from() {
         "{header}"
     );
     assert!(
-        header.contains("    croft_list3_Packing_Item carrying;"),
+        header.contains("    croft_list3_packing_Item carrying;"),
         "{header}"
     );
 
-    assert!(header.contains("void Packing_starter(croft_list2_Packing_Item *out);"));
+    assert!(header.contains("void packing_starter(croft_list2_packing_Item *out);"));
     assert!(header.contains(
-        "void Packing_with_flask(const croft_list3_Packing_Item *p_items, croft_list4_Packing_Item *out);"
+        "void packing_with_flask(const croft_list3_packing_Item *p_items, croft_list4_packing_Item *out);"
     ));
     assert!(
-        header.contains("void Packing_coins_of(const Packing_Bag *p_bag, croft_list2_int *out);")
+        header.contains("void packing_coins_of(const packing_Bag *p_bag, croft_list2_int *out);")
     );
     assert!(header
-        .contains("void Packing_heavy(const croft_list4_int *p_weights, croft_list4_int *out);"));
+        .contains("void packing_heavy(const croft_list4_int *p_weights, croft_list4_int *out);"));
     assert!(header
-        .contains("void Packing_joined(const croft_list2_int *p_first, croft_list5_int *out);"));
+        .contains("void packing_joined(const croft_list2_int *p_first, croft_list5_int *out);"));
     assert!(
-        header.contains("void Packing_words(croft_string_view p_line, croft_list10_text_9 *out);")
+        header.contains("void packing_words(croft_string_view p_line, croft_list10_text_9 *out);")
     );
-    assert!(header.contains("void Packing_total(const croft_list_int *p_weights, croft_int *out);"));
+    assert!(header.contains("void packing_total(const croft_list_int *p_weights, croft_int *out);"));
 
     assert!(header
         .contains("croft_bool croft_equal_list_int(const croft_int *a, croft_length a_length,"));
@@ -3039,17 +3039,17 @@ fn makes_values_from_known_numbers_with_no_checks() {
     let program = fs::read_to_string(checked.join("program.c")).expect("program.c");
 
     for known in [
-        "Known_space(",
-        "Known_last_but_space(",
-        "Known_small(",
-        "Known_pair(",
-        "Known_started(",
+        "known_space(",
+        "known_last_but_space(",
+        "known_small(",
+        "known_pair(",
+        "known_started(",
     ] {
         let body = function_body(&program, &format!("void {known}"));
         assert!(!body.to_lowercase().contains("check"), "{body}");
     }
 
-    for given in ["Known_any_tile(", "Known_any_small(", "Known_any_pair("] {
+    for given in ["known_any_tile(", "known_any_small(", "known_any_pair("] {
         let body = function_body(&program, &format!("void {given}"));
         assert!(body.to_lowercase().contains("check"), "{body}");
     }
@@ -3070,39 +3070,39 @@ fn fills_in_known_constant_values_with_initialisers() {
     let program = fs::read_to_string(checked.join("program.c")).expect("program.c");
 
     for line in [
-        "Constants_Tile Constants_BRICK = { 128 };",
-        "Constants_Tile Constants_ROOF = { 130 };",
-        "Constants_Paint Constants_WALLS = { Constants_Colour_Red, Constants_Colour_Blue };",
-        "Constants_Paint Constants_SAME = { Constants_Colour_Red, Constants_Colour_Blue };",
-        "Constants_Flags Constants_FLAGS = { { 5 } };",
-        "Constants_Brush Constants_BRUSH = { { Constants_Colour_Red, Constants_Colour_Blue }, { 128 }, 3, 250, { { 5 } } };",
-        "Constants_Area Constants_WHOLE = { 4, 36 };",
-        "croft_bool Constants_ON = 1;",
-        "Constants_Colour Constants_START = Constants_Colour_Blue;",
-        "Constants_Paint Constants_MADE;",
-        "Constants_Named Constants_NAMED;",
-        "Constants_Label Constants_LABEL = { { 3, \"Red\" }, 2 };",
-        "croft_text_20 Constants_TITLE = { 15, \"Crypt \\\"one\\\"\\? \\303\\251\" };",
-        "croft_text_5 Constants_FULL = { 5, { 'H', 'e', 'l', 'l', 'o' } };",
-        "croft_string Constants_NOTHING = { 0, { 0 } };",
-        "croft_bytes_20 Constants_MAP = { 18, {\n    128, 128, 128, 128, 128, 128, 128, 128, 128, 129, 129, 129, 129, 129, 129, 128,\n    0, 255\n} };",
-        "croft_bytes_20 Constants_SAME_MAP = { 18, {",
-        "croft_bytes Constants_NO_BYTES = { 0, { 0 } };",
-        "croft_text_20 Constants_JOINED;",
+        "constants_Tile constants_BRICK = { 128 };",
+        "constants_Tile constants_ROOF = { 130 };",
+        "constants_Paint constants_WALLS = { constants_Colour_Red, constants_Colour_Blue };",
+        "constants_Paint constants_SAME = { constants_Colour_Red, constants_Colour_Blue };",
+        "constants_Flags constants_FLAGS = { { 5 } };",
+        "constants_Brush constants_BRUSH = { { constants_Colour_Red, constants_Colour_Blue }, { 128 }, 3, 250, { { 5 } } };",
+        "constants_Area constants_WHOLE = { 4, 36 };",
+        "croft_bool constants_ON = 1;",
+        "constants_Colour constants_START = constants_Colour_Blue;",
+        "constants_Paint constants_MADE;",
+        "constants_Named constants_NAMED;",
+        "constants_Label constants_LABEL = { { 3, \"Red\" }, 2 };",
+        "croft_text_20 constants_TITLE = { 15, \"Crypt \\\"one\\\"\\? \\303\\251\" };",
+        "croft_text_5 constants_FULL = { 5, { 'H', 'e', 'l', 'l', 'o' } };",
+        "croft_string constants_NOTHING = { 0, { 0 } };",
+        "croft_bytes_20 constants_MAP = { 18, {\n    128, 128, 128, 128, 128, 128, 128, 128, 128, 129, 129, 129, 129, 129, 129, 128,\n    0, 255\n} };",
+        "croft_bytes_20 constants_SAME_MAP = { 18, {",
+        "croft_bytes constants_NO_BYTES = { 0, { 0 } };",
+        "croft_text_20 constants_JOINED;",
     ] {
         assert!(program.contains(line), "{line}\n{program}");
     }
 
     let init = function_body(&program, "void croft_init(void)");
-    assert!(init.contains("Constants_MADE = "), "{init}");
-    assert!(init.contains("Constants_JOINED = "), "{init}");
-    assert!(init.contains("Constants_NAMED = "), "{init}");
-    assert!(!init.contains("Constants_LABEL"), "{init}");
-    assert!(!init.contains("Constants_TITLE"), "{init}");
-    assert!(!init.contains("Constants_MAP"), "{init}");
-    assert!(!init.contains("Constants_WALLS"), "{init}");
-    assert!(!init.contains("Constants_BRICK"), "{init}");
-    assert!(!init.contains("Constants_ROOF"), "{init}");
+    assert!(init.contains("constants_MADE = "), "{init}");
+    assert!(init.contains("constants_JOINED = "), "{init}");
+    assert!(init.contains("constants_NAMED = "), "{init}");
+    assert!(!init.contains("constants_LABEL"), "{init}");
+    assert!(!init.contains("constants_TITLE"), "{init}");
+    assert!(!init.contains("constants_MAP"), "{init}");
+    assert!(!init.contains("constants_WALLS"), "{init}");
+    assert!(!init.contains("constants_BRICK"), "{init}");
+    assert!(!init.contains("constants_ROOF"), "{init}");
 
     fs::remove_dir_all(checked).ok();
 }
@@ -3121,15 +3121,15 @@ fn leaves_out_checks_every_call_is_known_to_keep() {
     let program = fs::read_to_string(checked.join("program.c")).expect("program.c");
 
     for known in [
-        "void Tiles_known_only(",
-        "void Tiles_even_only(",
-        "void Tiles_Pictures_load_tile(",
+        "void tiles_known_only(",
+        "void tiles_even_only(",
+        "void tiles_Pictures_load_tile(",
     ] {
         let body = function_body(&program, known);
         assert!(!body.contains("CROFT_CHECK"), "{body}");
     }
 
-    let body = function_body(&program, "void Tiles_any_tile(");
+    let body = function_body(&program, "void tiles_any_tile(");
     assert!(body.contains("OwnTile"), "{body}");
 
     fs::remove_dir_all(checked).ok();
@@ -3146,7 +3146,7 @@ fn takes_the_range_of_a_call_into_a_plain_let() {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/call_ranges");
     let checked = generate(&source, "test", "call_ranges_c");
     let program = fs::read_to_string(checked.join("program.c")).expect("program.c");
-    let run = function_body(&program, "void Rolls_Check_run(");
+    let run = function_body(&program, "void rolls_Check_run(");
 
     assert!(run.contains("croft_u8 v_rolled;"), "{run}");
     assert!(
@@ -3166,7 +3166,7 @@ fn reads_known_places_with_no_test() {
     let checked = generate(&source, "test", "known_places_c");
     let checked_c = fs::read_to_string(checked.join("program.c")).expect("program.c");
 
-    let moved = function_body(&checked_c, "void Places_Check_moved(");
+    let moved = function_body(&checked_c, "void places_Check_moved(");
     assert!(moved.contains("t = v_bodies.items[v_i];"), "{moved}");
     assert!(moved.contains("v_bodies.items[at] = t_3;"), "{moved}");
     assert!(!moved.contains("no place to set at"), "{moved}");
@@ -3174,23 +3174,23 @@ fn reads_known_places_with_no_test() {
 
     // A counter past the fewest items still gives back the fallback.
     // Its argument check, written at its start, reads the length too.
-    let total = function_body(&checked_c, "void Places_Check_total(");
+    let total = function_body(&checked_c, "void places_Check_total(");
     let tested = (total.lines())
         .filter(|line| !line.trim().starts_with("CROFT_CHECK("))
         .filter(|line| line.contains(".length"))
         .count();
     assert_eq!(tested, 1, "{total}");
 
-    let field = function_body(&checked_c, "void Places_Check_named(");
+    let field = function_body(&checked_c, "void places_Check_named(");
     assert!(field.contains("= (*p_pair).items.items[0];"), "{field}");
 
-    let doubled = function_body(&checked_c, "void Places_Check_doubled(");
+    let doubled = function_body(&checked_c, "void places_Check_doubled(");
     assert!(!doubled.contains("no place to set at"), "{doubled}");
     assert!(!doubled.contains("croft_option"), "{doubled}");
 
     // A list a function gave back has the places its result's `Length`
     // says; only the read past them keeps its option.
-    let returned = function_body(&checked_c, "void Places_Check_returned(");
+    let returned = function_body(&checked_c, "void places_Check_returned(");
     assert!(!returned.contains("no place to set at"), "{returned}");
     assert_eq!(
         returned.matches("croft_option_int ").count(),
@@ -3227,7 +3227,7 @@ fn reads_places_past_the_room() {
         }
 
         // The port is still asked, though its answer isn't needed.
-        let asked = function_body(&program, "void Places_Check_asked(");
+        let asked = function_body(&program, "void places_Check_asked(");
         assert!(asked.contains("croft_argument_count()"), "{asked}");
 
         if has_c_compiler() {
@@ -3410,7 +3410,7 @@ fn copies_no_list_to_add_to_it() {
     let output = generate(&source, "test", "appends_c");
     let program = fs::read_to_string(output.join("program.c")).expect("program.c");
 
-    let check = function_body(&program, "void Appends_Check_run(");
+    let check = function_body(&program, "void appends_Check_run(");
 
     assert!(
         check.contains("        t.items[t.length] = (v_i * 2);"),
@@ -3450,7 +3450,7 @@ fn copies_no_map_or_set_to_change_it() {
     let output = generate(&source, "test", "changes_in_place_c");
     let program = fs::read_to_string(output.join("program.c")).expect("program.c");
 
-    let check = function_body(&program, "void Changes_Check_run(");
+    let check = function_body(&program, "void changes_Check_run(");
 
     // Every map and set the service keeps, and no line copying one into another.
     let kept: Vec<&str> = (check.lines())
@@ -3496,14 +3496,14 @@ fn shares_temporaries_between_early_returns() {
     let output = generate(&source, "test", "early_returns_c");
     let c = fs::read_to_string(output.join("program.c")).expect("program.c");
 
-    let start = c.find("void Orders_read(").expect("read");
+    let start = c.find("void orders_read(").expect("read");
     let body = &c[start..start + c[start..].find("\n}\n").expect("its end")];
 
     assert!(
-        body.contains("(*out).value.tag = Orders_Order_Wait;"),
+        body.contains("(*out).value.tag = orders_Order_Wait;"),
         "{body}"
     );
-    assert!(!body.contains("Orders_Order t"), "{body}");
+    assert!(!body.contains("orders_Order t"), "{body}");
     fs::remove_dir_all(output).ok();
 }
 
@@ -3987,8 +3987,8 @@ fn checks_a_result_range_wherever_the_function_gives_it_back() {
     let program = fs::read_to_string(checked.join("program.c")).expect("program.c");
 
     for line in [
-        "Ranges_capped(p_a, &t);\n    (*out) = ((t * 3000) + 1);",
-        "Ranges_capped(p_a, &t);\n    (*out) = croft_int_multiply(t, 300000000L);",
+        "ranges_capped(p_a, &t);\n    (*out) = ((t * 3000) + 1);",
+        "ranges_capped(p_a, &t);\n    (*out) = croft_int_multiply(t, 300000000L);",
     ] {
         assert!(program.contains(line), "program.c lacks {line}");
     }
@@ -4034,14 +4034,14 @@ fn checks_a_result_range_wherever_the_function_gives_it_back() {
     fs::remove_dir_all(checked).ok();
 }
 
-/// Std.Time's days_between and add_days, on every date a Date holds,
+/// std.time's days_between and add_days, on every date a Date holds,
 /// is_leap_year on every year, and a clock written in Croft.
 #[test]
 fn counts_days_on_the_calendar() {
     run_program("dates");
 }
 
-/// Std.Time's SystemClock reads the machine's clock, and a date past 9999
+/// std.time's SystemClock reads the machine's clock, and a date past 9999
 /// or a day its month doesn't have stops the program.
 #[test]
 fn reads_the_system_clock() {
@@ -4112,7 +4112,7 @@ fn reads_the_system_clock() {
     fs::remove_dir_all(output).ok();
 }
 
-/// Std.Text's replace, index_of, lines, repeat, padding and join.
+/// std.text's replace, index_of, lines, repeat, padding and join.
 #[test]
 fn runs_more_text_methods() {
     run_program("more_text");
@@ -4130,7 +4130,7 @@ fn writes_floats_as_text() {
     run_program("float_text");
 }
 
-/// Std.Text's code_at, from_code, to_hex, from_hex, to_decimal and trim,
+/// std.text's code_at, from_code, to_hex, from_hex, to_decimal and trim,
 /// and a character code past 255 stopping the program.
 #[test]
 fn reads_and_writes_character_codes_and_hexadecimal() {
@@ -4194,7 +4194,7 @@ fn stops_searching_lists_at_the_answer() {
     let c = fs::read_to_string(output.join("program.c")).expect("program.c");
 
     let function = |name: &str| {
-        let start = c.find(&format!("void Searches_{name}(")).expect(name);
+        let start = c.find(&format!("void searches_{name}(")).expect(name);
         let end = start + c[start..].find("\n}\n").expect("the function's end");
         c[start..end].to_string()
     };
@@ -4272,13 +4272,13 @@ fn sorts_with_one_merge_sort_function_for_each_item_type() {
         c[start..start + c[start..].find("\n}\n").expect("its end")].to_string()
     };
 
-    let by_key = body("Sorting_by_key");
+    let by_key = body("sorting_by_key");
 
     assert!(by_key.contains("croft_order_int(keys, "), "{by_key}");
     assert!(!by_key.contains("while"), "{by_key}");
     assert!(!c.contains("held"), "{c}");
 
-    let in_order = body("Sorting_in_order");
+    let in_order = body("sorting_in_order");
 
     assert!(in_order.contains("croft_sort_int("), "{in_order}");
     assert!(!in_order.contains("croft_length order"), "{in_order}");
@@ -4306,8 +4306,8 @@ fn counts_the_arrays_a_sort_takes_in_the_frame() {
             .map(|frame| frame.bytes)
     };
 
-    assert_eq!(frame("Sorting_by_key"), Some(5504), "{report:?}");
-    assert_eq!(frame("Sorting_in_order"), Some(4004), "{report:?}");
+    assert_eq!(frame("sorting_by_key"), Some(5504), "{report:?}");
+    assert_eq!(frame("sorting_in_order"), Some(4004), "{report:?}");
 }
 
 /// `croft size` lays values out as the target says: packed with 2-byte
@@ -4332,10 +4332,10 @@ fn lays_out_values_as_the_target_says() {
 
     let expected = |flag, holder, mixed, named, string| {
         let types = [
-            ("Layout.Flag", flag),
-            ("Layout.Holder", holder),
-            ("Layout.Mixed", mixed),
-            ("Layout.Named", named),
+            ("layout.Flag", flag),
+            ("layout.Holder", holder),
+            ("layout.Mixed", mixed),
+            ("layout.Named", named),
         ];
 
         (
@@ -4623,13 +4623,13 @@ fn leaves_out_operations_and_functions_nothing_calls() {
     let header = fs::read_to_string(output.join("program.h")).expect("the header");
 
     for name in [
-        "Docks_HarbourCrane_lower",
-        "croft_check_Docks_HarbourCrane_lower",
-        "croft_check_contract_Docks_HarbourCrane_lower",
-        "croft_check_range_Docks_HarbourCrane_lower",
-        "Docks_unloaded",
-        "croft_check_Docks_unloaded",
-        "Docks_Scales_zeroed",
+        "docks_HarbourCrane_lower",
+        "croft_check_docks_HarbourCrane_lower",
+        "croft_check_contract_docks_HarbourCrane_lower",
+        "croft_check_range_docks_HarbourCrane_lower",
+        "docks_unloaded",
+        "croft_check_docks_unloaded",
+        "docks_Scales_zeroed",
     ] {
         let defined = format!("{name}(");
 
@@ -4638,12 +4638,12 @@ fn leaves_out_operations_and_functions_nothing_calls() {
     }
 
     assert!(
-        program.contains("void Docks_HarbourCrane_lift("),
+        program.contains("void docks_HarbourCrane_lift("),
         "{program}"
     );
     // Its one call checks the weight itself, written where it calls.
     assert!(
-        program.contains("\"Crane.lift: weight must satisfy Range(1, 40)\");\n    Docks_HarbourCrane_lift(v_weight, "),
+        program.contains("\"Crane.lift: weight must satisfy Range(1, 40)\");\n    docks_HarbourCrane_lift(v_weight, "),
         "{program}"
     );
     assert!(!program.contains("croft_check_"), "{program}");
@@ -4667,10 +4667,10 @@ fn keeps_exported_functions_nothing_in_croft_calls() {
     let header = fs::read_to_string(output.join("program.h")).expect("the header");
 
     for name in [
-        "Docks_weigh(",
-        "Docks_label(",
-        "Docks_tared(",
-        "Docks_Scales_reading(",
+        "docks_weigh(",
+        "docks_label(",
+        "docks_tared(",
+        "docks_Scales_reading(",
     ] {
         assert!(header.contains(name), "{name} in {header}");
     }
@@ -4737,7 +4737,7 @@ fn keeps_exported_functions_nothing_in_croft_calls() {
 }
 
 /// What a standard context exports is for the Croft that uses it, so a
-/// function of Std.Time the program never calls stays out of program.c.
+/// function of std.time the program never calls stays out of program.c.
 #[test]
 fn leaves_out_standard_functions_nothing_calls() {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/std_type_arguments");
@@ -4745,7 +4745,7 @@ fn leaves_out_standard_functions_nothing_calls() {
 
     let program = fs::read_to_string(output.join("program.c")).expect("the program");
 
-    assert!(!program.contains("Std_Time_add_days("), "{program}");
+    assert!(!program.contains("std_time_add_days("), "{program}");
 
     fs::remove_dir_all(output).ok();
 }
@@ -4867,7 +4867,7 @@ fn works_out_fallbacks_only_when_needed() {
     let c = fs::read_to_string(output.join("program.c")).expect("program.c");
 
     let function = |name: &str| {
-        let start = c.find(&format!("void Fallbacks_{name}(")).expect(name);
+        let start = c.find(&format!("void fallbacks_{name}(")).expect(name);
         let end = start + c[start..].find("\n}\n").expect("the function's end");
         c[start..end].to_string()
     };
@@ -4924,7 +4924,7 @@ fn looks_a_key_up_once_to_update_it() {
     let c = fs::read_to_string(output.join("program.c")).expect("program.c");
 
     let function = |name: &str| {
-        let start = c.find(&format!("\nvoid Updates_{name}(")).expect(name);
+        let start = c.find(&format!("\nvoid updates_{name}(")).expect(name);
         let end = start + c[start..].find("\n}\n").expect("the function's end");
         c[start..end].to_string()
     };
@@ -4958,7 +4958,7 @@ fn looks_a_key_up_once_to_update_it() {
     // Only the `full` target calls `overfill`, so only its C has it.
     let output = generate(&source, "full", "map_updates_full");
     let c = fs::read_to_string(output.join("program.c")).expect("program.c");
-    let start = c.find("\nvoid Updates_Check_overfill(").expect("overfill");
+    let start = c.find("\nvoid updates_Check_overfill(").expect("overfill");
     let end = start + c[start..].find("\n}\n").expect("the function's end");
     let overfill = &c[start..end];
 
@@ -5010,7 +5010,7 @@ fn keeps_the_size_an_option_map_gives() {
     let output = generate(&source, "test", "option_map_sizes_c");
     let c = fs::read_to_string(output.join("program.c")).expect("program.c");
 
-    let start = c.find("void Maps_Check_line(").expect("line");
+    let start = c.find("void maps_Check_line(").expect("line");
     let end = start + c[start..].find("\n}\n").expect("the function's end");
     let line = &c[start..end];
 
@@ -5448,7 +5448,7 @@ fn reads_environment_variables() {
     fs::remove_dir_all(checked).ok();
 }
 
-/// Std.Encoding's hex, base64 and percent-encoding there and back, and the
+/// std.encoding's hex, base64 and percent-encoding there and back, and the
 /// CRC-16/CCITT-FALSE and CRC-32 check values.
 #[test]
 fn encodes_and_decodes_hex_base64_and_percents() {
@@ -5456,8 +5456,8 @@ fn encodes_and_decodes_hex_base64_and_percents() {
 }
 
 /// `from_hex` and `to_hex` read and write bytes in a context that imports
-/// them from Std.Encoding, and whole numbers in one that imports them from
-/// Std.Text, in the same program.
+/// them from std.encoding, and whole numbers in one that imports them from
+/// std.text, in the same program.
 #[test]
 fn reads_hex_as_each_context_imports_it() {
     run_program("hex_both");
@@ -5502,7 +5502,7 @@ fn calls_methods_on_constants() {
 }
 
 /// Built-in standard types written with their standard context in front,
-/// `Std.Collections.Map<String, Int>`, work wherever a type is written.
+/// `std.collections.Map<String, Int>`, work wherever a type is written.
 #[test]
 fn writes_built_in_standard_types_with_their_context_in_front() {
     if !has_c_compiler() {
@@ -5528,8 +5528,8 @@ fn writes_built_in_standard_types_with_their_context_in_front() {
     fs::remove_dir_all(output).ok();
 }
 
-/// Standard names written in full, such as `Std.Time.Date` and
-/// `Std.Files.FileError.NotFound`, build and run with no import, which
+/// Standard names written in full, such as `std.time.Date` and
+/// `std.files.FileError.NotFound`, build and run with no import, which
 /// brings in the standard contexts written in Croft they name.
 #[test]
 fn runs_standard_names_written_in_full_with_no_import() {
@@ -5932,7 +5932,7 @@ fn a_z88dk_target_is_not_built_with_a_whole_float_it_cant_hold() {
     fs::remove_dir_all(&folder).ok();
     fs::create_dir_all(&folder).unwrap();
 
-    let source = "context Probe\n\
+    let source = "module probe\n\
                   \n\
                   fn exact(): Float = 16777218 + 0x1000000 - 16777216\n\
                   \n\
@@ -5971,7 +5971,7 @@ fn a_z88dk_target_is_built_with_a_whole_float_written_with_an_exponent() {
     fs::remove_dir_all(&folder).ok();
     fs::create_dir_all(&folder).unwrap();
 
-    let source = "context Probe\n\
+    let source = "module probe\n\
                   \n\
                   fn far(x: Float): Float = x * -1.6777217e7 + 1e9\n\
                   \n\
@@ -6052,21 +6052,21 @@ fn writes_records_in_place() {
     let program = fs::read_to_string(output.join("program.c")).expect("the program");
 
     let step = (program.lines())
-        .find(|line| line.trim_start().starts_with("Moves_step(&"))
+        .find(|line| line.trim_start().starts_with("moves_step(&"))
         .expect("a call to `step`");
 
     let arguments: Vec<&str> = (step.trim().trim_end_matches(");"))
-        .trim_start_matches("Moves_step(")
+        .trim_start_matches("moves_step(")
         .split(", ")
         .collect();
 
     assert_eq!(arguments.first(), arguments.last(), "{step}");
 
-    let body = (program.split("void Moves_step(").nth(1))
+    let body = (program.split("void moves_step(").nth(1))
         .and_then(|rest| rest.split("\n}\n").next())
         .expect("the body of `step`");
 
-    assert!(!body.contains("Moves_State t"), "{body}");
+    assert!(!body.contains("moves_State t"), "{body}");
 
     let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
 
@@ -6196,7 +6196,7 @@ fn copies_no_string_to_add_to_it() {
     let output = generate(&source, "test", "string_appends_c");
     let program = fs::read_to_string(output.join("program.c")).expect("program.c");
 
-    let check = function_body(&program, "void Appending_Check_run(");
+    let check = function_body(&program, "void appending_Check_run(");
     let joins = check.matches("croft_string_join(").count();
 
     // Only `+`s that start with another string, or read the one being set,
@@ -6253,7 +6253,7 @@ fn writes_long_sums_and_constants_that_read_each_other_quickly() {
     }
 
     let source = format!(
-        "context Sums\n\n\
+        "module sums\n\n\
          error WrongAnswer\n\n\
          {constants}\n\
          fn sum(x: Int where Range(0, 9)): Int = {sum} + SQUARE_0\n\n\
@@ -6329,7 +6329,7 @@ fn finds_keys_of_large_maps_and_sets_through_a_hash_index() {
     assert!(header.contains("croft_u8 slots[128];"), "{header}");
     assert!(header.contains("croft_u16 slots[1024];"), "{header}");
 
-    let check = function_body(&program, "void Hashed_Check_colliding(");
+    let check = function_body(&program, "void hashed_Check_colliding(");
     assert!(check.contains("CROFT_SLOT("), "{check}");
 
     fs::remove_dir_all(output).ok();
@@ -6579,17 +6579,17 @@ fn keeps_constants_in_their_lengths() {
     let program = fs::read_to_string(output.join("program.c")).expect("program.c");
 
     assert!(
-        header.contains("#define Constants_WIDEST (300L)"),
+        header.contains("#define constants_WIDEST (300L)"),
         "{header}"
     );
-    assert!(header.contains("#define Constants_LAST (320L)"), "{header}");
+    assert!(header.contains("#define constants_LAST (320L)"), "{header}");
 
     let init = function_body(&program, "void croft_init(void)");
-    assert!(!init.contains("Constants_WIDEST"), "{init}");
-    assert!(!init.contains("Constants_LAST"), "{init}");
+    assert!(!init.contains("constants_WIDEST"), "{init}");
+    assert!(!init.contains("constants_LAST"), "{init}");
 
-    let at_most = function_body(&program, "void Constants_at_most(");
-    assert!(!at_most.contains("Constants_WIDEST"), "{at_most}");
+    let at_most = function_body(&program, "void constants_at_most(");
+    assert!(!at_most.contains("constants_WIDEST"), "{at_most}");
 
     fs::remove_dir_all(output).ok();
 }
@@ -6757,7 +6757,7 @@ fn keeps_values_over_64_kib_in_static_storage() {
     assert!(report.static_data > 3 * 4000000, "{}", report.static_data);
 
     let sums: Vec<&str> = (report.static_values.iter())
-        .filter(|value| value.function == "Kept_Check_sums")
+        .filter(|value| value.function == "kept_Check_sums")
         .map(|value| value.holds.as_str())
         .collect();
 
@@ -6786,9 +6786,9 @@ fn keeps_values_on_the_stack_where_calls_overlap() {
         c[start..start + end].to_string()
     };
 
-    assert!(body("Again_tripled_sum").contains("    static croft_list_int t;"));
+    assert!(body("again_tripled_sum").contains("    static croft_list_int t;"));
 
-    for name in ["Again_doubling", "Again_Checks_count", "Again_Checks_run"] {
+    for name in ["again_doubling", "again_Checks_count", "again_Checks_run"] {
         let function = body(name);
 
         assert!(function.contains("    croft_list_int t"), "{function}");
@@ -6820,9 +6820,9 @@ fn makes_a_large_result_in_its_callers_place() {
     };
 
     for name in [
-        "Kept_Check_sequence",
-        "Kept_Check_dashes",
-        "Kept_Check_tally",
+        "kept_Check_sequence",
+        "kept_Check_dashes",
+        "kept_Check_tally",
     ] {
         let function = body(name);
 
@@ -6830,8 +6830,8 @@ fn makes_a_large_result_in_its_callers_place() {
         assert!(!function.contains("croft_copy"), "{function}");
     }
 
-    assert!(body("Kept_Check_tally").contains("croft_empty_map_int_int(&(*out));"));
-    assert!(body("Kept_Check_run").contains("Kept_Check_dashes(CROFT_VIEW(t_"));
+    assert!(body("kept_Check_tally").contains("croft_empty_map_int_int(&(*out));"));
+    assert!(body("kept_Check_run").contains("kept_Check_dashes(CROFT_VIEW(t_"));
     fs::remove_dir_all(output).ok();
 
     let program = support::check_program(&source);
@@ -6898,24 +6898,24 @@ fn leaves_out_range_checks_every_call_proves() {
     let program = fs::read_to_string(checked.join("program.c")).expect("program.c");
 
     // The C compiler is still told the `Range` holds, as a check would.
-    let square = function_body(&program, "void Proven_square(croft_ranged_u8 p_n");
+    let square = function_body(&program, "void proven_square(croft_ranged_u8 p_n");
     assert!(!square.contains("croft_check"), "{square}");
     assert!(
         square.contains("CROFT_ASSUME(p_n >= 0L && p_n <= 100L);"),
         "{square}"
     );
-    assert!(!program.contains("croft_check_Proven_square"), "{program}");
+    assert!(!program.contains("croft_check_proven_square"), "{program}");
     assert!(!program.contains("croft_proven_"), "{program}");
     assert!(!program.contains("croft_checked_"), "{program}");
 
     // Given a number from the arguments once, which that call checks.
-    let halved = function_body(&program, "void Proven_halved(");
+    let halved = function_body(&program, "void proven_halved(");
     assert!(!halved.contains("croft_check"), "{halved}");
-    assert!(!program.contains("croft_check_Proven_halved("), "{program}");
+    assert!(!program.contains("croft_check_proven_halved("), "{program}");
 
     // Each check one place calls is written in that place.
     for kept in [
-        "CROFT_CHECK((t_7 >= 0L && t_7 <= 100L), \"halved: n must satisfy Range(0, 100)\");\n        Proven_halved(t_7, ",
+        "CROFT_CHECK((t_7 >= 0L && t_7 <= 100L), \"halved: n must satisfy Range(0, 100)\");\n        proven_halved(t_7, ",
         "CROFT_CHECK(((*p_items).length >= 2 && (*p_items).length <= 4), \"second: items must satisfy Length(2, 4)\");",
         "CROFT_CHECK((p_n >= 0L && p_n <= 100L), \"tripled: n must satisfy Range(0, 100)\");",
     ] {
@@ -6923,9 +6923,9 @@ fn leaves_out_range_checks_every_call_proves() {
     }
 
     for inlined in [
-        "range_Proven_halved",
-        "rest_Proven_second",
-        "Proven_tripled",
+        "range_proven_halved",
+        "rest_proven_second",
+        "proven_tripled",
     ] {
         assert!(
             !program.contains(&format!("croft_check_{inlined}")),
@@ -6936,7 +6936,7 @@ fn leaves_out_range_checks_every_call_proves() {
     // A check three places call stays a function of its own.
     assert_eq!(
         program
-            .matches("croft_check_result_Proven_capped((*out));")
+            .matches("croft_check_result_proven_capped((*out));")
             .count(),
         3,
         "{program}"
@@ -7056,7 +7056,7 @@ fn works_with_a_checked_parameter_in_its_narrow_type() {
 
     // Checked while it's a whole `croft_int`, then copied into a byte
     // (where `int` has 16 bits; see croft.h).
-    let next = function_body(&program, "void Narrow_next_byte(croft_int p_n");
+    let next = function_body(&program, "void narrow_next_byte(croft_int p_n");
     let check = next
         .find("CROFT_CHECK((p_n >= 0L && p_n <= 255L), ")
         .expect(next);
@@ -7067,7 +7067,7 @@ fn works_with_a_checked_parameter_in_its_narrow_type() {
 
     // Called from a loop counter as well as with a number worked out from
     // the arguments, so it keeps a `croft_int` and its check.
-    let scaled = function_body(&program, "void Narrow_scaled(croft_int p_n");
+    let scaled = function_body(&program, "void narrow_scaled(croft_int p_n");
     assert!(
         scaled.contains("CROFT_CHECK((p_n >= -100L && p_n <= 100L), "),
         "{scaled}"
@@ -7076,27 +7076,27 @@ fn works_with_a_checked_parameter_in_its_narrow_type() {
     assert!(scaled.contains("(*out) = (v_n * 300);"), "{scaled}");
 
     // Its one call checks the whole number before passing it.
-    let stepped = function_body(&program, "void Narrow_stepped(croft_ranged_i16 p_n");
+    let stepped = function_body(&program, "void narrow_stepped(croft_ranged_i16 p_n");
     assert!(!stepped.contains("croft_check"), "{stepped}");
     assert!(
         stepped.contains("CROFT_ASSUME(p_n >= 0L && p_n <= 1000L);"),
         "{stepped}"
     );
     assert!(
-        !program.contains("croft_check_Narrow_stepped("),
+        !program.contains("croft_check_narrow_stepped("),
         "{program}"
     );
 
     // Every call proves its `Range`.
-    let doubled = function_body(&program, "void Narrow_doubled(croft_ranged_u8 p_n");
+    let doubled = function_body(&program, "void narrow_doubled(croft_ranged_u8 p_n");
     assert!(!doubled.contains("croft_check"), "{doubled}");
-    assert!(!program.contains("croft_check_Narrow_doubled"), "{program}");
+    assert!(!program.contains("croft_check_narrow_doubled"), "{program}");
 
-    let run = function_body(&program, "void Narrow_Start_run(");
+    let run = function_body(&program, "void narrow_Start_run(");
     let check = run
         .find("CROFT_CHECK((t_7 >= 0L && t_7 <= 1000L), ")
         .expect(run);
-    let call = run.find("Narrow_stepped(t_7, ").expect(run);
+    let call = run.find("narrow_stepped(t_7, ").expect(run);
     assert!(check < call, "{run}");
     assert!(!run.contains("let twice must"), "{run}");
     assert!(!run.contains("let kept must"), "{run}");
@@ -7177,7 +7177,7 @@ fn gives_adapter_operations_narrow_numbers() {
     // Every call gives it loop counters.
     let put = function_body(
         &program,
-        "void Plotting_CroftPlotter_put(croft_ranged_u8 p_x, croft_ranged_u8 p_y",
+        "void plotting_CroftPlotter_put(croft_ranged_u8 p_x, croft_ranged_u8 p_y",
     );
     assert!(!put.contains("croft_check"), "{put}");
     assert!(
@@ -7187,11 +7187,11 @@ fn gives_adapter_operations_narrow_numbers() {
 
     let header = fs::read_to_string(checked.join("program.h")).expect("program.h");
     let prototype =
-        "void Plotting_CroftPlotter_put(croft_ranged_u8 p_x, croft_ranged_u8 p_y, croft_int *out);";
+        "void plotting_CroftPlotter_put(croft_ranged_u8 p_x, croft_ranged_u8 p_y, croft_int *out);";
     assert!(header.contains(prototype), "{header}");
 
     assert!(
-        !program.contains("croft_check_Plotting_CroftPlotter_put"),
+        !program.contains("croft_check_plotting_CroftPlotter_put"),
         "{program}"
     );
     assert!(!program.contains("croft_proven_"), "{program}");
@@ -7200,25 +7200,25 @@ fn gives_adapter_operations_narrow_numbers() {
     // Its one call checks the whole number before passing it.
     let step = function_body(
         &program,
-        "void Plotting_CroftPlotter_step(croft_ranged_i16 p_count",
+        "void plotting_CroftPlotter_step(croft_ranged_i16 p_count",
     );
     assert!(!step.contains("croft_check"), "{step}");
     assert!(
-        !program.contains("croft_check_Plotting_CroftPlotter_step("),
+        !program.contains("croft_check_plotting_CroftPlotter_step("),
         "{program}"
     );
 
-    let run = function_body(&program, "void Plotting_Start_run(");
+    let run = function_body(&program, "void plotting_Start_run(");
     let check = run
         .find("CROFT_CHECK((t_7 >= 0L && t_7 <= 1000L), ")
         .expect(run);
-    let call = run.find("Plotting_CroftPlotter_step(t_7, ").expect(run);
+    let call = run.find("plotting_CroftPlotter_step(t_7, ").expect(run);
     assert!(check < call, "{run}");
 
     // Checked while it's a whole `croft_int`, then copied into a byte.
     let next = function_body(
         &program,
-        "void Plotting_CroftPlotter_next(croft_int p_number",
+        "void plotting_CroftPlotter_next(croft_int p_number",
     );
     let check = next
         .find("CROFT_CHECK((p_number >= 0L && p_number <= 255L), ")
@@ -7314,21 +7314,21 @@ fn turns_a_narrow_whole_number_into_text_in_16_bits() {
     let checked = generate(&source, "test", "whole_text");
     let program = fs::read_to_string(checked.join("program.c")).expect("program.c");
 
-    let natural = function_body(&program, "void Digits_natural(");
+    let natural = function_body(&program, "void digits_natural(");
     assert!(
         natural.contains("croft_u16_to_string((unsigned int) p_n, CROFT_OUT("),
         "{natural}"
     );
     assert!(natural.contains("croft_text_5 "), "{natural}");
 
-    let signed = function_body(&program, "void Digits_signed(");
+    let signed = function_body(&program, "void digits_signed(");
     assert!(
         signed.contains("croft_i16_to_string((int) p_n, CROFT_OUT("),
         "{signed}"
     );
     assert!(signed.contains("croft_text_6 "), "{signed}");
 
-    let small = function_body(&program, "void Digits_small(");
+    let small = function_body(&program, "void digits_small(");
     assert!(
         small.contains("croft_i16_to_string((int) p_n, CROFT_OUT("),
         "{small}"
@@ -7336,7 +7336,7 @@ fn turns_a_narrow_whole_number_into_text_in_16_bits() {
     assert!(small.contains("croft_text_2 "), "{small}");
 
     for name in ["wide", "whole"] {
-        let body = function_body(&program, &format!("void Digits_{name}("));
+        let body = function_body(&program, &format!("void digits_{name}("));
         assert!(
             body.contains("croft_int_to_string(p_n, CROFT_OUT("),
             "{body}"
@@ -7344,7 +7344,7 @@ fn turns_a_narrow_whole_number_into_text_in_16_bits() {
         assert!(!body.contains("16_to_string"), "{body}");
     }
 
-    let run = function_body(&program, "void Digits_Start_run(");
+    let run = function_body(&program, "void digits_Start_run(");
     assert!(
         run.contains("croft_u16_to_string((unsigned int) v_frames, CROFT_OUT("),
         "{run}"
@@ -7428,33 +7428,33 @@ fn checks_a_lambdas_signature_constraints() {
     // once before multiplying as plain C, which its `Range` allows.
     assert_eq!(
         program
-            .matches("void croft_check_Lambdas_Step(croft_int p_n)\n{")
+            .matches("void croft_check_lambdas_Step(croft_int p_n)\n{")
             .count(),
         1,
         "{program}"
     );
     assert_eq!(
         program
-            .matches("    croft_check_Lambdas_Step(p_n);")
+            .matches("    croft_check_lambdas_Step(p_n);")
             .count(),
         3,
         "{program}"
     );
 
-    let lambda = function_body(&program, "void Lambdas_lambda_0_0_43_28(");
-    let check = lambda.find("croft_check_Lambdas_Step(p_n);").expect(lambda);
+    let lambda = function_body(&program, "void lambdas_lambda_0_0_43_26(");
+    let check = lambda.find("croft_check_lambdas_Step(p_n);").expect(lambda);
     let multiply = lambda
         .find("(*out) = ((croft_int) p_n * 20000000L);")
         .expect(lambda);
     assert!(check < multiply, "{lambda}");
 
     // A call through the value leaves the checks to the lambda.
-    let step = function_body(&program, "void Lambdas_step(");
+    let step = function_body(&program, "void lambdas_step(");
     assert!(!step.contains("croft_check"), "{step}");
 
     // Its one call is from a lambda that checked `n`, so it proves the
     // `Range` and the function leaves out its own check.
-    let tripled = function_body(&program, "void Lambdas_tripled(");
+    let tripled = function_body(&program, "void lambdas_tripled(");
     assert!(!tripled.contains("croft_check"), "{tripled}");
 
     // A signature only one lambda has gets its check written in that
@@ -7469,10 +7469,10 @@ fn checks_a_lambdas_signature_constraints() {
     }
 
     for inlined in [
-        "Lambdas_Mix",
-        "Lambdas_Size",
-        "result_Lambdas_Half",
-        "result_Lambdas_Twice",
+        "lambdas_Mix",
+        "lambdas_Size",
+        "result_lambdas_Half",
+        "result_lambdas_Twice",
     ] {
         assert!(
             !program.contains(&format!("croft_check_{inlined}")),
@@ -7646,11 +7646,11 @@ fn gives_natives_plain_enums_as_numbers() {
     let header = fs::read_to_string(output.join("program.h")).unwrap();
 
     for line in [
-        "typedef croft_u8 Signals_Light;",
-        "#define Signals_Light_Off 0",
-        "#define Signals_Light_Green 3",
-        "void lamp_last(Signals_Light *);",
-        "void lamp_show(Signals_Light, const Signals_Flash *, croft_int *);",
+        "typedef croft_u8 signals_Light;",
+        "#define signals_Light_Off 0",
+        "#define signals_Light_Green 3",
+        "void lamp_last(signals_Light *);",
+        "void lamp_show(signals_Light, const signals_Flash *, croft_int *);",
     ] {
         assert!(header.contains(line), "{line} in:\n{header}");
     }

@@ -17,26 +17,26 @@ int main(int argc, char **argv)
     croft_program_main(argc, argv);
 
     if (argc > 1 && strcmp(argv[1], "heavy") == 0) {
-        Docks_weigh(200, &weight);
+        docks_weigh(200, &weight);
         printf("weigh %ld\n", (long) weight);
         return 0;
     }
 
     if (argc > 1 && strcmp(argv[1], "long") == 0) {
-        Docks_label(croft_string_view_from("pallet", 6), 3, &label);
+        docks_label(croft_string_view_from("pallet", 6), 3, &label);
         printf("label %ld\n", (long) label);
         return 0;
     }
 
     if (argc > 1 && strcmp(argv[1], "seven") == 0) {
-        Docks_label(croft_string_view_from("ab", 2), 7, &label);
+        docks_label(croft_string_view_from("ab", 2), 7, &label);
         printf("label %ld\n", (long) label);
         return 0;
     }
 
-    Docks_weigh(4, &weight);
-    Docks_Scales_reading(4, &reading);
-    Docks_label(croft_string_view_from("ab", 2), 3, &label);
+    docks_weigh(4, &weight);
+    docks_Scales_reading(4, &reading);
+    docks_label(croft_string_view_from("ab", 2), 3, &label);
     printf("weigh %ld\nreading %ld\nlabel %ld\n", (long) weight, (long) reading, (long) label);
     return 0;
 }

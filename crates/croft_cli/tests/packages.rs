@@ -16,24 +16,22 @@ const MONEY: [(&str, &str); 3] = [
     ),
     (
         "rates.croft",
-        "context Rates {\n  export { rate }\n\n  fn rate(): Int = 5\n}\n",
+        "module rates\n\n  @export fn rate(): Int = 5\n",
     ),
     (
         "pricing.croft",
-        "context Pricing {\n  import { rate } from Rates\n  export { Price, price, refund }\n\n  value Price { pence: Int }\n\n  fn price(count: Int): Price = Price { pence: count * rate() }\n\n  fn refund(price: Price): Int = 0 - price.pence\n}\n",
+        "module pricing\n  import { rate } from rates\n\n  @export value Price { pence: Int }\n\n  @export fn price(count: Int): Price = Price { pence: count * rate() }\n\n  @export fn refund(price: Price): Int = 0 - price.pence\n",
     ),
 ];
 
 /// A shop that prices three things with `money`.
 const SHOP: &str = "\
-context Till {
-  import { price } from Money.Pricing
-  export { Checkout }
+module till
+  import { price } from money.pricing
 
-  service Checkout {
-    export { run }
+  @export service Checkout {
 
-    fn run() {
+    @export fn run() {
       calls { Console }
     } = {
       let total = price(3)
@@ -41,12 +39,11 @@ context Till {
       Console.print(\"{total.pence}\")
     }
   }
-}
 ";
 
 /// The shop's `croft.toml`, using `money` from `path`.
 fn shop_manifest(path: &str) -> String {
-    format!("[package]\nname = \"shop\"\n\n[dependencies]\nmoney = {{ path = \"{path}\" }}\n\n[target.desktop]\nmain = \"Till.Checkout.run\"\n")
+    format!("[package]\nname = \"shop\"\n\n[dependencies]\nmoney = {{ path = \"{path}\" }}\n\n[target.desktop]\nmain = \"till.Checkout.run\"\n")
 }
 
 /// A fresh folder holding `shop` and the package at `money_folder` inside
@@ -117,9 +114,9 @@ fn runs_a_program_with_a_package_beside_it() {
     assert_eq!(out, "15\n");
 
     let c = fs::read_to_string(shop.join("target/croft/desktop/program.c")).unwrap();
-    assert!(c.contains("Money_Pricing_price"), "{c}");
-    assert!(c.contains("Money_Rates_rate"), "{c}");
-    assert!(!c.contains("Money_Pricing_refund"), "{c}");
+    assert!(c.contains("money_pricing_price"), "{c}");
+    assert!(c.contains("money_rates_rate"), "{c}");
+    assert!(!c.contains("money_pricing_refund"), "{c}");
 
     fs::remove_dir_all(root).ok();
 }
@@ -134,7 +131,7 @@ fn reads_a_package_inside_the_project_once() {
     let (out, errors) = printed(&checked);
 
     assert!(checked.status.success(), "{errors}");
-    assert!(out.contains(": 3 contexts, no errors"), "{out}");
+    assert!(out.contains(": 3 modules, no errors"), "{out}");
 
     fs::remove_dir_all(root).ok();
 }

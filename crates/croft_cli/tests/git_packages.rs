@@ -17,25 +17,23 @@ const MONEY: [(&str, &str); 3] = [
     ),
     (
         "rates.croft",
-        "context Rates {\n  export { rate }\n\n  fn rate(): Int = 5\n}\n",
+        "module rates\n\n  @export fn rate(): Int = 5\n",
     ),
     (
         "pricing.croft",
-        "context Pricing {\n  export { price }\n\n  import { rate } from Rates\n\n  fn price(count: Int): Int = count * rate()\n}\n",
+        "module pricing\n\n  import { rate } from rates\n\n  @export fn price(count: Int): Int = count * rate()\n",
     ),
 ];
 
 /// A shop that prices three things with `money`.
 const SHOP: &str = "\
-context Till {
-  export { Checkout }
+module till
 
-  import { price } from Money.Pricing
+  import { price } from money.pricing
 
-  service Checkout {
-    export { run }
+  @export service Checkout {
 
-    fn run() {
+    @export fn run() {
       calls { Console }
     } = {
       let total = price(3)
@@ -43,7 +41,6 @@ context Till {
       Console.print(\"{total}\")
     }
   }
-}
 ";
 
 /// Whether git and a C compiler are installed.
@@ -83,7 +80,7 @@ fn workspace(name: &str) -> PathBuf {
     fs::write(shop.join("shop.croft"), SHOP).unwrap();
     fs::write(
         shop.join("croft.toml"),
-        "[package]\nname = \"shop\"\n\n[target.desktop]\nmain = \"Till.Checkout.run\"\n",
+        "[package]\nname = \"shop\"\n\n[target.desktop]\nmain = \"till.Checkout.run\"\n",
     )
     .unwrap();
 
@@ -176,7 +173,7 @@ fn adds_a_package_and_builds_from_the_cache() {
     let manifest = fs::read_to_string(shop.join("croft.toml")).unwrap();
     assert!(
         manifest.ends_with(&format!(
-            "[dependencies]\nmoney = {{ git = \"{}\", version = \"0.1.0\" }}\n\n[target.desktop]\nmain = \"Till.Checkout.run\"\n",
+            "[dependencies]\nmoney = {{ git = \"{}\", version = \"0.1.0\" }}\n\n[target.desktop]\nmain = \"till.Checkout.run\"\n",
             address(&money)
         )),
         "{manifest}"
@@ -229,7 +226,7 @@ fn refuses_a_tag_moved_since_it_was_locked() {
 
     fs::write(
         money.join("rates.croft"),
-        "context Rates {\n  export { rate }\n\n  fn rate(): Int = 6\n}\n",
+        "module rates\n\n  @export fn rate(): Int = 6\n",
     )
     .unwrap();
     // The moved tag points at a commit whose croft.toml has gone on to the
