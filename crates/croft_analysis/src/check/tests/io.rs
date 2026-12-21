@@ -17,7 +17,9 @@ const GAME: &str = "@export\n@io\nfn play() = draw()\n@io\nfn draw() = clear()";
 
 #[test]
 fn calls_io_functions_from_io_functions() {
-    let source = arcade(&format!("{GAME}\n@io\nfn take() = play()\n@io\nfn again() = take()"));
+    let source = arcade(&format!(
+        "{GAME}\n@io\nfn take() = play()\n@io\nfn again() = take()"
+    ));
 
     assert_eq!(errors(&source), Vec::<String>::new());
 }
@@ -56,7 +58,9 @@ fn needs_io_to_read_or_change_a_modules_let_mut() {
     );
 
     assert_eq!(
-        errors(&arcade(&format!("{score}@io\nfn add() = {{\n  score = score + 1\n}}"))),
+        errors(&arcade(&format!(
+            "{score}@io\nfn add() = {{\n  score = score + 1\n}}"
+        ))),
         Vec::<String>::new()
     );
 }

@@ -156,7 +156,8 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
             match (renamed, standard) {
                 (Some(local), _) => {
-                    let message = format!("`{name}` is imported as `{local}`, so call it `{local}`");
+                    let message =
+                        format!("`{name}` is imported as `{local}`, so call it `{local}`");
                     self.error(message, callee.span);
                 }
                 (None, Some(module)) => {

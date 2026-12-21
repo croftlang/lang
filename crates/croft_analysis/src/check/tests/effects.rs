@@ -19,8 +19,7 @@ fn game(extra: &str) -> String {
 
 #[test]
 fn checks_failures_are_handled_and_can_be_passed_up() {
-    let service =
-        "@io\nfn run(id: RoomId): Result<Unit, NotFound> = {\nfind(id)\nUnit\n} ";
+    let service = "@io\nfn run(id: RoomId): Result<Unit, NotFound> = {\nfind(id)\nUnit\n} ";
 
     assert_error(
         &game(service),
@@ -69,8 +68,7 @@ fn checks_where_each_effect_is_allowed() {
 
 #[test]
 fn counts_a_loop_through_a_range() {
-    let service =
-        "@io\nfn run(): Unit = {\nloop (let row where Range(0, 23)) {\nclear()\n}\n} ";
+    let service = "@io\nfn run(): Unit = {\nloop (let row where Range(0, 23)) {\nclear()\n}\n} ";
     assert_eq!(errors(&game(service)), Vec::<String>::new());
 
     let service = "@io\nfn run(): Unit = {\nloop (let row where Length(0, 23)) {\nUnit\n}\n} ";
@@ -97,8 +95,7 @@ fn gives_io_functions_their_command_line_arguments() {
 
 #[test]
 fn gives_io_functions_the_built_in_console() {
-    let service =
-        "import { print } from std.console\n\n@io\nfn run(): Unit = print(\"hello\") ";
+    let service = "import { print } from std.console\n\n@io\nfn run(): Unit = print(\"hello\") ";
     assert_eq!(errors(&game(service)), Vec::<String>::new());
 
     let service = "import { print } from std.console\n\n@io\nfn run(): Unit = print(3) ";
@@ -113,8 +110,7 @@ fn reads_lines_and_prints_errors_through_the_built_in_console() {
     let service = "import { print_error, read_line } from std.console\n\n@io\nfn run(): Unit = match read_line() {\nSome(line) -> print_error(line)\nNone -> Unit\n} ";
     assert_eq!(errors(&game(service)), Vec::<String>::new());
 
-    let service =
-        "import { read_line } from std.console\n\n@io\nfn run(): String = read_line() ";
+    let service = "import { read_line } from std.console\n\n@io\nfn run(): String = read_line() ";
     assert_error(&game(service), "expected `String`, found `Option<String>`");
 }
 
@@ -124,7 +120,10 @@ fn gives_io_functions_the_built_in_exit() {
     assert_eq!(errors(&game(service)), Vec::<String>::new());
 
     let service = "import { exit } from std.console\n\nfn run(): Unit = exit(3) ";
-    assert_error(&game(service), "`run` calls `exit`, a port, so it needs `@io`");
+    assert_error(
+        &game(service),
+        "`run` calls `exit`, a port, so it needs `@io`",
+    );
 
     let service = "import { exit } from std.console\n\n@io\nfn run(): Unit = exit(256) ";
     assert_error(

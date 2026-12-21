@@ -1,6 +1,6 @@
 //! Checking `croft.toml`: what each target runs, its adapters and its storage.
 
-use croft_syntax::{parse, SourceId};
+use croft_syntax::SourceId;
 
 use crate::manifest::{
     builds_for_host, LayoutSource, Manifest, Optimise, Processes, ServerSettings, TargetConfig,

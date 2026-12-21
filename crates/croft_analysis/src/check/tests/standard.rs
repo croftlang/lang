@@ -18,13 +18,14 @@ fn joins_a_standard_context_when_it_is_imported() {
 
 #[test]
 fn names_the_import_a_standard_name_needs() {
-    let source = NOTES.replace("import { FileError, NotFound, read, read_part, size, write } from std.files\n", "");
+    let source = NOTES.replace(
+        "import { FileError, NotFound, read, read_part, size, write } from std.files\n",
+        "",
+    );
 
     assert_eq!(
         errors(&source),
-        [
-            "`FileError` needs `import { FileError } from std.files`",
-        ]
+        ["`FileError` needs `import { FileError } from std.files`",]
     );
 
     let source = NOTES.replace("NotFound, read, ", "NotFound, ");
@@ -116,10 +117,7 @@ fn dice(roll: &str) -> String {
 
 #[test]
 fn joins_std_random_when_it_is_imported() {
-    assert_eq!(
-        errors(&dice("between(1, sides)")),
-        Vec::<String>::new()
-    );
+    assert_eq!(errors(&dice("between(1, sides)")), Vec::<String>::new());
     assert_eq!(errors(&dice("between(4, 4)")), Vec::<String>::new());
 }
 
@@ -137,10 +135,7 @@ fn reports_a_known_low_above_high() {
         "`between(7, 6)` breaks `low <= high`",
     );
 
-    assert_eq!(
-        errors(&dice("between(sides, 1)")),
-        Vec::<String>::new()
-    );
+    assert_eq!(errors(&dice("between(sides, 1)")), Vec::<String>::new());
 }
 
 /// A calendar that makes `date` from Std.Time.

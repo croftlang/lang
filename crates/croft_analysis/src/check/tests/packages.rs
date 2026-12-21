@@ -123,7 +123,8 @@ fn reads_the_context_of_an_adapter_croft_toml_binds() {
     let clock = "module clocks\n\n@export\n@port\nfn now(): Int\n\nmodule fixed_clock\n\n@adapter(clocks.now)\nfn now(): Int = 42\n";
     let till = "module till\n\n@export\n@io\nfn now(): Int = money.clocks.now()\n\n\
                 module shop\nimport { now } from till\n@io\nfn main(): Unit = {\nlet now = now()\n}\n";
-    let toml = "[package]\nname = \"shop\"\n\n[target.desktop]\nadapters = [\"money.fixed_clock\"]\n";
+    let toml =
+        "[package]\nname = \"shop\"\n\n[target.desktop]\nadapters = [\"money.fixed_clock\"]\n";
 
     let manifest = Manifest::parse(toml, SourceId(9)).unwrap();
     let mut files = super::parse_modules(till, 10);

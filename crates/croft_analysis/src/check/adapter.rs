@@ -59,12 +59,7 @@ impl<'a> Checker<'a> {
                 Some(expected) => {
                     let before = self.errors.len();
 
-                    self.check_adapter_operation(
-                        scope,
-                        operation,
-                        expected,
-                        &port,
-                    );
+                    self.check_adapter_operation(scope, operation, expected, &port);
 
                     // An operation whose own types are wrong isn't checked again in its body.
                     let name = format!("{}.{}", adapter.name.name, operation.name.name);

@@ -5,7 +5,8 @@ use croft_syntax::{parse, SourceId};
 use super::check_files;
 
 /// The port functions every test's adapters fill.
-const CLOCK: &str = "module time\n\n@export\n@port\nfn now(): Int\n\n@export\n@port\nfn later(): Int\n";
+const CLOCK: &str =
+    "module time\n\n@export\n@port\nfn now(): Int\n\n@export\n@port\nfn later(): Int\n";
 
 /// Checks `sources` as one program and gives back each error with the index
 /// of the file it's reported in and its line.

@@ -30,7 +30,8 @@ fn game(imports: &str, body: &str) -> Vec<String> {
 
 #[test]
 fn calls_a_port_from_another_module_by_the_name_it_is_given() {
-    let imports = "import { print as say } from std.console\nimport { pressed as keys } from dungeon";
+    let imports =
+        "import { print as say } from std.console\nimport { pressed as keys } from dungeon";
     let body = "say(keys().to_string())";
 
     assert_eq!(game(imports, body), Vec::<String>::new());
@@ -80,7 +81,10 @@ fn uses_a_name_given_with_as_in_place_of_the_declared_one() {
 
     let declared = scoring.replace("= welcome()", "= greet()");
     let found = check_files(&[DUNGEON, &declared]).err().unwrap();
-    assert_eq!(found, ["`greet` is imported as `welcome`, so call it `welcome`"]);
+    assert_eq!(
+        found,
+        ["`greet` is imported as `welcome`, so call it `welcome`"]
+    );
 }
 
 #[test]

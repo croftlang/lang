@@ -3,7 +3,8 @@
 use super::{assert_error, dungeon, errors};
 
 /// Two port functions, `clear` and `draw`.
-const SCREEN: &str = "@export\n@port\nfn clear(): Unit\n\n@export\n@port\nfn draw(at: Position): Unit";
+const SCREEN: &str =
+    "@export\n@port\nfn clear(): Unit\n\n@export\n@port\nfn draw(at: Position): Unit";
 
 /// The dungeon with `SCREEN`, and a `test_screen` module of adapters
 /// holding `adapters`.
@@ -245,7 +246,10 @@ fn an_adapter_operation_has_no_contract_block() {
         vec!["an adapter can't have a contract block: put `sides where Range(2, 20)` on port function `dungeon.roll`"]
     );
 
-    assert_eq!(errors(&dice("fn roll(sides: Int): Int = sides")), Vec::<String>::new());
+    assert_eq!(
+        errors(&dice("fn roll(sides: Int): Int = sides")),
+        Vec::<String>::new()
+    );
 
     // The body is still checked.
     assert_eq!(

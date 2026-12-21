@@ -139,8 +139,7 @@ fn takes_a_standard_type_written_in_croft_with_its_context_in_front_without_an_i
         Vec::<String>::new()
     );
 
-    let main =
-        "module program\n\nimport { print } from std.console\n@io\nfn run(): Unit = {\n\
+    let main = "module program\n\nimport { print } from std.console\n@io\nfn run(): Unit = {\n\
          let failure: Option<std.files.FileError> = None\n\
          print(\"ok\")\n\
      } \n";

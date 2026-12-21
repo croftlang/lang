@@ -64,8 +64,7 @@ fn hover_shows_a_functions_signature_and_doc() {
 fn a_called_port_goes_to_its_port() {
     let (session, path) = checked("snake/play.croft", None);
     let state = session.project_for(&path).expect("checked");
-    let found =
-        found_at(state, &path, "let key = pressed()", "pressed").expect("pressed is found");
+    let found = found_at(state, &path, "let key = pressed()", "pressed").expect("pressed is found");
     let (span, _) = lookup::definition(state, &found).expect("a definition");
     let file = state.file(span.source).expect("a project file");
     assert!(file.path.ends_with("snake/ports.croft"));
@@ -199,7 +198,12 @@ fn a_field_where_it_is_declared() {
 fn a_standard_declaration_opens_a_file_of_its_own() {
     let (session, path) = checked("snake/play.croft", None);
     let state = session.project_for(&path).expect("checked");
-    let file = definition_file(state, &path, "import { between } from std.random", "between");
+    let file = definition_file(
+        state,
+        &path,
+        "import { between } from std.random",
+        "between",
+    );
     assert!(file.ends_with("std.random.croft"), "{file:?}");
 
     let text = std::fs::read_to_string(&file).expect("the file is written");
@@ -216,7 +220,12 @@ fn the_standard_files_are_in_a_private_folder() {
 
     let (session, path) = checked("snake/play.croft", None);
     let state = session.project_for(&path).expect("checked");
-    let file = definition_file(state, &path, "import { between } from std.random", "between");
+    let file = definition_file(
+        state,
+        &path,
+        "import { between } from std.random",
+        "between",
+    );
     let folder = file.parent().expect("a folder");
     let metadata = std::fs::symlink_metadata(folder).expect("the folder is there");
 
@@ -265,7 +274,11 @@ fn completions(after: &str, typed: &str) -> Vec<String> {
 /// Another module is offered only what a module exports.
 #[test]
 fn offers_only_what_a_module_exports() {
-    let offered = completions_in("platform/fixed_random.croft", "let next = numbers.first().unwrap_or(low)", "snake.");
+    let offered = completions_in(
+        "platform/fixed_random.croft",
+        "let next = numbers.first().unwrap_or(low)",
+        "snake.",
+    );
 
     for name in ["clear", "pressed", "Key", "Tile"] {
         assert!(offered.iter().any(|o| o == name), "{name} in {offered:?}");
@@ -1167,7 +1180,8 @@ fn run(): Int = {
     add(amount: grown)
 }
 ";
-    let tally = "module counting_tally\n\n@adapter(ledger.add)\nfn add(amount: Int): Int = amount\n";
+    let tally =
+        "module counting_tally\n\n@adapter(ledger.add)\nfn add(amount: Int): Int = amount\n";
 
     let files = [("ledger.croft", source), ("tally.croft", tally)];
     let (session, folder) = scratch("function-arguments", &files);
@@ -1333,10 +1347,7 @@ fn port_operations_and_parameters_where_they_are_declared() {
         "{hover}"
     );
     assert!(hover.contains("Finds a shelf."), "{hover}");
-    assert!(
-        hover.contains("*A port in `shop`*"),
-        "{hover}"
-    );
+    assert!(hover.contains("*A port in `shop`*"), "{hover}");
 
     let hover = hover_at(state, &path, "fn find", "id");
     assert!(hover.contains("id: ShelfId"), "{hover}");
@@ -1355,7 +1366,8 @@ fn port_operations_and_parameters_where_they_are_declared() {
 #[test]
 fn calls_from_and_contract_names_show_what_they_name() {
     let clinic = "module clinic\n\n    error Overdosed\n    constraint Overdose(mg: Int, most: Int) = mg <= most\n\n    @export\n    fn give(mg: Int): Result<Int, Overdosed> {\n        mg where Overdose(4000) or Overdosed\n    } = mg\n";
-    let source = "module ward\n import { FileError } from std.files\n@io\nfn run(): Unit = {\n   Unit\n} \n";
+    let source =
+        "module ward\n import { FileError } from std.files\n@io\nfn run(): Unit = {\n   Unit\n} \n";
 
     let (session, folder) = scratch(
         "calls-from",
@@ -1793,13 +1805,21 @@ fn a_unit_result_shows_no_size() {
 /// function takes the port's types.
 #[test]
 fn an_adapter_parameter_shows_the_ports_size() {
-    let hover = kinds_hover("adapter-text", "fn write(text: String where Length(0, 40)) = native", "text");
+    let hover = kinds_hover(
+        "adapter-text",
+        "fn write(text: String where Length(0, 40)) = native",
+        "text",
+    );
     assert!(
         hover.contains("up to 40 characters, borrowed (16 bytes), from your Length (every target)"),
         "{hover}"
     );
 
-    let hover = kinds_hover("adapter-number", "Spot): Int = native quiet_go", "direction");
+    let hover = kinds_hover(
+        "adapter-number",
+        "Spot): Int = native quiet_go",
+        "direction",
+    );
     assert!(hover.contains("4 bytes (every target)"), "{hover}");
 
     let hover = kinds_hover("adapter-record", "Spot): Int = native quiet_go", "at:");

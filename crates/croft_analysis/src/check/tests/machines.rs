@@ -1,7 +1,7 @@
 //! An adapter with C for each machine: `[adapter.<name>.<machine>]` tables
 //! in croft.toml, and the `machine` a target is for.
 
-use croft_syntax::{parse, SourceId};
+use croft_syntax::SourceId;
 
 use crate::manifest::{Manifest, PackageAdapters};
 

@@ -41,7 +41,8 @@ fn a_list_without_a_written_type_needs_a_length_too() {
 
 #[test]
 fn a_map_that_set_changes_needs_a_length() {
-    let body = "let mut counts: Map<Int, Int> = [1: 1]\ncounts = counts.set(extra, 1)\ncounts.length()";
+    let body =
+        "let mut counts: Map<Int, Int> = [1: 1]\ncounts = counts.set(extra, 1)\ncounts.length()";
 
     assert_error(
         &service(body),
@@ -62,7 +63,8 @@ fn a_list_with_a_length_or_never_set_is_accepted() {
 
 #[test]
 fn a_first_value_that_breaks_a_constraint_is_an_error() {
-    let body = "let mut items: List<Int> where Length(1, 3) = []\nitems = items.add(1)\nitems.length()";
+    let body =
+        "let mut items: List<Int> where Length(1, 3) = []\nitems = items.add(1)\nitems.length()";
 
     assert_error(
         &service(body),
@@ -72,7 +74,8 @@ fn a_first_value_that_breaks_a_constraint_is_an_error() {
 
 #[test]
 fn a_known_value_set_that_breaks_a_constraint_is_an_error() {
-    let body = "let mut items: List<Int> where Length(0, 3) = []\nitems = [1, 2, 3, 4]\nitems.length()";
+    let body =
+        "let mut items: List<Int> where Length(0, 3) = []\nitems = [1, 2, 3, 4]\nitems.length()";
 
     assert_error(
         &service(body),
