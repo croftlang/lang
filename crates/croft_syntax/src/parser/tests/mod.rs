@@ -61,10 +61,13 @@ fn function_body(source: &str) -> Expr {
     }
 }
 
-/// The statements of `fn test() { ... }`.
+/// The statements of `fn test() { ... }`. A body holding one value is read
+/// as that value, so it's given back as one statement.
 fn statements(body: &str) -> Vec<Statement> {
-    match function_block(&format!("fn test() {{\n{body}\n}}")).kind {
+    let read = function_block(&format!("fn test() {{\n{body}\n}}"));
+
+    match read.kind {
         crate::ast::ExprKind::Block(statements) => statements,
-        other => panic!("expected a block, found {other:?}"),
+        _ => vec![Statement::Expr(read)],
     }
 }

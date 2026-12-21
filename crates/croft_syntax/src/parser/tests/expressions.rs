@@ -1,6 +1,6 @@
 //! Parser tests for expressions.
 
-use super::{function_body, parse_error, statements};
+use super::{function_block, function_body, parse_error, statements};
 use crate::ast::{BinaryOp, ExprKind, Statement};
 
 #[test]
@@ -271,6 +271,15 @@ fn needs_a_comma_between_fields_of_a_pattern_on_the_same_line() {
         message,
         "fields on the same line are separated by commas: `Blocked { at, reason } -> at`"
     );
+}
+
+#[test]
+fn reads_a_body_holding_one_value_as_that_value() {
+    let one = function_block("fn add(a: Int, b: Int): Int {\n  a + b\n}");
+    assert!(matches!(one.kind, ExprKind::Binary(..)), "{one:?}");
+
+    let guarded = function_block("fn f(done: Bool): Int {\n  if done {\n    1\n  }\n}");
+    assert!(matches!(guarded.kind, ExprKind::Block(_)), "{guarded:?}");
 }
 
 #[test]

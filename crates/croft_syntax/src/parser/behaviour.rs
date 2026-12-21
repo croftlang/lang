@@ -1,7 +1,7 @@
 //! Functions, service operations, named signatures and constraints.
 
 use super::{ParseResult, Parser};
-use crate::ast::{ConstraintDecl, FunctionDecl, FunctionKind};
+use crate::ast::{ConstraintDecl, Expr, ExprKind, FunctionDecl, FunctionKind, Statement};
 use crate::keyword::Keyword;
 use crate::span::Diagnostic;
 use crate::token::TokenKind;
@@ -94,7 +94,7 @@ impl Parser {
         }
 
         let body = if self.check(&TokenKind::LeftBrace) {
-            Some(self.parse_block()?)
+            Some(only_value(self.parse_block()?))
         } else {
             None
         };
@@ -193,7 +193,7 @@ impl Parser {
             return Err(self.body_after_equals(&signature));
         }
 
-        let body = self.parse_block()?;
+        let body = only_value(self.parse_block()?);
 
         Ok(ConstraintDecl {
             doc,
@@ -229,5 +229,33 @@ impl Owner<'_> {
             "`private` is gone: `{owner}`'s {what} are private unless `@export` is written \
              above them, so drop `private` from `{name}`"
         )
+    }
+}
+
+/// A body's one value, when its braces hold nothing else: `{ a + b }` is
+/// read as `a + b`, as `= a + b` was before bodies took braces, so
+/// everything after sees one expression, as it did. A guard stays in its
+/// block, since on its own it would be the body's whole value.
+fn only_value(body: Expr) -> Expr {
+    let ExprKind::Block(statements) = &body.kind else {
+        return body;
+    };
+
+    let single = matches!(
+        statements.as_slice(),
+        [Statement::Expr(value)] if !matches!(value.kind, ExprKind::If(..))
+    );
+
+    if !single {
+        return body;
+    }
+
+    let ExprKind::Block(mut statements) = body.kind else {
+        unreachable!("checked above");
+    };
+
+    match statements.pop() {
+        Some(Statement::Expr(value)) => value,
+        _ => unreachable!("checked above"),
     }
 }
