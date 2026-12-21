@@ -2,7 +2,6 @@
 A name before `{` in an `if` condition ends the condition
 ================================================================================
 
-context A
 fn f() = {
     if pressed == Quit { break }
 }
@@ -10,24 +9,21 @@ fn f() = {
 --------------------------------------------------------------------------------
 
 (source_file
-  (context_declaration
-    (type_identifier)
-    (function_declaration
-      (identifier)
-      (parameters)
-      (block
-        (if_expression
-          (binary_expression
-            (identifier)
-            (identifier))
-          (block
-            (break_expression)))))))
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (if_expression
+        (binary_expression
+          (identifier)
+          (identifier))
+        (block
+          (break_expression))))))
 
 ================================================================================
 A record literal after `let`
 ================================================================================
 
-context A
 fn f() = {
     let p = Position { x: 0, y: 0 }
 }
@@ -35,83 +31,74 @@ fn f() = {
 --------------------------------------------------------------------------------
 
 (source_file
-  (context_declaration
-    (type_identifier)
-    (function_declaration
-      (identifier)
-      (parameters)
-      (block
-        (let_statement
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (let_statement
+        (identifier)
+        (record_expression
           (identifier)
-          (record_expression
-            (identifier)
-            (field_values
-              (field_value
-                (field_identifier)
-                (integer))
-              (field_value
-                (field_identifier)
-                (integer)))))))))
+          (field_values
+            (field_value
+              (field_identifier)
+              (integer))
+            (field_value
+              (field_identifier)
+              (integer))))))))
 
 ================================================================================
 Bit operators bind tighter than comparisons
 ================================================================================
 
-context A
 const X: Bool = bits & FIRE != 0
 
 --------------------------------------------------------------------------------
 
 (source_file
-  (context_declaration
-    (type_identifier)
-    (const_declaration
-      (identifier)
-      (type
-        (type_identifier))
+  (const_declaration
+    (identifier)
+    (type
+      (type_identifier))
+    (binary_expression
       (binary_expression
-        (binary_expression
-          (identifier)
-          (identifier))
-        (integer)))))
+        (identifier)
+        (identifier))
+      (integer))))
 
 ================================================================================
 A comma after a constraint can start the next parameter
 ================================================================================
 
-context A
 fn attack(damage: Int where Range(1, 20), each_one: Int) = Unit
 
 --------------------------------------------------------------------------------
 
 (source_file
-  (context_declaration
-    (type_identifier)
-    (function_declaration
-      (identifier)
-      (parameters
-        (parameter
-          (identifier)
-          (type
-            (type_identifier))
-          (where_clause
-            (constraint_use
-              (path
-                (identifier))
-              (arguments
-                (integer)
-                (integer)))))
-        (parameter
-          (identifier)
-          (type
-            (type_identifier))))
-      (identifier))))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type
+          (type_identifier))
+        (where_clause
+          (constraint_use
+            (path
+              (identifier))
+            (arguments
+              (integer)
+              (integer)))))
+      (parameter
+        (identifier)
+        (type
+          (type_identifier))))
+    (identifier)))
 
 ================================================================================
 Keywords as names
 ================================================================================
 
-context A
 fn message(error: GameError): String = match error {
     NotFound -> score.value
     _ -> Score { value: 3 }
@@ -120,42 +107,39 @@ fn message(error: GameError): String = match error {
 --------------------------------------------------------------------------------
 
 (source_file
-  (context_declaration
-    (type_identifier)
-    (function_declaration
-      (identifier)
-      (parameters
-        (parameter
-          (identifier)
-          (type
-            (type_identifier))))
-      (type
-        (type_identifier))
-      (match_expression
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
         (identifier)
-        (match_arm
-          (pattern
-            (path
-              (identifier)))
-          (field_expression
-            (identifier)
-            (field_identifier)))
-        (match_arm
-          (pattern
-            (path
-              (identifier)))
-          (record_expression
-            (identifier)
-            (field_values
-              (field_value
-                (field_identifier)
-                (integer)))))))))
+        (type
+          (type_identifier))))
+    (type
+      (type_identifier))
+    (match_expression
+      (identifier)
+      (match_arm
+        (pattern
+          (path
+            (identifier)))
+        (field_expression
+          (identifier)
+          (field_identifier)))
+      (match_arm
+        (pattern
+          (path
+            (identifier)))
+        (record_expression
+          (identifier)
+          (field_values
+            (field_value
+              (field_identifier)
+              (integer))))))))
 
 ================================================================================
 Constraints on a `let` end before its `=`
 ================================================================================
 
-context A
 service S
 
 fn run(): Int = {
@@ -167,105 +151,99 @@ fn run(): Int = {
 --------------------------------------------------------------------------------
 
 (source_file
-  (context_declaration
-    (type_identifier)
-    (service_declaration
-      (type_identifier)
-      (function_declaration
-        (identifier)
-        (parameters)
-        (type
-          (type_identifier))
-        (block
-          (let_statement
-            (identifier)
-            (type
-              (type_identifier)
-              (type_arguments
-                (type
-                  (type_identifier))))
-            (where_clause
-              (constraint_use
-                (path
-                  (identifier))
-                (arguments
-                  (integer)
-                  (integer)))
-              (constraint_use
-                (path
-                  (identifier))))
-            (list_expression))
-          (let_statement
-            (identifier)
-            (where_clause
-              (constraint_use
-                (path
-                  (identifier))
-                (arguments
-                  (integer)
-                  (integer))))
-            (integer))
-          (call_expression
-            (field_expression
-              (identifier)
-              (field_identifier))
-            (arguments)))))))
-
-================================================================================
-A lambda with its parameters in brackets, beside a name in brackets
-================================================================================
-
-context A
-fn f(): Int = items.fold((start), (total, item) -> total + item)
-fn g(): List<Int> = items.map((item) * 2)
-
---------------------------------------------------------------------------------
-
-(source_file
-  (context_declaration
+  (service_declaration
     (type_identifier)
     (function_declaration
       (identifier)
       (parameters)
       (type
         (type_identifier))
-      (call_expression
-        (field_expression
+      (block
+        (let_statement
           (identifier)
-          (field_identifier))
-        (arguments
+          (type
+            (type_identifier)
+            (type_arguments
+              (type
+                (type_identifier))))
+          (where_clause
+            (constraint_use
+              (path
+                (identifier))
+              (arguments
+                (integer)
+                (integer)))
+            (constraint_use
+              (path
+                (identifier))))
+          (list_expression))
+        (let_statement
+          (identifier)
+          (where_clause
+            (constraint_use
+              (path
+                (identifier))
+              (arguments
+                (integer)
+                (integer))))
+          (integer))
+        (call_expression
+          (field_expression
+            (identifier)
+            (field_identifier))
+          (arguments))))))
+
+================================================================================
+A lambda with its parameters in brackets, beside a name in brackets
+================================================================================
+
+fn f(): Int = items.fold((start), (total, item) -> total + item)
+fn g(): List<Int> = items.map((item) * 2)
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (type
+      (type_identifier))
+    (call_expression
+      (field_expression
+        (identifier)
+        (field_identifier))
+      (arguments
+        (parenthesized_expression
+          (identifier))
+        (lambda_expression
+          (identifier)
+          (identifier)
+          (binary_expression
+            (identifier)
+            (identifier))))))
+  (function_declaration
+    (identifier)
+    (parameters)
+    (type
+      (type_identifier)
+      (type_arguments
+        (type
+          (type_identifier))))
+    (call_expression
+      (field_expression
+        (identifier)
+        (field_identifier))
+      (arguments
+        (binary_expression
           (parenthesized_expression
             (identifier))
-          (lambda_expression
-            (identifier)
-            (identifier)
-            (binary_expression
-              (identifier)
-              (identifier))))))
-    (function_declaration
-      (identifier)
-      (parameters)
-      (type
-        (type_identifier)
-        (type_arguments
-          (type
-            (type_identifier))))
-      (call_expression
-        (field_expression
-          (identifier)
-          (field_identifier))
-        (arguments
-          (binary_expression
-            (parenthesized_expression
-              (identifier))
-            (integer)))))))
+          (integer))))))
 
 ================================================================================
 A single lambda parameter in brackets
 :error
 ================================================================================
 
-context A
 fn g(): List<Int> = items.map((item) -> item * 2)
 
 --------------------------------------------------------------------------------
@@ -276,7 +254,6 @@ fn g(): List<Int> = items.map((item) -> item * 2)
 A pattern in a pattern's brackets, or a name that binds
 ================================================================================
 
-context A
 fn code(found: Result<Int, FileError>): Int = match found {
     Ok(n) -> n
     Err(FileError.NotFound) -> 1
@@ -287,61 +264,58 @@ fn code(found: Result<Int, FileError>): Int = match found {
 --------------------------------------------------------------------------------
 
 (source_file
-  (context_declaration
-    (type_identifier)
-    (function_declaration
-      (identifier)
-      (parameters
-        (parameter
-          (identifier)
-          (type
-            (type_identifier)
-            (type_arguments
-              (type
-                (type_identifier))
-              (type
-                (type_identifier))))))
-      (type
-        (type_identifier))
-      (match_expression
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
         (identifier)
-        (match_arm
+        (type
+          (type_identifier)
+          (type_arguments
+            (type
+              (type_identifier))
+            (type
+              (type_identifier))))))
+    (type
+      (type_identifier))
+    (match_expression
+      (identifier)
+      (match_arm
+        (pattern
+          (path
+            (identifier))
+          (binding))
+        (identifier))
+      (match_arm
+        (pattern
+          (path
+            (identifier))
+          (pattern
+            (path
+              (identifier)
+              (identifier))))
+        (integer))
+      (match_arm
+        (pattern
+          (path
+            (identifier))
           (pattern
             (path
               (identifier))
-            (binding))
-          (identifier))
-        (match_arm
-          (pattern
-            (path
-              (identifier))
-            (pattern
-              (path
-                (identifier)
-                (identifier))))
-          (integer))
-        (match_arm
-          (pattern
-            (path
-              (identifier))
-            (pattern
-              (path
-                (identifier))
-              (binding)
-              (binding)))
-          (identifier))
-        (match_arm
-          (pattern
-            (path
-              (identifier))
-            (binding))
-          (integer))))))
+            (binding)
+            (binding)))
+        (identifier))
+      (match_arm
+        (pattern
+          (path
+            (identifier))
+          (binding))
+        (integer)))))
 
 ================================================================================
 Whole numbers as patterns, alone and in brackets and braces
 ================================================================================
 
-context A
 fn code(found: Option<Int>, n: Int): Int = match found {
     Some(0) -> match n {
         0 -> 1
@@ -357,82 +331,79 @@ fn code(found: Option<Int>, n: Int): Int = match found {
 --------------------------------------------------------------------------------
 
 (source_file
-  (context_declaration
-    (type_identifier)
-    (function_declaration
-      (identifier)
-      (parameters
-        (parameter
-          (identifier)
-          (type
-            (type_identifier)
-            (type_arguments
-              (type
-                (type_identifier)))))
-        (parameter
-          (identifier)
-          (type
-            (type_identifier))))
-      (type
-        (type_identifier))
-      (match_expression
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
         (identifier)
-        (match_arm
+        (type
+          (type_identifier)
+          (type_arguments
+            (type
+              (type_identifier)))))
+      (parameter
+        (identifier)
+        (type
+          (type_identifier))))
+    (type
+      (type_identifier))
+    (match_expression
+      (identifier)
+      (match_arm
+        (pattern
+          (path
+            (identifier))
           (pattern
-            (path
-              (identifier))
+            (integer)))
+        (match_expression
+          (identifier)
+          (match_arm
             (pattern
-              (integer)))
-          (match_expression
-            (identifier)
-            (match_arm
-              (pattern
-                (integer))
               (integer))
-            (match_arm
-              (pattern
-                (integer))
-              (integer))
-            (match_arm
-              (pattern
-                (integer))
-              (integer))
-            (match_arm
-              (pattern
-                (path
-                  (identifier)))
-              (integer))))
-        (match_arm
-          (pattern
-            (path
-              (identifier))
+            (integer))
+          (match_arm
             (pattern
-              (integer)))
-          (integer))
-        (match_arm
-          (pattern
-            (path
-              (identifier))
+              (integer))
+            (integer))
+          (match_arm
+            (pattern
+              (integer))
+            (integer))
+          (match_arm
             (pattern
               (path
-                (identifier))
-              (field_patterns
-                (field_pattern
-                  (field_identifier)
-                  (pattern
-                    (integer))))))
-          (integer))
-        (match_arm
+                (identifier)))
+            (integer))))
+      (match_arm
+        (pattern
+          (path
+            (identifier))
+          (pattern
+            (integer)))
+        (integer))
+      (match_arm
+        (pattern
+          (path
+            (identifier))
           (pattern
             (path
-              (identifier)))
-          (integer))))))
+              (identifier))
+            (field_patterns
+              (field_pattern
+                (field_identifier)
+                (pattern
+                  (integer))))))
+        (integer))
+      (match_arm
+        (pattern
+          (path
+            (identifier)))
+        (integer)))))
 
 ================================================================================
 Patterns inside patterns at any depth
 ================================================================================
 
-context A
 fn code(found: Option<Result<Coin, Wrapped>>): Int = match found {
     Some(Ok(Coins(count))) -> count
     Some(Err(Wrapped(Inner.X))) -> 1
@@ -443,28 +414,41 @@ fn code(found: Option<Result<Coin, Wrapped>>): Int = match found {
 --------------------------------------------------------------------------------
 
 (source_file
-  (context_declaration
-    (type_identifier)
-    (function_declaration
-      (identifier)
-      (parameters
-        (parameter
-          (identifier)
-          (type
-            (type_identifier)
-            (type_arguments
-              (type
-                (type_identifier)
-                (type_arguments
-                  (type
-                    (type_identifier))
-                  (type
-                    (type_identifier))))))))
-      (type
-        (type_identifier))
-      (match_expression
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
         (identifier)
-        (match_arm
+        (type
+          (type_identifier)
+          (type_arguments
+            (type
+              (type_identifier)
+              (type_arguments
+                (type
+                  (type_identifier))
+                (type
+                  (type_identifier))))))))
+    (type
+      (type_identifier))
+    (match_expression
+      (identifier)
+      (match_arm
+        (pattern
+          (path
+            (identifier))
+          (pattern
+            (path
+              (identifier))
+            (pattern
+              (path
+                (identifier))
+              (binding))))
+        (identifier))
+      (match_arm
+        (pattern
+          (path
+            (identifier))
           (pattern
             (path
               (identifier))
@@ -473,204 +457,198 @@ fn code(found: Option<Result<Coin, Wrapped>>): Int = match found {
                 (identifier))
               (pattern
                 (path
-                  (identifier))
-                (binding))))
-          (identifier))
-        (match_arm
-          (pattern
-            (path
-              (identifier))
-            (pattern
-              (path
-                (identifier))
-              (pattern
-                (path
-                  (identifier))
-                (pattern
-                  (path
-                    (identifier)
-                    (identifier))))))
-          (integer))
-        (match_arm
-          (pattern
-            (path
-              (identifier))
-            (binding))
-          (integer))
-        (match_arm
-          (pattern
-            (path
-              (identifier)))
-          (integer))))))
+                  (identifier)
+                  (identifier))))))
+        (integer))
+      (match_arm
+        (pattern
+          (path
+            (identifier))
+          (binding))
+        (integer))
+      (match_arm
+        (pattern
+          (path
+            (identifier)))
+        (integer)))))
 
 ================================================================================
 Words Croft no longer uses are names
 ================================================================================
 
-context Shop {
-  fn count(event: Int, domain: Int): Int = {
-    let command = event + domain
-    command
-  }
+module shop
+
+fn count(event: Int, domain: Int, context: Int, export: Int): Int = {
+  let command = event + domain + context + export
+  command
 }
 
 --------------------------------------------------------------------------------
 
 (source_file
-  (context_declaration
-    (type_identifier)
-    (declaration_list
-      (function_declaration
+  (module_header
+    (path
+      (identifier)))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
         (identifier)
-        (parameters
-          (parameter
-            (identifier)
-            (type
-              (type_identifier)))
-          (parameter
-            (identifier)
-            (type
-              (type_identifier))))
         (type
-          (type_identifier))
-        (block
-          (let_statement
-            (identifier)
+          (type_identifier)))
+      (parameter
+        (identifier)
+        (type
+          (type_identifier)))
+      (parameter
+        (identifier)
+        (type
+          (type_identifier)))
+      (parameter
+        (identifier)
+        (type
+          (type_identifier))))
+    (type
+      (type_identifier))
+    (block
+      (let_statement
+        (identifier)
+        (binary_expression
+          (binary_expression
             (binary_expression
               (identifier)
-              (identifier)))
-          (identifier))))))
+              (identifier))
+            (identifier))
+          (identifier)))
+      (identifier))))
 
 ================================================================================
 A method that takes nothing has empty brackets, a field has none
 ================================================================================
 
-context A
 fn f(stock: Map<String, Int>, at: Pos): Bool = stock.keys().is_empty() && at.x > 0
 
 --------------------------------------------------------------------------------
 
 (source_file
-  (context_declaration
-    (type_identifier)
-    (function_declaration
-      (identifier)
-      (parameters
-        (parameter
-          (identifier)
-          (type
-            (type_identifier)
-            (type_arguments
-              (type
-                (type_identifier))
-              (type
-                (type_identifier)))))
-        (parameter
-          (identifier)
-          (type
-            (type_identifier))))
-      (type
-        (type_identifier))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type
+          (type_identifier)
+          (type_arguments
+            (type
+              (type_identifier))
+            (type
+              (type_identifier)))))
+      (parameter
+        (identifier)
+        (type
+          (type_identifier))))
+    (type
+      (type_identifier))
+    (binary_expression
+      (call_expression
+        (field_expression
+          (call_expression
+            (field_expression
+              (identifier)
+              (field_identifier))
+            (arguments))
+          (field_identifier))
+        (arguments))
       (binary_expression
-        (call_expression
-          (field_expression
-            (call_expression
-              (field_expression
-                (identifier)
-                (field_identifier))
-              (arguments))
-            (field_identifier))
-          (arguments))
-        (binary_expression
-          (field_expression
-            (identifier)
-            (field_identifier))
-          (integer))))))
+        (field_expression
+          (identifier)
+          (field_identifier))
+        (integer)))))
 
 ================================================================================
 A pattern that names an error's fields in braces
 ================================================================================
 
-context Doors {
-  fn tried(): Int = match open() {
-    Err(Blocked { reason: why, at, cause: NotFound }) -> at
-    Blocked {} -> 0
-  }
+module doors
+
+fn tried(): Int = match open() {
+  Err(Blocked { reason: why, at, cause: NotFound }) -> at
+  Blocked {} -> 0
 }
 
 --------------------------------------------------------------------------------
 
 (source_file
-  (context_declaration
-    (type_identifier)
-    (declaration_list
-      (function_declaration
+  (module_header
+    (path
+      (identifier)))
+  (function_declaration
+    (identifier)
+    (parameters)
+    (type
+      (type_identifier))
+    (match_expression
+      (call_expression
         (identifier)
-        (parameters)
-        (type
-          (type_identifier))
-        (match_expression
-          (call_expression
-            (identifier)
-            (arguments))
-          (match_arm
-            (pattern
-              (path
-                (identifier))
-              (pattern
-                (path
-                  (identifier))
-                (field_patterns
-                  (field_pattern
-                    (field_identifier)
-                    (binding))
-                  (field_pattern
-                    (field_identifier))
-                  (field_pattern
-                    (field_identifier)
-                    (binding)))))
+        (arguments))
+      (match_arm
+        (pattern
+          (path
             (identifier))
-          (match_arm
-            (pattern
-              (path
-                (identifier))
-              (field_patterns))
-            (integer)))))))
+          (pattern
+            (path
+              (identifier))
+            (field_patterns
+              (field_pattern
+                (field_identifier)
+                (binding))
+              (field_pattern
+                (field_identifier))
+              (field_pattern
+                (field_identifier)
+                (binding)))))
+        (identifier))
+      (match_arm
+        (pattern
+          (path
+            (identifier))
+          (field_patterns))
+        (integer)))))
 
 ================================================================================
 `spawn` takes the whole call after it, the service's name included
 ================================================================================
 
-context Office {
-  service Desk {
-    fn open() = {
-      spawn note("a")
-      spawn Notes.note("b")
-    }
+module office
+
+service Desk {
+  fn open() = {
+    spawn note("a")
+    spawn Notes.note("b")
   }
 }
 
 --------------------------------------------------------------------------------
 
 (source_file
-  (context_declaration
+  (module_header
+    (path
+      (identifier)))
+  (service_declaration
     (type_identifier)
-    (declaration_list
-      (service_declaration
-        (type_identifier)
-        (function_declaration
-          (identifier)
-          (parameters)
-          (block
-            (spawn_expression
-              (call_expression
-                (identifier)
-                (arguments
-                  (string))))
-            (spawn_expression
-              (call_expression
-                (field_expression
-                  (identifier)
-                  (field_identifier))
-                (arguments
-                  (string))))))))))
+    (function_declaration
+      (identifier)
+      (parameters)
+      (block
+        (spawn_expression
+          (call_expression
+            (identifier)
+            (arguments
+              (string))))
+        (spawn_expression
+          (call_expression
+            (field_expression
+              (identifier)
+              (field_identifier))
+            (arguments
+              (string))))))))

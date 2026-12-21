@@ -2,101 +2,104 @@
 A string with escapes, a lone closing brace and no interpolation
 ================================================================================
 
-context Shipping
+module shipping
 
 fn note(): String = "tab\t quote\" slash\\ \{ and \} and } alone"
 
 --------------------------------------------------------------------------------
 
 (source_file
-  (context_declaration
-    (type_identifier)
-    (function_declaration
-      (identifier)
-      (parameters)
-      (type
-        (type_identifier))
-      (string
-        (escape_sequence)
-        (escape_sequence)
-        (escape_sequence)
-        (escape_sequence)
-        (escape_sequence)))))
+  (module_header
+    (path
+      (identifier)))
+  (function_declaration
+    (identifier)
+    (parameters)
+    (type
+      (type_identifier))
+    (string
+      (escape_sequence)
+      (escape_sequence)
+      (escape_sequence)
+      (escape_sequence)
+      (escape_sequence))))
 
 ================================================================================
 Interpolation takes any expression, a nested string included
 ================================================================================
 
-context Shipping
+module shipping
 
 fn label(name: String, count: Int): String = "Hello, {name}: {count + 1} of {mark(40)}, {"in {name}"} and { user.name }"
 
 --------------------------------------------------------------------------------
 
 (source_file
-  (context_declaration
-    (type_identifier)
-    (function_declaration
-      (identifier)
-      (parameters
-        (parameter
+  (module_header
+    (path
+      (identifier)))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type
+          (type_identifier)))
+      (parameter
+        (identifier)
+        (type
+          (type_identifier))))
+    (type
+      (type_identifier))
+    (string
+      (interpolation
+        (identifier))
+      (interpolation
+        (binary_expression
           (identifier)
-          (type
-            (type_identifier)))
-        (parameter
+          (integer)))
+      (interpolation
+        (call_expression
           (identifier)
-          (type
-            (type_identifier))))
-      (type
-        (type_identifier))
-      (string
-        (interpolation
-          (identifier))
-        (interpolation
-          (binary_expression
-            (identifier)
-            (integer)))
-        (interpolation
-          (call_expression
-            (identifier)
-            (arguments
-              (integer))))
-        (interpolation
-          (string
-            (interpolation
-              (identifier))))
-        (interpolation
-          (field_expression
-            (identifier)
-            (field_identifier)))))))
+          (arguments
+            (integer))))
+      (interpolation
+        (string
+          (interpolation
+            (identifier))))
+      (interpolation
+        (field_expression
+          (identifier)
+          (field_identifier))))))
 
 ================================================================================
 A string's // is text, not a comment
 ================================================================================
 
-context Shipping
+module shipping
 
 fn link(): String = "https://{host}/path"
 
 --------------------------------------------------------------------------------
 
 (source_file
-  (context_declaration
-    (type_identifier)
-    (function_declaration
-      (identifier)
-      (parameters)
-      (type
-        (type_identifier))
-      (string
-        (interpolation
-          (identifier))))))
+  (module_header
+    (path
+      (identifier)))
+  (function_declaration
+    (identifier)
+    (parameters)
+    (type
+      (type_identifier))
+    (string
+      (interpolation
+        (identifier)))))
 
 ================================================================================
 A string spans lines and keeps its text as written
 ================================================================================
 
-context Shipping
+module shipping
 
 fn page(cargo: String): String = "<ul class='cargo'>
   <li>{cargo}</li>
@@ -108,68 +111,70 @@ fn after(): Int = 1
 --------------------------------------------------------------------------------
 
 (source_file
-  (context_declaration
-    (type_identifier)
-    (function_declaration
-      (identifier)
-      (parameters
-        (parameter
-          (identifier)
-          (type
-            (type_identifier))))
-      (type
-        (type_identifier))
-      (string
-        (interpolation
-          (identifier))
-        (escape_sequence)
-        (escape_sequence)
-        (escape_sequence)))
-    (function_declaration
-      (identifier)
-      (parameters)
-      (type
-        (type_identifier))
-      (integer))))
+  (module_header
+    (path
+      (identifier)))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type
+          (type_identifier))))
+    (type
+      (type_identifier))
+    (string
+      (interpolation
+        (identifier))
+      (escape_sequence)
+      (escape_sequence)
+      (escape_sequence)))
+  (function_declaration
+    (identifier)
+    (parameters)
+    (type
+      (type_identifier))
+    (integer)))
 
 ================================================================================
 Format codes after a value, and a colon inside one
 ================================================================================
 
-context Shipping
+module shipping
 
 fn line(energy: Float, bay: Int): String = "{energy:.9} {bay:*^8} {f(a: 1):>4}"
 
 --------------------------------------------------------------------------------
 
 (source_file
-  (context_declaration
-    (type_identifier)
-    (function_declaration
-      (identifier)
-      (parameters
-        (parameter
+  (module_header
+    (path
+      (identifier)))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type
+          (type_identifier)))
+      (parameter
+        (identifier)
+        (type
+          (type_identifier))))
+    (type
+      (type_identifier))
+    (string
+      (interpolation
+        (identifier)
+        (format_codes))
+      (interpolation
+        (identifier)
+        (format_codes))
+      (interpolation
+        (call_expression
           (identifier)
-          (type
-            (type_identifier)))
-        (parameter
-          (identifier)
-          (type
-            (type_identifier))))
-      (type
-        (type_identifier))
-      (string
-        (interpolation
-          (identifier)
-          (format_codes))
-        (interpolation
-          (identifier)
-          (format_codes))
-        (interpolation
-          (call_expression
-            (identifier)
-            (arguments
-              (named_argument
-                (identifier)
-                (integer))))
-          (format_codes))))))
+          (arguments
+            (named_argument
+              (identifier)
+              (integer))))
+        (format_codes)))))

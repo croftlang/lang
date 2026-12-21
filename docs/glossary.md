@@ -10,43 +10,79 @@ in `tests/fixtures/snake`.
 
 ## Structure
 
-### Context
-A named boundary inside which every term has one meaning, such as `Snake`
-for the game or `Platform` for the machine it runs on.
-Everything in Croft is declared inside a context. It's written in braces or
-with a [header line](#header-line), and can be split across files.
+### Module
+A named group of declarations, such as `snake` for the game or `platform`
+for the machine it runs on. A module's name is lowercase, with `_` between
+words. A file says which module it's in with its
+[header line](#header-line), `module snake`, and every file with the same
+header line is part of that module, wherever it sits in the project. A file
+without one is in the [root module](#root-module). A module's declarations
+are private to it unless they have [`@export`](#export) above them, and the
+files of a module see each other's declarations, and what any of them
+imports, with no import of their own.
+
+### Root module
+The module of the files that have no header line. It's named after the
+package, the `name` under `[package]` in croft.toml, or `main` when there's
+no croft.toml. The project's other modules import from it by that name:
+`import { label } from snake` in a project whose package is `snake`.
 
 ### Header line
-A line at the top of a file, such as `context Snake`, that declares a
-context, service or adapter without braces. Everything below it
-belongs to it, to the end of the file. A context's header line comes first;
-a service's or adapter's comes after it, one per file. Each can
-be split across files by starting each file with the same header lines.
-Ports, values and the rest are always braced. It's not a C
-header file, such as the `program.h` Croft writes.
+The line at the top of a file, below any comments, that says which module
+the file is in: `module snake`. A file can also have a header line for a
+service or an adapter, `service Play` or `adapter ScriptedControls for
+Controls`, which claims everything below it to the end of the file. So it
+comes after the module's header line and anything else the file declares,
+and there's one at most in each file. A service or adapter written that way
+can be split across files by starting each file with the same header lines.
+Ports, values and the rest are always braced. It's not a C header file, such
+as the `program.h` Croft writes.
+
+### Decorator
+A line above a declaration that starts with `@` and says something about
+it, such as `@export`. It can take arguments in brackets after its name,
+and each argument is a name, such as `limit` or `console.print`, or a
+literal. `@export` is the only decorator Croft knows yet, and any other is
+an error.
 
 ### Export
-The braced list of terms a context lets other contexts import:
-`export { Position, Direction }`. A service has one too, listing the operations other
-services may call: `export { play }`. Either can go anywhere among
-the declarations or operations, and `croft fmt` moves it to the top, where
-it goes by convention. Anything a context or a service doesn't export is private to it, and
-one with no `export` exports nothing. Another context reaches an operation
-only when its context exports the service and the service exports the
-operation. A context or a service may list `export` more than once, in one
-file or in each file's part, and the lists join; a name can only be exported once.
+`@export` on the line above a declaration lets other modules use it:
+
+```croft
+module snake
+
+@export
+value Position {
+  column: Int where Range(0, 9)
+  row: Int where Range(0, 5)
+}
+```
+
+Anything without it is private to its module. An operation in a service is
+reached from another module only when the service and the operation both
+have `@export`.
 
 ### Import
-How a context brings in terms another context exports: `import { Screen, Controls } from Snake`.
-An alias after `as` gives a term another name in the importing context, in
-place of its own: `import { Controls as Keys } from Snake`. An alias can be in
-any case, and is used like the term's own name: `import { Parser as parser }`
-is called as `parser.count(text)`.
+How a module brings in names another module exports: `import { Screen,
+Controls } from snake`. An alias after `as` gives a name another name in the
+importing module, in place of its own: `import { Controls as Keys } from
+snake`. An alias can be in any case, and is used like the name itself:
+`import { Parser as parser }` is called as `parser.count(text)`. Importing a
+name the module doesn't export is an error. Imports can't go round in a
+circle: since `platform` imports from `snake`, `snake` can't import from
+`platform`, directly or through other modules, and the error names each
+module on the way round. A module imports from the root module by the
+package's name, and from a package's modules with the package's name in
+front (see Package).
 
-### Context level
-Declared directly inside a context rather than inside a service, port or
+### Qualified name
+A name written with its module in front, `snake.Position` or
+`std.time.Date`. It needs no import, as long as the module exports the name.
+
+### Module level
+Declared directly in a module rather than inside a service, port or
 adapter. Values, enums, errors, constants, constraints, functions, services,
-ports and adapters live at context level.
+ports, adapters and channels live at module level.
 
 ## Syntax
 
@@ -65,8 +101,8 @@ the body, here a code block holding one statement, the string literal
 `"Hello, World"`.
 
 ### Declaration
-Something a program names and defines: a context, value, enum, error,
-constant, constraint, function, service, port or adapter. It starts with
+Something a program names and defines: a value, enum, error, constant,
+constraint, function, service, port, adapter or channel. It starts with
 its keyword, such as `fn`, `value` or `service`.
 
 ### Keyword
@@ -101,10 +137,10 @@ closure. A named signature has no contract lines of its own: they belong to
 each function that fits it.
 
 Where a named signature is written decides what it holds, as it does for
-`fn`. One written in a context, outside any service, is pure: it holds plain
+`fn`. One written at module level, outside any service, is pure: it holds plain
 functions and lambdas, which can't call ports or services, and anything can
 call through it. One written in a service is for operations, and is named
-like them, `Kernel.Handler`, and exported in the service's `export`. It can
+like them, `Kernel.Handler`, and exported with `@export` as they are. It can
 call the ports its service calls, or fewer, listed in its own contract block
 as an operation's are: `signature Handler(ctx: Context): Result<Body,
 HttpError> { calls { Console } }`. It holds operations of any service, plain
@@ -229,10 +265,10 @@ Anything in braces. Each kind holds different things:
   one: `Position { column, row }`, `game with { food: None }`.
 - A variant block holds an enum's variants.
 - A match block holds a `match`'s arms.
-- A declaration block holds the declarations inside a context, service,
-  port or adapter.
-- A term block lists the terms a context exports or imports:
-  `import { Screen, Controls } from Snake`.
+- A declaration block holds the declarations inside a service, port or
+  adapter.
+- A term block lists the terms a module imports:
+  `import { Screen, Controls } from snake`.
 
 Every block except a code block is a list, and so are brackets. Items on the
 same line are separated by commas: `value Pair<A, B> { first: A, second: B }`,
@@ -255,9 +291,9 @@ the compiler makes and checks as if it had been written out by hand, so a
 mistake in a template shows where it is used. A call's type parameters come
 from what it is given, and from the type it must give back. A generic
 function's body, and a generic value's fields and constraints, use the names
-of the context that declares it, wherever it's used; only the types for its
+of the module that declares it, wherever it's used; only the types for its
 type parameters come from where it's used. Each instance is one type for the
-whole program, so `Pair<Int, Int>` made in one context is the `Pair<Int, Int>`
+whole program, so `Pair<Int, Int>` made in one module is the `Pair<Int, Int>`
 another names.
 
 ### Single-value type
@@ -296,7 +332,7 @@ that's longer.
 
 A target can give an exported `Int`, `Bool` or `String` constant a value of its
 own in croft.toml, under `[target.<name>.constants]`: `COLUMNS = 32` for one of
-the program's own, or `"Air.Screen.COLUMNS" = 32` for a package's. Constants
+the program's own, or `"air.screen.COLUMNS" = 32` for a package's. Constants
 worked out from it follow, and `croft check` checks the program again with
 each target's values.
 
@@ -405,15 +441,15 @@ Applies a constraint to every item in a list: `where Length(1, MOST_CELLS), each
 ### Invariant
 A constraint on a value as a whole, declared inside it. Making a value
 can't fail, so an invariant has no `or` and must hold, as a field's
-constraints must: `invariant DayInMonth` on Std.Time's `Date`. It is an error
+constraints must: `invariant DayInMonth` on `std.time`'s `Date`. It is an error
 from `croft check` when the compiler knows the value, and a stop while the
 program runs otherwise.
 
 ### Error
 A named way that something can fail, optionally with fields:
-`error HitWall { at: Position }`. A context declares errors for its
+`error HitWall { at: Position }`. A module declares errors for its
 functions, services and ports: Snake's `move` fails with `HitWall` or
-`HitSelf`, gathered in the enum `Crash`, and `Std.Files` declares `NotFound`,
+`HitSelf`, gathered in the enum `Crash`, and `std.files` declares `NotFound`,
 `NoRoom` and `Unreadable`, and gathers them in the enum `FileError` that its
 `Files` port fails with. An error says what went wrong in the program's own
 terms; the message a person reads isn't part of it, so `Play.play` turns
@@ -460,13 +496,12 @@ type, a function or operation gives back `Unit`.
 ### Service
 The outer layer, where the program meets the world: a named group of
 operations, `service Play { fn play() = ... }`. A service holds no
-state of its own. It lists the operations other services may call in its
-`export` (see Export). It may list `calls`, the default contract for its
-operations: one that lists no `calls` of its own gets these, and one that
-does may only narrow them in its contract block. A service may list `calls`
-more than once, and the lists join. Its `export` and `calls` can go anywhere
-among its operations; `croft fmt` puts `export` first, then `calls`, then
-the operations.
+state of its own. Other modules reach its operations only when it has
+`@export` above it (see Export). It may list `calls`, the default contract
+for its operations: one that lists no `calls` of its own gets these, and one
+that does may only narrow them in its contract block. A service may list
+`calls` more than once, and the lists join. Its `calls` can go anywhere
+among its operations; `croft fmt` puts them first.
 It can be written with a [header line](#header-line). When it's split
 across files, each file's `calls` apply only to the operations in that file.
 
@@ -475,8 +510,8 @@ What a service does, written with `fn` inside it: it lists the ports it
 uses in `calls` in its contract block, and calls ports. Called with its
 service in front, `Play.play()`, from another service's operation; an
 operation names the others in its own service without it, as `play` calls
-`draw(game)`. One its service doesn't export can only be called by
-the other operations of its own service. An operation that calls another in its
+`draw(game)`. An operation in another module can call it only when it and
+its service both have `@export` above them. An operation that calls another in its
 own service lists every port that one calls. Ports and adapters have
 operations too, written the same way.
 
@@ -557,7 +592,7 @@ every task while it waits.
 
 ### Channel
 A queue of messages, the values that tasks pass to each other, declared in a
-context with the type of message it holds and how many it holds at once:
+module with the type of message it holds and how many it holds at once:
 `channel Orders: Order where Length(0, 8)`. A service lists it in `calls`
 like a port. `Orders.send(order)` adds a message at the back, and
 `Orders.receive()` takes the message at the front as an `Option`. When the
@@ -584,7 +619,7 @@ names, at any depth: `Err(NotFound) -> 2` handles one error, and
 `Some(Ok(Coins(count)))` one variant inside two others. Arms are tried in
 order, so a later `Err(other)` handles the errors left. Anything in front of a
 variant names the type matched there, written any way that type can be:
-`Coin.Copper` or `Shop.Coin.Copper`, but not `Purse.Copper`. An error is made
+`Coin.Copper` or `shop.Coin.Copper`, but not `Purse.Copper`. An error is made
 with braces, so its pattern can name its fields in braces too, in any order:
 `Blocked { reason, at: when }` binds `reason`, and binds `at` to `when`. It
 names every field, or leaves the braces out. A whole number, written as
@@ -633,7 +668,7 @@ called with brackets, even one that takes nothing: `names.length()`,
 `score.value` or a record's own fields.
 
 ### Map
-Keys, each with a value, imported with `import { Map } from Std.Collections`:
+Keys, each with a value, imported with `import { Map } from std.collections`:
 `let moves: Map<String, Int> = ["w": 1, "s": 2]`, or `[:]` when empty.
 `get` gives an `Option` of a key's value, `set` and `remove` give a changed
 copy, and `contains`, `length`, `is_empty`, `keys` and `values` read it.
@@ -645,7 +680,7 @@ there is none.
 
 ### Set type
 Items of one type, each held once, imported with `import { Set } from
-Std.Collections`: `let seen: Set<Int> = [3, 1]`, or `[]` when empty, where a
+std.collections`: `let seen: Set<Int> = [3, 1]`, or `[]` when empty, where a
 set is expected. `add` and `remove` give a changed copy, and `contains`,
 `length`, `is_empty` and `items`, a list in the order they were added, read
 it. Two sets are equal when they hold the same items, in any order. A set
@@ -659,8 +694,8 @@ messages. Written as a list of numbers where `Bytes` is expected:
 (an `Option<Int>`), `set`, `add` and `slice`, and joins with `+`:
 `header + [0, 1]`. `get_u16` and `add_u16` read and write a number from 0 to
 65535 in two bytes, the low byte first, as the Z80 and 6502 keep them;
-`get_u16_be` and `add_u16_be` put the high byte first, as the 68000 does. `Std.Text` turns text into bytes with
-`to_bytes`, and back with `to_text`; `Std.Encoding` writes them as hex or
+`get_u16_be` and `add_u16_be` put the high byte first, as the 68000 does. `std.text` turns text into bytes with
+`to_bytes`, and back with `to_text`; `std.encoding` writes them as hex or
 base64 and reads them back, and gives their CRC-16 or CRC-32. Each `Bytes` is kept in the most values
 it can need, as a string is; see Capacity.
 
@@ -676,30 +711,30 @@ keeps as many files open as there are task slots, or `FOPEN_MAX` in a
 program without tasks, and `open` fails with `NoRoom` once they're all in
 use, so a file left open uses one up until the program ends.
 
-### Standard context
-A set of built-ins a context imports before using, like any other context:
-`import { trim, split } from Std.Text`. `Std.Text` has `contains`,
+### Standard module
+A module of built-ins a program imports before using, like any other module:
+`import { trim, split } from std.text`. `std.text` has `contains`,
 `starts_with`, `ends_with`, `index_of`, `to_upper`, `to_lower`, `trim`,
 `slice`, `split`, `lines`, `replace`, `repeat`, `pad_left`, `pad_right`,
 `code_at`, `to_int`, `to_decimal` and `to_bytes` for strings, `to_hex` for
 whole numbers, `from_code` and `from_hex`, `join` for a list of strings, and
-`to_text` for bytes. `Std.Numbers`
+`to_text` for bytes. `std.numbers`
 has `Decimal`, `max`, `min`, `abs`, `clamp`, `pow`, `sign`, `sqrt`,
-`checked_add`, `checked_subtract` and `checked_multiply`. `Std.Collections` has `Map` and `Set`.
-A standard name can also be written in full, with its context in front,
-`Std.Collections.Map<String, Int>`, `Std.Numbers.Decimal<2>` or
-`Std.Time.Date`, and then needs no import, as `Snake.Position` needs none.
-`Std.Encoding` has `to_hex`, `to_base64`, `crc16` and `crc32` for bytes,
+`checked_add`, `checked_subtract` and `checked_multiply`. `std.collections` has `Map` and `Set`.
+A standard name can also be written in full, with its module in front,
+`std.collections.Map<String, Int>`, `std.numbers.Decimal<2>` or
+`std.time.Date`, and then needs no import, as `snake.Position` needs none.
+`std.encoding` has `to_hex`, `to_base64`, `crc16` and `crc32` for bytes,
 `from_hex` and `from_base64`, which make bytes from text, and
 `percent_encode` and `percent_decode` for strings. `to_hex` is a method, so
-the value it is called on picks the context; `from_hex` means what the
-context imports it from, and a context can't import it from both.
-Each file of a context sees what any of them imports.
+the value it is called on picks the module; `from_hex` means what the
+module imports it from, and a module can't import it from both.
+Each file of a module sees what any of them imports.
 
-Some standard contexts are written in Croft and join the program when it
+Some standard modules are written in Croft and join the program when it
 imports from them or writes one of their names in full, such as
-`Std.Files.FileError.NotFound` or `Std.Time.days_between`.
-`Std.Files` has the `Files` port, with `read`,
+`std.files.FileError.NotFound` or `std.time.days_between`.
+`std.files` has the `Files` port, with `read`,
 `read_part`, which reads up to a length from an offset, `size`, `write`,
 `append`, `exists`, `remove`, `list`, which gives the names in a folder in
 byte order, each folder's ending in `/`, `make_folder`, which makes each
@@ -721,7 +756,7 @@ that fails part way leaves the old file as it was. On a POSIX machine it
 fails with `Unreadable` when a file is already at that name, and leaves it
 alone; it writes the file a symbolic link points to, keeping the link, and
 the new file keeps the old one's permissions.
-`Std.Http` has the `Http` port, with `get`, `post`, `put` and `delete`. Each
+`std.http` has the `Http` port, with `get`, `post`, `put` and `delete`. Each
 takes a URL of up to 1024 characters and a map of up to 8 headers to send,
 `[:]` for none, and `post` and `put` take a body after them. Each gives a
 `Response` (its `status`, its `headers` as a map with names in
@@ -738,7 +773,7 @@ last answer's status, headers, cookies and body. A 303 turns any request into a 
 and a 301 or 302 turns a `post` into one, each leaving the body behind; 307 and
 308 keep the method and the body. It speaks only http and https, redirects included: any other URL,
 such as `file:///etc/passwd`, and an eleventh redirect fail with `Unreachable`.
-`Std.Http` also has the `Server` port, for answering requests rather than
+`std.http` also has the `Server` port, for answering requests rather than
 making them. `Server.listen(port_number)` starts listening on every network
 interface, or fails with `PortInUse` or `CantListen`. `Server.accept()` waits
 for the next connection and gives it back as a `Connection`, or `None` when
@@ -768,7 +803,7 @@ gets to send a request, to send the next one on an open connection and to
 take a response are set in `croft.toml` with `request_timeout`,
 `idle_timeout` and `send_timeout`, in seconds, under the target's `server`
 table. They're 30, 60 and 30 when it doesn't say. A `Response`'s body holds
-up to `BODY_LENGTH` bytes, a constant of `Std.Http` that the target's
+up to `BODY_LENGTH` bytes, a constant of `std.http` that the target's
 `body_length` sets under the same table, 16384 when it doesn't say. Only
 response bodies take that size, so a page needn't make every `Bytes` in the
 program as large, and a body larger than it goes out in parts with
@@ -779,7 +814,7 @@ characters and its `query` up to `QUERY_LENGTH`, which the target's
 `path_length` and `query_length` set, 1024 each when it doesn't say. A
 request with a longer path or query gets 414 from the adapter. A server
 that only needs short URLs can lower them, so each request takes less
-memory. Every header map in `Std.Http`, on a `Request`, on a `Response` and
+memory. Every header map in `std.http`, on a `Request`, on a `Response` and
 in the client's requests, holds names of up to 64 characters and values of
 up to `HEADER_LENGTH`, which the target's `header_length` sets under the
 same table, 256 when it doesn't say. The adapter leaves out a request's
@@ -801,7 +836,7 @@ which could slip another header in, or whose name is empty or holds a colon,
 fails the request with `Unreachable` before anything is sent. The headers go
 only to the origin the program named: once a redirect leads to another
 scheme, host or port, none of them are sent again.
-`Std.Random` has the `Random` port, with `between(low, high)`, a whole number
+`std.random` has the `Random` port, with `between(low, high)`, a whole number
 from `low` to `high` with both ends included, and two adapters. `SeededRandom`
 (`Random = "SeededRandom"` in `croft.toml`) is a xorshift32 generator, seeded
 from C's `time` and the process id the first time it's used, so it's no good
@@ -809,7 +844,7 @@ for anything secret. `SystemRandom` reads the operating system's own random
 numbers (`arc4random_buf`, `getrandom`, WASI's `random_get` or `/dev/urandom`)
 and stops the program when there are none to read. `low` above `high` breaks
 `between`'s contract.
-`Std.Time` has the values `Date`, a `year` from 1 to 9999, `month` and `day`
+`std.time` has the values `Date`, a `year` from 1 to 9999, `month` and `day`
 on the Gregorian calendar, only ever a day its month has, so 30 February and
 29 February 2025 are no date, and `Time`, an `hour`, `minute` and `second` on a
 24-hour clock, the `Clock` port, with `today`, `now`, `wait` and `elapsed`,
@@ -835,7 +870,7 @@ operation's contract, such as `low <= high`, is kept by each caller, whatever
 adapter fills the port.
 
 ### Arguments
-The port in `Std.Console` that gives a program its command-line arguments,
+The port in `std.console` that gives a program its command-line arguments,
 with no import needed. A service lists it in `calls`, then reads
 `Arguments.all()` for a `List<String>`. Every target supplies it; targets
 without a command line, such as the ZX Spectrum, give an empty list. With
@@ -843,7 +878,7 @@ checks on, an argument longer than a string, or more arguments than the
 list holds, stops the program rather than being cut short.
 
 ### Console
-The port in `Std.Console` that prints and reads lines, with no import
+The port in `std.console` that prints and reads lines, with no import
 needed: `Console.print("hello")` in a service that lists it in
 `calls`, `Console.write` and `Console.write_bytes` for text and bytes
 without a new line, `Console.print_error` for the error output, and
@@ -852,7 +887,7 @@ Every target supplies it, so `croft.toml` names no adapter for it. A
 program's own port called `Console` replaces it.
 
 ### Environment
-The port in `Std.Console` that reads the program's environment variables,
+The port in `std.console` that reads the program's environment variables,
 with no import needed: `Environment.get("HOME")` gives an `Option<String>`,
 None when the variable isn't set. Every target supplies it, through C's
 `getenv`; targets without environment variables give None. With checks
@@ -860,12 +895,12 @@ on, a value longer than a string stops the program rather than being cut
 short.
 
 ### Process
-The port in `Std.Console` for the running program, with no import needed:
+The port in `std.console` for the running program, with no import needed:
 `Process.exit(code)` stops it at once with an exit code from 0 to 255.
 Every target supplies it, through C's `exit`.
 
 ### Adapter
-Implements a port, usually in a `Platform` context: `adapter TextScreen for
+Implements a port, usually in a `platform` module: `adapter TextScreen for
 Screen { ... }`. Must provide every operation the port declares. Which
 targets use it is chosen in `croft.toml`, so one adapter can serve several:
 Snake's `desktop` target reads keys with `KeyboardControls` and its `test`
@@ -903,20 +938,22 @@ names are limited to 8.3. Either is read in capitals too, as in `SNAKE.CRO`.
 
 ### Project
 A folder of source files compiled together as one program, with a `croft.toml`
-when it needs more than the default. The program is every context in those
-files, with the packages and standard contexts they reach, and it starts at
+when it needs more than the default. The program is every module in those
+files, with the packages and standard modules they reach, and it starts at
 the target's [main](#main). A folder inside it that has its own
 `croft.toml` is a project of its own, so its files are left out, as Cargo
 leaves out a package kept inside another.
 
 ### Package
-A project whose contexts another program uses. The program lists it in
+A project whose modules another program uses. The program lists it in
 `[dependencies]` in its project file, by a folder (`tariffs = { path =
 "../tariffs" }`) or by a git repository and a version tag (`git = "...",
 version = "0.1.0"`, fetched at `v0.1.0` into a cache every project shares),
-and imports its contexts with the package's name in front, in PascalCase:
-`import { duty } from Tariffs.Customs`. Inside the package, its contexts name each other without it. Only
-the contexts the program reaches are read, and the package's targets are
+and imports its root module by the package's name, `import { rate } from
+tariffs`, and its other modules with the package's name in front:
+`import { duty } from tariffs.customs`. Inside the package, its modules name
+each other without it, and import its root module by the package's name.
+Only the modules the program reaches are read, and the package's targets are
 left out. Its `[adapter.<name>]` tables come with it, so a
 program builds the C an adapter needs only on targets that bind it. A package can list packages of its own. The program gets one version of each,
 the highest of the lowest versions asked for.
@@ -947,7 +984,7 @@ they can change when the program does.
 ### Project file
 `croft.toml`, beside the source files. Like Rust's `Cargo.toml`, it holds what
 is about the build rather than the program's code: the program's name, and
-for each target the operation it starts at (`main = "Snake.Play.play"`), the
+for each target the operation it starts at (`main = "snake.Play.play"`), the
 adapter that fills each port (`Screen = "TextScreen"`), the C files holding
 its native functions, the number of task slots (`tasks`) and the server's
 timeouts (`[target.desktop.server]`). A project without one can still be
@@ -962,12 +999,12 @@ its machine. Such a target has to say which machine it's for.
 
 ### Main
 The operation every program starts at, named by `main` under each target
-in `croft.toml` with its context and service in front:
-`main = "Snake.Play.play"`. It takes no parameters. It doesn't have to be in
-its service's `export`, since it's where the program starts rather than a
-caller. It gives back `Unit`, or a `Result` whose error it can pass up with
-`?`; the program then prints the error's name on standard error and stops
-with exit code 1. Building or running a target that has no `main` is an
+in `croft.toml` with its module and service in front:
+`main = "snake.Play.play"`. It takes no parameters. It doesn't need
+`@export`, since it's where the program starts rather than a caller. It
+gives back `Unit`, or a `Result` whose error it can pass up with `?`; the
+program then prints the error's name on standard error and stops with exit
+code 1. Building or running a target that has no `main` is an
 error that says to add one. `croft check` doesn't need it.
 
 ### Target

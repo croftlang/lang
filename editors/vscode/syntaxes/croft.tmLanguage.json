@@ -7,6 +7,7 @@
     { "include": "#comments" },
     { "include": "#strings" },
     { "include": "#numbers" },
+    { "include": "#decorators" },
     { "include": "#declarations" },
     { "include": "#contextual-words" },
     { "include": "#members" },
@@ -83,9 +84,26 @@
         { "name": "constant.numeric.integer.croft", "match": "\\b[0-9][0-9_]*\\b" }
       ]
     },
+    "decorators": {
+      "comment": "`@export` or `@adapter(console.print)` on the line above a declaration. Its arguments are highlighted as code.",
+      "match": "(@)\\s*([A-Za-z_]\\w*)",
+      "name": "meta.decorator.croft",
+      "captures": {
+        "1": { "name": "punctuation.definition.decorator.croft" },
+        "2": { "name": "entity.name.function.decorator.croft" }
+      }
+    },
     "declarations": {
       "comment": "A declaration word and the name it introduces. `error` is a keyword only here; elsewhere it's a name.",
       "patterns": [
+        {
+          "comment": "module snake, or module std.text: the header line a file can start with.",
+          "match": "^\\s*(module)\\s+([a-z_]\\w*(?:\\.[a-z_]\\w*)*)\\b",
+          "captures": {
+            "1": { "name": "storage.type.croft" },
+            "2": { "name": "entity.name.namespace.croft" }
+          }
+        },
         {
           "match": "\\b(adapter)\\s+([A-Z]\\w*)\\s+(for)\\b",
           "captures": {
@@ -95,7 +113,7 @@
           }
         },
         {
-          "match": "\\b(context|value|enum|error|service|port|adapter|channel|signature)\\s+([A-Z]\\w*)",
+          "match": "\\b(value|enum|error|service|port|adapter|channel|signature)\\s+([A-Z]\\w*)",
           "captures": {
             "1": { "name": "storage.type.croft" },
             "2": { "name": "entity.name.type.croft" }
@@ -121,7 +139,7 @@
       "comment": "Words the lexer leaves as identifiers, special only in one place.",
       "patterns": [
         {
-          "comment": "import { Screen, Key } from Snake",
+          "comment": "import { Screen, Key } from snake",
           "match": "(\\})\\s*(from)\\b",
           "captures": {
             "1": { "name": "punctuation.section.braces.end.croft" },
@@ -129,7 +147,7 @@
           }
         },
         {
-          "comment": "import { Controls as controls } from Snake",
+          "comment": "import { Controls as controls } from snake",
           "match": "\\b([A-Za-z_][A-Za-z0-9_]*)\\s+(as)\\s+(?=[A-Za-z_])",
           "captures": {
             "2": { "name": "keyword.control.import.croft" }
@@ -170,9 +188,9 @@
       "patterns": [
         {
           "name": "storage.type.croft",
-          "match": "\\b(context|value|enum|const|constraint|signature|invariant|fn|service|port|adapter)\\b"
+          "match": "\\b(value|enum|const|constraint|signature|invariant|fn|service|port|adapter)\\b"
         },
-        { "name": "keyword.control.import.croft", "match": "\\b(import|export)\\b" },
+        { "name": "keyword.control.import.croft", "match": "\\bimport\\b" },
         { "name": "keyword.control.croft", "match": "\\b(if|match|loop|break|spawn|or)\\b" },
         { "name": "keyword.other.croft", "match": "\\b(let|set|with|where|each|calls|native)\\b" },
         { "name": "constant.language.boolean.croft", "match": "\\b(true|false)\\b" },

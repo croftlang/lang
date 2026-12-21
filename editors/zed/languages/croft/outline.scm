@@ -1,6 +1,7 @@
-; The outline panel and symbol search: declarations, and what is inside them.
+; The outline panel and symbol search: the module a file belongs to, its
+; declarations, and what is inside them.
 
-(context_declaration "context" @context name: (_) @name) @item
+(module_header "module" @context name: (_) @name) @item
 (value_declaration "value" @context name: (_) @name) @item
 (enum_declaration "enum" @context name: (_) @name) @item
 (enum_variant name: (_) @name) @item
