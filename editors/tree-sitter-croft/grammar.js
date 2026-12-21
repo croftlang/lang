@@ -39,7 +39,7 @@ const PREC = {
 // crates/croft_syntax/src/keyword.rs. A field name after `.` or in a record can
 // be any of these: `score.value`, `Score { value: 3 }`.
 const KEYWORDS = [
-  'context', 'export', 'import', 'value', 'enum', 'const', 'constraint', 'signature',
+  'module', 'import', 'value', 'enum', 'const', 'constraint', 'signature',
   'invariant', 'error', 'fn', 'service', 'port', 'adapter', 'let', 'set', 'loop',
   'break', 'spawn', 'if', 'match', 'with', 'where', 'each', 'calls', 'native', 'or',
   'true', 'false',
@@ -57,7 +57,7 @@ module.exports = grammar({
     [$._expression, $.record_expression],
     // `where Range(0, 9), next: Int`: another constraint, or the next field.
     [$.where_clause],
-    // `calls { Screen }` then `from != to` on the next line: the context the
+    // `calls { Screen }` then `from != to` on the next line: the module the
     // ports come from, or a contract line about a parameter called `from`.
     [$.calls_clause],
     // `Err(other` in a pattern: a binding, or a pattern of its own.
@@ -65,7 +65,19 @@ module.exports = grammar({
   ],
 
   rules: {
-    source_file: $ => repeat($.context_declaration),
+    // A file may start with `module snake`, its header line, and the rest of
+    // the file is that module's. Files with the same header line form one
+    // module. A file without one is in the root module. The file can end in a
+    // `service` or `adapter` header line, which claims the rest of it.
+    source_file: $ => seq(
+      optional($.module_header),
+      repeat(seq($._module_item, optional(','))),
+      optional(choice(
+        alias($._service_header, $.service_declaration),
+        alias($._adapter_header, $.adapter_declaration),
+        alias($._decorated_header, $.decorated_declaration),
+      )),
+    ),
 
     // `// ...` to the end of the line, or `/* ... */`, which ends at the first
     // `*/` as in C, so block comments don't nest.
@@ -74,29 +86,18 @@ module.exports = grammar({
       seq('/*', /[^*]*\*+([^/*][^*]*\*+)*/, '/'),
     )),
 
-    // Files and contexts.
+    // Files and modules.
 
-    // `context Snake { ... }`, or `context Snake` as a header line that
-    // claims the rest of the file. A header line can be followed by a
-    // `service` or `adapter` header line.
-    context_declaration: $ => choice(
-      seq('context', field('name', $._type_name), field('body', $.declaration_list)),
-      prec.right(seq(
-        'context',
-        field('name', $._type_name),
-        repeat(seq($._context_item, optional(','))),
-        optional(choice(
-          alias($._service_header, $.service_declaration),
-          alias($._adapter_header, $.adapter_declaration),
-        )),
-      )),
+    // `module snake`, or `module std.text` for a standard module.
+    module_header: $ => seq('module', field('name', $.path)),
+
+    _module_item: $ => choice(
+      $.import_declaration,
+      $.decorated_declaration,
+      $._declaration,
     ),
 
-    declaration_list: $ => seq('{', repeat(seq($._context_item, optional(','))), '}'),
-
-    _context_item: $ => choice(
-      $.export_declaration,
-      $.import_declaration,
+    _declaration: $ => choice(
       $.value_declaration,
       $.enum_declaration,
       $.error_declaration,
@@ -109,17 +110,32 @@ module.exports = grammar({
       $.channel_declaration,
     ),
 
-    export_declaration: $ => seq('export', $.path_list),
+    // A declaration with decorator lines above it: `@export` makes it
+    // visible outside its module.
+    decorated_declaration: $ => seq($._decorators, field('declaration', $._declaration)),
 
-    // `import { Screen, Controls, Key } from Snake`
+    // A `service` or `adapter` header line with decorators above it.
+    _decorated_header: $ => seq($._decorators, field('declaration', choice(
+      alias($._service_header, $.service_declaration),
+      alias($._adapter_header, $.adapter_declaration),
+    ))),
+
+    // An operation in a service, port or adapter with decorators above it.
+    _decorated_function: $ => seq($._decorators, field('declaration', $.function_declaration)),
+
+    _decorators: $ => repeat1(field('decorator', $.decorator)),
+
+    // `@export`, or `@adapter(console.print)` with arguments: names, dotted
+    // names and literals.
+    decorator: $ => seq('@', field('name', $.identifier), optional(field('arguments', $.arguments))),
+
+    // `import { Screen, Controls, Key } from snake`
     import_declaration: $ => seq('import', $.import_list, 'from', field('from', $.path)),
 
     // `{ Controls, Screen as screen }`: the names an `import` or `calls` brings in.
     import_list: $ => seq('{', repeat(seq($.imported_name, optional(','))), '}'),
 
     imported_name: $ => seq($.path, optional(seq('as', field('alias', $.identifier)))),
-
-    path_list: $ => seq('{', repeat(seq($.path, optional(','))), '}'),
 
     path: $ => prec.right(seq($._name, repeat(seq('.', $._name)))),
 
@@ -217,9 +233,10 @@ module.exports = grammar({
 
     // Functions and behaviour.
 
-    // `service Play { export { play }  calls { Screen }  fn play() = ... }`:
-    // its operations, the ones other services may call, and its `calls` for
-    // operations that list none. `croft fmt` puts `export` and `calls` first.
+    // `service Play { calls { Screen }  fn play() = ... }`: its operations,
+    // and its `calls` for operations that list none. `croft fmt` puts
+    // `calls` first. An operation with `@export` above it is visible outside
+    // the module when the service has `@export` too.
     service_declaration: $ => seq(
       'service',
       field('name', $._type_name),
@@ -228,7 +245,7 @@ module.exports = grammar({
       '}',
     ),
 
-    // `service Play` after a context header: the rest of the file is its operations.
+    // `service Play` as a header line: the rest of the file is its operations.
     _service_header: $ => prec.right(seq(
       'service',
       field('name', $._type_name),
@@ -237,9 +254,9 @@ module.exports = grammar({
 
     // What a service holds, in any order.
     _service_member: $ => choice(
-      $.export_declaration,
       $.calls_clause,
       $.function_declaration,
+      alias($._decorated_function, $.decorated_declaration),
     ),
 
     // Anything with a signature. Only the name is required.
@@ -279,7 +296,7 @@ module.exports = grammar({
     // `damage where Range(1, 20)`, in a contract.
     parameter_constraint: $ => seq(field('name', $._name), field('constraints', $.where_clause)),
 
-    // `calls { Random as random } from Std.Random`, or without `from` for a port already in scope.
+    // `calls { Random as random } from std.random`, or without `from` for a port already in scope.
     calls_clause: $ => seq(
       'calls',
       $.import_list,
@@ -288,7 +305,9 @@ module.exports = grammar({
 
     // Ports and adapters.
 
-    port_declaration: $ => seq('port', field('name', $._type_name), '{', repeat(seq($.function_declaration, optional(','))), '}'),
+    port_declaration: $ => seq('port', field('name', $._type_name), '{', repeat(seq($._operation, optional(','))), '}'),
+
+    _operation: $ => choice($.function_declaration, alias($._decorated_function, $.decorated_declaration)),
 
     // `adapter TextScreen for Screen { ... }`
     adapter_declaration: $ => seq(
@@ -297,18 +316,18 @@ module.exports = grammar({
       'for',
       field('port', $.path),
       '{',
-      repeat(seq(choice($.function_declaration, $.field_declaration), optional(','))),
+      repeat(seq(choice($._operation, $.field_declaration), optional(','))),
       '}',
     ),
 
-    // `adapter FixedRandom for Random` after a context header line: the rest of the
-    // file is its fields and operations.
+    // `adapter FixedRandom for Random` as a header line: the rest of the file
+    // is its fields and operations.
     _adapter_header: $ => prec.right(seq(
       'adapter',
       field('name', $._type_name),
       'for',
       field('port', $.path),
-      repeat(seq(choice($.function_declaration, $.field_declaration), optional(','))),
+      repeat(seq(choice($._operation, $.field_declaration), optional(','))),
     )),
 
     // `channel Orders: Order where Length(0, 8)`. `channel` is only special
@@ -323,7 +342,7 @@ module.exports = grammar({
 
     // Types.
 
-    // `Int`, `Snake.Key`, `List<Position>`, `Result<Game, Crash>`, `String<32>`
+    // `Int`, `snake.Key`, `List<Position>`, `Result<Game, Crash>`, `String<32>`
     type: $ => prec.right(seq(
       typeName($),
       repeat(seq('.', typeName($))),
@@ -413,7 +432,7 @@ module.exports = grammar({
       field('fields', $.field_values),
     )),
 
-    // `Position { column: 0, row: 0 }` or `Snake.Position { ... }`
+    // `Position { column: 0, row: 0 }` or `snake.Position { ... }`
     record_expression: $ => prec.dynamic(1, seq(
       field('name', choice($._name, $.field_expression)),
       field('fields', $.field_values),
@@ -619,7 +638,7 @@ function nameAs($, kind) {
 }
 
 /**
- * A name in a type position: `Snake.Key`, `List`.
+ * A name in a type position: `snake.Key`, `List`.
  *
  * @param {GrammarSymbols<string>} $
  */

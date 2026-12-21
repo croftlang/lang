@@ -48,8 +48,9 @@
 (record_expression name: (identifier) @type)
 (record_expression name: (field_expression field: (field_identifier) @type))
 
-; In a path, `Snake` in `Snake.Key` is a type; the last segment of a
-; constraint or pattern is the constraint or variant itself.
+; In a path, `Direction` in `Direction.Up` is a type; the last segment of
+; a constraint or pattern is the constraint or variant itself. A module's
+; name, such as `snake` in `snake.Key`, is lowercase.
 ((path (identifier) @type)
   (#match? @type "^[A-Z]"))
 ((path (identifier) @constant)
@@ -79,8 +80,7 @@
 ; Keywords
 
 [
-  "context"
-  "export"
+  "module"
   "import"
   "from"
   "as"
@@ -113,6 +113,11 @@
 ] @keyword
 
 (break_expression) @keyword
+
+; Decorators: `@export`, `@adapter(console.print)`. The arguments are
+; highlighted like any other code.
+(decorator "@" @attribute)
+(decorator name: (identifier) @attribute)
 
 ; Operators and punctuation
 
