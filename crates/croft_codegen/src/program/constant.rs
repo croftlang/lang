@@ -4,10 +4,12 @@
 //! program starts, each after the constants it reads. `croft_init` then
 //! gives adapters' fields their starting values, which may read any constant.
 
+use std::collections::HashSet;
+
 use croft_analysis::symbols::SymbolKind;
 use croft_analysis::types::Resolved;
 use croft_analysis::{Meaning, Type};
-use croft_syntax::ast::{Expr, ExprKind};
+use croft_syntax::ast::{ConstDecl, Expr, ExprKind};
 
 use crate::function::range::c_number;
 use crate::function::{Returns, Writer};
@@ -24,12 +26,17 @@ const BYTES_PER_LINE: usize = 16;
 /// circle.
 const MOST_NAMED: u32 = 32;
 
+/// The start of the name of the function that sets a module's `let mut` in
+/// a module of adapters the target doesn't list, `croft_start_<name>`.
+/// `croft_init` calls it only when a kept function names the `let mut`.
+pub const START: &str = "croft_start_";
+
 impl<'a> Generator<'a> {
     /// The `#define`s for the header, the globals, and `croft_init`, which
     /// sets each global after the constants it reads.
     pub fn constants(&self) -> (String, String, String) {
         let (mut defines, mut globals) = (String::new(), String::new());
-        let mut set = Vec::new();
+        let (mut set, mut unlisted_set) = (Vec::new(), Vec::new());
 
         for found in self.model.all(SymbolKind::Const) {
             let context = &self.program.contexts[&found.context];
@@ -38,11 +45,13 @@ impl<'a> Generator<'a> {
                 continue;
             };
 
-            // A module of adapters the target doesn't list isn't part of
-            // the program it builds, so its `let mut` has no starting value.
-            if constant.mutable && !self.module_is_used(&found.context) {
-                continue;
-            }
+            // A module of adapters the target doesn't list isn't started by
+            // the program it builds, but its other functions can still be
+            // kept, such as an exported one reading its `let mut`. So that
+            // `let mut` is a `static` the unused C is trimmed of, unless a
+            // kept function names it, and it's set by a function of its own,
+            // which `croft_init` calls only when it's kept.
+            let unlisted = constant.mutable && !self.module_is_used(&found.context);
 
             let ty = self.constant_type(&found);
             let name = c_name(&found);
@@ -67,12 +76,29 @@ impl<'a> Generator<'a> {
                 .flatten();
 
             if let Some(initialiser) = initialiser {
-                globals.push_str(&format!("{} {name} = {initialiser};\n", self.c_type(&ty)));
+                let storage = if unlisted { "static " } else { "" };
+                let c_type = self.c_type(&ty);
+
+                globals.push_str(&format!("{storage}{c_type} {name} = {initialiser};\n"));
+                continue;
+            }
+
+            if unlisted {
+                globals.push_str(&format!("static {} {name};\n", self.c_type(&ty)));
+                unlisted_set.push((found, constant, ty));
                 continue;
             }
 
             globals.push_str(&format!("{} {name};\n", self.c_type(&ty)));
             set.push((found, constant, ty));
+        }
+
+        for (found, constant, ty) in unlisted_set {
+            let mut writer = Writer::new(self, "", Returns::Nothing);
+            self.write_setting(&mut writer, &found, constant, &ty);
+
+            let signature = format!("static void {START}{}(void)", c_name(&found));
+            globals.push_str(&writer.finish(&signature));
         }
 
         // In the order checking worked out: a value reads only constants set before it.
@@ -82,33 +108,7 @@ impl<'a> Generator<'a> {
         let mut writer = Writer::new(self, "", Returns::Nothing);
 
         for (found, constant, ty) in set {
-            let name = c_name(&found);
-            writer.context = found.context.clone();
-
-            // A module's `let mut` is named with its module, as
-            // `big_shelf.size` is.
-            let what = match constant.mutable {
-                true => format!("{}.{}", found.context, found.name),
-                false => found.name.clone(),
-            };
-
-            // A value longer than the constant's `Length` is reported as breaking it.
-            let written = self.model.lower_type(&found.context, None, &constant.ty);
-            let length = writer.place_length(&what, &constant.constraints, &written);
-            let value = writer.growing_into(length, |writer| writer.value(&constant.value, &ty));
-
-            writer.line(format!("{name} = {value};"));
-
-            // `croft check` has checked a value it could work out.
-            if self.model.is_known(&found.context, &constant.value) {
-                continue;
-            }
-
-            let target = writer.typed(name, &ty);
-
-            for constraint in &constant.constraints {
-                writer.check_constraint(&target, &ty, constraint, &what);
-            }
+            self.write_setting(&mut writer, &found, constant, &ty);
         }
 
         if !defines.is_empty() {
@@ -116,6 +116,45 @@ impl<'a> Generator<'a> {
         }
 
         (defines, globals, writer.finish("void croft_init(void)"))
+    }
+
+    /// Writes into `writer` the setting of `found`, a constant or a module's
+    /// `let mut` that C can't fill in before the program starts, with the
+    /// checks of its constraints `croft check` couldn't make.
+    fn write_setting(
+        &self,
+        writer: &mut Writer,
+        found: &Resolved,
+        constant: &ConstDecl,
+        ty: &Type,
+    ) {
+        let name = c_name(found);
+        writer.context = found.context.clone();
+
+        // A module's `let mut` is named with its module, as
+        // `big_shelf.size` is.
+        let what = match constant.mutable {
+            true => format!("{}.{}", found.context, found.name),
+            false => found.name.clone(),
+        };
+
+        // A value longer than the constant's `Length` is reported as breaking it.
+        let written = self.model.lower_type(&found.context, None, &constant.ty);
+        let length = writer.place_length(&what, &constant.constraints, &written);
+        let value = writer.growing_into(length, |writer| writer.value(&constant.value, ty));
+
+        writer.line(format!("{name} = {value};"));
+
+        // `croft check` has checked a value it could work out.
+        if self.model.is_known(&found.context, &constant.value) {
+            return;
+        }
+
+        let target = writer.typed(name, ty);
+
+        for constraint in &constant.constraints {
+            writer.check_constraint(&target, ty, constraint, &what);
+        }
     }
 
     /// Whether `context` is part of the program the target builds: any
@@ -385,4 +424,134 @@ fn in_lines(items: &[String]) -> String {
         .collect();
 
     format!("{{\n    {}\n}}", lines.join(",\n    "))
+}
+
+/// The function setting each module's `let mut` that `source` starts with
+/// `START`, whose `let mut` a kept function names: one that isn't among the
+/// names `left_out`.
+pub fn kept_starts(source: &str, left_out: &HashSet<String>) -> Vec<String> {
+    let mut starts = Vec::new();
+
+    for line in source.lines() {
+        let Some(rest) = line.strip_prefix("static void ") else {
+            continue;
+        };
+
+        let Some(start) = rest.strip_suffix("(void)") else {
+            continue;
+        };
+
+        let Some(name) = start.strip_prefix(START) else {
+            continue;
+        };
+
+        if !left_out.contains(name) {
+            starts.push(start.to_string());
+        }
+    }
+
+    starts
+}
+
+/// `source` with `croft_init` calling each of `starts` at its end.
+pub fn with_starts(source: &str, starts: &[String]) -> String {
+    let Some(init) = source.find("void croft_init(void)\n{") else {
+        return source.to_string();
+    };
+
+    let Some(end) = source[init..].find("\n}\n").map(|end| init + end + 1) else {
+        return source.to_string();
+    };
+
+    let calls: String = (starts.iter())
+        .map(|start| format!("    {start}();\n"))
+        .collect();
+
+    format!("{}{calls}{}", &source[..end], &source[end..])
+}
+
+#[cfg(test)]
+mod tests {
+    use croft_analysis::{check, Manifest};
+    use croft_syntax::{parse, SourceId};
+
+    /// The `program.c` the `desktop` target builds from a root module and
+    /// a module of adapters, `recording`, which only the `test` target
+    /// lists, with `exported` written in the adapters' module.
+    fn desktop_c(exported: &str) -> String {
+        let root = "import { print } from std.console\n\
+                    fn main() {\n  print(\"hi\")\n}\n";
+
+        let recording = format!(
+            "module recording\n\
+             let mut printed: Int = 0\n\
+             @adapter(std.console.print)\n\
+             fn print(text: String) {{\n  printed = printed + 1\n}}\n\
+             {exported}"
+        );
+
+        let files = vec![
+            parse(root, SourceId(0)).expect("valid syntax"),
+            parse(&recording, SourceId(1)).expect("valid syntax"),
+        ];
+
+        let toml = "[package]\nname = \"probe\"\nversion = \"0.1.0\"\n\n\
+                    [target.desktop]\nadapters = []\n\n\
+                    [target.test]\nadapters = [\"recording\"]\n";
+
+        let manifest = Manifest::parse(toml, SourceId(9)).expect("a valid croft.toml");
+        let program = check(files, Some(manifest)).unwrap_or_else(|e| panic!("{e:#?}"));
+
+        let files = crate::generate(&program, "desktop").expect("C");
+
+        (files.into_iter())
+            .find(|file| file.name == "program.c")
+            .expect("program.c")
+            .contents
+    }
+
+    /// A module's `let mut` is kept when a kept function reads it, even in
+    /// a module of adapters the target doesn't list.
+    #[test]
+    fn keeps_a_let_mut_an_exported_function_reads() {
+        let c = desktop_c("@export\n@io\nfn count(): Int {\n  printed\n}\n");
+
+        assert!(c.contains("static croft_"), "{c}");
+        assert!(c.contains("recording_printed ="), "{c}");
+        assert!(
+            c.contains("return recording_printed;") || c.contains("= recording_printed;"),
+            "{c}"
+        );
+    }
+
+    /// A `let mut` C can't fill in before the program starts is set by its
+    /// own function, which `croft_init` calls only when it's kept.
+    #[test]
+    fn starts_a_kept_let_mut_that_croft_init_sets() {
+        let kept = desktop_c(
+            "let mut seen: List<Int> & Length(0, 4) = [1, 2]\n\
+             @export\n@io\nfn first(): Int {\n  seen.length()\n}\n",
+        );
+
+        assert!(
+            kept.contains("static void croft_start_recording_seen(void)"),
+            "{kept}"
+        );
+        assert!(
+            kept.contains("    croft_start_recording_seen();\n}"),
+            "{kept}"
+        );
+
+        let unused = desktop_c("let mut seen: List<Int> & Length(0, 4) = [1, 2]\n");
+
+        assert!(!unused.contains("recording_seen"), "{unused}");
+    }
+
+    /// Nothing kept reads it, so it's left out.
+    #[test]
+    fn leaves_out_a_let_mut_nothing_kept_reads() {
+        let c = desktop_c("");
+
+        assert!(!c.contains("recording_printed"), "{c}");
+    }
 }

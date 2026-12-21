@@ -198,19 +198,35 @@ impl<'a> Generator<'a> {
             false => String::new(),
         };
 
-        let (source, left_out) = unused::without_unused(
-            &source,
-            &[
-                RUNTIME_HEADER,
-                &types,
-                &defines,
-                &natives,
-                &reached,
-                &header_uses,
-                &failing,
-                &exported,
-            ],
-        );
+        let kept: [&str; 8] = [
+            RUNTIME_HEADER,
+            &types,
+            &defines,
+            &natives,
+            &reached,
+            &header_uses,
+            &failing,
+            &exported,
+        ];
+
+        let (trimmed, left_out) = unused::without_unused(&source, &kept);
+
+        // A module's `let mut` some kept function names is set by its own
+        // function, which nothing names until `croft_init` calls it.
+        let started = constant::kept_starts(&source, &left_out);
+
+        let (source, left_out) = match started.is_empty() {
+            true => (trimmed, left_out),
+            false => {
+                let calls: String = (started.iter())
+                    .map(|start| format!("{start}();\n"))
+                    .collect();
+                let kept: Vec<&str> = kept.iter().copied().chain([calls.as_str()]).collect();
+                let (source, left_out) = unused::without_unused(&source, &kept);
+
+                (constant::with_starts(&source, &started), left_out)
+            }
+        };
 
         let prototypes = unused::without_prototypes(&prototypes.join("\n"), &left_out);
         let check_prototypes = unused::without_prototypes(&check_prototypes, &left_out);
