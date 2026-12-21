@@ -570,7 +570,9 @@ A `let mut` at module level, the one place a program keeps values between
 calls. Any module can have one. It's given a value when the program starts,
 and only `@io` functions and adapters can read or change it, since reading
 it makes a function's result depend on more than its arguments. No `@task`,
-and nothing a task calls, can reach it, so tasks never share it. Snake's
+and nothing a task calls, can reach it, so tasks never share it. It can't
+be exported: another module changes it by calling an `@io` function in its
+module. Snake's
 `test` target plays a fixed route by keeping its keys there:
 
 ```croft
