@@ -7960,3 +7960,32 @@ fn formats_known_values_as_unknown_ones() {
 
     fs::remove_dir_all(output).ok();
 }
+
+/// An adapter counts as `@io`, so it calls ports: `shout` prints through
+/// `std.console` under another name, and `loud` calls the port `shout`
+/// fills.
+#[test]
+fn adapters_call_ports() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/adapter_ports");
+    let output = generate(&source, "test", "adapter_ports");
+    let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let ran = std::process::Command::new(output.join("program"))
+        .output()
+        .expect("it runs");
+
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "4\n5\n");
+    assert!(ran.status.success());
+
+    fs::remove_dir_all(output).ok();
+}

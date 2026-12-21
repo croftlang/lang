@@ -30,6 +30,7 @@ mod names;
 mod numbers;
 mod operations;
 mod ports;
+mod reached;
 mod recursion;
 mod resolve;
 mod room;

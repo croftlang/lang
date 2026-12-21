@@ -219,7 +219,33 @@ impl<'a> Checker<'a> {
         let known = self.program.contexts.contains_key(written)
             || crate::standard::standard_names(written).is_some();
 
-        known.then(|| written.to_string())
+        if known {
+            return Some(written.to_string());
+        }
+
+        self.own_module_in_full(scope, written)
+    }
+
+    /// The program's own module `written` names in full, with its package's
+    /// name in front: `beeper.sound` is `sound` when the package `beeper` is
+    /// checked on its own, as it would be `beeper.sound` in a program that
+    /// uses it.
+    fn own_module_in_full(&self, scope: &Scope, written: &str) -> Option<String> {
+        if scope.context.package().is_some() {
+            return None;
+        }
+
+        // A project without croft.toml has no package name to write.
+        let manifest = (self.program.manifest.as_ref()).filter(|manifest| {
+            manifest.name.span.source != crate::manifest::DEFAULT_MANIFEST_SOURCE
+        })?;
+        let root = crate::packages::root_module(Some(manifest));
+        let rest = written.strip_prefix(&format!("{root}."))?;
+
+        let context = self.program.contexts.get(rest)?;
+        let own = !context.is_standard && context.package().is_none();
+
+        own.then(|| rest.to_string())
     }
 
     /// Why `text` names nothing when it starts with `std.` but no standard

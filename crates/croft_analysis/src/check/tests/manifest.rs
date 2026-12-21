@@ -904,3 +904,77 @@ fn fills_std_random_from_the_seeded_or_the_system_generator() {
         ["4: target `test` has no adapter for port `std.random.between`: list a module with an `@adapter(std.random.between)` function in its `adapters`"]
     );
 }
+
+/// A game whose root `main` clears the screen, and a `rules` module that
+/// ticks the clock: a target starting at `rules.run` needs the clock's
+/// adapter only.
+const ROOTED: &str = "module screen\n\n\
+    @export\n@port\nfn clear(): Unit\n@export\n@port\nfn tick(): Unit\n\
+    module game\n\nimport { clear } from screen\nimport { run } from rules\n\n\
+    @io\nfn main(): Unit {\n  clear()\n  run()\n}\n\
+    module rules\n\nimport { tick } from screen\n\n@export\n@io\nfn run(): Unit { tick() }\n\
+    module test_screen\n\n@adapter(screen.clear)\nfn clear(): Unit { Unit }\n\
+    module test_clock\n\n@adapter(screen.tick)\nfn tick(): Unit { Unit }\n";
+
+#[test]
+fn needs_adapters_only_for_the_ports_a_targets_main_reaches() {
+    let file = toml("[target.rules]\nmain = \"rules.run\"\nadapters = [\"test_clock\"]\n");
+    assert_eq!(check_source(ROOTED, &file), Vec::<String>::new());
+
+    let file = toml("[target.rules]\nmain = \"rules.run\"\n");
+
+    assert_eq!(
+        check_source(ROOTED, &file),
+        vec!["4: target `rules` has no adapter for port `screen.tick`: list a module with an `@adapter(screen.tick)` function in its `adapters`"]
+    );
+}
+
+#[test]
+fn a_target_without_main_needs_adapters_for_what_the_root_main_reaches() {
+    let file = toml("[target.desktop]\nadapters = [\"test_clock\"]\n");
+
+    assert_eq!(
+        check_source(ROOTED, &file),
+        vec!["4: target `desktop` has no adapter for port `screen.clear`: list a module with an `@adapter(screen.clear)` function in its `adapters`"]
+    );
+}
+
+/// An adapter that calls a port needs that port's adapter on the target too.
+#[test]
+fn needs_adapters_for_the_ports_an_adapter_calls() {
+    let source = "module game\n\n\
+        @export\n@port\nfn clear(): Unit\n@export\n@port\nfn tick(): Unit\n\n\
+        @io\nfn run(): Unit { tick() }\n\
+        module test_screen\n\n@adapter(game.clear)\nfn clear(): Unit { Unit }\n\
+        module loud_clock\n\nimport { clear } from game\n\n\
+        @adapter(game.tick)\nfn tick(): Unit { clear() }\n";
+
+    assert_eq!(
+        check_listing(source, "\"loud_clock\""),
+        vec!["4: target `test` has no adapter for port `game.clear`: list a module with an `@adapter(game.clear)` function in its `adapters`"]
+    );
+
+    assert_eq!(
+        check_listing(source, "\"loud_clock\", \"test_screen\""),
+        Vec::<String>::new()
+    );
+}
+
+/// A target may list a module of adapters for ports the program never
+/// uses, such as `std.seeded_random` in a program that never imports
+/// `std.random`: its adapters fill nothing the target reaches.
+#[test]
+fn a_target_lists_adapters_for_ports_the_program_never_uses() {
+    let source = "module game\n\n@io\nfn run(): Unit { Unit }\n";
+
+    assert_eq!(
+        check_listing(source, "\"std.seeded_random\""),
+        Vec::<String>::new()
+    );
+
+    let own = "module game\n\n@io\nfn run(): Unit { Unit }\n\
+        module fixed_random\n\n\
+        @adapter(std.random.between)\nfn between(low: Int, high: Int): Int { low }\n";
+
+    assert_eq!(check_listing(own, "\"fixed_random\""), Vec::<String>::new());
+}

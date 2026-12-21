@@ -22,7 +22,7 @@ fn read(connection: Connection): Option<Request> { native croft_server_read(conn
 fn respond(request: Request, response: Response): Unit { native croft_server_respond(request, response) }
 
 @adapter(std.http.begin)
-fn begin(request: Request, response: Response, length: Int & Range(0, 2147483647)): Unit { native croft_server_begin(request, response, length) }
+fn begin(request: Request, response: Response, length: Int): Unit { native croft_server_begin(request, response, length) }
 
 @adapter(std.http.send)
 fn send(request: Request, part: Bytes): Unit { native croft_server_send(request, part) }

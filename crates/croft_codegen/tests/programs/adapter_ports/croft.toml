@@ -1,0 +1,6 @@
+[package]
+name = "adapter_ports"
+
+[target.test]
+main = "ports.run"
+adapters = ["shout", "loud"]

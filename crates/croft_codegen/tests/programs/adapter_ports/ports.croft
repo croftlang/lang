@@ -1,0 +1,16 @@
+// Adapters that call ports: `shout` fills `show` by printing, under
+// another name, and `loud` fills `twice` by calling `show` twice.
+module ports
+
+@export
+@port
+fn show(n: Int)
+
+@export
+@port
+fn twice(n: Int)
+
+@io
+fn run() {
+  twice(4)
+}
