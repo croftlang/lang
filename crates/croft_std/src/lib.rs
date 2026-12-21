@@ -12,8 +12,7 @@ pub struct Context {
     pub name: &'static str,
     /// Its Croft source.
     pub source: &'static str,
-    /// Its adapters whose native functions are C kept here. An adapter whose
-    /// C code generation writes, such as `MemoryStorage`, is not listed.
+    /// Its adapters whose native functions are C kept here.
     pub adapters: &'static [Adapter],
 }
 
@@ -32,7 +31,7 @@ pub struct Adapter {
 
 /// Every standard context written in Croft. A context's place in this list
 /// gives its source id, so new contexts go on the end.
-pub const CONTEXTS: [Context; 6] = [
+pub const CONTEXTS: [Context; 5] = [
     Context {
         name: "Std.Files",
         source: include_str!("../std/files/files.croft"),
@@ -60,11 +59,6 @@ pub const CONTEXTS: [Context; 6] = [
                 libraries: &[],
             },
         ],
-    },
-    Context {
-        name: "Std.Storage",
-        source: include_str!("../std/storage/storage.croft"),
-        adapters: &[],
     },
     Context {
         name: "Std.Console",
@@ -204,7 +198,6 @@ mod tests {
             adapter("Std.Time", "SystemClock").map(|a| a.file),
             Some("croft_time.c")
         );
-        assert!(adapter("Std.Storage", "MemoryStorage").is_none());
         assert_eq!(libraries_for("croft_http.c"), ["curl"]);
         assert!(libraries_for("croft_files.c").is_empty());
         assert_eq!(
