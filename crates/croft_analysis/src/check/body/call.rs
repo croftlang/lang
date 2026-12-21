@@ -138,6 +138,22 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 .find(|imported| imported.alias.is_some() && imported.path.text() == name)
                 .map(|imported| imported.local_name());
 
+            // A standard method imported under another name is still a method.
+            let method = (self.scope.context.imports.iter())
+                .filter(|import| crate::standard::standard_names(&import.from.text()).is_some())
+                .flat_map(|import| &import.names)
+                .find(|imported| imported.local_name() == name && imported.alias.is_some())
+                .map(|imported| imported.path.text());
+
+            if let Some(method) = method {
+                let message = format!(
+                    "`{name}` is `{method}`, which is a method: call it on the value it works on, \
+                     as in `text.{name}(...)`"
+                );
+                self.error(message, callee.span);
+                return Type::Unknown;
+            }
+
             match (renamed, standard) {
                 (Some(local), _) => {
                     let message =

@@ -73,6 +73,25 @@ pub const ENCODING_CONTEXT: &str = "std.encoding";
 /// The standard module of strings and character codes.
 pub const TEXT_CONTEXT: &str = "std.text";
 
+/// The names standard modules provide that are called on their own, as
+/// functions, rather than on a value, as methods: `max(a, b)`, not
+/// `a.max(b)`.
+pub const STANDARD_FUNCTIONS: [&str; 13] = [
+    "abs",
+    "checked_add",
+    "checked_multiply",
+    "checked_subtract",
+    "clamp",
+    "from_base64",
+    "from_code",
+    "from_hex",
+    "max",
+    "min",
+    "pow",
+    "sign",
+    "sqrt",
+];
+
 /// The functions two standard modules both provide, such as `from_hex`,
 /// which reads an `Int` in `std.Text` and `Bytes` in `std.Encoding`. A
 /// method may share a name, since the receiver's type picks one, but a

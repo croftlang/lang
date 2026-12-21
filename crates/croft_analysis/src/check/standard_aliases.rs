@@ -14,7 +14,7 @@ use croft_syntax::ast::{
 };
 use croft_syntax::Diagnostic;
 
-use crate::standard::standard_names;
+use crate::standard::{standard_names, STANDARD_FUNCTIONS};
 
 /// Writes each alias of a built-in name in `files` back as the name, and
 /// gives back an error for each built-in function or type called by its
@@ -118,6 +118,14 @@ impl Aliases {
         if let Some(built_in) = self.renamed.get(name.as_str()) {
             *name = built_in.clone();
         }
+    }
+
+    /// Whether `name`, called on its own, is a built-in function or its
+    /// alias. A method's alias called that way is left as written, for the
+    /// checker to say how to call it.
+    fn calls_function(&self, name: &str) -> bool {
+        let built_in = self.renamed.get(name).map_or(name, String::as_str);
+        STANDARD_FUNCTIONS.contains(&built_in)
     }
 
     /// Writes a method's name back as the built-in name when it's an alias.
@@ -224,7 +232,9 @@ fn in_expr(value: &mut Expr, aliases: &Aliases, errors: &mut Vec<Diagnostic>) {
         | ExprKind::Lambda(_, inner) => in_expr(inner, aliases, errors),
         ExprKind::Call(callee, arguments) => {
             match &mut callee.kind {
-                ExprKind::Name(name) => aliases.restore(name, callee.span, errors),
+                ExprKind::Name(name) if aliases.calls_function(name) => {
+                    aliases.restore(name, callee.span, errors);
+                }
                 ExprKind::Field(receiver, method) => {
                     aliases.restore_method(&mut method.name);
                     in_expr(receiver, aliases, errors);

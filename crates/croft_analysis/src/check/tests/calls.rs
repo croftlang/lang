@@ -103,6 +103,16 @@ fn renames_a_built_in_function_and_type_on_import() {
 }
 
 #[test]
+fn says_a_renamed_built_in_method_is_called_on_a_value() {
+    let source = "module words\nimport { pad_left as padded } from std.text\n\
+                  fn f(text: String): String { padded(text, 7, \" \") }\n";
+    assert_eq!(
+        errors(source),
+        ["`padded` is `pad_left`, which is a method: call it on the value it works on, as in `text.padded(...)`"]
+    );
+}
+
+#[test]
 fn calls_a_renamed_built_in_function_by_its_alias() {
     let source = "module words\nimport { max as biggest } from std.numbers\n\
                   fn f(n: Int): Int { max(n, 1) }\n";
