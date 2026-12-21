@@ -31,8 +31,8 @@ pub fn statements_set(statements: &[Statement], name: &str) -> bool {
     })
 }
 
-/// Whether every `set name = ...` among these statements, or in the blocks
-/// inside them, is `set name = name.set(place, item)`, which changes one
+/// Whether every `name = ...` among these statements, or in the blocks
+/// inside them, is `name = name.set(place, item)`, which changes one
 /// item and keeps the list as long as it was.
 pub fn only_items_set(statements: &[Statement], name: &str) -> bool {
     let mut only_items = true;
@@ -63,7 +63,7 @@ fn sets_one_item(value: &Expr, name: &str) -> bool {
         && matches!(&receiver.kind, ExprKind::Name(read) if read == name)
 }
 
-/// Whether a `set name = ...` whose value reads `name` itself sits in a loop
+/// Whether a `name = ...` whose value reads `name` itself sits in a loop
 /// or a lambda among these statements, so `name` can grow each time round
 /// with no end the compiler can see.
 pub fn sets_from_itself_in_loop(statements: &[Statement], name: &str) -> bool {

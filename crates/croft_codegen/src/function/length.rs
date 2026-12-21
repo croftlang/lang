@@ -49,7 +49,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.target_length(&place, constraints, ty)
     }
 
-    /// The `Length` of what `set name` changes: a `let` name, or an own
+    /// The `Length` of what `name = ...` changes: a `let` name, or an own
     /// field of an adapter.
     pub(super) fn set_length(&self, name: &str) -> Option<TargetLength> {
         if let Some((_, ty)) = self.lookup(name) {

@@ -105,7 +105,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         list
     }
 
-    /// `set items = items.add(item)`, where `target` is `items`, a set of
+    /// `items = items.add(item)`, where `target` is `items`, a set of
     /// type `ty` named `name`: the item is added to the set itself, with no
     /// copy of it. Gives back whether `value` was this and so has been
     /// written.

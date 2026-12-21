@@ -11,7 +11,7 @@ use croft_syntax::ast::{Argument, Expr, ExprKind, InterpolatedPart};
 use super::find::Found;
 use super::Writer;
 
-/// Where `set m = m.set(k, ...)` found `k` in `m`, before working out the
+/// Where `m = m.set(k, ...)` found `k` in `m`, before working out the
 /// new value: `map` and `key` are their C, `spelled` is `k` as
 /// `spelling` gives it, and `index` the variable holding the key's place,
 /// or the length when it isn't there.
@@ -60,7 +60,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             None => "0".to_string(),
         };
 
-        // A `get` or `contains` of the key `set m = m.set(k, ...)` already
+        // A `get` or `contains` of the key `m = m.set(k, ...)` already
         // looked up reads where that found it. When the key is written the
         // same way, of names that hold what they did then, it isn't worked
         // out again.
@@ -175,7 +175,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.find_entry(map, "keys", key, key_type, ty)
     }
 
-    /// `set map = map.set(key, value)`, where `target` is `map`, a map of
+    /// `map = map.set(key, value)`, where `target` is `map`, a map of
     /// type `ty` named `name`: the key's value is set in the map itself,
     /// with no copy of it. Gives back whether `value` was this and so has
     /// been written.
@@ -191,7 +191,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         let k = self.value(&key_argument.value, key);
 
-        // `set counts = counts.set(k, counts.get(k).unwrap_or(0) + 1)` looks
+        // `counts = counts.set(k, counts.get(k).unwrap_or(0) + 1)` looks
         // `k` up once: it's found before the new value is worked out, and
         // the `get` reads from that place, as the new value is then written
         // to it. Working the value out can't change the map or the key

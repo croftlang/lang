@@ -8,7 +8,7 @@
 //! the function's result, too. That's safe while nothing read after the
 //! `let` starts could point into the result: when every argument it might
 //! borrow from is read before then, a caller can pass the place it sets as
-//! both an argument and the result, as `set text = trimmed(text)` does,
+//! both an argument and the result, as `text = trimmed(text)` does,
 //! and the function has read all of the argument before it writes.
 //! Otherwise the function counts as made in parts, so no caller passes a
 //! result place one of its arguments reads from.

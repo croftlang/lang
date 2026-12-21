@@ -309,7 +309,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         into: Into<'_>,
     ) -> String {
         // A function that may write its result in parts is never given a
-        // place one of its arguments reads from: `set pair = swapped(pair)`
+        // place one of its arguments reads from: `pair = swapped(pair)`
         // makes the new pair apart and then copies it.
         let into =
             into.filter(|(target, _)| !passed.iter().any(|argument| reads_from(argument, target)));
@@ -319,7 +319,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
     /// Calls `function` as `call_to` does, but may give it a place its
     /// arguments read from, for a function that reads all it needs before
-    /// it writes its result: `set state = step(state)` changes the state
+    /// it writes its result: `state = step(state)` changes the state
     /// where it is.
     pub fn call_sharing(
         &mut self,

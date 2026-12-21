@@ -1,6 +1,6 @@
 //! Writing a record straight into the place it's kept, rather than building
 //! it in a temporary and copying that over: `with` changes the fields where
-//! they are, and `set state = step(state)` hands `step` the `let` itself for
+//! they are, and `state = step(state)` hands `step` the `let` itself for
 //! its result. Each path reads everything it needs before it writes, so the
 //! value it reads may be the place it writes, and every check the copying
 //! way makes still runs.
@@ -171,7 +171,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.advising(None, advice, |writer| writer.copy_whole(target, base, ty));
     }
 
-    /// Whether `set name = value` can write `value` straight into `target`,
+    /// Whether `name = value` can write `value` straight into `target`,
     /// the `let` it changes, of type `ty`, rather than into a temporary
     /// copied over it: a `with` that changes its fields in place, or a call
     /// to a function that either isn't given the `let` or reads all it's

@@ -367,7 +367,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         let full = self.full_message(&joined, capacity, "a list is full");
 
         let advice = format!(
-            "Add to `{list}` where it's kept with `set {list} = {list} + ...`, or give it a \
+            "Add to `{list}` where it's kept with `{list} = {list} + ...`, or give it a \
              smaller `Length`",
             list = left.text()
         );

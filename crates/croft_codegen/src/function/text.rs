@@ -33,9 +33,9 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.close();
     }
 
-    /// `set text = text + a + b` on a string or `Bytes`: `a`, then `b`,
+    /// `text = text + a + b` on a string or `Bytes`: `a`, then `b`,
     /// written straight onto the end of `target`, the place `text` is kept
-    /// in, rather than joined into a new value and copied back. `set bytes =
+    /// in, rather than joined into a new value and copied back. `bytes =
     /// bytes.add(byte)` writes its byte onto the end the same way. `ty` is
     /// the type of `text`. Gives `false`, writing nothing, when `value` doesn't start with
     /// `text +` or `bytes.add(`, or when a later part reads `text`, which

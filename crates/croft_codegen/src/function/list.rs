@@ -393,7 +393,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         temp
     }
 
-    /// `set items = items.set(place, item)`, where `target` is `items`, a
+    /// `items = items.set(place, item)`, where `target` is `items`, a
     /// list of type `ty` named `name`: the item is written into the list
     /// itself, with no copy of it. Gives back whether `value` was this and
     /// so has been written.
@@ -575,7 +575,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.typed(format!("(*{now})"), &ty)
     }
 
-    /// `set items = items.add(item)` or `set items = items + more`, where
+    /// `items = items.add(item)` or `items = items + more`, where
     /// `target` is `items`, a list of type `ty` named `name`: the new items
     /// go straight onto its end, with no copy of the list. Gives back
     /// whether `value` was one of these and so has been written.

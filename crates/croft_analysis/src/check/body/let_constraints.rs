@@ -188,7 +188,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
     /// `Length` allows. Only a loop that always runs to the end counts: one
     /// with no `break`, `?`, `or`, guard or loop inside it, whose counter has
     /// just a `Range` known when the program is compiled, adding with
-    /// `set items = items.add(...)` lines of its own block to a list that
+    /// `items = items.add(...)` lines of its own block to a list that
     /// starts with a known number of items and is only ever added to.
     pub(super) fn check_loop_growth(&mut self, counter: &LoopCounter, statements: &[Statement]) {
         let Some(times) = self.times_counted(counter) else {

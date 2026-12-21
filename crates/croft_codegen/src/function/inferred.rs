@@ -194,7 +194,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.convert(c, &bounded, ty)
     }
 
-    /// Writes `set name = value` while a round of `settle_sizes` notes what
+    /// Writes `name = value` while a round of `settle_sizes` notes what
     /// each `let` is given, when `name` is a `let` kept in its inferred
     /// size, and says whether it did. A value that reads the `let` itself
     /// reads it as only as wide as what it was given before, so a string
