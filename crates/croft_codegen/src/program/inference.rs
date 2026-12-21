@@ -114,8 +114,14 @@ pub enum TooLongPlace {
     Let { name: String, first: String },
     /// A function's result, named as `Start.greeting`.
     Result { function: String },
-    /// A parameter of a function.
-    Parameter { function: String, name: String },
+    /// What a call gives a parameter of a function: the argument as
+    /// written, and the most the parameter's `Length` allows, if it has one.
+    Argument {
+        function: String,
+        name: String,
+        value: String,
+        most: Option<i64>,
+    },
 }
 
 impl<'a> Generator<'a> {
@@ -639,9 +645,16 @@ fn too_long_message(value: &TooLong, most: i64) -> String {
             "`{function}` can give back {asked} {unit}, more than {kind} can ({most}): \
              give the result a `Length`, such as `: {written} & Length(0, 4000)`"
         ),
-        TooLongPlace::Parameter { function, name } => format!(
-            "`{name}` in `{function}` can be given {asked} {unit}, more than {kind} can \
-             ({most}): give it a `Length`, such as `{name}: {written} & Length(0, 4000)`"
+        TooLongPlace::Argument {
+            function,
+            name,
+            value,
+            most: length,
+        } => format!(
+            "what this call gives `{name}` in `{function}` can be {asked} {unit}, more than \
+             {kind} can ({most}): keep it in a `let` with a `Length` first, such as `let \
+             {name}: {written} & Length(0, {}) = {value}`",
+            length.unwrap_or(4000)
         ),
     }
 }
@@ -665,9 +678,15 @@ mod tests {
     /// What building `source`, the one file `main.croft` of a program
     /// starting at `grow.run`, gives: its C, or the errors.
     fn build(source: &str) -> Result<(), String> {
+        build_with(source, "")
+    }
+
+    /// `build`, with `settings` added to the `test` target in croft.toml.
+    fn build_with(source: &str, settings: &str) -> Result<(), String> {
         let file = croft_syntax::parse(source, SourceId(0)).expect("valid syntax");
-        let toml = "[package]\nname = \"grow\"\n\n[target.test]\nmain = \"grow.run\"\n";
-        let manifest = croft_analysis::Manifest::parse(toml, SourceId(999)).expect("valid");
+        let toml =
+            format!("[package]\nname = \"grow\"\n\n[target.test]\nmain = \"grow.run\"\n{settings}");
+        let manifest = croft_analysis::Manifest::parse(&toml, SourceId(999)).expect("valid");
 
         let mut program = croft_analysis::check(vec![file], Some(manifest))
             .unwrap_or_else(|errors| panic!("{errors:#?}"));
@@ -705,6 +724,39 @@ mod tests {
                  main.croft:7:11: the compiler can't work out how long `b` gets, since what \
                  it's given keeps growing through calls: give it a `Length`, such as \
                  `let mut b: String & Length(0, 32) = \"y\"`"
+                    .to_string()
+            )
+        );
+    }
+
+    /// A call whose argument can be longer than any string is an error at
+    /// the argument, asking for a `let` with a `Length` there, since the
+    /// parameter only borrows it, whatever `Length` the parameter has.
+    #[test]
+    fn asks_for_a_sized_let_for_an_argument_too_long_for_any_string() {
+        let source = "module grow\n\n\
+                      import { print } from std.console\n\n\
+                      fn wrap(main: String & Length(0, 100)): String & Length(0, 120) {\n  \
+                        \"<p>{main}</p>\"\n\
+                      }\n\n\
+                      fn bare(text: String): String {\n  text\n}\n\n\
+                      fn big(): String & Length(0, 40000) {\n  \"x\"\n}\n\n\
+                      @io\nfn run() {\n  \
+                        print(wrap(\"{big()}{big()}\"))\n  \
+                        print(bare(\"{big()}{big()}\"))\n\
+                      }\n";
+
+        assert_eq!(
+            build_with(source, "max_length = 65535\n"),
+            Err(
+                "main.croft:19:14: what this call gives `main` in `wrap` can be 80000 \
+                 characters, more than any string can (65535): keep it in a `let` with a \
+                 `Length` first, such as `let main: String & Length(0, 100) = \
+                 \"{big()}{big()}\"`\n\
+                 main.croft:20:14: what this call gives `text` in `bare` can be 80000 \
+                 characters, more than any string can (65535): keep it in a `let` with a \
+                 `Length` first, such as `let text: String & Length(0, 4000) = \
+                 \"{big()}{big()}\"`"
                     .to_string()
             )
         );
