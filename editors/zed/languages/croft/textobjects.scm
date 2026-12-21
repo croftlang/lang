@@ -9,17 +9,11 @@
 [
   (value_declaration)
   (enum_declaration)
-  (service_declaration)
-  (port_declaration)
-  (adapter_declaration)
 ] @class.around
 (decorated_declaration
   declaration: [
     (value_declaration)
     (enum_declaration)
-    (service_declaration)
-    (port_declaration)
-    (adapter_declaration)
   ]) @class.around
 
 (comment)+ @comment.around

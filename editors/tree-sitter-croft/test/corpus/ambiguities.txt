@@ -140,8 +140,6 @@ fn message(error: GameError): String = match error {
 Constraints on a `let` end before its `=`
 ================================================================================
 
-service S
-
 fn run(): Int = {
     let items: List<Int> where Length(0, 200), each Positive = []
     let left where Range(0, 9) = 3
@@ -151,47 +149,45 @@ fn run(): Int = {
 --------------------------------------------------------------------------------
 
 (source_file
-  (service_declaration
-    (type_identifier)
-    (function_declaration
-      (identifier)
-      (parameters)
-      (type
-        (type_identifier))
-      (block
-        (let_statement
+  (function_declaration
+    (identifier)
+    (parameters)
+    (type
+      (type_identifier))
+    (block
+      (let_statement
+        (identifier)
+        (type
+          (type_identifier)
+          (type_arguments
+            (type
+              (type_identifier))))
+        (where_clause
+          (constraint_use
+            (path
+              (identifier))
+            (arguments
+              (integer)
+              (integer)))
+          (constraint_use
+            (path
+              (identifier))))
+        (list_expression))
+      (let_statement
+        (identifier)
+        (where_clause
+          (constraint_use
+            (path
+              (identifier))
+            (arguments
+              (integer)
+              (integer))))
+        (integer))
+      (call_expression
+        (field_expression
           (identifier)
-          (type
-            (type_identifier)
-            (type_arguments
-              (type
-                (type_identifier))))
-          (where_clause
-            (constraint_use
-              (path
-                (identifier))
-              (arguments
-                (integer)
-                (integer)))
-            (constraint_use
-              (path
-                (identifier))))
-          (list_expression))
-        (let_statement
-          (identifier)
-          (where_clause
-            (constraint_use
-              (path
-                (identifier))
-              (arguments
-                (integer)
-                (integer))))
-          (integer))
-        (call_expression
-          (field_expression
-            (identifier)
-            (field_identifier))
-          (arguments))))))
+          (field_identifier))
+        (arguments)))))
 
 ================================================================================
 A lambda with its parameters in brackets, beside a name in brackets
@@ -523,6 +519,60 @@ fn count(event: Int, domain: Int, context: Int, export: Int): Int = {
       (identifier))))
 
 ================================================================================
+Words Croft dropped with services and adapters are names
+================================================================================
+
+module shop
+
+fn count(service: Int, port: Int, adapter: Int, calls: Int): Int = {
+  let set = service + port + adapter + calls
+  let signature = set
+  signature
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (module_header
+    (path
+      (identifier)))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type
+          (type_identifier)))
+      (parameter
+        (identifier)
+        (type
+          (type_identifier)))
+      (parameter
+        (identifier)
+        (type
+          (type_identifier)))
+      (parameter
+        (identifier)
+        (type
+          (type_identifier))))
+    (type
+      (type_identifier))
+    (block
+      (let_statement
+        (identifier)
+        (binary_expression
+          (binary_expression
+            (binary_expression
+              (identifier)
+              (identifier))
+            (identifier))
+          (identifier)))
+      (let_statement
+        (identifier)
+        (identifier))
+      (identifier))))
+
+================================================================================
 A method that takes nothing has empty brackets, a field has none
 ================================================================================
 
@@ -616,16 +666,15 @@ fn tried(): Int = match open() {
         (integer)))))
 
 ================================================================================
-`spawn` takes the whole call after it, the service's name included
+`spawn` takes the whole call after it, the module's name included
 ================================================================================
 
 module office
 
-service Desk {
-  fn open() = {
-    spawn note("a")
-    spawn Notes.note("b")
-  }
+@io
+fn open() = {
+  spawn note("a")
+  spawn notes.note("b")
 }
 
 --------------------------------------------------------------------------------
@@ -634,8 +683,9 @@ service Desk {
   (module_header
     (path
       (identifier)))
-  (service_declaration
-    (type_identifier)
+  (decorated_declaration
+    (decorator
+      (identifier))
     (function_declaration
       (identifier)
       (parameters)
@@ -652,3 +702,71 @@ service Desk {
               (field_identifier))
             (arguments
               (string))))))))
+
+================================================================================
+An assignment ends at its value, and the next line starts a statement
+================================================================================
+
+module game
+
+fn f(): Int = {
+  let mut total = 0
+  total = total + 1
+  next.total = total
+  total
+}
+
+fn g(): Int = {
+  let mut seen = 0
+  seen = 2
+  if seen == 2 { seen = 3 }
+  seen
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (module_header
+    (path
+      (identifier)))
+  (function_declaration
+    (identifier)
+    (parameters)
+    (type
+      (type_identifier))
+    (block
+      (let_statement
+        (identifier)
+        (integer))
+      (assignment_statement
+        (identifier)
+        (binary_expression
+          (identifier)
+          (integer)))
+      (assignment_statement
+        (field_expression
+          (identifier)
+          (field_identifier))
+        (identifier))
+      (identifier)))
+  (function_declaration
+    (identifier)
+    (parameters)
+    (type
+      (type_identifier))
+    (block
+      (let_statement
+        (identifier)
+        (integer))
+      (assignment_statement
+        (identifier)
+        (integer))
+      (if_expression
+        (binary_expression
+          (identifier)
+          (integer))
+        (block
+          (assignment_statement
+            (identifier)
+            (integer))))
+      (identifier))))

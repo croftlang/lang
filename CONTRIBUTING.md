@@ -81,7 +81,7 @@ with a type, an optional scope and a clear summary:
 
 ```txt
 ✅ Good:
-- "fix(lsp): report unknown built-ins inside services"
+- "fix(lsp): report unknown built-ins inside @io functions"
 - "perf: work out whole numbers in 16 bits where every value fits"
 - "docs: name the parts of a declaration in the glossary"
 
