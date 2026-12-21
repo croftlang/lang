@@ -14,10 +14,9 @@ use croft_analysis::Type;
 use croft_syntax::ast::{ExprId, FunctionDecl};
 use croft_syntax::span::Span;
 
-use crate::names::source_place;
 use crate::types::bounds::{is_bytes, is_string};
 use crate::value_sizes::{SizeSource, SHARED_BYTES, SHARED_STRING};
-use crate::Generator;
+use crate::{Generator, TargetError};
 
 /// The rounds after which a size still changing falls back to the target's
 /// default, so the rest can settle, besides one for each call in the
@@ -205,30 +204,26 @@ impl<'a> Generator<'a> {
     }
 
     /// The errors for every value whose inferred size is more than any
-    /// string or `Bytes` can hold, each naming where it's declared and the
-    /// `Length` to give it instead.
-    pub(crate) fn too_long_errors(&self) -> Result<(), String> {
+    /// string or `Bytes` can hold, or that the compiler can't work out,
+    /// each at the place it's about and naming the `Length` to give it.
+    pub(crate) fn too_long_errors(&self) -> Vec<TargetError> {
         let inferred = self.inferred.borrow();
 
         let mut found: Vec<(Span, String)> = (inferred.too_long.iter())
             .map(|value| (value.span, too_long_message(value, self.max_length())))
             .chain((inferred.no_size.iter()).map(|value| (value.span, value.message.clone())))
             .chain(self.unsized_results())
-            .chain(self.built_up_errors())
             .collect();
-
-        if found.is_empty() {
-            return Ok(());
-        }
 
         found.sort_by_key(|(span, _)| (span.source.0, span.line, span.column));
         found.dedup_by(|a, b| a.0 == b.0);
 
-        let messages: Vec<String> = (found.iter())
-            .map(|(span, message)| format!("{}: {message}", source_place(self.program, *span)))
-            .collect();
-
-        Err(messages.join("\n"))
+        (found.into_iter())
+            .map(|(span, message)| TargetError {
+                message,
+                span: Some(span),
+            })
+            .collect()
     }
 
     /// The errors for each function whose string or `Bytes` result kept

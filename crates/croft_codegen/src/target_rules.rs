@@ -35,8 +35,9 @@ impl TargetError {
 }
 
 /// Every rule `target` sets that reads only the checked program, in the
-/// order they're reported. Writing C for the target fails on the first
-/// (`Generator::new`), and `croft check` reports them all.
+/// order they're reported, and each value built up with no `Length`.
+/// Writing C for the target fails on them (`Generator::new`), and
+/// `croft check` reports each.
 pub fn program_rules(program: &Program, target: &TargetConfig) -> Vec<TargetError> {
     let name = &target.name.name;
     let mut errors = Vec::new();
@@ -50,6 +51,11 @@ pub fn program_rules(program: &Program, target: &TargetConfig) -> Vec<TargetErro
     }
 
     errors.extend(past_max_length(program, target));
+
+    // A value built up with no `Length` of its own is the same on every
+    // target, but it's found here, with the program's own checks, so it's
+    // reported whether `main` reaches it or not.
+    errors.extend(crate::program::built_up::built_up_errors(program));
 
     errors
 }

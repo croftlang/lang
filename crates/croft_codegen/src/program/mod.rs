@@ -4,7 +4,7 @@
 /// Adapters and their state.
 mod adapter;
 /// Lists, maps and sets built up with no `Length` on their type.
-mod built_up;
+pub(crate) mod built_up;
 /// Channels.
 mod channels;
 /// Closures, and named signatures that have them.
@@ -54,7 +54,7 @@ mod unused;
 use croft_analysis::manifest::Processes;
 use croft_analysis::Type;
 
-use crate::{GeneratedFile, Generator};
+use crate::{GeneratedFile, Generator, TargetError};
 
 /// The runtime header, `croft.h`.
 const RUNTIME_HEADER: &str = include_str!("../runtime/croft.h");
@@ -96,9 +96,15 @@ const INLINED_SOURCE: &str = concat!(
 impl<'a> Generator<'a> {
     /// Every generated file: the header, the program's C file and the C
     /// for any standard adapters the target binds.
-    pub fn generate(&self) -> Result<Vec<GeneratedFile>, String> {
+    pub fn generate(&self) -> Result<Vec<GeneratedFile>, Vec<TargetError>> {
         self.settle_sizes();
-        self.too_long_errors()?;
+
+        let too_long = self.too_long_errors();
+
+        if !too_long.is_empty() {
+            return Err(too_long);
+        }
+
         self.inferred_values.borrow_mut().clear();
         self.static_values.borrow_mut().clear();
         self.large_copies.borrow_mut().clear();

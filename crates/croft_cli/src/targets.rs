@@ -91,7 +91,12 @@ pub fn check_target(program: &Program, target: &str, rules: Rules) -> Checked {
 
     let (files, report) = match croft_codegen::generate_with_report(program, target) {
         Ok(generated) => generated,
-        Err(message) => return Checked::failed(message),
+        Err(errors) => {
+            return Checked {
+                generated: None,
+                errors,
+            }
+        }
     };
 
     // A copy of a value over 64 KiB is an error at the line asking for it.
@@ -197,14 +202,24 @@ pub fn diagnostics(program: &Program, only: Option<&str>, rules: Rules) -> Vec<D
             .collect()
     });
 
-    (checked.into_iter())
-        .flat_map(|(target, errors)| {
-            (errors.into_iter()).map(move |error| Diagnostic {
-                span: (error.span).unwrap_or_else(|| whole_program(program, target)),
-                message: error.message,
-            })
+    let mut diagnostics: Vec<Diagnostic> = Vec::new();
+
+    let found = (checked.into_iter()).flat_map(|(target, errors)| {
+        (errors.into_iter()).map(move |error| Diagnostic {
+            span: (error.span).unwrap_or_else(|| whole_program(program, target)),
+            message: error.message,
         })
-        .collect()
+    });
+
+    // A mistake that's the same on every target, such as a value built up
+    // with no `Length`, is reported once.
+    for diagnostic in found {
+        if !diagnostics.contains(&diagnostic) {
+            diagnostics.push(diagnostic);
+        }
+    }
+
+    diagnostics
 }
 
 /// Whether `target` has somewhere to start: its `main`, or else a `fn

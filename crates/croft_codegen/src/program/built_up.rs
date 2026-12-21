@@ -6,14 +6,16 @@
 //! `Length`, the compiler can't work out how much room it needs, so it asks
 //! for one, naming the `let` or the result that keeps the value, as it does
 //! for a growing `let mut`. A `Length` on some other value of the same type
-//! doesn't size it.
+//! doesn't size it. Like the checks `croft check` makes, it reads every
+//! function, whether `main` reaches it or not, and each value is its own
+//! error, at the `let`, the result or the call that builds it.
 
-use croft_analysis::Type;
+use croft_analysis::{Model, Program, Type};
 use croft_syntax::ast::{ConstraintUse, Expr, ExprKind, FunctionDecl, Statement, TypeExpr};
 use croft_syntax::span::Span;
 
 use crate::types::bounds::unbounded;
-use crate::Generator;
+use crate::TargetError;
 
 /// What keeps a value: a `let`, a function's result or a field.
 #[derive(Clone, Copy)]
@@ -56,9 +58,11 @@ impl Keeper<'_> {
 }
 
 /// Finds the values one program builds up with no size.
-struct Finder<'g, 'a> {
-    /// The generator, whose facts give each call's type.
-    gen: &'g Generator<'a>,
+struct Finder<'g> {
+    /// The program, whose facts give each call's type.
+    program: &'g Program,
+    /// The program's declarations, which give each record's fields.
+    model: Model<'g>,
     /// What keeps the result of the function being read, which a guard's
     /// block gives back too.
     result: Option<Keeper<'g>>,
@@ -66,35 +70,44 @@ struct Finder<'g, 'a> {
     found: Vec<(Span, String)>,
 }
 
-impl<'a> Generator<'a> {
-    /// The errors for every list, map or set the program builds up with no
-    /// `Length` of its own, each asking for one.
-    pub(crate) fn built_up_errors(&self) -> Vec<(Span, String)> {
-        let mut finder = Finder {
-            gen: self,
-            result: None,
-            found: Vec::new(),
-        };
+/// The errors for every list, map or set `program` builds up with no
+/// `Length` of its own, each asking for one where the value is kept, or
+/// where it's built when nothing keeps it.
+pub(crate) fn built_up_errors(program: &Program) -> Vec<TargetError> {
+    let mut finder = Finder {
+        program,
+        model: Model::new(program),
+        result: None,
+        found: Vec::new(),
+    };
 
-        for context in self.program.contexts.values() {
-            let adapters = (context.adapters.iter()).flat_map(|a| a.operations.iter());
+    for context in program.contexts.values() {
+        let adapters = (context.adapters.iter()).flat_map(|a| a.operations.iter());
 
-            for function in context.functions.iter().chain(adapters) {
-                if !function.type_parameters.is_empty() {
-                    continue;
-                }
+        for function in context.functions.iter().chain(adapters) {
+            if !function.type_parameters.is_empty() {
+                continue;
+            }
 
-                if let Some(body) = &function.body {
-                    finder.body(function, body);
-                }
+            if let Some(body) = &function.body {
+                finder.body(function, body);
             }
         }
-
-        finder.found
     }
+
+    let mut found = finder.found;
+    found.sort_by_key(|(span, _)| (span.source.0, span.line, span.column));
+    found.dedup_by(|a, b| a.0 == b.0);
+
+    (found.into_iter())
+        .map(|(span, message)| TargetError {
+            message,
+            span: Some(span),
+        })
+        .collect()
 }
 
-impl<'g, 'a> Finder<'g, 'a> {
+impl<'g> Finder<'g> {
     /// Reads the body of `function`, whose last value is its result.
     fn body(&mut self, function: &'g FunctionDecl, body: &'g Expr) {
         let keeper = (function.return_type.is_some()).then_some(Keeper::Result(function));
@@ -158,7 +171,12 @@ impl<'g, 'a> Finder<'g, 'a> {
                         step = keeper;
                     }
 
-                    self.read(receiver, keeper);
+                    // The receiver is the value being built up only when
+                    // the call gives back one of its type, as each `set` in
+                    // a chain does. `length()` or `fold` only read it.
+                    let passes = method.name != "fold" && self.same_type(expr, receiver);
+
+                    self.read(receiver, keeper.filter(|_| passes));
                 } else {
                     self.read(callee, None);
                 }
@@ -207,14 +225,24 @@ impl<'g, 'a> Finder<'g, 'a> {
         }
     }
 
+    /// Whether `call` gives back a value of the type `receiver` has.
+    fn same_type(&self, call: &Expr, receiver: &Expr) -> bool {
+        let types = &self.program.facts.types;
+
+        match (types.get(&call.id), types.get(&receiver.id)) {
+            (Some(given), Some(read)) => unbounded(given) == unbounded(read),
+            _ => false,
+        }
+    }
+
     /// Whether the field `field` of the record or copy `record` makes
     /// writes a `Length` of its own.
     fn field_has_length(&self, record: &Expr, field: &str) -> bool {
-        let Some(Type::Named(named)) = self.gen.facts.types.get(&record.id) else {
+        let Some(Type::Named(named)) = self.program.facts.types.get(&record.id) else {
             return false;
         };
 
-        (self.gen.model.fields(named).into_iter())
+        (self.model.fields(named).into_iter())
             .find(|(name, _, _)| name == field)
             .is_some_and(|(_, _, field)| sized_by(&field.constraints, Some(&field.ty)))
     }
@@ -223,7 +251,7 @@ impl<'g, 'a> Finder<'g, 'a> {
     /// when it builds up a list, map or set that `keeper` gives no
     /// `Length`, and says whether it did.
     fn method(&mut self, call: &Expr, method: &str, at: Span, keeper: Option<Keeper>) -> bool {
-        let Some(ty) = self.gen.facts.types.get(&call.id).map(unbounded) else {
+        let Some(ty) = self.program.facts.types.get(&call.id).map(unbounded) else {
             return false;
         };
 

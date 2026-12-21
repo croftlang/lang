@@ -12,7 +12,7 @@ use crate::c_source::{self, Declaration, Function};
 use crate::generator::Defaults;
 use crate::names::c_name;
 use crate::types::memory::{round_up, Layout};
-use crate::{GeneratedFile, Generator};
+use crate::{GeneratedFile, Generator, TargetError};
 
 /// How many of the largest function frames the report lists.
 const FRAMES_SHOWN: usize = 10;
@@ -159,7 +159,8 @@ pub struct Capacities {
 
 /// The report for one target.
 pub fn size_report(program: &Program, target: &str) -> Result<SizeReport, String> {
-    let (_, report) = generate_with_report(program, target)?;
+    let (_, report) = (generate_with_report(program, target))
+        .map_err(|errors| crate::located(program, &errors))?;
 
     Ok(report)
 }
@@ -167,10 +168,12 @@ pub fn size_report(program: &Program, target: &str) -> Result<SizeReport, String
 /// The C files for one target, and the report on them, from one pass, so
 /// `croft compile` and `croft run` can check the stack for little more
 /// than writing the C costs.
+/// Each mistake that stops the C being written is an error of its own,
+/// at the place it's about when it has one.
 pub fn generate_with_report(
     program: &Program,
     target: &str,
-) -> Result<(Vec<GeneratedFile>, SizeReport), String> {
+) -> Result<(Vec<GeneratedFile>, SizeReport), Vec<TargetError>> {
     generate_with_defaults(program, target, Defaults::default())
 }
 
@@ -180,14 +183,21 @@ fn generate_with_defaults(
     program: &Program,
     target: &str,
     defaults: Defaults,
-) -> Result<(Vec<GeneratedFile>, SizeReport), String> {
-    let generator = Generator::with_defaults(program, target, defaults)?;
+) -> Result<(Vec<GeneratedFile>, SizeReport), Vec<TargetError>> {
+    let whole = |message: String| {
+        vec![TargetError {
+            message,
+            span: None,
+        }]
+    };
+
+    let generator = Generator::with_defaults(program, target, defaults).map_err(whole)?;
 
     // The generator found the target, so the manifest has it.
     let layout_source = (program.manifest.as_ref())
         .and_then(|manifest| manifest.target(target))
         .map(|config| config.layout_source.clone())
-        .ok_or_else(|| format!("croft.toml has no target `{target}`"))?;
+        .ok_or_else(|| whole(format!("croft.toml has no target `{target}`")))?;
     let files = generator.generate()?;
 
     let c: Vec<&str> = (files.iter())

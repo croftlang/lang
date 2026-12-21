@@ -670,3 +670,105 @@ fn copies_values_under_64_kib_as_before() {
     assert_eq!(output.status.code(), Some(0), "{}", errors(&output));
     fs::remove_dir_all(&folder).ok();
 }
+
+/// Values built up with no `Length` of their own, in a module with no
+/// `main` for any target to start at. Only `found` is a `let`; the `set`
+/// chain in `scores` builds a map only `length` reads.
+const BUILT_UP: &str = "\
+import { Map } from std.collections
+
+fn totals(words: List<String>): Map<String, Int> {
+  words.fold([:], (counts, word) -> counts.set(word, 1))
+}
+
+fn evens(): Int {
+  let found: List<Int> = [1, 2, 3, 4].fold([], (kept, n) -> kept.add(n * 2))
+  found.length()
+}
+
+fn scores(): Int {
+  let s: Map<String, Int> = [\"ann\": 1]
+  s.set(\"bob\", 3).set(\"cy\", 4).length()
+}
+";
+
+/// Each value built up with no `Length` is an error of its own, where its
+/// `let`, its result or the call building it is, once however many targets
+/// there are, even in code no `main` reaches. The `set` chain read by
+/// `length` asks for a `let` around the map, not a `Length` on `scores`'s
+/// `Int`.
+#[test]
+fn reports_each_value_built_up_at_its_own_place() {
+    let manifest = "[package]\nname = \"probe\"\n\n[target.desktop]\n\n[target.small]\n";
+    let folder = project("built_up", BUILT_UP, Some(manifest));
+    let output = croft(&folder, &["check"]);
+
+    assert_eq!(output.status.code(), Some(1), "{}", errors(&output));
+    assert_eq!(
+        error_lines(&output),
+        vec![
+            "./main.croft:3:4: error: `totals`'s result is built up by `fold`, so say how many \
+             entries it can hold with a `Length`, such as `fn totals(...): Map<String, Int> & \
+             Length(0, 100)`",
+            "./main.croft:8:7: error: `found` is built up by `fold`, so say how many items it \
+             can hold with a `Length`, such as `let found: List<Int> & Length(0, 100) = ...`",
+            "./main.croft:14:19: error: this `set` builds up a `Map<String, Int>` with no \
+             `Length` of its own, so the compiler can't work out how many entries it holds: \
+             keep it in a `let` with a `Length` first, such as `: Map<String, Int> & Length(0, \
+             100)`",
+        ]
+    );
+    assert!(
+        errors(&output).ends_with("3 errors found\n"),
+        "{}",
+        errors(&output)
+    );
+
+    fs::remove_dir_all(&folder).ok();
+}
+
+/// Sizes the compiler can't work out while writing the C are each an error
+/// of their own, where the value is declared.
+#[test]
+fn reports_each_size_it_cant_work_out_at_its_own_place() {
+    let source = "\
+import { print } from std.console
+
+fn swapped(): String {
+  let mut a = \"x\"
+  let mut b = \"y\"
+  loop (let i: Int & Range(0, 3)) {
+    a = b + \"x\"
+    b = a
+  }
+  a
+}
+
+fn main() {
+  print(swapped())
+}
+";
+
+    let manifest = "[package]\nname = \"probe\"\n\n[target.desktop]\n";
+    let folder = project("unsized", source, Some(manifest));
+    let output = croft(&folder, &["check"]);
+
+    assert_eq!(output.status.code(), Some(1), "{}", errors(&output));
+
+    let lines = error_lines(&output);
+    let places: Vec<&str> = (lines.iter())
+        .map(|line| line.split(" error: ").next().unwrap_or(""))
+        .collect();
+
+    assert_eq!(
+        places,
+        vec![
+            "./main.croft:3:4:",
+            "./main.croft:4:11:",
+            "./main.croft:5:11:"
+        ],
+        "{lines:#?}"
+    );
+
+    fs::remove_dir_all(&folder).ok();
+}
