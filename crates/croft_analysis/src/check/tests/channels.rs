@@ -22,8 +22,8 @@ const ORDERS: &str = "channel orders: Order where Length(0, 4)";
 fn sends_and_receives() {
     let source = kitchen(
         ORDERS,
-        "\
-         @export fn run() = {\n\
+        "@io\n\
+         fn run() = {\n\
          Orders.send(Order { dish: \"soup\" })\n\
          let next: Option<Order> = Orders.receive()\n\
          }",
@@ -37,8 +37,8 @@ fn has_only_send_and_receive() {
     assert_error(
         &kitchen(
             ORDERS,
-            "\
-             @export fn run() = Orders.peek()",
+            "@io\n\
+             fn run() = Orders.peek()",
         ),
         "channel `Orders` has no operation `peek`: it has `send` and `receive`",
     );
@@ -70,9 +70,9 @@ fn says_how_many_it_holds_with_a_length() {
 fn is_used_in_operations_a_task_calls() {
     let source = kitchen(
         ORDERS,
-        "\
-         @export fn run() = spawn serve()\n\
-         @io\n@task\nfn serve() = send(\"soup\")\n@io\n\
+        "@io\n\
+         fn run() = spawn serve()\n@io\n@task\n\
+         fn serve() = send(\"soup\")\n@io\n\
          fn send(dish: String) = Orders.send(Order { dish: dish })",
     );
 

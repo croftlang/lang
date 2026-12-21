@@ -16,7 +16,7 @@ const MONEY: [&str; 3] = [
 
 /// A program that imports `price` from `money.pricing`.
 fn shop() -> String {
-    "module till\nimport { price } from money.pricing\n\n@export fn total(): Int = price(3).pence\n\nmodule shop\nimport { total } from till\n@io\nfn run(): Unit {\n} = {\nlet pence = total()\n} \n"
+    "module till\nimport { price } from money.pricing\n\n@export\nfn total(): Int = price(3).pence\n\nmodule shop\nimport { total } from till\n@io\nfn run(): Unit {\n} = {\nlet pence = total()\n} \n"
     .to_string()
 }
 
@@ -83,7 +83,7 @@ fn a_package_names_its_own_contexts_without_its_prefix() {
 /// The program can name a package's export in full, with no import.
 #[test]
 fn the_program_can_name_a_package_export_in_full() {
-    let till = "module till\n\n@export fn total(): Int = money.pricing.price(3).pence\n\nmodule shop\nimport { total } from till\n@io\nfn run(): Unit {\n} = {\nlet pence = total()\n} \n";
+    let till = "module till\n\n@export\nfn total(): Int = money.pricing.price(3).pence\n\nmodule shop\nimport { total } from till\n@io\nfn run(): Unit {\n} = {\nlet pence = total()\n} \n";
 
     assert_eq!(errors_with_money(&[till]), Vec::<String>::new());
 }
@@ -121,8 +121,8 @@ fn a_module_cant_take_a_package_name_or_std() {
 #[test]
 fn reads_the_context_of_an_adapter_croft_toml_binds() {
     let clock = "module clocks\n\n@export\n@port\nfn now(): Int\n\nmodule fixed_clock\n\n@adapter(clocks.now)\nfn now(): Int = 42\n";
-    let till = "module till\n\nimport { now } from std.time\n\n@export\n@io\nfn run(): Int {\n} = now()\n\n\
-                module shop\nimport { run } from till\n@io\nfn run(): Unit {\n} = {\nlet now = run()\n} \n";
+    let till = "module till\n\n@export\n@io\nfn run(): Int {\n} = Clock.now()\n\n\
+                module shop\nimport { run } from till\n@io\nfn run(): Unit {\n} = {\nlet now = till.run()\n} \n";
     let toml = "[package]\nname = \"shop\"\n\n[target.desktop]\nadapters = [\"fixed_clock\"]\n";
 
     let manifest = Manifest::parse(toml, SourceId(9)).unwrap();
@@ -239,7 +239,7 @@ fn database(native: &str) -> String {
 /// adapter calling the native function `native`, binding `Server` to `bound`.
 fn checked_with_database(native: &str, bound: &str) -> Result<Program, Vec<String>> {
     let till = format!(
-        "module till\n\n@export\n@io\nfn run(): Int {{\n}} = Server.version()\n\nmodule shop\nimport {{ run }} from till\n@io\nfn run(): Unit {{\n}} = {{\nlet version = run()\n}} \nmodule fixed\n\n@adapter(std.http.version)\nfn version() = native {native}()\n"
+        "module till\n\n@export\n@io\nfn run(): Int {{\n}} = Server.version()\n\nmodule shop\nimport {{ run }} from till\n@io\nfn run(): Unit {{\n}} = {{\nlet version = till.run()\n}} \nmodule fixed\n\n@adapter(std.http.version)\nfn version() = native {native}()\n"
     );
     let toml =
         format!("[package]\nname = \"shop\"\n\n[target.desktop]\nadapters = [\"{bound}\"]\n");

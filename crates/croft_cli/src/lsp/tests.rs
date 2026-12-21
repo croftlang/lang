@@ -76,7 +76,7 @@ fn a_service_shows_what_it_exports() {
     let (session, path) = checked("snake/play.croft", None);
     let state = session.project_for(&path).expect("checked");
     let hover = hover_at(state, &path, "", "Play");
-    assert!(hover.starts_with("```croft\n@export fn play"), "{hover}");
+    assert!(hover.starts_with("```croft\n@io\nfn play"), "{hover}");
 
     let hover = hover_at(state, &path, "game = with_food(game)", "with_food");
     assert!(hover.contains("fn with_food("), "{hover}");
@@ -987,7 +987,7 @@ fn a_standard_import_shows_what_it_provides() {
 /// import each show what they name.
 #[test]
 fn set_targets_and_aliases_show_what_they_name() {
-    let tally = "module ledger\n\n    // Keeps a total.\n    @export\n    @port\n        fn add(n: Int): Int\n\n    fn total(): Int = {\n        let mut sum: Int = 0\n        sum = tally.add(1)\n        sum\n    }\n";
+    let tally = "module ledger\n\n    // Keeps a total.\n    @export\n    @port\n        fn add(n: Int): Int\n\n    fn total(): Int = {\n        let mut sum: Int = 0\n        sum = add(1)\n        sum\n    }\n";
 
     let checks = "module checks\n    import { Counter as counter } from ledger\n";
 
@@ -1456,9 +1456,9 @@ value Note {
   count: Int where Range(0, 200)
 }
 
-@export fn label(): String = \"Hi \" + \"there\"
+@export\nfn label(): String = \"Hi \" + \"there\"
 
-@export fn shout(words: String): String = words + \"!\"
+@export\nfn shout(words: String): String = words + \"!\"
 
 @io
 fn run(): Unit {
@@ -1748,13 +1748,13 @@ const TWO_TARGETS: &str = "[package]\nname = \"kinds\"\nversion = \"0.1.0\"\n\n\
 /// parameters have no types written, and operations that give back `Unit`.
 const KINDS: &str = "module probe
 
-import { trim } from std.text\nimport { print } from std.console
-
-@export value Spot { x: Int, y: Int }
+import { trim } from std.text
+import { print } from std.console\n
+@export\nvalue Spot { x: Int, y: Int }
 
 value Flags { lit: Bool, shut: Bool }
 
-@export enum Direction { North, East, South, West }
+@export\nenum Direction { North, East, South, West }
 
 enum Shape {
   Dot
@@ -1773,9 +1773,9 @@ value Crate {
 \n@export\n@port\nfn go(direction: Int where Range(0, 3), at: Spot): Int
 \n@export\n@port\nfn take(most: Int where Range(1, 100)): Bytes where Length(0, most)
 
-@export fn level(step: Int where Range(0, 99)): Int = step + 1
+@export\nfn level(step: Int where Range(0, 99)): Int = step + 1
 
-@export fn shade(shape: Shape, facing: Direction): Int = match shape {
+@export\nfn shade(shape: Shape, facing: Direction): Int = match shape {
   Shape.Dot -> 0
   Shape.Circle(radius) -> radius
   Shape.Box(width, height) -> width * height
@@ -2187,8 +2187,8 @@ fn a_project_without_croft_toml_checks_its_desktop_target() {
     std::fs::create_dir_all(&folder).unwrap();
     let folder = ScratchFolder(folder.canonicalize().unwrap());
 
-    let source = "module probe\n\nimport { arguments, print } from std.console\n
-  @export\n  @port
+    let source = "module probe\n
+import { arguments, print } from std.console\n\n  @export\n  @port
     fn talk_say(text: String)
 
   fn work(items: List<String> where Length(0, 1800)): Int = items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length()

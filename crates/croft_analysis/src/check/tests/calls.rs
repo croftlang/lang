@@ -3,8 +3,8 @@
 use super::{check_files, errors};
 
 /// A context that exports a port, a service and a value, for other contexts to use.
-const DUNGEON: &str = "module dungeon\n\nimport { print } from std.console\n\
-     @export\n@\
+const DUNGEON: &str = "module dungeon\n\
+     \nimport { print } from std.console\n@export\n@\
      port\nfn pressed(): Int\n\
      value RoomId: Int\n\
      value Room {\n id: RoomId\n}\n\
@@ -106,9 +106,9 @@ fn a_service_calls_a_port_from_another_context() {
 #[test]
 fn calls_a_standard_port_from_its_standard_context() {
     let notes = "module notes\n\
-         import { FileError } from std.files\n\
+         import { FileError, read, write } from std.files\n\
          @io\nfn run(): Result<Unit, FileError> {\n} = {\n\
-         let data = disk.read(\"notes.txt\", 4096)?\ndisk.write(\"copy.txt\", data)\n} \n\
+         let data = read(\"notes.txt\", 4096)?\nwrite(\"copy.txt\", data)\n} \n\
          ";
 
     assert_eq!(errors(notes), Vec::<String>::new());

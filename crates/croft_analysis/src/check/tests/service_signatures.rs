@@ -19,10 +19,10 @@ fn office(extra: &str) -> String {
 #[test]
 fn holds_operations_of_any_service_and_calls_through_them() {
     let source = office(
-        "\
-         @export\n@signature\nfn Note(entry: String): Unit\n@io\n\
+        "@io\n\
+         @signature\nfn Note(entry: String): Unit\n@io\n\
          fn ring(entry: String) = Bell.ring()\n\
-         @export\nfn take(notes: List<Note> where Length(0, 4)) = {\n\
+         @io\nfn take(notes: List<Note> where Length(0, 4)) = {\n\
          let taken = notes.map(note -> note(\"a\"))\n\
          }\n\
          @io\nfn run() = take([Filing.file, ring, entry -> Filing.file(entry)])",
@@ -57,11 +57,11 @@ fn an_operation_fits_only_a_named_signature_written_in_a_service() {
 fn only_an_operation_calls_through_one() {
     assert_error(
         &office(
-            "\
-             @export\n@\
+            "@io\n\
+             @\
              signature\nfn Note(entry: String): Unit\n\
              \
-             fn send(note: Desk.Note): Unit = note(\"a\")",
+             fn send(note: Note): Unit = note(\"a\")",
         ),
         "a `Desk.Note` is written in a service, so it can hold operations, and only a service operation can call one",
     );
@@ -98,10 +98,10 @@ fn an_operation_of_the_same_service_calls_only_ports_it_lists() {
 #[test]
 fn a_next_ending_in_a_service_belongs_to_an_operation() {
     let found = errors(&office(
-        "\
-         @export\n@\
+        "@io\n\
+         @\
          signature\nfn Note(entry: String): Unit\n\
-         fn passing(entry: String, next: Next<Desk.Note>): Unit = next(entry)",
+         fn passing(entry: String, next: Next<Note>): Unit = next(entry)",
     ));
 
     assert_eq!(
@@ -117,8 +117,8 @@ fn a_task_calls_through_one_without_pausing() {
     let source = office(
         "@io\n\
          @signature\nfn Note(entry: String): Unit\n\
-         @export fn open() = spawn note()\n\
-         @io\n@task\nfn note() = {\n\
+         @io\nfn open() = spawn note()\n@io\n@task\n\
+         fn note() = {\n\
          let note: Note = Filing.file\n\
          note(\"a\")\n\
          }",

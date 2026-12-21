@@ -37,7 +37,7 @@ libraries = [\"SDL2\"]
 /// given (a whole line, or empty for none) and `Display` bound to `bound`.
 fn manifest(machine: &str, bound: &str) -> String {
     format!(
-        "[package]\nname = \"dispatch\"\n\n{TABLES}\n[target.zx]\nmain = \"Board.run\"\n{machine}\n\n[target.zx.adapters]\nDisplay = \"{bound}\"\n"
+        "[package]\nname = \"dispatch\"\n\n{TABLES}\n[target.zx]\nmain = \"Board.run\"\n{machine}\nadapters = [\"{bound}\"]\n"
     )
 }
 
@@ -207,12 +207,12 @@ module shipping
 import { run } from yard
 @io\nfn run(): Unit {
 } = {
-run()
+yard.run()
 } 
 ";
 
     let check = |machine: &str| {
-        let toml = format!("[package]\nname = \"shipping\"\n\n[target.zx]\n{machine}\n\n[target.zx.adapters]\nDisplay = \"NativeDisplay\"\n");
+        let toml = format!("[package]\nname = \"shipping\"\n\n[target.zx]\n{machine}\nadapters = [\"native_display\"]\n");
 
         let mut manifest = Manifest::parse(&toml, SourceId(9)).unwrap();
         manifest.package_adapters = vec![PackageAdapters {

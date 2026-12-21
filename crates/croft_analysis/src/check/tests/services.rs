@@ -62,7 +62,7 @@ fn keeps_an_unexported_operation_to_its_own_service() {
 #[test]
 fn reads_a_services_export_and_calls_anywhere_among_its_operations() {
     let first = "module arcade\n@port\nfn clear(): Unit\n@export\n@io\nfn play() = draw()\n";
-    let second = "module arcade\n@export fn draw() = Screen.clear()\n\
+    let second = "module arcade\n@io\nfn draw() = Screen.clear()\n\
                   ";
     let main = "module fun\nimport { Game } from arcade\n fn run(): Unit {\n} = {\nGame.play()\nGame.draw()\n} \n";
 
@@ -70,9 +70,7 @@ fn reads_a_services_export_and_calls_anywhere_among_its_operations() {
 
     // Lists written twice join, and a name in both is still reported.
     assert_eq!(
-        errors(&arcade(
-            "@export\nfn play() = Screen.clear()\ncalls { Screen }"
-        )),
+        errors(&arcade("@io\nfn play() = Screen.clear()\ncalls { Screen }")),
         ["`Screen` is already in `calls`"]
     );
 }
@@ -159,7 +157,7 @@ fn joins_a_service_written_in_several_files() {
     assert!(check_files(&[first, second]).is_ok());
 
     // Each file may export its own operations, and the lists join.
-    let second = "module arcade\n@export fn draw() {\n} = Screen.clear()\n";
+    let second = "module arcade\n@io\nfn draw() {\n} = Screen.clear()\n";
     let main = "module fun\nimport { Game } from arcade\n fn run(): Unit {\n} = {\nGame.play()\nGame.draw()\n} \n";
     assert!(check_files(&[first, second, main]).is_ok());
 

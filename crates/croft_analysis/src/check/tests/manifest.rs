@@ -113,7 +113,7 @@ fn reports_unknown_keys_in_the_file() {
 /// binds `adapters`.
 pub(super) fn check_source(source: &str, adapters: &str) -> Vec<String> {
     let text = toml(&format!(
-        "[target.test]\nmain = \"Main.run\"\n\n[target.test.adapters]\n{adapters}"
+        "[target.test]\nmain = \"Main.run\"\nadapters = []\n"
     ));
 
     let manifest = Manifest::parse(&text, SourceId(1)).unwrap_or_else(|e| panic!("{}", e.message));

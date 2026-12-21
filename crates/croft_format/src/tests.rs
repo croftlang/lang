@@ -321,21 +321,25 @@ import { Clock } from time
 #[test]
 fn puts_a_services_export_first_then_its_calls() {
     let source = r#"module dungeon
-@export fn look() = Unit
+@io
+fn look() = Unit
 
 // The rooms it reads.
 
 // Takes something.
-@export fn take(id: Int) = Unit
+@io
+fn take(id: Int) = Unit
 "#;
 
     let expected = r#"module dungeon
 // The rooms it reads.
 
-@export fn look() = Unit
+@io
+fn look() = Unit
 
 // Takes something.
-@export fn take(id: Int) = Unit
+@io
+fn take(id: Int) = Unit
 "#;
 
     formats_to(source, expected);
@@ -345,14 +349,16 @@ fn puts_a_services_export_first_then_its_calls() {
 fn puts_a_services_lists_first_under_its_header_line() {
     let source = r#"module dungeon
 // Looks around.
-@export fn look() = Unit
+@io
+fn look() = Unit
 
 "#;
 
     let expected = r#"module dungeon
 
 // Looks around.
-@export fn look() = Unit
+@io
+fn look() = Unit
 "#;
 
     formats_to(source, expected);
@@ -361,14 +367,18 @@ fn puts_a_services_lists_first_under_its_header_line() {
 #[test]
 fn keeps_every_export_and_calls_in_the_order_written() {
     let source = r#"module dungeon
-@export fn look() = Unit
-@export fn take() = Unit
+@io
+fn look() = Unit
+@io
+fn take() = Unit
 "#;
 
     let expected = r#"module dungeon
 
-@export fn look() = Unit
-@export fn take() = Unit
+@io
+fn look() = Unit
+@io
+fn take() = Unit
 "#;
 
     formats_to(source, expected);
