@@ -132,3 +132,19 @@ fn arguments_all_named_or_all_by_place_are_accepted() {
 
     assert_eq!(errors, []);
 }
+
+/// A bare name is named as itself beside other named arguments, and
+/// positional on its own. Struct literals and copies take it anywhere.
+#[test]
+fn reads_a_bare_name_as_named_only_beside_named_arguments() {
+    let source = dungeon(
+        "fn place(column: Int, row: Int): Int { column * 10 + row }\n\
+         fn shift(row: Int): Int { row }\n\
+         fn here(column: Int): Int { place(column, row: 0) }\n\
+         fn there(row: Int): Int { shift(row) }\n\
+         fn moved(x: Int, y: Int): Position {\n  let at = Position { x, y }\n  { ..at, y }\n}",
+    );
+
+    assert_eq!(errors(&source), Vec::<String>::new());
+}
+
