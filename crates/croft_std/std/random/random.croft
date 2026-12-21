@@ -9,4 +9,3 @@ module random
 fn between(low: Int, high: Int): Int {
   low <= high
 }
-

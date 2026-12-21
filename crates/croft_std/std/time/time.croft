@@ -133,4 +133,3 @@ fn month_of(index: Int): Int = {
 
   index - 9
 }
-

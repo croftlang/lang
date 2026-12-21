@@ -222,4 +222,3 @@ fn send_file(request: Request, response: Response, path: String): Result<Unit, S
   response.status <= 599
   response.body.length() == 0
 }
-

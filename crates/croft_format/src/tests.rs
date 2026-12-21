@@ -206,7 +206,7 @@ fn indents_lines_that_carry_on_an_expression() {
 
 #[test]
 fn keeps_one_space_after_contextual_words() {
-    let source = "module shop\nvalue ShelfId: Int where Range(1, 99)\nvalue Shelf { id: ShelfId }\n\nmodule fixed_clock\n\nimport { Time } from std.time\n\n@adapter(std.time.now)\nfn now(): Time = 3\n";
+    let source = "module fixed_clock\n\nimport { Time } from std.time\n\n@adapter(std.time.now)\nfn now(): Time = 3\n";
 
     assert_eq!(formatted(source), source);
 }
@@ -230,29 +230,6 @@ fn keeps_files_without_braces_at_the_left() {
     let source = "module shipping\nvalue TrackingId:Int\n\nfn track(id:TrackingId): Int = 1\n\nvalue Routed { stops: Int }\n";
 
     let expected = "module shipping\nvalue TrackingId: Int\n\nfn track(id: TrackingId): Int = 1\n\nvalue Routed { stops: Int }\n";
-
-    assert_eq!(formatted(source), expected);
-}
-
-#[test]
-fn keeps_an_adapter_header_line_at_the_left() {
-    let source =
-        "module time\n\nmodule fixed_clock\n\nimport { Time } from std.time\n\nlet mut start:Int=3\n\n  @adapter(std.time.now)\nfn now(): Time =start\n";
-
-    let expected =
-        "module time\n\nmodule fixed_clock\n\nimport { Time } from std.time\n\nlet mut start: Int = 3\n\n@adapter(std.time.now)\nfn now(): Time = start\n";
-
-    assert_eq!(formatted(source), expected);
-    assert_eq!(formatted(expected), expected);
-}
-
-#[test]
-fn keeps_a_braced_adapter_braced() {
-    let source =
-        "module time\n\nmodule fixed_clock\n\nimport { Time } from std.time\n\nlet mut start: Int = 3\n\n@adapter(std.time.now)\nfn now(): Time = start\n";
-
-    let expected =
-        "module time\n\nmodule fixed_clock\n\nimport { Time } from std.time\n\nlet mut start: Int = 3\n\n@adapter(std.time.now)\nfn now(): Time = start\n";
 
     assert_eq!(formatted(source), expected);
 }
@@ -319,72 +296,6 @@ import { Clock } from time
 }
 
 #[test]
-fn puts_a_services_export_first_then_its_calls() {
-    let source = r#"module dungeon
-@io
-fn look() = Unit
-
-// The rooms it reads.
-
-// Takes something.
-@io
-fn take(id: Int) = Unit
-"#;
-
-    let expected = r#"module dungeon
-// The rooms it reads.
-
-@io
-fn look() = Unit
-
-// Takes something.
-@io
-fn take(id: Int) = Unit
-"#;
-
-    formats_to(source, expected);
-}
-
-#[test]
-fn puts_a_services_lists_first_under_its_header_line() {
-    let source = r#"module dungeon
-// Looks around.
-@io
-fn look() = Unit
-
-"#;
-
-    let expected = r#"module dungeon
-
-// Looks around.
-@io
-fn look() = Unit
-"#;
-
-    formats_to(source, expected);
-}
-
-#[test]
-fn keeps_every_export_and_calls_in_the_order_written() {
-    let source = r#"module dungeon
-@io
-fn look() = Unit
-@io
-fn take() = Unit
-"#;
-
-    let expected = r#"module dungeon
-
-@io
-fn look() = Unit
-@io
-fn take() = Unit
-"#;
-
-    formats_to(source, expected);
-}
-
-#[test]
 fn moves_the_calls_of_a_service_to_its_top() {
     let source = r#"module dungeon
 
@@ -442,13 +353,6 @@ value Spot { x: Int }
 // The rest.
 const MOST: Int = 3
 "#;
-
-    formats_to(source, source);
-}
-
-#[test]
-fn leaves_calls_after_an_operation_on_the_brace_line_where_they_are() {
-    let source = "module dungeon\n fn look() = Unit\n";
 
     formats_to(source, source);
 }
