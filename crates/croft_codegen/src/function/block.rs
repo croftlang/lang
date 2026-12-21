@@ -554,7 +554,10 @@ impl<'g, 'a> Writer<'g, 'a> {
         let ty = self.gen.constant_type(found);
         let target = c_name(found);
         let written = self.gen.model.lower_type(&found.context, None, &decl.ty);
-        let length = self.place_length(&found.name, &decl.constraints, &written);
+
+        // Named as its starting value's check names it: `shelf.items`.
+        let label = format!("{}.{}", found.context, found.name);
+        let length = self.place_length(&label, &decl.constraints, &written);
         let assigned = self.growing_into(length, |writer| writer.value(value, &ty));
 
         self.line(format!("{target} = {assigned};"));
@@ -562,7 +565,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         let target = self.typed(target, &ty);
 
         for constraint in &decl.constraints {
-            self.check_constraint(&target, &ty, constraint, &found.name);
+            self.check_constraint(&target, &ty, constraint, &label);
         }
     }
 
