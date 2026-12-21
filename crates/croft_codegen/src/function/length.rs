@@ -71,6 +71,20 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.target_length(&place, &decl.constraints, ty)
     }
 
+    /// The `Length` on the messages of `channel`, of type `ty`, named as
+    /// its send names it: `lines.send: message`.
+    pub(super) fn channel_length(&self, channel: &Resolved, ty: &Type) -> Option<TargetLength> {
+        let context = self.gen.program.contexts.get(&channel.context)?;
+        let decl = (context.channels.iter()).find(|c| c.name.name == channel.name)?;
+
+        let place = LengthPlace {
+            context: &channel.context,
+            what: format!("{}.send: message", channel.name),
+        };
+
+        self.target_length(&place, &decl.item.constraints, ty)
+    }
+
     /// The `Length` among `constraints` on a place of type `ty` written in
     /// this writer's context, such as a module's `let mut`. `what` names the
     /// place as its check does: `list_shelf.items`.

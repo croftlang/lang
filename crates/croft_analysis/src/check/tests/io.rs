@@ -67,7 +67,7 @@ fn needs_io_to_read_or_change_a_modules_let_mut() {
 
 #[test]
 fn needs_io_to_use_a_channel_or_spawn() {
-    let quotes = "channel quotes: Int & Length(0, 4)\n";
+    let quotes = "channel quotes: Channel<Int> & Length(0, 4)\n";
 
     assert_error(
         &arcade(&format!("{quotes}fn send() {{ quotes.send(1) }}")),

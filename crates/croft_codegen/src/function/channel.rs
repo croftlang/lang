@@ -29,7 +29,11 @@ impl<'g, 'a> Writer<'g, 'a> {
             let value = self.temp(&item);
 
             if let Some(argument) = arguments.first() {
-                self.value_into(&value, &argument.value, &item);
+                let length = self.channel_length(channel, &item);
+
+                self.growing_into(length, |writer| {
+                    writer.value_into(&value, &argument.value, &item)
+                });
             }
 
             self.line(format!("{WAIT_FOR}{function}_send(&{value}));"));
@@ -37,7 +41,13 @@ impl<'g, 'a> Writer<'g, 'a> {
             return "0".to_string();
         }
 
-        let received = self.temp(ty);
+        // What comes back is kept in the size the channel keeps each
+        // message in, not the checker's type, which has no size.
+        let sized = match ty {
+            Type::Option(_) => Type::Option(Box::new(self.gen.channel_item(channel))),
+            _ => ty.clone(),
+        };
+        let received = self.temp(&sized);
         self.line(format!("{WAIT_FOR}{function}_receive(&{received}));"));
 
         received

@@ -16,7 +16,7 @@ fn kitchen(channel: &str, extra: &str) -> String {
 }
 
 /// The channel most tests use.
-const ORDERS: &str = "channel orders: Order & Length(0, 4)";
+const ORDERS: &str = "channel orders: Channel<Order> & Length(0, 4)";
 
 #[test]
 fn sends_and_receives() {
@@ -46,21 +46,24 @@ fn has_only_send_and_receive() {
 
 #[test]
 fn says_how_many_it_holds_with_a_length() {
-    let how_many = "a channel says how many values it holds with one `Length`, as in `channel orders: Order & Length(0, 8)`";
+    let how_many = "a channel says how many messages it holds with one `Length`, as in `channel orders: Channel<Order> & Length(0, 8)`";
 
     assert_error(
-        &kitchen("channel orders: Order & Range(0, 4)", ""),
+        &kitchen("channel orders: Channel<Order> & Range(0, 4)", ""),
         how_many,
     );
 
     assert_error(
-        &kitchen("channel orders: Order & Length(0, 4) & Length(0, 2)", ""),
+        &kitchen(
+            "channel orders: Channel<Order> & Length(0, 4) & Length(0, 2)",
+            "",
+        ),
         how_many,
     );
 
     assert_error(
-        &kitchen("channel orders: Order & Length(0, 0)", ""),
-        "`Length(0, 0)` lets channel `orders` hold 0 values, but a channel holds from 1 to 65535",
+        &kitchen("channel orders: Channel<Order> & Length(0, 0)", ""),
+        "`Length(0, 0)` lets channel `orders` hold 0 messages, but a channel holds from 1 to 65535",
     );
 }
 

@@ -222,29 +222,14 @@ impl<'a> Checker<'a> {
         self.length_needed(&place, reason, &form, operation.name.span);
     }
 
-    /// Reports a channel carrying a string, `Bytes`, list, map or set with
-    /// no `Length` inside it. Its own `Length` counts the values it holds,
-    /// so one holding text itself goes in a struct whose field says how
-    /// long it is.
+    /// Reports a channel whose message type, `T` in `Channel<T>`, holds a
+    /// string, `Bytes`, list, map or set with no `Length`. The channel's own
+    /// `Length` counts its messages, and the message's says how long each is.
     pub(super) fn check_channel_lengths(&mut self, channel: &ChannelDecl) {
         let name = &channel.name.name;
         let item = &channel.item;
 
-        if suggested_most(&item.path.text()).is_some() {
-            let (fixed, _) = with_lengths(item, &[]);
-
-            let message = format!(
-                "channel `{name}` carries a `{}`, but its `Length` counts the values it holds, so \
-                 there's nowhere to say how long each is: carry a struct whose field says it, such \
-                 as `struct Message {{ value: {fixed} }}` and `channel {name}: Message & Length(0, 8)`",
-                item.text()
-            );
-
-            self.error(message, item.path.span());
-            return;
-        }
-
-        let (fixed, missing) = with_lengths(item, &[]);
+        let (fixed, missing) = with_lengths(item, &item.constraints);
 
         if !missing {
             return;
@@ -252,14 +237,19 @@ impl<'a> Checker<'a> {
 
         let constraints: Vec<String> = channel.constraints.iter().map(|c| c.text()).collect();
         let form = match constraints.is_empty() {
-            true => format!("channel {name}: {fixed}"),
-            false => format!("channel {name}: {fixed} & {}", constraints.join(" & ")),
+            true => format!("channel {name}: Channel<{fixed}>"),
+            false => format!(
+                "channel {name}: Channel<{fixed}> & {}",
+                constraints.join(" & ")
+            ),
         };
 
-        let place = format!("channel `{name}`");
-        let reason = "the compiler can't see which task sends what it carries";
+        let message = format!(
+            "channel `{name}` needs a `Length` on each `String`, `Bytes`, list, map or set its \
+             messages hold, since the compiler can't see which task sends them: write `{form}`"
+        );
 
-        self.length_needed(&place, reason, &form, channel.name.span);
+        self.error(message, item.path.span());
     }
 
     /// Reports that `place` needs a `Length` for `reason`, showing `form`.

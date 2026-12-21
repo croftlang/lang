@@ -68,14 +68,17 @@ pub struct PortDecl {
     pub operations: Vec<FunctionDecl>,
 }
 
-/// `channel orders: Order & Length(0, 8)`: a queue of values tasks
-/// pass to each other, holding at most as many as its `Length` says.
+/// `channel orders: Channel<Order> & Length(0, 8)`: a queue of messages
+/// tasks pass to each other, holding at most as many as its `Length` says.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChannelDecl {
     pub doc: Vec<String>,
     pub name: Identifier,
-    /// The type of each value it holds.
+    /// The type of each message, written in `Channel<...>`, with its own
+    /// constraints, such as `String & Length(0, 32)`.
     pub item: TypeExpr,
+    /// The constraints after `Channel<...>`: the `Length` that counts its
+    /// messages.
     pub constraints: Vec<ConstraintUse>,
 }
 

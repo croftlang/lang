@@ -185,6 +185,12 @@ impl Sizes {
                 fields.push((&constant.ty, &constant.constraints));
             }
 
+            // And one on a channel's messages, `Channel<String & Length(0,
+            // 80)>`, as each is kept in that size.
+            for channel in &context.channels {
+                fields.push((&channel.item, &channel.item.constraints));
+            }
+
             for (ty, constraints) in fields {
                 sizes.add(program, model, name, ty, constraints);
             }

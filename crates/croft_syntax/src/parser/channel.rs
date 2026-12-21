@@ -1,12 +1,13 @@
 //! Channels: queues of values that tasks pass to each other.
 
 use super::{ParseResult, Parser};
-use crate::ast::ChannelDecl;
+use crate::ast::{ChannelDecl, TypeExpr};
 use crate::span::Diagnostic;
 use crate::token::TokenKind;
 
 impl Parser {
-    /// `channel quotes: Quote & Length(0, 4)`
+    /// `channel quotes: Channel<Quote> & Length(0, 4)`: the message type in
+    /// brackets, and how many messages the channel holds after them.
     pub(super) fn parse_channel(&mut self) -> ParseResult<ChannelDecl> {
         let doc = self.doc();
 
@@ -25,15 +26,37 @@ impl Parser {
 
         self.expect(&TokenKind::Colon)?;
 
-        let item = self.parse_type()?;
+        let written = self.parse_type()?;
 
         self.reject_where()?;
 
+        let [item] = channel_message(&written) else {
+            // The old form, `channel lines: String & Length(0, 8)`, wrote
+            // the message type alone, with the count after it.
+            let count = match self.check(&TokenKind::Ampersand) {
+                true => (self.parse_constraints()?.iter())
+                    .map(|constraint| format!(" & {}", constraint.text()))
+                    .collect(),
+                false => " & Length(0, 8)".to_string(),
+            };
+
+            let message = format!(
+                "a channel names the type of its messages in brackets, as a list does: write \
+                 `channel {}: Channel<{}>{count}`",
+                name.name,
+                sized_message(&written)
+            );
+
+            return Err(Diagnostic::new(message, written.path.span()));
+        };
+
+        let item = item.clone();
+
         if !self.check(&TokenKind::Ampersand) {
             let message = format!(
-                "a channel holds a fixed number of values: write how many after its type, as in `channel {}: {} & Length(0, 8)`",
+                "a channel holds a fixed number of messages: write how many after its type, as in `channel {}: {} & Length(0, 8)`",
                 name.name,
-                item.text()
+                written.text()
             );
 
             return Err(Diagnostic::new(message, self.span()));
@@ -48,6 +71,32 @@ impl Parser {
             constraints,
         })
     }
+}
+
+/// The message type written in `Channel<T>`, or nothing when `written`
+/// isn't a `Channel` with one type in its brackets.
+fn channel_message(written: &TypeExpr) -> &[TypeExpr] {
+    if written.path.text() != "Channel" || written.number.is_some() {
+        return &[];
+    }
+
+    match written.arguments.as_slice() {
+        [item] => std::slice::from_ref(item),
+        _ => &[],
+    }
+}
+
+/// The message type as written, with the `Length` a `String`, `Bytes`,
+/// list, map or set needs added, for a message showing the new form.
+fn sized_message(written: &TypeExpr) -> String {
+    let most = match written.path.text().rsplit('.').next() {
+        Some("String") => 32,
+        Some("Bytes") => 64,
+        Some("List" | "Map" | "Set") => 16,
+        _ => return written.text(),
+    };
+
+    format!("{} & Length(0, {most})", written.text())
 }
 
 /// `name` in snake_case, for a message: `ferry_routes` for `FerryRoutes`.

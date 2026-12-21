@@ -366,7 +366,7 @@ fn explains_that_contract_blocks_were_removed() {
 
 #[test]
 fn reads_a_channel() {
-    let source = "module kitchen\nchannel orders: Order & Length(0, 8)\n";
+    let source = "module kitchen\nchannel orders: Channel<Order> & Length(0, 8)\n";
     let file = parse_ok(source);
 
     let ContextItem::Channel(orders) = &only_context(&file).items[0] else {
@@ -388,12 +388,29 @@ fn reads_channel_as_a_name_elsewhere() {
 #[test]
 fn asks_how_many_a_channel_holds() {
     assert_eq!(
-        parse_error("module kitchen\nchannel orders: Order\n"),
-        "a channel holds a fixed number of values: write how many after its type, as in `channel orders: Order & Length(0, 8)`"
+        parse_error("module kitchen\nchannel orders: Channel<Order>\n"),
+        "a channel holds a fixed number of messages: write how many after its type, as in `channel orders: Channel<Order> & Length(0, 8)`"
     );
     assert_eq!(
-        parse_error("module kitchen\nchannel Orders: Order & Length(0, 8)\n"),
+        parse_error("module kitchen\nchannel Orders: Channel<Order> & Length(0, 8)\n"),
         "a channel's name is written in snake_case, as other values are: `channel orders`"
+    );
+}
+
+/// The old form wrote the message type alone, with the count after it.
+#[test]
+fn shows_the_bracketed_form_for_the_old_one() {
+    assert_eq!(
+        parse_error("module kitchen\nchannel orders: Order & Length(0, 8)\n"),
+        "a channel names the type of its messages in brackets, as a list does: write `channel orders: Channel<Order> & Length(0, 8)`"
+    );
+    assert_eq!(
+        parse_error("module kitchen\nchannel lines: String & Length(0, 4)\n"),
+        "a channel names the type of its messages in brackets, as a list does: write `channel lines: Channel<String & Length(0, 32)> & Length(0, 4)`"
+    );
+    assert_eq!(
+        parse_error("module kitchen\nchannel lines: List<Int>\n"),
+        "a channel names the type of its messages in brackets, as a list does: write `channel lines: Channel<List<Int> & Length(0, 16)> & Length(0, 8)`"
     );
 }
 

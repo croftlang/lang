@@ -120,28 +120,35 @@ fn a_length_on_a_result_counts_for_what_it_holds() {
     assert_eq!(errors(&source), Vec::<String>::new());
 }
 
+/// A channel's own `Length` counts its messages, and the message type in
+/// its brackets says how long each is.
 #[test]
-fn a_channel_carrying_text_needs_a_struct_around_it() {
+fn a_channels_messages_need_one() {
     assert_eq!(
-        errors(&dungeon("channel lines: String & Length(0, 4)")),
+        errors(&dungeon("channel lines: Channel<String> & Length(0, 4)")),
         vec![
-            "channel `lines` carries a `String`, but its `Length` counts the values it holds, so \
-             there's nowhere to say how long each is: carry a struct whose field says it, such as \
-             `struct Message { value: String & Length(0, 32) }` and \
-             `channel lines: Message & Length(0, 8)`"
+            "channel `lines` needs a `Length` on each `String`, `Bytes`, list, map or set its \
+             messages hold, since the compiler can't see which task sends them: write \
+             `channel lines: Channel<String & Length(0, 32)> & Length(0, 4)`"
                 .to_string()
         ]
     );
 
     assert_eq!(
-        errors(&dungeon("channel jobs: Option<List<Int>> & Length(0, 4)")),
+        errors(&dungeon(
+            "channel jobs: Channel<Option<List<Int>>> & Length(0, 4)"
+        )),
         vec![
-            "channel `jobs` needs a `Length` wherever its type holds a `String`, `Bytes`, list, \
-             map or set, since the compiler can't see which task sends what it carries: write \
-             `channel jobs: Option<List<Int> & Length(0, 16)> & Length(0, 4)`"
+            "channel `jobs` needs a `Length` on each `String`, `Bytes`, list, map or set its \
+             messages hold, since the compiler can't see which task sends them: write \
+             `channel jobs: Channel<Option<List<Int> & Length(0, 16)>> & Length(0, 4)`"
                 .to_string()
         ]
     );
+
+    let source = dungeon("channel lines: Channel<String & Length(0, 32)> & Length(0, 8)");
+
+    assert_eq!(errors(&source), Vec::<String>::new());
 }
 
 #[test]

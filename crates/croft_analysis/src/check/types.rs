@@ -321,7 +321,12 @@ impl<'a> Checker<'a> {
     /// Length(0, 8)>`, each name a constraint, take the right arguments and
     /// check values of the argument's type. Their arguments read only
     /// constants, as a field's do, unless the type is written `in_body`.
-    fn check_argument_constraint(&mut self, scope: &Scope<'a>, argument: &TypeExpr, in_body: bool) {
+    pub(super) fn check_argument_constraint(
+        &mut self,
+        scope: &Scope<'a>,
+        argument: &TypeExpr,
+        in_body: bool,
+    ) {
         for constraint in &argument.constraints {
             self.check_constraint_use(scope, constraint);
 

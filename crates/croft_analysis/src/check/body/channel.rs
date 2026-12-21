@@ -26,7 +26,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         let item = self.checker.lower_type(&scope, &decl.item);
 
         let (parameters, result) = match method.name.as_str() {
-            "send" => (vec![("value".to_string(), item)], Type::Unit),
+            "send" => (vec![("message".to_string(), item)], Type::Unit),
             "receive" => (Vec::new(), Type::Option(Box::new(item))),
             _ => {
                 let message = format!(
@@ -41,6 +41,20 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         };
 
         self.check_arguments(arguments, &parameters, &method.name, method.span, false);
+
+        // A message known when the program is compiled keeps the
+        // constraints in the channel's brackets, `Channel<String &
+        // Length(0, 40)>`, as an argument keeps its parameter's.
+        if method.name == "send" {
+            let message = [(
+                "message",
+                decl.item.constraints.as_slice(),
+                Some(&decl.item),
+            )];
+            let callee = format!("{}.send", channel.name);
+
+            self.check_known_arguments(arguments, &message, &scope, &callee);
+        }
 
         let receiver = Type::Channel(channel.clone());
         let defined = Some(decl.name.span);
