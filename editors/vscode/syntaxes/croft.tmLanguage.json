@@ -85,7 +85,7 @@
       ]
     },
     "decorators": {
-      "comment": "`@export` or `@adapter(console.print)` on the line above a declaration. Its arguments are highlighted as code.",
+      "comment": "`@export`, `@io`, `@port`, `@task`, `@signature` or `@adapter(snake.tile)` on the line above a declaration. Its arguments are highlighted as code.",
       "match": "(@)\\s*([A-Za-z_]\\w*)",
       "name": "meta.decorator.croft",
       "captures": {
@@ -105,15 +105,7 @@
           }
         },
         {
-          "match": "\\b(adapter)\\s+([A-Z]\\w*)\\s+(for)\\b",
-          "captures": {
-            "1": { "name": "storage.type.croft" },
-            "2": { "name": "entity.name.type.croft" },
-            "3": { "name": "keyword.other.for.croft" }
-          }
-        },
-        {
-          "match": "\\b(value|enum|error|service|port|adapter|channel|signature)\\s+([A-Z]\\w*)",
+          "match": "\\b(value|enum|error)\\s+([A-Z]\\w*)",
           "captures": {
             "1": { "name": "storage.type.croft" },
             "2": { "name": "entity.name.type.croft" }
@@ -124,6 +116,14 @@
           "captures": {
             "1": { "name": "storage.type.croft" },
             "2": { "name": "entity.name.function.croft" }
+          }
+        },
+        {
+          "comment": "channel quotes: Quote where Length(0, 4)",
+          "match": "^\\s*(channel)\\s+([a-z_]\\w*)",
+          "captures": {
+            "1": { "name": "storage.type.croft" },
+            "2": { "name": "variable.other.croft" }
           }
         },
         {
@@ -188,11 +188,11 @@
       "patterns": [
         {
           "name": "storage.type.croft",
-          "match": "\\b(value|enum|const|constraint|signature|invariant|fn|service|port|adapter)\\b"
+          "match": "\\b(value|enum|const|constraint|invariant|fn)\\b"
         },
         { "name": "keyword.control.import.croft", "match": "\\bimport\\b" },
         { "name": "keyword.control.croft", "match": "\\b(if|match|loop|break|spawn|or)\\b" },
-        { "name": "keyword.other.croft", "match": "\\b(let|set|with|where|each|calls|native)\\b" },
+        { "name": "keyword.other.croft", "match": "\\b(let|mut|with|where|each|native)\\b" },
         { "name": "constant.language.boolean.croft", "match": "\\b(true|false)\\b" },
         { "name": "variable.language.wildcard.croft", "match": "\\b_\\b" }
       ]
