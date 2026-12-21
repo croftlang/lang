@@ -50,7 +50,7 @@ mod record_patterns;
 mod recursion;
 mod references;
 mod results;
-mod service_signatures;
+mod io_signatures;
 mod io;
 mod signatures;
 mod single_value_constraints;

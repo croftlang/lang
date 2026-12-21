@@ -35,6 +35,9 @@ enum Effect {
     Spawn,
     /// Calls through a value of an `@io` named signature.
     CallsIo(String),
+    /// Calls `next`, which runs the rest of a chain. It becomes `CallsIo`
+    /// when the chain's end is an `@io` named signature.
+    CallsNext,
     /// Calls a function declared in Croft.
     Calls(Resolved),
 }
@@ -90,6 +93,20 @@ impl<'a> Checker<'a> {
                     self.effects_in(body, &handles, &mut found);
                 }
 
+                // `next(...)` runs the rest of a chain, which is `@io` when
+                // the chain's end is.
+                let end = self.next_end(context, function);
+                found.retain_mut(|(effect, _)| match effect {
+                    Effect::CallsNext => match &end {
+                        Some(end) if self.is_io_signature(end) => {
+                            *effect = Effect::CallsIo(end.name.clone());
+                            true
+                        }
+                        _ => false,
+                    },
+                    _ => true,
+                });
+
                 let marked = self.counts_as_io(&context.name.name, function);
                 let key = (context.name.name.clone(), function.name.name.clone());
                 effects.insert(key, (found, marked));
@@ -135,6 +152,8 @@ impl<'a> Checker<'a> {
                     format!("`{name}` changes `{value}`, a module's `let mut`, so it needs `@io`")
                 }
                 Effect::Spawn => format!("`{name}` starts a task with `spawn`, so it needs `@io`"),
+                // Already read as `CallsIo` or dropped above.
+                Effect::CallsNext => continue,
                 Effect::CallsIo(signature) => format!(
                     "`{name}` calls through a `{signature}`, which is `@io`, so it needs `@io`"
                 ),
@@ -267,6 +286,7 @@ impl<'a> Checker<'a> {
                     Some(Meaning::CallValue(signature)) if self.is_io_signature(signature) => {
                         found.push((Effect::CallsIo(signature.name.clone()), value.span));
                     }
+                    Some(Meaning::CallNext) => found.push((Effect::CallsNext, value.span)),
                     _ => {}
                 }
             }
@@ -292,6 +312,27 @@ impl<'a> Checker<'a> {
 
         for child in value.children() {
             self.effects_in(child, handles, found);
+        }
+    }
+
+    /// The named signature at the end of the chain `function` takes the
+    /// rest of, when its last parameter is a `Next<...>` that names one.
+    fn next_end(
+        &self,
+        context: &'a crate::program::Context,
+        function: &FunctionDecl,
+    ) -> Option<Resolved> {
+        let scope = super::Scope {
+            context,
+            arguments: &[],
+            instance: None,
+        };
+
+        let last = function.parameters.iter().flatten().last()?;
+
+        match self.parameter_type(&scope, last) {
+            crate::types::Type::Next(Some(end)) => Some(end),
+            _ => None,
         }
     }
 
