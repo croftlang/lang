@@ -18,14 +18,14 @@ const ARGUMENTS: Int = 16
 // Prints the text to whoever runs the program and starts a new line.
 @export
 @port
-fn print(text: String & Length(0, 65535)): Unit
+fn print(text: String): Unit
 
 // Writes the text as it is, without starting a new line. It goes out in
 // order with what `print` writes: at the next `print`, before the next
 // `read_line`, or when the program ends.
 @export
 @port
-fn write(text: String & Length(0, 65535)): Unit
+fn write(text: String): Unit
 
 // Writes the bytes as they are, for output that isn't text, such as an
 // image, in order with what `print` and `write` write. Where the output is
@@ -33,13 +33,13 @@ fn write(text: String & Length(0, 65535)): Unit
 // with that code, if the machine has one.
 @export
 @port
-fn write_bytes(bytes: Bytes & Length(0, 65535)): Unit
+fn write_bytes(bytes: Bytes): Unit
 
 // Prints the text and starts a new line on the error output, kept apart
 // from what `print` writes.
 @export
 @port
-fn print_error(text: String & Length(0, 65535)): Unit
+fn print_error(text: String): Unit
 
 // The next line of input, without its "\n" or "\r\n", or None at the end
 // of the input. Targets with nothing to read give None. A line is never
@@ -64,7 +64,7 @@ fn arguments(): List<String & Length(0, TEXT_LENGTH)> & Length(0, ARGUMENTS)
 // program.
 @export
 @port
-fn environment_variable(name: String & Length(0, 65535)): Option<String & Length(0, TEXT_LENGTH)>
+fn environment_variable(name: String): Option<String & Length(0, TEXT_LENGTH)>
 
 // Stops the program at once with this exit code: 0 for success, anything
 // else for a failure. Nothing after the call runs.

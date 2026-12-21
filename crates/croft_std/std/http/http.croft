@@ -77,7 +77,7 @@ fn get(
 fn post(
   url: String & Length(1, 1024),
   headers: Map<String & Length(0, 64), String & Length(0, HEADER_LENGTH)> & Length(0, 8),
-  body: Bytes & Length(0, 65535),
+  body: Bytes,
 ): Result<Response, HttpError>
 
 @export
@@ -85,7 +85,7 @@ fn post(
 fn put(
   url: String & Length(1, 1024),
   headers: Map<String & Length(0, 64), String & Length(0, HEADER_LENGTH)> & Length(0, 8),
-  body: Bytes & Length(0, 65535),
+  body: Bytes,
 ): Result<Response, HttpError>
 
 @export
@@ -211,7 +211,7 @@ fn begin(request: Request, response: Response & HasStatus, length: Int & Range(0
 // tasks get a turn while the client takes it.
 @export
 @port
-fn send(request: Request, part: Bytes & Length(0, 65535)): Unit
+fn send(request: Request, part: Bytes): Unit
 
 // Whether `response` has no body of its own, as a file sent after it.
 constraint NoBody(response: Response) {
@@ -225,4 +225,4 @@ constraint NoBody(response: Response) {
 // takes the file.
 @export
 @port
-fn send_file(request: Request, response: Response & HasStatus & NoBody, path: String & Length(0, 65535)): Result<Unit, SendFileError>
+fn send_file(request: Request, response: Response & HasStatus & NoBody, path: String): Result<Unit, SendFileError>

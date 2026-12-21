@@ -1,7 +1,7 @@
 //! A `Length` is needed on struct, error and variant fields, `@port`
-//! parameters and results, and inside what a channel carries, wherever
-//! their types hold a `String`, `Bytes`, list, map or set. Everything else
-//! is sized from its values.
+//! results, inside `@port` parameters, and on a channel's messages,
+//! wherever their types hold a `String`, `Bytes`, list, map or set.
+//! Everything else is sized from its values.
 
 use super::{dungeon, errors};
 
@@ -76,22 +76,38 @@ fn a_single_value_struct_needs_one() {
 }
 
 #[test]
-fn a_port_needs_one_on_its_parameters_and_result() {
+fn a_port_needs_one_inside_its_parameters_and_on_its_result() {
     assert_eq!(
         errors(&dungeon(
-            "@port\nfn show(text: String, most: Int & Range(1, 9)): List<Int> & Length(0, 4)\n\
+            "@port\nfn show(text: String, tags: List<String>, most: Int & Range(1, 9)): List<Int> & Length(0, 4)\n\
              @port\nfn names(most: Int & Range(1, 9)): Option<String>"
         )),
         vec![
-            "parameter `text` of port `show` needs a `Length` wherever its type holds a \
-             `String`, `Bytes`, list, map or set, since the compiler can't see what a port's \
-             adapter does with it: write `text: String & Length(0, 32)`"
+            "parameter `tags` of port `show` needs a `Length` on each `String`, `Bytes`, list, \
+             map or set its type holds, since the compiler can't see what a port's adapter \
+             keeps: write `tags: List<String & Length(0, 32)>`"
                 .to_string(),
             "the result of port `names` needs a `Length` wherever its type holds a `String`, \
              `Bytes`, list, map or set, since the compiler can't see where a port's results \
              come from: write `fn names(most: Int & Range(1, 9)): Option<String & Length(0, 32)>`"
                 .to_string(),
         ]
+    );
+}
+
+/// A port's parameter borrows what it's given, so a `String`, `Bytes` or
+/// list there needs no `Length` of its own. One written is still checked.
+#[test]
+fn a_port_parameter_itself_needs_none() {
+    let source = dungeon(
+        "@port\nfn print(text: String, data: Bytes, tags: List<String & Length(0, 8)>): Unit\n\
+         @port\nfn short(text: String & Length(0, 4)): Unit\n\
+         @io\nfn run(): Unit {\n  print(\"any length at all\", [1, 2], [\"a\"])\n  short(\"hello\")\n}",
+    );
+
+    assert_eq!(
+        errors(&source),
+        vec!["`short` is given `\"hello\"` for `text`, which breaks `Length(0, 4)`".to_string()]
     );
 }
 

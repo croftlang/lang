@@ -361,10 +361,7 @@ fn a_built_in_port_is_shown_as_if_declared() {
     let line = "import { print } from std.console";
     let hover = hover_at(state, &path, line, "print");
 
-    assert!(
-        hover.contains("fn print(text: String & Length(0, 65535)): Unit"),
-        "{hover}"
-    );
+    assert!(hover.contains("fn print(text: String): Unit"), "{hover}");
     assert!(
         hover.contains("Prints the text to whoever runs the program and starts a new line."),
         "{hover}"
@@ -375,10 +372,7 @@ fn a_built_in_port_is_shown_as_if_declared() {
     assert!(file.ends_with("std.console.croft"), "{}", file.display());
 
     let hover = hover_at(state, &path, "print(\"done\")", "print");
-    assert!(
-        hover.contains("fn print(text: String & Length(0, 65535)): Unit"),
-        "{hover}"
-    );
+    assert!(hover.contains("fn print(text: String): Unit"), "{hover}");
 }
 
 #[test]

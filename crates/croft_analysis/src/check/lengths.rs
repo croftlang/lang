@@ -1,9 +1,11 @@
 //! Where a `Length` must be written: on struct, error and variant fields,
-//! on `@port` parameters and results, and on what a channel carries,
-//! wherever their types hold a `String`, `Bytes`, list, map or set. The
-//! compiler works out every other size from the values a program makes, but
-//! a value keeps room for the most each of its fields holds, and it can't
-//! see what a port's adapter gives back or does with what it's given.
+//! on `@port` results, inside `@port` parameters, and on a channel's
+//! messages, wherever their types hold a `String`, `Bytes`, list, map or
+//! set. The compiler works out every other size from the values a program
+//! makes, but a value keeps room for the most each of its fields holds, and
+//! it can't see what a port's adapter gives back or keeps. A port's
+//! parameter itself borrows what it's given, as any parameter does, so only
+//! what it holds needs a `Length`.
 
 use croft_syntax::ast::{ChannelDecl, ConstraintUse, Field, FunctionDecl, TypeExpr, ValueDecl};
 use croft_syntax::span::Span;
@@ -35,6 +37,13 @@ fn has_length(constraints: &[ConstraintUse]) -> bool {
 /// for a type argument are its own.
 fn with_lengths(ty: &TypeExpr, constraints: &[ConstraintUse]) -> (String, bool) {
     sized(ty, constraints, false)
+}
+
+/// `with_lengths` for a type that borrows what it's given, as a port's
+/// parameter does: only what it holds needs a `Length`, so a `String`
+/// needs none but a `List<String>`'s items do.
+fn borrowed_with_lengths(ty: &TypeExpr, constraints: &[ConstraintUse]) -> (String, bool) {
+    sized(ty, constraints, true)
 }
 
 /// The type as `with_lengths` writes it. With `covered`, a `Length` outside
@@ -148,9 +157,10 @@ impl<'a> Checker<'a> {
         self.length_needed(&place, reason, &form, value.name.span);
     }
 
-    /// Reports each parameter and the result of `@port` function
-    /// `operation` whose type holds a string, `Bytes`, list, map or set
-    /// with no `Length`.
+    /// Reports the result of `@port` function `operation`, and each of its
+    /// parameters, whose type holds a string, `Bytes`, list, map or set with
+    /// no `Length`. A parameter borrows what it's given, so a `Length` on
+    /// the parameter itself is optional and only what it holds needs one.
     pub(super) fn check_port_lengths(&mut self, operation: &FunctionDecl) {
         let name = &operation.name.name;
 
@@ -159,17 +169,20 @@ impl<'a> Checker<'a> {
                 continue;
             };
 
-            let (fixed, missing) = with_lengths(ty, &parameter.constraints);
+            let (fixed, missing) = borrowed_with_lengths(ty, &parameter.constraints);
 
             if !missing {
                 continue;
             }
 
-            let place = format!("parameter `{}` of port `{name}`", parameter.name.name);
-            let form = format!("{}: {fixed}", parameter.name.name);
-            let reason = "the compiler can't see what a port's adapter does with it";
+            let message = format!(
+                "parameter `{}` of port `{name}` needs a `Length` on each `String`, `Bytes`, \
+                 list, map or set its type holds, since the compiler can't see what a port's \
+                 adapter keeps: write `{}: {fixed}`",
+                parameter.name.name, parameter.name.name
+            );
 
-            self.length_needed(&place, reason, &form, parameter.name.span);
+            self.error(message, parameter.name.span);
         }
 
         let Some(ty) = &operation.return_type else {

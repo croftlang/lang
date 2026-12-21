@@ -69,7 +69,6 @@ fn each_length_with_a_known_most_is_kept() {
         vec![
             ("Length(0, 100000)".to_string(), 100000),
             ("Length(0, 12)".to_string(), 12),
-            ("Length(0, 65535)".to_string(), 65535),
             ("Length(0, 70000)".to_string(), 70000),
             ("Length(0, 8)".to_string(), 8),
             ("Length(0, TEXT_LENGTH)".to_string(), 32),
