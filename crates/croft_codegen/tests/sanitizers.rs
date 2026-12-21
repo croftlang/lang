@@ -1,5 +1,5 @@
 //! Builds the C of every program under `tests/programs`, and of the
-//! Logistics fixture, with AddressSanitizer and UndefinedBehaviorSanitizer,
+//! Snake fixture, with AddressSanitizer and UndefinedBehaviorSanitizer,
 //! and runs each once with no arguments and no input. Any report from a sanitizer fails the
 //! test. The runtime's string, Bytes and number functions are also called
 //! with random values, from fixed seeds so a failure repeats.
@@ -45,7 +45,7 @@ const FUZZ_CASES: u32 = 25_000;
 const SHORT_LENGTHS: &str = "typedef croft_u16 croft_length;";
 const LONG_LENGTHS: &str = "typedef croft_int croft_length;";
 
-/// Every program folder under `tests/programs`, and the Logistics fixture.
+/// Every program folder under `tests/programs`, and the Snake fixture.
 fn programs() -> Vec<PathBuf> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
 
@@ -56,7 +56,7 @@ fn programs() -> Vec<PathBuf> {
         .collect();
 
     found.sort();
-    found.push(root.join("../../tests/fixtures/logistics"));
+    found.push(root.join("../../tests/fixtures/snake"));
 
     found
 }

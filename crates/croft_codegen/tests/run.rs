@@ -2477,46 +2477,30 @@ fn a_target_that_turns_debug_off_is_not_built_with_one() {
     );
 }
 
+/// The Snake fixture's test target plays a scripted game: the snake eats
+/// two pieces of food, then runs into itself.
 #[test]
-fn runs_the_logistics_fixture() {
-    run_program_at(&logistics(), "logistics_run");
-}
-
-/// The folder of the Logistics fixture.
-fn logistics() -> std::path::PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/logistics")
-}
-
-/// The scripted reports take the cargo from Hong Kong to Helsinki along the
-/// route Routing found. Each handling event registered reaches the cargo
-/// through the `UpdateDelivery` policy, until it is claimed.
-#[test]
-fn ships_the_cargo_as_scripted() {
+fn runs_the_snake_fixture() {
     if !has_c_compiler() {
         return;
     }
 
-    let output = generate(&logistics(), "test", "logistics_outcome");
-    let harness = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/harness/logistics_outcome.c");
-    fs::copy(harness, output.join("outcome.c")).unwrap();
-
-    let renamed = compile(&output, &["-c", "-Dmain=croft_program_main", "program.c"]);
-
-    assert!(
-        renamed.status.success(),
-        "{}",
-        String::from_utf8_lossy(&renamed.stderr)
-    );
+    let fixture = snake();
+    let output = generate(&fixture, "test", "snake_run");
+    fs::copy(
+        fixture.join("platform/terminal.c"),
+        output.join("terminal.c"),
+    )
+    .unwrap();
 
     let built = compile(
         &output,
         &[
-            "-I.",
-            "outcome.c",
-            "program.o",
             "croft_runtime.c",
+            "program.c",
+            "terminal.c",
             "-o",
-            "outcome",
+            "program",
         ],
     );
 
@@ -2526,38 +2510,51 @@ fn ships_the_cargo_as_scripted() {
         String::from_utf8_lossy(&built.stderr)
     );
 
-    let ran = std::process::Command::new(output.join("outcome"))
+    let ran = std::process::Command::new(output.join("program"))
         .output()
-        .expect("the harness runs");
+        .expect("the game runs");
+
+    assert!(
+        ran.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
 
     let printed = String::from_utf8_lossy(&ran.stdout);
 
-    assert_eq!(
-        printed,
-        "Claimed at FIHEL\nRouted\nstatus 0\nlegs 2\nclaimed 1 at FIHEL\nmisdirected 0\n"
+    assert!(
+        printed.ends_with("\nHit itself. Final score 2\n"),
+        "{printed}"
     );
 
     fs::remove_dir_all(output).ok();
 }
 
+/// The folder of the Snake fixture.
+fn snake() -> std::path::PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/snake")
+}
+
 #[test]
-fn compiles_the_logistics_fixture_for_every_target() {
+fn compiles_the_snake_fixture_for_every_target() {
     if !has_c_compiler() {
         return;
     }
 
-    let fixture = logistics();
+    let fixture = snake();
 
     for target in ["test", "desktop"] {
-        let output = generate(&fixture, target, "logistics");
-        let mut files = vec!["-c", "croft_runtime.c", "program.c"];
+        let output = generate(&fixture, target, "snake");
+        fs::copy(
+            fixture.join("platform/terminal.c"),
+            output.join("terminal.c"),
+        )
+        .unwrap();
 
-        if target == "desktop" {
-            fs::copy(fixture.join("platform/desktop.c"), output.join("desktop.c")).unwrap();
-            files.extend(["croft_files.c", "desktop.c"]);
-        }
-
-        let built = compile(&output, &files);
+        let built = compile(
+            &output,
+            &["-c", "croft_runtime.c", "program.c", "terminal.c"],
+        );
 
         assert!(
             built.status.success(),
