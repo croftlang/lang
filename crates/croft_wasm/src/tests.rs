@@ -4,7 +4,7 @@ use serde_json::{json, Value};
 
 use crate::handle_request;
 
-/// The hello world program, with no `croft.toml`.
+/// The hello world program.
 const HELLO: &str = r#"context Greeter {
   export { greet }
 
@@ -13,20 +13,43 @@ const HELLO: &str = r#"context Greeter {
   }
 }
 
-domain Application {
-  contexts {
-    Greeter
-  }
-
+context Application {
   import { greet } from Greeter
 
-  calls { Console }
-} = {
-  let output = greet()
+  service Main {
+    fn run(): Unit {
+      calls { Console }
+    } = {
+      let output = greet()
 
-  Console.print(output) // Hello, World
+      Console.print(output) // Hello, World
+    }
+  }
 }
 "#;
+
+/// A `croft.toml` for `HELLO`, whose desktop target starts at `Main.run`.
+const HELLO_MANIFEST: &str =
+    "[package]\nname = \"hello\"\n\n[target.desktop]\nmain = \"Application.Main.run\"\n";
+
+/// A program that gets a page through `Std.Http`, which `CurlHttp` serves.
+const FETCH: &str = r#"context Fetch {
+  import { Http, HttpError } from Std.Http
+  import { to_text } from Std.Text
+
+  service Talk {
+    fn run(): Result<Unit, HttpError> {
+      calls { Http, Console }
+    } = {
+      let page = Http.get("http://localhost/hello", [:])?
+      Console.print(page.body.to_text())
+    }
+  }
+}
+"#;
+
+/// A `croft.toml` for `FETCH`, whose test target binds `CurlHttp`.
+const FETCH_MANIFEST: &str = "[package]\nname = \"fetch\"\n\n[target.test]\nmain = \"Fetch.Talk.run\"\n\n[target.test.adapters]\nHttp = \"CurlHttp\"\n";
 
 /// A program that breaks a constraint at line 11.
 const CLINIC: &str = r#"context Clinic {
@@ -62,7 +85,10 @@ fn file_names(response: &Value) -> Vec<&str> {
 fn hello_world_compiles_for_desktop() {
     let response = send(json!({
         "command": "compile",
-        "files": [{ "name": "main.croft", "text": HELLO }],
+        "files": [
+            { "name": "main.croft", "text": HELLO },
+            { "name": "croft.toml", "text": HELLO_MANIFEST },
+        ],
         "target": null,
     }));
 
@@ -88,14 +114,14 @@ fn hello_world_compiles_for_desktop() {
 }
 
 #[test]
-fn hello_world_checks_with_one_context() {
+fn hello_world_checks_without_croft_toml() {
     let response = send(json!({
         "command": "check",
         "files": [{ "name": "main.croft", "text": HELLO }],
     }));
 
     assert_eq!(response["ok"], true, "{response}");
-    assert_eq!(response["contexts"], 1);
+    assert_eq!(response["contexts"], 2);
 }
 
 #[test]
@@ -125,7 +151,7 @@ main.croft:11:24: error: `give` is given `5000` for `mg`, which breaks `Overdose
 
 #[test]
 fn a_diagnostic_about_the_default_croft_toml_has_no_file() {
-    let source = "domain App {\n  calls { Files } from Std.Files\n} = {\n  let found = Files.exists(\"x\")\n}\n";
+    let source = "context App {\n import { FileError } from Std.Files\n service Main { fn run(): Unit {\n  calls { Files } from Std.Files\n } = {\n  let found = Files.exists(\"x\")\n} }\n}\n";
 
     let response = send(json!({
         "command": "check",
@@ -135,7 +161,7 @@ fn a_diagnostic_about_the_default_croft_toml_has_no_file() {
     // What `croft check main.croft` prints for this program.
     let expected = "\
 error: target `desktop` has no adapter for port `Files`
-  note: there is no croft.toml, so the program runs its domain on one `desktop` target with no adapters; add a croft.toml to change that";
+  note: there is no croft.toml, so the program has one `desktop` target with no adapters and no `main`; add a croft.toml to change that";
 
     assert_eq!(response["ok"], false);
     assert_eq!(response["diagnostics"][0]["file"], Value::Null);
@@ -213,14 +239,8 @@ fn a_program_using_curl_http_must_link_libcurl() {
     let response = send(json!({
         "command": "compile",
         "files": [
-            {
-                "name": "fetch.croft",
-                "text": include_str!("../../croft_codegen/tests/programs/http/fetch.croft"),
-            },
-            {
-                "name": "croft.toml",
-                "text": include_str!("../../croft_codegen/tests/programs/http/croft.toml"),
-            },
+            { "name": "fetch.croft", "text": FETCH },
+            { "name": "croft.toml", "text": FETCH_MANIFEST },
         ],
     }));
 
@@ -231,7 +251,7 @@ fn a_program_using_curl_http_must_link_libcurl() {
 
 #[test]
 fn several_targets_need_one_named() {
-    let manifest = "[package]\nname = \"hello\"\n\n[target.desktop]\n\n[target.other]\n";
+    let manifest = "[package]\nname = \"hello\"\n\n[target.desktop]\nmain = \"Application.Main.run\"\n\n[target.other]\nmain = \"Application.Main.run\"\n";
     let files = json!([
         { "name": "main.croft", "text": HELLO },
         { "name": "croft.toml", "text": manifest },

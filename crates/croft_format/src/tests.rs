@@ -212,7 +212,7 @@ fn indents_lines_that_carry_on_an_expression() {
 
 #[test]
 fn keeps_one_space_after_contextual_words() {
-    let source = "context Shop {\n  identity ShelfId for Shelf: Int where Range(1, 99)\n  aggregate Shelf { id: ShelfId }\n}\n";
+    let source = "context Shop {\n  value ShelfId: Int where Range(1, 99)\n  value Shelf { id: ShelfId }\n  adapter FixedClock for Clock {\n    fn now() = 3\n  }\n}\n";
 
     assert_eq!(formatted(source), source);
 }
@@ -233,9 +233,9 @@ fn keeps_exponents_as_written() {
 
 #[test]
 fn keeps_files_without_braces_at_the_left() {
-    let source = "context Shipping\naggregate Cargo\n\ntracking_id:TrackingId\n\nevent Routed { itinerary: Itinerary }\n";
+    let source = "context Shipping\nvalue TrackingId:Int\n\nfn track(id:TrackingId): Int = 1\n\nvalue Routed { stops: Int }\n";
 
-    let expected = "context Shipping\naggregate Cargo\n\ntracking_id: TrackingId\n\nevent Routed { itinerary: Itinerary }\n";
+    let expected = "context Shipping\nvalue TrackingId: Int\n\nfn track(id: TrackingId): Int = 1\n\nvalue Routed { stops: Int }\n";
 
     assert_eq!(formatted(source), expected);
 }
@@ -612,11 +612,11 @@ fn formats_every_file_in_the_repository_and_formatting_again_changes_nothing() {
 }
 
 #[test]
-fn leaves_the_logistics_fixture_and_the_standard_library_as_written() {
+fn leaves_the_snake_fixture_and_the_standard_library_as_written() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut sources = Vec::new();
 
-    collect_sources(&root.join("tests/fixtures/logistics"), &mut sources);
+    collect_sources(&root.join("tests/fixtures/snake"), &mut sources);
     collect_sources(&root.join("crates/croft_std/std"), &mut sources);
 
     assert!(sources.len() > 10, "found {} files", sources.len());
