@@ -12,22 +12,24 @@ const LAST_BAY: Int = 39
 
 // The weight on a hook, given back within its `Range`.
 @export
-fn load(weight: Int where Range(0, 30000)): Int where Range(0, 30000) = weight
+fn load(weight: Int & Range(0, 30000)): Int & Range(0, 30000) {
+  weight
+}
 
 // Ranges that fit `croft_u8`, `croft_i8`, `croft_i16` and `croft_u16`.
 @export
 @port
 fn lift(
-  bay: Int where Range(0, LAST_BAY),
-  tier: Int where Range(-4, 4),
-  weight: Int where Range(0, 30000),
-  length: Int where Range(0, 65535)
+  bay: Int & Range(0, LAST_BAY),
+  tier: Int & Range(-4, 4),
+  weight: Int & Range(0, 30000),
+  length: Int & Range(0, 65535)
 ): Int
 
 // Two calls to one native, giving a `croft_i8` and a `croft_u8`.
 @export
 @port
-fn tier(tier: Int where Range(-4, 4)): Int
+fn tier(tier: Int & Range(-4, 4)): Int
 
 @export
 @port
@@ -36,7 +38,7 @@ fn hook(): Int
 // Two calls to one native, one giving a number with no `Range`.
 @export
 @port
-fn count(bay: Int where Range(0, LAST_BAY)): Int
+fn count(bay: Int & Range(0, LAST_BAY)): Int
 
 @export
 @port
@@ -45,7 +47,7 @@ fn count_any(seal: Int): Int
 // No `Range`, one too wide for 16 bits, a literal and a sum.
 @export
 @port
-fn note(seal: Int, distance: Int where Range(0, 100000)): Int
+fn note(seal: Int, distance: Int & Range(0, 100000)): Int
 
 // A `let` and a loop counter, in an adapter's own field.
 @export
@@ -53,7 +55,7 @@ fn note(seal: Int, distance: Int where Range(0, 100000)): Int
 fn sweep(): Int
 
 @export
-fn run() = {
+fn run() {
   print("{lift(LAST_BAY, -4, 30000, 65535)}")
   print("{cranes.tier(-4)} {hook()}")
   print("{count(7)} {count_any(-9)}")

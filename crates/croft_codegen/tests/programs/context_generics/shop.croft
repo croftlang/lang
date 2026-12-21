@@ -2,18 +2,22 @@ module shop
 
 import { twice, first_or, Box } from maths
 
-value Secret {
+struct Secret {
   n: Int
 }
 
 @export
-fn total(): Int = twice(true, 4)
+fn total(): Int {
+  twice(true, 4)
+}
 
 @export
-fn boxed(): Int = {
+fn boxed(): Int {
   let box: Box<Secret> = Box { item: Secret { n: 3 }, size: 4 }
   box.item.n + box.size + twice(box, 1)
 }
 
 @export
-fn secret(): Int = first_or([Secret { n: 7 }], Secret { n: 0 }).n
+fn secret(): Int {
+  first_or([Secret { n: 7 }], Secret { n: 0 }).n
+}

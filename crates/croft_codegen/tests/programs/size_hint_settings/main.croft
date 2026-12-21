@@ -6,7 +6,7 @@ module settings
 import { print } from std.console
 
 @export
-value Berth {
+struct Berth {
   name: String
 }
 
@@ -14,11 +14,11 @@ value Berth {
 @port
 fn all(): List<Berth>
 
-value Harbour {
+struct Harbour {
   name: String
 }
 
-fn run(): Unit = {
+fn run(): Unit {
   let harbour = Harbour { name: "Leith" }
   let berths = all()
   print(berths.get(1).map(berth -> berth.name).unwrap_or("none"))

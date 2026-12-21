@@ -4,9 +4,13 @@ module ledger
 // The total so far, by adding nothing.
 @export
 @io
-fn total(): Int = add(0)
+fn total(): Int {
+  add(0)
+}
 
 // Calls a private operation written in the other file.
 @export
 @io
-fn add_one(): Int = add_once(1)
+fn add_one(): Int {
+  add_once(1)
+}

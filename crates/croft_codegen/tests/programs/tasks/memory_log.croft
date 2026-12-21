@@ -1,16 +1,18 @@
 module memory_log
 
-let mut kept: List<String> where Length(0, 16) = []
+let mut kept: List<String> & Length(0, 16) = []
 
 @adapter(tests.write)
-fn write(entry: String): Unit = {
+fn write(entry: String): Unit {
   kept = kept.add(entry)
 }
 
 @adapter(tests.entries)
-fn entries(): List<String> = kept
+fn entries(): List<String> {
+  kept
+}
 
 @adapter(tests.clear)
-fn clear(): Unit = {
+fn clear(): Unit {
   kept = []
 }

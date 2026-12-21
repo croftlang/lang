@@ -7,14 +7,14 @@ module sizes
 import { to_bytes } from std.text
 import { arguments, print } from std.console
 
-fn run(): Unit = {
+fn run(): Unit {
   let chosen = arguments()
   let more = chosen.contains("more")
-  let mut text: String where Length(0, 12) = ""
-  let mut short: String where Length(0, 4) = ""
-  let mut data: Bytes where Length(0, 20) = "".to_bytes()
-  let mut items: List<Int> where Length(0, 3) = []
-  loop (let n where Range(1, 21)) {
+  let mut text: String & Length(0, 12) = ""
+  let mut short: String & Length(0, 4) = ""
+  let mut data: Bytes & Length(0, 20) = "".to_bytes()
+  let mut items: List<Int> & Length(0, 3) = []
+  loop (let n: Int & Range(1, 21)) {
     if n > chosen.length() * 21 {
       break
     }

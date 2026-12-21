@@ -4,7 +4,11 @@ module numbers
 import { from_hex, to_hex } from std.text
 
 @export
-fn number_of(text: String): Option<Int> = from_hex(text)
+fn number_of(text: String): Option<Int> {
+  from_hex(text)
+}
 
 @export
-fn hex_of_number(number: Int): String = number.to_hex()
+fn hex_of_number(number: Int): String {
+  number.to_hex()
+}

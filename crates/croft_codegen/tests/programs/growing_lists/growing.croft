@@ -6,21 +6,21 @@ import { Map } from std.collections
 
 error WrongAnswer
 
-fn check(holds: Bool): Result<Unit, WrongAnswer> = {
+fn check(holds: Bool): Result<Unit, WrongAnswer> {
   if holds {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-fn run(): Result<Unit, WrongAnswer> = {
-  let mut items: List<Int> where Length(0, 200) = []
-  loop (let i where Range(0, 199)) {
+fn run(): Result<Unit, WrongAnswer> {
+  let mut items: List<Int> & Length(0, 200) = []
+  loop (let i: Int & Range(0, 199)) {
     items = items.add(i)
   }
   check(items.length() == 200 && items.sum(i -> i) == 19900)?
-  let mut squares: Map<Int, Int> where Length(0, 40) = [0: 0]
-  loop (let i where Range(1, 39)) {
+  let mut squares: Map<Int, Int> & Length(0, 40) = [0: 0]
+  loop (let i: Int & Range(1, 39)) {
     squares = squares.set(i, i * i)
   }
   check(squares.length() == 40 && squares.get(39) == Some(1521))

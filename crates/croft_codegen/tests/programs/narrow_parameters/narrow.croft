@@ -12,22 +12,30 @@ import { arguments, print } from std.console
 
 // Given a number from the arguments, so it's checked when it starts and
 // then copied into a byte.
-fn next_byte(n: Int where Range(0, 255)): Int = n + 1
+fn next_byte(n: Int & Range(0, 255)): Int {
+  n + 1
+}
 
 // Given a loop counter, and a number worked out from the arguments, so
 // it's checked when it starts and then copied into a `croft_i8`, and
 // 100 * 300 fits an `int`.
-fn scaled(n: Int where Range(-100, 100)): Int = n * 300
+fn scaled(n: Int & Range(-100, 100)): Int {
+  n * 300
+}
 
 // Every call gives it a loop counter, so it takes a byte.
-fn doubled(n: Int where Range(0, 255)): Int = n * 2
+fn doubled(n: Int & Range(0, 255)): Int {
+  n * 2
+}
 
 // Its one call passes a name it can't prove, so the call checks the
 // whole number before passing it as a `croft_i16`: 65537 must stop the
 // program rather than pass as 1.
-fn stepped(n: Int where Range(0, 1000)): Int = n * 30
+fn stepped(n: Int & Range(0, 1000)): Int {
+  n * 30
+}
 
-fn run(): Unit = {
+fn run(): Unit {
   let given = arguments()
   let operation = given.first().unwrap_or("")
   let a = given.get(1).unwrap_or("0").to_int().unwrap_or(0)
@@ -36,11 +44,11 @@ fn run(): Unit = {
   }
   if operation == "sums" {
     let mut total = 0
-    loop (let i where Range(-100, 100)) {
+    loop (let i: Int & Range(-100, 100)) {
       total = total + scaled(i)
     }
     let mut bytes = 0
-    loop (let b where Range(0, 255)) {
+    loop (let b: Int & Range(0, 255)) {
       bytes = bytes + doubled(b)
     }
     print("{total} {bytes} {scaled(a % 101)}")
@@ -49,12 +57,12 @@ fn run(): Unit = {
     print(stepped(a).to_string())
   }
   if operation == "lets" {
-    let mut kept: Int where Range(0, 2000) = 0
-    loop (let i where Range(0, 10)) {
-      let twice: Int where Range(0, 20) = i * 2
+    let mut kept: Int & Range(0, 2000) = 0
+    loop (let i: Int & Range(0, 10)) {
+      let twice: Int & Range(0, 20) = i * 2
       kept = twice * 100
     }
-    let mut more: Int where Range(0, 2000) = kept
+    let mut more: Int & Range(0, 2000) = kept
     more = more + a
     print("{kept} {more}")
   }

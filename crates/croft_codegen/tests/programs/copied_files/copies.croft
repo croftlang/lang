@@ -6,7 +6,7 @@ import { FileError, copy } from std.files
 import { print } from std.console
 
 @export
-fn run(): Result<Unit, FileError> = {
+fn run(): Result<Unit, FileError> {
   let given_arguments = std.console.arguments()
   let from = given_arguments.first().unwrap_or("")
   let to = given_arguments.last().unwrap_or("")

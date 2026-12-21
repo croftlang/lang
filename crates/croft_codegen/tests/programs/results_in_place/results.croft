@@ -5,59 +5,69 @@ module results
 
 error WrongAnswer
 
-value Pair {
-  left: String where Length(0, 100)
-  right: String where Length(0, 100)
+struct Pair {
+  left: String & Length(0, 100)
+  right: String & Length(0, 100)
   count: Int
 }
 
-value Outer {
+struct Outer {
   inner: Pair
-  name: String where Length(0, 100)
+  name: String & Length(0, 100)
 }
 
-fn swapped(pair: Pair): Pair = Pair { left: pair.right, right: pair.left, count: pair.count + 1 }
+fn swapped(pair: Pair): Pair {
+  Pair { left: pair.right, right: pair.left, count: pair.count + 1 }
+}
 
-fn twice(pair: Pair): Pair = swapped(swapped(pair))
+fn twice(pair: Pair): Pair {
+  swapped(swapped(pair))
+}
 
 @signature
 fn Turn(pair: Pair): Pair
 
 // Passes the place it was given for its result on to `swapped`.
-fn via(pair: Pair): Pair = swapped(pair)
+fn via(pair: Pair): Pair {
+  swapped(pair)
+}
 
-fn through(pair: Pair, turn: Turn): Pair = turn(pair)
+fn through(pair: Pair, turn: Turn): Pair {
+  turn(pair)
+}
 
-fn flipped(pair: Pair, flip: Bool): Pair = {
+fn flipped(pair: Pair, flip: Bool): Pair {
   if flip {
     Pair { left: pair.right, right: pair.left, count: pair.count }
   }
   pair
 }
 
-fn named(text: String where Length(0, 100), pair: Pair): Pair = Pair { left: text, right: pair.left, count: 0 }
+fn named(text: String & Length(0, 100), pair: Pair): Pair {
+  Pair { left: text, right: pair.left, count: 0 }
+}
 
-fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
   if ok {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-fn run(): Result<Unit, WrongAnswer> = {
+fn run(): Result<Unit, WrongAnswer> {
   let mut pair = Pair { left: "a", right: "b", count: 0 }
   pair = swapped(pair)
   check(pair.left == "b" && pair.right == "a" && pair.count == 1)?
-  loop (let i where Range(1, 3)) {
+  loop (let i: Int & Range(1, 3)) {
     pair = swapped(pair)
   }
   check(pair.left == "a" && pair.right == "b" && pair.count == 4)?
-  let pairs: List<Pair> where Length(0, 3) = [pair, pair]
+  let pairs: List<Pair> & Length(0, 3) = [pair, pair]
   let turned = pairs.map(p -> swapped(p))
   check(turned.get(0).map(p -> p.left) == Some("b"))?
   let folded = pairs.fold(pair, (total, p) -> swapped(total))
   check(folded.left == "a" && folded.count == 6)?
-  check(twice(pair) == pair with { count: 6 })?
+  check(twice(pair) == { ..pair, count: 6 })?
   pair = named(pair.right, pair)
   check(pair.left == "b" && pair.right == "a")?
   pair = Pair { left: pair.right, right: pair.left, count: pair.count }

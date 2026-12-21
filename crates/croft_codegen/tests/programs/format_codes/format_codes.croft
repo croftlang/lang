@@ -8,26 +8,32 @@ import { Decimal } from std.numbers
 
 error WrongText
 
-value Position {
+struct Position {
   latitude: Int
   longitude: Int
 }
 
-fn check(text: String, expected: String): Result<Unit, WrongText> = {
+fn check(text: String, expected: String): Result<Unit, WrongText> {
   if text == expected {
     Ok(Unit)
   }
   Err(WrongText)
 }
 
-fn shifted(by: Int, from: Int): Int = from + by
+fn shifted(by: Int, from: Int): Int {
+  from + by
+}
 
-fn bay(number: Int): String = "bay {number:03}"
+fn bay(number: Int): String {
+  "bay {number:03}"
+}
 
-fn row(name: String, count: Int): String = "{name:<8}|{count:>4}"
+fn row(name: String, count: Int): String {
+  "{name:<8}|{count:>4}"
+}
 
 // Widths, alignment, fills, signs and zeros on an `Int`.
-fn widths(count: Int, below: Int): Result<Unit, WrongText> = {
+fn widths(count: Int, below: Int): Result<Unit, WrongText> {
   check("{count:5}|", "   42|")?
   check("{count:<5}|", "42   |")?
   check("{count:^6}|", "  42  |")?
@@ -47,7 +53,7 @@ fn widths(count: Int, below: Int): Result<Unit, WrongText> = {
 }
 
 // An `Int` in hexadecimal and binary, below zero and at its ends.
-fn bases(flags: Int, below: Int): Result<Unit, WrongText> = {
+fn bases(flags: Int, below: Int): Result<Unit, WrongText> {
   check("{flags:08b}", "00000101")?
   check("{255:x} {255:X} {255:04x}", "ff FF 00ff")?
   check("{below:x} {below:b}", "-5 -101")?
@@ -58,7 +64,7 @@ fn bases(flags: Int, below: Int): Result<Unit, WrongText> = {
 }
 
 // Places on a `Float`, with a width, a fill, a sign and zeros.
-fn floats(ratio: Float, tiny: Float): Result<Unit, WrongText> = {
+fn floats(ratio: Float, tiny: Float): Result<Unit, WrongText> {
   check("{ratio:.3}", "2.500")?
   check("{ratio:8.2}|", "    2.50|")?
   check("{ratio:<8.1}|", "2.5     |")?
@@ -73,7 +79,7 @@ fn floats(ratio: Float, tiny: Float): Result<Unit, WrongText> = {
 }
 
 // A `Decimal`, padded.
-fn decimals(price: Decimal<2>): Result<Unit, WrongText> = {
+fn decimals(price: Decimal<2>): Result<Unit, WrongText> {
   check("{price:>8}", "    2.50")?
   check("{price:+}", "+2.50")?
   check("{price:08}", "00002.50")?
@@ -81,7 +87,7 @@ fn decimals(price: Decimal<2>): Result<Unit, WrongText> = {
 }
 
 // Text aligned, filled and cut short.
-fn text(name: String): Result<Unit, WrongText> = {
+fn text(name: String): Result<Unit, WrongText> {
   check("{name:>6}", "   Ada")?
   check("{name:<6}|", "Ada   |")?
   check("{name:^7}", "  Ada  ")?
@@ -95,7 +101,7 @@ fn text(name: String): Result<Unit, WrongText> = {
 }
 
 // A `:` inside a call, a record or a map belongs to the value.
-fn inside(): Result<Unit, WrongText> = {
+fn inside(): Result<Unit, WrongText> {
   check("{shifted(by: 1, from: 2):03}", "003")?
   check("{Position { latitude: 51, longitude: 0 }.latitude:>4}", "  51")?
   check("{["a": 1].length():02}", "01")?
@@ -103,7 +109,7 @@ fn inside(): Result<Unit, WrongText> = {
 }
 
 // `format` takes the same codes.
-fn methods(count: Int, flags: Int, ratio: Float, price: Decimal<2>, name: String): Result<Unit, WrongText> = {
+fn methods(count: Int, flags: Int, ratio: Float, price: Decimal<2>, name: String): Result<Unit, WrongText> {
   check(count.format("05"), "00042")?
   check(flags.format("b"), "101")?
   check(ratio.format(".2"), "2.50")?
@@ -114,7 +120,7 @@ fn methods(count: Int, flags: Int, ratio: Float, price: Decimal<2>, name: String
   Ok(Unit)
 }
 
-fn run(): Result<Unit, WrongText> = {
+fn run(): Result<Unit, WrongText> {
   let count = 42
   let below = 0 - 5
   let flags = 5

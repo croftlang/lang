@@ -15,22 +15,24 @@ enum Remedy {
   Pills(count: Int, note: String)
 }
 
-value Dose {
-  mg: Int where Range(0, 5000)
-  name: String where Length(0, 12)
+struct Dose {
+  mg: Int & Range(0, 5000)
+  name: String & Length(0, 12)
   given: Bool
   checked: Bool
 }
 
-value Score: Int where Range(0, 999)
+struct Score: Int & Range(0, 999)
 
 error Overdosed {
   mg: Int
 }
 
-fn doubled(mg: Int): Int = debug(mg * 2) + 1
+fn doubled(mg: Int): Int {
+  debug(mg * 2) + 1
+}
 
-fn run(): Result<Unit, Overdosed> = {
+fn run(): Result<Unit, Overdosed> {
   let dose = Dose { mg: 250, name: "aspirin", given: true, checked: false }
   debug(dose)
   let more = doubled(20)
@@ -52,8 +54,8 @@ fn run(): Result<Unit, Overdosed> = {
   debug(code)
   let empty: List<Int> = []
   debug(empty)
-  let stronger = dose with { mg: 500 }
-  let other = dose with { name: "ibuprofen" }
+  let stronger = { ..dose, mg: 500 }
+  let other = { ..dose, name: "ibuprofen" }
   let given = debug([dose, stronger, other])
   debug_stop(given.length())
   debug(1)

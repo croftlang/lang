@@ -6,40 +6,48 @@ import { to_bytes, to_text } from std.text
 
 error WrongAnswer
 
-value Header {
-  magic: Bytes where Length(0, 4)
-  version: Int where Range(0, 9)
+struct Header {
+  magic: Bytes & Length(0, 4)
+  version: Int & Range(0, 9)
 }
 
 enum Message {
-  Ping(token: Bytes where Length(1, 2))
+  Ping(token: Bytes & Length(1, 2))
   Quiet
 }
 
-value Mailbox {
-  tag: Bytes where Length(0, 3)
+struct Mailbox {
+  tag: Bytes & Length(0, 3)
 }
 
 // Longer than a `Bytes` with no `Length` holds, so in a size of its own.
-fn body_length(body: Bytes where Length(0, 200)): Int = body.length()
+fn body_length(body: Bytes & Length(0, 200)): Int {
+  body.length()
+}
 
-fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
   if ok {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-fn magic(): Bytes = [0x44, 0x4E]
-
-fn framed(payload: Bytes where Length(0, 6)): Bytes = payload.add(0)
-
-fn token_of(given: Message): Bytes = match given {
-  Ping(token) -> token
-  Quiet -> []
+fn magic(): Bytes {
+  [0x44, 0x4E]
 }
 
-fn first_two(given: Bytes where Length(0, 8)): Option<Bytes> = {
+fn framed(payload: Bytes & Length(0, 6)): Bytes {
+  payload.add(0)
+}
+
+fn token_of(given: Message): Bytes {
+  match given {
+    Ping(token) -> token
+    Quiet -> []
+  }
+}
+
+fn first_two(given: Bytes & Length(0, 8)): Option<Bytes> {
   if given.length() < 2 {
     None
   }
@@ -47,15 +55,17 @@ fn first_two(given: Bytes where Length(0, 8)): Option<Bytes> = {
 }
 
 // A tape header's length and start, as the Z80 keeps them: 0x1B00 is 00 1B.
-fn tape_header(length: Int, start: Int): Bytes = {
+fn tape_header(length: Int, start: Int): Bytes {
   let kind: Bytes = [3]
   kind.add_u16(length).add_u16(start)
 }
 
 // As long as both sides: 4 and 2.
-fn wrapped(payload: Bytes where Length(0, 4)): Bytes = payload + [0xFF, 0xFE]
+fn wrapped(payload: Bytes & Length(0, 4)): Bytes {
+  payload + [0xFF, 0xFE]
+}
 
-fn run(): Result<Unit, WrongAnswer> = {
+fn run(): Result<Unit, WrongAnswer> {
   let header = Header { magic: magic(), version: 1 }
   check(header.magic == [0x44, 0x4E] && header.magic.get(1) == Some(0x4E))?
   check(framed([1, 2]) == [1, 2, 0] && framed([]).length() == 1)?
@@ -67,14 +77,14 @@ fn run(): Result<Unit, WrongAnswer> = {
   // A short `Bytes` goes where a full one is wanted, and back.
   let one: Bytes = [1]
   let grown = one.add(2).add(3)
-  let copied = header with { magic: grown }
+  let copied = { ..header, magic: grown }
   check(copied.magic == [1, 2, 3] && body_length(copied.magic) == 3)?
   let mut kept: Bytes = [1]
   kept = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
   check(kept.length() == 10 && kept.slice(8, 10) == [9, 10])?
   // Joined, into a field, from a function, and onto itself.
   check(wrapped([1, 2]) == [1, 2, 0xFF, 0xFE] && wrapped([]) == [0xFF, 0xFE])?
-  let joined = header with { magic: hi + [33] }
+  let joined = { ..header, magic: hi + [33] }
   check(joined.magic.to_text() == "hi!")?
   let mut log: Bytes = []
   log = log + hi
@@ -92,6 +102,6 @@ fn run(): Result<Unit, WrongAnswer> = {
   check(big.set(0, 9) == [9, 0x12, 0x34] && big.set(5, 9) == big)?
   // Kept in a field of its own size, and changed.
   let mut mailbox = Mailbox { tag: [7, 8] }
-  mailbox = mailbox with { tag: [1, 2, 3] }
+  mailbox = { ..mailbox, tag: [1, 2, 3] }
   check(mailbox.tag == [1, 2, 3])
 }

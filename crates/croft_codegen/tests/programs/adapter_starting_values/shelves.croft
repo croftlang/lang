@@ -7,19 +7,21 @@ import { print } from std.console
 
 // Two of `number`, made in a way `croft check` doesn't work out.
 @export
-fn pair(number: Int): List<Int> = {
+fn pair(number: Int): List<Int> {
   let first = [number]
   first.add(number)
 }
 
 // Twelve, which `croft check` doesn't work out either.
 @export
-fn twelve(): Int = pair(6).length() * 6
+fn twelve(): Int {
+  pair(6).length() * 6
+}
 
 @export
 @port
 fn count(): Int
 
-fn run(): Unit = {
+fn run(): Unit {
   print(count().to_string())
 }

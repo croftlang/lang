@@ -8,21 +8,21 @@ import { to_upper } from std.text
 
 error WrongAnswer
 
-value Shelf {
-  counts: Map<String, Int> where Length(0, 4)
-  tags: Set<String> where Length(0, 4)
+struct Shelf {
+  counts: Map<String, Int> & Length(0, 4)
+  tags: Set<String> & Length(0, 4)
 }
 
-fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
   if ok {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-fn run(): Result<Unit, WrongAnswer> = {
-  let mut squares: Map<Int, Int> where Length(0, 120) = [:]
-  loop (let i where Range(0, 99)) {
+fn run(): Result<Unit, WrongAnswer> {
+  let mut squares: Map<Int, Int> & Length(0, 120) = [:]
+  loop (let i: Int & Range(0, 99)) {
     squares = squares.set(i, i * i)
   }
   check(squares.length() == 100 && squares.get(99) == Some(9801))?
@@ -32,8 +32,8 @@ fn run(): Result<Unit, WrongAnswer> = {
   check(squares.length() == 101 && squares.get(100) == Some(100))?
   squares = squares.set(5, squares.get(5).unwrap_or(0) + squares.length())
   check(squares.length() == 101 && squares.get(5) == Some(126))?
-  let mut seen: Set<Int> where Length(0, 50) = []
-  loop (let i where Range(0, 99)) {
+  let mut seen: Set<Int> & Length(0, 50) = []
+  loop (let i: Int & Range(0, 99)) {
     seen = seen.add(i % 40)
   }
   check(seen.items().length() == 40 && seen.items().get(39) == Some(39))?
@@ -47,11 +47,11 @@ fn run(): Result<Unit, WrongAnswer> = {
 
 // The shelf with one more `name` counted, its upper case form counted by
 // how many names it has, and `name` tagged twice.
-fn stock(shelf: Shelf, name: String): Shelf = {
+fn stock(shelf: Shelf, name: String): Shelf {
   let mut changed = shelf
-  changed = changed with { counts: changed.counts.set(name, changed.counts.get(name).unwrap_or(0) + 1) }
-  changed = changed with { counts: changed.counts.set(name.to_upper(), changed.counts.length()) }
-  changed = changed with { tags: changed.tags.add(name) }
-  changed = changed with { tags: changed.tags.add(name) }
+  changed = { ..changed, counts: changed.counts.set(name, changed.counts.get(name).unwrap_or(0) + 1) }
+  changed = { ..changed, counts: changed.counts.set(name.to_upper(), changed.counts.length()) }
+  changed = { ..changed, tags: changed.tags.add(name) }
+  changed = { ..changed, tags: changed.tags.add(name) }
   changed
 }

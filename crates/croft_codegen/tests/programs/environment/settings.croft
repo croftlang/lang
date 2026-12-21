@@ -5,9 +5,9 @@ module settings
 import { arguments, environment_variable, print } from std.console
 
 @export
-fn run(): Unit = {
+fn run(): Unit {
   let names = arguments()
-  loop (let index where Range(0, 3)) {
+  loop (let index: Int & Range(0, 3)) {
     match names.get(index) {
       Some(name) -> match environment_variable(name) {
         Some(found) -> {

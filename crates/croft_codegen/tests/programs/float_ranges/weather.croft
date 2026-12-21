@@ -11,29 +11,37 @@ error TooHot
 const COLDEST: Float = -40.5
 const HOTTEST: Float = 60.0
 
-value Reading { celsius: Float where Range(COLDEST, HOTTEST) }
+struct Reading { celsius: Float & Range(COLDEST, HOTTEST) }
 
-fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
   if ok {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-fn below(celsius: Float): Float = -celsius
+fn below(celsius: Float): Float {
+  -celsius
+}
 
-fn warm(celsius: Float where Range(0, 60.5) or TooHot): Result<Float, TooHot> = celsius
+fn warm(celsius: Float & Range(0, 60.5) or TooHot): Result<Float, TooHot> {
+  celsius
+}
 
-fn mild(celsius: Float): Bool = Range(celsius, -5.5, 25)
+fn mild(celsius: Float): Bool {
+  Range(celsius, -5.5, 25)
+}
 
-fn reading(celsius: Float): Reading = Reading { celsius: celsius }
+fn reading(celsius: Float): Reading {
+  Reading { celsius: celsius }
+}
 
-fn run(): Result<Unit, WrongAnswer> = {
+fn run(): Result<Unit, WrongAnswer> {
   let frost = -1.5
   check(frost < -1.25 && frost > -1.75)?
   check(below(2.5) < -2.25 && below(2.5) > -2.75)?
   check(-below(0.5) > 0.25)?
-  let chill: Float where Range(-0.75, 0.75) = below(0.5)
+  let chill: Float & Range(-0.75, 0.75) = below(0.5)
   check(chill < -0.25)?
   check(warm(60.25).is_ok() && warm(60.75).is_err())?
   check(warm(0.0).is_ok() && warm(below(0.25)).is_err())?

@@ -7,7 +7,7 @@ import { arguments } from std.console
 
 error WrongAnswer
 
-fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
   if ok {
     Ok(Unit)
   }
@@ -15,7 +15,7 @@ fn check(ok: Bool): Result<Unit, WrongAnswer> = {
 }
 
 @export
-fn run(): Result<Unit, WrongAnswer> = {
+fn run(): Result<Unit, WrongAnswer> {
   let given = arguments()
   let index = given.first().unwrap_or("0").to_int().unwrap_or(0)
   let data: Bytes = [1, 2, 3, 4]

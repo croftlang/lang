@@ -7,18 +7,22 @@ import { Date, Time, is_leap_year, days_between, add_days, now } from std.time
 
 error WrongAnswer
 
-fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
   if ok {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-fn on(year: Int, month: Int, day: Int): Date = Date { year: year, month: month, day: day }
+fn on(year: Int, month: Int, day: Int): Date {
+  Date { year: year, month: month, day: day }
+}
 
-fn leap(year: Int): Bool = year % 4 == 0 && year % 100 != 0 || year % 400 == 0
+fn leap(year: Int): Bool {
+  year % 4 == 0 && year % 100 != 0 || year % 400 == 0
+}
 
-fn month_length(date: Date): Int = {
+fn month_length(date: Date): Int {
   if date.month == 2 && leap(date.year) {
     29
   }
@@ -32,9 +36,9 @@ fn month_length(date: Date): Int = {
 }
 
 // Whether `next` is the day after `date` on the calendar.
-fn follows(date: Date, next: Date): Bool = {
+fn follows(date: Date, next: Date): Bool {
   if date.day < month_length(date) {
-    next == date with { day: date.day + 1 }
+    next == { ..date, day: date.day + 1 }
   }
   if date.month < 12 {
     next == on(date.year, date.month + 1, 1)
@@ -42,7 +46,7 @@ fn follows(date: Date, next: Date): Bool = {
   next == on(date.year + 1, 1, 1)
 }
 
-fn run(): Result<Unit, WrongAnswer> = {
+fn run(): Result<Unit, WrongAnswer> {
   check(days_between(on(2000, 1, 1), on(2026, 11, 27)) == 9827)?
   check(days_between(on(2026, 11, 27), on(2000, 1, 1)) == -9827)?
   check(days_between(on(1, 1, 1), on(9999, 12, 31)) == 3652058)?
@@ -60,7 +64,7 @@ fn run(): Result<Unit, WrongAnswer> = {
   check(now().second == 59)?
 
   let mut date = on(1, 1, 1)
-  loop (let days where Range(1, 3652058)) {
+  loop (let days: Int & Range(1, 3652058)) {
     let next = add_days(date, 1)
     check(follows(date, next))?
     check(days_between(on(1, 1, 1), next) == days)?
@@ -68,7 +72,7 @@ fn run(): Result<Unit, WrongAnswer> = {
   }
   check(date == on(9999, 12, 31))?
 
-  loop (let year where Range(1, 9999)) {
+  loop (let year: Int & Range(1, 9999)) {
     check(is_leap_year(year) == leap(year))?
   }
 }

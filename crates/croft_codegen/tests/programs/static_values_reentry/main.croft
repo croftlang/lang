@@ -12,30 +12,32 @@ const ROOM: Int = 20000
 error WrongAnswer
 
 @signature
-fn Finish(numbers: List<Int> where Length(0, ROOM)): Int
+fn Finish(numbers: List<Int> & Length(0, ROOM)): Int
 @signature
-fn Step(numbers: List<Int> where Length(0, ROOM), next: Next<Finish>): Int
+fn Step(numbers: List<Int> & Length(0, ROOM), next: Next<Finish>): Int
 
-fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
   if ok {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-fn first(numbers: List<Int> where Length(0, ROOM)): Int = numbers.get(0).unwrap_or(0)
+fn first(numbers: List<Int> & Length(0, ROOM)): Int {
+  numbers.get(0).unwrap_or(0)
+}
 
 // Keeps a list of up to ROOM numbers, `numbers` doubled, while the rest of
 // its chain runs, and reads it again afterwards.
-fn doubling(numbers: List<Int> where Length(0, ROOM), next: Next<Finish>): Int = {
+fn doubling(numbers: List<Int> & Length(0, ROOM), next: Next<Finish>): Int {
   let doubled = numbers.map(n -> n * 2)
   next(doubled) + first(doubled)
 }
 
-const STEPS: List<Step> where Length(0, 2) = [doubling, doubling]
+const STEPS: List<Step> & Length(0, 2) = [doubling, doubling]
 
 // A large value in a function, which nothing runs twice at once.
-fn tripled_sum(numbers: List<Int> where Length(0, ROOM)): Int = {
+fn tripled_sum(numbers: List<Int> & Length(0, ROOM)): Int {
   let tripled = numbers.map(n -> n * 3)
   tripled.fold(0, (total, n) -> total + n)
 }
@@ -43,23 +45,23 @@ fn tripled_sum(numbers: List<Int> where Length(0, ROOM)): Int = {
 // A large value in a function of a program that spawns tasks. It calls a
 // port, where it can wait while a task calls it again.
 @io
-fn count(n: Int where Range(0, ROOM)): Int = {
-  let mut items: List<Int> where Length(0, ROOM) = []
-  loop (let i where Range(0, n - 1)) {
+fn count(n: Int & Range(0, ROOM)): Int {
+  let mut items: List<Int> & Length(0, ROOM) = []
+  loop (let i: Int & Range(0, n - 1)) {
     items = items + [i]
   }
   items.length() + arguments().length()
 }
 
 @task
-fn counted(n: Int where Range(0, ROOM)) = {
+fn counted(n: Int & Range(0, ROOM)) {
   let total = count(n)
   if total != n {
     Unit
   }
 }
 
-fn run(): Result<Unit, WrongAnswer> = {
+fn run(): Result<Unit, WrongAnswer> {
   spawn counted(3)
   check(count(5) == 5)?
   check(tripled_sum([1, 2]) == 9)?

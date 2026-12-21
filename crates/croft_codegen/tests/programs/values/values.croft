@@ -13,58 +13,80 @@ enum Shape {
   Circle
 }
 
-value Point {
-  x: Int where Range(0, 255)
-  y: Int where Range(0, 255)
+struct Point {
+  x: Int & Range(0, 255)
+  y: Int & Range(0, 255)
 }
 
 const START_X: Int = 3
 
-value Score: Int where Range(0, 999)
+struct Score: Int & Range(0, 999)
 
-value Name: String where Length(1, 8)
+struct Name: String & Length(1, 8)
 
-fn stock_of(stock: Map<String, Int>, item: String): Int = stock.get(item).unwrap_or(0)
+fn stock_of(stock: Map<String, Int>, item: String): Int {
+  stock.get(item).unwrap_or(0)
+}
 
-fn bonus(score: Score): Score = Score(score.value + 10)
+fn bonus(score: Score): Score {
+  Score(score.value + 10)
+}
 
-fn greet(name: Name): String = "Hello, " + name.value
+fn greet(name: Name): String {
+  "Hello, " + name.value
+}
 const FIRE: Int = 1 << 4
 
-fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
   if ok {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-fn distance(a: Point, b: Point): Int = abs(a.x - b.x) + abs(a.y - b.y)
-
-fn area(shape: Shape): Int = match shape {
-  Square(side) -> side * side
-  Circle -> 0
+fn distance(a: Point, b: Point): Int {
+  abs(a.x - b.x) + abs(a.y - b.y)
 }
 
-fn is_square(shape: Shape): Bool = match shape {
-  Square(side) -> true
-  _ -> false
+fn area(shape: Shape): Int {
+  match shape {
+    Square(side) -> side * side
+    Circle -> 0
+  }
 }
 
-fn anything(shape: Shape): Int = match shape {
-  _ -> 7
+fn is_square(shape: Shape): Bool {
+  match shape {
+    Square(side) -> true
+    _ -> false
+  }
 }
 
-fn with_tax(price: Decimal<2>): Decimal<2> = price * 1.20
+fn anything(shape: Shape): Int {
+  match shape {
+    _ -> 7
+  }
+}
 
-fn share(total: Decimal<2>, people: Int): Decimal<2> = total / people
+fn with_tax(price: Decimal<2>): Decimal<2> {
+  price * 1.20
+}
 
-fn literal_change(): Decimal<2> = 2 - 0.01
+fn share(total: Decimal<2>, people: Int): Decimal<2> {
+  total / people
+}
 
-fn first_long(words: List<String>): Option<String> = words.find(w -> w.length() > 3)
+fn literal_change(): Decimal<2> {
+  2 - 0.01
+}
 
-fn run(): Result<Unit, WrongAnswer> = {
+fn first_long(words: List<String>): Option<String> {
+  words.find(w -> w.length() > 3)
+}
+
+fn run(): Result<Unit, WrongAnswer> {
   let a = Point { x: START_X, y: 4 }
-  let b = a with { x: 10 }
+  let b = { ..a, x: 10 }
   check(distance(a, b) == 7)?
   check(b != a)?
   check(a == Point { x: 3, y: 4 })?

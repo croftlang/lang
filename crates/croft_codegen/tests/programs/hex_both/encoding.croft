@@ -7,14 +7,14 @@ import { number_of, hex_of_number } from numbers
 
 error WrongAnswer
 
-fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
   if ok {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-fn run(): Result<Unit, WrongAnswer> = {
+fn run(): Result<Unit, WrongAnswer> {
   let data: Bytes = [0x4E, 0x0A]
   check(from_hex("4E0a") == Some(data))?
   check(data.to_hex() == "4E0A")?

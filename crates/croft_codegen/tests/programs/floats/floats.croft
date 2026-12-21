@@ -8,9 +8,11 @@ import { arguments } from std.console
 
 error WrongAnswer
 
-fn halve(number: Float): Float = number / 2.0
+fn halve(number: Float): Float {
+  number / 2.0
+}
 
-fn near(found: Float, expected: Float): Result<Unit, WrongAnswer> = {
+fn near(found: Float, expected: Float): Result<Unit, WrongAnswer> {
   if found > expected - 0.001 && found < expected + 0.001 {
     Ok(Unit)
   }
@@ -19,14 +21,14 @@ fn near(found: Float, expected: Float): Result<Unit, WrongAnswer> = {
 
 // A number below zero when `below` says so, which isn't known until the
 // program runs.
-fn side(below: Bool): Float = {
+fn side(below: Bool): Float {
   if below {
     -4.0
   }
   4.0
 }
 
-fn main(): Result<Unit, WrongAnswer> = {
+fn main(): Result<Unit, WrongAnswer> {
   near(halve(5.0), 2.5)?
   near(halve(2.5) + 0.25 * 2.0 - 1.0 / 4.0, 1.5)?
   near(1.0 - halve(7.0), 0.0 - 2.5)?

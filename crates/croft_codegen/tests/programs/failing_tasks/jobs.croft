@@ -5,18 +5,20 @@ module jobs
 
 import { arguments, print } from std.console
 
-fn run() = {
+fn run() {
   spawn count("a", 1)
   spawn count("b", 8 + arguments().length())
 }
 
 // Prints `name` with `start` and the number after it.
 @task
-fn count(name: String, start: Int where Range(0, 100)) = {
+fn count(name: String, start: Int & Range(0, 100)) {
   print(name + " " + shown(start))
   print(name + " " + shown(start + 1))
   print(name + " done")
 }
 
 // A number from 0 to 9, as text.
-fn shown(number: Int where Range(0, 9)): String = number.to_string()
+fn shown(number: Int & Range(0, 9)): String {
+  number.to_string()
+}

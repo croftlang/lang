@@ -7,7 +7,7 @@ import { join } from std.text
 import { arguments, print } from std.console
 
 @export
-fn run(): Result<Unit, FileError> = {
+fn run(): Result<Unit, FileError> {
   let source = arguments().first().unwrap_or("big.bin")
   make_folder("site/blog/posts")?
   // Already there, so left as it is.

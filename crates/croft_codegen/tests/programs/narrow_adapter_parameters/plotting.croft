@@ -14,28 +14,28 @@ import { arguments, print } from std.console
 // Every call gives it loop counters, so it takes bytes.
 @export
 @port
-fn put(column: Int where Range(0, 255), row: Int where Range(0, 255)): Int
+fn put(column: Int & Range(0, 255), row: Int & Range(0, 255)): Int
 
 // Its one call passes a name it can't prove, so the call checks the
 // whole number before passing it as a `croft_i16`: 65537 must stop the
 // program rather than pass as 1.
 @export
 @port
-fn step(steps: Int where Range(0, 1000)): Int
+fn step(steps: Int & Range(0, 1000)): Int
 
 // Given a number worked out from the arguments, so it's checked when
 // it starts and then copied into a byte.
 @export
 @port
-fn next(n: Int where Range(0, 255)): Int
+fn next(n: Int & Range(0, 255)): Int
 
-fn run(): Unit = {
+fn run(): Unit {
   let given = arguments()
   let operation = given.first().unwrap_or("")
   let a = given.get(1).unwrap_or("0").to_int().unwrap_or(0)
   if operation == "put" {
     let mut total = 0
-    loop (let i where Range(0, 255)) {
+    loop (let i: Int & Range(0, 255)) {
       total = total + put(i, i / 2)
     }
     print(total.to_string())

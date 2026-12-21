@@ -7,29 +7,35 @@ import { print } from std.console
 
 error WrongAnswer
 
-value Stop {
-  name: String where Length(0, 8)
-  mile: Int where Range(0, 100)
+struct Stop {
+  name: String & Length(0, 8)
+  mile: Int & Range(0, 100)
 }
 
-fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
   if ok {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-fn named(found: Option<String>, stops: List<Stop>): String =
+fn named(found: Option<String>, stops: List<Stop>): String {
   found.unwrap_or(stops.last().map(s -> s.name).unwrap_or("none"))
+}
 
-fn counted(found: Result<Int, WrongAnswer>, stops: List<Stop>): Int =
+fn counted(found: Result<Int, WrongAnswer>, stops: List<Stop>): Int {
   found.unwrap_or(stops.first().map(s -> s.mile).unwrap_or(0))
+}
 
-fn shown(found: Option<Int>): Int = found.unwrap_or(debug(5))
+fn shown(found: Option<Int>): Int {
+  found.unwrap_or(debug(5))
+}
 
-fn noted(n: Int): Int = debug(n)
+fn noted(n: Int): Int {
+  debug(n)
+}
 
-fn run(): Result<Unit, WrongAnswer> = {
+fn run(): Result<Unit, WrongAnswer> {
   let stops = [Stop { name: "a", mile: 3 }, Stop { name: "b", mile: 9 }]
   let none: List<Stop> = []
   check(named(Some("x"), stops) == "x" && named(None, stops) == "b")?
@@ -44,9 +50,9 @@ fn run(): Result<Unit, WrongAnswer> = {
 
 // A place the list always has needs no fallback, but this one writes
 // with `debug`, so it's still worked out for each item.
-fn known(items: List<Int> where Length(2, 2)): Int = {
+fn known(items: List<Int> & Length(2, 2)): Int {
   let mut sum = 0
-  loop (let i where Range(0, 1)) {
+  loop (let i: Int & Range(0, 1)) {
     sum = sum + items.get(i).unwrap_or(noted(7))
   }
   sum

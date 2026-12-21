@@ -4,22 +4,22 @@ module mapping
 
 import { Set } from std.collections
 
-value Tally {
+struct Tally {
   n: Int
 }
 
 error WrongAnswer
 
-fn check(holds: Bool): Result<Unit, WrongAnswer> = {
+fn check(holds: Bool): Result<Unit, WrongAnswer> {
   if holds {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-fn run(): Result<Unit, WrongAnswer> = {
-  let mut seen: Set<Int> where Length(0, 64) = []
-  loop (let i where Range(0, 39)) {
+fn run(): Result<Unit, WrongAnswer> {
+  let mut seen: Set<Int> & Length(0, 64) = []
+  loop (let i: Int & Range(0, 39)) {
     seen = seen.add(i)
   }
   let tallies = seen.items().map(i -> Tally { n: i })

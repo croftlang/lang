@@ -8,7 +8,7 @@ import { arguments } from std.console
 
 error WrongAnswer
 
-fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
   if ok {
     Ok(Unit)
   }
@@ -16,7 +16,7 @@ fn check(ok: Bool): Result<Unit, WrongAnswer> = {
 }
 
 @export
-fn run(): Result<Unit, WrongAnswer> = {
+fn run(): Result<Unit, WrongAnswer> {
   let none = arguments().length() * 0
   let code = "FIHEL"
   check(code.slice(none + 2, none + 9) == "HEL")?

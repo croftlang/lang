@@ -11,40 +11,56 @@ error WrongAnswer
 const SPACE: Int = 32
 const LAST: Int = 255
 
-value Tile: Int where Range(0, LAST)
+struct Tile: Int & Range(0, LAST)
 
-value Small: Int where Range(1, 40)
+struct Small: Int & Range(1, 40)
 
-value Pair {
-  low: Int where Range(0, 255)
-  wide: Int where Range(1, 40) = 20
+struct Pair {
+  low: Int & Range(0, 255)
+  wide: Int & Range(1, 40) = 20
 }
 
-fn check(holds: Bool): Result<Unit, WrongAnswer> = {
+fn check(holds: Bool): Result<Unit, WrongAnswer> {
   if holds {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-fn space(): Tile = Tile(SPACE)
+fn space(): Tile {
+  Tile(SPACE)
+}
 
-fn last_but_space(): Tile = Tile(LAST - SPACE)
+fn last_but_space(): Tile {
+  Tile(LAST - SPACE)
+}
 
-fn small(): Small = Small(SPACE + 1)
+fn small(): Small {
+  Small(SPACE + 1)
+}
 
-fn pair(): Pair = Pair { low: SPACE, wide: SPACE }
+fn pair(): Pair {
+  Pair { low: SPACE, wide: SPACE }
+}
 
-fn started(): Pair = Pair { low: LAST }
+fn started(): Pair {
+  Pair { low: LAST }
+}
 
 // The same types, from a number the caller gives.
-fn any_tile(number: Int): Tile = Tile(number)
+fn any_tile(number: Int): Tile {
+  Tile(number)
+}
 
-fn any_small(number: Int): Small = Small(number)
+fn any_small(number: Int): Small {
+  Small(number)
+}
 
-fn any_pair(number: Int): Pair = Pair { low: number, wide: number }
+fn any_pair(number: Int): Pair {
+  Pair { low: number, wide: number }
+}
 
-fn run(): Result<Unit, WrongAnswer> = {
+fn run(): Result<Unit, WrongAnswer> {
   let given = arguments().length()
   check(space().value == 32)?
   check(last_but_space().value == 223)?

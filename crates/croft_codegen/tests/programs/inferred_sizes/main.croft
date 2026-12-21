@@ -17,21 +17,21 @@ enum Stop {
   Hamburg
 }
 
-fn stop_for(n: Int): Stop = {
+fn stop_for(n: Int): Stop {
   if n > 9 {
     Stop.Hamburg
   }
   Stop.Leith
 }
 
-fn welcome(n: Int): String = {
+fn welcome(n: Int): String {
   if n > 99 {
     "never"
   }
   "Welcome to the harbour master's office"
 }
 
-fn run(): Unit = {
+fn run(): Unit {
   let n = arguments().length()
   let mut name = "Bo"
   if n > 0 {
@@ -46,7 +46,7 @@ fn run(): Unit = {
   route = route + " to Rotterdam"
   route = route + " to Hamburg"
   print(route)
-  let mut label: String where Length(0, 100) = "Leith"
+  let mut label: String & Length(0, 100) = "Leith"
   if n > 5 {
     label = "Hamburg"
   }
@@ -59,7 +59,7 @@ fn run(): Unit = {
   }
   print(greeting)
   let mut report = ""
-  loop (let i where Range(1, 9)) {
+  loop (let i: Int & Range(1, 9)) {
     if i <= n * 3 {
       report = report + "ab"
     }
@@ -67,7 +67,7 @@ fn run(): Unit = {
   print(report)
 }
 
-fn greeting(n: Int): String = {
+fn greeting(n: Int): String {
   if n > 99 {
     "Hi"
   }
@@ -75,6 +75,6 @@ fn greeting(n: Int): String = {
 }
 
 @io
-fn show(text: String) = {
+fn show(text: String) {
   print(text)
 }

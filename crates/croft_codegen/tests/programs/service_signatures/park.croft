@@ -9,12 +9,12 @@ import { print } from std.console
 error WrongAnswer
 
 @export
-value DinosaurId: Int where Range(1, 99)
+struct DinosaurId: Int & Range(1, 99)
 
 @export
-value Dinosaur {
+struct Dinosaur {
   id: DinosaurId
-  name: String where Length(0, 20)
+  name: String & Length(0, 20)
   adopted: Bool = false
 }
 
@@ -29,21 +29,23 @@ fn keep(dinosaur: Dinosaur)
 // The app's own service, which owns the port.
 
 @io
-fn hatch(id: DinosaurId, name: String) = {
+fn hatch(id: DinosaurId, name: String) {
   keep(Dinosaur { id, name })
 }
 
 @io
-fn describe(id: DinosaurId): String = match find(id) {
-  Some(found) -> found.name + adopted_note(found.adopted)
-  None -> "nobody"
+fn describe(id: DinosaurId): String {
+  match find(id) {
+    Some(found) -> found.name + adopted_note(found.adopted)
+    None -> "nobody"
+  }
 }
 
 // Every name in the park, longer than a string with no `Length` holds,
 // which the result's own `Length` makes room for.
 @io
-fn roll_call(times: Int where Range(1, 20)): String where Length(0, 100) = {
-  let mut called: String where Length(0, 100) = ""
+fn roll_call(times: Int & Range(1, 20)): String & Length(0, 100) {
+  let mut called: String & Length(0, 100) = ""
   let mut at = 0
   loop {
     if at >= times {
@@ -56,9 +58,9 @@ fn roll_call(times: Int where Range(1, 20)): String where Length(0, 100) = {
 }
 
 @io
-fn adopt(id: DinosaurId) = {
+fn adopt(id: DinosaurId) {
   match find(id) {
-    Some(found) -> keep(found with { adopted: true })
+    Some(found) -> keep({ ..found, adopted: true })
     None -> Unit
   }
 }
@@ -70,36 +72,39 @@ fn adopt(id: DinosaurId) = {
 fn Handler(id: DinosaurId): String
 
 @io
-fn answer(handlers: List<Handler> where Length(0, 4), id: DinosaurId): List<String> where Length(0, 4) =
+fn answer(handlers: List<Handler> & Length(0, 4), id: DinosaurId): List<String> & Length(0, 4) {
   handlers.map(handler -> handler(id))
+}
 
 // The app's controllers.
 @io
-fn show(id: DinosaurId): String = describe(id)
+fn show(id: DinosaurId): String {
+  describe(id)
+}
 
 @io
-fn adopt_and_show(id: DinosaurId): String = {
+fn adopt_and_show(id: DinosaurId): String {
   adopt(id)
   describe(id)
 }
 
-fn adopted_note(adopted: Bool): String = {
+fn adopted_note(adopted: Bool): String {
   if adopted {
     " (adopted)"
   }
   ""
 }
 
-fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
   if ok {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-fn run(): Result<Unit, WrongAnswer> = {
+fn run(): Result<Unit, WrongAnswer> {
   hatch(1, "Blue")
-  let handlers: List<Handler> where Length(0, 4) = [
+  let handlers: List<Handler> & Length(0, 4) = [
     show,
     id -> {
       print("looking")

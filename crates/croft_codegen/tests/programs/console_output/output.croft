@@ -8,7 +8,7 @@ module output
 import { arguments, print, read_line, write, write_bytes } from std.console
 
 @export
-fn run(): Unit = {
+fn run(): Unit {
   let given = arguments()
   let asking = given.first() == Some("ask")
   if asking {

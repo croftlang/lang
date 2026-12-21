@@ -7,7 +7,7 @@ import { to_bytes } from std.text
 import { print } from std.console
 
 @export
-fn run(): Result<Unit, FileError> = {
+fn run(): Result<Unit, FileError> {
   let given_arguments = std.console.arguments()
   let path = given_arguments.first().unwrap_or("")
   let text = given_arguments.last().unwrap_or("")

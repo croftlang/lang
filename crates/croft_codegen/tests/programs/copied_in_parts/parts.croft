@@ -13,71 +13,83 @@ error WrongAnswer
 
 error Lost
 
-value Note {
-  title: String where Length(0, 140)
-  lines: List<String where Length(0, 20)> where Length(0, 4)
-  tags: Map<String where Length(0, 16), Int> where Length(0, 6)
+struct Note {
+  title: String & Length(0, 140)
+  lines: List<String & Length(0, 20)> & Length(0, 4)
+  tags: Map<String & Length(0, 16), Int> & Length(0, 6)
 }
 
 enum Message {
   Empty
   Written(note: Note)
-  Short(text: String where Length(0, 150))
+  Short(text: String & Length(0, 150))
 }
 
-value Letter {
+struct Letter {
   note: Note
   sent: Bool
-  body: Bytes where Length(0, 160)
-  marks: Map<String where Length(0, 8), Int> where Length(0, 4)
+  body: Bytes & Length(0, 160)
+  marks: Map<String & Length(0, 8), Int> & Length(0, 4)
 }
 
-fn letter(title: String where Length(0, 140), sent: Bool): Letter = Letter {
-  note: Note { title: title, lines: ["dear"], tags: [:] },
-  sent: sent,
-  body: title.to_bytes(),
-  marks: [:],
+fn letter(title: String & Length(0, 140), sent: Bool): Letter {
+  Letter {
+    note: Note { title: title, lines: ["dear"], tags: [:] },
+    sent: sent,
+    body: title.to_bytes(),
+    marks: [:],
+  }
 }
 
-fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
   if ok {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-fn note(title: String): Note = Note { title: title, lines: ["first", "second"], tags: ["a": 1] }
-
-fn found(notes: List<Note> where Length(0, 4), title: String): Option<Note> = notes.find(n -> n.title == title)
-
-fn kept(given: Option<Note>): Result<Note, Lost> = match given {
-  Some(n) -> Ok(n)
-  None -> Err(Lost)
+fn note(title: String): Note {
+  Note { title: title, lines: ["first", "second"], tags: ["a": 1] }
 }
 
-fn longest(notes: List<Note> where Length(0, 4)): Note = notes.fold(note(""), (best, n) -> pick(best, n))
+fn found(notes: List<Note> & Length(0, 4), title: String): Option<Note> {
+  notes.find(n -> n.title == title)
+}
 
-fn pick(best: Note, n: Note): Note = {
+fn kept(given: Option<Note>): Result<Note, Lost> {
+  match given {
+    Some(n) -> Ok(n)
+    None -> Err(Lost)
+  }
+}
+
+fn longest(notes: List<Note> & Length(0, 4)): Note {
+  notes.fold(note(""), (best, n) -> pick(best, n))
+}
+
+fn pick(best: Note, n: Note): Note {
   if n.lines.length() > best.lines.length() {
     n
   }
   best
 }
 
-fn written(message: Message): String = match message {
-  Empty -> "empty"
-  Written(n) -> n.title
-  Short(text) -> text
+fn written(message: Message): String {
+  match message {
+    Empty -> "empty"
+    Written(n) -> n.title
+    Short(text) -> text
+  }
 }
 
-fn run(): Result<Unit, WrongAnswer> = {
+fn run(): Result<Unit, WrongAnswer> {
   let first = note("first")
-  let second = first with { title: "second", lines: first.lines.add("third") }
+  let second = { ..first, title: "second", lines: first.lines.add("third") }
   check(first.title == "first" && first.lines.length() == 2)?
   check(second.title == "second" && second.lines == ["first", "second", "third"])?
   check(second.tags == first.tags)?
 
-  let notes: List<Note> where Length(0, 4) = [first, second]
+  let notes: List<Note> & Length(0, 4) = [first, second]
   let copied = notes
   check(copied == notes && copied.length() == 2)?
 
@@ -88,7 +100,7 @@ fn run(): Result<Unit, WrongAnswer> = {
 
   check(longest(notes).title == "second")?
 
-  let messages: List<Message> where Length(0, 3) = [Empty, Written(second), Short("a short one")]
+  let messages: List<Message> & Length(0, 3) = [Empty, Written(second), Short("a short one")]
   let shown = messages.map(m -> written(m))
   check(shown == ["empty", "second", "a short one"])?
   check(messages.get(1) == Some(Written(second)))?

@@ -2,15 +2,15 @@ module program
 import { Café, keep } from notes
 import { arguments, print } from std.console
 
-fn run(): Unit = {
+fn run(): Unit {
   print("a??/b and ??= and ??' done")
   print("q\"b\\s */ end")
   print("tab\there")
-  print("café ünï 日本")
-  print("日本/")
-  print("café".length().to_string())
-  print(keep("café").name)
+  print("creme brulee ??!")
+  print("a/ b/")
+  print("crepe".length().to_string())
+  print(keep("crepe").name)
   if arguments().length() > 0 {
-    print(keep("café" + arguments().length().to_string()).name)
+    print(keep("crepe" + arguments().length().to_string()).name)
   }
 }

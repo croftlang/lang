@@ -6,7 +6,7 @@ module game
 
 import { arguments } from std.console
 
-value Spot { x: Int, y: Int }
+struct Spot { x: Int, y: Int }
 
 error WrongAnswer
 
@@ -22,25 +22,31 @@ error EnemyMissing {
   spot: Spot
 }
 
-fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
   if ok {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-fn at_of(error: Blocked): Int = error.at
+fn at_of(error: Blocked): Int {
+  error.at
+}
 
-fn fail(at: Int): Result<Int, Blocked> =
+fn fail(at: Int): Result<Int, Blocked> {
   Err(Blocked { reason: "door", at, spot: Spot { x: at + 1, y: at + 2 } })
+}
 
-fn missing(enemy: Int): Result<Int, EnemyMissing> =
+fn missing(enemy: Int): Result<Int, EnemyMissing> {
   Err(EnemyMissing { enemy, spot: Spot { x: enemy * 2, y: enemy * 3 } })
+}
 
 // Each field `moved` leaves out holds what `blocked` gave it.
-fn moved(blocked: Blocked): Blocked = blocked with { at: blocked.at + 1, tries: 9 }
+fn moved(blocked: Blocked): Blocked {
+  { ..blocked, at: blocked.at + 1, tries: 9 }
+}
 
-fn run(): Result<Unit, WrongAnswer> = {
+fn run(): Result<Unit, WrongAnswer> {
   let seven = arguments().length() + 7
 
   check(Blocked { reason: "door", at: seven, spot: Spot { x: 1, y: 2 } }.at == 7)?
@@ -85,7 +91,7 @@ fn run(): Result<Unit, WrongAnswer> = {
   check(changed.at == 12 && changed.tries == 9 && changed.reason == "gate")?
   check(changed.spot.x == 5 && changed.spot.y == 7)?
 
-  let shifted = blocked with { spot: blocked.spot with { y: 20 } }
+  let shifted = { ..blocked, spot: { ..blocked.spot, y: 20 } }
   check(shifted.spot.x == 5 && shifted.spot.y == 20 && shifted.at == 11)?
 
   let matched = match moved(blocked) {
@@ -94,6 +100,6 @@ fn run(): Result<Unit, WrongAnswer> = {
   check(matched == 129)?
 
   let gone = EnemyMissing { enemy: seven, spot: Spot { x: 1, y: 2 } }
-  let found = gone with { enemy: seven + 1 }
+  let found = { ..gone, enemy: seven + 1 }
   check(found.enemy == 8 && found.spot.y == 2 && gone.enemy == 7)?
 }

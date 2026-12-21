@@ -8,20 +8,24 @@ import { join, to_text } from std.text
 import { print } from std.console
 
 // What a request came to: the error's name, or "answered".
-fn outcome(answer: Result<Response, HttpError>): String = match answer {
-  Ok(_) -> "answered"
-  Err(e) -> name_of(e)
+fn outcome(answer: Result<Response, HttpError>): String {
+  match answer {
+    Ok(_) -> "answered"
+    Err(e) -> name_of(e)
+  }
 }
 
 // The name of an error from std.http.
-fn name_of(error: HttpError): String = match error {
-  Unreachable -> "unreachable"
-  TimedOut -> "timed out"
-  TooLarge -> "too large"
+fn name_of(error: HttpError): String {
+  match error {
+    Unreachable -> "unreachable"
+    TimedOut -> "timed out"
+    TooLarge -> "too large"
+  }
 }
 
 @export
-fn run(): Result<Unit, HttpError> = {
+fn run(): Result<Unit, HttpError> {
   let page = get("http://SERVER/moved", [:])?
   print(page.status.to_string())
   print(page.body.to_text())

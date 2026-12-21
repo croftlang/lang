@@ -7,26 +7,34 @@ import { to_hex, from_hex, to_base64, from_base64, percent_encode, percent_decod
 
 error WrongAnswer
 
-value Packet {
-  payload: Bytes where Length(0, 6)
+struct Packet {
+  payload: Bytes & Length(0, 6)
 }
 
-fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
   if ok {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-fn hex_of(data: Bytes): String = data.to_hex()
+fn hex_of(data: Bytes): String {
+  data.to_hex()
+}
 
-fn base64_of(text: String): String = text.to_bytes().to_base64()
+fn base64_of(text: String): String {
+  text.to_bytes().to_base64()
+}
 
-fn decoded(text: String): String = from_base64(text).map(data -> data.to_text()).unwrap_or("?")
+fn decoded(text: String): String {
+  from_base64(text).map(data -> data.to_text()).unwrap_or("?")
+}
 
-fn query(term: String where Length(0, 20)): String = "q=" + term.percent_encode()
+fn query(term: String & Length(0, 20)): String {
+  "q=" + term.percent_encode()
+}
 
-fn main(): Result<Unit, WrongAnswer> = {
+fn main(): Result<Unit, WrongAnswer> {
   let header: Bytes = [0x44, 0x4E, 0x00, 0xFF, 0x0A]
   check(header.to_hex() == "444E00FF0A")?
   check(hex_of([]) == "")?

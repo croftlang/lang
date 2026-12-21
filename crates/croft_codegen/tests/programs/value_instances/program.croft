@@ -4,7 +4,7 @@ import { swap } from middle
 import { total, counted, secret, nested } from back
 import { print } from std.console
 
-fn run(): Unit = {
+fn run(): Unit {
   print(total().to_string())
   print(counted().to_string())
   print(secret().to_string())

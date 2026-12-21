@@ -6,24 +6,28 @@ import { to_upper } from std.text
 
 error WrongAnswer
 
-value Bag {
-  names: List<String> where Length(0, 4)
+struct Bag {
+  names: List<String> & Length(0, 4)
 }
 
-fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
   if ok {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-fn no_numbers(): List<Int> where Length(0, 120) = []
+fn no_numbers(): List<Int> & Length(0, 120) {
+  []
+}
 
-fn no_words(): List<String> where Length(0, 8) = []
+fn no_words(): List<String> & Length(0, 8) {
+  []
+}
 
-fn main(): Result<Unit, WrongAnswer> = {
-  let mut numbers: List<Int> where Length(0, 120) = no_numbers()
-  loop (let i where Range(0, 99)) {
+fn main(): Result<Unit, WrongAnswer> {
+  let mut numbers: List<Int> & Length(0, 120) = no_numbers()
+  loop (let i: Int & Range(0, 99)) {
     numbers = numbers.add(i * 2)
   }
   check(numbers.length() == 100 && numbers.get(99) == Some(198))?
@@ -31,7 +35,7 @@ fn main(): Result<Unit, WrongAnswer> = {
   numbers = numbers.add(numbers.length())
   numbers = numbers + [numbers.first().unwrap_or(7), 5]
   check(numbers.length() == 103 && numbers.drop(100) == [100, 0, 5])?
-  let mut words: List<String> where Length(0, 8) = no_words()
+  let mut words: List<String> & Length(0, 8) = no_words()
   words = words.add("up")
   words = words + ["the", "hill"]
   words = words + words
@@ -39,7 +43,7 @@ fn main(): Result<Unit, WrongAnswer> = {
   words = words + words.take(2).reverse()
   check(words.length() == 8 && words.drop(6) == ["the", "up"])?
   let mut bag = Bag { names: ["rope"] }
-  bag = bag with { names: bag.names.add("lamp") }
-  bag = bag with { names: bag.names + ["lamp".to_upper()] }
+  bag = { ..bag, names: bag.names.add("lamp") }
+  bag = { ..bag, names: bag.names + ["lamp".to_upper()] }
   check(bag.names == ["rope", "lamp", "LAMP"])
 }

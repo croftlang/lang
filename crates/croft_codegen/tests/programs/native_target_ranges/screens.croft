@@ -13,15 +13,15 @@ const LAST_X: Int = 304
 // `x` reads the constant, and `y` doesn't.
 @export
 @port
-fn draw(x: Int where Range(0, LAST_X), y: Int where Range(0, 191)): Int
+fn draw(x: Int & Range(0, LAST_X), y: Int & Range(0, 191)): Int
 
 // A literal and a sum, which have no names of their own.
 @export
 @port
-fn mark(x: Int where Range(0, LAST_X)): Int
+fn mark(x: Int & Range(0, LAST_X)): Int
 
 @export
-fn run() = {
+fn run() {
   print("{draw(LAST_X, 191)}")
   print("{mark(LAST_X)}")
 }

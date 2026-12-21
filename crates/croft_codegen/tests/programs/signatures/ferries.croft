@@ -11,13 +11,13 @@ import { print } from std.console
 error WrongAnswer
 
 @signature
-fn Fare(miles: Int where Range(0, 500)): Int
+fn Fare(miles: Int & Range(0, 500)): Int
 @signature
-fn Greeting(name: String): String where Length(0, 40)
+fn Greeting(name: String): String & Length(0, 40)
 @signature
 fn Checked(miles: Int): Result<Int, WrongAnswer>
 
-value Route {
+struct Route {
   name: String
   fare: Fare
 }
@@ -27,41 +27,56 @@ enum Pricing {
   Free
 }
 
-fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
   if ok {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-fn flat(miles: Int where Range(0, 500)): Int = 12
-fn by_mile(miles: Int where Range(0, 500)): Int = miles * 2
-fn hello(name: String): String where Length(0, 40) = "Hello, " + name
-fn shout(name: String): String where Length(0, 40) = name + "!"
-fn positive(miles: Int): Result<Int, WrongAnswer> = {
+fn flat(miles: Int & Range(0, 500)): Int {
+  12
+}
+fn by_mile(miles: Int & Range(0, 500)): Int {
+  miles * 2
+}
+fn hello(name: String): String & Length(0, 40) {
+  "Hello, " + name
+}
+fn shout(name: String): String & Length(0, 40) {
+  name + "!"
+}
+fn positive(miles: Int): Result<Int, WrongAnswer> {
   check(miles > 0)?
   Ok(miles)
 }
 
-const ROUTES: List<Route> where Length(0, 3) = [
+const ROUTES: List<Route> & Length(0, 3) = [
   Route { name: "Oban to Mull", fare: flat },
   Route { name: "Uig to Tarbert", fare: by_mile },
   Route { name: "Ullapool to Stornoway", fare: miles -> miles + 30 },
 ]
 
-fn cost(route: Route, miles: Int where Range(0, 500)): Int = route.fare(miles)
-
-fn greet(greeting: Greeting, name: String): String where Length(0, 40) = greeting(name)
-
-fn priced(pricing: Pricing, miles: Int where Range(0, 500)): Int = match pricing {
-  Fixed(fare) -> fare(miles)
-  Free -> 0
+fn cost(route: Route, miles: Int & Range(0, 500)): Int {
+  route.fare(miles)
 }
 
-fn total(fares: List<Fare> where Length(0, 4), miles: Int where Range(0, 500)): Int =
-  fares.fold(0, (sum, fare) -> sum + fare(miles))
+fn greet(greeting: Greeting, name: String): String & Length(0, 40) {
+  greeting(name)
+}
 
-fn twice(checked: Checked, miles: Int): Result<Int, WrongAnswer> = {
+fn priced(pricing: Pricing, miles: Int & Range(0, 500)): Int {
+  match pricing {
+    Fixed(fare) -> fare(miles)
+    Free -> 0
+  }
+}
+
+fn total(fares: List<Fare> & Length(0, 4), miles: Int & Range(0, 500)): Int {
+  fares.fold(0, (sum, fare) -> sum + fare(miles))
+}
+
+fn twice(checked: Checked, miles: Int): Result<Int, WrongAnswer> {
   let once = checked(miles)?
   checked(once * 2)
 }
@@ -73,9 +88,11 @@ fn twice(checked: Checked, miles: Int): Result<Int, WrongAnswer> = {
 fn Say(line: String): Unit
 
 @io
-fn say(line: String): Unit = print(line)
+fn say(line: String): Unit {
+  print(line)
+}
 
-fn run(): Result<Unit, WrongAnswer> = {
+fn run(): Result<Unit, WrongAnswer> {
   check(cost(ROUTES.get(0).unwrap_or(Route { name: "", fare: flat }), 40) == 12)?
   check(cost(ROUTES.get(1).unwrap_or(Route { name: "", fare: flat }), 40) == 80)?
   check(cost(ROUTES.get(2).unwrap_or(Route { name: "", fare: flat }), 40) == 70)?
@@ -85,7 +102,7 @@ fn run(): Result<Unit, WrongAnswer> = {
   check(greet(name -> name + "?", "Morag") == "Morag?")?
   check(hello("Iain") == "Hello, Iain")?
 
-  let greetings: List<Greeting> where Length(0, 2) = [hello, shout]
+  let greetings: List<Greeting> & Length(0, 2) = [hello, shout]
   check(greetings.map(greeting -> greeting("Ruaridh")) == ["Hello, Ruaridh", "Ruaridh!"])?
 
   check(priced(Fixed(by_mile), 7) == 14)?

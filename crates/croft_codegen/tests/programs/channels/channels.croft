@@ -5,20 +5,20 @@ module tests
 
 error WrongAnswer
 
-fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
   if ok {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-value Order {
+struct Order {
   dish: String
-  table: Int where Range(1, 9)
+  table: Int & Range(1, 9)
 }
 
 // Room for two orders at once.
-channel orders: Order where Length(0, 2)
+channel orders: Order & Length(0, 2)
 
 // Where tasks write, in the order they wrote.
 @export
@@ -33,7 +33,7 @@ fn entries(): List<String>
 @port
 fn clear(): Unit
 
-fn run(): Result<Unit, WrongAnswer> = {
+fn run(): Result<Unit, WrongAnswer> {
   kitchen()
   check(
     entries() == [
@@ -56,7 +56,7 @@ fn run(): Result<Unit, WrongAnswer> = {
 
 // Sends a third order to a channel with room for two, with no task to
 // take from it, which stops the program.
-fn overfill() = {
+fn overfill() {
   orders.send(Order { dish: "soup", table: 1 })
   orders.send(Order { dish: "tea", table: 2 })
   orders.send(Order { dish: "cake", table: 3 })
@@ -67,15 +67,15 @@ fn overfill() = {
 // The cook takes them in the order they were sent, and once the waiter
 // has finished and the channel is empty, it gets None.
 @io
-fn kitchen() = {
+fn kitchen() {
   spawn cook()
   spawn wait_tables()
 }
 
 @task
-fn wait_tables() = {
+fn wait_tables() {
   let dishes = ["soup", "tea", "cake", "pie"]
-  loop (let index where Range(0, 3)) {
+  loop (let index: Int & Range(0, 3)) {
     match dishes.get(index) {
       Some(dish) -> orders.send(Order { dish: dish, table: index + 1 })
       None -> break
@@ -86,7 +86,7 @@ fn wait_tables() = {
 
 @task
 @io
-fn cook() = {
+fn cook() {
   loop {
     match next_order() {
       Some(order) -> write("cooked " + order.dish + " for " + order.table.to_string())
@@ -98,4 +98,6 @@ fn cook() = {
 
 // The cook waits on the channel in an operation it calls.
 @io
-fn next_order(): Option<Order> = orders.receive()
+fn next_order(): Option<Order> {
+  orders.receive()
+}

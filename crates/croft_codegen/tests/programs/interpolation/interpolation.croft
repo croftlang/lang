@@ -6,27 +6,35 @@ import { Decimal } from std.numbers
 
 error WrongText
 
-value Parcel {
-  label: String where Length(0, 20)
+struct Parcel {
+  label: String & Length(0, 20)
   weight: Int
 }
 
-fn check(text: String, expected: String): Result<Unit, WrongText> = {
+fn check(text: String, expected: String): Result<Unit, WrongText> {
   if text == expected {
     Ok(Unit)
   }
   Err(WrongText)
 }
 
-fn doubled(n: Int): Int = n * 2
+fn doubled(n: Int): Int {
+  n * 2
+}
 
-fn greeting(name: String): String = "Hello, {name}!"
+fn greeting(name: String): String {
+  "Hello, {name}!"
+}
 
-fn level(stock: Int where Range(0, 99)): String = "stock {stock} of 99"
+fn level(stock: Int & Range(0, 99)): String {
+  "stock {stock} of 99"
+}
 
-fn line(parcel: Parcel): String = "{parcel.label}: {parcel.weight} kg"
+fn line(parcel: Parcel): String {
+  "{parcel.label}: {parcel.weight} kg"
+}
 
-fn main(): Result<Unit, WrongText> = {
+fn main(): Result<Unit, WrongText> {
   let name = "Ada"
   let count = 41
   let price: Decimal<2> = 2.50

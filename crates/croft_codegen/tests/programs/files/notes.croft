@@ -7,7 +7,7 @@ import { to_bytes, to_text } from std.text
 import { print } from std.console
 
 @export
-fn run(): Result<Unit, FileError> = {
+fn run(): Result<Unit, FileError> {
   write("notes.txt", "first line".to_bytes())?
   append("notes.txt", ", then more".to_bytes())?
   append("notes.txt", ", more than the 64 a Bytes without a Length holds".to_bytes())?

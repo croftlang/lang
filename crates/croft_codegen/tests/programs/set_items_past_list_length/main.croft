@@ -4,22 +4,24 @@ module mapping
 
 import { Set } from std.collections
 
-value Tally {
+struct Tally {
   n: Int
 }
 
 error WrongAnswer
 
-fn check(holds: Bool): Result<Unit, WrongAnswer> = {
+fn check(holds: Bool): Result<Unit, WrongAnswer> {
   if holds {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-fn few(numbers: List<Int> where Length(0, 4)): Int = numbers.length()
+fn few(numbers: List<Int> & Length(0, 4)): Int {
+  numbers.length()
+}
 
-fn run(): Result<Unit, WrongAnswer> = {
+fn run(): Result<Unit, WrongAnswer> {
   let seen: Set<Int> = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
   let items = seen.items()
   check(few([1, 2]) == 2 && items.length() == 12 && items.sum(i -> i) == 66)

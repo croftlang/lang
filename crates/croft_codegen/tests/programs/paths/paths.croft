@@ -6,7 +6,7 @@ import { to_bytes, to_text } from std.text
 import { arguments, print } from std.console
 
 @export
-fn main(): Result<Unit, FileError> = {
+fn main(): Result<Unit, FileError> {
   let nul: Bytes = [0x61, 0, 0x62]
   let path = arguments().first().unwrap_or(nul.to_text())
   if exists(path) {

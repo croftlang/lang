@@ -12,35 +12,47 @@ error WrongAnswer
 const FIRST_TILE: Int = 128
 
 @export
-value Tile: Int where Range(32, 191)
+struct Tile: Int & Range(32, 191)
 
 @export
-constraint OwnTile(tile: Tile) = tile.value >= FIRST_TILE
+constraint OwnTile(tile: Tile) {
+  tile.value >= FIRST_TILE
+}
 
-constraint Even(number: Int) = number % 2 == 0
+constraint Even(number: Int) {
+  number % 2 == 0
+}
 
 const BRICK: Tile = 128
 
 @export
 @port
-fn load_tile(tile: Tile where OwnTile, pixels: Bytes where Length(2, 2)): Int
+fn load_tile(tile: Tile & OwnTile, pixels: Bytes & Length(2, 2)): Int
 
-fn brick(): Bytes = [0x81, 0xFF]
+fn brick(): Bytes {
+  [0x81, 0xFF]
+}
 
-fn known_only(tile: Tile where OwnTile): Int = tile.value
+fn known_only(tile: Tile & OwnTile): Int {
+  tile.value
+}
 
-fn even_only(number: Int where Even): Int = number / 2
+fn even_only(number: Int & Even): Int {
+  number / 2
+}
 
-fn any_tile(tile: Tile where OwnTile): Int = tile.value
+fn any_tile(tile: Tile & OwnTile): Int {
+  tile.value
+}
 
-fn check(holds: Bool): Result<Unit, WrongAnswer> = {
+fn check(holds: Bool): Result<Unit, WrongAnswer> {
   if holds {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-fn run(): Result<Unit, WrongAnswer> = {
+fn run(): Result<Unit, WrongAnswer> {
   let given = arguments().length()
   check(known_only(BRICK) == 128)?
   check(known_only(Tile(FIRST_TILE + 2)) == 130)?

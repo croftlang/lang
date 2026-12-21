@@ -6,9 +6,9 @@
 module written
 
 import { arguments, print } from std.console
-fn run() = {
+fn run() {
   let word = arguments().first().unwrap_or("")
-  let more: String where Length(0, 10) = word + "...!"
+  let more: String & Length(0, 10) = word + "...!"
   print(more)
   print(more.length().to_string())
 }

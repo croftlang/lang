@@ -3,4 +3,6 @@ module pictures
 import { OwnTile, Tile } from tiles
 
 @adapter(tiles.load_tile)
-fn load_tile(tile: Tile where OwnTile, pixels: Bytes where Length(2, 2)): Int = tile.value + pixels.length()
+fn load_tile(tile: Tile & OwnTile, pixels: Bytes & Length(2, 2)): Int {
+  tile.value + pixels.length()
+}

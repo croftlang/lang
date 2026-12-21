@@ -6,11 +6,11 @@
 module ward
 
 @export
-value Beds {
+struct Beds {
   count: Int
 }
 
 @export
-value Duo<T> {
+struct Duo<T> {
   a: T
 }

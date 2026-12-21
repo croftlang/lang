@@ -1,12 +1,14 @@
 module harbour_crane
 
-let mut lifted: Int where Range(0, 400) = 0
+let mut lifted: Int & Range(0, 400) = 0
 
 @adapter(docks.lift)
-fn lift(weight: Int where Range(1, 40)): Int = {
+fn lift(weight: Int & Range(1, 40)): Int {
   lifted = lifted + weight
   lifted
 }
 
 @adapter(docks.lower)
-fn lower(weight: Int where Range(1, 40), height: Int where Range(0, 9)): Int = weight - height
+fn lower(weight: Int & Range(1, 40), height: Int & Range(0, 9)): Int {
+  weight - height
+}

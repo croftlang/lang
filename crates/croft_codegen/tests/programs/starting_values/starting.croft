@@ -10,37 +10,39 @@ error Blocked { reason: String = "a wall", at: Int }
 
 enum Direction { North, South }
 
-value Speed { x: Int, y: Int = 5 }
+struct Speed { x: Int, y: Int = 5 }
 
-value Shelf<T> { items: List<T> where Length(0, 4) = [], name: String }
+struct Shelf<T> { items: List<T> & Length(0, 4) = [], name: String }
 
-value Tile {
+struct Tile {
   lit: Bool = true
-  label: String where Length(0, 8) = "floor"
+  label: String & Length(0, 8) = "floor"
 }
 
-value Board {
-  lives: Int where Range(0, 9) = START_LIVES
+struct Board {
+  lives: Int & Range(0, 9) = START_LIVES
   facing: Direction = South
-  tiles: List<Tile> where Length(0, 4) = []
+  tiles: List<Tile> & Length(0, 4) = []
   welcomed: Bool = false
 }
 
-enum GameError {
-  include WrongAnswer
-  include Blocked
+error GameError {
+  ..WrongAnswer
+  ..Blocked
 }
 
-fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
   if ok {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-fn blocked(at: Int): Result<Unit, Blocked> = Err(Blocked { at })
+fn blocked(at: Int): Result<Unit, Blocked> {
+  Err(Blocked { at })
+}
 
-fn run(): Result<Unit, GameError> = {
+fn run(): Result<Unit, GameError> {
   let walking = Speed { x: 2 }
   check(walking.x == 2 && walking.y == 5)?
   let climbing = Speed { x: 0, y: 1 }

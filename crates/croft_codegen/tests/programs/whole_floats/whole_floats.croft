@@ -11,38 +11,48 @@ error WrongText
 const TEN: Float = 10
 const QUARTER: Float = 1 / 4
 
-value Point {
+struct Point {
   x: Float,
   y: Float
 }
 
-value Celsius: Float where Range(-50, 60)
+struct Celsius: Float & Range(-50, 60)
 
-fn check(text: String, expected: String): Result<Unit, WrongText> = {
+fn check(text: String, expected: String): Result<Unit, WrongText> {
   if text == expected {
     Ok(Unit)
   }
   Err(WrongText)
 }
 
-fn holds(fact: Bool): Result<Unit, WrongText> = {
+fn holds(fact: Bool): Result<Unit, WrongText> {
   if fact {
     Ok(Unit)
   }
   Err(WrongText)
 }
 
-fn shown(number: Float): String = number.to_string()
+fn shown(number: Float): String {
+  number.to_string()
+}
 
-fn twice(x: Float): Float = x * 2
+fn twice(x: Float): Float {
+  x * 2
+}
 
-fn twice_left(x: Float): Float = 2 * x
+fn twice_left(x: Float): Float {
+  2 * x
+}
 
-fn one(): Float = 1
+fn one(): Float {
+  1
+}
 
-fn warm(x: Float where Range(0, 100)): Float = x
+fn warm(x: Float & Range(0, 100)): Float {
+  x
+}
 
-fn run(): Result<Unit, WrongText> = {
+fn run(): Result<Unit, WrongText> {
   let q: Float = 10 / 4
   let point = Point { x: 3, y: -2 }
   let room: Celsius = 21

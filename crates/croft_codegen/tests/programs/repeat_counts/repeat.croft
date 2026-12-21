@@ -6,7 +6,7 @@ module repeats
 import { repeat, pad_left, to_int } from std.text
 import { arguments, print } from std.console
 
-fn run(): Unit = {
+fn run(): Unit {
   let given = arguments()
   let operation = given.first().unwrap_or("")
   let text = given.get(1).unwrap_or("")

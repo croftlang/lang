@@ -10,43 +10,51 @@ import { Map, Set } from std.collections
 import { arguments, print } from std.console
 
 // A result with room for two numbers, grown past it.
-fn grow(numbers: List<Int> where Length(0, 2), number: Int): List<Int> where Length(0, 2) =
+fn grow(numbers: List<Int> & Length(0, 2), number: Int): List<Int> & Length(0, 2) {
   numbers.add(number)
+}
 
 // A result with room for one, given a list of two.
-fn single(numbers: List<Int> where Length(0, 2)): List<Int> where Length(0, 1) = numbers
+fn single(numbers: List<Int> & Length(0, 2)): List<Int> & Length(0, 1) {
+  numbers
+}
 
-fn widen(seen: Set<Int> where Length(0, 2), number: Int): Set<Int> where Length(0, 2) =
+fn widen(seen: Set<Int> & Length(0, 2), number: Int): Set<Int> & Length(0, 2) {
   seen.add(number)
+}
 
-fn mark(counts: Map<Int, Int> where Length(0, 2), number: Int): Map<Int, Int> where Length(0, 2) =
+fn mark(counts: Map<Int, Int> & Length(0, 2), number: Int): Map<Int, Int> & Length(0, 2) {
   counts.set(number, number)
+}
 
 // No `Length` names the room the list runs out of.
-fn total(numbers: List<Int> where Length(0, 2), number: Int): Int =
+fn total(numbers: List<Int> & Length(0, 2), number: Int): Int {
   numbers.add(number).length()
+}
 
 // A result given a list literal of three numbers.
-fn three(number: Int): List<Int> where Length(0, 2) = [number, number, number]
+fn three(number: Int): List<Int> & Length(0, 2) {
+  [number, number, number]
+}
 
 // A `let` given a list literal of three numbers.
-fn count_three(number: Int): Int = {
-  let numbers: List<Int> where Length(0, 2) = [number, number, number]
+fn count_three(number: Int): Int {
+  let numbers: List<Int> & Length(0, 2) = [number, number, number]
   numbers.length()
 }
 
 // A service's result, grown in a block after a `let` of its own.
-fn gather_run(number: Int): List<Int> where Length(0, 2) = {
+fn gather_run(number: Int): List<Int> & Length(0, 2) {
   let first = [number]
   first.add(number).add(number)
 }
 
-value Kit {
-  items: List<Int> where Length(0, 2)
+struct Kit {
+  items: List<Int> & Length(0, 2)
 }
 
-value Tray {
-  items: List<Int> where Length(0, 1)
+struct Tray {
+  items: List<Int> & Length(0, 1)
 }
 
 @export
@@ -55,13 +63,13 @@ fn put(number: Int): Int
 
 @export
 @port
-fn replace(numbers: List<Int> where Length(0, 2)): Int
+fn replace(numbers: List<Int> & Length(0, 2)): Int
 
 @export
 @port
 fn fill(number: Int): Int
 
-fn start_run(): Unit = {
+fn start_run(): Unit {
   let chosen = arguments()
   let count = chosen.length()
   let two = [count, count + 1]
@@ -88,7 +96,7 @@ fn start_run(): Unit = {
     print(Kit { items: two.add(count) }.items.length().to_string())
   }
   if chosen.contains("with") {
-    let grown = kit with { items: kit.items.add(count) }
+    let grown = { ..kit, items: kit.items.add(count) }
     print(grown.items.length().to_string())
   }
   if chosen.contains("tray") {
@@ -106,7 +114,7 @@ fn start_run(): Unit = {
     print(Kit { items: [count, count, count] }.items.length().to_string())
   }
   if chosen.contains("literal_with") {
-    let filled = kit with { items: [count, count, count] }
+    let filled = { ..kit, items: [count, count, count] }
     print(filled.items.length().to_string())
   }
   if chosen.contains("literal_adapter") {
@@ -119,7 +127,7 @@ fn start_run(): Unit = {
     print(count_three(count).to_string())
   }
   if chosen.contains("literal_plain") {
-    let grid: List<List<Int>> where Length(0, 2), each Length(0, 2) = [[count, count, count]]
+    let grid: List<List<Int> & Length(0, 2)> & Length(0, 2) = [[count, count, count]]
     print(grid.length().to_string())
   }
   Unit

@@ -12,26 +12,38 @@ const HALF: Decimal<2> = 5 / 2
 const EIGHTH: Decimal<2> = 1 / 8
 const TWO: Decimal<2> = 2
 
-fn check(text: String, expected: String): Result<Unit, WrongText> = {
+fn check(text: String, expected: String): Result<Unit, WrongText> {
   if text == expected {
     Ok(Unit)
   }
   Err(WrongText)
 }
 
-fn shown(number: Decimal<2>): String = number.to_string()
+fn shown(number: Decimal<2>): String {
+  number.to_string()
+}
 
-fn average(total: Int, count: Int): Decimal<2> = total / count
+fn average(total: Int, count: Int): Decimal<2> {
+  total / count
+}
 
-fn floored(total: Int, count: Int): Int = total / count
+fn floored(total: Int, count: Int): Int {
+  total / count
+}
 
-fn share(count: Int, price: Decimal<2>): Decimal<2> = count / price
+fn share(count: Int, price: Decimal<2>): Decimal<2> {
+  count / price
+}
 
-fn left_over(total: Int, count: Int): Decimal<2> = total % count / 2
+fn left_over(total: Int, count: Int): Decimal<2> {
+  total % count / 2
+}
 
-fn capped(price: Decimal<2> where Range(0, 10 / 4)): Decimal<2> = price
+fn capped(price: Decimal<2> & Range(0, 10 / 4)): Decimal<2> {
+  price
+}
 
-fn run(): Result<Unit, WrongText> = {
+fn run(): Result<Unit, WrongText> {
   let d: Decimal<2> = 10 / 4
   let price: Decimal<2> = 2.50
   check(shown(d), "2.50")?

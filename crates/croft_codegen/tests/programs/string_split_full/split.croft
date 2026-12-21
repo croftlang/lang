@@ -9,7 +9,7 @@ import { arguments } from std.console
 
 error WrongAnswer
 
-fn check(holds: Bool): Result<Unit, WrongAnswer> = {
+fn check(holds: Bool): Result<Unit, WrongAnswer> {
   if holds {
     Ok(Unit)
   }
@@ -17,12 +17,14 @@ fn check(holds: Bool): Result<Unit, WrongAnswer> = {
 }
 
 // `count` copies of `piece`, then `last`.
-fn repeated(piece: String, count: Int, last: String): String = piece.repeat(count) + last
+fn repeated(piece: String, count: Int, last: String): String {
+  piece.repeat(count) + last
+}
 
 // Parts and lines that just fit, and a last line ending in a newline,
 // which has no empty line after it.
 @export
-fn run(): Result<Unit, WrongAnswer> = {
+fn run(): Result<Unit, WrongAnswer> {
   let extra = arguments().length()
 
   let parts = repeated(",", extra + 15, "x").split(",")
@@ -39,14 +41,14 @@ fn run(): Result<Unit, WrongAnswer> = {
 }
 
 // Seventeen parts.
-fn split(): Result<Unit, WrongAnswer> = {
+fn split(): Result<Unit, WrongAnswer> {
   let parts = repeated(",", arguments().length() + 16, "x").split(",")
   check(parts.length() == 16)?
   check(parts.last() == Some(""))
 }
 
 // Seventeen lines.
-fn lines(): Result<Unit, WrongAnswer> = {
+fn lines(): Result<Unit, WrongAnswer> {
   let lines = repeated("\n", arguments().length() + 16, "z").lines()
   check(lines.length() == 16)?
   check(lines.last() == Some(""))

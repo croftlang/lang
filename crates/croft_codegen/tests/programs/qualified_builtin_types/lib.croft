@@ -6,11 +6,13 @@ module lib
 
 // Something held, with a count.
 @export
-value Box<T> {
+struct Box<T> {
   item: T
   count: Int
 }
 
 // Hands back what it's given.
 @export
-fn twin<T>(item: T): T = item
+fn twin<T>(item: T): T {
+  item
+}

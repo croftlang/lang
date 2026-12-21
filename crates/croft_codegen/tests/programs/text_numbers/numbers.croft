@@ -6,16 +6,18 @@ import { to_int } from std.text
 
 error WrongAnswer
 
-fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
   if ok {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-fn number(text: String): Option<Int> = text.to_int()
+fn number(text: String): Option<Int> {
+  text.to_int()
+}
 
-fn run(): Result<Unit, WrongAnswer> = {
+fn run(): Result<Unit, WrongAnswer> {
   check(number("0") == Some(0))?
   check(number("-0") == Some(0))?
   check(number("2147483647") == Some(2147483647))?

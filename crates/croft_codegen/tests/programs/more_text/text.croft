@@ -6,28 +6,38 @@ import { replace, index_of, lines, repeat, pad_left, pad_right, join, split, tri
 
 error WrongAnswer
 
-value Page {
-  title: String where Length(0, 12)
+struct Page {
+  title: String & Length(0, 12)
 }
 
-fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
   if ok {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-fn escape(text: String): String = text.replace("&", "&amp;").replace("<", "&lt;")
+fn escape(text: String): String {
+  text.replace("&", "&amp;").replace("<", "&lt;")
+}
 
-fn score(points: Int where Range(0, 9999)): String = points.to_string().pad_left(5, "0")
+fn score(points: Int & Range(0, 9999)): String {
+  points.to_string().pad_left(5, "0")
+}
 
-fn rule(width: Int where Range(0, 8)): String = "-".repeat(width)
+fn rule(width: Int & Range(0, 8)): String {
+  "-".repeat(width)
+}
 
-fn second_line(text: String): String = text.lines().get(1).unwrap_or("")
+fn second_line(text: String): String {
+  text.lines().get(1).unwrap_or("")
+}
 
-fn tidy(words: List<String>): String = words.map(w -> w.trim()).join(", ")
+fn tidy(words: List<String>): String {
+  words.map(w -> w.trim()).join(", ")
+}
 
-fn run(): Result<Unit, WrongAnswer> = {
+fn run(): Result<Unit, WrongAnswer> {
   check("a-b-c".replace("-", "+") == "a+b+c")?
   check("aaa".replace("a", "bb") == "bbbbbb")?
   check("abc".replace("", "x") == "abc")?

@@ -4,9 +4,11 @@ module notes
 
 // Its name says what stops the program, so it's quoted in C too.
 @export
-value Café {
-  name: String where Length(0, 5)
+struct Café {
+  name: String & Length(0, 5)
 }
 
 @export
-fn keep(name: String where Length(0, 5)): Café = Café { name: name }
+fn keep(name: String & Length(0, 5)): Café {
+  Café { name: name }
+}

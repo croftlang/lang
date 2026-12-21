@@ -2,9 +2,11 @@ module good_shelf
 
 import { pair, twelve } from shelves
 
-let mut items: List<Int> where Length(0, 2) = pair(1)
+let mut items: List<Int> & Length(0, 2) = pair(1)
 
-let mut size: Int where Range(0, 9) = twelve() - 9
+let mut size: Int & Range(0, 9) = twelve() - 9
 
 @adapter(shelves.count)
-fn count(): Int = items.length() + size
+fn count(): Int {
+  items.length() + size
+}

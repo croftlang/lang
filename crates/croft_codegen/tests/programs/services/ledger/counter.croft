@@ -9,10 +9,12 @@ fn add(amount: Int): Int
 
 @export
 @io
-fn add_twice(amount: Int): Int = {
+fn add_twice(amount: Int): Int {
   add_once(amount)
   add_once(amount)
 }
 
 @io
-fn add_once(amount: Int): Int = add(amount)
+fn add_once(amount: Int): Int {
+  add(amount)
+}

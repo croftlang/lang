@@ -1,49 +1,60 @@
 // A port with an operation the program never calls, and a function nothing
 // calls. Neither has any C in program.c, and nor do the checks of the
-// operation's arguments and contract. The functions the context and its
+// operation's arguments. The functions the context and its
 // `Scales` service export stay, though nothing in Croft calls them, since C
 // outside the program may. Each of those checks its own arguments, so C
 // outside the program can't give it a number its `Range` doesn't allow,
 // even where every call in Croft passes one that fits.
 module docks
 
+import { AtMost } from std.numbers
 import { arguments, print } from std.console
 
 @export
 @port
-fn lift(weight: Int where Range(1, 40)): Int
+fn lift(weight: Int & Range(1, 40)): Int
 
 @export
 @port
-fn lower(weight: Int where Range(1, 40), height: Int where Range(0, 9)): Int {
-  weight > height
-}
+fn lower(weight: Int & Range(1, 40), height: Int & Range(0, 9) & AtMost(weight - 1)): Int
 
 // Nothing calls this.
-fn unloaded(weight: Int where Range(1, 40)): Int = weight * 2
+fn unloaded(weight: Int & Range(1, 40)): Int {
+  weight * 2
+}
 
 // Nothing in Croft calls this, but the context exports it.
 @export
-fn weigh(weight: Int where Range(1, 40)): Int = tared(weight) + 1
+fn weigh(weight: Int & Range(1, 40)): Int {
+  tared(weight) + 1
+}
+
+constraint NotSeven(weight: Int) { weight != 7 }
 
 // The context exports this too, and `reading` calls it with arguments that
 // fit.
 @export
-fn label(name: String where Length(1, 4), weight: Int where Range(1, 40)): Int {
-  weight != 7
-} = name.length() + weight
+fn label(name: String & Length(1, 4), weight: Int & Range(1, 40) & NotSeven): Int {
+  name.length() + weight
+}
 
 // Only `weigh` calls this.
-fn tared(weight: Int): Int = weight * 3
+fn tared(weight: Int): Int {
+  weight * 3
+}
 
 // Nothing in Croft calls this, but the service exports it.
 @export
-fn reading(weight: Int where Range(1, 40)): Int = weigh(weight) * 10 + label("ab", 3)
+fn reading(weight: Int & Range(1, 40)): Int {
+  weigh(weight) * 10 + label("ab", 3)
+}
 
 // Nothing calls this, and the service doesn't export it.
-fn zeroed(): Int = 0
+fn zeroed(): Int {
+  0
+}
 
-fn run(): Unit = {
+fn run(): Unit {
   lift(12)
 
   // Known only while the program runs, so the call keeps its check.

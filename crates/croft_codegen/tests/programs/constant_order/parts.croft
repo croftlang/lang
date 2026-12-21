@@ -1,4 +1,4 @@
 module parts
 
 @export
-const PIECE: String where Length(0, 8) = "piece"
+const PIECE: String & Length(0, 8) = "piece"

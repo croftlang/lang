@@ -7,16 +7,18 @@ module front
 const LIMIT: Int = 10
 
 @export
-value Pair<A, B> {
+struct Pair<A, B> {
   first: A
   second: B
 }
 
 @export
-value Box<T> {
+struct Box<T> {
   item: T
-  count: Int where Range(0, LIMIT)
+  count: Int & Range(0, LIMIT)
 }
 
 @export
-fn made(): Pair<Int, Int> = Pair { first: 3, second: 4 }
+fn made(): Pair<Int, Int> {
+  Pair { first: 3, second: 4 }
+}

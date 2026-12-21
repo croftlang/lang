@@ -3,13 +3,13 @@ module quest
 
 error WrongAnswer
 
-value Door {
+struct Door {
   open: Bool
   locked: Bool
   painted: Bool
 }
 
-value Quest {
+struct Quest {
   has_key: Bool
   has_lamp: Bool
   door_open: Bool
@@ -20,27 +20,33 @@ value Quest {
   rang_bell: Bool
   saw_ship: Bool
   won: Bool
-  score: Int where Range(0, 100)
+  score: Int & Range(0, 100)
 }
 
-fn begin(): Quest = Quest {
-  has_key: false, has_lamp: true, door_open: false, lamp_lit: false,
-  met_keeper: true, read_note: false, fed_cat: false, rang_bell: false,
-  saw_ship: false, won: false, score: 0
+fn begin(): Quest {
+  Quest {
+    has_key: false, has_lamp: true, door_open: false, lamp_lit: false,
+    met_keeper: true, read_note: false, fed_cat: false, rang_bell: false,
+    saw_ship: false, won: false, score: 0
+  }
 }
 
-fn find(quest: Quest, key: Bool): Quest = quest with { has_key: key, saw_ship: true, score: quest.score + 10 }
+fn find(quest: Quest, key: Bool): Quest {
+  { ..quest, has_key: key, saw_ship: true, score: quest.score + 10 }
+}
 
-fn finish(quest: Quest): Quest = quest with { won: quest.has_key && quest.saw_ship, has_key: false }
+fn finish(quest: Quest): Quest {
+  { ..quest, won: quest.has_key && quest.saw_ship, has_key: false }
+}
 
-fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
   if ok {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-fn run(): Result<Unit, WrongAnswer> = {
+fn run(): Result<Unit, WrongAnswer> {
   let start = begin()
   check(start.has_lamp && start.met_keeper && !start.has_key && !start.won)?
   let found = find(start, true)
@@ -50,7 +56,7 @@ fn run(): Result<Unit, WrongAnswer> = {
   check(loaded.won && !loaded.has_key && loaded.saw_ship && loaded.has_lamp)?
   check(loaded.met_keeper && !loaded.fed_cat && loaded.score == 10)?
   let door = Door { open: false, locked: true, painted: true }
-  let opened = door with { open: true, locked: false }
+  let opened = { ..door, open: true, locked: false }
   check(opened.open && !opened.locked && opened.painted)?
   check([door, opened].count(d -> d.open) == 1)
 }

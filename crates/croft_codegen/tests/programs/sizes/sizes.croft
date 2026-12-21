@@ -3,30 +3,34 @@
 
 error WrongAnswer
 
-value Stop { code: Int }
+struct Stop { code: Int }
 
-value Crate { weight: Int }
+struct Crate { weight: Int }
 
 // The shortest lists of each item type.
-value Route { stops: List<Stop> where Length(1, 2) }
-value Pallet { crates: List<Crate> where Length(0, 1) }
+struct Route { stops: List<Stop> & Length(1, 2) }
+struct Pallet { crates: List<Crate> & Length(0, 1) }
 
 // A parameter sizes the list too.
-fn load(crates: List<Crate> where Length(0, 6)): Int = crates.length()
+fn load(crates: List<Crate> & Length(0, 6)): Int {
+  crates.length()
+}
 
 // Five stops, more than `Route` allows, so only the result's `Length` makes room.
-fn timetable(): List<Stop> where Length(0, 5) = [
-  Stop { code: 1 }, Stop { code: 2 }, Stop { code: 3 }, Stop { code: 4 }, Stop { code: 5 }
-]
+fn timetable(): List<Stop> & Length(0, 5) {
+  [
+    Stop { code: 1 }, Stop { code: 2 }, Stop { code: 3 }, Stop { code: 4 }, Stop { code: 5 }
+  ]
+}
 
-fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
   if ok {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-fn main(): Result<Unit, WrongAnswer> = {
+fn main(): Result<Unit, WrongAnswer> {
   check(timetable().length() == 5)?
   check(timetable().sum(stop -> stop.code) == 15)?
   let crates = [Crate { weight: 1 }, Crate { weight: 2 }, Crate { weight: 3 }, Crate { weight: 4 }]

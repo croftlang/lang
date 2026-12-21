@@ -2,7 +2,9 @@ module big_shelf
 
 import { twelve } from shelves
 
-let mut size: Int where Range(0, 9) = twelve()
+let mut size: Int & Range(0, 9) = twelve()
 
 @adapter(shelves.count)
-fn count(): Int = size
+fn count(): Int {
+  size
+}

@@ -10,35 +10,41 @@ import { arguments, print } from std.console
 
 error WrongAnswer
 
-value Note {
-  text: String where Length(0, 12)
-  marks: Bytes where Length(0, 6)
+struct Note {
+  text: String & Length(0, 12)
+  marks: Bytes & Length(0, 6)
 }
 
 // A note's text and marks grow through `with` too.
-fn write(note: Note, word: String): Note = note with { text: note.text + word + "." }
-
-fn mark(note: Note, given: Int): Note = note with { marks: note.marks + [given] + [0] }
-
-fn tick(note: Note, given: Int): Note = note with { marks: note.marks.add(given) }
-
-// One letter, as fasta keeps the letters it picks from.
-value Letter {
-  code: String where Length(1, 1)
-  spare: String where Length(0, 1)
+fn write(note: Note, word: String): Note {
+  { ..note, text: note.text + word + "." }
 }
 
-fn check(holds: Bool): Result<Unit, WrongAnswer> = {
+fn mark(note: Note, given: Int): Note {
+  { ..note, marks: note.marks + [given] + [0] }
+}
+
+fn tick(note: Note, given: Int): Note {
+  { ..note, marks: note.marks.add(given) }
+}
+
+// One letter, as fasta keeps the letters it picks from.
+struct Letter {
+  code: String & Length(1, 1)
+  spare: String & Length(0, 1)
+}
+
+fn check(holds: Bool): Result<Unit, WrongAnswer> {
   if holds {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-fn check_run(): Result<Unit, WrongAnswer> = {
+fn check_run(): Result<Unit, WrongAnswer> {
   let extra = arguments().length()
   let mut text = ""
-  loop (let n where Range(1, 5 + extra)) {
+  loop (let n: Int & Range(1, 5 + extra)) {
     text = text + n.to_string() + ","
   }
   check(text == "1,2,3,4,5,")?
@@ -68,8 +74,8 @@ fn check_run(): Result<Unit, WrongAnswer> = {
   check(kept == ["m", "n"] && source == "q,r")?
   // Each time round, `pieces` keeps the parts of the line before it changes.
   let mut line = "p q"
-  let mut pieces: List<String> where Length(0, 16) = []
-  loop (let n where Range(1, 2 + extra)) {
+  let mut pieces: List<String> & Length(0, 16) = []
+  loop (let n: Int & Range(1, 2 + extra)) {
     pieces = line.split(" ")
     line = n.to_string() + " z"
   }
@@ -77,21 +83,21 @@ fn check_run(): Result<Unit, WrongAnswer> = {
   // `first` is kept while `word` changes.
   let mut word = "ab"
   let mut seen = ""
-  loop (let n where Range(1, 2 + extra)) {
+  loop (let n: Int & Range(1, 2 + extra)) {
     let first = word.slice(0, 1)
     word = n.to_string() + word
     seen = seen + first
   }
   check(word == "21ab" && seen == "a1")?
   let mut log: Bytes = []
-  loop (let n where Range(1, 3 + extra)) {
+  loop (let n: Int & Range(1, 3 + extra)) {
     log = log + [n] + [0]
   }
   log = log + log
   check(log == [1, 0, 2, 0, 3, 0, 1, 0, 2, 0, 3, 0])?
   // `add` writes its byte onto the end, read from the `Bytes` as they were.
-  let mut tiles: Bytes where Length(0, 8) = [9]
-  loop (let n where Range(1, 3 + extra)) {
+  let mut tiles: Bytes & Length(0, 8) = [9]
+  loop (let n: Int & Range(1, 3 + extra)) {
     tiles = tiles.add(n * 2)
   }
   tiles = tiles.add(tiles.length())
@@ -99,7 +105,7 @@ fn check_run(): Result<Unit, WrongAnswer> = {
   // Parts of at most one character are written straight onto the end.
   let letters = [Letter { code: "x", spare: "" }, Letter { code: "y", spare: "z" }]
   let mut spelled = ""
-  loop (let i where Range(0, 2 + extra)) {
+  loop (let i: Int & Range(0, 2 + extra)) {
     spelled = spelled + letters.get(i).map(l -> l.code).unwrap_or("?") + "-"
     spelled = spelled + letters.get(i).map(l -> l.spare).unwrap_or("")
   }
@@ -115,14 +121,14 @@ fn check_run(): Result<Unit, WrongAnswer> = {
 // room (6). Letters added one at a time to the `Length` of 10 stop
 // there too, and so do bytes added one at a time to a `Length` of 10, to
 // a field's room, or past 255.
-fn grow_run(): Unit = {
+fn grow_run(): Unit {
   let chosen = arguments()
   let count = chosen.length() + 19
   let mut plain = ""
-  let mut short: String where Length(0, 10) = ""
+  let mut short: String & Length(0, 10) = ""
   let mut data: Bytes = []
-  let mut small: Bytes where Length(0, 10) = []
-  loop (let n where Range(1, count)) {
+  let mut small: Bytes & Length(0, 10) = []
+  loop (let n: Int & Range(1, count)) {
     if chosen.contains("small") {
       small = small.add(n)
     }
@@ -144,21 +150,21 @@ fn grow_run(): Unit = {
   }
   if chosen.contains("field") {
     let mut found = Note { text: "", marks: [] }
-    loop (let n where Range(1, count)) {
+    loop (let n: Int & Range(1, count)) {
       found = write(found, n.to_string())
     }
     print(found.text)
   }
   if chosen.contains("marks") {
     let mut found = Note { text: "", marks: [] }
-    loop (let n where Range(1, count)) {
+    loop (let n: Int & Range(1, count)) {
       found = mark(found, n)
     }
     print(found.marks.length().to_string())
   }
   if chosen.contains("ticks") {
     let mut found = Note { text: "", marks: [] }
-    loop (let n where Range(1, count)) {
+    loop (let n: Int & Range(1, count)) {
       found = tick(found, n)
     }
     print(found.marks.length().to_string())

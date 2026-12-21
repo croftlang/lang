@@ -6,10 +6,10 @@ import { FileError, list } from std.files
 import { arguments, print } from std.console
 
 @export
-fn run(): Result<Unit, FileError> = {
+fn run(): Result<Unit, FileError> {
   let folder = arguments().first().unwrap_or(".")
   let names = list(folder)?
-  loop (let index where Range(0, 15)) {
+  loop (let index: Int & Range(0, 15)) {
     match names.get(index) {
       Some(name) -> print(name)
       None -> Unit

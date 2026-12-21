@@ -2,17 +2,17 @@
 // byte before a number, a short string, and an enum carrying a number.
 module layout
 
-value Flag {
+struct Flag {
   on: Bool
 }
 
-value Mixed {
+struct Mixed {
   on: Bool
   count: Int
 }
 
-value Named {
-  name: String where Length(0, 5)
+struct Named {
+  name: String & Length(0, 5)
 }
 
 enum Shape {
@@ -20,12 +20,12 @@ enum Shape {
   Circle(radius: Int)
 }
 
-value Holder {
+struct Holder {
   on: Bool
   shape: Shape
 }
 
-fn run() = {
+fn run() {
   let flag = Flag { on: true }
   let mixed = Mixed { on: flag.on, count: 3 }
   let named = Named { name: "ferry" }

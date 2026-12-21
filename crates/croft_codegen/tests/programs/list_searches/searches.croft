@@ -7,23 +7,27 @@ import { print } from std.console
 
 error WrongAnswer
 
-value Stop {
-  name: String where Length(0, 8)
-  mile: Int where Range(0, 100)
+struct Stop {
+  name: String & Length(0, 8)
+  mile: Int & Range(0, 100)
 }
 
-fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
   if ok {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-fn first_past(stops: List<Stop>, mile: Int): Option<Stop> = stops.find(s -> s.mile > mile)
+fn first_past(stops: List<Stop>, mile: Int): Option<Stop> {
+  stops.find(s -> s.mile > mile)
+}
 
-fn seen_past(numbers: List<Int>, least: Int): Option<Int> = numbers.find(n -> debug(n) > least)
+fn seen_past(numbers: List<Int>, least: Int): Option<Int> {
+  numbers.find(n -> debug(n) > least)
+}
 
-fn run(): Result<Unit, WrongAnswer> = {
+fn run(): Result<Unit, WrongAnswer> {
   let stops = [
     Stop { name: "a", mile: 3 },
     Stop { name: "b", mile: 9 },

@@ -3,7 +3,11 @@
 
 import { print } from std.console
 
-fn add(a: Int, b: Int): Int = a + b
+fn add(a: Int, b: Int): Int {
+  a + b
+}
 
 @export
-fn main() = print(add(2, 3).to_string())
+fn main() {
+  print(add(2, 3).to_string())
+}

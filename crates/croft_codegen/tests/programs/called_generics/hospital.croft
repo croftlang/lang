@@ -2,7 +2,7 @@ module hospital
 import { same, first_or, Pair, pairs, Count } from clinic
 import { print } from std.console
 
-fn run(): Unit = {
+fn run(): Unit {
   print(same(4).to_string())
   print(first_or([7, 8], 0).to_string())
   let pair: Pair<String, Count> = Pair { first: "a", second: Count(2) }

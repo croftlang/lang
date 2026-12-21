@@ -9,20 +9,22 @@ import { arguments, print } from std.console
 
 // Room for three flags, and no more: two added to two is one too many.
 // Flags, so the lists of numbers below keep room for just two.
-fn grow(flags: List<Bool> where Length(0, 2)): List<Bool> where Length(0, 3) =
+fn grow(flags: List<Bool> & Length(0, 2)): List<Bool> & Length(0, 3) {
   flags.add(true).add(false)
+}
 
 // Room for two names: a third is one too many, and the result holds it.
-fn widen(names: Set<String> where Length(0, 2), name: String): Set<String> where Length(0, 2) =
+fn widen(names: Set<String> & Length(0, 2), name: String): Set<String> & Length(0, 2) {
   names.add(name)
+}
 
-fn run(): Unit = {
+fn run(): Unit {
   let chosen = arguments()
   let count = chosen.length() + 2
-  let mut items: List<Int> where Length(0, 2) = []
-  let mut seen: Set<Int> where Length(0, 2) = []
-  let mut counts: Map<Int, Int> where Length(0, 2) = [:]
-  loop (let n where Range(1, 5)) {
+  let mut items: List<Int> & Length(0, 2) = []
+  let mut seen: Set<Int> & Length(0, 2) = []
+  let mut counts: Map<Int, Int> & Length(0, 2) = [:]
+  loop (let n: Int & Range(1, 5)) {
     if n > count {
       break
     }

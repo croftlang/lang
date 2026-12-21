@@ -6,33 +6,37 @@ import { trim, split, to_lower } from std.text
 
 error WrongAnswer
 
-value Label {
-  name: String where Length(1, 8)
+struct Label {
+  name: String & Length(1, 8)
 }
 
 enum Command {
-  Take(noun: String where Length(1, 6))
+  Take(noun: String & Length(1, 6))
   Wait
 }
 
 // Longer than a string with no `Length` holds, so borrowed in its own size.
-fn shout(text: String where Length(0, 40)): String = text + "!"
+fn shout(text: String & Length(0, 40)): String {
+  text + "!"
+}
 
-fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
   if ok {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-fn words(line: String where Length(0, 12)): List<String> = line.trim().to_lower().split(" ")
+fn words(line: String & Length(0, 12)): List<String> {
+  line.trim().to_lower().split(" ")
+}
 
-fn second(line: String where Length(0, 12)): String = {
+fn second(line: String & Length(0, 12)): String {
   let parts = line.split(" ")
   parts.drop(1).first().unwrap_or("there is no second word")
 }
 
-fn read_command(line: String where Length(0, 12)): Command = {
+fn read_command(line: String & Length(0, 12)): Command {
   let parts = line.split(" ")
   let noun = parts.drop(1).first().unwrap_or("")
   if noun.is_empty() {
@@ -41,15 +45,19 @@ fn read_command(line: String where Length(0, 12)): Command = {
   Command.Take(noun: noun)
 }
 
-fn noun_of(given: Command): String = match given {
-  Take(noun) -> noun
-  Wait -> "nothing"
+fn noun_of(given: Command): String {
+  match given {
+    Take(noun) -> noun
+    Wait -> "nothing"
+  }
 }
 
 // A result as long as the longest thing it gives back, or its own `Length`.
-fn code(): String where Length(0, 10) = "ab"
+fn code(): String & Length(0, 10) {
+  "ab"
+}
 
-fn first_long(found: List<String>): Option<String> = {
+fn first_long(found: List<String>): Option<String> {
   if found.is_empty() {
     None
   }
@@ -57,22 +65,28 @@ fn first_long(found: List<String>): Option<String> = {
 }
 
 // Dots added in a loop to a `let` that `set` changes, kept in its `Length`.
-fn after(word: String, count: Int): String where Length(0, 10) = {
-  let mut text: String where Length(0, 10) = word
-  loop (let i where Range(1, count)) {
+fn after(word: String, count: Int): String & Length(0, 10) {
+  let mut text: String & Length(0, 10) = word
+  loop (let i: Int & Range(1, count)) {
     text = text + "."
   }
   text
 }
 
 // Parts borrowed from the line, kept in a field, passed on, and given back.
-fn labelled(line: String where Length(0, 12)): Label = Label { name: line.split(" ").last().unwrap_or("none") }
+fn labelled(line: String & Length(0, 12)): Label {
+  Label { name: line.split(" ").last().unwrap_or("none") }
+}
 
-fn last_word(line: String where Length(0, 12)): String = line.trim().split(" ").last().unwrap_or("")
+fn last_word(line: String & Length(0, 12)): String {
+  line.trim().split(" ").last().unwrap_or("")
+}
 
-fn greet(label: Label): String = "hello " + label.name + ", " + 42.to_string()
+fn greet(label: Label): String {
+  "hello " + label.name + ", " + 42.to_string()
+}
 
-fn run(): Result<Unit, WrongAnswer> = {
+fn run(): Result<Unit, WrongAnswer> {
   let found = words("  Get LAMP ")
   check(found.length() == 2 && found.first().unwrap_or("") == "get")?
   check(found.last().unwrap_or("") == "lamp")?

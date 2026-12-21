@@ -7,7 +7,7 @@ module diary
 import { Date, days_between, add_days } from std.time
 import { arguments, print } from std.console
 
-fn run(): Unit = {
+fn run(): Unit {
   let today = std.time.today()
   let now = std.time.now()
   if days_between(Date { year: 2026, month: 1, day: 1 }, today) >= 0 {

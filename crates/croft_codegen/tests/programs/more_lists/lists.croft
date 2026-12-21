@@ -7,25 +7,31 @@ import { split } from std.text
 
 error WrongAnswer
 
-value Post {
-  title: String where Length(0, 12)
-  day: Int where Range(1, 31)
+struct Post {
+  title: String & Length(0, 12)
+  day: Int & Range(1, 31)
 }
 
-fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
   if ok {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-fn newest_first(posts: List<Post>): List<Post> = posts.sort_by(p -> 0 - p.day)
+fn newest_first(posts: List<Post>): List<Post> {
+  posts.sort_by(p -> 0 - p.day)
+}
 
-fn titles(posts: List<Post>): List<String> = posts.map(p -> p.title)
+fn titles(posts: List<Post>): List<String> {
+  posts.map(p -> p.title)
+}
 
-fn with_header(data: Bytes): Bytes = [0x44, 0x4E] + data
+fn with_header(data: Bytes): Bytes {
+  [0x44, 0x4E] + data
+}
 
-fn run(): Result<Unit, WrongAnswer> = {
+fn run(): Result<Unit, WrongAnswer> {
   check([3, 1, 2].sort() == [1, 2, 3])?
   check(["pear", "apple", "fig", "app"].sort() == ["app", "apple", "fig", "pear"])?
   let prices: List<Decimal<2>> = [2.50, 0.99, 10.00]

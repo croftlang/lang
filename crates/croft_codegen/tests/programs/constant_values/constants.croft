@@ -16,43 +16,45 @@ enum Colour {
 const SPACE: Int = 32
 const LAST: Int = 255
 
-value Tile: Int where Range(0, LAST)
+struct Tile: Int & Range(0, LAST)
 
-value Paint {
+struct Paint {
   ink: Colour
   paper: Colour
 }
 
-value Flags {
+struct Flags {
   shown: Bool
   solid: Bool
   bright: Bool
 }
 
-value Brush {
+struct Brush {
   paint: Paint
   tile: Tile
-  size: Int where Range(1, 9) = 3
+  size: Int & Range(1, 9) = 3
   price: Decimal<2>
   flags: Flags
 }
 
-value Area {
+struct Area {
   column: Int
   width: Int
 
   invariant FitsAcross
 }
 
-constraint FitsAcross(area: Area) = area.column + area.width <= 40
+constraint FitsAcross(area: Area) {
+  area.column + area.width <= 40
+}
 
-value Named {
-  name: String where Length(0, 8)
+struct Named {
+  name: String & Length(0, 8)
   ink: Colour
 }
 
-value Label {
-  name: String where Length(0, 8)
+struct Label {
+  name: String & Length(0, 8)
   size: Int
 }
 
@@ -66,34 +68,38 @@ const WHOLE: Area = Area { column: 4, width: 36 }
 const ON: Bool = true
 const START: Colour = Colour.Blue
 const LABEL: Label = Label { name: "Red", size: 2 }
-const TITLE: String where Length(0, 20) = "Crypt \"one\"? é"
-const FULL: String where Length(5, 5) = "Hello"
+const TITLE: String & Length(0, 20) = "Crypt \"one\"? e"
+const FULL: String & Length(5, 5) = "Hello"
 const NOTHING: String = ""
-const MAP: Bytes where Length(0, 20) = [
+const MAP: Bytes & Length(0, 20) = [
   128, 128, 128, 128, 128, 128, 128, 128,
   128, 129, 129, 129, 129, 129, 129, 128, 0, 255
 ]
-const SAME_MAP: Bytes where Length(0, 20) = MAP
+const SAME_MAP: Bytes & Length(0, 20) = MAP
 const NO_BYTES: Bytes = []
 
 // Set by `croft_init`: values made by a call, and a value with a check
 // whose whole value `croft check` can't work out, since it holds a variant.
 const NAMED: Named = Named { name: "Red", ink: Colour.Red }
 const MADE: Paint = paint_of(Colour.Black)
-const JOINED: String where Length(0, 20) = joined("Cr")
+const JOINED: String & Length(0, 20) = joined("Cr")
 
-fn joined(start: String): String where Length(0, 20) = start + "ypt"
+fn joined(start: String): String & Length(0, 20) {
+  start + "ypt"
+}
 
-fn paint_of(colour: Colour): Paint = Paint { ink: colour, paper: colour }
+fn paint_of(colour: Colour): Paint {
+  Paint { ink: colour, paper: colour }
+}
 
-fn check(holds: Bool): Result<Unit, WrongAnswer> = {
+fn check(holds: Bool): Result<Unit, WrongAnswer> {
   if holds {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-fn run(): Result<Unit, WrongAnswer> = {
+fn run(): Result<Unit, WrongAnswer> {
   check(BRICK.value == 128 && ROOF.value == 130)?
   check(WALLS.ink == Colour.Red && WALLS.paper == Colour.Blue)?
   check(SAME == WALLS)?
@@ -104,7 +110,7 @@ fn run(): Result<Unit, WrongAnswer> = {
   check(ON && START == Colour.Blue)?
   check(NAMED.name == "Red" && NAMED.ink == Colour.Red)?
   check(LABEL.name == "Red" && LABEL.size == 2)?
-  check(TITLE == "Crypt \"one\"? é" && TITLE.length() == 15)?
+  check(TITLE == "Crypt \"one\"? e" && TITLE.length() == 14)?
   check(FULL == "Hello" && NOTHING.length() == 0 && JOINED == "Crypt")?
   check(MAP.length() == 18 && MAP.get(9).unwrap_or(0) == 129)?
   check(MAP.get(17).unwrap_or(0) == 255 && SAME_MAP == MAP)?

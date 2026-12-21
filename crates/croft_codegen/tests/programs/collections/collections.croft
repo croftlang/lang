@@ -7,45 +7,63 @@ import { arguments } from std.console
 
 error WrongAnswer
 
-value Tag {
-  name: String where Length(0, 8)
-  weight: Int where Range(0, 9)
+struct Tag {
+  name: String & Length(0, 8)
+  weight: Int & Range(0, 9)
 }
 
-fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
   if ok {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-fn total(prices: List<Decimal<2>>): Decimal<2> = prices.fold(0.00, (sum, price) -> sum + price)
-
-fn joined(words: List<String>): String = words.fold("", (text, word) -> text + word + ";")
-
-fn doubled(numbers: List<Int>): List<Int> = numbers.fold([], (kept, number) -> kept + [number * 2])
-
-fn heaviest(tags: List<Tag>): Int = tags.fold(0, (most, tag) -> max(most, tag.weight))
-
-// A total kept in a value, worked out by a function from the one before.
-value Tally {
-  count: Int where Range(0, 99)
-  names: List<String where Length(0, 8)> where Length(0, 8)
+fn total(prices: List<Decimal<2>>): Decimal<2> {
+  prices.fold(0.00, (sum, price) -> sum + price)
 }
 
-fn counted(tally: Tally, tag: Tag): Tally = Tally { count: tally.count + tag.weight, names: tally.names.add(tag.name) }
+fn joined(words: List<String>): String {
+  words.fold("", (text, word) -> text + word + ";")
+}
 
-fn tallied(tags: List<Tag>): Tally = tags.fold(Tally { count: 0, names: [] }, (tally, tag) -> counted(tally, tag))
+fn doubled(numbers: List<Int>): List<Int> {
+  numbers.fold([], (kept, number) -> kept + [number * 2])
+}
+
+fn heaviest(tags: List<Tag>): Int {
+  tags.fold(0, (most, tag) -> max(most, tag.weight))
+}
+
+// A total kept in a value, worked out by a function from the one before.
+struct Tally {
+  count: Int & Range(0, 99)
+  names: List<String & Length(0, 8)> & Length(0, 8)
+}
+
+fn counted(tally: Tally, tag: Tag): Tally {
+  Tally { count: tally.count + tag.weight, names: tally.names.add(tag.name) }
+}
+
+fn tallied(tags: List<Tag>): Tally {
+  tags.fold(Tally { count: 0, names: [] }, (tally, tag) -> counted(tally, tag))
+}
 
 // A list handed to a function for each step, and one whose added items
 // read the list so far.
-fn spaced(numbers: List<Int>): List<Int> where Length(0, 8) = numbers.fold([], (kept, number) -> kept.add(number).add(0))
+fn spaced(numbers: List<Int>): List<Int> & Length(0, 8) {
+  numbers.fold([], (kept, number) -> kept.add(number).add(0))
+}
 
-fn running(numbers: List<Int>): List<Int> where Length(0, 8) = numbers.fold([], (kept, number) -> kept + [kept.length() + number])
+fn running(numbers: List<Int>): List<Int> & Length(0, 8) {
+  numbers.fold([], (kept, number) -> kept + [kept.length() + number])
+}
 
-fn seen_rooms(rooms: List<Int>): Set<Int> where Length(0, 4) = rooms.fold([], (seen, room) -> seen.add(room))
+fn seen_rooms(rooms: List<Int>): Set<Int> & Length(0, 4) {
+  rooms.fold([], (seen, room) -> seen.add(room))
+}
 
-fn main(): Result<Unit, WrongAnswer> = {
+fn main(): Result<Unit, WrongAnswer> {
   // Zero, but not known until the program runs.
   let count = arguments().length()
 
@@ -67,7 +85,7 @@ fn main(): Result<Unit, WrongAnswer> = {
   let tags: Set<Tag> = [Tag { name: "red", weight: 1 }]
   check(tags.contains(Tag { name: "red", weight: 1 }) && !tags.contains(Tag { name: "red", weight: 2 }))?
 
-  let mut grown: Set<Int> where Length(0, 4) = []
+  let mut grown: Set<Int> & Length(0, 4) = []
   grown = grown.add(count + 7)
   grown = grown.add(count + 7)
   grown = grown.add(count + 8)

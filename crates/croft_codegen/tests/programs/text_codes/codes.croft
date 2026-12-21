@@ -9,28 +9,42 @@ import { arguments } from std.console
 
 error WrongAnswer
 
-fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
   if ok {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-fn code(text: String, index: Int): Option<Int> = text.code_at(index)
+fn code(text: String, index: Int): Option<Int> {
+  text.code_at(index)
+}
 
-fn character(code: Int): String = from_code(code)
+fn character(code: Int): String {
+  from_code(code)
+}
 
-fn hex(number: Int): String = number.to_hex()
+fn hex(number: Int): String {
+  number.to_hex()
+}
 
-fn number(text: String): Option<Int> = from_hex(text)
+fn number(text: String): Option<Int> {
+  from_hex(text)
+}
 
-fn price(text: String): Option<Decimal<2>> = text.to_decimal()
+fn price(text: String): Option<Decimal<2>> {
+  text.to_decimal()
+}
 
-fn tenths(text: String): Option<Decimal<1>> = text.to_decimal()
+fn tenths(text: String): Option<Decimal<1>> {
+  text.to_decimal()
+}
 
-fn tidy(text: String): String = text.trim()
+fn tidy(text: String): String {
+  text.trim()
+}
 
-fn run(): Result<Unit, WrongAnswer> = {
+fn run(): Result<Unit, WrongAnswer> {
   let given = arguments().length()
   if given > 0 {
     check(character(given * 300) == "")?

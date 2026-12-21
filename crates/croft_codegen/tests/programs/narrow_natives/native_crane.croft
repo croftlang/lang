@@ -2,33 +2,45 @@ module native_crane
 
 import { LAST_BAY, load } from cranes
 
-let mut hook_state: Int where Range(0, 200) = 150
+let mut hook_state: Int & Range(0, 200) = 150
 
-let mut swept: Int where Range(0, 1000) = 0
+let mut swept: Int & Range(0, 1000) = 0
 
 @adapter(cranes.lift)
-fn lift(bay: Int where Range(0, LAST_BAY), tier: Int where Range(-4, 4), weight: Int where Range(0, 30000), length: Int where Range(0, 65535)): Int = native crane_lift(bay, tier, load(weight), length)
+fn lift(bay: Int & Range(0, LAST_BAY), tier: Int & Range(-4, 4), weight: Int & Range(0, 30000), length: Int & Range(0, 65535)): Int {
+  native crane_lift(bay, tier, load(weight), length)
+}
 
 @adapter(cranes.tier)
-fn tier(tier: Int where Range(-4, 4)): Int = native crane_mark(tier)
+fn tier(tier: Int & Range(-4, 4)): Int {
+  native crane_mark(tier)
+}
 
 @adapter(cranes.hook)
-fn hook(): Int = native crane_mark(hook_state)
+fn hook(): Int {
+  native crane_mark(hook_state)
+}
 
 @adapter(cranes.count)
-fn count(bay: Int where Range(0, LAST_BAY)): Int = native crane_count(bay)
+fn count(bay: Int & Range(0, LAST_BAY)): Int {
+  native crane_count(bay)
+}
 
 @adapter(cranes.count_any)
-fn count_any(seal: Int): Int = native crane_count(seal)
+fn count_any(seal: Int): Int {
+  native crane_count(seal)
+}
 
 @adapter(cranes.note)
-fn note(seal: Int, distance: Int where Range(0, 100000)): Int = native crane_note(seal, distance, 3, distance + 1)
+fn note(seal: Int, distance: Int & Range(0, 100000)): Int {
+  native crane_note(seal, distance, 3, distance + 1)
+}
 
 @adapter(cranes.sweep)
-fn sweep(): Int = {
-  let rows: Int where Range(1, 3) = hook_state / 100 + 1
+fn sweep(): Int {
+  let rows: Int & Range(1, 3) = hook_state / 100 + 1
 
-  loop (let row where Range(0, 2)) {
+  loop (let row: Int & Range(0, 2)) {
     swept = swept + native crane_row(row, rows)
   }
 

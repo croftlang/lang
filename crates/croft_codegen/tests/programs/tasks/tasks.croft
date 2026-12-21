@@ -5,7 +5,7 @@ module tests
 
 error WrongAnswer
 
-fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
   if ok {
     Ok(Unit)
   }
@@ -13,9 +13,9 @@ fn check(ok: Bool): Result<Unit, WrongAnswer> = {
 }
 
 // Something for a task to do: write its name, a number of times.
-value Job {
+struct Job {
   name: String
-  times: Int where Range(1, 3)
+  times: Int & Range(1, 3)
 }
 
 // Where tasks write, in the order they wrote.
@@ -31,7 +31,7 @@ fn entries(): List<String>
 @port
 fn clear(): Unit
 
-fn run(): Result<Unit, WrongAnswer> = {
+fn run(): Result<Unit, WrongAnswer> {
   take_turns()
   check(entries() == ["a1", "b1", "a2", "b2", "a3", "b3", "c1", "c2"])?
 
@@ -46,7 +46,7 @@ fn run(): Result<Unit, WrongAnswer> = {
 
 // Three jobs and two slots: `c` waits until `a` and `b` are done.
 @io
-fn take_turns() = {
+fn take_turns() {
   spawn count(Job { name: "a", times: 3 })
   spawn count(Job { name: "b", times: 3 })
   spawn count(Job { name: "c", times: 2 })
@@ -54,8 +54,8 @@ fn take_turns() = {
 
 // Each task keeps the word it was given, though `word` changes after.
 @io
-fn copy_arguments() = {
-  let mut word: String where Length(0, 8) = "first"
+fn copy_arguments() {
+  let mut word: String & Length(0, 8) = "first"
   spawn echo(word)
   word = "second"
   spawn echo(word)
@@ -63,7 +63,7 @@ fn copy_arguments() = {
 
 // Failing part way still waits for the task it spawned.
 @io
-fn wait_before_failing(): Result<Unit, WrongAnswer> = {
+fn wait_before_failing(): Result<Unit, WrongAnswer> {
   spawn echo("early")
   check(false)?
   spawn echo("late")
@@ -71,8 +71,8 @@ fn wait_before_failing(): Result<Unit, WrongAnswer> = {
 }
 
 @task
-fn count(job: Job) = {
-  loop (let i where Range(1, 3)) {
+fn count(job: Job) {
+  loop (let i: Int & Range(1, 3)) {
     if i > job.times {
       break
     }
@@ -81,4 +81,6 @@ fn count(job: Job) = {
 }
 
 @task
-fn echo(word: String) = write(word)
+fn echo(word: String) {
+  write(word)
+}

@@ -16,9 +16,9 @@ error Blocked {
   at: Int
 }
 
-enum DoorError {
-  include Locked
-  include Blocked
+error DoorError {
+  ..Locked
+  ..Blocked
   Jammed(turns: Int)
 }
 
@@ -32,10 +32,10 @@ error Lost {
   why: Blocked
 }
 
-enum BoardError {
-  include Full
-  include Taken
-  include Lost
+error BoardError {
+  ..Full
+  ..Taken
+  ..Lost
 }
 
 error Wrapped {
@@ -60,30 +60,36 @@ error OnBoard {
   inner: BoardError
 }
 
-fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
   if ok {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-fn wrapped(n: Int): Result<Int, Wrapped> = {
+fn wrapped(n: Int): Result<Int, Wrapped> {
   if n == 1 {
     Err(Wrapped { inner: Locked })
   }
   Ok(n)
 }
 
-fn why(n: Int): Int = match wrapped(n) {
-  Ok(k) -> k
-  Err(e) -> 2
+fn why(n: Int): Int {
+  match wrapped(n) {
+    Ok(k) -> k
+    Err(e) -> 2
+  }
 }
 
-fn carried(at: Int): Carried = Carried { inner: Blocked { reason: "gate", at }, note: at + 1 }
+fn carried(at: Int): Carried {
+  Carried { inner: Blocked { reason: "gate", at }, note: at + 1 }
+}
 
-fn at_of(error: Blocked): Int = error.at
+fn at_of(error: Blocked): Int {
+  error.at
+}
 
-fn door(n: Int): Result<Int, AnyDoor> = {
+fn door(n: Int): Result<Int, AnyDoor> {
   if n == 1 {
     Err(AnyDoor { inner: Locked })
   }
@@ -96,14 +102,16 @@ fn door(n: Int): Result<Int, AnyDoor> = {
   Ok(n)
 }
 
-fn door_value(n: Int): Int = match door(n) {
-  Ok(k) -> k
-  Err(AnyDoor(Locked)) -> 100
-  Err(AnyDoor(Blocked(reason, at))) -> at + reason.length()
-  Err(AnyDoor(Jammed(turns))) -> turns * 1000
+fn door_value(n: Int): Int {
+  match door(n) {
+    Ok(k) -> k
+    Err(AnyDoor(Locked)) -> 100
+    Err(AnyDoor(Blocked(reason, at))) -> at + reason.length()
+    Err(AnyDoor(Jammed(turns))) -> turns * 1000
+  }
 }
 
-fn board(n: Int): Result<Int, OnBoard> = {
+fn board(n: Int): Result<Int, OnBoard> {
   if n == 1 {
     Err(OnBoard { inner: Full })
   }
@@ -116,14 +124,16 @@ fn board(n: Int): Result<Int, OnBoard> = {
   Ok(n)
 }
 
-fn board_value(n: Int): Int = match board(n) {
-  Ok(k) -> k
-  Err(OnBoard(Full)) -> 50
-  Err(OnBoard(Taken(at))) -> at
-  Err(OnBoard(Lost(Blocked(reason, at)))) -> at * 10 + reason.length()
+fn board_value(n: Int): Int {
+  match board(n) {
+    Ok(k) -> k
+    Err(OnBoard(Full)) -> 50
+    Err(OnBoard(Taken(at))) -> at
+    Err(OnBoard(Lost(Blocked(reason, at)))) -> at * 10 + reason.length()
+  }
 }
 
-fn outer(n: Int): Result<Int, Outer> = {
+fn outer(n: Int): Result<Int, Outer> {
   if n > 0 {
     Err(Outer { carried: carried(n * 5) })
   }
@@ -131,23 +141,29 @@ fn outer(n: Int): Result<Int, Outer> = {
 }
 
 // Two deep: the error inside the error inside the error, bound and read.
-fn outer_value(n: Int): Int = match outer(n) {
-  Ok(k) -> k
-  Err(Outer(Carried(Blocked(reason, at), note), tries)) -> at * 100 + note * 10 + tries
+fn outer_value(n: Int): Int {
+  match outer(n) {
+    Ok(k) -> k
+    Err(Outer(Carried(Blocked(reason, at), note), tries)) -> at * 100 + note * 10 + tries
+  }
 }
 
 // The error inside, passed up on its own.
-fn inner_of(n: Int): Result<Int, Blocked> = match outer(n) {
-  Ok(k) -> Ok(k)
-  Err(e) -> Err(e.carried.inner)
+fn inner_of(n: Int): Result<Int, Blocked> {
+  match outer(n) {
+    Ok(k) -> Ok(k)
+    Err(e) -> Err(e.carried.inner)
+  }
 }
 
-fn bound(n: Int): Int = match outer(n) {
-  Ok(k) -> k
-  Err(Outer(carried, tries)) -> at_of(carried.inner) + tries
+fn bound(n: Int): Int {
+  match outer(n) {
+    Ok(k) -> k
+    Err(Outer(carried, tries)) -> at_of(carried.inner) + tries
+  }
 }
 
-fn start(): Result<Unit, WrongAnswer> = {
+fn start(): Result<Unit, WrongAnswer> {
   let zero = arguments().length()
 
   check(why(zero + 1) == 2)?
@@ -157,7 +173,7 @@ fn start(): Result<Unit, WrongAnswer> = {
   check(held.inner.at == 6 && held.inner.reason == "gate" && held.note == 7)?
   check(at_of(held.inner) == 6)?
 
-  let moved = held with { inner: held.inner with { at: zero + 9 } }
+  let moved = { ..held, inner: { ..held.inner, at: zero + 9 } }
   check(moved.inner.at == 9 && moved.note == 7 && held.inner.at == 6)?
 
   let wrapper = Wrapped { inner: Locked }

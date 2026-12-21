@@ -4,4 +4,6 @@ module shop
 error Closed
 
 @export
-fn run(): Result<Unit, Closed> = Err(Closed)
+fn run(): Result<Unit, Closed> {
+  Err(Closed)
+}

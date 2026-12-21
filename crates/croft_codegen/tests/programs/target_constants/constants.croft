@@ -6,25 +6,27 @@ module screen
 error WrongValue
 
 @export
-const COLUMNS: Int where Range(1, 40) = 40
+const COLUMNS: Int & Range(1, 40) = 40
 @export
 const LAST_COLUMN: Int = COLUMNS - 1
 @export
 const FAST: Bool = false
 @export
-const TITLE: String where Length(0, 12) = "Croft"
+const TITLE: String & Length(0, 12) = "Croft"
 const HIDDEN: Int = 7
 
-fn check(right: Bool): Result<Unit, WrongValue> = {
+fn check(right: Bool): Result<Unit, WrongValue> {
   if right {
     Ok(Unit)
   }
   Err(WrongValue)
 }
 
-fn last(column: Int where Range(0, LAST_COLUMN)): Int = column
+fn last(column: Int & Range(0, LAST_COLUMN)): Int {
+  column
+}
 
-fn run(): Result<Unit, WrongValue> = {
+fn run(): Result<Unit, WrongValue> {
   check(COLUMNS == 32)?
   check(LAST_COLUMN == 31)?
   check(FAST)?

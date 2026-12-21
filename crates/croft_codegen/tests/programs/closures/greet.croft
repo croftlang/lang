@@ -10,51 +10,67 @@ import { print } from std.console
 error WrongAnswer
 
 @signature
-fn Greeting(name: String): String where Length(0, 80)
+fn Greeting(name: String): String & Length(0, 80)
 @signature
-fn Fare(miles: Int where Range(0, 500)): Int
+fn Fare(miles: Int & Range(0, 500)): Int
 @signature
-fn Doubled(miles: Int where Range(0, 500)): Int
+fn Doubled(miles: Int & Range(0, 500)): Int
 
-value Route {
+struct Route {
   name: String
   fare: Fare
 }
 
-fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
   if ok {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-fn hello(name: String): String where Length(0, 80) = "Hello, " + name
+fn hello(name: String): String & Length(0, 80) {
+  "Hello, " + name
+}
 
-fn greeter(greeting: String where Length(0, 20)): Greeting = name -> greeting + ", " + name
+fn greeter(greeting: String & Length(0, 20)): Greeting {
+  name -> greeting + ", " + name
+}
 
-fn per_mile(rate: Int where Range(0, 10), base: Int where Range(0, 50)): Fare = miles -> base + miles * rate
+fn per_mile(rate: Int & Range(0, 10), base: Int & Range(0, 50)): Fare {
+  miles -> base + miles * rate
+}
 
-fn twice(fare: Fare): Doubled = miles -> fare(miles) * 2
+fn twice(fare: Fare): Doubled {
+  miles -> fare(miles) * 2
+}
 
-fn flat(miles: Int where Range(0, 500)): Int = 7
+fn flat(miles: Int & Range(0, 500)): Int {
+  7
+}
 
 @signature
-fn Total(miles: Int where Range(0, 500)): Int
+fn Total(miles: Int & Range(0, 500)): Int
 @signature
-fn Adding(miles: Int where Range(0, 500), next: Next<Total>): Int
+fn Adding(miles: Int & Range(0, 500), next: Next<Total>): Int
 
-fn adding(extra: Int where Range(0, 100)): Adding = (miles, next) -> next(miles) + extra
+fn adding(extra: Int & Range(0, 100)): Adding {
+  (miles, next) -> next(miles) + extra
+}
 
-fn doubling(miles: Int where Range(0, 500), next: Next<Total>): Int = next(miles) * 2
+fn doubling(miles: Int & Range(0, 500), next: Next<Total>): Int {
+  next(miles) * 2
+}
 
-fn total(base: Int where Range(0, 100)): Total = miles -> miles + base
+fn total(base: Int & Range(0, 100)): Total {
+  miles -> miles + base
+}
 
-fn run(): Result<Unit, WrongAnswer> = {
+fn run(): Result<Unit, WrongAnswer> {
   let morning = greeter("Good morning")
   check(morning("Ishbel") == "Good morning, Ishbel")?
   let plain: Greeting = hello
   check(plain("Iain") == "Hello, Iain")?
-  let greetings: List<Greeting> where Length(0, 3) = [hello, greeter("Hi"), name -> name + "!"]
+  let greetings: List<Greeting> & Length(0, 3) = [hello, greeter("Hi"), name -> name + "!"]
   check(greetings.map(g -> g("Morag")) == ["Hello, Morag", "Hi, Morag", "Morag!"])?
   let route = Route { name: "Oban", fare: per_mile(3, 10) }
   check(route.fare(4) == 22)?
@@ -65,7 +81,7 @@ fn run(): Result<Unit, WrongAnswer> = {
   let suffix = "?"
   let asking: Greeting = name -> name + suffix
   check(asking("Calum") == "Calum?")?
-  let steps: List<Adding> where Length(0, 3) = [adding(1), doubling, adding(10)]
+  let steps: List<Adding> & Length(0, 3) = [adding(1), doubling, adding(10)]
   check(steps.run(5, total(100)) == 231)?
   print("Every closure is right")
   Ok(Unit)

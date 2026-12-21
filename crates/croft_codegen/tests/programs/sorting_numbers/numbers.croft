@@ -8,21 +8,25 @@ import { Decimal } from std.numbers
 
 error WrongAnswer
 
-fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
   if ok {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-fn in_order(numbers: List<Int> where Length(0, 40)): List<Int> = numbers.sort()
+fn in_order(numbers: List<Int> & Length(0, 40)): List<Int> {
+  numbers.sort()
+}
 
-fn by_place(numbers: List<Int> where Length(0, 40)): List<Int> = numbers.sort_by(n -> n)
+fn by_place(numbers: List<Int> & Length(0, 40)): List<Int> {
+  numbers.sort_by(n -> n)
+}
 
-fn run(): Result<Unit, WrongAnswer> = {
-  loop (let size where Range(0, 40)) {
-    let mut numbers: List<Int> where Length(0, 40) = []
-    loop (let i where Range(1, size)) {
+fn run(): Result<Unit, WrongAnswer> {
+  loop (let size: Int & Range(0, 40)) {
+    let mut numbers: List<Int> & Length(0, 40) = []
+    loop (let i: Int & Range(1, size)) {
       numbers = numbers.add((i * 37) % 11 - 5)
     }
     check(in_order(numbers) == by_place(numbers))?

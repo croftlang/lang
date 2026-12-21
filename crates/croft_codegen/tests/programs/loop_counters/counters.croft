@@ -6,65 +6,69 @@ import { arguments } from std.console
 
 error WrongAnswer
 
-constraint Even(number: Int) = number % 2 == 0
+constraint Even(number: Int) {
+  number % 2 == 0
+}
 
-constraint AtLeast(number: Int, low: Int) = number >= low
+constraint AtLeast(number: Int, low: Int) {
+  number >= low
+}
 
-fn check(holds: Bool): Result<Unit, WrongAnswer> = {
+fn check(holds: Bool): Result<Unit, WrongAnswer> {
   if holds {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-fn run(): Result<Unit, WrongAnswer> = {
+fn run(): Result<Unit, WrongAnswer> {
   // A named constraint.
-  let mut evens: List<Int> where Length(0, 10) = []
-  loop (let i where Range(0, 9), Even) {
+  let mut evens: List<Int> & Length(0, 10) = []
+  loop (let i: Int & Range(0, 9) & Even) {
     evens = evens.add(i)
   }
   check(evens == [0, 2, 4, 6, 8])?
 
   // A named constraint with a known argument.
-  let mut high: List<Int> where Length(0, 10) = []
-  loop (let i where Range(0, 9), AtLeast(7)) {
+  let mut high: List<Int> & Length(0, 10) = []
+  loop (let i: Int & Range(0, 9) & AtLeast(7)) {
     high = high.add(i)
   }
   check(high == [7, 8, 9])?
 
   // An argument only known while the program runs.
   let start = evens.length()
-  let mut later: List<Int> where Length(0, 10) = []
-  loop (let i where Range(0, 9), AtLeast(start)) {
+  let mut later: List<Int> & Length(0, 10) = []
+  loop (let i: Int & Range(0, 9) & AtLeast(start)) {
     later = later.add(i)
   }
   check(later == [5, 6, 7, 8, 9])?
 
   // An argument that calls a port, worked out once before the loop.
-  let mut given: List<Int> where Length(0, 10) = []
-  loop (let i where Range(0, 9), AtLeast(arguments().length() + 8)) {
+  let mut given: List<Int> & Length(0, 10) = []
+  loop (let i: Int & Range(0, 9) & AtLeast(arguments().length() + 8)) {
     given = given.add(i)
   }
   check(given == [8, 9])?
 
   // A `Range` whose end is only known while the program runs.
   let top = high.length()
-  let mut first: List<Int> where Length(0, 10) = []
-  loop (let i where Range(0, top), Even) {
+  let mut first: List<Int> & Length(0, 10) = []
+  loop (let i: Int & Range(0, top) & Even) {
     first = first.add(i)
   }
   check(first == [0, 2])?
 
   // A second `Range`.
-  let mut middle: List<Int> where Length(0, 10) = []
-  loop (let i where Range(0, 9), Range(3, 4)) {
+  let mut middle: List<Int> & Length(0, 10) = []
+  loop (let i: Int & Range(0, 9) & Range(3, 4)) {
     middle = middle.add(i)
   }
   check(middle == [3, 4])?
 
   // `break` still leaves the loop.
-  let mut early: List<Int> where Length(0, 10) = []
-  loop (let i where Range(0, 9), Even) {
+  let mut early: List<Int> & Length(0, 10) = []
+  loop (let i: Int & Range(0, 9) & Even) {
     if i > 5 {
       break
     }
@@ -73,9 +77,9 @@ fn run(): Result<Unit, WrongAnswer> = {
   check(early == [0, 2, 4])?
 
   // Loops inside loops each keep to their own constraints.
-  let mut pairs: List<Int> where Length(0, 16) = []
-  loop (let outer where Range(0, 3), Even) {
-    loop (let inner where Range(0, 3), AtLeast(outer + 1)) {
+  let mut pairs: List<Int> & Length(0, 16) = []
+  loop (let outer: Int & Range(0, 3) & Even) {
+    loop (let inner: Int & Range(0, 3) & AtLeast(outer + 1)) {
       pairs = pairs.add(outer * 10 + inner)
     }
   }
@@ -83,15 +87,15 @@ fn run(): Result<Unit, WrongAnswer> = {
 
   // A counter that ends at the highest `Int` stops there even when its
   // constraints rule that value out.
-  let mut last: List<Int> where Length(0, 10) = []
-  loop (let i where Range(2147483642, 2147483647), Even) {
+  let mut last: List<Int> & Length(0, 10) = []
+  loop (let i: Int & Range(2147483642, 2147483647) & Even) {
     last = last.add(i - 2147483640)
   }
   check(last == [2, 4, 6])?
 
   // A constraint that allows no value runs the body never.
-  let mut none: List<Int> where Length(0, 10) = []
-  loop (let i where Range(0, 3), AtLeast(10)) {
+  let mut none: List<Int> & Length(0, 10) = []
+  loop (let i: Int & Range(0, 3) & AtLeast(10)) {
     none = none.add(i)
   }
   check(none.length() == 0)

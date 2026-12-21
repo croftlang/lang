@@ -7,13 +7,13 @@ import { to_bytes, trim } from std.text
 
 error WrongAnswer
 
-value Stop {
-  code: String where Length(1, 1)
-  note: String where Length(0, 100)
-  tag: Bytes where Length(0, 4)
+struct Stop {
+  code: String & Length(1, 1)
+  note: String & Length(0, 100)
+  tag: Bytes & Length(0, 4)
 }
 
-fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
   if ok {
     Ok(Unit)
   }
@@ -21,10 +21,11 @@ fn check(ok: Bool): Result<Unit, WrongAnswer> = {
 }
 
 // A letter picked from a list of stops.
-fn picked(stops: List<Stop>, wanted: String): String =
+fn picked(stops: List<Stop>, wanted: String): String {
   stops.find(s -> s.code == wanted).map(s -> s.code).unwrap_or("-")
+}
 
-fn run(): Result<Unit, WrongAnswer> = {
+fn run(): Result<Unit, WrongAnswer> {
   let long = "a note that is longer than thirty two characters, at fifty"
   let stops = [
     Stop { code: "a", note: long, tag: "ab".to_bytes() },
@@ -44,9 +45,9 @@ fn run(): Result<Unit, WrongAnswer> = {
 }
 
 // Letters added to a line one at a time, as fasta adds its letters.
-fn line(stops: List<Stop>): String where Length(0, 8) = {
-  let mut text: String where Length(0, 8) = ""
-  loop (let i where Range(0, 3)) {
+fn line(stops: List<Stop>): String & Length(0, 8) {
+  let mut text: String & Length(0, 8) = ""
+  loop (let i: Int & Range(0, 3)) {
     text = text + stops.get(i).map(s -> s.code).unwrap_or("?")
   }
   text

@@ -8,7 +8,7 @@ import { arguments } from std.console
 
 error WrongAnswer
 
-fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
   if ok {
     Ok(Unit)
   }
@@ -17,7 +17,7 @@ fn check(ok: Bool): Result<Unit, WrongAnswer> = {
 
 // The given number, which every run wants as a byte, in the place it names.
 @export
-fn run(): Result<Unit, WrongAnswer> = {
+fn run(): Result<Unit, WrongAnswer> {
   let given = arguments()
   let place = given.first().unwrap_or("literal")
   let number = given.get(1).unwrap_or("0").to_int().unwrap_or(0)

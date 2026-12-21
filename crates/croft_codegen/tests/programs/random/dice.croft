@@ -12,7 +12,7 @@ import { arguments, print } from std.console
 @export
 error Wrong
 
-fn check(ok: Bool): Result<Unit, Wrong> = {
+fn check(ok: Bool): Result<Unit, Wrong> {
   if ok {
     Ok(Unit)
   }
@@ -22,9 +22,9 @@ fn check(ok: Bool): Result<Unit, Wrong> = {
 // Every roll of a die with `sides` sides, `count` times, is on the die,
 // and each side comes up at least once.
 @io
-fn roll_die_run(sides: Int, count: Int): Result<Unit, Wrong> = {
-  let mut seen: List<Int> where Length(0, 20) = []
-  loop (let turn where Range(1, 1000)) {
+fn roll_die_run(sides: Int, count: Int): Result<Unit, Wrong> {
+  let mut seen: List<Int> & Length(0, 20) = []
+  loop (let turn: Int & Range(1, 1000)) {
     if turn <= count {
       let rolled = between(1, sides)
       check(rolled >= 1 && rolled <= sides)?
@@ -38,8 +38,8 @@ fn roll_die_run(sides: Int, count: Int): Result<Unit, Wrong> = {
 
 // Every roll between `low` and `high` lands between them.
 @io
-fn roll_between_run(low: Int, high: Int): Result<Unit, Wrong> = {
-  loop (let turn where Range(1, 1000)) {
+fn roll_between_run(low: Int, high: Int): Result<Unit, Wrong> {
+  loop (let turn: Int & Range(1, 1000)) {
     let rolled = between(low, high)
     check(rolled >= low && rolled <= high)?
   }
@@ -47,7 +47,7 @@ fn roll_between_run(low: Int, high: Int): Result<Unit, Wrong> = {
 }
 
 @export
-fn roll_run(): Result<Unit, Wrong> = {
+fn roll_run(): Result<Unit, Wrong> {
   let given = arguments()
   if given.length() == 2 {
     let low = given.get(0).unwrap_or("0").to_int().unwrap_or(0)

@@ -10,18 +10,20 @@ error WrongAnswer
 
 @export
 @port
-fn roll(): Int where Range(1, 6)
+fn roll(): Int & Range(1, 6)
 
-fn steps(): Int where Range(1, 4) = 3
+fn steps(): Int & Range(1, 4) {
+  3
+}
 
-fn check(holds: Bool): Result<Unit, WrongAnswer> = {
+fn check(holds: Bool): Result<Unit, WrongAnswer> {
   if holds {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-fn run(): Result<Unit, WrongAnswer> = {
+fn run(): Result<Unit, WrongAnswer> {
   let rolled = roll()
   let walked = steps()
   let far = rolled * walked * 1000000

@@ -9,13 +9,13 @@ import { print } from std.console
 
 @export
 @port
-fn light(level: Int where Range(0, 9)): Int
+fn light(level: Int & Range(0, 9)): Int
 
 @export
 @port
-fn dim(level: Int where Range(0, 9)): Int
+fn dim(level: Int & Range(0, 9)): Int
 
 @export
-fn run() = {
+fn run() {
   print("{light(7)}")
 }

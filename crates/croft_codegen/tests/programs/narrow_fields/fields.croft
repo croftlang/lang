@@ -8,25 +8,27 @@ module shapes
 import { to_int } from std.text
 import { arguments } from std.console
 
-value Pos {
+struct Pos {
   x: Int
-  y: Int where Range(0, 100)
+  y: Int & Range(0, 100)
 }
 
-value Level: Int where Range(0, 1000)
+struct Level: Int & Range(0, 1000)
 
-value Piece {
-  size: Int where Range(0, 100)
+struct Piece {
+  size: Int & Range(0, 100)
 }
 
-value Board {
-  points: Int where Range(0, 100)
-  pieces: List<Piece> where Length(0, 2)
+struct Board {
+  points: Int & Range(0, 100)
+  pieces: List<Piece> & Length(0, 2)
 }
 
-fn height(pos: Pos): Int = pos.y
+fn height(pos: Pos): Int {
+  pos.y
+}
 
-fn run(): Unit = {
+fn run(): Unit {
   let given = arguments()
   let chosen = given.first().unwrap_or("")
   let more = given.length() - 1
@@ -39,7 +41,7 @@ fn run(): Unit = {
     let high = height(Pos { x: 1, y: small })
   }
   if chosen == "with" {
-    let high = height(base with { y: small })
+    let high = height({ ..base, y: small })
   }
   if chosen == "single" {
     let level = Level(large).value
@@ -48,10 +50,10 @@ fn run(): Unit = {
     let opened = Board { points: small, pieces: [] }
   }
   if chosen == "board_with" {
-    let added = board with { points: board.points + small }
+    let added = { ..board, points: board.points + small }
   }
   if chosen == "piece" {
-    let placed = board with { pieces: board.pieces + [Piece { size: small }] }
+    let placed = { ..board, pieces: board.pieces + [Piece { size: small }] }
   }
   Unit
 }

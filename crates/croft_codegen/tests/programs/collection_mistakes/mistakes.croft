@@ -7,7 +7,7 @@ import { Set } from std.collections
 import { join } from std.text
 import { arguments, print } from std.console
 
-fn run(): Unit = {
+fn run(): Unit {
   let chosen = arguments()
   if chosen.contains("insert") {
     let placed = [1, 2].insert(chosen.length() * 5, 3)
@@ -18,8 +18,8 @@ fn run(): Unit = {
     print(placed.map(n -> n.to_string()).join(","))
   }
   if chosen.contains("full") {
-    let mut seen: Set<Int> where Length(0, 2) = []
-    loop (let room where Range(1, 3)) {
+    let mut seen: Set<Int> & Length(0, 2) = []
+    loop (let room: Int & Range(1, 3)) {
       seen = seen.add(room + chosen.length())
     }
     print(seen.items().map(n -> n.to_string()).join(","))

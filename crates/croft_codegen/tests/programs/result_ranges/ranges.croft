@@ -7,7 +7,7 @@ module ranges
 import { to_int } from std.text
 import { arguments, print } from std.console
 
-fn capped(a: Int): Int where Range(0, 10) = {
+fn capped(a: Int): Int & Range(0, 10) {
   if a > 10 {
     a * 10
   }
@@ -15,12 +15,16 @@ fn capped(a: Int): Int where Range(0, 10) = {
 }
 
 // At most 30001, so worked out in a C `int`.
-fn scaled(a: Int): Int = capped(a) * 3000 + 1
+fn scaled(a: Int): Int {
+  capped(a) * 3000 + 1
+}
 
 // Can still go past 32 bits, so it's checked.
-fn huge(a: Int): Int = capped(a) * 300000000
+fn huge(a: Int): Int {
+  capped(a) * 300000000
+}
 
-fn run(): Unit = {
+fn run(): Unit {
   let given = arguments()
   let operation = given.first().unwrap_or("")
   let a = given.get(1).unwrap_or("0").to_int().unwrap_or(0)

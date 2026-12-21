@@ -8,18 +8,20 @@ import { Map } from std.collections
 
 // Hands back what it's given.
 @export
-fn twin<T>(item: T): T = item
+fn twin<T>(item: T): T {
+  item
+}
 
 // Something held, with a count.
 @export
-value Box<T> {
+struct Box<T> {
   item: T
   count: Int
 }
 
 // 1 for a missing file, 2 for anything else.
 @export
-fn kind(): Int = {
+fn kind(): Int {
   let error = twin(FileError.NotFound)
   let boxed: Box<Option<FileError>> = Box { item: Some(error), count: 1 }
 
@@ -31,7 +33,7 @@ fn kind(): Int = {
 
 // The day of a date passed through a box and a map.
 @export
-fn days(): Int = {
+fn days(): Int {
   let date = twin(Date { year: 2026, month: 12, day: 1 })
   let dates: Map<String, Date> = ["today": date]
   let held = twin(Box { item: dates, count: 1 })

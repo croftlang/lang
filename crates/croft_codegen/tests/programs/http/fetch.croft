@@ -7,7 +7,7 @@ import { to_bytes, to_text } from std.text
 import { print } from std.console
 
 @export
-fn run(): Result<Unit, HttpError> = {
+fn run(): Result<Unit, HttpError> {
   let page = get("http://SERVER/hello", [:])?
   print(page.status.to_string())
   print(page.body.to_text())

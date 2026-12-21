@@ -8,7 +8,7 @@ import { join } from std.text
 import { print } from std.console
 
 @export
-fn run(): Result<Unit, HttpError> = {
+fn run(): Result<Unit, HttpError> {
   let page = get("http://SERVER/headers", [:])?
   print(page.headers.keys().join(","))
   print(page.headers.get("x-short").unwrap_or("none"))

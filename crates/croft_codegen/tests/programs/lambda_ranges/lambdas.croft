@@ -11,33 +11,49 @@ import { arguments, print } from std.console
 
 error TooBig
 
-constraint AtLeast(number: Int, least: Int) = number >= least
+constraint AtLeast(number: Int, least: Int) {
+  number >= least
+}
 
 @signature
-fn Step(n: Int where Range(0, 100)): Int
+fn Step(n: Int & Range(0, 100)): Int
 @signature
-fn Mix(low: Int where Range(0, 10), high: Int where AtLeast(low)): Int
+fn Mix(low: Int & Range(0, 10), high: Int & AtLeast(low)): Int
 @signature
-fn Size(text: String where Length(0, 5)): Int
+fn Size(text: String & Length(0, 5)): Int
 @signature
-fn Half(n: Int): Int where Range(0, 10)
+fn Half(n: Int): Int & Range(0, 10)
 @signature
-fn Twice(text: String): String where Length(0, 5)
+fn Twice(text: String): String & Length(0, 5)
 @signature
-fn Capped(n: Int where Range(0, 100) or TooBig): Result<Int, TooBig>
+fn Capped(n: Int & Range(0, 100) or TooBig): Result<Int, TooBig>
 
-fn step(step: Step, n: Int): Int = step(n)
-fn mix(mix: Mix, low: Int, high: Int): Int = mix(low, high)
-fn size(size: Size, text: String): Int = size(text)
-fn half(half: Half, n: Int): Int = half(n)
-fn twice(twice: Twice, text: String): String = twice(text)
-fn capped(capped: Capped, n: Int): Result<Int, TooBig> = capped(n)
+fn step(step: Step, n: Int): Int {
+  step(n)
+}
+fn mix(mix: Mix, low: Int, high: Int): Int {
+  mix(low, high)
+}
+fn size(size: Size, text: String): Int {
+  size(text)
+}
+fn half(half: Half, n: Int): Int {
+  half(n)
+}
+fn twice(twice: Twice, text: String): String {
+  twice(text)
+}
+fn capped(capped: Capped, n: Int): Result<Int, TooBig> {
+  capped(n)
+}
 
 // Its one call is in a lambda whose `n` is checked, so `n * 3` is
 // always inside its `Range` and it leaves out its own check.
-fn tripled(n: Int where Range(0, 300)): Int = n * 3
+fn tripled(n: Int & Range(0, 300)): Int {
+  n * 3
+}
 
-fn run(): Unit = {
+fn run(): Unit {
   let given = arguments()
   let operation = given.first().unwrap_or("")
   let text = given.get(1).unwrap_or("")

@@ -8,8 +8,12 @@ module names
 import { to_upper } from std.text
 import { arguments } from std.console
 
-constraint Under(int: Int, máximo: Int) = int < máximo
-constraint Loud(char: String) = char == char.to_upper()
+constraint Under(int: Int, máximo: Int) {
+  int < máximo
+}
+constraint Loud(char: String) {
+  char == char.to_upper()
+}
 
 error WrongAnswer
 
@@ -19,25 +23,25 @@ error Broke {
 }
 
 enum Kind {
-  Long(for: Int where Range(0, 99), día: Int)
+  Long(for: Int & Range(0, 99), día: Int)
   Café
   Caf
 }
 
-value Café {
+struct Café {
   cups: Int
   for: Int
   día: String
 }
 
-value Caf {
+struct Caf {
   cups: Int
 }
 
-value Box {
-  int: Int where Range(0, 99)
+struct Box {
+  int: Int & Range(0, 99)
   char: Int
-  static: String where Length(0, 8)
+  static: String & Length(0, 8)
   switch: Bool
   do: Bool
   return: Kind
@@ -46,74 +50,86 @@ value Box {
   croft_flags: Int
   stdout: Int
   errno: Int
-  año: Int where Range(0, 200)
-  long: String where Length(0, 40), Loud
+  año: Int & Range(0, 200)
+  long: String & Length(0, 40) & Loud
 }
 
-value Turned {
-  for: Int where Range(0, 100000)
-  día: Int where Under(10)
+struct Turned {
+  for: Int & Range(0, 100000)
+  día: Int & Under(10)
 }
 
-fn pack(int: Int where Range(0, 99)): Box = Box {
-  int,
-  char: 2,
-  static: "still",
-  switch: true,
-  do: false,
-  return: Kind.Long(for: 5, día: 6),
-  día: 8,
-  dia: 9,
-  croft_flags: 10,
-  stdout: 11,
-  errno: 12,
-  año: 13,
-  long: "LOUD"
+fn pack(int: Int & Range(0, 99)): Box {
+  Box {
+    int,
+    char: 2,
+    static: "still",
+    switch: true,
+    do: false,
+    return: Kind.Long(for: 5, día: 6),
+    día: 8,
+    dia: 9,
+    croft_flags: 10,
+    stdout: 11,
+    errno: 12,
+    año: 13,
+    long: "LOUD"
+  }
 }
 
-fn turn(box: Box, for: Int where Range(0, 99)): Box = {
+fn turn(box: Box, for: Int & Range(0, 99)): Box {
   let turned = Turned { for, día: for }
-  box with { int: turned.for, do: true, return: Kind.Café, año: box.año + for }
+  { ..box, int: turned.for, do: true, return: Kind.Café, año: box.año + for }
 }
 
 @export
 @port
-fn add_up(for: Int where Range(0, 9)): Int
+fn add_up(for: Int & Range(0, 9)): Int
 
-enum Failure {
-  include WrongAnswer
-  include Broke
+error Failure {
+  ..WrongAnswer
+  ..Broke
 }
 
-fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
   if ok {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-fn a(x: Int): Int = x + 1
-
-fn a_(x: Int): Int = x + 2
-
-fn café(x: Int): Int = x + 3
-
-fn caf(x: Int): Int = x + 4
-
-fn kind_number(kind: Kind): Int = match kind {
-  Long(for, día) -> for + día
-  Café -> 20
-  Caf -> 30
+fn a(x: Int): Int {
+  x + 1
 }
 
-fn broken(long: Int, día: Int): Result<Int, Broke> = {
+fn a_(x: Int): Int {
+  x + 2
+}
+
+fn café(x: Int): Int {
+  x + 3
+}
+
+fn caf(x: Int): Int {
+  x + 4
+}
+
+fn kind_number(kind: Kind): Int {
+  match kind {
+    Long(for, día) -> for + día
+    Café -> 20
+    Caf -> 30
+  }
+}
+
+fn broken(long: Int, día: Int): Result<Int, Broke> {
   if long > día {
     Err(Broke { long, día })
   }
   Ok(long + día)
 }
 
-fn run(): Result<Unit, Failure> = {
+fn run(): Result<Unit, Failure> {
   let none = arguments().length()
   check(a(none) == 1 && a_(none) == 2 && café(none) == 3 && caf(none) == 4)?
   let día = none + 8
@@ -123,7 +139,7 @@ fn run(): Result<Unit, Failure> = {
   let warm = Café { cups: none + 6, for: 1, día: "hoy" }
   let cold = Caf { cups: none + 7 }
   check(warm.cups == 6 && cold.cups == 7 && warm.for == 1)?
-  check(warm with { for: 2 } != warm && warm with { día: "hoy" } == warm)?
+  check({ ..warm, for: 2 } != warm && { ..warm, día: "hoy" } == warm)?
   check(kind_number(Kind.Café) == 20 && kind_number(Kind.Caf) == 30)?
   check(kind_number(Kind.Long(for: none + 1, día: 2)) == 3)?
   let failed = match broken(none + 5, día) {

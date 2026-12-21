@@ -5,19 +5,19 @@ module orders
 error WrongAnswer
 
 enum Order {
-  Buy(item: String where Length(1, 8), count: Int)
-  Sell(item: String where Length(1, 8))
+  Buy(item: String & Length(1, 8), count: Int)
+  Sell(item: String & Length(1, 8))
   Wait
 }
 
-fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
   if ok {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-fn read(word: String where Length(0, 8), count: Int): Option<Order> = {
+fn read(word: String & Length(0, 8), count: Int): Option<Order> {
   if word == "wait" {
     Some(Order.Wait)
   }
@@ -30,34 +30,38 @@ fn read(word: String where Length(0, 8), count: Int): Option<Order> = {
   None
 }
 
-fn describe(order: Option<Order>): String = match order {
-  Some(given) -> match given {
-    Buy(item, count) -> {
-      if count > 9 {
-        "lots of " + item
+fn describe(order: Option<Order>): String {
+  match order {
+    Some(given) -> match given {
+      Buy(item, count) -> {
+        if count > 9 {
+          "lots of " + item
+        }
+        item + " x" + count.to_string()
       }
-      item + " x" + count.to_string()
+      Sell(item) -> "sell " + item
+      Wait -> "wait"
     }
-    Sell(item) -> "sell " + item
-    Wait -> "wait"
+    None -> "nothing"
   }
-  None -> "nothing"
 }
 
 // An early return that ends in `?` on an error leaves with the error.
-fn refuse(count: Int): Result<Unit, WrongAnswer> = {
+fn refuse(count: Int): Result<Unit, WrongAnswer> {
   if count < 0 {
     Err(WrongAnswer)?
   }
   Ok(Unit)
 }
 
-fn refused(count: Int): Bool = match refuse(count) {
-  Ok(done) -> false
-  Err(error) -> true
+fn refused(count: Int): Bool {
+  match refuse(count) {
+    Ok(done) -> false
+    Err(error) -> true
+  }
 }
 
-fn run(): Result<Unit, WrongAnswer> = {
+fn run(): Result<Unit, WrongAnswer> {
   check(refused(-1))?
   check(!refused(1))?
   check(describe(read("lamp", 2)) == "lamp x2")?

@@ -2,25 +2,28 @@
 // a target that prints short codes in place of the messages.
 module codes
 
+import { AtMost } from std.numbers
 import { arguments } from std.console
 @export
 @port
-fn fill(column: Int where Range(0, 39), width: Int where Range(1, 40)): Int {
-  column + width <= 40
+fn fill(column: Int & Range(0, 39), width: Int & Range(1, 40) & AtMost(40 - column)): Int
+
+constraint Ordered(span: Span) {
+  span.low <= span.high
 }
 
-constraint Ordered(span: Span) = span.low <= span.high
-
-value Span {
+struct Span {
   low: Int
   high: Int
 
   invariant Ordered
 }
 
-fn halve(n: Int where Range(0, 100)): Int = n / 2
+fn halve(n: Int & Range(0, 100)): Int {
+  n / 2
+}
 
-fn run(): Unit = {
+fn run(): Unit {
   let chosen = arguments()
   let count = chosen.length()
 

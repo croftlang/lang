@@ -1,4 +1,6 @@
 module plain_screen
 
 @adapter(codes.fill)
-fn fill(left: Int where Range(0, 39), wide: Int where Range(1, 40)): Int = left + wide
+fn fill(left: Int & Range(0, 39), wide: Int & Range(1, 40)): Int {
+  left + wide
+}

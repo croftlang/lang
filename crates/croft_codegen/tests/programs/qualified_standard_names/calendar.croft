@@ -7,33 +7,40 @@ module calendar
 error WrongAnswer
 
 // The day `days` after the last of February 2024, a leap year.
-fn after_february(days: Int): std.time.Date =
+fn after_february(days: Int): std.time.Date {
   std.time.add_days(std.time.Date { year: 2024, month: 2, day: 28 }, days)
+}
 
 // What a file that isn't there gives back.
-fn missing(): Result<Int, std.files.FileError> = Err(std.files.FileError.NotFound)
+fn missing(): Result<Int, std.files.FileError> {
+  Err(std.files.FileError.NotFound)
+}
 
 // Whether `found` is the error for a file that isn't there.
-fn is_missing(found: Result<Int, std.files.FileError>): Bool = match found {
-  Ok(_) -> false
-  Err(error) -> error == std.files.FileError.NotFound
+fn is_missing(found: Result<Int, std.files.FileError>): Bool {
+  match found {
+    Ok(_) -> false
+    Err(error) -> error == std.files.FileError.NotFound
+  }
 }
 
 // A number for each file error, matched by its name in full.
-fn code(error: std.files.FileError): Int = match error {
-  std.files.FileError.NotFound -> 1
-  std.files.NoRoom -> 2
-  _ -> 3
+fn code(error: std.files.FileError): Int {
+  match error {
+    std.files.FileError.NotFound -> 1
+    std.files.NoRoom -> 2
+    _ -> 3
+  }
 }
 
-fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
   if ok {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-fn run(): Result<Unit, WrongAnswer> = {
+fn run(): Result<Unit, WrongAnswer> {
   let start = std.time.Date { year: 2024, month: 2, day: 28 }
   let end: std.time.Date = after_february(2)
   let prices: std.collections.Map<String, std.numbers.Decimal<2>> = ["tea": 1.25]

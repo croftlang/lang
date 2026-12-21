@@ -5,7 +5,7 @@
 module long
 
 import { arguments, print } from std.console
-fn run() = {
+fn run() {
   let case = arguments().first().unwrap_or("")
   if case == "let" {
     let line = "Good evening, and welcome aboard the late ferry to the islands."
@@ -13,7 +13,7 @@ fn run() = {
     print(line.length().to_string())
   }
   if case == "loop" {
-    loop (let i where Range(1, 2)) {
+    loop (let i: Int & Range(1, 2)) {
       let line = "Good evening, and welcome aboard the late ferry to the islands."
       print(line.length().to_string())
     }
@@ -36,4 +36,6 @@ fn run() = {
   }
 }
 
-fn echo(text: String): String = text
+fn echo(text: String): String {
+  text
+}

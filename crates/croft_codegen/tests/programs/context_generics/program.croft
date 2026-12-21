@@ -2,7 +2,7 @@ module program
 import { total, boxed, secret } from shop
 import { print } from std.console
 
-fn run(): Unit = {
+fn run(): Unit {
   print(total().to_string())
   print(boxed().to_string())
   print(secret().to_string())

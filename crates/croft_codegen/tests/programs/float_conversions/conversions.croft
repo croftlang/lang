@@ -8,21 +8,25 @@ import { arguments, print } from std.console
 
 error WrongAnswer
 
-fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
   if ok {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-fn half(number: Int): Float = number.to_float() / 2.0
+fn half(number: Int): Float {
+  number.to_float() / 2.0
+}
 
 // A pixel's place between -2.0 and 1.0, as the Mandelbrot benchmark works it out.
-fn place(x: Int, width: Int): Float = 3.0 * x.to_float() / width.to_float() - 2.0
+fn place(x: Int, width: Int): Float {
+  3.0 * x.to_float() / width.to_float() - 2.0
+}
 
 // What the arguments name: `round 5 2` is `(5.0 / 2.0).round()`, and
 // `round_times 65536 32768` is `(65536.0 * 32768.0).round()`.
-fn work_out(operation: String, a: Int, b: Int): Int = {
+fn work_out(operation: String, a: Int, b: Int): Int {
   let quotient = a.to_float() / b.to_float()
   let product = a.to_float() * b.to_float()
   if operation == "round" {
@@ -40,7 +44,7 @@ fn work_out(operation: String, a: Int, b: Int): Int = {
   0
 }
 
-fn check_run(): Result<Unit, WrongAnswer> = {
+fn check_run(): Result<Unit, WrongAnswer> {
   check(half(5) == 2.5)?
   check(half(-3) == -1.5)?
   check(7.to_float() == 7.0)?
@@ -66,7 +70,7 @@ fn check_run(): Result<Unit, WrongAnswer> = {
   check((place(1, 600) * 1000.0).round() == -1995)
 }
 
-fn edges_run(): Unit = {
+fn edges_run(): Unit {
   let given = arguments()
   let operation = given.first().unwrap_or("")
   let a = given.get(1).unwrap_or("0").to_int().unwrap_or(0)

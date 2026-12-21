@@ -4,7 +4,7 @@ import { Box, twin } from lib
 import { Map } from std.collections
 import { print } from std.console
 
-fn run(): Unit = {
+fn run(): Unit {
   let totals: Box<std.collections.Map<String, Int>> = twin(Box { item: ["a": 1], count: 1 })
 
   match shop.run() {

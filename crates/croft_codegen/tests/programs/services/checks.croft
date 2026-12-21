@@ -5,7 +5,7 @@ import { add_twice, total, add_one } from ledger
 
 error WrongAnswer
 
-fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
   if ok {
     Ok(Unit)
   }
@@ -14,12 +14,12 @@ fn check(ok: Bool): Result<Unit, WrongAnswer> = {
 
 // Twice three, then one more.
 @io
-fn seven(): Int = {
+fn seven(): Int {
   add_twice(3)
   add_one()
 }
 
-fn run(): Result<Unit, WrongAnswer> = {
+fn run(): Result<Unit, WrongAnswer> {
   check(seven() == 7)?
   check(total() == 7)?
   check(ledger.add_one() == 8)?
@@ -29,6 +29,10 @@ fn run(): Result<Unit, WrongAnswer> = {
 }
 
 // Calls another operation of its own service by its own name.
-fn first_double(amount: Int): Int = double(amount) * 2
+fn first_double(amount: Int): Int {
+  double(amount) * 2
+}
 
-fn double(amount: Int): Int = amount * 2
+fn double(amount: Int): Int {
+  amount * 2
+}

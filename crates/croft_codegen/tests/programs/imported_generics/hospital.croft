@@ -4,7 +4,7 @@ import { back_total } from back
 import { Beds } from ward
 import { print } from std.console
 
-fn run(): Unit = {
+fn run(): Unit {
   print(first_beds().to_string())
   print(back_total().to_string())
   let pair: Pair<Beds, Int> = Pair { first: Beds { count: 7 }, second: 1 }

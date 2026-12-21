@@ -8,30 +8,32 @@ import { PIECE } from parts
 
 error WrongValue
 
-value Route {
-  path: String where Length(0, 8)
+struct Route {
+  path: String & Length(0, 8)
   most: Int
 }
 
-const ADDED: String where Length(0, 20) = PART + PART
-const BRACED: String where Length(0, 12) = "<{PART}>"
-const CROSS: String where Length(0, 8) = PIECE + "?"
-const LIMITS: List<Route> where Length(0, 2) = [Route { path: ROOT, most: 3 }, Route { path: "/b", most: 4 }]
-const MADE: String where Length(0, 12) = shout()
-const NOISE: String where Length(0, 4) = "hey"
-const PART: String where Length(0, 10) = "abcdefghij"
-const ROOT: String where Length(0, 8) = "/home"
+const ADDED: String & Length(0, 20) = PART + PART
+const BRACED: String & Length(0, 12) = "<{PART}>"
+const CROSS: String & Length(0, 8) = PIECE + "?"
+const LIMITS: List<Route> & Length(0, 2) = [Route { path: ROOT, most: 3 }, Route { path: "/b", most: 4 }]
+const MADE: String & Length(0, 12) = shout()
+const NOISE: String & Length(0, 4) = "hey"
+const PART: String & Length(0, 10) = "abcdefghij"
+const ROOT: String & Length(0, 8) = "/home"
 
-fn shout(): String where Length(0, 12) = NOISE + "!"
+fn shout(): String & Length(0, 12) {
+  NOISE + "!"
+}
 
-fn check(right: Bool): Result<Unit, WrongValue> = {
+fn check(right: Bool): Result<Unit, WrongValue> {
   if right {
     Ok(Unit)
   }
   Err(WrongValue)
 }
 
-fn run(): Result<Unit, WrongValue> = {
+fn run(): Result<Unit, WrongValue> {
   check(ADDED == "abcdefghijabcdefghij")?
   check(BRACED == "<abcdefghij>")?
   check(CROSS == "piece?")?

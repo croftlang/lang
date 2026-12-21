@@ -9,15 +9,17 @@ import { to_bytes, to_text } from std.text
 import { print } from std.console
 
 // What reached the end of the redirect, or the error's name.
-fn landed(answer: Result<Response, HttpError>): String = match answer {
-  Ok(response) -> response.body.to_text()
-  Err(Unreachable) -> "unreachable"
-  Err(TimedOut) -> "timed out"
-  Err(TooLarge) -> "too large"
+fn landed(answer: Result<Response, HttpError>): String {
+  match answer {
+    Ok(response) -> response.body.to_text()
+    Err(Unreachable) -> "unreachable"
+    Err(TimedOut) -> "timed out"
+    Err(TooLarge) -> "too large"
+  }
 }
 
 @export
-fn run() = {
+fn run() {
   let key = ["X-Key": "k"]
   let data = "data".to_bytes()
   print(landed(post("http://SERVER/to/301/same", key, data)))

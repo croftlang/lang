@@ -8,7 +8,7 @@ import { to_int } from std.text
 import { arguments, exit, print, print_error, read_line } from std.console
 
 @export
-fn run(): Unit = {
+fn run(): Unit {
   loop {
     match read_line() {
       Some(line) -> {

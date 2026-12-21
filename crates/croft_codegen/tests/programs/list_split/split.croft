@@ -9,11 +9,11 @@ import { arguments } from std.console
 error WrongAnswer
 
 // One clause of a command, between conjunctions.
-value Clause {
-  tokens: List<String> where Length(0, 6), each Length(0, 8)
+struct Clause {
+  tokens: List<String & Length(0, 8)> & Length(0, 6)
 }
 
-fn check(holds: Bool): Result<Unit, WrongAnswer> = {
+fn check(holds: Bool): Result<Unit, WrongAnswer> {
   if holds {
     Ok(Unit)
   }
@@ -22,14 +22,15 @@ fn check(holds: Bool): Result<Unit, WrongAnswer> = {
 
 // Splits typed input into clauses at each conjunction.
 fn clauses(
-  input: String where Length(0, 24),
-  conjunctions: List<String> where Length(0, 2),
-): List<Clause> where Length(0, 4) =
+  input: String & Length(0, 24),
+  conjunctions: List<String> & Length(0, 2),
+): List<Clause> & Length(0, 4) {
   input.split(" ").split(word -> conjunctions.contains(word)).map(words -> Clause { tokens: words })
+}
 
-fn run(): Result<Unit, WrongAnswer> = {
+fn run(): Result<Unit, WrongAnswer> {
   // Words, split at each conjunction.
-  let words: List<String> where Length(0, 8), each Length(0, 5) =
+  let words: List<String & Length(0, 5)> & Length(0, 8) =
     "take lamp and go north then wait".split(" ")
   let groups = words.split(word -> word == "and" || word == "then")
   check(groups == [["take", "lamp"], ["go", "north"], ["wait"]])?
@@ -54,8 +55,8 @@ fn run(): Result<Unit, WrongAnswer> = {
 
   // A list only known while the program runs, at the shared size.
   let given = arguments().length() + 7
-  let mut counted: List<Int> where Length(0, 12) = []
-  loop (let i where Range(1, given)) {
+  let mut counted: List<Int> & Length(0, 12) = []
+  loop (let i: Int & Range(1, given)) {
     counted = counted.add(i)
   }
   let thirds = counted.split(n -> n % 3 == 0)
@@ -65,10 +66,10 @@ fn run(): Result<Unit, WrongAnswer> = {
 
 // Seventeen groups from a list of sixteen separators, one more than a
 // list of lists has room for at the shared size, so the program stops.
-fn full(): Result<Unit, WrongAnswer> = {
+fn full(): Result<Unit, WrongAnswer> {
   let count = arguments().length() + 15
-  let mut zeros: List<Int> where Length(0, 16) = []
-  loop (let i where Range(0, count)) {
+  let mut zeros: List<Int> & Length(0, 16) = []
+  loop (let i: Int & Range(0, count)) {
     zeros = zeros.add(0)
   }
   let groups = zeros.split(n -> n == 0)

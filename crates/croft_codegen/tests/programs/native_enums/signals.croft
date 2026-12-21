@@ -21,7 +21,7 @@ fn show(light: Light, flash: Flash): Int
 fn last(): Light
 
 @export
-fn run() = {
+fn run() {
   print("{show(Light.Amber, Flash.Steady)}")
   print("{show(Light.Green, Flash.Blinking(3))}")
 

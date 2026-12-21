@@ -6,9 +6,9 @@ module hints
 import { arguments, print } from std.console
 
 @export
-value Note {
+struct Note {
   text: String
-  title: String where Length(1, 40)
+  title: String & Length(1, 40)
   body: String
   stops: List<String>
   count: Int
@@ -21,14 +21,14 @@ enum Stop {
 }
 
 @export
-fn summary(n: Int): String where Length(0, 50) = {
+fn summary(n: Int): String & Length(0, 50) {
   if n > 3 {
     "long one"
   }
   "total"
 }
 
-fn note_for(n: Int, typed: String): Note = {
+fn note_for(n: Int, typed: String): Note {
   if n > 2 {
     Note {
       text: "Leith"
@@ -49,14 +49,14 @@ fn note_for(n: Int, typed: String): Note = {
   }
 }
 
-fn stop_for(n: Int): Stop = {
+fn stop_for(n: Int): Stop {
   if n > 1 {
     Stop.Anchorage
   }
   Stop.Quay(name: "Leith")
 }
 
-fn run(): Unit = {
+fn run(): Unit {
   let all = arguments()
   let n = all.length()
   let note = note_for(n, all.get(0).unwrap_or(""))
