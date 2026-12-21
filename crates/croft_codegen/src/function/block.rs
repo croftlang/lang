@@ -2,12 +2,13 @@
 
 use std::collections::{HashMap, HashSet};
 
+use croft_analysis::types::Resolved;
 use croft_analysis::{Meaning, Type};
 use croft_syntax::ast::{Argument, Expr, ExprKind, Statement};
 
 use super::range::Span;
 use super::{has_contents_constraint, usage, Returns, Writer};
-use crate::names::c_local;
+use crate::names::{c_local, c_name};
 use crate::types::width::{width_for, width_holds};
 
 impl<'g, 'a> Writer<'g, 'a> {
@@ -94,6 +95,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                     ty: written,
                     constraints,
                     value,
+                    ..
                 } => {
                     let ty = self.gen.facts.kept_as(value.id).clone();
 
@@ -313,6 +315,13 @@ impl<'g, 'a> Writer<'g, 'a> {
                     }
                 }
                 Statement::Set(name, value) => {
+                    // A module's `let mut` is a global, set whole and
+                    // checked against its constraints each time.
+                    if let Some(found) = self.gen.facts.module_sets.get(&value.id).cloned() {
+                        self.set_module_let(&found, value);
+                        continue;
+                    }
+
                     if self.measured_set(&name.name, value) {
                         continue;
                     }
@@ -533,7 +542,31 @@ impl<'g, 'a> Writer<'g, 'a> {
         format!("{}: let {name}", self.label)
     }
 
-    /// What `set name` changes: an own field, or a service's `let` name.
+    /// `name = value` for the module `let mut` `found`: its global gets the
+    /// value, which is then checked against its constraints.
+    fn set_module_let(&mut self, found: &Resolved, value: &Expr) {
+        let context = &self.gen.program.contexts[&found.context];
+
+        let Some(decl) = (context.consts.iter()).find(|c| c.name.name == found.name) else {
+            return;
+        };
+
+        let ty = self.gen.constant_type(found);
+        let target = c_name(found);
+        let written = self.gen.model.lower_type(&found.context, None, &decl.ty);
+        let length = self.place_length(&found.name, &decl.constraints, &written);
+        let assigned = self.growing_into(length, |writer| writer.value(value, &ty));
+
+        self.line(format!("{target} = {assigned};"));
+
+        let target = self.typed(target, &ty);
+
+        for constraint in &decl.constraints {
+            self.check_constraint(&target, &ty, constraint, &found.name);
+        }
+    }
+
+    /// What `name = ...` changes: a `let mut` name.
     fn set_target(&self, name: &str) -> (String, Type) {
         if let Some((c, ty)) = self.lookup(name) {
             return (c, ty);

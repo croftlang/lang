@@ -24,23 +24,39 @@ impl<'a> Checker<'a> {
             }
 
             self.check_target(manifest, target, &needed);
+
+            let bindings = (self.bindings(target).into_iter())
+                .filter_map(|((context, name), adapters)| {
+                    let port = Resolved {
+                        context,
+                        name,
+                        kind: SymbolKind::Port,
+                    };
+
+                    adapters.first().map(|adapter| (port, adapter.clone()))
+                })
+                .collect();
+
+            (self.facts.bindings).insert(target.name.name.clone(), bindings);
         }
 
         self.check_adapter_files(manifest);
     }
 
-    /// Each `[adapter.<name>]` table names an adapter of the program's own.
+    /// Each `[adapter.<name>]` table names a module of the program's own
+    /// that holds adapters.
     /// A package's adapters have their tables in the package's croft.toml.
     fn check_adapter_files(&mut self, manifest: &Manifest) {
         for table in &manifest.adapters {
             let declared = (self.program.contexts.values())
                 .filter(|context| !context.is_standard && context.package().is_none())
-                .flat_map(|context| &context.adapters)
-                .any(|adapter| adapter.name.name == table.name.name);
+                .any(|context| {
+                    context.name.name == table.name.name && !context.adapters.is_empty()
+                });
 
             if !declared {
                 let message = format!(
-                    "croft.toml has `[adapter.{}]`, but the program declares no adapter called `{}`",
+                    "croft.toml has `[adapter.{}]`, but the program has no module called `{}` with `@adapter` functions",
                     table.name.name, table.name.name
                 );
 
@@ -49,97 +65,116 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// A target's `main` names a service's operation, where the program
-    /// starts, so it takes no parameters. It's where the program starts,
-    /// not a caller, so it may name one its service doesn't export.
+    /// A target's `main` names a function, where the program starts, so it
+    /// takes no parameters. It's where the program starts, not a caller, so
+    /// it may name one its module doesn't export.
     fn check_main(&mut self, main: &Identifier) {
-        if let Some(service) = self.find_quietly(main, SymbolKind::Service) {
-            let example = self.first_operation(&service).unwrap_or("run");
-
-            let message = format!(
-                "`main` names an operation, such as `{}.{example}`, not the service `{}`",
-                main.name, main.name
-            );
-
-            self.error(message, main.span);
-            return;
-        }
-
         let path = to_path(main);
-        let Some(operation) = self.find_anywhere(&path, SymbolKind::Operation, "an operation")
-        else {
+
+        let Some(function) = self.find_anywhere(&path, SymbolKind::Function, "a function") else {
             return;
         };
 
-        let context = &self.program.contexts[&operation.context];
+        let context = &self.program.contexts[&function.context];
 
-        let Some(decl) = (context.functions.iter()).find(|f| f.name.name == operation.name) else {
+        let Some(decl) = (context.functions.iter()).find(|f| f.name.name == function.name) else {
             return;
         };
 
         if decl.parameters.as_ref().is_some_and(|p| !p.is_empty()) {
             self.error(
-                format!("the main operation `{}` must take no parameters", main.name),
+                format!("the main function `{}` must take no parameters", main.name),
                 main.span,
             );
         }
     }
 
-    /// The name of the first operation `service` declares, for messages.
-    fn first_operation(&self, service: &Resolved) -> Option<&'a str> {
-        let context = self.program.contexts.get(&service.context)?;
-
-        (context.services.iter())
-            .filter(|part| part.name.name == service.name)
-            .flat_map(|part| &part.operations)
-            .map(|operation| operation.name.name.as_str())
-            .next()
-    }
-
-    /// Each adapter a target binds is for the port it is bound to, no port is
-    /// bound twice, and every port in `needed` has an adapter.
+    /// Each module a target lists in `adapters` is one with adapters, and
+    /// each port the program calls has exactly one adapter among them. The
+    /// console's ports have the standard adapters unless a listed module
+    /// adapts one itself.
     fn check_target(
         &mut self,
         manifest: &Manifest,
         target: &TargetConfig,
         needed: &BTreeSet<(String, String)>,
     ) {
-        let mut bound = BTreeSet::new();
-
-        for (port_name, adapter_name) in &target.adapters {
-            let Some(port) = self.find_anywhere(&to_path(port_name), SymbolKind::Port, "a port")
-            else {
-                continue;
-            };
-
-            if port.context == CONSOLE_CONTEXT {
-                let message = format!("`{}` is built in, so it needs no adapter", port_name.name);
-                self.error(message, port_name.span);
-                continue;
-            }
-
-            if !bound.insert((port.context.clone(), port.name.clone())) {
+        for module in &target.adapters {
+            let Some(context) = self.program.contexts.get(&module.name) else {
                 let message = format!(
-                    "port `{}` already has an adapter on target `{}`",
-                    port.name, target.name.name
+                    "target `{}` lists `{}` in `adapters`, but there's no module called `{}`",
+                    target.name.name, module.name, module.name
                 );
 
-                self.error(message, port_name.span);
-            }
-
-            let Some(adapter) =
-                self.find_anywhere(&to_path(adapter_name), SymbolKind::Adapter, "an adapter")
-            else {
+                self.error(message, module.span);
                 continue;
             };
 
-            let context = &self.program.contexts[&adapter.context];
+            if context.adapters.is_empty() {
+                let message = format!(
+                    "target `{}` lists `{}` in `adapters`, but `{}` has no `@adapter` functions",
+                    target.name.name, module.name, module.name
+                );
 
-            let decl = context
-                .adapters
-                .iter()
-                .find(|a| a.name.name == adapter.name)
-                .expect("a resolved adapter");
+                self.error(message, module.span);
+                continue;
+            }
+
+            let package = context.package().map(str::to_string);
+            self.check_machine(manifest, target, &module.name, package, module);
+        }
+
+        let bound = self.bindings(target);
+
+        for (port, adapters) in &bound {
+            if adapters.len() < 2 {
+                continue;
+            }
+
+            let names: Vec<String> = (adapters.iter())
+                .map(|adapter| format!("`{}.{}`", adapter.context, adapter.name))
+                .collect();
+
+            let message = format!(
+                "port `{}.{}` has more than one adapter on target `{}`: {}",
+                port.0,
+                port.1,
+                target.name.name,
+                and_list(&names)
+            );
+
+            self.error(message, target.name.span);
+        }
+
+        let supplied = |(context, _): &&(String, String)| context != CONSOLE_CONTEXT;
+
+        for (context, port) in needed.iter().filter(supplied) {
+            if bound.contains_key(&(context.clone(), port.clone())) {
+                continue;
+            }
+
+            let message = format!(
+                "target `{}` has no adapter for port `{context}.{port}`: list a module with an \
+                 `@adapter({context}.{port})` function in its `adapters`",
+                target.name.name
+            );
+
+            self.error(message, target.name.span);
+        }
+    }
+
+    /// The adapters in the modules `target` lists, by the port each fills.
+    pub(crate) fn bindings(
+        &self,
+        target: &TargetConfig,
+    ) -> std::collections::BTreeMap<(String, String), Vec<Resolved>> {
+        let mut bound: std::collections::BTreeMap<(String, String), Vec<Resolved>> =
+            std::collections::BTreeMap::new();
+
+        for module in &target.adapters {
+            let Some(context) = self.program.contexts.get(&module.name) else {
+                continue;
+            };
 
             let scope = Scope {
                 context,
@@ -148,31 +183,22 @@ impl<'a> Checker<'a> {
                 instance: None,
             };
 
-            if self.resolve(&scope, &decl.port).as_ref() != Some(&port) {
-                let message = format!(
-                    "adapter `{}` is for port `{}`, not `{}`",
-                    adapter.name,
-                    decl.port.text(),
-                    port.name
-                );
+            for adapter in &context.adapters {
+                let Some(port) = self.find_path(&scope, &adapter.port) else {
+                    continue;
+                };
 
-                self.error(message, adapter_name.span);
+                let found = Resolved {
+                    context: context.name.name.clone(),
+                    name: adapter.name.name.clone(),
+                    kind: SymbolKind::Adapter,
+                };
+
+                (bound.entry((port.context, port.name)).or_default()).push(found);
             }
-
-            let package = context.package().map(str::to_string);
-            self.check_machine(manifest, target, &adapter.name, package, adapter_name);
         }
 
-        let supplied = |(context, _): &&(String, String)| context != CONSOLE_CONTEXT;
-
-        for (_, port) in needed.difference(&bound).filter(supplied) {
-            let message = format!(
-                "target `{}` has no adapter for port `{port}`",
-                target.name.name
-            );
-
-            self.error(message, target.name.span);
-        }
+        bound
     }
 
     /// An adapter whose `[adapter.<name>]` table has C for some machines

@@ -43,21 +43,27 @@ value Time {
 
 // Where today's date and the time come from, and how to wait.
 @export
-port Clock {
-  fn today(): Date
-  fn now(): Time
+@port
+fn today(): Date
 
-  // Waits `milliseconds` before carrying on. A task gives up its turn
-  // while it waits, so the other tasks run. Anywhere else the whole
-  // program waits.
-  fn wait(milliseconds: Int where Range(0, 2147483647)): Unit
+@export
+@port
+fn now(): Time
 
-  // Milliseconds since the program first used the clock, on a steady
-  // clock that changes to the time of day don't move. It's for measuring
-  // how long something took, not for telling the time, and it starts
-  // again from 0 after about 24 days.
-  fn elapsed(): Int
-}
+// Waits `milliseconds` before carrying on. A task gives up its turn
+// while it waits, so the other tasks run. Anywhere else the whole
+// program waits.
+@export
+@port
+fn wait(milliseconds: Int where Range(0, 2147483647)): Unit
+
+// Milliseconds since the program first used the clock, on a steady
+// clock that changes to the time of day don't move. It's for measuring
+// how long something took, not for telling the time, and it starts
+// again from 0 after about 24 days.
+@export
+@port
+fn elapsed(): Int
 
 // How many days `to` is after `from`: negative when it is before.
 @export
@@ -128,15 +134,3 @@ fn month_of(index: Int): Int = {
   index - 9
 }
 
-// The machine's clock, in its own time zone, through C's time and
-// localtime. A machine that can't tell the time, such as one with no
-// clock, gives 1 January 1970 at midnight. A leap second is given as 59.
-// It waits and measures with POSIX's steady clock, or with C's clock on
-// machines without one.
-@export
-adapter SystemClock for Clock {
-  fn today() = native croft_time_today()
-  fn now() = native croft_time_now()
-  fn wait(milliseconds) = native croft_time_wait(milliseconds)
-  fn elapsed() = native croft_time_elapsed()
-}

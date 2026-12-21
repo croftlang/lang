@@ -3,7 +3,7 @@
 mod arguments;
 mod behaviour;
 mod block;
-mod boundary;
+mod channel;
 mod constraints;
 mod contract;
 mod data;
@@ -16,7 +16,6 @@ mod postfix;
 mod primary;
 mod removed;
 mod repeat;
-mod service;
 #[cfg(test)]
 mod tests;
 mod tokens;

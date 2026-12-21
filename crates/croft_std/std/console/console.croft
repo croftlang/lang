@@ -1,58 +1,60 @@
-// std.console: the command line a program runs from.
+// std.console: the command line a program runs from. Every target fills
+// these ports itself, unless a module its croft.toml lists in `adapters`
+// fills one, such as a test target that keeps what's printed.
 module console
 
-// Text to and from whoever runs the program.
+// Prints the text to whoever runs the program and starts a new line.
 @export
-port Console {
-  // Prints the text and starts a new line.
-  fn print(text: String): Unit
+@port
+fn print(text: String): Unit
 
-  // Writes the text as it is, without starting a new line. It goes out
-  // in order with what `print` writes: at the next `print`, before the
-  // next `read_line`, or when the program ends.
-  fn write(text: String): Unit
-
-  // Writes the bytes as they are, for output that isn't text, such as an
-  // image, in order with what `print` and `write` write. Where the output
-  // is a screen, such as the ZX Spectrum's, each byte shows as the
-  // character with that code, if the machine has one.
-  fn write_bytes(bytes: Bytes): Unit
-
-  // Prints the text and starts a new line on the error output, kept
-  // apart from what `print` writes.
-  fn print_error(text: String): Unit
-
-  // The next line of input, without its "\n" or "\r\n", or None at the
-  // end of the input. Targets with nothing to read give None. A line is
-  // never cut short: one longer than a string stops the program.
-  fn read_line(): Option<String>
-}
-
-// The words the program was run with, after its own name.
+// Writes the text as it is, without starting a new line. It goes out in
+// order with what `print` writes: at the next `print`, before the next
+// `read_line`, or when the program ends.
 @export
-port Arguments {
-  // Each of them, in order. Targets without a command line, such as
-  // the ZX Spectrum, give an empty list. None is ever cut short: an
-  // argument longer than a string, or more arguments than the list
-  // holds, stops the program.
-  fn all(): List<String>
-}
+@port
+fn write(text: String): Unit
 
-// The variables the program was run with, such as HOME or PATH.
+// Writes the bytes as they are, for output that isn't text, such as an
+// image, in order with what `print` and `write` write. Where the output is
+// a screen, such as the ZX Spectrum's, each byte shows as the character
+// with that code, if the machine has one.
 @export
-port Environment {
-  // The value of the variable with this name, or None when it isn't
-  // set. Targets without variables give None. A name that no variable
-  // can have, being empty, longer than 127 characters, or holding "="
-  // or a NUL byte, gives None. A value is never cut short: one longer
-  // than a string stops the program.
-  fn get(name: String): Option<String>
-}
+@port
+fn write_bytes(bytes: Bytes): Unit
 
-// The running program itself.
+// Prints the text and starts a new line on the error output, kept apart
+// from what `print` writes.
 @export
-port Process {
-  // Stops the program at once with this exit code: 0 for success,
-  // anything else for a failure. Nothing after the call runs.
-  fn exit(code: Int where Range(0, 255)): Unit
-}
+@port
+fn print_error(text: String): Unit
+
+// The next line of input, without its "\n" or "\r\n", or None at the end
+// of the input. Targets with nothing to read give None. A line is never
+// cut short: one longer than a string stops the program.
+@export
+@port
+fn read_line(): Option<String>
+
+// The words the program was run with, after its own name, in order.
+// Targets without a command line, such as the ZX Spectrum, give an empty
+// list. None is ever cut short: an argument longer than a string, or more
+// arguments than the list holds, stops the program.
+@export
+@port
+fn arguments(): List<String>
+
+// The value of the variable the program was run with that has this name,
+// such as HOME or PATH, or None when it isn't set. Targets without
+// variables give None. A name that no variable can have, being empty,
+// longer than 127 characters, or holding "=" or a NUL byte, gives None. A
+// value is never cut short: one longer than a string stops the program.
+@export
+@port
+fn environment_variable(name: String): Option<String>
+
+// Stops the program at once with this exit code: 0 for success, anything
+// else for a failure. Nothing after the call runs.
+@export
+@port
+fn exit(code: Int where Range(0, 255)): Unit

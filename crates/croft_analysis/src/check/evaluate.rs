@@ -458,7 +458,9 @@ impl<'a> Checker<'a> {
             .iter()
             .find(|f| f.name.name == found.name)?;
 
-        if !function.type_parameters.is_empty() {
+        // Only pure functions are worked out: one marked `@io` can reach
+        // the outside world, whose answers aren't known until it runs.
+        if !function.type_parameters.is_empty() || self.counts_as_io(&found.context, function) {
             return None;
         }
 
@@ -721,6 +723,11 @@ impl<'a> Checker<'a> {
             .iter()
             .find(|c| c.name.name == found.name)?;
 
+        // A module's `let mut` only starts with its value.
+        if constant.mutable {
+            return None;
+        }
+
         self.known_at(&owner, &Bindings::new(), &constant.value, depth)
     }
 
@@ -783,8 +790,8 @@ impl<'a> Checker<'a> {
     }
 }
 
-/// Functions are pure, so calling one with known arguments
-/// can be worked out; services cannot, since they use ports.
+/// A function with known arguments can be worked out when it's pure, which
+/// `known_call_at` checks on its declaration.
 fn is_pure_function(found: &Resolved) -> bool {
     matches!(found.kind, SymbolKind::Function)
 }

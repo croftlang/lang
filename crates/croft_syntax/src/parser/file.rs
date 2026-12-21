@@ -7,12 +7,20 @@
 //! such as `@export`.
 
 use super::behaviour::Owner;
-use super::types::ImportedList;
+use super::channel::snake_case;
 use super::{ParseResult, Parser};
-use crate::ast::{ContextDecl, ContextItem, Decorator, File, Identifier, ImportDecl, Path};
+use crate::ast::{
+    ContextDecl, ContextItem, Decorator, File, FunctionKind, Identifier, ImportDecl, Path,
+};
 use crate::keyword::Keyword;
 use crate::span::Diagnostic;
 use crate::token::TokenKind;
+
+/// Every decorator Croft knows.
+const DECORATORS: [&str; 6] = ["export", "port", "adapter", "signature", "task", "io"];
+
+/// The decorators that say what a function is. A function has at most one.
+const FUNCTION_KINDS: [&str; 4] = ["port", "adapter", "signature", "task"];
 
 /// What an old `export { ... }` list gets: the decorator replaced it.
 pub(super) const EXPORT_LIST_REMOVED: &str =
@@ -109,8 +117,15 @@ impl Parser {
         {
             ContextItem::Channel(self.parse_channel()?)
         } else {
-            self.parse_keyword_item(module)?
+            self.parse_keyword_item(module, &decorators)?
         };
+
+        if !matches!(item, ContextItem::Function(_) | ContextItem::Signature(_)) {
+            if let Some(decorator) = decorators.iter().find(|d| d.name.name != "export") {
+                let message = format!("`@{}` goes on a `fn`", decorator.name.name);
+                return Err(Diagnostic::new(message, decorator.name.span));
+            }
+        }
 
         let mut items = vec![item];
 
@@ -134,7 +149,11 @@ impl Parser {
     }
 
     /// A declaration that starts with its keyword.
-    fn parse_keyword_item(&mut self, module: &str) -> ParseResult<ContextItem> {
+    fn parse_keyword_item(
+        &mut self,
+        module: &str,
+        decorators: &[Decorator],
+    ) -> ParseResult<ContextItem> {
         let TokenKind::Keyword(keyword) = self.peek().kind else {
             return Err(self
                 .misplaced_in_file()
@@ -148,11 +167,8 @@ impl Parser {
             Keyword::Error => ContextItem::Error(self.parse_error()?),
             Keyword::Const => ContextItem::Const(self.parse_const()?),
             Keyword::Constraint => ContextItem::Constraint(self.parse_constraint()?),
-            Keyword::Signature => ContextItem::Signature(self.parse_signature_declaration()?),
-            Keyword::Fn => ContextItem::Function(self.parse_function(Owner::Context(module))?),
-            Keyword::Service => ContextItem::Service(self.parse_service()?),
-            Keyword::Port => ContextItem::Port(self.parse_port()?),
-            Keyword::Adapter => ContextItem::Adapter(self.parse_adapter()?),
+            Keyword::Let => ContextItem::Const(self.parse_module_let()?),
+            Keyword::Fn => self.parse_decorated_function(module, decorators)?,
             _ => {
                 return Err(self
                     .misplaced_in_file()
@@ -183,17 +199,28 @@ impl Parser {
                 Vec::new()
             };
 
-            if name.name != "export" {
+            if !DECORATORS.contains(&name.name.as_str()) {
                 let message = format!(
-                    "there's no decorator `@{}`: the only one is `@export`",
+                    "there's no decorator `@{}`: they're `@export`, `@port`, `@adapter(...)`, \
+                     `@signature`, `@task` and `@io`",
                     name.name
                 );
 
                 return Err(Diagnostic::new(message, name.span));
             }
 
-            if !arguments.is_empty() {
-                let message = "`@export` takes no arguments";
+            if name.name == "adapter" {
+                let port = (arguments.len() == 1)
+                    .then(|| arguments[0].as_path())
+                    .flatten();
+
+                if port.is_none_or(|port| port.segments.len() < 2) {
+                    let message = "`@adapter` names the port function it fills, with its \
+                                   module in front: `@adapter(console.print)`";
+                    return Err(Diagnostic::new(message, name.span));
+                }
+            } else if !arguments.is_empty() {
+                let message = format!("`@{}` takes no arguments", name.name);
                 return Err(Diagnostic::new(message, name.span));
             }
 
@@ -212,11 +239,114 @@ impl Parser {
         Ok(decorators)
     }
 
+    /// A `fn` with the decorators above it, which say what it is: a port
+    /// function or named signature, with no body, or a function with one.
+    fn parse_decorated_function(
+        &mut self,
+        module: &str,
+        decorators: &[Decorator],
+    ) -> ParseResult<ContextItem> {
+        let mut function = self.parse_function(Owner::Context(module))?;
+        function.decorators = decorators.to_vec();
+
+        let kinds: Vec<&Decorator> = (decorators.iter())
+            .filter(|d| FUNCTION_KINDS.contains(&d.name.name.as_str()))
+            .collect();
+
+        if let [first, second, ..] = kinds.as_slice() {
+            let message = format!(
+                "a function can't be both `@{}` and `@{}`",
+                first.name.name, second.name.name
+            );
+
+            return Err(Diagnostic::new(message, second.name.span));
+        }
+
+        let name = &function.name.name;
+
+        if function.has("signature") {
+            function.kind = FunctionKind::Signature;
+            return Ok(ContextItem::Signature(
+                self.check_named_signature(function)?,
+            ));
+        }
+
+        if function.has("port") {
+            if let Some(body) = &function.body {
+                let message = format!(
+                    "a port function has no body, since each target's adapter gives it one: \
+                     take `= ...` off `{name}`"
+                );
+
+                return Err(Diagnostic::new(message, body.span));
+            }
+
+            if !function.type_parameters.is_empty() {
+                let message = format!("port function `{name}` can't have type parameters");
+                return Err(Diagnostic::new(message, function.name.span));
+            }
+        }
+
+        if function.has("task") && function.return_type.is_some() {
+            let message = format!("task `{name}` gives back nothing, so it has no result type");
+            return Err(Diagnostic::new(message, function.name.span));
+        }
+
+        Ok(ContextItem::Function(function))
+    }
+
+    /// `let mut score: Int where Range(0, 999) = 0` at module level: a value
+    /// the module's functions may change. A module's own values that never
+    /// change are constants.
+    fn parse_module_let(&mut self) -> ParseResult<crate::ast::ConstDecl> {
+        let doc = self.doc();
+        let span = self.span();
+
+        self.expect_keyword(Keyword::Let)?;
+
+        if !self.check_word("mut") {
+            let message = "a module-level `let` needs `mut`: write `let mut` for a value its \
+                           functions change, or `const` for one that never changes";
+            return Err(Diagnostic::new(message, span));
+        }
+
+        self.advance();
+
+        let name = self.expect_identifier()?;
+
+        if !self.check(&TokenKind::Colon) {
+            let message = format!(
+                "a module's `let mut` says its type: `let mut {}: Int = ...`",
+                name.name
+            );
+
+            return Err(Diagnostic::new(message, self.span()));
+        }
+
+        self.advance();
+
+        let ty = self.parse_type()?;
+        let constraints = self.parse_constraints()?;
+
+        self.expect(&TokenKind::Equal)?;
+
+        let value = self.parse_expression()?;
+
+        Ok(crate::ast::ConstDecl {
+            doc,
+            name,
+            ty,
+            constraints,
+            value,
+            mutable: true,
+        })
+    }
+
     /// `import { EnemyId, Room.EnemyDefeated } from Dungeon`
     pub(super) fn parse_import(&mut self) -> ParseResult<ImportDecl> {
         self.expect_keyword(Keyword::Import)?;
 
-        let names = self.parse_imported_names(ImportedList::Import)?;
+        let names = self.parse_imported_names()?;
 
         self.expect_word("from")?;
 
@@ -299,9 +429,6 @@ fn declared_name(item: &ContextItem) -> Option<&Identifier> {
         ContextItem::Constraint(constraint) => &constraint.name,
         ContextItem::Signature(signature) => &signature.name,
         ContextItem::Function(function) => &function.name,
-        ContextItem::Service(service) => &service.name,
-        ContextItem::Port(port) => &port.name,
-        ContextItem::Adapter(adapter) => &adapter.name,
         ContextItem::Channel(channel) => &channel.name,
     };
 
@@ -313,21 +440,6 @@ fn declared_name(item: &ContextItem) -> Option<&Identifier> {
 pub fn is_module_name(name: &str) -> bool {
     name.starts_with(|c: char| c.is_ascii_lowercase())
         && (name.chars()).all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
-}
-
-/// `name` in snake_case, for a message: `ferry_routes` for `FerryRoutes`.
-fn snake_case(name: &str) -> String {
-    let mut snake = String::new();
-
-    for (index, c) in name.chars().enumerate() {
-        if c.is_ascii_uppercase() && index > 0 && !snake.ends_with('_') {
-            snake.push('_');
-        }
-
-        snake.push(c.to_ascii_lowercase());
-    }
-
-    snake.replace('-', "_")
 }
 
 /// Whether `kind` is the identifier `word`.

@@ -175,13 +175,11 @@ pub fn find_at(state: &ProjectState, id: SourceId, line: u32, column: u32) -> Op
         }
     }
 
-    // A service or adapter written in parts names itself again at the top
-    // of each part's file: `service Booking`, `adapter FixedClock for Clock`.
+    // An adapter's function names the adapter.
     for context in state.analysis.program.contexts.values() {
-        let services = context.services.iter().map(|service| &service.name);
         let adapters = context.adapter_parts.iter().map(|part| &part.name);
 
-        for part in services.chain(adapters) {
+        for part in adapters {
             if !at(part.span, &part.name) {
                 continue;
             }
@@ -223,17 +221,7 @@ fn context_names(state: &ProjectState) -> impl Iterator<Item = (String, Span)> +
         .flat_map(|c| &c.imports)
         .map(|import| (import.from.text(), import.from.span()));
 
-    // `std.files` in `calls { Files } from std.files`, in an operation or a
-    // service part's shared `calls`.
-    let called = (program.contexts.values())
-        .flat_map(|c| {
-            let functions = c.functions.iter().flat_map(|f| &f.calls);
-            functions.chain(c.services.iter().flat_map(|s| &s.calls))
-        })
-        .filter_map(|called| called.from.as_ref())
-        .map(|from| (from.text(), from.span()));
-
-    declared.chain(used).chain(called)
+    declared.chain(used)
 }
 
 /// Where a declaration's name is written. `written` is the name as used:
@@ -544,8 +532,6 @@ fn describe(state: &ProjectState, target: &Resolved, written: &str) -> Option<St
     let is_variant = target.kind == SymbolKind::Enum && last_part(&target.name) != written;
 
     let header = match target.kind {
-        SymbolKind::Service => service_outline(state, target)?,
-        SymbolKind::Adapter => adapter_outline(state, target)?,
         kind => declaration_text(text, span.line, kind, is_variant),
     };
 
@@ -806,78 +792,6 @@ fn declaration_text(text: &str, line: u32, kind: SymbolKind, is_variant: bool) -
     }
 
     written.join("\n")
-}
-
-/// An adapter with its fields and its operations' signatures, from every
-/// file it is written in.
-fn adapter_outline(state: &ProjectState, target: &Resolved) -> Option<String> {
-    let context = state.analysis.program.contexts.get(&target.context)?;
-    let adapter = (context.adapters.iter()).find(|a| a.name.name == target.name)?;
-
-    let mut lines = vec![format!(
-        "adapter {} for {} {{",
-        target.name,
-        adapter.port.text()
-    )];
-
-    for field in &adapter.fields {
-        let Some(text) = state.text(field.name.span.source) else {
-            continue;
-        };
-
-        let line = text.lines().nth(field.name.span.line as usize - 1)?;
-        lines.push(format!("  {}", strip_comment(line).trim()));
-    }
-
-    for operation in &adapter.operations {
-        let Some(text) = state.text(operation.name.span.source) else {
-            continue;
-        };
-
-        let line = operation.name.span.line;
-        let written = declaration_text(text, line, SymbolKind::Operation, false);
-        lines.extend(written.lines().map(|line| format!("  {line}")));
-    }
-
-    lines.push("}".to_string());
-
-    Some(lines.join("\n"))
-}
-
-/// A service with its operations' signatures, from every file it is written in.
-fn service_outline(state: &ProjectState, target: &Resolved) -> Option<String> {
-    let context = state.analysis.program.contexts.get(&target.context)?;
-    let mut lines = vec![format!("service {} {{", target.name)];
-
-    let parts = || (context.services.iter()).filter(|part| part.name.name == target.name);
-    let exports: Vec<&str> = (parts().flat_map(|part| &part.exports))
-        .map(|name| name.name.as_str())
-        .collect();
-
-    let operations = parts().flat_map(|part| &part.operations);
-
-    for operation in operations {
-        let Some(text) = state.text(operation.name.span.source) else {
-            continue;
-        };
-
-        let exported = exports.contains(&operation.name.name.as_str());
-        let decorator = if exported { "@export " } else { "" };
-
-        let line = operation.name.span.line;
-        let written = declaration_text(text, line, SymbolKind::Operation, false);
-
-        for (index, line) in written.lines().enumerate() {
-            match index {
-                0 => lines.push(format!("  {decorator}{line}")),
-                _ => lines.push(format!("  {line}")),
-            }
-        }
-    }
-
-    lines.push("}".to_string());
-
-    Some(lines.join("\n"))
 }
 
 /// A parameter as written from `column` (counted from 1) of `line`, up to

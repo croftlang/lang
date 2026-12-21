@@ -36,27 +36,6 @@ pub fn each_constraint_use(file: &mut File, each: &mut dyn FnMut(&str, &mut Cons
                     in_expr(&mut constraint.body, &mut each);
                 }
                 ContextItem::Function(function) => in_function(function, &mut each),
-                ContextItem::Service(service) => {
-                    for operation in &mut service.operations {
-                        in_function(operation, &mut each);
-                    }
-
-                    for signature in &mut service.signatures {
-                        in_function(signature, &mut each);
-                    }
-                }
-                ContextItem::Port(port) => {
-                    for operation in &mut port.operations {
-                        in_function(operation, &mut each);
-                    }
-                }
-                ContextItem::Adapter(adapter) => {
-                    in_fields(&mut adapter.fields, &mut each);
-
-                    for operation in &mut adapter.operations {
-                        in_function(operation, &mut each);
-                    }
-                }
                 ContextItem::Channel(channel) => {
                     channel.constraints.iter_mut().for_each(&mut each);
                 }

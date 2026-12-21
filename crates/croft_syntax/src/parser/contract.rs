@@ -1,16 +1,28 @@
 //! A contract block: the braces between a signature and its body.
 
-use super::types::ImportedList;
 use super::{ParseResult, Parser};
 use crate::ast::{CalledPort, Expr, Parameter};
 use crate::keyword::Keyword;
 use crate::span::Diagnostic;
 use crate::token::TokenKind;
 
+/// The keywords only a body's statements start with.
+const STATEMENTS: [Keyword; 5] = [
+    Keyword::Let,
+    Keyword::Loop,
+    Keyword::Break,
+    Keyword::Spawn,
+    Keyword::If,
+];
+
+/// What an old `calls { ... }` list gets: port functions are called by name.
+pub(super) const CALLS_REMOVED: &str = "`calls` was removed from Croft: call a port function by \
+     its name, such as `print(text)`, from a function marked `@io`";
+
 impl Parser {
     /// A contract block, the braces between a signature and its body:
-    /// contract lines such as `from != to`, constraints on parameters, and
-    /// the ports the body `calls`, one per line. Left out when empty.
+    /// contract lines such as `from != to` and constraints on parameters,
+    /// one per line. Left out when empty.
     /// `signature` is the declaration as written up to the braces,
     /// `fn f(...): Int`, for the message given when a body was written
     /// there without `=`.
@@ -19,7 +31,7 @@ impl Parser {
         mut parameters: Option<&mut Vec<Parameter>>,
         signature: impl Fn() -> String,
     ) -> ParseResult<(Vec<Expr>, Vec<CalledPort>)> {
-        let (mut preconditions, mut calls) = (Vec::new(), Vec::new());
+        let (mut preconditions, calls) = (Vec::new(), Vec::new());
 
         if !self.eat(&TokenKind::LeftBrace) {
             return Ok((preconditions, calls));
@@ -32,8 +44,8 @@ impl Parser {
             self.reject_statement(lines, &signature)?;
             lines += 1;
 
-            if self.check_keyword(Keyword::Calls) {
-                calls.extend(self.parse_calls()?);
+            if self.check_word("calls") && self.peek_nth(1).kind == TokenKind::LeftBrace {
+                return Err(Diagnostic::new(CALLS_REMOVED, self.span()));
             } else if self.peek_nth(1).kind == TokenKind::Keyword(Keyword::Where) {
                 self.parse_parameter_constraints(parameters.as_deref_mut())?;
             } else {
@@ -46,63 +58,35 @@ impl Parser {
         Ok((preconditions, calls))
     }
 
-    /// `calls { Keyboard as keyboard } from Dungeon`: the ports a body may
-    /// call, named as `import` names them. `from` is left out for a port the code
-    /// can already see, and must be on the same line, since the next line of a
-    /// contract may start with a parameter called `from`.
-    pub(super) fn parse_calls(&mut self) -> ParseResult<Vec<CalledPort>> {
-        self.expect_keyword(Keyword::Calls)?;
-
-        if !self.check(&TokenKind::LeftBrace) {
-            let example = match &self.peek().kind {
-                TokenKind::Identifier(name) => name.clone(),
-                _ => "Screen, Keyboard".to_string(),
-            };
-
-            let message = format!("the ports a body calls go in braces: `calls {{ {example} }}`");
-            return Err(Diagnostic::new(message, self.span()));
-        }
-
-        let names = self.parse_imported_names(ImportedList::Calls)?;
-        let mut from = None;
-
-        if self.check_word("from") && !self.peek().newline_before {
-            self.advance();
-            from = Some(self.parse_path()?);
-        }
-
-        let calls = names
-            .into_iter()
-            .map(|name| CalledPort {
-                name,
-                from: from.clone(),
-            })
-            .collect();
-
-        Ok(calls)
-    }
-
-    /// A statement only a body holds, such as `let` or `set`, means the body
+    /// A statement only a body holds, such as `let` or `x = 1`, means the body
     /// was written straight after the signature without `=`, so the braces
     /// read as the contract block. `lines` counts the contract lines before it.
     fn reject_statement(&self, lines: usize, signature: &impl Fn() -> String) -> ParseResult<()> {
-        let TokenKind::Keyword(keyword) = &self.peek().kind else {
-            return Ok(());
+        // An assignment, `total = 1`, or the old `set total = 1`.
+        let next = &self.peek_nth(1).kind;
+        let assigns = matches!(self.peek().kind, TokenKind::Identifier(_))
+            && (*next == TokenKind::Equal
+                || self.check_word("set") && matches!(next, TokenKind::Identifier(_)));
+
+        let statement = match &self.peek().kind {
+            TokenKind::Keyword(keyword) => STATEMENTS.contains(keyword),
+            _ => assigns,
         };
 
-        let statements = [
-            Keyword::Let,
-            Keyword::Set,
-            Keyword::Loop,
-            Keyword::Break,
-            Keyword::Spawn,
-            Keyword::If,
-        ];
-
-        if !statements.contains(keyword) {
+        if !statement {
             return Ok(());
         }
 
+        self.contract_body_error(lines, signature)
+    }
+
+    /// The error for a body written straight after the signature without
+    /// `=`, which the parser read as the contract block.
+    fn contract_body_error(
+        &self,
+        lines: usize,
+        signature: &impl Fn() -> String,
+    ) -> ParseResult<()> {
         let block = "`{ ... }` straight after the signature is the contract block, which holds constraints, not a body";
         let signature = signature();
 
@@ -119,12 +103,10 @@ impl Parser {
     }
 
     /// The ports a body calls were once listed with `uses`, so the old
-    /// word gets an error that names the new one.
+    /// word gets the error `calls` gets.
     pub(super) fn reject_uses(&mut self) -> ParseResult<()> {
-        if self.check_word("uses") {
-            let message =
-                "the ports a body calls are listed with `calls`: `calls { Screen, Keyboard }`";
-            return Err(Diagnostic::new(message, self.span()));
+        if self.check_word("uses") && self.peek_nth(1).kind == TokenKind::LeftBrace {
+            return Err(Diagnostic::new(CALLS_REMOVED, self.span()));
         }
 
         Ok(())

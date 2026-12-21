@@ -1,0 +1,224 @@
+//! Decorators, port and adapter functions, `let mut` and assignment, and
+//! the errors for the services, ports, adapters, `calls` and `set` they
+//! replaced.
+
+use super::{only_context, parse_error, parse_ok, statements};
+use crate::ast::{ContextItem, ExprKind, FunctionKind, Statement};
+
+#[test]
+fn reads_decorators_on_one_line_or_stacked() {
+    let source = "module console\n@export @port\nfn print(text: String)\n\n@io\n@export\nfn greet() = print(\"hi\")\n";
+    let file = parse_ok(source);
+    let items = &only_context(&file).items;
+
+    let ContextItem::Function(print) = &items[0] else {
+        panic!("expected a function")
+    };
+
+    assert!(print.has("port") && print.has("export"));
+    assert!(print.body.is_none());
+    assert!(matches!(&items[1], ContextItem::Export(_)));
+
+    let ContextItem::Function(greet) = &items[2] else {
+        panic!("expected a function")
+    };
+
+    assert!(greet.has("io") && greet.is_marked_io());
+}
+
+#[test]
+fn reads_the_port_an_adapter_fills() {
+    let source = "module posix\n@adapter(console.print)\nfn print(text: String) = native posix_print(text)\n";
+    let file = parse_ok(source);
+
+    let [ContextItem::Function(adapter)] = &only_context(&file).items[..] else {
+        panic!("expected a function")
+    };
+
+    assert_eq!(
+        adapter.adapted_port().map(|p| p.text()),
+        Some("console.print".to_string())
+    );
+    assert!(adapter.is_marked_io());
+}
+
+#[test]
+fn reads_a_named_signature_and_a_task() {
+    let source = "module site\n@io @signature\nfn Handler(request: Request): Response\n\n@task\nfn quote(route: Route) = Unit\n";
+    let file = parse_ok(source);
+    let items = &only_context(&file).items;
+
+    let ContextItem::Signature(handler) = &items[0] else {
+        panic!("expected a signature")
+    };
+
+    assert_eq!(handler.kind, FunctionKind::Signature);
+    assert!(handler.has("io") && handler.body.is_none());
+
+    let ContextItem::Function(quote) = &items[1] else {
+        panic!("expected a function")
+    };
+
+    assert!(quote.has("task"));
+}
+
+#[test]
+fn reports_decorators_written_wrongly() {
+    let cases = [
+        (
+            "module m\n@pure\nfn f() = 1\n",
+            "there's no decorator `@pure`: they're `@export`, `@port`, `@adapter(...)`, `@signature`, `@task` and `@io`",
+        ),
+        ("module m\n@io(fast)\nfn f() = 1\n", "`@io` takes no arguments"),
+        (
+            "module m\n@adapter(print)\nfn print(text: String) = Unit\n",
+            "`@adapter` names the port function it fills, with its module in front: `@adapter(console.print)`",
+        ),
+        ("module m\n@io\nvalue Spot { x: Int }\n", "`@io` goes on a `fn`"),
+        (
+            "module m\n@port @task\nfn f()\n",
+            "a function can't be both `@port` and `@task`",
+        ),
+        (
+            "module m\n@port\nfn f(): Int = 1\n",
+            "a port function has no body, since each target's adapter gives it one: take `= ...` off `f`",
+        ),
+        (
+            "module m\n@task\nfn f(): Int = 1\n",
+            "task `f` gives back nothing, so it has no result type",
+        ),
+        ("module m\n@io @io\nfn f() = 1\n", "`@io` is written twice here"),
+    ];
+
+    for (source, message) in cases {
+        assert_eq!(parse_error(source), message, "{source}");
+    }
+}
+
+#[test]
+fn a_signature_has_no_body_or_type_parameters() {
+    assert_eq!(
+        parse_error("module site\n@signature\nfn Handler(request: Request): Response = request\n"),
+        "a named signature is a type, so it has no body: take `= ...` off `Handler`, and write a function that fits it to give one"
+    );
+    assert_eq!(
+        parse_error("module site\n@signature\nfn Pick<T>(item: T): T\n"),
+        "named signature `Pick` can't have type parameters yet: write one for each type it's used with"
+    );
+    assert_eq!(
+        parse_error("module site\n@signature\nfn Tick: Int\n"),
+        "a named signature lists its parameters, even when it has none: `fn Tick()`"
+    );
+}
+
+#[test]
+fn reads_a_module_let_mut() {
+    let file = parse_ok("module tally\n@export\nlet mut count: Int where Range(0, 9) = 0\n");
+
+    let ContextItem::Const(count) = &only_context(&file).items[0] else {
+        panic!("expected a module `let mut`")
+    };
+
+    assert!(count.mutable);
+    assert_eq!(count.constraints.len(), 1);
+
+    assert_eq!(
+        parse_error("module tally\nlet count: Int = 0\n"),
+        "a module-level `let` needs `mut`: write `let mut` for a value its functions change, or `const` for one that never changes"
+    );
+    assert_eq!(
+        parse_error("module tally\nlet mut count = 0\n"),
+        "a module's `let mut` says its type: `let mut count: Int = ...`"
+    );
+}
+
+#[test]
+fn reads_let_mut_and_assignment() {
+    let body = statements("let mut total = 0\ntotal = total + 1\nbooking.children = 2");
+
+    assert!(matches!(&body[0], Statement::Let { mutable: true, .. }));
+    assert!(matches!(&body[1], Statement::Set(name, _) if name.name == "total"));
+
+    // A field assignment is the whole value with that field changed.
+    let Statement::Set(name, value) = &body[2] else {
+        panic!("expected an assignment")
+    };
+
+    assert_eq!(name.name, "booking");
+    assert!(matches!(&value.kind, ExprKind::With(_, fields) if fields[0].name.name == "children"));
+    assert_eq!(value.text(), "booking with { children: 2 }");
+
+    let body = statements("trip.booking.children = 2");
+    let Statement::Set(_, value) = &body[0] else {
+        panic!("expected an assignment")
+    };
+
+    assert_eq!(
+        value.text(),
+        "trip with { booking: trip.booking with { children: 2 } }"
+    );
+}
+
+#[test]
+fn shows_what_replaced_services_ports_adapters_calls_and_set() {
+    let cases = [
+        (
+            "module m\nservice Play {\n  fn play() = Unit\n}\n",
+            "`service` was removed from Croft: write each operation as a `fn` in the module, with `@io` above those that reach a port",
+        ),
+        (
+            "module m\nport Screen {\n  fn clear()\n}\n",
+            "`port` was removed from Croft: write each operation as a `fn` with no body and `@port` above it",
+        ),
+        (
+            "module m\nadapter Lcd for Screen {\n  fn clear() = Unit\n}\n",
+            "`adapter` was removed from Croft: write each operation as a `fn` with `@adapter(module.port_function)` above it, and each field as a `let mut` in its module",
+        ),
+        (
+            "module m\nsignature Handler(request: Int): Int\n",
+            "`signature` was removed from Croft: write a `fn` with no body and `@signature` above it",
+        ),
+        (
+            "module m\nfn play() {\n  calls { Screen }\n} = Unit\n",
+            "`calls` was removed from Croft: call a port function by its name, such as `print(text)`, from a function marked `@io`",
+        ),
+        (
+            "module m\nfn play() = {\n  set total = 1\n}\n",
+            "`set` was removed from Croft: write `total = ...`, with `total` made `let mut`",
+        ),
+        (
+            "module m\nfn play() = {\n  f() = 1\n}\n",
+            "only a name or one of its fields can be assigned, such as `total = 0` or `booking.children = 2`",
+        ),
+    ];
+
+    for (source, message) in cases {
+        assert_eq!(parse_error(source), message, "{source}");
+    }
+}
+
+#[test]
+fn keeps_private_a_name_after_fn() {
+    let source = "module dungeon\nfn private(a: Int): Int = a\n";
+    let file = parse_ok(source);
+
+    let [ContextItem::Function(function)] = &only_context(&file).items[..] else {
+        panic!("expected a function")
+    };
+
+    assert_eq!(function.name.name, "private");
+}
+
+#[test]
+fn shows_what_to_do_instead_of_private() {
+    let functions = "`private` is gone: `dungeon`'s functions are private unless `@export` \
+                     is written above them, so drop `private` from `helper`";
+
+    for source in [
+        "module dungeon\nprivate fn helper() = Unit\n",
+        "module dungeon\nfn private helper() = Unit\n",
+        "module dungeon\n\nprivate fn helper() = Unit\n",
+    ] {
+        assert_eq!(parse_error(source), functions, "{source}");
+    }
+}

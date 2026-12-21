@@ -232,8 +232,8 @@ pub fn package_prefix(name: &str) -> Option<String> {
 #[derive(Debug, Clone)]
 pub struct TargetConfig {
     pub name: Identifier,
-    /// The operation the program starts at on this target, such as
-    /// `Snake.Play.play`. Building a target without one is an error.
+    /// The function the program starts at on this target, such as
+    /// `checks.run`, when it isn't the root module's `main`.
     pub main: Option<Identifier>,
     /// C files, relative to the project folder, holding the native functions.
     pub native: Vec<Identifier>,
@@ -245,8 +245,9 @@ pub struct TargetConfig {
     pub include_folders: Vec<Identifier>,
     /// Folders the linker looks in for the libraries themselves.
     pub library_folders: Vec<Identifier>,
-    /// Each port, and the adapter that fills it on this target.
-    pub adapters: Vec<(Identifier, Identifier)>,
+    /// The modules whose `@adapter` functions fill the program's ports on
+    /// this target: `adapters = ["platform", "std.stdio_files"]`.
+    pub adapters: Vec<Identifier>,
     /// The machine the target builds for, such as `spectrum`, from
     /// `machine`. An adapter with C for several machines gives the target
     /// the C for this one.
@@ -462,16 +463,13 @@ impl Manifest {
 }
 
 impl TargetConfig {
-    /// The operation the program starts at on this target, or the error
-    /// for building it without one.
-    pub fn start(&self) -> Result<&Identifier, String> {
-        let name = &self.name.name;
-
-        self.main.as_ref().ok_or_else(|| {
-            format!(
-                "target `{name}` has no `main`: add `main = \"module.Service.operation\"` under `[target.{name}]` in croft.toml"
-            )
-        })
+    /// The function the program starts at on this target, written in
+    /// full: its `main`, or else `main` in `root`, the root module.
+    pub fn start(&self, root: &str) -> String {
+        match &self.main {
+            Some(main) => main.name.clone(),
+            None => format!("{root}.main"),
+        }
     }
 
     /// The bytes the program's stack may take on this target: its `stack`,

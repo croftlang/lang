@@ -137,6 +137,7 @@ impl Parser {
             ty,
             constraints,
             value,
+            mutable: false,
         })
     }
 

@@ -219,10 +219,6 @@ impl<'a> Checker<'a> {
                 self.error(put(rule), again.span);
             }
         }
-
-        if let Some(called) = operation.calls.first() {
-            self.error("only a service can call ports", called.name.path.span());
-        }
     }
 
     /// Checks a type an adapter operation writes, and gives it back when it

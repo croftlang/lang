@@ -342,7 +342,7 @@ impl<'a> Generator<'a> {
     /// however many ports are bound to it.
     fn standard_natives(&self) -> Vec<GeneratedFile> {
         let mut adapters: Vec<&croft_std::Adapter> = (self.bindings.values())
-            .filter_map(|adapter| croft_std::adapter(&adapter.context, &adapter.name))
+            .filter_map(|adapter| croft_std::adapter(&adapter.context))
             .collect();
 
         adapters.sort_by_key(|adapter| adapter.file);
@@ -394,8 +394,7 @@ impl<'a> Generator<'a> {
             ));
         }
 
-        let serves = (self.bindings.values())
-            .any(|adapter| adapter.context == "std.http" && adapter.name == "SocketServer");
+        let serves = (self.bindings.values()).any(|adapter| adapter.context == "std.socket_server");
 
         if serves {
             let timeouts = self.server;

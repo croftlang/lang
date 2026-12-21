@@ -14,6 +14,7 @@ mod constraints;
 mod cycles;
 mod data;
 mod declared;
+mod effects;
 mod evaluate;
 mod export;
 mod find;
@@ -32,7 +33,6 @@ mod recursion;
 mod resolve;
 mod room;
 mod rounds;
-mod services;
 mod signatures;
 mod single_value;
 mod target_constants;
@@ -278,9 +278,6 @@ impl<'a> Checker<'a> {
 
             self.note_faulty(context, &function.name.name, before);
         }
-
-        self.check_services(context);
-        self.check_service_exports(context);
 
         for port in &context.ports {
             let before = self.errors.len();

@@ -93,23 +93,17 @@ pub fn adapter_c(
     Ok(needed)
 }
 
-/// Each adapter `target` binds, as its context and name.
+/// Each adapter in the modules `target` lists, as its module and name.
 fn bound_adapters(program: &Program, target: &TargetConfig) -> Vec<(String, String)> {
     let mut bound = Vec::new();
 
-    for (_, written) in &target.adapters {
-        let (context, name) = match written.name.rsplit_once('.') {
-            Some((context, name)) => (Some(context), name),
-            None => (None, written.name.as_str()),
+    for module in &target.adapters {
+        let Some(declared) = program.contexts.get(&module.name) else {
+            continue;
         };
 
-        for (context_name, declared) in &program.contexts {
-            let named = context.is_none_or(|context| context == context_name);
-            let declares = declared.adapters.iter().any(|a| a.name.name == name);
-
-            if named && declares {
-                bound.push((context_name.clone(), name.to_string()));
-            }
+        for adapter in &declared.adapters {
+            bound.push((module.name.clone(), adapter.name.name.clone()));
         }
     }
 

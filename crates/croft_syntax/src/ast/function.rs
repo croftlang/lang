@@ -1,17 +1,18 @@
 //! Declarations with behaviour, and the boundary with the outside world.
 
-use super::{CalledPort, ConstraintUse, Expr, Field, Identifier, Parameter, Path, TypeExpr};
+use super::{
+    CalledPort, ConstraintUse, Decorator, Expr, Field, Identifier, Parameter, Path, TypeExpr,
+};
 
 /// Which kind of declaration a `FunctionDecl` is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FunctionKind {
     Function,
-    /// An operation of a service, written with `fn` inside `service Name { ... }`.
-    Service,
-    /// An operation of a port or adapter, written with `fn`.
+    /// The operation of a port or adapter: a function with `@port` or
+    /// `@adapter(...)` above it.
     Operation,
-    /// A function type with a name and no body: `signature Handler(request:
-    /// Request): Response`.
+    /// A function type with a name and no body: `@signature fn
+    /// Handler(request: Request): Response`.
     Signature,
 }
 
@@ -29,33 +30,41 @@ pub struct FunctionDecl {
     pub return_constraints: Vec<ConstraintUse>,
     /// The contract lines, such as `from != to`: constraints without a name.
     pub preconditions: Vec<Expr>,
-    /// The ports a service operation calls: `calls { Screen, Keyboard }`.
+    /// The ports the body calls. Nothing writes these: analysis fills them
+    /// in from the port functions the body calls by name.
     pub calls: Vec<CalledPort>,
     pub body: Option<Expr>,
+    /// The decorators written above it: `@io`, `@port`, `@task` and the like.
+    pub decorators: Vec<Decorator>,
 }
 
-/// `service Movement { fn take(...) = ... }`, or the part of one written in a
-/// single file under a `service Movement` header line.
-#[derive(Debug, Clone, PartialEq)]
-pub struct ServiceDecl {
-    pub doc: Vec<String>,
-    pub name: Identifier,
-    /// The operations this part lets other services call: those written
-    /// with `@export` above them.
-    pub exports: Vec<Identifier>,
-    /// The ports this part's operations call when they don't list their own:
-    /// `calls { Rooms, Screen }`, anywhere among the operations. Lists
-    /// written more than once join.
-    pub calls: Vec<CalledPort>,
-    pub operations: Vec<FunctionDecl>,
-    /// The named signatures written in this part, `signature Handler(ctx:
-    /// Context): Body`, which hold operations and are named after the
-    /// service, `Kernel.Handler`.
-    pub signatures: Vec<FunctionDecl>,
+impl FunctionDecl {
+    /// The decorator `@name` written above it, if there is one.
+    pub fn decorator(&self, name: &str) -> Option<&Decorator> {
+        self.decorators.iter().find(|d| d.name.name == name)
+    }
+
+    /// Whether `@name` is written above it.
+    pub fn has(&self, name: &str) -> bool {
+        self.decorator(name).is_some()
+    }
+
+    /// The port function an `@adapter(console.print)` fills, if it's one.
+    pub fn adapted_port(&self) -> Option<Path> {
+        let decorator = self.decorator("adapter")?;
+
+        decorator.arguments.first().and_then(Expr::as_path)
+    }
+
+    /// Whether it may reach the outside world: it's marked `@io`, or it's
+    /// an `@adapter` or a `@task`, which count as `@io` without saying.
+    pub fn is_marked_io(&self) -> bool {
+        self.has("io") || self.has("adapter") || self.has("task") || self.has("port")
+    }
 }
 
-/// `port Screen { fn clear() }`: what the program needs from outside, by
-/// signature only.
+/// What the program needs from outside, by signature only. Each `@port fn`
+/// is one, holding itself as its one operation.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PortDecl {
     pub doc: Vec<String>,
@@ -74,8 +83,8 @@ pub struct ChannelDecl {
     pub constraints: Vec<ConstraintUse>,
 }
 
-/// `adapter SpectrumScreen for Screen { ... }`, or the part of one written in
-/// a single file under an `adapter SpectrumScreen for Screen` header line.
+/// What fills a port on a target. Each `@adapter(console.print) fn` is one,
+/// holding itself, named as the port's function, as its one operation.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AdapterDecl {
     pub doc: Vec<String>,

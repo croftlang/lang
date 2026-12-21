@@ -16,7 +16,7 @@ pub(crate) enum Role {
 }
 
 /// The declarations whose name may be followed by type parameters.
-const GENERIC_DECLARATIONS: [Keyword; 3] = [Keyword::Fn, Keyword::Service, Keyword::Value];
+const GENERIC_DECLARATIONS: [Keyword; 2] = [Keyword::Fn, Keyword::Value];
 
 /// The role of every token, one for each.
 pub(crate) fn find_roles(tokens: &[Token]) -> Vec<Role> {

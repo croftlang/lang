@@ -3,10 +3,10 @@
 use croft_syntax::ast::{ConstraintUse, Expr, ExprKind, Identifier, Statement, TypeExpr};
 
 use super::let_constraints::only_adds_to;
-use super::{BodyChecker, BodyKind};
+use super::BodyChecker;
 use crate::check::known::Known;
 use crate::facts::Meaning;
-use crate::types::Type;
+use crate::types::{Resolved, Type};
 
 impl<'c, 'a> BodyChecker<'c, 'a> {
     /// A block's type is its last line's, or `Unit` when that line is a step.
@@ -21,13 +21,14 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
                 result = match statement {
                     Statement::Let {
+                        mutable,
                         name,
                         ty,
                         constraints,
                         value,
                     } => {
                         let rest = &statements[index + 1..];
-                        body.check_let(name, ty.as_ref(), constraints, value, rest)
+                        body.check_let((name, *mutable), ty.as_ref(), constraints, value, rest)
                     }
                     Statement::Set(name, value) => body.check_set(name, value),
                     Statement::Expr(value) => body.check_line(value, is_last, expected),
@@ -39,11 +40,11 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
     }
 
     /// `let`: names a value, with the type written or the value's own, and
-    /// the constraints it must keep. Only a service's `let` can be changed
-    /// with `set`; `rest` is the block after it, where those `set`s are.
+    /// the constraints it must keep. Only a `let mut` can be assigned; `rest`
+    /// is the block after it, where those assignments are.
     pub(super) fn check_let(
         &mut self,
-        name: &Identifier,
+        (name, mutable): (&Identifier, bool),
         written: Option<&TypeExpr>,
         constraints: &[ConstraintUse],
         value: &Expr,
@@ -70,7 +71,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             None => self.expr(value, None),
         };
 
-        let settable = matches!(self.kind, BodyKind::Service);
+        let settable = mutable;
         let changed = settable && self.changed.contains(&name.name);
         let known = self.known_local_value(value);
         let range = (!changed && ty == Type::Int)
@@ -120,50 +121,64 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         Type::Unit
     }
 
-    /// `set` changes an adapter's field, or a service's own `let` name, and
+    /// `name = value` changes a `let mut` name or a module's `let mut`, and
     /// nothing else.
     pub(super) fn check_set(&mut self, name: &Identifier, value: &Expr) -> Type {
-        let target = match self.kind {
-            BodyKind::Adapter(_) => {
-                let found = self.own_field(&name.name);
-
-                if let Some(ty) = &found {
-                    self.note_own_field(&name.name, name.span, ty);
-                }
-
-                found
+        let target = match self.local(&name.name) {
+            Some(local) if local.settable => {
+                let (ty, defined) = (local.ty.clone(), local.defined);
+                self.note_local(&name.name, &ty, name.span, defined);
+                Ok(ty)
             }
-            BodyKind::Service => match self.local(&name.name) {
-                Some(local) if local.settable => {
-                    let (ty, defined) = (local.ty.clone(), local.defined);
-                    self.note_local(&name.name, &ty, name.span, defined);
-                    Some(ty)
-                }
-                _ => None,
-            },
-            _ => {
-                let message = "`set` only works in adapters and services";
-                self.error(message, name.span);
-                return Type::Unit;
-            }
+            Some(_) => Err(format!(
+                "`{}` is a `let`, so it can't be assigned: write `let mut {}` where it's named",
+                name.name, name.name
+            )),
+            None => self.module_let(name).map(|(found, ty)| {
+                self.checker.facts.module_sets.insert(value.id, found);
+                ty
+            }),
         };
 
         match target {
-            Some(ty) => {
+            Ok(ty) => {
                 self.expect(value, &ty);
                 self.check_set_constraints(name, value);
             }
-            None => {
-                self.error(
-                    format!("`set` can't change `{}` here", name.name),
-                    name.span,
-                );
-
+            Err(message) => {
+                self.error(message, name.span);
                 self.expr(value, None);
             }
         }
 
         Type::Unit
+    }
+
+    /// The type of the module `let mut` that `name` names, for assigning to
+    /// it, or what to say when it names something that can't be assigned.
+    fn module_let(&mut self, name: &Identifier) -> Result<(Resolved, Type), String> {
+        let path = croft_syntax::ast::Path {
+            segments: vec![name.clone()],
+        };
+
+        let Some(found) = self.checker.resolve(&self.scope, &path) else {
+            return Err(format!("can't find `{}` here", name.name));
+        };
+
+        let scope = self.checker.scope_of(&found);
+        let constant = (scope.context.consts.iter()).find(|c| c.name.name == found.name);
+
+        match constant {
+            Some(constant) if constant.mutable => {
+                let ty = self.checker.lower_type(&scope, &constant.ty);
+                Ok((found, ty))
+            }
+            _ => Err(format!(
+                "`{}` is {}, so it can't be assigned: only a `let mut` can",
+                name.name,
+                found.kind.describe()
+            )),
+        }
     }
 
     /// One line of a block. A `Result` must be handled unless it is the result.

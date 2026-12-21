@@ -123,16 +123,9 @@ impl<'a> Checker<'a> {
     pub(super) fn instance_scope(&self, context: &'a Context, name: &str) -> Scope<'a> {
         let instance = self.instance_index(&context.name.name, name);
 
-        // An operation's declaration sees its service's named signatures.
-        let service = crate::symbols::split_name(name).and_then(|(service, _)| {
-            (context.services.iter())
-                .find(|part| part.name.name == service)
-                .map(|part| part.name.name.as_str())
-        });
-
         Scope {
             context,
-            service,
+            service: None,
             arguments: self.instance_type_arguments(instance),
             instance,
         }

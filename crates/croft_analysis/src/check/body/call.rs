@@ -4,11 +4,11 @@
 use croft_syntax::ast::{Argument, Expr, ExprId, ExprKind, Identifier};
 use croft_syntax::Span;
 
-use super::{BodyChecker, BodyKind};
+use super::BodyChecker;
 use crate::check::data::expr_path;
 use crate::check::export::imported_standard;
 use crate::facts::{BuiltinName, Meaning, MemberKind};
-use crate::symbols::{split_name, SymbolKind};
+use crate::symbols::SymbolKind;
 use crate::types::{Resolved, Type};
 
 impl<'c, 'a> BodyChecker<'c, 'a> {
@@ -159,14 +159,6 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 self.check_next_passed(&found, span);
                 ty
             }
-            SymbolKind::Operation if matches!(self.kind, BodyKind::Service) => {
-                self.check_unexported_call(&found, span);
-                self.call_declared(&found, arguments, span)
-            }
-            SymbolKind::Operation => {
-                self.error("only a service operation can run another service", span);
-                Type::Unknown
-            }
             SymbolKind::Service => {
                 let message = format!(
                     "`{name}` is a service, so call one of its operations: `{name}.operation(...)`"
@@ -205,29 +197,6 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
                 Type::Unknown
             }
-        }
-    }
-
-    /// An operation its service doesn't export can only be called by the
-    /// other operations of that service.
-    pub(super) fn check_unexported_call(&mut self, found: &Resolved, span: Span) {
-        let Some((service, operation)) = split_name(&found.name) else {
-            return;
-        };
-
-        let scope = self.checker.scope_of(found);
-        let exported = scope.context.exports_operation(&found.name);
-
-        let is_own =
-            found.context == self.scope.context.name.name && self.scope.service == Some(service);
-
-        if !exported && !is_own {
-            let message = format!(
-                "`{operation}` isn't exported from `{service}`, so only `{service}`'s own \
-                 operations can call it: write `@export` above it"
-            );
-
-            self.error(message, span);
         }
     }
 

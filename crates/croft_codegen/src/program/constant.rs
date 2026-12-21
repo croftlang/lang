@@ -41,7 +41,8 @@ impl<'a> Generator<'a> {
             let ty = self.constant_type(&found);
             let name = c_name(&found);
 
-            if self.is_scalar(&ty) {
+            // A module's `let mut` is a global its functions change.
+            if self.is_scalar(&ty) && !constant.mutable {
                 if let Some(value) = (self.model.constant_setting(&found.context, &found.name))
                     .or_else(|| self.known_constant(&found.context, &constant.value, &ty))
                 {

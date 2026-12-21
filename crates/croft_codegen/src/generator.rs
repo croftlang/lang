@@ -204,25 +204,26 @@ impl<'a> Generator<'a> {
             return Err(error.located(program));
         }
 
-        let mut bindings = HashMap::new();
+        // The adapters in the modules the target lists, as checking found them.
+        let bindings: HashMap<Resolved, Resolved> = (program.facts.bindings.get(target))
+            .map(|bound| bound.iter().cloned().collect())
+            .unwrap_or_default();
 
-        for (port, adapter) in &target_config.adapters {
-            let port = find(&model, &port.name, SymbolKind::Port);
-            let adapter = find(&model, &adapter.name, SymbolKind::Adapter);
+        let root = croft_analysis::packages::root_module(Some(manifest));
+        let main = target_config.start(&root);
 
-            if let (Some(port), Some(adapter)) = (port, adapter) {
-                bindings.insert(port, adapter);
-            }
-        }
-
-        let main = target_config.start()?;
-
-        let start = find(&model, &main.name, SymbolKind::Operation).ok_or_else(|| {
-            format!(
-                "target `{target}`'s `main` names `{}`, which isn't a service operation",
-                main.name
-            )
-        })?;
+        let start =
+            find(&model, &main, SymbolKind::Function).ok_or_else(|| match &target_config.main {
+                Some(written) => format!(
+                    "target `{target}`'s `main` names `{}`, which isn't a function",
+                    written.name
+                ),
+                None => format!(
+                    "the program has no `fn main()` in its root module `{root}`: add one, or say \
+                 where target `{target}` starts with `main = \"module.function\"` under \
+                 `[target.{target}]` in croft.toml"
+                ),
+            })?;
 
         let mut target_config = target_config.clone();
         target_config.strings_length =

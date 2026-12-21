@@ -1,7 +1,7 @@
 //! Naming conventions: types in PascalCase, functions and fields in snake_case and
 //! constants in UPPER_SNAKE_CASE.
 
-use croft_syntax::ast::{Field, FunctionKind, Identifier, RecordDecl};
+use croft_syntax::ast::{Field, Identifier, RecordDecl};
 
 use super::types::is_builtin_type;
 use super::{Checker, Context};
@@ -89,37 +89,29 @@ impl<'a> Checker<'a> {
         self.expect_records_case(&context.errors, "error");
 
         for constant in &context.consts {
-            self.expect_case(&constant.name, Case::UpperSnake, "constant");
+            match constant.mutable {
+                true => self.expect_case(&constant.name, Case::Snake, "`let mut`"),
+                false => self.expect_case(&constant.name, Case::UpperSnake, "constant"),
+            }
         }
 
-        let pascal = (context.constraints.iter())
-            .map(|c| (&c.name, "constraint"))
-            .chain(context.ports.iter().map(|p| (&p.name, "port")))
-            .chain(context.adapters.iter().map(|a| (&a.name, "adapter")));
+        for channel in &context.channels {
+            self.expect_case(&channel.name, Case::Snake, "channel");
+        }
+
+        let pascal = (context.constraints.iter()).map(|c| (&c.name, "constraint"));
 
         for (name, what) in pascal.collect::<Vec<_>>() {
             self.expect_case(name, Case::Pascal, what);
         }
 
-        for part in &context.services {
-            self.expect_case(&part.name, Case::Pascal, "service");
+        let functions = (context.functions.iter())
+            .chain(context.ports.iter().flat_map(|port| &port.operations))
+            .map(|function| &function.name)
+            .chain(context.adapters.iter().map(|adapter| &adapter.name));
 
-            for operation in &part.operations {
-                self.expect_case(&operation.name, Case::Snake, "operation");
-            }
-        }
-
-        // A service's operations are checked above, under their own names.
-        for function in &context.functions {
-            if function.kind == FunctionKind::Service {
-                continue;
-            }
-
-            self.expect_case(&function.name, Case::Snake, "function");
-        }
-
-        for operation in context.ports.iter().flat_map(|port| &port.operations) {
-            self.expect_case(&operation.name, Case::Snake, "operation");
+        for name in functions {
+            self.expect_case(name, Case::Snake, "function");
         }
     }
 }

@@ -226,13 +226,7 @@ fn reached(
     // standard adapter does.
     for file in files.iter().filter(|file| file.package.is_some()) {
         for context in &file.contexts {
-            let binds = (context.items.iter()).any(|item| match item {
-                ContextItem::Adapter(adapter) => bound.iter().any(|name| {
-                    *name == adapter.name.name
-                        || *name == format!("{}.{}", context.name.name, adapter.name.name)
-                }),
-                _ => false,
-            });
+            let binds = bound.iter().any(|name| *name == context.name.name);
 
             if binds {
                 waiting.push(context.name.name.clone());
@@ -301,19 +295,6 @@ fn froms(items: &mut [ContextItem]) -> Vec<&mut Path> {
         match item {
             ContextItem::Import(import) => found.push(&mut import.from),
             ContextItem::Function(function) => found.extend(called_from(function)),
-            ContextItem::Service(service) => {
-                let shared = service.calls.iter_mut().filter_map(|c| c.from.as_mut());
-                found.extend(shared);
-
-                for operation in &mut service.operations {
-                    found.extend(called_from(operation));
-                }
-            }
-            ContextItem::Adapter(adapter) => {
-                for operation in &mut adapter.operations {
-                    found.extend(called_from(operation));
-                }
-            }
             _ => {}
         }
     }

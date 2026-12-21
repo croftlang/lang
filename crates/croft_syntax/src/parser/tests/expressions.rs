@@ -243,8 +243,7 @@ fn reads_event_as_a_name() {
 
 #[test]
 fn reads_a_loop_that_runs_until_break() {
-    let body =
-        statements("loop {\n    if done {\n        break\n    }\n    set turns = turns + 1\n}");
+    let body = statements("loop {\n    if done {\n        break\n    }\n    turns = turns + 1\n}");
 
     let Statement::Expr(value) = &body[0] else {
         panic!("expected a loop")
@@ -278,6 +277,7 @@ fn reads_the_constraints_of_a_let() {
         ty,
         constraints,
         value,
+        ..
     } = &body[0]
     else {
         panic!("expected let")

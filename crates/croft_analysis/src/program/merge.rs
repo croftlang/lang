@@ -1,5 +1,6 @@
-//! Joining the parts of a context, a service and an adapter,
-//! written in different files.
+//! Joining the parts of a module written in different files, and reading
+//! its decorated functions: each `@port fn` is a port with one operation,
+//! and each `@adapter(...) fn` an adapter for that port.
 
 use croft_syntax::ast::*;
 
@@ -20,7 +21,6 @@ impl Context {
             constraints: Vec::new(),
             signatures: Vec::new(),
             functions: Vec::new(),
-            services: Vec::new(),
             ports: Vec::new(),
             adapters: Vec::new(),
             channels: Vec::new(),
@@ -30,8 +30,7 @@ impl Context {
         }
     }
 
-    /// Adds one part's declarations, joining each service and adapter to any
-    /// of the same name.
+    /// Adds one part's declarations.
     pub(super) fn add_items(&mut self, items: Vec<ContextItem>) {
         for item in items {
             match item {
@@ -43,74 +42,53 @@ impl Context {
                 ContextItem::Const(constant) => self.consts.push(constant),
                 ContextItem::Constraint(constraint) => self.constraints.push(constraint),
                 ContextItem::Signature(signature) => self.signatures.push(signature),
-                ContextItem::Function(function) => self.functions.push(function),
-                ContextItem::Service(part) => self.add_service(part),
-                ContextItem::Port(port) => self.ports.push(port),
-                ContextItem::Adapter(part) => self.add_adapter(part),
+                ContextItem::Function(function) => self.add_function(function),
                 ContextItem::Channel(channel) => self.channels.push(channel),
             }
         }
     }
 
-    /// Adds an adapter, or joins it to one of the same name from another
-    /// file. The first part's port is the adapter's; checking reports any
-    /// part that names a different one.
-    fn add_adapter(&mut self, part: AdapterDecl) {
-        self.adapter_parts.push(AdapterPart {
-            name: part.name.clone(),
-            port: part.port.clone(),
-        });
+    /// Adds a function: a port with itself as its operation for `@port`, an
+    /// adapter for `@adapter(...)`, and otherwise a function.
+    fn add_function(&mut self, function: FunctionDecl) {
+        if function.has("port") {
+            let mut operation = function.clone();
+            operation.kind = FunctionKind::Operation;
 
-        let existing = (self.adapters.iter_mut()).find(|a| a.name.name == part.name.name);
+            self.ports.push(PortDecl {
+                doc: function.doc,
+                name: function.name,
+                operations: vec![operation],
+            });
 
-        let Some(adapter) = existing else {
-            self.adapters.push(part);
+            return;
+        }
+
+        let Some(port) = function.adapted_port() else {
+            self.functions.push(function);
             return;
         };
 
-        if adapter.doc.is_empty() {
-            adapter.doc = part.doc;
-        }
+        // The adapter is named as its function, and its operation as the
+        // port's, which is what an adapter's operation was matched by.
+        let mut operation = function.clone();
+        operation.kind = FunctionKind::Operation;
+        operation.name = Identifier {
+            name: port.last().name.clone(),
+            span: function.name.span,
+        };
 
-        adapter.fields.extend(part.fields);
-        adapter.operations.extend(part.operations);
-    }
+        self.adapter_parts.push(AdapterPart {
+            name: function.name.clone(),
+            port: port.clone(),
+        });
 
-    /// Adds one file's part of a service. Each operation joins the context's
-    /// functions under its full name, `Movement.take`, and each named
-    /// signature its signatures, `Movement.Step`. Both call the ports the
-    /// part lists unless they list their own.
-    fn add_service(&mut self, part: ServiceDecl) {
-        for operation in &part.operations {
-            let mut function = operation.clone();
-
-            function.name = Identifier {
-                name: format!("{}.{}", part.name.name, operation.name.name),
-                span: operation.name.span,
-            };
-
-            if function.calls.is_empty() {
-                function.calls = part.calls.clone();
-            }
-
-            self.functions.push(function);
-        }
-
-        for signature in &part.signatures {
-            let mut named = signature.clone();
-
-            named.name = Identifier {
-                name: format!("{}.{}", part.name.name, signature.name.name),
-                span: signature.name.span,
-            };
-
-            if named.calls.is_empty() {
-                named.calls = part.calls.clone();
-            }
-
-            self.signatures.push(named);
-        }
-
-        self.services.push(part);
+        self.adapters.push(AdapterDecl {
+            doc: function.doc,
+            name: function.name,
+            port,
+            fields: Vec::new(),
+            operations: vec![operation],
+        });
     }
 }

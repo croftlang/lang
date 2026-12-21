@@ -1,8 +1,7 @@
 //! Declarations at context level.
 
 use super::{
-    AdapterDecl, ChannelDecl, ConstraintUse, Expr, Field, FunctionDecl, Identifier, Parameter,
-    Path, PortDecl, ServiceDecl, TypeExpr,
+    ChannelDecl, ConstraintUse, Expr, Field, FunctionDecl, Identifier, Parameter, Path, TypeExpr,
 };
 
 /// The part of a module written in one file. The compiler still calls a
@@ -35,12 +34,11 @@ pub enum ContextItem {
     Error(RecordDecl),
     Const(ConstDecl),
     Constraint(ConstraintDecl),
-    /// `signature Handler(request: Request): Response`: a function type.
+    /// `@signature fn Handler(request: Request): Response`: a function type.
     Signature(FunctionDecl),
+    /// A function, with what its decorators say: `@port` for a port
+    /// function, `@adapter(...)` for an adapter, `@task`, `@io`.
     Function(FunctionDecl),
-    Service(ServiceDecl),
-    Port(PortDecl),
-    Adapter(AdapterDecl),
     Channel(ChannelDecl),
 }
 
@@ -136,6 +134,10 @@ pub struct ConstDecl {
     pub ty: TypeExpr,
     pub constraints: Vec<ConstraintUse>,
     pub value: Expr,
+    /// Written `let mut name: T = value` at module level: a value the
+    /// module's functions may change, which makes each one that reads or
+    /// changes it `@io`.
+    pub mutable: bool,
 }
 
 /// `constraint Alive(enemy: Room.Enemy) = enemy.hit_points > 0`

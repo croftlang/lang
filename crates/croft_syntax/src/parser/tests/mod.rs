@@ -1,13 +1,12 @@
 //! Parser tests, and the helpers they share.
 
-mod adapters;
 mod commas;
 mod declarations;
+mod decorators;
 mod expressions;
 mod fixtures;
 mod interpolation;
 mod nesting;
-mod services;
 
 use crate::ast::{ContextDecl, ContextItem, Expr, File, Statement};
 use crate::span::SourceId;

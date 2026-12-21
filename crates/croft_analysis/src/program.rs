@@ -1,12 +1,11 @@
 //! The whole program, with every file's part of a context merged into one.
 //!
-//! A context may be split across files with `context Dungeon` header lines,
-//! a service with `service Movement` header lines, and an adapter with `adapter FixedClock for Clock`
-//! header lines. Parts with the same name are joined here, so the checks
-//! never need to know which file a declaration came from. A service's `calls` are
-//! the exception: they apply only to the operations in the same part.
+//! A module may be split across files with `module fares` header lines.
+//! Parts with the same name are joined here, so the checks never need to
+//! know which file a declaration came from.
 
 mod merge;
+mod ports;
 
 use std::collections::BTreeMap;
 
@@ -49,13 +48,11 @@ pub struct Context {
     pub constraints: Vec<ConstraintDecl>,
     /// Function types: `signature Handler(request: Request): Response`.
     pub signatures: Vec<FunctionDecl>,
-    /// Functions, and every service's operations, each named with its
-    /// service in front: `Movement.take`.
+    /// Functions, with neither `@port` nor `@adapter(...)` above them.
     pub functions: Vec<FunctionDecl>,
-    /// Each file's part of each service, as written. Its operations are
-    /// also in `functions`, under their full names.
-    pub services: Vec<ServiceDecl>,
+    /// Each `@port fn`, as a port with itself as its one operation.
     pub ports: Vec<PortDecl>,
+    /// Each `@adapter(...) fn`, as an adapter for that port.
     pub adapters: Vec<AdapterDecl>,
     /// Queues of values that tasks pass to each other.
     pub channels: Vec<ChannelDecl>,
@@ -64,13 +61,12 @@ pub struct Context {
     /// The name of each part of the context, where its file names it, such
     /// as each `context Shipping` header line. The first is `name`.
     pub parts: Vec<Identifier>,
-    /// Each part of each adapter, where its file names it, such as an
-    /// `adapter FixedClock for Clock` header line, with the port that part
-    /// names. Every part must name the same one.
+    /// Each adapter function's name, with the port function it fills.
     pub adapter_parts: Vec<AdapterPart>,
 }
 
-/// One part of an adapter as its file names it: `adapter FixedClock for Clock`.
+/// An adapter function's name and the port function it fills, as
+/// `@adapter(console.print)` names it.
 #[derive(Debug)]
 pub struct AdapterPart {
     pub name: Identifier,
@@ -88,20 +84,6 @@ impl Context {
         }
 
         self.name.name.split_once('.').map(|(prefix, _)| prefix)
-    }
-
-    /// Whether the operation `full`, written with its service in front as
-    /// `Game.play`, is in an `export` of any part of its service, so other
-    /// services can call it.
-    pub fn exports_operation(&self, full: &str) -> bool {
-        let Some((service, operation)) = crate::symbols::split_name(full) else {
-            return false;
-        };
-
-        (self.services.iter())
-            .filter(|part| part.name.name == service)
-            .flat_map(|part| &part.exports)
-            .any(|name| name.name == operation)
     }
 }
 
@@ -158,6 +140,8 @@ impl Program {
                 context.add_items(part.items);
             }
         }
+
+        program.call_ports();
 
         program
     }

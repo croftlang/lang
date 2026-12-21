@@ -2,20 +2,30 @@
 
 // Draws one frame at a time: clear, draw, then show.
 @export
-port Screen {
-  fn clear()
-  fn tile(column: Int where Range(0, 39), row: Int where Range(0, 23), tile: Tile)
-  fn score(points: Int where Range(0, 999))
-  fn show()
-  // Says how the game ended, with the final score.
-  fn over(message: String where Length(0, 40), points: Int where Range(0, 999))
-}
+@port
+fn clear()
+
+@export
+@port
+fn tile(column: Int where Range(0, 39), row: Int where Range(0, 23), tile: Tile)
+
+@export
+@port
+fn score(points: Int where Range(0, 999))
+
+@export
+@port
+fn show()
+
+// Says how the game ended, with the final score.
+@export
+@port
+fn over(message: String where Length(0, 40), points: Int where Range(0, 999))
 
 // A key pressed since the last frame.
 @export
 enum Key { Nothing, Up, Down, Left, Right, Quit }
 
 @export
-port Controls {
-  fn pressed(): Key
-}
+@port
+fn pressed(): Key

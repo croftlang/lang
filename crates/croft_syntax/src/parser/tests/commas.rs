@@ -4,20 +4,6 @@ use super::{only_context, parse_error, parse_ok};
 use crate::ast::ContextItem;
 
 #[test]
-fn reads_a_comma_after_each_member_of_an_adapter() {
-    let source = "module shop\nadapter ListFeed for Feed {\nleft: Int = 3,\n\
-                  fn next() = left,\nfn done() = true,\n}\n";
-    let file = parse_ok(source);
-
-    let [ContextItem::Adapter(adapter)] = &only_context(&file).items[..] else {
-        panic!("expected one adapter");
-    };
-
-    assert_eq!(adapter.fields.len(), 1);
-    assert_eq!(adapter.operations.len(), 2);
-}
-
-#[test]
 fn reads_a_comma_after_an_invariant_and_after_a_constraint() {
     let source = "module shop\nvalue Spot {\nx: Int where Range(0, 9),\ninvariant Inside,\n\
                   y: Int where Range(0, 9), Even,\n}\n";
@@ -44,9 +30,8 @@ fn still_reads_a_constraint_on_the_line_after_a_comma() {
 }
 
 #[test]
-fn reads_a_comma_after_each_member_of_an_enum_and_port() {
-    let source = "module shop\nenum Fault {\ninclude Shelf.Error,\nJammed(turns: Int),\n}\n\
-                  port Feed {\nfn next(): Int,\nfn done(): Bool,\n}\n";
+fn reads_a_comma_after_each_member_of_an_enum() {
+    let source = "module shop\nenum Fault {\ninclude Shelf.Error,\nJammed(turns: Int),\n}\n";
     let file = parse_ok(source);
     let items = &only_context(&file).items;
 
@@ -56,33 +41,22 @@ fn reads_a_comma_after_each_member_of_an_enum_and_port() {
 
     assert_eq!(fault.includes.len(), 1);
     assert_eq!(fault.variants.len(), 1);
-
-    let ContextItem::Port(feed) = &items[1] else {
-        panic!("expected a port");
-    };
-
-    assert_eq!(feed.operations.len(), 2);
 }
 
 #[test]
-fn reads_a_comma_after_each_member_of_a_service_and_a_contract() {
-    let source = "module shop\nservice Selling {\ncalls { Shelves },\n\
-                  fn sell(from: Int, to: Int) {\nfrom != to,\nto where Range(0, 9),\n\
-                  from where Range(0, 9),\ncalls { Feed },\n} = Unit,\nfn count() = 1,\n}\n";
+fn reads_a_comma_after_each_line_of_a_contract() {
+    let source = "module shop\nfn sell(from: Int, to: Int) {\nfrom != to,\nto where Range(0, 9),\n\
+                  from where Range(0, 9),\n} = Unit,\nfn count() = 1,\n";
     let file = parse_ok(source);
 
-    let [ContextItem::Service(selling)] = &only_context(&file).items[..] else {
-        panic!("expected one service");
+    let [ContextItem::Function(sell), ContextItem::Function(_)] = &only_context(&file).items[..]
+    else {
+        panic!("expected two functions");
     };
 
-    assert_eq!(selling.calls.len(), 1);
-    assert_eq!(selling.operations.len(), 2);
-
-    let sell = &selling.operations[0];
     let parameters = sell.parameters.as_ref().expect("parameters");
 
     assert_eq!(sell.preconditions.len(), 1);
-    assert_eq!(sell.calls.len(), 1);
     assert_eq!(parameters[0].constraints.len(), 1);
     assert_eq!(parameters[1].constraints.len(), 1);
 }
@@ -146,17 +120,4 @@ fn adds_the_missing_commas() {
     let expected = "module race\nvalue Speed { x: Int, y: Int, z: Int }\nenum Gear { Low, High }\n";
 
     assert_eq!(crate::add_missing_commas(source), expected);
-}
-
-#[test]
-fn reads_a_comma_after_each_member_of_an_adapter_header() {
-    let file =
-        parse_ok("module shop\nadapter ListFeed for Feed\n\nleft: Int = 3,\nfn next() = left,\n");
-
-    let [ContextItem::Adapter(adapter)] = &only_context(&file).items[..] else {
-        panic!("expected one adapter");
-    };
-
-    assert_eq!(adapter.fields.len(), 1);
-    assert_eq!(adapter.operations.len(), 1);
 }

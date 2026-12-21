@@ -388,7 +388,7 @@ fn inside(
             let program = &state.analysis.program;
             let exported = |name: &str| {
                 (program.contexts.get(&declaration.context))
-                    .is_some_and(|context| context.exports_operation(name))
+                    .is_some_and(|context| context.exports.iter().any(|p| p.text() == name))
             };
 
             for (name, symbol) in &table.symbols {

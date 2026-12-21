@@ -5,7 +5,7 @@ use croft_syntax::Span;
 
 use super::{Checker, Resolved, Scope};
 use crate::standard::type_name;
-use crate::symbols::{split_name, SymbolKind};
+use crate::symbols::SymbolKind;
 use crate::types::{Type, MAX_PLACES};
 
 impl<'a> Checker<'a> {
@@ -120,22 +120,9 @@ impl<'a> Checker<'a> {
         let instance = self.instance_index(&named.context, &named.name);
         let arguments = self.instance_type_arguments(instance);
 
-        // An operation, or a named signature written in a service, sees the
-        // other operations and named signatures of its service.
-        let service = match named.kind {
-            SymbolKind::Operation | SymbolKind::Signature => {
-                split_name(&named.name).and_then(|(service, _)| {
-                    (context.services.iter())
-                        .find(|part| part.name.name == service)
-                        .map(|part| part.name.name.as_str())
-                })
-            }
-            _ => None,
-        };
-
         Scope {
             context,
-            service,
+            service: None,
             arguments,
             instance,
         }

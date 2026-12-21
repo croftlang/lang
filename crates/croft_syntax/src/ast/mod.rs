@@ -157,6 +157,126 @@ impl ConstraintUse {
 }
 
 impl Expr {
+    /// The expressions directly inside this one, in the order written, to
+    /// change: a call's callee and arguments, a block's statements' values.
+    pub fn children_mut(&mut self) -> Vec<&mut Expr> {
+        match &mut self.kind {
+            ExprKind::Int(_)
+            | ExprKind::Float(_)
+            | ExprKind::String(_)
+            | ExprKind::Bool(_)
+            | ExprKind::Name(_)
+            | ExprKind::Break => Vec::new(),
+            ExprKind::Map(entries) => (entries.iter_mut())
+                .flat_map(|(key, value)| [key, value])
+                .collect(),
+            ExprKind::Interpolated(parts) => {
+                parts.iter_mut().filter_map(|p| p.value_mut()).collect()
+            }
+            ExprKind::Field(inner, _)
+            | ExprKind::Unary(_, inner)
+            | ExprKind::Try(inner)
+            | ExprKind::Spawn(inner)
+            | ExprKind::Lambda(_, inner)
+            | ExprKind::Loop(_, inner) => vec![&mut **inner],
+            ExprKind::Call(callee, arguments) => {
+                let mut children = vec![&mut **callee];
+                children.extend(arguments.iter_mut().map(|a| &mut a.value));
+                children
+            }
+            ExprKind::Native(_, arguments) => arguments.iter_mut().map(|a| &mut a.value).collect(),
+            ExprKind::Record(_, fields) => {
+                fields.iter_mut().filter_map(|f| f.value.as_mut()).collect()
+            }
+            ExprKind::With(base, fields) => {
+                let mut children = vec![&mut **base];
+                children.extend(fields.iter_mut().filter_map(|f| f.value.as_mut()));
+                children
+            }
+            ExprKind::List(items) => items.iter_mut().collect(),
+            ExprKind::Binary(_, left, right)
+            | ExprKind::OrElse(left, right)
+            | ExprKind::If(left, right) => vec![&mut **left, &mut **right],
+            ExprKind::Match(subject, arms) => {
+                let mut children = vec![&mut **subject];
+                children.extend(arms.iter_mut().map(|arm| &mut arm.value));
+                children
+            }
+            ExprKind::Block(statements) => (statements.iter_mut())
+                .map(|statement| match statement {
+                    Statement::Let { value, .. }
+                    | Statement::Set(_, value)
+                    | Statement::Expr(value) => value,
+                })
+                .collect(),
+        }
+    }
+
+    /// The expressions directly inside this one, in the order written, a
+    /// block's statements' values included.
+    pub fn children(&self) -> Vec<&Expr> {
+        match &self.kind {
+            ExprKind::Int(_)
+            | ExprKind::Float(_)
+            | ExprKind::String(_)
+            | ExprKind::Bool(_)
+            | ExprKind::Name(_)
+            | ExprKind::Break => Vec::new(),
+            ExprKind::Map(entries) => entries
+                .iter()
+                .flat_map(|(key, value)| [key, value])
+                .collect(),
+            ExprKind::Interpolated(parts) => parts.iter().filter_map(|p| p.value()).collect(),
+            ExprKind::Field(inner, _)
+            | ExprKind::Unary(_, inner)
+            | ExprKind::Try(inner)
+            | ExprKind::Spawn(inner)
+            | ExprKind::Lambda(_, inner)
+            | ExprKind::Loop(_, inner) => vec![&**inner],
+            ExprKind::Call(callee, arguments) => std::iter::once(&**callee)
+                .chain(arguments.iter().map(|a| &a.value))
+                .collect(),
+            ExprKind::Native(_, arguments) => arguments.iter().map(|a| &a.value).collect(),
+            ExprKind::Record(_, fields) => fields.iter().filter_map(|f| f.value.as_ref()).collect(),
+            ExprKind::With(base, fields) => std::iter::once(&**base)
+                .chain(fields.iter().filter_map(|f| f.value.as_ref()))
+                .collect(),
+            ExprKind::List(items) => items.iter().collect(),
+            ExprKind::Binary(_, left, right)
+            | ExprKind::OrElse(left, right)
+            | ExprKind::If(left, right) => vec![&**left, &**right],
+            ExprKind::Match(subject, arms) => std::iter::once(&**subject)
+                .chain(arms.iter().map(|arm| &arm.value))
+                .collect(),
+            ExprKind::Block(statements) => (statements.iter())
+                .map(|statement| match statement {
+                    Statement::Let { value, .. }
+                    | Statement::Set(_, value)
+                    | Statement::Expr(value) => value,
+                })
+                .collect(),
+        }
+    }
+
+    /// A dotted name written as an expression, such as `console.print`,
+    /// as a path, or nothing for any other expression.
+    pub fn as_path(&self) -> Option<Path> {
+        match &self.kind {
+            ExprKind::Name(name) => Some(Path {
+                segments: vec![Identifier {
+                    name: name.clone(),
+                    span: self.span,
+                }],
+            }),
+            ExprKind::Field(receiver, field) => {
+                let mut path = receiver.as_path()?;
+                path.segments.push(field.clone());
+                Some(path)
+            }
+            _ => None,
+        }
+    }
+
     /// The expression as written, for messages and `debug`: `MAX_ENEMIES - 1`,
     /// `!numbers.is_empty()` or `dose with { mg: 500 }`. Blocks, matches and
     /// the like are `...`. The

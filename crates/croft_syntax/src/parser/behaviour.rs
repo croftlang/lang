@@ -16,14 +16,6 @@ impl Parser {
         self.parse_signature(owner)
     }
 
-    /// One operation of the service `service`: `fn take(...) = ...`.
-    pub(super) fn parse_service_operation(&mut self, service: &str) -> ParseResult<FunctionDecl> {
-        let mut operation = self.parse_function(Owner::Service(service))?;
-        operation.kind = FunctionKind::Service;
-
-        Ok(operation)
-    }
-
     /// `private` in front of a function or an operation. It once kept a service's operation to its own service,
     /// which its `export` now decides, so it gets an error saying so.
     pub(super) fn reject_private(&self, owner: Owner) -> ParseResult<()> {
@@ -41,16 +33,14 @@ impl Parser {
         Err(Diagnostic::new(owner.private_message(&name), self.span()))
     }
 
-    /// A function, operation or named signature. `owner`
+    /// A function, port function or named signature. `owner`
     /// decides what the old `fn private name` form is told.
     fn parse_signature(&mut self, owner: Owner) -> ParseResult<FunctionDecl> {
         let doc = self.doc();
 
-        let kind = match self.advance().kind {
-            TokenKind::Keyword(Keyword::Fn) => FunctionKind::Function,
-            TokenKind::Keyword(Keyword::Signature) => FunctionKind::Signature,
-            _ => unreachable!("only called on a function keyword"),
-        };
+        self.expect_keyword(Keyword::Fn)?;
+
+        let kind = FunctionKind::Function;
 
         self.reject_private_after_fn(kind, owner)?;
 
@@ -73,10 +63,7 @@ impl Parser {
         let has_parameters = parameters.as_ref().is_some_and(|all| !all.is_empty());
         let has_brackets = parameters.is_some();
 
-        let word = match kind {
-            FunctionKind::Signature => "signature",
-            _ => "fn",
-        };
+        let word = "fn";
 
         let signature = || {
             let mut text = format!("{word} {}", name.name);
@@ -119,15 +106,16 @@ impl Parser {
             preconditions,
             calls,
             body,
+            decorators: Vec::new(),
         })
     }
 
-    /// `signature Handler(request: Request): Response`, with any ports after
-    /// it in a contract block. A signature is only a type, so it has no
-    /// body, and it can't be generic yet.
-    pub(super) fn parse_signature_declaration(&mut self) -> ParseResult<FunctionDecl> {
-        let signature = self.parse_signature(Owner::Other)?;
-
+    /// `@signature fn Handler(request: Request): Response`. A named
+    /// signature is only a type, so it has no body, and it can't be generic yet.
+    pub(super) fn check_named_signature(
+        &mut self,
+        signature: FunctionDecl,
+    ) -> ParseResult<FunctionDecl> {
         if !signature.type_parameters.is_empty() {
             let message = format!(
                 "named signature `{}` can't have type parameters yet: write one for each type it's used with",
@@ -139,7 +127,7 @@ impl Parser {
 
         if signature.parameters.is_none() {
             let message = format!(
-                "a named signature lists its parameters, even when it has none: `signature {}()`",
+                "a named signature lists its parameters, even when it has none: `fn {}()`",
                 signature.name.name
             );
 
@@ -199,12 +187,8 @@ impl Parser {
 /// the old `private` in front of it is told.
 #[derive(Clone, Copy)]
 pub(super) enum Owner<'a> {
-    /// An operation of the service with this name.
-    Service(&'a str),
     /// A function of the module with this name.
     Context(&'a str),
-    /// An operation of a port or adapter, or a named signature.
-    Other,
 }
 
 impl Owner<'_> {
@@ -217,12 +201,7 @@ impl Owner<'_> {
                      `@export` is written above them, so drop `private` from `{name}`"
                 );
             }
-            Owner::Service(service) => (service, "operations"),
             Owner::Context(context) => (context, "functions"),
-            Owner::Other => {
-                return "`private` is gone, so drop it: `@export` decides what other code can call"
-                    .to_string();
-            }
         };
 
         format!(

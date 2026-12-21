@@ -1,7 +1,7 @@
 //! Which bodies are checked, and what each starts with in scope. A service's
 //! operation sees its service's other operations by their own names.
 
-use croft_syntax::ast::{FunctionDecl, FunctionKind, Parameter};
+use croft_syntax::ast::{FunctionDecl, Parameter};
 
 use super::{BodyChecker, BodyKind};
 use crate::check::{Checker, Scope};
@@ -67,25 +67,15 @@ impl<'a> Checker<'a> {
                 continue;
             }
 
-            let kind = match function.kind {
-                FunctionKind::Service => BodyKind::Service,
-                _ => BodyKind::Function,
+            // A function that may reach the outside world can loop over
+            // what it reads and hold functions that do too.
+            let kind = match self.counts_as_io(&context.name.name, function) {
+                true => BodyKind::Service,
+                false => BodyKind::Function,
             };
 
-            let mut scope = self.instance_scope(context, &function.name.name);
-
-            if function.kind != FunctionKind::Service {
-                self.check_function_body(scope, kind, function);
-                continue;
-            }
-
-            scope.service = split_name(&function.name.name).map(|(service, _)| service);
-
-            let before = self.references.borrow().len();
+            let scope = self.instance_scope(context, &function.name.name);
             self.check_function_body(scope, kind, function);
-            let references = self.references.borrow()[before..].to_vec();
-
-            self.check_sibling_calls(scope, function, &references);
         }
 
         // A named signature has no body, but a lambda given as a value of
@@ -148,9 +138,7 @@ impl<'a> Checker<'a> {
         body.bind_parameters(parameters);
         body.check_constraint_arguments(parameters);
 
-        if function.kind == FunctionKind::Service {
-            body.bind_calls(&function.calls);
-        }
+        body.bind_calls(&function.calls);
 
         for precondition in &function.preconditions {
             body.check_contract_line(precondition);

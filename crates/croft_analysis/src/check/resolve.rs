@@ -15,7 +15,7 @@ use crate::facts::{ContextName, Reference};
 
 use super::Checker;
 use crate::program::Context;
-use crate::symbols::{split_name, SymbolKind};
+use crate::symbols::SymbolKind;
 pub(crate) use crate::types::Resolved;
 
 /// Where a name is being looked up from.
@@ -46,36 +46,13 @@ impl<'a> Checker<'a> {
         })
     }
 
-    /// Whether `context` exports `name`. An exported service's operations
-    /// are exported with it; calling one its service doesn't export is
-    /// reported where it's called. Its named signatures are exported when
-    /// the service's `export` lists them as well.
+    /// Whether `context` exports `name`: it has `@export` above it.
     pub(super) fn is_exported(&self, context: &str, name: &str) -> bool {
         let Some(found) = self.program.contexts.get(context) else {
             return false;
         };
 
-        if found.exports.iter().any(|path| path.text() == name) {
-            return true;
-        }
-
-        let Some((service, _)) = split_name(name) else {
-            return false;
-        };
-
-        let Some(member) = self.lookup(context, name) else {
-            return false;
-        };
-
-        let service_exported = found.exports.iter().any(|path| path.text() == service);
-
-        // A named signature written in a service is seen outside its
-        // context only when the service exports it too.
-        match member.kind {
-            SymbolKind::Operation => service_exported,
-            SymbolKind::Signature => service_exported && found.exports_operation(name),
-            _ => false,
-        }
+        found.exports.iter().any(|path| path.text() == name)
     }
 
     /// Finds what a path names, and notes it for editors. In `Play.draw`,
@@ -151,12 +128,6 @@ impl<'a> Checker<'a> {
     pub(super) fn find_path(&self, scope: &Scope, path: &Path) -> Option<Resolved> {
         let text = path.text();
         let local = scope.context.name.name.as_str();
-
-        if let Some(service) = scope.service {
-            if let Some(found) = self.lookup(local, &format!("{service}.{text}")) {
-                return Some(found);
-            }
-        }
 
         if let Some(found) = self.lookup(local, &text) {
             return Some(found);

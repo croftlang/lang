@@ -369,7 +369,6 @@ impl<'a> Generator<'a> {
         };
 
         match function.kind {
-            SymbolKind::Operation => context.exports_operation(&function.name),
             SymbolKind::Function => {
                 // A generic's instance is exported when the generic is.
                 let name = function.name.split('<').next().unwrap_or(&function.name);

@@ -1,0 +1,8 @@
+// Reads a line from the keyboard for each step: w, a, s or d to turn, q
+// to stop, and anything else to carry on.
+module keyboard_controls
+
+import { Key } from snake
+
+@adapter(snake.pressed)
+fn pressed(): Key = native keyboard_key()

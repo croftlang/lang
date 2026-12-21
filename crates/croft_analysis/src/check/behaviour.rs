@@ -13,10 +13,7 @@ impl<'a> Checker<'a> {
 
         match &function.parameters {
             Some(parameters) => {
-                let takes_next = matches!(
-                    function.kind,
-                    FunctionKind::Function | FunctionKind::Service
-                );
+                let takes_next = function.kind == FunctionKind::Function;
                 let place = ConstraintPlace::Parameter;
                 self.check_parameters_taking_next(scope, parameters, false, place, takes_next);
             }
@@ -33,8 +30,6 @@ impl<'a> Checker<'a> {
             let place = ConstraintPlace::Result;
             self.check_constraints(scope, &function.return_constraints, Some(ty), place);
         }
-
-        self.check_calls(scope, function);
 
         if function.body.is_none() {
             self.error(format!("`{}` needs a body after `=`", name.name), span);

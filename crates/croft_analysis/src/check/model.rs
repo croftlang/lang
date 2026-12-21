@@ -80,15 +80,11 @@ impl<'a> Model<'a> {
     fn scope(&self, context: &str, service: Option<&str>) -> Scope<'_> {
         let context = &self.checker.program.contexts[context];
 
-        let service = service.and_then(|name| {
-            (context.services.iter())
-                .find(|part| part.name.name == name)
-                .map(|part| part.name.name.as_str())
-        });
+        let _ = service;
 
         Scope {
             context,
-            service,
+            service: None,
             arguments: (self.arguments.get(&context.name.name)).map_or(&[], Vec::as_slice),
             instance: None,
         }

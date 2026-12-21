@@ -119,11 +119,16 @@ pub enum Statement {
     /// name must keep whatever `set` changes it to:
     /// `let items: List<Int> where Length(0, 200) = []`.
     Let {
+        /// Written `let mut`, so it can be assigned.
+        mutable: bool,
         name: Identifier,
         ty: Option<TypeExpr>,
         constraints: Vec<ConstraintUse>,
         value: Expr,
     },
+    /// `name = value`, which changes a `let mut` name or a module's `let mut`.
+    /// A field assignment, `booking.children = 2`, is read as the whole
+    /// value with that field changed: `booking = booking with { children: 2 }`.
     Set(Identifier, Expr),
     Expr(Expr),
 }

@@ -7,14 +7,30 @@ use crate::span::Diagnostic;
 use crate::token::TokenKind;
 
 /// Each removed declaration, and what to write instead.
-const REMOVED_DECLARATIONS: [(&str, &str); 11] = [
+const REMOVED_DECLARATIONS: [(&str, &str); 15] = [
     ("context", "start the file with `module name`"),
     (
         "domain",
-        "a program starts at the `main` under its target in croft.toml, such as \
-         `main = \"snake.Play.play\"`",
+        "a program starts at `fn main()` in its root module",
     ),
-    ("aggregate", "use a `value` and a service"),
+    (
+        "service",
+        "write each operation as a `fn` in the module, with `@io` above those that reach a port",
+    ),
+    (
+        "port",
+        "write each operation as a `fn` with no body and `@port` above it",
+    ),
+    (
+        "adapter",
+        "write each operation as a `fn` with `@adapter(module.port_function)` above it, \
+         and each field as a `let mut` in its module",
+    ),
+    (
+        "signature",
+        "write a `fn` with no body and `@signature` above it",
+    ),
+    ("aggregate", "use a `value` and functions"),
     ("entity", "use a `value`"),
     (
         "identity",
@@ -22,11 +38,11 @@ const REMOVED_DECLARATIONS: [(&str, &str); 11] = [
     ),
     ("factory", "use a `fn` that gives back the new value"),
     ("command", "use a `fn` that gives back the changed value"),
-    ("event", "call what should happen next from the service"),
-    ("policy", "call what it did from the service that needs it"),
+    ("event", "call what should happen next from the function"),
+    ("policy", "call what it did from the function that needs it"),
     (
         "repository",
-        "declare a `port` for what the program saves and loads",
+        "declare `@port` functions for what the program saves and loads",
     ),
     ("translation", "use a `fn`"),
 ];
@@ -34,7 +50,7 @@ const REMOVED_DECLARATIONS: [(&str, &str); 11] = [
 /// Each removed statement, and what to write instead.
 const REMOVED_STATEMENTS: [(&str, &str); 2] = [
     ("issue", "call a `fn` that gives back the changed value"),
-    ("emit", "call what should happen next from the service"),
+    ("emit", "call what should happen next from the function"),
 ];
 
 impl Parser {

@@ -1,13 +1,10 @@
 //! The ports a service lists with `calls { ... }`, perhaps from
 //! another context and perhaps under another name.
 
-use std::collections::BTreeSet;
-
-use croft_syntax::ast::{CalledPort, FunctionDecl, FunctionKind};
+use croft_syntax::ast::CalledPort;
 
 use super::{Checker, Scope};
-use crate::standard::{standard_context_exporting, standard_names};
-use crate::symbols::SymbolKind;
+use crate::standard::standard_names;
 use crate::types::Resolved;
 
 impl<'a> Checker<'a> {
@@ -28,83 +25,5 @@ impl<'a> Checker<'a> {
         }
 
         self.lookup(&from, &text)
-    }
-
-    /// Only a service calls ports, each a port or channel, each listed once
-    /// under the name the body calls it by.
-    pub(super) fn check_calls(&mut self, scope: &Scope, function: &FunctionDecl) {
-        if !matches!(function.kind, FunctionKind::Service) {
-            if let Some(called) = function.calls.first() {
-                self.error("only a service can call ports", called.name.path.span());
-            }
-
-            return;
-        }
-
-        let mut listed = BTreeSet::new();
-
-        for called in &function.calls {
-            self.check_called(scope, called);
-
-            let local = called.name.local_name();
-            let span = match &called.name.alias {
-                Some(alias) => alias.span,
-                None => called.name.path.span(),
-            };
-
-            if !listed.insert(local.clone()) {
-                self.error(format!("`{local}` is already in `calls`"), span);
-            }
-        }
-    }
-
-    /// One `calls` entry names a port or channel, which a context after
-    /// `from` must export.
-    pub(super) fn check_called(&mut self, scope: &Scope, called: &CalledPort) {
-        let path = &called.name.path;
-        let text = path.text();
-
-        let found = match &called.from {
-            Some(from) => {
-                self.check_import(scope.context, from, &[&called.name]);
-                self.find_called(scope, called)
-            }
-            None => {
-                let found = self.resolve(scope, path);
-
-                if found.is_none() {
-                    let message = match standard_context_exporting(&text) {
-                        Some(context) => {
-                            format!("`{text}` needs `from {context}`: add `calls {{ {text} }} from {context}` as a `calls` of its own, or write its full name, `{context}.{text}`")
-                        }
-                        None => format!("can't find a port or channel named `{text}`"),
-                    };
-
-                    self.error(message, path.span());
-                }
-
-                self.check_alias(scope, &called.name, found.as_ref());
-                found
-            }
-        };
-
-        let Some(found) = found else {
-            return;
-        };
-
-        // Editors show the port under the name the body calls it by.
-        if let Some(alias) = &called.name.alias {
-            self.references.get_mut().push(crate::facts::Reference {
-                span: alias.span,
-                name: alias.name.clone(),
-                target: found.clone(),
-            });
-        }
-
-        if !matches!(found.kind, SymbolKind::Port | SymbolKind::Channel) {
-            let actual = found.kind.describe();
-            let message = format!("expected a port or channel, but `{text}` is {actual}");
-            self.error(message, path.span());
-        }
     }
 }

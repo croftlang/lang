@@ -10,13 +10,12 @@
 //! a field of an error, a map's key, a set's
 //! item or a channel's message.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::HashSet;
 
 use croft_syntax::ast::{Field, FunctionDecl, Parameter};
 
 use super::constraints::ConstraintPlace;
 use super::{Checker, Scope};
-use crate::symbols::{split_name, SymbolKind};
 use crate::types::{Resolved, Type};
 
 impl<'a> Checker<'a> {
@@ -38,18 +37,6 @@ impl<'a> Checker<'a> {
 
         let chained = parameters.last().is_some_and(super::types::is_next);
 
-        match scope.service {
-            Some(service) => self.check_signature_calls(scope, service, signature),
-            None => {
-                if let Some(called) = signature.calls.first() {
-                    let message = format!(
-                        "`{name}` is written outside a service, so it's pure and can't call ports: write it in the service whose ports it calls"
-                    );
-                    self.error(message, called.name.path.span());
-                }
-            }
-        }
-
         if chained {
             self.check_chain_matches_end(scope, signature);
         }
@@ -67,19 +54,6 @@ impl<'a> Checker<'a> {
             );
 
             self.error(message, line.span);
-        }
-
-        let mut listed = BTreeSet::new();
-
-        for called in &signature.calls {
-            self.check_called(scope, called);
-
-            let local = called.name.local_name();
-
-            if !listed.insert(local.clone()) {
-                let message = format!("`{local}` is already in `calls`");
-                self.error(message, called.name.path.span());
-            }
         }
 
         let Some(found) = self.lookup(&scope.context.name.name, name) else {
@@ -104,51 +78,6 @@ impl<'a> Checker<'a> {
 
                     self.error(message, span);
                 }
-            }
-        }
-    }
-
-    /// A named signature written in a service calls the ports its service
-    /// lists, or fewer: one it lists itself must be one the service lists,
-    /// as an operation's must.
-    fn check_signature_calls(
-        &mut self,
-        scope: &Scope<'a>,
-        service: &str,
-        signature: &FunctionDecl,
-    ) {
-        let local =
-            split_name(&signature.name.name).map_or(signature.name.name.as_str(), |(_, l)| l);
-
-        // The part of the service the signature is written in, whose
-        // `calls` it can narrow.
-        let Some(part) = (scope.context.services.iter()).find(|part| {
-            part.name.name == service && part.signatures.iter().any(|s| s.name.name == local)
-        }) else {
-            return;
-        };
-
-        let own = (part.signatures.iter()).find(|s| s.name.name == local);
-
-        if own.is_none_or(|own| own.calls.is_empty()) {
-            return;
-        }
-
-        let shared: Vec<Resolved> = (part.calls.iter())
-            .filter_map(|called| self.find_called(scope, called))
-            .collect();
-
-        for called in &signature.calls {
-            let Some(found) = self.find_called(scope, called) else {
-                continue;
-            };
-
-            if !part.calls.is_empty() && !shared.contains(&found) {
-                let message = format!(
-                    "`{local}` calls `{}`, which `{service}` doesn't list in its `calls`",
-                    called.name.path.text()
-                );
-                self.error(message, called.name.path.span());
             }
         }
     }
@@ -320,42 +249,32 @@ impl<'a> Checker<'a> {
             ));
         }
 
-        let in_service = split_name(&signature.name).map(|(service, _)| service);
+        // A pure named signature holds only pure functions, so calling
+        // through one never reaches the outside world.
+        let io = self.counts_as_io(&function.context, decl);
 
-        if function.kind != SymbolKind::Operation {
-            return None;
-        }
-
-        let Some(service) = in_service else {
+        if io && !self.is_io_signature(signature) {
             return Some(format!(
-                "it's a service operation, and `{wanted}` is written outside a service, so it's pure and holds only functions: write `{wanted}` in a service, or make `{}` a function",
-                function.name.split('.').next_back().unwrap_or(&function.name)
+                "it's `@io`, and `{wanted}` isn't, so it holds only pure functions: write \
+                 `@io` above `{wanted}`, or make `{}` pure",
+                function.name
             ));
-        };
-
-        // An operation of another service calls its own ports, as a call
-        // to another service never adds its ports to the caller's.
-        let same_service = function.context == signature.context
-            && split_name(&function.name).is_some_and(|(theirs, _)| theirs == service);
-
-        if !same_service {
-            return None;
-        }
-
-        let listed = self.signature_ports(signature);
-
-        for called in &decl.calls {
-            let found = self.find_called(&function_scope, called)?;
-
-            if !listed.contains(&found) {
-                return Some(format!(
-                    "it calls `{}`, which `{wanted}` doesn't list in its `calls`",
-                    called.name.path.text()
-                ));
-            }
         }
 
         None
+    }
+
+    /// Whether the named signature `signature` is marked `@io`, so it may
+    /// hold functions that reach the outside world, and only `@io` code
+    /// calls through it.
+    pub(crate) fn is_io_signature(&self, signature: &Resolved) -> bool {
+        let Some(context) = self.program.contexts.get(&signature.context) else {
+            return false;
+        };
+
+        (context.signatures.iter())
+            .find(|s| s.name.name == signature.name)
+            .is_some_and(|s| s.has("io"))
     }
 
     /// The declaration of a function or operation.

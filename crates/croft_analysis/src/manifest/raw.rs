@@ -148,8 +148,9 @@ struct RawTarget {
     include_folders: Vec<Spanned<String>>,
     #[serde(default)]
     library_folders: Vec<Spanned<String>>,
-    #[serde(default)]
-    adapters: BTreeMap<Spanned<String>, Spanned<String>>,
+    /// The adapter modules, `adapters = ["platform", "std.stdio_files"]`, or
+    /// the old table of ports, kept only to say what replaced it.
+    adapters: Option<Spanned<toml::Value>>,
     machine: Option<Spanned<String>>,
     /// The old `checks` setting, kept only to say it has been removed.
     checks: Option<Spanned<toml::Value>>,
@@ -291,6 +292,8 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
         let max_length = max_length(text, source, target.max_length.as_ref(), cc.as_deref())?;
         let constants = constant_settings(text, source, &target_name, &target.constants)?;
 
+        let adapters = adapter_modules(text, source, &target_name, target.adapters.as_ref())?;
+
         targets.push(TargetConfig {
             name: target_name,
             main: target.main.as_ref().map(name),
@@ -298,11 +301,7 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
             libraries,
             include_folders,
             library_folders,
-            adapters: target
-                .adapters
-                .iter()
-                .map(|(port, adapter)| (name(port), name(adapter)))
-                .collect(),
+            adapters,
             machine,
             debug: target.debug.unwrap_or(true),
             error_short_codes: target.error_short_codes.unwrap_or(false),
@@ -1072,6 +1071,54 @@ fn compiler(
 
 /// The error for a target that still sets `checks`, at the key: Croft
 /// always checks its constraints, so the setting has gone.
+/// A target's `adapters`: the modules whose `@adapter` functions fill its
+/// ports. The old `[target.<name>.adapters]` table, which named an adapter
+/// for each port, gets an error that shows the list.
+fn adapter_modules(
+    text: &str,
+    source: SourceId,
+    target: &Identifier,
+    written: Option<&Spanned<toml::Value>>,
+) -> Result<Vec<Identifier>, Diagnostic> {
+    let Some(written) = written else {
+        return Ok(Vec::new());
+    };
+
+    let at = span_at(text, written.span().start, source);
+
+    let toml::Value::Array(items) = written.get_ref() else {
+        let key = text[..written.span().start]
+            .rfind("adapters")
+            .unwrap_or(written.span().start);
+
+        let message = format!(
+            "`[target.{}.adapters]` was removed from Croft: list the modules that hold the \
+             target's adapters instead, as `adapters = [\"platform\", \"std.stdio_files\"]` \
+             under `[target.{}]`",
+            target.name, target.name
+        );
+
+        return Err(Diagnostic::new(message, span_at(text, key, source)));
+    };
+
+    let mut modules = Vec::new();
+
+    for item in items {
+        let toml::Value::String(module) = item else {
+            let message = "each of a target's `adapters` is a module's name in quotes, such as \
+                           `\"std.stdio_files\"`";
+            return Err(Diagnostic::new(message, at));
+        };
+
+        modules.push(Identifier {
+            name: module.clone(),
+            span: at,
+        });
+    }
+
+    Ok(modules)
+}
+
 fn removed_checks(
     text: &str,
     source: SourceId,

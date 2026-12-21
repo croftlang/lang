@@ -1,8 +1,11 @@
 //! Blocks, statements, guards and `match`.
 
 use super::{ParseResult, Parser};
-use crate::ast::{Expr, ExprKind, FieldPattern, Identifier, MatchArm, Path, Pattern, Statement};
+use crate::ast::{
+    Expr, ExprKind, FieldPattern, FieldValue, Identifier, MatchArm, Path, Pattern, Statement,
+};
 use crate::keyword::Keyword;
+use crate::span::Diagnostic;
 use crate::token::TokenKind;
 
 impl Parser {
@@ -29,47 +32,119 @@ impl Parser {
         Ok(self.make_expr(ExprKind::Block(statements), span))
     }
 
-    /// A `let`, with an optional type and `where` clause, a `set`, or an expression.
+    /// A `let` or `let mut`, with an optional type and `where` clause, an
+    /// assignment, `name = value` or `name.field = value`, or an expression.
     fn parse_statement(&mut self) -> ParseResult<Statement> {
-        let keyword = self.peek().kind.clone();
+        if self.check_word("set") && matches!(self.peek_nth(1).kind, TokenKind::Identifier(_)) {
+            let name = match &self.peek_nth(1).kind {
+                TokenKind::Identifier(name) => name.clone(),
+                _ => "name".to_string(),
+            };
 
-        if keyword != TokenKind::Keyword(Keyword::Let)
-            && keyword != TokenKind::Keyword(Keyword::Set)
-        {
-            return Ok(Statement::Expr(self.parse_expression()?));
+            let message = format!(
+                "`set` was removed from Croft: write `{name} = ...`, with `{name}` made `let mut`"
+            );
+
+            return Err(Diagnostic::new(message, self.span()));
+        }
+
+        if !self.check_keyword(Keyword::Let) {
+            let value = self.parse_expression()?;
+
+            if !self.check(&TokenKind::Equal) || self.peek().newline_before {
+                return Ok(Statement::Expr(value));
+            }
+
+            return self.parse_assignment(value);
         }
 
         self.advance();
 
-        let name = self.expect_identifier()?;
-        let is_let = keyword == TokenKind::Keyword(Keyword::Let);
+        let mutable = self.check_word("mut") && !self.peek_nth(1).newline_before;
 
-        let ty = if is_let && self.eat(&TokenKind::Colon) {
+        if mutable && matches!(self.peek_nth(1).kind, TokenKind::Identifier(_)) {
+            self.advance();
+        }
+
+        let name = self.expect_identifier()?;
+
+        let ty = if self.eat(&TokenKind::Colon) {
             Some(self.parse_type()?)
         } else {
             None
         };
 
-        let constraints = if is_let {
-            self.parse_constraints()?
-        } else {
-            Vec::new()
-        };
+        let constraints = self.parse_constraints()?;
 
         self.expect(&TokenKind::Equal)?;
 
         let value = self.parse_expression()?;
 
-        if is_let {
-            Ok(Statement::Let {
-                name,
-                ty,
-                constraints,
-                value,
-            })
-        } else {
-            Ok(Statement::Set(name, value))
+        Ok(Statement::Let {
+            mutable,
+            name,
+            ty,
+            constraints,
+            value,
+        })
+    }
+
+    /// `name = value`, or `name.field = value`, which is read as the whole
+    /// value with that field changed, `name = name with { field: value }`,
+    /// so the field's constraints and the value's invariants are checked
+    /// on each assignment. `target` is what was written before `=`.
+    fn parse_assignment(&mut self, target: Expr) -> ParseResult<Statement> {
+        let equals = self.span();
+
+        let Some(path) = target.as_path() else {
+            let message = "only a name or one of its fields can be assigned, such as \
+                           `total = 0` or `booking.children = 2`";
+            return Err(Diagnostic::new(message, equals));
+        };
+
+        self.advance();
+
+        let value = self.parse_expression()?;
+        let name = path.segments[0].clone();
+        let fields = &path.segments[1..];
+
+        Ok(Statement::Set(
+            name,
+            self.changed_fields(&path, fields, value),
+        ))
+    }
+
+    /// `value` put into the field `fields` names inside `path`'s first
+    /// part: `booking with { children: value }` for `booking.children`,
+    /// one `with` inside another for each field deeper.
+    fn changed_fields(&mut self, path: &Path, fields: &[Identifier], value: Expr) -> Expr {
+        let Some((field, deeper)) = fields.split_first() else {
+            return value;
+        };
+
+        let depth = path.segments.len() - fields.len();
+        let base = self.path_expr(&path.segments[..depth]);
+        let inner = self.changed_fields(path, deeper, value);
+        let span = field.span;
+
+        let changed = FieldValue {
+            name: field.clone(),
+            value: Some(inner),
+        };
+
+        self.make_expr(ExprKind::With(Box::new(base), vec![changed]), span)
+    }
+
+    /// `segments` written as an expression: `booking` or `trip.booking`.
+    fn path_expr(&mut self, segments: &[Identifier]) -> Expr {
+        let (first, rest) = segments.split_first().expect("a name before `.`");
+        let mut expr = self.make_expr(ExprKind::Name(first.name.clone()), first.span);
+
+        for field in rest {
+            expr = self.make_expr(ExprKind::Field(Box::new(expr), field.clone()), field.span);
         }
+
+        expr
     }
 
     /// `if condition { ... }`: a guard with no `else`.

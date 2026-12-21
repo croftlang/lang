@@ -17,29 +17,15 @@ pub fn standard_source_id(context: &str) -> SourceId {
 }
 
 /// Adds the standard contexts written in Croft that the program needs:
-/// `std.console` always, those any file imports or calls a port from, or
-/// writes in front of a name, as in `std.time.Date`, and the context of any
-/// standard adapter croft.toml binds, such as `std.files` for `StdioFiles`,
-/// unless the program declares an adapter of that name itself.
+/// `std.console` always, those any file imports from, or writes in front of
+/// a name, as in `std.time.Date`, any standard adapter module a target in
+/// croft.toml lists, such as `std.stdio_files`, and those these import.
 pub fn add_standard_sources(files: &mut Vec<File>, bound: &[String]) {
     let mut imported: Vec<String> = vec![CONSOLE_CONTEXT.to_string()];
 
-    let declared: Vec<&str> = (files.iter())
-        .flat_map(|f| &f.contexts)
-        .flat_map(|c| &c.items)
-        .filter_map(|item| match item {
-            ContextItem::Adapter(adapter) => Some(adapter.name.name.as_str()),
-            _ => None,
-        })
-        .collect();
-
-    for adapter in bound {
-        if declared.contains(&adapter.as_str()) {
-            continue;
-        }
-
-        if let Some(context) = standard_context_exporting(adapter) {
-            imported.push(context.to_string());
+    for module in bound {
+        if standard_source(module).is_some() {
+            imported.push(module.clone());
         }
     }
 
@@ -55,17 +41,7 @@ pub fn add_standard_sources(files: &mut Vec<File>, bound: &[String]) {
 
         let uses = context_imports.map(|import| &import.from);
 
-        let context_calls = (file.contexts.iter())
-            .flat_map(|c| &c.items)
-            .filter_map(|item| match item {
-                ContextItem::Function(function) => Some(&function.calls),
-                _ => None,
-            })
-            .flatten();
-
-        let calls = context_calls.filter_map(|called| called.from.as_ref());
-
-        for from in uses.chain(calls) {
+        for from in uses {
             let from = from.text();
 
             if standard_source(&from).is_some() && !imported.contains(&from) {
@@ -85,7 +61,15 @@ pub fn add_standard_sources(files: &mut Vec<File>, bound: &[String]) {
     imported.sort();
     imported.dedup();
 
-    for name in imported {
+    let mut added: Vec<String> = Vec::new();
+
+    while let Some(name) = imported.pop() {
+        if added.contains(&name) {
+            continue;
+        }
+
+        added.push(name.clone());
+
         let source = standard_source(&name).unwrap_or_default();
 
         let Ok(mut file) = parse(source, standard_source_id(&name)) else {
@@ -94,6 +78,18 @@ pub fn add_standard_sources(files: &mut Vec<File>, bound: &[String]) {
 
         for context in &mut file.contexts {
             context.name.name = name.clone();
+
+            // A standard module may import another, as `std.stdio_files`
+            // imports `std.files`, whose ports it fills.
+            for item in &context.items {
+                if let ContextItem::Import(import) = item {
+                    let from = import.from.text();
+
+                    if standard_source(&from).is_some() && !added.contains(&from) {
+                        imported.push(from);
+                    }
+                }
+            }
         }
 
         files.push(file);

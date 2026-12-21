@@ -1,0 +1,22 @@
+// Curl adapter through libcurl, which also handles HTTPS. It follows only
+// http and https requests, following at most 10 redirects. A 303 turns any
+// request into a GET and a 301 or 302 turns a POST into one, without the
+// body; 307 and 308 keep both. The headers a request sets go only to its
+// own origin: once a redirect leads to another scheme, host or port, none
+// of them are sent again.
+module curl_http
+
+import { Map } from std.collections
+import { HEADER_LENGTH, HttpError, Response } from std.http
+
+@adapter(std.http.get)
+fn get(url: String where Length(1, 1024), headers: Map<String where Length(0, 64), String where Length(0, HEADER_LENGTH)> where Length(0, 8)): Result<Response, HttpError> = native croft_http_get(url, headers)
+
+@adapter(std.http.post)
+fn post(url: String where Length(1, 1024), headers: Map<String where Length(0, 64), String where Length(0, HEADER_LENGTH)> where Length(0, 8), body: Bytes): Result<Response, HttpError> = native croft_http_post(url, headers, body)
+
+@adapter(std.http.put)
+fn put(url: String where Length(1, 1024), headers: Map<String where Length(0, 64), String where Length(0, HEADER_LENGTH)> where Length(0, 8), body: Bytes): Result<Response, HttpError> = native croft_http_put(url, headers, body)
+
+@adapter(std.http.delete)
+fn delete(url: String where Length(1, 1024), headers: Map<String where Length(0, 64), String where Length(0, HEADER_LENGTH)> where Length(0, 8)): Result<Response, HttpError> = native croft_http_delete(url, headers)

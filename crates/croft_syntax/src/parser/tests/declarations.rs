@@ -36,43 +36,6 @@ fn reads_rules_on_fields_and_parameters() {
 }
 
 #[test]
-fn reads_a_signature_with_its_ports() {
-    let source = "module site\nsignature Handler(request: Request): Response\nsignature Timed(request: Request): Response {\n    calls { Clock }\n}\n";
-    let file = parse_ok(source);
-    let items = &only_context(&file).items;
-
-    let ContextItem::Signature(handler) = &items[0] else {
-        panic!("expected a signature")
-    };
-
-    assert_eq!(handler.kind, FunctionKind::Signature);
-    assert_eq!(handler.name.name, "Handler");
-    assert!(handler.body.is_none());
-
-    let ContextItem::Signature(timed) = &items[1] else {
-        panic!("expected a signature")
-    };
-
-    assert_eq!(timed.calls.len(), 1);
-}
-
-#[test]
-fn a_signature_has_no_body_or_type_parameters() {
-    assert_eq!(
-        parse_error("module site\nsignature Handler(request: Request): Response = request\n"),
-        "a named signature is a type, so it has no body: take `= ...` off `Handler`, and write a function that fits it to give one"
-    );
-    assert_eq!(
-        parse_error("module site\nsignature Pick<T>(item: T): T\n"),
-        "named signature `Pick` can't have type parameters yet: write one for each type it's used with"
-    );
-    assert_eq!(
-        parse_error("module site\nsignature Tick: Int\n"),
-        "a named signature lists its parameters, even when it has none: `signature Tick()`"
-    );
-}
-
-#[test]
 fn reads_a_constraint_on_each_type_argument() {
     let source = "module ports\nvalue Manifest {\n    names: Map<String where Length(0, 64), String where Length(0, 256)> where Length(0, 16)\n    crew: List<List<String where Length(1, 8)> where Length(0, 4)>\n}\n";
     let file = parse_ok(source);
@@ -126,22 +89,6 @@ fn explains_that_a_type_argument_fails_with_no_error() {
 }
 
 #[test]
-fn reads_a_contract_with_constraints_and_calls() {
-    let source = "module dungeon\nservice Play {\n    fn run(id: RoomId): Unit {\n        \
-                  calls { Keyboard, Screen }\n        id > 0 or NotFound\n    } = Unit\n}\n";
-    let file = parse_ok(source);
-
-    let ContextItem::Service(service) = &only_context(&file).items[0] else {
-        panic!("expected a service")
-    };
-
-    let play = &service.operations[0];
-
-    assert_eq!(play.calls.len(), 2);
-    assert_eq!(play.preconditions.len(), 1);
-}
-
-#[test]
 fn reads_enums_with_data_and_includes() {
     let source = "module dungeon\nenum GameError {\n    include Room.Error\n    \
                   Coins(count: Int where Range(1, 99))\n    Flask\n}\n";
@@ -154,19 +101,6 @@ fn reads_enums_with_data_and_includes() {
     assert_eq!(error.includes[0].text(), "Room.Error");
     assert_eq!(error.variants.len(), 2);
     assert_eq!(error.variants[0].fields[0].constraints.len(), 1);
-}
-
-#[test]
-fn reads_an_adapter_without_a_target() {
-    let file =
-        parse_ok("module platform\nadapter NullScreen for Screen {\n    fn clear() = Unit\n}\n");
-
-    let ContextItem::Adapter(adapter) = &only_context(&file).items[0] else {
-        panic!("expected an adapter")
-    };
-
-    assert_eq!(adapter.port.text(), "Screen");
-    assert_eq!(adapter.operations.len(), 1);
 }
 
 #[test]
@@ -220,23 +154,6 @@ fn a_comment_at_the_end_of_a_line_is_not_the_next_declarations_doc() {
 }
 
 #[test]
-fn reads_the_starting_value_of_an_adapter_field() {
-    let source = "module platform\nadapter ScriptedKeyboard for Keyboard {\n    keys: List<Key> where Length(0, 32) = [Up, Fire]\n}\n";
-    let file = parse_ok(source);
-
-    let ContextItem::Adapter(adapter) = &only_context(&file).items[0] else {
-        panic!("expected an adapter")
-    };
-
-    let field = &adapter.fields[0];
-    assert_eq!(field.constraints.len(), 1);
-
-    assert!(
-        matches!(field.value.as_ref().map(|v| &v.kind), Some(crate::ast::ExprKind::List(items)) if items.len() == 2)
-    );
-}
-
-#[test]
 fn reads_a_file_without_a_header_line_as_the_root_module() {
     let file = parse_ok("// The limit.\nconst LIMIT: Int = 3");
     let module = only_context(&file);
@@ -284,10 +201,6 @@ fn explains_what_replaced_contexts_and_export_lists() {
         parse_error("module dungeon\nexport { LIMIT }\nconst LIMIT: Int = 3\n"),
         "`export { ... }` was removed from Croft: write `@export` on the line above each declaration it listed"
     );
-    assert_eq!(
-        parse_error("module dungeon\nservice Play {\n  export { run }\n  fn run() = Unit\n}\n"),
-        "`export { ... }` was removed from Croft: write `@export` on the line above each declaration it listed"
-    );
 }
 
 #[test]
@@ -301,12 +214,8 @@ fn explains_how_modules_and_decorators_are_written() {
         "a module's name is one word in snake_case, such as `module fares`"
     );
     assert_eq!(
-        parse_error("module port\n"),
-        "`port` is a keyword, so it can't name a module"
-    );
-    assert_eq!(
-        parse_error("module fares\n@io\nfn run() = Unit\n"),
-        "there's no decorator `@io`: the only one is `@export`"
+        parse_error("module match\n"),
+        "`match` is a keyword, so it can't name a module"
     );
     assert_eq!(
         parse_error("module fares\n@export(now)\nfn run() = Unit\n"),
@@ -319,24 +228,6 @@ fn explains_how_modules_and_decorators_are_written() {
     assert_eq!(
         parse_error("module fares\n@export\nimport { trim } from std.text\n"),
         "`@export` goes on a declaration, and an import can't be exported"
-    );
-}
-
-#[test]
-fn explains_that_an_adapter_has_no_equals() {
-    assert_eq!(
-        parse_error(
-            "module platform\nadapter NullScreen for Screen = {\nfn clear() = Unit\n}\n"
-        ),
-        "an adapter's fields and operations go straight in braces, with no `=`: `adapter NullScreen for Screen { ... }`"
-    );
-}
-
-#[test]
-fn explains_that_ports_are_listed_with_calls() {
-    assert_eq!(
-        parse_error("module dungeon\nservice Play { fn run(): Unit {\nuses Screen\n} = Unit }\n"),
-        "the ports a body calls are listed with `calls`: `calls { Screen, Keyboard }`"
     );
 }
 
@@ -357,37 +248,6 @@ fn explains_that_use_is_now_import() {
 }
 
 #[test]
-fn reads_calls_with_names_after_as_and_the_context_after_from() {
-    let source = "module dungeon\nservice Play {\n    fn run(from: Int, to: Int): Unit {\n        \
-                  calls { Keyboard as keys, Screen } from platform\n        calls { Console }\n        \
-                  from != to\n    } = Unit\n}\n";
-    let file = parse_ok(source);
-
-    let ContextItem::Service(service) = &only_context(&file).items[0] else {
-        panic!("expected a service")
-    };
-
-    let play = &service.operations[0];
-
-    let written: Vec<String> = play.calls.iter().map(|c| c.name.text()).collect();
-    let from: Vec<Option<String>> = (play.calls.iter())
-        .map(|c| c.from.as_ref().map(|path| path.text()))
-        .collect();
-
-    assert_eq!(written, ["Keyboard as keys", "Screen", "Console"]);
-    assert_eq!(play.calls[0].name.local_name(), "keys");
-    assert_eq!(
-        from,
-        [
-            Some("platform".to_string()),
-            Some("platform".to_string()),
-            None
-        ]
-    );
-    assert_eq!(play.preconditions.len(), 1);
-}
-
-#[test]
 fn reads_names_after_as_in_import() {
     let file = parse_ok(
         "module scoring\nimport { Room.EnemyDefeated as Defeated, RoomId } from dungeon\n",
@@ -399,14 +259,6 @@ fn reads_names_after_as_in_import() {
 
     let local: Vec<String> = import.names.iter().map(|n| n.local_name()).collect();
     assert_eq!(local, ["Defeated", "RoomId"]);
-}
-
-#[test]
-fn explains_that_called_ports_go_in_braces() {
-    assert_eq!(
-        parse_error("module dungeon\nservice Play { fn run(): Unit {\ncalls Screen\n} = Unit }\n"),
-        "the ports a body calls go in braces: `calls { Screen }`"
-    );
 }
 
 #[test]
@@ -444,14 +296,14 @@ fn reports_rules_in_a_contract_for_a_name_that_is_not_a_parameter() {
 
 #[test]
 fn reads_a_channel() {
-    let source = "module kitchen\nchannel Orders: Order where Length(0, 8)\n";
+    let source = "module kitchen\nchannel orders: Order where Length(0, 8)\n";
     let file = parse_ok(source);
 
     let ContextItem::Channel(orders) = &only_context(&file).items[0] else {
         panic!("expected a channel")
     };
 
-    assert_eq!(orders.name.name, "Orders");
+    assert_eq!(orders.name.name, "orders");
     assert_eq!(orders.item.text(), "Order");
     assert_eq!(orders.constraints[0].text(), "Length(0, 8)");
 }
@@ -466,8 +318,12 @@ fn reads_channel_as_a_name_elsewhere() {
 #[test]
 fn asks_how_many_a_channel_holds() {
     assert_eq!(
-        parse_error("module kitchen\nchannel Orders: Order\n"),
-        "a channel holds a fixed number of values: write how many after its type, as in `channel Orders: Order where Length(0, 8)`"
+        parse_error("module kitchen\nchannel orders: Order\n"),
+        "a channel holds a fixed number of values: write how many after its type, as in `channel orders: Order where Length(0, 8)`"
+    );
+    assert_eq!(
+        parse_error("module kitchen\nchannel Orders: Order where Length(0, 8)\n"),
+        "a channel's name is written in snake_case, as other values are: `channel orders`"
     );
 }
 
@@ -489,13 +345,6 @@ fn keeps_every_name_written_with_dots() {
 #[test]
 fn explains_that_from_goes_after_the_braces() {
     assert_eq!(
-        parse_error(
-            "module game\nservice Play {\ncalls { Console as console, Files from std.files }\n}\n"
-        ),
-        "`from` goes after the `}` and applies to every port in the list: put `Files` in a `calls` of its own, `calls { Files } from std.files`"
-    );
-
-    assert_eq!(
         parse_error("module notes\nimport { Note, FileError from std.files } from Library\n"),
         "`from` goes after the `}` and applies to every name in the list: put `FileError` in an `import` of its own, `import { FileError } from std.files`"
     );
@@ -508,6 +357,7 @@ fn explains_a_body_written_without_equals() {
     let starts = [
         "let y = x",
         "set total = 1",
+        "total = 1",
         "loop {\n break\n }",
         "break",
         "if x > 1 { 1 }",
@@ -529,23 +379,12 @@ fn explains_a_body_written_without_equals() {
     );
 }
 
-/// An operation's form in the message is written as in its service.
-#[test]
-fn explains_an_operation_body_written_without_equals() {
-    assert_eq!(
-        parse_error(
-            "module shipping\nservice Run {\nfn describe(x: Int): String {\nlet y = x\n\"y\"\n}\n}\n"
-        ),
-        "`{ ... }` straight after the signature is the contract block, which holds constraints, not a body: write `fn describe(...): String = { ... }`"
-    );
-}
-
 /// When the contract block already holds lines, the body goes after it.
 #[test]
 fn explains_a_body_run_into_its_contract_block() {
     assert_eq!(
         parse_error(
-            "module shipping\nservice Run {\nfn start(x: Int) {\ncalls { Console }\nx > 0\nlet y = x\nConsole.print(\"y\")\n}\n}\n"
+            "module shipping\nfn start(x: Int) {\nx > 0\nlet y = x\nprint(\"y\")\n}\n"
         ),
         "`{ ... }` straight after the signature is the contract block, which holds constraints, not a body: end it before `let` and write the body after `=`: `fn start(...) { ... } = { ... }`"
     );
@@ -579,17 +418,17 @@ fn reads_a_constant_with_constraints() {
 fn explains_what_replaced_a_removed_declaration() {
     assert_eq!(
         parse_error("domain Game {\n contexts { Dungeon }\n} = Unit"),
-        "`domain` was removed from Croft: a program starts at the `main` under its target in croft.toml, such as `main = \"snake.Play.play\"`"
+        "`domain` was removed from Croft: a program starts at `fn main()` in its root module"
     );
 
     let removed = [
-        ("aggregate Cart {\n id: Int\n }", "`aggregate` was removed from Croft: use a `value` and a service"),
+        ("aggregate Cart {\n id: Int\n }", "`aggregate` was removed from Croft: use a `value` and functions"),
         ("entity Line { at: Int }", "`entity` was removed from Croft: use a `value`"),
         ("identity CartId for Cart: Int", "`identity` was removed from Croft: use a `value` with one field, such as `value RoomId: Int where Range(1, 20)`"),
-        ("policy Notify when Cart.Emptied = Unit", "`policy` was removed from Croft: call what it did from the service that needs it"),
-        ("repository Carts for Cart", "`repository` was removed from Croft: declare a `port` for what the program saves and loads"),
+        ("policy Notify when Cart.Emptied = Unit", "`policy` was removed from Croft: call what it did from the function that needs it"),
+        ("repository Carts for Cart", "`repository` was removed from Croft: declare `@port` functions for what the program saves and loads"),
         ("translation price(cart: Cart): Int = 0", "`translation` was removed from Croft: use a `fn`"),
-        ("event Emptied {}", "`event` was removed from Croft: call what should happen next from the service"),
+        ("event Emptied {}", "`event` was removed from Croft: call what should happen next from the function"),
     ];
 
     for (declaration, message) in removed {
@@ -609,7 +448,7 @@ fn explains_what_replaced_a_removed_statement() {
     );
     assert_eq!(
         parse_error("module shop\nfn f() = {\nemit Emptied\n}\n"),
-        "`emit` was removed from Croft: call what should happen next from the service"
+        "`emit` was removed from Croft: call what should happen next from the function"
     );
 }
 
