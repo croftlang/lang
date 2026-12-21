@@ -105,7 +105,7 @@ impl<'de> Visitor<'de> for MachineVisitor {
 
     fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
         formatter.write_str(
-            "`native`, `libraries`, or a machine's table such as `[adapter.NativeScreen.spectrum]`",
+            "`native`, `libraries`, or a machine's table such as `[adapter.native_screen.spectrum]`",
         )
     }
 

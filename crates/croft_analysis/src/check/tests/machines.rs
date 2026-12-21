@@ -5,8 +5,8 @@ use croft_syntax::{parse, SourceId};
 
 use crate::manifest::{Manifest, PackageAdapters};
 
-/// A context with a `Display` port, an adapter calling native C and one
-/// that doesn't, and a service the targets run.
+/// A module with a `show` port function and a function the targets run,
+/// a module of adapters calling native C and one that doesn't.
 const DISPATCH: &str = "module dispatch
 \n@export\n@port
 fn show(count: Int): Unit
@@ -20,33 +20,33 @@ module plain_display
 fn show(count: Int): Unit = Unit
 ";
 
-/// The `[adapter.NativeDisplay]` tables: C on every machine, then more for
+/// The `[adapter.native_display]` tables: C on every machine, then more for
 /// `spectrum` and `desktop`.
-const TABLES: &str = "[adapter.NativeDisplay]
+const TABLES: &str = "[adapter.native_display]
 native = [\"c/board.c\", \"c/board.h\"]
 
-[adapter.NativeDisplay.spectrum]
+[adapter.native_display.spectrum]
 native = [\"c/spectrum.c\"]
 
-[adapter.NativeDisplay.desktop]
+[adapter.native_display.desktop]
 native = [\"c/desktop.c\"]
 libraries = [\"SDL2\"]
 ";
 
 /// A croft.toml with `TABLES` and one target, `zx`, with `machine` as
-/// given (a whole line, or empty for none) and `Display` bound to `bound`.
+/// given (a whole line, or empty for none), listing the adapter module `bound`.
 fn manifest(machine: &str, bound: &str) -> String {
     format!(
-        "[package]\nname = \"dispatch\"\n\n{TABLES}\n[target.zx]\nmain = \"Board.run\"\n{machine}\nadapters = [\"{bound}\"]\n"
+        "[package]\nname = \"dispatch\"\n\n{TABLES}\n[target.zx]\nmain = \"dispatch.run\"\n{machine}\nadapters = [\"{bound}\"]\n"
     )
 }
 
 /// The errors checking `DISPATCH` with `toml` gives, each with its line.
 fn errors(toml: &str) -> Vec<String> {
     let manifest = Manifest::parse(toml, SourceId(1)).unwrap_or_else(|e| panic!("{}", e.message));
-    let file = parse(DISPATCH, SourceId(0)).expect("valid syntax");
+    let files = super::parse_modules(DISPATCH, 0);
 
-    match crate::check(vec![file], Some(manifest)) {
+    match crate::check(files, Some(manifest)) {
         Ok(_) => Vec::new(),
         Err(errors) => (errors.into_iter())
             .map(|error| format!("{}: {}", error.span.line, error.message))
@@ -66,7 +66,7 @@ fn parse_error(toml: &str) -> String {
 #[test]
 fn reads_the_c_for_each_machine() {
     let manifest = Manifest::parse(
-        &manifest("machine = \"spectrum\"", "NativeDisplay"),
+        &manifest("machine = \"spectrum\"", "native_display"),
         SourceId(1),
     )
     .unwrap();
@@ -99,24 +99,24 @@ fn reads_the_c_for_each_machine() {
 fn reports_a_wrongly_written_machine_table() {
     let wrong = [
         (
-            "[adapter.NativeDisplay.\"zx spectrum\"]\nnative = [\"c/spectrum.c\"]\n",
+            "[adapter.native_display.\"zx spectrum\"]\nnative = [\"c/spectrum.c\"]\n",
             "4: `zx spectrum` can't be a machine name: use only ASCII letters, digits, `_` and `-`, not starting with `-`, such as `machine = \"spectrum\"`",
         ),
         (
-            "[adapter.NativeDisplay.spectrum]\nnative = [\"../shared/spectrum.c\"]\n",
+            "[adapter.native_display.spectrum]\nnative = [\"../shared/spectrum.c\"]\n",
             "5: native file `../shared/spectrum.c` isn't inside the project: an adapter's C files must be, so they go wherever the project does",
         ),
         (
-            "[adapter.NativeDisplay.desktop]\nlibraries = [\"-lSDL2\"]\n",
+            "[adapter.native_display.desktop]\nlibraries = [\"-lSDL2\"]\n",
             "5: library `-lSDL2` is written without `-l`: use `\"SDL2\"`",
         ),
         (
-            "[adapter.NativeDisplay.spectrum]\nnative = [\"c/spectrum.c\"]\nnative_files = [\"c/more.c\"]\n",
+            "[adapter.native_display.spectrum]\nnative = [\"c/spectrum.c\"]\nnative_files = [\"c/more.c\"]\n",
             "6: unknown field `native_files`, expected `native` or `libraries`",
         ),
         (
-            "[adapter.NativeDisplay]\nnattive = [\"c/board.c\"]\n",
-            "5: invalid type: sequence, expected `native`, `libraries`, or a machine's table such as `[adapter.NativeScreen.spectrum]`",
+            "[adapter.native_display]\nnattive = [\"c/board.c\"]\n",
+            "5: invalid type: sequence, expected `native`, `libraries`, or a machine's table such as `[adapter.native_screen.spectrum]`",
         ),
     ];
 
@@ -142,14 +142,14 @@ fn reports_a_wrongly_written_machine() {
     ];
 
     for (line, message) in wrong {
-        assert_eq!(parse_error(&manifest(line, "NativeDisplay")), message);
+        assert_eq!(parse_error(&manifest(line, "native_display")), message);
     }
 }
 
 /// A target for a machine the adapter has a table for binds it.
 #[test]
 fn binds_an_adapter_with_c_for_the_target_machine() {
-    let toml = manifest("machine = \"spectrum\"", "NativeDisplay");
+    let toml = manifest("machine = \"spectrum\"", "native_display");
 
     assert_eq!(errors(&toml), Vec::<String>::new());
 }
@@ -158,22 +158,22 @@ fn binds_an_adapter_with_c_for_the_target_machine() {
 /// it's for, at the binding.
 #[test]
 fn reports_a_target_without_a_machine() {
-    let toml = manifest("", "NativeDisplay");
+    let toml = manifest("", "native_display");
 
     assert_eq!(
         errors(&toml),
-        ["19: `NativeDisplay` has C for the machines `desktop` and `spectrum`, but target `zx` doesn't say which machine it's for: add one under `[target.zx]`, such as `machine = \"desktop\"`"]
+        ["17: `native_display` has C for the machines `desktop` and `spectrum`, but target `zx` doesn't say which machine it's for: add one under `[target.zx]`, such as `machine = \"desktop\"`"]
     );
 }
 
 /// A target for a machine the adapter has no table for can't bind it.
 #[test]
 fn reports_a_machine_the_adapter_has_no_c_for() {
-    let toml = manifest("machine = \"c64\"", "NativeDisplay");
+    let toml = manifest("machine = \"c64\"", "native_display");
 
     assert_eq!(
         errors(&toml),
-        ["19: `NativeDisplay` has C for the machines `desktop` and `spectrum`, but target `zx` is for the machine `c64`: set its `machine` to one of those, or bind another adapter"]
+        ["17: `native_display` has C for the machines `desktop` and `spectrum`, but target `zx` is for the machine `c64`: set its `machine` to one of those, or list another module of adapters"]
     );
 }
 
@@ -183,7 +183,7 @@ fn reports_a_machine_the_adapter_has_no_c_for() {
 fn an_adapter_without_machines_ignores_the_machine() {
     for machine in ["", "machine = \"c64\""] {
         assert_eq!(
-            errors(&manifest(machine, "PlainDisplay")),
+            errors(&manifest(machine, "plain_display")),
             Vec::<String>::new()
         );
     }
@@ -199,20 +199,21 @@ fn checks_a_package_adapter_against_its_machines() {
         .adapters;
 
     let program = "module yard
-\n@export\n@io
-fn run() {
-} = Display.show(4)
+import { show } from freight.dispatch
+
+@export
+@io
+fn go() = show(4)
 
 module shipping
-import { run } from yard
-@io\nfn run(): Unit {
-} = {
-yard.run()
-} 
+import { go } from yard
+
+@io
+fn main() = go()
 ";
 
     let check = |machine: &str| {
-        let toml = format!("[package]\nname = \"shipping\"\n\n[target.zx]\n{machine}\nadapters = [\"native_display\"]\n");
+        let toml = format!("[package]\nname = \"shipping\"\n\n[target.zx]\n{machine}\nadapters = [\"freight.native_display\"]\n");
 
         let mut manifest = Manifest::parse(&toml, SourceId(9)).unwrap();
         manifest.package_adapters = vec![PackageAdapters {
@@ -220,11 +221,12 @@ yard.run()
             adapters: package_tables.clone(),
         }];
 
-        let mut package = parse(DISPATCH, SourceId(1)).unwrap();
-        package.package = Some("freight".to_string());
-
         let mut files = super::parse_modules(program, 10);
-        files.push(package);
+
+        for mut package in super::parse_modules(DISPATCH, 1) {
+            package.package = Some("freight".to_string());
+            files.push(package);
+        }
 
         match crate::check(files, Some(manifest)) {
             Ok(_) => Vec::new(),
@@ -236,6 +238,6 @@ yard.run()
 
     assert_eq!(
         check(""),
-        ["`NativeDisplay` has C for the machines `desktop` and `spectrum`, but target `zx` doesn't say which machine it's for: add one under `[target.zx]`, such as `machine = \"desktop\"`"]
+        ["`freight.native_display` has C for the machines `desktop` and `spectrum`, but target `zx` doesn't say which machine it's for: add one under `[target.zx]`, such as `machine = \"desktop\"`"]
     );
 }

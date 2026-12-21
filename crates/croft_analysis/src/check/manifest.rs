@@ -223,7 +223,16 @@ impl<'a> Checker<'a> {
             }
         };
 
-        let Some(table) = tables.iter().find(|table| table.name.name == adapter) else {
+        // A package's croft.toml names its modules without the package's
+        // prefix, which the program writes in front.
+        let own = match &package {
+            Some(prefix) => (adapter.strip_prefix(prefix.as_str()))
+                .and_then(|rest| rest.strip_prefix('.'))
+                .unwrap_or(adapter),
+            None => adapter,
+        };
+
+        let Some(table) = tables.iter().find(|table| table.name.name == own) else {
             return;
         };
 
@@ -250,7 +259,7 @@ impl<'a> Checker<'a> {
                 "`{adapter}` has C for the machines {listed}, but target `{target_name}` doesn't say which machine it's for: add one under `[target.{target_name}]`, such as `machine = \"{suggested}\"`"
             ),
             Some(machine) if table.machine(&machine.name).is_none() => format!(
-                "`{adapter}` has C for the machines {listed}, but target `{target_name}` is for the machine `{}`: set its `machine` to one of those, or bind another adapter",
+                "`{adapter}` has C for the machines {listed}, but target `{target_name}` is for the machine `{}`: set its `machine` to one of those, or list another module of adapters",
                 machine.name
             ),
             Some(_) => return,
