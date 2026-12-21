@@ -54,30 +54,6 @@ fn f() = {
                 (integer)))))))))
 
 ================================================================================
-A `?` after an issue target applies to the issue
-================================================================================
-
-context A
-fn f() = issue Move(direction: d) on room?
-
---------------------------------------------------------------------------------
-
-(source_file
-  (context_declaration
-    (type_identifier)
-    (function_declaration
-      (identifier)
-      (parameters)
-      (try_expression
-        (issue_expression
-          (identifier)
-          (arguments
-            (named_argument
-              (identifier)
-              (identifier)))
-          (identifier))))))
-
-================================================================================
 Bit operators bind tighter than comparisons
 ================================================================================
 
@@ -104,7 +80,7 @@ A comma after a constraint can start the next parameter
 ================================================================================
 
 context A
-command Attack(damage: Int where Range(1, 20), each_one: Int)
+fn attack(damage: Int where Range(1, 20), each_one: Int) = Unit
 
 --------------------------------------------------------------------------------
 
@@ -128,7 +104,8 @@ command Attack(damage: Int where Range(1, 20), each_one: Int)
         (parameter
           (identifier)
           (type
-            (type_identifier)))))))
+            (type_identifier))))
+      (identifier))))
 
 ================================================================================
 Keywords as names
@@ -527,13 +504,13 @@ fn code(found: Option<Result<Coin, Wrapped>>): Int = match found {
           (integer))))))
 
 ================================================================================
-A value named uses outside a context map
+Words Croft no longer uses are names
 ================================================================================
 
 context Shop {
-  fn count(uses: Int): Int = {
-    let more = uses + 1
-    more
+  fn count(event: Int, domain: Int): Int = {
+    let command = event + domain
+    command
   }
 }
 
@@ -549,6 +526,10 @@ context Shop {
           (parameter
             (identifier)
             (type
+              (type_identifier)))
+          (parameter
+            (identifier)
+            (type
               (type_identifier))))
         (type
           (type_identifier))
@@ -557,7 +538,7 @@ context Shop {
             (identifier)
             (binary_expression
               (identifier)
-              (integer)))
+              (identifier)))
           (identifier))))))
 
 ================================================================================

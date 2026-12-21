@@ -66,8 +66,7 @@ cargo install --path crates/croft_cli
 
 #### Code Philosophy
 
-Croft follows "the domain model is the program". The compiler should be as
-plain as the programs it reads:
+The compiler should be as plain as the programs it reads:
 
 - Prefer readable code over clever code
 - Plain, conventional names over clever or metaphorical ones
@@ -82,7 +81,7 @@ with a type, an optional scope and a clear summary:
 
 ```txt
 ✅ Good:
-- "fix(lsp): report unknown built-ins inside domains"
+- "fix(lsp): report unknown built-ins inside services"
 - "perf: work out whole numbers in 16 bits where every value fits"
 - "docs: name the parts of a declaration in the glossary"
 
@@ -103,7 +102,7 @@ The simplest way to show support! A star on
 
 The best contribution is writing Croft:
 
-- Model a domain you know with it
+- Write a small program you'd use yourself, or a game
 - Try it on the targets you care about, old machines included
 - Report real-world use cases and pain points
 - Provide feedback on the language and its error messages
@@ -137,8 +136,7 @@ croft/
 │   ├── tree-sitter-croft/ # Tree-sitter grammar
 │   ├── vscode/            # VS Code extension
 │   └── zed/               # Zed extension
-├── examples/              # Example programs
-└── tests/fixtures/        # Larger programs, such as logistics
+└── tests/fixtures/        # Larger programs: a snake game and a static file server
 ```
 
 ### Running Tests

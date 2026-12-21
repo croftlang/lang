@@ -1,5 +1,5 @@
 /**
- * @file Tree-sitter grammar for the Croft domain language.
+ * @file Tree-sitter grammar for the Croft language.
  *
  * It follows the parser in crates/croft_syntax/src/parser. Two things there
  * depend on line breaks, which tree-sitter treats as plain whitespace:
@@ -33,18 +33,16 @@ const PREC = {
   multiplicative: 10,
   unary: 11,
   try: 12,
-  issue: 13,
-  postfix: 14,
+  postfix: 13,
 };
 
 // crates/croft_syntax/src/keyword.rs. A field name after `.` or in a record can
 // be any of these: `score.value`, `Score { value: 3 }`.
 const KEYWORDS = [
-  'context', 'domain', 'export', 'import', 'value', 'entity', 'aggregate',
-  'identity', 'enum', 'const', 'constraint', 'signature', 'invariant', 'error', 'event',
-  'command', 'factory', 'policy', 'fn', 'service', 'port', 'adapter', 'repository',
-  'translation', 'let', 'set', 'loop', 'break', 'spawn', 'emit', 'issue', 'if',
-  'match', 'with', 'where', 'each', 'calls', 'native', 'or', 'true', 'false',
+  'context', 'export', 'import', 'value', 'enum', 'const', 'constraint', 'signature',
+  'invariant', 'error', 'fn', 'service', 'port', 'adapter', 'let', 'set', 'loop',
+  'break', 'spawn', 'if', 'match', 'with', 'where', 'each', 'calls', 'native', 'or',
+  'true', 'false',
 ];
 
 module.exports = grammar({
@@ -67,7 +65,7 @@ module.exports = grammar({
   ],
 
   rules: {
-    source_file: $ => repeat(choice($.domain_declaration, $.context_declaration)),
+    source_file: $ => repeat($.context_declaration),
 
     // `// ...` to the end of the line, or `/* ... */`, which ends at the first
     // `*/` as in C, so block comments don't nest.
@@ -78,9 +76,9 @@ module.exports = grammar({
 
     // Files and contexts.
 
-    // `context Dungeon { ... }`, or `context Dungeon` as a header line that
-    // claims the rest of the file. A header line can be followed by an
-    // `aggregate`, `service` or `adapter` header line.
+    // `context Snake { ... }`, or `context Snake` as a header line that
+    // claims the rest of the file. A header line can be followed by a
+    // `service` or `adapter` header line.
     context_declaration: $ => choice(
       seq('context', field('name', $._type_name), field('body', $.declaration_list)),
       prec.right(seq(
@@ -88,7 +86,6 @@ module.exports = grammar({
         field('name', $._type_name),
         repeat(seq($._context_item, optional(','))),
         optional(choice(
-          alias($._aggregate_header, $.aggregate_declaration),
           alias($._service_header, $.service_declaration),
           alias($._adapter_header, $.adapter_declaration),
         )),
@@ -104,24 +101,20 @@ module.exports = grammar({
       $.enum_declaration,
       $.error_declaration,
       $.const_declaration,
-      $.identity_declaration,
       $.constraint_declaration,
-      $.aggregate_declaration,
       $.function_declaration,
       $.service_declaration,
-      $.policy_declaration,
       $.port_declaration,
       $.adapter_declaration,
-      $.repository_declaration,
       $.channel_declaration,
     ),
 
     export_declaration: $ => seq('export', $.path_list),
 
-    // `import { EnemyId, Room.EnemyDefeated } from Dungeon`
+    // `import { Screen, Controls, Key } from Snake`
     import_declaration: $ => seq('import', $.import_list, 'from', field('from', $.path)),
 
-    // `{ Keyboard, Screen as screen }`: the names an `import` or `calls` brings in.
+    // `{ Controls, Screen as screen }`: the names an `import` or `calls` brings in.
     import_list: $ => seq('{', repeat(seq($.imported_name, optional(','))), '}'),
 
     imported_name: $ => seq($.path, optional(seq('as', field('alias', $.identifier)))),
@@ -129,29 +122,6 @@ module.exports = grammar({
     path_list: $ => seq('{', repeat(seq($.path, optional(','))), '}'),
 
     path: $ => prec.right(seq($._name, repeat(seq('.', $._name)))),
-
-    // `domain Game { contexts { ... }, import { ... } from X, calls { Screen } } = { ... }`
-    domain_declaration: $ => prec.right(seq(
-      'domain',
-      field('name', $._type_name),
-      '{',
-      repeat(seq(choice($.context_map, $.import_declaration, $.calls_clause), optional(','))),
-      '}',
-      '=',
-      field('body', $._expression),
-    )),
-
-    // `contexts { Scoring uses Dungeon, Platform uses Dungeon }`, or one context on its own: `contexts { Shop }`
-    context_map: $ => seq('contexts', '{', repeat(seq($.context_relation, optional(','))), '}'),
-
-    // `Scoring uses Dungeon`: the downstream context first, then the one it uses.
-    context_relation: $ => seq(
-      field('downstream', $._context_name),
-      optional(seq('uses', field('upstream', $._context_name))),
-    ),
-
-    // A context in the map: `Dungeon`, or a package's, `Money.Pricing`.
-    _context_name: $ => seq(typeName($), repeat(seq('.', typeName($)))),
 
     // Data.
 
@@ -166,12 +136,10 @@ module.exports = grammar({
       ),
     ),
 
-    entity_declaration: $ => seq('entity', field('name', $._type_name), field('body', $.record_body)),
-
     // Fields and invariants, separated by commas or new lines.
     record_body: $ => seq('{', repeat(seq(choice($.field_declaration, $.invariant), optional(','))), '}'),
 
-    // `id: RoomId` or `hit_points: Int where Range(0, 100)`
+    // `heading: Direction` or `score: Int where Range(0, 999)`
     field_declaration: $ => prec.right(seq(
       field('name', $._name),
       ':',
@@ -192,15 +160,13 @@ module.exports = grammar({
 
     enum_include: $ => seq('include', $.path),
 
-    // `Coins(count: Int where Range(1, 99))` or `None`
+    // `Coins(count: Int where Range(1, 99))` or `Up`
     enum_variant: $ => seq(
       field('name', $.identifier),
       optional(seq('(', repeat(seq($.field_declaration, optional(','))), ')')),
     ),
 
     error_declaration: $ => seq('error', field('name', $._type_name), optional(field('fields', $.field_list))),
-
-    event_declaration: $ => seq('event', field('name', $._type_name), optional(field('fields', $.field_list))),
 
     const_declaration: $ => prec.right(seq(
       'const',
@@ -212,39 +178,6 @@ module.exports = grammar({
       field('value', $._expression),
     )),
 
-    // `identity RoomId for Room: Int where Range(1, 20)`
-    identity_declaration: $ => seq(
-      'identity',
-      field('name', $._type_name),
-      'for',
-      field('owner', $.path),
-      ':',
-      field('type', $.type),
-      optional(field('constraints', $.where_clause)),
-    ),
-
-    // Aggregates.
-
-    aggregate_declaration: $ => seq(
-      'aggregate',
-      field('name', $._type_name),
-      '{',
-      repeat(seq($._aggregate_member, optional(','))),
-      '}',
-    ),
-
-    // `aggregate Room` after a context header: the rest of the file is its members.
-    _aggregate_header: $ => prec.right(seq('aggregate', field('name', $._type_name), repeat(seq($._aggregate_member, optional(','))))),
-
-    _aggregate_member: $ => choice(
-      $.entity_declaration,
-      $.invariant,
-      $.error_declaration,
-      $.event_declaration,
-      $.function_declaration,
-      $.field_declaration,
-    ),
-
     // `invariant ExitClear or ExitBlocked`
     invariant: $ => prec.right(seq(
       'invariant',
@@ -254,7 +187,7 @@ module.exports = grammar({
 
     // Constraints.
 
-    // `where Length(0, MAX_ENEMIES), each Alive`
+    // `where Length(1, MOST_CELLS), each OnGrid`
     where_clause: $ => seq(
       'where',
       $.constraint_use,
@@ -262,7 +195,7 @@ module.exports = grammar({
       repeat(seq(',', $.constraint_use, optional($.constraint_error))),
     ),
 
-    // `Range(1, 20)`, `Alive` or `each Alive`
+    // `Range(1, 20)`, `OnGrid` or `each OnGrid`
     constraint_use: $ => prec.right(seq(
       optional('each'),
       field('name', $.path),
@@ -273,7 +206,7 @@ module.exports = grammar({
     // the `or Overdosed` in `where Overdose(4000) or Overdosed`.
     constraint_error: $ => prec.right(seq('or', field('error', $._expression))),
 
-    // `constraint Alive(enemy: Room.Enemy) = enemy.hit_points > 0`
+    // `constraint OnGrid(position: Position) = position.column < COLUMNS`
     constraint_declaration: $ => prec.right(seq(
       'constraint',
       field('name', $.identifier),
@@ -284,7 +217,7 @@ module.exports = grammar({
 
     // Functions and behaviour.
 
-    // `service Movement { export { take }  calls { Rooms }  fn take(...) = ... }`:
+    // `service Play { export { play }  calls { Screen }  fn play() = ... }`:
     // its operations, the ones other services may call, and its `calls` for
     // operations that list none. `croft fmt` puts `export` and `calls` first.
     service_declaration: $ => seq(
@@ -295,7 +228,7 @@ module.exports = grammar({
       '}',
     ),
 
-    // `service Movement` after a context header: the rest of the file is its operations.
+    // `service Play` after a context header: the rest of the file is its operations.
     _service_header: $ => prec.right(seq(
       'service',
       field('name', $._type_name),
@@ -313,7 +246,7 @@ module.exports = grammar({
     function_declaration: $ => $._signature,
 
     _signature: $ => prec.right(seq(
-      field('kind', choice('fn', 'translation', 'command', 'factory', 'signature')),
+      field('kind', choice('fn', 'signature')),
       field('name', $._name),
       optional(field('type_parameters', $.type_parameters)),
       optional(field('parameters', $.parameters)),
@@ -326,8 +259,8 @@ module.exports = grammar({
       optional(seq('=', field('body', $._expression))),
     )),
 
-    // `(enemy_id: EnemyId, damage: Int where Range(1, 20))`. In an adapter,
-    // types can be left out: `fn draw(sprite, at) = ...`.
+    // `(snake: Snake, direction: Direction)`. In an adapter, types can be
+    // left out: `fn tile(column, row, tile) = ...`.
     parameters: $ => seq('(', optional(seq(
       $.parameter,
       repeat(seq(',', $.parameter)),
@@ -346,28 +279,18 @@ module.exports = grammar({
     // `damage where Range(1, 20)`, in a contract.
     parameter_constraint: $ => seq(field('name', $._name), field('constraints', $.where_clause)),
 
-    // `calls { Keyboard as keyboard } from Dungeon`, or without `from` for a port already in scope.
+    // `calls { Random as random } from Std.Random`, or without `from` for a port already in scope.
     calls_clause: $ => seq(
       'calls',
       $.import_list,
       optional(seq('from', field('from', $.path))),
     ),
 
-    // `policy DropLoot when Room.EnemyDefeated = { ... }`
-    policy_declaration: $ => seq(
-      'policy',
-      field('name', $._type_name),
-      'when',
-      field('event', $.path),
-      '=',
-      field('body', $._expression),
-    ),
-
-    // Ports, adapters and repositories.
+    // Ports and adapters.
 
     port_declaration: $ => seq('port', field('name', $._type_name), '{', repeat(seq($.function_declaration, optional(','))), '}'),
 
-    // `adapter SpectrumScreen for Screen { ... }`
+    // `adapter TextScreen for Screen { ... }`
     adapter_declaration: $ => seq(
       'adapter',
       field('name', $._type_name),
@@ -378,7 +301,7 @@ module.exports = grammar({
       '}',
     ),
 
-    // `adapter FixedClock for Clock` after a context header line: the rest of the
+    // `adapter FixedRandom for Random` after a context header line: the rest of the
     // file is its fields and operations.
     _adapter_header: $ => prec.right(seq(
       'adapter',
@@ -387,16 +310,6 @@ module.exports = grammar({
       field('port', $.path),
       repeat(seq(choice($.function_declaration, $.field_declaration), optional(','))),
     )),
-
-    // `repository Rooms for Room`, or with the operations it gives:
-    // `repository Rooms for Room { fn find(id: RoomId): ... }`
-    repository_declaration: $ => seq(
-      'repository',
-      field('name', $._type_name),
-      'for',
-      field('aggregate', $.path),
-      optional(seq('{', repeat($.function_declaration), '}')),
-    ),
 
     // `channel Orders: Order where Length(0, 8)`. `channel` is only special
     // here, so it's still a name everywhere else.
@@ -410,7 +323,7 @@ module.exports = grammar({
 
     // Types.
 
-    // `Int`, `Room.Error`, `List<Enemy>`, `Result<Unit, GameError>`, `String<32>`
+    // `Int`, `Snake.Key`, `List<Position>`, `Result<Game, Crash>`, `String<32>`
     type: $ => prec.right(seq(
       typeName($),
       repeat(seq('.', typeName($))),
@@ -443,8 +356,6 @@ module.exports = grammar({
       $.loop_expression,
       $.break_expression,
       $.spawn_expression,
-      $.issue_expression,
-      $.emit_expression,
       $.native_call,
       $.lambda_expression,
       $.field_expression,
@@ -495,20 +406,20 @@ module.exports = grammar({
       field('arguments', $.arguments),
     )),
 
-    // `enemy with { hit_points: remaining }`
+    // `game with { snake: moved }`
     with_expression: $ => prec(PREC.postfix, seq(
       field('value', $._expression),
       'with',
       field('fields', $.field_values),
     )),
 
-    // `Position { x: 0, y: 0 }` or `Room.Enemy { ... }`
+    // `Position { column: 0, row: 0 }` or `Snake.Position { ... }`
     record_expression: $ => prec.dynamic(1, seq(
       field('name', choice($._name, $.field_expression)),
       field('fields', $.field_values),
     )),
 
-    // `(start, amount: 100)`
+    // `(game, Direction.Up)` or `(low: 0, high: 9)`
     arguments: $ => seq('(', optional(seq(
       $._argument,
       repeat(seq(',', $._argument)),
@@ -519,7 +430,7 @@ module.exports = grammar({
 
     named_argument: $ => prec.right(seq(field('name', $._name), ':', field('value', $._expression))),
 
-    // `{ x: 10, y: 20 }`, or `{ enemy_id }` for `{ enemy_id: enemy_id }`
+    // `{ column: 6, row: 2 }`, or `{ column }` for `{ column: column }`
     field_values: $ => seq('{', repeat(seq($.field_value, optional(','))), '}'),
 
     field_value: $ => prec.right(seq(
@@ -549,7 +460,7 @@ module.exports = grammar({
     // `if condition { ... }`: a guard with no `else`.
     if_expression: $ => seq('if', field('condition', $._expression), field('body', $.block)),
 
-    // `match kind { Coins(count) -> count * 10 }`
+    // `match food { Some(spot) -> spot == position  None -> false }`
     match_expression: $ => seq(
       'match',
       field('subject', $._expression),
@@ -599,27 +510,10 @@ module.exports = grammar({
     // `spawn answer(request)`: starts an operation as a task of its own.
     spawn_expression: $ => prec.right(seq('spawn', field('call', $._expression))),
 
-    // `issue Attack(enemy_id: target, damage: 5) on room`. A `?` after the
-    // target applies to the issue.
-    issue_expression: $ => prec(PREC.issue, seq(
-      'issue',
-      field('command', $._name),
-      optional(field('arguments', $.arguments)),
-      'on',
-      field('target', $._expression),
-    )),
-
-    // `emit EnemyDamaged { enemy_id, remaining }`
-    emit_expression: $ => prec.right(seq(
-      'emit',
-      field('event', $.path),
-      optional(field('fields', $.field_values)),
-    )),
-
-    // `native zx_print_at(at.y / 8, at.x / 8, text)`
+    // `native text_tile(column, row, tile)`
     native_call: $ => seq('native', field('function', $.identifier), field('arguments', $.arguments)),
 
-    // `enemy -> enemy.hit_points > 0`
+    // `cell -> cell.row > 0`
     // `e -> e.id`, or `(total, item) -> total + item` with its parameters in brackets.
     lambda_expression: $ => prec.right(PREC.lambda, seq(
       choice(field('parameter', $._name), $._lambda_parameters),
@@ -653,12 +547,11 @@ module.exports = grammar({
 
     // Names and literals.
 
-    // A name. `event` and `error` are names too, outside their declarations.
+    // A name. `error` is a name too, outside its declarations.
     // `from` is a keyword only after `import { ... }` and `calls { ... }`;
     // elsewhere, such as a parameter called `from`, it's a name.
     _name: $ => choice(
       $.identifier,
-      alias('event', $.identifier),
       alias('error', $.identifier),
       alias('from', $.identifier),
       alias('channel', $.identifier),
@@ -713,7 +606,7 @@ module.exports = grammar({
 });
 
 /**
- * A name, `event` and `error` included, shown as the node `kind`.
+ * A name, `error` included, shown as the node `kind`.
  *
  * @param {GrammarSymbols<string>} $
  * @param {string} kind
@@ -721,13 +614,12 @@ module.exports = grammar({
 function nameAs($, kind) {
   return choice(
     alias($.identifier, $[kind]),
-    alias('event', $[kind]),
     alias('error', $[kind]),
   );
 }
 
 /**
- * A name in a type position: `Room.Error`, `List`.
+ * A name in a type position: `Snake.Key`, `List`.
  *
  * @param {GrammarSymbols<string>} $
  */

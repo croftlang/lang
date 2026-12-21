@@ -4,80 +4,75 @@ The shared language for Croft. These terms mean the same thing in the language,
 the compiler's code, error messages and conversation. If a new concept needs a
 name, add it here first.
 
-Examples come from Logistics, a small cargo shipping system after the one in
-Eric Evans' *Domain-Driven Design*. It is the test fixture in
-`tests/fixtures/logistics`.
+Examples come from Snake, a small game where a snake moves round a grid,
+eating food and growing until it hits a wall or itself. It's the test fixture
+in `tests/fixtures/snake`.
 
 ## Structure
 
 ### Context
-A bounded context: a named boundary inside which every term has one meaning.
+A named boundary inside which every term has one meaning, such as `Snake`
+for the game or `Platform` for the machine it runs on.
 Everything in Croft is declared inside a context. It's written in braces or
 with a [header line](#header-line), and can be split across files.
 
 ### Header line
-A line at the top of a file, such as `service Booking`, that declares a
-context, service, aggregate or adapter without braces. Everything below it
+A line at the top of a file, such as `context Snake`, that declares a
+context, service or adapter without braces. Everything below it
 belongs to it, to the end of the file. A context's header line comes first;
-a service's, aggregate's or adapter's comes after it, one per file. Each can
+a service's or adapter's comes after it, one per file. Each can
 be split across files by starting each file with the same header lines.
-Ports, repositories, values and the rest are always braced. It's not a C
+Ports, values and the rest are always braced. It's not a C
 header file, such as the `program.h` Croft writes.
 
 ### Export
 The braced list of terms a context lets other contexts import:
-`export { Edge, Path }`. A service has one too, listing the operations other
-services may call: `export { set_up, route }`. Either can go anywhere among
+`export { Position, Direction }`. A service has one too, listing the operations other
+services may call: `export { play }`. Either can go anywhere among
 the declarations or operations, and `croft fmt` moves it to the top, where
 it goes by convention. Anything a context or a service doesn't export is private to it, and
 one with no `export` exports nothing. Another context reaches an operation
 only when its context exports the service and the service exports the
 operation. A context or a service may list `export` more than once, in one
-file or in each file's part, and the lists join; a name can only be exported once. Aggregates are never exported, nor anything inside
-them but their events, nor their repositories, nor anything whose fields or
-signature hold one. Other contexts know an aggregate by its identity, its
-errors through an enum its own context exports:
-`enum ShippingError { include Cargo.Error }`, and work on it by calling a
-service its context exports.
+file or in each file's part, and the lists join; a name can only be exported once.
 
 ### Import
-How a context brings in terms another context exports: `import { Edge, Path } from Routing`.
+How a context brings in terms another context exports: `import { Screen, Controls } from Snake`.
 An alias after `as` gives a term another name in the importing context, in
-place of its own: `import { Edge as Link } from Routing`. An alias can be in
+place of its own: `import { Controls as Keys } from Snake`. An alias can be in
 any case, and is used like the term's own name: `import { Parser as parser }`
 is called as `parser.count(text)`.
 
 ### Context level
-Declared directly inside a context rather than inside an aggregate. Values,
-enums, errors, constants, constraints, identities, functions, translations,
-policies, services, ports, adapters and repositories live at context level.
+Declared directly inside a context rather than inside a service, port or
+adapter. Values, enums, errors, constants, constraints, functions, services,
+ports and adapters live at context level.
 
 ## Syntax
 
 The parts of a declaration, named on one function:
 
 ```croft
-fn greet(): String where Length(0, 11) = {
+fn greet(): String where Length(0, 12) = {
   "Hello, World"
 }
 ```
 
 `fn` is the keyword, `greet` the name, `()` the empty parameter list and
-`String` the return type. Together they are the signature. `where Length(0, 11)`
+`String` the return type. Together they are the signature. `where Length(0, 12)`
 constrains the result, so it is part of the contract. Everything after `=` is
 the body, here a code block holding one statement, the string literal
 `"Hello, World"`.
 
 ### Declaration
-Something a program names and defines: a context, value, enum, constant,
-constraint, identity, entity, aggregate, function, factory, command, policy,
-service, port, repository, adapter, translation or the domain. It starts with
-its keyword, such as `fn`, `value` or `aggregate`.
+Something a program names and defines: a context, value, enum, error,
+constant, constraint, function, service, port or adapter. It starts with
+its keyword, such as `fn`, `value` or `service`.
 
 ### Keyword
 A word the language reserves, such as `fn`, `let`, `if`, `match` or `where`.
-It can't be used as a name. Words such as `on`, `for`, `from` and `when` are
-only special in one place, so they stay ordinary names elsewhere.
+It can't be used as a name. Words such as `for`, `from`, `as` and `include`
+are only special in one place, so they stay ordinary names elsewhere.
 
 ### Comment
 Text the compiler skips. A line comment runs from `//` to the end of the
@@ -117,14 +112,14 @@ functions and lambdas. A lambda given as one is checked as an operation that
 calls the signature's ports, so it can call services too. An operation of the
 same service fits when it calls no port the signature doesn't list; an
 operation of another service fits whatever ports it calls, as calling another
-service never adds its ports to the caller's. Only an operation or the domain
-can call through a named signature written in a service. Inside a task, a call
+service never adds its ports to the caller's. Only an operation can call
+through a named signature written in a service. Inside a task, a call
 through one runs to its end without pausing for now, so the other tasks wait
 while it does.
 
-A function held this way can't be compared with `==`, saved or sent over a
-channel, so a value or variant holding one can't be a field of an entity, an
-aggregate, an event or an error, and can't go over a channel. Generic functions can't be
+A function held this way can't be compared with `==` or sent over a
+channel, so a value or variant holding one can't be a field of an error, and
+can't go over a channel. Generic functions can't be
 held yet. The rule against calls that come back round still holds: a call
 through a named signature counts as a call to each function the compiler can see it
 reaching: what a constant, list or field of a value was given anywhere, and
@@ -160,7 +155,7 @@ greeting + ", " + name`. What it reads is copied when the lambda is made,
 and goes wherever the value goes, so a function can give one back. Croft's
 values never change in place, so the copy reads as the original would, and
 a closure can't read a name that a `set` changes. It can't read a `Next`, a
-port, a repository or a channel, or a value that holds its own named
+port or a channel, or a value that holds its own named
 signature. A named signature that has a closure anywhere in the program
 holds room for the largest one's copies in every value of it, which `croft
 size` shows; one that has none is still just a pointer to a function.
@@ -170,10 +165,8 @@ One named input in a signature, with its type and any constraints:
 `deadline: Int where Range(0, 3650)`. A function with none still writes `()`.
 
 A call gives its arguments by place, `add(2, 3)`, or names every one,
-`add(b: 3, a: 2)`, in any order. It can't mix the two. Factories and commands
-always name their arguments, since they're the domain's own sentences:
-`issue Steer(heading: 90) on voyage`. A constraint's arguments follow the same
-rule, and their names leave out the value it checks: `Range(low: 0, high: 99)`.
+`add(b: 3, a: 2)`, in any order. It can't mix the two. A constraint's
+arguments follow the same rule, and their names leave out the value it checks: `Range(low: 0, high: 99)`.
 
 ### Type parameter
 A single capital letter in angle brackets after a name, standing for a type
@@ -184,24 +177,24 @@ The type after the parameters and `:`, the kind of thing the body gives back.
 With no return type it is `Unit`.
 
 ### Type
-What kind of thing a value is: `Int`, `String`, `List<Leg>`, `Cargo`. A
+What kind of thing a value is: `Int`, `String`, `List<Position>`, `Snake`. A
 type can be followed by `where` and constraints wherever it appears on a
 field, parameter, return type, `let` or constant.
 
 ### Expression
-Code that works out to a value: `1 + 2`, `cargo.route`, `"Hello, World"`,
+Code that works out to a value: `1 + 2`, `game.score`, `"Hello, World"`,
 a `match`, a call. In Croft nearly everything is an expression, `if` and
 `loop` included. An expression, type or pattern can't nest more than 256
 levels deep: each bracket, block, guard and sign counts a level, and so does
 each operator, call or field in a chain. Deeper code is a `croft check` error.
 
 ### Literal
-A value written out in full: `30`, `2.50`, `"CNHKG"`, `true`, `[a, b]`, `[]`,
-`["CNHKG": 4]`, `[:]`.
+A value written out in full: `30`, `2.50`, `"Hit the wall"`, `true`, `[a, b]`, `[]`,
+`["w": 1]`, `[:]`.
 
 ### Interpolation
 A value written into a string between braces: `"Hello, {name}"`. Any
-expression can go between them, such as `{count + 1}` or `{fee_for(cargo)}`,
+expression can go between them, such as `{count + 1}` or `{head(snake).column}`,
 as long as its value is a `String`, `Int`, `Float` or `Decimal`. A string can
 run over several lines and take values on any of them, but each value has to
 end on the line its `{` is on. `\{` writes a `{` itself, and a `}` on its own
@@ -209,7 +202,7 @@ is just text.
 
 ### Format codes
 How a value in a string's braces is written, after a `:`: `"{energy:.9}"`
-writes a `Float` with nine places after its point, `"{bay:03}"` pads an
+writes a `Float` with nine places after its point, `"{score:03}"` pads an
 `Int` with zeros to three digits, and `"{name:>10}"` pads text to ten
 characters. They're Python's and Rust's codes, written in the order fill and
 alignment, sign, `0`, width, places, then `x`, `X` or `b` for hexadecimal or
@@ -226,21 +219,20 @@ Anything in braces. Each kind holds different things:
 
 - A code block holds statements, run in order, and gives back the value of
   the last. A body, a guard and a loop each hold one:
-  `if hit_points == 0 { Defeated }`.
+  `if kept.contains(next) { Err(HitSelf { at: next }) }`.
 - A contract block sits between a signature and `=`, and holds
   constraints, on parameters or on lines of their own, and `calls`. See
   Contract block.
-- A field block holds the fields of a value, entity, aggregate, error or
-  event: `value Pair<A, B> { first: A, second: B }`.
+- A field block holds the fields of a value or error:
+  `value Pair<A, B> { first: A, second: B }`.
 - A field value block gives fields their values when making or copying
-  one: `Cargo { ... }`, `route with { destination: "NLRTM" }`.
+  one: `Position { column, row }`, `game with { food: None }`.
 - A variant block holds an enum's variants.
 - A match block holds a `match`'s arms.
-- A declaration block holds the declarations inside a context, aggregate,
-  service, port, repository or adapter.
+- A declaration block holds the declarations inside a context, service,
+  port or adapter.
 - A term block lists the terms a context exports or imports:
-  `import { Edge, Path } from Routing`.
-- The contexts block is the domain's context map.
+  `import { Screen, Controls } from Snake`.
 
 Every block except a code block is a list, and so are brackets. Items on the
 same line are separated by commas: `value Pair<A, B> { first: A, second: B }`,
@@ -251,14 +243,14 @@ at the end of a line is fine.
 ## Data
 
 ### Value
-A value object: defined only by its fields, equal when its fields are equal,
-and never changed. Made with its type name, `RouteSpecification { origin: "CNHKG", destination: "FIHEL", arrival_deadline: 30 }`.
+A type defined only by its fields, equal when its fields are equal, and
+never changed. Made with its type name, `Position { column: 6, row: 2 }`.
 
 ### Generic
 A value or function written once for many types, with type parameters that
 are single capital letters: `value Pair<A, B> { first: A, second: B }`,
 `fn first_or<T>(items: List<T>, fallback: T): T`. Each use with different
-types is an instance, such as `Pair<Int, String>` or `first_or<TrackingId>`, which
+types is an instance, such as `Pair<Int, String>` or `first_or<Position>`, which
 the compiler makes and checks as if it had been written out by hand, so a
 mistake in a template shows where it is used. A call's type parameters come
 from what it is given, and from the type it must give back. A generic
@@ -277,17 +269,15 @@ with `Day(30)`, or a literal where a `Day` is expected, and read with
 there.
 
 ### With
-Makes a changed copy of a value: `route with { destination: "NLRTM" }`. The original
-is untouched. An aggregate is only copied this way inside its own commands and
-factories; elsewhere it changes by issuing a command.
+Makes a changed copy of a value: `snake with { heading: direction }`. The original
+is untouched.
 
 ### Field
-One named, typed part of a value, entity, aggregate or error:
-`arrives: Int where Range(0, MAX_DAY)`. A field's value is kept whole inside
+One named, typed part of a value or error:
+`score: Int where Range(0, 999)`. A field's value is kept whole inside
 the one holding it, in a list or option too, so a type can't hold itself,
-directly or through other types: every type needs a known size. It holds an
-id of the other one instead, such as `List<TrackingId>`, or, for a value with
-no identity, its index into a list, such as `next: Option<Int>`.
+directly or through other types: every type needs a known size. It holds
+the other one's index into a list instead, such as `next: Option<Int>`.
 
 ### Enum
 A fixed set of named variants, which can carry data: `Held(days: Int)`. An
@@ -297,7 +287,7 @@ limit.
 
 ### Const
 A named value fixed at compile time, in UPPER_SNAKE_CASE. It can take
-constraints like a field: `const MAX_LEGS: Int where Range(1, 9) = 3`. Its value
+constraints like a field: `const COLUMNS: Int where Range(4, 40) = 10`. Its value
 is known when the program is compiled, so `croft check` reports one that breaks
 them. A `Length` on a string, `Bytes` or list constant also says how much room
 it's kept in. Without one, it's kept in the target's `strings_length` or
@@ -310,32 +300,11 @@ the program's own, or `"Air.Screen.COLUMNS" = 32` for a package's. Constants
 worked out from it follow, and `croft check` checks the program again with
 each target's values.
 
-### Identity
-A distinct type whose only job is to tell entities apart. A `TrackingId` can
-never be used where a `HandlingEventId` is expected. Each names what it
-identifies, `identity TrackingId for Cargo: Int`, and that aggregate or entity
-holds it in one field. An identity comes from a whole-number literal, a port,
-or code in its own context that makes one built on `Int` from a number:
-`TrackingId(number)`, checked against its constraints. Any context reads that
-number with `.value`.
-
-### Entity
-Something with an identity that stays the same while its other fields change.
-Entities only exist inside the aggregate that owns them.
-
-### Aggregate
-The consistency boundary around one or more entities and values. It owns its
-entities, invariants, errors, events, factories and commands. It is only made
-by its own factories and only changed by its own commands. It can be
-written with a [header line](#header-line).
-
-## Constraints and invariants
-
 ### Constraint
 A rule a value must keep. A named one is a pure check that returns `Bool`,
 whose first parameter is the value being checked: `constraint Overdose(mg:
 Int, max: Int) = mg <= max`, used as `mg: Int where Overdose(4000)`. It can
-only be used on a value of that type, or an identity built on it. A
+only be used on a value of that type. A
 contract line such as `from != to` is a constraint without a name. Without
 `or`, breaking one is a mistake by the caller: an error from `croft check`
 when the compiler knows the value, and otherwise a stop while the program
@@ -398,7 +367,7 @@ how much it can grow. A map or set with room for more than 32 entries also
 keeps a hash index beside them, from 2 to 8 bytes for each entry it has room
 for, so finding a key takes about as long however many it holds; a smaller
 one goes through its keys in order, which is quicker at that size and needs
-no more memory. The index is never saved.
+no more memory.
 
 ### Inferred size
 The capacity the compiler works out for a `let`, a temporary, or the result
@@ -429,39 +398,37 @@ since a comma there starts the next type argument: a list can add more with
 things.
 
 ### Each
-Applies a constraint to every item in a list: `where Length(0, MAX_LEGS), each GoesSomewhere`.
+Applies a constraint to every item in a list: `where Length(1, MOST_CELLS), each OnGrid`.
 `each Length(0, 8)` sizes the items as well, the same as writing
 `List<String where Length(0, 8)>`.
 
 ### Invariant
-A constraint on a value or an aggregate as a whole, declared inside it. An
-aggregate's names the error it fails with and is checked after every factory
-and command: `invariant ClaimedAtDestination or ClaimedElsewhere`. Making a
-value can't fail, so a value's has no `or` and must hold, as a field's
+A constraint on a value as a whole, declared inside it. Making a value
+can't fail, so an invariant has no `or` and must hold, as a field's
 constraints must: `invariant DayInMonth` on Std.Time's `Date`. It is an error
-from `croft check` when the compiler knows the value, a stop while the
-program runs otherwise, and checked whenever Storage reads one back.
+from `croft check` when the compiler knows the value, and a stop while the
+program runs otherwise.
 
 ### Error
 A named way that something can fail, optionally with fields:
-`error NoSuchCargo { tracking_id: TrackingId }`. An aggregate declares the
-errors its commands and factories fail with. A context can declare errors too,
-for its functions, services and ports: `Std.Files` declares `NotFound`,
+`error HitWall { at: Position }`. A context declares errors for its
+functions, services and ports: Snake's `move` fails with `HitWall` or
+`HitSelf`, gathered in the enum `Crash`, and `Std.Files` declares `NotFound`,
 `NoRoom` and `Unreadable`, and gathers them in the enum `FileError` that its
-`Files` port fails with. Errors are part of the domain;
-messages shown to the customer are not. A field can hold another error, an
-error set or an enum of errors, `error Refused { why: Cargo.Error }`, but only
-directly, never inside a list, option or value, and never the error itself.
+`Files` port fails with. An error says what went wrong in the program's own
+terms; the message a person reads isn't part of it, so `Play.play` turns
+`HitWall` into "Hit the wall". A field can hold another error or an enum of
+errors, `error GameOver { why: Crash }`, but only directly, never inside a
+list, option or value, and never the error itself.
 
 ### Contract
 What a piece of code needs and what it promises, written before its body:
 the constraints on its parameters, after each type or in its contract block
 (`deadline where Range(0, 3650)`, or a line of its own such as `from != to`),
-and, for a service's operations, `calls`; the `where` constraints on its
-result; and, for an aggregate, its invariants. A contract states domain
-rules once, where they apply, names
-failures in the ubiquitous language, keeps bodies simple, and tells the
-compiler how much memory data needs.
+and, for a service's operations, `calls`; and the `where` constraints on its
+result. A contract states the program's rules once, where they apply, names
+its failures, keeps bodies simple, and tells the compiler how much memory
+data needs.
 
 ### Contract block
 The braces between a signature and `=`, holding the parts of a contract
@@ -469,60 +436,30 @@ that don't go in the signature: constraints on parameters, contract lines
 such as `from != to`, and `calls`. It's left out when there's nothing to say.
 
 ```croft
-fn unload(weight_kg: Int, to: UnLocode, from: UnLocode): Int {
-  weight_kg where Range(1, 5000)
+value Position {
+  column: Int where Range(0, 9)
+  row: Int where Range(0, 5)
+}
+
+fn jump(from: Position, to: Position, cost: Int): Int {
+  cost where Range(1, 9)
   from != to
-} = weight_kg
+} = cost * 2
 ```
 
 A service's own `calls` are the default contract for its operations: one that lists its own `calls` in its contract
-block can only narrow them. The domain's contract block holds the context
-map, its imports and its `calls`.
+block can only narrow them.
 
 ## Behaviour
 
-### Factory
-The only way to make a new aggregate. Declared inside it, with an optional
-contract block and a body that gives back the aggregate:
-`factory Book(tracking_id: TrackingId, route: RouteSpecification) = Cargo { ... }`.
-Called from the aggregate's own context with named arguments,
-`Cargo.Book(tracking_id: SAMPLE_CARGO, route: route)?`, it gives back a `Result`
-with the aggregate's errors. The new aggregate must meet its invariants. An
-aggregate with no errors and no invariants can't fail, so its factories give
-back the aggregate itself, and a `?` after one is an error, as it is after any
-value that isn't a `Result`.
-
-### Command
-The only way to change an aggregate. Declared inside it, with an optional
-contract block and a body.
-
-### Issue
-Sends a command to one aggregate: `issue AssignToRoute(...) on cargo` for a value
-you hold, or `issue RecordHandling(...) on Cargo(event.tracking_id)` to load,
-change and save by identity. Arguments are always named. On a value you hold
-it gives back the changed aggregate in a `Result` with the aggregate's errors,
-or, when the aggregate has no errors and no invariants, the aggregate itself.
-By identity it always gives back a `Result`, since loading and saving can fail.
-
-### Event
-Something that happened, named in the past tense, declared inside the
-aggregate that raises it. Raised in a command body with `emit`. An event
-only counts once its aggregate is saved: if the changed aggregate is never
-saved, its events are dropped, so policies never react to a change that was
-not kept.
-
-### Policy
-A reaction to an event that issues a command, often in another aggregate or
-context: `policy UpdateDelivery when HandlingEvent.Registered = { ... }`.
-
 ### Function
-A pure calculation that doesn't belong to one value or aggregate:
-`fn satisfies(itinerary: Itinerary, route: RouteSpecification): Bool = ...`. With no return
+A pure calculation that doesn't belong to one value:
+`fn next_to(position: Position, direction: Direction): Option<Position> = ...`. With no return
 type, a function or operation gives back `Unit`.
 
 ### Service
 The outer layer, where the program meets the world: a named group of
-operations, `service Booking { fn set_up() = ... }`. A service holds no
+operations, `service Play { fn play() = ... }`. A service holds no
 state of its own. It lists the operations other services may call in its
 `export` (see Export). It may list `calls`, the default contract for its
 operations: one that lists no `calls` of its own gets these, and one that
@@ -535,13 +472,13 @@ across files, each file's `calls` apply only to the operations in that file.
 
 ### Operation
 What a service does, written with `fn` inside it: it lists the ports it
-uses in `calls` in its contract block, loads aggregates, issues commands and
-calls ports. Called with its service in front, `Booking.route(SAMPLE_CARGO)?`, from another
-service's operation or the domain; an operation names the others in its own
-service without it. One its service doesn't export can only be called by
+uses in `calls` in its contract block, and calls ports. Called with its
+service in front, `Play.play()`, from another service's operation; an
+operation names the others in its own service without it, as `play` calls
+`draw(game)`. One its service doesn't export can only be called by
 the other operations of its own service. An operation that calls another in its
-own service lists every port that one calls. Ports, adapters and
-repositories have operations too, written the same way.
+own service lists every port that one calls. Ports and adapters have
+operations too, written the same way.
 
 ### Body
 Everything after `=`: one expression, or a code block. Bodies are expressions with no `else`.
@@ -549,9 +486,9 @@ No body calls itself, directly or through others: each call needs room on
 the stack, so with no calls going round in a circle every program's stack has
 a known size, and a loop does the same work. `croft check`, `croft compile`
 and `croft run` fail when that size is over the target's `stack` in
-croft.toml, 1 MiB unless it sets one. Domain bodies (commands,
-functions, constraints, translations) have no loops, so they always finish;
-list methods such as `map` and `sum` do their iterating.
+croft.toml, 1 MiB unless it sets one. Functions and constraints have no
+loops, so they always finish; list methods such as `map` and `sum` do their
+iterating.
 
 ### Let
 Names a value that never changes. Works in every body.
@@ -561,8 +498,8 @@ Names a value that never changes. Works in every body.
 whose item type comes from where it is used.
 
 ### Set statement
-Changes an aggregate's field in a command, an adapter's field, or a
-service's own `let` name. Not allowed anywhere else. A `let` name keeps the
+Changes an adapter's field, or a service's own `let` name, as
+`set game = next` does in `Play.play`. Not allowed anywhere else. A `let` name keeps the
 constraints its `let` wrote whatever `set` changes it to.
 
 ### Loop
@@ -591,8 +528,7 @@ it and any other tasks. Tasks take turns: a task pauses just before each
 port call, in its own operation or in any operation it calls, and the next
 task gets a turn. Plain functions never pause, since they can't call ports.
 A check that fails inside a task, such as a value too long for its place,
-ends only that task: its message is printed, the events it raised in that
-turn are dropped, and its slot is freed, while the other tasks carry on.
+ends only that task: its message is printed and its slot is freed, while the other tasks carry on.
 Adapters let go of what the task was using: `SocketServer` answers 500 if
 nothing was sent yet and closes the task's connection, and `StdioFiles`
 closes its open files. A connection the task was given but never read from
@@ -632,13 +568,12 @@ that could make room stops the program.
 
 ### Message
 A value sent through a channel. Each task that receives one gets its own
-copy, so tasks still share nothing. A message isn't an event: events are
-raised by aggregates for policies, and they never go through a channel.
+copy, so tasks still share nothing.
 
 ### Guard
 An `if` without `else`. When its condition holds and its block gives back a
 value, that value is returned and the body ends. A block that only takes
-steps (`set`, `emit`, `break`, a port call) runs them and the body carries on.
+steps (`set`, `break`, a port call) runs them and the body carries on.
 Every body ends with an unconditional line.
 
 ### Match
@@ -669,22 +604,16 @@ How failure is handled. `?` passes a failure up when the body's error type
 includes it. An enum that declares variants of its own beside its
 `include`s, such as `Closed`, only passes up through an error type that
 includes that enum; one without them passes up wherever every error it
-includes does. `or` fails with a more specific error instead. `or` works on a
+includes does. `or` fails with a more specific error instead:
+`next_to(from, snake.heading) or HitWall { at: from }`. `or` works on a
 `Result`, on an `Option` (failing when it is `None`) and on a `Bool` check.
 A `Result` that is neither passed up nor the body's result doesn't compile.
 
 ### Result
-What a body that can fail gives back: `Result<Cargo, Cargo.Error>`. A body
+What a body that can fail gives back: `Result<Snake, Crash>`. A body
 whose last line is a plain value counts as success, so a service returning
-`Result<Unit, ShippingError>` can end with a port call. Its error side is an
-error, an error set or an enum of them, so `Result<Int, Int>` doesn't compile.
-
-### Error set
-All of an aggregate's errors at once, written `Cargo.Error`. An enum can
-`include` error sets and single errors, so one type covers every way a
-service can fail. An aggregate with no errors, such as `HandlingEvent`, has
-an empty set: it never fails, so any error type can pass it up.
-Only the aggregate's own context can name its error set.
+`Result<Unit, Crash>` can end with a port call. Its error side is an
+error or an enum of them, so `Result<Int, Int>` doesn't compile.
 
 ### Built-ins
 Functions and methods every program has, with no import. Functions: `Some`,
@@ -697,8 +626,7 @@ on an `Int`, and `round` and `floor` on a `Float`, which give an `Int`. Lists:
 `sum`, `min_by`, `max_by`, `sort_by`, `sort` for numbers and strings,
 `unique`, `insert`, `set`, which changes the item at a place, `fold`, whose lambda takes the total and each item
 (`(total, item) -> total + item`), `split`, which gives the items between
-those its lambda gives back `true` for as one list each, empty ones included, and joining with `+`; a list of entities also has `get`, `contains`, `replace` and
-`remove` by identity, and has no `set`, since an entity is found by its identity. Options: `is_some`, `is_none`, `map`, `unwrap_or`.
+those its lambda gives back `true` for as one list each, empty ones included, and joining with `+`. Options: `is_some`, `is_none`, `map`, `unwrap_or`.
 Results: `is_ok`, `is_err`, `map`, `map_err`, `unwrap_or`. Every method is
 called with brackets, even one that takes nothing: `names.length()`,
 `found.is_none()`, `stock.keys()`. Only fields are read without them, such as
@@ -706,11 +634,10 @@ called with brackets, even one that takes nothing: `names.length()`,
 
 ### Map
 Keys, each with a value, imported with `import { Map } from Std.Collections`:
-`let berths: Map<String, Int> = ["CNHKG": 4, "FIHEL": 2]`, or `[:]` when empty.
+`let moves: Map<String, Int> = ["w": 1, "s": 2]`, or `[:]` when empty.
 `get` gives an `Option` of a key's value, `set` and `remove` give a changed
 copy, and `contains`, `length`, `is_empty`, `keys` and `values` read it.
-`keys` and `values` come out in the order the keys were added, also after a
-map is saved and read back: setting a key it already has keeps its place, and
+`keys` and `values` come out in the order the keys were added: setting a key it already has keeps its place, and
 removing one moves the keys after it down one place. Two maps are equal when
 they hold the same keys with the same values, in any order. A map holds as
 many entries as the largest `Length` constraint on its type allows, 16 when
@@ -761,14 +688,13 @@ has `Decimal`, `max`, `min`, `abs`, `clamp`, `pow`, `sign`, `sqrt`,
 `checked_add`, `checked_subtract` and `checked_multiply`. `Std.Collections` has `Map` and `Set`.
 A standard name can also be written in full, with its context in front,
 `Std.Collections.Map<String, Int>`, `Std.Numbers.Decimal<2>` or
-`Std.Time.Date`, and then needs no import, as `Dungeon.Room` needs none.
+`Std.Time.Date`, and then needs no import, as `Snake.Position` needs none.
 `Std.Encoding` has `to_hex`, `to_base64`, `crc16` and `crc32` for bytes,
 `from_hex` and `from_base64`, which make bytes from text, and
 `percent_encode` and `percent_decode` for strings. `to_hex` is a method, so
 the value it is called on picks the context; `from_hex` means what the
 context imports it from, and a context can't import it from both.
-Each file of a context sees what any of them imports. Standard contexts need
-no place in the domain's `contexts`, and no `uses` line.
+Each file of a context sees what any of them imports.
 
 Some standard contexts are written in Croft and join the program when it
 imports from them or writes one of their names in full, such as
@@ -788,7 +714,7 @@ that isn't there, and with `Unreadable` for a file that is there but can't be op
 which `exists` still finds; a machine whose C has no POSIX `ENOENT` can't
 tell the two apart and fails with `NotFound`. It never cuts a path short:
 one longer than 255 bytes, or with a NUL byte in it, fails with `Unreadable`.
-Its `write`, and so `FileStorage`'s saves, write the whole file beside it
+Its `write` writes the whole file beside it
 first, under the same name with its last character changed to `~` (`!` for
 a name that already ends in `~`), then rename that over the file, so a write
 that fails part way leaves the old file as it was. On a POSIX machine it
@@ -903,37 +829,10 @@ again from 0 after about 24 days.
 ## The outside world
 
 ### Port
-What the domain needs from the outside world, by signature only. An
+What a program needs from the outside world, by signature only:
+`port Controls { fn pressed(): Key }`. An
 operation's contract, such as `low <= high`, is kept by each caller, whatever
 adapter fills the port.
-
-### Repository
-A port for keeping one aggregate, which only the aggregate's own context
-calls; other contexts call a service it exports.
-`repository Cargos for Cargo` on its own has `find` and `save`: `find` fails
-with the aggregate's errors or a `StorageError`, and `save` with a
-`StorageError`. Or it declares its own
-operations, named in the ubiquitous language:
-`repository Cargos for Cargo { fn awaiting_customs(): Result<List<Cargo>, StorageError> }`.
-Each operation takes or gives back only that aggregate, its identity or plain
-values, and can fail with a `StorageError`. Each target binds the repository
-in `croft.toml` to an adapter written for the repository itself, to keep
-aggregates its own way, or to an adapter for `Storage`, which keeps the bytes
-the compiler makes from each aggregate under a key such as `carg12` for
-cargo 12: `MemoryStorage`, the default, `FileStorage`, or one of the
-program's own. `Storage` can only provide a find by identity, giving an
-`Option` or failing with `NotFound`, a save and a remove.
-
-### Storage
-The built-in port that repositories keep their aggregates through: `load`
-gives the bytes kept under a key, or `None`, `save` keeps them, and `remove`
-drops them. `MemoryStorage` and `FileStorage` are its built-in adapters.
-
-### StorageError
-What loading or saving an aggregate can fail with, built in to every
-program with a repository: `StorageFull`, `StorageDamaged` (written by a
-different version of the program, or damaged, so that what it reads back
-breaks a field's type or constraints) and `StorageUnavailable`.
 
 ### Arguments
 The port in `Std.Console` that gives a program its command-line arguments,
@@ -945,7 +844,7 @@ list holds, stops the program rather than being cut short.
 
 ### Console
 The port in `Std.Console` that prints and reads lines, with no import
-needed: `Console.print("hello")` in a service or domain that lists it in
+needed: `Console.print("hello")` in a service that lists it in
 `calls`, `Console.write` and `Console.write_bytes` for text and bytes
 without a new line, `Console.print_error` for the error output, and
 `Console.read_line()` for an `Option<String>`, None at the end of the input.
@@ -966,51 +865,47 @@ The port in `Std.Console` for the running program, with no import needed:
 Every target supplies it, through C's `exit`.
 
 ### Adapter
-Implements a port, usually in a `Platform` context: `adapter FixedClock for
-Clock { ... }`. Must provide every operation the port declares. Which
-targets use it is chosen in `croft.toml`, so one adapter can serve several.
-It can be written with a [header line](#header-line),
-`adapter FixedClock for Clock`, and every part of a split adapter names the
-same port.
+Implements a port, usually in a `Platform` context: `adapter TextScreen for
+Screen { ... }`. Must provide every operation the port declares. Which
+targets use it is chosen in `croft.toml`, so one adapter can serve several:
+Snake's `desktop` target reads keys with `KeyboardControls` and its `test`
+target plays a fixed route with `ScriptedControls`. It can be written with a
+[header line](#header-line), `adapter ScriptedControls for Controls`, and
+every part of a split adapter names the same port.
 
 ### Starting value
 What a field holds when it is left out, written after its type and
-constraints: `lives: Int where Range(0, 9) = 3`. Values, entities,
-aggregates, events and errors may give their fields one; every adapter field
-needs one, which it holds when the program starts:
-`voyages: List<String> where Length(0, 8) = ["V100", "V200"]`. An enum
+constraints: `lives: Int where Range(0, 9) = 3`. Values and errors may give
+their fields one; every adapter field needs one, which it holds when the
+program starts: `numbers: List<Int> where Length(0, 8) = [3, 4, 0, 0, 8, 5]`. An enum
 variant's fields have none, since they are given like arguments.
 
 ### Native
-Calls a C function from an adapter: `native terminal_next_report()`.
+Calls a C function from an adapter: `native text_tile(column, row, tile)`.
 Only allowed inside adapters. Its prototype in `program.h` is written from
 the calls: a whole number whose own `Range` fits 8 or 16 bits is passed as
 the `croft_ranged_*` type that holds it, and any other as a `croft_int`.
 Since a `Range` can read a constant a target sets, `program.h` also gives
 each whole number a type name made of the native's name and the
-argument's, such as `air_draw_sprite_x`, and native C declares the
+argument's, such as `text_tile_column`, and native C declares the
 parameter with that name, so the same C builds for every target. A
 plain enum is passed as its variant's number, 0 for the first, in the enum's
 own C type, and `program.h` has a `#define` naming each number.
 `program.h` declares every native the adapters call, and also defines
-`CROFT_USES_` and the native's name, such as `CROFT_USES_air_draw_map`, for
+`CROFT_USES_` and the native's name, such as `CROFT_USES_text_tile`, for
 each one the program still calls once unused functions are left out. Native
 C can wrap a native in `#ifdef` with it, so programs that never call it
 don't carry its code.
 
-### Translation
-The anti-corruption layer: maps one context's term to another's, such as
-Routing's edges to Shipping's legs: `translation LegFrom(edge: Edge): Leg`.
-
-## Compiler
-
 ### Source file
 A file of Croft code, ending in `.croft`, or in `.cro` on machines whose file
-names are limited to 8.3. Either is read in capitals too, as in `CARGO.CRO`.
+names are limited to 8.3. Either is read in capitals too, as in `SNAKE.CRO`.
 
 ### Project
 A folder of source files compiled together as one program, with a `croft.toml`
-when it needs more than the default. A folder inside it that has its own
+when it needs more than the default. The program is every context in those
+files, with the packages and standard contexts they reach, and it starts at
+the target's [main](#main). A folder inside it that has its own
 `croft.toml` is a project of its own, so its files are left out, as Cargo
 leaves out a package kept inside another.
 
@@ -1021,8 +916,8 @@ A project whose contexts another program uses. The program lists it in
 version = "0.1.0"`, fetched at `v0.1.0` into a cache every project shares),
 and imports its contexts with the package's name in front, in PascalCase:
 `import { duty } from Tariffs.Customs`. Inside the package, its contexts name each other without it. Only
-the contexts the program reaches are read, and the package's domain and
-targets are left out. Its `[adapter.<name>]` tables come with it, so a
+the contexts the program reaches are read, and the package's targets are
+left out. Its `[adapter.<name>]` tables come with it, so a
 program builds the C an adapter needs only on targets that bind it. A package can list packages of its own. The program gets one version of each,
 the highest of the lowest versions asked for.
 
@@ -1043,19 +938,20 @@ either one, and `croft check` reports the call for each such target.
 
 ### Short code
 What a failed check prints on a target that sets `error_short_codes = true`:
-`E12 Screen.fill` in place of `Screen.fill: column must satisfy Range(0,
-LAST_COLUMN)`, so the messages don't take room on a small machine. The build
+`E12 Screen.tile` in place of `Screen.tile: column must satisfy Range(0,
+39)`, so the messages don't take room on a small machine. The build
 writes every message the program can stop with, by its code, to `errors.txt`
 beside the C. Codes are numbered in the order the messages come in the C, so
 they can change when the program does.
 
 ### Project file
 `croft.toml`, beside the source files. Like Rust's `Cargo.toml`, it holds what
-is about the build rather than the domain: the program's name, and for each
-target the adapter that fills each port (`Clock = "SystemClock"`), the C
-files holding its native functions, the number of task slots (`tasks`), the
-server's timeouts (`[target.desktop.server]`), and optionally a `main` operation to run instead of the domain. A project without one runs its domain on one
-`desktop` target with no adapters.
+is about the build rather than the program's code: the program's name, and
+for each target the operation it starts at (`main = "Snake.Play.play"`), the
+adapter that fills each port (`Screen = "TextScreen"`), the C files holding
+its native functions, the number of task slots (`tasks`) and the server's
+timeouts (`[target.desktop.server]`). A project without one can still be
+checked, and building it fails as a target without `main` does.
 
 ### Machine
 What a target builds for, named by its `machine` setting (`machine =
@@ -1064,29 +960,15 @@ machine (`[adapter.NativeDisplay.spectrum]`) with the C it needs there only,
 and a target that binds the adapter builds the adapter's own C and the C for
 its machine. Such a target has to say which machine it's for.
 
-### Domain
-The whole program: `domain Logistics { ... } = { ... }`, one per program, outside
-every context. Like a function, it has a contract block and a body. The
-contract block holds the context map, imports what the body needs from the
-contexts with `import`, and names the ports it calls with `calls`. The body runs
-first: it sets up each context's starting data through services those
-contexts export, then runs the program. It ends with `Unit`, and can pass
-up any error with `?`; the program then prints the error's name on
-standard error and stops with exit code 1.
-
-### Context map
-The `contexts` block of the domain: every context, and which contexts each one
-uses, downstream first: `Shipping uses Routing` says `Shipping` is downstream
-of `Routing`. A context may only import from contexts it uses directly, and
-the `uses` lines may not go round in a circle. A context with no relationships
-is written on its own.
-
 ### Main
-A service's operation a target runs instead of the domain, named by `main`
-under that target in `croft.toml` with its service in front, such as
-`main = "Checks.run"` for a test entry point. It takes no parameters. It
-doesn't have to be in its service's `export`, since it's where the program
-starts rather than a caller.
+The operation every program starts at, named by `main` under each target
+in `croft.toml` with its context and service in front:
+`main = "Snake.Play.play"`. It takes no parameters. It doesn't have to be in
+its service's `export`, since it's where the program starts rather than a
+caller. It gives back `Unit`, or a `Result` whose error it can pass up with
+`?`; the program then prints the error's name on standard error and stops
+with exit code 1. Building or running a target that has no `main` is an
+error that says to add one. `croft check` doesn't need it.
 
 ### Target
 A machine to build for, such as `spectrum_48k`, `atari_st`, `desktop` or `test`.
