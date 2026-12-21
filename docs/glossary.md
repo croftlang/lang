@@ -104,17 +104,17 @@ constrains the result. The braces after it hold the body, here a code block
 with one statement, the string literal `"Hello, World"`.
 
 ### Declaration
-Something a program names and defines: a struct, enum, constant,
+Something a program names and defines: a struct, enum, error, constant,
 constraint, function, channel or module `let mut`. It starts with its
-keyword, such as `fn`, `struct` or `let`. Ports, adapters, tasks and named
+keyword, such as `fn`, `struct`, `error` or `let`. Ports, adapters, tasks and named
 signatures are functions with a decorator above them.
 
 ### Keyword
-A word the language reserves, such as `fn`, `struct`, `let`, `mut`, `if` or
-`match`. It can't be used as a name. Words such as `from`, `as` and
+A word the language reserves, such as `fn`, `struct`, `error`, `let`, `mut`,
+`if` or `match`. It can't be used as a name. Words such as `from`, `as` and
 `channel` are only special in one place, so they stay ordinary names
-elsewhere. Words Croft has dropped, such as `where`, `each`, `with`, `value`,
-`error` and `include`, are names again. A decorator's name, such as `port` or `io`, isn't a keyword.
+elsewhere. Words Croft has dropped, such as `where`, `each`, `with`, `value`
+and `include`, are names again. A decorator's name, such as `port` or `io`, isn't a keyword.
 
 ### Comment
 Text the compiler skips. A line comment runs from `//` to the end of the
@@ -164,9 +164,8 @@ Inside a task, a call through an `@io` one runs to its end without pausing
 for now, so the other tasks wait while it does.
 
 A function held this way can't be compared with `==` or sent over a
-channel, so a struct or variant holding one can't be used as an error, and
-can't go over a channel. Generic functions can't be
-held yet. The rule against calls that come back round still holds: a call
+channel, so a struct or variant holding one can't go over a channel. An
+error's field can't hold one either. Generic functions can't be held yet. The rule against calls that come back round still holds: a call
 through a named signature counts as a call to each function the compiler can see it
 reaching: what a constant, list or field of a struct was given anywhere, and
 for a parameter, what each caller passes, counted as run by that caller. It
@@ -215,14 +214,17 @@ arguments, as `std.random`'s port does,
 `fn between(low: Int, high: Int & AtLeast(low))`, or as
 `width: Int & Range(1, COLUMNS - column)` does. They're checked while compiling
 when the compiler knows the arguments, and otherwise when the call runs,
-`or` included. They can't read a parameter that comes later.
+`or` included. They can't read a parameter that comes later, and `croft
+check` says to put the one they read first.
 
 A call gives its arguments by place, `add(2, 3)`, or names every one,
-`add(b: 3, a: 2)`, in any order. It can't mix the two. In a call that names
-its arguments, a bare name stands for the argument of that name, as a field
-does when making a struct: `place(column, row: 0)` means
-`place(column: column, row: 0)`. A constraint's
-arguments follow the same rule, and their names leave out the value it checks: `Range(low: 0, high: 99)`.
+`add(b: 3, a: 2)`, in any order. It can't mix the two. A bare name counts as
+named only in a call that names other arguments, where it stands for the
+argument of that name: `place(column, row: 0)` means
+`place(column: column, row: 0)`. On its own, as in `sail(ship)`, a bare name
+is given by place. A struct literal or a copy takes a bare name anywhere (see
+Struct). A constraint's arguments follow the same rule, and their names leave
+out the value it checks: `Range(low: 0, high: 99)`.
 
 ### Type parameter
 A single capital letter in angle brackets after a name, standing for a type
@@ -283,14 +285,14 @@ Anything in braces. Each kind holds different things:
 - A code block holds statements, run in order, and gives back the value of
   the last. A body, a guard and a loop each hold one:
   `if kept.contains(next) { Err(HitSelf { at: next }) }`.
-- A field block holds the fields of a struct:
+- A field block holds the fields of a struct or an error:
   `struct Pair<A, B> { first: A, second: B }`.
 - A field value block gives fields their values when making or copying
   one: `Position { column, row }`, `{ ..game, food: None }`. A copy starts
   with `..` straight after its `{`, which is how it's told apart from a code
   block.
-- A variant block holds an enum's variants, and the enums and structs whose
-  variants it takes in with `..`.
+- A variant block holds an enum's or an error's variants, and the enums or
+  errors it takes in with `..`.
 - A match block holds a `match`'s arms.
 - A term block lists the terms a module imports:
   `import { Screen, Controls } from snake`.
@@ -319,7 +321,8 @@ caller's. It's made with its type name and braces,
 `Position { column: 6, row: 2 }`, and a bare name there gives the field of
 that name its value, so `Position { column, row }` means
 `Position { column: column, row: row }`. A changed one is made as a
-[copy](#copy). Any struct can be used as an [error](#error).
+[copy](#copy). A way something can fail has a declaration of its own, an
+[error](#error).
 
 ### Generic
 A struct or function written once for many types, with type parameters that
@@ -355,29 +358,31 @@ Its fields change all at once, so the struct's constraints and invariants
 are checked once, on the copy.
 
 ### Field
-One named, typed part of a struct:
+One named, typed part of a struct or an error:
 `score: Int & Range(0, 999)`. A field's value is kept whole inside
 the one holding it, in a list or option too, so a type can't hold itself,
 directly or through other types: every type needs a known size. It holds
 the other one's index into a list instead, such as `next: Option<Int>`.
 
 ### Enum
-A fixed set of named variants, which can carry data: `Held(days: Int)`. An
-enum can take in the variants of another enum, or a struct as a variant of
-its own, by writing `..` and its name among its variants:
+A fixed set of named variants, which can carry data: `Held(days: Int)`.
+Enums are for data. A way something can fail is an [error](#error), and only
+an error can be a `Result`'s error type. An enum can take in the variants of
+another enum by writing `..` and its name among its variants:
 
 ```croft
-enum Crash {
-  ..HitWall
-  ..HitSelf
+enum Direction { Up, Down, Left, Right }
+
+enum Move {
+  ..Direction
+  Stay
 }
 ```
 
-The variants taken in are the enum's own, as if written there, so `?` passes
-any of them up and `match` names them directly: `Err(HitWall { at })`. An
-enum can have up to 256 variants, counting the ones it takes in, and
-`croft check` reports one that has more. An enum used as an error doesn't
-have this limit.
+The variants taken in are the enum's own, as if written there, so `match`
+names them directly. An enum takes in only enums, as an error takes in only
+errors. An enum can have up to 256 variants, counting the ones it takes in,
+and `croft check` reports one that has more.
 
 ### Const
 A named value fixed at compile time, in UPPER_SNAKE_CASE. It can take
@@ -425,7 +430,7 @@ that asks for more is an error on that target.
 ### Capacity
 How much a string, list or `Bytes` can hold, fixed when the program is
 compiled. A string field, variant field, parameter, result or `let mut`
-with a `Length` constraint holds that many characters. A string the program builds holds as
+with a `Length` constraint holds that many bytes. A string the program builds holds as
 many as it can need: a literal is as long as it is, `trim`, `slice` and each
 part of `split` or `lines` are no longer than the string they come from, a
 joined string is as long as both parts, one with values in braces as long
@@ -507,7 +512,10 @@ they take no more room than it allows.
 
 On a parameter, a constraint can end with `or` and the error a broken one
 fails the call with. The `or` belongs to the constraint just before it:
-`column: Int & Range(0, LAST_COLUMN) or OffGrid { column } & Even`. Between
+`column: Int & Range(0, LAST_COLUMN) or OffGrid { column } & Even`. So can a
+constraint inside a parameter's type arguments: `doses: List<Int & Even or
+OddDose>`. Only a parameter's constraints take `or`. A field's, a `let`'s, a
+constant's and a result's must hold, so a broken one is a mistake. Between
 two values, `&` is still the bit operator, as in `bits & 0x0F`.
 
 ### Invariant
@@ -518,21 +526,46 @@ from `croft check` when the compiler knows the value, and a stop while the
 program runs otherwise.
 
 ### Error
-A way that something can fail. It's an ordinary struct or enum, with no
-declaration of its own, and `Result<T, E>` takes any type as `E`:
+A way that something can fail, declared with `error`. Only an error can be
+a `Result`'s error type. An error has fields, or none, or variants, but never
+both fields and variants:
 
 ```croft
 @export
-struct HitWall { at: Position }
+error HitWall { at: Position }
+
 @export
-struct HitSelf { at: Position }
+error HitSelf { at: Position }
+
+@export
+error Crash { ..HitWall, ..HitSelf }
+
+error Closed
+
+error Overbooked { requested: Int }
+
+error FerryError {
+  Cancelled
+  NoSailing(route: Route)
+  ..Overbooked
+}
 ```
 
+An error with fields is made, read, copied and matched like a struct:
+`Err(HitSelf { at: next })`, `hit.at`, `{ ..hit, at: next }` and
+`HitSelf { at }` in a `match`. One with no fields is written by its name
+alone, `Err(Closed)`. One with variants lists them as an enum does, plain or
+with fields in brackets, and takes in other errors with `..`. What it takes
+in is flattened into its own variants, so `?` passes any of them up and
+`match` names them directly: `Err(HitWall { at })`, `Err(NoSailing(route))`.
+An error takes in only errors, as an enum takes in only enums. Every error
+in a program shares one numbering, so an error has no limit on its variants,
+and an error's field can't hold a function.
+
 A module declares the errors of its functions and ports: Snake's `move`
-fails with `HitWall` or `HitSelf`, taken in by the enum `Crash` with `..`,
-and `std.files` declares `NotFound`, `NoRoom` and `Unreadable`, and takes
-them into the enum `FileError` that its ports fail with. An error struct is
-made like any struct, as in `Err(HitSelf { at: next })`, or after `or`:
+fails with `HitWall` or `HitSelf`, taken in by `Crash`, and `std.files`
+declares `NotFound`, `NoRoom` and `Unreadable`, and takes them into the
+error `FileError` that its ports fail with. An error also follows `or`:
 `next_to(from, snake.heading) or HitWall { at: from }`. An error says what
 went wrong in the program's own terms. The message a person reads isn't part
 of it, so `main` turns `HitWall` into "Hit the wall".
@@ -740,7 +773,7 @@ steps (an assignment, `break`, a port call) runs them and the body carries on.
 Every body ends with an unconditional line.
 
 ### Match
-Chooses by enum variant, struct or whole number and must handle every value. A last
+Chooses by enum variant, error, struct or whole number and must handle every value. A last
 arm of `_` handles everything the arms above it don't: `_ -> 0`. Inside a variant's
 brackets, a plain name binds that field, and a pattern matches only what it
 names, at any depth: `Err(NotFound) -> 2` handles one error, and
@@ -748,6 +781,11 @@ names, at any depth: `Err(NotFound) -> 2` handles one error, and
 order, so a later `Err(other)` handles the errors left. Anything in front of a
 variant names the type matched there, written any way that type can be:
 `Coin.Copper` or `shop.Coin.Copper`, but not `Purse.Copper`.
+
+An error is matched as it's made. One with fields takes a struct's pattern,
+`Err(Overbooked { requested })`, one with none is named alone,
+`Err(Closed)`, and the variants of an error, its own and those it takes in,
+are named directly with their fields in brackets: `Err(NoSailing(route))`.
 
 A struct's pattern is written as the struct is made, with its fields in
 braces in any order: `HitWall { at }` binds `at`, and `HitWall { at: spot }`
@@ -770,21 +808,25 @@ arms for 0 to 3 and no `_`. Inside brackets, a name that binds the field
 handles the numbers left as well.
 
 ### `?` and `or`
-How failure is handled. `?` passes a failure up when the body's error type
-is the same, or takes it in with `..`. An enum that declares variants of its
-own beside the ones it takes in, such as `Closed`, only passes up through an
-error type that takes in that enum. One without them passes up wherever
-every error it takes in does. `or` fails with a more specific error instead:
+How failure is handled. `?` passes a failure up when the body's error is
+the same, or takes it in with `..`. An error that declares variants of its
+own beside the ones it takes in, as `FerryError` does with `Cancelled`, only
+passes up through an error that takes in `FerryError`. One without them, such
+as `Crash`, passes up wherever every error it takes in does. `or` fails with a more specific error instead:
 `next_to(from, snake.heading) or HitWall { at: from }`. `or` works on a
 `Result`, on an `Option` (failing when it is `None`) and on a `Bool` check.
 A `Result` that is neither passed up nor the body's result doesn't compile.
 
+On a parameter's constraint, `or` names the error a broken one fails the
+call with, `requested: Int & Range(1, 250) or Overbooked { requested }`
+(see [`&`](#-attaching-constraints)). Only parameters take it.
+
 ### Result
 What a body that can fail gives back: `Result<Snake, Crash>`. A body
 whose last line is a plain value counts as success, so an `@io` function
-returning `Result<Unit, Crash>` can end with a port call. Its error side can
-be any type, usually a struct or an enum that says what went wrong (see
-Error).
+returning `Result<Unit, Crash>` can end with a port call. Its error side
+must be an [error](#error), which says what went wrong. Structs and enums
+are for data, so they can't go there.
 
 ### Built-ins
 Functions and methods every program has, with no import. Functions: `Some`,
@@ -856,7 +898,9 @@ A module of built-ins a program imports before using, like any other module:
 whole numbers, `from_code` and `from_hex`, `join` for a list of strings, and
 `to_text` for bytes. `std.numbers`
 has `Decimal`, `max`, `min`, `abs`, `clamp`, `pow`, `sign`, `sqrt`,
-`checked_add`, `checked_subtract` and `checked_multiply`. `std.collections` has `Map` and `Set`.
+`checked_add`, `checked_subtract` and `checked_multiply`, and the named
+constraints `AtLeast(low)` and `AtMost(high)`, which keep a number at or
+above `low` and at or below `high`. `std.collections` has `Map` and `Set`.
 `std.console` has the ports for printing, reading lines, arguments, the
 environment and exiting (see Console).
 A standard name can also be written in full, with its module in front,
@@ -881,7 +925,7 @@ is listed under a target's `adapters` in `croft.toml`.
 byte order, each folder's ending in `/`, `make_folder`, which makes each
 folder on the way, `copy`, for a file of any size, `rename`, and `open`,
 `read_from` and `close`, for an open file, its errors `NotFound`, `NoRoom` and
-`Unreadable`, and the enum `FileError` that takes them in. The adapter
+`Unreadable`, and the error `FileError` that takes them in. The adapter
 module `std.stdio_files` fills them with C's stdio: `adapters =
 ["std.stdio_files"]` in `croft.toml`. Its
 `list` and `make_folder` need POSIX, so they fail with `Unreadable` on
@@ -978,7 +1022,8 @@ which could slip another header in, or whose name is empty or holds a colon,
 fails the request with `Unreachable` before anything is sent. The headers go
 only to the origin the program named: once a redirect leads to another
 scheme, host or port, none of them are sent again.
-`std.random` has the port `between(low, high)`, a whole number
+`std.random` has the port
+`fn between(low: Int, high: Int & AtLeast(low)): Int`, a whole number
 from `low` to `high` with both ends included, and two adapter modules fill
 it. `std.seeded_random` (`adapters = ["std.seeded_random"]` in `croft.toml`)
 is a xorshift32 generator, seeded
@@ -986,7 +1031,7 @@ from C's `time` and the process id the first time it's used, so it's no good
 for anything secret. `std.system_random` reads the operating system's own random
 numbers (`arc4random_buf`, `getrandom`, WASI's `random_get` or `/dev/urandom`)
 and stops the program when there are none to read. `low` above `high` breaks
-the constraint on `between`'s `high`, `AtLeast(low)`.
+the constraint on `between`'s `high`, `std.numbers`'s `AtLeast(low)`.
 `std.time` has the structs `Date`, a `year` from 1 to 9999, `month` and `day`
 on the Gregorian calendar, only ever a day its month has, so 30 February and
 29 February 2025 are no date, and `Time`, an `hour`, `minute` and `second` on a
