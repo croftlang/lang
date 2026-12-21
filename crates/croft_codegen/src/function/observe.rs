@@ -50,7 +50,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         value: Option<&Expr>,
         name: Span,
     ) {
-        if !self.gen.watching() || owner.context.starts_with("Std.") {
+        if !self.gen.watching() || owner.context.starts_with("std.") {
             return;
         }
 

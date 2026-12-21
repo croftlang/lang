@@ -117,9 +117,9 @@ impl<'a> Generator<'a> {
             let call = format!("{name}(");
             let macro_name = format!("CROFT_INDEX_{c_type}");
 
-            // Std.Http's adapters fill their header maps through the name
+            // std.http's adapters fill their header maps through the name
             // `program.h` gives that type, whatever the target sizes it at.
-            let headers = self.program.contexts.contains_key("Std.Http")
+            let headers = self.program.contexts.contains_key("std.http")
                 && self.canonical(&self.http_headers()) == ty;
             let alias = headers.then_some("CROFT_INDEX_croft_http_headers");
 

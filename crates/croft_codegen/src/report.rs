@@ -254,7 +254,7 @@ impl<'a> Generator<'a> {
         let mut types = Vec::new();
 
         for named in self.model.all(SymbolKind::Value) {
-            if named.context.starts_with("Std.") {
+            if named.context.starts_with("std.") {
                 continue;
             }
 

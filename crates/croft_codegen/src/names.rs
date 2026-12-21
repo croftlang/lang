@@ -365,13 +365,13 @@ mod tests {
     /// always had, which the standard adapters' C uses.
     #[test]
     fn keeps_plain_names() {
-        assert_eq!(c_identifier("Std.Time"), "Std_Time");
+        assert_eq!(c_identifier("std.time"), "std_time");
         assert_eq!(c_identifier("Room.Enemy"), "Room_Enemy");
         assert_eq!(c_identifier("Booking.set_up"), "Booking_set_up");
 
         assert_eq!(
-            c_identifier("Pair<Int, Std.Time.Date>"),
-            "Pair_Int_Std_Time_Date"
+            c_identifier("Pair<Int, std.time.Date>"),
+            "Pair_Int_std_time_Date"
         );
     }
 

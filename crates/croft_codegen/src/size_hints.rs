@@ -454,7 +454,7 @@ impl<'a> Generator<'a> {
         let mut defaults: Given = HashMap::new();
 
         for named in self.model.all(SymbolKind::Value) {
-            let skipped = named.context.starts_with("Std.")
+            let skipped = named.context.starts_with("std.")
                 || self.model.is_error(&Type::Named(named.clone()))
                 || self.is_single_value(&named);
 
@@ -505,7 +505,7 @@ impl<'a> Generator<'a> {
         moved: &Watched,
         defaults: &mut Given,
     ) -> Vec<SizeHint> {
-        if named.context.starts_with("Std.") || self.model.is_error(&Type::Named(named.clone())) {
+        if named.context.starts_with("std.") || self.model.is_error(&Type::Named(named.clone())) {
             return Vec::new();
         }
 
@@ -817,7 +817,7 @@ impl<'a> Generator<'a> {
         let mut hints = Vec::new();
 
         for (context_name, context) in &self.program.contexts {
-            if context_name.starts_with("Std.") {
+            if context_name.starts_with("std.") {
                 continue;
             }
 

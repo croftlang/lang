@@ -357,7 +357,7 @@ impl<'a> Generator<'a> {
             .collect()
     }
 
-    /// The type of every header map in Std.Http: names of up to 64
+    /// The type of every header map in std.http: names of up to 64
     /// characters, and values of up to the target's `header_length`.
     pub(crate) fn http_headers(&self) -> Type {
         Type::map(
@@ -381,21 +381,21 @@ impl<'a> Generator<'a> {
             out.push('\n');
         }
 
-        // Std.Http's natives name its header maps by this one name, since
+        // std.http's natives name its header maps by this one name, since
         // their C type changes with the target's `header_length`.
-        let http = self.program.contexts.contains_key("Std.Http");
+        let http = self.program.contexts.contains_key("std.http");
         let headers = self.canonical(&self.http_headers());
 
         if http && self.used_types.borrow().1.contains(&headers) {
             let headers = self.c_type(&headers);
 
             out.push_str(&format!(
-                "/* Std.Http's header maps, whose values the target's `header_length` sizes. */\ntypedef {headers} croft_http_headers;\n#ifdef CROFT_INDEX_{headers}\n#define CROFT_INDEX_croft_http_headers CROFT_INDEX_{headers}\n#endif\n"
+                "/* std.http's header maps, whose values the target's `header_length` sizes. */\ntypedef {headers} croft_http_headers;\n#ifdef CROFT_INDEX_{headers}\n#define CROFT_INDEX_croft_http_headers CROFT_INDEX_{headers}\n#endif\n"
             ));
         }
 
         let serves = (self.bindings.values())
-            .any(|adapter| adapter.context == "Std.Http" && adapter.name == "SocketServer");
+            .any(|adapter| adapter.context == "std.http" && adapter.name == "SocketServer");
 
         if serves {
             let timeouts = self.server;

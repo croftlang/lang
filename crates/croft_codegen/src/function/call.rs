@@ -361,7 +361,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             }
 
             // A map, set or option whose written type sizes what it holds is
-            // passed as it's kept: Std.Http's natives take its header maps,
+            // passed as it's kept: std.http's natives take its header maps,
             // whose values the target's `header_length` sizes.
             let (c, kept) = self.eval(&argument.value, Some(&ty));
             let ty = match kept {

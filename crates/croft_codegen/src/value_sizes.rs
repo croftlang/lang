@@ -478,7 +478,7 @@ impl<'a> Generator<'a> {
 
     /// Adds the size of each field of `named` and what one `named` takes.
     fn field_sizes(&self, named: &Resolved, sizes: &mut ValueSizes) {
-        if named.context.starts_with("Std.") {
+        if named.context.starts_with("std.") {
             return;
         }
 
@@ -517,7 +517,7 @@ impl<'a> Generator<'a> {
 
     /// Adds the size of each field of each variant of the enum `named`.
     fn variant_sizes(&self, named: &Resolved, sizes: &mut ValueSizes) {
-        if named.context.starts_with("Std.") || self.model.is_error(&Type::Named(named.clone())) {
+        if named.context.starts_with("std.") || self.model.is_error(&Type::Named(named.clone())) {
             return;
         }
 

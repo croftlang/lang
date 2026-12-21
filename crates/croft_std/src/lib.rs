@@ -1,14 +1,14 @@
-//! The standard contexts written in Croft, such as `Std.Files`, each kept
+//! The standard modules written in Croft, such as `std.files`, each kept
 //! beside the C its adapters call. The checker reads their sources like any
 //! other context's, code generation writes out the C of each adapter a target
 //! binds, and the language server opens the sources for an editor.
 //!
-//! The contexts built into the compiler, such as `Std.Text`, are not here:
+//! The contexts built into the compiler, such as `std.text`, are not here:
 //! the checker knows their types and code generation writes their C.
 
-/// A standard context written in Croft.
+/// A standard module written in Croft.
 pub struct Context {
-    /// The name it is imported by, such as `Std.Files`.
+    /// The name it is imported by, such as `std.files`.
     pub name: &'static str,
     /// Its Croft source.
     pub source: &'static str,
@@ -16,7 +16,7 @@ pub struct Context {
     pub adapters: &'static [Adapter],
 }
 
-/// An adapter of a standard context, and the C that holds its native functions.
+/// An adapter of a standard module, and the C that holds its native functions.
 pub struct Adapter {
     /// Its name, such as `StdioFiles`.
     pub name: &'static str,
@@ -29,11 +29,11 @@ pub struct Adapter {
     pub libraries: &'static [&'static str],
 }
 
-/// Every standard context written in Croft. A context's place in this list
+/// Every standard module written in Croft. A context's place in this list
 /// gives its source id, so new contexts go on the end.
 pub const CONTEXTS: [Context; 5] = [
     Context {
-        name: "Std.Files",
+        name: "std.files",
         source: include_str!("../std/files/files.croft"),
         adapters: &[Adapter {
             name: "StdioFiles",
@@ -43,7 +43,7 @@ pub const CONTEXTS: [Context; 5] = [
         }],
     },
     Context {
-        name: "Std.Http",
+        name: "std.http",
         source: include_str!("../std/http/http.croft"),
         adapters: &[
             Adapter {
@@ -61,12 +61,12 @@ pub const CONTEXTS: [Context; 5] = [
         ],
     },
     Context {
-        name: "Std.Console",
+        name: "std.console",
         source: include_str!("../std/console/console.croft"),
         adapters: &[],
     },
     Context {
-        name: "Std.Random",
+        name: "std.random",
         source: include_str!("../std/random/random.croft"),
         adapters: &[
             Adapter {
@@ -92,7 +92,7 @@ pub const CONTEXTS: [Context; 5] = [
         ],
     },
     Context {
-        name: "Std.Time",
+        name: "std.time",
         source: include_str!("../std/time/time.croft"),
         adapters: &[Adapter {
             name: "SystemClock",
@@ -103,12 +103,12 @@ pub const CONTEXTS: [Context; 5] = [
     },
 ];
 
-/// The standard context called `name`, if there is one written in Croft.
+/// The standard module called `name`, if there is one written in Croft.
 pub fn context(name: &str) -> Option<&'static Context> {
     CONTEXTS.iter().find(|context| context.name == name)
 }
 
-/// The adapter called `name` in standard context `context`, when its C is kept here.
+/// The adapter called `name` in standard module `context`, when its C is kept here.
 pub fn adapter(context: &str, name: &str) -> Option<&'static Adapter> {
     self::context(context)?
         .adapters
@@ -125,7 +125,7 @@ pub fn libraries_for(file: &str) -> &'static [&'static str] {
         .map_or(&[], |adapter| adapter.libraries)
 }
 
-/// Tests that the standard contexts and their C agree.
+/// Tests that the standard modules and their C agree.
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -191,22 +191,22 @@ mod tests {
     #[test]
     fn finds_adapters_and_what_they_link_with() {
         assert_eq!(
-            adapter("Std.Http", "CurlHttp").map(|a| a.file),
+            adapter("std.http", "CurlHttp").map(|a| a.file),
             Some("croft_http.c")
         );
         assert_eq!(
-            adapter("Std.Time", "SystemClock").map(|a| a.file),
+            adapter("std.time", "SystemClock").map(|a| a.file),
             Some("croft_time.c")
         );
         assert_eq!(libraries_for("croft_http.c"), ["curl"]);
         assert!(libraries_for("croft_files.c").is_empty());
         assert_eq!(
-            adapter("Std.Random", "SeededRandom").map(|a| a.file),
+            adapter("std.random", "SeededRandom").map(|a| a.file),
             Some("croft_random.c")
         );
         assert!(libraries_for("croft_random.c").is_empty());
         assert_eq!(
-            adapter("Std.Random", "SystemRandom").map(|a| a.file),
+            adapter("std.random", "SystemRandom").map(|a| a.file),
             Some("croft_system_random.c")
         );
         assert!(libraries_for("croft_system_random.c").is_empty());

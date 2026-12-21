@@ -18,7 +18,7 @@ use crate::value_sizes::{SizeSource, ValueSizes};
 
 /// The standard context whose `BODY_LENGTH`, `PATH_LENGTH`, `QUERY_LENGTH`
 /// and `HEADER_LENGTH` a target's `server` table sets.
-const HTTP: &str = "Std.Http";
+const HTTP: &str = "std.http";
 
 /// Generates the C for one program on one target.
 pub struct Generator<'a> {
