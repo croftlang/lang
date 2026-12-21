@@ -10,6 +10,7 @@
     { "include": "#decorators" },
     { "include": "#declarations" },
     { "include": "#contextual-words" },
+    { "include": "#spreads" },
     { "include": "#members" },
     { "include": "#fields" },
     { "include": "#keywords" },
@@ -94,7 +95,7 @@
       }
     },
     "declarations": {
-      "comment": "A declaration word and the name it introduces. `error` is a keyword only here; elsewhere it's a name.",
+      "comment": "A declaration word and the name it introduces.",
       "patterns": [
         {
           "comment": "module snake, or module std.text: the header line a file can start with.",
@@ -105,7 +106,7 @@
           }
         },
         {
-          "match": "\\b(value|enum|error)\\s+([A-Z]\\w*)",
+          "match": "\\b(struct|enum|error)\\s+([A-Z]\\w*)",
           "captures": {
             "1": { "name": "storage.type.croft" },
             "2": { "name": "entity.name.type.croft" }
@@ -119,7 +120,7 @@
           }
         },
         {
-          "comment": "channel quotes: Quote where Length(0, 4)",
+          "comment": "channel quotes: Quote & Length(0, 4)",
           "match": "^\\s*(channel)\\s+([a-z_]\\w*)",
           "captures": {
             "1": { "name": "storage.type.croft" },
@@ -152,13 +153,13 @@
           "captures": {
             "2": { "name": "keyword.control.import.croft" }
           }
-        },
-        {
-          "comment": "include HitWall, inside an enum",
-          "match": "^\\s*(include)\\b",
-          "captures": { "1": { "name": "keyword.other.include.croft" } }
         }
       ]
+    },
+    "spreads": {
+      "comment": "`..` in a copy `{ ..game, snake }`, a pattern `HitWall { .. }`, an enum `..Direction` or an error `..HitWall`: everything from what follows, or the fields a pattern skips. It comes before members, so the name after it isn't a field.",
+      "match": "\\.\\.",
+      "name": "keyword.operator.spread.croft"
     },
     "members": {
       "comment": "After `.` any word is a field or method, keywords included: `score.value`.",
@@ -188,11 +189,11 @@
       "patterns": [
         {
           "name": "storage.type.croft",
-          "match": "\\b(value|enum|const|constraint|invariant|fn)\\b"
+          "match": "\\b(struct|enum|error|const|constraint|invariant|fn)\\b"
         },
         { "name": "keyword.control.import.croft", "match": "\\bimport\\b" },
         { "name": "keyword.control.croft", "match": "\\b(if|match|loop|break|spawn|or)\\b" },
-        { "name": "keyword.other.croft", "match": "\\b(let|mut|with|where|each|native)\\b" },
+        { "name": "keyword.other.croft", "match": "\\b(let|mut|native)\\b" },
         { "name": "constant.language.boolean.croft", "match": "\\b(true|false)\\b" },
         { "name": "variable.language.wildcard.croft", "match": "\\b_\\b" }
       ]
@@ -225,6 +226,11 @@
         { "name": "keyword.operator.logical.croft", "match": "&&|\\|\\|" },
         { "name": "keyword.operator.comparison.croft", "match": "<|>" },
         { "name": "keyword.operator.logical.croft", "match": "!" },
+        {
+          "comment": "`&` before a constraint's name adds it to a type: `Int & Range(0, 9)`. Between values it's a bit operator.",
+          "name": "keyword.operator.constraint.croft",
+          "match": "&(?!&)(?=\\s*(?:[a-z_]\\w*\\.)*[A-Z][A-Za-z0-9]*[a-z])"
+        },
         { "name": "keyword.operator.bitwise.croft", "match": "[&|^~]" },
         { "name": "keyword.operator.arithmetic.croft", "match": "[-+*/%]" },
         { "name": "keyword.operator.assignment.croft", "match": "=" },

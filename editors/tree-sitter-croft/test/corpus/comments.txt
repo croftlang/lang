@@ -8,7 +8,7 @@ Block comments sit anywhere a space can and don't nest
 module shipping
 
 /* The fee. /* still the same comment */
-fn fee(/* in pence */ weight: Int /* grams */, rate: Int): Int = weight * rate
+fn fee(/* in pence, so £1 is 100 */ weight: Int /* grams */, rate: Int): Int { weight * rate }
 
 --------------------------------------------------------------------------------
 
@@ -33,9 +33,10 @@ fn fee(/* in pence */ weight: Int /* grams */, rate: Int): Int = weight * rate
           (type_identifier))))
     (type
       (type_identifier))
-    (binary_expression
-      (identifier)
-      (identifier))))
+    (block
+      (binary_expression
+        (identifier)
+        (identifier)))))
 
 ================================================================================
 A string's /* is text, not a comment
@@ -43,7 +44,7 @@ A string's /* is text, not a comment
 
 module shipping
 
-fn note(): String = "/* not a comment */"
+fn note(): String { "/* not a comment */" }
 
 --------------------------------------------------------------------------------
 
@@ -56,4 +57,5 @@ fn note(): String = "/* not a comment */"
     (parameters)
     (type
       (type_identifier))
-    (string)))
+    (block
+      (string))))

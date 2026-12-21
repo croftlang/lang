@@ -4,7 +4,7 @@ A string with escapes, a lone closing brace and no interpolation
 
 module shipping
 
-fn note(): String = "tab\t quote\" slash\\ \{ and \} and } alone"
+fn note(): String { "tab\t quote\" slash\\ \{ and \} and } alone" }
 
 --------------------------------------------------------------------------------
 
@@ -17,12 +17,13 @@ fn note(): String = "tab\t quote\" slash\\ \{ and \} and } alone"
     (parameters)
     (type
       (type_identifier))
-    (string
-      (escape_sequence)
-      (escape_sequence)
-      (escape_sequence)
-      (escape_sequence)
-      (escape_sequence))))
+    (block
+      (string
+        (escape_sequence)
+        (escape_sequence)
+        (escape_sequence)
+        (escape_sequence)
+        (escape_sequence)))))
 
 ================================================================================
 Interpolation takes any expression, a nested string included
@@ -30,7 +31,7 @@ Interpolation takes any expression, a nested string included
 
 module shipping
 
-fn label(name: String, count: Int): String = "Hello, {name}: {count + 1} of {mark(40)}, {"in {name}"} and { user.name }"
+fn label(name: String, count: Int): String { "Hello, {name}: {count + 1} of {mark(40)}, {"in {name}"} and { user.name }" }
 
 --------------------------------------------------------------------------------
 
@@ -51,26 +52,27 @@ fn label(name: String, count: Int): String = "Hello, {name}: {count + 1} of {mar
           (type_identifier))))
     (type
       (type_identifier))
-    (string
-      (interpolation
-        (identifier))
-      (interpolation
-        (binary_expression
-          (identifier)
-          (integer)))
-      (interpolation
-        (call_expression
-          (identifier)
-          (arguments
-            (integer))))
-      (interpolation
-        (string
-          (interpolation
-            (identifier))))
-      (interpolation
-        (field_expression
-          (identifier)
-          (field_identifier))))))
+    (block
+      (string
+        (interpolation
+          (identifier))
+        (interpolation
+          (binary_expression
+            (identifier)
+            (integer)))
+        (interpolation
+          (call_expression
+            (identifier)
+            (arguments
+              (integer))))
+        (interpolation
+          (string
+            (interpolation
+              (identifier))))
+        (interpolation
+          (field_expression
+            (identifier)
+            (field_identifier)))))))
 
 ================================================================================
 A string's // is text, not a comment
@@ -78,7 +80,7 @@ A string's // is text, not a comment
 
 module shipping
 
-fn link(): String = "https://{host}/path"
+fn link(): String { "https://{host}/path" }
 
 --------------------------------------------------------------------------------
 
@@ -91,9 +93,10 @@ fn link(): String = "https://{host}/path"
     (parameters)
     (type
       (type_identifier))
-    (string
-      (interpolation
-        (identifier)))))
+    (block
+      (string
+        (interpolation
+          (identifier))))))
 
 ================================================================================
 A string spans lines and keeps its text as written
@@ -101,12 +104,12 @@ A string spans lines and keeps its text as written
 
 module shipping
 
-fn page(cargo: String): String = "<ul class='cargo'>
+fn page(cargo: String): String { "<ul class='cargo'>
   <li>{cargo}</li>
   <li>\"quoted\" and \{ are escapes, // is text</li>
-</ul>"
+</ul>" }
 
-fn after(): Int = 1
+fn after(): Int { 1 }
 
 --------------------------------------------------------------------------------
 
@@ -123,18 +126,20 @@ fn after(): Int = 1
           (type_identifier))))
     (type
       (type_identifier))
-    (string
-      (interpolation
-        (identifier))
-      (escape_sequence)
-      (escape_sequence)
-      (escape_sequence)))
+    (block
+      (string
+        (interpolation
+          (identifier))
+        (escape_sequence)
+        (escape_sequence)
+        (escape_sequence))))
   (function_declaration
     (identifier)
     (parameters)
     (type
       (type_identifier))
-    (integer)))
+    (block
+      (integer))))
 
 ================================================================================
 Format codes after a value, and a colon inside one
@@ -142,7 +147,7 @@ Format codes after a value, and a colon inside one
 
 module shipping
 
-fn line(energy: Float, bay: Int): String = "{energy:.9} {bay:*^8} {f(a: 1):>4}"
+fn line(energy: Float, bay: Int): String { "{energy:.9} {bay:*^8} {f(a: 1):>4}" }
 
 --------------------------------------------------------------------------------
 
@@ -163,18 +168,19 @@ fn line(energy: Float, bay: Int): String = "{energy:.9} {bay:*^8} {f(a: 1):>4}"
           (type_identifier))))
     (type
       (type_identifier))
-    (string
-      (interpolation
-        (identifier)
-        (format_codes))
-      (interpolation
-        (identifier)
-        (format_codes))
-      (interpolation
-        (call_expression
+    (block
+      (string
+        (interpolation
           (identifier)
-          (arguments
-            (named_argument
-              (identifier)
-              (integer))))
-        (format_codes)))))
+          (format_codes))
+        (interpolation
+          (identifier)
+          (format_codes))
+        (interpolation
+          (call_expression
+            (identifier)
+            (arguments
+              (named_argument
+                (identifier)
+                (integer))))
+          (format_codes))))))

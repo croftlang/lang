@@ -7,13 +7,15 @@
   declaration: [(function_declaration) (constraint_declaration)]) @function.around
 
 [
-  (value_declaration)
+  (struct_declaration)
   (enum_declaration)
+  (error_declaration)
 ] @class.around
 (decorated_declaration
   declaration: [
-    (value_declaration)
+    (struct_declaration)
     (enum_declaration)
+    (error_declaration)
   ]) @class.around
 
 (comment)+ @comment.around
