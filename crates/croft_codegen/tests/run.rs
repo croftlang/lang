@@ -4654,6 +4654,11 @@ fn leaves_out_operations_and_functions_nothing_calls() {
 /// A function a context exports, and an operation a service exports, stay
 /// in program.c and program.h though nothing in Croft calls them, along
 /// with what they call, since C outside the program may call them.
+///
+/// An exported function's C name is an entry point that checks every
+/// argument as a whole `croft_int`. Calls in Croft that prove the weight
+/// fits call a version that takes it as a byte and doesn't check it, and
+/// an exported function nothing in Croft calls has no such version.
 #[test]
 fn keeps_exported_functions_nothing_in_croft_calls() {
     if !has_c_compiler() {
@@ -4664,6 +4669,33 @@ fn keeps_exported_functions_nothing_in_croft_calls() {
     let output = generate(&source, "test", "unused_operations_exported");
 
     let header = fs::read_to_string(output.join("program.h")).expect("the header");
+    let program = fs::read_to_string(output.join("program.c")).expect("the program");
+
+    let entry = "void docks_weigh(croft_int p_weight, croft_int *out)\n{\n    \
+                 CROFT_CHECK((p_weight >= 1L && p_weight <= 40L), \"weigh: weight must satisfy Range(1, 40)\");\n    \
+                 croft_inside_docks_weigh(p_weight, out);\n}\n";
+    assert!(program.contains(entry), "{program}");
+
+    let inside = "void croft_inside_docks_weigh(croft_ranged_u8 p_weight, croft_int *out)\n{";
+    let start = program.find(inside).expect("the version Croft calls");
+    let end = start + program[start..].find("\n}\n").expect("its end");
+
+    assert!(
+        program[start..end].contains("CROFT_ASSUME(p_weight >= 1L && p_weight <= 40L);"),
+        "{program}"
+    );
+    assert!(!program[start..end].contains("CROFT_CHECK"), "{program}");
+
+    // `reading` proves the weight it passes, and knows `label`'s arguments.
+    assert!(
+        program.contains("croft_inside_docks_weigh(p_weight, &t);"),
+        "{program}"
+    );
+    assert!(
+        program.contains("croft_inside_docks_label(croft_string_view_from(\"ab\", 2), 3, &t_2);"),
+        "{program}"
+    );
+    assert!(!program.contains("croft_inside_docks_reading"), "{program}");
 
     for name in [
         "docks_weigh(",

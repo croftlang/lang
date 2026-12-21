@@ -15,6 +15,7 @@ pub(crate) mod constraints;
 pub(crate) mod copying;
 /// Writing values out for `debug`.
 mod debug;
+pub(crate) mod entry_points;
 /// Equality functions.
 mod equality;
 /// Functions, services and constraints.
@@ -105,6 +106,7 @@ impl<'a> Generator<'a> {
         self.made_in_parts.borrow_mut().clear();
         self.proven_ranges.borrow_mut().clear();
         self.checked_calls.borrow_mut().clear();
+        self.entry_points.borrow_mut().clear();
 
         let mut prototypes = Vec::new();
         let (defines, globals, mut init) = self.constants();

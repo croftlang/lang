@@ -276,9 +276,14 @@ impl<'a> Generator<'a> {
         out
     }
 
-    /// A function as C, and what its body was seen to give back.
+    /// A function as C, and what its body was seen to give back. An
+    /// exported function whose calls could prove some of its checks is
+    /// written under the name Croft calls it by, followed by its entry
+    /// point (see `entry_points.rs`).
     fn function(&self, found: &Resolved, prototypes: &mut Vec<String>) -> (String, Option<Type>) {
-        self.function_as(found, &c_name(found), self.parameters_of(found), prototypes)
+        let name = self.inside_name(found);
+
+        self.function_as(found, &name, self.parameters_of(found), prototypes)
     }
 
     /// A function as C, named `name` and taking `parameters`, and what its
@@ -361,7 +366,7 @@ impl<'a> Generator<'a> {
         let signature = self.signature(name, &[], &parameters, Some(&result));
         prototypes.push(format!("{signature};"));
 
-        let is_own = name == c_name(found) && found.kind != SymbolKind::Constraint;
+        let is_own = name == self.inside_name(found) && found.kind != SymbolKind::Constraint;
         let spawned = is_own && self.facts.spawned.contains(found);
         let task = is_own && (spawned || self.facts.stepped.contains(found));
 
@@ -388,8 +393,11 @@ impl<'a> Generator<'a> {
             })
             .collect();
 
-        // Every copy of a constraint shares one check of its arguments.
-        if let Some(call) = self.argument_check(&c_name(found), &place, &checked) {
+        // Every copy of a constraint shares one check of its arguments, and
+        // so does an exported function's entry point.
+        let whole = self.argument_check(&c_name(found), &place, &checked);
+
+        if let Some(call) = whole.clone() {
             let (provable, knowable) = match is_own && !task {
                 true => (self.provable_ranges(found), self.provable_known(found)),
                 false => (Vec::new(), Vec::new()),
@@ -478,7 +486,14 @@ impl<'a> Generator<'a> {
             self.note_function(found, &parameters, &result);
         }
 
-        (writer.finish(&signature), returned)
+        let mut code = writer.finish(&signature);
+
+        if is_own && name != c_name(found) {
+            let types = (parameters.as_slice(), &result);
+            code.push_str(&self.entry_point(found, name, types, whole, prototypes));
+        }
+
+        (code, returned)
     }
 
     /// Whether `function`, which takes `parameters`, may keep values larger

@@ -4,7 +4,8 @@
 // `Scales` service export stay, though nothing in Croft calls them, since C
 // outside the program may. Each of those checks its own arguments, so C
 // outside the program can't give it a number its `Range` doesn't allow,
-// even where every call in Croft passes one that fits.
+// even where every call in Croft passes one that fits. Those calls in
+// Croft call a version that doesn't check again.
 module docks
 
 import { AtMost } from std.numbers
