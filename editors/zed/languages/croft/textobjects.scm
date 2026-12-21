@@ -9,11 +9,13 @@
 [
   (struct_declaration)
   (enum_declaration)
+  (error_declaration)
 ] @class.around
 (decorated_declaration
   declaration: [
     (struct_declaration)
     (enum_declaration)
+    (error_declaration)
   ]) @class.around
 
 (comment)+ @comment.around

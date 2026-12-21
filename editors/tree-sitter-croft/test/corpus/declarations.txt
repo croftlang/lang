@@ -6,7 +6,7 @@ module snake
 
 struct Snake {
   body: List<Position & OnGrid> & Length(1, MOST_CELLS)
-  invariant HeadFirst or Tangled
+  invariant HeadFirst
 }
 struct HitWall { at: Position }
 
@@ -40,8 +40,7 @@ struct HitWall { at: Position }
       (invariant
         (constraint_use
           (path
-            (identifier)))
-        (identifier))))
+            (identifier))))))
   (struct_declaration
     (type_identifier)
     (record_body
@@ -382,6 +381,114 @@ fn give(mg: Int & Overdose(4000) or Overdosed & Range(1, 9999) or TooMuch { mg }
           (type_identifier))))
     (block
       (identifier))))
+
+================================================================================
+A constraint inside a parameter's type arguments can end with an error too
+================================================================================
+
+module clinic
+
+fn give(
+  doses: List<Int & Even or OddDose> & Length(1, 9) or NoDoses,
+  plan: Map<String, List<Int & Range(1, 9) or TooMuch { most: 9 }>>,
+  days: List<Int & Range(1, 7) or Dose.Missing(0)>,
+): Result<Int, DoseError> {
+  doses.length()
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (module_header
+    (path
+      (identifier)))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type
+          (type_identifier)
+          (type_arguments
+            (type
+              (type_identifier))
+            (constraints
+              (constraint_use
+                (path
+                  (identifier)))
+              (constraint_error
+                (path
+                  (identifier))))))
+        (constraints
+          (constraint_use
+            (path
+              (identifier))
+            (arguments
+              (integer)
+              (integer)))
+          (constraint_error
+            (identifier))))
+      (parameter
+        (identifier)
+        (type
+          (type_identifier)
+          (type_arguments
+            (type
+              (type_identifier))
+            (type
+              (type_identifier)
+              (type_arguments
+                (type
+                  (type_identifier))
+                (constraints
+                  (constraint_use
+                    (path
+                      (identifier))
+                    (arguments
+                      (integer)
+                      (integer)))
+                  (constraint_error
+                    (record_expression
+                      (path
+                        (identifier))
+                      (field_values
+                        (field_value
+                          (field_identifier)
+                          (integer)))))))))))
+      (parameter
+        (identifier)
+        (type
+          (type_identifier)
+          (type_arguments
+            (type
+              (type_identifier))
+            (constraints
+              (constraint_use
+                (path
+                  (identifier))
+                (arguments
+                  (integer)
+                  (integer)))
+              (constraint_error
+                (call_expression
+                  (path
+                    (identifier)
+                    (identifier))
+                  (arguments
+                    (integer)))))))))
+    (type
+      (type_identifier)
+      (type_arguments
+        (type
+          (type_identifier))
+        (type
+          (type_identifier))))
+    (block
+      (call_expression
+        (field_expression
+          (identifier)
+          (field_identifier))
+        (arguments)))))
 
 ================================================================================
 A constraint reads the parameters before it, and an import renames with as
@@ -1585,24 +1692,17 @@ constraint Below(value: Int, most: Int) { value < most }
         (identifier)))))
 
 ================================================================================
-Errors are structs and enums, and an enum takes in variants with `..`
+An error has fields, or none
 ================================================================================
 
-module snake
+module ferries
 
 @export
-struct HitWall { at: Position }
+error Overbooked { requested: Int & Range(1, 999) }
 
-@export
-enum Crash {
-  ..HitWall
-  ..snake.HitSelf
-  Quit
-}
+error Closed
 
-fn move(snake: Snake): Result<Snake, Crash> {
-  Err(HitWall { at: head(snake) })
-}
+error Empty {}
 
 --------------------------------------------------------------------------------
 
@@ -1613,27 +1713,111 @@ fn move(snake: Snake): Result<Snake, Crash> {
   (decorated_declaration
     (decorator
       (identifier))
-    (struct_declaration
+    (error_declaration
       (type_identifier)
       (record_body
         (field_declaration
           (identifier)
           (type
-            (type_identifier))))))
+            (type_identifier))
+          (constraints
+            (constraint_use
+              (path
+                (identifier))
+              (arguments
+                (integer)
+                (integer))))))))
+  (error_declaration
+    (type_identifier))
+  (error_declaration
+    (type_identifier)
+    (record_body)))
+
+================================================================================
+An error has variants, and takes in other errors with `..`
+================================================================================
+
+module ferries
+
+@export
+error FerryError {
+  Cancelled
+  NoSailing(route: Route)
+  ..Overbooked
+  ..timetable.SailingError
+}
+
+error Short { Late, Full(seats: Int), }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (module_header
+    (path
+      (identifier)))
   (decorated_declaration
     (decorator
       (identifier))
-    (enum_declaration
+    (error_declaration
       (type_identifier)
-      (enum_spread
-        (path
-          (identifier)))
-      (enum_spread
-        (path
+      (error_variants
+        (enum_variant
+          (identifier))
+        (enum_variant
           (identifier)
-          (identifier)))
+          (field_declaration
+            (identifier)
+            (type
+              (type_identifier))))
+        (enum_spread
+          (path
+            (identifier)))
+        (enum_spread
+          (path
+            (identifier)
+            (identifier))))))
+  (error_declaration
+    (type_identifier)
+    (error_variants
       (enum_variant
-        (identifier))))
+        (identifier))
+      (enum_variant
+        (identifier)
+        (field_declaration
+          (identifier)
+          (type
+            (type_identifier)))))))
+
+================================================================================
+An error is made, read, copied and matched like a struct
+================================================================================
+
+module ferries
+
+fn retry(e: Overbooked): Result<Int, FerryError> {
+  let fewer = { ..e, requested: e.requested - 1 }
+  match fewer {
+    Overbooked { requested: 0 } -> Err(Closed)
+    Overbooked { requested } -> Err(Overbooked { requested })
+  }
+}
+
+fn explain(result: Result<Int, FerryError>): String {
+  match result {
+    Ok(_) -> "booked"
+    Err(Overbooked { requested }) -> "only {requested}"
+    Err(NoSailing(route)) -> "no sailing"
+    Err(Cancelled) -> "cancelled"
+    Err(_) -> "something else"
+  }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (module_header
+    (path
+      (identifier)))
   (function_declaration
     (identifier)
     (parameters
@@ -1649,18 +1833,137 @@ fn move(snake: Snake): Result<Snake, Crash> {
         (type
           (type_identifier))))
     (block
-      (call_expression
+      (let_statement
         (identifier)
-        (arguments
-          (record_expression
-            (identifier)
-            (field_values
-              (field_value
+        (copy_expression
+          (identifier)
+          (field_value
+            (field_identifier)
+            (binary_expression
+              (field_expression
+                (identifier)
+                (field_identifier))
+              (integer)))))
+      (match_expression
+        (identifier)
+        (match_arm
+          (pattern
+            (path
+              (identifier))
+            (field_patterns
+              (field_pattern
                 (field_identifier)
-                (call_expression
-                  (identifier)
-                  (arguments
-                    (identifier)))))))))))
+                (pattern
+                  (integer)))))
+          (call_expression
+            (identifier)
+            (arguments
+              (identifier))))
+        (match_arm
+          (pattern
+            (path
+              (identifier))
+            (field_patterns
+              (field_pattern
+                (field_identifier))))
+          (call_expression
+            (identifier)
+            (arguments
+              (record_expression
+                (identifier)
+                (field_values
+                  (field_value
+                    (field_identifier))))))))))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type
+          (type_identifier)
+          (type_arguments
+            (type
+              (type_identifier))
+            (type
+              (type_identifier))))))
+    (type
+      (type_identifier))
+    (block
+      (match_expression
+        (identifier)
+        (match_arm
+          (pattern
+            (path
+              (identifier))
+            (binding))
+          (string))
+        (match_arm
+          (pattern
+            (path
+              (identifier))
+            (pattern
+              (path
+                (identifier))
+              (field_patterns
+                (field_pattern
+                  (field_identifier)))))
+          (string
+            (interpolation
+              (identifier))))
+        (match_arm
+          (pattern
+            (path
+              (identifier))
+            (pattern
+              (path
+                (identifier))
+              (binding)))
+          (string))
+        (match_arm
+          (pattern
+            (path
+              (identifier))
+            (binding))
+          (string))
+        (match_arm
+          (pattern
+            (path
+              (identifier))
+            (binding))
+          (string))))))
+
+================================================================================
+An enum takes in another enum's variants with `..`
+================================================================================
+
+module snake
+
+enum Direction { Up, Down }
+
+enum Move {
+  ..Direction
+  Stay
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (module_header
+    (path
+      (identifier)))
+  (enum_declaration
+    (type_identifier)
+    (enum_variant
+      (identifier))
+    (enum_variant
+      (identifier)))
+  (enum_declaration
+    (type_identifier)
+    (enum_spread
+      (path
+        (identifier)))
+    (enum_variant
+      (identifier))))
 
 ================================================================================
 A copy takes the fields of a struct, then the ones named after it

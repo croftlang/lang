@@ -39,8 +39,8 @@ const PREC = {
 // crates/croft_syntax/src/keyword.rs. A field name after `.` or in a struct can
 // be any of these: `rule.match`, `Shape { struct: 3 }`.
 const KEYWORDS = [
-  'module', 'import', 'struct', 'enum', 'const', 'constraint', 'invariant',
-  'fn', 'let', 'mut', 'loop', 'break', 'spawn', 'if', 'match', 'native', 'or',
+  'module', 'import', 'struct', 'enum', 'error', 'const', 'constraint',
+  'invariant', 'fn', 'let', 'mut', 'loop', 'break', 'spawn', 'if', 'match', 'native', 'or',
   'true', 'false',
 ];
 
@@ -88,6 +88,7 @@ module.exports = grammar({
     _declaration: $ => choice(
       $.struct_declaration,
       $.enum_declaration,
+      $.error_declaration,
       $.const_declaration,
       $.constraint_declaration,
       $.function_declaration,
@@ -120,13 +121,13 @@ module.exports = grammar({
     // Data.
 
     // `struct Position { column: Int, row: Int }`, or a single-value type
-    // such as `struct Score: Int & Range(0, 999)`. Errors are structs too.
+    // such as `struct Score: Int & Range(0, 999)`.
     struct_declaration: $ => seq(
       'struct',
       field('name', $._type_name),
       optional(field('type_parameters', $.type_parameters)),
       choice(
-        seq(':', field('type', $.type), optional(field('constraints', $.constraints))),
+        seq(':', field('type', $.type), optional(field('constraints', $._plain_constraints_node))),
         field('body', $.record_body),
       ),
     ),
@@ -140,7 +141,7 @@ module.exports = grammar({
       field('name', $._name),
       ':',
       field('type', $.type),
-      optional(field('constraints', $.constraints)),
+      optional(field('constraints', $._plain_constraints_node)),
       optional(seq('=', field('value', $._expression))),
     )),
 
@@ -152,8 +153,8 @@ module.exports = grammar({
       '}',
     ),
 
-    // `..HitWall`: every variant of another struct or enum, taken in as
-    // variants of this one.
+    // `..Direction` in an enum takes in every variant of another enum, and
+    // `..Overbooked` in an error takes in another error.
     enum_spread: $ => seq('..', field('type', $.path)),
 
     // `Coins(count: Int & Range(1, 99))` or `Up`
@@ -162,33 +163,59 @@ module.exports = grammar({
       optional(seq('(', repeat(seq($.field_declaration, optional(','))), ')')),
     ),
 
+    // An error is its own declaration, and only an error can be a `Result`'s
+    // error type. It has fields, `error Overbooked { requested: Int }`, or
+    // none, `error Closed`, or variants and spreads of other errors,
+    // `error FerryError { Cancelled, NoSailing(route: Route), ..Overbooked }`,
+    // never both fields and variants. An empty `{}` reads as no fields.
+    error_declaration: $ => seq(
+      'error',
+      field('name', $._type_name),
+      optional(choice(
+        field('body', alias($._error_fields, $.record_body)),
+        field('variants', $.error_variants),
+      )),
+    ),
+
+    // `{ requested: Int }`: an error's fields. Unlike a struct's, they take
+    // no invariants.
+    _error_fields: $ => seq('{', repeat(seq($.field_declaration, optional(','))), '}'),
+
+    // `{ Cancelled, NoSailing(route: Route), ..Overbooked }`
+    error_variants: $ => seq(
+      '{',
+      repeat1(seq(choice($.enum_spread, $.enum_variant), optional(','))),
+      '}',
+    ),
+
     const_declaration: $ => prec.right(seq(
       'const',
       field('name', $.identifier),
       ':',
       field('type', $.type),
-      optional(field('constraints', $.constraints)),
+      optional(field('constraints', $._plain_constraints_node)),
       '=',
       field('value', $._expression),
     )),
 
-    // `invariant ExitClear or ExitBlocked`
-    invariant: $ => prec.right(seq(
-      'invariant',
-      field('constraint', $.constraint_use),
-      optional(seq('or', field('error', $._expression))),
-    )),
+    // `invariant SeatsForDrivers`. It has no `or`: making a struct can't
+    // fail, so an invariant must hold.
+    invariant: $ => seq('invariant', field('constraint', $.constraint_use)),
 
     // Constraints.
 
-    // `& Length(1, MOST_CELLS) & Unique`, after a type. Each constraint
-    // may end with the error a broken one fails with, as in
-    // `& Range(1, MAX_PASSENGERS) or Overbooked { requested }`.
+    // `& Range(1, MAX_PASSENGERS) or Overbooked { requested }` on a
+    // parameter. Each constraint may end with the error a broken one fails
+    // the call with. Only a parameter's constraints take one, including
+    // those inside its type arguments: `List<Int & Even or OddDose>`.
     constraints: $ => repeat1(seq('&', $.constraint_use, optional($.constraint_error))),
 
-    // Inside angle brackets and after a function's result, where `or` can't
-    // follow: `List<Position & OnGrid>`.
+    // `& Length(1, MOST_CELLS) & Unique` everywhere else a type takes
+    // constraints: fields, constants, `let`s, results, channels, loop
+    // counters, single-value types and their type arguments. No `or` here.
     _plain_constraints: $ => repeat1(seq('&', $.constraint_use)),
+
+    _plain_constraints_node: $ => alias($._plain_constraints, $.constraints),
 
     // `Range(1, 20)`, `AtLeast(low)` or `OnGrid`
     constraint_use: $ => prec.right(seq(
@@ -224,7 +251,7 @@ module.exports = grammar({
       optional(seq(
         ':',
         field('return_type', $.type),
-        optional(field('return_constraints', alias($._plain_constraints, $.constraints))),
+        optional(field('return_constraints', $._plain_constraints_node)),
       )),
       optional(field('body', $.block)),
     )),
@@ -241,8 +268,8 @@ module.exports = grammar({
     parameter: $ => seq(
       field('name', $._name),
       ':',
-      field('type', $.type),
-      repeat(seq('or', field('type', $.type))),
+      field('type', alias($._parameter_type, $.type)),
+      repeat(seq('or', field('type', alias($._parameter_type, $.type)))),
       optional(field('constraints', $.constraints)),
     ),
 
@@ -255,7 +282,7 @@ module.exports = grammar({
       optional(seq(
         ':',
         field('type', $.type),
-        optional(field('constraints', $.constraints)),
+        optional(field('constraints', $._plain_constraints_node)),
       )),
       '=',
       field('value', $._expression),
@@ -268,7 +295,7 @@ module.exports = grammar({
       field('name', $.identifier),
       ':',
       field('type', $.type),
-      field('constraints', $.constraints),
+      field('constraints', $._plain_constraints_node),
     ),
 
     // Types.
@@ -290,8 +317,48 @@ module.exports = grammar({
     // constraints of its own.
     _type_argument: $ => seq(
       $.type,
-      optional(field('constraints', alias($._plain_constraints, $.constraints))),
+      optional(field('constraints', $._plain_constraints_node)),
     ),
+
+    // A parameter's type is written the same way, but the constraints in
+    // its type arguments may end with an error too:
+    // `doses: List<Int & Even or OddDose>`.
+    _parameter_type: $ => prec.right(seq(
+      typeName($),
+      repeat(seq('.', typeName($))),
+      optional(field('arguments', alias($._parameter_type_arguments, $.type_arguments))),
+    )),
+
+    _parameter_type_arguments: $ => seq(
+      '<',
+      choice($.integer, seq($._parameter_type_argument, repeat(seq(',', $._parameter_type_argument)))),
+      '>',
+    ),
+
+    _parameter_type_argument: $ => seq(
+      alias($._parameter_type, $.type),
+      optional(field('constraints', alias($._nested_constraints, $.constraints))),
+    ),
+
+    // Constraints inside a parameter's type arguments. The error after `or`
+    // is a name, a variant with its values in brackets or a struct literal,
+    // so that the `>>` closing two type arguments isn't read as a shift:
+    // `Map<Day, List<Int & Even or OddDose>>`.
+    _nested_constraints: $ => repeat1(seq(
+      '&',
+      $.constraint_use,
+      optional(alias($._nested_constraint_error, $.constraint_error)),
+    )),
+
+    _nested_constraint_error: $ => seq('or', field('error', choice(
+      $.path,
+      alias($._nested_error_call, $.call_expression),
+      alias($._nested_error_record, $.record_expression),
+    ))),
+
+    _nested_error_call: $ => seq(field('function', $.path), field('arguments', $.arguments)),
+
+    _nested_error_record: $ => seq(field('name', $.path), field('fields', $.field_values)),
 
     type_parameters: $ => seq(
       '<',
@@ -419,7 +486,7 @@ module.exports = grammar({
       optional(seq(
         ':',
         field('type', $.type),
-        optional(field('constraints', $.constraints)),
+        optional(field('constraints', $._plain_constraints_node)),
       )),
       '=',
       field('value', $._expression),
@@ -494,7 +561,7 @@ module.exports = grammar({
       field('name', $._name),
       ':',
       field('type', $.type),
-      optional(field('constraints', $.constraints)),
+      optional(field('constraints', $._plain_constraints_node)),
       ')',
     ),
 

@@ -86,6 +86,7 @@
   "as"
   "struct"
   "enum"
+  "error"
   "const"
   "constraint"
   "invariant"

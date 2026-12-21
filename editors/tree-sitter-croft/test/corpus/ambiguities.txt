@@ -698,8 +698,7 @@ module shop
 
 fn count(where: Int, each: Int, with: Int, include: Int): Int {
   let value = where + each + with + include
-  let error = value
-  error
+  value
 }
 
 --------------------------------------------------------------------------------
@@ -739,10 +738,64 @@ fn count(where: Int, each: Int, with: Int, include: Int): Int {
               (identifier))
             (identifier))
           (identifier)))
-      (let_statement
-        (identifier)
-        (identifier))
       (identifier))))
+
+================================================================================
+A call names a bare argument only beside named ones
+================================================================================
+
+module grid
+
+fn moves(column: Int, ship: Ship): Unit {
+  place(column, row: 0)
+  sail(ship)
+  Position { column, row: 1 }
+  { ..ship, column }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (module_header
+    (path
+      (identifier)))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type
+          (type_identifier)))
+      (parameter
+        (identifier)
+        (type
+          (type_identifier))))
+    (type
+      (type_identifier))
+    (block
+      (call_expression
+        (identifier)
+        (arguments
+          (identifier)
+          (named_argument
+            (identifier)
+            (integer))))
+      (call_expression
+        (identifier)
+        (arguments
+          (identifier)))
+      (record_expression
+        (identifier)
+        (field_values
+          (field_value
+            (field_identifier))
+          (field_value
+            (field_identifier)
+            (integer))))
+      (copy_expression
+        (identifier)
+        (field_value
+          (field_identifier))))))
 
 ================================================================================
 A method that takes nothing has empty brackets, a field has none
@@ -1022,3 +1075,60 @@ fn f(low: Int, high: Int) {
 --------------------------------------------------------------------------------
 
 
+
+================================================================================
+`or` on a field was removed
+:error
+================================================================================
+
+struct Booking { adults: Int & Range(0, 250) or Overbooked }
+
+--------------------------------------------------------------------------------
+
+
+
+================================================================================
+`or` on a `let` was removed
+:error
+================================================================================
+
+fn f() {
+  let n: Int & Range(0, 9) or TooBig = 3
+  n
+}
+
+--------------------------------------------------------------------------------
+
+
+
+================================================================================
+`or` on a function's result was removed
+:error
+================================================================================
+
+fn f(n: Int): Int & Range(0, 9) or TooBig { n }
+
+--------------------------------------------------------------------------------
+
+
+
+================================================================================
+`or` on a constant was removed
+:error
+================================================================================
+
+const LIMIT: Int & Range(0, 9) or TooBig = 3
+
+--------------------------------------------------------------------------------
+
+================================================================================
+`or` on an invariant was removed
+:error
+================================================================================
+
+struct Snake {
+  body: List<Position>
+  invariant HeadFirst or Tangled
+}
+
+--------------------------------------------------------------------------------
