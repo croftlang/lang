@@ -43,16 +43,16 @@ const FETCH_MANIFEST: &str = "[package]\nname = \"fetch\"\n\n[target.test]\nmain
 
 /// A program that breaks a constraint at line 11.
 const CLINIC: &str = r#"module clinic
-  // Never more than can safely be given at once.
-  constraint Overdose(mg: Int, max: Int) = mg <= max
+// Never more than can safely be given at once.
+constraint Overdose(mg: Int, max: Int) = mg <= max
 
-  fn give(mg: Int where Overdose(4000)): Int = mg
+fn give(mg: Int where Overdose(4000)): Int = mg
 
-  fn treat() = {
-    // error: `give` is given `5000` for `mg`,
-    // which breaks `Overdose(4000)`
-    let given = give(5000)
-  }
+fn treat() = {
+  // error: `give` is given `5000` for `mg`,
+  // which breaks `Overdose(4000)`
+  let given = give(5000)
+}
 "#;
 
 /// Sends `request` and reads the response.
@@ -120,10 +120,10 @@ fn a_broken_constraint_is_rendered_as_croft_check_prints_it() {
 
     // What `croft check main.croft` prints for this program.
     let expected = "\
-main.croft:11:24: error: `give` is given `5000` for `mg`, which breaks `Overdose(4000)`
+main.croft:10:20: error: `give` is given `5000` for `mg`, which breaks `Overdose(4000)`
    |
-11 |       let given = give(5000)
-   |                        ^";
+10 |   let given = give(5000)
+   |                    ^";
 
     assert_eq!(response["ok"], false);
     assert_eq!(response["summary"], "1 error found");
@@ -131,14 +131,14 @@ main.croft:11:24: error: `give` is given `5000` for `mg`, which breaks `Overdose
     let diagnostics = response["diagnostics"].as_array().expect("diagnostics");
     assert_eq!(diagnostics.len(), 1, "{response}");
     assert_eq!(diagnostics[0]["file"], "main.croft");
-    assert_eq!(diagnostics[0]["line"], 11);
-    assert_eq!(diagnostics[0]["column"], 24);
+    assert_eq!(diagnostics[0]["line"], 10);
+    assert_eq!(diagnostics[0]["column"], 20);
     assert_eq!(diagnostics[0]["rendered"], expected);
 }
 
 #[test]
 fn a_diagnostic_about_the_default_croft_toml_has_no_file() {
-    let source = "module app\n import { FileError, exists } from std.files\n@io\nfn run(): Unit = {\n let found = exists(\"x\")\n} \n";
+    let source = "module app\nimport { exists } from std.files\n@io\nfn main(): Unit = {\n  let found = exists(\"x\")\n}\n";
 
     let response = send(json!({
         "command": "check",
@@ -147,8 +147,8 @@ fn a_diagnostic_about_the_default_croft_toml_has_no_file() {
 
     // What `croft check main.croft` prints for this program.
     let expected = "\
-error: target `desktop` has no adapter for port `Files`
-  note: there is no croft.toml, so the program has one `desktop` target with no adapters and no `main`; add a croft.toml to change that";
+error: target `desktop` has no adapter for port `std.files.exists`: list a module with an `@adapter(std.files.exists)` function in its `adapters`
+  note: there's no croft.toml, so the program has one `desktop` target that lists no adapters and starts at `main`; add a croft.toml to change that";
 
     assert_eq!(response["ok"], false);
     assert_eq!(response["diagnostics"][0]["file"], Value::Null);
