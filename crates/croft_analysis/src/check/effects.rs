@@ -138,10 +138,16 @@ impl<'a> Checker<'a> {
                 Effect::CallsIo(signature) => format!(
                     "`{name}` calls through a `{signature}`, which is `@io`, so it needs `@io`"
                 ),
-                Effect::Calls(callee) => format!(
-                    "`{name}` calls `{}`, which is `@io`, so it needs `@io` too",
-                    callee.name
-                ),
+                Effect::Calls(callee) => {
+                    let key = (callee.context.clone(), callee.name.clone());
+                    let marked = effects.get(&key).is_some_and(|(_, marked)| *marked);
+                    let what = if marked { "is" } else { "needs" };
+
+                    format!(
+                        "`{name}` calls `{}`, which {what} `@io`, so it needs `@io` too",
+                        callee.name
+                    )
+                }
             };
 
             messages.push((message, *span));

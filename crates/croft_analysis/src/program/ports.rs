@@ -85,9 +85,26 @@ impl Program {
             for imported in &import.names {
                 let declared = imported.path.text();
 
-                if let Some((_, channel)) = handles(from).find(|(h, _)| h.name == declared) {
+                if let Some((handle, channel)) = handles(from).find(|(h, _)| h.name == declared) {
                     let local = imported.local_name();
-                    visible.insert(local.clone(), (own_port(&local), channel));
+
+                    // Under another name, the body sees the port as an
+                    // alias of its declared name, which its operation has.
+                    let called = match local == declared {
+                        true => own_port(&local),
+                        false => CalledPort {
+                            name: ImportedName {
+                                path: plain_path(&declared, handle.span),
+                                alias: Some(Identifier {
+                                    name: local.clone(),
+                                    span: handle.span,
+                                }),
+                            },
+                            from: Some(plain_path(&import.from.text(), handle.span)),
+                        },
+                    };
+
+                    visible.insert(local, (called, channel));
                 }
             }
         }
