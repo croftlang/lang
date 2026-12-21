@@ -1,0 +1,44 @@
+// Lists sized from their own values beside a `Length` on another type
+// whose lists hold the same items: a `Map<String, Int> & Length(0, 3)`
+// keeps its keys in lists of 3 strings, but text split into 4 parts, a
+// literal of 5, an item added to one and two lists joined keep every item.
+module beside
+
+import { Map } from std.collections
+import { split } from std.text
+
+error WrongAnswer
+
+fn check(holds: Bool): Result<Unit, WrongAnswer> {
+  if holds {
+    Ok(Unit)
+  }
+  Err(WrongAnswer)
+}
+
+fn stocked(): Int {
+  let stock: Map<String, Int> = ["pallet": 1]
+  let more: Map<String, Int> & Length(0, 3) = stock.set("drum", 1)
+  more.length()
+}
+
+fn run(): Result<Unit, WrongAnswer> {
+  let parts = "w,a,s,d".split(",")
+  check(parts.length() == 4)?
+  check(parts.get(3) == Some("d"))?
+
+  let names = ["ann", "bo", "cy", "di", "ed"]
+  check(names.length() == 5)?
+
+  let added = parts.add("e")
+  check(added.length() == 5)?
+
+  let joined = parts + names
+  check(joined.length() == 9)?
+  check(joined.get(8) == Some("ed"))?
+
+  let groups = names.split(name -> name == "cy")
+  check(groups.length() == 2)?
+
+  check(stocked() == 2)
+}

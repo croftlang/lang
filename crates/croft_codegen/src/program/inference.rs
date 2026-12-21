@@ -14,10 +14,9 @@ use croft_analysis::Type;
 use croft_syntax::ast::{ExprId, FunctionDecl};
 use croft_syntax::span::Span;
 
-use crate::names::source_place;
 use crate::types::bounds::{is_bytes, is_string};
 use crate::value_sizes::{SizeSource, SHARED_BYTES, SHARED_STRING};
-use crate::Generator;
+use crate::{Generator, TargetError};
 
 /// The rounds after which a size still changing falls back to the target's
 /// default, so the rest can settle, besides one for each call in the
@@ -46,6 +45,8 @@ pub struct Inferred {
     /// Each private string or `Bytes` parameter with no `Length`, by its
     /// function and place: the widest argument any call passes.
     pub parameters: HashMap<(Resolved, usize), Type>,
+    /// Each constant with no `Length`, by its name: what its value holds.
+    pub constants: HashMap<Resolved, Type>,
     /// The most characters and `Bytes` values a join makes.
     pub longest: (i64, i64),
     /// The most characters and `Bytes` values a literal has.
@@ -74,6 +75,8 @@ pub struct Seen {
     pub parameters: HashMap<(Resolved, usize), Type>,
     /// What each function's body gave back.
     pub results: HashMap<Resolved, Type>,
+    /// What each constant with no `Length` was given.
+    pub constants: HashMap<Resolved, Type>,
     /// Values asked to hold more than any string or `Bytes` can.
     pub too_long: Vec<TooLong>,
     /// Values whose size the compiler can't work out.
@@ -111,8 +114,14 @@ pub enum TooLongPlace {
     Let { name: String, first: String },
     /// A function's result, named as `Start.greeting`.
     Result { function: String },
-    /// A parameter of a function.
-    Parameter { function: String, name: String },
+    /// What a call gives a parameter of a function: the argument as
+    /// written, and the most the parameter's `Length` allows, if it has one.
+    Argument {
+        function: String,
+        name: String,
+        value: String,
+        most: Option<i64>,
+    },
 }
 
 impl<'a> Generator<'a> {
@@ -186,6 +195,7 @@ impl<'a> Generator<'a> {
             lets,
             lets_from,
             parameters,
+            constants: seen.constants.clone(),
             longest: (text.min(self.max_length()), bytes.min(self.max_length())),
             literals: (
                 literals.0.min(self.max_length()),
@@ -200,30 +210,26 @@ impl<'a> Generator<'a> {
     }
 
     /// The errors for every value whose inferred size is more than any
-    /// string or `Bytes` can hold, each naming where it's declared and the
-    /// `Length` to give it instead.
-    pub(crate) fn too_long_errors(&self) -> Result<(), String> {
+    /// string or `Bytes` can hold, or that the compiler can't work out,
+    /// each at the place it's about and naming the `Length` to give it.
+    pub(crate) fn too_long_errors(&self) -> Vec<TargetError> {
         let inferred = self.inferred.borrow();
 
         let mut found: Vec<(Span, String)> = (inferred.too_long.iter())
             .map(|value| (value.span, too_long_message(value, self.max_length())))
             .chain((inferred.no_size.iter()).map(|value| (value.span, value.message.clone())))
             .chain(self.unsized_results())
-            .chain(self.built_up_errors())
             .collect();
-
-        if found.is_empty() {
-            return Ok(());
-        }
 
         found.sort_by_key(|(span, _)| (span.source.0, span.line, span.column));
         found.dedup_by(|a, b| a.0 == b.0);
 
-        let messages: Vec<String> = (found.iter())
-            .map(|(span, message)| format!("{}: {message}", source_place(self.program, *span)))
-            .collect();
-
-        Err(messages.join("\n"))
+        (found.into_iter())
+            .map(|(span, message)| TargetError {
+                message,
+                span: Some(span),
+            })
+            .collect()
     }
 
     /// The errors for each function whose string or `Bytes` result kept
@@ -315,6 +321,14 @@ impl<'a> Generator<'a> {
         };
 
         seen.results.insert(function.clone(), widest);
+    }
+
+    /// Notes `value`, what the constant `constant` holds.
+    pub(crate) fn see_constant(&self, constant: &Resolved, value: Type) {
+        self.seen
+            .borrow_mut()
+            .constants
+            .insert(constant.clone(), value);
     }
 
     /// Notes a value that needs more than any string or `Bytes` holds.
@@ -631,9 +645,16 @@ fn too_long_message(value: &TooLong, most: i64) -> String {
             "`{function}` can give back {asked} {unit}, more than {kind} can ({most}): \
              give the result a `Length`, such as `: {written} & Length(0, 4000)`"
         ),
-        TooLongPlace::Parameter { function, name } => format!(
-            "`{name}` in `{function}` can be given {asked} {unit}, more than {kind} can \
-             ({most}): give it a `Length`, such as `{name}: {written} & Length(0, 4000)`"
+        TooLongPlace::Argument {
+            function,
+            name,
+            value,
+            most: length,
+        } => format!(
+            "what this call gives `{name}` in `{function}` can be {asked} {unit}, more than \
+             {kind} can ({most}): keep it in a `let` with a `Length` first, such as `let \
+             {name}: {written} & Length(0, {}) = {value}`",
+            length.unwrap_or(4000)
         ),
     }
 }
@@ -657,9 +678,15 @@ mod tests {
     /// What building `source`, the one file `main.croft` of a program
     /// starting at `grow.run`, gives: its C, or the errors.
     fn build(source: &str) -> Result<(), String> {
+        build_with(source, "")
+    }
+
+    /// `build`, with `settings` added to the `test` target in croft.toml.
+    fn build_with(source: &str, settings: &str) -> Result<(), String> {
         let file = croft_syntax::parse(source, SourceId(0)).expect("valid syntax");
-        let toml = "[package]\nname = \"grow\"\n\n[target.test]\nmain = \"grow.run\"\n";
-        let manifest = croft_analysis::Manifest::parse(toml, SourceId(999)).expect("valid");
+        let toml =
+            format!("[package]\nname = \"grow\"\n\n[target.test]\nmain = \"grow.run\"\n{settings}");
+        let manifest = croft_analysis::Manifest::parse(&toml, SourceId(999)).expect("valid");
 
         let mut program = croft_analysis::check(vec![file], Some(manifest))
             .unwrap_or_else(|errors| panic!("{errors:#?}"));
@@ -697,6 +724,39 @@ mod tests {
                  main.croft:7:11: the compiler can't work out how long `b` gets, since what \
                  it's given keeps growing through calls: give it a `Length`, such as \
                  `let mut b: String & Length(0, 32) = \"y\"`"
+                    .to_string()
+            )
+        );
+    }
+
+    /// A call whose argument can be longer than any string is an error at
+    /// the argument, asking for a `let` with a `Length` there, since the
+    /// parameter only borrows it, whatever `Length` the parameter has.
+    #[test]
+    fn asks_for_a_sized_let_for_an_argument_too_long_for_any_string() {
+        let source = "module grow\n\n\
+                      import { print } from std.console\n\n\
+                      fn wrap(main: String & Length(0, 100)): String & Length(0, 120) {\n  \
+                        \"<p>{main}</p>\"\n\
+                      }\n\n\
+                      fn bare(text: String): String {\n  text\n}\n\n\
+                      fn big(): String & Length(0, 40000) {\n  \"x\"\n}\n\n\
+                      @io\nfn run() {\n  \
+                        print(wrap(\"{big()}{big()}\"))\n  \
+                        print(bare(\"{big()}{big()}\"))\n\
+                      }\n";
+
+        assert_eq!(
+            build_with(source, "max_length = 65535\n"),
+            Err(
+                "main.croft:19:14: what this call gives `main` in `wrap` can be 80000 \
+                 characters, more than any string can (65535): keep it in a `let` with a \
+                 `Length` first, such as `let main: String & Length(0, 100) = \
+                 \"{big()}{big()}\"`\n\
+                 main.croft:20:14: what this call gives `text` in `bare` can be 80000 \
+                 characters, more than any string can (65535): keep it in a `let` with a \
+                 `Length` first, such as `let text: String & Length(0, 4000) = \
+                 \"{big()}{big()}\"`"
                     .to_string()
             )
         );

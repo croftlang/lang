@@ -1,12 +1,13 @@
 //! Records, `with`, and the field values they are given.
 
+use std::collections::HashSet;
+
 use croft_syntax::ast::{Expr, FieldValue, Path};
 
 use super::no_field::FieldUse;
 use super::BodyChecker;
+use crate::check::type_arguments::Matched;
 use crate::symbols::SymbolKind;
-use std::collections::{HashMap, HashSet};
-
 use crate::types::{Resolved, Type};
 
 impl<'c, 'a> BodyChecker<'c, 'a> {
@@ -167,7 +168,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         }
 
         let declaration = self.checker.generic_value(template)?;
-        let mut bound = HashMap::new();
+        let mut bound = Matched::default();
         let template_scope = self.checker.scope_of(template);
 
         let mut given_unknown = false;

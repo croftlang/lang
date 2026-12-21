@@ -137,20 +137,21 @@ impl<'a> Generator<'a> {
         Type::SizedBytes(length as u32)
     }
 
-    /// A list of at most `length` items: sized when that is less than the
-    /// shared size for lists of `item`, or more when no `Length` sets that
-    /// size. Like a string, it holds at least one, and like any list, at
-    /// most the target's `max_length`.
+    /// A list of at most `length` items: the shared list of `item` when
+    /// that's its size, and a size of its own, fewer or more, otherwise.
+    /// A list sized from its own values, such as text split into parts,
+    /// keeps them all even when a `Length` on another value makes the
+    /// shared size smaller. Like a string, it holds at least one, and like
+    /// any list, at most the target's `max_length`.
     pub fn list_type(&self, item: Type, length: i64) -> Type {
-        let shared = self.sizes.list_capacity(&item);
-
-        // With no `Length` on lists of `item`, the shared size is only the
-        // longest literal, so a longer list keeps a size of its own.
-        if length == shared || (length > shared && self.sizes.has_list_length(&item)) {
-            return Type::list(item);
-        }
-
         self.list_with_room(item, length)
+    }
+
+    /// The list `add` or `insert` gives back: room for one more item of
+    /// `item` than `list` has, even past the shared size a `Length` on
+    /// another list gives.
+    pub fn one_more(&self, item: Type, list: &Type) -> Type {
+        self.list_with_room(item, self.capacity(list) + 1)
     }
 
     /// A list with room for `length` items, fewer or more than the shared

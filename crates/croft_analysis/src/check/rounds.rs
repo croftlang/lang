@@ -187,6 +187,8 @@ fn check_round(
         checker.check_bodies(context);
     }
 
+    checker.check_instance_lengths();
+
     if let Some(manifest) = &program.manifest {
         checker.check_manifest(manifest);
     }

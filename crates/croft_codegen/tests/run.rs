@@ -1243,6 +1243,21 @@ fn uses_generics_across_contexts() {
     run_program("generic_contexts");
 }
 
+/// A list sized from its own values, such as text split into parts, a
+/// literal, an item added or two lists joined, keeps every item beside a
+/// smaller `Length` on another type whose lists hold the same items.
+#[test]
+fn keeps_lists_sized_from_their_values_beside_other_lengths() {
+    run_program("lists_beside_lengths");
+}
+
+/// A result or constant with no `Length` on the strings it holds is sized
+/// from its body or value, even with a `Length` on the list holding them.
+#[test]
+fn sizes_results_and_constants_from_their_bodies() {
+    run_program("sized_from_bodies");
+}
+
 /// Lists get room from the `Length` on a function's result and parameter,
 /// not only from fields.
 #[test]
@@ -4608,9 +4623,8 @@ fn keeps_a_set_let_in_the_size_its_length_gives() {
 
 /// A result, field or `let` grown, copied or given a list literal past its
 /// `Length` stops the program with the message the result, field or `let`
-/// check gives, for functions, services, values, `with` and adapters. A
-/// list no `Length` names still says only that
-/// it's full.
+/// check gives, for functions, services, values, `with` and adapters. An
+/// item added to a parameter's list with no `Length` to keep to has room.
 #[test]
 fn names_the_result_or_field_a_growing_step_breaks() {
     if !has_c_compiler() {
@@ -4651,7 +4665,6 @@ fn names_the_result_or_field_a_growing_step_breaks() {
             "service",
             "gather_run: the result must satisfy Length(0, 2)",
         ),
-        ("plain", "a list is full"),
         ("field", "Kit: items must satisfy Length(0, 2)"),
         ("with", "Kit: items must satisfy Length(0, 2)"),
         ("tray", "Tray: items must satisfy Length(0, 1)"),
@@ -4681,6 +4694,13 @@ fn names_the_result_or_field_a_growing_step_breaks() {
             "{argument}"
         );
     }
+
+    // An item added to a parameter holding as many as its `Length` allows
+    // makes a list of its own, which no `Length` cuts short.
+    assert_eq!(
+        run(&checked_output, "plain"),
+        (Some(0), "3".to_string(), String::new())
+    );
 
     fs::remove_dir_all(checked_output).ok();
 }

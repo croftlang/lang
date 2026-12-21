@@ -44,8 +44,10 @@ fn check_mapped_calls(): Result<Unit, WrongText> {
 }
 
 // A path of 68 characters with a part of 60, split and each part lowered.
+// A path of 200 characters could split into 201 parts, so the `let` says
+// how many it keeps.
 fn check_split_parts(): Result<Unit, WrongText> {
-  let parts = path().split("/")
+  let parts: List<String> & Length(0, 4) = path().split("/")
   check(parts.length() == 3)?
   check(parts.get(1).unwrap_or("").length() == 60)?
   let lowered: List<String> & Length(0, 4) = parts.map(part -> part.to_lower())

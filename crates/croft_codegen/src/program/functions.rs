@@ -469,6 +469,9 @@ impl<'a> Generator<'a> {
         // target's size.
         let returned = (writer.returned.clone()).map(|returned| match inferred {
             true => returned,
+            false if self.sizes_inside_from_body(found) => {
+                self.within_declared(&self.declared_result_of(found), &returned)
+            }
             false => self.narrower(&returned, &declared),
         });
 
@@ -539,7 +542,9 @@ impl<'a> Generator<'a> {
         }
 
         let kept = match function.kind {
-            SymbolKind::Function => !self.has_result_length(function),
+            SymbolKind::Function => {
+                !self.has_result_length(function) || self.sizes_inside_from_body(function)
+            }
             _ => inferred,
         };
 

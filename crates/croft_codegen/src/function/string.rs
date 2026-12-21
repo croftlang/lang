@@ -150,7 +150,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                 let item = if stable { part_type } else { owned };
                 // A string of n characters splits into at most n + 1 parts.
                 let most = self.gen.bound(bounded) + 1;
-                let parts = self.gen.list_type(item, most);
+                let parts = self.room_for(item, most);
                 self.split(&text, &separator, &parts, most)
             }
             "lines" => {
@@ -158,7 +158,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                 // Every line but an empty last one, which isn't kept, takes
                 // at least one character.
                 let most = self.gen.bound(bounded);
-                let lines = self.gen.list_type(item, most);
+                let lines = self.room_for(item, most);
                 self.lines(&text, &lines, most)
             }
             "index_of" => {

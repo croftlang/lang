@@ -85,8 +85,20 @@ pub(super) fn is_builtin_type(name: &str) -> bool {
 /// Whether `ty` is one of an instance's type arguments, or a type argument
 /// inside one, as its caller wrote it and from where. A type its template
 /// writes itself, even one that reads the same, is placed in the template.
+/// The constraints a type argument has don't count, as a field of type `T`
+/// keeps them beside the type.
 fn is_type_argument(arguments: &[TypeExpr], ty: &TypeExpr) -> bool {
-    (arguments.iter()).any(|argument| argument == ty || is_type_argument(&argument.arguments, ty))
+    (arguments.iter())
+        .any(|argument| placed_alike(argument, ty) || is_type_argument(&argument.arguments, ty))
+}
+
+/// Whether two written types name the same types, written at the same
+/// places, whatever constraints they have.
+fn placed_alike(one: &TypeExpr, other: &TypeExpr) -> bool {
+    one.path == other.path
+        && one.number == other.number
+        && one.arguments.len() == other.arguments.len()
+        && (one.arguments.iter().zip(&other.arguments)).all(|(one, other)| placed_alike(one, other))
 }
 
 /// A single capital letter, such as the `T` in `List<T>`, in a constraint parameter.

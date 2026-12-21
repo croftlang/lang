@@ -40,5 +40,12 @@ pub struct GeneratedFile {
 
 /// Generates the C files for a program on one target, such as `desktop` or `spectrum_48k`.
 pub fn generate(program: &Program, target: &str) -> Result<Vec<GeneratedFile>, String> {
-    Generator::new(program, target)?.generate()
+    (Generator::new(program, target)?.generate()).map_err(|errors| located(program, &errors))
+}
+
+/// `errors`, each after its file, line and column, one to a line.
+pub(crate) fn located(program: &Program, errors: &[TargetError]) -> String {
+    let located: Vec<String> = errors.iter().map(|error| error.located(program)).collect();
+
+    located.join("\n")
 }

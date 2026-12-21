@@ -200,8 +200,11 @@ impl<'a> Generator<'a> {
         }
 
         // The C isn't written for a target whose rules the program breaks.
-        if let Some(error) = program_rules(program, target_config).first() {
-            return Err(error.located(program));
+        let broken = program_rules(program, target_config);
+
+        if !broken.is_empty() {
+            let located: Vec<String> = broken.iter().map(|e| e.located(program)).collect();
+            return Err(located.join("\n"));
         }
 
         // The adapters in the modules the target lists, as checking found them.

@@ -182,3 +182,74 @@ fn a_generic_struct_is_checked_where_it_is_written() {
         ]
     );
 }
+
+/// Where each error checking `source` reports is, as `line:column`, with
+/// its message.
+fn placed_errors(source: &str) -> Vec<String> {
+    let file = croft_syntax::parse(source, croft_syntax::SourceId(0)).expect("valid syntax");
+
+    match crate::check(vec![file], None) {
+        Ok(_) => Vec::new(),
+        Err(errors) => (errors.into_iter())
+            .map(|error| {
+                format!(
+                    "{}:{}: {}",
+                    error.span.line, error.span.column, error.message
+                )
+            })
+            .collect(),
+    }
+}
+
+/// An instance of a generic struct whose type argument fills a field with
+/// a `String`, `Bytes`, list, map or set needs a `Length` on that type
+/// argument, as the field would, whether the type is written or worked
+/// out from a record. It's reported where the type argument is written,
+/// or at the record, once for each instance.
+#[test]
+fn a_generic_struct_needs_one_on_a_type_argument_that_fills_a_field() {
+    let source = "module dungeon\n\
+                  struct Box<T> { item: T }\n\
+                  fn label(): Int {\n  \
+                    let named = Box { item: \"a name longer than thirty-two characters\" }\n  \
+                    let kept: Box<List<Int>> = Box { item: [1, 2] }\n  \
+                    let again: Box<List<Int>> = Box { item: [3] }\n  \
+                    let fine: Box<String & Length(0, 64)> = Box { item: \"ok\" }\n  \
+                    let count: Box<Int> = Box { item: 4 }\n  \
+                    named.item.length() + kept.item.length() + again.item.length() + count.item\n\
+                  }\n";
+
+    let reason = "a value keeps room for the most each of its fields can hold";
+
+    assert_eq!(
+        placed_errors(source),
+        vec![
+            format!(
+                "4:15: the type argument `String` of `Box<String>` needs a `Length`, since it \
+                 fills field `item` and {reason}: write `Box<String & Length(0, 32)>`"
+            ),
+            format!(
+                "5:17: the type argument `List<Int>` of `Box<List<Int>>` needs a `Length`, since \
+                 it fills field `item` and {reason}: write `Box<List<Int> & Length(0, 16)>`"
+            ),
+        ]
+    );
+}
+
+/// A generic function given an instance whose type argument has a `Length`
+/// makes its own instances with that `Length` kept, so what it gives back
+/// needs none written again.
+#[test]
+fn a_generic_function_keeps_the_length_of_a_type_argument() {
+    let source = "module dungeon\n\
+                  struct Pair<A, B> { first: A, second: B }\n\
+                  fn swap<A, B>(pair: Pair<A, B>): Pair<B, A> {\n  \
+                    Pair { first: pair.second, second: pair.first }\n\
+                  }\n\
+                  fn label(): Int {\n  \
+                    let pair: Pair<Int, String & Length(0, 64)> = Pair { first: 1, second: \"x\" }\n  \
+                    swap(pair).first.length()\n\
+                  }\n";
+
+    assert_eq!(placed_errors(source), Vec::<String>::new());
+}

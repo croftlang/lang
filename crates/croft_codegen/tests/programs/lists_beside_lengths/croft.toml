@@ -1,0 +1,5 @@
+[package]
+name = "lists_beside_lengths"
+
+[target.test]
+main = "beside.run"

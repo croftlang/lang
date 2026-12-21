@@ -38,7 +38,7 @@ fn check(ok: Bool): Result<Unit, WrongAnswer> {
 }
 
 fn run(): Result<Unit, WrongAnswer> {
-  let numbers: Pair<Int, String> = Pair { first: 1, second: "one" }
+  let numbers: Pair<Int, String & Length(0, 32)> = Pair { first: 1, second: "one" }
   let swapped = swap(numbers)
   check(swapped.first == "one" && swapped.second == 1)?
   check(swap(swapped) == numbers)?

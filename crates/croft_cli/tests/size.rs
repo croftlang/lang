@@ -3,7 +3,7 @@
 //! None of them set `cc`, so no C compiler is needed.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 /// A program whose `down` calls itself, so its stack has no limit.
@@ -139,6 +139,50 @@ fn sizes_a_desktop_as_its_compiler_lays_out_memory() {
         ),
         "{printed}"
     );
+
+    fs::remove_dir_all(&folder).ok();
+}
+
+/// Copies the folder `from` and everything in it to `to`.
+fn copy_folder(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+
+    for entry in fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let path = entry.path();
+
+        match path.is_dir() {
+            true => copy_folder(&path, &to.join(entry.file_name())),
+            false => drop(fs::copy(&path, to.join(entry.file_name())).unwrap()),
+        }
+    }
+}
+
+/// A module of adapters a target doesn't list sizes nothing on it, so
+/// `croft size` for Snake's desktop target, which reads keys from the
+/// keyboard, lists no capacity for the `List<Key>` that only its scripted
+/// controls keep. The test target, which lists them, does.
+#[test]
+fn lists_no_capacity_from_a_module_the_target_leaves_out() {
+    let snake = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/snake");
+    let folder = std::env::temp_dir().join(format!("croft_cli_size_snake_{}", std::process::id()));
+    fs::remove_dir_all(&folder).ok();
+    copy_folder(&snake, &folder);
+
+    let listed = |target: &str| {
+        let output = croft_size(&folder, target);
+        let printed = String::from_utf8_lossy(&output.stdout).into_owned();
+        assert!(
+            output.status.success(),
+            "{printed}{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+
+        printed.contains("\nList<Key>, items")
+    };
+
+    assert!(!listed("desktop"));
+    assert!(listed("test"));
 
     fs::remove_dir_all(&folder).ok();
 }

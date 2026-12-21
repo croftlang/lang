@@ -90,9 +90,8 @@ impl<'g, 'a> Writer<'g, 'a> {
     fn see_parameter(
         &self,
         function: &Resolved,
-        index: usize,
-        (name, _): &(String, Type),
-        given: &Type,
+        (index, (name, _)): (usize, &(String, Type)),
+        (value, given): (&Expr, &Type),
         asked: (i64, i64),
     ) {
         // A list is kept in the widest any call passes too, so a list
@@ -121,11 +120,17 @@ impl<'g, 'a> Writer<'g, 'a> {
             return;
         };
 
+        // The parameter only borrows what it's given, so the value that's
+        // too long is the argument, which a `let` with a `Length` can keep.
         self.gen.see_too_long(TooLong {
-            span: parameter.name.span,
-            place: TooLongPlace::Parameter {
+            span: value.span,
+            place: TooLongPlace::Argument {
                 function: function.name.clone(),
                 name: name.clone(),
+                value: value.text(),
+                most: self
+                    .gen
+                    .length_bound(&function.context, &parameter.constraints),
             },
             asked: most,
             bytes,
@@ -182,7 +187,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                     let asked = self.gen.asked_since(before);
 
                     if let Some(function) = measured {
-                        self.see_parameter(function, index, parameter, &bounded, asked);
+                        self.see_parameter(function, (index, parameter), (value, &bounded), asked);
                     }
 
                     let fitted = self.fitted(view, &bounded, parameter, receiver);

@@ -42,8 +42,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             // Each group is no longer than the list, and there's one more
             // group than there are items the lambda gives back `true` for.
             ("split", _) => {
-                let groups =
-                    (self.gen).list_type(list_type.clone(), self.gen.capacity(list_type) + 1);
+                let groups = self.room_for(list_type.clone(), self.gen.capacity(list_type) + 1);
                 self.gen.keep_bound(&groups, ty)
             }
             _ => ty.clone(),
@@ -278,6 +277,41 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.line(format!("(void) {c};"));
     }
 
+    /// The list `add` or `insert` on `list_type` gives back, holding
+    /// `item`s: room for one more item (`Generator::one_more`), or less
+    /// when it goes straight into a place whose `Length` holds no more
+    /// (`room_for`).
+    fn added_room(&self, item: Type, list_type: &Type) -> Type {
+        let capacity = self.gen.capacity(list_type);
+
+        match self.kept_in(&item, capacity + 1) {
+            Some(most) => self.gen.list_with_room(item, most),
+            None => self.gen.one_more(item, list_type),
+        }
+    }
+
+    /// A list of `item`s with room for the `length` its own values need,
+    /// such as a literal's items or the parts text splits into. When it
+    /// goes straight into a `let`, result or field whose `Length` holds
+    /// fewer, it has only that much room, so one too long stops with that
+    /// `Length`'s message as it's made. A `Length` on any other value
+    /// never cuts it.
+    pub(super) fn room_for(&self, item: Type, length: i64) -> Type {
+        let most = self.kept_in(&item, length).unwrap_or(length);
+
+        self.gen.list_with_room(item, most)
+    }
+
+    /// The most items the place being written holds, when it's a list of
+    /// `item`s whose `Length` allows fewer than `length`.
+    fn kept_in(&self, item: &Type, length: i64) -> Option<i64> {
+        let list = unbounded(&Type::list(item.clone()));
+
+        (self.growing.as_ref())
+            .filter(|kept| unbounded(&kept.ty) == list && kept.most < length)
+            .map(|kept| kept.most)
+    }
+
     /// `list.add(item)`: a list one item longer, with room for the strings
     /// of both.
     fn add(&mut self, list: &str, list_type: &Type, arguments: &[Argument], ty: &Type) -> String {
@@ -287,7 +321,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         let (added, added_type) = self.eval(&argument.value, Some(item));
         let wider = self.gen.wider(item, &added_type);
-        let longer = self.gen.list_type(wider, self.gen.capacity(list_type) + 1);
+        let longer = self.added_room(wider, list_type);
         let ty = self.gen.keep_bound(&longer, ty);
 
         let Some(kept) = list_item(&ty) else {
@@ -337,7 +371,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         let (added, added_type) = self.eval(&argument.value, Some(item));
         let wider = self.gen.wider(item, &added_type);
-        let longer = self.gen.list_type(wider, self.gen.capacity(list_type) + 1);
+        let longer = self.added_room(wider, list_type);
         let ty = self.gen.keep_bound(&longer, ty);
 
         let Some(kept) = list_item(&ty) else {
@@ -821,7 +855,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             false => Vec::new(),
         };
 
-        let ty = self.gen.list_type(room, items.len() as i64);
+        let ty = self.room_for(room, items.len() as i64);
         let list = self.temp(&ty);
 
         if held.iter().all(Option::is_none) {
@@ -891,7 +925,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 /// Whether a value of `ty` holds strings or `Bytes`, whose sizes vary from
 /// one value to the next: directly, or as the items of a list or set, an
 /// option's value, or a map's or a result's parts.
-fn holds_text(ty: &Type) -> bool {
+pub(super) fn holds_text(ty: &Type) -> bool {
     match ty {
         Type::String | Type::Text(_) | Type::Borrowed(_) | Type::Bytes | Type::SizedBytes(_) => {
             true

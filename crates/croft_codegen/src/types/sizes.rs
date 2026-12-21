@@ -145,6 +145,12 @@ impl Sizes {
         };
 
         for (name, context) in &program.contexts {
+            // A module of adapters the target doesn't list isn't part of
+            // the program it builds, so it sizes nothing there.
+            if !builds_module(program, &target.name.name, name) {
+                continue;
+            }
+
             let mut fields: Vec<(&TypeExpr, &[ConstraintUse])> = Vec::new();
 
             let records = (context.values.iter())
@@ -227,7 +233,7 @@ impl Sizes {
 
         // A list, map or set with no `Length` on any of its type holds the
         // most a literal of its type does.
-        for (ty, items) in Literals::measure(program) {
+        for (ty, items) in Literals::measure(program, &target.name.name) {
             let most = sizes.from_values.entry(ty).or_insert(0);
             *most = (*most).max(items);
         }
@@ -416,6 +422,19 @@ impl Sizes {
     }
 }
 
+/// Whether the program `target` builds has the module `context` in it:
+/// any module but one of adapters the target doesn't list.
+pub(crate) fn builds_module(program: &Program, target: &str, context: &str) -> bool {
+    let Some(declared) = program.contexts.get(context) else {
+        return false;
+    };
+
+    let bound = program.facts.bindings.get(target);
+
+    declared.adapters.is_empty()
+        || bound.is_some_and(|bound| bound.iter().any(|(_, adapter)| adapter.context == context))
+}
+
 /// The longest list, map and set literal of each type a program writes:
 /// lists by their item type, maps and sets by their own.
 struct Literals<'p> {
@@ -426,14 +445,19 @@ struct Literals<'p> {
 }
 
 impl<'p> Literals<'p> {
-    /// Reads every constant's value and every function's body.
-    fn measure(program: &'p Program) -> HashMap<Type, i64> {
+    /// Reads every constant's value and every function's body, but for
+    /// those of a module of adapters `target` doesn't list.
+    fn measure(program: &'p Program, target: &str) -> HashMap<Type, i64> {
         let mut literals = Literals {
             program,
             items: HashMap::new(),
         };
 
-        for context in program.contexts.values() {
+        for (name, context) in &program.contexts {
+            if !builds_module(program, target, name) {
+                continue;
+            }
+
             for constant in &context.consts {
                 literals.read(&constant.value);
             }

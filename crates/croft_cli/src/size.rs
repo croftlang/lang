@@ -363,13 +363,14 @@ fn static_values(report: &SizeReport, style: Style) -> String {
         + "\n"
 }
 
-/// How much strings, `Bytes` and lists hold, with no `Length` and with one.
+/// How much strings, `Bytes` and lists hold: the shared C struct for each,
+/// and the sizes of their own that values are kept in.
 fn capacities(report: &SizeReport, style: Style) -> String {
     let mut table = Table::new(&[
         ("Capacity", Align::Left),
-        ("No Length", Align::Right),
+        ("Shared", Align::Right),
         ("In memory", Align::Right),
-        ("With a Length", Align::Left),
+        ("Own sizes", Align::Left),
     ]);
 
     table.row(capacity_row("String, characters", &report.strings));
@@ -383,12 +384,14 @@ fn capacities(report: &SizeReport, style: Style) -> String {
     }
 
     table.render(style)
-        + &style.dim("No Length is the shared size a value with no size of its own is kept in.")
+        + &style.dim(
+            "Shared is how much the type's shared C struct holds, for a value that needs just that much or a string the standard modules' C fills. Every other value has a size of its own, from its Length or the values it holds, listed under Own sizes.",
+        )
         + "\n"
 }
 
-/// One row of the capacity table: what one with no `Length` holds and the
-/// bytes it takes, and the sizes a `Length` asks for.
+/// One row of the capacity table: what the shared C struct holds and the
+/// bytes it takes, and the sizes values of their own are kept in.
 fn capacity_row(name: &str, capacities: &Capacities) -> Vec<String> {
     let sized = &capacities.sized;
 
@@ -580,10 +583,10 @@ Largest stack frames   Bytes
 Shop_restock            2410
 Each frame is one function's variables. It doesn't include the functions it calls.
 
-Capacity                 No Length   In memory   With a Length
-String, characters              32          34   5 sizes, 11 to 2000
-List<Shop.Item>, items          16          66   20
-No Length is the shared size a value with no size of its own is kept in.
+Capacity                 Shared   In memory   Own sizes
+String, characters           32          34   5 sizes, 11 to 2000
+List<Shop.Item>, items       16          66   20
+Shared is how much the type's shared C struct holds, for a value that needs just that much or a string the standard modules' C fills. Every other value has a size of its own, from its Length or the values it holds, listed under Own sizes.
 ";
 
         assert_eq!(

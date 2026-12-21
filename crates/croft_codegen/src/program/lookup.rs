@@ -7,6 +7,7 @@ use croft_analysis::Type;
 use croft_syntax::ast::{ConstraintUse, ExprKind};
 
 use crate::function::has_contents_constraint;
+use crate::types::bounds::{is_bytes, is_string, list_item};
 use crate::Generator;
 
 /// `ty` with `bytes` for its `Bytes`, alone or as what an `Option` or a
@@ -110,12 +111,81 @@ impl<'a> Generator<'a> {
 
         // A function held as a value of a signature gives back what the
         // signature does, so every call through it agrees.
-        if self.has_result_bound(&found.context, decl) || self.facts.function_values.contains(found)
-        {
+        if self.facts.function_values.contains(found) {
             return Some(self.declared_result(&found.context, decl));
         }
 
+        // A `Length` on a list says how many items it holds, but the
+        // strings in it are as long as the body makes them (decision Q).
+        if self.has_result_bound(&found.context, decl) {
+            let declared = self.declared_result(&found.context, decl);
+
+            return match self.results.borrow().get(found) {
+                Some(body) if self.sizes_inside_from_body(found) => {
+                    Some(self.within_declared(&declared, body))
+                }
+                _ => Some(declared),
+            };
+        }
+
         self.results.borrow().get(found).cloned()
+    }
+
+    /// What `found` gives back as declared, or `Unit` when it isn't a
+    /// function.
+    pub(crate) fn declared_result_of(&self, found: &Resolved) -> Type {
+        match self.function_decl(found) {
+            Some(decl) => self.declared_result(&found.context, decl),
+            None => Type::Unit,
+        }
+    }
+
+    /// Whether `found`, a function whose result has a `Length`, holds
+    /// strings or `Bytes` with none of their own inside it, such as the
+    /// items of `List<String> & Length(0, 4)`. Those are sized from what
+    /// its body gives back, as a result with no `Length` is.
+    pub(crate) fn sizes_inside_from_body(&self, found: &Resolved) -> bool {
+        found.kind == SymbolKind::Function
+            && !self.facts.function_values.contains(found)
+            && self.function_decl(found).is_some()
+            && holds_shared_text_inside(&self.declared_result_of(found))
+    }
+
+    /// `declared`, a result's declared type, with room in each string or
+    /// `Bytes` inside it that has no `Length` of its own for as much as
+    /// `body`, what its body gives back, makes it. It never has less room
+    /// than a string with no `Length` holds, and everything else keeps the
+    /// room `declared` gives it.
+    pub(crate) fn within_declared(&self, declared: &Type, body: &Type) -> Type {
+        if let (Some(item), Some(given)) = (list_item(declared), list_item(body)) {
+            let item = self.inside_declared(item, given);
+            return self.list_with_room(item, self.capacity(declared));
+        }
+
+        match (declared, body) {
+            (Type::Option(item), Type::Option(given)) => {
+                Type::option(self.inside_declared(item, given))
+            }
+            (Type::Set(item), Type::Set(given)) => Type::set(self.inside_declared(item, given)),
+            (Type::Map(key, value), Type::Map(given_key, given_value)) => Type::map(
+                self.inside_declared(key, given_key),
+                self.inside_declared(value, given_value),
+            ),
+            (Type::Result(value, error), Type::Result(given, _)) => {
+                Type::result(self.inside_declared(value, given), (**error).clone())
+            }
+            _ => declared.clone(),
+        }
+    }
+
+    /// What `within_declared` keeps of a part inside a result: a string or
+    /// `Bytes` with no `Length` of its own with room for what `body` holds.
+    fn inside_declared(&self, declared: &Type, body: &Type) -> Type {
+        match declared {
+            Type::String if is_string(body) => self.wider(declared, body),
+            Type::Bytes if is_bytes(body) => self.wider(declared, body),
+            _ => self.within_declared(declared, body),
+        }
     }
 
     /// Whether a function's result is bounded where it's declared: by a
@@ -202,5 +272,21 @@ impl<'a> Generator<'a> {
             ExprKind::Name(name) => Some(name.as_str()),
             _ => None,
         }
+    }
+}
+
+/// Whether `ty` holds a string or `Bytes` of the shared size, one with no
+/// `Length` of its own, inside a list, set, map, option or result.
+fn holds_shared_text_inside(ty: &Type) -> bool {
+    let shared =
+        |ty: &Type| matches!(ty, Type::String | Type::Bytes) || holds_shared_text_inside(ty);
+
+    match ty {
+        Type::List(item) | Type::SizedList(item, _) | Type::Set(item) | Type::Option(item) => {
+            shared(item)
+        }
+        Type::Map(key, value) => shared(key) || shared(value),
+        Type::Result(value, _) => shared(value),
+        _ => false,
     }
 }
