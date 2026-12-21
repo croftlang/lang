@@ -502,7 +502,7 @@ impl<'a> Generator<'a> {
             return false;
         }
 
-        let waits = matches!(function.kind, SymbolKind::Operation);
+        let waits = self.facts.stepped.contains(function);
 
         !waits || self.facts.spawned.is_empty()
     }

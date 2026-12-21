@@ -9,13 +9,9 @@ use super::{assert_error, errors};
 fn office(extra: &str) -> String {
     format!(
         "module office\n\
-         port Log {{\n fn write(entry: String): Unit\n}}\n\
-         port Bell {{\n fn ring(): Unit\n}}\n\
-         service Filing {{\n\
-         \
-         calls {{ Log }}\n\
-         @export fn file(entry: String) = Log.write(entry)\n\
-         }}\n\
+         @port\nfn write(entry: String): Unit\n@\
+         port\nfn ring(): Unit\n@io\n\
+         fn file(entry: String) = write(entry)\n\
          {extra}\n"
     )
 }
@@ -24,9 +20,9 @@ fn office(extra: &str) -> String {
 fn holds_operations_of_any_service_and_calls_through_them() {
     let source = office(
         "\
-         @export signature Note(entry: String): Unit\n@io\n\
+         @export\n@signature\nfn Note(entry: String): Unit\n@io\n\
          fn ring(entry: String) = Bell.ring()\n\
-         @export fn take(notes: List<Note> where Length(0, 4)) = {\n\
+         @export\nfn take(notes: List<Note> where Length(0, 4)) = {\n\
          let taken = notes.map(note -> note(\"a\"))\n\
          }\n\
          @io\nfn run() = take([Filing.file, ring, entry -> Filing.file(entry)])",
@@ -62,8 +58,8 @@ fn only_an_operation_calls_through_one() {
     assert_error(
         &office(
             "\
-             @export \
-             signature Note(entry: String): Unit\n\
+             @export\n@\
+             signature\nfn Note(entry: String): Unit\n\
              \
              fn send(note: Desk.Note): Unit = note(\"a\")",
         ),
@@ -103,8 +99,8 @@ fn an_operation_of_the_same_service_calls_only_ports_it_lists() {
 fn a_next_ending_in_a_service_belongs_to_an_operation() {
     let found = errors(&office(
         "\
-         @export \
-         signature Note(entry: String): Unit\n\
+         @export\n@\
+         signature\nfn Note(entry: String): Unit\n\
          fn passing(entry: String, next: Next<Desk.Note>): Unit = next(entry)",
     ));
 

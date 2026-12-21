@@ -836,7 +836,7 @@ fn a_header_line_shows_what_it_names() {
         &[
             (
                 "counter.croft",
-                "module ledger\n\n// Counts.\n@export service Counter\n\nfn one(): Int = 1\n",
+                "module ledger\n\n// Counts.\n@io\nfn one(): Int = 1\n",
             ),
             ("more.croft", "module ledger\n@io\nfn two(): Int = 2\n"),
         ],
@@ -987,8 +987,7 @@ fn a_standard_import_shows_what_it_provides() {
 /// import each show what they name.
 #[test]
 fn set_targets_and_aliases_show_what_they_name() {
-    let tally = "module ledger\n\n    // Keeps a total.\n    @export port Tally {\n        fn add(n: Int): Int\n    }\n\n    @export \
-                 service Counter {\n\n        fn total(): Int = {\n            let mut sum: Int = 0\n            sum = tally.add(1)\n            sum\n        }\n    }\n";
+    let tally = "module ledger\n\n    // Keeps a total.\n    @export\n    @port\n        fn add(n: Int): Int\n\n    fn total(): Int = {\n        let mut sum: Int = 0\n        sum = tally.add(1)\n        sum\n    }\n";
 
     let checks = "module checks\n    import { Counter as counter } from ledger\n";
 
@@ -1264,9 +1263,8 @@ fn each_part_of_a_qualified_name_shows_what_it_names() {
     let ledger = "module ledger
 
 // Counts.
-@export service Counter {
-    @export fn one(): Int = 1
-}
+@export\n@io
+fn one(): Int = 1
 ";
 
     let checks = "module checks
@@ -2190,17 +2188,14 @@ fn a_project_without_croft_toml_checks_its_desktop_target() {
     let folder = ScratchFolder(folder.canonicalize().unwrap());
 
     let source = "module probe\n\nimport { arguments, print } from std.console\n
-  @export port Talk {
-    fn say(text: String)
-  }
+  @export\n  @port
+    fn talk_say(text: String)
 
   fn work(items: List<String> where Length(0, 1800)): Int = items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length()
 
-  @export service Start {
-\n    @export fn run(): Unit {
-    } = {
-      print(work(arguments()).to_string())
-    }
+  @export\n  fn run(): Unit {
+  } = {
+    print(work(arguments()).to_string())
   }
 
 ";
@@ -2359,7 +2354,7 @@ fn a_package_adapter_needs_the_target_machine() {
 
     let files = [
         ("freight/croft.toml", "[package]\nname = \"freight\"\n\n[adapter.NativeDisplay]\nnative = [\"c/board.c\"]\n\n[adapter.NativeDisplay.desktop]\nnative = [\"c/desktop.c\"]\n\n[adapter.NativeDisplay.spectrum]\nnative = [\"c/spectrum.c\"]\n"),
-        ("freight/dispatch.croft", "module dispatch\n\n  @export port Display {\n    fn bay(): Int\n  }\n\n  @export adapter NativeDisplay for Display {\n    fn bay() = native board_bay()\n  }\n"),
+        ("freight/dispatch.croft", "module dispatch\n\n  @export\n  @port\n    fn display_bay(): Int\n\nmodule native_display\n\n@adapter(dispatch.display_bay)\nfn bay(): Int = native board_bay()\n"),
         ("yard/croft.toml", "[package]\nname = \"yard\"\n\n[dependencies]\nfreight = { path = \"../freight\" }\n\n[target.zx]\nadapters = [\"native_display\"]\n"),
         ("yard/gate.croft", "module gate\n\n@export\n@io\nfn run(): Int {\n} = Display.bay()\n"),
         ("yard/yard.croft", "import { Report } from gate\n\n@io\nfn run(): Unit {\n} = {\n let bay = Report.run()\n} \n"),
@@ -2392,14 +2387,12 @@ fn a_package_adapter_needs_the_target_machine() {
 /// A screen whose width two targets set in croft.toml, drawn on at a
 /// column only the narrower one doesn't have.
 const SCREEN: &str = "module screen\n
-  @export const COLUMNS: Int = 40
-  @export const LAST_COLUMN: Int = COLUMNS - 1
+  @export\n  const COLUMNS: Int = 40
+  @export\n  const LAST_COLUMN: Int = COLUMNS - 1
 
   fn draw(column: Int where Range(0, LAST_COLUMN)): Int = column
 
-  @export service Draw {
-    fn run(): Int = draw(34)
-  }
+  fn run(): Int = draw(34)
 ";
 
 /// `SCREEN`'s croft.toml: `desktop` keeps the code's width, `spectrum` sets

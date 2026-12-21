@@ -7,10 +7,10 @@ use super::{assert_error, errors};
 fn reading(imports: &str, body: &str) -> String {
     format!(
         "module parsing\n\
-         @export \
+         @export\n\
          enum Direction {{ North, South }}\n\
-         @export error Unreadable\n\
-         @export service Parser {{\n @export fn count(text: String): Int = text.length()\n}}\n\
+         @export\nerror Unreadable\n\
+         @export\n@io\nfn count(text: String): Int = text.length()\n\
          \n\
          module reading\n\
          import {{ {imports} }} from parsing\n\

@@ -9,9 +9,9 @@ fn service(body: &str) -> String {
         "module counting\n\
          import {{ Map }} from std.collections\n\
          error Missing\n\
-         service Count {{ fn run(extra: Int): Int = {{\n\
+          fn run(extra: Int): Int = {{\n\
          {body}\n\
-         }} }}\n"
+         }} \n"
     )
 }
 

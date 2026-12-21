@@ -8,7 +8,7 @@
 //! checked was made for, since those name the caller's types, which the
 //! caller may keep to itself.
 
-use crate::standard::{wrong_standard_context_message, CONSOLE_CONTEXT};
+use crate::standard::wrong_standard_context_message;
 use croft_syntax::ast::{Path, TypeExpr};
 
 use crate::facts::{ContextName, Reference};
@@ -163,11 +163,6 @@ impl<'a> Checker<'a> {
                     }
                 }
             }
-        }
-
-        // `Console`, `Arguments`, `Environment` and `Process` need no import.
-        if self.is_exported(CONSOLE_CONTEXT, &text) {
-            return self.lookup(CONSOLE_CONTEXT, &text);
         }
 
         let (context, rest) = self.split_context(scope, path)?;

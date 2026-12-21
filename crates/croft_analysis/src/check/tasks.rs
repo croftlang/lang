@@ -37,7 +37,8 @@ impl<'a> Checker<'a> {
 
         let uses = self.uses_by_operation();
         let nodes = self.call_graph();
-        let waiting = waiting_operations(&uses, &nodes);
+        let io = self.io_functions();
+        let waiting = waiting_operations(&uses, &nodes, &io);
 
         let mut tasks: Vec<Declaration> = (self.facts.spawned.iter())
             .map(|task| (task.context.clone(), task.name.clone()))
@@ -61,7 +62,7 @@ impl<'a> Checker<'a> {
                     stepped.insert(Resolved {
                         context: at.0.clone(),
                         name: at.1.clone(),
-                        kind: SymbolKind::Operation,
+                        kind: SymbolKind::Function,
                     });
                 }
 
@@ -95,7 +96,7 @@ impl<'a> Checker<'a> {
                     let reached = match step {
                         Step::Through => Some(true),
                         _ if straight => Some(true),
-                        _ => runs(&nodes, next, *step).then_some(false),
+                        _ => runs(&io, next, *step).then_some(false),
                     };
 
                     if let Some(straight) = reached {
@@ -114,6 +115,21 @@ impl<'a> Checker<'a> {
         }
     }
 
+    /// Every function that counts as `@io`, the only ones that can pause.
+    fn io_functions(&self) -> HashSet<Declaration> {
+        let mut io = HashSet::new();
+
+        for context in self.program.contexts.values() {
+            for function in &context.functions {
+                if self.counts_as_io(&context.name.name, function) {
+                    io.insert((context.name.name.clone(), function.name.name.clone()));
+                }
+            }
+        }
+
+        io
+    }
+
     /// Where each operation spawns a task or uses a channel, by the
     /// operation, leaving out those that do neither.
     fn uses_by_operation(&self) -> HashMap<Declaration, Uses> {
@@ -127,7 +143,7 @@ impl<'a> Checker<'a> {
                     continue;
                 };
 
-                if operation.kind != SymbolKind::Operation {
+                if operation.kind != SymbolKind::Function || !self.counts_as_io(owner, function) {
                     continue;
                 }
 
@@ -147,13 +163,10 @@ impl<'a> Checker<'a> {
     }
 }
 
-/// Whether `step` from one declaration to `next` runs `next` as an
-/// operation.
-fn runs(nodes: &HashMap<Declaration, Node>, next: &Declaration, step: Step) -> bool {
-    step == Step::Calls
-        && nodes
-            .get(next)
-            .is_some_and(|n| n.kind == SymbolKind::Operation)
+/// Whether `step` from one declaration to `next` runs `next` as a function
+/// that can pause, one of `io`.
+fn runs(io: &HashSet<Declaration>, next: &Declaration, step: Step) -> bool {
+    step == Step::Calls && io.contains(next)
 }
 
 /// Every operation that calls a port or a channel, or calls another
@@ -161,6 +174,7 @@ fn runs(nodes: &HashMap<Declaration, Node>, next: &Declaration, step: Step) -> b
 fn waiting_operations(
     uses: &HashMap<Declaration, Uses>,
     nodes: &HashMap<Declaration, Node>,
+    io: &HashSet<Declaration>,
 ) -> HashSet<Declaration> {
     let mut waiting: HashSet<Declaration> = (uses.iter())
         .filter(|(_, uses)| uses.waits)
@@ -169,10 +183,10 @@ fn waiting_operations(
 
     loop {
         let more: Vec<Declaration> = (nodes.iter())
-            .filter(|(at, node)| node.kind == SymbolKind::Operation && !waiting.contains(*at))
+            .filter(|(at, _)| io.contains(*at) && !waiting.contains(*at))
             .filter(|(_, node)| {
                 (node.steps.iter())
-                    .any(|(next, step)| runs(nodes, next, *step) && waiting.contains(next))
+                    .any(|(next, step)| runs(io, next, *step) && waiting.contains(next))
             })
             .map(|(at, _)| at.clone())
             .collect();

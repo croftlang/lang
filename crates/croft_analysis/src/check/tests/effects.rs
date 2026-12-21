@@ -8,8 +8,8 @@ fn game(extra: &str) -> String {
     format!(
         "module game\n\
          value RoomId: Int\n\
-         port Screen {{\n fn clear(): Unit\n}}\n\
-         port Store {{\n fn find(id: RoomId): Result<Room, NotFound>\n}}\n\
+         @port\nfn clear(): Unit\n@\
+         port\nfn find(id: RoomId): Result<Room, NotFound>\n\
          value Room {{\n id: RoomId\n lives: Int\n }}\n\
          error NotFound\n\
          enum GameError {{\n include NotFound\n }}\n\

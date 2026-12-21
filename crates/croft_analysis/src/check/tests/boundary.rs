@@ -79,8 +79,8 @@ fn checks_export_and_import() {
 /// that calls it with `call`.
 fn with_contract(contract: &str, call: &str) -> String {
     dungeon(&format!(
-        "port Dice {{\n fn roll(low: Int, high: Int): Int {{\n {contract}\n }}\n}}\n\
-         service Play {{ fn run(): Int {{\n calls {{ Dice }}\n}} = {call} }}"
+        "@port\nfn roll(low: Int, high: Int): Int {{\n{contract}\n}}\n@io\n\
+         fn run(): Int {{\n}} = {call} "
     ))
 }
 
@@ -197,8 +197,8 @@ fn checks_the_types_an_adapter_operation_writes() {
 /// one the adapter can write.
 #[test]
 fn an_adapter_writes_only_types_its_context_can_name() {
-    let engine = "module engine\n@export value Verb { id: String }\n@export \
-                  port Lexicon {\n    fn verbs(): List<Verb>\n}\n";
+    let engine = "module engine\n@export\nvalue Verb { id: String }\n@export\n@\
+                  port\nfn verbs(): List<Verb>\n";
 
     let game = "module game\nimport { Lexicon } from engine\n\
                 adapter Words for Lexicon {\n    fn verbs(): List<Verb> = []\n}\n";
@@ -213,8 +213,8 @@ fn an_adapter_writes_only_types_its_context_can_name() {
 /// go to it.
 #[test]
 fn records_the_types_an_adapter_operation_writes() {
-    let engine = "module engine\n@export value Verb { id: String }\n@export \
-                  port Lexicon {\n    fn verbs(): List<Verb>\n}\n";
+    let engine = "module engine\n@export\nvalue Verb { id: String }\n@export\n@\
+                  port\nfn verbs(): List<Verb>\n";
 
     let game = "module game\nimport { Lexicon, Verb } from engine\n\
                 adapter Words for Lexicon {\n    fn verbs(): List<Verb> = []\n}\n";
@@ -250,8 +250,7 @@ fn records_the_types_an_adapter_operation_writes() {
 fn an_adapter_operation_has_no_contract_block() {
     let dice = |operation: &str| {
         dungeon(&format!(
-            "port Dice {{\n fn roll(sides: Int): Int\n}}\n\
-             adapter TestDice for Dice {{\n{operation}\n}}"
+            "@export\n@port\nfn roll(sides: Int): Int\nmodule test_dice\n\n{operation}\n"
         ))
     };
 

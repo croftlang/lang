@@ -4,12 +4,12 @@ use super::{assert_error, errors};
 
 const NOTES: &str = "module notes\n\
      import { FileError, NotFound, read, write } from std.files\n\
-     @export service Keep {\n @export fn run(): Result<Unit, FileError> {\n} = {\n\
+     @export\n@io\nfn run(): Result<Unit, FileError> {\n} = {\n\
          let data = read(\"notes.txt\", 4096)?\n\
          write(\"copy.txt\", data)\n\
-     } }\n\
+     } \n\
      \n\
-     module program\nimport { Keep } from notes\nimport { FileError } from std.files\n fn run(): Result<Unit, FileError> = Keep.run() \n";
+     module program\nimport { run } from notes\nimport { FileError } from std.files\n fn run(): Result<Unit, FileError> = run() \n";
 
 #[test]
 fn joins_a_standard_context_when_it_is_imported() {
@@ -101,10 +101,10 @@ fn reads_part_of_a_file_of_a_known_length() {
 fn dice(roll: &str) -> String {
     format!(
         "module dice\n\
-         import {{ Random }} from std.random\n\
-         @export service Roll {{\n @export fn run(sides: Int): Int {{\n calls {{ Random }}\n}} = {{\n{roll}\n}} }}\n\
          \n\
-         module program\nimport {{ Roll }} from dice\nservice Main {{ fn run(): Unit {{\n}} = {{\nRoll.run(6)\nUnit\n}} }}\n"
+         @export\n@io\nfn run(sides: Int): Int {{\n}} = {{\n{roll}\n}} \n\
+         \n\
+         module program\nimport {{ run }} from dice\n fn run(): Unit {{\n}} = {{\nrun(6)\nUnit\n}} \n"
     )
 }
 
@@ -142,9 +142,9 @@ fn calendar(date: &str) -> String {
     format!(
         "module calendar\n\
          import {{ Date }} from std.time\n\
-         @export fn due(): Date = {date}\n\
+         @export\nfn due(): Date = {date}\n\
          \n\
-         module program\nimport {{ due }} from calendar\nservice Main {{ fn run(): Unit {{\n}} = {{\ndue()\nUnit\n}} }}\n"
+         module program\nimport {{ due }} from calendar\n fn run(): Unit {{\n}} = {{\ndue()\nUnit\n}} \n"
     )
 }
 
@@ -208,9 +208,9 @@ fn games(year: &str) -> String {
          import {{ Date, DayInMonth, is_leap_year }} from std.time\n\
          constraint LeapYear(year: Int) = is_leap_year(year)\n\
          value Games {{\n year: Int where LeapYear\n opening: Date where DayInMonth\n}}\n\
-         @export fn held(): Games = Games {{ year: {year}, opening: Date {{ year: 2024, month: 7, day: 26 }} }}\n\
+         @export\nfn held(): Games = Games {{ year: {year}, opening: Date {{ year: 2024, month: 7, day: 26 }} }}\n\
          \n\
-         module program\nimport {{ held }} from calendar\nservice Main {{ fn run(): Unit {{\n}} = {{\nheld()\nUnit\n}} }}\n"
+         module program\nimport {{ held }} from calendar\n fn run(): Unit {{\n}} = {{\nheld()\nUnit\n}} \n"
     )
 }
 

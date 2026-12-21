@@ -120,9 +120,9 @@ fn a_module_cant_take_a_package_name_or_std() {
 /// nothing imports from it.
 #[test]
 fn reads_the_context_of_an_adapter_croft_toml_binds() {
-    let clock = "module clocks\n\n@export port Clock {\n  fn now(): Int\n}\n\n@export adapter FixedClock for Clock {\n  fn now() = 42\n}\n";
-    let till = "module till\n\n@export service Read {\n\n  @export fn run(): Int {\n  } = Clock.now()\n}\n\n\
-                module shop\nimport { Read } from till\n@io\nfn run(): Unit {\n} = {\nlet now = Read.run()\n} \n";
+    let clock = "module clocks\n\n@export\n@port\nfn now(): Int\n\nmodule fixed_clock\n\n@adapter(clocks.now)\nfn now(): Int = 42\n";
+    let till = "module till\n\nimport { now } from std.time\n\n@export\n@io\nfn run(): Int {\n} = now()\n\n\
+                module shop\nimport { run } from till\n@io\nfn run(): Unit {\n} = {\nlet now = run()\n} \n";
     let toml = "[package]\nname = \"shop\"\n\n[target.desktop]\nadapters = [\"fixed_clock\"]\n";
 
     let manifest = Manifest::parse(toml, SourceId(9)).unwrap();
@@ -231,7 +231,7 @@ fn reads_the_packages_croft_toml_lists() {
 /// native function `native`, and one that calls nothing.
 fn database(native: &str) -> String {
     format!(
-        "module database\n\n@export port Server {{\n  fn version(): Int\n}}\n\n@export adapter LibpqDatabase for Server {{\n  fn version() = native {native}()\n}}\n\n@export adapter NoDatabase for Server {{\n  fn version() = 0\n}}\n"
+        "module database\n\n@export\n@port\nfn version(): Int\n\nmodule libpq_database\n\n@adapter(database.version)\nfn version(): Int = native {native}()\nmodule no_database\n\n@adapter(database.version)\nfn version(): Int = 0\n"
     )
 }
 
@@ -239,10 +239,10 @@ fn database(native: &str) -> String {
 /// adapter calling the native function `native`, binding `Server` to `bound`.
 fn checked_with_database(native: &str, bound: &str) -> Result<Program, Vec<String>> {
     let till = format!(
-        "module till\n\nadapter Fixed for money.database.Server {{\n  fn version() = native {native}()\n}}\n\n@export service Report {{\n\n  @export fn run(): Int {{\n    calls {{ Server }} from money.database\n  }} = Server.version()\n}}\n\n\
-         module shop\nimport {{ Report }} from till\nservice Main {{ fn run(): Unit {{\n}} = {{\n let version = Report.run()\n}} }}\n"
+        "module till\n\n@export\n@io\nfn run(): Int {{\n}} = Server.version()\n\nmodule shop\nimport {{ run }} from till\n@io\nfn run(): Unit {{\n}} = {{\nlet version = run()\n}} \nmodule fixed\n\n@adapter(std.http.version)\nfn version() = native {native}()\n"
     );
-    let toml = format!("[package]\nname = \"shop\"\n\n[target.desktop]\n\n[target.desktop.adapters]\nServer = \"{bound}\"\n");
+    let toml =
+        format!("[package]\nname = \"shop\"\n\n[target.desktop]\nadapters = [\"{bound}\"]\n");
 
     let manifest = Manifest::parse(&toml, SourceId(9)).unwrap();
     let mut package = parse(&database("pg_version"), SourceId(1)).unwrap();

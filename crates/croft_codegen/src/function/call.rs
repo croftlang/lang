@@ -299,9 +299,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             None => ty.clone(),
         };
 
-        let stepped = found.kind == SymbolKind::Operation
-            && self.task
-            && self.gen.facts.stepped.contains(found);
+        let stepped = self.task && self.gen.facts.stepped.contains(found);
 
         if stepped {
             return self.step_call(found, passed.0, &result, into);

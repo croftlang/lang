@@ -6,7 +6,7 @@ use super::{assert_error, errors};
 fn office(extra: &str) -> String {
     format!(
         "module office\n\
-         port Log {{\n fn write(entry: String): Unit\n}}\n\
+         @port\nfn write(entry: String): Unit\n\
          {extra}\n"
     )
 }

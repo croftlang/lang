@@ -205,8 +205,9 @@ impl<'g, 'a> Writer<'g, 'a> {
     ) -> String {
         self.pause_point();
 
-        // Every target supplies `std.console`'s ports, so no adapter is bound.
-        if port.context == CONSOLE_CONTEXT {
+        // Every target supplies `std.console`'s ports, unless a module it
+        // lists adapts one.
+        if port.context == CONSOLE_CONTEXT && !self.gen.bindings.contains_key(port) {
             return self.builtin_port_call(port, name, arguments, ty);
         }
 
@@ -257,8 +258,8 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.may_wait(|writer| writer.call_to_fill(&function, passed, &result, into))
     }
 
-    /// An operation of `Console`, `Arguments`, `Environment` or `Process`,
-    /// which the runtime supplies on every target.
+    /// A port function of `std.console`, which the runtime supplies on
+    /// every target unless a listed module adapts it.
     fn builtin_port_call(
         &mut self,
         port: &Resolved,
@@ -266,9 +267,9 @@ impl<'g, 'a> Writer<'g, 'a> {
         arguments: &[Argument],
         ty: &Type,
     ) -> String {
-        match (port.name.as_str(), name) {
-            ("Console", "read_line") => return self.read_line(ty),
-            ("Arguments", _) => return self.all_arguments(ty),
+        match name {
+            "read_line" => return self.read_line(ty),
+            "arguments" => return self.all_arguments(ty),
             _ => {}
         }
 
@@ -276,12 +277,12 @@ impl<'g, 'a> Writer<'g, 'a> {
         let passed = self.pass_any_length(arguments, &parameters);
         let passed = self.check_builtin_arguments(port, name, &parameters, passed);
 
-        match (port.name.as_str(), name) {
-            ("Console", "print_error") => self.call_into("croft_console_print_error", passed, ty),
-            ("Console", "write") => self.call_into("croft_console_write", passed, ty),
-            ("Console", "write_bytes") => self.call_into("croft_console_write_bytes", passed, ty),
-            ("Console", _) => self.call_into("croft_console_print", passed, ty),
-            ("Environment", _) => self.environment_get(passed, ty),
+        match name {
+            "print_error" => self.call_into("croft_console_print_error", passed, ty),
+            "write" => self.call_into("croft_console_write", passed, ty),
+            "write_bytes" => self.call_into("croft_console_write_bytes", passed, ty),
+            "print" => self.call_into("croft_console_print", passed, ty),
+            "environment_variable" => self.environment_get(passed, ty),
             _ => self.call_into("croft_process_exit", passed, ty),
         }
     }

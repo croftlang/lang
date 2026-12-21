@@ -8,22 +8,16 @@ use crate::manifest::{Manifest, PackageAdapters};
 /// A context with a `Display` port, an adapter calling native C and one
 /// that doesn't, and a service the targets run.
 const DISPATCH: &str = "module dispatch
-\n@export port Display {
-  fn show(count: Int): Unit
-}
+\n@export\n@port
+fn show(count: Int): Unit
+\n@io\nfn run() {\n} = show(3)\nmodule native_display
 
-@export adapter NativeDisplay for Display {
-  fn show(count) = native show_count(count)
-}
+@adapter(dispatch.show)
+fn show(count: Int): Unit = native show_count(count)
+module plain_display
 
-@export adapter PlainDisplay for Display {
-  fn show(count) = Unit
-}
-
-@export service Board {
-  fn run() {
-  } = Display.show(3)
-}
+@adapter(dispatch.show)
+fn show(count: Int): Unit = Unit
 ";
 
 /// The `[adapter.NativeDisplay]` tables: C on every machine, then more for
@@ -205,16 +199,15 @@ fn checks_a_package_adapter_against_its_machines() {
         .adapters;
 
     let program = "module yard
-\n@export service Run {
-\n  @export fn run() {
-  } = Display.show(4)
-}
+\n@export\n@io
+fn run() {
+} = Display.show(4)
 
 module shipping
-import { Run } from yard
+import { run } from yard
 @io\nfn run(): Unit {
 } = {
-Run.run()
+run()
 } 
 ";
 

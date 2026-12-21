@@ -10,7 +10,7 @@ use super::{assert_error, errors};
 fn screen(extra: &str) -> String {
     format!(
         "module screen\n\
-         port Display {{\n fn frames(): Int where Range(1, 4)\n fn wide(): Int\n}}\n\
+         @port\nfn frames(): Int where Range(1, 4)\n\n@port\nfn wide(): Int\n\
          fn steps(seed: Int): Int where Range(1, 4) = seed % 4 + 1\n\
          {extra}\n"
     )
@@ -18,9 +18,7 @@ fn screen(extra: &str) -> String {
 
 /// A service operation `run` that calls `Display` with `body` as its lines.
 fn run(body: &str) -> String {
-    screen(&format!(
-        "service Draw {{ fn run(): Int {{\n calls {{ Display }}\n}} = {{\n{body}\n}} }}"
-    ))
+    screen(&format!("@io\nfn run(): Int {{\n}} = {{\n{body}\n}} "))
 }
 
 #[test]

@@ -4,12 +4,12 @@ use super::{check_files, errors};
 
 /// A context that exports a port, a service and a value, for other contexts to use.
 const DUNGEON: &str = "module dungeon\n\nimport { print } from std.console\n\
-     @export \
-     port Keyboard {\n fn pressed(): Int\n}\n\
+     @export\n@\
+     port\nfn pressed(): Int\n\
      value RoomId: Int\n\
      value Room {\n id: RoomId\n}\n\
-     @export value Moved { to: Int }\n\
-     @export service Greet {\n @export fn run(): Unit {\n} = print(\"hello\") }\n\
+     @export\nvalue Moved { to: Int }\n\
+     @export\n@io\nfn run(): Unit {\n} = print(\"hello\") \n\
      ";
 
 /// The errors in `DUNGEON` and `main`, checked as one program.
@@ -24,7 +24,7 @@ fn program(main: &str) -> Vec<String> {
 /// `contract` and `body`.
 fn game(contract: &str, body: &str) -> Vec<String> {
     program(&format!(
-        "module game\nservice Main {{ fn run(): Unit {{\n{contract}\n}} = {{\n{body}\n}} }}\n"
+        "module game\n fn run(): Unit {{\n{contract}\n}} = {{\n{body}\n}} \n"
     ))
 }
 

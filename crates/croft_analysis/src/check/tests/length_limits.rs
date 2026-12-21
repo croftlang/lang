@@ -16,9 +16,7 @@ fn shipping(extra: &str) -> String {
 
 /// A context with a service whose body is `body`.
 fn service(body: &str) -> String {
-    shipping(&format!(
-        "service Count {{ fn run(): Int = {{\n{body}\n}} }}"
-    ))
+    shipping(&format!(" fn run(): Int = {{\n{body}\n}} "))
 }
 
 /// Each `Length` with a known most in `source`, as written and worked out.

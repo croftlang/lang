@@ -397,22 +397,24 @@ fn look() = Unit
 fn orders_a_context_and_a_service_split_by_header_lines() {
     let source = r#"module dungeon
 
-@export value Spot { x: Int }
+@export
+value Spot { x: Int }
 
 // Moves about.
-@export service Movement
-
-@export fn look() = Unit
+@export
+@io
+fn look() = Unit
 "#;
 
     let expected = r#"module dungeon
 
-@export value Spot { x: Int }
+@export
+value Spot { x: Int }
 
 // Moves about.
-@export service Movement
-
-@export fn look() = Unit
+@export
+@io
+fn look() = Unit
 "#;
 
     formats_to(source, expected);

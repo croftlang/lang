@@ -38,6 +38,12 @@ impl<'a> Generator<'a> {
                 continue;
             };
 
+            // A module of adapters the target doesn't list isn't part of
+            // the program it builds, so its `let mut` has no starting value.
+            if constant.mutable && !self.module_is_used(&found.context) {
+                continue;
+            }
+
             let ty = self.constant_type(&found);
             let name = c_name(&found);
 
@@ -79,9 +85,16 @@ impl<'a> Generator<'a> {
             let name = c_name(&found);
             writer.context = found.context.clone();
 
+            // A module's `let mut` is named with its module, as
+            // `big_shelf.size` is.
+            let what = match constant.mutable {
+                true => format!("{}.{}", found.context, found.name),
+                false => found.name.clone(),
+            };
+
             // A value longer than the constant's `Length` is reported as breaking it.
             let written = self.model.lower_type(&found.context, None, &constant.ty);
-            let length = writer.place_length(&found.name, &constant.constraints, &written);
+            let length = writer.place_length(&what, &constant.constraints, &written);
             let value = writer.growing_into(length, |writer| writer.value(&constant.value, &ty));
 
             writer.line(format!("{name} = {value};"));
@@ -94,7 +107,7 @@ impl<'a> Generator<'a> {
             let target = writer.typed(name, &ty);
 
             for constraint in &constant.constraints {
-                writer.check_constraint(&target, &ty, constraint, &found.name);
+                writer.check_constraint(&target, &ty, constraint, &what);
             }
         }
 
@@ -105,6 +118,15 @@ impl<'a> Generator<'a> {
         }
 
         (defines, globals, writer.finish("void croft_init(void)"))
+    }
+
+    /// Whether `context` is part of the program the target builds: any
+    /// module but one of adapters the target doesn't list.
+    fn module_is_used(&self, context: &str) -> bool {
+        let declared = &self.program.contexts[context];
+
+        declared.adapters.is_empty()
+            || (self.bindings.values()).any(|adapter| adapter.context == context)
     }
 
     /// The value of a constant of type `ty` as the whole number its C holds,

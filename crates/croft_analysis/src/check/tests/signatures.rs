@@ -8,7 +8,7 @@ use super::{assert_error, errors};
 fn shipping(extra: &str) -> String {
     format!(
         "module shipping\n\
-         signature Fare(miles: Int where Range(0, 500)): Int\n\
+         @signature\nfn Fare(miles: Int where Range(0, 500)): Int\n\
          value Route {{\n name: String\n fare: Fare\n}}\n\
          fn flat(miles: Int where Range(0, 500)): Int = 12\n\
          fn by_mile(miles: Int where Range(0, 500)): Int = miles * 2\n\

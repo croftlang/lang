@@ -11,18 +11,17 @@ use crate::program::Program;
 /// A screen whose last column is worked out from its width, with a
 /// constant it doesn't export, and a service that draws at column 35.
 const SCREEN: &str = "module screen
-\n@export const COLUMNS: Int where Range(1, 40) = 40
-@export const LAST_COLUMN: Int = COLUMNS - 1
-@export const FAST: Bool = false
-@export const TITLE: String where Length(0, 8) = \"Croft\"
-@export const PRICE: Float = 2.5
+\n@export\nconst COLUMNS: Int where Range(1, 40) = 40
+@export\nconst LAST_COLUMN: Int = COLUMNS - 1
+@export\nconst FAST: Bool = false
+@export\nconst TITLE: String where Length(0, 8) = \"Croft\"
+@export\nconst PRICE: Float = 2.5
 const SPACE: Int = 32
 
 fn draw(column: Int where Range(0, LAST_COLUMN)): Int = column
 
-@export service Draw {
-  fn run(): Int = draw(35)
-}
+@io
+fn run(): Int = draw(35)
 ";
 
 /// A croft.toml with a `wide` target that sets nothing and a `small` one
@@ -228,14 +227,13 @@ fn a_value_croft_toml_cant_give_is_an_error() {
 /// a call at 64 that only fits a target that raises it that far, and a
 /// third of it given to a call that takes 1 to 40.
 const MAP: &str = "module map
-\n@export const WIDEST: Int where Range(0, 255) = 0
+\n@export\nconst WIDEST: Int where Range(0, 255) = 0
 
 fn draw(columns: Int where Range(1, WIDEST)): Int = columns
 fn fit(columns: Int where Range(1, 40)): Int = columns
 
-@export service Draw {
-  fn run(): Int = draw(64) + fit(WIDEST / 3)
-}
+@io
+fn run(): Int = draw(64) + fit(WIDEST / 3)
 ";
 
 /// A croft.toml whose `wide` target's constants table is `wide` and whose

@@ -7,18 +7,17 @@ use super::{assert_error, check_files, errors};
 fn arcade(extra: &str) -> String {
     format!(
         "module arcade\n\
-         port Screen {{\n fn clear(): Unit\n}}\n\
-         port Clock {{\n fn tick(): Int\n}}\n\
+         @port\nfn clear(): Unit\n@\
+         port\nfn tick(): Int\n\
          {extra}\n"
     )
 }
 
 /// A service that exports `play`, which calls `draw`, which clears the screen.
-const GAME: &str = "@export service Game {\n\
-                    @export \
-                    fn play() {\n} = draw()\n\
-                    fn draw() {\n} = Screen.clear()\n\
-                    }";
+const GAME: &str = "@export\n\
+                    @io\n\
+                    fn play() {\n} = draw()\n@io\n\
+                    fn draw() {\n} = Screen.clear()";
 
 #[test]
 fn calls_operations_of_its_own_and_other_services() {
@@ -62,8 +61,7 @@ fn keeps_an_unexported_operation_to_its_own_service() {
 
 #[test]
 fn reads_a_services_export_and_calls_anywhere_among_its_operations() {
-    let first = "module arcade\n@port\nfn clear(): Unit\n@export \
-                 service Game\n@export fn play() = draw()\n";
+    let first = "module arcade\n@port\nfn clear(): Unit\n@export\n@io\nfn play() = draw()\n";
     let second = "module arcade\n@export fn draw() = Screen.clear()\n\
                   ";
     let main = "module fun\nimport { Game } from arcade\n fn run(): Unit {\n} = {\nGame.play()\nGame.draw()\n} \n";
@@ -73,7 +71,7 @@ fn reads_a_services_export_and_calls_anywhere_among_its_operations() {
     // Lists written twice join, and a name in both is still reported.
     assert_eq!(
         errors(&arcade(
-            "@export fn play() = Screen.clear()\ncalls { Screen }"
+            "@export\nfn play() = Screen.clear()\ncalls { Screen }"
         )),
         ["`Screen` is already in `calls`"]
     );
@@ -155,7 +153,7 @@ fn lists_the_ports_of_another_operation_it_calls() {
 #[test]
 fn joins_a_service_written_in_several_files() {
     let first = "module arcade\n@port\nfn clear(): Unit\n\
-                 @export service Game\n@export fn play() = draw()\n";
+                 @export\n@io\nfn play() = draw()\n";
     let second = "module arcade\n@io\nfn draw() {\n} = Screen.clear()\n";
 
     assert!(check_files(&[first, second]).is_ok());
