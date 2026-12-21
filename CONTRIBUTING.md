@@ -113,7 +113,7 @@ The best contribution is writing Croft:
 
 - [Rust](https://rustup.rs) stable, with `rustfmt` and `clippy`
 - A C compiler (`cc`), used by the tests to build the generated C
-- libcurl and its headers, for the `Std.Http` tests
+- libcurl and its headers, for the `std.http` tests
 - [Node](https://nodejs.org), only if you work on the editor extensions or `croft_wasm`
 - Git
 
@@ -123,7 +123,7 @@ The best contribution is writing Croft:
 croft/
 ├── crates/
 │   ├── croft_syntax/      # Lexer, parser and syntax tree
-│   ├── croft_std/         # Standard contexts written in Croft, and their adapters' C
+│   ├── croft_std/         # Standard modules written in Croft, and their adapters' C
 │   ├── croft_analysis/    # Merging files, name resolution and type checking
 │   ├── croft_codegen/     # C89 generation for one target
 │   ├── croft_format/      # The formatter, croft fmt

@@ -6,7 +6,7 @@ This repository contains the source code for Croft: its compiler, standard libra
 language server.
 
 ```croft
-context Snake
+module snake
 
 // A cell of the grid, counted from the top left.
 value Position {
