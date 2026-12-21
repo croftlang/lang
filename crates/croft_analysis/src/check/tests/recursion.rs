@@ -8,7 +8,7 @@ use super::{assert_error, dungeon, errors};
 #[test]
 fn reports_a_function_that_calls_itself() {
     assert_error(
-        &dungeon("fn down(n: Int): Int = {\n  if n <= 0 {\n    0\n  }\n  1 + down(n - 1)\n}"),
+        &dungeon("fn down(n: Int): Int {\n  if n <= 0 {\n    0\n  }\n  1 + down(n - 1)\n}"),
         "function `down` calls itself, so the stack it needs has no known size, \
          and every program's stack needs one; use a loop instead",
     );
@@ -17,7 +17,7 @@ fn reports_a_function_that_calls_itself() {
 #[test]
 fn reports_functions_that_call_each_other_once() {
     assert_error(
-        &dungeon("fn odd(n: Int): Bool = n != 0 && even(n - 1)\nfn even(n: Int): Bool = n == 0 || odd(n - 1)"),
+        &dungeon("fn odd(n: Int): Bool { n != 0 && even(n - 1) }\nfn even(n: Int): Bool { n == 0 || odd(n - 1) }"),
         "function `odd` goes round in a circle: `odd` calls `even`, which calls `odd`, \
          so the stack they need has no known size, and every program's stack needs one; \
          use a loop in one of them instead",
@@ -27,9 +27,9 @@ fn reports_functions_that_call_each_other_once() {
 #[test]
 fn reports_only_the_circle_and_not_what_calls_it() {
     let source = dungeon(
-        "fn start(n: Int): Bool = odd(n)\n\
-         fn odd(n: Int): Bool = n != 0 && even(n - 1)\n\
-         fn even(n: Int): Bool = n == 0 || odd(n - 1)",
+        "fn start(n: Int): Bool { odd(n) }\n\
+         fn odd(n: Int): Bool { n != 0 && even(n - 1) }\n\
+         fn even(n: Int): Bool { n == 0 || odd(n - 1) }",
     );
 
     assert_error(
@@ -43,9 +43,9 @@ fn reports_only_the_circle_and_not_what_calls_it() {
 #[test]
 fn accepts_functions_that_share_what_they_call() {
     let source = dungeon(
-        "fn twice(n: Int): Int = double(n) + double(n)\n\
-         fn double(n: Int): Int = add(n, n)\n\
-         fn add(a: Int, b: Int): Int = a + b",
+        "fn twice(n: Int): Int { double(n) + double(n) }\n\
+         fn double(n: Int): Int { add(n, n) }\n\
+         fn add(a: Int, b: Int): Int { a + b }",
     );
 
     assert_eq!(errors(&source), Vec::<String>::new());
@@ -55,7 +55,7 @@ fn accepts_functions_that_share_what_they_call() {
 fn reports_an_io_function_that_calls_itself() {
     let source = dungeon(
         "@io\n\
-         fn down(n: Int): Int = {\nif n <= 0 {\n  0\n}\ndown(n - 1)\n}",
+         fn down(n: Int): Int {\nif n <= 0 {\n  0\n}\ndown(n - 1)\n}",
     );
 
     assert_error(
@@ -67,7 +67,7 @@ fn reports_an_io_function_that_calls_itself() {
 
 #[test]
 fn finds_a_call_inside_a_lambda() {
-    let source = dungeon("fn total(items: List<Int>): Int = items.count(i -> total([i]) > 0)");
+    let source = dungeon("fn total(items: List<Int>): Int { items.count(i -> total([i]) > 0) }");
 
     assert_error(
         &source,
@@ -79,8 +79,8 @@ fn finds_a_call_inside_a_lambda() {
 #[test]
 fn reports_a_circle_through_a_parameter_constraint() {
     let source = dungeon(
-        "fn halve(n: Int where Halves): Int = n / 2\n\
-         constraint Halves(n: Int) = halve(n) >= 0",
+        "fn halve(n: Int & Halves): Int { n / 2 }\n\
+         constraint Halves(n: Int) { halve(n) >= 0 }",
     );
 
     assert_error(
@@ -94,9 +94,9 @@ fn reports_a_circle_through_a_parameter_constraint() {
 #[test]
 fn reports_a_circle_through_a_value_made_with_a_field_constraint() {
     let source = dungeon(
-        "fn spot(x: Int): Spot = Spot { x }\n\
-         value Spot { x: Int where Near }\n\
-         constraint Near(x: Int) = spot(x - 1).x < 10",
+        "fn spot(x: Int): Spot { Spot { x } }\n\
+         struct Spot { x: Int & Near }\n\
+         constraint Near(x: Int) { spot(x - 1).x < 10 }",
     );
 
     assert_error(
@@ -110,9 +110,9 @@ fn reports_a_circle_through_a_value_made_with_a_field_constraint() {
 #[test]
 fn reports_a_circle_through_a_variant_made_with_a_field_constraint() {
     let source = dungeon(
-        "enum Shape {\n  Dot(x: Int where Fine)\n  Empty\n}\n\
-         constraint Fine(x: Int) = x < 3 || make(x - 1) == Shape.Empty\n\
-         fn make(x: Int): Shape = Shape.Dot(x: x)",
+        "enum Shape {\n  Dot(x: Int & Fine)\n  Empty\n}\n\
+         constraint Fine(x: Int) { x < 3 || make(x - 1) == Shape.Empty }\n\
+         fn make(x: Int): Shape { Shape.Dot(x: x) }",
     );
 
     assert_error(
@@ -126,9 +126,9 @@ fn reports_a_circle_through_a_variant_made_with_a_field_constraint() {
 #[test]
 fn reports_a_generic_function_that_calls_itself_once() {
     let source = dungeon(
-        "fn last<T>(items: List<T>): Option<T> = last(items)\n\
-         fn a(): Option<Int> = last([1])\n\
-         fn b(): Option<String> = last([\"x\"])",
+        "fn last<T>(items: List<T>): Option<T> { last(items) }\n\
+         fn a(): Option<Int> { last([1]) }\n\
+         fn b(): Option<String> { last([\"x\"]) }",
     );
 
     assert_error(
@@ -140,7 +140,7 @@ fn reports_a_generic_function_that_calls_itself_once() {
 
 #[test]
 fn reports_a_constant_that_calls_a_function_that_uses_it() {
-    let source = dungeon("const START: Int = next(1)\nfn next(x: Int): Int = x + START");
+    let source = dungeon("const START: Int = next(1)\nfn next(x: Int): Int { x + START }");
 
     assert_error(
         &source,
@@ -151,7 +151,7 @@ fn reports_a_constant_that_calls_a_function_that_uses_it() {
 
 #[test]
 fn reports_a_function_without_end_that_a_constant_calls_at_the_function() {
-    let source = dungeon("const A: Int = f(1)\nfn f(x: Int): Int = f(x + 1)");
+    let source = dungeon("const A: Int = f(1)\nfn f(x: Int): Int { f(x + 1) }");
 
     assert_error(
         &source,
@@ -163,10 +163,10 @@ fn reports_a_function_without_end_that_a_constant_calls_at_the_function() {
 #[test]
 fn names_a_function_from_another_context_in_full() {
     let source = "module front\n\
-                  @export fn ping(n: Int): Int = back.pong(n)\n\
+                  @export fn ping(n: Int): Int { back.pong(n) }\n\
                   \n\
                   module back\n\
-                  @export fn pong(n: Int): Int = front.ping(n)\n\
+                  @export fn pong(n: Int): Int { front.ping(n) }\n\
                   ";
 
     assert_error(

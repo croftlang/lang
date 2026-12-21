@@ -8,9 +8,9 @@ use super::{check_files, errors};
 const DUNGEON: &str = "module dungeon\n\
      import { print } from std.console\n\
      @export\n@port\nfn pressed(): Int\n\
-     value RoomId: Int\n\
-     @export\nvalue Moved { to: Int }\n\
-     @export\n@io\nfn greet(): Unit = print(\"hello\")\n";
+     struct RoomId: Int\n\
+     @export\nstruct Moved { to: Int }\n\
+     @export\n@io\nfn greet(): Unit { print(\"hello\") }\n";
 
 /// The errors in `DUNGEON` and `main`, checked as one program.
 fn program(main: &str) -> Vec<String> {
@@ -24,7 +24,7 @@ fn program(main: &str) -> Vec<String> {
 /// has `body`.
 fn game(imports: &str, body: &str) -> Vec<String> {
     program(&format!(
-        "module game\n{imports}\n@io\nfn run(): Unit = {{\n{body}\n}}\n"
+        "module game\n{imports}\n@io\nfn run(): Unit {{\n{body}\n}}\n"
     ))
 }
 
@@ -65,7 +65,7 @@ fn checks_what_an_import_brings_in_from_a_module() {
 fn calls_a_standard_port_from_its_standard_module() {
     let notes = "module notes\n\
          import { FileError, read, write } from std.files\n\
-         @io\nfn run(): Result<Unit, FileError> = {\n\
+         @io\nfn run(): Result<Unit, FileError> {\n\
          let data = read(\"notes.txt\", 4096)?\nwrite(\"copy.txt\", data)\n}\n";
 
     assert_eq!(errors(notes), Vec::<String>::new());
@@ -75,11 +75,11 @@ fn calls_a_standard_port_from_its_standard_module() {
 fn uses_a_name_given_with_as_in_place_of_the_declared_one() {
     let scoring = "module scoring\n\
          import { Moved as Step, greet as welcome } from dungeon\n\
-         @io\nfn run(): Unit = welcome()\n\
-         fn to(moved: Step): Int = moved.to\n";
+         @io\nfn run(): Unit { welcome() }\n\
+         fn to(moved: Step): Int { moved.to }\n";
     assert!(check_files(&[DUNGEON, scoring]).is_ok());
 
-    let declared = scoring.replace("= welcome()", "= greet()");
+    let declared = scoring.replace("{ welcome() }", "{ greet() }");
     let found = check_files(&[DUNGEON, &declared]).err().unwrap();
     assert_eq!(
         found,

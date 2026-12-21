@@ -4,12 +4,12 @@ use super::{assert_error, errors};
 
 const NOTES: &str = "module notes\n\
      import { FileError, NotFound, read, read_part, size, write } from std.files\n\
-     @export\n@io\nfn run(): Result<Unit, FileError> = {\n\
+     @export\n@io\nfn run(): Result<Unit, FileError> {\n\
          let data = read(\"notes.txt\", 4096)?\n\
          write(\"copy.txt\", data)\n\
      } \n\
      \n\
-     module program\nimport { run } from notes\nimport { FileError } from std.files\n@io\nfn main(): Result<Unit, FileError> = run()\n";
+     module program\nimport { run } from notes\nimport { FileError } from std.files\n@io\nfn main(): Result<Unit, FileError> { run() }\n";
 
 #[test]
 fn joins_a_standard_context_when_it_is_imported() {
@@ -109,9 +109,9 @@ fn dice(roll: &str) -> String {
     format!(
         "module dice\n\
          import {{ between }} from std.random\n\
-         @export\n@io\nfn run(sides: Int): Int = {{\n{roll}\n}} \n\
+         @export\n@io\nfn run(sides: Int): Int {{\n{roll}\n}} \n\
          \n\
-         module program\nimport {{ run }} from dice\n@io\nfn main(): Unit = {{\nrun(6)\nUnit\n}}\n"
+         module program\nimport {{ run }} from dice\n@io\nfn main(): Unit {{\nrun(6)\nUnit\n}}\n"
     )
 }
 
@@ -127,12 +127,12 @@ fn joins_std_random_when_it_is_imported() {
 fn reports_a_known_low_above_high() {
     assert_error(
         &dice("between(6, 1)"),
-        "`between(6, 1)` breaks `low <= high`",
+        "`between` is given `1` for `high`, which breaks `AtLeast(low)`, with `low` given `6`",
     );
 
     assert_error(
         &dice("let low = 7\nbetween(low, 6)"),
-        "`between(7, 6)` breaks `low <= high`",
+        "`between` is given `6` for `high`, which breaks `AtLeast(low)`, with `low` given `7`",
     );
 
     assert_eq!(errors(&dice("between(sides, 1)")), Vec::<String>::new());
@@ -143,9 +143,9 @@ fn calendar(date: &str) -> String {
     format!(
         "module calendar\n\
          import {{ Date }} from std.time\n\
-         @export\nfn due(): Date = {date}\n\
+         @export\nfn due(): Date {{ {date} }}\n\
          \n\
-         module program\nimport {{ due }} from calendar\nfn run(): Unit = {{\ndue()\nUnit\n}} \n"
+         module program\nimport {{ due }} from calendar\nfn run(): Unit {{\ndue()\nUnit\n}} \n"
     )
 }
 
@@ -183,7 +183,7 @@ fn adding_days(date: &str, days: &str) -> String {
     format!(
         "module calendar\n\
          import {{ Date, add_days }} from std.time\n\
-         fn later(): Int = add_days({date}, {days}).year\n\
+         fn later(): Int {{ add_days({date}, {days}).year }}\n\
          "
     )
 }
@@ -207,11 +207,11 @@ fn games(year: &str) -> String {
     format!(
         "module calendar\n\
          import {{ Date, DayInMonth, is_leap_year }} from std.time\n\
-         constraint LeapYear(year: Int) = is_leap_year(year)\n\
-         value Games {{\n year: Int where LeapYear\n opening: Date where DayInMonth\n}}\n\
-         @export\nfn held(): Games = Games {{ year: {year}, opening: Date {{ year: 2024, month: 7, day: 26 }} }}\n\
+         constraint LeapYear(year: Int) {{ is_leap_year(year) }}\n\
+         struct Games {{\n year: Int & LeapYear\n opening: Date & DayInMonth\n}}\n\
+         @export\nfn held(): Games {{ Games {{ year: {year}, opening: Date {{ year: 2024, month: 7, day: 26 }} }} }}\n\
          \n\
-         module program\nimport {{ held }} from calendar\nfn run(): Unit = {{\nheld()\nUnit\n}} \n"
+         module program\nimport {{ held }} from calendar\nfn run(): Unit {{\nheld()\nUnit\n}} \n"
     )
 }
 

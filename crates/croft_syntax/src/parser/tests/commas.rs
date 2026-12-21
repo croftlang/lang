@@ -5,8 +5,8 @@ use crate::ast::ContextItem;
 
 #[test]
 fn reads_a_comma_after_an_invariant_and_after_a_constraint() {
-    let source = "module shop\nvalue Spot {\nx: Int where Range(0, 9),\ninvariant Inside,\n\
-                  y: Int where Range(0, 9), Even,\n}\n";
+    let source = "module shop\nstruct Spot {\nx: Int & Range(0, 9),\ninvariant Inside,\n\
+                  y: Int & Range(0, 9) & Even,\n}\n";
     let file = parse_ok(source);
 
     let [ContextItem::Value(spot)] = &only_context(&file).items[..] else {
@@ -20,7 +20,7 @@ fn reads_a_comma_after_an_invariant_and_after_a_constraint() {
 
 #[test]
 fn still_reads_a_constraint_on_the_line_after_a_comma() {
-    let file = parse_ok("module shop\nvalue Spot {\nx: Int where Range(0, 9),\n  Even\n}\n");
+    let file = parse_ok("module shop\nstruct Spot {\nx: Int & Range(0, 9) & Even\n}\n");
 
     let [ContextItem::Value(spot)] = &only_context(&file).items[..] else {
         panic!("expected one value");
@@ -31,7 +31,7 @@ fn still_reads_a_constraint_on_the_line_after_a_comma() {
 
 #[test]
 fn reads_a_comma_after_each_member_of_an_enum() {
-    let source = "module shop\nenum Fault {\ninclude Shelf.Error,\nJammed(turns: Int),\n}\n";
+    let source = "module shop\nenum Fault {\n..Shelf.Error,\nJammed(turns: Int),\n}\n";
     let file = parse_ok(source);
     let items = &only_context(&file).items;
 
@@ -44,41 +44,38 @@ fn reads_a_comma_after_each_member_of_an_enum() {
 }
 
 #[test]
-fn reads_a_comma_after_each_line_of_a_contract() {
-    let source = "module shop\nfn sell(from: Int, to: Int) {\nfrom != to,\nto where Range(0, 9),\n\
-                  from where Range(0, 9),\n} = Unit,\nfn count() = 1,\n";
+fn reads_a_comma_after_each_constraint_argument() {
+    let source = "module shop\nfn sell(from: Int & Range(0, 9,), to: Int & Range(0, 9) & AtLeast(from),) {\n  Unit\n}\n";
     let file = parse_ok(source);
 
-    let [ContextItem::Function(sell), ContextItem::Function(_)] = &only_context(&file).items[..]
-    else {
-        panic!("expected two functions");
+    let [ContextItem::Function(sell)] = &only_context(&file).items[..] else {
+        panic!("expected a function");
     };
 
     let parameters = sell.parameters.as_ref().expect("parameters");
 
-    assert_eq!(sell.preconditions.len(), 1);
     assert_eq!(parameters[0].constraints.len(), 1);
-    assert_eq!(parameters[1].constraints.len(), 1);
+    assert_eq!(parameters[1].constraints.len(), 2);
 }
 
 #[test]
 fn reads_a_comma_after_each_declaration_of_a_context() {
-    let file = parse_ok("module shop\nconst MOST: Int = 9,\nvalue Spot { x: Int },\n");
+    let file = parse_ok("module shop\nconst MOST: Int = 9,\nstruct Spot { x: Int },\n");
     assert_eq!(only_context(&file).items.len(), 2);
 
-    let file = parse_ok("module shop\n\nconst MOST: Int = 9,\nvalue Spot { x: Int },\n");
+    let file = parse_ok("module shop\n\nconst MOST: Int = 9,\nstruct Spot { x: Int },\n");
     assert_eq!(only_context(&file).items.len(), 2);
 }
 
 #[test]
 fn needs_a_comma_between_fields_on_the_same_line() {
     assert_eq!(
-        parse_error("module race\nvalue Speed { x: Int  y: Int }\n"),
-        "fields on the same line are separated by commas: `value Speed { x: Int, y: Int }`"
+        parse_error("module race\nstruct Speed { x: Int  y: Int }\n"),
+        "fields on the same line are separated by commas: `struct Speed { x: Int, y: Int }`"
     );
     assert_eq!(
-        parse_error("module race\nerror Blocked { reason: String  at: Int }\n"),
-        "fields on the same line are separated by commas: `error Blocked { reason: String, at: Int }`"
+        parse_error("module race\nstruct Blocked { reason: String  at: Int }\n"),
+        "fields on the same line are separated by commas: `struct Blocked { reason: String, at: Int }`"
     );
 }
 
@@ -93,7 +90,7 @@ fn needs_a_comma_between_variant_fields_and_patterns_on_the_same_line() {
         "variants on the same line are separated by commas: `enum Item { Coins, Flask }`"
     );
     assert_eq!(
-        parse_error("module loot\nfn worth(item: Item): Int = match item {\n  Coins(count extra) -> count\n}\n"),
+        parse_error("module loot\nfn worth(item: Item): Int {\n  match item {\n    Coins(count extra) -> count\n  }\n}\n"),
         "patterns on the same line are separated by commas: `Coins(count, extra) -> count`"
     );
 }
@@ -101,23 +98,24 @@ fn needs_a_comma_between_variant_fields_and_patterns_on_the_same_line() {
 #[test]
 fn needs_a_comma_between_other_items_on_the_same_line() {
     assert_eq!(
-        parse_error("module loot\nfn worth(item: Item): Int = match item { Coins -> 1  Flask -> 2 }\n"),
-        "arms on the same line are separated by commas: `fn worth(item: Item): Int = match item { Coins -> 1, Flask -> 2 }`"
+        parse_error("module loot\nfn worth(item: Item): Int { match item { Coins -> 1  Flask -> 2 } }\n"),
+        "arms on the same line are separated by commas: `fn worth(item: Item): Int { match item { Coins -> 1, Flask -> 2 } }`"
     );
     assert_eq!(
         parse_error("module loot\nimport { Item  Coins } from Bank\n"),
         "names on the same line are separated by commas: `import { Item, Coins } from Bank`"
     );
     assert_eq!(
-        parse_error("module loot\nfn spot(): Spot = Spot { x: 1  y: 2 }\n"),
-        "fields on the same line are separated by commas: `fn spot(): Spot = Spot { x: 1, y: 2 }`"
+        parse_error("module loot\nfn spot(): Spot { Spot { x: 1  y: 2 } }\n"),
+        "fields on the same line are separated by commas: `fn spot(): Spot { Spot { x: 1, y: 2 } }`"
     );
 }
 
 #[test]
 fn adds_the_missing_commas() {
-    let source = "module race\nvalue Speed { x: Int  y: Int   z: Int }\nenum Gear { Low  High }\n";
-    let expected = "module race\nvalue Speed { x: Int, y: Int, z: Int }\nenum Gear { Low, High }\n";
+    let source = "module race\nstruct Speed { x: Int  y: Int   z: Int }\nenum Gear { Low  High }\n";
+    let expected =
+        "module race\nstruct Speed { x: Int, y: Int, z: Int }\nenum Gear { Low, High }\n";
 
     assert_eq!(crate::add_missing_commas(source), expected);
 }

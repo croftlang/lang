@@ -5,7 +5,7 @@ use crate::ast::{Expr, ExprKind, InterpolatedPart};
 
 /// The value of `fn test(): String = <value>`.
 fn value(source: &str) -> Expr {
-    function_body(&format!("fn test(): String = {source}"))
+    function_body(&format!("fn test(): String {{ {source} }}"))
 }
 
 /// The parts of the string `source`, each text as written in quotes and
@@ -119,9 +119,9 @@ fn puts_a_value_where_it_was_written() {
 
 #[test]
 fn names_the_close_of_a_value_that_ends_early() {
-    let source = "module test\nfn test(): String = \"a {n +}\"\n";
+    let source = "module test\nfn test(): String { \"a {n +}\" }\n";
     assert_eq!(parse_error(source), "expected an expression, found `}`");
 
-    let source = "module test\nfn test(): String = \"a {n m}\"\n";
+    let source = "module test\nfn test(): String { \"a {n m}\" }\n";
     assert_eq!(parse_error(source), "expected `}`, found `m`");
 }

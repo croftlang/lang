@@ -30,17 +30,17 @@ fn target_at(analysis: &Analysis, line: u32, column: u32) -> Option<(String, Sym
 /// A dungeon with a `Room` value, for the reference tests.
 const ROOM: &str = "\
 module dungeon
-    value RoomId: Int where Range(1, 20)
-    value Room {
+    struct RoomId: Int & Range(1, 20)
+    struct Room {
         id: RoomId
         lives: Int
     }
-    error NotFound
-    fn heal(room: Room, amount: Int): Room = {
+    struct NotFound {}
+    fn heal(room: Room, amount: Int): Room {
         let more = room.lives + amount
         Room { id: room.id, lives: more }
     }
-    fn first(): NotFound = NotFound
+    fn first(): NotFound { NotFound {} }
 ";
 
 #[test]
@@ -91,7 +91,7 @@ fn notes_where_locals_are_bound_and_used() {
 #[test]
 fn keeps_what_it_learned_when_there_are_errors() {
     let analysis = analyze_source(
-        "module dungeon\n    value Position { x: Missing }\n    value Size { w: Int }\n",
+        "module dungeon\n    struct Position { x: Missing }\n    struct Size { w: Int }\n",
     );
 
     assert_eq!(analysis.diagnostics.len(), 1);
@@ -102,15 +102,15 @@ fn keeps_what_it_learned_when_there_are_errors() {
 fn notes_fields_and_port_functions() {
     let source = "\
 module dungeon
-value Position {
+struct Position {
     x: Int
     y: Int
 }
 @port
 fn draw(at: Position): Unit
-fn right(at: Position): Position = Position { x: at.x + 1, y: at.y }
+fn right(at: Position): Position { Position { x: at.x + 1, y: at.y } }
 @io
-fn run(at: Position): Unit = {
+fn run(at: Position): Unit {
     draw(at)
 }
 ";

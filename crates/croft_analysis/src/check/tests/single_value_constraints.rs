@@ -9,18 +9,18 @@ use super::{assert_error, errors};
 fn tiles(extra: &str) -> String {
     format!(
         "module shapes\n\
-         value Tile: Int where Range(32, 191)\n\
-         constraint OwnTile(tile: Tile) = tile.value >= 128\n\
+         struct Tile: Int & Range(32, 191)\n\
+         constraint OwnTile(tile: Tile) {{ tile.value >= 128 }}\n\
          const A: Tile = 65\n\
          const BRICK: Tile = 128\n\
-         fn take(tile: Tile where OwnTile): Int = tile.value\n\
+         fn take(tile: Tile & OwnTile): Int {{ tile.value }}\n\
          {extra}\n"
     )
 }
 
 #[test]
 fn a_single_value_made_from_a_number_is_checked_at_a_parameter() {
-    let source = tiles("fn run(): Int = take(Tile(65))");
+    let source = tiles("fn run(): Int { take(Tile(65)) }");
 
     assert_error(
         &source,
@@ -30,7 +30,7 @@ fn a_single_value_made_from_a_number_is_checked_at_a_parameter() {
 
 #[test]
 fn a_single_value_constant_is_checked_at_a_parameter() {
-    let source = tiles("fn run(): Int = take(A)");
+    let source = tiles("fn run(): Int { take(A) }");
 
     assert_error(
         &source,
@@ -40,7 +40,7 @@ fn a_single_value_constant_is_checked_at_a_parameter() {
 
 #[test]
 fn a_single_value_that_keeps_the_constraint_is_accepted() {
-    let source = tiles("fn run(): Int = take(BRICK) + take(Tile(BRICK.value + 1))");
+    let source = tiles("fn run(): Int { take(BRICK) + take(Tile(BRICK.value + 1)) }");
 
     assert_eq!(errors(&source), Vec::<String>::new());
 }
@@ -48,8 +48,8 @@ fn a_single_value_that_keeps_the_constraint_is_accepted() {
 #[test]
 fn a_single_value_is_checked_at_a_field() {
     let source = tiles(
-        "value Cell {\n tile: Tile where OwnTile\n}\n\
-         fn cell(): Cell = Cell { tile: Tile(65) }",
+        "struct Cell {\n tile: Tile & OwnTile\n}\n\
+         fn cell(): Cell { Cell { tile: Tile(65) } }",
     );
 
     assert_error(
@@ -60,7 +60,7 @@ fn a_single_value_is_checked_at_a_field() {
 
 #[test]
 fn a_single_value_is_checked_at_a_let() {
-    let source = tiles("fn run(): Int = {\n let tile: Tile where OwnTile = A\n tile.value\n}");
+    let source = tiles("fn run(): Int {\n let tile: Tile & OwnTile = A\n tile.value\n}");
 
     assert_eq!(
         errors(&source),
@@ -71,8 +71,8 @@ fn a_single_value_is_checked_at_a_let() {
 #[test]
 fn a_single_value_is_checked_at_a_result() {
     let source = tiles(
-        "fn own(number: Int): Tile where OwnTile = Tile(number)\n\
-         fn run(): Int = own(65).value",
+        "fn own(number: Int): Tile & OwnTile { Tile(number) }\n\
+         fn run(): Int { own(65).value }",
     );
 
     assert_error(&source, "`own(65)` gives back `65`, which breaks `OwnTile`");
@@ -81,11 +81,11 @@ fn a_single_value_is_checked_at_a_result() {
 #[test]
 fn a_single_value_is_checked_at_a_port_function() {
     let source = "module shapes\n\
-                  value Tile: Int where Range(32, 191)\n\
-                  constraint OwnTile(tile: Tile) = tile.value >= 128\n\
+                  struct Tile: Int & Range(32, 191)\n\
+                  constraint OwnTile(tile: Tile) { tile.value >= 128 }\n\
                   const A: Tile = 65\n\
-                  @port\nfn load_tile(tile: Tile where OwnTile)\n@io\n\
-                  fn run() = {\n\
+                  @port\nfn load_tile(tile: Tile & OwnTile)\n@io\n\
+                  fn run() {\n\
                   load_tile(A)\n}\n";
 
     assert_error(
@@ -97,9 +97,9 @@ fn a_single_value_is_checked_at_a_port_function() {
 #[test]
 fn a_single_value_compared_with_another_is_worked_out() {
     let source = tiles(
-        "constraint NotBrick(tile: Tile) = tile != BRICK\n\
-         fn place(tile: Tile where NotBrick): Int = tile.value\n\
-         fn run(): Int = place(Tile(128)) + place(A)",
+        "constraint NotBrick(tile: Tile) { tile != BRICK }\n\
+         fn place(tile: Tile & NotBrick): Int { tile.value }\n\
+         fn run(): Int { place(Tile(128)) + place(A) }",
     );
 
     assert_eq!(

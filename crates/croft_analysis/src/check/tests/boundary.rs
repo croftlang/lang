@@ -12,23 +12,23 @@ fn with_adapter(adapters: &str) -> String {
     dungeon(&format!(
         "{SCREEN}\nmodule test_screen\nimport {{ Position }} from dungeon\n\n{adapters}"
     ))
-    .replacen("value Position", "@export\nvalue Position", 1)
+    .replacen("struct Position", "@export\nstruct Position", 1)
 }
 
 #[test]
 fn checks_adapters_fit_their_port() {
-    let complete = "@adapter(dungeon.clear)\nfn clear(): Unit = Unit\n\
-                    @adapter(dungeon.draw)\nfn draw(at: Position): Unit = Unit";
+    let complete = "@adapter(dungeon.clear)\nfn clear(): Unit { Unit }\n\
+                    @adapter(dungeon.draw)\nfn draw(at: Position): Unit { Unit }";
     assert_eq!(errors(&with_adapter(complete)), Vec::<String>::new());
 
-    let extra = format!("{complete}\n@adapter(dungeon.beep)\nfn beep(): Unit = Unit");
+    let extra = format!("{complete}\n@adapter(dungeon.beep)\nfn beep(): Unit {{ Unit }}");
 
     assert_error(
         &with_adapter(&extra),
         "can't find a port named `dungeon.beep`",
     );
 
-    let wrong = "@adapter(dungeon.draw)\nfn draw(): Unit = Unit";
+    let wrong = "@adapter(dungeon.draw)\nfn draw(): Unit { Unit }";
 
     assert_error(
         &with_adapter(wrong),
@@ -38,11 +38,11 @@ fn checks_adapters_fit_their_port() {
 
 #[test]
 fn checks_only_io_functions_call_ports() {
-    let source = dungeon(&format!("{SCREEN}\n@io\nfn run(): Unit = clear()"));
+    let source = dungeon(&format!("{SCREEN}\n@io\nfn run(): Unit {{ clear() }}"));
     assert_eq!(errors(&source), Vec::<String>::new());
 
     assert_error(
-        &dungeon(&format!("{SCREEN}\nfn run(): Unit = clear()")),
+        &dungeon(&format!("{SCREEN}\nfn run(): Unit {{ clear() }}")),
         "`run` calls `clear`, a port, so it needs `@io`",
     );
 }
@@ -50,7 +50,7 @@ fn checks_only_io_functions_call_ports() {
 #[test]
 fn checks_export_and_import() {
     let scoring = |names: &str| format!("module scoring\nimport {{ {names} }} from dungeon\n");
-    let dungeon = dungeon("").replacen("value RoomId", "@export value RoomId", 1);
+    let dungeon = dungeon("").replacen("struct RoomId", "@export struct RoomId", 1);
     let checked = |names: &str| super::check_files(&[&dungeon, &scoring(names)]);
     assert!(checked("RoomId").is_ok());
 
@@ -60,46 +60,33 @@ fn checks_export_and_import() {
     );
 }
 
-/// A port function `roll` with `contract` as its contract, and a function
+/// A port function `roll` whose `high` takes `constraint`, and a function
 /// that calls it with `call`.
-fn with_contract(contract: &str, call: &str) -> String {
+fn port_with(constraint: &str, call: &str) -> String {
     dungeon(&format!(
-        "@port\nfn roll(low: Int, high: Int): Int {{\n{contract}\n}}\n@io\n\
-         fn run(): Int = {call} "
+        "constraint AtLeast(n: Int, low: Int) {{ n >= low }}\n\
+         @port\nfn roll(low: Int, high: Int & {constraint}): Int\n@io\n\
+         fn run(): Int {{ {call} }} "
     ))
 }
 
+/// A port's parameter constraints are checked at each call, reading the
+/// parameters before them.
 #[test]
-fn checks_a_port_contract_at_each_call() {
+fn checks_a_port_constraint_at_each_call() {
     assert_eq!(
-        errors(&with_contract("low <= high", "roll(1, 6)")),
+        errors(&port_with("AtLeast(low)", "roll(1, 6)")),
         Vec::<String>::new()
     );
 
     assert_error(
-        &with_contract("low <= high", "roll(6, 1)"),
-        "`roll(6, 1)` breaks `low <= high`",
+        &port_with("AtLeast(low)", "roll(6, 1)"),
+        "`roll` is given `1` for `high`, which breaks `AtLeast(low)`, with `low` given `6`",
     );
 
     assert_error(
-        &with_contract("low + 1", "roll(1, 6)"),
-        "expected `Bool`, found `Int`",
-    );
-
-    assert_error(
-        &with_contract("missing > 0", "roll(1, 6)"),
+        &port_with("AtLeast(missing)", "roll(1, 6)"),
         "can't find `missing` here",
-    );
-}
-
-#[test]
-fn checks_a_port_contract_only_holds() {
-    let source = with_contract("low <= high or Reversed", "roll(1, 6)")
-        .replace("@port", "error Reversed\n@port");
-
-    assert_error(
-        &source,
-        "a port's contract line must hold, so `roll` can't fail with `Reversed`; give it a `Result` its adapter fails with",
     );
 }
 
@@ -107,8 +94,8 @@ fn checks_a_port_contract_only_holds() {
 #[test]
 fn checks_a_known_argument_against_a_port_parameter() {
     let source = dungeon(
-        "@port\nfn roll(sides: Int where Range(2, 20)): Int\n@io\n\
-         fn run(): Int = roll(1) ",
+        "@port\nfn roll(sides: Int & Range(2, 20)): Int\n@io\n\
+         fn run(): Int { roll(1) } ",
     );
 
     assert_error(
@@ -121,8 +108,8 @@ fn checks_a_known_argument_against_a_port_parameter() {
 #[test]
 fn checks_a_port_parameter_constraint_that_reads_another_parameter() {
     let source = dungeon(
-        "@port\nfn between(low: Int, high: Int where Range(low, 99)): Int\n@io\n\
-         fn run(): Int = between(6, 1) ",
+        "@port\nfn between(low: Int, high: Int & Range(low, 99)): Int\n@io\n\
+         fn run(): Int { between(6, 1) } ",
     );
 
     assert_error(
@@ -136,11 +123,11 @@ fn checks_a_port_parameter_constraint_that_reads_another_parameter() {
 #[test]
 fn lets_a_context_name_its_own_types_with_its_name_in_front() {
     let source = dungeon(
-        "value Box<T> { item: T }\n\
-         error Lost\n\
-         enum Problem {\n include dungeon.Lost\n }\n\
-         fn far(at: dungeon.Position): dungeon.Position = at\n\
-         fn total(): Int = {\n\
+        "struct Box<T> { item: T }\n\
+         struct Lost {}\n\
+         enum Problem {\n ..dungeon.Lost\n }\n\
+         fn far(at: dungeon.Position): dungeon.Position { at }\n\
+         fn total(): Int {\n\
              let p: dungeon.Position = far(Position { x: 1, y: 2 })\n\
              let b: dungeon.Box<dungeon.Position> = Box { item: p }\n\
              b.item.x\n\
@@ -154,27 +141,27 @@ fn lets_a_context_name_its_own_types_with_its_name_in_front() {
 /// name, and the port's.
 #[test]
 fn checks_the_types_an_adapter_operation_writes() {
-    let written = "@adapter(dungeon.clear)\nfn clear(): Unit = Unit\n\
-                   @adapter(dungeon.draw)\nfn draw(at: Position): Unit = Unit";
+    let written = "@adapter(dungeon.clear)\nfn clear(): Unit { Unit }\n\
+                   @adapter(dungeon.draw)\nfn draw(at: Position): Unit { Unit }";
     assert_eq!(errors(&with_adapter(written)), Vec::<String>::new());
 
     assert_error(
-        &with_adapter("@adapter(dungeon.draw)\nfn draw(at: Spot): Unit = Unit"),
+        &with_adapter("@adapter(dungeon.draw)\nfn draw(at: Spot): Unit { Unit }"),
         "can't find a type named `Spot`",
     );
 
     assert_error(
-        &with_adapter("@adapter(dungeon.clear)\nfn clear(): List<Spot> = []"),
+        &with_adapter("@adapter(dungeon.clear)\nfn clear(): List<Spot> { [] }"),
         "can't find a type named `Spot`",
     );
 
     assert_error(
-        &with_adapter("@adapter(dungeon.clear)\nfn clear(): Int = 1"),
+        &with_adapter("@adapter(dungeon.clear)\nfn clear(): Int { 1 }"),
         "`clear` gives back `Unit` in port function `dungeon.clear`, found `Int`",
     );
 
     assert_error(
-        &with_adapter("@adapter(dungeon.draw)\nfn draw(at: Int): Unit = Unit"),
+        &with_adapter("@adapter(dungeon.draw)\nfn draw(at: Int): Unit { Unit }"),
         "`at` is `Position` in port function `dungeon.draw`, found `Int`",
     );
 }
@@ -183,9 +170,9 @@ fn checks_the_types_an_adapter_operation_writes() {
 /// one the adapter can write.
 #[test]
 fn an_adapter_writes_only_types_its_context_can_name() {
-    let engine = "module engine\n@export\nvalue Verb { id: String }\n@export\n@port\nfn verbs(): List<Verb>\n";
+    let engine = "module engine\n@export\nstruct Verb { id: String }\n@export\n@port\nfn verbs(): List<Verb>\n";
 
-    let game = "module game\n\n@adapter(engine.verbs)\nfn verbs(): List<Verb> = []\n";
+    let game = "module game\n\n@adapter(engine.verbs)\nfn verbs(): List<Verb> { [] }\n";
 
     let found = super::check_files(&[engine, game])
         .err()
@@ -196,10 +183,10 @@ fn an_adapter_writes_only_types_its_context_can_name() {
 /// A type an adapter writes is recorded, so editors show it and go to it.
 #[test]
 fn records_the_types_an_adapter_operation_writes() {
-    let engine = "module engine\n@export\nvalue Verb { id: String }\n@export\n@port\nfn verbs(): List<Verb>\n";
+    let engine = "module engine\n@export\nstruct Verb { id: String }\n@export\n@port\nfn verbs(): List<Verb>\n";
 
     let game = "module game\nimport { Verb } from engine\n\n\
-                @adapter(engine.verbs)\nfn verbs(): List<Verb> = []\n";
+                @adapter(engine.verbs)\nfn verbs(): List<Verb> { [] }\n";
 
     let files = [engine, game]
         .iter()
@@ -225,38 +212,29 @@ fn records_the_types_an_adapter_operation_writes() {
     assert_eq!(in_adapter.target.context, "engine");
 }
 
-/// An adapter fills in a port function, so its constraints belong on the
-/// port, where callers can see them. A contract block on the adapter would
-/// never be checked.
+/// A parameter's constraints read only the parameters before it.
 #[test]
-fn an_adapter_operation_has_no_contract_block() {
-    let dice = |adapter: &str| {
-        dungeon(&format!(
-            "@export\n@port\nfn roll(sides: Int): Int\nmodule test_dice\n\n@adapter(dungeon.roll)\n{adapter}\n"
-        ))
-    };
+fn a_parameter_constraint_reads_only_earlier_parameters() {
+    let source = dungeon(
+        "constraint AtLeast(n: Int, low: Int) {{ n >= low }}\n\
+         fn roll(high: Int & AtLeast(low), low: Int): Int {{ high }}",
+    )
+    .replace("{{", "{")
+    .replace("}}", "}");
 
-    assert_eq!(
-        errors(&dice("fn roll(sides: Int): Int {\n sides > 1\n} = sides")),
-        vec!["an adapter can't have a contract block: put `sides > 1` on port function `dungeon.roll`"]
+    assert_error(
+        &source,
+        "`AtLeast(low)` on `high` reads `low`, which comes after it: a parameter's constraints \
+         read only the parameters before it, so put `low` first",
     );
 
-    assert_eq!(
-        errors(&dice("fn roll(sides: Int): Int {\n sides where Range(2, 20)\n} = sides")),
-        vec!["an adapter can't have a contract block: put `sides where Range(2, 20)` on port function `dungeon.roll`"]
+    let source = dungeon(
+        "constraint AtLeast(n: Int, low: Int) { n >= low }\nfn roll(high: Int & AtLeast(high)): Int { high }",
     );
 
-    assert_eq!(
-        errors(&dice("fn roll(sides: Int): Int = sides")),
-        Vec::<String>::new()
-    );
-
-    // The body is still checked.
-    assert_eq!(
-        errors(&dice("fn roll(sides: Int): Int {\n sides > 1\n} = \"six\"")),
-        vec![
-            "an adapter can't have a contract block: put `sides > 1` on port function `dungeon.roll`",
-            "expected `Int`, found `String`",
-        ]
+    assert_error(
+        &source,
+        "`AtLeast(high)` on `high` reads `high` itself: a parameter's constraints read only the \
+         parameters before it",
     );
 }

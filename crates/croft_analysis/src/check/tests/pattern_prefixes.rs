@@ -9,17 +9,17 @@ fn shop(extra: &str) -> String {
     format!(
         "module shop\n\
          import {{ FileError, FileError as Problem }} from std.files\n\
-         value RoomId: Int\n\
-         error Locked\n\
-         error Flooded\n\
-         enum RoomError {{\n include Locked\n include Flooded\n }}\n\
-         error Lost\n\
+         struct RoomId: Int\n\
+         struct Locked {{}}\n\
+         struct Flooded {{}}\n\
+         enum RoomError {{\n ..Locked\n ..Flooded\n }}\n\
+         struct Lost {{}}\n\
          enum Coin {{ Gold(amount: Int), Copper }}\n\
          enum Purse {{ Holds(coin: Coin), Empty }}\n\
-         enum DoorError {{\n include RoomError\n include Lost\n }}\n\
-         enum StoreError {{\n include Lost\n Closed\n }}\n\
-         enum Wrapped {{\n include StoreError\n }}\n\
-         fn open(): Result<Int, FileError> = Err(FileError.NotFound)\n\
+         enum DoorError {{\n ..RoomError\n ..Lost\n }}\n\
+         enum StoreError {{\n ..Lost\n Closed\n }}\n\
+         enum Wrapped {{\n ..StoreError\n }}\n\
+         fn open(): Result<Int, FileError> {{ Err(FileError.NotFound) }}\n\
          {extra}\n"
     )
 }
@@ -28,7 +28,7 @@ fn shop(extra: &str) -> String {
 /// `ty` with `arms`, one per line.
 fn matching(ty: &str, arms: &[&str]) -> String {
     shop(&format!(
-        "fn count(held: {ty}): Int = match held {{\n{}\n}}",
+        "fn count(held: {ty}): Int {{\n  match held {{\n  {}\n  }}\n}}",
         arms.join("\n")
     ))
 }
@@ -186,7 +186,7 @@ fn reports_anything_in_front_of_the_wildcard_at_any_depth() {
 
     for (ty, arms, front) in cases {
         let source =
-            matching(ty, arms).replace("fn count(", "error Short { coin: Coin }\nfn count(");
+            matching(ty, arms).replace("fn count(", "struct Short { coin: Coin }\nfn count(");
 
         assert_error(
             &source,

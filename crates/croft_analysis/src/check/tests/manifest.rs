@@ -10,10 +10,10 @@ use crate::manifest::{
 /// adapters for each port.
 const GAME: &str = "module game\n\
     @export\n@port\nfn clear(): Unit\n@export\n@port\nfn tick(): Unit\n\n\
-    @io\nfn run(): Unit = clear()\n\
-    @io\nfn turn(count: Int): Unit = Unit\n@io\nfn reset(): Unit = Unit\n\
-    module test_screen\n\n@adapter(game.clear)\nfn clear(): Unit = Unit\n\
-    module test_clock\n\n@adapter(game.tick)\nfn tick(): Unit = Unit\n";
+    @io\nfn run(): Unit { clear() }\n\
+    @io\nfn turn(count: Int): Unit { Unit }\n@io\nfn reset(): Unit { Unit }\n\
+    module test_screen\n\n@adapter(game.clear)\nfn clear(): Unit { Unit }\n\
+    module test_clock\n\n@adapter(game.tick)\nfn tick(): Unit { Unit }\n";
 
 /// Checks the game's modules with a `croft.toml`, giving each error with
 /// its line in the file.
@@ -130,7 +130,7 @@ pub(super) fn check_listing(source: &str, adapters: &str) -> Vec<String> {
 #[test]
 fn needs_no_adapter_for_the_standard_console() {
     let source = "module game\n\
-        \nimport { print } from std.console\n@io\nfn run(): Unit = print(\"hi\")\n";
+        \nimport { print } from std.console\n@io\nfn run(): Unit { print(\"hi\") }\n";
 
     assert_eq!(check_listing(source, ""), Vec::<String>::new());
 }
@@ -139,8 +139,8 @@ fn needs_no_adapter_for_the_standard_console() {
 fn a_module_of_the_programs_own_replaces_the_standard_adapter() {
     let source = "module game\n\
         import { print } from std.console\n\n\
-        @io\nfn run(): Unit = print(\"hi\")\n\
-        module beeper\n\n@adapter(std.console.print)\nfn beep(text: String): Unit = Unit\n";
+        @io\nfn run(): Unit { print(\"hi\") }\n\
+        module beeper\n\n@adapter(std.console.print)\nfn beep(text: String): Unit { Unit }\n";
 
     assert_eq!(check_listing(source, "\"beeper\""), Vec::<String>::new());
 }
@@ -664,7 +664,7 @@ fn binds_a_programs_own_adapter_named_like_a_standard_one() {
 /// still know what each name in them is.
 #[test]
 fn checks_bodies_when_only_the_manifest_is_wrong() {
-    let source = GAME.replace("fn run(): Unit = clear()", "fn run(): Unit = clear(1)");
+    let source = GAME.replace("fn run(): Unit { clear() }", "fn run(): Unit { clear(1) }");
     let files = super::parse_modules(&source, 0);
     let manifest = Manifest::parse(&toml("[target.test]\nmain = \"game.run\"\n"), SourceId(1))
         .expect("a valid croft.toml");
@@ -929,7 +929,7 @@ fn tells_which_compilers_build_for_this_machine() {
 fn fills_std_random_from_the_seeded_or_the_system_generator() {
     let source = "module game\n\
         import { between } from std.random\n\n\
-        @io\nfn run(): Int = between(1, 6)\n";
+        @io\nfn run(): Int { between(1, 6) }\n";
 
     assert_eq!(
         check_listing(source, "\"std.seeded_random\""),

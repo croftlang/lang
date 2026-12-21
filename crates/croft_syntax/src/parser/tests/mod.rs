@@ -37,8 +37,8 @@ fn only_context(file: &File) -> &ContextDecl {
     }
 }
 
-/// The body of the only function in `context Test { ... }`.
-fn function_body(source: &str) -> Expr {
+/// The body of the only function in `module test`, as a block.
+fn function_block(source: &str) -> Expr {
     let file = parse_ok(&format!("module test\n{source}\n"));
 
     match &only_context(&file).items[..] {
@@ -47,9 +47,23 @@ fn function_body(source: &str) -> Expr {
     }
 }
 
-/// The statements of `fn test() = { ... }`.
+/// The body of the only function in `module test`: the one expression in
+/// its braces, or the whole block when it holds more.
+fn function_body(source: &str) -> Expr {
+    let body = function_block(source);
+
+    match &body.kind {
+        crate::ast::ExprKind::Block(statements) => match statements.as_slice() {
+            [Statement::Expr(value)] => value.clone(),
+            _ => body,
+        },
+        _ => body,
+    }
+}
+
+/// The statements of `fn test() { ... }`.
 fn statements(body: &str) -> Vec<Statement> {
-    match function_body(&format!("fn test() = {{\n{body}\n}}")).kind {
+    match function_block(&format!("fn test() {{\n{body}\n}}")).kind {
         crate::ast::ExprKind::Block(statements) => statements,
         other => panic!("expected a block, found {other:?}"),
     }

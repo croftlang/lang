@@ -8,10 +8,10 @@ use super::{assert_error, errors};
 fn shipping(extra: &str) -> String {
     format!(
         "module shipping\n\
-         @signature\nfn Fare(miles: Int where Range(0, 500)): Int\n\
-         value Route {{\n name: String\n fare: Fare\n}}\n\
-         fn flat(miles: Int where Range(0, 500)): Int = 12\n\
-         fn by_mile(miles: Int where Range(0, 500)): Int = miles * 2\n\
+         @signature\nfn Fare(miles: Int & Range(0, 500)): Int\n\
+         struct Route {{\n name: String\n fare: Fare\n}}\n\
+         fn flat(miles: Int & Range(0, 500)): Int {{ 12 }}\n\
+         fn by_mile(miles: Int & Range(0, 500)): Int {{ miles * 2 }}\n\
          {extra}\n"
     )
 }
@@ -19,14 +19,14 @@ fn shipping(extra: &str) -> String {
 #[test]
 fn holds_functions_and_lambdas_as_values_and_calls_them() {
     let source = shipping(
-        "const ROUTES: List<Route> where Length(0, 2) = [\n\
+        "const ROUTES: List<Route> & Length(0, 2) = [\n\
          Route { name: \"Oban to Mull\", fare: flat },\n\
          Route { name: \"Uig to Tarbert\", fare: miles -> miles + 30 },\n\
          ]\n\
-         fn cost(route: Route, miles: Int where Range(0, 500)): Int = route.fare(miles)\n\
-         fn apply(fare: Fare, miles: Int where Range(0, 500)): Int = fare(miles)\n\
-         fn both(): Int = apply(flat, 4) + apply(miles -> 1, 4)\n\
-         fn first(): Option<Fare> = Some(by_mile)",
+         fn cost(route: Route, miles: Int & Range(0, 500)): Int { route.fare(miles) }\n\
+         fn apply(fare: Fare, miles: Int & Range(0, 500)): Int { fare(miles) }\n\
+         fn both(): Int { apply(flat, 4) + apply(miles -> 1, 4) }\n\
+         fn first(): Option<Fare> { Some(by_mile) }",
     );
 
     assert_eq!(errors(&source), Vec::<String>::new());
@@ -35,22 +35,22 @@ fn holds_functions_and_lambdas_as_values_and_calls_them() {
 #[test]
 fn a_function_that_takes_other_parameters_doesnt_fit() {
     let source = shipping(
-        "fn wide(miles: Int): Int = miles\n\
-         fn pick(): Fare = wide",
+        "fn wide(miles: Int): Int { miles }\n\
+         fn pick(): Fare { wide }",
     );
 
     assert_error(
         &source,
         "`wide` doesn't fit `Fare`: its parameter `miles` is `Int`, and a `Fare`'s `miles` is \
-         `Int where Range(0, 500)`",
+         `Int & Range(0, 500)`",
     );
 }
 
 #[test]
 fn a_function_that_gives_back_another_type_doesnt_fit() {
     let source = shipping(
-        "fn named(miles: Int where Range(0, 500)): String = \"far\"\n\
-         fn pick(): Fare = named",
+        "fn named(miles: Int & Range(0, 500)): String { \"far\" }\n\
+         fn pick(): Fare { named }",
     );
 
     assert_error(
@@ -61,7 +61,7 @@ fn a_function_that_gives_back_another_type_doesnt_fit() {
 
 #[test]
 fn a_function_named_where_no_signature_is_expected_isnt_a_value() {
-    let source = shipping("fn pick(): Int = {\n let fare = flat\n 1\n}");
+    let source = shipping("fn pick(): Int {\n let fare = flat\n 1\n}");
 
     assert_error(
         &source,
@@ -72,7 +72,7 @@ fn a_function_named_where_no_signature_is_expected_isnt_a_value() {
 
 #[test]
 fn a_function_cant_be_compared_or_be_a_maps_key() {
-    let compared = shipping("fn same(a: Fare, b: Fare): Bool = a == b");
+    let compared = shipping("fn same(a: Fare, b: Fare): Bool { a == b }");
 
     assert_error(
         &compared,
@@ -81,7 +81,7 @@ fn a_function_cant_be_compared_or_be_a_maps_key() {
 
     let keyed = shipping(
         "import { Map } from std.collections\n\
-         fn count(fares: Map<Fare, Int>): Int = 1",
+         fn count(fares: Map<Fare, Int>): Int { 1 }",
     );
 
     assert_error(
@@ -92,21 +92,10 @@ fn a_function_cant_be_compared_or_be_a_maps_key() {
 }
 
 #[test]
-fn a_signature_has_no_contract_lines() {
-    let source = shipping("@signature\nfn Checked(miles: Int): Int {\n miles > 0\n}");
-
-    assert_error(
-        &source,
-        "a named signature has no contract lines: write `miles > 0` on each function that fits \
-         `Checked` instead",
-    );
-}
-
-#[test]
 fn a_call_through_a_parameter_that_comes_back_round_is_an_error() {
     let source = shipping(
-        "fn apply(fare: Fare, miles: Int where Range(0, 500)): Int = fare(miles)\n\
-         fn back(miles: Int where Range(0, 500)): Int = apply(back, miles)",
+        "fn apply(fare: Fare, miles: Int & Range(0, 500)): Int { fare(miles) }\n\
+         fn back(miles: Int & Range(0, 500)): Int { apply(back, miles) }",
     );
 
     assert_error(
@@ -122,9 +111,9 @@ fn a_call_through_a_parameter_reaches_only_what_its_callers_give() {
     // `via` fits `Fare` and calls `apply`, but only `flat` is ever given
     // to `apply`, so there's no circle.
     let source = shipping(
-        "fn apply(fare: Fare, miles: Int where Range(0, 500)): Int = fare(miles)\n\
-         fn via(miles: Int where Range(0, 500)): Int = apply(flat, miles)\n\
-         fn held(): Fare = via",
+        "fn apply(fare: Fare, miles: Int & Range(0, 500)): Int { fare(miles) }\n\
+         fn via(miles: Int & Range(0, 500)): Int { apply(flat, miles) }\n\
+         fn held(): Fare { via }",
     );
 
     assert_eq!(errors(&source), Vec::<String>::new());
@@ -133,11 +122,11 @@ fn a_call_through_a_parameter_reaches_only_what_its_callers_give() {
 #[test]
 fn a_call_through_a_list_reaches_what_the_list_is_given() {
     let source = shipping(
-        "fn chosen(fares: List<Fare>): Int = match fares.first() {\n\
-         Some(fare) -> fare(1)\n\
-         None -> 0\n\
+        "fn chosen(fares: List<Fare>): Int {\n  match fares.first() {\n\
+           Some(fare) -> fare(1)\n\
+           None -> 0\n  }\n\
          }\n\
-         fn loops(miles: Int where Range(0, 500)): Int = chosen([loops])",
+         fn loops(miles: Int & Range(0, 500)): Int { chosen([loops]) }",
     );
 
     assert_error(
@@ -156,16 +145,16 @@ fn a_call_through_a_field_reaches_only_what_that_field_is_given() {
     // list, so there's no circle.
     let source = shipping(
         "@signature\nfn Step(miles: Int): Int\n\
-         value Config {\n steps: List<Step> where Length(0, 4)\n}\n\
-         value Leg {\n steps: List<Step> where Length(0, 4) = []\n}\n\
-         const LEGS: List<Leg> where Length(0, 2) = [Leg { steps: [] }]\n\
-         fn run(steps: List<Step> where Length(0, 4), miles: Int): Int =\n\
+         struct Config {\n steps: List<Step> & Length(0, 4)\n}\n\
+         struct Leg {\n steps: List<Step> & Length(0, 4) = []\n}\n\
+         const LEGS: List<Leg> & Length(0, 2) = [Leg { steps: [] }]\n\
+         fn run(steps: List<Step> & Length(0, 4), miles: Int): Int {\n\
          steps.fold(miles, (total, step) -> step(total))\n\
-         fn routed(miles: Int): Int = match LEGS.first() {\n\
-         Some(leg) -> run(leg.steps, miles)\n\
-         None -> miles\n\
+         }\nfn routed(miles: Int): Int {\n  match LEGS.first() {\n\
+           Some(leg) -> run(leg.steps, miles)\n\
+           None -> miles\n  }\n\
          }\n\
-         fn kernel(miles: Int): Int = run(Config { steps: [routed] }.steps, miles)",
+         fn kernel(miles: Int): Int { run(Config { steps: [routed] }.steps, miles) }",
     );
 
     assert_eq!(errors(&source), Vec::<String>::new());
@@ -174,10 +163,10 @@ fn a_call_through_a_field_reaches_only_what_that_field_is_given() {
 #[test]
 fn a_call_through_a_value_from_anywhere_reaches_every_function_given_as_it() {
     let source = shipping(
-        "fn pick(fares: List<Fare>, at: Int): Fare = fares.get(at).unwrap_or(flat)\n\
-         fn chosen(fare: Fare): Int = fare(1)\n\
-         fn far(miles: Int where Range(0, 500)): Int = chosen(pick([flat], miles))\n\
-         fn listed(): List<Fare> = [far]",
+        "fn pick(fares: List<Fare>, at: Int): Fare { fares.get(at).unwrap_or(flat) }\n\
+         fn chosen(fare: Fare): Int { fare(1) }\n\
+         fn far(miles: Int & Range(0, 500)): Int { chosen(pick([flat], miles)) }\n\
+         fn listed(): List<Fare> { [far] }",
     );
 
     assert_eq!(errors(&source).len(), 1);
@@ -189,13 +178,13 @@ fn a_call_through_a_value_from_anywhere_reaches_every_function_given_as_it() {
 #[test]
 fn a_signatures_constraint_arguments_are_checked() {
     let source = shipping(
-        "constraint AtLeast(number: Int, least: Int) = number >= least\n\
-         @signature\nfn Leg(start: Int, end: Int where AtLeast(\"start\")): Int",
+        "constraint AtLeast(number: Int, least: Int) { number >= least }\n\
+         @signature\nfn Leg(start: Int, end: Int & AtLeast(\"start\")): Int",
     );
 
     assert_error(&source, "expected `Int`, found `String`");
 
-    let reading = shipping("@signature\nfn Leg(start: Int): Int where Range(0, start)");
+    let reading = shipping("@signature\nfn Leg(start: Int): Int & Range(0, start)");
 
     assert_error(
         &reading,
@@ -210,8 +199,8 @@ fn a_signatures_constraint_arguments_are_checked() {
 #[test]
 fn a_signatures_constraint_with_or_needs_a_result() {
     let source = shipping(
-        "error TooFar\n\
-         @signature\nfn Leg(miles: Int where Range(0, 500) or TooFar): Int",
+        "struct TooFar {}\n\
+         @signature\nfn Leg(miles: Int & Range(0, 500) or TooFar): Int",
     );
 
     assert_error(
@@ -220,10 +209,10 @@ fn a_signatures_constraint_with_or_needs_a_result() {
     );
 
     let fits = shipping(
-        "error TooFar\n\
-         @signature\nfn Leg(miles: Int where Range(0, 500) or TooFar): Result<Int, TooFar>\n\
-         fn go(leg: Leg): Result<Int, TooFar> = leg(600)\n\
-         fn far(): Result<Int, TooFar> = go(miles -> Ok(miles))",
+        "struct TooFar {}\n\
+         @signature\nfn Leg(miles: Int & Range(0, 500) or TooFar): Result<Int, TooFar>\n\
+         fn go(leg: Leg): Result<Int, TooFar> { leg(600) }\n\
+         fn far(): Result<Int, TooFar> { go(miles -> Ok(miles)) }",
     );
 
     assert_eq!(errors(&fits), Vec::<String>::new());

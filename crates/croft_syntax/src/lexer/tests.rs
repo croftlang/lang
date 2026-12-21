@@ -18,9 +18,9 @@ fn token_kinds(source: &str) -> Vec<TokenKind> {
 #[test]
 fn reads_keywords_and_identifiers() {
     assert_eq!(
-        token_kinds("value Room on"),
+        token_kinds("struct Room on"),
         vec![
-            TokenKind::Keyword(Keyword::Value),
+            TokenKind::Keyword(Keyword::Struct),
             TokenKind::Identifier("Room".into()),
             TokenKind::Identifier("on".into()),
             TokenKind::EndOfFile,

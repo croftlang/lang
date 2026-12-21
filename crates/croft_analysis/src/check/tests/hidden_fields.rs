@@ -10,7 +10,7 @@ fn rejects_a_parameter_named_like_a_modules_let_mut() {
                   @export\n@port\nfn add(count: Int): Int \n\
                   \nmodule counter\n\nlet mut \
                       count: Int = 0\n\
-                      \n@adapter(shipping.add)\nfn add(count: Int): Int = count + 1\n\
+                      \n@adapter(shipping.add)\nfn add(count: Int): Int { count + 1 }\n\
                   ";
 
     assert_error(
@@ -27,8 +27,8 @@ fn rejects_a_loop_counter_named_like_a_modules_let_mut() {
                   @export\n@port\nfn add(more: Int): Int \n\
                   \nmodule counter\n\nlet mut \
                       count: Int = 0\n\
-                      \n@adapter(shipping.add)\nfn add(more: Int): Int = {\n\
-                          loop (let count where Range(0, 9)) {\ndebug(count + more)\n}\n\
+                      \n@adapter(shipping.add)\nfn add(more: Int): Int {\n\
+                          loop (let count: Int & Range(0, 9)) {\ndebug(count + more)\n}\n\
                           count\n}\n\
                   ";
 

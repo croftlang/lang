@@ -5,7 +5,7 @@ use crate::ast::ContextItem;
 
 #[test]
 fn reads_a_context_header_as_the_rest_of_the_file() {
-    let file = parse_ok("module dungeon\n\nconst MAX: Int = 16\nvalue RoomId: Int\n");
+    let file = parse_ok("module dungeon\n\nconst MAX: Int = 16\nstruct RoomId: Int\n");
     let context = only_context(&file);
     assert_eq!(context.name.name, "dungeon");
     assert_eq!(context.items.len(), 2);
@@ -13,8 +13,9 @@ fn reads_a_context_header_as_the_rest_of_the_file() {
 
 #[test]
 fn reads_rules_on_fields_and_parameters() {
-    let source = "module dungeon\nvalue Room {\n    enemies: List<Enemy> where Length(0, 16), each Alive\n}\n\
-                  fn heal(amount: Int where Range(1, 50), times: Int): Int\n";
+    let source =
+        "module dungeon\nstruct Room {\n    enemies: List<Enemy & Alive> & Length(0, 16)\n}\n\
+                  fn heal(amount: Int & Range(1, 50), times: Int): Int { amount }\n";
     let file = parse_ok(source);
     let items = &only_context(&file).items;
 
@@ -23,8 +24,8 @@ fn reads_rules_on_fields_and_parameters() {
     };
 
     let constraints = &room.fields[0].constraints;
-    assert_eq!(constraints.len(), 2);
-    assert!(constraints[1].each);
+    assert_eq!(constraints.len(), 1);
+    assert_eq!(room.fields[0].ty.arguments[0].constraints.len(), 1);
 
     let ContextItem::Function(heal) = &items[1] else {
         panic!("expected a function")
@@ -37,7 +38,7 @@ fn reads_rules_on_fields_and_parameters() {
 
 #[test]
 fn reads_a_constraint_on_each_type_argument() {
-    let source = "module ports\nvalue Manifest {\n    names: Map<String where Length(0, 64), String where Length(0, 256)> where Length(0, 16)\n    crew: List<List<String where Length(1, 8)> where Length(0, 4)>\n}\n";
+    let source = "module ports\nstruct Manifest {\n    names: Map<String & Length(0, 64), String & Length(0, 256)> & Length(0, 16)\n    crew: List<List<String & Length(1, 8)> & Length(0, 4)>\n}\n";
     let file = parse_ok(source);
     let items = &only_context(&file).items;
 
@@ -47,40 +48,64 @@ fn reads_a_constraint_on_each_type_argument() {
 
     let names = &manifest.fields[0];
     let lengths: Vec<String> = (names.ty.arguments.iter())
-        .map(|argument| {
-            argument
-                .constraint
-                .as_ref()
-                .map_or(String::new(), |c| c.text())
-        })
+        .flat_map(|argument| argument.constraints.iter().map(|c| c.text()))
         .collect();
 
     assert_eq!(lengths, ["Length(0, 64)", "Length(0, 256)"]);
     assert_eq!(names.constraints.len(), 1);
 
     let rows = &manifest.fields[1].ty.arguments[0];
-    assert_eq!(
-        rows.constraint.as_ref().map(|c| c.text()),
-        Some("Length(0, 4)".to_string())
-    );
-    assert!(rows.arguments[0].constraint.is_some());
+    let row_lengths: Vec<String> = rows.constraints.iter().map(|c| c.text()).collect();
+    assert_eq!(row_lengths, ["Length(0, 4)"]);
+    assert_eq!(rows.arguments[0].constraints.len(), 1);
+}
+
+/// Several constraints chain with `&`, inside angle brackets too.
+#[test]
+fn reads_chained_constraints() {
+    let source = "module trips\nstruct Trip {\n  legs: List<Leg & GoesSomewhere & Short> & Length(0, 9)\n}\n";
+    let file = parse_ok(source);
+
+    let ContextItem::Value(trip) = &only_context(&file).items[0] else {
+        panic!("expected a struct")
+    };
+
+    let legs = &trip.fields[0];
+    let items: Vec<String> = legs.ty.arguments[0]
+        .constraints
+        .iter()
+        .map(|c| c.text())
+        .collect();
+
+    assert_eq!(items, ["GoesSomewhere", "Short"]);
+    assert_eq!(legs.ty.text(), "List<Leg & GoesSomewhere & Short>");
+    assert_eq!(legs.constraints[0].text(), "Length(0, 9)");
 }
 
 #[test]
-fn explains_that_each_goes_after_the_whole_type() {
-    let source =
-        "module ports\nvalue Manifest {\n    names: List<String where each Length(0, 8)>\n}\n";
+fn explains_that_each_goes_on_the_item_type() {
+    let source = "module ports\nstruct Manifest {\n    names: List<String> & each Short\n}\n";
 
     assert_eq!(
         parse_error(source),
-        "`each` can't go inside angle brackets: write it after the whole type, as in `List<String> where each Alive`"
+        "`each` was removed from Croft: a rule for every item goes on the item type, as in `List<Item & Short>`"
+    );
+}
+
+#[test]
+fn explains_that_where_became_an_ampersand() {
+    let source = "module ports\nfn f(n: Int where Range(0, 9), Even): Int {\n  n\n}\n";
+
+    assert_eq!(
+        parse_error(source),
+        "`where` was removed from Croft: constraints follow the type, each after `&`, as in `Int & Range(0, 9) & Even`"
     );
 }
 
 #[test]
 fn explains_that_a_type_argument_fails_with_no_error() {
     let source =
-        "module ports\nfn load(names: List<String where Length(0, 8) or TooLong>): Int = 0\n";
+        "module ports\nfn load(names: List<String & Length(0, 8) or TooLong>): Int { 0 }\n";
 
     assert_eq!(
         parse_error(source),
@@ -90,8 +115,8 @@ fn explains_that_a_type_argument_fails_with_no_error() {
 
 #[test]
 fn reads_enums_with_data_and_includes() {
-    let source = "module dungeon\nenum GameError {\n    include Room.Error\n    \
-                  Coins(count: Int where Range(1, 99))\n    Flask\n}\n";
+    let source = "module dungeon\nenum GameError {\n    ..Room.Error\n    \
+                  Coins(count: Int & Range(1, 99))\n    Flask\n}\n";
     let file = parse_ok(source);
 
     let ContextItem::Enum(error) = &only_context(&file).items[0] else {
@@ -106,7 +131,7 @@ fn reads_enums_with_data_and_includes() {
 #[test]
 fn keeps_doc_comments() {
     let file = parse_ok(
-        "// Rooms and what is in them.\nmodule dungeon\n// Moves the player.\nfn walk(): Unit\n",
+        "// Rooms and what is in them.\nmodule dungeon\n// Moves the player.\nfn walk(): Unit { Unit }\n",
     );
 
     assert_eq!(only_context(&file).doc, vec!["Rooms and what is in them."]);
@@ -121,7 +146,7 @@ fn keeps_doc_comments() {
 #[test]
 fn keeps_block_comments_as_doc() {
     let file = parse_ok(
-        "/* Rooms and what is in them. */\nmodule dungeon\n/**\n * Moves the player.\n */\nfn walk(/* how far */ steps: Int): Unit\n",
+        "/* Rooms and what is in them. */\nmodule dungeon\n/**\n * Moves the player.\n */\nfn walk(/* how far */ steps: Int): Unit { Unit }\n",
     );
 
     assert_eq!(only_context(&file).doc, vec!["Rooms and what is in them."]);
@@ -137,7 +162,7 @@ fn keeps_block_comments_as_doc() {
 fn a_comment_at_the_end_of_a_line_is_not_the_next_declarations_doc() {
     let file = parse_ok(
         "module dungeon\nconst A: Int = 1 // one\nconst B: Int = 2 /* two */\n\
-         fn walk(): Unit\n",
+         fn walk(): Unit { Unit }\n",
     );
 
     let docs: Vec<&Vec<String>> = only_context(&file)
@@ -166,7 +191,7 @@ fn reads_a_file_without_a_header_line_as_the_root_module() {
 #[test]
 fn reads_export_decorators() {
     let file = parse_ok(
-        "module fares\n\n// A fare.\n@export\nvalue Fare { pence: Int }\n@export fn free(): Fare = Fare { pence: 0 }\nconst HIDDEN: Int = 1\n",
+        "module fares\n\n// A fare.\n@export\nstruct Fare { pence: Int }\n@export fn free(): Fare { Fare { pence: 0 } }\nconst HIDDEN: Int = 1\n",
     );
     let module = only_context(&file);
     let exported: Vec<String> = (module.items.iter())
@@ -218,11 +243,11 @@ fn explains_how_modules_and_decorators_are_written() {
         "`match` is a keyword, so it can't name a module"
     );
     assert_eq!(
-        parse_error("module fares\n@export(now)\nfn run() = Unit\n"),
+        parse_error("module fares\n@export(now)\nfn run() { Unit }\n"),
         "`@export` takes no arguments"
     );
     assert_eq!(
-        parse_error("module fares\n@export @export\nfn run() = Unit\n"),
+        parse_error("module fares\n@export @export\nfn run() { Unit }\n"),
         "`@export` is written twice here"
     );
     assert_eq!(
@@ -261,42 +286,19 @@ fn reads_names_after_as_in_import() {
     assert_eq!(local, ["Defeated", "RoomId"]);
 }
 
+/// A contract block, braces between the signature and an `=`, is gone:
+/// its rules go on the parameters.
 #[test]
-fn adds_rules_written_in_a_contract_to_their_parameter() {
-    let file = parse_ok(
-        "module dungeon\nfn attack(damage: Int where Range(1, 20), target: EnemyId): Int {\ndamage where Even\ntarget where Alive, Near\ndamage > 2\n} = damage\n",
-    );
-
-    let ContextItem::Function(attack) = &only_context(&file).items[0] else {
-        panic!("expected a function");
-    };
-
-    let parameters = attack.parameters.as_ref().expect("parameters");
-
-    let constraints = |index: usize| -> Vec<String> {
-        parameters[index]
-            .constraints
-            .iter()
-            .map(|constraint| constraint.name.text())
-            .collect()
-    };
-
-    assert_eq!(constraints(0), ["Range", "Even"]);
-    assert_eq!(constraints(1), ["Alive", "Near"]);
-    assert_eq!(attack.preconditions.len(), 1);
-}
-
-#[test]
-fn reports_rules_in_a_contract_for_a_name_that_is_not_a_parameter() {
+fn explains_that_contract_blocks_were_removed() {
     assert_eq!(
-        parse_error("module dungeon\nfn f(a: Int): Int {\nb where Even\n} = a\n"),
-        "`b` isn't a parameter, so it can't have constraints here"
+        parse_error("module dungeon\nfn attack(low: Int, high: Int) {\n  low <= high\n} = high\n"),
+        "contract blocks were removed from Croft: put each rule on the parameter it checks with `&`, where it can read the parameters before it, as in `high: Int & AtLeast(low)`, and write the body in braces with no `=`"
     );
 }
 
 #[test]
 fn reads_a_channel() {
-    let source = "module kitchen\nchannel orders: Order where Length(0, 8)\n";
+    let source = "module kitchen\nchannel orders: Order & Length(0, 8)\n";
     let file = parse_ok(source);
 
     let ContextItem::Channel(orders) = &only_context(&file).items[0] else {
@@ -312,24 +314,24 @@ fn reads_a_channel() {
 /// still be called `channel`.
 #[test]
 fn reads_channel_as_a_name_elsewhere() {
-    parse_ok("module mixer\nfn louder(channel: Int): Int = channel + 1\n");
+    parse_ok("module mixer\nfn louder(channel: Int): Int { channel + 1 }\n");
 }
 
 #[test]
 fn asks_how_many_a_channel_holds() {
     assert_eq!(
         parse_error("module kitchen\nchannel orders: Order\n"),
-        "a channel holds a fixed number of values: write how many after its type, as in `channel orders: Order where Length(0, 8)`"
+        "a channel holds a fixed number of values: write how many after its type, as in `channel orders: Order & Length(0, 8)`"
     );
     assert_eq!(
-        parse_error("module kitchen\nchannel Orders: Order where Length(0, 8)\n"),
+        parse_error("module kitchen\nchannel Orders: Order & Length(0, 8)\n"),
         "a channel's name is written in snake_case, as other values are: `channel orders`"
     );
 }
 
 #[test]
 fn keeps_every_name_written_with_dots() {
-    let source = "module shop\nfn f(day: std.time.Date): Int = hero.health + std.time.days_between(day, day) + count\n";
+    let source = "module shop\nfn f(day: std.time.Date): Int { hero.health + std.time.days_between(day, day) + count }\n";
     let file = parse_ok(source);
 
     let names: Vec<String> = file.dotted_names.iter().map(|name| name.text()).collect();
@@ -350,59 +352,46 @@ fn explains_that_from_goes_after_the_braces() {
     );
 }
 
-/// A body written without `=` reads as a contract block, so a statement in
-/// it gets a message that names the contract block and shows the `=`.
+/// A body goes in braces after the signature, so the old `=` before it
+/// gets an error that shows the braces form, for a one-expression body too.
 #[test]
-fn explains_a_body_written_without_equals() {
-    let starts = [
-        "let y = x",
-        "set total = 1",
-        "total = 1",
-        "loop {\n break\n }",
-        "break",
-        "if x > 1 { 1 }",
-    ];
-
-    for start in starts {
-        assert_eq!(
-            parse_error(&format!(
-                "module shipping\nfn f(x: Int): Int {{\n{start}\nx\n}}\n"
-            )),
-            "`{ ... }` straight after the signature is the contract block, which holds constraints, not a body: write `fn f(...): Int = { ... }`",
-            "{start}"
-        );
-    }
-
+fn explains_a_body_written_after_equals() {
     assert_eq!(
-        parse_error("module shipping\nfn f(): Int where Range(1, 9) {\nlet y = 1\ny\n}\n"),
-        "`{ ... }` straight after the signature is the contract block, which holds constraints, not a body: write `fn f(): Int where Range(1, 9) = { ... }`"
+        parse_error("module shipping\nfn f(x: Int): Int = {\n  x\n}\n"),
+        "a body goes in braces straight after the signature, with no `=`: `fn f(...): Int { ... }`"
+    );
+    assert_eq!(
+        parse_error("module shipping\nfn f(): Int & Range(1, 9) = 3\n"),
+        "a body goes in braces straight after the signature, with no `=`: `fn f(): Int & Range(1, 9) { ... }`"
+    );
+    assert_eq!(
+        parse_error("module shipping\nconstraint Even(n: Int) = n % 2 == 0\n"),
+        "a body goes in braces straight after the signature, with no `=`: `constraint Even(...) { ... }`"
     );
 }
 
-/// When the contract block already holds lines, the body goes after it.
+/// A named signature is a type, so braces after it are an error.
 #[test]
-fn explains_a_body_run_into_its_contract_block() {
+fn explains_that_a_signature_has_no_body() {
     assert_eq!(
-        parse_error(
-            "module shipping\nfn start(x: Int) {\nx > 0\nlet y = x\nprint(\"y\")\n}\n"
-        ),
-        "`{ ... }` straight after the signature is the contract block, which holds constraints, not a body: end it before `let` and write the body after `=`: `fn start(...) { ... } = { ... }`"
+        parse_error("module shipping\n@signature\nfn Checked(miles: Int): Int {\n  miles > 0\n}\n"),
+        "a named signature is a type, so it has no body: take the braces off `Checked`, and write a function that fits it to give one"
     );
 }
 
-/// A mistake in a contract line itself keeps its own message.
+/// A `fn` with no body is a port function or a named signature.
 #[test]
-fn keeps_the_message_for_a_broken_contract_line() {
+fn asks_for_a_body_or_a_decorator() {
     assert_eq!(
-        parse_error("module shipping\nfn f(x: Int): Int {\nx >\n} = x\n"),
-        "expected an expression, found `}`"
+        parse_error("module shipping\nfn fare(n: Int): Int\n"),
+        "`fare` has no body: write it in braces after the signature, `fn fare(...) { ... }`, or put `@port` or `@signature` above it"
     );
 }
 
 /// A constant takes constraints after its type, like a field.
 #[test]
 fn reads_a_constant_with_constraints() {
-    let file = parse_ok("module shop\nconst MAX_N: Int where Range(0, 9) = 3\n");
+    let file = parse_ok("module shop\nconst MAX_N: Int & Range(0, 9) = 3\n");
 
     let [ContextItem::Const(constant)] = &only_context(&file).items[..] else {
         panic!("expected a constant")
@@ -422,9 +411,9 @@ fn explains_what_replaced_a_removed_declaration() {
     );
 
     let removed = [
-        ("aggregate Cart {\n id: Int\n }", "`aggregate` was removed from Croft: use a `value` and functions"),
-        ("entity Line { at: Int }", "`entity` was removed from Croft: use a `value`"),
-        ("identity CartId for Cart: Int", "`identity` was removed from Croft: use a `value` with one field, such as `value RoomId: Int where Range(1, 20)`"),
+        ("aggregate Cart {\n id: Int\n }", "`aggregate` was removed from Croft: use a `struct` and functions"),
+        ("entity Line { at: Int }", "`entity` was removed from Croft: use a `struct`"),
+        ("identity CartId for Cart: Int", "`identity` was removed from Croft: use a `struct` with one value, such as `struct RoomId: Int & Range(1, 20)`"),
         ("policy Notify when Cart.Emptied = Unit", "`policy` was removed from Croft: call what it did from the function that needs it"),
         ("repository Carts for Cart", "`repository` was removed from Croft: declare `@port` functions for what the program saves and loads"),
         ("translation price(cart: Cart): Int = 0", "`translation` was removed from Croft: use a `fn`"),
@@ -443,11 +432,11 @@ fn explains_what_replaced_a_removed_declaration() {
 #[test]
 fn explains_what_replaced_a_removed_statement() {
     assert_eq!(
-        parse_error("module shop\nfn f(cart: Cart) = {\nissue Empty on cart\n}\n"),
+        parse_error("module shop\nfn f(cart: Cart) {\nissue Empty on cart\n}\n"),
         "`issue` was removed from Croft: call a `fn` that gives back the changed value"
     );
     assert_eq!(
-        parse_error("module shop\nfn f() = {\nemit Emptied\n}\n"),
+        parse_error("module shop\nfn f() {\nemit Emptied\n}\n"),
         "`emit` was removed from Croft: call what should happen next from the function"
     );
 }
@@ -456,7 +445,7 @@ fn explains_what_replaced_a_removed_statement() {
 #[test]
 fn reads_a_removed_word_as_a_name() {
     let file = parse_ok(
-        "module shop\nvalue Order { event: Int, command: Int, domain: Int }\nfn policy(issue: Int): Int = issue\n",
+        "module shop\nstruct Order { event: Int, command: Int, domain: Int }\nfn policy(issue: Int): Int { issue }\n",
     );
 
     assert_eq!(only_context(&file).items.len(), 2);

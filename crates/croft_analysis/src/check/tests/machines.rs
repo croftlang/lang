@@ -10,14 +10,14 @@ use crate::manifest::{Manifest, PackageAdapters};
 const DISPATCH: &str = "module dispatch
 \n@export\n@port
 fn show(count: Int): Unit
-\n@io\nfn run() = show(3)\nmodule native_display
+\n@io\nfn run() { show(3) }\nmodule native_display
 
 @adapter(dispatch.show)
-fn show(count: Int): Unit = native show_count(count)
+fn show(count: Int): Unit { native show_count(count) }
 module plain_display
 
 @adapter(dispatch.show)
-fn show(count: Int): Unit = Unit
+fn show(count: Int): Unit { Unit }
 ";
 
 /// The `[adapter.native_display]` tables: C on every machine, then more for
@@ -203,13 +203,13 @@ import { show } from freight.dispatch
 
 @export
 @io
-fn go() = show(4)
+fn go() { show(4) }
 
 module shipping
 import { go } from yard
 
 @io
-fn main() = go()
+fn main() { go() }
 ";
 
     let check = |machine: &str| {

@@ -9,14 +9,14 @@ use crate::program::Program;
 /// The package `money`: `Pricing` uses `Rates` plainly, and `Unused`
 /// would fail to check if it were read.
 const MONEY: [&str; 3] = [
-    "module rates\n\n@export fn rate(): Int = 5\n",
-    "module pricing\nimport { rate } from rates\n\n@export value Price { pence: Int }\n\n@export fn price(count: Int): Price = Price { pence: count * rate() }\n",
-    "module unused\nfn broken(): Int = \"not a number\"\n",
+    "module rates\n\n@export fn rate(): Int { 5 }\n",
+    "module pricing\nimport { rate } from rates\n\n@export struct Price { pence: Int }\n\n@export fn price(count: Int): Price { Price { pence: count * rate() } }\n",
+    "module unused\nfn broken(): Int { \"not a number\" }\n",
 ];
 
 /// A program that imports `price` from `money.pricing`.
 fn shop() -> String {
-    "module till\nimport { price } from money.pricing\n\n@export\nfn total(): Int = price(3).pence\n\nmodule shop\nimport { total } from till\n@io\nfn run(): Unit = {\nlet pence = total()\n} \n"
+    "module till\nimport { price } from money.pricing\n\n@export\nfn total(): Int { price(3).pence }\n\nmodule shop\nimport { total } from till\n@io\nfn run(): Unit {\nlet pence = total()\n} \n"
     .to_string()
 }
 
@@ -83,7 +83,7 @@ fn a_package_names_its_own_contexts_without_its_prefix() {
 /// The program can name a package's export in full, with no import.
 #[test]
 fn the_program_can_name_a_package_export_in_full() {
-    let till = "module till\n\n@export\nfn total(): Int = money.pricing.price(3).pence\n\nmodule shop\nimport { total } from till\n@io\nfn run(): Unit = {\nlet pence = total()\n} \n";
+    let till = "module till\n\n@export\nfn total(): Int { money.pricing.price(3).pence }\n\nmodule shop\nimport { total } from till\n@io\nfn run(): Unit {\nlet pence = total()\n} \n";
 
     assert_eq!(errors_with_money(&[till]), Vec::<String>::new());
 }
@@ -105,7 +105,7 @@ fn imports_only_what_a_package_exports() {
 fn a_module_cant_take_a_package_name_or_std() {
     for name in ["money", "std"] {
         let program = shop();
-        let own = format!("module {name}\n\nfn one(): Int = 1\n");
+        let own = format!("module {name}\n\nfn one(): Int {{ 1 }}\n");
 
         let expected = match name {
             "std" => "a module can't be called `std`, because the standard modules are imported by that name",
@@ -120,9 +120,9 @@ fn a_module_cant_take_a_package_name_or_std() {
 /// in, though nothing imports from it.
 #[test]
 fn reads_the_context_of_an_adapter_croft_toml_binds() {
-    let clock = "module clocks\n\n@export\n@port\nfn now(): Int\n\nmodule fixed_clock\n\n@adapter(clocks.now)\nfn now(): Int = 42\n";
-    let till = "module till\n\n@export\n@io\nfn now(): Int = money.clocks.now()\n\n\
-                module shop\nimport { now } from till\n@io\nfn main(): Unit = {\nlet now = now()\n}\n";
+    let clock = "module clocks\n\n@export\n@port\nfn now(): Int\n\nmodule fixed_clock\n\n@adapter(clocks.now)\nfn now(): Int { 42 }\n";
+    let till = "module till\n\n@export\n@io\nfn now(): Int { money.clocks.now() }\n\n\
+                module shop\nimport { now } from till\n@io\nfn main(): Unit {\nlet now = now()\n}\n";
     let toml =
         "[package]\nname = \"shop\"\n\n[target.desktop]\nadapters = [\"money.fixed_clock\"]\n";
 
@@ -234,7 +234,7 @@ fn reads_the_packages_croft_toml_lists() {
 /// adapters calling the native function `native` and one that calls nothing.
 fn database(native: &str) -> String {
     format!(
-        "module database\n\n@export\n@port\nfn version(): Int\n\nmodule libpq_database\n\n@adapter(database.version)\nfn version(): Int = native {native}()\nmodule no_database\n\n@adapter(database.version)\nfn version(): Int = 0\n"
+        "module database\n\n@export\n@port\nfn version(): Int\n\nmodule libpq_database\n\n@adapter(database.version)\nfn version(): Int {{ native {native}() }}\nmodule no_database\n\n@adapter(database.version)\nfn version(): Int {{ 0 }}\n"
     )
 }
 
@@ -243,9 +243,9 @@ fn database(native: &str) -> String {
 /// adapters `bound`.
 fn checked_with_database(native: &str, bound: &str) -> Result<Program, Vec<String>> {
     let till = format!(
-        "module till\n\n@export\n@io\nfn version(): Int = money.database.version()\n\n\
-         module shop\nimport {{ version }} from till\n@io\nfn main(): Unit = {{\nlet found = version()\n}}\n\
-         module fixed\n\n@adapter(money.database.version)\nfn version(): Int = native {native}()\n"
+        "module till\n\n@export\n@io\nfn version(): Int {{ money.database.version() }}\n\n\
+         module shop\nimport {{ version }} from till\n@io\nfn main(): Unit {{\nlet found = version()\n}}\n\
+         module fixed\n\n@adapter(money.database.version)\nfn version(): Int {{ native {native}() }}\n"
     );
     let toml =
         format!("[package]\nname = \"shop\"\n\n[target.desktop]\nadapters = [\"{bound}\"]\n");

@@ -7,23 +7,23 @@ use super::{assert_error, errors};
 fn kitchen(channel: &str, extra: &str) -> String {
     format!(
         "module kitchen\n\
-         value Order {{ dish: String }}\n\
-         value TableId: Int where Range(1, 9)\n\
-         value Table {{ id: TableId }}\n\
+         struct Order {{ dish: String }}\n\
+         struct TableId: Int & Range(1, 9)\n\
+         struct Table {{ id: TableId }}\n\
          {channel}\n\
          {extra}\n"
     )
 }
 
 /// The channel most tests use.
-const ORDERS: &str = "channel orders: Order where Length(0, 4)";
+const ORDERS: &str = "channel orders: Order & Length(0, 4)";
 
 #[test]
 fn sends_and_receives() {
     let source = kitchen(
         ORDERS,
         "@io\n\
-         fn run() = {\n\
+         fn run() {\n\
          orders.send(Order { dish: \"soup\" })\n\
          let next: Option<Order> = orders.receive()\n\
          }",
@@ -38,7 +38,7 @@ fn has_only_send_and_receive() {
         &kitchen(
             ORDERS,
             "@io\n\
-             fn run() = orders.peek()",
+             fn run() { orders.peek() }",
         ),
         "channel `orders` has no operation `peek`: it has `send` and `receive`",
     );
@@ -46,20 +46,20 @@ fn has_only_send_and_receive() {
 
 #[test]
 fn says_how_many_it_holds_with_a_length() {
-    let how_many = "a channel says how many values it holds with one `Length`, as in `channel orders: Order where Length(0, 8)`";
+    let how_many = "a channel says how many values it holds with one `Length`, as in `channel orders: Order & Length(0, 8)`";
 
     assert_error(
-        &kitchen("channel orders: Order where Range(0, 4)", ""),
+        &kitchen("channel orders: Order & Range(0, 4)", ""),
         how_many,
     );
 
     assert_error(
-        &kitchen("channel orders: Order where Length(0, 4), Length(0, 2)", ""),
+        &kitchen("channel orders: Order & Length(0, 4) & Length(0, 2)", ""),
         how_many,
     );
 
     assert_error(
-        &kitchen("channel orders: Order where Length(0, 0)", ""),
+        &kitchen("channel orders: Order & Length(0, 0)", ""),
         "`Length(0, 0)` lets channel `orders` hold 0 values, but a channel holds from 1 to 65535",
     );
 }
@@ -71,9 +71,9 @@ fn is_used_in_operations_a_task_calls() {
     let source = kitchen(
         ORDERS,
         "@io\n\
-         fn run() = spawn serve()\n@io\n@task\n\
-         fn serve() = send(\"soup\")\n@io\n\
-         fn send(dish: String) = orders.send(Order { dish: dish })",
+         fn run() { spawn serve() }\n@io\n@task\n\
+         fn serve() { send(\"soup\") }\n@io\n\
+         fn send(dish: String) { orders.send(Order { dish: dish }) }",
     );
 
     assert_eq!(errors(&source), Vec::<String>::new());

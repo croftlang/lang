@@ -9,8 +9,8 @@ use super::{assert_error, errors};
 fn clinic(extra: &str) -> String {
     format!(
         "module clinic\n\
-         error Overdosed\n\
-         constraint Overdose(mg: Int, max: Int) = mg <= max\n\
+         struct Overdosed {{}}\n\
+         constraint Overdose(mg: Int, max: Int) {{ mg <= max }}\n\
          {extra}\n"
     )
 }
@@ -18,8 +18,8 @@ fn clinic(extra: &str) -> String {
 #[test]
 fn a_constraint_with_an_error_fails_the_call_instead_of_being_a_compile_error() {
     let source = clinic(
-        "fn give(mg: Int where Overdose(4000) or Overdosed): Result<Int, Overdosed> = mg\n\
-         fn treat(): Result<Int, Overdosed> = give(5000)",
+        "fn give(mg: Int & Overdose(4000) or Overdosed): Result<Int, Overdosed> { mg }\n\
+         fn treat(): Result<Int, Overdosed> { give(5000) }",
     );
 
     assert_eq!(errors(&source), Vec::<String>::new());
@@ -28,8 +28,8 @@ fn a_constraint_with_an_error_fails_the_call_instead_of_being_a_compile_error() 
 #[test]
 fn a_constraint_with_an_error_can_be_written_in_the_contract() {
     let source = clinic(
-        "fn give(mg: Int): Result<Int, Overdosed> {\n mg where Overdose(4000) or Overdosed\n} = mg\n\
-         fn treat(): Result<Int, Overdosed> = give(5000)",
+        "fn give(mg: Int & Overdose(4000) or Overdosed): Result<Int, Overdosed> { mg }\n\
+         fn treat(): Result<Int, Overdosed> { give(5000) }",
     );
 
     assert_eq!(errors(&source), Vec::<String>::new());
@@ -37,7 +37,7 @@ fn a_constraint_with_an_error_can_be_written_in_the_contract() {
 
 #[test]
 fn the_error_must_be_one_the_function_can_fail_with() {
-    let source = clinic("fn give(mg: Int where Overdose(4000) or Overdosed): Int = mg");
+    let source = clinic("fn give(mg: Int & Overdose(4000) or Overdosed): Int { mg }");
 
     assert_error(
         &source,
@@ -47,7 +47,7 @@ fn the_error_must_be_one_the_function_can_fail_with() {
 
 #[test]
 fn a_field_constraint_cannot_have_an_error() {
-    let source = clinic("value Dose {\n mg: Int where Overdose(4000) or Overdosed\n}");
+    let source = clinic("struct Dose {\n mg: Int & Overdose(4000) or Overdosed\n}");
 
     assert_error(
         &source,
@@ -58,7 +58,7 @@ fn a_field_constraint_cannot_have_an_error() {
 
 #[test]
 fn a_result_constraint_cannot_have_an_error() {
-    let source = clinic("fn give(mg: Int): Int where Overdose(4000) or Overdosed = mg");
+    let source = clinic("fn give(mg: Int): Int & Overdose(4000) or Overdosed { mg }");
 
     assert_error(
         &source,
@@ -70,7 +70,7 @@ fn a_result_constraint_cannot_have_an_error() {
 #[test]
 fn a_loop_counter_constraint_cannot_have_an_error() {
     let source = clinic(
-        "@io\nfn run(): Unit = {\nloop (let row where Range(0, 9) or Overdosed) {\nbreak\n}\n} ",
+        "@io\nfn run(): Unit {\nloop (let row: Int & Range(0, 9) or Overdosed) {\nbreak\n}\n} ",
     );
 
     assert_error(
@@ -83,26 +83,23 @@ fn a_loop_counter_constraint_cannot_have_an_error() {
 /// The error after a constraint's or a contract line's `or` must exist.
 #[test]
 fn the_error_must_exist() {
-    let with_enum = |function: &str| {
-        clinic(&format!(
-            "enum DoseError {{\n include Overdosed\n }}\n{function}"
-        ))
-    };
+    let with_enum =
+        |function: &str| clinic(&format!("enum DoseError {{\n ..Overdosed\n }}\n{function}"));
 
     let parameter = with_enum(
-        "fn give(mg: Int where Overdose(4000) or DoseError.Missing): Result<Int, DoseError> = mg",
+        "fn give(mg: Int & Overdose(4000) or DoseError.Missing): Result<Int, DoseError> { mg }",
     );
 
     assert_error(&parameter, "`DoseError` has no variant `Missing`");
 
     let contract = with_enum(
-        "fn give(mg: Int): Result<Int, DoseError> {\n mg where Overdose(4000) or Nowhere.Missing\n} = mg",
+        "fn give(mg: Int & Overdose(4000) or Nowhere.Missing): Result<Int, DoseError> { mg }",
     );
 
     assert_error(&contract, "can't find `Nowhere.Missing` here");
 
     let found = with_enum(
-        "fn give(mg: Int where Overdose(4000) or DoseError.Overdosed): Result<Int, DoseError> = mg",
+        "fn give(mg: Int & Overdose(4000) or DoseError.Overdosed): Result<Int, DoseError> { mg }",
     );
 
     assert_eq!(errors(&found), Vec::<String>::new());

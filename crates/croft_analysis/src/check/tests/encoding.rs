@@ -5,14 +5,14 @@ use super::{assert_error, errors};
 /// A context that imports every name of `Std.Encoding` and uses each.
 const CODES: &str = "module codes\n\
      import { to_hex, from_hex, to_base64, from_base64, percent_encode, percent_decode, crc16, crc32 } from std.encoding\n\
-     fn hex(data: Bytes): String = data.to_hex()\n\
-     fn bytes(text: String): Option<Bytes> = from_hex(text)\n\
-     fn base64(data: Bytes): String = data.to_base64()\n\
-     fn unbase64(text: String): Option<Bytes> = from_base64(text)\n\
-     fn query(text: String): String = text.percent_encode()\n\
-     fn unquery(text: String): Option<String> = text.percent_decode()\n\
-     fn short_sum(data: Bytes): Int = data.crc16()\n\
-     fn sum(data: Bytes): Int = data.crc32()\n\
+     fn hex(data: Bytes): String { data.to_hex() }\n\
+     fn bytes(text: String): Option<Bytes> { from_hex(text) }\n\
+     fn base64(data: Bytes): String { data.to_base64() }\n\
+     fn unbase64(text: String): Option<Bytes> { from_base64(text) }\n\
+     fn query(text: String): String { text.percent_encode() }\n\
+     fn unquery(text: String): Option<String> { text.percent_decode() }\n\
+     fn short_sum(data: Bytes): Int { data.crc16() }\n\
+     fn sum(data: Bytes): Int { data.crc32() }\n\
      ";
 
 #[test]
@@ -54,14 +54,14 @@ fn checks_bytes_methods_against_their_own_context() {
     );
 
     assert_error(
-        "module codes\nimport { to_text } from std.text\nfn f(data: Bytes): String = data.to_text() + data.to_hex()\n",
+        "module codes\nimport { to_text } from std.text\nfn f(data: Bytes): String { data.to_text() + data.to_hex() }\n",
         "`to_hex` needs `import { to_hex } from std.encoding`",
     );
 }
 
 #[test]
 fn takes_text_to_decode_and_nothing_to_encode() {
-    let source = "module codes\nimport { from_hex, to_hex } from std.encoding\nfn f(data: Bytes): Option<Bytes> = from_hex(data)\nfn g(data: Bytes): String = data.to_hex(2)\n";
+    let source = "module codes\nimport { from_hex, to_hex } from std.encoding\nfn f(data: Bytes): Option<Bytes> { from_hex(data) }\nfn g(data: Bytes): String { data.to_hex(2) }\n";
 
     assert_eq!(
         errors(source),
@@ -83,7 +83,7 @@ fn keeps_the_name_of_an_encoding_function() {
 #[test]
 fn gives_checksums_as_whole_numbers() {
     assert_error(
-        "module codes\nimport { crc32 } from std.encoding\nfn f(data: Bytes): String = data.crc32()\n",
+        "module codes\nimport { crc32 } from std.encoding\nfn f(data: Bytes): String { data.crc32() }\n",
         "expected `String`, found `Int`",
     );
 }
@@ -94,19 +94,19 @@ fn gives_checksums_as_whole_numbers() {
 fn reads_hex_as_the_import_says() {
     assert_eq!(
         errors(
-            "module codes\nimport { from_hex } from std.encoding\nfn f(text: String): Option<Bytes> = from_hex(text)\n\n\
-             module numbers\nimport { from_hex } from std.text\nfn f(text: String): Option<Int> = from_hex(text)\n"
+            "module codes\nimport { from_hex } from std.encoding\nfn f(text: String): Option<Bytes> { from_hex(text) }\n\n\
+             module numbers\nimport { from_hex } from std.text\nfn f(text: String): Option<Int> { from_hex(text) }\n"
         ),
         Vec::<String>::new()
     );
 
     assert_error(
-        "module codes\nimport { from_hex } from std.encoding\nfn f(text: String): Option<Int> = from_hex(text)\n",
+        "module codes\nimport { from_hex } from std.encoding\nfn f(text: String): Option<Int> { from_hex(text) }\n",
         "expected `Option<Int>`, found `Option<Bytes>`",
     );
 
     assert_error(
-        "module numbers\nimport { from_hex } from std.text\nfn f(text: String): Option<Bytes> = from_hex(text)\n",
+        "module numbers\nimport { from_hex } from std.text\nfn f(text: String): Option<Bytes> { from_hex(text) }\n",
         "expected `Option<Bytes>`, found `Option<Int>`",
     );
 }
@@ -137,13 +137,13 @@ fn picks_to_hex_by_the_receiver() {
     assert_eq!(
         errors(
             "module codes\nimport { to_hex } from std.text\nimport { to_hex } from std.encoding\n\
-             fn f(data: Bytes, number: Int): String = data.to_hex() + number.to_hex()\n"
+             fn f(data: Bytes, number: Int): String { data.to_hex() + number.to_hex() }\n"
         ),
         Vec::<String>::new()
     );
 
     assert_error(
-        "module codes\nimport { to_hex } from std.encoding\nfn f(number: Int): String = number.to_hex()\n",
+        "module codes\nimport { to_hex } from std.encoding\nfn f(number: Int): String { number.to_hex() }\n",
         "`to_hex` needs `import { to_hex } from std.text`",
     );
 }
@@ -152,7 +152,7 @@ fn picks_to_hex_by_the_receiver() {
 #[test]
 fn names_both_imports_from_hex_could_need() {
     assert_error(
-        "module codes\nfn f(text: String): Bool = from_hex(text) == None\n",
+        "module codes\nfn f(text: String): Bool { from_hex(text) == None }\n",
         "`from_hex` needs `import { from_hex } from std.text` or `import { from_hex } from std.encoding`",
     );
 }

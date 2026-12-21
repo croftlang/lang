@@ -17,7 +17,7 @@ fn sums(extra: &str) -> String {
 
 #[test]
 fn adding_past_32_bits_is_an_error() {
-    let source = sums("fn next(): Int = 2147483647 + 1");
+    let source = sums("fn next(): Int { 2147483647 + 1 }");
 
     assert_error(
         &source,
@@ -27,7 +27,7 @@ fn adding_past_32_bits_is_an_error() {
 
 #[test]
 fn a_constant_past_32_bits_says_what_it_works_out() {
-    let source = sums("fn next(): Int = MOST + 1");
+    let source = sums("fn next(): Int { MOST + 1 }");
 
     assert_error(
         &source,
@@ -37,7 +37,7 @@ fn a_constant_past_32_bits_says_what_it_works_out() {
 
 #[test]
 fn subtracting_and_multiplying_past_32_bits_are_errors() {
-    let source = sums("fn low(): Int = -2147483648 - 1\n fn big(): Int = 65536 * 65536");
+    let source = sums("fn low(): Int { -2147483648 - 1 }\n fn big(): Int { 65536 * 65536 }");
 
     assert_eq!(
         errors(&source),
@@ -50,14 +50,14 @@ fn subtracting_and_multiplying_past_32_bits_are_errors() {
 
 #[test]
 fn the_lowest_whole_number_can_be_written() {
-    let source = sums("fn lowest(): Int = -2147483648\n fn highest(): Int = MOST");
+    let source = sums("fn lowest(): Int { -2147483648 }\n fn highest(): Int { MOST }");
 
     assert_eq!(errors(&source), Vec::<String>::new());
 }
 
 #[test]
 fn a_literal_past_32_bits_is_an_error() {
-    let source = sums("fn big(): Int = 3000000000");
+    let source = sums("fn big(): Int { 3000000000 }");
 
     assert_error(
         &source,
@@ -67,7 +67,7 @@ fn a_literal_past_32_bits_is_an_error() {
 
 #[test]
 fn negating_the_lowest_whole_number_is_an_error() {
-    let source = sums("const LOWEST: Int = -2147483648\n fn flipped(): Int = -LOWEST");
+    let source = sums("const LOWEST: Int = -2147483648\n fn flipped(): Int { -LOWEST }");
 
     assert_error(
         &source,
@@ -77,7 +77,7 @@ fn negating_the_lowest_whole_number_is_an_error() {
 
 #[test]
 fn dividing_the_lowest_whole_number_by_minus_one_is_an_error() {
-    let source = sums("fn quotient(): Int = -2147483648 / -1");
+    let source = sums("fn quotient(): Int { -2147483648 / -1 }");
 
     assert_error(
         &source,
@@ -88,7 +88,7 @@ fn dividing_the_lowest_whole_number_by_minus_one_is_an_error() {
 #[test]
 fn dividing_by_a_known_zero_is_an_error_whatever_is_divided() {
     let source = sums(
-        "fn half(n: Int): Int = n / 0\n const NONE: Int = 2 - 2\n fn rest(n: Int): Int = n % NONE",
+        "fn half(n: Int): Int { n / 0 }\n const NONE: Int = 2 - 2\n fn rest(n: Int): Int { n % NONE }",
     );
 
     assert_eq!(
@@ -102,7 +102,7 @@ fn dividing_by_a_known_zero_is_an_error_whatever_is_divided() {
 
 #[test]
 fn a_known_let_is_worked_out() {
-    let source = sums("fn next(): Int = {\n let most = MOST\n most * 2\n }");
+    let source = sums("fn next(): Int {\n let most = MOST\n most * 2\n }");
 
     assert_error(
         &source,
@@ -112,7 +112,7 @@ fn a_known_let_is_worked_out() {
 
 #[test]
 fn a_call_with_known_arguments_that_divides_by_zero_is_an_error() {
-    let source = sums("fn divide(a: Int, b: Int): Int = a / b\n fn ten(): Int = divide(10, 0)");
+    let source = sums("fn divide(a: Int, b: Int): Int { a / b }\n fn ten(): Int { divide(10, 0) }");
 
     assert_error(&source, "`divide(10, 0)` divides by zero, in `10 / 0`");
 }
@@ -120,12 +120,12 @@ fn a_call_with_known_arguments_that_divides_by_zero_is_an_error() {
 #[test]
 fn a_call_with_known_arguments_that_shifts_too_far_is_an_error() {
     let source = sums(
-        "fn up(n: Int): Int = 1 << n\n\
-         fn down(n: Int): Int = 256 >> n\n\
-         fn far(): Int = up(40)\n\
-         fn below(): Int = up(-1)\n\
-         fn past(): Int = down(32)\n\
-         fn under(): Int = down(0 - 3)",
+        "fn up(n: Int): Int { 1 << n }\n\
+         fn down(n: Int): Int { 256 >> n }\n\
+         fn far(): Int { up(40) }\n\
+         fn below(): Int { up(-1) }\n\
+         fn past(): Int { down(32) }\n\
+         fn under(): Int { down(0 - 3) }",
     );
 
     assert_eq!(
@@ -142,10 +142,10 @@ fn a_call_with_known_arguments_that_shifts_too_far_is_an_error() {
 #[test]
 fn a_call_with_known_arguments_that_shifts_from_0_to_31_is_fine() {
     let source = sums(
-        "fn up(n: Int): Int = 1 << n\n\
-         fn down(n: Int): Int = 256 >> n\n\
-         fn top(): Int = up(31)\n\
-         fn none(): Int = down(0)",
+        "fn up(n: Int): Int { 1 << n }\n\
+         fn down(n: Int): Int { 256 >> n }\n\
+         fn top(): Int { up(31) }\n\
+         fn none(): Int { down(0) }",
     );
 
     assert_eq!(errors(&source), Vec::<String>::new());
@@ -154,8 +154,8 @@ fn a_call_with_known_arguments_that_shifts_from_0_to_31_is_fine() {
 #[test]
 fn a_shift_too_far_in_a_body_is_not_reported_again_at_each_call() {
     let source = sums(
-        "fn up(bits: Int): Int = bits << 40\n\
-         fn again(): Int = up(1)",
+        "fn up(bits: Int): Int { bits << 40 }\n\
+         fn again(): Int { up(1) }",
     );
 
     assert_error(&source, "can't shift by 40, only by 0 to 31");
@@ -163,7 +163,7 @@ fn a_shift_too_far_in_a_body_is_not_reported_again_at_each_call() {
 
 #[test]
 fn a_call_with_known_arguments_past_32_bits_is_an_error() {
-    let source = sums("fn grow(a: Int): Int = a * 100000\n fn grown(): Int = grow(grow(1))");
+    let source = sums("fn grow(a: Int): Int { a * 100000 }\n fn grown(): Int { grow(grow(1)) }");
 
     assert_error(
         &source,
@@ -173,7 +173,7 @@ fn a_call_with_known_arguments_past_32_bits_is_an_error() {
 
 #[test]
 fn a_fault_in_a_body_is_not_reported_again_at_each_call() {
-    let source = sums("fn next(): Int = 2147483647 + 1\n fn again(): Int = next()");
+    let source = sums("fn next(): Int { 2147483647 + 1 }\n fn again(): Int { next() }");
 
     assert_error(
         &source,
@@ -184,11 +184,11 @@ fn a_fault_in_a_body_is_not_reported_again_at_each_call() {
 #[test]
 fn arithmetic_that_fits_is_accepted() {
     let source = sums(
-        "fn grow(a: Int): Int = a * 1000\n\
-         fn grown(): Int = grow(grow(2))\n\
-         fn edge(): Int = MOST - 1 + 1\n\
-         fn rest(): Int = -2147483648 % -1\n\
-         fn shifted(): Int = 1 << 31",
+        "fn grow(a: Int): Int { a * 1000 }\n\
+         fn grown(): Int { grow(grow(2)) }\n\
+         fn edge(): Int { MOST - 1 + 1 }\n\
+         fn rest(): Int { -2147483648 % -1 }\n\
+         fn shifted(): Int { 1 << 31 }",
     );
 
     assert_eq!(errors(&source), Vec::<String>::new());
@@ -198,8 +198,8 @@ fn arithmetic_that_fits_is_accepted() {
 fn a_decimal_past_32_bits_of_hundredths_is_an_error() {
     let source = sums(
         "const PRICE: Decimal<2> = 21474836.47\n\
-         fn dearer(): Decimal<2> = PRICE + 0.01\n\
-         fn free(): Decimal<2> = PRICE / 0",
+         fn dearer(): Decimal<2> { PRICE + 0.01 }\n\
+         fn free(): Decimal<2> { PRICE / 0 }",
     );
 
     assert_eq!(
@@ -214,7 +214,7 @@ fn a_decimal_past_32_bits_of_hundredths_is_an_error() {
 
 #[test]
 fn a_decimal_literal_past_32_bits_of_hundredths_is_an_error() {
-    let source = sums("fn price(): Decimal<2> = 30000000.00");
+    let source = sums("fn price(): Decimal<2> { 30000000.00 }");
 
     assert_error(
         &source,
@@ -228,9 +228,9 @@ fn a_decimal_literal_too_long_to_work_out_is_an_error() {
 
     let source = sums(&format!(
         "const PRICE: Decimal<2> = 99999999999999999999999999999999999999.5\n\
-         fn price(): Decimal<2> = 99999999999999999999999999999999999999.5\n\
-         fn bill(): Decimal<2> = {huge}\n\
-         value Bill {{ total: Decimal<2> where Range(0.00, {huge}) }}"
+         fn price(): Decimal<2> {{ 99999999999999999999999999999999999999.5 }}\n\
+         fn bill(): Decimal<2> {{ {huge} }}\n\
+         struct Bill {{ total: Decimal<2> & Range(0.00, {huge}) }}"
     ));
 
     assert_eq!(
@@ -248,7 +248,7 @@ fn a_decimal_literal_too_long_to_work_out_is_an_error() {
 
 #[test]
 fn a_decimal_literal_with_leading_zeros_fits() {
-    let source = sums("fn price(): Decimal<2> = 0000000000000000000000000000000000000000012.50");
+    let source = sums("fn price(): Decimal<2> { 0000000000000000000000000000000000000000012.50 }");
 
     assert_eq!(errors(&source), Vec::<String>::new());
 }
@@ -259,10 +259,10 @@ fn a_float_literal_past_what_a_float_holds_is_an_error() {
     let small = format!("0.{}1", "0".repeat(400));
 
     let source = sums(&format!(
-        "fn large(): Float = {large}\n\
-         fn small(): Float = {small}\n\
-         fn tiny(): Float = 0.{}1\n\
-         fn zero(): Float = 0.{}",
+        "fn large(): Float {{ {large} }}\n\
+         fn small(): Float {{ {small} }}\n\
+         fn tiny(): Float {{ 0.{}1 }}\n\
+         fn zero(): Float {{ 0.{} }}",
         "0".repeat(310),
         "0".repeat(400)
     ));
@@ -280,7 +280,7 @@ fn a_float_literal_past_what_a_float_holds_is_an_error() {
 
 #[test]
 fn a_range_past_32_bits_is_an_error() {
-    let source = sums("value Score { points: Int where Range(0, 4000000000) }");
+    let source = sums("struct Score { points: Int & Range(0, 4000000000) }");
 
     assert_error(
         &source,
@@ -290,7 +290,7 @@ fn a_range_past_32_bits_is_an_error() {
 
 #[test]
 fn a_message_keeps_the_brackets_written() {
-    let source = sums("fn rest(n: Int): Int = n % (2 - 2)");
+    let source = sums("fn rest(n: Int): Int { n % (2 - 2) }");
 
     assert_error(&source, "`n % (2 - 2)` divides by zero");
 }
@@ -299,11 +299,11 @@ fn a_message_keeps_the_brackets_written() {
 fn a_known_shift_amount_outside_0_to_31_is_an_error() {
     let source = sums(
         "const BIG: Int = 40\n\
-         fn below(bits: Int): Int = bits >> (0 - 1)\n\
-         fn constant(bits: Int): Int = bits >> BIG\n\
-         fn sum(bits: Int): Int = bits << (50 + 20)\n\
-         fn negative(bits: Int): Int = bits << -1\n\
-         fn local(bits: Int): Int = {\n let by = BIG - 8\n bits >> by\n}",
+         fn below(bits: Int): Int { bits >> (0 - 1) }\n\
+         fn constant(bits: Int): Int { bits >> BIG }\n\
+         fn sum(bits: Int): Int { bits << (50 + 20) }\n\
+         fn negative(bits: Int): Int { bits << -1 }\n\
+         fn local(bits: Int): Int {\n let by = BIG - 8\n bits >> by\n}",
     );
 
     assert_eq!(
@@ -322,9 +322,9 @@ fn a_known_shift_amount_outside_0_to_31_is_an_error() {
 fn a_known_shift_amount_from_0_to_31_is_fine() {
     let source = sums(
         "const WIDE: Int = 31\n\
-         fn top(bits: Int): Int = bits << WIDE\n\
-         fn none(bits: Int): Int = bits >> (WIDE - 31)\n\
-         fn unknown(bits: Int, by: Int): Int = bits << by",
+         fn top(bits: Int): Int { bits << WIDE }\n\
+         fn none(bits: Int): Int { bits >> (WIDE - 31) }\n\
+         fn unknown(bits: Int, by: Int): Int { bits << by }",
     );
 
     assert_eq!(errors(&source), Vec::<String>::new());
@@ -333,10 +333,10 @@ fn a_known_shift_amount_from_0_to_31_is_fine() {
 #[test]
 fn whole_numbers_and_floats_convert_both_ways() {
     let source = sums(
-        "fn width(pixels: Int): Float = 2.0 * pixels.to_float()\n\
-         fn nearest(x: Float): Int = x.round()\n\
-         fn below(x: Float): Int = x.floor()\n\
-         fn edges(): Int = (2147483647.4).round() + (-2147483648.5).round() + (-2147483648.0).floor()",
+        "fn width(pixels: Int): Float { 2.0 * pixels.to_float() }\n\
+         fn nearest(x: Float): Int { x.round() }\n\
+         fn below(x: Float): Int { x.floor() }\n\
+         fn edges(): Int { (2147483647.4).round() + (-2147483648.5).round() + (-2147483648.0).floor() }",
     );
 
     assert_eq!(errors(&source), Vec::<String>::new());
@@ -344,14 +344,14 @@ fn whole_numbers_and_floats_convert_both_ways() {
 
 #[test]
 fn a_float_is_never_an_int_without_a_method() {
-    let source = sums("fn width(pixels: Int): Float = pixels");
+    let source = sums("fn width(pixels: Int): Float { pixels }");
 
     assert_error(
         &source,
         "expected `Float`, found `Int`: write `pixels.to_float()` to use it as a `Float`",
     );
 
-    let source = sums("fn width(x: Float): Int = x");
+    let source = sums("fn width(x: Float): Int { x }");
 
     assert_error(&source, "expected `Int`, found `Float`");
 }
@@ -359,9 +359,9 @@ fn a_float_is_never_an_int_without_a_method() {
 #[test]
 fn rounding_a_known_float_past_32_bits_is_an_error() {
     let source = sums(
-        "fn big(): Int = (3000000000.0).round()\n\
-         fn half(): Int = (2147483647.5).round()\n\
-         fn low(): Int = (-2147483648.5).floor()",
+        "fn big(): Int { (3000000000.0).round() }\n\
+         fn half(): Int { (2147483647.5).round() }\n\
+         fn low(): Int { (-2147483648.5).floor() }",
     );
 
     assert_eq!(
@@ -378,8 +378,8 @@ fn rounding_a_known_float_past_32_bits_is_an_error() {
 fn a_known_float_past_32_bits_says_what_it_works_out() {
     let source = sums(
         "const BIG: Float = 2147483647.0\n\
-         fn next(): Int = (BIG + 1.0).floor()\n\
-         fn twice(): Int = {\n let big = BIG + BIG\n big.round()\n}",
+         fn next(): Int { (BIG + 1.0).floor() }\n\
+         fn twice(): Int {\n let big = BIG + BIG\n big.round()\n}",
     );
 
     assert_eq!(
@@ -396,7 +396,7 @@ fn a_known_float_past_32_bits_says_what_it_works_out() {
 #[test]
 fn a_call_that_rounds_a_known_float_past_32_bits_is_an_error() {
     let source =
-        sums("fn nearest(x: Float): Int = x.round()\n fn big(): Int = nearest(10000000000.0)");
+        sums("fn nearest(x: Float): Int { x.round() }\n fn big(): Int { nearest(10000000000.0) }");
 
     assert_error(
         &source,

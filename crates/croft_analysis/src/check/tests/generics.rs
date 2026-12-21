@@ -4,18 +4,18 @@
 use super::{check_files, errors};
 
 /// A context that exports a value and an enum for another to fill generics with.
-const WARD: &str = "module ward\n@export value Beds { count: Int }\n@export enum Room {\nSingle\nShared(beds: Int)\n}\n";
+const WARD: &str = "module ward\n@export struct Beds { count: Int }\n@export enum Room {\nSingle\nShared(beds: Int)\n}\n";
 
 /// A context that fills its own generic values with `WARD`'s types, then
 /// runs `body` in a function that gives back an `Int`.
 fn front(body: &str) -> String {
     format!(
         "module front\nimport {{ Beds, Room }} from ward\n@export \
-         value Pair<A, B> {{ first: A, second: B }}\n\
-         value Box<T> {{ item: T }}\n@export \
-         fn made(count: Int): Pair<Beds, Int> = Pair {{ first: Beds {{ count: count }}, second: 1 }}\n@export \
-         fn total(pair: Pair<Beds, Int>): Int = pair.first.count + pair.second\n@export \
-         fn beds(): Int = {{\n{body}\n}}\n"
+         struct Pair<A, B> {{ first: A, second: B }}\n\
+         struct Box<T> {{ item: T }}\n@export \
+         fn made(count: Int): Pair<Beds, Int> {{ Pair {{ first: Beds {{ count: count }}, second: 1 }} }}\n@export \
+         fn total(pair: Pair<Beds, Int>): Int {{ pair.first.count + pair.second }}\n@export \
+         fn beds(): Int {{\n{body}\n}}\n"
     )
 }
 
@@ -43,7 +43,7 @@ fn names_one_instance_whether_its_type_arguments_are_written_or_worked_out() {
 #[test]
 fn copies_matches_and_nests_instances_filled_with_imported_types() {
     let body = "let pair = Pair { first: Beds { count: 3 }, second: Room.Shared(beds: 2) }\n \
-                let changed = pair with { first: Beds { count: 4 } }\n \
+                let changed = { ..pair, first: Beds { count: 4 } }\n \
                 let boxed: Box<Pair<Beds, Room>> = Box { item: changed }\n \
                 match boxed.item.second {\n Single -> 1\n Shared(beds) -> beds + boxed.item.first.count\n }";
 
@@ -52,9 +52,9 @@ fn copies_matches_and_nests_instances_filled_with_imported_types() {
 
 #[test]
 fn passes_instances_filled_with_imported_types_between_contexts() {
-    let back = "module back\nimport { made, total } from front\n@export fn counted(): Int = {\nlet pair = made(2)\ntotal(pair) + pair.first.count\n}\n";
+    let back = "module back\nimport { made, total } from front\n@export fn counted(): Int {\nlet pair = made(2)\ntotal(pair) + pair.first.count\n}\n";
 
-    let hospital = "module hospital\nimport { Pair } from front\nimport { Beds } from ward\n fn run(): Unit = {\nlet pair: Pair<Beds, Int> = Pair { first: Beds { count: 7 }, second: 1 }\nUnit\n} \n";
+    let hospital = "module hospital\nimport { Pair } from front\nimport { Beds } from ward\n fn run(): Unit {\nlet pair: Pair<Beds, Int> = Pair { first: Beds { count: 7 }, second: 1 }\nUnit\n} \n";
 
     let checked = check_files(&[WARD, &front("1"), back, hospital]);
 
@@ -63,8 +63,8 @@ fn passes_instances_filled_with_imported_types_between_contexts() {
 
 #[test]
 fn reports_an_unknown_value_given_to_a_generic_once() {
-    let source = "module shop\nvalue Pair<A, B> { first: A, second: B }\nfn same<T>(item: T): T = item\n\
-                  fn f(): Int = {\nlet pair = Pair { first: nope, second: 1 }\nlet other = same(nope)\n1\n}\n";
+    let source = "module shop\nstruct Pair<A, B> { first: A, second: B }\nfn same<T>(item: T): T { item }\n\
+                  fn f(): Int {\nlet pair = Pair { first: nope, second: 1 }\nlet other = same(nope)\n1\n}\n";
 
     assert_eq!(
         errors(source),
@@ -74,24 +74,24 @@ fn reports_an_unknown_value_given_to_a_generic_once() {
 
 #[test]
 fn reports_an_unknown_type_argument_once() {
-    let source = "module shop\nvalue Pair<A, B> { first: A, second: B }\n\
-                  fn f(): Int = {\nlet pair: Pair<Nope, Int> = Pair { first: 1, second: 1 }\n\
+    let source = "module shop\nstruct Pair<A, B> { first: A, second: B }\n\
+                  fn f(): Int {\nlet pair: Pair<Nope, Int> = Pair { first: 1, second: 1 }\n\
                   let other = Pair { first: pair, second: 1 }\n1\n}\n";
 
     assert_eq!(errors(source), vec!["can't find a type named `Nope`"]);
 }
 
 #[test]
-fn reports_an_imported_type_argument_the_instance_cant_take() {
+fn takes_an_imported_struct_as_an_instances_error() {
     let body = "let held: Held<Beds> = Held { held: Ok(1) }\n 1";
     let front = front(body).replace(
-        "value Box<T>",
-        "value Held<E> { held: Result<Int, E> }\n value Box<T>",
+        "struct Box<T>",
+        "struct Held<E> { held: Result<Int, E> }\n struct Box<T>",
     );
 
     assert_eq!(
         check_files(&[WARD, &front]).err().unwrap_or_default(),
-        vec!["`ward.Beds` isn't an error, so it can't be the error side of a `Result`"]
+        Vec::<String>::new()
     );
 }
 
@@ -120,14 +120,14 @@ fn reports_the_type_arguments_a_let_leaves_out_where_its_written() {
 #[test]
 fn reports_instances_without_end_where_the_template_asks_for_them() {
     let source = "module lib\n\
-         value Box<T> { item: T }\n\
-         fn grow<T>(x: T, n: Int): Int = {\n\
+         struct Box<T> { item: T }\n\
+         fn grow<T>(x: T, n: Int): Int {\n\
              if n == 0 {\n\
                  0\n\
              }\n\
              grow(Box { item: x }, n - 1)\n\
          }\n\
-         fn run(): Int = grow(1, 3)\n\
+         fn run(): Int { grow(1, 3) }\n\
      ";
 
     let file = croft_syntax::parse(source, croft_syntax::SourceId(0)).expect("valid syntax");
@@ -153,7 +153,7 @@ fn reports_instances_without_end_where_the_template_asks_for_them() {
 fn written_pairs(depth: usize) -> String {
     let ty = format!("{}Int{}", "Pair<".repeat(depth), ">".repeat(depth));
 
-    format!("module lib\nvalue Pair<T> {{ a: T, b: T }}\nfn run(p: {ty}): Int = 1\n")
+    format!("module lib\nstruct Pair<T> {{ a: T, b: T }}\nfn run(p: {ty}): Int {{ 1 }}\n")
 }
 
 /// A type written by hand ends however deep it's nested, so it's never
@@ -171,12 +171,12 @@ fn accepts_a_long_chain_of_generic_functions() {
 
     for step in 1..=12 {
         source.push_str(&format!(
-            "  fn step{step}<T>(x: T): T = step{}(x)\n",
+            "  fn step{step}<T>(x: T): T {{ step{}(x) }}\n",
             step + 1
         ));
     }
 
-    source.push_str("  fn step13<T>(x: T): T = x\n  fn run(): Int = step1(5)\n");
+    source.push_str("  fn step13<T>(x: T): T { x }\n  fn run(): Int { step1(5) }\n");
 
     assert_eq!(errors(&source), Vec::<String>::new());
 }
@@ -187,14 +187,14 @@ fn accepts_a_long_chain_of_generic_functions() {
 #[test]
 fn ends_an_instance_that_asks_for_a_bigger_one_once() {
     let source = "module lib\n\
-                  value Box<T> { item: T }\n\
-                  fn wrap<T>(x: T, n: Int): Int = {\n\
+                  struct Box<T> { item: T }\n\
+                  fn wrap<T>(x: T, n: Int): Int {\n\
                       if n == 0 {\n\
                           0\n\
                       }\n\
                       wrap(Box { item: 1 }, n - 1)\n\
                   }\n\
-                  fn run(): Int = wrap(true, 3)\n\
+                  fn run(): Int { wrap(true, 3) }\n\
                   ";
 
     assert_eq!(
@@ -212,21 +212,21 @@ fn ends_an_instance_that_asks_for_a_bigger_one_once() {
 #[test]
 fn reports_instances_without_end_through_another_template_or_a_field() {
     let through_another = "module lib\n\
-                           value Box<T> { item: T }\n\
-                           fn ping<T>(x: T, n: Int): Int = {\n\
+                           struct Box<T> { item: T }\n\
+                           fn ping<T>(x: T, n: Int): Int {\n\
                                if n == 0 {\n\
                                    0\n\
                                }\n\
                                pong(Box { item: x }, n - 1)\n\
                            }\n\
-                           fn pong<T>(x: T, n: Int): Int = ping(x, n)\n\
-                           fn run(): Int = ping(1, 3)\n\
+                           fn pong<T>(x: T, n: Int): Int { ping(x, n) }\n\
+                           fn run(): Int { ping(1, 3) }\n\
                            ";
 
     let through_a_field = "module lib\n\
-                           value Box<T> { item: T }\n\
-                           value Chain<T> { item: T, next: Option<Chain<Box<T>>> }\n\
-                           fn run(chain: Chain<Int>): Int = chain.item\n\
+                           struct Box<T> { item: T }\n\
+                           struct Chain<T> { item: T, next: Option<Chain<Box<T>>> }\n\
+                           fn run(chain: Chain<Int>): Int { chain.item }\n\
                            ";
 
     for source in [through_another, through_a_field] {

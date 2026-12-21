@@ -42,7 +42,7 @@ fn reports_an_enum_whose_variants_carry_fields() {
 #[test]
 fn counts_the_variants_an_enum_includes() {
     let low = numbered("Low", "", "L", 200);
-    let tile = numbered("Tile", "  include Low\n", "T", 57);
+    let tile = numbered("Tile", "  ..Low\n", "T", 57);
     let source = dungeon(&format!("{low}\n{tile}"));
 
     assert_error(
@@ -54,8 +54,8 @@ fn counts_the_variants_an_enum_includes() {
 
 #[test]
 fn accepts_an_enum_of_errors_with_more_than_256_variants() {
-    let problem = numbered("Problem", "  include Locked\n", "P", 300);
-    let source = dungeon(&format!("error Locked {{}}\n{problem}"));
+    let problem = numbered("Problem", "  ..Locked\n", "P", 300);
+    let source = dungeon(&format!("struct Locked {{}}\n{problem}"));
 
     assert_eq!(errors(&source), Vec::<String>::new());
 }

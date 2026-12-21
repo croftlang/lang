@@ -20,16 +20,16 @@ fn decimals(extra: &str) -> String {
 #[test]
 fn whole_numbers_divided_as_decimals_are_known_as_decimals() {
     let source = decimals(
-        "fn low(x: Decimal<2> where Range(0, 2.4)): Decimal<2> = x\n\
-         fn high(x: Decimal<2> where Range(2.5, 3)): Decimal<2> = x\n\
-         fn whole(n: Int where Range(2, 2)): Int = n\n\
-         fn quarter(): Decimal<2> = high(10 / 4)\n\
-         fn floored(): Int = whole(10 / 4)\n\
-         fn kept(): Decimal<2> = {\n\
+        "fn low(x: Decimal<2> & Range(0, 2.4)): Decimal<2> { x }\n\
+         fn high(x: Decimal<2> & Range(2.5, 3)): Decimal<2> { x }\n\
+         fn whole(n: Int & Range(2, 2)): Int { n }\n\
+         fn quarter(): Decimal<2> { high(10 / 4) }\n\
+         fn floored(): Int { whole(10 / 4) }\n\
+         fn kept(): Decimal<2> {\n\
            let d: Decimal<2> = 10 / 4\n\
            low(d)\n\
          }\n\
-         fn counted(): Decimal<2> = {\n\
+         fn counted(): Decimal<2> {\n\
            let total = 10\n\
            let count = 4\n\
            let average: Decimal<2> = total / count\n\
@@ -53,11 +53,11 @@ fn a_decimal_constant_of_whole_numbers_is_worked_out_as_a_decimal() {
     let source = decimals(
         "const HALF: Decimal<2> = 5 / 2\n\
          const EIGHTH: Decimal<2> = 1 / 8\n\
-         fn near(x: Decimal<2> where Range(2.5, 10 / 4)): Decimal<2> = x\n\
-         fn small(x: Decimal<2> where Range(0.12, 0.12)): Decimal<2> = x\n\
-         fn half(): Decimal<2> = near(HALF)\n\
-         fn eighth(): Decimal<2> = small(EIGHTH)\n\
-         fn more(): Decimal<2> = near(HALF + 0.01)",
+         fn near(x: Decimal<2> & Range(2.5, 10 / 4)): Decimal<2> { x }\n\
+         fn small(x: Decimal<2> & Range(0.12, 0.12)): Decimal<2> { x }\n\
+         fn half(): Decimal<2> { near(HALF) }\n\
+         fn eighth(): Decimal<2> { small(EIGHTH) }\n\
+         fn more(): Decimal<2> { near(HALF + 0.01) }",
     );
 
     assert_eq!(
@@ -73,11 +73,11 @@ fn a_decimal_constant_of_whole_numbers_is_worked_out_as_a_decimal() {
 #[test]
 fn int_values_are_decimals_where_a_decimal_is_expected() {
     let source = decimals(
-        "fn average(total: Int, count: Int): Decimal<2> = total / count\n\
-         fn per(count: Int, price: Decimal<2>): Decimal<2> = count / price\n\
-         fn left(total: Int, count: Int): Decimal<2> = total % count / 2\n\
-         fn whole(total: Int, count: Int): Int = total / count\n\
-         fn bare(count: Int, price: Decimal<2>): Decimal<2> = {\n\
+        "fn average(total: Int, count: Int): Decimal<2> { total / count }\n\
+         fn per(count: Int, price: Decimal<2>): Decimal<2> { count / price }\n\
+         fn left(total: Int, count: Int): Decimal<2> { total % count / 2 }\n\
+         fn whole(total: Int, count: Int): Int { total / count }\n\
+         fn bare(count: Int, price: Decimal<2>): Decimal<2> {\n\
            let share = count / price\n\
            share\n\
          }",
@@ -95,12 +95,12 @@ fn int_values_are_decimals_where_a_decimal_is_expected() {
 #[test]
 fn whole_numbers_beside_a_decimal_are_decimals() {
     let source = decimals(
-        "fn exact(x: Decimal<2> where Range(6.25, 6.25)): Decimal<2> = x\n\
-         fn left(): Decimal<2> = {\n\
+        "fn exact(x: Decimal<2> & Range(6.25, 6.25)): Decimal<2> { x }\n\
+         fn left(): Decimal<2> {\n\
            let price: Decimal<2> = 2.50\n\
            exact(10 / 4 * price)\n\
          }\n\
-         fn right(): Decimal<2> = {\n\
+         fn right(): Decimal<2> {\n\
            let price: Decimal<2> = 2.50\n\
            exact(price * (10 / 4))\n\
          }",
@@ -114,9 +114,9 @@ fn whole_numbers_beside_a_decimal_are_decimals() {
 #[test]
 fn whole_numbers_divided_as_decimals_round_half_to_even() {
     let source = decimals(
-        "fn exact(x: Decimal<2> where Range(0.26, 0.26)): Decimal<2> = x\n\
-         fn eighths(): Decimal<2> = exact(-5 / 8 + 7 / 8)\n\
-         fn halves(): Decimal<2> = exact(0.05 / 2 + 1 / 8 + 0.12)",
+        "fn exact(x: Decimal<2> & Range(0.26, 0.26)): Decimal<2> { x }\n\
+         fn eighths(): Decimal<2> { exact(-5 / 8 + 7 / 8) }\n\
+         fn halves(): Decimal<2> { exact(0.05 / 2 + 1 / 8 + 0.12) }",
     );
 
     assert_eq!(errors(&source), Vec::<String>::new());
@@ -129,14 +129,14 @@ fn whole_numbers_divided_as_decimals_round_half_to_even() {
 #[test]
 fn whole_numbers_that_dont_fit_as_decimals_are_reported() {
     let source = decimals(
-        "fn product(): Decimal<2> = 30000 * 1000\n\
-         fn difference(): Decimal<2> = 30000000 - 29999999 + 0.01\n\
-         fn named(): Decimal<2> = {\n\
+        "fn product(): Decimal<2> { 30000 * 1000 }\n\
+         fn difference(): Decimal<2> { 30000000 - 29999999 + 0.01 }\n\
+         fn named(): Decimal<2> {\n\
            let big = 30000000\n\
            big / 3\n\
          }\n\
-         fn times(price: Decimal<2>): Decimal<2> = price * 30000000\n\
-         fn whole(): Int = 30000 * 1000",
+         fn times(price: Decimal<2>): Decimal<2> { price * 30000000 }\n\
+         fn whole(): Int { 30000 * 1000 }",
     );
 
     assert_eq!(

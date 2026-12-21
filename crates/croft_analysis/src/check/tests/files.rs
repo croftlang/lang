@@ -68,9 +68,10 @@ fn accepts_the_snake_fixture() {
 
 #[test]
 fn merges_a_context_split_across_files() {
-    let shared = "module dungeon\nvalue RoomId: Int\n";
-    let fields = "module dungeon\nvalue Room {\n  id: RoomId\n  lives: Int\n}\n";
-    let functions = "module dungeon\nfn reset(room: Room): Room = Room { id: room.id, lives: 3 }\n";
+    let shared = "module dungeon\nstruct RoomId: Int\n";
+    let fields = "module dungeon\nstruct Room {\n  id: RoomId\n  lives: Int\n}\n";
+    let functions =
+        "module dungeon\nfn reset(room: Room): Room { Room { id: room.id, lives: 3 } }\n";
     let program = check_files(&[shared, fields, functions]).expect("no errors");
     let dungeon = &program.contexts["dungeon"];
     assert_eq!(dungeon.values.len(), 2);
@@ -79,8 +80,8 @@ fn merges_a_context_split_across_files() {
 
 #[test]
 fn reports_a_name_declared_in_two_files() {
-    let first = "module dungeon\nvalue RoomId: Int\n";
-    let second = "module dungeon\nvalue RoomId: Int\nvalue Room { id: RoomId }\n";
+    let first = "module dungeon\nstruct RoomId: Int\n";
+    let second = "module dungeon\nstruct RoomId: Int\nstruct Room { id: RoomId }\n";
     let errors = check_files(&[first, second]).err().unwrap();
     assert_eq!(errors, vec!["`RoomId` is declared more than once"]);
 }

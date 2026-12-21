@@ -8,11 +8,11 @@ use crate::Manifest;
 
 /// A `fares` module with one exported function and one it keeps.
 const FARES: &str =
-    "module fares\n\n@export\nfn fare(adults: Int): Int = adults * PRICE\n\nconst PRICE: Int = 7\n";
+    "module fares\n\n@export\nfn fare(adults: Int): Int { adults * PRICE }\n\nconst PRICE: Int = 7\n";
 
 #[test]
 fn imports_and_names_in_full_what_a_module_exports() {
-    let main = "import { fare } from fares\n\nfn total(): Int = fare(2) + fares.fare(1)\n";
+    let main = "import { fare } from fares\n\nfn total(): Int { fare(2) + fares.fare(1) }\n";
 
     assert!(check_files(&[FARES, main]).is_ok());
 }
@@ -29,7 +29,7 @@ fn keeps_what_a_module_doesnt_export() {
 
 #[test]
 fn names_the_root_module_main_without_a_croft_toml() {
-    let program = check_files(&["fn one(): Int = 1\n"]).unwrap();
+    let program = check_files(&["fn one(): Int { 1 }\n"]).unwrap();
 
     assert!(program.contexts.contains_key("main"));
 }
@@ -40,7 +40,7 @@ fn names_the_root_module_after_the_package() {
     let manifest = Manifest::parse(toml, SourceId(9)).unwrap();
 
     let files = parse_modules(
-        "@export fn one(): Int = 1\n\nmodule harbour\nimport { one } from ferry_routes\n\nfn two(): Int = one() + 1\n",
+        "@export fn one(): Int { 1 }\n\nmodule harbour\nimport { one } from ferry_routes\n\nfn two(): Int { one() + 1 }\n",
         0,
     );
 
@@ -52,9 +52,9 @@ fn names_the_root_module_after_the_package() {
 
 #[test]
 fn reports_modules_that_import_from_each_other() {
-    let source = "module fares\nimport { dock } from harbour\n\n@export fn fare(): Int = 1\n\n\
-                  module harbour\nimport { route } from routes\n\n@export fn dock(): Int = 2\n\n\
-                  module routes\nimport { fare } from fares\n\n@export fn route(): Int = 3\n";
+    let source = "module fares\nimport { dock } from harbour\n\n@export fn fare(): Int { 1 }\n\n\
+                  module harbour\nimport { route } from routes\n\n@export fn dock(): Int { 2 }\n\n\
+                  module routes\nimport { fare } from fares\n\n@export fn route(): Int { 3 }\n";
 
     assert_eq!(
         errors(source),

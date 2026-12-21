@@ -8,9 +8,9 @@ use super::{assert_error, errors};
 fn shipping(extra: &str) -> String {
     format!(
         "module shipping\n\
-         @signature\nfn Fare(miles: Int where Range(0, 500)): Int\n\
+         @signature\nfn Fare(miles: Int & Range(0, 500)): Int\n\
          @signature\nfn Greeting(name: String): String\n\
-         value Route {{\n name: String\n fare: Fare\n}}\n\
+         struct Route {{\n name: String\n fare: Fare\n}}\n\
          {extra}\n"
     )
 }
@@ -18,11 +18,11 @@ fn shipping(extra: &str) -> String {
 #[test]
 fn a_lambda_given_as_a_value_copies_what_it_reads() {
     let source = shipping(
-        "fn per_mile(rate: Int, base: Int): Fare = miles -> base + miles * rate\n\
-         fn greeter(greeting: String): Greeting = name -> greeting + \", \" + name\n\
-         fn route(name: String, base: Int): Route = Route { name: name, fare: miles -> miles + base }\n\
-         fn nested(base: Int): Fare = {\n\
-         let fares: List<Fare> where Length(0, 1) = [miles -> base]\n\
+        "fn per_mile(rate: Int, base: Int): Fare { miles -> base + miles * rate }\n\
+         fn greeter(greeting: String): Greeting { name -> greeting + \", \" + name }\n\
+         fn route(name: String, base: Int): Route { Route { name: name, fare: miles -> miles + base } }\n\
+         fn nested(base: Int): Fare {\n\
+         let fares: List<Fare> & Length(0, 1) = [miles -> base]\n\
          miles -> base + 1\n\
          }",
     );
@@ -33,8 +33,8 @@ fn a_lambda_given_as_a_value_copies_what_it_reads() {
 #[test]
 fn a_closure_calls_a_function_value_it_copied() {
     let source = shipping(
-        "@signature\nfn Doubled(miles: Int where Range(0, 500)): Int\n\
-         fn twice(fare: Fare): Doubled = miles -> fare(miles) * 2",
+        "@signature\nfn Doubled(miles: Int & Range(0, 500)): Int\n\
+         fn twice(fare: Fare): Doubled { miles -> fare(miles) * 2 }",
     );
 
     assert_eq!(errors(&source), Vec::<String>::new());
@@ -43,7 +43,7 @@ fn a_closure_calls_a_function_value_it_copied() {
 #[test]
 fn a_closure_cant_hold_its_own_named_signature() {
     assert_error(
-        &shipping("fn twice(fare: Fare): Fare = miles -> fare(miles) * 2"),
+        &shipping("fn twice(fare: Fare): Fare { miles -> fare(miles) * 2 }"),
         "this lambda reads `fare`, which holds a `Fare`, so a `Fare` would have to hold itself",
     );
 }
@@ -53,7 +53,7 @@ fn a_closure_cant_copy_a_name_a_set_changes() {
     assert_error(
         &shipping(
             "@io\n\
-             fn run() = {\n\
+             fn run() {\n\
              let mut count = 1\n\
              count = 2\n\
              let fare: Fare = miles -> miles + count\n\
@@ -67,8 +67,8 @@ fn a_closure_cant_copy_a_name_a_set_changes() {
 fn a_closure_cant_copy_a_next() {
     assert_error(
         &shipping(
-            "@signature\nfn Finish(miles: Int where Range(0, 500)): Int\n\
-             fn kept(miles: Int where Range(0, 500), next: Next<Finish>): Int = {\n\
+            "@signature\nfn Finish(miles: Int & Range(0, 500)): Int\n\
+             fn kept(miles: Int & Range(0, 500), next: Next<Finish>): Int {\n\
              let later: Fare = m -> next(m)\n\
              1\n\
              }",

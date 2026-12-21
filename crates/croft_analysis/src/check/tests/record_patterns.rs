@@ -8,13 +8,13 @@ use super::{assert_error, errors};
 fn count(arms: &[&str]) -> String {
     format!(
         "module shop\n\
-         error Locked\n\
-         error Blocked {{ reason: String, at: Int }}\n\
-         enum DoorError {{\n include Locked\n include Blocked\n }}\n\
+         struct Locked {{}}\n\
+         struct Blocked {{ reason: String, at: Int }}\n\
+         enum DoorError {{\n ..Locked\n ..Blocked\n }}\n\
          enum Coin {{ Gold(amount: Int), Copper }}\n\
-         fn door(): Result<Int, DoorError> = Err(Locked)\n\
-         fn coin(): Coin = Coin.Copper\n\
-         fn count(): Int = match door() {{\n{}\n}}\n",
+         fn door(): Result<Int, DoorError> {{ Err(Locked) }}\n\
+         fn coin(): Coin {{ Coin.Copper }}\n\
+         fn count(): Int {{\n  match door() {{\n  {}\n  }}\n}}\n",
         arms.join("\n")
     )
 }
@@ -55,9 +55,15 @@ fn gives_each_field_its_own_type() {
 }
 
 #[test]
-fn matches_the_braces_with_nothing_in_them_like_the_name_alone() {
-    let arms = ["Ok(n) -> n", "Err(Blocked {}) -> 1", "Err(Locked) -> 0"];
+fn matches_braces_holding_only_dots_like_the_name_alone() {
+    let arms = ["Ok(n) -> n", "Err(Blocked { .. }) -> 1", "Err(Locked) -> 0"];
     assert_eq!(errors(&count(&arms)), Vec::<String>::new());
+
+    let arms = ["Ok(n) -> n", "Err(Blocked {}) -> 1", "Err(Locked) -> 0"];
+    assert_eq!(
+        errors(&count(&arms)),
+        vec!["this pattern leaves out `reason` and `at`: name every field, end it with `..` to skip the rest, as in `Blocked { reason, .. }`, or write `Blocked` on its own"]
+    );
 }
 
 #[test]
@@ -107,15 +113,15 @@ fn needs_every_field_or_none() {
 
     assert_eq!(
         errors(&count(&arms)),
-        vec!["this pattern leaves out `reason`: name every field, or write `Blocked` on its own"]
+        vec!["this pattern leaves out `reason`: name every field, end it with `..` to skip the rest, as in `Blocked { at, .. }`, or write `Blocked` on its own"]
     );
 }
 
 #[test]
 fn keeps_brackets_for_a_variant_made_with_them() {
     let source = count(&["Ok(n) -> n", "Err(_) -> 0"]).replace(
-        "fn coin(): Coin = Coin.Copper",
-        "fn coin(): Int = match Coin.Copper {\n Gold { amount } -> amount\n Copper -> 0\n}",
+        "fn coin(): Coin { Coin.Copper }",
+        "fn coin(): Int {\n  match Coin.Copper {\n   Gold { amount } -> amount\n   Copper -> 0\n  }\n}",
     );
 
     assert_eq!(
@@ -134,12 +140,36 @@ fn keeps_brackets_for_a_variant_made_with_them() {
 #[test]
 fn keeps_a_variant_without_fields_to_its_name() {
     let source = count(&["Ok(n) -> n", "Err(_) -> 0"]).replace(
-        "fn coin(): Coin = Coin.Copper",
-        "fn coin(): Int = match Coin.Copper {\n Gold(amount) -> amount\n Copper {} -> 0\n}",
+        "fn coin(): Coin { Coin.Copper }",
+        "fn coin(): Int {\n  match Coin.Copper {\n   Gold(amount) -> amount\n   Copper {} -> 0\n  }\n}",
     );
 
     assert_eq!(
         errors(&source),
         vec!["`Copper` has no fields, so its pattern is just `Copper`"]
     );
+}
+
+/// A struct that isn't an error is taken apart the same way, and a field
+/// can hold a number to match.
+#[test]
+fn takes_a_struct_apart_by_its_fields() {
+    let source = "module shop\n\
+                  struct Booking { cars: Int, vans: Int }\n\
+                  fn kind(booking: Booking): Int {\n  match booking {\n  \
+                  Booking { cars: 0, .. } -> 0\n  \
+                  Booking { cars, vans } -> cars + vans\n  }\n}\n";
+
+    assert_eq!(errors(source), Vec::<String>::new());
+}
+
+/// A struct pattern ending in `..` still names fields the struct has.
+#[test]
+fn reports_a_field_the_struct_hasnt_got() {
+    let arms = [
+        "Ok(n) -> n",
+        "Err(Blocked { when, .. }) -> 1",
+        "Err(Locked) -> 0",
+    ];
+    assert_eq!(errors(&count(&arms)), vec!["`Blocked` has no field `when`"]);
 }

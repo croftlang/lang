@@ -7,13 +7,12 @@ use crate::handle_request;
 /// The hello world program.
 const HELLO: &str = r#"import { print } from std.console
 
-fn greet(): String where Length(0, 12) = {
+fn greet(): String & Length(0, 12) {
   "Hello, World"
 }
 
 @io
 fn run(): Unit {
-} = {
   let output = greet()
 
   print(output) // Hello, World
@@ -32,7 +31,6 @@ import { print } from std.console
   import { to_text } from std.text
 
   fn run(): Result<Unit, HttpError> {
-  } = {
     let page = get("http://localhost/hello", [:])?
     print(page.body.to_text())
   }
@@ -44,11 +42,11 @@ const FETCH_MANIFEST: &str = "[package]\nname = \"fetch\"\n\n[target.test]\nmain
 /// A program that breaks a constraint at line 11.
 const CLINIC: &str = r#"module clinic
 // Never more than can safely be given at once.
-constraint Overdose(mg: Int, max: Int) = mg <= max
+constraint Overdose(mg: Int, max: Int) { mg <= max }
 
-fn give(mg: Int where Overdose(4000)): Int = mg
+fn give(mg: Int & Overdose(4000)): Int { mg }
 
-fn treat() = {
+fn treat() {
   // error: `give` is given `5000` for `mg`,
   // which breaks `Overdose(4000)`
   let given = give(5000)
@@ -138,7 +136,7 @@ main.croft:10:20: error: `give` is given `5000` for `mg`, which breaks `Overdose
 
 #[test]
 fn a_diagnostic_about_the_default_croft_toml_has_no_file() {
-    let source = "module app\nimport { exists } from std.files\n@io\nfn main(): Unit = {\n  let found = exists(\"x\")\n}\n";
+    let source = "module app\nimport { exists } from std.files\n@io\nfn main(): Unit {\n  let found = exists(\"x\")\n}\n";
 
     let response = send(json!({
         "command": "check",
@@ -171,11 +169,11 @@ fn compiling_a_broken_program_gives_diagnostics_and_no_files() {
 fn format_lays_out_the_first_file() {
     let response = send(json!({
         "command": "format",
-        "files": [{ "name": "main.croft", "text": "module a\n  fn f(): Int = 1\n" }],
+        "files": [{ "name": "main.croft", "text": "module a\n  fn f(): Int { 1 }\n" }],
     }));
 
     assert_eq!(response["ok"], true, "{response}");
-    assert_eq!(response["text"], "module a\nfn f(): Int = 1\n");
+    assert_eq!(response["text"], "module a\nfn f(): Int { 1 }\n");
 }
 
 #[test]

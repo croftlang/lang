@@ -10,15 +10,15 @@ use super::{assert_error, errors};
 fn screen(extra: &str) -> String {
     format!(
         "module screen\n\
-         @port\nfn frame_count(): Int where Range(1, 4)\n\n@port\nfn width(): Int\n\
-         fn steps(seed: Int): Int where Range(1, 4) = seed % 4 + 1\n\
+         @port\nfn frame_count(): Int & Range(1, 4)\n\n@port\nfn width(): Int\n\
+         fn steps(seed: Int): Int & Range(1, 4) {{ seed % 4 + 1 }}\n\
          {extra}\n"
     )
 }
 
 /// A function `run` that calls `frame_count` with `body` as its lines.
 fn run(body: &str) -> String {
-    screen(&format!("@io\nfn run(): Int = {{\n{body}\n}} "))
+    screen(&format!("@io\nfn run(): Int {{\n{body}\n}} "))
 }
 
 #[test]
@@ -32,7 +32,7 @@ fn a_let_given_a_port_operation_takes_its_range() {
 #[test]
 fn a_let_given_a_function_takes_its_range() {
     let source = screen(
-        "fn label(seed: Int): Int = {\n let steps = steps(seed)\n match steps {\n1 -> 10\n2 -> 20\n3 -> 30\n4 -> 40\n}\n}",
+        "fn label(seed: Int): Int {\n let steps = steps(seed)\n match steps {\n1 -> 10\n2 -> 20\n3 -> 30\n4 -> 40\n}\n}",
     );
 
     assert_eq!(errors(&source), Vec::<String>::new());
@@ -103,7 +103,7 @@ fn a_let_given_an_operation_with_no_range_has_none() {
 
 #[test]
 fn a_let_keeps_to_its_own_range_too() {
-    let body = "let frames: Int where Range(2, 9) = frame_count()\n\
+    let body = "let frames: Int & Range(2, 9) = frame_count()\n\
                 match frames {\n2 -> 20\n3 -> 30\n4 -> 40\n}";
 
     assert_eq!(errors(&run(body)), Vec::<String>::new());

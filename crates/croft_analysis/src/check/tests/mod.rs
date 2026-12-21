@@ -124,16 +124,16 @@ fn assert_error(source: &str, expected: &str) {
 /// A small valid context to add declarations to. It has a bare `Room`
 /// holding a `RoomId`, unless `extra` declares its own.
 fn dungeon(extra: &str) -> String {
-    let room = if extra.contains("value Room ") {
+    let room = if extra.contains("struct Room ") {
         ""
     } else {
-        "value Room { id: RoomId }"
+        "struct Room { id: RoomId }"
     };
 
     format!(
         "module dungeon\n\
-         value RoomId: Int where Range(1, 20)\n\
-         value Position {{ x: Int, y: Int }}\n\
+         struct RoomId: Int & Range(1, 20)\n\
+         struct Position {{ x: Int, y: Int }}\n\
          {room}\n\
          {extra}\n"
     )

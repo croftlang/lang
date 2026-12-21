@@ -8,8 +8,8 @@ fn service(body: &str) -> String {
     format!(
         "module counting\n\
          import {{ Map }} from std.collections\n\
-         error Missing\n\
-          fn run(extra: Int): Int = {{\n\
+         struct Missing {{}}\n\
+          fn run(extra: Int): Int {{\n\
          {body}\n\
          }} \n"
     )
@@ -18,13 +18,13 @@ fn service(body: &str) -> String {
 #[test]
 fn a_list_that_set_changes_needs_a_length() {
     let body = "let mut items: List<Int> = []\n\
-                loop (let i where Range(0, 199)) {\n items = items.add(i)\n }\n\
+                loop (let i: Int & Range(0, 199)) {\n items = items.add(i)\n }\n\
                 items.length()";
 
     assert_error(
         &service(body),
         "`items` is assigned again later, so say how many items it can hold with a `Length`, \
-         such as `let mut items: List<Int> where Length(0, 100) = ...`",
+         such as `let mut items: List<Int> & Length(0, 100) = ...`",
     );
 }
 
@@ -35,7 +35,7 @@ fn a_list_without_a_written_type_needs_a_length_too() {
     assert_error(
         &service(body),
         "`items` is assigned again later, so say how many items it can hold with a `Length`, \
-         such as `let mut items: List<Int> where Length(0, 100) = ...`",
+         such as `let mut items: List<Int> & Length(0, 100) = ...`",
     );
 }
 
@@ -47,14 +47,14 @@ fn a_map_that_set_changes_needs_a_length() {
     assert_error(
         &service(body),
         "`counts` is assigned again later, so say how many entries it can hold with a `Length`, \
-         such as `let mut counts: Map<Int, Int> where Length(0, 100) = ...`",
+         such as `let mut counts: Map<Int, Int> & Length(0, 100) = ...`",
     );
 }
 
 #[test]
 fn a_list_with_a_length_or_never_set_is_accepted() {
-    let body = "let mut items: List<Int> where Length(0, 200) = []\n\
-                loop (let i where Range(0, 199)) {\n items = items.add(i)\n }\n\
+    let body = "let mut items: List<Int> & Length(0, 200) = []\n\
+                loop (let i: Int & Range(0, 199)) {\n items = items.add(i)\n }\n\
                 let fixed = [1, 2]\n\
                 items.length() + fixed.length()";
 
@@ -63,8 +63,7 @@ fn a_list_with_a_length_or_never_set_is_accepted() {
 
 #[test]
 fn a_first_value_that_breaks_a_constraint_is_an_error() {
-    let body =
-        "let mut items: List<Int> where Length(1, 3) = []\nitems = items.add(1)\nitems.length()";
+    let body = "let mut items: List<Int> & Length(1, 3) = []\nitems = items.add(1)\nitems.length()";
 
     assert_error(
         &service(body),
@@ -74,8 +73,7 @@ fn a_first_value_that_breaks_a_constraint_is_an_error() {
 
 #[test]
 fn a_known_value_set_that_breaks_a_constraint_is_an_error() {
-    let body =
-        "let mut items: List<Int> where Length(0, 3) = []\nitems = [1, 2, 3, 4]\nitems.length()";
+    let body = "let mut items: List<Int> & Length(0, 3) = []\nitems = [1, 2, 3, 4]\nitems.length()";
 
     assert_error(
         &service(body),
@@ -85,7 +83,7 @@ fn a_known_value_set_that_breaks_a_constraint_is_an_error() {
 
 #[test]
 fn a_range_on_a_number_is_checked_too() {
-    let body = "let left: Int where Range(0, 9) = 12\nleft";
+    let body = "let left: Int & Range(0, 9) = 12\nleft";
 
     assert_error(
         &service(body),
@@ -95,8 +93,8 @@ fn a_range_on_a_number_is_checked_too() {
 
 #[test]
 fn a_loop_that_adds_more_than_the_length_allows_is_an_error() {
-    let body = "let mut items: List<Int> where Length(0, 100) = [7]\n\
-                loop (let i where Range(1, 100)) {\n items = items.add(i)\n }\n\
+    let body = "let mut items: List<Int> & Length(0, 100) = [7]\n\
+                loop (let i: Int & Range(1, 100)) {\n items = items.add(i)\n }\n\
                 items.length()";
 
     assert_error(
@@ -108,15 +106,15 @@ fn a_loop_that_adds_more_than_the_length_allows_is_an_error() {
 
 #[test]
 fn a_loop_that_can_stop_early_is_left_to_the_program() {
-    let guarded = "let mut items: List<Int> where Length(0, 10) = []\n\
-                   loop (let i where Range(1, 100)) {\n if i > extra {\n break\n }\n items = items.add(i)\n }\n\
+    let guarded = "let mut items: List<Int> & Length(0, 10) = []\n\
+                   loop (let i: Int & Range(1, 100)) {\n if i > extra {\n break\n }\n items = items.add(i)\n }\n\
                    items.length()";
 
     assert_eq!(errors(&service(guarded)), Vec::<String>::new());
 
     // Emptied somewhere else, so how long it gets depends on the order.
-    let emptied = "let mut items: List<Int> where Length(0, 10) = []\n\
-                   loop (let i where Range(1, 100)) {\n items = items.add(i)\n }\n\
+    let emptied = "let mut items: List<Int> & Length(0, 10) = []\n\
+                   loop (let i: Int & Range(1, 100)) {\n items = items.add(i)\n }\n\
                    items = []\n\
                    items.length()";
 
@@ -125,7 +123,7 @@ fn a_loop_that_can_stop_early_is_left_to_the_program() {
 
 #[test]
 fn a_let_constraint_cannot_have_an_error() {
-    let body = "let items: List<Int> where Length(0, 3) or Missing = []\nitems.length()";
+    let body = "let items: List<Int> & Length(0, 3) or Missing = []\nitems.length()";
 
     assert_error(
         &service(body),
@@ -137,7 +135,7 @@ fn a_let_constraint_cannot_have_an_error() {
 #[test]
 fn a_let_length_must_be_known_when_compiling() {
     let body =
-        "let mut items: List<Int> where Length(0, extra) = []\nitems = items.add(1)\nitems.length()";
+        "let mut items: List<Int> & Length(0, extra) = []\nitems = items.add(1)\nitems.length()";
 
     assert_error(
         &service(body),
@@ -147,22 +145,15 @@ fn a_let_length_must_be_known_when_compiling() {
 }
 
 #[test]
-fn each_on_a_let_needs_a_list() {
-    let body = "let left: Int where each Range(0, 9) = 1\nleft";
-
-    assert_error(&service(body), "`each` can only be used on a list");
-}
-
-#[test]
 fn a_let_constraint_argument_must_name_something() {
-    let body = "let left: Int where Range(0, missing) = 1\nleft";
+    let body = "let left: Int & Range(0, missing) = 1\nleft";
 
     assert_error(&service(body), "can't find `missing` here");
 }
 
 #[test]
 fn a_let_constraint_argument_must_have_the_type_it_takes() {
-    let body = "let left: Int where Range(0, \"nine\") = 1\nleft";
+    let body = "let left: Int & Range(0, \"nine\") = 1\nleft";
 
     assert_error(&service(body), "expected `Int`, found `String`");
 }
@@ -170,7 +161,7 @@ fn a_let_constraint_argument_must_have_the_type_it_takes() {
 #[test]
 fn a_let_constraint_can_read_a_value_only_known_while_running() {
     let body = "let low = extra + 1\n\
-                let mut left: Int where Range(low, 9) = 1\n\
+                let mut left: Int & Range(low, 9) = 1\n\
                 left = extra\n\
                 left";
 
@@ -179,14 +170,14 @@ fn a_let_constraint_can_read_a_value_only_known_while_running() {
 
 #[test]
 fn a_let_constraint_reads_the_known_values_of_names_before_it() {
-    let body = "let low = 3\nlet left: Int where Range(low, 9) = 1\nleft";
+    let body = "let low = 3\nlet left: Int & Range(low, 9) = 1\nleft";
 
     assert_error(
         &service(body),
         "`left` starts as `1`, which breaks `Range(low, 9)`, with `low` as `3`",
     );
 
-    let set = "let low = 3\nlet mut left: Int where Range(low, 9) = 5\nleft = 12\nleft";
+    let set = "let low = 3\nlet mut left: Int & Range(low, 9) = 5\nleft = 12\nleft";
 
     assert_error(
         &service(set),

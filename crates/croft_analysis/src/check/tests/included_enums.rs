@@ -14,7 +14,7 @@ fn tiles(extra: &str) -> String {
          enum Low {{ A, B }}\n\
          enum High {{ C, D }}\n\
          enum Tile {{\n\
-           include Low,\n\
+           ..Low,\n\
            X\n\
          }}\n\
          {extra}\n"
@@ -26,9 +26,9 @@ fn tiles(extra: &str) -> String {
 #[test]
 fn compares_an_included_enum_either_way_round() {
     let source = tiles(
-        "fn same(tile: Tile, low: Low): Bool = tile == low\n\
-         fn also(tile: Tile, low: Low): Bool = low == tile\n\
-         fn differ(tile: Tile, low: Low): Bool = low != tile",
+        "fn same(tile: Tile, low: Low): Bool { tile == low }\n\
+         fn also(tile: Tile, low: Low): Bool { low == tile }\n\
+         fn differ(tile: Tile, low: Low): Bool { low != tile }",
     );
 
     assert_eq!(errors(&source), Vec::<String>::new());
@@ -37,7 +37,7 @@ fn compares_an_included_enum_either_way_round() {
 /// Two enums where neither includes the other still can't be compared.
 #[test]
 fn enums_that_dont_include_each_other_cant_be_compared() {
-    let source = tiles("fn same(low: Low, high: High): Bool = low == high");
+    let source = tiles("fn same(low: Low, high: High): Bool { low == high }");
 
     assert_eq!(
         errors(&source),
@@ -50,11 +50,11 @@ fn enums_that_dont_include_each_other_cant_be_compared() {
 #[test]
 fn takes_an_included_value_on_its_own() {
     let source = tiles(
-        "error Missing\n\
-         fn one(low: Low): Tile = low\n\
-         fn items(low: Low): List<Tile> = [Tile.X, low]\n\
-         fn maybe(low: Low): Option<Tile> = Some(low)\n\
-         fn found(low: Low): Result<Tile, Missing> = Ok(low)",
+        "struct Missing {}\n\
+         fn one(low: Low): Tile { low }\n\
+         fn items(low: Low): List<Tile> { [Tile.X, low] }\n\
+         fn maybe(low: Low): Option<Tile> { Some(low) }\n\
+         fn found(low: Low): Result<Tile, Missing> { Ok(low) }",
     );
 
     assert_eq!(errors(&source), Vec::<String>::new());
@@ -66,12 +66,12 @@ fn takes_an_included_value_on_its_own() {
 fn doesnt_take_a_whole_collection_of_an_included_enum() {
     let source = tiles(
         "import { Map, Set } from std.collections\n\
-         error Missing\n\
-         fn items(lows: List<Low>): List<Tile> = lows\n\
-         fn kinds(lows: Set<Low>): Set<Tile> = lows\n\
-         fn named(lows: Map<String, Low>): Map<String, Tile> = lows\n\
-         fn maybe(low: Option<Low>): Option<Tile> = low\n\
-         fn found(low: Result<Low, Missing>): Result<Tile, Missing> = low",
+         struct Missing {}\n\
+         fn items(lows: List<Low>): List<Tile> { lows }\n\
+         fn kinds(lows: Set<Low>): Set<Tile> { lows }\n\
+         fn named(lows: Map<String, Low>): Map<String, Tile> { lows }\n\
+         fn maybe(low: Option<Low>): Option<Tile> { low }\n\
+         fn found(low: Result<Low, Missing>): Result<Tile, Missing> { low }",
     );
 
     assert_eq!(
@@ -91,16 +91,16 @@ fn doesnt_take_a_whole_collection_of_an_included_enum() {
 #[test]
 fn takes_a_whole_list_of_an_included_error_enum() {
     let source = "module doors\n\
-         error Locked\n\
+         struct Locked {}\n\
          enum Inner {\n\
-           include Locked,\n\
+           ..Locked,\n\
            Closed\n\
          }\n\
          enum Outer {\n\
-           include Inner,\n\
+           ..Inner,\n\
            Broken\n\
          }\n\
-         fn all(inner: List<Inner>): List<Outer> = inner\n\
+         fn all(inner: List<Inner>): List<Outer> { inner }\n\
          ";
 
     assert_eq!(errors(source), Vec::<String>::new());
