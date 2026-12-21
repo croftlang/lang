@@ -10,11 +10,11 @@ use super::{assert_error, errors};
 /// `items` hold at most 10.
 fn shipping(extra: &str) -> String {
     format!(
-        "context Shipping {{\n\
-         import {{ Map }} from Std.Collections\n\
+        "module shipping\n\
+         import {{ Map }} from std.collections\n\
          const LAST: Int = 9\n\
          value Shelf {{ items: List<Int> where Length(0, 10) }}\n\
-         {extra}\n}}"
+         {extra}\n"
     )
 }
 

@@ -224,7 +224,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         if !exported && !is_own {
             let message = format!(
                 "`{operation}` isn't exported from `{service}`, so only `{service}`'s own \
-                 operations can call it: add it to `{service}`'s `export`"
+                 operations can call it: write `@export` above it"
             );
 
             self.error(message, span);

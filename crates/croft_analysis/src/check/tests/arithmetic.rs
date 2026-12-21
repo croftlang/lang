@@ -8,10 +8,10 @@ use super::{assert_error, errors};
 /// A context with `extra` in it, and `Decimal` imported.
 fn sums(extra: &str) -> String {
     format!(
-        "context Sums {{\n\
-         import {{ Decimal }} from Std.Numbers\n\
+        "module sums\n\
+         import {{ Decimal }} from std.numbers\n\
          const MOST: Int = 2147483647\n\
-         {extra}\n}}"
+         {extra}\n"
     )
 }
 

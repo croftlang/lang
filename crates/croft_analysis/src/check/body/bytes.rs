@@ -53,8 +53,8 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
     /// write a number from 0 to 65535 in two bytes, the low byte first, as
     /// the Z80 and 6502 keep them; `get_u16_be` and `add_u16_be` put the
     /// high byte first, as the 68000 does. `to_text` is imported from
-    /// `Std.Text`; `to_hex`, `to_base64`, `crc16` and `crc32` from
-    /// `Std.Encoding`.
+    /// `std.text`; `to_hex`, `to_base64`, `crc16` and `crc32` from
+    /// `std.encoding`.
     pub(super) fn bytes_method(
         &mut self,
         name: &str,

@@ -1,5 +1,5 @@
-//! Built-in functions: the numbers of `Std.Numbers`, `from_code` and
-//! `from_hex` of `Std.Text`, the decoders of `Std.Encoding`, `Some`, `Ok`,
+//! Built-in functions: the numbers of `std.numbers`, `from_code` and
+//! `from_hex` of `std.text`, the decoders of `std.encoding`, `Some`, `Ok`,
 //! `Err`, `debug` and `debug_stop`, and the built-in constraints `Range`
 //! and `Length` called directly.
 

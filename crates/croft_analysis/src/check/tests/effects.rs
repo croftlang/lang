@@ -6,14 +6,14 @@ use super::{assert_error, errors};
 /// beside them.
 fn game(extra: &str) -> String {
     format!(
-        "context Game {{\n\
+        "module game\n\
          value RoomId: Int\n\
          port Screen {{\n fn clear(): Unit\n}}\n\
          port Store {{\n fn find(id: RoomId): Result<Room, NotFound>\n}}\n\
          value Room {{\n id: RoomId\n lives: Int\n }}\n\
          error NotFound\n\
          enum GameError {{\n include NotFound\n }}\n\
-         {extra}\n}}"
+         {extra}\n"
     )
 }
 
@@ -164,7 +164,7 @@ fn gives_back_unit_when_there_is_no_return_type() {
 /// `extra` beside them.
 fn shop(shop_body: &str, extra: &str) -> String {
     format!(
-        "context Shop {{\n\
+        "module shop\n\
          error Broken\n\
          error Lost\n\
          enum StoreError {{\n include Broken\n Closed\n }}\n\
@@ -175,7 +175,7 @@ fn shop(shop_body: &str, extra: &str) -> String {
          fn narrow(): Result<Int, Narrow> = Err(Broken)\n\
          fn wrapped(): Result<Int, Wrapped> = store()\n\
          {extra}\n\
-         }}"
+         "
     )
 }
 

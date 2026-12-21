@@ -29,7 +29,7 @@ fn target_at(analysis: &Analysis, line: u32, column: u32) -> Option<(String, Sym
 
 /// A dungeon with a `Room` value, for the reference tests.
 const ROOM: &str = "\
-context Dungeon {
+module dungeon
     value RoomId: Int where Range(1, 20)
     value Room {
         id: RoomId
@@ -41,7 +41,7 @@ context Dungeon {
         Room { id: room.id, lives: more }
     }
     fn first(): NotFound = NotFound
-}";
+";
 
 #[test]
 fn notes_types_and_their_paths() {
@@ -55,12 +55,12 @@ fn notes_types_and_their_paths() {
 
     // `RoomId` in `id: RoomId`.
     let (name, kind) = target_at(&analysis, 4, 13).expect("RoomId is noted");
-    assert_eq!(name, "Dungeon.RoomId");
+    assert_eq!(name, "dungeon.RoomId");
     assert_eq!(kind, SymbolKind::Value);
 
     // `Room` in `room: Room` names the value.
     let (name, _) = target_at(&analysis, 8, 19).expect("Room is noted");
-    assert_eq!(name, "Dungeon.Room");
+    assert_eq!(name, "dungeon.Room");
 }
 
 #[test]
@@ -68,7 +68,7 @@ fn notes_names_in_bodies() {
     let analysis = analyze_source(ROOM);
     // `NotFound` in the body of `first`.
     let (name, _) = target_at(&analysis, 12, 28).expect("NotFound is noted");
-    assert_eq!(name, "Dungeon.NotFound");
+    assert_eq!(name, "dungeon.NotFound");
 }
 
 #[test]
@@ -91,17 +91,17 @@ fn notes_where_locals_are_bound_and_used() {
 #[test]
 fn keeps_what_it_learned_when_there_are_errors() {
     let analysis = analyze_source(
-        "context Dungeon {\n    value Position { x: Missing }\n    value Size { w: Int }\n}",
+        "module dungeon\n    value Position { x: Missing }\n    value Size { w: Int }\n",
     );
 
     assert_eq!(analysis.diagnostics.len(), 1);
-    assert!(analysis.symbols["Dungeon"].get("Size").is_some());
+    assert!(analysis.symbols["dungeon"].get("Size").is_some());
 }
 
 #[test]
 fn notes_fields_and_operations() {
     let source = "\
-context Dungeon {
+module dungeon
     value Position {
         x: Int
         y: Int
@@ -115,7 +115,7 @@ context Dungeon {
     } = {
         Screen.draw(at)
     } }
-}";
+";
 
     let analysis = analyze_source(source);
 

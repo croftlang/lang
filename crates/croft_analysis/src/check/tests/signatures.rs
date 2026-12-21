@@ -7,12 +7,12 @@ use super::{assert_error, errors};
 /// inside it.
 fn shipping(extra: &str) -> String {
     format!(
-        "context Shipping {{\n\
+        "module shipping\n\
          signature Fare(miles: Int where Range(0, 500)): Int\n\
          value Route {{\n name: String\n fare: Fare\n}}\n\
          fn flat(miles: Int where Range(0, 500)): Int = 12\n\
          fn by_mile(miles: Int where Range(0, 500)): Int = miles * 2\n\
-         {extra}\n}}"
+         {extra}\n"
     )
 }
 
@@ -80,7 +80,7 @@ fn a_function_cant_be_compared_or_be_a_maps_key() {
     );
 
     let keyed = shipping(
-        "import { Map } from Std.Collections\n\
+        "import { Map } from std.collections\n\
          fn count(fares: Map<Fare, Int>): Int = 1",
     );
 

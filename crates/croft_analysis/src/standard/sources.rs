@@ -17,9 +17,9 @@ pub fn standard_source_id(context: &str) -> SourceId {
 }
 
 /// Adds the standard contexts written in Croft that the program needs:
-/// `Std.Console` always, those any file imports or calls a port from, or
-/// writes in front of a name, as in `Std.Time.Date`, and the context of any
-/// standard adapter croft.toml binds, such as `Std.Files` for `StdioFiles`,
+/// `std.console` always, those any file imports or calls a port from, or
+/// writes in front of a name, as in `std.time.Date`, and the context of any
+/// standard adapter croft.toml binds, such as `std.files` for `StdioFiles`,
 /// unless the program declares an adapter of that name itself.
 pub fn add_standard_sources(files: &mut Vec<File>, bound: &[String]) {
     let mut imported: Vec<String> = vec![CONSOLE_CONTEXT.to_string()];
@@ -73,7 +73,7 @@ pub fn add_standard_sources(files: &mut Vec<File>, bound: &[String]) {
             }
         }
 
-        // A name written in full, such as `Std.Time.Date`, needs no import,
+        // A name written in full, such as `std.time.Date`, needs no import,
         // so its context joins the program too.
         for name in &file.dotted_names {
             if let Some(context) = standard_context_in_front(name) {
@@ -101,7 +101,7 @@ pub fn add_standard_sources(files: &mut Vec<File>, bound: &[String]) {
 }
 
 /// The standard context written in Croft in front of `name`, such as
-/// `Std.Time` for `Std.Time.Date` or `Std.Time.days_between`, if one is.
+/// `std.time` for `std.time.Date` or `std.time.days_between`, if one is.
 fn standard_context_in_front(name: &Path) -> Option<String> {
     (1..name.segments.len()).rev().find_map(|end| {
         let context: Vec<&str> = (name.segments[..end].iter())

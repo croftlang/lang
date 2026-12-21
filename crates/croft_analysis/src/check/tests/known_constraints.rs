@@ -7,10 +7,10 @@ use super::{assert_error, errors};
 /// A clinic whose doses must not be an overdose, with `extra` added inside it.
 fn clinic(extra: &str) -> String {
     format!(
-        "context Clinic {{\n\
+        "module clinic\n\
          constraint Overdose(mg: Int, max: Int) = mg <= max\n\
          fn give(mg: Int where Overdose(4000)): Int = mg\n\
-         {extra}\n}}"
+         {extra}\n"
     )
 }
 
@@ -65,10 +65,10 @@ fn a_built_in_range_is_checked() {
 
 #[test]
 fn a_decimal_range_is_checked() {
-    let source = "context Till {\n\
-                  import { Decimal } from Std.Numbers\n\
+    let source = "module till\n\
+                  import { Decimal } from std.numbers\n\
                   fn pay(amount: Decimal<2> where Range(0.01, 99.99)): Decimal<2> = amount\n\
-                  fn sell(): Decimal<2> = pay(120.50)\n}";
+                  fn sell(): Decimal<2> = pay(120.50)\n";
 
     assert_error(
         source,
@@ -78,12 +78,12 @@ fn a_decimal_range_is_checked() {
 
 #[test]
 fn a_float_range_takes_float_bounds_and_is_checked() {
-    let source = "context Weather {\n\
+    let source = "module weather\n\
                   value Reading { celsius: Float where Range(-40.5, 60.0) }\n\
                   fn warm(celsius: Float where Range(0, 60.5)): Float = celsius\n\
                   fn read(): Reading = Reading { celsius: 61.5 }\n\
                   fn cold(): Float = warm(-0.5)\n\
-                  fn fine(): Float = warm(-0.0) + warm(60.5)\n}";
+                  fn fine(): Float = warm(-0.0) + warm(60.5)\n";
 
     assert_eq!(
         errors(source),
@@ -97,10 +97,10 @@ fn a_float_range_takes_float_bounds_and_is_checked() {
 
 #[test]
 fn the_range_function_takes_floats() {
-    let source = "context Weather {\n\
+    let source = "module weather\n\
                   fn mild(celsius: Float): Bool = Range(celsius, -5.5, 25)\n\
                   fn whole(count: Int): Bool = Range(count, 0, 9)\n\
-                  fn wrong(count: Int): Bool = Range(count, 0, 9.5)\n}";
+                  fn wrong(count: Int): Bool = Range(count, 0, 9.5)\n";
 
     assert_error(source, "expected `Int`, found `Float`");
 }
@@ -160,13 +160,12 @@ fn a_value_only_known_while_running_is_left_to_runtime() {
 
 #[test]
 fn a_call_from_the_domain_is_checked_against_the_context_constraint() {
-    let source = "context Clinic {\n\
-                  export { administer }\n\
+    let source = "module clinic\n\
                   constraint Overdose(milligrams: Int, limit: Int) = milligrams <= limit\n\
-                  fn administer(milligrams: Int where Overdose(4000)): Int = milligrams\n}\n\
-                  context App {\n import { administer } from Clinic\n service Main { fn run(): Unit {\n  calls { Console }\n } = {\n\
+                  @export fn administer(milligrams: Int where Overdose(4000)): Int = milligrams\n\n\
+                  module app\nimport { administer } from clinic\nservice Main { fn run(): Unit {\n calls { Console }\n} = {\n\
                   administer(5000)\n\
-                  Console.print(\"OK\")\n} }\n}";
+                  Console.print(\"OK\")\n} }\n";
 
     assert_error(
         source,
@@ -574,11 +573,11 @@ fn values_made_with_their_fields_and_guards_are_worked_out_through_calls() {
 /// making one with `text`.
 fn notes(text: &str) -> String {
     format!(
-        "context Notes {{\n\
+        "module notes\n\
          value Note {{ text: String }}\n\
          value Page {{ text: String where Length(0, 100) }}\n\
          fn note(): Note = Note {{ text: \"{text}\" }}\n\
-         fn page(): Page = Page {{ text: \"{text}\" }}\n}}"
+         fn page(): Page = Page {{ text: \"{text}\" }}\n"
     )
 }
 

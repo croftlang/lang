@@ -6,17 +6,16 @@ use super::{assert_error, check_files, errors};
 /// A context with a `Screen` and a `Console` port, a bare `Room`, and `extra`.
 fn arcade(extra: &str) -> String {
     format!(
-        "context Arcade {{\n\
-         export {{ Game }}\n\
+        "module arcade\n\
          port Screen {{\n fn clear(): Unit\n}}\n\
          port Clock {{\n fn tick(): Int\n}}\n\
-         {extra}\n}}"
+         {extra}\n"
     )
 }
 
 /// A service that exports `play`, which calls `draw`, which clears the screen.
-const GAME: &str = "service Game {\n\
-                    export { play }\n\
+const GAME: &str = "@export service Game {\n\
+                    @export \
                     fn play() {\n calls { Screen }\n} = draw()\n\
                     fn draw() {\n calls { Screen }\n} = Screen.clear()\n\
                     }";
@@ -32,11 +31,11 @@ fn calls_operations_of_its_own_and_other_services() {
 
 #[test]
 fn calls_an_operation_of_another_context() {
-    let main = "context Fun {\n import { Game } from Arcade\n service Main { fn run(): Unit {\n } = {\n Game.play()\n Arcade.Game.play()\n} }\n}";
+    let main = "module fun\nimport { Game } from arcade\nservice Main { fn run(): Unit {\n} = {\nGame.play()\narcade.Game.play()\n} }\n";
     assert!(check_files(&[&arcade(GAME), main]).is_ok());
 
     let main =
-        "context Fun {\n import { Game } from Arcade\n service Main { fn run(): Unit {\n calls { Console }\n } = Game.draw() }\n}";
+        "module fun\nimport { Game } from arcade\nservice Main { fn run(): Unit {\ncalls { Console }\n} = Game.draw() }\n";
     assert_eq!(
         check_files(&[&arcade(GAME), main]).err().unwrap(),
         [UNEXPORTED_DRAW]
@@ -45,7 +44,7 @@ fn calls_an_operation_of_another_context() {
 
 /// What calling `Game.draw` from outside `Game` is told.
 const UNEXPORTED_DRAW: &str = "`draw` isn't exported from `Game`, so only `Game`'s own \
-                               operations can call it: add it to `Game`'s `export`";
+                               operations can call it: write `@export` above it";
 
 #[test]
 fn keeps_an_unexported_operation_to_its_own_service() {
@@ -62,59 +61,27 @@ fn keeps_an_unexported_operation_to_its_own_service() {
             "service Game {\n fn play() = Unit\n}\nservice Turns {\n fn take() = Game.play()\n}",
         ),
         "`play` isn't exported from `Game`, so only `Game`'s own operations can call it: \
-         add it to `Game`'s `export`",
-    );
-}
-
-#[test]
-fn exports_only_operations_the_service_declares() {
-    assert_eq!(
-        errors(&arcade(
-            "service Game {\n export { play, nope }\n fn play() = Unit\n}"
-        )),
-        ["can't export `nope`: `Game` has no operation or named signature called `nope`"]
-    );
-
-    assert_eq!(
-        errors(&arcade(
-            "service Game {\n export { play, play }\n fn play() = Unit\n}"
-        )),
-        ["`play` is already in `Game`'s `export`"]
+         write `@export` above it",
     );
 }
 
 #[test]
 fn reads_a_services_export_and_calls_anywhere_among_its_operations() {
-    let first = "context Arcade\nport Screen {\n fn clear(): Unit\n}\nexport { Game }\n\
-                 service Game\nfn play() = draw()\nexport { play }\ncalls { Screen }\n";
-    let second = "context Arcade\nservice Game\nfn draw() = Screen.clear()\n\
-                  calls { Screen }\nexport { draw }\n";
-    let main = "context Fun {\n import { Game } from Arcade\n service Main { fn run(): Unit {\n } = {\n Game.play()\n Game.draw()\n} }\n}";
+    let first = "module arcade\nport Screen {\n fn clear(): Unit\n}\n@export \
+                 service Game\n@export fn play() = draw()\ncalls { Screen }\n";
+    let second = "module arcade\nservice Game\n@export fn draw() = Screen.clear()\n\
+                  calls { Screen }\n";
+    let main = "module fun\nimport { Game } from arcade\nservice Main { fn run(): Unit {\n} = {\nGame.play()\nGame.draw()\n} }\n";
 
     assert!(check_files(&[first, second, main]).is_ok());
 
     // Lists written twice join, and a name in both is still reported.
     assert_eq!(
         errors(&arcade(
-            "service Game {\n fn play() = Screen.clear()\n calls { Screen }\n export { play }\n \
-             calls { Screen }\n export { play }\n}"
+            "service Game {\n @export fn play() = Screen.clear()\n calls { Screen }\n \
+             calls { Screen }\n}"
         )),
-        [
-            "`Screen` is already in `calls`",
-            "`play` is already in `Game`'s `export`"
-        ]
-    );
-}
-
-/// A context's `export` takes each name once too, across all its files.
-#[test]
-fn exports_each_name_from_a_context_once() {
-    let first = "context Arcade\nexport { Game }\nservice Game\nfn play() = Unit\n";
-    let second = "context Arcade\nexport { Game }\n";
-
-    assert_eq!(
-        check_files(&[first, second]).err().unwrap(),
-        ["`Game` is already in `Arcade`'s `export`"]
+        ["`Screen` is already in `calls`"]
     );
 }
 
@@ -122,20 +89,20 @@ fn exports_each_name_from_a_context_once() {
 fn reaches_another_context_only_through_both_exports() {
     // `Arcade` exports `Game`, but `Game` doesn't export `draw`.
     let main =
-        "context Fun {\n import { Game } from Arcade\n service Main { fn run(): Unit {\n calls { Console }\n } = Arcade.Game.draw() }\n}";
+        "module fun\nimport { Game } from arcade\nservice Main { fn run(): Unit {\ncalls { Console }\n} = arcade.Game.draw() }\n";
     assert_eq!(
         check_files(&[&arcade(GAME), main]).err().unwrap(),
         [UNEXPORTED_DRAW]
     );
 
     // `Game` exports `play`, but `Arcade` doesn't export `Game`.
-    let hidden =
-        "context Arcade {\n port Screen {\n fn clear(): Unit\n}\n".to_string() + GAME + "\n}";
+    let hidden = "module arcade\nport Screen {\nfn clear(): Unit\n}\n".to_string()
+        + &GAME.replacen("@export service", "service", 1);
     let main =
-        "context Fun {\n import { Game } from Arcade\n service Main { fn run(): Unit {\n calls { Console }\n } = Game.play() }\n}";
+        "module fun\nimport { Game } from arcade\nservice Main { fn run(): Unit {\ncalls { Console }\n} = Game.play() }\n";
     assert_eq!(
         check_files(&[&hidden, main]).err().unwrap(),
-        ["context `Arcade` doesn't export `Game`"]
+        ["module `arcade` doesn't export `Game`"]
     );
 }
 
@@ -200,32 +167,27 @@ fn lists_the_ports_of_another_operation_it_calls() {
 
 #[test]
 fn joins_a_service_written_in_several_files() {
-    let first = "context Arcade\nexport { Game }\nport Screen {\n fn clear(): Unit\n}\n\
-                 service Game\nexport { play }\ncalls { Screen }\nfn play() = draw()\n";
+    let first = "module arcade\nport Screen {\n fn clear(): Unit\n}\n\
+                 @export service Game\ncalls { Screen }\n@export fn play() = draw()\n";
     let second =
-        "context Arcade\nservice Game\nfn draw() {\n calls { Screen }\n} = Screen.clear()\n";
+        "module arcade\nservice Game\nfn draw() {\n calls { Screen }\n} = Screen.clear()\n";
 
     assert!(check_files(&[first, second]).is_ok());
 
     // Each file may export its own operations, and the lists join.
-    let second = "context Arcade\nservice Game\nexport { draw }\nfn draw() {\n calls { Screen }\n} = Screen.clear()\n";
-    let main = "context Fun {\n import { Game } from Arcade\n service Main { fn run(): Unit {\n } = {\n Game.play()\n Game.draw()\n} }\n}";
+    let second =
+        "module arcade\nservice Game\n@export fn draw() {\n calls { Screen }\n} = Screen.clear()\n";
+    let main = "module fun\nimport { Game } from arcade\nservice Main { fn run(): Unit {\n} = {\nGame.play()\nGame.draw()\n} }\n";
     assert!(check_files(&[first, second, main]).is_ok());
 
-    let second = "context Arcade\nservice Game\nexport { play }\nfn draw() {\n calls { Screen }\n} = Screen.clear()\n";
-    assert_eq!(
-        check_files(&[first, second]).err().unwrap(),
-        ["`play` is already in `Game`'s `export`"]
-    );
-
     // Each file's `calls` are its own.
-    let second = "context Arcade\nservice Game\nfn draw() = Screen.clear()\n";
+    let second = "module arcade\nservice Game\nfn draw() = Screen.clear()\n";
     assert_eq!(
         check_files(&[first, second]).err().unwrap(),
         ["can't find `Screen.clear` here"]
     );
 
-    let second = "context Arcade\nservice Game\nfn play() = Unit\n";
+    let second = "module arcade\nservice Game\nfn play() = Unit\n";
     assert_eq!(
         check_files(&[first, second]).err().unwrap(),
         ["`Game.play` is declared more than once"]
@@ -235,7 +197,7 @@ fn joins_a_service_written_in_several_files() {
 #[test]
 fn names_services_and_operations_in_their_own_case() {
     assert_eq!(
-        errors("context Arcade {\n service game {\n fn Play() = Unit\n}\n}"),
+        errors("module arcade\nservice game {\nfn Play() = Unit\n}\n"),
         [
             "service `game` should be written in PascalCase",
             "operation `Play` should be written in snake_case",

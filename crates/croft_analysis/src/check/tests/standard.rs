@@ -2,15 +2,14 @@
 
 use super::{assert_error, errors};
 
-const NOTES: &str = "context Notes {\n\
-     export { Keep }\n\
-     import { Files, FileError, NotFound } from Std.Files\n\
-     service Keep {\n export { run }\n fn run(): Result<Unit, FileError> {\n calls { Files }\n} = {\n\
+const NOTES: &str = "module notes\n\
+     import { Files, FileError, NotFound } from std.files\n\
+     @export service Keep {\n @export fn run(): Result<Unit, FileError> {\n calls { Files }\n} = {\n\
          let data = Files.read(\"notes.txt\", 4096)?\n\
          Files.write(\"copy.txt\", data)\n\
      } }\n\
-     }\n\
-     context Program {\n import { Keep } from Notes\n import { FileError } from Std.Files\n service Main { fn run(): Result<Unit, FileError> = Keep.run() }\n}";
+     \n\
+     module program\nimport { Keep } from notes\nimport { FileError } from std.files\nservice Main { fn run(): Result<Unit, FileError> = Keep.run() }\n";
 
 #[test]
 fn joins_a_standard_context_when_it_is_imported() {
@@ -19,13 +18,13 @@ fn joins_a_standard_context_when_it_is_imported() {
 
 #[test]
 fn names_the_import_a_standard_name_needs() {
-    let source = NOTES.replace("import { Files, FileError, NotFound } from Std.Files", "");
+    let source = NOTES.replace("import { Files, FileError, NotFound } from std.files", "");
 
     assert_eq!(
         errors(&source),
         [
-            "`FileError` needs `import { FileError } from Std.Files`",
-            "`Files` needs `from Std.Files`: add `calls { Files } from Std.Files` as a `calls` of its own, or write its full name, `Std.Files.Files`",
+            "`FileError` needs `import { FileError } from std.files`",
+            "`Files` needs `from std.files`: add `calls { Files } from std.files` as a `calls` of its own, or write its full name, `std.files.Files`",
         ]
     );
 }
@@ -33,7 +32,7 @@ fn names_the_import_a_standard_name_needs() {
 #[test]
 fn reports_a_name_a_standard_context_does_not_export() {
     let source = NOTES.replace("NotFound }", "Missing }");
-    assert_error(&source, "context `Std.Files` doesn't export `Missing`");
+    assert_error(&source, "module `std.files` doesn't export `Missing`");
 }
 
 /// `Files.read` says the most it reads, which sizes its result, so a
@@ -101,12 +100,11 @@ fn reads_part_of_a_file_of_a_known_length() {
 /// A game rolling a die through Std.Random, with `roll` in its body.
 fn dice(roll: &str) -> String {
     format!(
-        "context Dice {{\n\
-         export {{ Roll }}\n\
-         import {{ Random }} from Std.Random\n\
-         service Roll {{\n export {{ run }}\n fn run(sides: Int): Int {{\n calls {{ Random }}\n}} = {{\n{roll}\n}} }}\n\
-         }}\n\
-         context Program {{\n import {{ Roll }} from Dice\n service Main {{ fn run(): Unit {{\n }} = {{\n Roll.run(6)\n Unit\n}} }}\n}}"
+        "module dice\n\
+         import {{ Random }} from std.random\n\
+         @export service Roll {{\n @export fn run(sides: Int): Int {{\n calls {{ Random }}\n}} = {{\n{roll}\n}} }}\n\
+         \n\
+         module program\nimport {{ Roll }} from dice\nservice Main {{ fn run(): Unit {{\n}} = {{\nRoll.run(6)\nUnit\n}} }}\n"
     )
 }
 
@@ -142,12 +140,11 @@ fn reports_a_known_low_above_high() {
 /// A calendar that makes `date` from Std.Time.
 fn calendar(date: &str) -> String {
     format!(
-        "context Calendar {{\n\
-         export {{ due }}\n\
-         import {{ Date }} from Std.Time\n\
-         fn due(): Date = {date}\n\
-         }}\n\
-         context Program {{\n import {{ due }} from Calendar\n service Main {{ fn run(): Unit {{\n }} = {{\n due()\n Unit\n}} }}\n}}"
+        "module calendar\n\
+         import {{ Date }} from std.time\n\
+         @export fn due(): Date = {date}\n\
+         \n\
+         module program\nimport {{ due }} from calendar\nservice Main {{ fn run(): Unit {{\n}} = {{\ndue()\nUnit\n}} }}\n"
     )
 }
 
@@ -183,10 +180,10 @@ fn reports_a_known_date_that_does_not_exist() {
 /// Std.Time's `add_days`, called with `date` and `days`.
 fn adding_days(date: &str, days: &str) -> String {
     format!(
-        "context Calendar {{\n\
-         import {{ Date, add_days }} from Std.Time\n\
+        "module calendar\n\
+         import {{ Date, add_days }} from std.time\n\
          fn later(): Int = add_days({date}, {days}).year\n\
-         }}"
+         "
     )
 }
 
@@ -207,14 +204,13 @@ fn a_date_past_the_calendar_from_known_values_is_an_error_at_the_call() {
 /// constraint built on `is_leap_year`, and `DayInMonth` on a field.
 fn games(year: &str) -> String {
     format!(
-        "context Calendar {{\n\
-         export {{ held }}\n\
-         import {{ Date, DayInMonth, is_leap_year }} from Std.Time\n\
+        "module calendar\n\
+         import {{ Date, DayInMonth, is_leap_year }} from std.time\n\
          constraint LeapYear(year: Int) = is_leap_year(year)\n\
          value Games {{\n year: Int where LeapYear\n opening: Date where DayInMonth\n}}\n\
-         fn held(): Games = Games {{ year: {year}, opening: Date {{ year: 2024, month: 7, day: 26 }} }}\n\
-         }}\n\
-         context Program {{\n import {{ held }} from Calendar\n service Main {{ fn run(): Unit {{\n }} = {{\n held()\n Unit\n}} }}\n}}"
+         @export fn held(): Games = Games {{ year: {year}, opening: Date {{ year: 2024, month: 7, day: 26 }} }}\n\
+         \n\
+         module program\nimport {{ held }} from calendar\nservice Main {{ fn run(): Unit {{\n}} = {{\nheld()\nUnit\n}} }}\n"
     )
 }
 

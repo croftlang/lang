@@ -10,14 +10,14 @@ use super::errors;
 /// and `extra` in it.
 fn tiles(extra: &str) -> String {
     format!(
-        "context Tiles {{\n\
+        "module tiles\n\
          enum Low {{ A, B }}\n\
          enum High {{ C, D }}\n\
          enum Tile {{\n\
            include Low,\n\
            X\n\
          }}\n\
-         {extra}\n}}"
+         {extra}\n"
     )
 }
 
@@ -65,7 +65,7 @@ fn takes_an_included_value_on_its_own() {
 #[test]
 fn doesnt_take_a_whole_collection_of_an_included_enum() {
     let source = tiles(
-        "import { Map, Set } from Std.Collections\n\
+        "import { Map, Set } from std.collections\n\
          error Missing\n\
          fn items(lows: List<Low>): List<Tile> = lows\n\
          fn kinds(lows: Set<Low>): Set<Tile> = lows\n\
@@ -90,7 +90,7 @@ fn doesnt_take_a_whole_collection_of_an_included_enum() {
 /// for a list of an error enum that includes it.
 #[test]
 fn takes_a_whole_list_of_an_included_error_enum() {
-    let source = "context Doors {\n\
+    let source = "module doors\n\
          error Locked\n\
          enum Inner {\n\
            include Locked,\n\
@@ -101,7 +101,7 @@ fn takes_a_whole_list_of_an_included_error_enum() {
            Broken\n\
          }\n\
          fn all(inner: List<Inner>): List<Outer> = inner\n\
-         }";
+         ";
 
     assert_eq!(errors(source), Vec::<String>::new());
 }

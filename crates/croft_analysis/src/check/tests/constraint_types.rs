@@ -7,12 +7,12 @@ use super::{assert_error, errors};
 /// added inside it.
 fn clinic(extra: &str) -> String {
     format!(
-        "context Clinic {{\n\
+        "module clinic\n\
          constraint Short(text: String) = text.length() < 10\n\
          constraint Overdose(mg: Int, max: Int) = mg <= max\n\
          value PatientId: Int\n\
          value Patient {{ id: PatientId }}\n\
-         {extra}\n}}"
+         {extra}\n"
     )
 }
 

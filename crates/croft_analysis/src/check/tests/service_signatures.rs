@@ -8,15 +8,15 @@ use super::{assert_error, errors};
 /// added inside it.
 fn office(extra: &str) -> String {
     format!(
-        "context Office {{\n\
+        "module office\n\
          port Log {{\n fn write(entry: String): Unit\n}}\n\
          port Bell {{\n fn ring(): Unit\n}}\n\
          service Filing {{\n\
-         export {{ file }}\n\
+         \
          calls {{ Log }}\n\
-         fn file(entry: String) = Log.write(entry)\n\
+         @export fn file(entry: String) = Log.write(entry)\n\
          }}\n\
-         {extra}\n}}"
+         {extra}\n"
     )
 }
 
@@ -24,11 +24,10 @@ fn office(extra: &str) -> String {
 fn holds_operations_of_any_service_and_calls_through_them() {
     let source = office(
         "service Desk {\n\
-         export { Note, take }\n\
          calls { Bell }\n\
-         signature Note(entry: String): Unit\n\
+         @export signature Note(entry: String): Unit\n\
          fn ring(entry: String) = Bell.ring()\n\
-         fn take(notes: List<Note> where Length(0, 4)) = {\n\
+         @export fn take(notes: List<Note> where Length(0, 4)) = {\n\
          let taken = notes.map(note -> note(\"a\"))\n\
          }\n\
          fn run() = take([Filing.file, ring, entry -> Filing.file(entry)])\n\
@@ -66,7 +65,7 @@ fn only_an_operation_calls_through_one() {
     assert_error(
         &office(
             "service Desk {\n\
-             export { Note }\n\
+             @export \
              signature Note(entry: String): Unit\n\
              }\n\
              fn send(note: Desk.Note): Unit = note(\"a\")",
@@ -109,7 +108,7 @@ fn an_operation_of_the_same_service_calls_only_ports_it_lists() {
 fn a_next_ending_in_a_service_belongs_to_an_operation() {
     let found = errors(&office(
         "service Desk {\n\
-         export { Note }\n\
+         @export \
          signature Note(entry: String): Unit\n\
          }\n\
          fn passing(entry: String, next: Next<Desk.Note>): Unit = next(entry)",
@@ -127,9 +126,8 @@ fn a_next_ending_in_a_service_belongs_to_an_operation() {
 fn a_task_calls_through_one_without_pausing() {
     let source = office(
         "service Desk {\n\
-         export { open }\n\
          signature Note(entry: String): Unit\n\
-         fn open() = spawn note()\n\
+         @export fn open() = spawn note()\n\
          fn note() = {\n\
          let note: Note = Filing.file\n\
          note(\"a\")\n\

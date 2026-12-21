@@ -159,11 +159,11 @@ fn not_settable(found: &TargetConstant, reason: &NotSettable) -> String {
         NotSettable::Unknown {
             nearest: Some(nearest),
         } => format!(
-            "{sets}, but no context exports a constant by that name. Did you mean `{}`?",
+            "{sets}, but no module exports a constant by that name. Did you mean `{}`?",
             as_key(nearest)
         ),
         NotSettable::Unknown { nearest: None } => {
-            format!("{sets}, but no context exports a constant by that name")
+            format!("{sets}, but no module exports a constant by that name")
         }
     }
 }

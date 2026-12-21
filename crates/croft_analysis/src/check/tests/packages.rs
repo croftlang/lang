@@ -9,15 +9,14 @@ use crate::program::Program;
 /// The package `money`: `Pricing` uses `Rates` plainly, and `Unused`
 /// would fail to check if it were read.
 const MONEY: [&str; 3] = [
-    "context Rates {\n  export { rate }\n\n  fn rate(): Int = 5\n}\n",
-    "context Pricing {\n  import { rate } from Rates\n  export { Price, price }\n\n  value Price { pence: Int }\n\n  fn price(count: Int): Price = Price { pence: count * rate() }\n}\n",
-    "context Unused {\n  fn broken(): Int = \"not a number\"\n}\n",
+    "module rates\n\n@export fn rate(): Int = 5\n",
+    "module pricing\nimport { rate } from rates\n\n@export value Price { pence: Int }\n\n@export fn price(count: Int): Price = Price { pence: count * rate() }\n",
+    "module unused\nfn broken(): Int = \"not a number\"\n",
 ];
 
-/// A program that imports `price` from `Money.Pricing`.
+/// A program that imports `price` from `money.pricing`.
 fn shop() -> String {
-    "context Till {\n  import { price } from Money.Pricing\n  export { total }\n\n  fn total(): Int = price(3).pence\n}\n\n\
-         context Shop {\n import { total } from Till\n service Main { fn run(): Unit {\n } = {\n  let pence = total()\n} }\n}\n"
+    "module till\nimport { price } from money.pricing\n\n@export fn total(): Int = price(3).pence\n\nmodule shop\nimport { total } from till\nservice Main { fn run(): Unit {\n} = {\n let pence = total()\n} }\n"
     .to_string()
 }
 
@@ -27,12 +26,15 @@ fn check_with_package(files: &[&str], package: &[&str]) -> Result<Program, Vec<S
     let own = files.iter().map(|text| (*text, None));
     let theirs = package
         .iter()
-        .map(|text| (*text, Some("Money".to_string())));
+        .map(|text| (*text, Some("money".to_string())));
 
     let parsed = (own.chain(theirs))
+        .flat_map(|(text, prefix)| {
+            (super::split_modules(text).into_iter()).map(move |text| (text, prefix.clone()))
+        })
         .enumerate()
         .map(|(index, (text, prefix))| {
-            let mut file = parse(text, SourceId(index as u32)).expect("valid syntax");
+            let mut file = parse(&text, SourceId(index as u32)).expect("valid syntax");
             file.package = prefix;
             file
         })
@@ -55,13 +57,13 @@ fn reads_the_package_contexts_the_program_reaches() {
         check_with_package(&[&shop()], &MONEY).unwrap_or_else(|errors| panic!("{errors:?}"));
 
     let names: Vec<&str> = (program.contexts.keys().map(String::as_str))
-        .filter(|name| !name.starts_with("Std."))
+        .filter(|name| !name.starts_with("std."))
         .collect();
 
-    assert_eq!(names, ["Money.Pricing", "Money.Rates", "Shop", "Till"]);
-    assert_eq!(program.contexts["Money.Pricing"].package(), Some("Money"));
-    assert_eq!(program.contexts["Till"].package(), None);
-    assert_eq!(program.contexts["Std.Console"].package(), None);
+    assert_eq!(names, ["money.pricing", "money.rates", "shop", "till"]);
+    assert_eq!(program.contexts["money.pricing"].package(), Some("money"));
+    assert_eq!(program.contexts["till"].package(), None);
+    assert_eq!(program.contexts["std.console"].package(), None);
 }
 
 /// Inside a package, a name written with its context in front finds the
@@ -69,20 +71,19 @@ fn reads_the_package_contexts_the_program_reaches() {
 #[test]
 fn a_package_names_its_own_contexts_without_its_prefix() {
     let pricing = MONEY[1]
-        .replace("  import { rate } from Rates\n", "")
-        .replace("count * rate()", "count * Rates.rate()");
+        .replace("  import { rate } from rates\n", "")
+        .replace("count * rate()", "count * rates.rate()");
 
     let program = check_with_package(&[&shop()], &[MONEY[0], &pricing])
         .unwrap_or_else(|errors| panic!("{errors:?}"));
 
-    assert!(program.contexts.contains_key("Money.Rates"));
+    assert!(program.contexts.contains_key("money.rates"));
 }
 
 /// The program can name a package's export in full, with no import.
 #[test]
 fn the_program_can_name_a_package_export_in_full() {
-    let till = "context Till {\n  export { total }\n\n  fn total(): Int = Money.Pricing.price(3).pence\n}\n\n\
-                context Shop {\n import { total } from Till\n service Main { fn run(): Unit {\n } = {\n  let pence = total()\n} }\n}\n";
+    let till = "module till\n\n@export fn total(): Int = money.pricing.price(3).pence\n\nmodule shop\nimport { total } from till\nservice Main { fn run(): Unit {\n} = {\n let pence = total()\n} }\n";
 
     assert_eq!(errors_with_money(&[till]), Vec::<String>::new());
 }
@@ -94,21 +95,21 @@ fn imports_only_what_a_package_exports() {
 
     assert_eq!(
         errors_with_money(&[&till]),
-        ["context `Money.Pricing` doesn't export `rate`"]
+        ["module `money.pricing` doesn't export `rate`"]
     );
 }
 
-/// The program can't name a context of its own like a package's prefix,
-/// or `Std`, since `Money.Pricing` would then have two meanings.
+/// The program can't name a module of its own like a package, or `std`,
+/// since `money.pricing` would then have two meanings.
 #[test]
-fn a_context_cant_take_a_package_prefix_or_std() {
-    for name in ["Money", "Std"] {
+fn a_module_cant_take_a_package_name_or_std() {
+    for name in ["money", "std"] {
         let program = shop();
-        let own = format!("context {name} {{\n  fn one(): Int = 1\n}}\n");
+        let own = format!("module {name}\n\nfn one(): Int = 1\n");
 
         let expected = match name {
-            "Std" => "a context can't be called `Std`, because the standard contexts are imported by that name",
-            _ => "a context can't be called `Money`, because the program uses a package by that name",
+            "std" => "a module can't be called `std`, because the standard modules are imported by that name",
+            _ => "a module can't be called `money`, because the program uses a package by that name",
         };
 
         assert_eq!(errors_with_money(&[&program, &own]), [expected]);
@@ -119,30 +120,30 @@ fn a_context_cant_take_a_package_prefix_or_std() {
 /// nothing imports from it.
 #[test]
 fn reads_the_context_of_an_adapter_croft_toml_binds() {
-    let clock = "context Clocks {\n  export { Clock, FixedClock }\n\n  port Clock {\n    fn now(): Int\n  }\n\n  adapter FixedClock for Clock {\n    fn now() = 42\n  }\n}\n";
-    let till = "context Till {\n  export { Read }\n\n  service Read {\n    export { run }\n\n    fn run(): Int {\n      calls { Clock } from Money.Clocks\n    } = Clock.now()\n  }\n}\n\n\
-                context Shop {\n import { Read } from Till\n service Main { fn run(): Unit {\n } = {\n  let now = Read.run()\n} }\n}\n";
+    let clock = "module clocks\n\n@export port Clock {\n  fn now(): Int\n}\n\n@export adapter FixedClock for Clock {\n  fn now() = 42\n}\n";
+    let till = "module till\n\n@export service Read {\n\n  @export fn run(): Int {\n    calls { Clock } from money.clocks\n  } = Clock.now()\n}\n\n\
+                module shop\nimport { Read } from till\nservice Main { fn run(): Unit {\n} = {\n let now = Read.run()\n} }\n";
     let toml = "[package]\nname = \"shop\"\n\n[target.desktop]\n\n[target.desktop.adapters]\nClock = \"FixedClock\"\n";
 
     let manifest = Manifest::parse(toml, SourceId(9)).unwrap();
-    let mut files = vec![parse(till, SourceId(0)).unwrap()];
+    let mut files = super::parse_modules(till, 10);
     let mut package = parse(clock, SourceId(1)).unwrap();
-    package.package = Some("Money".to_string());
+    package.package = Some("money".to_string());
     files.push(package);
 
     let program =
         crate::check::check(files, Some(manifest)).unwrap_or_else(|errors| panic!("{errors:?}"));
 
-    assert!(program.contexts.contains_key("Money.Clocks"));
+    assert!(program.contexts.contains_key("money.clocks"));
 }
 
-/// A package's name gives its prefix in PascalCase, and a name that can't
+/// A package's name gives its prefix in snake_case, and a name that can't
 /// make one has none.
 #[test]
 fn makes_a_prefix_from_a_package_name() {
-    assert_eq!(package_prefix("money").as_deref(), Some("Money"));
-    assert_eq!(package_prefix("my-money").as_deref(), Some("MyMoney"));
-    assert_eq!(package_prefix("my_money2").as_deref(), Some("MyMoney2"));
+    assert_eq!(package_prefix("money").as_deref(), Some("money"));
+    assert_eq!(package_prefix("my-money").as_deref(), Some("my_money"));
+    assert_eq!(package_prefix("my_money2").as_deref(), Some("my_money2"));
     assert_eq!(package_prefix("2d"), None);
     assert_eq!(package_prefix("-x"), None);
 }
@@ -230,7 +231,7 @@ fn reads_the_packages_croft_toml_lists() {
 /// native function `native`, and one that calls nothing.
 fn database(native: &str) -> String {
     format!(
-        "context Database {{\n  export {{ Server, LibpqDatabase, NoDatabase }}\n\n  port Server {{\n    fn version(): Int\n  }}\n\n  adapter LibpqDatabase for Server {{\n    fn version() = native {native}()\n  }}\n\n  adapter NoDatabase for Server {{\n    fn version() = 0\n  }}\n}}\n"
+        "module database\n\n@export port Server {{\n  fn version(): Int\n}}\n\n@export adapter LibpqDatabase for Server {{\n  fn version() = native {native}()\n}}\n\n@export adapter NoDatabase for Server {{\n  fn version() = 0\n}}\n"
     )
 }
 
@@ -238,16 +239,17 @@ fn database(native: &str) -> String {
 /// adapter calling the native function `native`, binding `Server` to `bound`.
 fn checked_with_database(native: &str, bound: &str) -> Result<Program, Vec<String>> {
     let till = format!(
-        "context Till {{\n  export {{ Report }}\n\n  adapter Fixed for Money.Database.Server {{\n    fn version() = native {native}()\n  }}\n\n  service Report {{\n    export {{ run }}\n\n    fn run(): Int {{\n      calls {{ Server }} from Money.Database\n    }} = Server.version()\n  }}\n}}\n\n\
-         context Shop {{\n import {{ Report }} from Till\n service Main {{ fn run(): Unit {{\n }} = {{\n  let version = Report.run()\n}} }}\n}}\n"
+        "module till\n\nadapter Fixed for money.database.Server {{\n  fn version() = native {native}()\n}}\n\n@export service Report {{\n\n  @export fn run(): Int {{\n    calls {{ Server }} from money.database\n  }} = Server.version()\n}}\n\n\
+         module shop\nimport {{ Report }} from till\nservice Main {{ fn run(): Unit {{\n}} = {{\n let version = Report.run()\n}} }}\n"
     );
     let toml = format!("[package]\nname = \"shop\"\n\n[target.desktop]\n\n[target.desktop.adapters]\nServer = \"{bound}\"\n");
 
     let manifest = Manifest::parse(&toml, SourceId(9)).unwrap();
     let mut package = parse(&database("pg_version"), SourceId(1)).unwrap();
-    package.package = Some("Money".to_string());
+    package.package = Some("money".to_string());
 
-    let files = vec![parse(&till, SourceId(0)).unwrap(), package];
+    let mut files = super::parse_modules(&till, 10);
+    files.push(package);
 
     crate::check::check(files, Some(manifest))
         .map_err(|errors| errors.into_iter().map(|error| error.message).collect())
@@ -257,7 +259,7 @@ fn checked_with_database(native: &str, bound: &str) -> Result<Program, Vec<Strin
 /// found, although that context's name has a dot in it.
 #[test]
 fn binds_an_adapter_named_with_its_package_context() {
-    let program = checked_with_database("own_version", "Money.Database.LibpqDatabase");
+    let program = checked_with_database("own_version", "money.database.LibpqDatabase");
 
     assert!(program.is_ok(), "{program:?}");
 }
@@ -270,7 +272,7 @@ fn a_native_function_belongs_to_one_package() {
 
     assert_eq!(
         errors,
-        ["`pg_version` is already a native function of the package imported as `Money`, and the C can't have two functions with one name: give one of them another name"]
+        ["`pg_version` is already a native function of the package imported as `money`, and the C can't have two functions with one name: give one of them another name"]
     );
 }
 

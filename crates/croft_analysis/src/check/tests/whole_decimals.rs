@@ -7,9 +7,9 @@ use super::errors;
 /// A context with `Decimal` imported and `extra` in it.
 fn decimals(extra: &str) -> String {
     format!(
-        "context Shop {{\n\
-         import {{ Decimal }} from Std.Numbers\n\
-         {extra}\n}}"
+        "module shop\n\
+         import {{ Decimal }} from std.numbers\n\
+         {extra}\n"
     )
 }
 

@@ -66,7 +66,7 @@ pub enum Processes {
 }
 
 /// A target's `[target.<name>.server]` table: how long, in seconds, a
-/// client gets before `Std.Http`'s server gives up on it, how many bytes a
+/// client gets before `std.http`'s server gives up on it, how many bytes a
 /// response's body and characters a request's path and query hold, and how
 /// many processes it runs in.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -78,16 +78,16 @@ pub struct ServerSettings {
     /// `send_timeout`: to take an answer.
     pub send: u16,
     /// `body_length`: the most bytes a `Response`'s body holds, the value
-    /// of `Std.Http`'s `BODY_LENGTH`.
+    /// of `std.http`'s `BODY_LENGTH`.
     pub body_length: u16,
     /// `path_length`: the most characters a `Request`'s path holds, the
-    /// value of `Std.Http`'s `PATH_LENGTH`.
+    /// value of `std.http`'s `PATH_LENGTH`.
     pub path_length: u16,
     /// `query_length`: the most characters a `Request`'s query holds, the
-    /// value of `Std.Http`'s `QUERY_LENGTH`.
+    /// value of `std.http`'s `QUERY_LENGTH`.
     pub query_length: u16,
     /// `header_length`: the most characters a header's value holds in any
-    /// of `Std.Http`'s header maps, the value of `Std.Http`'s
+    /// of `std.http`'s header maps, the value of `std.http`'s
     /// `HEADER_LENGTH`.
     pub header_length: u16,
     /// `processes`: how many processes the server runs in.
@@ -207,10 +207,11 @@ pub enum PackageSource {
     },
 }
 
-/// The name a package's contexts are imported by: its name in PascalCase,
-/// so `Money` for `money` and `MyMoney` for `my-money` or `my_money`.
-/// `None` for a name that doesn't start with a letter or holds anything but
-/// ASCII letters, digits, `_` and `-`, since the prefix must be a name.
+/// The name a package's modules are imported by, and its root module's
+/// name: its name in snake_case, so `money` for `money` and `my_money` for
+/// `my-money` or `My_Money`. `None` for a name that doesn't start with a
+/// letter or holds anything but ASCII letters, digits, `_` and `-`, since
+/// the prefix must be a name.
 pub fn package_prefix(name: &str) -> Option<String> {
     let starts_with_letter = name.starts_with(|c: char| c.is_ascii_alphabetic());
     let plain = (name.chars()).all(|c| c.is_ascii_alphanumeric() || "_-".contains(c));
@@ -219,18 +220,12 @@ pub fn package_prefix(name: &str) -> Option<String> {
         return None;
     }
 
-    let words = name.split(['_', '-']).filter(|word| !word.is_empty());
-
-    let prefix = words
-        .map(|word| {
-            let mut letters = word.chars();
-            let first = letters.next().map(|c| c.to_ascii_uppercase());
-
-            first.into_iter().chain(letters).collect::<String>()
-        })
+    let words: Vec<String> = (name.split(['_', '-']))
+        .filter(|word| !word.is_empty())
+        .map(|word| word.to_ascii_lowercase())
         .collect();
 
-    Some(prefix)
+    Some(words.join("_"))
 }
 
 /// One `[target.<name>]` table.
@@ -474,7 +469,7 @@ impl TargetConfig {
 
         self.main.as_ref().ok_or_else(|| {
             format!(
-                "target `{name}` has no `main`: add `main = \"Context.Service.operation\"` under `[target.{name}]` in croft.toml"
+                "target `{name}` has no `main`: add `main = \"module.Service.operation\"` under `[target.{name}]` in croft.toml"
             )
         })
     }

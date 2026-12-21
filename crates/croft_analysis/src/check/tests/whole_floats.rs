@@ -7,9 +7,9 @@ use super::{check_files, errors};
 /// A context with `extra` in it, and `max` and `min` imported.
 fn floats(extra: &str) -> String {
     format!(
-        "context Drawing {{\n\
-         import {{ max, min }} from Std.Numbers\n\
-         {extra}\n}}"
+        "module drawing\n\
+         import {{ max, min }} from std.numbers\n\
+         {extra}\n"
     )
 }
 

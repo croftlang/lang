@@ -105,7 +105,7 @@ pub struct Facts {
     /// and the `Range` in `Int where Range(1, 9)`, for editors.
     pub builtins: Vec<BuiltinName>,
     /// Each context named in front of a name written in full, such as the
-    /// `Std.Files` in `Std.Files.FileError`, for editors.
+    /// `std.files` in `std.files.FileError`, for editors.
     pub contexts: Vec<ContextName>,
     /// Each set of format codes, after a `:` in a string's braces or given
     /// to `format`, and the type of the value they format, for editors.
@@ -183,12 +183,12 @@ pub struct FormatCodesUse {
 }
 
 /// A context named in front of a name written in full: `Ledger` in
-/// `Ledger.Counter.add_one()`, or `Std.Collections` in `Std.Collections.Map`.
+/// `Ledger.Counter.add_one()`, or `std.collections` in `std.collections.Map`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ContextName {
     /// Where its first part is written.
     pub span: Span,
-    /// Its name in full, with every part: `Std.Collections`.
+    /// Its name in full, with every part: `std.collections`.
     pub name: String,
 }
 

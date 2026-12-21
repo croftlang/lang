@@ -7,8 +7,8 @@ use super::{assert_error, errors};
 /// `extra` added.
 fn shop(extra: &str) -> String {
     format!(
-        "context Shop {{\n\
-         import {{ FileError }} from Std.Files\n\
+        "module shop\n\
+         import {{ FileError }} from std.files\n\
          error Locked\n\
          error Blocked {{ reason: String, at: Int }}\n\
          enum DoorError {{\n include Locked\n include Blocked\n }}\n\
@@ -16,7 +16,7 @@ fn shop(extra: &str) -> String {
          enum Purse {{ Holds(coin: Coin), Empty }}\n\
          fn open(): Result<Int, FileError> = Err(FileError.NotFound)\n\
          fn door(): Result<Int, DoorError> = Err(Locked)\n\
-         {extra}\n}}"
+         {extra}\n"
     )
 }
 
@@ -39,7 +39,7 @@ fn names_one_error_inside_err_and_binds_the_rest() {
     for error in [
         "NotFound",
         "FileError.NotFound",
-        "Std.Files.FileError.NotFound",
+        "std.files.FileError.NotFound",
     ] {
         let arms = [
             "Ok(n) -> n",

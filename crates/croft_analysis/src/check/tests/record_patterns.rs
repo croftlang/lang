@@ -7,14 +7,14 @@ use super::{assert_error, errors};
 /// function `count` giving back an `Int` from a `match` with `arms`.
 fn count(arms: &[&str]) -> String {
     format!(
-        "context Shop {{\n\
+        "module shop\n\
          error Locked\n\
          error Blocked {{ reason: String, at: Int }}\n\
          enum DoorError {{\n include Locked\n include Blocked\n }}\n\
          enum Coin {{ Gold(amount: Int), Copper }}\n\
          fn door(): Result<Int, DoorError> = Err(Locked)\n\
          fn coin(): Coin = Coin.Copper\n\
-         fn count(): Int = match door() {{\n{}\n}}\n}}",
+         fn count(): Int = match door() {{\n{}\n}}\n",
         arms.join("\n")
     )
 }

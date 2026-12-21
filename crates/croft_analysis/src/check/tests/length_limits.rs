@@ -7,10 +7,10 @@ use super::{check_files, errors};
 /// A context with `extra` declared inside it.
 fn shipping(extra: &str) -> String {
     format!(
-        "context Shipping {{\n\
-         import {{ Map, Set }} from Std.Collections\n\
+        "module shipping\n\
+         import {{ Map, Set }} from std.collections\n\
          const MOST_LEGS: Int = 70000\n\
-         {extra}\n}}"
+         {extra}\n"
     )
 }
 

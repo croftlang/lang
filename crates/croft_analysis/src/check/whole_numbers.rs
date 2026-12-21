@@ -1,5 +1,5 @@
 //! Whole numbers worked out at compile time from literals, constants and
-//! calls to `Std.Numbers`, as `croft check` works them out.
+//! calls to `std.numbers`, as `croft check` works them out.
 
 use croft_syntax::ast::{Argument, BinaryOp, Expr, ExprKind, Identifier, Path, UnaryOp};
 
@@ -12,7 +12,7 @@ use crate::symbols::SymbolKind;
 
 impl<'a> Checker<'a> {
     /// The value of a whole-number expression made of literals, constants
-    /// and calls to `Std.Numbers`' functions, such as `max(300, COLUMNS *
+    /// and calls to `std.numbers`' functions, such as `max(300, COLUMNS *
     /// 8)`, looked up from `scope`, or `None` when it isn't one or goes past
     /// the 32 bits of an `Int`. Code generation writes a constant made this
     /// way as a number.
@@ -103,7 +103,7 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// A call to one of `Std.Numbers`' functions, such as `max` or `clamp`,
+    /// A call to one of `std.numbers`' functions, such as `max` or `clamp`,
     /// with whole numbers worked out as `worked_out` does, as `croft check`
     /// works it out. `None` for any other call, a `Decimal` or `Float`, or
     /// one with no answer in 32 bits.
@@ -127,7 +127,7 @@ impl<'a> Checker<'a> {
 
         let name = path.text();
 
-        if standard_context_of(&name) != Some("Std.Numbers") {
+        if standard_context_of(&name) != Some("std.numbers") {
             return None;
         }
 

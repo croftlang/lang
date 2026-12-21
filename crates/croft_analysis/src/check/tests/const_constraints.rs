@@ -7,11 +7,11 @@ use super::{assert_error, errors};
 /// A shop context holding `extra`.
 fn shop(extra: &str) -> String {
     format!(
-        "context Shop {{\n\
+        "module shop\n\
          error Closed\n\
          constraint Small(count: Int) = count < 10\n\
          constraint Below(count: Int, most: Int) = count < most\n\
-         {extra}\n}}"
+         {extra}\n"
     )
 }
 

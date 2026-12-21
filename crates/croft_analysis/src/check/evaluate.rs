@@ -367,7 +367,7 @@ impl<'a> Checker<'a> {
                         return Some(held);
                     }
 
-                    if standard_context_of(&name) == Some("Std.Numbers") {
+                    if standard_context_of(&name) == Some("std.numbers") {
                         self.note_fault(value.id, number_fault(&name, &arguments));
 
                         return number_function(&name, &arguments);

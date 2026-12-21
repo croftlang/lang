@@ -66,20 +66,14 @@ fn checks_services_use_ports() {
 
 #[test]
 fn checks_export_and_import() {
-    let scoring =
-        |names: &str| format!("context Scoring {{\n import {{ {names} }} from Dungeon\n}}");
-    let dungeon = dungeon("export { RoomId }");
+    let scoring = |names: &str| format!("module scoring\nimport {{ {names} }} from dungeon\n");
+    let dungeon = dungeon("").replacen("value RoomId", "@export value RoomId", 1);
     let checked = |names: &str| super::check_files(&[&dungeon, &scoring(names)]);
     assert!(checked("RoomId").is_ok());
 
     assert_eq!(
         checked("Position").err().unwrap(),
-        vec!["context `Dungeon` doesn't export `Position`"]
-    );
-
-    assert_error(
-        &super::dungeon("export { Door }"),
-        "can't export `Door`: context `Dungeon` doesn't declare it",
+        vec!["module `dungeon` doesn't export `Position`"]
     );
 }
 
@@ -161,11 +155,11 @@ fn lets_a_context_name_its_own_types_with_its_name_in_front() {
     let source = dungeon(
         "value Box<T> { item: T }\n\
          error Lost\n\
-         enum Problem {\n include Dungeon.Lost\n }\n\
-         fn far(at: Dungeon.Position): Dungeon.Position = at\n\
+         enum Problem {\n include dungeon.Lost\n }\n\
+         fn far(at: dungeon.Position): dungeon.Position = at\n\
          fn total(): Int = {\n\
-             let p: Dungeon.Position = far(Position { x: 1, y: 2 })\n\
-             let b: Dungeon.Box<Dungeon.Position> = Box { item: p }\n\
+             let p: dungeon.Position = far(Position { x: 1, y: 2 })\n\
+             let b: dungeon.Box<dungeon.Position> = Box { item: p }\n\
              b.item.x\n\
          }",
     );
@@ -205,12 +199,11 @@ fn checks_the_types_an_adapter_operation_writes() {
 /// one the adapter can write.
 #[test]
 fn an_adapter_writes_only_types_its_context_can_name() {
-    let engine =
-        "context Engine {\n    export { Lexicon, Verb }\n    value Verb { id: String }\n    \
-                  port Lexicon {\n        fn verbs(): List<Verb>\n    }\n}";
+    let engine = "module engine\n@export value Verb { id: String }\n@export \
+                  port Lexicon {\n    fn verbs(): List<Verb>\n}\n";
 
-    let game = "context Game {\n    import { Lexicon } from Engine\n    \
-                adapter Words for Lexicon {\n        fn verbs(): List<Verb> = []\n    }\n}";
+    let game = "module game\nimport { Lexicon } from engine\n\
+                adapter Words for Lexicon {\n    fn verbs(): List<Verb> = []\n}\n";
 
     let found = super::check_files(&[engine, game])
         .err()
@@ -222,12 +215,11 @@ fn an_adapter_writes_only_types_its_context_can_name() {
 /// go to it.
 #[test]
 fn records_the_types_an_adapter_operation_writes() {
-    let engine =
-        "context Engine {\n    export { Lexicon, Verb }\n    value Verb { id: String }\n    \
-                  port Lexicon {\n        fn verbs(): List<Verb>\n    }\n}";
+    let engine = "module engine\n@export value Verb { id: String }\n@export \
+                  port Lexicon {\n    fn verbs(): List<Verb>\n}\n";
 
-    let game = "context Game {\n    import { Lexicon, Verb } from Engine\n    \
-                adapter Words for Lexicon {\n        fn verbs(): List<Verb> = []\n    }\n}";
+    let game = "module game\nimport { Lexicon, Verb } from engine\n\
+                adapter Words for Lexicon {\n    fn verbs(): List<Verb> = []\n}\n";
 
     let files = [engine, game]
         .iter()
@@ -250,7 +242,7 @@ fn records_the_types_an_adapter_operation_writes() {
         .unwrap_or_else(|| panic!("{references:?}"));
 
     assert_eq!(in_adapter.target.name, "Verb");
-    assert_eq!(in_adapter.target.context, "Engine");
+    assert_eq!(in_adapter.target.context, "engine");
 }
 
 /// An adapter fills in a port's operation, so the operation's constraints

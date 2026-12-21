@@ -5,10 +5,9 @@ use super::{assert_error, errors};
 /// A context with a `Log` port and `extra` beside it.
 fn office(extra: &str) -> String {
     format!(
-        "context Office {{\n\
-         export {{ Desk }}\n\
+        "module office\n\
          port Log {{\n fn write(entry: String): Unit\n}}\n\
-         {extra}\n}}"
+         {extra}\n"
     )
 }
 
@@ -19,9 +18,9 @@ const ONLY_SERVICES: &str = "only services can spawn a task; start it from a ser
 fn spawns_an_operation_from_a_service() {
     let source = office(
         "service Desk {\n\
-         export { open }\n\
+         \
          calls { Log }\n\
-         fn open() = {\n spawn note(\"a\")\n spawn note(\"b\")\n}\n\
+         @export fn open() = {\n spawn note(\"a\")\n spawn note(\"b\")\n}\n\
          fn note(entry: String) = Log.write(entry)\n}",
     );
 
@@ -32,12 +31,12 @@ fn spawns_an_operation_from_a_service() {
 fn spawns_another_services_operation() {
     let source = office(
         "service Desk {\n\
-         export { open }\n\
+         @export \
          fn open() = spawn Notes.note(\"a\")\n}\n\
          service Notes {\n\
-         export { note }\n\
+         \
          calls { Log }\n\
-         fn note(entry: String) = Log.write(entry)\n}",
+         @export fn note(entry: String) = Log.write(entry)\n}",
     );
 
     assert_eq!(errors(&source), Vec::<String>::new());
@@ -48,9 +47,9 @@ fn spawns_only_from_services() {
     assert_error(
         &office(
             "service Desk {\n\
-             export { note }\n\
+             \
              calls { Log }\n\
-             fn note(entry: String) = Log.write(entry)\n}\n\
+             @export fn note(entry: String) = Log.write(entry)\n}\n\
              fn busy() = spawn Desk.note(\"a\")",
         ),
         ONLY_SERVICES,
@@ -63,7 +62,7 @@ fn spawns_only_operations() {
         &office(
             "fn twice(count: Int): Int = count * 2\n\
              service Desk {\n\
-             export { open }\n\
+             @export \
              fn open() = spawn twice(2)\n}",
         ),
         "`spawn` only starts a service operation, such as `spawn answer(request)`",
@@ -75,7 +74,7 @@ fn spawns_only_operations_that_give_back_unit() {
     assert_error(
         &office(
             "service Desk {\n\
-             export { open }\n\
+             @export \
              fn open() = spawn count()\n\
              fn count(): Int = 3\n}",
         ),
@@ -88,9 +87,9 @@ fn spawns_no_tasks_from_a_task() {
     assert_error(
         &office(
             "service Desk {\n\
-             export { open }\n\
+             \
              calls { Log }\n\
-             fn open() = spawn note(\"a\")\n\
+             @export fn open() = spawn note(\"a\")\n\
              fn note(entry: String) = {\n spawn write(entry)\n}\n\
              fn write(entry: String) = Log.write(entry)\n}",
         ),
@@ -103,14 +102,14 @@ fn spawns_no_tasks_from_what_a_task_calls() {
     assert_error(
         &office(
             "service Desk {\n\
-             export { open }\n\
+             \
              calls { Log }\n\
-             fn open() = spawn note(\"a\")\n\
+             @export fn open() = spawn note(\"a\")\n\
              fn note(entry: String) = Notes.keep(entry)\n}\n\
              service Notes {\n\
-             export { keep }\n\
+             \
              calls { Log }\n\
-             fn keep(entry: String) = {\n spawn Notes.write(entry)\n}\n\
+             @export fn keep(entry: String) = {\n spawn Notes.write(entry)\n}\n\
              fn write(entry: String) = Log.write(entry)\n}",
         ),
         "`Notes.keep` can't spawn tasks, because the task `Desk.note` calls it and a task can't start tasks of its own",

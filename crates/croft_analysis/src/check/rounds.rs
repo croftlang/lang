@@ -69,6 +69,9 @@ fn analyze_rounds(files: Vec<File>, manifest: Option<Manifest>, target: Option<&
         .map(|(_, adapter)| adapter.name.clone())
         .collect();
 
+    let root = crate::packages::root_module(manifest.as_ref());
+    crate::packages::name_root_modules(&mut files, &root);
+
     let package_errors = crate::packages::add_package_contexts(&mut files, &bound);
     crate::standard::add_standard_sources(&mut files, &bound);
     super::constraint_names::order_constraint_arguments(&mut files, &manifest);

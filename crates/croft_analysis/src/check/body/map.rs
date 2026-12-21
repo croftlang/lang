@@ -1,4 +1,4 @@
-//! `Map<K, V>`, imported from `Std.Collections`: literals and methods. A map
+//! `Map<K, V>`, imported from `std.collections`: literals and methods. A map
 //! is a value like any other, so `set` and `remove` give back a changed copy.
 
 use croft_syntax::ast::{Argument, Expr};

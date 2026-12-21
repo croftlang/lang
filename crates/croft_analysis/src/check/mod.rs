@@ -19,6 +19,7 @@ mod export;
 mod find;
 mod generics;
 mod held_errors;
+mod import_cycles;
 mod known;
 mod manifest;
 mod model;
@@ -87,7 +88,7 @@ pub(crate) struct Checker<'a> {
     /// so one read many times is worked out once.
     constant_values: RefCell<HashMap<ConstantName, Option<i64>>>,
     /// Constants whose value a target sets in `croft.toml`, by context and
-    /// name, such as `Std.Http`'s `BODY_LENGTH` from `body_length`. Codegen
+    /// name, such as `std.http`'s `BODY_LENGTH` from `body_length`. Codegen
     /// sets them for the target it writes; `croft check` reads the values
     /// written in the source.
     settings: HashMap<(String, String), i64>,
@@ -231,6 +232,7 @@ impl<'a> Checker<'a> {
         self.check_names(context);
         self.check_exports(context);
         self.check_imports(context);
+        self.check_import_cycles(context);
 
         for value in &context.values {
             if value.type_parameters.is_empty() {

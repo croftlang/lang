@@ -8,13 +8,13 @@ use super::{assert_error, errors};
 /// it, and `extra` added inside it.
 fn tiles(extra: &str) -> String {
     format!(
-        "context Shapes {{\n\
+        "module shapes\n\
          value Tile: Int where Range(32, 191)\n\
          constraint OwnTile(tile: Tile) = tile.value >= 128\n\
          const A: Tile = 65\n\
          const BRICK: Tile = 128\n\
          fn take(tile: Tile where OwnTile): Int = tile.value\n\
-         {extra}\n}}"
+         {extra}\n"
     )
 }
 
@@ -80,13 +80,13 @@ fn a_single_value_is_checked_at_a_result() {
 
 #[test]
 fn a_single_value_is_checked_at_a_port_operation() {
-    let source = "context Shapes {\n\
+    let source = "module shapes\n\
                   value Tile: Int where Range(32, 191)\n\
                   constraint OwnTile(tile: Tile) = tile.value >= 128\n\
                   const A: Tile = 65\n\
                   port Screen {\n fn load_tile(tile: Tile where OwnTile)\n}\n\
                   service Show {\n fn run() {\n calls { Screen }\n} = {\n\
-                  Screen.load_tile(A)\n}\n}\n}";
+                  Screen.load_tile(A)\n}\n}\n";
 
     assert_error(
         source,

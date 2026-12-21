@@ -43,7 +43,9 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             || self.own_field(first).is_some()
             || self.starts_with_constant(&path);
         let is_declaration = first.starts_with(|c: char| c.is_ascii_uppercase())
-            || self.names_term_with_members(&path.segments[0]);
+            || self.names_term_with_members(&path.segments[0])
+            || self.checker.split_context(&self.scope, &path).is_some()
+            || first == crate::standard::STANDARD_PREFIX;
         (!is_value && is_declaration).then_some(path)
     }
 

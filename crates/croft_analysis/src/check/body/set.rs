@@ -1,4 +1,4 @@
-//! `Set<T>`, imported from `Std.Collections`: literals and methods. A set
+//! `Set<T>`, imported from `std.collections`: literals and methods. A set
 //! holds each item once and, like a map, is a value like any other, so `add`
 //! and `remove` give back a changed copy.
 

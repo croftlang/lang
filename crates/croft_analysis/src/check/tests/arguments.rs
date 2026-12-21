@@ -19,10 +19,10 @@ fn placed_errors(source: &str) -> Vec<(u32, u32, String)> {
 
 #[test]
 fn reports_too_many_arguments_once_at_the_first_extra_one() {
-    let source = "context Shipping {\n\
+    let source = "module shipping\n\
                   fn weigh(kilos: Int): Int = kilos\n\
                   fn total(): Int = weigh(1, 2, 3, 4)\n\
-                  }";
+                  ";
 
     assert_eq!(
         placed_errors(source),
@@ -71,12 +71,12 @@ fn reports_a_field_given_again_and_again_once() {
 /// A call with some arguments named and some not, in either order.
 fn mixed_call(call: &str) -> Vec<(u32, u32, String)> {
     let source = format!(
-        "context Shipping {{\n\
+        "module shipping\n\
          enum Pay {{\n Coins(count: Int, extra: Int)\n Free\n }}\n\
          fn add(a: Int, b: Int): Int = a + b\n\
          fn paid(): Pay = {call}\n\
          fn sum(): Int = add(1, 2) + add(b: 2, a: 1)\n\
-         }}"
+         "
     );
 
     placed_errors(&source)

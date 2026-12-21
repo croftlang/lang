@@ -8,13 +8,13 @@ use super::{assert_error, errors};
 /// number, with `extra` added.
 fn depot(extra: &str) -> String {
     format!(
-        "context Depot {{\n\
+        "module depot\n\
          error Lost\n\
          error Held {{ bay: Int }}\n\
          enum Status {{ Waiting, Shipped(crates: Int) }}\n\
          fn first_bay(): Option<Int> = Some(1)\n\
          fn held(): Result<Int, Held> = Err(Held {{ bay: 4 }})\n\
-         {extra}\n}}"
+         {extra}\n"
     )
 }
 

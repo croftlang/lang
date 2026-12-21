@@ -2,7 +2,7 @@
 //!
 //! A name is looked up in the current service, then the context, then the
 //! names the context imports with `import`. A name can also be written with its
-//! context in front, `Snake.Position` or `Std.Files.FileError`, if
+//! context in front, `Snake.Position` or `std.files.FileError`, if
 //! that context exports it, if it's the context's own name, since a context
 //! sees all its own names, or if it's a type argument the instance being
 //! checked was made for, since those name the caller's types, which the
@@ -114,7 +114,7 @@ impl<'a> Checker<'a> {
     }
 
     /// Notes the context written in front of a path for editors, such as
-    /// `Std.Files` in `Std.Files.FileError` or `Ledger` in
+    /// `std.files` in `std.files.FileError` or `Ledger` in
     /// `Ledger.Counter`, unless those parts name something in scope. The
     /// longest context name wins, as it does in `split_context`.
     pub(super) fn note_context(&self, scope: &Scope, path: &Path) {
@@ -218,11 +218,11 @@ impl<'a> Checker<'a> {
     }
 
     /// A path split into the context written in front and the name after it:
-    /// `Dungeon` and `Room.Enemy` for `Dungeon.Room.Enemy`, and `Std.Files`
-    /// and `FileError` for `Std.Files.FileError`, since a context's name can
+    /// `Dungeon` and `Room.Enemy` for `Dungeon.Room.Enemy`, and `std.files`
+    /// and `FileError` for `std.files.FileError`, since a context's name can
     /// have dots in it. The longest context name wins. `None` when no part
     /// in front names a context.
-    fn split_context(&self, scope: &Scope, path: &Path) -> Option<(String, String)> {
+    pub(super) fn split_context(&self, scope: &Scope, path: &Path) -> Option<(String, String)> {
         let names: Vec<&str> = (path.segments.iter())
             .map(|segment| segment.name.as_str())
             .collect();
@@ -230,7 +230,7 @@ impl<'a> Checker<'a> {
         for end in (1..names.len()).rev() {
             let context = self.context_named(scope, &names[..end].join("."));
 
-            // Standard contexts built into the compiler, such as `Std.Text`,
+            // Standard contexts built into the compiler, such as `std.text`,
             // have no names to find here.
             if let Some(context) = context.filter(|c| self.program.contexts.contains_key(c)) {
                 return Some((context, names[end..].join(".")));
@@ -259,8 +259,8 @@ impl<'a> Checker<'a> {
         known.then(|| written.to_string())
     }
 
-    /// Why `text` names nothing when it starts with `Std.` but no standard
-    /// context, such as `Std.Tiem.Date`, suggesting the one it meant.
+    /// Why `text` names nothing when it starts with `std.` but no standard
+    /// context, such as `std.tiem.Date`, suggesting the one it meant.
     pub(super) fn wrong_context_message(&self, text: &str) -> Option<String> {
         wrong_standard_context_message(text, |context| self.program.contexts.contains_key(context))
     }

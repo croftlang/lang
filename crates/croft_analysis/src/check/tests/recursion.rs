@@ -163,20 +163,16 @@ fn reports_a_function_without_end_that_a_constant_calls_at_the_function() {
 
 #[test]
 fn names_a_function_from_another_context_in_full() {
-    let source = "context Front {\n\
-                  export { ping }\n\
-                  import { pong } from Back\n\
-                  fn ping(n: Int): Int = pong(n)\n\
-                  }\n\
-                  context Back {\n\
-                  export { pong }\n\
-                  import { ping } from Front\n\
-                  fn pong(n: Int): Int = ping(n)\n\
-                  }";
+    let source = "module front\n\
+                  @export fn ping(n: Int): Int = back.pong(n)\n\
+                  \n\
+                  module back\n\
+                  @export fn pong(n: Int): Int = front.ping(n)\n\
+                  ";
 
     assert_error(
         source,
-        "function `ping` goes round in a circle: `ping` calls `Back.pong`, which calls `ping`, \
+        "function `ping` goes round in a circle: `ping` calls `back.pong`, which calls `ping`, \
          so the stack they need has no known size, and every program's stack needs one; \
          use a loop in one of them instead",
     );

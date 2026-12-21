@@ -5,10 +5,10 @@ use super::{assert_error, errors};
 /// A context importing the names under test, with `body` among its functions.
 fn text(body: &str) -> String {
     format!(
-        "context Shop {{\n\
-         import {{ code_at, from_code, to_hex, from_hex, to_decimal }} from Std.Text\n\
-         import {{ Decimal }} from Std.Numbers\n\
-         {body}\n}}"
+        "module shop\n\
+         import {{ code_at, from_code, to_hex, from_hex, to_decimal }} from std.text\n\
+         import {{ Decimal }} from std.numbers\n\
+         {body}\n"
     )
 }
 
@@ -31,20 +31,20 @@ fn types_character_codes_hexadecimal_and_decimal_text() {
 
 #[test]
 fn names_the_import_each_one_needs() {
-    let source = "context Shop {\n\
+    let source = "module shop\n\
          fn a(name: String): Option<Int> = name.code_at(0)\n\
          fn b(code: Int): String = from_code(code)\n\
          fn c(number: Int): String = number.to_hex()\n\
          fn d(written: String): Option<Int> = from_hex(written)\n\
-         }";
+         ";
 
     assert_eq!(
         errors(source),
         [
-            "`code_at` needs `import { code_at } from Std.Text`",
-            "`from_code` needs `import { from_code } from Std.Text`",
-            "`to_hex` needs `import { to_hex } from Std.Text`",
-            "`from_hex` needs `import { from_hex } from Std.Text`",
+            "`code_at` needs `import { code_at } from std.text`",
+            "`from_code` needs `import { from_code } from std.text`",
+            "`to_hex` needs `import { to_hex } from std.text`",
+            "`from_hex` needs `import { from_hex } from std.text`",
         ]
     );
 }

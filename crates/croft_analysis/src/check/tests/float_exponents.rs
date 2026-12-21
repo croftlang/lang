@@ -7,9 +7,9 @@ use super::errors;
 /// A context with `extra` in it, and `Decimal` imported.
 fn numbers(extra: &str) -> String {
     format!(
-        "context Orbits {{\n\
-         import {{ Decimal }} from Std.Numbers\n\
-         {extra}\n}}"
+        "module orbits\n\
+         import {{ Decimal }} from std.numbers\n\
+         {extra}\n"
     )
 }
 

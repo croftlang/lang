@@ -181,7 +181,7 @@ impl<'a> Model<'a> {
     }
 
     /// The value of a whole-number expression made of literals, constants
-    /// and calls to `Std.Numbers`' functions, such as `max(300, COLUMNS *
+    /// and calls to `std.numbers`' functions, such as `max(300, COLUMNS *
     /// 8)`, looked up from `context`.
     pub fn whole_number(&self, context: &str, value: &Expr) -> Option<i64> {
         self.checker.whole_number(&self.scope(context, None), value)

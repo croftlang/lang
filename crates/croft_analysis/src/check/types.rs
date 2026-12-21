@@ -141,7 +141,7 @@ impl<'a> Checker<'a> {
         // A type argument an instance was made for was written by its
         // caller, who imported what it needed, so the template's context
         // doesn't have to. Nor does a type written in full, such as
-        // `Std.Collections.Map`.
+        // `std.collections.Map`.
         let imported = is_type_argument(scope.arguments, ty) || written != name;
 
         if (name == "Map" || name == "Set" || name == "Decimal") && !imported {
@@ -161,8 +161,8 @@ impl<'a> Checker<'a> {
         }
 
         if let Some((_, expected)) = BUILTIN_TYPES.iter().find(|(builtin, _)| *builtin == name) {
-            // `Std.Collections.Map` is noted at `Map`, from its context,
-            // and `Std.Collections` as the context.
+            // `std.collections.Map` is noted at `Map`, from its context,
+            // and `std.collections` as the context.
             let from = (written != name)
                 .then(|| standard_context_of(&name))
                 .flatten();
@@ -248,7 +248,7 @@ impl<'a> Checker<'a> {
     }
 
     /// The types `context` exports, in the order it exports them, such as
-    /// `Date` and `Time` for `Std.Time`.
+    /// `Date` and `Time` for `std.time`.
     fn exported_types(&self, context: &str) -> Vec<String> {
         let Some(found) = self.program.contexts.get(context) else {
             return Vec::new();
@@ -297,7 +297,7 @@ impl<'a> Checker<'a> {
     }
 
     /// `Decimal<2>`: the places must be given, from 1 to `MAX_PLACES`. The
-    /// errors quote it as `written`, `Decimal` or `Std.Numbers.Decimal`.
+    /// errors quote it as `written`, `Decimal` or `std.numbers.Decimal`.
     fn check_places(&mut self, ty: &TypeExpr, written: &str) {
         let span = ty.path.span();
 

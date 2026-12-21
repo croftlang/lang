@@ -1,4 +1,4 @@
-//! The functions of `Std.Numbers` worked out on known values: `max`, `min`,
+//! The functions of `std.numbers` worked out on known values: `max`, `min`,
 //! `abs`, `clamp`, `pow`, `sign` and the checked arithmetic, so what they give
 //! is checked against constraints when the program is compiled, and one with
 //! no answer in 32 bits is an error found by `croft check`. `sqrt` isn't
@@ -9,7 +9,7 @@ use croft_syntax::ast::BinaryOp;
 
 use super::known::{fits, Fault, Known, Outcome, INT_LOW};
 
-/// What calling the `Std.Numbers` function `name` with these known
+/// What calling the `std.numbers` function `name` with these known
 /// arguments gives, or `None` when it isn't one, an argument doesn't suit
 /// it, or it has no answer.
 pub(crate) fn number_function(name: &str, arguments: &[Known]) -> Option<Known> {
@@ -48,7 +48,7 @@ pub(crate) fn number_function(name: &str, arguments: &[Known]) -> Option<Known> 
     }
 }
 
-/// What calling the `Std.Numbers` function `name` with these known
+/// What calling the `std.numbers` function `name` with these known
 /// arguments does that has no answer, if anything: `abs` of the lowest
 /// whole number, `pow` past 32 bits or with an exponent below zero,
 /// `clamp` with its low above its high, and `sqrt` of a number below zero.

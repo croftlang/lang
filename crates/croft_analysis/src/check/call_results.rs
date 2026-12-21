@@ -36,7 +36,7 @@ impl<'a> Checker<'a> {
     /// The constraints on the result of the operation `operation` of
     /// `port`, when every call keeps to them: the adapter bound to the port
     /// checks its result against them before giving it back. The operations
-    /// of `Std.Console`, which the runtime gives every target, are left out.
+    /// of `std.console`, which the runtime gives every target, are left out.
     pub(crate) fn operation_result_constraints(
         &self,
         port: &Resolved,

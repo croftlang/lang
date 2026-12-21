@@ -60,7 +60,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             Type::Int if name == "to_hex" => {
                 let context = self.scope.context;
 
-                // `to_hex` on `Bytes` is `Std.Encoding`'s, so it doesn't count.
+                // `to_hex` on `Bytes` is `std.encoding`'s, so it doesn't count.
                 self.checker
                     .check_standard_from(context, TEXT_CONTEXT, name, span);
 

@@ -6,12 +6,12 @@ use super::{assert_error, errors};
 /// A context with a service whose body is `body`.
 fn service(body: &str) -> String {
     format!(
-        "context Counting {{\n\
-         import {{ Map }} from Std.Collections\n\
+        "module counting\n\
+         import {{ Map }} from std.collections\n\
          error Missing\n\
          service Count {{ fn run(extra: Int): Int = {{\n\
          {body}\n\
-         }} }}\n}}"
+         }} }}\n"
     )
 }
 

@@ -3,8 +3,8 @@
 use super::{assert_error, errors};
 
 /// A context that imports every name of `Std.Encoding` and uses each.
-const CODES: &str = "context Codes {\n\
-     import { to_hex, from_hex, to_base64, from_base64, percent_encode, percent_decode, crc16, crc32 } from Std.Encoding\n\
+const CODES: &str = "module codes\n\
+     import { to_hex, from_hex, to_base64, from_base64, percent_encode, percent_decode, crc16, crc32 } from std.encoding\n\
      fn hex(data: Bytes): String = data.to_hex()\n\
      fn bytes(text: String): Option<Bytes> = from_hex(text)\n\
      fn base64(data: Bytes): String = data.to_base64()\n\
@@ -13,7 +13,7 @@ const CODES: &str = "context Codes {\n\
      fn unquery(text: String): Option<String> = text.percent_decode()\n\
      fn short_sum(data: Bytes): Int = data.crc16()\n\
      fn sum(data: Bytes): Int = data.crc32()\n\
-     }";
+     ";
 
 #[test]
 fn gives_each_name_its_type() {
@@ -23,7 +23,7 @@ fn gives_each_name_its_type() {
 #[test]
 fn names_the_import_each_one_needs() {
     let source = CODES.replace(
-        "import { to_hex, from_hex, to_base64, from_base64, percent_encode, percent_decode, crc16, crc32 } from Std.Encoding",
+        "import { to_hex, from_hex, to_base64, from_base64, percent_encode, percent_decode, crc16, crc32 } from std.encoding",
         "",
     );
 
@@ -38,7 +38,7 @@ fn names_the_import_each_one_needs() {
         "crc32",
     ]
     .iter()
-    .map(|name| format!("`{name}` needs `import {{ {name} }} from Std.Encoding`"))
+    .map(|name| format!("`{name}` needs `import {{ {name} }} from std.encoding`"))
     .collect();
 
     assert_eq!(errors(&source), expected);
@@ -49,19 +49,19 @@ fn checks_bytes_methods_against_their_own_context() {
     // `to_text` comes from Std.Text, so importing it from Std.Encoding
     // isn't enough, and `to_hex` on Bytes needs Std.Encoding.
     assert_error(
-        "context Codes {\n import { to_text } from Std.Encoding\n}",
-        "`Std.Encoding` doesn't provide `to_text`",
+        "module codes\nimport { to_text } from std.encoding\n",
+        "`std.encoding` doesn't provide `to_text`",
     );
 
     assert_error(
-        "context Codes {\n import { to_text } from Std.Text\n fn f(data: Bytes): String = data.to_text() + data.to_hex()\n}",
-        "`to_hex` needs `import { to_hex } from Std.Encoding`",
+        "module codes\nimport { to_text } from std.text\nfn f(data: Bytes): String = data.to_text() + data.to_hex()\n",
+        "`to_hex` needs `import { to_hex } from std.encoding`",
     );
 }
 
 #[test]
 fn takes_text_to_decode_and_nothing_to_encode() {
-    let source = "context Codes {\n import { from_hex, to_hex } from Std.Encoding\n fn f(data: Bytes): Option<Bytes> = from_hex(data)\n fn g(data: Bytes): String = data.to_hex(2)\n}";
+    let source = "module codes\nimport { from_hex, to_hex } from std.encoding\nfn f(data: Bytes): Option<Bytes> = from_hex(data)\nfn g(data: Bytes): String = data.to_hex(2)\n";
 
     assert_eq!(
         errors(source),
@@ -75,7 +75,7 @@ fn takes_text_to_decode_and_nothing_to_encode() {
 #[test]
 fn keeps_the_name_of_an_encoding_function() {
     assert_error(
-        "context Codes {\n import { from_hex as unhex } from Std.Encoding\n}",
+        "module codes\nimport { from_hex as unhex } from std.encoding\n",
         "`from_hex` is built in, so it can't be renamed",
     );
 }
@@ -83,7 +83,7 @@ fn keeps_the_name_of_an_encoding_function() {
 #[test]
 fn gives_checksums_as_whole_numbers() {
     assert_error(
-        "context Codes {\n import { crc32 } from Std.Encoding\n fn f(data: Bytes): String = data.crc32()\n}",
+        "module codes\nimport { crc32 } from std.encoding\nfn f(data: Bytes): String = data.crc32()\n",
         "expected `String`, found `Int`",
     );
 }
@@ -94,19 +94,19 @@ fn gives_checksums_as_whole_numbers() {
 fn reads_hex_as_the_import_says() {
     assert_eq!(
         errors(
-            "context Codes {\n import { from_hex } from Std.Encoding\n fn f(text: String): Option<Bytes> = from_hex(text)\n}\n\
-             context Numbers {\n import { from_hex } from Std.Text\n fn f(text: String): Option<Int> = from_hex(text)\n}"
+            "module codes\nimport { from_hex } from std.encoding\nfn f(text: String): Option<Bytes> = from_hex(text)\n\n\
+             module numbers\nimport { from_hex } from std.text\nfn f(text: String): Option<Int> = from_hex(text)\n"
         ),
         Vec::<String>::new()
     );
 
     assert_error(
-        "context Codes {\n import { from_hex } from Std.Encoding\n fn f(text: String): Option<Int> = from_hex(text)\n}",
+        "module codes\nimport { from_hex } from std.encoding\nfn f(text: String): Option<Int> = from_hex(text)\n",
         "expected `Option<Int>`, found `Option<Bytes>`",
     );
 
     assert_error(
-        "context Numbers {\n import { from_hex } from Std.Text\n fn f(text: String): Option<Bytes> = from_hex(text)\n}",
+        "module numbers\nimport { from_hex } from std.text\nfn f(text: String): Option<Bytes> = from_hex(text)\n",
         "expected `Option<Bytes>`, found `Option<Int>`",
     );
 }
@@ -115,17 +115,17 @@ fn reads_hex_as_the_import_says() {
 /// says which it means.
 #[test]
 fn reports_from_hex_imported_from_both() {
-    let expected = "`from_hex` can't come from both `Std.Text` and `Std.Encoding`: \
+    let expected = "`from_hex` can't come from both `std.text` and `std.encoding`: \
                     they mean different things, so import it from one";
 
     assert_error(
-        "context Codes {\n import { from_hex } from Std.Text\n import { from_hex } from Std.Encoding\n}",
+        "module codes\nimport { from_hex } from std.text\nimport { from_hex } from std.encoding\n",
         expected,
     );
 
     assert_error(
-        "context Codes {\n import { from_hex } from Std.Encoding\n import { trim } from Std.Text\n import { from_hex } from Std.Text\n}",
-        "`from_hex` can't come from both `Std.Encoding` and `Std.Text`: \
+        "module codes\nimport { from_hex } from std.encoding\nimport { trim } from std.text\nimport { from_hex } from std.text\n",
+        "`from_hex` can't come from both `std.encoding` and `std.text`: \
          they mean different things, so import it from one",
     );
 }
@@ -136,15 +136,15 @@ fn reports_from_hex_imported_from_both() {
 fn picks_to_hex_by_the_receiver() {
     assert_eq!(
         errors(
-            "context Codes {\n import { to_hex } from Std.Text\n import { to_hex } from Std.Encoding\n\
-             fn f(data: Bytes, number: Int): String = data.to_hex() + number.to_hex()\n}"
+            "module codes\nimport { to_hex } from std.text\nimport { to_hex } from std.encoding\n\
+             fn f(data: Bytes, number: Int): String = data.to_hex() + number.to_hex()\n"
         ),
         Vec::<String>::new()
     );
 
     assert_error(
-        "context Codes {\n import { to_hex } from Std.Encoding\n fn f(number: Int): String = number.to_hex()\n}",
-        "`to_hex` needs `import { to_hex } from Std.Text`",
+        "module codes\nimport { to_hex } from std.encoding\nfn f(number: Int): String = number.to_hex()\n",
+        "`to_hex` needs `import { to_hex } from std.text`",
     );
 }
 
@@ -152,7 +152,7 @@ fn picks_to_hex_by_the_receiver() {
 #[test]
 fn names_both_imports_from_hex_could_need() {
     assert_error(
-        "context Codes {\n fn f(text: String): Bool = from_hex(text) == None\n}",
-        "`from_hex` needs `import { from_hex } from Std.Text` or `import { from_hex } from Std.Encoding`",
+        "module codes\nfn f(text: String): Bool = from_hex(text) == None\n",
+        "`from_hex` needs `import { from_hex } from std.text` or `import { from_hex } from std.encoding`",
     );
 }

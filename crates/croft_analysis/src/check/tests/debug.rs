@@ -6,11 +6,11 @@ use super::{assert_error, errors};
 /// A ward whose doses must not be an overdose, with `extra` added inside it.
 fn ward(extra: &str) -> String {
     format!(
-        "context Ward {{\n\
+        "module ward\n\
          error Lost\n\
          constraint Overdose(mg: Int, max: Int) = mg <= max\n\
          fn give(mg: Int where Overdose(4000)): Int = mg\n\
-         {extra}\n}}"
+         {extra}\n"
     )
 }
 

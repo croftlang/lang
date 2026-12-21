@@ -7,13 +7,13 @@ use super::{assert_error, errors};
 /// A context with a value that has an `Int` field, and `extra` in it.
 fn drawing(extra: &str) -> String {
     format!(
-        "context Drawing {{\n\
+        "module drawing\n\
          value Size {{\n\
              width: Int\n\
              height: Int\n\
          }}\n\
          fn count(): Int = 3\n\
-         {extra}\n}}"
+         {extra}\n"
     )
 }
 

@@ -59,7 +59,7 @@ pub struct Context {
     pub adapters: Vec<AdapterDecl>,
     /// Queues of values that tasks pass to each other.
     pub channels: Vec<ChannelDecl>,
-    /// Part of the standard library, such as `Std.Files`.
+    /// Part of the standard library, such as `std.files`.
     pub is_standard: bool,
     /// The name of each part of the context, where its file names it, such
     /// as each `context Shipping` header line. The first is `name`.

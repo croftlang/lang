@@ -7,26 +7,23 @@ use crate::manifest::{Manifest, PackageAdapters};
 
 /// A context with a `Display` port, an adapter calling native C and one
 /// that doesn't, and a service the targets run.
-const DISPATCH: &str = "context Dispatch {
-  export { Display, NativeDisplay, PlainDisplay, Board }
+const DISPATCH: &str = "module dispatch
+\n@export port Display {
+  fn show(count: Int): Unit
+}
 
-  port Display {
-    fn show(count: Int): Unit
-  }
+@export adapter NativeDisplay for Display {
+  fn show(count) = native show_count(count)
+}
 
-  adapter NativeDisplay for Display {
-    fn show(count) = native show_count(count)
-  }
+@export adapter PlainDisplay for Display {
+  fn show(count) = Unit
+}
 
-  adapter PlainDisplay for Display {
-    fn show(count) = Unit
-  }
-
-  service Board {
-    fn run() {
-      calls { Display }
-    } = Display.show(3)
-  }
+@export service Board {
+  fn run() {
+    calls { Display }
+  } = Display.show(3)
 }
 ";
 
@@ -208,25 +205,19 @@ fn checks_a_package_adapter_against_its_machines() {
         .unwrap()
         .adapters;
 
-    let program = "context Yard {
-  export { Run }
-
-  service Run {
-    export { run }
-
-    fn run() {
-      calls { Display } from Freight.Dispatch
-    } = Display.show(4)
-  }
+    let program = "module yard
+\n@export service Run {
+\n  @export fn run() {
+    calls { Display } from freight.dispatch
+  } = Display.show(4)
 }
 
-context Shipping {
- import { Run } from Yard
- service Main { fn run(): Unit {
- } = {
-  Run.run()
+module shipping
+import { Run } from yard
+service Main { fn run(): Unit {
+} = {
+ Run.run()
 } }
-}
 ";
 
     let check = |machine: &str| {
@@ -234,14 +225,15 @@ context Shipping {
 
         let mut manifest = Manifest::parse(&toml, SourceId(9)).unwrap();
         manifest.package_adapters = vec![PackageAdapters {
-            prefix: "Freight".to_string(),
+            prefix: "freight".to_string(),
             adapters: package_tables.clone(),
         }];
 
         let mut package = parse(DISPATCH, SourceId(1)).unwrap();
-        package.package = Some("Freight".to_string());
+        package.package = Some("freight".to_string());
 
-        let files = vec![parse(program, SourceId(0)).unwrap(), package];
+        let mut files = super::parse_modules(program, 10);
+        files.push(package);
 
         match crate::check(files, Some(manifest)) {
             Ok(_) => Vec::new(),

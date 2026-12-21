@@ -8,24 +8,24 @@ use super::{assert_error, check_files, errors};
 /// A context with `extra` in it, and every number function imported.
 fn numbers(extra: &str) -> String {
     format!(
-        "context Sums {{\n\
-         import {{ Decimal, abs, max, min, clamp, pow, sign, sqrt, checked_add, checked_subtract, checked_multiply }} from Std.Numbers\n\
+        "module sums\n\
+         import {{ Decimal, abs, max, min, clamp, pow, sign, sqrt, checked_add, checked_subtract, checked_multiply }} from std.numbers\n\
          const MOST: Int = 2147483647\n\
          fn heal(amount: Int where Range(1, 50)): Int = amount\n\
-         {extra}\n}}"
+         {extra}\n"
     )
 }
 
 #[test]
 fn each_function_needs_its_import() {
-    let source = "context Sums {\n fn f(a: Int): Int = clamp(a, 0, 9) + pow(a, 2) + sign(a)\n}";
+    let source = "module sums\nfn f(a: Int): Int = clamp(a, 0, 9) + pow(a, 2) + sign(a)\n";
 
     assert_eq!(
         errors(source),
         vec![
-            "`clamp` needs `import { clamp } from Std.Numbers`".to_string(),
-            "`pow` needs `import { pow } from Std.Numbers`".to_string(),
-            "`sign` needs `import { sign } from Std.Numbers`".to_string(),
+            "`clamp` needs `import { clamp } from std.numbers`".to_string(),
+            "`pow` needs `import { pow } from std.numbers`".to_string(),
+            "`sign` needs `import { sign } from std.numbers`".to_string(),
         ]
     );
 }

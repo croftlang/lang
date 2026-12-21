@@ -18,9 +18,9 @@ impl<'a> Checker<'a> {
         for path in &context.exports {
             let text = path.text();
 
+            // A service or adapter written in parts may have `@export` on
+            // more than one of them.
             if seen.contains(&text) {
-                let message = format!("`{text}` is already in `{name}`'s `export`");
-                self.error(message, path.span());
                 continue;
             }
 
@@ -28,7 +28,7 @@ impl<'a> Checker<'a> {
 
             let Some(target) = self.lookup(name, &text) else {
                 let message = format!(
-                    "can't export `{}`: context `{name}` doesn't declare it",
+                    "can't export `{}`: module `{name}` doesn't declare it",
                     path.text()
                 );
 
@@ -48,7 +48,7 @@ impl<'a> Checker<'a> {
     }
 
     /// `import { ... } from X` imports only what context `X` exports, or what
-    /// a standard context such as `Std.Text` provides.
+    /// a standard context such as `std.text` provides.
     pub(super) fn check_imports(&mut self, context: &Context) {
         for import in &context.imports {
             let names: Vec<&ImportedName> = import.names.iter().collect();
@@ -90,13 +90,13 @@ impl<'a> Checker<'a> {
         }
 
         if from == context.name.name {
-            self.error(format!("context `{from}` can't import from itself"), span);
+            self.error(format!("module `{from}` can't import from itself"), span);
             return;
         }
 
         if !self.program.contexts.contains_key(&from) {
             let message = (self.wrong_context_message(&from))
-                .unwrap_or_else(|| format!("can't find a context named `{from}`"));
+                .unwrap_or_else(|| format!("can't find a module named `{from}`"));
 
             self.error(message, span);
             return;
@@ -126,7 +126,7 @@ impl<'a> Checker<'a> {
                     });
                 }
                 _ => {
-                    let message = format!("context `{from}` doesn't export `{text}`");
+                    let message = format!("module `{from}` doesn't export `{text}`");
                     self.error(message, path.span());
                 }
             }
@@ -213,7 +213,7 @@ impl<'a> Checker<'a> {
 
     /// Whether `context` imports the built-in `name` from `standard`, the one
     /// standard context whose `name` fits where it is used, such as
-    /// `Std.Encoding` for `to_hex` on `Bytes`. Reports the import it needs
+    /// `std.encoding` for `to_hex` on `Bytes`. Reports the import it needs
     /// when it doesn't.
     pub(super) fn check_standard_from(
         &mut self,

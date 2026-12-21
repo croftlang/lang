@@ -75,7 +75,6 @@ impl<'a> Checker<'a> {
     /// Every name a context declares is in the case its kind uses.
     pub(super) fn check_names(&mut self, context: &Context) {
         self.check_builtin_names(context);
-        self.expect_case(&context.name, Case::Pascal, "context");
 
         for value in &context.values {
             self.expect_case(&value.name, Case::Pascal, "value");

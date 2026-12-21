@@ -9,10 +9,10 @@ use super::{assert_error, errors};
 /// result has the same `Range`, and `extra`.
 fn screen(extra: &str) -> String {
     format!(
-        "context Screen {{\n\
+        "module screen\n\
          port Display {{\n fn frames(): Int where Range(1, 4)\n fn wide(): Int\n}}\n\
          fn steps(seed: Int): Int where Range(1, 4) = seed % 4 + 1\n\
-         {extra}\n}}"
+         {extra}\n"
     )
 }
 

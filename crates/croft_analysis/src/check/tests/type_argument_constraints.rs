@@ -7,8 +7,8 @@ use super::{assert_error, errors};
 /// A port's manifest, with `extra` added inside its context.
 fn port(extra: &str) -> String {
     format!(
-        "context Port {{\n\
-         import {{ Map }} from Std.Collections\n\
+        "module ports\n\
+         import {{ Map }} from std.collections\n\
          error Missing\n\
          value Manifest {{\n\
          crew: List<String where Length(1, 4)> where Length(0, 3)\n\
@@ -16,7 +16,7 @@ fn port(extra: &str) -> String {
          cargo: Map<String where Length(1, 4), Int where Range(0, 5)> where Length(0, 3)\n\
          }}\n\
          fn board(names: List<String where Length(1, 4)>): Int = names.length()\n\
-         {extra}\n}}"
+         {extra}\n"
     )
 }
 
@@ -110,11 +110,11 @@ fn a_result_s_error_type_takes_no_constraint() {
 
 #[test]
 fn each_instance_of_a_generic_value_keeps_its_own_constraint() {
-    let source = "context Port {\n\
+    let source = "module ports\n\
                   value Pair<A, B> {\n first: A\n second: B\n }\n\
                   fn short(): Pair<String where Length(0, 3), Int> = Pair { first: \"abcd\", second: 1 }\n\
                   fn long(): Pair<String, Int> = Pair { first: \"abcd\", second: 1 }\n\
-                  }";
+                  ";
 
     let found = errors(source);
     assert_eq!(found.len(), 1, "{found:?}");

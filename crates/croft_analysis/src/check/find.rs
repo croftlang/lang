@@ -65,9 +65,8 @@ impl<'a> Checker<'a> {
                 None
             }
             _ => {
-                let message = format!(
-                    "`{text}` is declared in more than one context; write `Context.{text}`"
-                );
+                let message =
+                    format!("`{text}` is declared in more than one module; write `module.{text}`");
 
                 self.error(message, path.span());
 

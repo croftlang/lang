@@ -5,9 +5,9 @@ use super::{assert_error, errors};
 /// A small context with a room and its enemies, to write bodies against.
 fn game(extra: &str) -> String {
     format!(
-        "context Game {{\n\
-         import {{ trim, starts_with }} from Std.Text\n\
-         import {{ Decimal, max, min, abs }} from Std.Numbers\n\
+        "module game\n\
+         import {{ trim, starts_with }} from std.text\n\
+         import {{ Decimal, max, min, abs }} from std.numbers\n\
          value RoomId: Int where Range(1, 20)\n\
          value EnemyId: Int where Range(0, 9)\n\
          enum Direction {{ North, South }}\n\
@@ -19,7 +19,7 @@ fn game(extra: &str) -> String {
              enemies: List<Enemy>\n\
          }}\n\
          error NotFound\n\
-         {extra}\n}}"
+         {extra}\n"
     )
 }
 
@@ -221,50 +221,50 @@ fn checks_decimals() {
 #[test]
 fn checks_imports_from_standard_contexts() {
     assert_error(
-        "context Shop {\n fn f(name: String): String = name.to_upper()\n}",
-        "`to_upper` needs `import { to_upper } from Std.Text`",
+        "module shop\nfn f(name: String): String = name.to_upper()\n",
+        "`to_upper` needs `import { to_upper } from std.text`",
     );
 
     assert_error(
-        "context Shop {\n fn f(a: Int): Int = abs(a)\n}",
-        "`abs` needs `import { abs } from Std.Numbers`",
+        "module shop\nfn f(a: Int): Int = abs(a)\n",
+        "`abs` needs `import { abs } from std.numbers`",
     );
 
     assert_error(
-        "context Shop {\n import { shout } from Std.Text\n}",
-        "`Std.Text` doesn't provide `shout`",
+        "module shop\nimport { shout } from std.text\n",
+        "`std.text` doesn't provide `shout`",
     );
 
-    let source = "context Shop {\n import { to_upper } from Std.Text\n fn f(names: List<String>): Bool = names.contains(\"A\") && names.length() > 0\n fn g(name: String): String = name.to_upper()\n}";
+    let source = "module shop\nimport { to_upper } from std.text\nfn f(names: List<String>): Bool = names.contains(\"A\") && names.length() > 0\nfn g(name: String): String = name.to_upper()\n";
     assert_eq!(errors(source), Vec::<String>::new());
 }
 
 #[test]
 fn checks_bytes() {
-    let source = "context Shop {\n import { to_text } from Std.Text\n fn f(): Option<Int> = {\n let data: Bytes = [1, 2, 0xFF]\n data.add(3).get(0)\n }\n fn g(data: Bytes where Length(0, 512)): String = data.to_text()\n}";
+    let source = "module shop\nimport { to_text } from std.text\nfn f(): Option<Int> = {\nlet data: Bytes = [1, 2, 0xFF]\ndata.add(3).get(0)\n}\nfn g(data: Bytes where Length(0, 512)): String = data.to_text()\n";
     assert_eq!(errors(source), Vec::<String>::new());
 
     assert_error(
-        "context Shop {\n fn f(): Bytes = [1, 256]\n}",
+        "module shop\nfn f(): Bytes = [1, 256]\n",
         "a byte is from 0 to 255, found 256",
     );
 
     assert_error(
-        "context Shop {\n fn f(data: Bytes): String = data.to_text()\n}",
-        "`to_text` needs `import { to_text } from Std.Text`",
+        "module shop\nfn f(data: Bytes): String = data.to_text()\n",
+        "`to_text` needs `import { to_text } from std.text`",
     );
 
     // `+` joins `Bytes`, with a literal on either side.
-    let source = "context Shop {\n fn f(data: Bytes): Bytes = [0] + data + [1, 2]\n}";
+    let source = "module shop\nfn f(data: Bytes): Bytes = [0] + data + [1, 2]\n";
     assert_eq!(errors(source), Vec::<String>::new());
 
     assert_error(
-        "context Shop {\n fn f(data: Bytes): Bytes = data + 1\n}",
+        "module shop\nfn f(data: Bytes): Bytes = data + 1\n",
         "expected `Bytes`, found `Int`",
     );
 
     assert_error(
-        "context Shop {\n fn f(data: Bytes): Bytes = data - data\n}",
+        "module shop\nfn f(data: Bytes): Bytes = data - data\n",
         "can't do arithmetic on `Bytes`",
     );
 }
@@ -274,7 +274,7 @@ fn checks_bytes() {
 /// 65535: C would keep only its low bits.
 #[test]
 fn checks_known_bytes() {
-    let shop = |body: &str| format!("context Shop {{\n const BIG: Int = 300\n {body}\n}}");
+    let shop = |body: &str| format!("module shop\nconst BIG: Int = 300\n{body}\n");
 
     let source =
         shop("fn f(data: Bytes): Bytes = [BIG - 45, 0] + data.add(255).set(0, 0).add_u16(65535)");
@@ -339,69 +339,69 @@ fn handles_the_rest_of_a_match_with_a_wildcard() {
 
 #[test]
 fn checks_single_value_types() {
-    let source = "context Shop {\n value Score: Int where Range(0, 999)\n fn f(score: Score): Score = Score(score.value + 1)\n fn g(): Score = 7\n}";
+    let source = "module shop\nvalue Score: Int where Range(0, 999)\nfn f(score: Score): Score = Score(score.value + 1)\nfn g(): Score = 7\n";
     assert_eq!(errors(source), Vec::<String>::new());
 
     assert_error(
-        "context Shop {\n value Score: Int\n fn f(n: Int): Score = n\n}",
+        "module shop\nvalue Score: Int\nfn f(n: Int): Score = n\n",
         "expected `Score`, found `Int`",
     );
 
     assert_error(
-        "context Shop {\n value Score: Int\n fn f(score: Score): Score = score + 1\n}",
+        "module shop\nvalue Score: Int\nfn f(score: Score): Score = score + 1\n",
         "can't do arithmetic on `Score`",
     );
 
     assert_error(
-        "context Shop {\n value Point { x: Int }\n fn f(): Point = Point(3)\n}",
+        "module shop\nvalue Point { x: Int }\nfn f(): Point = Point(3)\n",
         "`Point` is made with its fields: `Point { ... }`",
     );
 }
 
 #[test]
 fn checks_maps() {
-    let source = "context Shop {\n import { Map } from Std.Collections\n fn f(stock: Map<String, Int> where Length(0, 8)): Option<Int> = stock.set(\"key\", 1).get(\"key\")\n fn g(): Map<Int, Bool> = [:]\n fn h(): Int = [\"a\": 1].keys().length()\n}";
+    let source = "module shop\nimport { Map } from std.collections\nfn f(stock: Map<String, Int> where Length(0, 8)): Option<Int> = stock.set(\"key\", 1).get(\"key\")\nfn g(): Map<Int, Bool> = [:]\nfn h(): Int = [\"a\": 1].keys().length()\n";
     assert_eq!(errors(source), Vec::<String>::new());
 
     assert_error(
-        "context Shop {\n fn f(stock: Map<String, Int>): Int = 0\n}",
-        "`Map` needs `import { Map } from Std.Collections`",
+        "module shop\nfn f(stock: Map<String, Int>): Int = 0\n",
+        "`Map` needs `import { Map } from std.collections`",
     );
 
     assert_error(
-        "context Shop {\n import { Map } from Std.Collections\n fn f(): Map<String, Int> = [\"a\": true]\n}",
+        "module shop\nimport { Map } from std.collections\nfn f(): Map<String, Int> = [\"a\": true]\n",
         "expected `Int`, found `Bool`",
     );
 
     assert_error(
-        "context Shop {\n import { Map } from Std.Collections\n fn f(): Int = [:].length()\n}",
+        "module shop\nimport { Map } from std.collections\nfn f(): Int = [:].length()\n",
         "an empty map needs its type from where it goes, such as `let stock: Map<String, Int> = [:]`",
     );
 }
 
 #[test]
 fn checks_generics_through_their_instances() {
-    let source = "context Shop {\n value Pair<A, B> { first: A, second: B }\n fn swap<A, B>(pair: Pair<A, B>): Pair<B, A> = Pair { first: pair.second, second: pair.first }\n fn f(): Pair<String, Int> = swap(Pair { first: 1, second: \"a\" })\n}";
+    let source = "module shop\nvalue Pair<A, B> { first: A, second: B }\nfn swap<A, B>(pair: Pair<A, B>): Pair<B, A> = Pair { first: pair.second, second: pair.first }\nfn f(): Pair<String, Int> = swap(Pair { first: 1, second: \"a\" })\n";
     assert_eq!(errors(source), Vec::<String>::new());
 
     assert_error(
-        "context Shop {\n value Pair<A, B> { first: A, second: B }\n fn f(pair: Pair<Int>): Int = 0\n}",
+        "module shop\nvalue Pair<A, B> { first: A, second: B }\nfn f(pair: Pair<Int>): Int = 0\n",
         "`Pair` takes 2 type arguments, for `Pair<A, B>`, found 1",
     );
 
     assert_error(
-        "context Shop {\n fn first<Item>(items: List<Item>): Option<Item> = items.first()\n}",
+        "module shop\nfn first<Item>(items: List<Item>): Option<Item> = items.first()\n",
         "a type parameter is a single capital letter, such as `T`, not `Item`",
     );
 
     assert_error(
-        "context Shop {\n fn none<T>(): Option<T> = None\n fn f(): Int = {\n let x = none()\n 0\n }\n}",
+        "module shop\nfn none<T>(): Option<T> = None\nfn f(): Int = {\nlet x = none()\n0\n}\n",
         "can't work out `T` for `none` from what it's given",
     );
 
     // A template's body is checked as each instance, so a mistake shows when it is used.
     assert_error(
-        "context Shop {\n fn twice<T>(x: T): T = x + x\n fn f(): Bool = twice(true)\n}",
+        "module shop\nfn twice<T>(x: T): T = x + x\nfn f(): Bool = twice(true)\n",
         "can't do arithmetic on `Bool`",
     );
 }
@@ -409,44 +409,44 @@ fn checks_generics_through_their_instances() {
 #[test]
 fn checks_the_newer_text_list_and_result_methods() {
     assert_error(
-        "context Shop {\n fn f(text: String): String = text.replace(\"a\", \"b\")\n}",
-        "`replace` needs `import { replace } from Std.Text`",
+        "module shop\nfn f(text: String): String = text.replace(\"a\", \"b\")\n",
+        "`replace` needs `import { replace } from std.text`",
     );
 
     assert_error(
-        "context Shop {\n fn f(names: List<String>): String = names.join(\",\")\n}",
-        "`join` needs `import { join } from Std.Text`",
+        "module shop\nfn f(names: List<String>): String = names.join(\",\")\n",
+        "`join` needs `import { join } from std.text`",
     );
 
     assert_error(
-        "context Shop {\n import { join } from Std.Text\n fn f(counts: List<Int>): String = counts.join(\",\")\n}",
+        "module shop\nimport { join } from std.text\nfn f(counts: List<Int>): String = counts.join(\",\")\n",
         "`List<Int>` has no method `join`",
     );
 
     assert_error(
-        "context Shop {\n fn f(flags: List<Bool>): List<Bool> = flags.sort()\n}",
+        "module shop\nfn f(flags: List<Bool>): List<Bool> = flags.sort()\n",
         "`List<Bool>` has no method `sort`",
     );
 
     assert_error(
-        "context Shop {\n fn f(flags: List<Bool>): List<Bool> = flags.sort_by(f -> f)\n}",
+        "module shop\nfn f(flags: List<Bool>): List<Bool> = flags.sort_by(f -> f)\n",
         "the lambda passed to `sort_by` must give back `Int`, found `Bool`",
     );
 
     // `[item] + list` joins lists; `[0] + bytes` still joins `Bytes`.
-    let source = "context Shop {\n fn f(rest: List<Int>): List<Int> = [1] + rest + [2]\n fn g(data: Bytes): Bytes = [0] + data\n}";
+    let source = "module shop\nfn f(rest: List<Int>): List<Int> = [1] + rest + [2]\nfn g(data: Bytes): Bytes = [0] + data\n";
     assert_eq!(errors(source), Vec::<String>::new());
 
     assert_error(
-        "context Shop {\n fn f(rest: List<String>): List<String> = [1] + rest\n}",
+        "module shop\nfn f(rest: List<String>): List<String> = [1] + rest\n",
         "expected `String`, found `Int`",
     );
 
-    let source = "context Shop {\n error Late\n fn f(r: Result<Int, Late>): Bool = r.is_ok() && r.map(n -> n + 1).unwrap_or(0) > 1\n}";
+    let source = "module shop\nerror Late\nfn f(r: Result<Int, Late>): Bool = r.is_ok() && r.map(n -> n + 1).unwrap_or(0) > 1\n";
     assert_eq!(errors(source), Vec::<String>::new());
 
     assert_error(
-        "context Shop {\n error Late\n fn f(r: Result<Int, Late>): Result<Int, Late> = r.map_err(e -> 3)\n}",
+        "module shop\nerror Late\nfn f(r: Result<Int, Late>): Result<Int, Late> = r.map_err(e -> 3)\n",
         "the lambda passed to `map_err` must give back an error, found `Int`",
     );
 }
@@ -491,7 +491,7 @@ fn reports_a_dotted_variant_that_does_not_exist() {
 /// back, the last line of its block, as other languages do, not at its `{`.
 #[test]
 fn reports_a_wrong_result_at_the_value_given_back() {
-    let source = "context Words {\n\
+    let source = "module words\n\
                   fn count(): Int = {\n\
                   let words = [\"a\"]\n\
                   words\n\
@@ -502,7 +502,7 @@ fn reports_a_wrong_result_at_the_value_given_back() {
                   \"one\"\n\
                   }\n\
                   }\n\
-                  }";
+                  ";
 
     let file = croft_syntax::parse(source, croft_syntax::SourceId(0)).expect("valid syntax");
     let errors = crate::check(vec![file], None).expect_err("two mistakes");
@@ -524,11 +524,11 @@ fn reports_a_wrong_result_at_the_value_given_back() {
 /// others: every one is reported at once, as it would be after fixing it.
 #[test]
 fn reports_body_mistakes_alongside_a_declaration_mistake() {
-    let source = "context Map {\n\
+    let source = "module map\n\
                   enum Direction { North, South }\n\
                   value Spot { facing: Directon }\n\
                   fn north(): Direction = Direction.Nope\n\
-                  }";
+                  ";
 
     assert_eq!(
         super::errors(source),
@@ -543,11 +543,11 @@ fn reports_body_mistakes_alongside_a_declaration_mistake() {
 /// call to it isn't reported for the same mistake.
 #[test]
 fn reports_a_faulty_declaration_once() {
-    let source = "context Map {\n\
+    let source = "module map\n\
                   fn count(n: Int): Nonsense = n\n\
                   fn twice(n: Int): Int = count(n) + count(n)\n\
                   fn wrong(): Int = \"three\"\n\
-                  }";
+                  ";
 
     assert_eq!(
         super::errors(source),

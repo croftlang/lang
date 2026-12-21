@@ -7,11 +7,11 @@ use super::{assert_error, errors};
 /// it.
 fn shipping(extra: &str) -> String {
     format!(
-        "context Shipping {{\n\
+        "module shipping\n\
          signature Fare(miles: Int where Range(0, 500)): Int\n\
          signature Greeting(name: String): String\n\
          value Route {{\n name: String\n fare: Fare\n}}\n\
-         {extra}\n}}"
+         {extra}\n"
     )
 }
 

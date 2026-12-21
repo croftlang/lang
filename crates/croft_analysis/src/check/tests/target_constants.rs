@@ -10,21 +10,18 @@ use crate::program::Program;
 
 /// A screen whose last column is worked out from its width, with a
 /// constant it doesn't export, and a service that draws at column 35.
-const SCREEN: &str = "context Screen {
-  export { COLUMNS, LAST_COLUMN, FAST, TITLE, PRICE, Draw }
+const SCREEN: &str = "module screen
+\n@export const COLUMNS: Int where Range(1, 40) = 40
+@export const LAST_COLUMN: Int = COLUMNS - 1
+@export const FAST: Bool = false
+@export const TITLE: String where Length(0, 8) = \"Croft\"
+@export const PRICE: Float = 2.5
+const SPACE: Int = 32
 
-  const COLUMNS: Int where Range(1, 40) = 40
-  const LAST_COLUMN: Int = COLUMNS - 1
-  const FAST: Bool = false
-  const TITLE: String where Length(0, 8) = \"Croft\"
-  const PRICE: Float = 2.5
-  const SPACE: Int = 32
+fn draw(column: Int where Range(0, LAST_COLUMN)): Int = column
 
-  fn draw(column: Int where Range(0, LAST_COLUMN)): Int = column
-
-  service Draw {
-    fn run(): Int = draw(35)
-  }
+@export service Draw {
+  fn run(): Int = draw(35)
 }
 ";
 
@@ -86,9 +83,9 @@ fn a_constant_worked_out_from_others_is_worked_out_for_the_target() {
     };
 
     let model = crate::Model::new(&small);
-    let last = &small.contexts["Screen"].consts[1].value;
+    let last = &small.contexts["screen"].consts[1].value;
 
-    assert_eq!(model.whole_number("Screen", last), Some(35));
+    assert_eq!(model.whole_number("screen", last), Some(35));
 }
 
 #[test]
@@ -141,12 +138,12 @@ fn only_int_bool_and_string_constants_can_be_set() {
 #[test]
 fn a_constant_that_isnt_exported_cant_be_set() {
     assert_eq!(
-        small_errors("\"Screen.SPACE\" = 1"),
-        vec!["[target.small.constants] sets `Screen.SPACE`, but `Screen` doesn't export `SPACE`, so croft.toml can't change it"]
+        small_errors("\"screen.SPACE\" = 1"),
+        vec!["[target.small.constants] sets `screen.SPACE`, but `screen` doesn't export `SPACE`, so croft.toml can't change it"]
     );
     assert_eq!(
         small_errors("SPACE = 1"),
-        vec!["[target.small.constants] sets `SPACE`, but `Screen` doesn't export `SPACE`, so croft.toml can't change it"]
+        vec!["[target.small.constants] sets `SPACE`, but `screen` doesn't export `SPACE`, so croft.toml can't change it"]
     );
 }
 
@@ -154,28 +151,25 @@ fn a_constant_that_isnt_exported_cant_be_set() {
 fn a_name_that_isnt_a_constant_says_the_nearest() {
     assert_eq!(
         small_errors("COLUMS = 32"),
-        vec!["[target.small.constants] sets `COLUMS`, but no context exports a constant by that name. Did you mean `COLUMNS`?"]
+        vec!["[target.small.constants] sets `COLUMS`, but no module exports a constant by that name. Did you mean `COLUMNS`?"]
     );
     assert_eq!(
-        small_errors("\"Screen.WIDTH\" = 32"),
-        vec!["[target.small.constants] sets `Screen.WIDTH`, but no context exports a constant by that name"]
+        small_errors("\"screen.WIDTH\" = 32"),
+        vec!["[target.small.constants] sets `screen.WIDTH`, but no module exports a constant by that name"]
     );
 }
 
 #[test]
 fn a_constant_set_twice_is_an_error() {
     assert_eq!(
-        small_errors("COLUMNS = 38\n\"Screen.COLUMNS\" = 39"),
-        vec!["[target.small.constants] sets `Screen.COLUMNS` again: it's already set as `COLUMNS`, so give it one value"]
+        small_errors("COLUMNS = 38\n\"screen.COLUMNS\" = 39"),
+        vec!["[target.small.constants] sets `screen.COLUMNS` again: it's already set as `COLUMNS`, so give it one value"]
     );
 }
 
 /// A second context exporting its own `COLUMNS`.
-const PANEL: &str = "context Panel {
-  export { COLUMNS }
-
-  const COLUMNS: Int = 20
-}
+const PANEL: &str = "module panel
+\n@export const COLUMNS: Int = 20
 ";
 
 #[test]
@@ -184,10 +178,10 @@ fn a_bare_name_two_contexts_export_needs_its_context() {
 
     assert_eq!(
         target_errors(&[SCREEN, PANEL], &toml, "small"),
-        vec!["[target.small.constants] sets `COLUMNS`, but `Panel` and `Screen` both export a constant by that name. Write which one you mean, such as `\"Screen.COLUMNS\"`."]
+        vec!["[target.small.constants] sets `COLUMNS`, but `panel` and `screen` both export a constant by that name. Write which one you mean, such as `\"screen.COLUMNS\"`."]
     );
 
-    let toml = manifest("\"Panel.COLUMNS\" = 10");
+    let toml = manifest("\"panel.COLUMNS\" = 10");
 
     assert!(target_errors(&[SCREEN, PANEL], &toml, "small").is_empty());
 }
@@ -233,17 +227,14 @@ fn a_value_croft_toml_cant_give_is_an_error() {
 /// A map whose widest row the code leaves at 0, for targets to raise, with
 /// a call at 64 that only fits a target that raises it that far, and a
 /// third of it given to a call that takes 1 to 40.
-const MAP: &str = "context Map {
-  export { WIDEST, Draw }
+const MAP: &str = "module map
+\n@export const WIDEST: Int where Range(0, 255) = 0
 
-  const WIDEST: Int where Range(0, 255) = 0
+fn draw(columns: Int where Range(1, WIDEST)): Int = columns
+fn fit(columns: Int where Range(1, 40)): Int = columns
 
-  fn draw(columns: Int where Range(1, WIDEST)): Int = columns
-  fn fit(columns: Int where Range(1, 40)): Int = columns
-
-  service Draw {
-    fn run(): Int = draw(64) + fit(WIDEST / 3)
-  }
+@export service Draw {
+  fn run(): Int = draw(64) + fit(WIDEST / 3)
 }
 ";
 

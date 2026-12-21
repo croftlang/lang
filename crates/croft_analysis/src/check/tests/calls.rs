@@ -3,14 +3,14 @@
 use super::{check_files, errors};
 
 /// A context that exports a port, a service and a value, for other contexts to use.
-const DUNGEON: &str = "context Dungeon {\n\
-     export { Keyboard, Greet, Moved }\n\
+const DUNGEON: &str = "module dungeon\n\
+     @export \
      port Keyboard {\n fn pressed(): Int\n}\n\
      value RoomId: Int\n\
      value Room {\n id: RoomId\n}\n\
-     value Moved { to: Int }\n\
-     service Greet {\n export { run }\n fn run(): Unit {\n calls { Console }\n} = Console.print(\"hello\") }\n\
-     }";
+     @export value Moved { to: Int }\n\
+     @export service Greet {\n @export fn run(): Unit {\n calls { Console }\n} = Console.print(\"hello\") }\n\
+     ";
 
 /// The errors in `DUNGEON` and `main`, checked as one program.
 fn program(main: &str) -> Vec<String> {
@@ -24,13 +24,13 @@ fn program(main: &str) -> Vec<String> {
 /// `contract` and `body`.
 fn game(contract: &str, body: &str) -> Vec<String> {
     program(&format!(
-        "context Game {{\n service Main {{ fn run(): Unit {{\n {contract}\n }} = {{\n {body}\n}} }}\n}}"
+        "module game\nservice Main {{ fn run(): Unit {{\n{contract}\n}} = {{\n{body}\n}} }}\n"
     ))
 }
 
 #[test]
 fn calls_a_port_from_another_context_by_the_name_it_is_given() {
-    let contract = "calls { Keyboard as keys } from Dungeon\n calls { Console as out }";
+    let contract = "calls { Keyboard as keys } from dungeon\n calls { Console as out }";
     let body = "out.print(keys.pressed().to_string())";
 
     assert_eq!(game(contract, body), Vec::<String>::new());
@@ -38,7 +38,7 @@ fn calls_a_port_from_another_context_by_the_name_it_is_given() {
 
 #[test]
 fn calls_a_port_by_its_own_name() {
-    let contract = "calls { Keyboard } from Dungeon\n calls { Console }";
+    let contract = "calls { Keyboard } from dungeon\n calls { Console }";
     let body = "Console.print(Keyboard.pressed().to_string())";
 
     assert_eq!(game(contract, body), Vec::<String>::new());
@@ -61,32 +61,31 @@ fn names_the_name_calls_gives_a_port() {
 
 #[test]
 fn checks_what_calls_brings_in_from_a_context() {
-    let service = game("calls { Greet } from Dungeon", "Unit");
+    let service = game("calls { Greet } from dungeon", "Unit");
     assert_eq!(
         service,
         ["expected a port or channel, but `Greet` is a service"]
     );
 
-    let unexported = game("calls { Screen } from Dungeon", "Unit");
-    assert_eq!(unexported, ["context `Dungeon` doesn't export `Screen`"]);
+    let unexported = game("calls { Screen } from dungeon", "Unit");
+    assert_eq!(unexported, ["module `dungeon` doesn't export `Screen`"]);
 
     let unlisted = program(
-        "context Arcade {}\n\
-         context Game {\n service Main { fn run(): Unit {\n calls { Keyboard } from Arcade\n } = Unit }\n}",
+        "module arcade\n\nmodule game\nservice Main { fn run(): Unit {\ncalls { Keyboard } from arcade\n} = Unit }\n",
     );
-    assert_eq!(unlisted, ["context `Arcade` doesn't export `Keyboard`"]);
+    assert_eq!(unlisted, ["module `arcade` doesn't export `Keyboard`"]);
 }
 
 #[test]
 fn lists_each_called_port_once_under_a_free_name() {
     let twice = game(
-        "calls { Console, Keyboard as Console } from Dungeon",
+        "calls { Console, Keyboard as Console } from dungeon",
         "Unit",
     );
     assert!(twice.contains(&"`Console` is already in `calls`".to_string()));
 
     let taken = program(
-        "context Game {\n import { Greet } from Dungeon\n service Main { fn run(): Unit {\n calls { Console as Greet }\n } = Unit }\n}",
+        "module game\nimport { Greet } from dungeon\nservice Main { fn run(): Unit {\ncalls { Console as Greet }\n} = Unit }\n",
     );
     assert_eq!(
         taken,
@@ -96,35 +95,33 @@ fn lists_each_called_port_once_under_a_free_name() {
 
 #[test]
 fn a_service_calls_a_port_from_another_context() {
-    let arcade = "context Arcade {\n\
-         service Play { fn run(): Int {\n calls { Keyboard as keys } from Dungeon\n} = keys.pressed() }\n\
-         }";
+    let arcade = "module arcade\n\
+         service Play { fn run(): Int {\n calls { Keyboard as keys } from dungeon\n} = keys.pressed() }\n\
+         ";
 
-    let upstream =
-        "context Game {\n service Main { fn run(): Unit {\n calls { Console }\n } = Unit }\n}";
+    let upstream = "module game\nservice Main { fn run(): Unit {\ncalls { Console }\n} = Unit }\n";
     assert!(check_files(&[DUNGEON, arcade, upstream]).is_ok());
 }
 
 #[test]
 fn calls_a_standard_port_from_its_standard_context() {
-    let notes = "context Notes {\n\
-         import { FileError } from Std.Files\n\
-         service Keep { fn run(): Result<Unit, FileError> {\n calls { Files as disk } from Std.Files\n} = {\n\
+    let notes = "module notes\n\
+         import { FileError } from std.files\n\
+         service Keep { fn run(): Result<Unit, FileError> {\n calls { Files as disk } from std.files\n} = {\n\
          let data = disk.read(\"notes.txt\", 4096)?\n disk.write(\"copy.txt\", data)\n} }\n\
-         }";
+         ";
 
     assert_eq!(errors(notes), Vec::<String>::new());
 }
 
 #[test]
 fn uses_a_name_given_with_as_in_place_of_the_declared_one() {
-    let scoring = "context Scoring {\n\
-         import { Moved as Step, Greet as Welcome } from Dungeon\n\
+    let scoring = "module scoring\n\
+         import { Moved as Step, Greet as Welcome } from dungeon\n\
          service Start { fn run(): Unit = Welcome.run() }\n\
          fn to(moved: Step): Int = moved.to\n\
-         }";
-    let main =
-        "context Game {\n service Main { fn run(): Unit {\n calls { Console }\n } = Unit }\n}";
+         ";
+    let main = "module game\nservice Main { fn run(): Unit {\ncalls { Console }\n} = Unit }\n";
     assert!(check_files(&[DUNGEON, scoring, main]).is_ok());
 
     let declared = scoring.replace("= Welcome.run()", "= Greet.run()");
@@ -134,7 +131,7 @@ fn uses_a_name_given_with_as_in_place_of_the_declared_one() {
 
 #[test]
 fn keeps_the_name_of_a_built_in_method() {
-    let source = "context Words {\n import { trim as strip } from Std.Text\n}";
+    let source = "module words\nimport { trim as strip } from std.text\n";
     assert_eq!(
         errors(source),
         ["`trim` is built in, so it can't be renamed"]

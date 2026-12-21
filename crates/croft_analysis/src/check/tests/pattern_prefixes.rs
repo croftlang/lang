@@ -7,8 +7,8 @@ use super::{assert_error, errors};
 /// that includes another and an imported standard error, with `extra` added.
 fn shop(extra: &str) -> String {
     format!(
-        "context Shop {{\n\
-         import {{ FileError, FileError as Problem }} from Std.Files\n\
+        "module shop\n\
+         import {{ FileError, FileError as Problem }} from std.files\n\
          value RoomId: Int\n\
          error Locked\n\
          error Flooded\n\
@@ -20,7 +20,7 @@ fn shop(extra: &str) -> String {
          enum StoreError {{\n include Lost\n Closed\n }}\n\
          enum Wrapped {{\n include StoreError\n }}\n\
          fn open(): Result<Int, FileError> = Err(FileError.NotFound)\n\
-         {extra}\n}}"
+         {extra}\n"
     )
 }
 
@@ -35,7 +35,7 @@ fn matching(ty: &str, arms: &[&str]) -> String {
 
 #[test]
 fn accepts_the_type_being_matched_written_any_way_it_can_be() {
-    for copper in ["Copper", "Coin.Copper", "Shop.Coin.Copper"] {
+    for copper in ["Copper", "Coin.Copper", "shop.Coin.Copper"] {
         let arms = ["Gold(n) -> n", &format!("{copper} -> 1")];
 
         assert_eq!(errors(&matching("Coin", &arms)), Vec::<String>::new());
@@ -45,8 +45,8 @@ fn accepts_the_type_being_matched_written_any_way_it_can_be() {
         "NotFound",
         "FileError.NotFound",
         "Problem.NotFound",
-        "Std.Files.FileError.NotFound",
-        "Std.Files.NotFound",
+        "std.files.FileError.NotFound",
+        "std.files.NotFound",
     ] {
         let arms = [&format!("{found} -> 1"), "_ -> 2"];
 
@@ -66,12 +66,12 @@ fn accepts_an_included_errors_own_name_and_the_enum_that_declares_a_variant() {
         "Locked",
         "RoomError.Locked",
         "DoorError.Locked",
-        "Shop.DoorError.Locked",
+        "shop.DoorError.Locked",
     ] {
         let arms = [
             &format!("{locked} -> 1"),
             "RoomError.Flooded -> 2",
-            "Shop.Lost -> 3",
+            "shop.Lost -> 3",
         ];
 
         assert_eq!(errors(&matching("DoorError", &arms)), Vec::<String>::new());
@@ -90,11 +90,11 @@ fn reports_a_prefix_that_isnt_the_type_being_matched() {
         ("Coin", "Bogus.Copper", "`Bogus` isn't `Coin`"),
         ("Coin", "Zed.Coin.Copper", "`Zed.Coin` isn't `Coin`"),
         ("Coin", "Purse.Copper", "`Purse` isn't `Coin`"),
-        ("Coin", "Shop.Purse.Copper", "`Shop.Purse` isn't `Coin`"),
+        ("Coin", "shop.Purse.Copper", "`shop.Purse` isn't `Coin`"),
         (
             "Coin",
-            "Std.Files.FileError.Copper",
-            "`Std.Files.FileError` isn't `Coin`",
+            "std.files.FileError.Copper",
+            "`std.files.FileError` isn't `Coin`",
         ),
         ("DoorError", "Lost.Lost", "`Lost` isn't `DoorError`"),
         (
@@ -166,11 +166,11 @@ fn reports_anything_in_front_of_the_wildcard_at_any_depth() {
         (
             "Option<Purse>",
             &[
-                "Some(Holds(Shop.Coin._)) -> 1",
+                "Some(Holds(shop.Coin._)) -> 1",
                 "Some(Empty) -> 2",
                 "None -> 0",
             ],
-            "Shop.Coin",
+            "shop.Coin",
         ),
         (
             "Result<Int, DoorError>",

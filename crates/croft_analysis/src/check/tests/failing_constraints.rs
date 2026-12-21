@@ -8,10 +8,10 @@ use super::{assert_error, errors};
 /// `extra` added inside it.
 fn clinic(extra: &str) -> String {
     format!(
-        "context Clinic {{\n\
+        "module clinic\n\
          error Overdosed\n\
          constraint Overdose(mg: Int, max: Int) = mg <= max\n\
-         {extra}\n}}"
+         {extra}\n"
     )
 }
 

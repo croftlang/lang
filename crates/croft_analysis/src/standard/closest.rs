@@ -1,10 +1,10 @@
-//! Naming the standard context a misspelt one meant, such as `Std.Time` for
-//! `Std.Tiem`, by counting the edits between them.
+//! Naming the standard context a misspelt one meant, such as `std.time` for
+//! `std.tiem`, by counting the edits between them.
 
 use super::STANDARD_CONTEXTS;
 
 /// The prefix every standard context's name starts with.
-const STANDARD_PREFIX: &str = "Std.";
+const STANDARD_PREFIX: &str = "std.";
 
 /// Every standard context, built in or written in Croft, sorted by name.
 pub fn standard_context_names() -> Vec<&'static str> {
@@ -19,16 +19,23 @@ pub fn standard_context_names() -> Vec<&'static str> {
     names
 }
 
-/// Why a dotted name that starts with `Std.` names no standard context, such
-/// as `Std.Tiem.Date`, suggesting the closest one or listing them all when
+/// Why a dotted name that starts with `std.` names no standard context, such
+/// as `std.tiem.Date`, suggesting the closest one or listing them all when
 /// none is close. `is_context` says whether the program has a context of
 /// that name, so a context it declares itself is never reported. `None`
-/// when the name doesn't start with `Std.`, or a standard or declared
+/// when the name doesn't start with `std.`, or a standard or declared
 /// context is in front of it.
 pub fn wrong_standard_context_message(
     text: &str,
     is_context: impl Fn(&str) -> bool,
 ) -> Option<String> {
+    if let Some(old) = text.strip_prefix("Std.") {
+        let module = old.split('.').next().unwrap_or_default().to_lowercase();
+        return Some(format!(
+            "standard modules are written in lowercase now: `{STANDARD_PREFIX}{module}`"
+        ));
+    }
+
     let rest = text.strip_prefix(STANDARD_PREFIX)?;
     let written = rest.split('.').next().filter(|part| !part.is_empty())?;
 
@@ -47,7 +54,7 @@ pub fn wrong_standard_context_message(
 
     if let Some(closest) = closest_context(written, &names) {
         return Some(format!(
-            "there's no standard context `{context}`; did you mean `{closest}`?"
+            "there's no standard module `{context}`; did you mean `{closest}`?"
         ));
     }
 
@@ -55,12 +62,12 @@ pub fn wrong_standard_context_message(
     let (last, rest) = quoted.split_last()?;
 
     Some(format!(
-        "there's no standard context `{context}`; the standard contexts are {} and {last}",
+        "there's no standard module `{context}`; the standard modules are {} and {last}",
         rest.join(", ")
     ))
 }
 
-/// The standard context whose name after `Std.` is fewest edits from
+/// The standard context whose name after `std.` is fewest edits from
 /// `written`, ignoring case, if one is close enough to be what was meant:
 /// one edit for a short name, and one more for every three letters after
 /// the first three.

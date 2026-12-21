@@ -6,10 +6,10 @@ use super::{assert_error, errors};
 /// A shop with two constraints of its own, with `extra` added inside it.
 fn shop(extra: &str) -> String {
     format!(
-        "context Shop {{\n\
+        "module shop\n\
          constraint AtMost(n: Int, most: Int) = n <= most\n\
          constraint Between(n: Int, low: Int, high: Int) = n >= low && n <= high\n\
-         {extra}\n}}"
+         {extra}\n"
     )
 }
 

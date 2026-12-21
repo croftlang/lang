@@ -34,10 +34,10 @@ fn reports_a_value_whose_field_is_itself() {
 #[test]
 fn reports_a_value_that_holds_itself_in_a_map() {
     assert_error(
-        &dungeon("value Node { children: Std.Collections.Map<String, Node> }"),
+        &dungeon("value Node { children: std.collections.Map<String, Node> }"),
         "value `Node` holds itself, so it has no known size, and every type needs one; \
          hold an index into a list instead of `Node`, such as \
-         `children: Std.Collections.Map<String, Int>`",
+         `children: std.collections.Map<String, Int>`",
     );
 }
 
@@ -193,20 +193,16 @@ fn reports_a_generic_value_that_holds_itself() {
 
 #[test]
 fn reports_a_circle_across_contexts() {
-    let source = "context Wards {\n\
-                    export { Ward }\n\
-                    import { Bed } from Beds\n\
-                    value Ward { beds: List<Bed> }\n\
-                  }\n\
-                  context Beds {\n\
-                    export { Bed }\n\
-                    import { Ward } from Wards\n\
-                    value Bed { ward: Option<Ward> }\n\
-                  }";
+    let source = "module wards\n\
+                    @export value Ward { beds: List<beds.Bed> }\n\
+                  \n\
+                  module beds\n\
+                    @export value Bed { ward: Option<wards.Ward> }\n\
+                  ";
 
     assert_error(
         source,
-        "value `Ward` goes round in a circle: `Ward` holds `Beds.Bed`, which holds `Ward`, \
+        "value `Ward` goes round in a circle: `Ward` holds `beds.Bed`, which holds `Ward`, \
          so they have no known size, and every type needs one; \
          hold an index into a list instead of one of them, such as `beds: List<Int>`",
     );

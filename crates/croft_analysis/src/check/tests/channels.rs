@@ -6,12 +6,12 @@ use super::{assert_error, errors};
 /// `extra` beside them.
 fn kitchen(channel: &str, extra: &str) -> String {
     format!(
-        "context Kitchen {{\n\
+        "module kitchen\n\
          value Order {{ dish: String }}\n\
          value TableId: Int where Range(1, 9)\n\
          value Table {{ id: TableId }}\n\
          {channel}\n\
-         {extra}\n}}"
+         {extra}\n"
     )
 }
 
@@ -23,9 +23,8 @@ fn sends_and_receives() {
     let source = kitchen(
         ORDERS,
         "service Pass {\n\
-         export { run }\n\
          calls { Orders }\n\
-         fn run() = {\n\
+         @export fn run() = {\n\
          Orders.send(Order { dish: \"soup\" })\n\
          let next: Option<Order> = Orders.receive()\n\
          }\n}",
@@ -40,9 +39,8 @@ fn has_only_send_and_receive() {
         &kitchen(
             ORDERS,
             "service Pass {\n\
-             export { run }\n\
              calls { Orders }\n\
-             fn run() = Orders.peek()\n}",
+             @export fn run() = Orders.peek()\n}",
         ),
         "channel `Orders` has no operation `peek`: it has `send` and `receive`",
     );
@@ -75,9 +73,8 @@ fn is_used_in_operations_a_task_calls() {
     let source = kitchen(
         ORDERS,
         "service Pass {\n\
-         export { run }\n\
          calls { Orders }\n\
-         fn run() = spawn serve()\n\
+         @export fn run() = spawn serve()\n\
          fn serve() = send(\"soup\")\n\
          fn send(dish: String) = Orders.send(Order { dish: dish })\n}",
     );

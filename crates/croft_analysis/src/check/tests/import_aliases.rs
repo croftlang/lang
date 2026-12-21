@@ -6,16 +6,16 @@ use super::{assert_error, errors};
 /// `Reading` context importing them with `imports` and running `body`.
 fn reading(imports: &str, body: &str) -> String {
     format!(
-        "context Parsing {{\n\
-         export {{ Parser, Direction, Unreadable }}\n\
+        "module parsing\n\
+         @export \
          enum Direction {{ North, South }}\n\
-         error Unreadable\n\
-         service Parser {{\n export {{ count }}\n fn count(text: String): Int = text.length()\n}}\n\
-         }}\n\
-         context Reading {{\n\
-         import {{ {imports} }} from Parsing\n\
+         @export error Unreadable\n\
+         @export service Parser {{\n @export fn count(text: String): Int = text.length()\n}}\n\
+         \n\
+         module reading\n\
+         import {{ {imports} }} from parsing\n\
          {body}\n\
-         }}"
+         "
     )
 }
 
@@ -75,10 +75,10 @@ fn still_says_a_lowercase_service_name_alone_is_no_value() {
 
 #[test]
 fn still_says_a_function_is_no_value_before_a_dot() {
-    let source = "context Reading {\n\
+    let source = "module reading\n\
                   fn add(a: Int, b: Int): Int = a + b\n\
                   fn size(): Int = add.length()\n\
-                  }";
+                  ";
 
     assert_error(
         source,

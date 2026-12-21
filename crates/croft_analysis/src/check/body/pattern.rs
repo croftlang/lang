@@ -267,7 +267,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
         self.note_pattern(ty, written);
 
-        // A variant written in full, as in `Std.Files.FileError.NotFound`,
+        // A variant written in full, as in `std.files.FileError.NotFound`,
         // names a standard context in front that must be there.
         if let Some(message) = self.checker.wrong_context_message(&pattern.path.text()) {
             self.error(message, pattern.path.span());

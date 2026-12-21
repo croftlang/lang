@@ -50,7 +50,7 @@ impl BuiltInMember {
 }
 
 /// The standard context a built-in method of `receiver` called `name` is
-/// imported from, if it needs an import, such as `Std.Text` for `split` on
+/// imported from, if it needs an import, such as `std.text` for `split` on
 /// a `String`.
 pub fn method_standard(receiver: &Type, name: &str) -> Option<&'static str> {
     match (receiver, name) {

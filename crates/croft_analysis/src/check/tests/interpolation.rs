@@ -8,14 +8,14 @@ use super::{assert_error, errors};
 /// functions.
 fn shop(body: &str) -> String {
     format!(
-        "context Shop {{\n\
-         import {{ Decimal }} from Std.Numbers\n\
+        "module shop\n\
+         import {{ Decimal }} from std.numbers\n\
          value Point {{ x: Int, y: Int }}\n\
          value Tag {{ flags: List<Bool> }}\n\
          enum Way {{ North, South }}\n\
          value Parcel {{ id: ParcelId, weight: Int }}\n\
          value ParcelId: Int\n\
-         {body}\n}}"
+         {body}\n"
     )
 }
 

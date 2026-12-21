@@ -8,14 +8,14 @@ use super::{assert_error, errors};
 /// `Finish`, and `extra` added inside it.
 fn shop(extra: &str) -> String {
     format!(
-        "context Shop {{\n\
+        "module shop\n\
          error Refused\n\
          value Order {{\n item: String\n total: Int = 0\n}}\n\
          signature Finish(order: Order): Result<Int, Refused>\n\
          signature Step(order: Order, next: Next<Finish>): Result<Int, Refused>\n\
          fn priced(order: Order, next: Next<Finish>): Result<Int, Refused> = next(order with {{ total: 12 }})\n\
          fn total(order: Order): Result<Int, Refused> = Ok(order.total)\n\
-         {extra}\n}}"
+         {extra}\n"
     )
 }
 

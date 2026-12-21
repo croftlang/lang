@@ -6,21 +6,20 @@ use super::check_files;
 
 /// A context whose exported generic function uses names it doesn't export: a
 /// helper, a constant and a value. It exports a generic value too.
-const MATHS: &str = "context Maths {\n\
-     export { twice, Box }\n\
+const MATHS: &str = "module maths\n\
      const LIMIT: Int = 10\n\
      value Tag { n: Int }\n\
      fn double(n: Int): Int = n * 2\n\
-     fn twice<T>(item: T, n: Int where Range(0, LIMIT)): T = {\n\
+     @export fn twice<T>(item: T, n: Int where Range(0, LIMIT)): T = {\n\
          let tag = Tag { n: double(n) }\n\
          item\n\
      }\n\
-     value Box<T> { item: T, size: Int }\n\
- }";
+     @export value Box<T> { item: T, size: Int }\n\
+ ";
 
 /// The errors checking `MATHS` reports with a `Shop` context that has `items`.
 fn shop_errors(items: &str) -> Vec<String> {
-    let shop = format!("context Shop {{\n import {{ twice, Box }} from Maths\n {items}\n}}");
+    let shop = format!("module shop\nimport {{ twice, Box }} from maths\n{items}\n");
 
     check_files(&[MATHS, &shop]).err().unwrap_or_default()
 }
@@ -50,22 +49,22 @@ fn takes_the_callers_private_type_as_a_type_argument() {
 fn keeps_the_callers_private_type_from_the_rest_of_the_template_context() {
     let maths = MATHS.replace(
         "fn double(n: Int): Int = n * 2",
-        "fn double(n: Int): Int = n * 2\n fn peek(secret: Shop.Secret): Int = 1",
+        "fn double(n: Int): Int = n * 2\n fn peek(secret: shop.Secret): Int = 1",
     );
 
-    let shop = "context Shop {\n import { twice } from Maths\n value Secret { n: Int }\n fn total(): Secret = twice(Secret { n: 3 }, 4)\n}";
+    let shop = "module shop\nimport { twice } from maths\nvalue Secret { n: Int }\nfn total(): Secret = twice(Secret { n: 3 }, 4)\n";
 
     assert_eq!(
         check_files(&[&maths, shop]).err().unwrap_or_default(),
-        vec!["can't find a type named `Shop.Secret`"]
+        vec!["can't find a type named `shop.Secret`"]
     );
 }
 
 #[test]
 fn passes_the_callers_private_type_on_to_a_third_contexts_generic() {
-    let util = "context Util {\n export { both }\n fn pair<T>(a: T, b: T): List<T> = [a, b]\n fn both<T>(item: T): List<T> = pair(item, item)\n}";
-    let maths = "context Maths {\n export { wrap }\n import { both } from Util\n fn wrap<T>(item: T): List<T> = both(item)\n}";
-    let shop = "context Shop {\n import { wrap } from Maths\n enum Kind { Small, Large }\n fn total(): Int = match wrap(Kind.Large).first().unwrap_or(Kind.Small) {\n Kind.Small -> 1\n Kind.Large -> 2\n }\n}";
+    let util = "module util\nfn pair<T>(a: T, b: T): List<T> = [a, b]\n@export fn both<T>(item: T): List<T> = pair(item, item)\n";
+    let maths = "module maths\nimport { both } from util\n@export fn wrap<T>(item: T): List<T> = both(item)\n";
+    let shop = "module shop\nimport { wrap } from maths\nenum Kind { Small, Large }\nfn total(): Int = match wrap(Kind.Large).first().unwrap_or(Kind.Small) {\nKind.Small -> 1\nKind.Large -> 2\n}\n";
 
     assert_eq!(
         check_files(&[util, maths, shop]).err().unwrap_or_default(),
@@ -75,17 +74,16 @@ fn passes_the_callers_private_type_on_to_a_third_contexts_generic() {
 
 /// A context whose exported generic values use names it doesn't export, and
 /// a function that makes one of them.
-const FRONT: &str = "context Front {\n\
-     export { Pair, Box, made }\n\
+const FRONT: &str = "module front\n\
      const LIMIT: Int = 10\n\
-     value Pair<A, B> { first: A, second: B }\n\
-     value Box<T> { item: T, count: Int where Range(0, LIMIT) }\n\
-     fn made(): Pair<Int, Int> = Pair { first: 3, second: 4 }\n\
- }";
+     @export value Pair<A, B> { first: A, second: B }\n\
+     @export value Box<T> { item: T, count: Int where Range(0, LIMIT) }\n\
+     @export fn made(): Pair<Int, Int> = Pair { first: 3, second: 4 }\n\
+ ";
 
 /// The errors checking `FRONT` reports with a `Back` context that has `items`.
 fn back_errors(items: &str) -> Vec<String> {
-    let back = format!("context Back {{\n import {{ Pair, Box, made }} from Front\n {items}\n}}");
+    let back = format!("module back\nimport {{ Pair, Box, made }} from front\n{items}\n");
 
     check_files(&[FRONT, &back]).err().unwrap_or_default()
 }
@@ -146,26 +144,24 @@ fn nests_a_generic_value_instance_with_the_callers_private_type() {
 
 #[test]
 fn makes_one_instance_for_every_context_and_the_domain() {
-    let middle = "context Middle {\n\
-         export { swap }\n\
-         import { Pair } from Front\n\
-         fn swap(p: Pair<Int, Int>): Pair<Int, Int> = Pair { first: p.second, second: p.first }\n\
-     }";
+    let middle = "module middle\n\
+         import { Pair } from front\n\
+         @export fn swap(p: Pair<Int, Int>): Pair<Int, Int> = Pair { first: p.second, second: p.first }\n\
+     ";
 
-    let back = "context Back {\n\
-         export { total }\n\
-         import { Pair, made } from Front\n\
-         import { swap } from Middle\n\
-         fn total(): Int = {\n\
+    let back = "module back\n\
+         import { Pair, made } from front\n\
+         import { swap } from middle\n\
+         @export fn total(): Int = {\n\
              let p: Pair<Int, Int> = swap(made())\n\
              p.first\n\
          }\n\
-     }";
+     ";
 
-    let main = "context Program {\n import { Pair, made } from Front\n import { swap } from Middle\n import { total } from Back\n service Main { fn run(): Unit {\n  calls { Console }\n } = {\n\
+    let main = "module program\nimport { Pair, made } from front\nimport { swap } from middle\nimport { total } from back\nservice Main { fn run(): Unit {\n calls { Console }\n} = {\n\
          let p: Pair<Int, Int> = swap(Pair { first: total(), second: 1 })\n\
          Console.print(p.first.to_string())\n\
-     } }\n}";
+     } }\n";
 
     let program =
         check_files(&[FRONT, middle, back, main]).unwrap_or_else(|errors| panic!("{errors:?}"));
@@ -175,7 +171,7 @@ fn makes_one_instance_for_every_context_and_the_domain() {
         .map(|request| request.context.as_str())
         .collect();
 
-    assert_eq!(made, vec!["Front"]);
+    assert_eq!(made, vec!["front"]);
 }
 
 /// A context names its own private type, and the template, with their
@@ -184,8 +180,8 @@ fn makes_one_instance_for_every_context_and_the_domain() {
 fn names_the_callers_own_type_with_its_context_in_front_as_a_type_argument() {
     let items = "value Secret { n: Int }\n\
          fn total(): Int = {\n\
-             let b: Front.Box<Back.Secret> = Box { item: Back.Secret { n: 2 }, count: 3 }\n\
-             let p: Pair<Back.Secret, Int> = Pair { first: b.item, second: 1 }\n\
+             let b: front.Box<back.Secret> = Box { item: back.Secret { n: 2 }, count: 3 }\n\
+             let p: Pair<back.Secret, Int> = Pair { first: b.item, second: 1 }\n\
              p.first.n + b.count\n\
          }";
 
@@ -217,18 +213,17 @@ fn keeps_an_instance_of_the_callers_private_type_in_its_value() {
 /// template or its type arguments, since it never writes them.
 #[test]
 fn reads_an_instance_it_is_given_without_importing_its_types() {
-    let middle = "context Middle {\n\
-         export { given }\n\
-         import { Box } from Front\n\
-         import { Map } from Std.Collections\n\
+    let middle = "module middle\n\
+         import { Box } from front\n\
+         import { Map } from std.collections\n\
          value Secret { n: Int }\n\
-         fn given(): Box<Map<String, Secret>> = Box { item: [\"a\": Secret { n: 2 }], count: 1 }\n\
-     }";
+         @export fn given(): Box<Map<String, Secret>> = Box { item: [\"a\": Secret { n: 2 }], count: 1 }\n\
+     ";
 
-    let top = "context Top {\n\
-         import { given } from Middle\n\
+    let top = "module top\n\
+         import { given } from middle\n\
          fn total(): Int = given().item.get(\"a\").map(s -> s.n).unwrap_or(0) + given().count\n\
-     }";
+     ";
 
     assert_eq!(
         check_files(&[FRONT, middle, top]).err().unwrap_or_default(),
@@ -240,15 +235,14 @@ fn reads_an_instance_it_is_given_without_importing_its_types() {
 /// functions and values of its own, with `items` added.
 fn standard_errors(items: &str) -> Vec<String> {
     let shop = format!(
-        "context Shop {{\n\
-         export {{ kind }}\n\
-         import {{ FileError }} from Std.Files\n\
-         import {{ Date }} from Std.Time\n\
-         import {{ Map }} from Std.Collections\n\
+        "module shop\n\
+         import {{ FileError }} from std.files\n\
+         import {{ Date }} from std.time\n\
+         import {{ Map }} from std.collections\n\
          fn twin<T>(item: T): T = item\n\
          value Box<T> {{ item: T, count: Int }}\n\
          {items}\n\
-         }}"
+         "
     );
 
     check_files(&[&shop]).err().unwrap_or_default()
@@ -281,20 +275,20 @@ fn takes_a_standard_type_as_a_generic_values_type_argument() {
 
 #[test]
 fn takes_a_standard_type_as_a_type_argument_from_the_domain() {
-    let maths = "context Maths {\n\
-         export { twin, Box }\n\
+    let maths = "module maths\n\
+         @export \
          fn twin<T>(item: T): T = item\n\
-         value Box<T> { item: T, count: Int }\n\
-     }";
+         @export value Box<T> { item: T, count: Int }\n\
+     ";
 
-    let main = "context Program {\n import { twin, Box } from Maths\n import { FileError } from Std.Files\n import { Set } from Std.Collections\n import { Decimal } from Std.Numbers\n service Main { fn run(): Unit {\n  calls { Console }\n } = {\n\
+    let main = "module program\nimport { twin, Box } from maths\nimport { FileError } from std.files\nimport { Set } from std.collections\nimport { Decimal } from std.numbers\nservice Main { fn run(): Unit {\n calls { Console }\n} = {\n\
          let e = twin(FileError.NotFound)\n\
          let b: Box<Option<FileError>> = twin(Box { item: Some(e), count: 1 })\n\
          let errors: Set<FileError> = []\n\
          let held = twin(Box { item: errors, count: 2 })\n\
          let price: Decimal<2> = twin(1.25)\n\
          Console.print((b.count + held.count).to_string())\n\
-     } }\n}";
+     } }\n";
 
     assert_eq!(
         check_files(&[maths, main]).err().unwrap_or_default(),
@@ -311,12 +305,12 @@ fn places_a_worked_out_type_argument_at_the_use_that_works_it_out() {
          }";
 
     let shop = format!(
-        "context Shop {{\n\
-         import {{ FileError }} from Std.Files\n\
+        "module shop\n\
+         import {{ FileError }} from std.files\n\
          fn twin<T>(item: T): T = item\n\
          value Box<T> {{ item: T, count: Int }}\n\
          {items}\n\
-         }}"
+         "
     );
 
     let program = check_files(&[&shop]).unwrap_or_else(|errors| panic!("{errors:?}"));
@@ -335,11 +329,11 @@ fn places_a_worked_out_type_argument_at_the_use_that_works_it_out() {
     assert_eq!(
         placed,
         vec![
-            ("Std".to_string(), 6, 0),
-            ("Files".to_string(), 6, 0),
+            ("std".to_string(), 6, 0),
+            ("files".to_string(), 6, 0),
             ("FileError".to_string(), 6, 0),
-            ("Std".to_string(), 7, 0),
-            ("Files".to_string(), 7, 0),
+            ("std".to_string(), 7, 0),
+            ("files".to_string(), 7, 0),
             ("FileError".to_string(), 7, 0),
         ]
     );
@@ -347,28 +341,28 @@ fn places_a_worked_out_type_argument_at_the_use_that_works_it_out() {
 
 #[test]
 fn still_asks_a_template_to_import_what_it_writes_itself() {
-    let maths = "context Maths {\n\
-         export { keep }\n\
+    let maths = "module maths\n\
+         @export \
          fn keep<T>(item: T, seen: Set<Int>): T = item\n\
-     }";
+     ";
 
-    let main = "context Program {\n import { keep } from Maths\n import { Set } from Std.Collections\n service Main { fn run(): Unit {\n  calls { Console }\n } = {\n\
+    let main = "module program\nimport { keep } from maths\nimport { Set } from std.collections\nservice Main { fn run(): Unit {\n calls { Console }\n} = {\n\
          let seen: Set<Int> = [1]\n\
          Console.print(keep(seen, seen).length().to_string())\n\
-     } }\n}";
+     } }\n";
 
     assert_eq!(
         check_files(&[maths, main]).err().unwrap_or_default(),
-        vec!["`Set` needs `import { Set } from Std.Collections`"]
+        vec!["`Set` needs `import { Set } from std.collections`"]
     );
 }
 
 #[test]
 fn names_a_standard_type_with_its_context_in_front() {
-    let source = "context Program {\n import { FileError } from Std.Files\n service Main { fn run(): Unit {\n  calls { Console }\n } = {\n\
-         let e: Std.Files.FileError = Std.Files.FileError.NotFound\n\
+    let source = "module program\nimport { FileError } from std.files\nservice Main { fn run(): Unit {\n calls { Console }\n} = {\n\
+         let e: std.files.FileError = std.files.FileError.NotFound\n\
          Console.print(\"ok\")\n\
-     } }\n}";
+     } }\n";
 
     assert_eq!(
         check_files(&[source]).err().unwrap_or_default(),
