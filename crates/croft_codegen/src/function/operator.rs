@@ -349,7 +349,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         let length = self.gen.capacity(&first_type) + self.gen.capacity(&second_type);
 
         let joined = match list_item(&wider) {
-            Some(item) => self.gen.list_type(item.clone(), length),
+            Some(item) => self.room_for(item.clone(), length),
             None => wider.clone(),
         };
 
@@ -483,7 +483,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             return self.eval(value, want);
         }
 
-        let ty = self.gen.list_type(item.clone(), items.len() as i64);
+        let ty = self.room_for(item.clone(), items.len() as i64);
         let list = self.temp(&ty);
         self.fill_list(&list, items, &ty);
 

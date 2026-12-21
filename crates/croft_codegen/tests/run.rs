@@ -1243,6 +1243,14 @@ fn uses_generics_across_contexts() {
     run_program("generic_contexts");
 }
 
+/// A list sized from its own values, such as text split into parts, a
+/// literal, an item added or two lists joined, keeps every item beside a
+/// smaller `Length` on another type whose lists hold the same items.
+#[test]
+fn keeps_lists_sized_from_their_values_beside_other_lengths() {
+    run_program("lists_beside_lengths");
+}
+
 /// Lists get room from the `Length` on a function's result and parameter,
 /// not only from fields.
 #[test]

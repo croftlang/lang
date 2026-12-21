@@ -318,7 +318,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         if let (ExprKind::List(items), Some(item)) = (&value.kind, list_item(ty)) {
-            let literal = self.gen.list_type(item.clone(), items.len() as i64);
+            let literal = self.room_for(item.clone(), items.len() as i64);
             self.fill_list(target, items, ty);
             self.note_result(target, &literal);
             return;
