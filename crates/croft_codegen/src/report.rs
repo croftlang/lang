@@ -145,15 +145,16 @@ pub struct InferredValue {
     pub first: String,
 }
 
-/// How much one kind of string, `Bytes` or list holds: the shared size
-/// for one with no `Length`, and each size a `Length` asks for.
+/// How much one kind of string, `Bytes` or list holds: what its shared C
+/// struct holds, and each size of its own a value is kept in, from its
+/// `Length` or from the values it holds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Capacities {
-    /// What one with no `Length` holds.
+    /// What the shared C struct holds.
     pub default: i64,
-    /// The bytes one with no `Length` takes.
+    /// The bytes the shared C struct takes.
     pub default_bytes: i64,
-    /// What those with a `Length` of their own hold, smallest first.
+    /// What those kept in sizes of their own hold, smallest first.
     pub sized: Vec<i64>,
 }
 

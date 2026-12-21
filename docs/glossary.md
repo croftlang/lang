@@ -559,6 +559,12 @@ it and shows where the `Length` goes: `let totals: Map<String, Int> &
 Length(0, 100) = ...`. A value built up inside a longer line, such as
 `scores.set("ann", 3).length()`, goes in a `let` with a `Length` first.
 
+`croft size` lists these for each target. For strings, `Bytes` and each
+type of list, Shared is how much that type's shared C struct holds, for a
+value that needs just that much or a string the standard modules' C fills.
+Own sizes lists the sizes every other value is kept in, each from its
+`Length` or the values it holds.
+
 A map or set with room for more than 32 entries also keeps a hash index
 beside them, from 2 to 8 bytes for each entry it has room for, so finding a
 key takes about as long however many it holds. A smaller one goes through
