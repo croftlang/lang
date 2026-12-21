@@ -266,9 +266,20 @@ impl<'g, 'a> Writer<'g, 'a> {
         arguments: &[Argument],
         ty: &Type,
     ) -> String {
+        // What the port gives back is kept in the size its result's
+        // `Length`s give, such as `std.console.TEXT_LENGTH` characters.
+        let declared = self.gen.operation_result(port, name);
+        let sized = self.gen.keep_bound(&declared, ty);
+
         match name {
-            "read_line" => return self.read_line(ty),
-            "arguments" => return self.all_arguments(ty),
+            "read_line" => {
+                let line = self.read_line(&sized);
+                return self.typed(line, &sized);
+            }
+            "arguments" => {
+                let all = self.all_arguments(&sized);
+                return self.typed(all, &sized);
+            }
             _ => {}
         }
 
@@ -281,7 +292,10 @@ impl<'g, 'a> Writer<'g, 'a> {
             "write" => self.call_into("croft_console_write", passed, ty),
             "write_bytes" => self.call_into("croft_console_write_bytes", passed, ty),
             "print" => self.call_into("croft_console_print", passed, ty),
-            "environment_variable" => self.environment_get(passed, ty),
+            "environment_variable" => {
+                let value = self.environment_get(passed, &sized);
+                self.typed(value, &sized)
+            }
             _ => self.call_into("croft_process_exit", passed, ty),
         }
     }
