@@ -386,7 +386,7 @@ fn list_member(item: &Type, name: &str, result: Option<&Type>) -> Option<Found> 
             &[&"place: Int", &format!("item: {item}")],
             &list,
             "A copy with the item at `place` changed to `item`, counting from 0. Written as \
-             `set items = items.set(place, item)`, it changes the list where it is.",
+             `items = items.set(place, item)` on a `let mut`, it changes the list where it is.",
         ),
         "join" if *item == Type::String => method(
             &[&"separator: String"],

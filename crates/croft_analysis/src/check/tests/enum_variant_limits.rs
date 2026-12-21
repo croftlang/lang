@@ -40,14 +40,14 @@ fn reports_an_enum_whose_variants_carry_fields() {
 }
 
 #[test]
-fn counts_the_variants_an_enum_includes() {
+fn counts_the_variants_an_enum_takes_in() {
     let low = numbered("Low", "", "L", 200);
     let tile = numbered("Tile", "  ..Low\n", "T", 57);
     let source = dungeon(&format!("{low}\n{tile}"));
 
     assert_error(
         &source,
-        "enum `Tile` has 257 variants with the ones it includes, but an enum can't have \
+        "enum `Tile` has 257 variants with the ones it takes in, but an enum can't have \
          more than 256; split it into smaller enums",
     );
 }

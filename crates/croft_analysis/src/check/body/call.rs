@@ -182,14 +182,6 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 self.check_next_passed(&found, span);
                 ty
             }
-            SymbolKind::Service => {
-                let message = format!(
-                    "`{name}` is a service, so call one of its operations: `{name}.operation(...)`"
-                );
-
-                self.error(message, span);
-                Type::Unknown
-            }
             SymbolKind::Value => match self.checker.single_value_inner(&Type::Named(found.clone()))
             {
                 Some(inner) => {

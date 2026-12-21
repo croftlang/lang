@@ -80,8 +80,7 @@ impl Writer<'_, '_> {
             .unwrap_or_else(|| describe(from));
 
         let advice = (self.copy_advice.clone()).unwrap_or_else(|| {
-            "Work on the value where it's kept with `set`, or give it a smaller `Length`"
-                .to_string()
+            "Use the value where it's kept, or give it a smaller `Length`".to_string()
         });
 
         let message = format!(

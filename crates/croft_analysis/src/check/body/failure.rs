@@ -83,7 +83,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 };
 
                 let message =
-                    format!("`{own}` doesn't include `{missing}`, so it can't be passed up here");
+                    format!("`{own}` doesn't take in `{missing}`, so it can't be passed up here");
                 self.error(message, span);
             }
             _ => {}

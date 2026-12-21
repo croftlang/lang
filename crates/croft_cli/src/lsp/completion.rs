@@ -107,10 +107,7 @@ pub fn complete(
 
     match target(state, &model, context, &chain, at) {
         Some(Target::Value(ty)) => members_of(state, &model, &ty),
-        Some(Target::Declaration(declaration)) => {
-            let within = enclosing_service(state, context, id, line);
-            inside(state, &model, &declaration, within.as_deref())
-        }
+        Some(Target::Declaration(declaration)) => inside(&model, &declaration),
         None => Vec::new(),
     }
 }
@@ -334,26 +331,6 @@ fn port_operation_doc(state: &ProjectState, port: &Resolved, name: &str) -> Stri
     operation.map_or(String::new(), |operation| operation.doc.join("\n"))
 }
 
-/// The service whose operation the cursor, on `line` of the file `id` in
-/// `context`, is in: the last declaration to start above it, when that's an
-/// operation. Written as `Context.Service`.
-fn enclosing_service(
-    state: &ProjectState,
-    context: &str,
-    id: SourceId,
-    line: u32,
-) -> Option<String> {
-    let table = state.analysis.symbols.get(context)?;
-
-    let (name, symbol) = (table.symbols.iter())
-        .filter(|(_, s)| s.span.source == id && s.span.line <= line)
-        .max_by_key(|(_, s)| s.span.line)?;
-
-    let (service, _) = split_name(name).filter(|_| symbol.kind == SymbolKind::Operation)?;
-
-    Some(format!("{context}.{service}"))
-}
-
 /// The declarations of the module `module` that can follow its name and a
 /// `.`: those it exports, or all of them when `own` says the code is in it.
 fn module_members(state: &ProjectState, module: &str, own: bool) -> Vec<CompletionItem> {
@@ -387,15 +364,8 @@ fn module_members(state: &ProjectState, module: &str, own: bool) -> Vec<Completi
     items
 }
 
-/// What can follow a declaration's name and a `.`: an enum's variants or a
-/// service's operations. Outside the service, `within` another or none, only the
-/// operations it exports are offered, since only those can be called.
-fn inside(
-    state: &ProjectState,
-    model: &Model,
-    declaration: &Resolved,
-    within: Option<&str>,
-) -> Vec<CompletionItem> {
+/// What can follow a declaration's name and a `.`: an enum's variants.
+fn inside(model: &Model, declaration: &Resolved) -> Vec<CompletionItem> {
     use SymbolKind::*;
 
     match declaration.kind {
@@ -421,43 +391,6 @@ fn inside(
                 )
             })
             .collect(),
-        Service => {
-            let Some(table) = state.analysis.symbols.get(&declaration.context) else {
-                return Vec::new();
-            };
-
-            let prefix = format!("{}.", declaration.name);
-            let mut items = Vec::new();
-
-            let own = within == Some(&format!("{}.{}", declaration.context, declaration.name));
-            let program = &state.analysis.program;
-            let exported = |name: &str| {
-                (program.contexts.get(&declaration.context))
-                    .is_some_and(|context| context.exports.iter().any(|p| p.text() == name))
-            };
-
-            for (name, symbol) in &table.symbols {
-                let Some(member) = name.strip_prefix(&prefix) else {
-                    continue;
-                };
-
-                let hidden = symbol.kind == Operation && !own && !exported(name);
-
-                if hidden {
-                    continue;
-                }
-
-                let target = Resolved {
-                    context: declaration.context.clone(),
-                    name: name.clone(),
-                    kind: symbol.kind,
-                };
-
-                items.push(declaration_item(state, member, &target, 1));
-            }
-
-            items
-        }
         _ => Vec::new(),
     }
 }
@@ -635,7 +568,6 @@ fn completion_kind(kind: SymbolKind) -> CompletionItemKind {
         Adapter => CompletionItemKind::CLASS,
         Enum => CompletionItemKind::ENUM,
         Function | Operation | Constraint => CompletionItemKind::FUNCTION,
-        Service => CompletionItemKind::MODULE,
         Const => CompletionItemKind::CONSTANT,
         Port | Signature => CompletionItemKind::INTERFACE,
         Channel => CompletionItemKind::MODULE,

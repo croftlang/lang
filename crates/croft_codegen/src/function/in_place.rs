@@ -156,8 +156,8 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         let advice = self.with_advice.clone().unwrap_or_else(|| {
-            "`with` makes a new value. Change the value where it's kept with `set` and `with`, \
-             or give it a smaller `Length`"
+            "A copy `{ ..value }` makes a new value. To change a value where it's kept, assign \
+             the copy back to it, or give it a smaller `Length`"
                 .to_string()
         });
 

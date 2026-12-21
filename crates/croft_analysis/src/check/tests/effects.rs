@@ -39,7 +39,7 @@ fn checks_failures_are_handled_and_can_be_passed_up() {
 
     assert_error(
         &game(service),
-        "`NotFound` doesn't include `Lost`, so it can't be passed up here",
+        "`NotFound` doesn't take in `Lost`, so it can't be passed up here",
     );
 }
 
@@ -180,16 +180,16 @@ fn shop(shop_body: &str, extra: &str) -> String {
 /// An enum with a variant of its own is only passed up through an error type
 /// that includes it, since nothing else can hold that variant.
 #[test]
-fn an_enum_with_its_own_variants_passes_up_only_where_it_is_included() {
+fn an_enum_with_its_own_variants_passes_up_only_where_it_is_taken_in() {
     let pass_up = "fn buy(): Result<Int, ShopError> {\n let n = store()?\n n\n }";
 
     assert_error(
         &shop("..Broken", pass_up),
-        "`ShopError` doesn't include `StoreError`, so it can't be passed up here",
+        "`ShopError` doesn't take in `StoreError`, so it can't be passed up here",
     );
     assert_error(
         &shop("..Broken\n Closed", pass_up),
-        "`ShopError` doesn't include `StoreError`, so it can't be passed up here",
+        "`ShopError` doesn't take in `StoreError`, so it can't be passed up here",
     );
     assert_eq!(errors(&shop("..StoreError", pass_up)), Vec::<String>::new());
     assert_eq!(errors(&shop("..Wrapped", pass_up)), Vec::<String>::new());
@@ -198,7 +198,7 @@ fn an_enum_with_its_own_variants_passes_up_only_where_it_is_included() {
 
     assert_error(
         &shop("..Broken", pass_wrapped),
-        "`ShopError` doesn't include `Wrapped`, so it can't be passed up here",
+        "`ShopError` doesn't take in `Wrapped`, so it can't be passed up here",
     );
     assert_eq!(
         errors(&shop("..StoreError", pass_wrapped)),
@@ -209,7 +209,7 @@ fn an_enum_with_its_own_variants_passes_up_only_where_it_is_included() {
 /// An enum with no variants of its own passes up through any error type that
 /// takes every error it includes.
 #[test]
-fn an_enum_of_only_included_errors_passes_up_where_they_all_do() {
+fn an_enum_of_only_taken_in_errors_passes_up_where_they_all_do() {
     let pass_up = "fn buy(): Result<Int, ShopError> {\n let n = narrow()?\n n\n }";
 
     assert_eq!(
@@ -222,7 +222,7 @@ fn an_enum_of_only_included_errors_passes_up_where_they_all_do() {
     );
     assert_error(
         &shop("..Lost", pass_up),
-        "`ShopError` doesn't include `Narrow`, so it can't be passed up here",
+        "`ShopError` doesn't take in `Narrow`, so it can't be passed up here",
     );
 }
 
@@ -246,7 +246,7 @@ fn an_enum_with_its_own_variants_is_not_taken_for_another_enum() {
             "..Broken",
             "fn buy(): Result<Int, ShopError> {\n let n = narrow() or StoreError.Closed\n n\n }",
         ),
-        "`ShopError` doesn't include `StoreError`, so it can't be passed up here",
+        "`ShopError` doesn't take in `StoreError`, so it can't be passed up here",
     );
 }
 
