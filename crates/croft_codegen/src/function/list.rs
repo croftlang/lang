@@ -919,7 +919,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 /// Whether a value of `ty` holds strings or `Bytes`, whose sizes vary from
 /// one value to the next: directly, or as the items of a list or set, an
 /// option's value, or a map's or a result's parts.
-fn holds_text(ty: &Type) -> bool {
+pub(super) fn holds_text(ty: &Type) -> bool {
     match ty {
         Type::String | Type::Text(_) | Type::Borrowed(_) | Type::Bytes | Type::SizedBytes(_) => {
             true

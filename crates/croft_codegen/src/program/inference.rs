@@ -46,6 +46,8 @@ pub struct Inferred {
     /// Each private string or `Bytes` parameter with no `Length`, by its
     /// function and place: the widest argument any call passes.
     pub parameters: HashMap<(Resolved, usize), Type>,
+    /// Each constant with no `Length`, by its name: what its value holds.
+    pub constants: HashMap<Resolved, Type>,
     /// The most characters and `Bytes` values a join makes.
     pub longest: (i64, i64),
     /// The most characters and `Bytes` values a literal has.
@@ -74,6 +76,8 @@ pub struct Seen {
     pub parameters: HashMap<(Resolved, usize), Type>,
     /// What each function's body gave back.
     pub results: HashMap<Resolved, Type>,
+    /// What each constant with no `Length` was given.
+    pub constants: HashMap<Resolved, Type>,
     /// Values asked to hold more than any string or `Bytes` can.
     pub too_long: Vec<TooLong>,
     /// Values whose size the compiler can't work out.
@@ -186,6 +190,7 @@ impl<'a> Generator<'a> {
             lets,
             lets_from,
             parameters,
+            constants: seen.constants.clone(),
             longest: (text.min(self.max_length()), bytes.min(self.max_length())),
             literals: (
                 literals.0.min(self.max_length()),
@@ -315,6 +320,14 @@ impl<'a> Generator<'a> {
         };
 
         seen.results.insert(function.clone(), widest);
+    }
+
+    /// Notes `value`, what the constant `constant` holds.
+    pub(crate) fn see_constant(&self, constant: &Resolved, value: Type) {
+        self.seen
+            .borrow_mut()
+            .constants
+            .insert(constant.clone(), value);
     }
 
     /// Notes a value that needs more than any string or `Bytes` holds.

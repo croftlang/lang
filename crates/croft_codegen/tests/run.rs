@@ -1251,6 +1251,13 @@ fn keeps_lists_sized_from_their_values_beside_other_lengths() {
     run_program("lists_beside_lengths");
 }
 
+/// A result or constant with no `Length` on the strings it holds is sized
+/// from its body or value, even with a `Length` on the list holding them.
+#[test]
+fn sizes_results_and_constants_from_their_bodies() {
+    run_program("sized_from_bodies");
+}
+
 /// Lists get room from the `Length` on a function's result and parameter,
 /// not only from fields.
 #[test]

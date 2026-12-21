@@ -14,6 +14,7 @@ use croft_syntax::ast::{ConstDecl, Expr, ExprKind};
 use crate::function::range::c_number;
 use crate::function::{Returns, Writer};
 use crate::names::{c_character, c_member_name, c_name, c_string, LONGEST_C_STRING};
+use crate::types::bounds::unbounded;
 use crate::types::constant::evaluate;
 use crate::types::fields::is_text_or_bytes;
 use crate::Generator;
@@ -52,6 +53,10 @@ impl<'a> Generator<'a> {
             // kept function names it, and it's set by a function of its own,
             // which `croft_init` calls only when it's kept.
             let unlisted = constant.mutable && !self.module_is_used(&found.context);
+
+            if self.settling.get() {
+                self.see_constant_value(&found, constant);
+            }
 
             let ty = self.constant_type(&found);
             let name = c_name(&found);
@@ -369,7 +374,51 @@ impl<'a> Generator<'a> {
         };
 
         let ty = self.model.lower_type(&found.context, None, &constant.ty);
+
+        if self.sizes_from_value(constant) {
+            if let Some(held) = self.inferred.borrow().constants.get(found) {
+                return held.clone();
+            }
+        }
+
         self.parameter_type(&found.context, ty, &constant.constraints)
+    }
+
+    /// Whether `constant` is sized from its value: a `const` with no
+    /// `Length` on it. A module's `let mut` is set again, so it keeps the
+    /// size its type gives it.
+    fn sizes_from_value(&self, constant: &ConstDecl) -> bool {
+        !constant.mutable
+            && !constant
+                .constraints
+                .iter()
+                .any(|c| c.name.text() == "Length")
+    }
+
+    /// Notes what the value of `constant`, declared as `found`, holds, so
+    /// it's kept with room for that when it has no `Length` of its own: a
+    /// string joined from literals as long as they are together, and a list
+    /// of strings with room for its longest.
+    fn see_constant_value(&self, found: &Resolved, constant: &ConstDecl) {
+        if !self.sizes_from_value(constant) {
+            return;
+        }
+
+        let declared = self.model.lower_type(&found.context, None, &constant.ty);
+
+        if !holds_sized_parts(&declared) {
+            return;
+        }
+
+        let mut writer = Writer::new(self, &found.context, Returns::Nothing);
+        let (_, held) = writer.eval(&constant.value, Some(&declared));
+
+        // It never has less room than its type gives a value with no
+        // `Length`, so a short one is kept as it was.
+        if unbounded(&held) == unbounded(&declared) {
+            let declared = self.parameter_type(&found.context, declared, &[]);
+            self.see_constant(found, self.wider(&declared, &self.owned_type(&held)));
+        }
     }
 }
 
@@ -468,6 +517,17 @@ pub fn with_starts(source: &str, starts: &[String]) -> String {
         .collect();
 
     format!("{}{calls}{}", &source[..end], &source[end..])
+}
+
+/// Whether a value of `ty` holds a string, `Bytes` or list, alone or
+/// inside a list, option, map, set or result, whose size its value gives.
+fn holds_sized_parts(ty: &Type) -> bool {
+    match ty {
+        Type::String | Type::Bytes | Type::List(_) | Type::Map(..) | Type::Set(_) => true,
+        Type::Option(item) => holds_sized_parts(item),
+        Type::Result(value, error) => holds_sized_parts(value) || holds_sized_parts(error),
+        _ => false,
+    }
 }
 
 #[cfg(test)]
