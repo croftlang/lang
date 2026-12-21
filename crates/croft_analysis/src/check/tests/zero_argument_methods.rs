@@ -55,6 +55,14 @@ fn a_built_in_method_without_brackets_is_an_error_that_shows_them() {
 }
 
 #[test]
+fn a_port_function_called_on_its_own_is_shown_as_written() {
+    assert_error(
+        "module shop\nimport { arguments } from std.console\n@io\nfn f(): Int { arguments().length }\n",
+        "`length` is a method, so it takes brackets: `arguments().length()`",
+    );
+}
+
+#[test]
 fn a_built_in_method_without_brackets_still_gives_back_its_value() {
     // Only the missing brackets are reported: `first` is still an option.
     assert_error(

@@ -58,6 +58,21 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 pub(super) fn receiver_text(receiver: &Expr) -> String {
     let text = receiver.text();
 
+    // A port function imported on its own, `arguments()`, is read as a call
+    // to its port's operation, with the port's name in the operation's
+    // place, so it's shown as written.
+    if let ExprKind::Call(callee, _) = &receiver.kind {
+        if let ExprKind::Field(port, operation) = &callee.kind {
+            if port.span == operation.span {
+                let prefix = format!("{}.", port.text());
+
+                return text
+                    .strip_prefix(&prefix)
+                    .map_or(text.clone(), str::to_string);
+            }
+        }
+    }
+
     match receiver.kind {
         ExprKind::Unary(..) | ExprKind::Binary(..) => format!("({text})"),
         _ => text,
