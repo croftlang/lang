@@ -4215,6 +4215,10 @@
       "required": true,
       "types": [
         {
+          "type": "constraint_use",
+          "named": true
+        },
+        {
           "type": "integer",
           "named": true
         },

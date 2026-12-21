@@ -283,7 +283,15 @@ module.exports = grammar({
       optional(field('arguments', $.type_arguments)),
     )),
 
-    type_arguments: $ => seq('<', choice($.integer, seq($.type, repeat(seq(',', $.type)))), '>'),
+    type_arguments: $ => seq(
+      '<',
+      choice($.integer, seq($._type_argument, repeat(seq(',', $._type_argument)))),
+      '>',
+    ),
+
+    // `Int`, or `String where Length(0, 8)`: a type argument may have one
+    // constraint of its own.
+    _type_argument: $ => seq($.type, optional(seq('where', $.constraint_use))),
 
     type_parameters: $ => seq(
       '<',
