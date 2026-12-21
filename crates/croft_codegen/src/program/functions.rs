@@ -500,11 +500,16 @@ impl<'a> Generator<'a> {
         !waits || self.facts.spawned.is_empty()
     }
 
-    /// Whether `function`'s result gets an inferred size: a private
-    /// function's or operation's with no `Length`, whose body gives it a
-    /// string or `Bytes`.
+    /// Whether `function`'s result gets an inferred size: a function's or
+    /// operation's with no `Length`, exported or not, whose body gives it a
+    /// string or `Bytes`. Only one held as a value of a signature keeps the
+    /// signature's sizes, since it's called where they can't be seen.
     fn infers_result(&self, function: &Resolved) -> bool {
-        self.infers_sizes(function) && !self.has_result_length(function)
+        let from_body = matches!(function.kind, SymbolKind::Function | SymbolKind::Operation)
+            && self.function_decl(function).is_some()
+            && !self.facts.function_values.contains(function);
+
+        from_body && !self.has_result_length(function)
     }
 
     /// Notes what the body of `function` gave back, `returned`, for the
