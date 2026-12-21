@@ -13,9 +13,9 @@ module probe
 
 import { arguments, print } from std.console
 
-fn work(items: List<String> where Length(0, LENGTH)): Int = items.reverse().length()
+fn work(items: List<String> & Length(0, LENGTH)): Int { items.reverse().length() }
 
-fn run() = {
+fn run() {
   print(work(arguments()).to_string())
 }
 ";
@@ -229,8 +229,8 @@ fn stops_a_frame_of_many_values_under_64_kib() {
     // Twenty lists of up to 1800 strings, each just under 64 KiB.
     let source = format!(
         "module probe\n\nimport {{ arguments, print }} from std.console\n\n\
-         fn work(items: List<String> where Length(0, 1800)): Int = {{\n{}\n    {}\n  }}\n\n\
-         fn run() = {{\n  print(work(arguments()).to_string())\n}}\n",
+         fn work(items: List<String> & Length(0, 1800)): Int {{\n{}\n    {}\n  }}\n\n\
+         fn run() {{\n  print(work(arguments()).to_string())\n}}\n",
         lets.join("\n"),
         lengths.join(" + ")
     );

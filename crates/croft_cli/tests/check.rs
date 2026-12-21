@@ -13,9 +13,9 @@ use std::process::{Command, Output};
 const SOURCE: &str = "\
 import { arguments, print } from std.console
 
-fn work(items: List<String> where Length(0, 200)): Int = items.reverse().length()
+fn work(items: List<String> & Length(0, 200)): Int { items.reverse().length() }
 
-fn main() = {
+fn main() {
   print(debug(work(arguments())).to_string())
 }
 ";
@@ -56,9 +56,9 @@ stack = 3000
 const INEXACT_FLOAT: &str = "\
 import { print } from std.console
 
-fn far(x: Float): Float = x * -16777217
+fn far(x: Float): Float { x * -16777217 }
 
-fn main() = {
+fn main() {
   print(far(2.0).to_string())
 }
 ";
@@ -284,10 +284,10 @@ fn checks_the_default_stack_and_asks_for_main_without_croft_toml() {
     let source = "\
 import { arguments, print } from std.console
 
-fn work(items: List<String> where Length(0, 1800)): Int = items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length()
+fn work(items: List<String> & Length(0, 1800)): Int { items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() }
 
 @io
-fn run() = {
+fn run() {
   print(work(arguments()).to_string())
 }
 ";
@@ -433,9 +433,9 @@ import {{ print }} from std.console
 
 const MOST: Int = {most}
 
-fn main() = {{
-  let mut items: List<Int> where Length(0, MOST) = []
-  loop (let i where Range(0, MOST - 1)) {{
+fn main() {{
+  let mut items: List<Int> & Length(0, MOST) = []
+  loop (let i: Int & Range(0, MOST - 1)) {{
     items = items.add(i)
   }}
   print(items.length().to_string())
@@ -475,10 +475,10 @@ fn reports_a_length_past_max_length_on_its_targets_only() {
     assert_eq!(
         error_lines(&output),
         vec![
-            "./main.croft:6:34: error: `Length(0, MOST)` is more than target `zx`'s `max_length` \
+            "./main.croft:6:30: error: `Length(0, MOST)` is more than target `zx`'s `max_length` \
              (65535): use a smaller `Length`, or raise `max_length` under `[target.zx]` in \
              croft.toml",
-            "./main.croft:6:34: error: `Length(0, MOST)` is more than target `capped`'s \
+            "./main.croft:6:30: error: `Length(0, MOST)` is more than target `capped`'s \
              `max_length` (1000): use a smaller `Length`, or raise `max_length` under \
              `[target.capped]` in croft.toml",
         ]
@@ -491,7 +491,7 @@ fn reports_a_length_past_max_length_on_its_targets_only() {
     assert_eq!(compile.status.code(), Some(1));
     assert_eq!(
         errors(&compile),
-        "error: main.croft:6:34: `Length(0, MOST)` is more than target `zx`'s `max_length` \
+        "error: main.croft:6:30: `Length(0, MOST)` is more than target `zx`'s `max_length` \
          (65535): use a smaller `Length`, or raise `max_length` under `[target.zx]` in \
          croft.toml\n"
     );
@@ -529,11 +529,11 @@ fn reports_set_past_the_length_at_the_place_and_the_call() {
     let source = "\
 import { arguments, print } from std.console
 
-fn past(items: List<Int> where Length(0, 10)): List<Int> = items.set(10, 0)
+fn past(items: List<Int> & Length(0, 10)): List<Int> { items.set(10, 0) }
 
-fn put(items: List<Int> where Length(0, 10), at: Int): List<Int> = items.set(at, 0)
+fn put(items: List<Int> & Length(0, 10), at: Int): List<Int> { items.set(at, 0) }
 
-fn main() = {
+fn main() {
   let items = put(arguments().map(text -> text.length()), 12)
   print(past(items).length().to_string())
 }
@@ -547,7 +547,7 @@ fn main() = {
     assert_eq!(
         error_lines(&output),
         vec![
-            "./main.croft:3:70: error: `set` needs a place from 0 to one less than the list's \
+            "./main.croft:3:66: error: `set` needs a place from 0 to one less than the list's \
              length, so from 0 to 9 with `Length(0, 10)`, found 10",
             "./main.croft:8:15: error: `put(..., 12)` works out `items.set(12, 0)`, where `set` \
              needs a place from 0 to one less than the list's length, so from 0 to 9 with \
@@ -565,32 +565,32 @@ module big
 
 const MOST: Int = 100000
 
-value Doc {
-  text: String where Length(0, MOST)
+struct Doc {
+  text: String & Length(0, MOST)
   n: Int
 }
 
-fn text_of(doc: Doc): String where Length(0, MOST) = doc.text
-fn wrapped(text: String where Length(0, MOST)): Doc = Doc { text, n: 1 }
-fn renumbered(doc: Doc): Doc = doc with { n: 2 }
+fn text_of(doc: Doc): String & Length(0, MOST) { doc.text }
+fn wrapped(text: String & Length(0, MOST)): Doc { Doc { text, n: 1 } }
+fn renumbered(doc: Doc): Doc { { ..doc, n: 2 } }
 
-fn doubled(text: String where Length(0, MOST)): String where Length(0, MOST) = {
-  let mut made: String where Length(0, MOST) = \"\"
+fn doubled(text: String & Length(0, MOST)): String & Length(0, MOST) {
+  let mut made: String & Length(0, MOST) = \"\"
   made = made + text
   made = made + text
   made
 }
 
-fn run() = {
-  let mut a: String where Length(0, MOST) = doubled(\"ab\")
+fn run() {
+  let mut a: String & Length(0, MOST) = doubled(\"ab\")
   let b = a
   a = a + \"c\"
   a = doubled(a)
-  let mut xs: List<Int> where Length(0, 30000) = [1, 2]
+  let mut xs: List<Int> & Length(0, 30000) = [1, 2]
   xs = xs + [3]
   let ys = xs + [4]
   let doc = wrapped(b)
-  let other = doc with { n: 5 }
+  let other = { ..doc, n: 5 }
   let total = text_of(renumbered(other)).length() + ys.length()
   debug(total)
   Unit
@@ -613,19 +613,19 @@ fn reports_each_copy_of_a_large_value() {
         error_lines(&output),
         vec![
             format!(
-                "./main.croft:10:54: error: this copies `doc.text`, which takes 100004 bytes. \
+                "./main.croft:10:50: error: this copies `doc.text`, which takes 100004 bytes. \
                  {rule} A function's result is a value of its own. Read `doc.text` where it's \
                  kept instead of calling `text_of`, or give it a smaller `Length`"
             ),
             format!(
-                "./main.croft:11:55: error: this copies `text`, which takes 100004 bytes. {rule} \
+                "./main.croft:11:51: error: this copies `text`, which takes 100004 bytes. {rule} \
                  A `Doc` holds its own `text`. Make the value right where the `Doc` is made, or \
                  give it a smaller `Length`"
             ),
             format!(
                 "./main.croft:12:32: error: this copies `doc`, which takes 100008 bytes. {rule} \
-                 `with` makes a new value. To change `doc` where it's kept, write `doc = doc with \
-                 {{ ... }}`, or give it a smaller `Length`"
+                 `{{ ..doc }}` makes a new value. To change `doc` where it's kept, write \
+                 `doc = {{ ..doc, ... }}`, or give it a smaller `Length`"
             ),
             format!(
                 "./main.croft:23:7: error: this copies `a`, which takes 100004 bytes. {rule} Use \
@@ -643,8 +643,8 @@ fn reports_each_copy_of_a_large_value() {
             ),
             format!(
                 "./main.croft:30:7: error: this copies `doc.text`, which takes 100004 bytes. \
-                 {rule} `with` makes a new value. To change `doc` where it's kept, write `doc = doc \
-                 with {{ ... }}`, or give it a smaller `Length`"
+                 {rule} `{{ ..doc }}` makes a new value. To change `doc` where it's kept, write \
+                 `doc = {{ ..doc, ... }}`, or give it a smaller `Length`"
             ),
         ]
     );

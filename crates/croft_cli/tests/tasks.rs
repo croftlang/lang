@@ -14,15 +14,15 @@ module probe
 
 import { print } from std.console
 
-fn run() = {
+fn run() {
   spawn shout(\"one\")
   spawn shout(\"two\")
 }
 
 @task
-fn shout(word: String) = print(loud(word))
+fn shout(word: String) { print(loud(word)) }
 
-fn loud(word: String): String where Length(0, 200) = word + word + word + \"!\"
+fn loud(word: String): String & Length(0, 200) { word + word + word + \"!\" }
 ";
 
 /// The same program with four, eight and twelve task slots.

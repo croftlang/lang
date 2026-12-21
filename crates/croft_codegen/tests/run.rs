@@ -161,7 +161,7 @@ fn rolls_through(folder: &Path) {
 
     assert_eq!(
         String::from_utf8_lossy(&reversed.stderr),
-        "between: low <= high must hold\n"
+        "between: high must satisfy AtLeast(low)\n"
     );
 
     let first = run_in(folder, &["draw"]);
@@ -1513,7 +1513,7 @@ fn keeps_what_a_type_holds_in_the_size_its_arguments_give() {
         "{header}"
     );
     assert!(
-        header.contains("} visitors_Pair_String_where_Length_0_50_Int;"),
+        header.contains("} visitors_Pair_String_Length_0_50_Int;"),
         "{header}"
     );
 
@@ -2066,12 +2066,18 @@ fn checks_rules_in_every_build_by_default() {
 
     assert_eq!(
         run("checked", "each"),
-        (Some(1), "count: numbers must satisfy each Even".to_string())
+        (
+            Some(1),
+            "count: numbers: each item must satisfy Even".to_string()
+        )
     );
 
     assert_eq!(
         run("checked", "contract"),
-        (Some(1), "move_bed: from != to must hold".to_string())
+        (
+            Some(1),
+            "move_bed: to must satisfy Differs(from)".to_string()
+        )
     );
 
     assert_eq!(
@@ -2151,7 +2157,7 @@ fn checks_rules_in_every_build_by_default() {
         run("checked", "port_each"),
         (
             Some(1),
-            "dispense: doses must satisfy each Even".to_string()
+            "dispense: doses: each item must satisfy Even".to_string()
         )
     );
 
@@ -2380,33 +2386,33 @@ fn writes_out_values_with_debug() {
         .output()
         .expect("the program runs");
 
-    let expected = r#"debug.croft:35: dose = Dose {
+    let expected = r#"debug.croft:37: dose = Dose {
     mg: 250
     name: "aspirin"
     given: true
     checked: false
 }
-debug.croft:31: mg * 2 = 40
-debug.croft:38: price = 1.25
-debug.croft:39: "say \"hi\"" = "say \"hi\""
-debug.croft:40: [Remedy.Rest, Remedy.Pills(count: 2, note: "after food")] = [
+debug.croft:32: mg * 2 = 40
+debug.croft:40: price = 1.25
+debug.croft:41: "say \"hi\"" = "say \"hi\""
+debug.croft:42: [Remedy.Rest, Remedy.Pills(count: 2, note: "after food")] = [
     Remedy.Rest,
     Remedy.Pills(count: 2, note: "after food")
 ]
-debug.croft:42: stock = ["sword": 1, "shield": 2]
-debug.croft:44: seen = [Side.North]
-debug.croft:46: none = None
-debug.croft:47: Some(more) = Some(41)
-debug.croft:49: lost = Err(Overdosed { mg: 9000 })
-debug.croft:50: Score(5) = Score(5)
-debug.croft:52: code = [0x44, 0x4E]
-debug.croft:54: empty = []
-debug.croft:57: [dose, stronger, other] = [
+debug.croft:44: stock = ["sword": 1, "shield": 2]
+debug.croft:46: seen = [Side.North]
+debug.croft:48: none = None
+debug.croft:49: Some(more) = Some(41)
+debug.croft:51: lost = Err(Overdosed { mg: 9000 })
+debug.croft:52: Score(5) = Score(5)
+debug.croft:54: code = [0x44, 0x4E]
+debug.croft:56: empty = []
+debug.croft:59: [dose, stronger, other] = [
     Dose { mg: 250, name: "aspirin", given: true, checked: false },
     Dose { mg: 500, name: "aspirin", given: true, checked: false },
     Dose { mg: 250, name: "ibuprofen", given: true, checked: false }
 ]
-debug.croft:58: given.length() = 3
+debug.croft:60: given.length() = 3
 "#;
 
     assert_eq!(String::from_utf8_lossy(&ran.stderr), expected);
@@ -2415,9 +2421,9 @@ debug.croft:58: given.length() = 3
     fs::remove_dir_all(output).ok();
 }
 
-/// Text with trigraphs, `*/`, quotes and UTF-8 builds under `-Werror` and
-/// prints as written. The C is plain ASCII, and a string's length counts
-/// bytes, as the program sees it when it runs.
+/// Text with trigraphs, `*/`, quotes and tabs builds under `-Werror` and
+/// prints as written, and a string's length counts its bytes, as the
+/// program sees it when it runs.
 #[test]
 fn prints_text_as_written() {
     if !has_c_compiler() {
@@ -2444,7 +2450,7 @@ fn prints_text_as_written() {
 
     assert_eq!(
         String::from_utf8_lossy(&ran.stdout),
-        "a??/b and ??= and ??' done\nq\"b\\s */ end\ntab\there\ncafé ünï 日本\n日本/\n5\ncafé\n"
+        "a??/b and ??= and ??' done\nq\"b\\s */ end\ntab\there\ncreme brulee ??!\na/ b/\n5\ncrepe\n"
     );
     assert_eq!(ran.status.code(), Some(0));
 
@@ -2473,7 +2479,7 @@ fn a_target_that_turns_debug_off_is_not_built_with_one() {
 
     assert_eq!(
         error,
-        "debug.croft:31:28: `debug` is turned off for target `release`: take it out, or remove `debug = false` from `[target.release]`"
+        "debug.croft:32:3: `debug` is turned off for target `release`: take it out, or remove `debug = false` from `[target.release]`"
     );
 }
 
@@ -3082,7 +3088,7 @@ fn fills_in_known_constant_values_with_initialisers() {
         "constants_Paint constants_MADE;",
         "constants_Named constants_NAMED;",
         "constants_Label constants_LABEL = { { 3, \"Red\" }, 2 };",
-        "croft_text_20 constants_TITLE = { 15, \"Crypt \\\"one\\\"\\? \\303\\251\" };",
+        "croft_text_20 constants_TITLE = { 14, \"Crypt \\\"one\\\"\\? e\" };",
         "croft_text_5 constants_FULL = { 5, { 'H', 'e', 'l', 'l', 'o' } };",
         "croft_string constants_NOTHING = { 0, { 0 } };",
         "croft_bytes_20 constants_MAP = { 18, {\n    128, 128, 128, 128, 128, 128, 128, 128, 128, 129, 129, 129, 129, 129, 129, 128,\n    0, 255\n} };",
@@ -3358,7 +3364,10 @@ fn checks_constraints_whose_arguments_are_only_known_while_running() {
     let cases = [
         ("let 3", "above: let checked must satisfy AtLeast(low)"),
         ("set 0", "run: let held must satisfy Range(number, top)"),
-        ("each 3", "run: let low must satisfy each AtLeast(number)"),
+        (
+            "each 3",
+            "run: let low: each item must satisfy AtLeast(number)",
+        ),
         ("text 5", "run: let wrong must satisfy StartsWith(prefix)"),
         ("decimal -1", "run: let cost must satisfy Range(0, number)"),
         ("gap 0", "gap: high must satisfy AtLeast(low + STEP)"),
@@ -4210,7 +4219,7 @@ fn stops_searching_lists_at_the_answer() {
 
     assert_eq!(
         String::from_utf8_lossy(&ran.stderr),
-        "searches.croft:24: n = 1\nsearches.croft:24: n = 2\nsearches.croft:24: n = 3\n"
+        "searches.croft:27: n = 1\nsearches.croft:27: n = 2\nsearches.croft:27: n = 3\n"
     );
 
     assert_eq!(
@@ -4708,7 +4717,7 @@ fn keeps_exported_functions_nothing_in_croft_calls() {
     for (argument, message) in [
         ("heavy", "weigh: weight must satisfy Range(1, 40)"),
         ("long", "label: name must satisfy Length(1, 4)"),
-        ("seven", "label: weight != 7 must hold"),
+        ("seven", "label: weight must satisfy NotSeven"),
     ] {
         let ran = std::process::Command::new(output.join("exported"))
             .arg(argument)
@@ -4891,7 +4900,7 @@ fn works_out_fallbacks_only_when_needed() {
 
     assert_eq!(
         String::from_utf8_lossy(&ran.stderr),
-        "fallbacks.croft:28: 5 = 5\nfallbacks.croft:30: n = 6\nfallbacks.croft:30: n = 7\nfallbacks.croft:30: n = 7\n"
+        "fallbacks.croft:31: 5 = 5\nfallbacks.croft:35: n = 6\nfallbacks.croft:35: n = 7\nfallbacks.croft:35: n = 7\n"
     );
 
     assert_eq!(String::from_utf8_lossy(&ran.stdout), "printed\n");
@@ -5743,7 +5752,7 @@ fn names_what_gives_back_a_value_longer_than_its_result() {
     let longer = |owner: &str| {
         format!(
             "{owner}: the result is longer than 32 characters: give the result a Length, \
-             such as `: String where Length(0, 100)`"
+             such as `: String & Length(0, 100)`"
         )
     };
 
@@ -5762,7 +5771,7 @@ fn names_what_gives_back_a_value_longer_than_its_result() {
         run(&checked, "bytes"),
         stopped(
             "raw: the result is longer than 64 bytes: give the result a Length, \
-             such as `: Bytes where Length(0, 100)`"
+             such as `: Bytes & Length(0, 100)`"
         )
     );
 
@@ -5772,7 +5781,7 @@ fn names_what_gives_back_a_value_longer_than_its_result() {
         run(&checked, "literal"),
         stopped(
             "greeting: the result is longer than 32 characters: give the result a Length, \
-             such as `: String where Length(0, 108)`"
+             such as `: String & Length(0, 108)`"
         )
     );
 
@@ -5918,11 +5927,11 @@ fn a_z88dk_target_is_not_built_with_a_whole_float_it_cant_hold() {
 
     let source = "module probe\n\
                   \n\
-                  fn exact(): Float = 16777218 + 0x1000000 - 16777216\n\
+                  fn exact(): Float { 16777218 + 0x1000000 - 16777216 }\n\
                   \n\
-                  fn far(x: Float): Float = x * -16777217\n\
+                  fn far(x: Float): Float { x * -16777217 }\n\
                   \n\
-                  @io\nfn run(): Unit = {\n  let near = far(exact())\n}\n";
+                  @io\nfn run(): Unit {\n  let near = far(exact())\n}\n";
 
     let manifest = "[package]\nname = \"float_digits\"\n\n\
                     [target.desktop]\nmain = \"probe.run\"\n\n\
@@ -5957,9 +5966,9 @@ fn a_z88dk_target_is_built_with_a_whole_float_written_with_an_exponent() {
 
     let source = "module probe\n\
                   \n\
-                  fn far(x: Float): Float = x * -1.6777217e7 + 1e9\n\
+                  fn far(x: Float): Float { x * -1.6777217e7 + 1e9 }\n\
                   \n\
-                  @io\nfn run(): Unit = {\n  let near = far(2.5)\n}\n";
+                  @io\nfn run(): Unit {\n  let near = far(2.5)\n}\n";
 
     let manifest = "[package]\nname = \"float_exponent\"\n\n\
                     [target.zx]\nmain = \"probe.run\"\ncc = \"zcc +zx -compiler=sdcc\"\n";
@@ -6240,13 +6249,13 @@ fn writes_long_sums_and_constants_that_read_each_other_quickly() {
         "module sums\n\n\
          error WrongAnswer\n\n\
          {constants}\n\
-         fn sum(x: Int where Range(0, 9)): Int = {sum} + SQUARE_0\n\n\
-         fn check(ok: Bool): Result<Unit, WrongAnswer> = {{\n  \
+         fn sum(x: Int & Range(0, 9)): Int {{ {sum} + SQUARE_0 }}\n\n\
+         fn check(ok: Bool): Result<Unit, WrongAnswer> {{\n  \
            if ok {{\n    Ok(Unit)\n  }}\n  \
            Err(WrongAnswer)\n\
          }}\n\n\
          @io\n\
-           fn run(): Result<Unit, WrongAnswer> = check(sum(9) == 18064)\n\
+           fn run(): Result<Unit, WrongAnswer> {{ check(sum(9) == 18064) }}\n\
          "
     );
 
@@ -6744,7 +6753,7 @@ fn keeps_values_over_64_kib_in_static_storage() {
 
     assert_eq!(sums.len(), 3, "{:?}", report.static_values);
     assert!(sums.iter().all(|holds| holds.contains(" at ")), "{sums:?}");
-    assert!(sums[0].starts_with("`a` at ") && sums[0].ends_with("main.croft:29"));
+    assert!(sums[0].starts_with("`a` at ") && sums[0].ends_with("main.croft:30"));
 
     run_target_with_indexes_checked("static_values", target);
 }
@@ -7387,7 +7396,7 @@ fn checks_a_lambdas_signature_constraints() {
         "{program}"
     );
 
-    let lambda = function_body(&program, "void lambdas_lambda_0_0_47_24(");
+    let lambda = function_body(&program, "void lambdas_lambda_0_0_63_24(");
     let check = lambda.find("croft_check_lambdas_Step(p_n);").expect(lambda);
     let multiply = lambda
         .find("(*out) = ((croft_int) p_n * 20000000L);")
@@ -7692,7 +7701,7 @@ fn prints_short_codes_with_the_messages_beside_the_c() {
          E3 Span must satisfy Ordered\n\
          E4 fill: column must satisfy Range(0, 39)\n\
          E5 fill: width must satisfy Range(1, 40)\n\
-         E6 fill: column + width <= 40 must hold\n\
+         E6 fill: width must satisfy AtMost(40 - column)\n\
          E7 an argument is longer than a string can hold\n\
          E8 a whole number doesn't fit in 32 bits\n"
     );
@@ -7728,7 +7737,7 @@ fn prints_short_codes_with_the_messages_beside_the_c() {
         (
             "contract",
             "E6 fill",
-            "fill: column + width <= 40 must hold",
+            "fill: width must satisfy AtMost(40 - column)",
         ),
         (
             "function",

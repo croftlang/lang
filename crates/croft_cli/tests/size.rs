@@ -8,14 +8,14 @@ use std::process::{Command, Output};
 
 /// A program whose `down` calls itself, so its stack has no limit.
 const RECURSIVE: &str = "\
-fn down(n: Int): Int = {
+fn down(n: Int): Int {
   if n <= 0 {
     0
   }
   1 + down(n - 1)
 }
 
-fn main() = {
+fn main() {
   let counted = down(10)
 }
 ";
@@ -23,19 +23,19 @@ fn main() = {
 /// A program whose notes only ever hold literals, so a size hint can
 /// suggest a shorter `Length` for each field.
 const NOTES: &str = "\
-value Note {
+struct Note {
   text: String
-  tag: String where Length(0, 20)
+  tag: String & Length(0, 20)
 }
 
-fn note_for(n: Int): Note = {
+fn note_for(n: Int): Note {
   if n > 2 {
     Note { text: \"Leith\", tag: \"quay\" }
   }
   Note { text: \"Rotterdam\", tag: \"dock\" }
 }
 
-fn main() = {
+fn main() {
   let length = note_for(3).text.length()
 }
 ";
@@ -112,10 +112,10 @@ fn lists_the_size_hints_for_the_target() {
     let printed = String::from_utf8_lossy(&output.stdout).into_owned();
 
     let expected = "\
-Size hints     Saves   Write                             Note
-app.croft:2       23   text: String where Length(0, 9)
+Size hints     Saves   Write                         Note
+app.croft:2       23   text: String & Length(0, 9)
 croft.toml:4      23   strings_length = 9
-app.croft:3       16   tag: String where Length(0, 4)    lowers your Length
+app.croft:3       16   tag: String & Length(0, 4)    lowers your Length
 Size hints would save about 39 bytes on small (";
 
     assert!(printed.contains(expected), "{printed}");

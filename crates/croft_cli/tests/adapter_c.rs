@@ -27,16 +27,16 @@ const GREETER: [(&str, &str); 7] = [
     ),
     (
         "native_greeter.croft",
-        "module native_greeter\n\n@adapter(greeting.number)\nfn number(): Int = native read_greeting()\n",
+        "module native_greeter\n\n@adapter(greeting.number)\nfn number(): Int { native read_greeting() }\n",
     ),
     (
         "plain_greeter.croft",
-        "module plain_greeter\n\n@adapter(greeting.number)\nfn number(): Int = 7\n",
+        "module plain_greeter\n\n@adapter(greeting.number)\nfn number(): Int { 7 }\n",
     ),
     (
         "tests.croft",
         "module tests\n\nimport { print } from std.console\nimport { number } from greeting\n\n\
-         @io\nfn run() = {\n  let given = number()\n\n  print(\"package {given}\")\n}\n",
+         @io\nfn run() {\n  let given = number()\n\n  print(\"package {given}\")\n}\n",
     ),
     (
         "greet.c",
@@ -52,7 +52,7 @@ module till
 import { print } from std.console
 import { number } from greetings.greeting
 
-fn run() = {
+fn run() {
   let given = number()
 
   print(\"{given}\")
@@ -232,11 +232,11 @@ const FREIGHT: [(&str, &str); 8] = [
     (
         "dispatch.croft",
         "module dispatch\n\nimport { print } from std.console\n\n@export\n@port\nfn bay(): Int\n\n\
-         @io\nfn run() = {\n  let given = bay()\n\n  print(\"bay {given}\")\n}\n",
+         @io\nfn run() {\n  let given = bay()\n\n  print(\"bay {given}\")\n}\n",
     ),
     (
         "native_display.croft",
-        "module native_display\n\n@adapter(dispatch.bay)\nfn bay(): Int = native board_bay()\n",
+        "module native_display\n\n@adapter(dispatch.bay)\nfn bay(): Int { native board_bay() }\n",
     ),
     (
         "c/board.h",
@@ -287,7 +287,7 @@ module gate
 import { print } from std.console
 import { bay } from freight.dispatch
 
-fn run() = {
+fn run() {
   let given = bay()
 
   print(\"{given}\")

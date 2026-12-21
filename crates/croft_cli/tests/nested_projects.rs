@@ -16,7 +16,7 @@ const FILES: [(&str, &str); 4] = [
     ),
     (
         "rates.croft",
-        "module rates\n\n@export\nfn rate(): Int = 5\n",
+        "module rates\n\n@export\nfn rate(): Int { 5 }\n",
     ),
     (
         "examples/demo/croft.toml",
@@ -35,7 +35,7 @@ module till
   import { rate } from money.rates
 
   @export
-  fn run() = {
+  fn run() {
     print(\"{rate() * 3}\")
   }
 ";
@@ -139,7 +139,7 @@ fn formatting_a_package_leaves_its_example_alone() {
     assert!(formatted.status.success(), "{errors}");
     assert!(fs::read_to_string(&demo)
         .unwrap()
-        .contains("\n@export\nfn run() = {\n"));
+        .contains("\n@export\nfn run() {\n"));
 
     fs::remove_dir_all(root).ok();
 }

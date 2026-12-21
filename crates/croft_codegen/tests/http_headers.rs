@@ -67,7 +67,7 @@ fn finds_headers_in_a_map_with_a_hash_index() {
         .replace(
             "      let page = Http.get(\"http://SERVER/headers\", [:])?",
             "import { get } from std.http\n\n      let page = get(\"http://SERVER/headers\", [:])?\n      \
-             let wide: Map<String where Length(0, 64), String where Length(0, HEADER_LENGTH)> where Length(0, 40) = page.headers\n      \
+             let wide: Map<String & Length(0, 64), String & Length(0, HEADER_LENGTH)> & Length(0, 40) = page.headers\n      \
              wide = wide.set(\"x-short\", wide.get(\"x-short\").unwrap_or(\"none\"))",
         )
     });

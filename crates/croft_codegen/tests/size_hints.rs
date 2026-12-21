@@ -42,7 +42,7 @@ fn a_field_given_only_literals_holds_the_longest() {
             "`Note.text` never holds more than 17 characters; `Length(0, 17)` would save 15 \
              bytes per `Note`"
                 .to_string(),
-            "text: String where Length(0, 17)".to_string(),
+            "text: String & Length(0, 17)".to_string(),
             15
         ))
     );
@@ -54,7 +54,7 @@ fn a_field_given_only_literals_holds_the_longest() {
 fn a_field_with_a_length_is_listed_as_smaller_than_it() {
     let hint = hint_on("size_hints", 11).expect("a size hint for `title`");
 
-    assert_eq!(hint.write, "title: String where Length(1, 4)");
+    assert_eq!(hint.write, "title: String & Length(1, 4)");
     assert_eq!(hint.notes, vec!["lowers your Length".to_string()]);
     assert_eq!(
         hint.message(None),
@@ -79,7 +79,7 @@ fn a_list_field_gets_room_for_its_most_items() {
             "`Note.stops` never holds more than 2 items; `Length(0, 2)` would save 476 bytes \
              per `Note`"
                 .to_string(),
-            "stops: List<String> where Length(0, 2)".to_string(),
+            "stops: List<String> & Length(0, 2)".to_string(),
             476
         ))
     );
@@ -95,7 +95,7 @@ fn a_whole_number_field_whose_values_are_known_gets_a_range() {
             "`Note.count` is only ever 3 to 7; `Range(3, 7)` would keep it in 1 byte instead \
              of 4"
                 .to_string(),
-            "count: Int where Range(3, 7)".to_string(),
+            "count: Int & Range(3, 7)".to_string(),
             3
         ))
     );
@@ -113,7 +113,7 @@ fn a_field_given_more_than_it_holds_gets_a_bigger_length() {
             "`Note.route` can be given 43 characters (main.croft:39), more than the 32 a \
              `String` holds, so it's cut short; `Length(0, 43)` keeps it whole"
                 .to_string(),
-            "route: String where Length(0, 43)".to_string(),
+            "route: String & Length(0, 43)".to_string(),
             -11
         ))
     );
@@ -128,7 +128,7 @@ fn a_variant_field_gets_a_size_hint() {
             "`Stop.Quay.name` never holds more than 5 characters; `Length(0, 5)` would save 27 \
              bytes per `Stop`"
                 .to_string(),
-            "name: String where Length(0, 5)".to_string(),
+            "name: String & Length(0, 5)".to_string(),
             27
         ))
     );
@@ -141,10 +141,10 @@ fn an_exported_result_gets_the_most_its_body_gives_back() {
     assert_eq!(
         said(hint_on("size_hints", 24)),
         Some((
-            "`hints.summary` never gives back more than 8 characters; `: String where \
+            "`hints.summary` never gives back more than 8 characters; `: String & \
              Length(0, 8)` would save 42 bytes in each copy"
                 .to_string(),
-            ": String where Length(0, 8)".to_string(),
+            ": String & Length(0, 8)".to_string(),
             42
         ))
     );

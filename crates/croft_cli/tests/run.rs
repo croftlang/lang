@@ -29,18 +29,18 @@ name = \"greeting\"
 const LIBRARY: &str = "\
 module sums
 
-fn add(a: Int, b: Int): Int = a + b
+fn add(a: Int, b: Int): Int { a + b }
 ";
 
 /// A program that prints a greeting through `print`.
 const HELLO: &str = "\
 import { print } from std.console
 
-fn greet(): String where Length(0, 12) = {
+fn greet(): String & Length(0, 12) {
   \"Hello, World\"
 }
 
-fn main() = {
+fn main() {
   print(greet())
 }
 ";
@@ -51,7 +51,7 @@ module shop
 
 error Closed
 
-fn run(): Result<Unit, Closed> = Err(Closed)
+fn run(): Result<Unit, Closed> { Err(Closed) }
 ";
 
 /// A `croft.toml` whose one target starts at `shop.run`.
@@ -68,10 +68,10 @@ main = \"shop.run\"
 const STOPPING: &str = "\
 import { print } from std.console
 
-fn half(n: Int): Int where Range(0, 2) = n / 2
+fn half(n: Int): Int & Range(0, 2) { n / 2 }
 
-fn main() = {
-  loop (let count where Range(1, 10)) {
+fn main() {
+  loop (let count: Int & Range(1, 10)) {
     print(\"line\")
     let halved = half(count)
   }
@@ -96,7 +96,7 @@ import { print } from std.console
 @port
 fn pressed(): Int
 
-fn main() = {
+fn main() {
   let key = pressed()
 
   print(\"Read a key\")
@@ -108,7 +108,7 @@ const NATIVE_ADAPTER: &str = "\
 module native_keyboard
 
 @adapter(arcade.pressed)
-fn pressed(): Int = native read_key()
+fn pressed(): Int { native read_key() }
 ";
 
 /// The native function for `native_keyboard`, with an unused variable so that

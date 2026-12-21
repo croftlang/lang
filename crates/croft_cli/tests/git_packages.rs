@@ -17,11 +17,11 @@ const MONEY: [(&str, &str); 3] = [
     ),
     (
         "rates.croft",
-        "module rates\n\n@export\nfn rate(): Int = 5\n",
+        "module rates\n\n@export\nfn rate(): Int { 5 }\n",
     ),
     (
         "pricing.croft",
-        "module pricing\n\nimport { rate } from rates\n\n@export\nfn price(count: Int): Int = count * rate()\n",
+        "module pricing\n\nimport { rate } from rates\n\n@export\nfn price(count: Int): Int { count * rate() }\n",
     ),
 ];
 
@@ -33,7 +33,7 @@ import { print } from std.console
 import { price } from money.pricing
 
 @export
-fn run() = {
+fn run() {
   let total = price(3)
 
   print(\"{total}\")
@@ -223,7 +223,7 @@ fn refuses_a_tag_moved_since_it_was_locked() {
 
     fs::write(
         money.join("rates.croft"),
-        "module rates\n\n@export\nfn rate(): Int = 6\n",
+        "module rates\n\n@export\nfn rate(): Int { 6 }\n",
     )
     .unwrap();
     // The moved tag points at a commit whose croft.toml has gone on to the

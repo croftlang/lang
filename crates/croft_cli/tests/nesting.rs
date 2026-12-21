@@ -29,18 +29,18 @@ module deep
 import {{ print }} from std.console
 
 @export
-fn brackets(x: Int): Int = {brackets}
+fn brackets(x: Int): Int {{ {brackets} }}
 
 @export
-fn chain(x: Int): Int = {chain}
+fn chain(x: Int): Int {{ {chain} }}
 
 @export
-fn guards(x: Int): Int = {{
+fn guards(x: Int): Int {{
 {opened}    1
 {closed}    2
 }}
 
-fn run() = {{
+fn run() {{
   print((brackets(1) + chain(1) + guards(1)).to_string())
 }}
 "
@@ -101,9 +101,9 @@ fn nested_types(depth: usize) -> String {
 module deep
 
 @export
-fn first(x: {ty}): Int = 1
+fn first(x: {ty}): Int {{ 1 }}
 
-fn run() = Unit
+fn run() {{ Unit }}
 "
     )
 }

@@ -79,7 +79,7 @@ fn release_money(root: &Path, version: &str, rate: i64) {
         ),
         (
             "pricing.croft",
-            format!("module pricing\n\n@export\nfn price(count: Int): Int = count * {rate}\n"),
+            format!("module pricing\n\n@export\nfn price(count: Int): Int {{ count * {rate} }}\n"),
         ),
     ];
 
@@ -97,7 +97,7 @@ fn release_tax(root: &Path, version: &str, money_version: &str) {
         ),
         (
             "duty.croft",
-            "module duty\n\nimport { price } from money.pricing\n\n@export\nfn duty(count: Int): Int = price(count) + 1\n".to_string(),
+            "module duty\n\nimport { price } from money.pricing\n\n@export\nfn duty(count: Int): Int { price(count) + 1 }\n".to_string(),
         ),
     ];
 
@@ -140,7 +140,7 @@ import {{ print }} from std.console
 import {{ duty }} from tax.duty
 {import}
 @export
-fn run() = {{
+fn run() {{
 {print}  print(\"{{duty(3)}}\")
 }}
 "
@@ -356,7 +356,7 @@ fn uses_the_projects_own_folder_for_a_package() {
     .unwrap();
     fs::write(
         local.join("pricing.croft"),
-        "module pricing\n\n@export\nfn price(count: Int): Int = count * 100\n",
+        "module pricing\n\n@export\nfn price(count: Int): Int { count * 100 }\n",
     )
     .unwrap();
 
@@ -411,7 +411,7 @@ fn says_when_a_package_it_uses_has_native_c() {
         ),
         (
             "pricing.croft",
-            "module pricing\n\n@export\nfn price(count: Int): Int = count * 5\n".to_string(),
+            "module pricing\n\n@export\nfn price(count: Int): Int { count * 5 }\n".to_string(),
         ),
         ("rates.c", "int money_rate(void) { return 5; }\n".to_string()),
     ];
@@ -423,7 +423,7 @@ fn says_when_a_package_it_uses_has_native_c() {
     fs::write(shop.join("croft.toml"), "[package]\nname = \"shop\"\n").unwrap();
     fs::write(
         shop.join("till.croft"),
-        "module till\n  fn one(): Int = 1\n",
+        "module till\n  fn one(): Int { 1 }\n",
     )
     .unwrap();
 

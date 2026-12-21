@@ -15,13 +15,13 @@ use std::process::{Command, Output};
 const SCREEN: &str = "module screen
 
 @export
-const COLUMNS: Int where Range(1, 40) = 40
+const COLUMNS: Int & Range(1, 40) = 40
 @export
 const LAST_COLUMN: Int = COLUMNS - 1
 
-fn draw(column: Int where Range(0, LAST_COLUMN)): Int = column
+fn draw(column: Int & Range(0, LAST_COLUMN)): Int { column }
 
-fn run(): Int = draw({column})
+fn run(): Int { draw({column}) }
 ";
 
 /// Two targets with screens of their own: `spectrum` 32 columns wide and
@@ -164,11 +164,11 @@ const RAISED: [(&str, &str); 2] = [
         "module screen
 
 @export
-const COLUMNS: Int where Range(1, 80) = 40
+const COLUMNS: Int & Range(1, 80) = 40
 
-fn draw(column: Int where Range(0, COLUMNS)): Int = column
+fn draw(column: Int & Range(0, COLUMNS)): Int { column }
 
-fn run(): Int = draw(64)
+fn run(): Int { draw(64) }
 ",
     ),
     (
@@ -215,7 +215,7 @@ const AIR: [(&str, &str); 2] = [
     ),
     (
         "air/screen.croft",
-        "module screen\n\n@export\nconst COLUMNS: Int = 40\n@export\nconst LAST_COLUMN: Int = COLUMNS - 1\n\n@export\nfn draw(column: Int where Range(0, LAST_COLUMN)): Int = column\n",
+        "module screen\n\n@export\nconst COLUMNS: Int = 40\n@export\nconst LAST_COLUMN: Int = COLUMNS - 1\n\n@export\nfn draw(column: Int & Range(0, LAST_COLUMN)): Int { column }\n",
     ),
 ];
 
@@ -224,7 +224,7 @@ const GAME: &str = "module game
 
 import { draw } from air.screen
 
-fn run(): Int = draw(35)
+fn run(): Int { draw(35) }
 ";
 
 /// The game's croft.toml, setting `name` to 32 on `spectrum`.

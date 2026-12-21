@@ -22,7 +22,7 @@ import { print } from std.console
 fn number(): Int
 
 @export
-fn run() = {
+fn run() {
   let given = number()
 
   print(\"{given}\")
@@ -34,7 +34,7 @@ const ADAPTER: &str = "\
 module native_greeter
 
 @adapter(greeting.number)
-fn number(): Int = native read_greeting()
+fn number(): Int { native read_greeting() }
 ";
 
 /// The native function, which includes the library's header from its

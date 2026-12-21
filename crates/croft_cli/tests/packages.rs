@@ -16,11 +16,11 @@ const MONEY: [(&str, &str); 3] = [
     ),
     (
         "rates.croft",
-        "module rates\n\n@export\nfn rate(): Int = 5\n",
+        "module rates\n\n@export\nfn rate(): Int { 5 }\n",
     ),
     (
         "pricing.croft",
-        "module pricing\n\nimport { rate } from rates\n\n@export\nvalue Price { pence: Int }\n\n@export\nfn price(count: Int): Price = Price { pence: count * rate() }\n\n@export\nfn refund(price: Price): Int = 0 - price.pence\n",
+        "module pricing\n\nimport { rate } from rates\n\n@export\nstruct Price { pence: Int }\n\n@export\nfn price(count: Int): Price { Price { pence: count * rate() } }\n\n@export\nfn refund(price: Price): Int { 0 - price.pence }\n",
     ),
 ];
 
@@ -32,7 +32,7 @@ import { print } from std.console
 import { price } from money.pricing
 
 @export
-fn run() = {
+fn run() {
   let total = price(3)
 
   print(\"{total.pence}\")

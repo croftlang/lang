@@ -146,9 +146,9 @@ fn an_exported_functions_result_is_what_its_body_gives_back() {
     let source = "module ports\n\n\
                   import { print } from std.console\n\n\
                   @export\n\
-                  fn notice(): String = quiet()\n\n\
-                  fn quiet(): String = \"Quiet\"\n\n\
-                  fn run() = print(notice())\n";
+                  fn notice(): String { quiet() }\n\n\
+                  fn quiet(): String { \"Quiet\" }\n\n\
+                  fn run() { print(notice()) }\n";
 
     fs::write(folder.join("main.croft"), source).unwrap();
 
@@ -197,11 +197,11 @@ fn a_let_longer_than_any_string_is_a_build_error() {
         folder.join("main.croft"),
         "import { repeat } from std.text\n\
          import { arguments, print } from std.console\n\n\
-         fn main() = {\n\
+         fn main() {\n\
          \x20 twice(\"x\".repeat(arguments().length()))\n\
          }\n\n\
          @io\n\
-         fn twice(a: String where Length(0, 40000)) = {\n\
+         fn twice(a: String & Length(0, 40000)) {\n\
          \x20 let mut report = \"\"\n\
          \x20 if a.length() > 1 {\n\
          \x20   report = a + a\n\
@@ -218,7 +218,7 @@ fn a_let_longer_than_any_string_is_a_build_error() {
         error.as_deref(),
         Some(
             "main.croft:10:11: `report` can hold 80000 characters, more than any string can \
-             (65535): give it a `Length`, such as `let report: String where Length(0, 4000) = \"\"`"
+             (65535): give it a `Length`, such as `let report: String & Length(0, 4000) = \"\"`"
         )
     );
 
@@ -269,15 +269,15 @@ fn unit_results_have_no_size_and_record_lets_name_no_setting() {
     .unwrap();
 
     let source = "import { print } from std.console\n\n\
-                  value Spot { x: Int, y: Int }\n\n\
-                  fn main() = {\n\
+                  struct Spot { x: Int, y: Int }\n\n\
+                  fn main() {\n\
                   \x20 let mut spot = Spot { x: 1, y: 2 }\n\
-                  \x20 spot = spot with { x: 3 }\n\
+                  \x20 spot = { ..spot, x: 3 }\n\
                   \x20 print(spot.x.to_string())\n\
                   \x20 tell()\n\
                   }\n\n\
                   @io\n\
-                  fn tell() = print(\"x\")\n";
+                  fn tell() { print(\"x\") }\n";
 
     fs::write(folder.join("main.croft"), source).unwrap();
 
