@@ -1,0 +1,71 @@
+// Lists passed to functions whose list parameters have no `Length` are
+// kept whole: lists `map` and `filter` make, literals and a port's list,
+// given to generic functions taking lists of generic structs, straight
+// or through another function.
+module fares
+
+import { arguments } from std.console
+
+error WrongAnswer
+
+enum Route { Oban, Mull, Eigg }
+
+struct Priced<T> {
+  item: T
+  fare: Int
+}
+
+fn check(holds: Bool): Result<Unit, WrongAnswer> {
+  if holds {
+    Ok(Unit)
+  }
+  Err(WrongAnswer)
+}
+
+fn fare(route: Route): Int {
+  match route {
+    Route.Oban -> 5
+    Route.Mull -> 7
+    Route.Eigg -> 9
+  }
+}
+
+fn cheapest<T>(options: List<Priced<T>>): Option<Priced<T>> {
+  options.min_by(option -> option.fare)
+}
+
+fn dearest<T>(options: List<Priced<T>>): Int {
+  cheapest(options).map(best -> best.fare).unwrap_or(0) + options.length()
+}
+
+fn counted<T>(items: List<T>): Int {
+  items.length()
+}
+
+fn total(fares: List<Int>): Int {
+  fares.fold(0, (sum, fare) -> sum + fare)
+}
+
+fn run(): Result<Unit, WrongAnswer> {
+  let routes = [Route.Eigg, Route.Oban, Route.Mull]
+  let priced = routes.map(route -> Priced { item: route, fare: fare(route) })
+  let dear = priced.filter(option -> option.fare > 5)
+  let named = arguments().map(name -> Priced { item: name.length(), fare: 4 })
+
+  check(cheapest(priced).map(best -> best.fare).unwrap_or(0) == 5)?
+  check(cheapest(dear).map(best -> best.fare).unwrap_or(0) == 7)?
+  check(dearest(priced) == 8)?
+  check(counted(priced) == 3)?
+  check(counted(named) == arguments().length())?
+  check(total(routes.map(route -> fare(route))) == 21)?
+  check(
+    cheapest(routes.map(route -> Priced { item: route, fare: fare(route) + 1 }))
+      .map(best -> best.fare)
+      .unwrap_or(0) == 6,
+  )?
+  check(
+    cheapest([Priced { item: 1, fare: 3 }, Priced { item: 2, fare: 2 }])
+      .map(best -> best.fare)
+      .unwrap_or(0) == 2,
+  )
+}

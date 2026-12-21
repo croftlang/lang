@@ -14,7 +14,7 @@ use croft_analysis::Type;
 use croft_syntax::ast::{ExprId, FunctionDecl};
 use croft_syntax::span::Span;
 
-use crate::types::bounds::{is_bytes, is_string};
+use crate::types::bounds::{is_bytes, is_string, list_item};
 use crate::value_sizes::{SizeSource, SHARED_BYTES, SHARED_STRING};
 use crate::{Generator, TargetError};
 
@@ -553,7 +553,18 @@ impl<'a> Generator<'a> {
         let key = (function.clone(), index);
 
         match inferred.parameters.get(&key) {
-            Some(widest) if !inferred.given_up_parameters.contains(&key) => self.owned_type(widest),
+            // A list has room for as many items as the longest list a call
+            // passes, and never fewer than its type gives it. Its items are
+            // kept as declared, so a `Length` on them is still checked.
+            Some(widest) if !inferred.given_up_parameters.contains(&key) => {
+                match list_item(&declared) {
+                    Some(item) if self.capacity(widest) > self.capacity(&declared) => {
+                        self.list_with_room(item.clone(), self.capacity(widest))
+                    }
+                    Some(_) => declared,
+                    None => self.owned_type(widest),
+                }
+            }
             _ => declared,
         }
     }

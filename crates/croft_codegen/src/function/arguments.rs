@@ -194,6 +194,20 @@ impl<'g, 'a> Writer<'g, 'a> {
 
                     (fitted, bounded)
                 }
+                // A list given to a parameter sized from its calls is
+                // noted in the size it has, so the parameter has room for
+                // it: one `map` or `filter` made is as long as its list.
+                Some(value) if measured.is_some() && list_item(ty).is_some() => {
+                    let (c, given) = self.eval(value, Some(ty));
+
+                    if let Some(function) = measured {
+                        self.see_parameter(function, (index, parameter), (value, &given), (0, 0));
+                    }
+
+                    let c = self.convert(c, &given, ty);
+
+                    (self.pass(c, ty), ty.clone())
+                }
                 Some(value) => {
                     let c = self.value(value, ty);
 

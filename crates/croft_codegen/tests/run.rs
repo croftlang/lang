@@ -1265,6 +1265,13 @@ fn sizes_the_strings_in_lists_with_lengths_from_their_values() {
     run_program("long_strings_in_sized_lists");
 }
 
+/// A list parameter with no `Length` has room for every list its calls
+/// pass, such as one `map` or `filter` made, in generic functions too.
+#[test]
+fn sizes_list_parameters_from_the_lists_passed() {
+    run_program("generic_list_parameters");
+}
+
 /// Lists get room from the `Length` on a function's result and parameter,
 /// not only from fields.
 #[test]

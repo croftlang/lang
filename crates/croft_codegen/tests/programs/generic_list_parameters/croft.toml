@@ -1,0 +1,5 @@
+[package]
+name = "generic_list_parameters"
+
+[target.test]
+main = "fares.run"
