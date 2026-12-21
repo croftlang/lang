@@ -67,7 +67,8 @@ an adapter in another module can fill it, as `@adapter(snake.tile)` names
 
 `@export` only says who may use a declaration. Every call to an exported
 function is still Croft the compiler can see, so it's built like any other
-function, and left out of `program.c` when nothing calls it. A function C
+function. Its sizes are worked out from its body and its calls, as a private
+function's are, and it's left out of `program.c` when nothing calls it. A function C
 outside the program calls needs [`@extern`](#extern).
 
 ### Extern
@@ -84,7 +85,9 @@ fn add(a: Int, b: Int): Int {
 ```
 
 An `@extern` function is always kept in `program.c`, under its C name
-(`worker_add` here), even when nothing in Croft calls it. C may pass it
+(`worker_add` here), even when nothing in Croft calls it. C's calls are out
+of the compiler's sight, so its parameters and result keep the sizes
+written on them rather than ones worked out from Croft's calls. C may pass it
 any number, so it takes each whole number as a `croft_int` and checks every
 argument itself. It goes on a function with a body and no type parameters,
 not on a `@port`, `@adapter`, `@signature` or `@task` function.
@@ -539,6 +542,15 @@ each turn with nothing to stop it growing. Then the `let mut` needs a
 `Length` of its own, and `croft check` says so:
 `let mut trail: String & Length(0, 80) = ""`.
 
+A list, map or set is sized from its values in the same way, and nothing
+else: no setting or other list in the program gives it room. When nothing
+says how many items it can get, as for one that `fold` builds up, or a map
+that `set` adds to, it needs a `Length` too. One on any value of the same
+type is enough, since lists of the same items share their room. Without
+one, `croft check` names the `let` or the result that keeps it and shows
+where the `Length` goes: `let totals: Map<String, Int> & Length(0, 100) =
+...`.
+
 A map or set with room for more than 32 entries also keeps a hash index
 beside them, from 2 to 8 bytes for each entry it has room for, so finding a
 key takes about as long however many it holds. A smaller one goes through
@@ -826,11 +838,14 @@ every task while it waits.
 
 ### Channel
 A queue of messages, the values that tasks pass to each other, declared in a
-module with the type of message it holds and how many it holds at once:
-`channel orders: Order & Length(0, 8)`. That `Length` is how many messages
-it holds. A message is kept whole in the channel, and the compiler can't see
-which task sent it. So a message type that holds a string, `Bytes`, list,
-map or set says its `Length`, as a struct's field does.
+module with the type of message in brackets after `Channel`, and how many
+messages it holds at once after it: `channel orders: Channel<Order> &
+Length(0, 8)`. A message is kept whole in the channel, and the compiler
+can't see which task sent it. So a message that holds a string, `Bytes`,
+list, map or set says its `Length` inside the brackets, as a struct's field
+does: `channel lines: Channel<String & Length(0, 32)> & Length(0, 8)`. A
+`send` given a longer message stops the program and says which rule it
+broke, unless `croft check` already saw it.
 Its name is lowercase, and
 `@export` lets other modules use it. Using a channel makes a function `@io`.
 `orders.send(order)` adds a message at the back, and
@@ -1045,6 +1060,10 @@ the server isn't listening. A program spawns a task for each connection, and
 the task calls `read(connection)` for each request on it, which gives
 back a `Request` (its `connection`, `method`, `path`, `query`, `headers` with
 names in lower case, and `body`), or `None` once the connection has closed.
+A request's body holds up to `REQUEST_BODY_LENGTH` bytes, 64 unless the
+target raises it with `"std.http.REQUEST_BODY_LENGTH" = 512` under
+`[target.<name>.constants]`. The adapter answers a longer one with 413, and
+the program never sees it. `BODY_LENGTH` is only about a `Response`'s body.
 `respond(request, response)` answers it with a `Response`, whose
 status must be from 100 to 599. A body too large to hold at once goes in
 parts: `begin(request, response, length)` sends the status, headers
@@ -1144,15 +1163,23 @@ fn pressed(): Key
 ```
 
 It's called like any other function, `tile(column, row, Tile.Head)`, and
-only from `@io` code. A port's parameter or result that holds a string,
-`Bytes`, list, map or set says its `Length`, since the adapter on the
-other side is out of the compiler's sight, as `over` does for its message:
+only from `@io` code. A port's parameters borrow what they're given, as any
+function's do, so a parameter needs no `Length`: `std.console`'s
+`print(text: String)` takes a string of any length. A `Length` written on
+one is checked like any other constraint, as `over` does for its message:
 
 ```croft
 @export
 @port
 fn over(message: String & Length(0, 40), points: Int & Range(0, 999))
 ```
+
+A port's result is made by the adapter on the other side, out of the
+compiler's sight, so a result that holds a string, `Bytes`, list, map or set
+says its `Length`. So does each item inside a parameter, such as the
+strings in `names: List<String & Length(0, 8)>`, since the adapter may keep
+them. A list a port gives back keeps the room its own `Length` gives, and
+doesn't make any other list larger.
 
  A port's parameter constraints, such as
 `std.random`'s `high: Int & AtLeast(low)`, are kept by each caller,
