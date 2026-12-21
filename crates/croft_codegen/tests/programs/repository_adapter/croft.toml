@@ -1,9 +1,0 @@
-[package]
-name = "repository_adapter"
-
-[target.test]
-main = "Check.run"
-
-[target.test.adapters]
-Shelves = "ListShelves"
-Tills = "ListStorage"

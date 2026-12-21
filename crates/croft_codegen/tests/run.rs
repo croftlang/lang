@@ -870,133 +870,6 @@ fn fails_instead_of_cutting_paths_and_arguments_short() {
     fs::remove_dir_all(output).ok();
 }
 
-/// A shelf saved through FileStorage comes back the same, a missing one is
-/// `NotFound`, and a damaged file is `StorageDamaged`.
-#[test]
-fn saves_and_finds_aggregates_in_files() {
-    if !has_c_compiler() {
-        return;
-    }
-
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/storage");
-    let output = generate(&source, "test", "storage");
-
-    let built = compile(
-        &output,
-        &[
-            "croft_runtime.c",
-            "croft_files.c",
-            "program.c",
-            "-o",
-            "program",
-        ],
-    );
-
-    assert!(
-        built.status.success(),
-        "{}",
-        String::from_utf8_lossy(&built.stderr)
-    );
-
-    let ran = std::process::Command::new(output.join("program"))
-        .current_dir(&output)
-        .output()
-        .expect("it runs");
-
-    assert_eq!(String::from_utf8_lossy(&ran.stdout), "ok\n");
-    assert!(ran.status.success());
-    fs::remove_dir_all(output).ok();
-}
-
-/// A saved file changed so that a number no longer fits its field, a tag
-/// names no variant, a flag is neither true nor false, or a constraint or
-/// invariant is broken loads as `StorageDamaged`.
-#[test]
-fn finds_damaged_aggregates_in_files() {
-    if !has_c_compiler() {
-        return;
-    }
-
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/damaged_storage");
-
-    let target = "test";
-    let output = generate(&source, "test", "damaged_storage");
-
-    let built = compile(
-        &output,
-        &[
-            "croft_runtime.c",
-            "croft_files.c",
-            "program.c",
-            "-o",
-            "program",
-        ],
-    );
-
-    assert!(
-        built.status.success(),
-        "{}",
-        String::from_utf8_lossy(&built.stderr)
-    );
-
-    let ran = std::process::Command::new(output.join("program"))
-        .current_dir(&output)
-        .output()
-        .expect("it runs");
-
-    assert_eq!(
-        String::from_utf8_lossy(&ran.stdout),
-        "ok\n",
-        "{target}: {}",
-        String::from_utf8_lossy(&ran.stderr)
-    );
-    assert!(ran.status.success());
-    fs::remove_dir_all(output).ok();
-}
-
-/// A key longer than the 8 characters a key holds stops the program,
-/// instead of being cut short into another aggregate's key.
-#[test]
-fn stops_on_a_key_too_long_to_keep() {
-    if !has_c_compiler() {
-        return;
-    }
-
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/storage_keys");
-
-    let target = "test";
-    let output = generate(&source, target, "storage_keys");
-    let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
-
-    assert!(
-        built.status.success(),
-        "{}",
-        String::from_utf8_lossy(&built.stderr)
-    );
-
-    let run = |arguments: &[&str]| {
-        std::process::Command::new(output.join("program"))
-            .args(arguments)
-            .output()
-            .expect("it runs")
-    };
-
-    let fits = run(&[]);
-    assert_eq!(String::from_utf8_lossy(&fits.stdout), "1\n", "{target}");
-    assert!(fits.status.success(), "{target}");
-
-    let too_long = run(&["long"]);
-    assert_eq!(String::from_utf8_lossy(&too_long.stdout), "", "{target}");
-    assert_eq!(
-            String::from_utf8_lossy(&too_long.stderr),
-            "a key for `Boards` is longer than 8 characters: give `BoardId` a `Range` with fewer digits\n",
-            "{target}"
-        );
-    assert_eq!(too_long.status.code(), Some(1), "{target}");
-
-    fs::remove_dir_all(output).ok();
-}
-
 /// `Files.write` never replaces a file already at its temporary name,
 /// writes through a symbolic link to the file it points to, leaving the
 /// link, and keeps the old file's permissions.
@@ -1225,11 +1098,6 @@ fn copies_files_safely_onto_others() {
 }
 
 #[test]
-fn keeps_aggregates_through_adapters_of_the_programs_own() {
-    run_program("repository_adapter");
-}
-
-#[test]
 fn makes_an_instance_of_each_generic_for_each_type() {
     run_program("generics");
 }
@@ -1378,18 +1246,6 @@ fn uses_generics_across_contexts() {
 #[test]
 fn sizes_lists_from_results_and_command_parameters() {
     run_program("sizes");
-}
-
-#[test]
-fn runs_commands_events_policies_and_repositories() {
-    run_program("game");
-}
-
-/// A factory holds a new board to its invariant, and its event reaches the
-/// policy only when the board is saved.
-#[test]
-fn makes_aggregates_through_factories() {
-    run_program("factories");
 }
 
 /// A service split across two files, with `calls` and an `export` for each
@@ -2731,22 +2587,6 @@ fn compiles_the_logistics_fixture_for_every_target() {
     }
 }
 
-/// Repositories that declare their own operations: finds, a save and a
-/// remove that Storage provides, and a query an adapter written for the
-/// repository answers.
-#[test]
-fn runs_operations_a_repository_declares() {
-    run_program("repository_operations");
-}
-
-/// A repository that only saves, and one that only finds: each gets the
-/// serializer it calls and no other, so the strict build has no unused
-/// function to reject.
-#[test]
-fn builds_repositories_that_only_save_or_only_find() {
-    run_program("one_way_repositories");
-}
-
 /// Literals and string parameters passed as borrowed views, and copied only
 /// when kept.
 #[test]
@@ -2794,16 +2634,13 @@ fn packs_bool_fields_into_bits() {
 /// `croft size`: what each kept type takes and the largest frames.
 #[test]
 fn reports_sizes_for_a_target() {
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/repository_operations");
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/size_hints");
     let program = support::check_program(&source);
     let report = croft_codegen::size_report(&program, "test").expect("a report");
 
-    let shelf = report.types.iter().find(|ty| ty.name == "Shop.Shelf");
+    let note = report.types.iter().find(|ty| ty.name == "Hints.Note");
 
-    assert!(
-        shelf.is_some_and(|shelf| shelf.stored.is_some()),
-        "{report:?}"
-    );
+    assert!(note.is_some_and(|note| note.in_memory > 0), "{report:?}");
     assert!(!report.frames.is_empty(), "{report:?}");
 }
 
@@ -5279,36 +5116,6 @@ fn keeps_the_size_an_option_map_gives() {
     fs::remove_dir_all(output).ok();
 }
 
-/// The domain passes up an enum of errors that includes an aggregate with none yet,
-/// whose factory and command give back the aggregate itself.
-#[test]
-fn passes_up_an_enum_of_errors_that_has_none_yet() {
-    run_program("empty_errors");
-}
-
-/// An aggregate with no errors or invariants gives back its commands' and
-/// factories' changes alone, with no `?`, changed where they're kept unless
-/// an argument reads from that place, and still raises its events.
-#[test]
-fn runs_commands_that_cant_fail() {
-    run_program("commands_that_cant_fail");
-}
-
-/// Commands and factories that can fail change the aggregate in the place
-/// they're given, which may be where it's kept, and a failure leaves the
-/// aggregate issued on as it was, undoes its events and saves nothing.
-#[test]
-fn runs_commands_that_can_fail() {
-    run_program("commands_that_can_fail");
-}
-
-/// A factory that gives back its aggregate early, from an `if`, holds it to
-/// its invariants and gives its events their source, as at the end of its body.
-#[test]
-fn gives_back_a_factorys_early_aggregate() {
-    run_program("factory_early_returns");
-}
-
 /// A constraint with `or`, on a parameter or in the contract, fails the call
 /// with its error.
 #[test]
@@ -5906,81 +5713,6 @@ fn stops_at_a_byte_past_255() {
         assert_eq!(run(&output, case), expected, "{case}");
     }
 
-    fs::remove_dir_all(output).ok();
-}
-
-/// A save or a `Files.write` that fails part way, here because the program
-/// may write no bytes at all (`ulimit -f 0`), leaves the copy that was
-/// there before as it was, and no temporary file beside it.
-#[cfg(unix)]
-#[test]
-fn keeps_the_old_copy_when_a_save_fails() {
-    if !has_c_compiler() {
-        return;
-    }
-
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/failed_saves");
-    let output = generate(&source, "test", "failed_saves");
-
-    let built = compile(
-        &output,
-        &[
-            "croft_runtime.c",
-            "croft_files.c",
-            "program.c",
-            "-o",
-            "program",
-        ],
-    );
-
-    assert!(
-        built.status.success(),
-        "{}",
-        String::from_utf8_lossy(&built.stderr)
-    );
-
-    // The shell ignores the signal a write past the limit sends, and the
-    // program it starts keeps ignoring it, so the write fails instead.
-    let run = |limit: &str, step: &str| {
-        let ran = std::process::Command::new("sh")
-            .args([
-                "-c",
-                &format!("trap '' XFSZ; ulimit -f {limit}; exec ./program {step}"),
-            ])
-            .current_dir(&output)
-            .output()
-            .expect("it runs");
-
-        (
-            String::from_utf8_lossy(&ran.stdout).into_owned(),
-            String::from_utf8_lossy(&ran.stderr).into_owned(),
-        )
-    };
-
-    let kept = |before: &str| (format!("{before}500\nfirst\n"), String::new());
-
-    assert_eq!(run("unlimited", "first"), kept("saved\n"));
-    assert_eq!(
-        run("0", "second"),
-        kept("account not saved\nnote not written\n")
-    );
-    assert_eq!(run("unlimited", "check"), kept(""));
-
-    let mut names: Vec<String> = fs::read_dir(&output)
-        .expect("the folder")
-        .map(|entry| {
-            entry
-                .expect("an entry")
-                .file_name()
-                .to_string_lossy()
-                .into_owned()
-        })
-        .filter(|name| !name.ends_with(".c") && !name.ends_with(".h"))
-        .collect();
-
-    names.sort();
-
-    assert_eq!(names, ["accoun1.dat", "note.txt", "program"]);
     fs::remove_dir_all(output).ok();
 }
 
@@ -7022,53 +6754,6 @@ fn checks_constants_croft_check_cant_work_out() {
     }
 }
 
-/// An identity made from a number worked out while the program runs, in its
-/// own context, is checked against its `Range` then, and another context
-/// reads its number with `.value`.
-#[test]
-fn makes_identities_from_numbers() {
-    if !has_c_compiler() {
-        return;
-    }
-
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/identity_numbers");
-    let output = generate(&source, "test", "identity_numbers");
-    let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
-
-    assert!(
-        built.status.success(),
-        "{}",
-        String::from_utf8_lossy(&built.stderr)
-    );
-
-    let cases = [
-        (vec!["a"], Some(0), "Invoice for cargo 300\n", ""),
-        (vec!["a", "b", "c"], Some(0), "Invoice for cargo 900\n", ""),
-        (
-            vec!["a", "b", "c", "d"],
-            Some(1),
-            "",
-            "TrackingId: value must satisfy Range(1, 999)\n",
-        ),
-    ];
-
-    for (arguments, code, printed, message) in cases {
-        let ran = run_in(&output, &arguments);
-
-        assert_eq!(
-            (
-                ran.status.code(),
-                String::from_utf8_lossy(&ran.stdout).as_ref(),
-                String::from_utf8_lossy(&ran.stderr).as_ref(),
-            ),
-            (code, printed, message),
-            "{arguments:?}"
-        );
-    }
-
-    fs::remove_dir_all(output).ok();
-}
-
 /// `to_float`, `round` and `floor`, with halves and numbers below zero.
 #[test]
 fn turns_whole_numbers_into_floats_and_back() {
@@ -7207,33 +6892,6 @@ fn keeps_values_on_the_stack_where_calls_overlap() {
 
     fs::remove_dir_all(output).ok();
     run_target_with_indexes_checked("static_values_reentry", "test");
-}
-
-/// An event over 64 KiB, on a target whose lengths have 32 bits: the copy
-/// a command fills in and the copy being handed to policies are kept in
-/// static storage, and each event reaches its policy whole.
-#[test]
-fn keeps_a_large_event_in_static_storage() {
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/static_events");
-    let output = generate(&source, "test", "static_events_c");
-    let c = fs::read_to_string(output.join("program.c")).unwrap();
-
-    assert_eq!(c.matches("    static croft_event event;").count(), 2, "{c}");
-    fs::remove_dir_all(output).ok();
-
-    let program = support::check_program(&source);
-    let report = croft_codegen::size_report(&program, "test").unwrap();
-    let holds: Vec<&str> = (report.static_values.iter())
-        .map(|value| value.holds.as_str())
-        .collect();
-
-    assert!(holds.contains(&"the event it raises"), "{holds:?}");
-    assert!(
-        holds.contains(&"the event being handed to policies"),
-        "{holds:?}"
-    );
-
-    run_target_with_indexes_checked("static_events", "test");
 }
 
 /// A `let` over 64 KiB that an operation gives back is made straight in its

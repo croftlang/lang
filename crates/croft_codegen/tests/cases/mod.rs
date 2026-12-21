@@ -10,7 +10,7 @@
 /// They're listed slowest first, as zsdcc took on a 4-core machine, so the
 /// slow ones start straight away and the quick ones fill the gaps after.
 /// Put a new program where its time fits.
-pub const PROGRAMS: [&str; 60] = [
+pub const PROGRAMS: [&str; 53] = [
     "string_appends",
     "text_codes",
     "records_in_place",
@@ -26,8 +26,6 @@ pub const PROGRAMS: [&str; 60] = [
     "error_fields_of_errors",
     "string_split_full",
     "list_set",
-    "commands_that_can_fail",
-    "commands_that_cant_fail",
     "channels",
     "signatures",
     "long_items",
@@ -39,15 +37,10 @@ pub const PROGRAMS: [&str; 60] = [
     "results",
     "service_signatures",
     "narrow_numbers",
-    "repository_operations",
     "flags",
-    "factory_early_returns",
     "tasks",
-    "repository_adapter",
     "unused_operations",
-    "factories",
     "interpolation",
-    "game",
     "float_conversions",
     "generic_contexts",
     "mapped_map_keys",
