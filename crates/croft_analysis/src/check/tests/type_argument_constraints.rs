@@ -114,7 +114,7 @@ fn each_instance_of_a_generic_value_keeps_its_own_constraint() {
     let source = "module ports\n\
                   struct Pair<A, B> {\n first: A\n second: B\n }\n\
                   fn short(): Pair<String & Length(0, 3), Int> { Pair { first: \"abcd\", second: 1 } }\n\
-                  fn long(): Pair<String, Int> { Pair { first: \"abcd\", second: 1 } }\n\
+                  fn long(): Pair<String & Length(0, 8), Int> { Pair { first: \"abcd\", second: 1 } }\n\
                   ";
 
     let found = errors(source);

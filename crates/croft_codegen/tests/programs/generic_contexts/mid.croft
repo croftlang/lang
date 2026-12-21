@@ -15,12 +15,12 @@ struct Holder {
 
 // A map in a box, for a context that doesn't import `Map`.
 @export
-fn give(): Box<Map<String, Int>> {
+fn give(): Box<Map<String & Length(0, 32), Int> & Length(0, 4)> {
   wrap(["a": 5])
 }
 
 @export
-fn take(box: Box<Map<String, Int>>): Int {
+fn take(box: Box<Map<String & Length(0, 32), Int> & Length(0, 4)>): Int {
   box.item.get("a").unwrap_or(0)
 }
 

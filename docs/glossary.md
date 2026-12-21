@@ -501,6 +501,12 @@ is missing, `croft check` says which field or port it's on and shows where
 the `Length` goes. Each of these places holds as many bytes or items as its
 `Length` allows.
 
+A generic struct's field of type `T` holds whatever its type argument is, so
+an instance whose type argument holds a string, `Bytes`, list, map or set
+says the `Length` on that type argument: with `struct Box<T> { item: T }`,
+a box of text is a `Box<String & Length(0, 64)>`. A generic function given
+one keeps the `Length`, so what it gives back needs none written again.
+
 Everything else is as long as the longest value it can hold, which the
 compiler works out (see Inferred size). That's every `let`, every
 temporary, every constant, and what every function gives back, exported or

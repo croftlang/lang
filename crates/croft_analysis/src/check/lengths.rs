@@ -10,8 +10,12 @@
 use croft_syntax::ast::{ChannelDecl, ConstraintUse, Field, FunctionDecl, TypeExpr, ValueDecl};
 use croft_syntax::span::Span;
 
+use std::collections::HashSet;
+
 use super::Checker;
-use crate::program::Context;
+use crate::generics::Request;
+use crate::program::{Context, Program};
+use crate::types::Type;
 
 /// The length shown in a suggested `Length` for each kind of type that
 /// needs one, named in full or not (`std.collections.Map`): what a value
@@ -94,10 +98,69 @@ fn sized(ty: &TypeExpr, constraints: &[ConstraintUse], covered: bool) -> (String
     (text, missing)
 }
 
+/// Adds to `held` the module and name of each instance of a generic
+/// struct, enum or error `ty` is or holds.
+fn instances_in(ty: &Type, held: &mut HashSet<(String, String)>) {
+    match ty {
+        Type::Named(named) if named.name.contains('<') => {
+            held.insert((named.context.clone(), named.name.clone()));
+        }
+        Type::List(item) | Type::SizedList(item, _) | Type::Set(item) | Type::Option(item) => {
+            instances_in(item, held)
+        }
+        Type::Map(key, value) | Type::Result(key, value) => {
+            instances_in(key, held);
+            instances_in(value, held);
+        }
+        Type::Errors(errors) => errors.iter().for_each(|error| instances_in(error, held)),
+        _ => {}
+    }
+}
+
+/// Whether `ty` names the type parameter `parameter` anywhere, as
+/// `List<T>` names `T`.
+fn mentions(ty: &TypeExpr, parameter: &str) -> bool {
+    ty.path.text() == parameter
+        || (ty.arguments.iter()).any(|argument| mentions(argument, parameter))
+}
+
+/// Where each type argument written inside a field's, a port's or a
+/// channel's type is, at any depth. A missing `Length` in one is reported
+/// as that field's, port's or channel's own.
+fn written_type_arguments(program: &Program) -> Vec<Span> {
+    let mut spans = Vec::new();
+    let mut waiting: Vec<&TypeExpr> = Vec::new();
+
+    for context in program.contexts.values() {
+        let records = (context.values.iter().map(|v| &v.fields))
+            .chain(context.errors.iter().map(|e| &e.fields))
+            .chain((context.enums.iter()).flat_map(|e| e.variants.iter().map(|v| &v.fields)));
+
+        waiting.extend(records.flatten().map(|field| &field.ty));
+
+        for operation in context.ports.iter().flat_map(|port| port.operations.iter()) {
+            waiting.extend(operation.return_type.iter());
+            waiting.extend((operation.parameters.iter().flatten()).filter_map(|p| p.types.first()));
+        }
+
+        waiting.extend(context.channels.iter().map(|channel| &channel.item));
+    }
+
+    while let Some(ty) = waiting.pop() {
+        for argument in &ty.arguments {
+            spans.push(argument.path.span());
+            waiting.push(argument);
+        }
+    }
+
+    spans
+}
+
 impl<'a> Checker<'a> {
     /// Reports each field of struct `value` with no `Length` where one is
-    /// needed. A generic struct's instances are left to its template, whose
-    /// fields are written where the user can fix them.
+    /// needed. A generic struct's own fields are checked on its template,
+    /// where they're written, and an instance's type arguments once the
+    /// bodies are checked (`check_instance_lengths`).
     pub(super) fn check_value_lengths(&mut self, context: &Context, value: &ValueDecl) {
         if (self.instance_index(&context.name.name, &value.name.name)).is_some() {
             return;
@@ -110,6 +173,101 @@ impl<'a> Checker<'a> {
 
         let owner = format!("`{}`", value.name.name);
         self.check_field_lengths(&owner, &value.fields);
+    }
+
+    /// Reports each type argument of an instance of a generic struct that
+    /// fills a field with a string, `Bytes`, list, map or set with no
+    /// `Length`, as `Box<String>` does for `struct Box<T> { item: T }`.
+    /// Only instances some value in a body has count, as checking can ask
+    /// for one it doesn't keep. It's reported where the type argument is
+    /// written, or at the record or call it was worked out from, and asks
+    /// for the `Length` on the type argument, since the field's written
+    /// type is only `T`. One written inside a field's, a port's or a
+    /// channel's type is reported there already, as its own `Length`.
+    pub(super) fn check_instance_lengths(&mut self) {
+        let mut held = HashSet::new();
+
+        for ty in self.facts.types.values() {
+            instances_in(ty, &mut held);
+        }
+
+        let written = written_type_arguments(self.program);
+
+        for request in &self.program.instances {
+            if held.contains(&(request.context.clone(), request.name())) {
+                self.check_instance(request, &written);
+            }
+        }
+    }
+
+    /// Reports each type argument of `request`'s instance that needs a
+    /// `Length`, unless `written` holds where it's written.
+    fn check_instance(&mut self, request: &Request, written: &[Span]) {
+        let Some(context) = self.program.contexts.get(&request.context) else {
+            return;
+        };
+
+        let template = (context.values.iter()).find(|value| value.name.name == request.template);
+
+        let Some(template) = template else {
+            return;
+        };
+
+        let parameters: Vec<&str> = (template.type_parameters.iter())
+            .map(|parameter| parameter.name.as_str())
+            .collect();
+
+        // The first field each type argument fills, for those needing a
+        // `Length`.
+        let mut filled: Vec<Option<&str>> = vec![None; request.arguments.len()];
+
+        for field in &template.fields {
+            for (place, parameter) in parameters.iter().enumerate() {
+                let Some(argument) = request.arguments.get(place) else {
+                    continue;
+                };
+
+                let needs = with_lengths(argument, &argument.constraints).1;
+
+                if needs && mentions(&field.ty, parameter) && filled[place].is_none() {
+                    filled[place] = Some(&field.name.name);
+                }
+            }
+        }
+
+        if filled.iter().all(Option::is_none) {
+            return;
+        }
+
+        let fixed: Vec<String> = (request.arguments.iter().zip(&filled))
+            .map(|(argument, filled)| match filled {
+                Some(_) => with_lengths(argument, &argument.constraints).0,
+                None => argument.text(),
+            })
+            .collect();
+        let form = format!("{}<{}>", request.template, fixed.join(", "));
+        let instance = request.name();
+
+        for (argument, field) in request.arguments.iter().zip(&filled) {
+            let Some(field) = field else {
+                continue;
+            };
+
+            let span = argument.path.span();
+
+            if written.contains(&span) {
+                continue;
+            }
+
+            let message = format!(
+                "the type argument `{}` of `{instance}` needs a `Length`, since it fills field \
+                 `{field}` and a value keeps room for the most each of its fields can hold: \
+                 write `{form}`",
+                argument.text()
+            );
+
+            self.error(message, span);
+        }
     }
 
     /// Reports each field of `fields` whose type holds a string, `Bytes`,

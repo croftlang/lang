@@ -382,7 +382,7 @@ fn checks_maps() {
 
 #[test]
 fn checks_generics_through_their_instances() {
-    let source = "module shop\nstruct Pair<A, B> { first: A, second: B }\nfn swap<A, B>(pair: Pair<A, B>): Pair<B, A> { Pair { first: pair.second, second: pair.first } }\nfn f(): Pair<String, Int> { swap(Pair { first: 1, second: \"a\" }) }\n";
+    let source = "module shop\nstruct Pair<A, B> { first: A, second: B }\nfn swap<A, B>(pair: Pair<A, B>): Pair<B, A> { Pair { first: pair.second, second: pair.first } }\nfn f(): Pair<String & Length(0, 8), Int> { swap(Pair { first: 1, second: \"a\" }) }\n";
     assert_eq!(errors(source), Vec::<String>::new());
 
     assert_error(

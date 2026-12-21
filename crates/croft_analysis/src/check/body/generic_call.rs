@@ -1,13 +1,12 @@
 //! Calls to generic functions: their type parameters worked out from the
 //! arguments, and the instance for them called like any function.
 
-use std::collections::HashMap;
-
 use croft_syntax::ast::{Argument, ExprId, Identifier, TypeExpr};
 use croft_syntax::Span;
 
 use super::BodyChecker;
 use crate::check::declared::placed_at;
+use crate::check::type_arguments::{with_constraints_of, Matched};
 use crate::facts::Meaning;
 use crate::types::{Resolved, Type};
 
@@ -28,7 +27,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
         let parameters = declaration.parameters.as_deref().unwrap_or(&[]);
         let template_scope = self.checker.scope_of(template);
-        let mut bound = HashMap::new();
+        let mut bound = Matched::default();
 
         // What the call must give back says the most, as with
         // `let ids: List<RoomId> = both(2, 5)`, so it is matched first.
@@ -87,7 +86,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
     pub(super) fn type_arguments(
         &mut self,
         parameters: &[Identifier],
-        bound: &HashMap<String, Type>,
+        bound: &Matched,
         given_unknown: bool,
         template: &Resolved,
         span: Span,
@@ -96,9 +95,14 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         let mut arguments = Vec::new();
 
         for parameter in parameters {
-            let written = bound
-                .get(&parameter.name)
-                .and_then(|ty| self.checker.type_expr_of(ty, context));
+            // A type argument keeps the constraints it was given with, as
+            // `String & Length(0, 8)` from a `Pair<Int, String & Length(0, 8)>`.
+            let written = (bound.types.get(&parameter.name))
+                .and_then(|ty| self.checker.type_expr_of(ty, context))
+                .map(|ty| match bound.written.get(&parameter.name) {
+                    Some(shape) => with_constraints_of(ty, shape),
+                    None => ty,
+                });
 
             match written {
                 Some(written) => arguments.push(placed_at(written, span)),
