@@ -266,7 +266,10 @@ chosen at each use: the `T` in `first_or<T>`. See Generic.
 
 ### Return type
 The type after the parameters and `:`, the kind of thing the body gives back.
-With no return type it is `Unit`.
+With no return type it is `Unit`. A return type needs no `Length`, whether
+the function is exported or not: what it gives back is as long as the
+longest value its body can give (see Inferred size). A port's results are
+the exception, since no body is in sight, so they say their `Length`.
 
 ### Type
 What kind of thing a value is: `Int`, `String`, `List<Position>`, `Snake`. A
@@ -398,8 +401,17 @@ the one holding it, in a list or option too, so a type can't hold itself,
 directly or through other types: every type needs a known size. It holds
 the other one's index into a list instead, such as `next: Option<Int>`.
 
+A field that holds a string, `Bytes`, list, map or set says its `Length`,
+since a struct can be made anywhere and the compiler can't see every value
+it will hold. So does any type inside it that holds one, as in
+`names: List<String & Length(0, 8)> & Length(0, 9)`. Snake's
+`body: List<Position & OnGrid> & Length(1, MOST_CELLS)` is one. A field
+without it is an error that says where the `Length` goes (see Capacity).
+
 ### Enum
 A fixed set of named variants, which can carry data: `Held(days: Int)`.
+A variant's field that holds a string, `Bytes`, list, map or set says its
+`Length`, as a struct's field does: `Renamed(name: String & Length(1, 20))`.
 Enums are for data. A way something can fail is an [error](#error), and only
 an error can be a `Result`'s error type. An enum can take in the variants of
 another enum by writing `..` and its name among its variants:
@@ -422,10 +434,8 @@ and `croft check` reports one that has more.
 A named value fixed at compile time, in UPPER_SNAKE_CASE. It can take
 constraints like a field: `const COLUMNS: Int & Range(4, 40) = 10`. Its value
 is known when the program is compiled, so `croft check` reports one that breaks
-them. A `Length` on a string, `Bytes` or list constant also says how much room
-it's kept in. Without one, it's kept in the target's `strings_length` or
-`bytes_length`, or 16 items for a list, and `croft check` reports a value
-that's longer.
+them. A string, `Bytes` or list constant is as long as its value, and a
+`Length` written on one is checked against it.
 
 A target can give an exported `Int`, `Bool` or `String` constant a value of its
 own in croft.toml, under `[target.<name>.constants]`: `COLUMNS = 32` for one of
@@ -456,68 +466,96 @@ any other failure: `column: Int & Range(0, LAST_COLUMN) or OffGrid { column }`.
 The built-in constraints. `Range(low, high)` limits a number. `Length(low, high)`
 limits the item count of a list or the byte count of a string (UTF-8, so `é`
 counts 2), and
-`Length(n)` means exactly n. The compiler also uses them to decide memory size.
+`Length(n)` means exactly n. The compiler also uses them to decide memory size,
+and a few places must have a `Length` for that reason (see Capacity).
 A string, `Bytes`, list, map or set holds at most the target's `max_length`:
 65535 on a Z80 or an Atari ST, and the largest `Int` on a desktop. A `Length`
 that asks for more is an error on that target.
 
 ### Capacity
-How much a string, list or `Bytes` can hold, fixed when the program is
-compiled. A string field, variant field, parameter, result or `let mut`
-with a `Length` constraint holds that many bytes. A string the program builds holds as
-many as it can need: a literal is as long as it is, `trim`, `slice` and each
-part of `split` or `lines` are no longer than the string they come from, a
-joined string is as long as both parts, one with values in braces as long
-as its text and those values, `repeat` and `pad_left` as long as
-the `Range` of their count or width allows, each item of the list `map`
-gives back has room for the longest string its lambda can make, and a function gives back a
-string as long as the longest it can return, and no longer than its result's
-`Length`, or the target's `strings_length` when it has none, unless every
-call to it is in sight (see Inferred size). Each part of `split` or
-`lines`, and the result of `trim` or `slice`, borrows its characters from the string it comes from rather than
-copying them, unless that string can change before the function returns. A
-string with nothing to bound it, such as a field, holds the target's
-`strings_length`, 32 unless croft.toml sets it, whatever `Length`s the rest
-of the program has, and a parameter borrows what it is given, up to its
-`Length` or that size. A `let mut`, and the result and parameters
-of a function that isn't exported, are kept in their inferred size instead. A
-port the runtime or native C fills, such as `std.console`'s `print` or
-`std.files`'s `write`, takes a string or `Bytes` of any length, and so does a
-constraint: it reads the value it checks where it is, at whatever length that
-value has, and a `Length` on its own parameter is checked like any other. A string too long for where it
-goes stops the program and says which field it was. `Bytes` are kept the same way: a field, variant field,
-parameter, result or `let mut` with a `Length` holds that many values, a literal holds
-as many as it has, `slice` and `set` no more than it came from, `add` one
-more, `add_u16` two more, `+` as many as both, and
-`to_bytes` as many as the string has characters, and `std.files`'s
-`read(path, most)` as many as `most`. A `Bytes` with nothing to bound it holds the target's
-`bytes_length`, 64 unless croft.toml sets it, whatever `Length`s the rest of
-the program has; a longer one going into it stops the program. Lists are kept the same way: a field, variant field, parameter,
-result or `let mut` with a `Length` holds that many items, a literal holds as many as it
-has, `filter`, `map`, `drop`, `take`, `remove`, `set`, `reverse`, `sort` and
-`unique` no more than the list they come from, `add` and `insert` one more, `+` as many as both, `split`
-one more than its string has characters, `lines` as many, each no more than a list of strings with
-nothing to bound it (more parts than that stop the program), and `keys` and
-`values` as many as the map holds, and a set's `items` as many as it holds. A list with nothing to bound it holds the
-longest `Length` on any list of the same items, or 16 if none has one. A
-`let mut` list, set or map must say its `Length`, as in
-`let mut items: List<Int> & Length(0, 200) = []`, since nothing else says
-how much it can grow. A map or set with room for more than 32 entries also
-keeps a hash index beside them, from 2 to 8 bytes for each entry it has room
-for, so finding a key takes about as long however many it holds; a smaller
-one goes through its keys in order, which is quicker at that size and needs
-no more memory.
+How much a string, `Bytes`, list, map or set can hold, fixed when the program
+is compiled. Croft has no setting for it. Each value's room comes from a
+`Length` written on it, or else from the values it can hold.
+
+A `Length` is needed only where the compiler can't see where a value comes
+from. Those places are the fields of a struct or an error, the fields of an
+enum's or an error's variants, the parameters and results of a
+[`@port`](#port), and a channel's messages. A value there that holds a
+string, `Bytes`, list, map or set says its `Length`, and so does each item
+type inside it that holds one. Snake's body says how many cells it can have:
+
+```croft
+struct Snake {
+  body: List<Position & OnGrid> & Length(1, MOST_CELLS)
+  heading: Direction
+  growing: Int & Range(0, 9)
+}
+```
+
+A table of the best scores would say it for the names and for the list that
+holds them: `names: List<String & Length(0, 8)> & Length(0, 9)`. When one
+is missing, `croft check` says which field or port it's on and shows where
+the `Length` goes. Each of these places holds as many bytes or items as its
+`Length` allows.
+
+Everything else is as long as the longest value it can hold, which the
+compiler works out (see Inferred size). That's every `let`, every
+temporary, every constant, and what every function gives back, exported or
+not. A parameter borrows what it's given, so it needs no `Length` either.
+Any of them can still have a `Length` written by hand, which is checked like
+any other constraint.
+
+A string the program builds holds as many bytes as it can need: a literal
+is as long as it is, `trim`, `slice` and each part of `split` or `lines`
+are no longer than the string they come from, a joined string is as long as
+both parts, one with values in braces as long as its text and those values,
+`repeat` and `pad_left` as long as the `Range` of their count or width
+allows, each item of the list `map` gives back has room for the longest
+string its lambda can make, and a function gives back a string as long as
+the longest it can return. Each part of `split` or `lines`, and the result
+of `trim` or `slice`, borrows its characters from the string it comes from
+rather than copying them, unless that string can change before the function
+returns. A port the runtime or native C fills, such as `std.console`'s
+`print` or `std.files`'s `write`, takes a string or `Bytes` of any length,
+and so does a constraint: it reads the value it checks where it is, at
+whatever length that value has, and a `Length` on its own parameter is
+checked like any other. A string too long for where it goes stops the
+program and says which field it was.
+
+`Bytes` are kept the same way: a literal holds as many values as it has,
+`slice` and `set` no more than it came from, `add` one more, `add_u16` two
+more, `+` as many as both, `to_bytes` as many as the string has
+characters, and `std.files`'s `read(path, most)` as many as `most`. Lists
+are kept the same way too: a literal holds as many items as it has,
+`filter`, `map`, `drop`, `take`, `remove`, `set`, `reverse`, `sort` and
+`unique` no more than the list they come from, `add` and `insert` one more,
+`+` as many as both, `split` one more than its string has characters,
+`lines` as many, `keys` and `values` as many as the map holds, and a set's
+`items` as many as it holds.
+
+A `let mut` is as long as the longest value it's ever given. Sometimes
+nothing says how long that is, as for a string that a `loop` adds to on
+each turn with nothing to stop it growing. Then the `let mut` needs a
+`Length` of its own, and `croft check` says so:
+`let mut trail: String & Length(0, 80) = ""`.
+
+A map or set with room for more than 32 entries also keeps a hash index
+beside them, from 2 to 8 bytes for each entry it has room for, so finding a
+key takes about as long however many it holds. A smaller one goes through
+its keys in order, which is quicker at that size and needs no more memory.
 
 ### Inferred size
-The capacity the compiler works out for a `let`, a temporary, or the result
-or a parameter of a function that isn't exported, from every value it can hold, when it has no
-`Length` of its own. A `Length` written by hand always wins.
+The capacity the compiler works out for a value that has no `Length` of its
+own, from every value it can hold: a `let`, a temporary, a constant, or what
+a function gives back, whether it's exported or not. A parameter has none of
+its own, since it borrows what it's given. A `Length` written by hand always
+wins. When the compiler can't work a size out, it asks for a `Length`.
 
 ### Size hint
-A suggestion from `croft size` and the editor for a `Length`, `Range` or
-setting that would fit what a program actually holds, with the bytes it would
-save on a target. A size hint never changes the program; you write the
-`Length` yourself.
+A suggestion from `croft size` and the editor for a `Length` or `Range`
+that would fit what a program actually holds, with the bytes it would save
+on a target. A size hint never changes the program; you write the `Length`
+yourself.
 
 ### `&` (attaching constraints)
 Attaches constraints to a type, wherever a type is written: on a field,
@@ -594,7 +632,9 @@ in is flattened into its own variants, so `?` passes any of them up and
 `match` names them directly: `Err(HitWall { at })`, `Err(NoSailing(route))`.
 An error takes in only errors, as an enum takes in only enums. Every error
 in a program shares one numbering, so an error has no limit on its variants,
-and an error's field can't hold a function.
+and an error's field can't hold a function. An error's fields, and its
+variants' fields, say the `Length` of a string, `Bytes`, list, map or set
+they hold, as a struct's fields do.
 
 A module declares the errors of its functions and ports: Snake's `move`
 fails with `HitWall` or `HitSelf`, taken in by `Crash`, and `std.files`
@@ -787,7 +827,11 @@ every task while it waits.
 ### Channel
 A queue of messages, the values that tasks pass to each other, declared in a
 module with the type of message it holds and how many it holds at once:
-`channel orders: Order & Length(0, 8)`. Its name is lowercase, and
+`channel orders: Order & Length(0, 8)`. That `Length` is how many messages
+it holds. A message is kept whole in the channel, and the compiler can't see
+which task sent it. So a message type that holds a string, `Bytes`, list,
+map or set says its `Length`, as a struct's field does.
+Its name is lowercase, and
 `@export` lets other modules use it. Using a channel makes a function `@io`.
 `orders.send(order)` adds a message at the back, and
 `orders.receive()` takes the message at the front as an `Option`. When the
@@ -886,9 +930,9 @@ Keys, each with a value, imported with `import { Map } from std.collections`:
 copy, and `contains`, `length`, `is_empty`, `keys` and `values` read it.
 `keys` and `values` come out in the order the keys were added: setting a key it already has keeps its place, and
 removing one moves the keys after it down one place. Two maps are equal when
-they hold the same keys with the same values, in any order. A map holds as
-many entries as the largest `Length` constraint on its type allows, 16 when
-there is none.
+they hold the same keys with the same values, in any order. A map has room
+for as many entries as its `Length` allows, or, where it needs none, as many
+as the values it can hold (see Capacity).
 
 ### Set type
 Items of one type, each held once, imported with `import { Set } from
@@ -896,8 +940,8 @@ std.collections`: `let seen: Set<Int> = [3, 1]`, or `[]` when empty, where a
 set is expected. `add` and `remove` give a changed copy, and `contains`,
 `length`, `is_empty` and `items`, a list in the order they were added, read
 it. Two sets are equal when they hold the same items, in any order. A set
-holds as many items as the largest `Length` constraint on its type allows, 16
-when there is none.
+has room for as many items as its `Length` allows, or, where it needs none,
+as many as the values it can hold (see Capacity).
 
 ### Bytes
 A sequence of bytes, each from 0 to 255, for file contents, saves and network
@@ -1024,11 +1068,9 @@ take a response are set in `croft.toml` with `request_timeout`,
 `idle_timeout` and `send_timeout`, in seconds, under the target's `server`
 table. They're 30, 60 and 30 when it doesn't say. A `Response`'s body holds
 up to `BODY_LENGTH` bytes, a constant of `std.http` that the target's
-`body_length` sets under the same table, 16384 when it doesn't say. Only
-response bodies take that size, so a page needn't make every `Bytes` in the
-program as large, and a body larger than it goes out in parts with
-`begin` and `send`, or straight from a file with
-`send_file`. `croft check` checks a body it can work out against
+`body_length` sets under the same table, 16384 when it doesn't say. A body
+larger than it goes out in parts with `begin` and `send`, or straight from
+a file with `send_file`. `croft check` checks a body it can work out against
 16384. In the same way, a `Request`'s `path` holds up to `PATH_LENGTH`
 characters and its `query` up to `QUERY_LENGTH`, which the target's
 `path_length` and `query_length` set, 1024 each when it doesn't say. A
@@ -1102,7 +1144,17 @@ fn pressed(): Key
 ```
 
 It's called like any other function, `tile(column, row, Tile.Head)`, and
-only from `@io` code. A port's parameter constraints, such as
+only from `@io` code. A port's parameter or result that holds a string,
+`Bytes`, list, map or set says its `Length`, since the adapter on the
+other side is out of the compiler's sight, as `over` does for its message:
+
+```croft
+@export
+@port
+fn over(message: String & Length(0, 40), points: Int & Range(0, 999))
+```
+
+ A port's parameter constraints, such as
 `std.random`'s `high: Int & AtLeast(low)`, are kept by each caller,
 whatever adapter fills it. A port
 needs `@export` before an adapter in another module can fill it. Every port
@@ -1123,16 +1175,16 @@ what's printed.
 ### Arguments
 The port in `std.console` that gives a program its command-line arguments:
 `arguments()` gives a `List<String>`. Targets without a command line, such
-as the ZX Spectrum, give an empty list. An argument longer than a string, or
-more arguments than the list holds, stops the program rather than being cut
-short.
+as the ZX Spectrum, give an empty list. An argument longer than the port's
+`Length` allows, or more arguments than its list holds, stops the program
+rather than being cut short.
 
 ### Environment
 The port in `std.console` that reads the program's environment variables:
 `environment_variable("HOME")` gives an `Option<String>`, None when the variable
 isn't set. Every target fills it, through C's `getenv`; targets without
-environment variables give None. A value longer than a string stops the
-program rather than being cut short.
+environment variables give None. A value longer than the port's `Length`
+allows stops the program rather than being cut short.
 
 ### Process
 The port in `std.console` for the running program: `exit(code)` stops it at
@@ -1247,7 +1299,9 @@ number of task slots (`tasks`), the server's timeouts
 (`[target.desktop.server]`), and, only when it starts somewhere other than
 the root module's `main`, the function it starts at (`main = "checks.run"`).
 The old `[target.<name>.adapters]` table is an error that shows the
-`adapters` key instead. A project without a croft.toml runs its root
+`adapters` key instead. Sizes aren't set there: the old `strings_length`
+and `bytes_length` settings are errors that say to write a `Length` where
+one is needed (see Capacity). A project without a croft.toml runs its root
 module's `main` on `desktop`.
 
 ### Machine
