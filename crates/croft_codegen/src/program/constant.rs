@@ -54,6 +54,13 @@ impl<'a> Generator<'a> {
             // which `croft_init` calls only when it's kept.
             let unlisted = constant.mutable && !self.module_is_used(&found.context);
 
+            // Nothing the program keeps can name a `let mut` of a module of
+            // adapters the target doesn't list unless C outside may call
+            // one of its functions, so it isn't written at all.
+            if unlisted && !self.has_extern_function(&found.context) {
+                continue;
+            }
+
             if self.settling.get() {
                 self.see_constant_value(&found, constant);
             }
@@ -169,6 +176,14 @@ impl<'a> Generator<'a> {
 
         declared.adapters.is_empty()
             || (self.bindings.values()).any(|adapter| adapter.context == context)
+    }
+
+    /// Whether `context` declares a function C outside the program may
+    /// call, `@extern`, which the program keeps whatever the target lists.
+    fn has_extern_function(&self, context: &str) -> bool {
+        let declared = &self.program.contexts[context];
+
+        (declared.functions.iter()).any(|function| function.has("extern"))
     }
 
     /// The value of a constant of type `ty` as the whole number its C holds,
