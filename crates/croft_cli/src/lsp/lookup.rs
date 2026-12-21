@@ -10,7 +10,7 @@ use croft_analysis::{
     built_in_doc, built_in_member, BuiltInMember, BuiltinName, Context, LocalName, Member,
     MemberKind, Model, Reference,
 };
-use croft_syntax::ast::{DomainDecl, Field, Identifier};
+use croft_syntax::ast::{Field, Identifier};
 use croft_syntax::lexer::block_comment_doc;
 use croft_syntax::{SourceId, Span};
 
@@ -30,8 +30,8 @@ pub enum Found<'a> {
     Declaration(Resolved, Span),
     /// The name of a field or operation where it is declared.
     MemberDeclaration(DeclaredMember<'a>),
-    /// A context's name: in `import { ... } from Greeter`, the domain's
-    /// `contexts`, or `context Greeter` itself.
+    /// A context's name: in `import { ... } from Greeter`, or `context
+    /// Greeter` itself.
     Context(String, Span),
     /// A built-in type, function or constraint, such as `Int`, `Range` or `max`.
     Builtin(&'a BuiltinName),
@@ -43,14 +43,14 @@ pub enum Found<'a> {
 #[derive(Clone)]
 pub struct DeclaredMember<'a> {
     pub name: &'a Identifier,
-    /// What it belongs to, as its context names it: `Position`, `Room.Enemy`.
+    /// What it belongs to, as its context names it: `Position`, `Shape.Circle`.
     pub owner: String,
     pub context: &'a str,
     pub kind: MemberKind,
 }
 
 /// Every field and operation a context declares, in its values, errors,
-/// enums' variants, aggregates, ports, adapters and repositories.
+/// enums' variants, ports and adapters.
 pub fn declared_members<'a>(context: &'a Context) -> Vec<DeclaredMember<'a>> {
     let mut members = Vec::new();
     let at = context.name.name.as_str();
@@ -81,27 +81,6 @@ pub fn declared_members<'a>(context: &'a Context) -> Vec<DeclaredMember<'a>> {
         }
     }
 
-    for aggregate in &context.aggregates {
-        let name = &aggregate.name.name;
-        fields(&mut members, name, &aggregate.fields);
-
-        for entity in &aggregate.entities {
-            fields(
-                &mut members,
-                &format!("{name}.{}", entity.name.name),
-                &entity.fields,
-            );
-        }
-
-        for record in aggregate.errors.iter().chain(&aggregate.events) {
-            fields(
-                &mut members,
-                &format!("{name}.{}", record.name.name),
-                &record.fields,
-            );
-        }
-    }
-
     for adapter in &context.adapters {
         fields(&mut members, &adapter.name.name, &adapter.fields);
     }
@@ -109,11 +88,7 @@ pub fn declared_members<'a>(context: &'a Context) -> Vec<DeclaredMember<'a>> {
     let ports = (context.ports.iter()).map(|p| (&p.name.name, &p.operations));
     let adapters = (context.adapters.iter()).map(|a| (&a.name.name, &a.operations));
 
-    // A repository with no braces declares no operations of its own.
-    let repositories =
-        (context.repositories.iter()).filter_map(|r| Some((&r.name.name, r.operations.as_ref()?)));
-
-    for (owner, operations) in ports.chain(adapters).chain(repositories) {
+    for (owner, operations) in ports.chain(adapters) {
         for operation in operations {
             members.push(DeclaredMember {
                 name: &operation.name,
@@ -189,12 +164,6 @@ pub fn find_at(state: &ProjectState, id: SourceId, line: u32, column: u32) -> Op
     for (context, table) in &state.analysis.symbols {
         for (name, symbol) in &table.symbols {
             if at(symbol.span, last_part(name)) {
-                // The domain's body is checked as a service named after it,
-                // but its name is the domain's.
-                if is_domain(state, context) && name == context {
-                    return Some(Found::Context(name.clone(), symbol.span));
-                }
-
                 let target = Resolved {
                     context: context.clone(),
                     name: name.clone(),
@@ -206,14 +175,13 @@ pub fn find_at(state: &ProjectState, id: SourceId, line: u32, column: u32) -> Op
         }
     }
 
-    // A service, aggregate or adapter written in parts names itself again at
-    // the top of each part's file: `service Booking`, `aggregate Cargo`,
-    // `adapter FixedClock for Clock`.
+    // A service or adapter written in parts names itself again at the top
+    // of each part's file: `service Booking`, `adapter FixedClock for Clock`.
     for context in state.analysis.program.contexts.values() {
         let services = context.services.iter().map(|service| &service.name);
         let adapters = context.adapter_parts.iter().map(|part| &part.name);
 
-        for part in services.chain(&context.aggregate_parts).chain(adapters) {
+        for part in services.chain(adapters) {
             if !at(part.span, &part.name) {
                 continue;
             }
@@ -243,12 +211,6 @@ pub fn find_at(state: &ProjectState, id: SourceId, line: u32, column: u32) -> Op
     })
 }
 
-/// Whether `context` is the domain.
-fn is_domain(state: &ProjectState, context: &str) -> bool {
-    let contexts = &state.analysis.program.contexts;
-    contexts.get(context).is_some_and(|c| c.is_domain)
-}
-
 /// Each place a context is named, and the name as written.
 fn context_names(state: &ProjectState) -> impl Iterator<Item = (String, Span)> + '_ {
     let program = &state.analysis.program;
@@ -261,8 +223,8 @@ fn context_names(state: &ProjectState) -> impl Iterator<Item = (String, Span)> +
         .flat_map(|c| &c.imports)
         .map(|import| (import.from.text(), import.from.span()));
 
-    // `Std.Files` in `calls { Files } from Std.Files`, in an operation, a
-    // service part's shared `calls`, or the domain.
+    // `Std.Files` in `calls { Files } from Std.Files`, in an operation or a
+    // service part's shared `calls`.
     let called = (program.contexts.values())
         .flat_map(|c| {
             let functions = c.functions.iter().flat_map(|f| &f.calls);
@@ -271,13 +233,7 @@ fn context_names(state: &ProjectState) -> impl Iterator<Item = (String, Span)> +
         .filter_map(|called| called.from.as_ref())
         .map(|from| (from.text(), from.span()));
 
-    let listed = (program.domains.iter()).flat_map(|domain| {
-        let uses = (domain.relations.iter()).flat_map(|uses| [&uses.downstream, &uses.upstream]);
-
-        (domain.contexts.iter().chain(uses)).map(|name| (name.name.clone(), name.span))
-    });
-
-    declared.chain(used).chain(called).chain(listed)
+    declared.chain(used).chain(called)
 }
 
 /// Where a declaration's name is written. `written` is the name as used:
@@ -314,14 +270,14 @@ pub fn definition(state: &ProjectState, found: &Found) -> Option<(Span, usize)> 
         Found::Local(local) => match (&local.defined, &local.ty) {
             (Some(span), _) => Some((*span, local.name.chars().count())),
             // `Screen` in a body that `calls { Screen }` goes to the port.
-            (None, Type::Port(port) | Type::Repository(port)) => {
+            (None, Type::Port(port)) => {
                 let span = declaration_span(state, port, last_part(&port.name))?;
                 Some((span, last_part(&port.name).chars().count()))
             }
             (None, _) => None,
         },
         Found::Member(member) => Some((member.defined?, member.name.chars().count())),
-        // A header line such as `aggregate Cargo` goes to where it's declared first.
+        // A header line such as `adapter Terminal for Screen` goes to where it's declared first.
         Found::Declaration(target, span) => {
             let name = last_part(&target.name);
             let declared = declaration_span(state, target, name).unwrap_or(*span);
@@ -381,7 +337,7 @@ fn described(state: &ProjectState, found: &Found) -> Option<String> {
         Found::Local(local) => {
             let mut text = format!("```croft\n{}: {}\n```", local.name, local.ty);
 
-            if let Type::Port(port) | Type::Repository(port) = &local.ty {
+            if let Type::Port(port) = &local.ty {
                 if let Some(port_text) = describe(state, port, last_part(&port.name)) {
                     text = format!("{text}\n\n---\n\n{port_text}");
                 }
@@ -416,9 +372,7 @@ fn described(state: &ProjectState, found: &Found) -> Option<String> {
         }
         Found::Member(member) => {
             let of = match &member.receiver {
-                Type::Named(owner) | Type::Port(owner) | Type::Repository(owner)
-                    if !owner.context.is_empty() =>
-                {
+                Type::Named(owner) | Type::Port(owner) if !owner.context.is_empty() => {
                     format!("`{}` in `{}`", owner.name, owner.context)
                 }
                 receiver => format!("`{receiver}`"),
@@ -465,8 +419,7 @@ fn described(state: &ProjectState, found: &Found) -> Option<String> {
 }
 
 /// The signature of something declared that can be called, on one line, and
-/// its doc comment: a function, a service's or port's operation, a command
-/// or a factory.
+/// its doc comment: a function, or a service's or port's operation.
 pub fn declared_signature(state: &ProjectState, found: &Found) -> Option<(String, String)> {
     let (span, kind, is_variant) = match found {
         Found::Reference(reference) => {
@@ -518,7 +471,7 @@ pub fn about_built_in_member(member: &BuiltInMember, receiver: &Type) -> String 
 /// Whether a value of this type is one the language provides, whose methods
 /// are not operations of a port.
 fn built_in(receiver: &Type) -> bool {
-    !matches!(receiver, Type::Port(_) | Type::Repository(_))
+    !matches!(receiver, Type::Port(_))
 }
 
 /// A field or operation, as used or as declared.
@@ -591,7 +544,6 @@ fn describe(state: &ProjectState, target: &Resolved, written: &str) -> Option<St
     let is_variant = target.kind == SymbolKind::Enum && last_part(&target.name) != written;
 
     let header = match target.kind {
-        SymbolKind::Aggregate => aggregate_outline(state, target)?,
         SymbolKind::Service => service_outline(state, target)?,
         SymbolKind::Adapter => adapter_outline(state, target)?,
         kind => declaration_text(text, span.line, kind, is_variant),
@@ -678,7 +630,7 @@ fn describe_imported_method(name: &str, from: &str) -> Option<String> {
     let described: Vec<String> = (receivers.iter())
         .filter(|receiver| method_standard(receiver, name) == Some(from))
         .filter_map(|receiver| {
-            let member = built_in_member(receiver, name, None, &|_| Type::Unknown)?;
+            let member = built_in_member(receiver, name, None)?;
             let about = about_built_in_member(&member, receiver);
             Some(format!("```croft\n{}\n```\n\n{about}", member.written()))
         })
@@ -695,12 +647,9 @@ fn describe_context(state: &ProjectState, name: &str) -> Option<String> {
         Some(context) => {
             let names: Vec<String> = context.exports.iter().map(|path| path.text()).collect();
 
-            let what = if context.is_standard {
-                "A standard context"
-            } else if context.is_domain {
-                "The domain"
-            } else {
-                "A context"
+            let what = match context.is_standard {
+                true => "A standard context",
+                false => "A context",
             };
 
             (names, context.doc.join("\n"), what)
@@ -714,12 +663,9 @@ fn describe_context(state: &ProjectState, name: &str) -> Option<String> {
         }
     };
 
-    let domain = (program.domains.first()).filter(|d| d.name.name == name);
-
-    let header = match domain {
-        Some(domain) => domain_outline(domain),
-        None if names.is_empty() => format!("context {name}"),
-        None => format!("context {name} {{\n  export {{ {} }}\n}}", names.join(", ")),
+    let header = match names.is_empty() {
+        true => format!("context {name}"),
+        false => format!("context {name} {{\n  export {{ {} }}\n}}", names.join(", ")),
     };
 
     let mut markdown = format!("```croft\n{header}\n```");
@@ -731,7 +677,7 @@ fn describe_context(state: &ProjectState, name: &str) -> Option<String> {
     markdown.push_str(&format!("\n\n*{what}*"));
 
     let users: Vec<&str> = (program.contexts.values())
-        .filter(|c| !c.is_domain && c.imports.iter().any(|u| u.from.text() == name))
+        .filter(|c| c.imports.iter().any(|u| u.from.text() == name))
         .map(|c| c.name.name.as_str())
         .collect();
 
@@ -741,63 +687,6 @@ fn describe_context(state: &ProjectState, name: &str) -> Option<String> {
     }
 
     Some(markdown)
-}
-
-/// A domain as it is declared, without its body: its context map, what it
-/// uses and the ports it calls.
-fn domain_outline(domain: &DomainDecl) -> String {
-    let mut lines = vec![format!("domain {} {{", domain.name.name)];
-    let uses = (domain.relations.iter()).flat_map(|uses| [&uses.downstream, &uses.upstream]);
-    let in_uses: Vec<&str> = uses.map(|name| name.name.as_str()).collect();
-
-    lines.push("  contexts {".to_string());
-
-    for uses in &domain.relations {
-        lines.push(format!(
-            "    {} uses {}",
-            uses.downstream.name, uses.upstream.name
-        ));
-    }
-
-    let mut alone: Vec<&str> = (domain.contexts.iter())
-        .map(|name| name.name.as_str())
-        .filter(|name| !in_uses.contains(name))
-        .collect();
-
-    alone.dedup();
-    lines.extend(alone.iter().map(|name| format!("    {name}")));
-    lines.push("  }".to_string());
-
-    for import in &domain.imports {
-        let names: Vec<String> = import.names.iter().map(|name| name.text()).collect();
-
-        lines.push(format!(
-            "  import {{ {} }} from {}",
-            names.join(", "),
-            import.from.text()
-        ));
-    }
-
-    // One `calls` line for each context the ports come from, in the order written.
-    let mut calls: Vec<(Option<String>, Vec<String>)> = Vec::new();
-
-    for called in &domain.calls {
-        let from = called.from.as_ref().map(|path| path.text());
-
-        match calls.iter_mut().find(|(listed, _)| *listed == from) {
-            Some((_, names)) => names.push(called.name.text()),
-            None => calls.push((from, vec![called.name.text()])),
-        }
-    }
-
-    for (from, names) in calls {
-        let from = from.map(|from| format!(" from {from}")).unwrap_or_default();
-        lines.push(format!("  calls {{ {} }}{from}", names.join(", ")));
-    }
-
-    lines.push("}".to_string());
-
-    lines.join("\n")
 }
 
 /// The text with its first letter in capitals.
@@ -865,7 +754,7 @@ fn declaration_text(text: &str, line: u32, kind: SymbolKind, is_variant: bool) -
     use SymbolKind::*;
 
     let lines: Vec<&str> = text.lines().skip(line as usize - 1).take(40).collect();
-    let whole = !is_variant && matches!(kind, Value | Entity | Error | Event | Enum | Port);
+    let whole = !is_variant && matches!(kind, Value | Error | Enum | Port);
     let mut taken = Vec::new();
     let (mut parens, mut braces) = (0i32, 0i32);
 
@@ -912,42 +801,6 @@ fn declaration_text(text: &str, line: u32, kind: SymbolKind, is_variant: bool) -
     }
 
     written.join("\n")
-}
-
-/// An aggregate with what it holds, from every file it is written in: its
-/// fields, entities, errors and events, and its factories' and commands'
-/// signatures.
-fn aggregate_outline(state: &ProjectState, target: &Resolved) -> Option<String> {
-    let context = state.analysis.program.contexts.get(&target.context)?;
-    let aggregate = (context.aggregates.iter()).find(|a| a.name.name == target.name)?;
-
-    let line_at = |name: &Identifier| -> Option<String> {
-        let text = state.text(name.span.source)?;
-        let line = text.lines().nth(name.span.line as usize - 1)?;
-        Some(signature(strip_comment(line).trim(), SymbolKind::Command))
-    };
-
-    let mut lines = vec![format!("aggregate {} {{", target.name)];
-    let fields = aggregate.fields.iter().map(|f| &f.name);
-    let entities = aggregate.entities.iter().map(|e| &e.name);
-    let records = (aggregate.errors.iter().chain(&aggregate.events)).map(|r| &r.name);
-
-    for name in fields.chain(entities).chain(records) {
-        lines.extend(line_at(name).map(|line| format!("  {line}")));
-    }
-
-    for command in aggregate.factories.iter().chain(&aggregate.commands) {
-        let Some(text) = state.text(command.name.span.source) else {
-            continue;
-        };
-
-        let written = declaration_text(text, command.name.span.line, SymbolKind::Command, false);
-        lines.extend(written.lines().map(|line| format!("  {line}")));
-    }
-
-    lines.push("}".to_string());
-
-    Some(lines.join("\n"))
 }
 
 /// An adapter with its fields and its operations' signatures, from every
@@ -1018,7 +871,7 @@ fn service_outline(state: &ProjectState, target: &Resolved) -> Option<String> {
 }
 
 /// A parameter as written from `column` (counted from 1) of `line`, up to
-/// the comma or bracket that ends it: `id: BedId` in `factory Open(id: BedId)`,
+/// the comma or bracket that ends it: `at: Position` in `fn tile_at(at: Position)`,
 /// with its `where` clause if it has one.
 fn parameter_text(line: &str, column: u32) -> String {
     let start: usize = line
@@ -1123,10 +976,7 @@ fn signature(line: &str, kind: SymbolKind) -> String {
         line = line.strip_suffix('=').unwrap_or(line).trim_end();
     }
 
-    let has_body = matches!(
-        kind,
-        Command | Factory | Function | Operation | Translation | Constraint | Policy | Adapter
-    );
+    let has_body = matches!(kind, Function | Operation | Constraint | Adapter);
 
     if has_body {
         let mut depth = 0;
@@ -1161,11 +1011,11 @@ mod tests {
             "fn act(room: Room, key: Key): Result<Room, Room.Error>"
         );
 
-        let line = "command Attack(enemy_id: EnemyId, damage: Int where Range(1, 20)) {";
+        let line = "fn attack(enemy: Enemy, damage: Int where Range(1, 20)): Enemy {";
 
         assert_eq!(
-            signature(line, SymbolKind::Command),
-            "command Attack(enemy_id: EnemyId, damage: Int where Range(1, 20))"
+            signature(line, SymbolKind::Function),
+            "fn attack(enemy: Enemy, damage: Int where Range(1, 20)): Enemy"
         );
 
         assert_eq!(

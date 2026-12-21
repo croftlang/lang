@@ -3,10 +3,8 @@
 //!
 //! A project is the folder holding the nearest `croft.toml`, so a folder with
 //! a `croft.toml` of its own inside another project is a project of its own.
-//! A source file is a project on its own when there's no `croft.toml`, or when
-//! `croft.toml` names a `domain` file and the file isn't part of that domain's
-//! program. A project is checked again whenever
-//! one of its files changes. A file that no longer parses keeps its last good syntax tree, so
+//! A source file is a project on its own when there's no `croft.toml`. A
+//! project is checked again whenever one of its files changes. A file that no longer parses keeps its last good syntax tree, so
 //! hover and go to definition keep working while it is being edited.
 
 use std::cell::OnceCell;
@@ -19,7 +17,7 @@ use croft_syntax::{parse, Diagnostic, SourceId};
 
 use super::sizes::{self, TargetSizes};
 use crate::fetch::Fetching;
-use crate::project::{declares_any, domain_contexts, domain_file, Project};
+use crate::project::Project;
 use crate::targets::{self, Rules};
 
 /// A file as it was checked: its syntax tree came from `text`.
@@ -131,16 +129,10 @@ impl Session {
     }
 
     /// The folder with the nearest `croft.toml`, looking no higher than the
-    /// workspace folder, or the file itself. When `croft.toml` names a
-    /// `domain` file, a file that is neither it nor declares a context its
-    /// domain lists is a program on its own.
+    /// workspace folder, or the file itself.
     pub fn project_key(&self, path: &Path) -> PathBuf {
         for folder in path.ancestors().skip(1) {
             if folder.join(MANIFEST_FILE).is_file() {
-                if self.outside_the_domain(folder, path) {
-                    return path.to_path_buf();
-                }
-
                 return folder.to_path_buf();
             }
 
@@ -150,31 +142,6 @@ impl Session {
         }
 
         path.to_path_buf()
-    }
-
-    /// Whether `path` is outside the program of the project in `folder`:
-    /// its `croft.toml` names a `domain` file, and `path` is neither that
-    /// file nor declares a context the domain lists. Each file is read as
-    /// the editor has it.
-    fn outside_the_domain(&self, folder: &Path, path: &Path) -> bool {
-        let Some(root) = domain_file(folder) else {
-            return false;
-        };
-
-        if path == root {
-            return false;
-        }
-
-        let text_of = |file: &Path| match self.open.get(file) {
-            Some(text) => Some(text.clone()),
-            None => std::fs::read_to_string(file).ok(),
-        };
-
-        let Some(contexts) = text_of(&root).as_deref().and_then(domain_contexts) else {
-            return false;
-        };
-
-        !text_of(path).is_some_and(|text| declares_any(&text, &contexts))
     }
 
     /// The source id of a file, the same for the whole session.
@@ -277,7 +244,7 @@ impl Session {
         // Without a croft.toml, the program gets the one `croft check` gives it.
         let mut manifest = manifest.unwrap_or_else(|| {
             let name = key.file_stem().unwrap_or_default().to_string_lossy();
-            Manifest::default_for(&sources, &name)
+            Manifest::default_for(&name)
         });
 
         // The packages' adapter tables, for the targets that bind them.

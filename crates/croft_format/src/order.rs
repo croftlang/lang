@@ -166,7 +166,7 @@ fn read_block(tokens: &[Token], kind: BlockKind, start: usize, blocks: &mut Vec<
             }
 
             if kind == BlockKind::Context && holds_rest_of_file(tokens, index) {
-                // A service, aggregate or adapter header line claims the
+                // A service or adapter header line claims the
                 // rest of the file, so the context's own part ends here.
                 if token.kind == TokenKind::Keyword(Keyword::Service) {
                     read_block(tokens, BlockKind::Service, index, blocks);
@@ -336,12 +336,12 @@ fn list_end(tokens: &[Token], start: usize) -> usize {
     index
 }
 
-/// Whether the token at `index` starts a service, aggregate or adapter
+/// Whether the token at `index` starts a service or adapter
 /// written with a header line rather than braces.
 fn holds_rest_of_file(tokens: &[Token], index: usize) -> bool {
     let starts = matches!(
         tokens[index].kind,
-        TokenKind::Keyword(Keyword::Service | Keyword::Aggregate | Keyword::Adapter)
+        TokenKind::Keyword(Keyword::Service | Keyword::Adapter)
     );
 
     if !starts {

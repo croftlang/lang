@@ -145,7 +145,7 @@ fn target(
     let facts = &state.analysis.program.facts;
     let first = chain[0];
 
-    // A port or repository in `calls`, such as `Screen`, or its alias, is a
+    // A port in `calls`, such as `Screen`, or its alias, is a
     // value for the whole body, whatever its case.
     let handle = (facts.locals.iter())
         .find(|l| l.name == first && l.defined.is_none() && l.span.source == at.source)
@@ -253,7 +253,7 @@ fn members_of(state: &ProjectState, model: &Model, ty: &Type) -> Vec<CompletionI
                 ));
             }
         }
-        Type::Port(port) | Type::Repository(port) if !port.context.is_empty() => {
+        Type::Port(port) if !port.context.is_empty() => {
             for operation in model.operations_of(port) {
                 let parameters: Vec<String> = (operation.parameters.iter())
                     .map(|(name, ty, _)| format!("{name}: {ty}"))
@@ -344,9 +344,8 @@ fn enclosing_service(
     Some(format!("{context}.{service}"))
 }
 
-/// What can follow a declaration's name and a `.`: an enum's variants, an
-/// aggregate's entities, errors, events and commands, or a service's
-/// operations. Outside the service, `within` another or none, only the
+/// What can follow a declaration's name and a `.`: an enum's variants or a
+/// service's operations. Outside the service, `within` another or none, only the
 /// operations it exports are offered, since only those can be called.
 fn inside(
     state: &ProjectState,
@@ -357,7 +356,7 @@ fn inside(
     use SymbolKind::*;
 
     match declaration.kind {
-        Enum | ErrorSet => model
+        Enum => model
             .variants(declaration)
             .into_iter()
             .map(|variant| {
@@ -379,7 +378,7 @@ fn inside(
                 )
             })
             .collect(),
-        Aggregate | Service => {
+        Service => {
             let Some(table) = state.analysis.symbols.get(&declaration.context) else {
                 return Vec::new();
             };
@@ -476,7 +475,7 @@ fn in_scope(
         }
     }
 
-    // A command's aggregate's fields, or an adapter's.
+    // An adapter's fields.
     if let Some(owner) = owner {
         let contexts = state.analysis.program.contexts.get(context);
 
@@ -502,8 +501,8 @@ fn in_scope(
         for (name, symbol) in &table.symbols {
             let written = match (split_name(name), owner) {
                 (None, _) => name.as_str(),
-                // An aggregate's own members, inside it.
-                (Some((aggregate, member)), Some(owner)) if aggregate == owner => member,
+                // A declaration's own members, inside it.
+                (Some((declared, member)), Some(owner)) if declared == owner => member,
                 _ => continue,
             };
 
@@ -589,17 +588,14 @@ fn completion_kind(kind: SymbolKind) -> CompletionItemKind {
     use SymbolKind::*;
 
     match kind {
-        Value | Entity | Identity | Error => CompletionItemKind::STRUCT,
-        Aggregate | Adapter => CompletionItemKind::CLASS,
-        Enum | ErrorSet => CompletionItemKind::ENUM,
-        Event => CompletionItemKind::EVENT,
-        Command | Factory | Function | Operation | Translation | Policy | Constraint => {
-            CompletionItemKind::FUNCTION
-        }
+        Value | Error => CompletionItemKind::STRUCT,
+        Adapter => CompletionItemKind::CLASS,
+        Enum => CompletionItemKind::ENUM,
+        Function | Operation | Constraint => CompletionItemKind::FUNCTION,
         Service => CompletionItemKind::MODULE,
         Const => CompletionItemKind::CONSTANT,
         Port | Signature => CompletionItemKind::INTERFACE,
-        Repository | Channel => CompletionItemKind::MODULE,
+        Channel => CompletionItemKind::MODULE,
     }
 }
 
