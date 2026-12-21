@@ -6,8 +6,8 @@
 //!
 //! What can be called is worked out from the C itself, as `croft size`
 //! works out the deepest stack. It starts from `main`, from everything
-//! written outside a function and from every function the program's own
-//! contexts export, since C outside the program may call those. Then a
+//! written outside a function and from every `@extern` function, since C
+//! outside the program may call those. Then a
 //! function is kept when any kept C names it, called or not. A function
 //! taken as a value, such as one given for a named signature or a task's
 //! step, is named where it's taken, so it's kept too, along with

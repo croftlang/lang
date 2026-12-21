@@ -4609,7 +4609,7 @@ fn names_the_result_or_field_a_growing_step_breaks() {
 
 /// An adapter operation nothing calls has no C function in program.c, and
 /// nor do the checks of its arguments and contract or a function nothing
-/// calls, so a program pays only for what it can run. program.h has no
+/// calls, exported or not, so a program pays only for what it can run. program.h has no
 /// prototypes for them either.
 #[test]
 fn leaves_out_operations_and_functions_nothing_calls() {
@@ -4630,6 +4630,7 @@ fn leaves_out_operations_and_functions_nothing_calls() {
         "docks_unloaded",
         "croft_check_docks_unloaded",
         "docks_zeroed",
+        "docks_spare",
     ] {
         let defined = format!("{name}(");
 
@@ -4651,19 +4652,51 @@ fn leaves_out_operations_and_functions_nothing_calls() {
     run_program("unused_operations");
 }
 
-/// A function a context exports, and an operation a service exports, stay
-/// in program.c and program.h though nothing in Croft calls them, along
-/// with what they call, since C outside the program may call them.
+/// `@extern` functions stay in program.c and program.h though nothing in
+/// Croft calls them, along with what they call, since C outside the
+/// program may call them.
+///
+/// An `@extern` function's C name is an entry point that checks every
+/// argument as a whole `croft_int`. Calls in Croft that prove the weight
+/// fits call a version that takes it as a byte and doesn't check it, and
+/// an `@extern` function nothing in Croft calls has no such version.
 #[test]
-fn keeps_exported_functions_nothing_in_croft_calls() {
+fn keeps_extern_functions_nothing_in_croft_calls() {
     if !has_c_compiler() {
         return;
     }
 
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/unused_operations");
-    let output = generate(&source, "test", "unused_operations_exported");
+    let output = generate(&source, "test", "unused_operations_extern");
 
     let header = fs::read_to_string(output.join("program.h")).expect("the header");
+    let program = fs::read_to_string(output.join("program.c")).expect("the program");
+
+    let entry = "void docks_weigh(croft_int p_weight, croft_int *out)\n{\n    \
+                 CROFT_CHECK((p_weight >= 1L && p_weight <= 40L), \"weigh: weight must satisfy Range(1, 40)\");\n    \
+                 croft_inside_docks_weigh(p_weight, out);\n}\n";
+    assert!(program.contains(entry), "{program}");
+
+    let inside = "void croft_inside_docks_weigh(croft_ranged_u8 p_weight, croft_int *out)\n{";
+    let start = program.find(inside).expect("the version Croft calls");
+    let end = start + program[start..].find("\n}\n").expect("its end");
+
+    assert!(
+        program[start..end].contains("CROFT_ASSUME(p_weight >= 1L && p_weight <= 40L);"),
+        "{program}"
+    );
+    assert!(!program[start..end].contains("CROFT_CHECK"), "{program}");
+
+    // `reading` proves the weight it passes, and knows `label`'s arguments.
+    assert!(
+        program.contains("croft_inside_docks_weigh(p_weight, &t);"),
+        "{program}"
+    );
+    assert!(
+        program.contains("croft_inside_docks_label(croft_string_view_from(\"ab\", 2), 3, &t_2);"),
+        "{program}"
+    );
+    assert!(!program.contains("croft_inside_docks_reading"), "{program}");
 
     for name in [
         "docks_weigh(",
@@ -4674,7 +4707,7 @@ fn keeps_exported_functions_nothing_in_croft_calls() {
         assert!(header.contains(name), "{name} in {header}");
     }
 
-    let harness = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/harness/exported_functions.c");
+    let harness = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/harness/extern_functions.c");
     fs::copy(harness, output.join("exported.c")).unwrap();
 
     let renamed = compile(&output, &["-c", "-Dmain=croft_program_main", "program.c"]);
@@ -4712,7 +4745,7 @@ fn keeps_exported_functions_nothing_in_croft_calls() {
         "42\nweigh 13\nreading 135\nlabel 5\n"
     );
 
-    // Every call in Croft passes arguments that fit, yet each exported
+    // Every call in Croft passes arguments that fit, yet each `@extern`
     // function still stops at one from outside that doesn't.
     for (argument, message) in [
         ("heavy", "weigh: weight must satisfy Range(1, 40)"),

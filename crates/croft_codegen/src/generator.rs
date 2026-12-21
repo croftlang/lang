@@ -61,6 +61,9 @@ pub struct Generator<'a> {
     /// Calls that may check those functions' `Range`s themselves, settled
     /// with them.
     pub(crate) checked_calls: RefCell<Vec<crate::program::proven_ranges::CheckedCall>>,
+    /// The C entry point of each exported function that has one, settled
+    /// with the argument checks.
+    pub(crate) entry_points: RefCell<Vec<crate::program::entry_points::EntryPoint>>,
     /// Types whose field-constraint check has been generated.
     pub(crate) checked_types: RefCell<HashSet<Resolved>>,
     /// The capacities of the `croft_text_N` structs string fields are kept in.
@@ -246,6 +249,7 @@ impl<'a> Generator<'a> {
             check_parameters: RefCell::default(),
             proven_ranges: RefCell::default(),
             checked_calls: RefCell::default(),
+            entry_points: RefCell::default(),
             checked_types: RefCell::default(),
             texts: RefCell::default(),
             long_texts: RefCell::default(),

@@ -35,21 +35,18 @@ impl<'a> Generator<'a> {
         out
     }
 
-    /// The C names of the functions and service operations the program's
-    /// own contexts export, one to a line. C outside the program may call
-    /// them, as a host's shim calls a WebAssembly build's, so they're kept
-    /// in `program.c` with everything they call, though nothing in Croft
-    /// calls them. What a standard context or a package exports is for the
-    /// Croft that uses it, so it's kept only when that calls it.
-    pub fn exported_functions(&self) -> String {
+    /// The C names of the `@extern` functions, one to a line. C outside the
+    /// program may call them, as a host's shim calls a WebAssembly build's,
+    /// so they're kept in `program.c` with everything they call, though
+    /// nothing in Croft calls them. A function that's only `@export` is for
+    /// the Croft in other modules, so it's kept only when that calls it.
+    pub fn extern_functions(&self) -> String {
         let mut out = String::new();
 
-        for kind in [SymbolKind::Function, SymbolKind::Operation] {
-            for found in self.model.all(kind) {
-                if self.is_own_export(&found) {
-                    out.push_str(&c_name(&found));
-                    out.push('\n');
-                }
+        for found in self.model.all(SymbolKind::Function) {
+            if self.is_extern(&found) {
+                out.push_str(&c_name(&found));
+                out.push('\n');
             }
         }
 
@@ -276,9 +273,14 @@ impl<'a> Generator<'a> {
         out
     }
 
-    /// A function as C, and what its body was seen to give back.
+    /// A function as C, and what its body was seen to give back. An
+    /// `@extern` function whose calls could prove some of its checks is
+    /// written under the name Croft calls it by, followed by its entry
+    /// point (see `entry_points.rs`).
     fn function(&self, found: &Resolved, prototypes: &mut Vec<String>) -> (String, Option<Type>) {
-        self.function_as(found, &c_name(found), self.parameters_of(found), prototypes)
+        let name = self.inside_name(found);
+
+        self.function_as(found, &name, self.parameters_of(found), prototypes)
     }
 
     /// A function as C, named `name` and taking `parameters`, and what its
@@ -361,7 +363,7 @@ impl<'a> Generator<'a> {
         let signature = self.signature(name, &[], &parameters, Some(&result));
         prototypes.push(format!("{signature};"));
 
-        let is_own = name == c_name(found) && found.kind != SymbolKind::Constraint;
+        let is_own = name == self.inside_name(found) && found.kind != SymbolKind::Constraint;
         let spawned = is_own && self.facts.spawned.contains(found);
         let task = is_own && (spawned || self.facts.stepped.contains(found));
 
@@ -388,8 +390,11 @@ impl<'a> Generator<'a> {
             })
             .collect();
 
-        // Every copy of a constraint shares one check of its arguments.
-        if let Some(call) = self.argument_check(&c_name(found), &place, &checked) {
+        // Every copy of a constraint shares one check of its arguments, and
+        // so does an `@extern` function's entry point.
+        let whole = self.argument_check(&c_name(found), &place, &checked);
+
+        if let Some(call) = whole.clone() {
             let (provable, knowable) = match is_own && !task {
                 true => (self.provable_ranges(found), self.provable_known(found)),
                 false => (Vec::new(), Vec::new()),
@@ -478,7 +483,14 @@ impl<'a> Generator<'a> {
             self.note_function(found, &parameters, &result);
         }
 
-        (writer.finish(&signature), returned)
+        let mut code = writer.finish(&signature);
+
+        if is_own && name != c_name(found) {
+            let types = (parameters.as_slice(), &result);
+            code.push_str(&self.entry_point(found, name, types, whole, prototypes));
+        }
+
+        (code, returned)
     }
 
     /// Whether `function`, which takes `parameters`, may keep values larger

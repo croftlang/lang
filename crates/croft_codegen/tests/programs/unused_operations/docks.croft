@@ -1,10 +1,11 @@
-// A port with an operation the program never calls, and a function nothing
-// calls. Neither has any C in program.c, and nor do the checks of the
-// operation's arguments. The functions the context and its
-// `Scales` service export stay, though nothing in Croft calls them, since C
-// outside the program may. Each of those checks its own arguments, so C
-// outside the program can't give it a number its `Range` doesn't allow,
-// even where every call in Croft passes one that fits.
+// A port with an operation the program never calls, and functions nothing
+// calls, one of them exported. None has any C in program.c, and nor do the
+// checks of the operation's arguments. The `@extern` functions stay,
+// though nothing in Croft calls them, since C outside the program may.
+// Each of those checks its own arguments, so C outside the program can't
+// give it a number its `Range` doesn't allow, even where every call in
+// Croft passes one that fits. Those calls in Croft call a version that
+// doesn't check again.
 module docks
 
 import { AtMost } from std.numbers
@@ -23,17 +24,18 @@ fn unloaded(weight: Int & Range(1, 40)): Int {
   weight * 2
 }
 
-// Nothing in Croft calls this, but the context exports it.
-@export
+// Nothing in Croft calls this, but C outside the program may.
+@extern
 fn weigh(weight: Int & Range(1, 40)): Int {
   tared(weight) + 1
 }
 
 constraint NotSeven(weight: Int) { weight != 7 }
 
-// The context exports this too, and `reading` calls it with arguments that
-// fit.
+// C outside the program may call this too, and `reading` calls it with
+// arguments that fit. Other modules may use it as well.
 @export
+@extern
 fn label(name: String & Length(1, 4), weight: Int & Range(1, 40) & NotSeven): Int {
   name.length() + weight
 }
@@ -43,15 +45,21 @@ fn tared(weight: Int): Int {
   weight * 3
 }
 
-// Nothing in Croft calls this, but the service exports it.
-@export
+// Nothing in Croft calls this, but C outside the program may.
+@extern
 fn reading(weight: Int & Range(1, 40)): Int {
   weigh(weight) * 10 + label("ab", 3)
 }
 
-// Nothing calls this, and the service doesn't export it.
+// Nothing calls this, and C outside the program can't.
 fn zeroed(): Int {
   0
+}
+
+// Other modules may use this, but none does, so it's left out too.
+@export
+fn spare(weight: Int & Range(1, 40)): Int {
+  weight + 5
 }
 
 fn run(): Unit {

@@ -37,8 +37,8 @@ not a C header file, such as the `program.h` Croft writes.
 A line above a declaration that starts with `@` and says something about
 it, such as `@export`. It can take arguments in brackets after its name,
 and each argument is a name, such as `limit` or `snake.tile`, or a literal.
-Croft knows six: [`@export`](#export), [`@io`](#io), [`@port`](#port),
-[`@adapter`](#adapter), [`@task`](#task) and `@signature` (see
+Croft knows seven: [`@export`](#export), [`@extern`](#extern), [`@io`](#io),
+[`@port`](#port), [`@adapter`](#adapter), [`@task`](#task) and `@signature` (see
 [Signature](#signature)). Any other is an error. A declaration can have
 several, one to a line, in any order:
 
@@ -64,6 +64,36 @@ struct Position {
 Anything without it is private to its module. A port needs it too before
 an adapter in another module can fill it, as `@adapter(snake.tile)` names
 `snake`'s `tile`.
+
+`@export` only says who may use a declaration. Every call to an exported
+function is still Croft the compiler can see, so it's built like any other
+function, and left out of `program.c` when nothing calls it. A function C
+outside the program calls needs [`@extern`](#extern).
+
+### Extern
+`@extern` on the line above a function lets C outside the program call it,
+such as a host's shim around a WebAssembly build or a test harness:
+
+```croft
+module worker
+
+@extern
+fn add(a: Int, b: Int): Int {
+  a + b
+}
+```
+
+An `@extern` function is always kept in `program.c`, under its C name
+(`worker_add` here), even when nothing in Croft calls it. C may pass it
+any number, so it takes each whole number as a `croft_int` and checks every
+argument itself. It goes on a function with a body and no type parameters,
+not on a `@port`, `@adapter`, `@signature` or `@task` function.
+
+`@extern` doesn't let other modules use the function: write `@export`
+above it too for that. When Croft calls it with arguments it has already
+checked, the C name becomes a small entry point that checks the arguments
+and calls a second version, and those Croft calls go straight to the
+second version without checking again.
 
 ### Import
 How a module brings in names another module exports: `import { Screen,

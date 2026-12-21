@@ -104,7 +104,7 @@
 
 (break_expression) @keyword
 
-; Decorators: `@export`, `@io`, `@port`, `@task`, `@signature` and
+; Decorators: `@export`, `@extern`, `@io`, `@port`, `@task`, `@signature` and
 ; `@adapter(snake.tile)`. The arguments are highlighted like any other code.
 (decorator "@" @attribute)
 (decorator name: (identifier) @attribute)

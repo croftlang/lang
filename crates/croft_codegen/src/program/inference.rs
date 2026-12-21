@@ -403,7 +403,8 @@ impl<'a> Generator<'a> {
     /// Whether every call to `function` is in sight, so its result and
     /// parameters get inferred sizes: a service's operation that its
     /// `export` doesn't list, or a context's function that its `export`
-    /// doesn't list (decisions 1a and 2a).
+    /// doesn't list (decisions 1a and 2a) and that isn't `@extern`, since C
+    /// outside the program may call that.
     pub fn is_private(&self, function: &Resolved) -> bool {
         // A function held as a value of a signature is called where it
         // can't be seen, so it keeps its declared sizes, as an exported one
@@ -417,7 +418,8 @@ impl<'a> Generator<'a> {
         }
 
         match function.kind {
-            SymbolKind::Operation | SymbolKind::Function => !self.is_exported(function),
+            SymbolKind::Operation => !self.is_exported(function),
+            SymbolKind::Function => !self.is_exported(function) && !self.is_extern(function),
             _ => false,
         }
     }
@@ -442,14 +444,14 @@ impl<'a> Generator<'a> {
         }
     }
 
-    /// Whether `function` is one the program's own contexts export, which C
-    /// outside the program may call. A standard context's or a package's
-    /// exports are for the Croft that uses them, so they don't count.
-    pub fn is_own_export(&self, function: &Resolved) -> bool {
-        let own = (self.program.contexts.get(&function.context))
-            .is_some_and(|context| !context.is_standard && context.package().is_none());
-
-        own && self.is_exported(function)
+    /// Whether `function` has `@extern` above it, so C outside the program
+    /// may call it, wherever it's declared. `@export` alone only lets other
+    /// modules use a function, and every call to it is in sight.
+    pub fn is_extern(&self, function: &Resolved) -> bool {
+        function.kind == SymbolKind::Function
+            && self
+                .function_decl(function)
+                .is_some_and(|decl| decl.has("extern"))
     }
 
     /// How many characters or values a string or `Bytes` of `ty` holds,

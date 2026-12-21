@@ -115,20 +115,15 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.closure_value(&name, signature, &captures)
     }
 
-    /// Calls `found`, which may be given a place its arguments read from
-    /// unless it can write its result in parts. A call that proves every
-    /// `Range` the function could leave out, or could check them itself, is
-    /// named with `renamed` (`PROVEN` or `CHECKED`, else empty) until every
-    /// call is written (see `program/proven_ranges.rs`).
+    /// Calls `found` as `name`, which may be given a place its arguments
+    /// read from unless it can write its result in parts.
     fn call_declared_to(
         &mut self,
         found: &Resolved,
-        (passed, renamed): (Vec<String>, &str),
+        (passed, name): (Vec<String>, String),
         result: &Type,
         into: Into<'_>,
     ) -> String {
-        let name = format!("{renamed}{}", c_name(found));
-
         if self.gen.made_in_parts(found) {
             return self.call_to(&name, passed, result, into);
         }
@@ -279,20 +274,29 @@ impl<'g, 'a> Writer<'g, 'a> {
             found,
         );
         let passed = self.pass_to(arguments, &parameters, found);
+        let inside = self.gen.inside_name(found);
 
-        let renamed = match (known, proven) {
-            (true, _) => KNOWN,
-            (false, true) => PROVEN,
+        // A call that proves every `Range` the function could leave out, or
+        // could check them itself, is named with `KNOWN`, `PROVEN` or
+        // `CHECKED` until every call is written (see
+        // `program/proven_ranges.rs`). One that can't prove them, to an
+        // `@extern` function with an entry point, calls the entry point,
+        // which checks them.
+        let name = match (known, proven) {
+            (true, _) => format!("{KNOWN}{inside}"),
+            (false, true) => format!("{PROVEN}{inside}"),
+            (false, false) if self.gen.has_entry_point(found) => c_name(found),
             (false, false) => {
                 let names: Vec<String> = (parameters.iter())
                     .map(|(name, _)| c_parameter(name))
                     .collect();
 
-                self.may_check_ranges(&c_name(found), &provable, &names, &passed)
+                let renamed = self.may_check_ranges(&inside, &provable, &names, &passed);
+                format!("{renamed}{inside}")
             }
         };
 
-        let passed = (passed, renamed);
+        let passed = (passed, name);
 
         let result = match self.gen.result_of(found) {
             Some(result) => self.gen.keep_bound(&result, ty),

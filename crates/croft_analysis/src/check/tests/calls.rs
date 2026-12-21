@@ -61,6 +61,24 @@ fn checks_what_an_import_brings_in_from_a_module() {
     assert_eq!(missing, ["module `dungeon` doesn't export `beep`"]);
 }
 
+/// `@extern` lets C outside the program call a function, but only
+/// `@export` lets another module use it.
+#[test]
+fn imports_an_extern_function_only_when_it_is_exported() {
+    let ledger = |decorators: &str| {
+        format!(
+            "module ledger\n{decorators}\nfn add(a: Int, b: Int): Int {{ a + b }}\n\n\
+             module till\nimport {{ add }} from ledger\nfn run(): Int {{ add(1, 2) }}\n"
+        )
+    };
+
+    assert_eq!(
+        errors(&ledger("@extern")),
+        ["module `ledger` doesn't export `add`"]
+    );
+    assert_eq!(errors(&ledger("@export @extern")), Vec::<String>::new());
+}
+
 #[test]
 fn calls_a_standard_port_from_its_standard_module() {
     let notes = "module notes\n\

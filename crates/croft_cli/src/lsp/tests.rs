@@ -81,6 +81,20 @@ fn an_io_function_shows_its_decorator() {
     assert!(hover.contains("fn with_food("), "{hover}");
 }
 
+/// An `@extern` function shows its decorator, since it says C outside the
+/// program calls it, while `@export` is left out.
+#[test]
+fn an_extern_function_shows_its_decorator() {
+    let worker = "module worker\n\n@export\n@extern\nfn add(a: Int, b: Int): Int {\n  a + b\n}\n\nfn main() {\n  let sum = add(1, 2)\n}\n";
+
+    let (session, folder) = scratch("extern", &[("worker.croft", worker)]);
+    let path = folder.0.join("worker.croft");
+    let state = session.project_for(&path).expect("checked");
+
+    let hover = hover_at(state, &path, "  let sum = add(1, 2)", "add");
+    assert!(hover.starts_with("```croft\n@extern\nfn add("), "{hover}");
+}
+
 #[test]
 fn a_function_goes_to_itself() {
     let (session, path) = checked("snake/play.croft", None);

@@ -15,6 +15,7 @@ pub(crate) mod constraints;
 pub(crate) mod copying;
 /// Writing values out for `debug`.
 mod debug;
+pub(crate) mod entry_points;
 /// Equality functions.
 mod equality;
 /// Functions, services and constraints.
@@ -105,6 +106,7 @@ impl<'a> Generator<'a> {
         self.made_in_parts.borrow_mut().clear();
         self.proven_ranges.borrow_mut().clear();
         self.checked_calls.borrow_mut().clear();
+        self.entry_points.borrow_mut().clear();
 
         let mut prototypes = Vec::new();
         let (defines, globals, mut init) = self.constants();
@@ -189,9 +191,9 @@ impl<'a> Generator<'a> {
         // Macros, the standard adapters' C, native C through what the
         // header gives it, and the runtime's `croft_fail` in a program with
         // tasks may call functions too, and so may C outside the program
-        // call any function the program's own contexts export.
+        // call any `@extern` function.
         let header_uses = unused::uses_in_prototypes(&prototypes);
-        let exported = self.exported_functions();
+        let exported = self.extern_functions();
 
         let failing = match self.has_task_slots() {
             true => format!("{}{}", tasks::FAIL[1], tasks::FAIL_STOP[1]),

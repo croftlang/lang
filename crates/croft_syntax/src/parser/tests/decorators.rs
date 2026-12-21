@@ -67,7 +67,7 @@ fn reports_decorators_written_wrongly() {
     let cases = [
         (
             "module m\n@pure\nfn f() { 1 }\n",
-            "there's no decorator `@pure`: they're `@export`, `@port`, `@adapter(...)`, `@signature`, `@task` and `@io`",
+            "there's no decorator `@pure`: they're `@export`, `@extern`, `@port`, `@adapter(...)`, `@signature`, `@task` and `@io`",
         ),
         ("module m\n@io(fast)\nfn f() { 1 }\n", "`@io` takes no arguments"),
         (
@@ -88,6 +88,62 @@ fn reports_decorators_written_wrongly() {
             "task `f` gives back nothing, so it has no result type",
         ),
         ("module m\n@io @io\nfn f() { 1 }\n", "`@io` is written twice here"),
+    ];
+
+    for (source, message) in cases {
+        assert_eq!(parse_error(source), message, "{source}");
+    }
+}
+
+#[test]
+fn reads_an_extern_function_with_or_without_export() {
+    let source = "module site\n@extern\nfn add(a: Int, b: Int): Int { a + b }\n\n@export @extern\nfn twice(a: Int): Int { a * 2 }\n";
+    let file = parse_ok(source);
+    let items = &only_context(&file).items;
+
+    let ContextItem::Function(add) = &items[0] else {
+        panic!("expected a function")
+    };
+
+    assert!(add.has("extern") && !add.has("export"));
+    assert_eq!(add.kind, FunctionKind::Function);
+
+    // `@extern` alone doesn't let other modules use it: only `@export` does.
+    assert!(matches!(&items[1], ContextItem::Function(twice) if twice.has("extern")));
+    assert!(matches!(&items[2], ContextItem::Export(_)));
+    assert_eq!(items.len(), 3);
+}
+
+#[test]
+fn reports_extern_where_c_cant_call_it() {
+    let cases = [
+        (
+            "module m\n@extern @port\nfn f(n: Int): Int\n",
+            "`@extern` can't go on a `@port` function: C outside the program can only call a plain function with a body, such as `fn f(...) { ... }`",
+        ),
+        (
+            "module m\n@extern\n@adapter(console.print)\nfn print(text: String) { Unit }\n",
+            "`@extern` can't go on an `@adapter` function: C outside the program can only call a plain function with a body, such as `fn print(...) { ... }`",
+        ),
+        (
+            "module m\n@signature @extern\nfn Handler(n: Int): Int\n",
+            "`@extern` can't go on a `@signature` function: C outside the program can only call a plain function with a body, such as `fn Handler(...) { ... }`",
+        ),
+        (
+            "module m\n@extern @task\nfn f(n: Int) { Unit }\n",
+            "`@extern` can't go on a `@task` function: C outside the program can only call a plain function with a body, such as `fn f(...) { ... }`",
+        ),
+        (
+            "module m\n@extern\nfn first<T>(items: List<T>): Option<T> { items.first() }\n",
+            "`@extern` function `first` can't have type parameters: C outside the program calls it by one C name, and a generic function has one for each type it's used with",
+        ),
+        ("module m\n@extern\nstruct Spot { x: Int }\n", "`@extern` goes on a `fn`"),
+        (
+            "module m\n@extern\nlet mut count: Int & Range(0, 9) = 0\n",
+            "`@extern` goes on a `fn`",
+        ),
+        ("module m\n@extern @extern\nfn f() { 1 }\n", "`@extern` is written twice here"),
+        ("module m\n@extern(c)\nfn f() { 1 }\n", "`@extern` takes no arguments"),
     ];
 
     for (source, message) in cases {

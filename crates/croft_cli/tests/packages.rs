@@ -8,7 +8,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 /// The package `money`: `Pricing` uses `Rates` by its plain name, and
-/// exports `refund`, which the shop never calls.
+/// exports `refund`, which the shop never calls. C outside the program may
+/// call its `audit`.
 const MONEY: [(&str, &str); 3] = [
     (
         "croft.toml",
@@ -20,7 +21,7 @@ const MONEY: [(&str, &str); 3] = [
     ),
     (
         "pricing.croft",
-        "module pricing\n\nimport { rate } from rates\n\n@export\nstruct Price { pence: Int }\n\n@export\nfn price(count: Int): Price { Price { pence: count * rate() } }\n\n@export\nfn refund(price: Price): Int { 0 - price.pence }\n",
+        "module pricing\n\nimport { rate } from rates\n\n@export\nstruct Price { pence: Int }\n\n@export\nfn price(count: Int): Price { Price { pence: count * rate() } }\n\n@export\nfn refund(price: Price): Int { 0 - price.pence }\n\n@extern\nfn audit(pence: Int): Int { pence * 2 }\n",
     ),
 ];
 
@@ -95,7 +96,8 @@ fn has_c_compiler() -> bool {
 /// The package's contexts are built into the program, and their C names
 /// start with the package's prefix. A function the package exports that
 /// the program never calls is left out: a package's exports are for the
-/// Croft that uses it.
+/// Croft that uses it. Its `@extern` function is kept for C outside the
+/// program, as one in the program's own modules is.
 #[test]
 fn runs_a_program_with_a_package_beside_it() {
     if !has_c_compiler() {
@@ -115,6 +117,10 @@ fn runs_a_program_with_a_package_beside_it() {
     assert!(c.contains("money_pricing_price"), "{c}");
     assert!(c.contains("money_rates_rate"), "{c}");
     assert!(!c.contains("money_pricing_refund"), "{c}");
+    assert!(
+        c.contains("void money_pricing_audit(croft_int p_pence, croft_int *out)"),
+        "{c}"
+    );
 
     fs::remove_dir_all(root).ok();
 }

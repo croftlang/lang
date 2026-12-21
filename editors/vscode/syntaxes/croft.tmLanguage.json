@@ -86,7 +86,7 @@
       ]
     },
     "decorators": {
-      "comment": "`@export`, `@io`, `@port`, `@task`, `@signature` or `@adapter(snake.tile)` on the line above a declaration. Its arguments are highlighted as code.",
+      "comment": "`@export`, `@extern`, `@io`, `@port`, `@task`, `@signature` or `@adapter(snake.tile)` on the line above a declaration. Its arguments are highlighted as code.",
       "match": "(@)\\s*([A-Za-z_]\\w*)",
       "name": "meta.decorator.croft",
       "captures": {
