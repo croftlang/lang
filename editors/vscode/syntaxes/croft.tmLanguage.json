@@ -106,7 +106,7 @@
           }
         },
         {
-          "match": "\\b(struct|enum)\\s+([A-Z]\\w*)",
+          "match": "\\b(struct|enum|error)\\s+([A-Z]\\w*)",
           "captures": {
             "1": { "name": "storage.type.croft" },
             "2": { "name": "entity.name.type.croft" }
@@ -157,7 +157,7 @@
       ]
     },
     "spreads": {
-      "comment": "`..` in a copy `{ ..game, snake }`, a pattern `HitWall { .. }` or an enum `..HitWall`: everything from what follows, or the fields a pattern skips. It comes before members, so the name after it isn't a field.",
+      "comment": "`..` in a copy `{ ..game, snake }`, a pattern `HitWall { .. }`, an enum `..Direction` or an error `..HitWall`: everything from what follows, or the fields a pattern skips. It comes before members, so the name after it isn't a field.",
       "match": "\\.\\.",
       "name": "keyword.operator.spread.croft"
     },
@@ -189,7 +189,7 @@
       "patterns": [
         {
           "name": "storage.type.croft",
-          "match": "\\b(struct|enum|const|constraint|invariant|fn)\\b"
+          "match": "\\b(struct|enum|error|const|constraint|invariant|fn)\\b"
         },
         { "name": "keyword.control.import.croft", "match": "\\bimport\\b" },
         { "name": "keyword.control.croft", "match": "\\b(if|match|loop|break|spawn|or)\\b" },
