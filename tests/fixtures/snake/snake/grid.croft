@@ -22,9 +22,11 @@ enum Direction { Up, Down, Left, Right }
 fn next_to(position: Position, direction: Direction): Option<Position> {
   let column = position.column + across(direction)
   let row = position.row + down(direction)
+
   if column < 0 || column > LAST_COLUMN || row < 0 || row > LAST_ROW {
     None
   }
+
   Some(Position { column, row })
 }
 

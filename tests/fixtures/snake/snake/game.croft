@@ -31,9 +31,11 @@ fn steer(game: Game, direction: Direction): Game {
 @export
 fn tick(game: Game): Result<Game, Crash> {
   let moved = move(game.snake)?
+
   if is_food(game.food, head(moved)) {
     Ok({ ..game, snake: grow(moved), food: None, score: game.score + 1 })
   }
+
   Ok({ ..game, snake: moved })
 }
 
@@ -42,12 +44,15 @@ fn tile_at(game: Game, position: Position): Tile {
   if head(game.snake) == position {
     Tile.Head
   }
+
   if game.snake.body.contains(position) {
     Tile.Body
   }
+
   if is_food(game.food, position) {
     Tile.Food
   }
+
   Tile.Empty
 }
 

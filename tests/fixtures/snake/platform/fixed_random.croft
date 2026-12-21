@@ -8,8 +8,10 @@ let mut numbers: List<Int> & Length(0, 8) = [3, 4, 0, 0, 8, 5]
 fn between(low: Int, high: Int): Int {
   let next = numbers.first().unwrap_or(low)
   numbers = numbers.drop(1) + [next]
+
   if next < low || next > high {
     low
   }
+
   next
 }

@@ -49,6 +49,7 @@ fn turn(snake: Snake, direction: Direction): Snake {
   if direction == opposite(snake.heading) {
     snake
   }
+
   { ..snake, heading: direction }
 }
 
@@ -58,9 +59,11 @@ fn move(snake: Snake): Result<Snake, Crash> {
   let from = head(snake)
   let next = next_to(from, snake.heading) or HitWall { at: from }
   let kept = tail_kept(snake)
+
   if kept.contains(next) {
     Err(HitSelf { at: next })
   }
+
   Ok(Snake { body: [next] + kept, heading: snake.heading, growing: max(snake.growing - 1, 0) })
 }
 
@@ -70,6 +73,7 @@ fn tail_kept(snake: Snake): List<Position> {
   if snake.growing > 0 {
     snake.body
   }
+
   snake.body.take(snake.body.length() - 1)
 }
 
