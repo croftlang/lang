@@ -113,14 +113,16 @@ impl<'de> Visitor<'de> for MachineVisitor {
     }
 }
 
-/// One package in `[dependencies]`, as written.
+/// One package in `[dependencies]`, as written: a local folder's `path`, or
+/// a `git` address with the `version` to fetch.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawDependency {
     path: Option<Spanned<String>>,
-    /// Kept only to say that packages can't be fetched with git yet.
+    /// The address of the repository the package is fetched from.
     git: Option<Spanned<String>>,
-    /// Kept only to say that packages can't be fetched with git yet.
+    /// The version to fetch from `git`, such as `"0.1.0"`, tagged `v0.1.0`
+    /// there.
     version: Option<Spanned<String>>,
 }
 
