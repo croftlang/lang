@@ -7,7 +7,7 @@ use croft_analysis::{DEFAULT_MANIFEST_SOURCE, MANIFEST_FILE};
 use croft_syntax::{Diagnostic, SourceId};
 use serde::{Deserialize, Serialize};
 
-/// What to call a program with no `croft.toml` and no domain, as the
+/// What to call a program with no `croft.toml`, as the
 /// `croft` command does when it has no folder or file name to go by.
 const FALLBACK_NAME: &str = "program";
 
@@ -77,7 +77,7 @@ struct Response {
     /// request that isn't JSON or a target that doesn't exist.
     error: Option<String>,
     /// For `check`: how many contexts the program declares, leaving out
-    /// its domain and the standard contexts.
+    /// the standard contexts.
     #[serde(skip_serializing_if = "Option::is_none")]
     contexts: Option<usize>,
     /// For `compile`: the target the C was written for.
@@ -191,7 +191,7 @@ fn check(sources: &[Source]) -> Response {
     };
 
     let contexts = (program.contexts.values())
-        .filter(|context| !context.is_domain && !context.is_standard)
+        .filter(|context| !context.is_standard)
         .count();
 
     Response {

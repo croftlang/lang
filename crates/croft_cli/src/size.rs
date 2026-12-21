@@ -310,23 +310,12 @@ fn program(report: &SizeReport, whole: &Whole, style: Style) -> String {
     table.render(style) + &notes
 }
 
-/// Each aggregate, entity and value, with what a stored aggregate takes
-/// when the program has any.
+/// Each value and the bytes it takes in memory.
 fn types(report: &SizeReport, style: Style) -> String {
-    let stored = report.types.iter().any(|ty| ty.stored.is_some());
-
-    let mut columns = vec![("Types", Align::Left), ("In memory", Align::Right)];
-
-    if stored {
-        columns.push(("Stored", Align::Right));
-    }
-
-    let mut table = Table::new(&columns);
+    let mut table = Table::new(&[("Types", Align::Left), ("In memory", Align::Right)]);
 
     for ty in &report.types {
-        let mut cells = vec![ty.name.clone(), ty.in_memory.to_string()];
-        cells.extend(ty.stored.map(|bytes| bytes.to_string()));
-        table.row(cells);
+        table.row(vec![ty.name.clone(), ty.in_memory.to_string()]);
     }
 
     table.render(style)
@@ -512,12 +501,10 @@ mod tests {
                 TypeSize {
                     name: "Shop.Shelf".to_string(),
                     in_memory: 1200,
-                    stored: Some(904),
                 },
                 TypeSize {
                     name: "Shop.Price".to_string(),
                     in_memory: 4,
-                    stored: None,
                 },
             ],
             frames: vec![FrameSize {
@@ -590,8 +577,8 @@ Stack free       1680
 Code and static data are measured by building with `m68k-atari-mint-gcc`, and include the C library.
 Deepest stack: main > Shop_restock. It counts the variables in each function, but not return addresses.
 
-Types        In memory   Stored
-Shop.Shelf        1200      904
+Types        In memory
+Shop.Shelf        1200
 Shop.Price           4
 
 Largest stack frames   Bytes

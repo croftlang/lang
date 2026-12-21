@@ -89,15 +89,6 @@ pub fn check_target(program: &Program, target: &str, rules: Rules) -> Checked {
         };
     }
 
-    let errors = croft_codegen::Generator::storage_rules(program, target);
-
-    if !errors.is_empty() {
-        return Checked {
-            generated: None,
-            errors,
-        };
-    }
-
     let (files, report) = match croft_codegen::generate_with_report(program, target) {
         Ok(generated) => generated,
         Err(message) => return Checked::failed(message),
@@ -160,7 +151,9 @@ pub fn target_program<'p>(
 /// targets. Each target is checked on a thread of its own. A rule about
 /// one place in the source is reported there; one about the whole program,
 /// such as the stack, at the target's name in `croft.toml`, or at the
-/// domain when there's no croft.toml.
+/// first context when there's no croft.toml. A target with no `main` has
+/// nothing to run, so only the rules that read the program are applied to
+/// it: checking doesn't need a `main`, and building says to add one.
 pub fn diagnostics(program: &Program, only: Option<&str>, rules: Rules) -> Vec<Diagnostic> {
     let Some(manifest) = &program.manifest else {
         return Vec::new();
@@ -177,6 +170,11 @@ pub fn diagnostics(program: &Program, only: Option<&str>, rules: Rules) -> Vec<D
         let running: Vec<_> = (targets.into_iter())
             .map(|target| {
                 let name = target.name.name.as_str();
+
+                let rules = match target.main {
+                    Some(_) => rules,
+                    None => Rules::WithoutC,
+                };
 
                 // As much stack as the main thread has, so code nested as
                 // deep as the parser allows is written as it is there.
@@ -209,8 +207,8 @@ pub fn diagnostics(program: &Program, only: Option<&str>, rules: Rules) -> Vec<D
 }
 
 /// Where a rule about the whole program on `target` is reported: the
-/// target's name in `croft.toml`, or the domain's name when the target is
-/// the one a project without croft.toml gets.
+/// target's name in `croft.toml`, or the name of the first context when the
+/// target is the one a project without croft.toml gets.
 fn whole_program(program: &Program, target: &TargetConfig) -> Span {
     let span = target.name.span;
 
@@ -218,5 +216,5 @@ fn whole_program(program: &Program, target: &TargetConfig) -> Span {
         return span;
     }
 
-    (program.domains.first()).map_or(span, |domain| domain.name.span)
+    program.first_context().unwrap_or(span)
 }

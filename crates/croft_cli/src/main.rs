@@ -29,7 +29,7 @@ use crate::targets::Rules;
 
 /// The help text, listing every command.
 const USAGE: &str = "\
-croft - a domain language that compiles to portable C
+croft - a pure functional language with checked constraints that compiles to portable C
 
 Usage:
     croft check [path] [--target <name>]
@@ -157,21 +157,12 @@ fn check(arguments: &[String]) -> Result<(), String> {
         return Err(String::new());
     }
 
-    let contexts = program
-        .contexts
-        .values()
-        .filter(|c| !c.is_domain && !c.is_standard)
-        .count();
+    let contexts = program.contexts.values().filter(|c| !c.is_standard).count();
 
     let files = project.files.len();
 
-    let domain = program
-        .domains
-        .first()
-        .map_or(String::new(), |d| format!("domain {} with ", d.name.name));
-
     println!(
-        "Checked {files} file{}: {domain}{contexts} context{}, no errors",
+        "Checked {files} file{}: {contexts} context{}, no errors",
         plural(files),
         plural(contexts)
     );
