@@ -1,6 +1,6 @@
-//! The arguments of the constraints on parameters. One can name another
-//! parameter, `high: Int where AtLeast(low)`, so each is checked as an
-//! expression with the parameters in scope, like a contract line.
+//! The arguments of the constraints on parameters. One can name a
+//! parameter before it, `high: Int & AtLeast(low)`, so each is checked as
+//! an expression with the parameters in scope.
 
 use croft_syntax::ast::{ConstraintUse, Expr, Parameter};
 
@@ -14,13 +14,57 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
     /// Checks the arguments of each parameter's constraints against the
     /// types the constraint takes. The parameters must be bound already.
     pub(super) fn check_constraint_arguments(&mut self, parameters: &[Parameter]) {
-        for parameter in parameters {
+        for (index, parameter) in parameters.iter().enumerate() {
             let ty = self.checker.parameter_type(&self.scope, parameter);
 
             for constraint in &parameter.constraints {
+                if self.reads_later_parameter(constraint, parameter, &parameters[index..]) {
+                    continue;
+                }
+
                 self.check_arguments_of(constraint, &ty);
             }
         }
+    }
+
+    /// Reports a constraint on `parameter` that reads it or a parameter
+    /// after it, among `from_here`: a parameter's constraints read only the
+    /// parameters before it, which are checked first.
+    fn reads_later_parameter(
+        &mut self,
+        constraint: &ConstraintUse,
+        parameter: &Parameter,
+        from_here: &[Parameter],
+    ) -> bool {
+        let mut names = Vec::new();
+
+        for argument in &constraint.arguments {
+            names_in(argument, &mut names);
+        }
+
+        let Some(read) = names
+            .iter()
+            .find(|name| from_here.iter().any(|p| p.name.name == **name))
+        else {
+            return false;
+        };
+
+        let message = match *read == parameter.name.name {
+            true => format!(
+                "`{}` on `{read}` reads `{read}` itself: a parameter's constraints read only the \
+                 parameters before it",
+                constraint.text()
+            ),
+            false => format!(
+                "`{}` on `{}` reads `{read}`, which comes after it: a parameter's constraints \
+                 read only the parameters before it, so put `{read}` first",
+                constraint.text(),
+                parameter.name.name
+            ),
+        };
+
+        self.error(message, constraint.name.span());
+        true
     }
 
     /// Checks that `constraint` checks values of type `ty`, the value it is

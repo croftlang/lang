@@ -1,7 +1,8 @@
 //! `match`, written as a chain of `if`s so a `break` inside an arm still
 //! ends the loop around it. A last arm of `_` is the final `else`. A
 //! pattern inside another's brackets or braces adds its own test with `&&`.
-//! A whole number is tested with `==`.
+//! A whole number is tested with `==`, and a struct only by the patterns
+//! for its fields.
 
 use croft_analysis::symbols::SymbolKind;
 use croft_analysis::Type;
@@ -271,6 +272,19 @@ impl<'g, 'a> Writer<'g, 'a> {
                     (**error).clone(),
                 )],
             ),
+            // A struct is matched on its fields alone.
+            Type::Named(owner) if owner.kind == SymbolKind::Value => {
+                let owner = owner.clone();
+
+                let fields = (self.field_types(&owner).into_iter())
+                    .map(|(f, t)| {
+                        let c = self.read_field(Some(&owner), subject, &f);
+                        (f, c, t)
+                    })
+                    .collect();
+
+                ("1".to_string(), fields)
+            }
             Type::Named(owner) => {
                 let variants = self.gen.variants(owner);
 

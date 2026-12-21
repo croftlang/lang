@@ -250,8 +250,8 @@ impl<'a> Checker<'a> {
             .collect()
     }
 
-    /// The error side of a written `Result` is an error type, such as an
-    /// `error`, an enum of errors or `Cargo.Error`. A type parameter, and a
+    /// The error side of a written `Result` is an error type: a struct or an
+    /// enum, which the program then uses as an error. A type parameter, and a
     /// name that doesn't resolve, which was already reported, are left alone.
     /// So is a type argument an instance worked out for itself, which has no
     /// place in the source: the type it was worked out from is checked where
@@ -268,8 +268,10 @@ impl<'a> Checker<'a> {
             return;
         }
 
-        let is_error = match self.lower_type(scope, error) {
-            Type::Named(named) => self.is_error_type(&named),
+        let lowered = self.lower_type(scope, error);
+
+        let is_error = match &lowered {
+            Type::Named(named) => self.is_error_type(named),
             Type::Unknown | Type::Errors(_) => true,
             _ => false,
         };
@@ -278,12 +280,45 @@ impl<'a> Checker<'a> {
             return;
         }
 
-        let message = format!(
-            "`{}` isn't an error, so it can't be the error side of a `Result`",
-            error.text()
-        );
+        let written = error.text();
+
+        let message = match self.struct_kept_from_errors(&lowered) {
+            Some(reason) => format!(
+                "`{written}` can't be the error side of a `Result` while it {reason}"
+            ),
+            None => format!(
+                "`{written}` can't be the error side of a `Result`: an error is a struct with \
+                 fields or an enum, such as `struct Failed {{ reason: String }}`"
+            ),
+        };
 
         self.error(message, span);
+    }
+
+    /// Why a struct the program uses as an error can't be one, when `ty`
+    /// is such a struct: it holds one value, has type parameters or has an
+    /// invariant.
+    fn struct_kept_from_errors(&self, ty: &Type) -> Option<&'static str> {
+        let Type::Named(named) = ty else {
+            return None;
+        };
+
+        let context = self.program.contexts.get(&named.context)?;
+        let value = (context.values.iter()).find(|value| value.name.name == named.name)?;
+
+        if value.single {
+            return Some("holds one value: give it named fields, as in `struct Failed { code: Int }`");
+        }
+
+        if !value.type_parameters.is_empty() {
+            return Some("has type parameters: write an error struct for each use");
+        }
+
+        if !value.invariants.is_empty() {
+            return Some("has an invariant: an error is checked by its fields' own constraints");
+        }
+
+        None
     }
 
     /// `Decimal<2>`: the places must be given, from 1 to `MAX_PLACES`. The
