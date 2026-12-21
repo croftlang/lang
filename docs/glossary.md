@@ -982,7 +982,7 @@ short.
 
 ### Environment
 The port in `std.console` that reads the program's environment variables:
-`environment("HOME")` gives an `Option<String>`, None when the variable
+`environment_variable("HOME")` gives an `Option<String>`, None when the variable
 isn't set. Every target fills it, through C's `getenv`; targets without
 environment variables give None. A value longer than a string stops the
 program rather than being cut short.
