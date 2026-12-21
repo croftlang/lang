@@ -1,4 +1,4 @@
-/* Calls the functions the unused_operations program exports, which nothing
+/* Calls the unused_operations program's `@extern` functions, which nothing
    in the program calls, as C outside a program may. The test checks they're
    still in program.c and give what they should. Given an argument, it calls
    one with an argument that doesn't fit its parameter, which the function

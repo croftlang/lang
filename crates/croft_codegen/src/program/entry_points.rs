@@ -1,23 +1,23 @@
-//! C entry points for exported functions. C outside the program, such as a
-//! host's shim around a WebAssembly build, calls a function the program's
-//! own modules export by its C name, with any number, so that function has
-//! to check every argument and take each whole number as a `croft_int`.
-//! Calls inside the program don't need either: they can prove a parameter's
-//! `Range` and pass a narrower type (see `proven_ranges.rs`).
+//! C entry points for `@extern` functions. C outside the program, such as
+//! a host's shim around a WebAssembly build, calls an `@extern` function by
+//! its C name, with any number, so that function has to check every
+//! argument and take each whole number as a `croft_int`. Calls inside the
+//! program don't need either: they can prove a parameter's `Range` and pass
+//! a narrower type (see `proven_ranges.rs`).
 //!
-//! So an exported function whose calls could prove some of its checks is
+//! So an `@extern` function whose calls could prove some of its checks is
 //! written twice. The version Croft calls is named `croft_inside_` and its
 //! C name, and is written like any other function. The entry point keeps
-//! the exported name and the whole-number signature, checks every
-//! argument, and calls the inside version, which counts as a call that
-//! proves and knows everything.
+//! the C name and the whole-number signature, checks every argument, and
+//! calls the inside version, which counts as a call that proves and knows
+//! everything.
 //!
 //! A call in Croft that can't prove those checks calls the entry point,
 //! which makes them. When the inside version still checks its arguments
 //! once every call is written, or nothing but the entry point calls it,
-//! the entry point gains nothing. Then `settle_proven_ranges` takes it out and gives the inside
-//! version back its exported name, so the C is what it would be without
-//! one.
+//! the entry point gains nothing. Then `settle_proven_ranges` takes it out
+//! and gives the inside version back the C name, so the C is what it would
+//! be without one.
 
 use croft_analysis::types::Resolved;
 use croft_analysis::Type;
@@ -26,17 +26,17 @@ use super::proven_ranges::KNOWN;
 use crate::names::{c_name, c_parameter};
 use crate::Generator;
 
-/// What the version of an exported function that Croft calls is named,
+/// What the version of an `@extern` function that Croft calls is named,
 /// before its C name. No Croft name gives a C name starting this way.
 pub const INSIDE: &str = "croft_inside_";
 
-/// An exported function's C entry point.
+/// An `@extern` function's C entry point.
 #[derive(Clone, Debug)]
 pub struct EntryPoint {
     /// The C name of the version Croft calls.
     pub inside: String,
-    /// The exported C name, which the entry point has.
-    pub exported: String,
+    /// The function's own C name, which the entry point has.
+    pub outside: String,
     /// The entry point, as C.
     pub text: String,
     /// Its prototype.
@@ -55,10 +55,10 @@ impl<'a> Generator<'a> {
         }
     }
 
-    /// Whether `found` is exported from the program's own modules and has
-    /// checks a call could prove, so calls in Croft may skip them.
+    /// Whether `found` is `@extern` and has checks a call could prove, so
+    /// calls in Croft may skip them.
     pub(crate) fn has_entry_point(&self, found: &Resolved) -> bool {
-        if !self.is_own_export(found) {
+        if !self.is_extern(found) {
             return false;
         }
 
@@ -77,8 +77,8 @@ impl<'a> Generator<'a> {
         check: Option<String>,
         prototypes: &mut Vec<String>,
     ) -> String {
-        let exported = c_name(found);
-        let signature = self.signature(&exported, &[], parameters, Some(result));
+        let outside = c_name(found);
+        let signature = self.signature(&outside, &[], parameters, Some(result));
 
         let mut passed: Vec<String> = (parameters.iter())
             .map(|(name, _)| c_parameter(name))
@@ -100,7 +100,7 @@ impl<'a> Generator<'a> {
 
         self.entry_points.borrow_mut().push(EntryPoint {
             inside: inside.to_string(),
-            exported,
+            outside,
             text: text.clone(),
             prototype,
         });

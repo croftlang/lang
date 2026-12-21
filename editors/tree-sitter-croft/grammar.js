@@ -97,7 +97,8 @@ module.exports = grammar({
     ),
 
     // A declaration with decorator lines above it. `@export` makes it visible
-    // outside its module, `@io` lets a function reach ports and module state,
+    // outside its module, `@extern` lets C outside the program call a
+    // function, `@io` lets a function reach ports and module state,
     // `@port` makes a function with no body a port, `@adapter(snake.tile)`
     // fills one, `@task` lets `spawn` start a function, and `@signature`
     // makes a function with no body a function type. The compiler checks the

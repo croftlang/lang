@@ -177,6 +177,45 @@ fn an_exported_functions_result_is_what_its_body_gives_back() {
     fs::remove_dir_all(folder).ok();
 }
 
+/// An `@extern` function keeps its declared sizes as an exported one does,
+/// though no other module may use it: C outside the program may call it
+/// with any string, so its callers in Croft aren't what sized it.
+#[test]
+fn an_extern_functions_sizes_are_not_inferred_from_its_calls() {
+    let folder = std::env::temp_dir().join(format!("croft_extern_{}", std::process::id()));
+    fs::create_dir_all(&folder).unwrap();
+
+    fs::write(
+        folder.join("croft.toml"),
+        "[package]\nname = \"outside\"\n\n[target.test]\nmain = \"ports.run\"\n",
+    )
+    .unwrap();
+
+    let source = "module ports\n\n\
+                  import { print } from std.console\n\n\
+                  @extern\n\
+                  fn notice(text: String): String { text }\n\n\
+                  fn run() { print(notice(\"Quiet\")) }\n";
+
+    fs::write(folder.join("main.croft"), source).unwrap();
+
+    let program = check_program(&folder);
+    let sizes = value_sizes(&program, "test").expect("sizes");
+
+    let span = Span {
+        source: croft_syntax::SourceId(0),
+        line: 6,
+        column: 11,
+    };
+
+    let size = sizes.get(span).cloned().expect("the parameter's size");
+
+    assert_ne!(size.from, SizeSource::Inferred, "{size:?}");
+    assert_ne!(size.holds, Some(Holds::Characters(5)), "{size:?}");
+
+    fs::remove_dir_all(folder).ok();
+}
+
 /// A value whose inferred size is more than any string holds on the
 /// target, its `max_length`, is a build error naming it and the `Length` to
 /// give it. On a desktop target, whose `max_length` is the largest `Int`,

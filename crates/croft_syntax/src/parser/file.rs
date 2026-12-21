@@ -17,7 +17,15 @@ use crate::span::Diagnostic;
 use crate::token::TokenKind;
 
 /// Every decorator Croft knows.
-const DECORATORS: [&str; 6] = ["export", "port", "adapter", "signature", "task", "io"];
+const DECORATORS: [&str; 7] = [
+    "export",
+    "extern",
+    "port",
+    "adapter",
+    "signature",
+    "task",
+    "io",
+];
 
 /// The decorators that say what a function is. A function has at most one.
 const FUNCTION_KINDS: [&str; 4] = ["port", "adapter", "signature", "task"];
@@ -210,8 +218,8 @@ impl Parser {
 
             if !DECORATORS.contains(&name.name.as_str()) {
                 let message = format!(
-                    "there's no decorator `@{}`: they're `@export`, `@port`, `@adapter(...)`, \
-                     `@signature`, `@task` and `@io`",
+                    "there's no decorator `@{}`: they're `@export`, `@extern`, `@port`, \
+                     `@adapter(...)`, `@signature`, `@task` and `@io`",
                     name.name
                 );
 
@@ -272,6 +280,10 @@ impl Parser {
         }
 
         let name = &function.name.name;
+
+        if let Some(error) = misplaced_extern(&function, &kinds) {
+            return Err(error);
+        }
 
         if function.has("signature") {
             function.kind = FunctionKind::Signature;
@@ -464,4 +476,42 @@ pub fn is_module_name(name: &str) -> bool {
 /// Whether `kind` is the identifier `word`.
 fn is_word(kind: &TokenKind, word: &str) -> bool {
     matches!(kind, TokenKind::Identifier(name) if name == word)
+}
+
+/// The error for `@extern` on a function C outside the program can't call
+/// by one C name: a port, adapter, named signature or task, which have no
+/// body of their own for it to call or run some other way, or a generic
+/// function, which is written once for each type it's used with.
+fn misplaced_extern(
+    function: &crate::ast::FunctionDecl,
+    kinds: &[&Decorator],
+) -> Option<Diagnostic> {
+    let decorator = function.decorator("extern")?;
+    let name = &function.name.name;
+
+    if let Some(kind) = kinds.first() {
+        let kind = &kind.name.name;
+        let article = match kind.as_str() {
+            "adapter" => "an",
+            _ => "a",
+        };
+
+        let message = format!(
+            "`@extern` can't go on {article} `@{kind}` function: C outside the program can only \
+             call a plain function with a body, such as `fn {name}(...) {{ ... }}`"
+        );
+
+        return Some(Diagnostic::new(message, decorator.name.span));
+    }
+
+    if !function.type_parameters.is_empty() {
+        let message = format!(
+            "`@extern` function `{name}` can't have type parameters: C outside the program \
+             calls it by one C name, and a generic function has one for each type it's used with"
+        );
+
+        return Some(Diagnostic::new(message, function.name.span));
+    }
+
+    None
 }

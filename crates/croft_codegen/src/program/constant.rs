@@ -47,7 +47,7 @@ impl<'a> Generator<'a> {
 
             // A module of adapters the target doesn't list isn't started by
             // the program it builds, but its other functions can still be
-            // kept, such as an exported one reading its `let mut`. So that
+            // kept, such as an `@extern` one reading its `let mut`. So that
             // `let mut` is a `static` the unused C is trimmed of, unless a
             // kept function names it, and it's set by a function of its own,
             // which `croft_init` calls only when it's kept.
@@ -477,8 +477,8 @@ mod tests {
 
     /// The `program.c` the `desktop` target builds from a root module and
     /// a module of adapters, `recording`, which only the `test` target
-    /// lists, with `exported` written in the adapters' module.
-    fn desktop_c(exported: &str) -> String {
+    /// lists, with `written` in the adapters' module.
+    fn desktop_c(written: &str) -> String {
         let root = "import { print } from std.console\n\
                     fn main() {\n  print(\"hi\")\n}\n";
 
@@ -487,7 +487,7 @@ mod tests {
              let mut printed: Int = 0\n\
              @adapter(std.console.print)\n\
              fn print(text: String) {{\n  printed = printed + 1\n}}\n\
-             {exported}"
+             {written}"
         );
 
         let files = vec![
@@ -513,8 +513,8 @@ mod tests {
     /// A module's `let mut` is kept when a kept function reads it, even in
     /// a module of adapters the target doesn't list.
     #[test]
-    fn keeps_a_let_mut_an_exported_function_reads() {
-        let c = desktop_c("@export\n@io\nfn count(): Int {\n  printed\n}\n");
+    fn keeps_a_let_mut_an_extern_function_reads() {
+        let c = desktop_c("@extern\n@io\nfn count(): Int {\n  printed\n}\n");
 
         assert!(c.contains("static croft_"), "{c}");
         assert!(c.contains("recording_printed ="), "{c}");
@@ -530,7 +530,7 @@ mod tests {
     fn starts_a_kept_let_mut_that_croft_init_sets() {
         let kept = desktop_c(
             "let mut seen: List<Int> & Length(0, 4) = [1, 2]\n\
-             @export\n@io\nfn first(): Int {\n  seen.length()\n}\n",
+             @extern\n@io\nfn first(): Int {\n  seen.length()\n}\n",
         );
 
         assert!(

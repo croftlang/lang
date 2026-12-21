@@ -17,9 +17,9 @@
 //! value, from `main`, by a call that doesn't prove them) keeps its whole
 //! check, at no cost to the calls that proved theirs.
 //!
-//! C outside the program may call a function the program's own modules
-//! export with any number, so its exported C name always checks every
-//! argument and takes each whole number as a `croft_int`. When calls could
+//! C outside the program may call an `@extern` function with any number,
+//! so its C name always checks every argument and takes each whole number
+//! as a `croft_int`. When calls could
 //! prove some of its checks, that name is a thin entry point and Croft
 //! calls a version written as this file says (see `entry_points.rs`).
 //!
@@ -187,7 +187,7 @@ impl<'a> Generator<'a> {
     /// call could prove, by parameter: each one's place among the
     /// parameters and every such `Range` it has. Only plain functions and
     /// operations count: a task's arguments are checked
-    /// in steps, and a constraint's where it's used. An exported function
+    /// in steps, and a constraint's where it's used. An `@extern` function
     /// with any gets an entry point that checks them for C outside the
     /// program (see `entry_points.rs`).
     pub fn provable_ranges(&self, found: &Resolved) -> Vec<(usize, Vec<Span>)> {
@@ -601,9 +601,9 @@ impl<'a> Generator<'a> {
     /// those parameters in narrower C types, in its definition and in its
     /// prototype among `prototypes`. Calls renamed for proving or checking
     /// them call the function by its own name again, and a check function
-    /// nothing calls any more isn't written. An exported function's entry
+    /// nothing calls any more isn't written. An `@extern` function's entry
     /// point that gains nothing is taken out, and the version Croft calls
-    /// gets the exported name back (see `entry_points.rs`).
+    /// gets the C name back (see `entry_points.rs`).
     pub fn settle_proven_ranges(&self, written: &mut [&mut String], prototypes: &mut Vec<String>) {
         let checks = std::mem::take(&mut *self.proven_ranges.borrow_mut());
         let calls = std::mem::take(&mut *self.checked_calls.borrow_mut());
@@ -644,7 +644,7 @@ impl<'a> Generator<'a> {
 
             let left_out = others == 0 && ((proven + known > 0 && checking == 0) || calls_check);
 
-            // An exported function's entry point makes one known call. It's
+            // An `@extern` function's entry point makes one known call. It's
             // worth keeping only when the version Croft calls leaves out
             // checks, and Croft calls it too.
             let entry = entries.iter().find(|entry| entry.inside == check.function);
@@ -655,7 +655,7 @@ impl<'a> Generator<'a> {
                 merged.push(entry);
 
                 let held = texts.iter_mut().find(|text| text.contains(&entry.text));
-                debug_assert!(held.is_some(), "no entry point {}", entry.exported);
+                debug_assert!(held.is_some(), "no entry point {}", entry.outside);
 
                 if let Some(text) = held {
                     **text = text.replacen(&entry.text, "", 1);
@@ -778,11 +778,11 @@ impl<'a> Generator<'a> {
 
         for entry in merged {
             for text in texts.iter_mut() {
-                **text = renamed(text, &entry.inside, &entry.exported);
+                **text = renamed(text, &entry.inside, &entry.outside);
             }
 
             for prototype in prototypes.iter_mut() {
-                *prototype = renamed(prototype, &entry.inside, &entry.exported);
+                *prototype = renamed(prototype, &entry.inside, &entry.outside);
             }
         }
 

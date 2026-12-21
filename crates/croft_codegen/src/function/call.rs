@@ -280,7 +280,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         // could check them itself, is named with `KNOWN`, `PROVEN` or
         // `CHECKED` until every call is written (see
         // `program/proven_ranges.rs`). One that can't prove them, to an
-        // exported function with an entry point, calls the entry point,
+        // `@extern` function with an entry point, calls the entry point,
         // which checks them.
         let name = match (known, proven) {
             (true, _) => format!("{KNOWN}{inside}"),
