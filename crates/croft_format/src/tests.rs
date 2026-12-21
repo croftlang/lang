@@ -52,7 +52,7 @@ fn keeps_format_codes_as_written() {
 fn leaves_the_lines_of_a_string_alone() {
     let source = "module a\nfn f(name: String): String = {\nlet text = \"Dear {name},\n    thanks for {  name  }.\n  \\\"Bye\\\"\nBye\"\n      text\n}\n";
 
-    let expected = "module a\nfn f(name: String): String = {\n  let text = \"Dear {name},\n    thanks for {  name  }.\n  \\\"Bye\\\"\nBye\"\n  text\n}\n";
+    let expected = "module a\nfn f(name: String): String = {\n  let text = \"Dear {name},\n    thanks for {  name  }.\n  \\\"Bye\\\"\nBye\"\n\n  text\n}\n";
 
     assert_eq!(formatted(source), expected);
     assert_eq!(formatted(expected), expected);
@@ -199,7 +199,7 @@ fn indents_lines_that_carry_on_an_expression() {
     let source =
         "module a\nfn f(): Int = {\nitems\n.map(x -> x)\n.length()\nlet total = 1 +\n2\ntotal\n}\n";
 
-    let expected = "module a\nfn f(): Int = {\n  items\n    .map(x -> x)\n    .length()\n  let total = 1 +\n    2\n  total\n}\n";
+    let expected = "module a\nfn f(): Int = {\n  items\n    .map(x -> x)\n    .length()\n\n  let total = 1 +\n    2\n\n  total\n}\n";
 
     assert_eq!(formatted(source), expected);
 }
@@ -599,4 +599,130 @@ fn keeps_imports_of_the_same_length_in_the_order_written() {
     let source = "import { b } from y\nimport { a } from z\n";
 
     assert_eq!(formatted(source), source);
+}
+
+#[test]
+fn puts_a_blank_line_around_a_statement_over_several_lines() {
+    let source = "module a
+@io
+fn f() = {
+  let routes = [Route.Oban, Route.Mull, Route.Eigg]
+  let priced = routes.map(route -> Priced { item: route, fare: fare(booking, route) })
+  match cheapest(priced) {
+    Some(best) -> print(\"Cheapest: {best.fare.value}p\")
+    None -> print(\"No routes\")
+  }
+  print(\"done\")
+}
+";
+
+    let expected = "module a
+@io
+fn f() = {
+  let routes = [Route.Oban, Route.Mull, Route.Eigg]
+  let priced = routes.map(route -> Priced { item: route, fare: fare(booking, route) })
+
+  match cheapest(priced) {
+    Some(best) -> print(\"Cheapest: {best.fare.value}p\")
+    None -> print(\"No routes\")
+  }
+
+  print(\"done\")
+}
+";
+
+    assert_eq!(formatted(source), expected);
+    assert_eq!(formatted(expected), expected);
+}
+
+#[test]
+fn spaces_statements_inside_a_nested_block_but_not_match_arms_or_fields() {
+    let source = "module a
+@io
+fn f() = {
+  loop {
+    let key = pressed()
+    if key == Key.Quit {
+      break
+    }
+    match tick(game) {
+      Ok(next) -> {
+        game = next
+      }
+      Err(crash) -> {
+        over(\"Crashed\")
+        break
+      }
+    }
+  }
+  let made = Sailing {
+    route: Route.Oban,
+    departs: 420
+  }
+  made
+}
+";
+
+    let expected = "module a
+@io
+fn f() = {
+  loop {
+    let key = pressed()
+
+    if key == Key.Quit {
+      break
+    }
+
+    match tick(game) {
+      Ok(next) -> {
+        game = next
+      }
+      Err(crash) -> {
+        over(\"Crashed\")
+        break
+      }
+    }
+  }
+
+  let made = Sailing {
+    route: Route.Oban,
+    departs: 420
+  }
+
+  made
+}
+";
+
+    assert_eq!(formatted(source), expected);
+    assert_eq!(formatted(expected), expected);
+}
+
+#[test]
+fn puts_the_blank_line_above_a_statements_comment() {
+    let source = "module a
+fn f(): Int = {
+  let a = 1
+  // Works out b.
+  let b = g(
+    a
+  )
+  b
+}
+";
+
+    let expected = "module a
+fn f(): Int = {
+  let a = 1
+
+  // Works out b.
+  let b = g(
+    a
+  )
+
+  b
+}
+";
+
+    assert_eq!(formatted(source), expected);
+    assert_eq!(formatted(expected), expected);
 }

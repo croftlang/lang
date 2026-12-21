@@ -44,6 +44,24 @@ struct OpenBracket {
     indent: usize,
 }
 
+/// One line as laid out, before blank lines are placed between lines.
+struct LaidOutLine {
+    /// The line's text with its indentation, which may hold line breaks
+    /// when a string or a `/* */` comment runs over several lines.
+    text: String,
+    /// How many levels the line is indented.
+    indent: usize,
+    /// Whether the source had a blank line above it that's kept.
+    keeps_blank: bool,
+    /// Whether it starts with `}`, `)` or `]`.
+    starts_with_closer: bool,
+    /// Whether it holds only comments.
+    comment_only: bool,
+    /// Whether it ends by opening a code block: a body, a guard's or a
+    /// loop's block, or a `match` arm's block.
+    opens_code_block: bool,
+}
+
 /// Writes the file out again, laid out.
 pub(crate) fn lay_out(source: &str, tokenized: &TokenizedSource) -> String {
     let tokens = &tokenized.tokens;
@@ -55,7 +73,7 @@ pub(crate) fn lay_out(source: &str, tokenized: &TokenizedSource) -> String {
         .collect();
     let lines = group_lines(tokenized, &texts);
 
-    let mut output = String::new();
+    let mut laid_out: Vec<LaidOutLine> = Vec::new();
     let mut open: Vec<OpenBracket> = Vec::new();
     let mut last_code: Option<usize> = None;
     let mut previous_opens_block = false;
@@ -74,28 +92,23 @@ pub(crate) fn lay_out(source: &str, tokenized: &TokenizedSource) -> String {
         };
 
         let keeps_blank = line.blank_before && !previous_opens_block && !starts_with_closer;
-
-        if keeps_blank && !output.is_empty() {
-            output.push('\n');
-        }
-
-        output.push_str(&INDENT.repeat(indent));
+        let mut text = INDENT.repeat(indent);
 
         for (place, piece) in line.pieces.iter().enumerate() {
             if place > 0 {
                 let previous = line.pieces[place - 1];
-                output.push_str(space_before(tokenized, &roles, previous, *piece));
+                text.push_str(space_before(tokenized, &roles, previous, *piece));
             }
 
             let index = match *piece {
                 Piece::Token(index) => index,
                 Piece::Comment(index) => {
-                    output.push_str(&comment_text(&tokenized.comments[index]));
+                    text.push_str(&comment_text(&tokenized.comments[index]));
                     continue;
                 }
             };
 
-            output.push_str(texts[index]);
+            text.push_str(texts[index]);
 
             if is_opener(&tokens[index].kind) {
                 open.push(OpenBracket { indent });
@@ -104,7 +117,19 @@ pub(crate) fn lay_out(source: &str, tokenized: &TokenizedSource) -> String {
             }
         }
 
-        output.push('\n');
+        let ends_with_opener = matches!(
+            line.pieces.last(),
+            Some(Piece::Token(last)) if is_opener(&tokens[*last].kind)
+        );
+
+        laid_out.push(LaidOutLine {
+            text,
+            indent,
+            keeps_blank,
+            starts_with_closer,
+            comment_only: first.is_none(),
+            opens_code_block: ends_with_opener && opens_code_block(tokens, line),
+        });
 
         if let Some(last) = line.tokens().last() {
             last_code = Some(last);
@@ -112,13 +137,148 @@ pub(crate) fn lay_out(source: &str, tokenized: &TokenizedSource) -> String {
 
         // A blank line just inside a bracket is dropped, unless a comment
         // ends the line, since the comment would then become a doc comment.
-        previous_opens_block = matches!(
-            line.pieces.last(),
-            Some(Piece::Token(last)) if is_opener(&tokens[*last].kind)
-        );
+        previous_opens_block = ends_with_opener;
+    }
+
+    let spaced = spaced_statements(&laid_out);
+    let mut output = String::new();
+
+    for (index, line) in laid_out.iter().enumerate() {
+        if (line.keeps_blank || spaced[index]) && !output.is_empty() {
+            output.push('\n');
+        }
+
+        output.push_str(&line.text);
+        output.push('\n');
     }
 
     output
+}
+
+/// Whether the line, which ends with `{`, opens a code block: after `=` or
+/// `->` (a body, a lambda's or a `match` arm's block), on a line starting
+/// with `if` or `loop`, or on a line declaring a `fn` or a `constraint`. A
+/// `match` block, a struct's fields, a struct made with braces and a copy
+/// (`{ ..x }`) aren't code blocks.
+fn opens_code_block(tokens: &[Token], line: &SourceLine) -> bool {
+    let line_tokens: Vec<usize> = line.tokens().collect();
+    let Some((&brace, before)) = line_tokens.split_last() else {
+        return false;
+    };
+
+    if tokens[brace].kind != TokenKind::LeftBrace {
+        return false;
+    }
+
+    // A copy, `{ ..sailing, ship }`, starts with `..` on the next line.
+    if tokens
+        .get(brace + 1)
+        .is_some_and(|next| next.kind == TokenKind::Dot)
+    {
+        return false;
+    }
+
+    let previous = before.last().map(|index| &tokens[*index].kind);
+
+    if matches!(previous, Some(TokenKind::Equal | TokenKind::Arrow)) {
+        return true;
+    }
+
+    if before.first().is_some_and(|first| {
+        matches!(
+            tokens[*first].kind,
+            TokenKind::Keyword(Keyword::If | Keyword::Loop)
+        )
+    }) {
+        return true;
+    }
+
+    before.iter().any(|index| {
+        matches!(
+            tokens[*index].kind,
+            TokenKind::Keyword(Keyword::Fn | Keyword::Constraint)
+        )
+    })
+}
+
+/// For each line, whether it needs a blank line above it because a
+/// statement written over several lines sits next to another statement in
+/// the same code block. The blank line goes above the comments directly on
+/// top of a statement, and never just inside the block's braces.
+fn spaced_statements(lines: &[LaidOutLine]) -> Vec<bool> {
+    let mut spaced = vec![false; lines.len()];
+
+    for (opener, line) in lines.iter().enumerate() {
+        if !line.opens_code_block {
+            continue;
+        }
+
+        let inner = line.indent + 1;
+
+        // Each statement: the line its comments start on, and how many
+        // lines its code takes.
+        let mut statements: Vec<(usize, usize)> = Vec::new();
+        let mut comments_from: Option<usize> = None;
+        let mut index = opener + 1;
+
+        while index < lines.len() {
+            let current = &lines[index];
+
+            if current.indent < inner
+                || (current.indent == line.indent && current.starts_with_closer)
+            {
+                break;
+            }
+
+            let starts_statement =
+                current.indent == inner && !current.starts_with_closer && !current.comment_only;
+
+            if current.indent == inner && current.comment_only {
+                if current.keeps_blank {
+                    comments_from = None;
+                }
+
+                comments_from.get_or_insert(index);
+                index += 1;
+                continue;
+            }
+
+            if starts_statement {
+                let start = comments_from.take().unwrap_or(index);
+                let mut size = current.text.matches('\n').count() + 1;
+                index += 1;
+
+                while index < lines.len() {
+                    let next = &lines[index];
+                    let ends =
+                        next.indent < inner || (next.indent == inner && !next.starts_with_closer);
+
+                    if ends {
+                        break;
+                    }
+
+                    size += next.text.matches('\n').count() + 1;
+                    index += 1;
+                }
+
+                statements.push((start, size));
+                continue;
+            }
+
+            comments_from = None;
+            index += 1;
+        }
+
+        for pair in statements.windows(2) {
+            let ((_, before), (start, after)) = (pair[0], pair[1]);
+
+            if before > 1 || after > 1 {
+                spaced[start] = true;
+            }
+        }
+    }
+
+    spaced
 }
 
 /// A comment as it is written out: a `//` comment without trailing
