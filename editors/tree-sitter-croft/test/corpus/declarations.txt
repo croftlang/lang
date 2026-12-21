@@ -50,20 +50,105 @@ error HitWall { at: Position }
           (type_identifier))))))
 
 ================================================================================
-Ports and adapters
+A port is a function with no body
+================================================================================
+
+module snake
+
+@export
+@port
+fn tile(column: Int where Range(0, 39), row: Int where Range(0, 23), tile: Tile)
+
+@export
+@port
+fn pressed(): Key
+
+@port
+fn between(low: Int, high: Int): Int {
+  low <= high
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (module_header
+    (path
+      (identifier)))
+  (decorated_declaration
+    (decorator
+      (identifier))
+    (decorator
+      (identifier))
+    (function_declaration
+      (identifier)
+      (parameters
+        (parameter
+          (identifier)
+          (type
+            (type_identifier))
+          (where_clause
+            (constraint_use
+              (path
+                (identifier))
+              (arguments
+                (integer)
+                (integer)))))
+        (parameter
+          (identifier)
+          (type
+            (type_identifier))
+          (where_clause
+            (constraint_use
+              (path
+                (identifier))
+              (arguments
+                (integer)
+                (integer)))))
+        (parameter
+          (identifier)
+          (type
+            (type_identifier))))))
+  (decorated_declaration
+    (decorator
+      (identifier))
+    (decorator
+      (identifier))
+    (function_declaration
+      (identifier)
+      (parameters)
+      (type
+        (type_identifier))))
+  (decorated_declaration
+    (decorator
+      (identifier))
+    (function_declaration
+      (identifier)
+      (parameters
+        (parameter
+          (identifier)
+          (type
+            (type_identifier)))
+        (parameter
+          (identifier)
+          (type
+            (type_identifier))))
+      (type
+        (type_identifier))
+      (contract
+        (binary_expression
+          (identifier)
+          (identifier))))))
+
+================================================================================
+An adapter fills a port and calls native C
 ================================================================================
 
 module platform
 
-import { Screen, Controls } from snake
+import { Tile } from snake
 
-port Controls {
-    fn pressed(): Option<Key>
-}
-
-adapter TextScreen for Screen {
-    fn tile(column, row, tile) = native text_tile(column / 2, row, tile)
-}
+@adapter(snake.tile)
+fn tile(column: Int, row: Int, tile: Tile) = native text_tile(column / 2, row, tile)
 
 --------------------------------------------------------------------------------
 
@@ -75,35 +160,31 @@ adapter TextScreen for Screen {
     (import_list
       (imported_name
         (path
-          (identifier)))
-      (imported_name
-        (path
           (identifier))))
     (path
       (identifier)))
-  (port_declaration
-    (type_identifier)
-    (function_declaration
+  (decorated_declaration
+    (decorator
       (identifier)
-      (parameters)
-      (type
-        (type_identifier)
-        (type_arguments
-          (type
-            (type_identifier))))))
-  (adapter_declaration
-    (type_identifier)
-    (path
-      (identifier))
+      (arguments
+        (field_expression
+          (identifier)
+          (field_identifier))))
     (function_declaration
       (identifier)
       (parameters
         (parameter
-          (identifier))
+          (identifier)
+          (type
+            (type_identifier)))
         (parameter
-          (identifier))
+          (identifier)
+          (type
+            (type_identifier)))
         (parameter
-          (identifier)))
+          (identifier)
+          (type
+            (type_identifier))))
       (native_call
         (identifier)
         (arguments
@@ -128,7 +209,7 @@ enum Item {
 }
 const LIMIT: Int = 0x1F + 0b1010_0101 + 1_000
 fn f(): List<List<Int>> = loop (let i where Range(0, 9)) {
-    set total = total + i
+    total = total + i
 }
 fn g() = ["a": 1.5, "b\n": 2.0]
 
@@ -215,7 +296,7 @@ fn g() = ["a": 1.5, "b\n": 2.0]
               (integer)
               (integer)))))
       (block
-        (set_statement
+        (assignment_statement
           (identifier)
           (binary_expression
             (identifier)
@@ -289,20 +370,17 @@ fn give(mg: Int where Overdose(4000) or Overdosed): Result<Int, Overdosed> {
     (identifier)))
 
 ================================================================================
-Calls and import with names given by as
+A contract line and import with names given by as
 ================================================================================
 
 module arcade
 
 import { Room.EnemyDefeated as Defeated } from dungeon
 
-service Play {
-    fn run(from: Int, to: Int) {
-        calls { Keyboard as keys, Screen } from dungeon
-        calls { Console }
-        from != to
-    } = Console.print("go")
-}
+@io
+fn run(from: Int, to: Int) {
+    from != to
+} = print("go")
 
 --------------------------------------------------------------------------------
 
@@ -319,8 +397,9 @@ service Play {
         (identifier)))
     (path
       (identifier)))
-  (service_declaration
-    (type_identifier)
+  (decorated_declaration
+    (decorator
+      (identifier))
     (function_declaration
       (identifier)
       (parameters
@@ -333,48 +412,29 @@ service Play {
           (type
             (type_identifier))))
       (contract
-        (calls_clause
-          (import_list
-            (imported_name
-              (path
-                (identifier))
-              (identifier))
-            (imported_name
-              (path
-                (identifier))))
-          (path
-            (identifier)))
-        (calls_clause
-          (import_list
-            (imported_name
-              (path
-                (identifier)))))
         (binary_expression
           (identifier)
           (identifier)))
       (call_expression
-        (field_expression
-          (identifier)
-          (field_identifier))
+        (identifier)
         (arguments
           (string))))))
 
 ================================================================================
-A service with an exported operation, shared calls and an operation it keeps
+An @io function calls a port
 ================================================================================
 
-module dungeon
+module snake
 
+import { print } from std.console
+
+// Draws the score, so it's marked @io.
 @export
-service Movement {
-  calls { Console as console }
-
-  @export
-  fn take(id: Int) = describe(id)
-
-  fn describe(id: Int) {
-    calls { Console as console }
-  } = console.print("Room")
+@io
+fn draw(game: Game) = {
+  clear()
+  score(game.score)
+  std.console.print("drawn")
 }
 
 fn private(a: Int): Int = a
@@ -385,48 +445,42 @@ fn private(a: Int): Int = a
   (module_header
     (path
       (identifier)))
+  (import_declaration
+    (import_list
+      (imported_name
+        (path
+          (identifier))))
+    (path
+      (identifier)
+      (identifier)))
+  (comment)
   (decorated_declaration
     (decorator
       (identifier))
-    (service_declaration
-      (type_identifier)
-      (calls_clause
-        (import_list
-          (imported_name
-            (path
-              (identifier))
-            (identifier))))
-      (decorated_declaration
-        (decorator
-          (identifier))
-        (function_declaration
+    (decorator
+      (identifier))
+    (function_declaration
+      (identifier)
+      (parameters
+        (parameter
           (identifier)
-          (parameters
-            (parameter
+          (type
+            (type_identifier))))
+      (block
+        (call_expression
+          (identifier)
+          (arguments))
+        (call_expression
+          (identifier)
+          (arguments
+            (field_expression
               (identifier)
-              (type
-                (type_identifier))))
-          (call_expression
-            (identifier)
-            (arguments
-              (identifier)))))
-      (function_declaration
-        (identifier)
-        (parameters
-          (parameter
-            (identifier)
-            (type
-              (type_identifier))))
-        (contract
-          (calls_clause
-            (import_list
-              (imported_name
-                (path
-                  (identifier))
-                (identifier)))))
+              (field_identifier))))
         (call_expression
           (field_expression
-            (identifier)
+            (field_expression
+              (identifier)
+              (field_identifier))
             (field_identifier))
           (arguments
             (string))))))
@@ -442,17 +496,20 @@ fn private(a: Int): Int = a
     (identifier)))
 
 ================================================================================
-A service with its calls among its operations
+Module state, and an adapter that changes it
 ================================================================================
 
-module dungeon
+module scripted
 
-service Movement {
-  fn look() = Unit
-  calls { Rooms }
-  @export
-  fn take(id: Int) = Unit
-  calls { Files } from std.files
+import { Key } from snake
+
+let mut keys: List<Key> where Length(0, 16) = [Key.Down, Key.Left]
+
+@adapter(snake.pressed)
+fn pressed(): Key = {
+  let next = keys.first().unwrap_or(Key.Quit)
+  keys = keys.drop(1)
+  next
 }
 
 --------------------------------------------------------------------------------
@@ -461,50 +518,84 @@ service Movement {
   (module_header
     (path
       (identifier)))
-  (service_declaration
-    (type_identifier)
+  (import_declaration
+    (import_list
+      (imported_name
+        (path
+          (identifier))))
+    (path
+      (identifier)))
+  (let_declaration
+    (identifier)
+    (type
+      (type_identifier)
+      (type_arguments
+        (type
+          (type_identifier))))
+    (where_clause
+      (constraint_use
+        (path
+          (identifier))
+        (arguments
+          (integer)
+          (integer))))
+    (list_expression
+      (field_expression
+        (identifier)
+        (field_identifier))
+      (field_expression
+        (identifier)
+        (field_identifier))))
+  (decorated_declaration
+    (decorator
+      (identifier)
+      (arguments
+        (field_expression
+          (identifier)
+          (field_identifier))))
     (function_declaration
       (identifier)
       (parameters)
-      (identifier))
-    (calls_clause
-      (import_list
-        (imported_name
-          (path
-            (identifier)))))
-    (decorated_declaration
-      (decorator
-        (identifier))
-      (function_declaration
-        (identifier)
-        (parameters
-          (parameter
-            (identifier)
-            (type
-              (type_identifier))))
-        (identifier)))
-    (calls_clause
-      (import_list
-        (imported_name
-          (path
-            (identifier))))
-      (path
-        (identifier)
+      (type
+        (type_identifier))
+      (block
+        (let_statement
+          (identifier)
+          (call_expression
+            (field_expression
+              (call_expression
+                (field_expression
+                  (identifier)
+                  (field_identifier))
+                (arguments))
+              (field_identifier))
+            (arguments
+              (field_expression
+                (identifier)
+                (field_identifier)))))
+        (assignment_statement
+          (identifier)
+          (call_expression
+            (field_expression
+              (identifier)
+              (field_identifier))
+            (arguments
+              (integer))))
         (identifier)))))
 
 ================================================================================
-A service header with its calls after its operations
+A local `let mut` and assignments to it and its fields
 ================================================================================
 
-module world
-service Movement
+module game
 
-@export
-fn look() = Unit
-
-calls { Rooms }
-
-fn take(id: Int) = Unit
+fn moved(game: Game): Game = {
+  let mut next = game
+  next.score = next.score + 1
+  next.snake.head.column = 0
+  next = next with { food: None }
+  next
+}
 
 --------------------------------------------------------------------------------
 
@@ -512,20 +603,84 @@ fn take(id: Int) = Unit
   (module_header
     (path
       (identifier)))
-  (service_declaration
-    (type_identifier)
-    (decorated_declaration
-      (decorator
-        (identifier))
-      (function_declaration
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
         (identifier)
-        (parameters)
-        (identifier)))
-    (calls_clause
-      (import_list
-        (imported_name
-          (path
-            (identifier)))))
+        (type
+          (type_identifier))))
+    (type
+      (type_identifier))
+    (block
+      (let_statement
+        (identifier)
+        (identifier))
+      (assignment_statement
+        (field_expression
+          (identifier)
+          (field_identifier))
+        (binary_expression
+          (field_expression
+            (identifier)
+            (field_identifier))
+          (integer)))
+      (assignment_statement
+        (field_expression
+          (field_expression
+            (field_expression
+              (identifier)
+              (field_identifier))
+            (field_identifier))
+          (field_identifier))
+        (integer))
+      (assignment_statement
+        (identifier)
+        (with_expression
+          (identifier)
+          (field_values
+            (field_value
+              (field_identifier)
+              (identifier)))))
+      (identifier))))
+
+================================================================================
+A task, and `spawn` in an @io function
+================================================================================
+
+module office
+
+channel notes: Note where Length(0, 4)
+
+@task
+fn note(text: String) = notes.send(Note { text })
+
+@io
+fn open() = {
+  spawn note("a")
+  spawn office.note("b")
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (module_header
+    (path
+      (identifier)))
+  (channel_declaration
+    (identifier)
+    (type
+      (type_identifier))
+    (where_clause
+      (constraint_use
+        (path
+          (identifier))
+        (arguments
+          (integer)
+          (integer)))))
+  (decorated_declaration
+    (decorator
+      (identifier))
     (function_declaration
       (identifier)
       (parameters
@@ -533,118 +688,78 @@ fn take(id: Int) = Unit
           (identifier)
           (type
             (type_identifier))))
-      (identifier))))
-
-================================================================================
-An exported service header claims the rest of the file
-================================================================================
-
-module world
-
-@export
-service Movement
-calls { Rooms }
-
-@export
-fn look() = Unit
-
-fn take(id: Int) = Unit
-
---------------------------------------------------------------------------------
-
-(source_file
-  (module_header
-    (path
-      (identifier)))
+      (call_expression
+        (field_expression
+          (identifier)
+          (field_identifier))
+        (arguments
+          (record_expression
+            (identifier)
+            (field_values
+              (field_value
+                (field_identifier))))))))
   (decorated_declaration
     (decorator
       (identifier))
-    (service_declaration
-      (type_identifier)
-      (calls_clause
-        (import_list
-          (imported_name
-            (path
-              (identifier)))))
-      (decorated_declaration
-        (decorator
-          (identifier))
-        (function_declaration
-          (identifier)
-          (parameters)
-          (identifier)))
-      (function_declaration
-        (identifier)
-        (parameters
-          (parameter
+    (function_declaration
+      (identifier)
+      (parameters)
+      (block
+        (spawn_expression
+          (call_expression
             (identifier)
-            (type
-              (type_identifier))))
-        (identifier)))))
+            (arguments
+              (string))))
+        (spawn_expression
+          (call_expression
+            (field_expression
+              (identifier)
+              (field_identifier))
+            (arguments
+              (string))))))))
 
 ================================================================================
-An adapter header line claims the rest of the file
+The program starts at `main` in the root module
 ================================================================================
 
-module time
-adapter FixedClock for Clock
+// No header line, so this is the root module.
+import { play } from snake
 
-start: Int = 3
+fn main() = play()
 
-fn now() = start
+fn checked(): Result<Unit, Crash> = Ok(Unit)
 
 --------------------------------------------------------------------------------
 
 (source_file
-  (module_header
+  (comment)
+  (import_declaration
+    (import_list
+      (imported_name
+        (path
+          (identifier))))
     (path
       (identifier)))
-  (adapter_declaration
-    (type_identifier)
-    (path
-      (identifier))
-    (field_declaration
+  (function_declaration
+    (identifier)
+    (parameters)
+    (call_expression
       (identifier)
-      (type
-        (type_identifier))
-      (integer))
-    (function_declaration
-      (identifier)
-      (parameters)
-      (identifier))))
-
-================================================================================
-A braced adapter after a module header line
-================================================================================
-
-module time
-
-adapter FixedClock for Clock {
-  fn now() = 3
-}
-
-fn later(): Int = 4
-
---------------------------------------------------------------------------------
-
-(source_file
-  (module_header
-    (path
-      (identifier)))
-  (adapter_declaration
-    (type_identifier)
-    (path
-      (identifier))
-    (function_declaration
-      (identifier)
-      (parameters)
-      (integer)))
+      (arguments)))
   (function_declaration
     (identifier)
     (parameters)
     (type
-      (type_identifier))
-    (integer)))
+      (type_identifier)
+      (type_arguments
+        (type
+          (type_identifier))
+        (type
+          (type_identifier))))
+    (call_expression
+      (identifier)
+      (arguments
+        (identifier)))))
 
 ================================================================================
 Private is a name like any other
@@ -656,11 +771,9 @@ value Room {
   private: Int
 }
 
-service Movement {
-  fn look(private: Int) = Unit
+fn look(private: Int) = Unit
 
-  fn private() = Unit
-}
+fn private() = Unit
 
 --------------------------------------------------------------------------------
 
@@ -675,20 +788,18 @@ service Movement {
         (identifier)
         (type
           (type_identifier)))))
-  (service_declaration
-    (type_identifier)
-    (function_declaration
-      (identifier)
-      (parameters
-        (parameter
-          (identifier)
-          (type
-            (type_identifier))))
-      (identifier))
-    (function_declaration
-      (identifier)
-      (parameters)
-      (identifier))))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type
+          (type_identifier))))
+    (identifier))
+  (function_declaration
+    (identifier)
+    (parameters)
+    (identifier)))
 
 ================================================================================
 A constant can take constraints
@@ -741,20 +852,11 @@ value Shelf {
   stock: Int where Range(0, 99),
   invariant Stocked,
 },
-adapter ListFeed for Feed {
-  left: Int = 3,
-  fn next() = left,
-},
-port Feed {
-  fn next(): Int,
-},
-service Selling {
-  calls { Shelves },
-  fn sell(from: Int, to: Int) {
-    from != to,
-    to where Range(0, 9),
-  } = Unit,
-},
+enum Size { Small, Large, },
+fn sell(from: Int, to: Int) {
+  from != to,
+  to where Range(0, 9),
+} = Unit,
 
 --------------------------------------------------------------------------------
 
@@ -784,58 +886,37 @@ service Selling {
         (constraint_use
           (path
             (identifier))))))
-  (adapter_declaration
+  (enum_declaration
     (type_identifier)
-    (path
+    (enum_variant
       (identifier))
-    (field_declaration
-      (identifier)
-      (type
-        (type_identifier))
-      (integer))
-    (function_declaration
-      (identifier)
-      (parameters)
+    (enum_variant
       (identifier)))
-  (port_declaration
-    (type_identifier)
-    (function_declaration
-      (identifier)
-      (parameters)
-      (type
-        (type_identifier))))
-  (service_declaration
-    (type_identifier)
-    (calls_clause
-      (import_list
-        (imported_name
-          (path
-            (identifier)))))
-    (function_declaration
-      (identifier)
-      (parameters
-        (parameter
-          (identifier)
-          (type
-            (type_identifier)))
-        (parameter
-          (identifier)
-          (type
-            (type_identifier))))
-      (contract
-        (binary_expression
-          (identifier)
-          (identifier))
-        (parameter_constraint
-          (identifier)
-          (where_clause
-            (constraint_use
-              (path
-                (identifier))
-              (arguments
-                (integer)
-                (integer))))))
-      (identifier))))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type
+          (type_identifier)))
+      (parameter
+        (identifier)
+        (type
+          (type_identifier))))
+    (contract
+      (binary_expression
+        (identifier)
+        (identifier))
+      (parameter_constraint
+        (identifier)
+        (where_clause
+          (constraint_use
+            (path
+              (identifier))
+            (arguments
+              (integer)
+              (integer))))))
+    (identifier)))
 
 ================================================================================
 A channel, and `channel` used as a name
@@ -843,7 +924,8 @@ A channel, and `channel` used as a name
 
 module mixer
 
-channel Orders: Order where Length(0, 8)
+@export
+channel orders: Order where Length(0, 8)
 
 fn louder(channel: Int): Int = channel + 1
 
@@ -853,17 +935,20 @@ fn louder(channel: Int): Int = channel + 1
   (module_header
     (path
       (identifier)))
-  (channel_declaration
-    (type_identifier)
-    (type
-      (type_identifier))
-    (where_clause
-      (constraint_use
-        (path
-          (identifier))
-        (arguments
-          (integer)
-          (integer)))))
+  (decorated_declaration
+    (decorator
+      (identifier))
+    (channel_declaration
+      (identifier)
+      (type
+        (type_identifier))
+      (where_clause
+        (constraint_use
+          (path
+            (identifier))
+          (arguments
+            (integer)
+            (integer))))))
   (function_declaration
     (identifier)
     (parameters
@@ -878,16 +963,17 @@ fn louder(channel: Int): Int = channel + 1
       (integer))))
 
 ================================================================================
-A signature, which names a function type
+A named signature is a function with no body and @signature
 ================================================================================
 
 module site
 
-signature Handler(request: Request): Response
+@signature
+fn Handler(request: Request): Response
 
-signature Timed(request: Request): Response {
-  calls { Clock }
-}
+@io
+@signature
+fn Logged(request: Request): Response
 
 --------------------------------------------------------------------------------
 
@@ -895,30 +981,32 @@ signature Timed(request: Request): Response {
   (module_header
     (path
       (identifier)))
-  (function_declaration
-    (identifier)
-    (parameters
-      (parameter
-        (identifier)
-        (type
-          (type_identifier))))
-    (type
-      (type_identifier)))
-  (function_declaration
-    (identifier)
-    (parameters
-      (parameter
-        (identifier)
-        (type
-          (type_identifier))))
-    (type
-      (type_identifier))
-    (contract
-      (calls_clause
-        (import_list
-          (imported_name
-            (path
-              (identifier))))))))
+  (decorated_declaration
+    (decorator
+      (identifier))
+    (function_declaration
+      (identifier)
+      (parameters
+        (parameter
+          (identifier)
+          (type
+            (type_identifier))))
+      (type
+        (type_identifier))))
+  (decorated_declaration
+    (decorator
+      (identifier))
+    (decorator
+      (identifier))
+    (function_declaration
+      (identifier)
+      (parameters
+        (parameter
+          (identifier)
+          (type
+            (type_identifier))))
+      (type
+        (type_identifier)))))
 
 ================================================================================
 A Float can end in an exponent
@@ -1068,7 +1156,7 @@ const COLUMNS: Int = 10
 @export
 value Position { column: Int, row: Int }
 
-@adapter(console.print)
+@adapter(std.console.print)
 fn print(text: String) = native print_text(text)
 
 @export
@@ -1076,15 +1164,8 @@ fn print(text: String) = native print_text(text)
 enum Tile { Empty, Food }
 
 @export
-port Screen {
-  @export
-  fn tile(column: Int, row: Int, tile: Tile)
-}
-
-adapter TextScreen for Screen {
-  @export
-  fn tile(column, row, tile) = Unit
-}
+@port
+fn show()
 
 --------------------------------------------------------------------------------
 
@@ -1119,7 +1200,9 @@ adapter TextScreen for Screen {
       (identifier)
       (arguments
         (field_expression
-          (identifier)
+          (field_expression
+            (identifier)
+            (field_identifier))
           (field_identifier))))
     (function_declaration
       (identifier)
@@ -1161,43 +1244,11 @@ adapter TextScreen for Screen {
   (decorated_declaration
     (decorator
       (identifier))
-    (port_declaration
-      (type_identifier)
-      (decorated_declaration
-        (decorator
-          (identifier))
-        (function_declaration
-          (identifier)
-          (parameters
-            (parameter
-              (identifier)
-              (type
-                (type_identifier)))
-            (parameter
-              (identifier)
-              (type
-                (type_identifier)))
-            (parameter
-              (identifier)
-              (type
-                (type_identifier))))))))
-  (adapter_declaration
-    (type_identifier)
-    (path
+    (decorator
       (identifier))
-    (decorated_declaration
-      (decorator
-        (identifier))
-      (function_declaration
-        (identifier)
-        (parameters
-          (parameter
-            (identifier))
-          (parameter
-            (identifier))
-          (parameter
-            (identifier)))
-        (identifier)))))
+    (function_declaration
+      (identifier)
+      (parameters))))
 
 ================================================================================
 A decorator above a declaration on the next line, after a comment

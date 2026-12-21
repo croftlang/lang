@@ -89,18 +89,12 @@
   "include"
   "const"
   "constraint"
-  "signature"
   "invariant"
   "error"
   "fn"
-  "service"
-  "port"
-  "adapter"
   "channel"
-  "for"
-  "calls"
   "let"
-  "set"
+  "mut"
   "loop"
   "spawn"
   "if"
@@ -114,8 +108,8 @@
 
 (break_expression) @keyword
 
-; Decorators: `@export`, `@adapter(console.print)`. The arguments are
-; highlighted like any other code.
+; Decorators: `@export`, `@io`, `@port`, `@task`, `@signature` and
+; `@adapter(snake.tile)`. The arguments are highlighted like any other code.
 (decorator "@" @attribute)
 (decorator name: (identifier) @attribute)
 
