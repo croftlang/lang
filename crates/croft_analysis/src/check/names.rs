@@ -82,7 +82,8 @@ impl<'a> Checker<'a> {
         }
 
         for enum_decl in &context.enums {
-            self.expect_case(&enum_decl.name, Case::Pascal, "enum");
+            let kind = if enum_decl.error { "error" } else { "enum" };
+            self.expect_case(&enum_decl.name, Case::Pascal, kind);
             self.expect_records_case(&enum_decl.variants, "variant");
         }
 

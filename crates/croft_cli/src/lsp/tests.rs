@@ -318,11 +318,13 @@ fn completes_names_in_scope() {
 fn offers_only_the_words_the_parser_reads() {
     let offered = completions("let key = pressed()", "");
 
-    for word in ["from", "as", "for", "in", "when", "include"] {
+    for word in ["from", "as", "for", "in", "when", "error", "channel"] {
         assert!(offered.iter().any(|o| o == word), "{word} in {offered:?}");
     }
 
-    for word in ["domain", "target", "private", "on", "contexts", "uses"] {
+    for word in [
+        "domain", "target", "private", "on", "contexts", "uses", "include",
+    ] {
         assert!(!offered.iter().any(|o| o == word), "{word} in {offered:?}");
     }
 }

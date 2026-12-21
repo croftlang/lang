@@ -147,4 +147,3 @@ fn reads_a_bare_name_as_named_only_beside_named_arguments() {
 
     assert_eq!(errors(&source), Vec::<String>::new());
 }
-
