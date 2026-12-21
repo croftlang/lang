@@ -787,7 +787,7 @@ A task, and `spawn` in an @io function
 
 module office
 
-channel notes: Note & Length(0, 4)
+channel notes: Channel<Note> & Length(0, 4)
 
 @task
 fn note(text: String) {
@@ -809,7 +809,10 @@ fn open() {
   (channel_declaration
     (identifier)
     (type
-      (type_identifier))
+      (type_identifier)
+      (type_arguments
+        (type
+          (type_identifier))))
     (constraints
       (constraint_use
         (path
@@ -1072,7 +1075,7 @@ A channel, and `channel` used as a name
 module mixer
 
 @export
-channel orders: Order & Length(0, 8)
+channel orders: Channel<String & Length(0, 32)> & Length(0, 8)
 
 fn louder(channel: Int): Int { channel + 1 }
 
@@ -1088,7 +1091,17 @@ fn louder(channel: Int): Int { channel + 1 }
     (channel_declaration
       (identifier)
       (type
-        (type_identifier))
+        (type_identifier)
+        (type_arguments
+          (type
+            (type_identifier))
+          (constraints
+            (constraint_use
+              (path
+                (identifier))
+              (arguments
+                (integer)
+                (integer))))))
       (constraints
         (constraint_use
           (path
@@ -2140,3 +2153,14 @@ fn draw(game: Game) {
                   (arguments
                     (identifier)
                     (identifier)))))))))))
+
+================================================================================
+The old channel form, with no `Channel<...>`, was removed
+:error
+================================================================================
+
+module mixer
+
+channel orders: Order & Length(0, 8)
+
+--------------------------------------------------------------------------------

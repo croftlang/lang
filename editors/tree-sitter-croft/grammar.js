@@ -289,15 +289,24 @@ module.exports = grammar({
       field('value', $._expression),
     )),
 
-    // `channel quotes: Quote & Length(0, 4)`. `channel` is only special
-    // here, so it's still a name everywhere else.
+    // `channel quotes: Channel<Quote> & Length(0, 4)`: the message type goes
+    // in brackets after `Channel`, with constraints of its own if it needs
+    // them, and the `Length` after says how many messages it holds.
+    // `channel` is only special here, so it's still a name everywhere else.
     channel_declaration: $ => seq(
       'channel',
       field('name', $.identifier),
       ':',
-      field('type', $.type),
+      field('type', alias($._channel_type, $.type)),
       field('constraints', $._plain_constraints_node),
     ),
+
+    _channel_type: $ => seq(
+      alias('Channel', $.type_identifier),
+      field('arguments', alias($._channel_message, $.type_arguments)),
+    ),
+
+    _channel_message: $ => seq('<', $._type_argument, '>'),
 
     // Types.
 

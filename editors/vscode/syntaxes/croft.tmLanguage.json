@@ -120,7 +120,7 @@
           }
         },
         {
-          "comment": "channel quotes: Quote & Length(0, 4)",
+          "comment": "channel quotes: Channel<Quote> & Length(0, 4)",
           "match": "^\\s*(channel)\\s+([a-z_]\\w*)",
           "captures": {
             "1": { "name": "storage.type.croft" },
@@ -207,7 +207,7 @@
       "patterns": [
         {
           "name": "support.type.builtin.croft",
-          "match": "\\b(Int|Float|Decimal|Bool|String|Bytes|Unit|Next|List|Map|Set|Option|Result)\\b"
+          "match": "\\b(Int|Float|Decimal|Bool|String|Bytes|Unit|Next|List|Map|Set|Channel|Option|Result)\\b"
         },
         {
           "comment": "SCREAMING_CASE, two letters or more: MOST_CELLS. A single capital is a type parameter.",
