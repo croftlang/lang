@@ -28,7 +28,7 @@ pub struct Adapter {
 }
 
 /// Every standard module written in Croft.
-pub const CONTEXTS: [Context; 11] = [
+pub const CONTEXTS: [Context; 12] = [
     Context {
         name: "std.files",
         source: include_str!("../std/files/files.croft"),
@@ -72,6 +72,11 @@ pub const CONTEXTS: [Context; 11] = [
     Context {
         name: "std.console",
         source: include_str!("../std/console/console.croft"),
+        adapters: &[],
+    },
+    Context {
+        name: "std.numbers",
+        source: include_str!("../std/numbers/numbers.croft"),
         adapters: &[],
     },
     Context {

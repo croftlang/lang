@@ -276,3 +276,34 @@ fn whole_numbers_and_decimals_use_no_float() {
 
     assert!(!program.uses_float());
 }
+
+/// `AtLeast` and `AtMost` are constraints written in Croft in `std.numbers`,
+/// imported beside its built-in functions, and checked on known values.
+#[test]
+fn checks_at_least_and_at_most_from_std_numbers() {
+    let source = "module sums\n\
+                  import { AtLeast, AtMost, abs } from std.numbers\n\
+                  fn span(low: Int & AtMost(10), high: Int & AtLeast(low)): Int { high - low + abs(-1) }\n\
+                  fn fine(): Int { span(2, 5) }\n";
+
+    assert_eq!(errors(source), Vec::<String>::new());
+
+    assert_error(
+        &format!("{source}fn wrong(): Int {{ span(8, 3) }}\n"),
+        "`span` is given `3` for `high`, which breaks `AtLeast(low)`, with `low` given `8`",
+    );
+
+    assert_error(
+        &format!("{source}fn wrong(): Int {{ span(11, 30) }}\n"),
+        "`span` is given `11` for `low`, which breaks `AtMost(10)`",
+    );
+}
+
+#[test]
+fn says_std_numbers_doesnt_provide_an_unknown_name() {
+    assert_error(
+        "module sums\nimport { AtLeastish } from std.numbers\n",
+        "module `std.numbers` doesn't export `AtLeastish`",
+    );
+}
+

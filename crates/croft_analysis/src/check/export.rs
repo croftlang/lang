@@ -68,9 +68,17 @@ impl<'a> Checker<'a> {
 
         if let Some(provided) = standard_names(&from) {
             let standard = standard_context_named(&from);
+            let written = self.program.contexts.contains_key(&from);
 
             for name in names {
                 let text = name.path.text();
+
+                // A standard module can also have names written in Croft,
+                // such as `AtLeast` in `std.numbers`.
+                if written && !provided.contains(&text.as_str()) {
+                    self.check_exported_names(&from, &[*name]);
+                    continue;
+                }
 
                 if !provided.contains(&text.as_str()) {
                     let message = format!("`{from}` doesn't provide `{text}`");
@@ -102,12 +110,18 @@ impl<'a> Checker<'a> {
             return;
         }
 
+        self.check_exported_names(&from, names);
+    }
+
+    /// Each of `names` is exported by the module `from`, which the program
+    /// has, and is noted for editors as naming what it declares.
+    fn check_exported_names(&mut self, from: &str, names: &[&ImportedName]) {
         for name in names {
             let path = &name.path;
             let text = path.text();
 
-            match self.lookup(&from, &text) {
-                Some(target) if self.is_exported(&from, &text) => {
+            match self.lookup(from, &text) {
+                Some(target) if self.is_exported(from, &text) => {
                     let last = path.last();
 
                     // The alias in `X as y` shows and goes to `X` too.
