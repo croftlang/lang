@@ -11,8 +11,7 @@
 //!
 //! Only the package contexts the program reaches are kept: those its own
 //! files import from, call ports from or name in full, those holding an
-//! adapter `croft.toml` binds, and whatever those reach in turn. A package's
-//! `domain` is never read.
+//! adapter `croft.toml` binds, and whatever those reach in turn.
 //!
 //! A package can use packages of its own. The program and each package may
 //! only use the packages their own croft.toml lists: one a package reaches
@@ -55,8 +54,6 @@ pub fn add_package_contexts(files: &mut Vec<File>, bound: &[String]) -> Vec<Diag
         let Some(prefix) = file.package.clone() else {
             continue;
         };
-
-        file.domains.clear();
 
         let mine = &own[&prefix];
 
@@ -230,7 +227,7 @@ fn reached(
 }
 
 /// Every name in `file` that can lead to another context: what it imports
-/// from, calls ports from, names in full, and its domain's context map.
+/// from, calls ports from and names in full.
 fn named(file: &File) -> Vec<String> {
     named_where(file)
         .into_iter()
@@ -252,22 +249,6 @@ fn named_where(file: &File) -> Vec<(String, Span)> {
         .collect();
 
     names.extend(file.dotted_names.iter().map(written));
-
-    for domain in &file.domains {
-        let calls = domain
-            .calls
-            .iter()
-            .filter_map(|called| called.from.as_ref());
-
-        names.extend(domain.imports.iter().map(|import| written(&import.from)));
-        names.extend(calls.map(written));
-        names.extend(
-            domain
-                .contexts
-                .iter()
-                .map(|context| (context.name.clone(), context.span)),
-        );
-    }
 
     names
 }

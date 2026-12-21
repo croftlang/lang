@@ -97,7 +97,7 @@ impl<'a> Checker<'a> {
     }
 
     /// The first error `ty` keeps inside it: in a list, set, option, map or
-    /// result, or in a field of a value, entity, aggregate or enum it names.
+    /// result, or in a field of a value or enum it names.
     /// `seen` keeps a type that holds itself from being followed twice.
     fn error_inside(&self, ty: &Type, seen: &mut HashSet<Resolved>) -> Option<Type> {
         let inside: Vec<Type> = match ty {
@@ -124,7 +124,7 @@ impl<'a> Checker<'a> {
         None
     }
 
-    /// The types of the fields of a value, entity or aggregate, or of the
+    /// The types of the fields of a value, or of the
     /// variants of an enum.
     fn field_types_of(&self, named: &Resolved) -> Vec<Type> {
         if named.kind == SymbolKind::Enum {

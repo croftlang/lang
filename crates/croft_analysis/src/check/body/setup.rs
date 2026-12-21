@@ -36,12 +36,11 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         }
     }
 
-    /// A service sees each port and repository it calls under the name its
+    /// A service sees each port and channel it calls under the name its
     /// `calls` gives it: the declared name, or its alias.
     pub(super) fn bind_calls(&mut self, calls: &[CalledPort]) {
         for called in calls {
             let handle = match self.checker.find_called(&self.scope, called) {
-                Some(found) if found.kind == SymbolKind::Repository => Type::Repository(found),
                 Some(found) if found.kind == SymbolKind::Channel => Type::Channel(found),
                 Some(found) => Type::Port(found),
                 None => Type::Unknown,
@@ -51,14 +50,14 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         }
     }
 
-    /// The name a port or repository in `calls` goes by, when the body wrote
+    /// The name a port or channel in `calls` goes by, when the body wrote
     /// `name` for it instead: its declared name when an alias replaced it, or
     /// the snake_case name ports were once called by.
     pub(super) fn called_port_name(&self, name: &str) -> Option<String> {
         let mut names = self.locals.iter().flat_map(|scope| scope.iter());
 
         names.find_map(|(local, value)| match &value.ty {
-            Type::Port(port) | Type::Repository(port) | Type::Channel(port) => {
+            Type::Port(port) | Type::Channel(port) => {
                 let declared = port.name.as_str();
                 let means = name == declared || name == to_snake_case(declared);
                 (means && local != name).then(|| local.clone())

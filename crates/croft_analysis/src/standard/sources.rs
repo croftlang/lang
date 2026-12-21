@@ -4,7 +4,7 @@
 use croft_syntax::ast::{ContextItem, File, Path};
 use croft_syntax::{parse, SourceId};
 
-use super::{standard_source, CONSOLE_CONTEXT, STORAGE_CONTEXT};
+use super::{standard_source, CONSOLE_CONTEXT};
 
 /// The source id of a standard context: counting down from the top, so no
 /// project file has one, and each context's expressions are told apart.
@@ -18,23 +18,11 @@ pub fn standard_source_id(context: &str) -> SourceId {
 
 /// Adds the standard contexts written in Croft that the program needs:
 /// `Std.Console` always, those any file imports or calls a port from, or
-/// writes in front of a name, as in `Std.Time.Date`, `Std.Storage` when
-/// there is a repository, and the context of any standard
-/// adapter croft.toml binds, such as `Std.Files` for `StdioFiles`, unless
-/// the program declares an adapter of that name itself. `FileStorage` saves
-/// through `Files`, so it brings both.
+/// writes in front of a name, as in `Std.Time.Date`, and the context of any
+/// standard adapter croft.toml binds, such as `Std.Files` for `StdioFiles`,
+/// unless the program declares an adapter of that name itself.
 pub fn add_standard_sources(files: &mut Vec<File>, bound: &[String]) {
     let mut imported: Vec<String> = vec![CONSOLE_CONTEXT.to_string()];
-
-    let has_repository = (files
-        .iter()
-        .flat_map(|f| &f.contexts)
-        .flat_map(|c| &c.items))
-    .any(|item| matches!(item, ContextItem::Repository(_)));
-
-    if has_repository {
-        imported.push(STORAGE_CONTEXT.to_string());
-    }
 
     let declared: Vec<&str> = (files.iter())
         .flat_map(|f| &f.contexts)
@@ -46,10 +34,6 @@ pub fn add_standard_sources(files: &mut Vec<File>, bound: &[String]) {
         .collect();
 
     for adapter in bound {
-        if adapter == super::FILE_STORAGE {
-            imported.push("Std.Files".to_string());
-        }
-
         if declared.contains(&adapter.as_str()) {
             continue;
         }
@@ -69,10 +53,7 @@ pub fn add_standard_sources(files: &mut Vec<File>, bound: &[String]) {
                 _ => None,
             });
 
-        let domain_imports = file.domains.iter().flat_map(|d| &d.imports);
-        let uses = context_imports
-            .chain(domain_imports)
-            .map(|import| &import.from);
+        let uses = context_imports.map(|import| &import.from);
 
         let context_calls = (file.contexts.iter())
             .flat_map(|c| &c.items)
@@ -82,8 +63,7 @@ pub fn add_standard_sources(files: &mut Vec<File>, bound: &[String]) {
             })
             .flatten();
 
-        let domain_calls = file.domains.iter().flat_map(|d| &d.calls);
-        let calls = (context_calls.chain(domain_calls)).filter_map(|called| called.from.as_ref());
+        let calls = context_calls.filter_map(|called| called.from.as_ref());
 
         for from in uses.chain(calls) {
             let from = from.text();

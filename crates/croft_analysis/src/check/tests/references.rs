@@ -56,7 +56,7 @@ fn notes_types_and_their_paths() {
     // `RoomId` in `id: RoomId`.
     let (name, kind) = target_at(&analysis, 4, 13).expect("RoomId is noted");
     assert_eq!(name, "Dungeon.RoomId");
-    assert_eq!(kind, SymbolKind::Identity);
+    assert_eq!(kind);
 
     // `Room` in `Room.Error` names the aggregate.
     let (name, _) = target_at(&analysis, 12, 17).expect("Room is noted");

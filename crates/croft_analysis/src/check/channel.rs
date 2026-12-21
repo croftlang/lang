@@ -12,22 +12,13 @@ use crate::types::{Resolved, Type};
 const MOST_HELD: i128 = 65535;
 
 impl<'a> Checker<'a> {
-    /// A channel holds a type the program declares, never an aggregate, and
-    /// says with one `Length` how many it holds at once, a number known when
+    /// A channel holds a type the program declares, and says with one
+    /// `Length` how many it holds at once, a number known when
     /// the program is compiled. That number is kept for code generation.
     pub(super) fn check_channel(&mut self, scope: &Scope<'a>, channel: &ChannelDecl) {
         self.check_type(scope, &channel.item, false);
 
         let item = self.lower_type(scope, &channel.item);
-
-        if let Some(aggregate) = item.named(&[SymbolKind::Aggregate]) {
-            let message = format!(
-                "channel `{}` can't hold `{}`, an aggregate, which stays in its repository: send its identity instead",
-                channel.name.name, aggregate.name
-            );
-            self.error(message, channel.item.path.span());
-            return;
-        }
 
         if let Some(holds) = self.holds_signature(&item) {
             let message = format!(

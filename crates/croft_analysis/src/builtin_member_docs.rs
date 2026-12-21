@@ -7,7 +7,7 @@
 use crate::facts::MemberKind;
 use crate::standard::{standard_context_of, ENCODING_CONTEXT, TEXT_CONTEXT};
 use crate::symbols::SymbolKind;
-use crate::types::{Resolved, Type};
+use crate::types::Type;
 
 /// A built-in field or method of a type, as it is for that type: on a
 /// `List<Room>`, `get` takes an `Int` and gives back an `Option<Room>`.
@@ -66,13 +66,10 @@ pub fn method_standard(receiver: &Type, name: &str) -> Option<&'static str> {
 /// The built-in field or method `name` of `receiver`. `result` is what it
 /// was found to give back where it's used, when known, which fills in the
 /// types a lambda decides: the `U` of `map` and the `A` of `fold`.
-/// `identity` gives an entity's identity type, which a list of entities is
-/// looked up by (`Model::identity_of`).
 pub fn built_in_member(
     receiver: &Type,
     name: &str,
     result: Option<&Type>,
-    identity: &dyn Fn(&Resolved) -> Type,
 ) -> Option<BuiltInMember> {
     if let Type::Named(named) = receiver {
         if named.kind == SymbolKind::Constraint && named.context.is_empty() {
@@ -85,20 +82,12 @@ pub fn built_in_member(
     let found = match receiver {
         Type::String => string_member(name, known),
         Type::Bytes => bytes_member(name),
-        Type::List(item) => list_member(item, name, known, identity),
+        Type::List(item) => list_member(item, name, known),
         Type::Map(key, value) => map_member(key, value, name),
         Type::Set(item) => set_member(item, name),
         Type::Option(item) => option_member(item, name, known),
         Type::Result(value, error) => result_member(value, error, name, known),
         Type::Int | Type::Float | Type::Decimal(_) => number_member(receiver, name),
-        Type::Named(named) if named.kind == SymbolKind::Event && name == "source" => {
-            let identity = known.map_or("Id".to_string(), Type::to_string);
-
-            Some(field(
-                identity,
-                "The identity of the aggregate that recorded the event.",
-            ))
-        }
         _ => None,
     };
 
@@ -153,17 +142,6 @@ type Found = (
     String,
     &'static str,
 );
-
-/// A field of type `ty`.
-fn field(ty: impl ToString, doc: &'static str) -> Found {
-    (
-        MemberKind::Field,
-        Vec::new(),
-        Vec::new(),
-        ty.to_string(),
-        doc,
-    )
-}
 
 /// A method taking `parameters`, written `name: Type`, and giving back `result`.
 fn method(parameters: &[&dyn ToString], result: impl ToString, doc: &'static str) -> Found {
@@ -374,119 +352,90 @@ fn bytes_member(name: &str) -> Option<Found> {
     })
 }
 
-fn list_member(
-    item: &Type,
-    name: &str,
-    result: Option<&Type>,
-    identity: &dyn Fn(&Resolved) -> Type,
-) -> Option<Found> {
+fn list_member(item: &Type, name: &str, result: Option<&Type>) -> Option<Found> {
     let list = Type::list(item.clone());
     let maybe = Type::option(item.clone());
     let test = format!("test: {item} -> Bool");
     let key = format!("key: {item} -> Int");
 
-    // A list of entities is looked up by identity, not by place.
-    let entity = (item.named(&[SymbolKind::Entity])).map(|e| format!("id: {}", identity(e)));
-
-    Some(match (name, &entity) {
-        ("length", _) => method(&[], "Int", "How many items it has."),
-        ("is_empty", _) => method(&[], "Bool", "Whether it has no items."),
-        ("first", _) => method(
+    Some(match name {
+        "length" => method(&[], "Int", "How many items it has."),
+        "is_empty" => method(&[], "Bool", "Whether it has no items."),
+        "first" => method(
             &[],
             &maybe,
             "The first item. `None` when the list is empty.",
         ),
-        ("last", _) => method(&[], &maybe, "The last item. `None` when the list is empty."),
-        ("contains", Some(id)) => method(
-            &[id],
-            "Bool",
-            "Whether the entity with that identity is in it.",
-        ),
-        ("contains", None) => method(
+        "last" => method(&[], &maybe, "The last item. `None` when the list is empty."),
+        "contains" => method(
             &[&format!("item: {item}")],
             "Bool",
             "Whether `item` is in it.",
         ),
-        ("get", Some(id)) => method(
-            &[id],
-            item,
-            "The entity with that identity. Check with `contains` first: one that \
-             isn't there comes back with every field at zero or empty.",
-        ),
-        ("get", None) => method(
+        "get" => method(
             &[&"place: Int"],
             &maybe,
             "The item at `place`, counting from 0. `None` past the end.",
         ),
-        ("remove", Some(id)) => method(
-            &[id],
-            &list,
-            "A copy without the entity with that identity.",
-        ),
-        ("replace", Some(_)) => method(
-            &[&format!("entity: {item}")],
-            &list,
-            "A copy with the entity of the same identity swapped for `entity`.",
-        ),
-        ("index_of", None) => method(
+        "index_of" => method(
             &[&format!("item: {item}")],
             "Option<Int>",
             "Where `item` first is, counting from 0. `None` when it isn't there.",
         ),
-        ("set", None) => method(
+        "set" => method(
             &[&"place: Int", &format!("item: {item}")],
             &list,
             "A copy with the item at `place` changed to `item`, counting from 0. Written as \
              `set items = items.set(place, item)`, it changes the list where it is.",
         ),
-        ("join", _) if *item == Type::String => method(
+        "join" if *item == Type::String => method(
             &[&"separator: String"],
             "String",
             "The strings one after another, with `separator` between each two: \
              `[\"a\", \"b\"].join(\", \")` is `\"a, b\"`.",
         ),
-        ("add", _) => method(
+        "add" => method(
             &[&format!("item: {item}")],
             &list,
             "A copy with `item` on the end.",
         ),
-        ("insert", _) => method(
+        "insert" => method(
             &[&"place: Int", &format!("item: {item}")],
             &list,
             "A copy with `item` at `place`, from 0 to the list's length, and the items \
              from there on one place later.",
         ),
-        ("drop", _) => method(
+        "drop" => method(
             &[&"count: Int"],
             &list,
             "A copy without its first `count` items.",
         ),
-        ("take", _) => method(&[&"count: Int"], &list, "Its first `count` items."),
-        ("reverse", _) => method(&[], &list, "A copy in the opposite order."),
-        ("unique", _) => method(
+        "take" => method(&[&"count: Int"], &list, "Its first `count` items."),
+        "reverse" => method(&[], &list, "A copy in the opposite order."),
+        "unique" => method(
             &[],
             &list,
             "A copy with the first of each item, in order: `[3, 1, 3].unique()` is \
              `[3, 1]`.",
         ),
-        ("sort", _) if item.is_number() || *item == Type::String => method(
+        "sort" if item.is_number() || *item == Type::String => method(
             &[],
             &list,
             "A copy in order: numbers by size, and strings byte by byte. Equal items \
              keep their order.",
         ),
-        ("sort_by", _) => method(
+        "sort_by" => method(
             &[&key],
             &list,
             "A copy in order of the whole number `key` gives for each item. Items with \
              the same key keep their order.",
         ),
-        ("filter", _) => method(
+        "filter" => method(
             &[&test],
             &list,
             "The items `test` gives back `true` for, in order.",
         ),
-        ("split", _) => method(
+        "split" => method(
             &[&format!("at: {item} -> Bool")],
             Type::list(list),
             "Cuts the list into groups at each item `at` gives back `true` for, and \
@@ -494,43 +443,43 @@ fn list_member(
              `[\"go\", \"and\", \"look\"].split(w -> w == \"and\")` gives \
              `[[\"go\"], [\"look\"]]`.",
         ),
-        ("all", _) => method(
+        "all" => method(
             &[&test],
             "Bool",
             "Whether `test` gives back `true` for every item. `true` for an empty list.",
         ),
-        ("any", _) => method(
+        "any" => method(
             &[&test],
             "Bool",
             "Whether `test` gives back `true` for at least one item. `false` for an \
              empty list.",
         ),
-        ("count", _) => method(
+        "count" => method(
             &[&test],
             "Int",
             "How many items `test` gives back `true` for.",
         ),
-        ("find", _) => method(
+        "find" => method(
             &[&test],
             &maybe,
             "The first item `test` gives back `true` for. `None` when there's none.",
         ),
-        ("sum", _) => method(
+        "sum" => method(
             &[&format!("value: {item} -> Int")],
             "Int",
             "The total of the number `value` gives for each item.",
         ),
-        ("min_by", _) => method(
+        "min_by" => method(
             &[&key],
             &maybe,
             "The item `key` gives the smallest number for. `None` when the list is empty.",
         ),
-        ("max_by", _) => method(
+        "max_by" => method(
             &[&key],
             &maybe,
             "The item `key` gives the largest number for. `None` when the list is empty.",
         ),
-        ("map", _) => {
+        "map" => {
             let mapped = match result {
                 Some(Type::List(mapped)) if !mapped.is_unknown() => Some(mapped.to_string()),
                 _ => None,
@@ -546,7 +495,7 @@ fn list_member(
                 "Each item changed by `change`, in order.",
             )
         }
-        ("fold", _) => {
+        "fold" => {
             let total = result.map(Type::to_string);
             let a = total.clone().unwrap_or_else(|| "A".to_string());
 
@@ -772,18 +721,10 @@ fn number_member(number: &Type, name: &str) -> Option<Found> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// The identity of every entity in these tests.
-    fn enemy_id(_: &Resolved) -> Type {
-        Type::Named(Resolved {
-            context: "Dungeon".into(),
-            name: "EnemyId".into(),
-            kind: SymbolKind::Identity,
-        })
-    }
+    use crate::types::Resolved;
 
     fn member(receiver: &Type, name: &str, result: Option<&Type>) -> Option<BuiltInMember> {
-        built_in_member(receiver, name, result, &enemy_id)
+        built_in_member(receiver, name, result)
     }
 
     /// One type of each kind that has built-in members.
@@ -792,18 +733,6 @@ mod tests {
             context: "Dungeon".into(),
             name: "Room".into(),
             kind: SymbolKind::Value,
-        });
-
-        let enemy = Type::Named(Resolved {
-            context: "Dungeon".into(),
-            name: "Fight.Enemy".into(),
-            kind: SymbolKind::Entity,
-        });
-
-        let event = Type::Named(Resolved {
-            context: "Dungeon".into(),
-            name: "Fight.Won".into(),
-            kind: SymbolKind::Event,
         });
 
         vec![
@@ -815,12 +744,10 @@ mod tests {
             Type::list(Type::Int),
             Type::list(Type::String),
             Type::list(room.clone()),
-            Type::list(enemy),
             Type::Map(Box::new(Type::String), Box::new(Type::Int)),
             Type::set(Type::Int),
             Type::option(room.clone()),
             Type::result(room, Type::String),
-            event,
         ]
     }
 
@@ -889,27 +816,6 @@ mod tests {
 
         let unknown = member(&words, "map", Some(&Type::Unknown)).unwrap();
         assert_eq!(unknown.written(), "fn map<U>(change: String -> U): List<U>");
-    }
-
-    /// A list of entities is looked up by the entities' identity.
-    #[test]
-    fn looks_up_entities_by_identity() {
-        let enemy = Type::Named(Resolved {
-            context: "Dungeon".into(),
-            name: "Fight.Enemy".into(),
-            kind: SymbolKind::Entity,
-        });
-
-        let enemies = Type::list(enemy);
-
-        let get = member(&enemies, "get", None).unwrap();
-        assert_eq!(get.written(), "fn get(id: EnemyId): Fight.Enemy");
-
-        let remove = member(&enemies, "remove", None).unwrap();
-        assert_eq!(
-            remove.written(),
-            "fn remove(id: EnemyId): List<Fight.Enemy>"
-        );
     }
 
     #[test]

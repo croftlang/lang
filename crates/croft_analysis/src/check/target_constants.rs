@@ -238,7 +238,7 @@ pub(crate) fn find_setting(
 /// own or a package's. The standard contexts' are set through the target's
 /// own settings, such as `body_length`.
 fn can_set_in(context: &Context) -> bool {
-    !context.is_standard && !context.is_domain
+    !context.is_standard
 }
 
 /// Whether `context`'s `export` lists `name`.

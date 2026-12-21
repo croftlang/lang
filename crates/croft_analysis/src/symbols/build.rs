@@ -32,23 +32,8 @@ pub fn build_table(context: &Context, errors: &mut Vec<Diagnostic>) -> SymbolTab
     );
 
     add(
-        context.identities.iter().map(|i| &i.name).collect(),
-        SymbolKind::Identity,
-    );
-
-    add(
         context.constraints.iter().map(|c| &c.name).collect(),
         SymbolKind::Constraint,
-    );
-
-    add(
-        context.aggregates.iter().map(|a| &a.name).collect(),
-        SymbolKind::Aggregate,
-    );
-
-    add(
-        context.policies.iter().map(|p| &p.name).collect(),
-        SymbolKind::Policy,
     );
 
     add(
@@ -59,11 +44,6 @@ pub fn build_table(context: &Context, errors: &mut Vec<Diagnostic>) -> SymbolTab
     add(
         context.adapters.iter().map(|a| &a.name).collect(),
         SymbolKind::Adapter,
-    );
-
-    add(
-        context.repositories.iter().map(|r| &r.name).collect(),
-        SymbolKind::Repository,
     );
 
     add(
@@ -89,41 +69,11 @@ pub fn build_table(context: &Context, errors: &mut Vec<Diagnostic>) -> SymbolTab
 
     for function in &context.functions {
         let kind = match function.kind {
-            FunctionKind::Service | FunctionKind::Domain => SymbolKind::Operation,
-            FunctionKind::Translation => SymbolKind::Translation,
+            FunctionKind::Service => SymbolKind::Operation,
             _ => SymbolKind::Function,
         };
 
         add(vec![&function.name], kind);
-    }
-
-    for aggregate in &context.aggregates {
-        let prefix = format!("{}.", aggregate.name.name);
-        let entities = aggregate.entities.iter().map(|e| &e.name);
-        table.add_all(entities, &prefix, SymbolKind::Entity, errors);
-
-        table.add_all(
-            aggregate.errors.iter().map(|e| &e.name),
-            &prefix,
-            SymbolKind::Error,
-            errors,
-        );
-
-        table.add_all(
-            aggregate.events.iter().map(|e| &e.name),
-            &prefix,
-            SymbolKind::Event,
-            errors,
-        );
-
-        let commands = aggregate.commands.iter().map(|c| &c.name);
-        table.add_all(commands, &prefix, SymbolKind::Command, errors);
-
-        let factories = aggregate.factories.iter().map(|f| &f.name);
-        table.add_all(factories, &prefix, SymbolKind::Factory, errors);
-
-        let error_set = format!("{prefix}Error");
-        table.add(error_set, SymbolKind::ErrorSet, aggregate.name.span, errors);
     }
 
     table

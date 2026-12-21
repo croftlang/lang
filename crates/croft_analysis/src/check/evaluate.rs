@@ -250,7 +250,7 @@ impl<'a> Checker<'a> {
                 None if name == "None" => Some(Known::Option(None)),
                 None => self.constant_value(scope, &expr_path(value)?, depth),
             },
-            // A single value or an identity is known as the value it holds,
+            // A single value is known as the value it holds,
             // so its `.value` is that.
             ExprKind::Field(receiver, member)
                 if member.name == "value" && self.holds_one_value(receiver) =>
@@ -427,7 +427,7 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// What calling `found`, a function or translation, gives back, when its
+    /// What calling `found`, a function, gives back, when its
     /// arguments are known in `scope` and its body can be worked out.
     pub(super) fn known_call(
         &self,
@@ -724,18 +724,15 @@ impl<'a> Checker<'a> {
         self.known_at(&owner, &Bindings::new(), &constant.value, depth)
     }
 
-    /// Whether `found` is a single-value type or an identity, which a call
-    /// such as `Tile(65)` makes from the one value it holds.
+    /// Whether `found` is a single-value type, which a call such as
+    /// `Tile(65)` makes from the one value it holds.
     fn makes_one_value(&self, found: &Resolved) -> bool {
-        match found.kind {
-            SymbolKind::Identity => true,
-            SymbolKind::Value => (self.single_value_inner(&Type::Named(found.clone()))).is_some(),
-            _ => false,
-        }
+        found.kind == SymbolKind::Value
+            && (self.single_value_inner(&Type::Named(found.clone()))).is_some()
     }
 
-    /// Whether `value` is a single value or an identity, whose `.value` is
-    /// the value it holds.
+    /// Whether `value` is a single value, whose `.value` is the value it
+    /// holds.
     fn holds_one_value(&self, value: &Expr) -> bool {
         match self.checked_type(value) {
             Some(Type::Named(named)) => self.makes_one_value(named),
@@ -786,10 +783,10 @@ impl<'a> Checker<'a> {
     }
 }
 
-/// Functions and translations are pure, so calling one with known arguments
+/// Functions are pure, so calling one with known arguments
 /// can be worked out; services cannot, since they use ports.
 fn is_pure_function(found: &Resolved) -> bool {
-    matches!(found.kind, SymbolKind::Function | SymbolKind::Translation)
+    matches!(found.kind, SymbolKind::Function)
 }
 
 /// What `receiver.length()`, `is_empty()`, `is_some()` or `is_none()`

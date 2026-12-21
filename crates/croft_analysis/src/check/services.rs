@@ -65,7 +65,6 @@ impl<'a> Checker<'a> {
         {
             let scope = Scope {
                 context,
-                aggregate: None,
                 service: Some(&part.name.name),
                 arguments: &[],
                 instance: None,

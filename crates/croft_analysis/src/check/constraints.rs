@@ -16,15 +16,14 @@ const BUILTIN_CONSTRAINTS: [(&str, &[usize]); 2] = [("Range", &[2]), ("Length", 
 /// may end with `or Error`.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum ConstraintPlace {
-    /// A parameter of a function, service, command or factory: the call can
-    /// fail with the error.
+    /// A parameter of a function or service operation: the call can fail
+    /// with the error.
     Parameter,
     /// A parameter of a port operation or of a constraint, which has no body
     /// of its own to fail.
     Declaration,
     Field,
     Result,
-    Identity,
     LoopCounter,
     /// A `let` name in a body, which must keep its constraints whatever
     /// `set` changes it to.
@@ -43,7 +42,6 @@ impl ConstraintPlace {
             }
             ConstraintPlace::Field => Some("a field is part of a value that is always made"),
             ConstraintPlace::Result => Some("a result is given back by the function itself"),
-            ConstraintPlace::Identity => Some("an identity is always made"),
             ConstraintPlace::LoopCounter => {
                 Some("a loop counter only takes the values its constraints allow")
             }
@@ -158,8 +156,7 @@ impl<'a> Checker<'a> {
 
     /// Reports `constraint` used on a value of type `ty` that it doesn't
     /// check: a named constraint checks the type of its first parameter, and
-    /// `Range` and `Length` check numbers and things with a length. An
-    /// identity counts as the `Int` or `String` it is built on. A type not
+    /// `Range` and `Length` check numbers and things with a length. A type not
     /// known, after a mistake or from a type parameter, isn't reported.
     pub(super) fn check_constrained_type(
         &mut self,
@@ -178,9 +175,7 @@ impl<'a> Checker<'a> {
             return;
         }
 
-        // An identity is also the `Int` or `String` it is built on.
-        let mut values = vec![value.clone()];
-        values.extend(self.identity_base(&value));
+        let values = vec![value.clone()];
 
         let name = constraint.name.text();
 
@@ -237,17 +232,6 @@ impl<'a> Checker<'a> {
             text: constraint.text(),
             most: i64::try_from(units).unwrap_or(i64::MAX),
         });
-    }
-
-    /// The `Int` or `String` an identity is built on, or `None` when `ty`
-    /// isn't an identity.
-    fn identity_base(&self, ty: &Type) -> Option<Type> {
-        let named = ty.named(&[SymbolKind::Identity])?;
-        let scope = self.scope_of(named);
-
-        let identity = (scope.context.identities.iter()).find(|i| i.name.name == named.name)?;
-
-        Some(self.lower_type(&scope, &identity.ty))
     }
 
     /// Whether the constraint `found` checks one of `values`: whether its

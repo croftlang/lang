@@ -22,7 +22,7 @@ impl<'a> Checker<'a> {
             .filter_map(|context| self.lookup(context, &text))
             .collect();
 
-        // A context's name can have dots in it, as `Money.Storage` does, so
+        // A context's name can have dots in it, as `Money.Pricing` does, so
         // every split of the path is tried.
         for end in 1..path.segments.len() {
             let part = |segments: &[croft_syntax::ast::Identifier]| {

@@ -175,8 +175,6 @@ fn check_round(
 
     checker.check_type_cycles();
 
-    checker.check_domain();
-
     if let Some(manifest) = &program.manifest {
         checker.check_manifest(manifest);
     }

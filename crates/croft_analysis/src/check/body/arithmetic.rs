@@ -278,8 +278,8 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         }
     }
 
-    /// Keeps any fault that working out a call to `found`, a function or
-    /// translation, with these arguments would find, to be reported at the
+    /// Keeps any fault that working out a call to `found`, a function,
+    /// with these arguments would find, to be reported at the
     /// call once every body is checked, unless its body reports it already.
     pub(super) fn check_known_call_faults(
         &mut self,

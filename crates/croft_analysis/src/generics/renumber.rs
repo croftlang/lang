@@ -43,7 +43,7 @@ pub fn renumber(
                 each(&mut argument.value);
             }
         }
-        ExprKind::Record(_, fields) | ExprKind::Emit(_, fields) => {
+        ExprKind::Record(_, fields) => {
             for field in fields {
                 if let Some(value) = &mut field.value {
                     each(value);
@@ -105,13 +105,6 @@ pub fn renumber(
                     }
                     Statement::Set(_, value) | Statement::Expr(value) => each(value),
                 }
-            }
-        }
-        ExprKind::Issue(issue) => {
-            each(&mut issue.target);
-
-            for argument in &mut issue.arguments {
-                each(&mut argument.value);
             }
         }
         ExprKind::Native(_, arguments) => {

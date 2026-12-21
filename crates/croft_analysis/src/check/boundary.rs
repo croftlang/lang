@@ -1,20 +1,18 @@
-//! Ports and repositories.
+//! Ports.
 
 use std::collections::HashSet;
 
-use croft_syntax::ast::{ExprKind, FunctionDecl, Parameter, PortDecl, RepositoryDecl};
+use croft_syntax::ast::{ExprKind, FunctionDecl, Parameter, PortDecl};
 
 use super::constraints::ConstraintPlace;
-use super::{Checker, Resolved, Scope};
+use super::{Checker, Scope};
 use crate::facts::LocalName;
-use crate::symbols::SymbolKind;
-use crate::types::Type;
 
 impl<'a> Checker<'a> {
     /// A port declares operations by signature only, each with a contract
     /// its callers keep, such as `low <= high`.
     pub(super) fn check_port(&mut self, scope: &Scope<'a>, port: &PortDecl) {
-        self.check_operations(scope, &port.operations, "a port");
+        self.check_operations(scope, &port.operations);
 
         for operation in &port.operations {
             for line in &operation.preconditions {
@@ -33,9 +31,8 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// Operations declared by signature only, in a port or repository. Only
-    /// a port's can have a contract.
-    fn check_operations(&mut self, scope: &Scope<'a>, operations: &[FunctionDecl], owner: &str) {
+    /// A port's operations, declared by signature only.
+    fn check_operations(&mut self, scope: &Scope<'a>, operations: &[FunctionDecl]) {
         let mut seen = HashSet::new();
 
         for operation in operations {
@@ -64,11 +61,9 @@ impl<'a> Checker<'a> {
                 self.check_type(scope, ty, false);
             }
 
-            let contract = !operation.preconditions.is_empty() && owner != "a port";
-
-            if operation.body.is_some() || contract {
+            if operation.body.is_some() {
                 let message = format!(
-                    "{owner} only declares `{}`; an adapter gives it a body",
+                    "a port only declares `{}`; an adapter gives it a body",
                     name.name
                 );
 
@@ -91,92 +86,5 @@ impl<'a> Checker<'a> {
                 defined: Some(name.span),
             });
         }
-    }
-
-    /// `repository Rooms for Room`: an aggregate of this context, kept by
-    /// the adapter croft.toml chooses. Each operation it declares works on
-    /// that aggregate alone, and can fail with `StorageError`.
-    pub(super) fn check_repository(&mut self, scope: &Scope<'a>, repository: &RepositoryDecl) {
-        let kinds = [SymbolKind::Aggregate];
-        let aggregate = self.expect_kind(scope, &repository.aggregate, &kinds, "an aggregate");
-
-        if let Some(found) = &aggregate {
-            if found.context != scope.context.name.name {
-                let message = "a repository can only store an aggregate of its own context";
-                self.error(message, repository.aggregate.span());
-            }
-
-            self.check_saved_fields(&repository.name.name, found);
-        }
-
-        let Some(declared) = &repository.operations else {
-            return;
-        };
-
-        if declared.is_empty() {
-            let message = format!(
-                "repository `{}` declares no operations; leave out the braces for `find` and `save`",
-                repository.name.name
-            );
-
-            self.error(message, repository.name.span);
-            return;
-        }
-
-        self.check_operations(scope, declared, "a repository");
-
-        let (Some(aggregate), Some(resolved)) = (
-            aggregate,
-            self.lookup(&scope.context.name.name, &repository.name.name),
-        ) else {
-            return;
-        };
-
-        let storage = self.storage_error();
-
-        for (decl, operation) in declared.iter().zip(self.operations_of(&resolved)) {
-            let name = &decl.name;
-
-            let fails_with_storage = match &operation.result {
-                Type::Result(_, error) => self.accepts(error, &storage),
-                _ => false,
-            };
-
-            if !fails_with_storage {
-                let message = format!(
-                    "`{}` can fail with `StorageError`, whichever adapter keeps the aggregates: `Result<..., StorageError>`",
-                    name.name
-                );
-
-                self.error(message, name.span);
-            }
-
-            let types = (operation.parameters.iter().map(|(_, ty, _)| ty))
-                .chain(std::iter::once(&operation.result));
-
-            for ty in types {
-                if let Some(other) = other_aggregate(ty, &aggregate) {
-                    let message = format!(
-                        "repository `{}` keeps `{}`, so `{}` can't take or give back `{}`",
-                        repository.name.name, aggregate.name, name.name, other.name
-                    );
-
-                    self.error(message, name.span);
-                }
-            }
-        }
-    }
-}
-
-/// An aggregate other than `own` that a type holds, if there is one.
-fn other_aggregate<'t>(ty: &'t Type, own: &Resolved) -> Option<&'t Resolved> {
-    match ty {
-        Type::Named(named) if named.kind == SymbolKind::Aggregate && named != own => Some(named),
-        Type::List(item) | Type::Set(item) | Type::Option(item) => other_aggregate(item, own),
-        Type::Map(key, value) | Type::Result(key, value) => {
-            other_aggregate(key, own).or_else(|| other_aggregate(value, own))
-        }
-        Type::Errors(errors) => errors.iter().find_map(|e| other_aggregate(e, own)),
-        _ => None,
     }
 }

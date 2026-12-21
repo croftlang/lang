@@ -131,13 +131,11 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
         match &value.kind {
             ExprKind::Name(name) => {
-                let fields = match self.kind {
-                    BodyKind::Command(aggregate) => &aggregate.fields,
-                    BodyKind::Adapter(adapter) => &adapter.fields,
-                    _ => return None,
+                let BodyKind::Adapter(adapter) = self.kind else {
+                    return None;
                 };
 
-                let field = fields.iter().find(|field| field.name.name == *name)?;
+                let field = (adapter.fields.iter()).find(|field| field.name.name == *name)?;
                 self.declared_range(&self.scope, &field.constraints)
             }
             ExprKind::Field(owner, field) => {
@@ -259,13 +257,11 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                     return self.checker.room_in(&self.scope, &local.constraints);
                 }
 
-                let fields = match self.kind {
-                    BodyKind::Command(aggregate) => &aggregate.fields,
-                    BodyKind::Adapter(adapter) => &adapter.fields,
-                    _ => return None,
+                let BodyKind::Adapter(adapter) = self.kind else {
+                    return None;
                 };
 
-                let field = fields.iter().find(|field| field.name.name == *name)?;
+                let field = (adapter.fields.iter()).find(|field| field.name.name == *name)?;
                 self.checker.room_in(&self.scope, &field.constraints)
             }
             ExprKind::Field(owner, field) => {

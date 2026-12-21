@@ -14,8 +14,8 @@ use crate::types::{Resolved, Type};
 
 /// A lambda being checked as a value of a signature: the signature, the
 /// names around the lambda, each with its type, where it's bound and
-/// whether a `set` changes it, the fields of the command's aggregate or the
-/// adapter, which it can't read, and the names it reads from around it,
+/// whether a `set` changes it, the fields of the adapter, which it can't
+/// read, and the names it reads from around it,
 /// in the order it first reads them, which are copied when it's made.
 pub(super) struct Lifting {
     pub(super) signature: Resolved,
@@ -129,10 +129,6 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
         let mut own_fields = HashSet::new();
 
-        if let BodyKind::Command(aggregate) = self.kind {
-            own_fields.extend(aggregate.fields.iter().map(|f| f.name.name.clone()));
-        }
-
         if let BodyKind::Adapter(adapter) = self.kind {
             own_fields.extend(adapter.fields.iter().map(|f| f.name.name.clone()));
         }
@@ -234,7 +230,6 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         let cannot = match &found.ty {
             Type::Next(_) => Some("a `Next`, which is only valid while its chain runs"),
             Type::Port(_) => Some("a port"),
-            Type::Repository(_) => Some("a repository"),
             Type::Channel(_) => Some("a channel"),
             _ => None,
         };
@@ -288,7 +283,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
     /// `handler(request)` or `route.handler(request)`: a call to the
     /// function `callee` holds. A signature that lists ports can only be
-    /// called through in a service operation or the domain.
+    /// called through in a service operation.
     pub(super) fn call_value(
         &mut self,
         id: ExprId,
@@ -313,14 +308,14 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
     }
 
     /// A named signature written in a service can hold operations, so only
-    /// an operation or the domain can call through one.
+    /// an operation can call through one.
     pub(super) fn check_operation_signature_call(&mut self, signature: &Resolved, span: Span) {
         if split_name(&signature.name).is_none() || matches!(self.kind, BodyKind::Service) {
             return;
         }
 
         let message = format!(
-            "a `{}` is written in a service, so it can hold operations, and only a service operation or the domain can call one",
+            "a `{}` is written in a service, so it can hold operations, and only a service operation can call one",
             signature.name
         );
 

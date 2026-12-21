@@ -5,28 +5,11 @@ use crate::symbols::SymbolKind;
 use crate::types::Type;
 
 impl<'a> Checker<'a> {
-    /// The errors a type stands for: an error is itself, `Room.Error` is every
-    /// error of `Room`, and an enum is every error it includes.
+    /// The errors a type stands for: an error is itself, and an enum is
+    /// every error it includes.
     pub(super) fn error_members(&self, named: &Resolved) -> Vec<Resolved> {
-        let context = &self.program.contexts[&named.context];
-
         match named.kind {
             SymbolKind::Error => vec![named.clone()],
-            SymbolKind::ErrorSet => {
-                let aggregate = named.name.trim_end_matches(".Error");
-
-                let errors = context
-                    .aggregates
-                    .iter()
-                    .filter(|a| a.name.name == aggregate);
-
-                errors
-                    .flat_map(|a| &a.errors)
-                    .filter_map(|error| {
-                        self.lookup(&named.context, &format!("{aggregate}.{}", error.name.name))
-                    })
-                    .collect()
-            }
             SymbolKind::Enum => (self.includes_of(named).iter())
                 .flat_map(|included| self.error_members(included))
                 .collect(),
@@ -34,12 +17,11 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// Whether a named type is an error type. An aggregate's error set always
-    /// is, even when the aggregate has no errors and the set is empty, and so
-    /// is an enum that includes one, such as `enum WardError { include Bed.Error }`.
+    /// Whether a named type is an error type. So is an enum that includes
+    /// one, such as `enum Crash { include HitWall }`.
     pub(super) fn is_error_type(&self, named: &Resolved) -> bool {
         match named.kind {
-            SymbolKind::Error | SymbolKind::ErrorSet => true,
+            SymbolKind::Error => true,
             SymbolKind::Enum => {
                 (self.includes_of(named).iter()).any(|included| self.is_error_type(included))
             }
@@ -55,7 +37,7 @@ impl<'a> Checker<'a> {
             (_, Type::Errors(errors)) if !errors.is_empty() => {
                 errors.iter().all(|error| self.accepts(to, error))
             }
-            // `Errors([])` is any error at all, which a domain's body can pass up.
+            // `Errors([])` is any error at all.
             (Type::Errors(errors), from) if errors.is_empty() => match from {
                 Type::Named(named) => self.is_error_type(named),
                 Type::Errors(_) => true,
@@ -116,9 +98,7 @@ impl<'a> Checker<'a> {
 
     /// Whether every error `from` stands for is one of the errors `to` stands for.
     /// An enum that includes `from` takes it whatever it holds, another enum
-    /// is taken only when it has no variants of its own, and an aggregate
-    /// with no errors has an empty error set: it never fails, so
-    /// any error type can carry it.
+    /// is taken only when it has no variants of its own.
     fn includes_errors(&self, to: &Resolved, from: &Resolved) -> bool {
         if self.includes_by_name(to, from) {
             return true;
@@ -130,10 +110,6 @@ impl<'a> Checker<'a> {
 
         let members = self.error_members(to);
         let from_members = self.error_members(from);
-
-        if from.kind == SymbolKind::ErrorSet && from_members.is_empty() {
-            return self.is_error_type(to);
-        }
 
         !from_members.is_empty() && from_members.iter().all(|error| members.contains(error))
     }

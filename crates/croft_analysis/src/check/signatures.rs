@@ -7,7 +7,7 @@
 //! when it calls no port the signature doesn't list, and one of another
 //! service fits whatever it calls. A function can't be
 //! saved, compared or sent between tasks, so nothing that holds one can be
-//! a field of an aggregate, entity, event or error, a map's key, a set's
+//! a field of an error, a map's key, a set's
 //! item or a channel's message.
 
 use std::collections::{BTreeSet, HashSet};
@@ -358,7 +358,7 @@ impl<'a> Checker<'a> {
         None
     }
 
-    /// The declaration of a function, translation or operation.
+    /// The declaration of a function or operation.
     pub(super) fn function_decl(&self, function: &Resolved) -> Option<&'a FunctionDecl> {
         let context = self.program.contexts.get(&function.context)?;
 
@@ -412,8 +412,8 @@ impl<'a> Checker<'a> {
     }
 
     /// Reports each of `fields` that holds a signature, at the field: they
-    /// belong to `owner`, such as "aggregate `Voyage`", which is saved,
-    /// raised or failed with, and a function can't be.
+    /// belong to `owner`, such as "error `Lost`", which is failed with,
+    /// and a function can't be.
     pub(super) fn check_no_signature_fields(
         &mut self,
         scope: &Scope<'a>,

@@ -5,7 +5,7 @@ use crate::symbols::SymbolKind;
 use crate::types::{Resolved, Type};
 
 impl<'a> Model<'a> {
-    /// The variants of an enum or error set, with their fields' types.
+    /// The variants of an enum, with their fields' types.
     pub fn variants(&self, named: &Resolved) -> Vec<VariantInfo> {
         let variants = self.checker.variants_of(named);
 
@@ -36,8 +36,8 @@ impl<'a> Model<'a> {
         }
     }
 
-    /// The errors a type stands for: an error is itself, `Room.Error` is every
-    /// error of `Room`, and an enum is every error it includes.
+    /// The errors a type stands for: an error is itself, and an enum is
+    /// every error it includes.
     pub fn error_members(&self, named: &Resolved) -> Vec<Resolved> {
         self.checker.error_members(named)
     }
@@ -55,24 +55,6 @@ impl<'a> Model<'a> {
 }
 
 impl<'a> super::Checker<'a> {
-    /// Whether an aggregate's commands and factories can never fail: it
-    /// declares no errors, which every `?` and `or` in them has to fail
-    /// with, and no invariants. Issuing a command on one held, or calling
-    /// one of its factories, then gives back the aggregate itself, with no
-    /// `Result` around it, as a Rust function that can't fail does.
-    pub(crate) fn never_fails(&self, aggregate: &Resolved) -> bool {
-        let Some(context) = self.program.contexts.get(&aggregate.context) else {
-            return false;
-        };
-
-        let decl = context
-            .aggregates
-            .iter()
-            .find(|a| a.name.name == aggregate.name);
-
-        decl.is_some_and(|a| a.errors.is_empty() && a.invariants.is_empty())
-    }
-
     /// Every declaration of one kind, across all contexts.
     pub(super) fn all_of(&self, kind: SymbolKind) -> Vec<Resolved> {
         let mut found: Vec<Resolved> = (self.tables.iter())

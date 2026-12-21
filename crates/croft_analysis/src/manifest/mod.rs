@@ -1,7 +1,6 @@
 //! The project file, `croft.toml`: the program's name, and for each target the
 //! adapter that fills each port and the C files that hold its native
-//! functions. The program runs its `domain`, unless a target names a service
-//! to run instead with `main`.
+//! functions. A target's `main` names the operation the program starts at.
 
 mod layout;
 mod raw;
@@ -9,9 +8,8 @@ mod raw;
 pub use layout::{builds_for_host, compiler_layout, Layout, LayoutSource};
 pub use raw::{is_fetchable_address, is_version};
 
-use croft_syntax::ast::{File, Identifier, Path};
+use croft_syntax::ast::{Identifier, Path};
 
-use crate::naming::to_snake_case;
 use croft_syntax::{Diagnostic, SourceId, Span};
 
 /// The project file's name.
@@ -125,11 +123,6 @@ pub const DEFAULT_MANIFEST_SOURCE: SourceId = SourceId(u32::MAX / 2);
 pub struct Manifest {
     pub name: Identifier,
     pub version: Option<String>,
-    /// The file holding the program's `domain`, from `[package]`'s
-    /// `domain`, as a path from the project folder. With one, the program is
-    /// that file and the files declaring the contexts its domain lists; with
-    /// none, it's every source file in the folder.
-    pub domain: Option<Identifier>,
     /// The packages the program uses, from `[dependencies]`.
     pub dependencies: Vec<Dependency>,
     /// The C each adapter needs, from its `[adapter.<name>]` table, built
@@ -244,7 +237,8 @@ pub fn package_prefix(name: &str) -> Option<String> {
 #[derive(Debug, Clone)]
 pub struct TargetConfig {
     pub name: Identifier,
-    /// A service to run instead of the domain on this target, such as a test entry point.
+    /// The operation the program starts at on this target, such as
+    /// `Snake.Play.play`. Building a target without one is an error.
     pub main: Option<Identifier>,
     /// C files, relative to the project folder, holding the native functions.
     pub native: Vec<Identifier>,
@@ -383,14 +377,8 @@ impl Manifest {
 
         let targets: Vec<&str> = self.targets.iter().map(|t| t.name.name.as_str()).collect();
 
-        let is_default = self.name.span.source == DEFAULT_MANIFEST_SOURCE;
-
         match targets[..] {
             [only] => Ok(only.to_string()),
-            [] if is_default => Err(
-                "there is nothing to run: declare a `domain`, or add a croft.toml whose target names a service with `main`"
-                    .to_string(),
-            ),
             [] => Err("croft.toml has no targets: add one, such as `[target.desktop]`".to_string()),
             _ => Err(format!(
                 "choose a target with `--target`; croft.toml has: {}",
@@ -423,10 +411,9 @@ impl Manifest {
     }
 
     /// What a project without a `croft.toml` is given: one `desktop` target
-    /// that runs the domain, with no adapters, named after the
-    /// domain in snake_case. Without a domain there is nothing to run, so it
-    /// has no targets and is named `fallback`; the project can still be checked.
-    pub fn default_for(files: &[File], fallback: &str) -> Manifest {
+    /// with no adapters and no `main`, named `fallback`. It can be checked,
+    /// and building it says to add a `main`.
+    pub fn default_for(fallback: &str) -> Manifest {
         let named = |name: &str| Identifier {
             name: name.to_string(),
             span: Span {
@@ -436,25 +423,12 @@ impl Manifest {
             },
         };
 
-        let Some(domain) = files.iter().flat_map(|file| &file.domains).next() else {
-            return Manifest {
-                name: named(fallback),
-                version: Some("0.1.0".to_string()),
-                domain: None,
-                dependencies: Vec::new(),
-                adapters: Vec::new(),
-                targets: Vec::new(),
-                package_adapters: Vec::new(),
-            };
-        };
-
         // Built with the default compiler, `cc`, so laid out as this machine.
         let host = Layout::host();
 
         Manifest {
-            name: named(&to_snake_case(&domain.name.name)),
+            name: named(fallback),
             version: Some("0.1.0".to_string()),
-            domain: None,
             dependencies: Vec::new(),
             adapters: Vec::new(),
             targets: vec![TargetConfig {
@@ -493,6 +467,18 @@ impl Manifest {
 }
 
 impl TargetConfig {
+    /// The operation the program starts at on this target, or the error
+    /// for building it without one.
+    pub fn start(&self) -> Result<&Identifier, String> {
+        let name = &self.name.name;
+
+        self.main.as_ref().ok_or_else(|| {
+            format!(
+                "target `{name}` has no `main`: add `main = \"Context.Service.operation\"` under `[target.{name}]` in croft.toml"
+            )
+        })
+    }
+
     /// The bytes the program's stack may take on this target: its `stack`,
     /// or `DEFAULT_STACK` when it has none.
     pub fn stack_limit(&self) -> u32 {

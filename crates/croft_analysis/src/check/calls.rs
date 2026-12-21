@@ -1,4 +1,4 @@
-//! The ports a service or domain lists with `calls { ... }`, perhaps from
+//! The ports a service lists with `calls { ... }`, perhaps from
 //! another context and perhaps under another name.
 
 use std::collections::BTreeSet;
@@ -30,10 +30,10 @@ impl<'a> Checker<'a> {
         self.lookup(&from, &text)
     }
 
-    /// Only a service or the domain calls ports, each a port or repository,
-    /// each listed once under the name the body calls it by.
+    /// Only a service calls ports, each a port or channel, each listed once
+    /// under the name the body calls it by.
     pub(super) fn check_calls(&mut self, scope: &Scope, function: &FunctionDecl) {
-        if !matches!(function.kind, FunctionKind::Service | FunctionKind::Domain) {
+        if !matches!(function.kind, FunctionKind::Service) {
             if let Some(called) = function.calls.first() {
                 self.error("only a service can call ports", called.name.path.span());
             }
@@ -58,7 +58,7 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// One `calls` entry names a port or repository, which a context after
+    /// One `calls` entry names a port or channel, which a context after
     /// `from` must export.
     pub(super) fn check_called(&mut self, scope: &Scope, called: &CalledPort) {
         let path = &called.name.path;
@@ -77,7 +77,7 @@ impl<'a> Checker<'a> {
                         Some(context) => {
                             format!("`{text}` needs `from {context}`: add `calls {{ {text} }} from {context}` as a `calls` of its own, or write its full name, `{context}.{text}`")
                         }
-                        None => format!("can't find a port, repository or channel named `{text}`"),
+                        None => format!("can't find a port or channel named `{text}`"),
                     };
 
                     self.error(message, path.span());
@@ -101,13 +101,9 @@ impl<'a> Checker<'a> {
             });
         }
 
-        if !matches!(
-            found.kind,
-            SymbolKind::Port | SymbolKind::Repository | SymbolKind::Channel
-        ) {
+        if !matches!(found.kind, SymbolKind::Port | SymbolKind::Channel) {
             let actual = found.kind.describe();
-            let message =
-                format!("expected a port, repository or channel, but `{text}` is {actual}");
+            let message = format!("expected a port or channel, but `{text}` is {actual}");
             self.error(message, path.span());
         }
     }

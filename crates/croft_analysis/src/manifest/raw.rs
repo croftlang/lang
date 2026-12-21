@@ -131,6 +131,7 @@ struct RawDependency {
 struct RawPackage {
     name: Spanned<String>,
     version: Option<String>,
+    /// Kept only to say that `domain` was removed.
     domain: Option<Spanned<String>>,
 }
 
@@ -338,15 +339,14 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
         return Err(name_error(&package_name, PACKAGE_NAME));
     }
 
-    let domain = raw.package.domain.as_ref().map(name);
+    // The domain the program once started at has gone, and a target's
+    // `main` starts it now.
+    if let Some(domain) = &raw.package.domain {
+        let domain = name(domain);
 
-    if let Some(outside) = domain.as_ref().filter(|file| !is_inside(&file.name)) {
         return Err(Diagnostic::new(
-            format!(
-                "`domain` names `{}`, which isn't a file inside the project: name one such as `site.croft`",
-                outside.name
-            ),
-            outside.span,
+            "`domain` was removed from croft.toml: a program starts at the `main` under each target, such as `main = \"Snake.Play.play\"` under `[target.desktop]`",
+            domain.span,
         ));
     }
 
@@ -396,7 +396,6 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
     Ok(Manifest {
         name: package_name,
         version: raw.package.version,
-        domain,
         dependencies,
         adapters,
         targets,
@@ -564,7 +563,7 @@ pub fn is_version(version: &str) -> bool {
         && (parts.iter()).all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit()))
 }
 
-/// Whether `path`, from `domain`, names a place inside the project folder:
+/// Whether `path` names a place inside the project folder:
 /// it isn't empty, doesn't start at the top of a drive, and never steps up
 /// with `..`.
 fn is_inside(path: &str) -> bool {

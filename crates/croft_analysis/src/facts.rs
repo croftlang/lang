@@ -12,7 +12,7 @@ use crate::types::{Resolved, Type};
 pub enum Meaning {
     /// A parameter, `let` name, match binding, lambda parameter or loop counter.
     Local,
-    /// A field of the command's aggregate or the adapter.
+    /// A field of the adapter.
     OwnField,
     Const(Resolved),
     /// An error with no fields used as a value, such as `ExitBlocked`.
@@ -22,18 +22,14 @@ pub enum Meaning {
     Variant(Resolved, String, Option<Resolved>),
     Unit,
     NoneValue,
-    /// A function, translation, constraint or service declared in Croft.
+    /// A function, constraint or service operation declared in Croft.
     Declared(Resolved),
     /// `max`, `Some`, `Range` and the other built-in functions.
     Builtin(String),
-    /// `receiver.method(...)` on a port, repository or built-in type.
+    /// `receiver.method(...)` on a port, channel or built-in type.
     Method,
     /// `value.field`.
     Property,
-    /// `issue ... on Room(id)`: load, change and save.
-    IssueByIdentity(Resolved),
-    /// `issue ... on room`: change a value already held.
-    IssueOnValue(Resolved),
     /// A function or operation named as a value of a signature, such as the
     /// `home` in `answer(request, home)`: the function, then the signature.
     FunctionValue(Resolved, Resolved),
@@ -196,7 +192,7 @@ pub struct ContextName {
     pub name: String,
 }
 
-/// A name as written, such as the `Room` in `Room.Error`, and what it names.
+/// A name as written, such as the `Play` in `Play.draw`, and what it names.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Reference {
     pub span: Span,
@@ -212,7 +208,7 @@ pub struct LocalName {
     pub name: String,
     pub ty: Type,
     /// Where the name is bound. `None` for names a body gets without writing
-    /// them, such as a policy's `event`.
+    /// them, such as the ports a service calls.
     pub defined: Option<Span>,
 }
 
@@ -244,7 +240,7 @@ pub struct Member {
     pub ty: Type,
     pub kind: MemberKind,
     /// Where it is declared. `None` for what the language provides, such as
-    /// `text.length()` or `Rooms.find(id)`.
+    /// `text.length()`.
     pub defined: Option<Span>,
 }
 

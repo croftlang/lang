@@ -33,20 +33,14 @@ impl<'a> Checker<'a> {
             self.error(message, field.name.span);
         }
 
-        let kinds = [SymbolKind::Port, SymbolKind::Repository];
+        let kinds = [SymbolKind::Port];
 
-        let Some(found) = self.expect_kind(scope, &adapter.port, &kinds, "a port or repository")
-        else {
+        let Some(found) = self.expect_kind(scope, &adapter.port, &kinds, "a port") else {
             return;
         };
 
         let expected = self.operations_of(&found);
-
-        let noun = if found.kind == SymbolKind::Repository {
-            "repository"
-        } else {
-            "port"
-        };
+        let noun = "port";
 
         for (index, operation) in adapter.operations.iter().enumerate() {
             let earlier = &adapter.operations[..index];
@@ -198,8 +192,7 @@ impl<'a> Checker<'a> {
 
     /// An adapter operation fills in its port's operation, so it has no
     /// contract block of its own: its constraints go on the port, where
-    /// callers keep them, and only a service calls ports. A repository's
-    /// operations take no contract lines, so those are for the caller to check.
+    /// callers keep them, and only a service calls ports.
     fn check_no_contract(&mut self, operation: &FunctionDecl, noun: &str, owner: &str) {
         let name = &operation.name.name;
 
@@ -208,16 +201,7 @@ impl<'a> Checker<'a> {
         };
 
         for line in &operation.preconditions {
-            let message = if noun == "repository" {
-                format!(
-                    "an adapter operation can't have a contract block, and repository `{owner}` can't have one either: check `{}` before calling `{name}`",
-                    line.text()
-                )
-            } else {
-                put(line.text())
-            };
-
-            self.error(message, line.span);
+            self.error(put(line.text()), line.span);
         }
 
         for parameter in operation.parameters.iter().flatten() {

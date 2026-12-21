@@ -22,7 +22,6 @@ mod failure;
 mod field;
 mod generic_call;
 mod interpolation;
-mod issue;
 mod known_constraints;
 mod let_constraints;
 mod list;
@@ -51,7 +50,7 @@ pub(super) use let_constraints::children;
 
 use std::collections::HashMap;
 
-use croft_syntax::ast::{AdapterDecl, AggregateDecl, Identifier};
+use croft_syntax::ast::{AdapterDecl, Identifier};
 use croft_syntax::Span;
 
 use super::{Checker, Scope};
@@ -60,23 +59,18 @@ use crate::types::Type;
 /// What kind of body is being checked, which decides what it may do.
 #[derive(Clone, Copy)]
 pub(super) enum BodyKind<'a> {
-    /// A function or translation: pure, no ports.
+    /// A function: pure, no ports.
     Function,
     Constraint,
     Constant,
-    /// A command changes its aggregate's fields with `set` and raises its events.
-    Command(&'a AggregateDecl),
-    /// A factory makes a new aggregate from its parameters and can raise its events.
-    Factory(&'a AggregateDecl),
-    /// A service uses ports, loads and saves aggregates and can loop.
+    /// A service uses ports and can loop.
     Service,
-    Policy,
     /// An adapter operation changes its adapter's fields and calls native code.
     Adapter(&'a AdapterDecl),
 }
 
 /// A name a body can see: a parameter, `let` name, match binding, lambda
-/// parameter, loop counter, or a port or repository the service calls.
+/// parameter, loop counter, or a port the service calls.
 pub(super) struct Local {
     pub(super) ty: Type,
     pub(super) settable: bool,
@@ -111,9 +105,6 @@ pub(super) struct BodyChecker<'c, 'a> {
     error: Option<Type>,
     /// Every name a `set` in the body changes, so their values are not taken as known.
     changed: std::collections::HashSet<String>,
-    /// Whether this is the domain's body. It's checked as a service, except
-    /// that it can't loop, so the program's top level always finishes.
-    domain: bool,
     /// The lambda being checked as a value of a signature, if any.
     lifting: Option<signature::Lifting>,
     /// When the body's last parameter is a `Next`, the other parameters and
@@ -148,7 +139,6 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             result,
             error,
             changed: std::collections::HashSet::new(),
-            domain: false,
             lifting: None,
             chain: None,
             passing_next: false,

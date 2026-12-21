@@ -22,7 +22,7 @@ pub use builtin_members::built_in_members;
 pub use builtins::built_in_doc;
 pub use check::{
     analyze, analyze_target, check, target_values, whole_binary, whole_unary, Analysis, Model,
-    Operation, StorageShape, VariantInfo, KEY_LENGTH,
+    Operation, VariantInfo,
 };
 pub use diagnostics::{error_summary, no_manifest_note, render_diagnostic};
 pub use facts::{

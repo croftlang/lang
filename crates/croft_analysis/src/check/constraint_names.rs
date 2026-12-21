@@ -348,7 +348,6 @@ fn orders_of(
 
         let scope = Scope {
             context,
-            aggregate: None,
             service: None,
             arguments: &[],
             instance: None,

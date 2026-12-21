@@ -8,7 +8,7 @@ use crate::{Source, DEFAULT_MANIFEST_SOURCE, DEFAULT_TARGET};
 /// What a diagnostic about the `croft.toml` a project without one is
 /// given says after its message.
 pub fn no_manifest_note() -> String {
-    format!("there is no croft.toml, so the program runs its domain on one `{DEFAULT_TARGET}` target with no adapters; add a croft.toml to change that")
+    format!("there is no croft.toml, so the program has one `{DEFAULT_TARGET}` target with no adapters and no `main`; add a croft.toml to change that")
 }
 
 /// A diagnostic as `file:line:column: error: message`, followed by its

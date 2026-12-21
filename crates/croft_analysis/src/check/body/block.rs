@@ -120,12 +120,12 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         Type::Unit
     }
 
-    /// `set` changes a command's aggregate field, an adapter's field, or a
-    /// service's own `let` name, and nothing else.
+    /// `set` changes an adapter's field, or a service's own `let` name, and
+    /// nothing else.
     pub(super) fn check_set(&mut self, name: &Identifier, value: &Expr) -> Type {
         let target = match self.kind {
-            BodyKind::Command(_) | BodyKind::Adapter(_) => {
-                let found = self.own_field(&name.name, name.span, true);
+            BodyKind::Adapter(_) => {
+                let found = self.own_field(&name.name);
 
                 if let Some(ty) = &found {
                     self.note_own_field(&name.name, name.span, ty);
@@ -142,7 +142,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 _ => None,
             },
             _ => {
-                let message = "`set` only works in commands, adapters and services";
+                let message = "`set` only works in adapters and services";
                 self.error(message, name.span);
                 return Type::Unit;
             }
@@ -179,9 +179,8 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         }
 
         let ty = self.expr(value, if is_last { expected } else { None });
-        let is_policy = matches!(self.kind, BodyKind::Policy);
 
-        if matches!(ty, Type::Result(..)) && !is_last && !is_policy && !self.is_debug(value) {
+        if matches!(ty, Type::Result(..)) && !is_last && !self.is_debug(value) {
             let message = "this `Result` isn't handled: add `?`, or `or` and an error";
             self.error(message, value.span);
         }
@@ -212,15 +211,6 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         };
 
         if self.checker.accepts(&result, &found) || self.checker.accepts(&inner, &found) {
-            return;
-        }
-
-        if result.is_domain_result() {
-            let message = format!(
-                "this guard gives back `{found}`, but the domain body must end with `Unit`"
-            );
-            self.error(message, block.span);
-
             return;
         }
 

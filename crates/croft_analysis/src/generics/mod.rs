@@ -7,7 +7,7 @@
 //! added to the context that declares the template, whoever uses it, so its
 //! body, fields and constraints mean what they mean there, and each set of
 //! type arguments makes one instance for the whole program: `Pair<Int, Int>`
-//! is the same type in every context and the domain. Its type arguments are
+//! is the same type in every context. Its type arguments are
 //! written out in full and may name types the context using it doesn't
 //! export.
 

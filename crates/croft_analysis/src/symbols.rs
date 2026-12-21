@@ -1,8 +1,7 @@
 //! The names each context declares, and what kind of thing each one is.
 //!
-//! Members of an aggregate are listed under the aggregate's name, so the
-//! `Enemy` entity of `Room` is `Room.Enemy`. `Room.Error` names all of the
-//! aggregate's errors at once. An instance of a generic value is named with
+//! A service's operations are listed under the service's name, so the
+//! `take` operation of `Movement` is `Movement.take`. An instance of a generic value is named with
 //! its type arguments, which can name other contexts, as `Pair<Ward.Beds, Int>`
 //! does, so a full name is split only at dots outside type arguments.
 
@@ -24,7 +23,7 @@ pub struct Symbol {
     pub span: Span,
 }
 
-/// Every name one context declares, by full name, such as `Room.Enemy`.
+/// Every name one context declares, by full name, such as `Movement.take`.
 #[derive(Debug, Default)]
 pub struct SymbolTable {
     pub symbols: HashMap<String, Symbol>,
@@ -53,7 +52,8 @@ impl SymbolTable {
         self.symbols.insert(name, Symbol { kind, span });
     }
 
-    /// Adds each name with `prefix` in front, such as `Room.` for an aggregate's members.
+    /// Adds each name with `prefix` in front, such as `Movement.` for a
+    /// service's operations.
     fn add_all<'a>(
         &mut self,
         names: impl IntoIterator<Item = &'a Identifier>,
@@ -115,7 +115,7 @@ pub fn last_part(name: &str) -> &str {
 mod tests {
     use super::{last_part, name_parts, split_name};
 
-    /// A member of an aggregate splits at its dot.
+    /// A full name splits at its dot.
     #[test]
     fn splits_a_member() {
         assert_eq!(name_parts("Room.Enemy"), vec!["Room", "Enemy"]);

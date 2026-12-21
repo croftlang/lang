@@ -26,7 +26,7 @@ pub struct Source {
 /// its place in the list, so diagnostics point back into it. The source
 /// called `croft.toml`, which comes last by convention, is read as the
 /// project file; without one, the program is given the default
-/// (`Manifest::default_for`), named `fallback_name` when it has no domain.
+/// (`Manifest::default_for`), named `fallback_name`.
 /// The program's `sources` are the sources' names. `package_adapters` are
 /// the `[adapter.<name>]` tables of the packages the program uses, read
 /// from their own croft.toml files.
@@ -65,7 +65,7 @@ pub fn check_sources(
         return Err(errors);
     }
 
-    let mut manifest = manifest.unwrap_or_else(|| Manifest::default_for(&modules, fallback_name));
+    let mut manifest = manifest.unwrap_or_else(|| Manifest::default_for(fallback_name));
     manifest.package_adapters = package_adapters.to_vec();
 
     let mut program = check(modules, Some(manifest))?;

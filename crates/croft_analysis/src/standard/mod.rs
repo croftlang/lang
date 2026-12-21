@@ -1,7 +1,7 @@
 //! The standard contexts: built-in names a context imports before using,
 //! such as `import { trim, split } from Std.Text`. The core types, list and
 //! option methods, `Range` and `Length` need no import, and nor do the names
-//! of `Std.Storage` and `Std.Console`.
+//! of `Std.Console`.
 
 use croft_syntax::ast::Path;
 
@@ -190,16 +190,6 @@ pub const CONSOLE_CONTEXT: &str = "Std.Console";
 
 /// The name in front of every standard context, as in `Std.Files`.
 pub const STANDARD_PREFIX: &str = "Std";
-
-/// The standard context every program with a repository has, whose names
-/// need no import: `StorageError` and its errors.
-pub const STORAGE_CONTEXT: &str = "Std.Storage";
-
-/// The built-in adapter for `Storage` that keeps aggregates in memory: where
-/// a repository keeps them when croft.toml names nothing else.
-pub const MEMORY_STORAGE: &str = "MemoryStorage";
-/// The built-in adapter for `Storage` that keeps aggregates in files.
-pub const FILE_STORAGE: &str = "FileStorage";
 
 /// The source of a standard context written in Croft, if `context` is one.
 /// The sources are kept in `croft_std`, beside the C of their adapters; they

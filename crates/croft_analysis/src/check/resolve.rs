@@ -1,14 +1,14 @@
 //! Finding what a name refers to.
 //!
-//! A name is looked up in the current aggregate, then the context, then the
+//! A name is looked up in the current service, then the context, then the
 //! names the context imports with `import`. A name can also be written with its
-//! context in front, `Dungeon.Room.EnemyDefeated` or `Std.Files.FileError`, if
+//! context in front, `Snake.Position` or `Std.Files.FileError`, if
 //! that context exports it, if it's the context's own name, since a context
 //! sees all its own names, or if it's a type argument the instance being
 //! checked was made for, since those name the caller's types, which the
 //! caller may keep to itself.
 
-use crate::standard::{wrong_standard_context_message, CONSOLE_CONTEXT, STORAGE_CONTEXT};
+use crate::standard::{wrong_standard_context_message, CONSOLE_CONTEXT};
 use croft_syntax::ast::{Path, TypeExpr};
 
 use crate::facts::{ContextName, Reference};
@@ -22,7 +22,6 @@ pub(crate) use crate::types::Resolved;
 #[derive(Clone, Copy)]
 pub(crate) struct Scope<'a> {
     pub context: &'a Context,
-    pub aggregate: Option<&'a str>,
     /// The service whose operation is being checked, whose other operations
     /// it names without the service in front.
     pub service: Option<&'a str>,
@@ -79,8 +78,8 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// Finds what a path names, and notes it for editors. In `Room.Error`,
-    /// `Room` is noted too, as the aggregate.
+    /// Finds what a path names, and notes it for editors. In `Play.draw`,
+    /// `Play` is noted too, as the service.
     pub(super) fn resolve(&self, scope: &Scope, path: &Path) -> Option<Resolved> {
         self.note_context(scope, path);
 
@@ -146,18 +145,12 @@ impl<'a> Checker<'a> {
     }
 
     /// Finds what a path names, without noting it for editors: in the
-    /// aggregate, the context, its imports, the standard contexts that need no
+    /// service, the context, its imports, the standard contexts that need no
     /// import, then a context written in front, which must export it unless
     /// it's the context's own or one of the instance's type arguments.
     pub(super) fn find_path(&self, scope: &Scope, path: &Path) -> Option<Resolved> {
         let text = path.text();
         let local = scope.context.name.name.as_str();
-
-        if let Some(aggregate) = scope.aggregate {
-            if let Some(found) = self.lookup(local, &format!("{aggregate}.{text}")) {
-                return Some(found);
-            }
-        }
 
         if let Some(service) = scope.service {
             if let Some(found) = self.lookup(local, &format!("{service}.{text}")) {
@@ -204,12 +197,9 @@ impl<'a> Checker<'a> {
             }
         }
 
-        // `StorageError` and its errors, and `Console`, `Arguments`,
-        // `Environment` and `Process`, need no import.
-        for standard in [STORAGE_CONTEXT, CONSOLE_CONTEXT] {
-            if self.is_exported(standard, &text) {
-                return self.lookup(standard, &text);
-            }
+        // `Console`, `Arguments`, `Environment` and `Process` need no import.
+        if self.is_exported(CONSOLE_CONTEXT, &text) {
+            return self.lookup(CONSOLE_CONTEXT, &text);
         }
 
         let (context, rest) = self.split_context(scope, path)?;
@@ -287,8 +277,7 @@ impl<'a> Checker<'a> {
 
         match self.resolve(scope, path) {
             None => {
-                let message = (self.outside_message(scope, path))
-                    .or_else(|| self.wrong_context_message(&text))
+                let message = (self.wrong_context_message(&text))
                     .unwrap_or_else(|| crate::standard::not_found_message(expected, &text));
 
                 self.error(message, path.span());

@@ -8,8 +8,8 @@ use crate::facts::{Meaning, MemberKind};
 use crate::types::Type;
 
 impl<'c, 'a> BodyChecker<'c, 'a> {
-    /// The type of a bare name: a local name, a field of the command's aggregate
-    /// or the adapter, `Unit`, `None`, or a declaration.
+    /// The type of a bare name: a local name, a field of the adapter, `Unit`,
+    /// `None`, or a declaration.
     pub(super) fn name(
         &mut self,
         id: Option<ExprId>,
@@ -38,7 +38,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             return ty;
         }
 
-        if let Some(ty) = self.own_field(name, span, false) {
+        if let Some(ty) = self.own_field(name) {
             self.note(id, Meaning::OwnField);
             self.note_own_field(name, span, &ty);
             return ty;
@@ -85,13 +85,13 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         Type::Unknown
     }
 
-    /// Records the use of a field of the command's aggregate or the adapter.
+    /// Records the use of a field of the adapter.
     pub(super) fn note_own_field(&mut self, name: &str, span: Span, ty: &Type) {
-        let (owner, fields) = match self.kind {
-            BodyKind::Command(aggregate) => (&aggregate.name.name, &aggregate.fields),
-            BodyKind::Adapter(adapter) => (&adapter.name.name, &adapter.fields),
-            _ => return,
+        let BodyKind::Adapter(adapter) = self.kind else {
+            return;
         };
+
+        let (owner, fields) = (&adapter.name.name, &adapter.fields);
 
         let defined = fields
             .iter()
@@ -113,41 +113,36 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         self.note_member(&member, &receiver, ty, MemberKind::Field, defined);
     }
 
-    /// A name a command or adapter operation binds, such as a parameter or a
+    /// A name an adapter operation binds, such as a parameter or a
     /// `let`, can't share a name with one of the fields the body can read and
     /// `set`: the body would read the new name, so the field is hidden while
     /// `set` still changes it. `what` says what the name is ("parameter").
     pub(super) fn check_hides_field(&mut self, name: &str, span: Span, what: &str) {
-        let (owner, body, fields) = match self.kind {
-            BodyKind::Command(aggregate) => (&aggregate.name.name, "command", &aggregate.fields),
-            BodyKind::Adapter(adapter) => (&adapter.name.name, "operation", &adapter.fields),
-            _ => return,
+        let BodyKind::Adapter(adapter) = self.kind else {
+            return;
         };
+
+        let (owner, fields) = (&adapter.name.name, &adapter.fields);
 
         if !fields.iter().any(|field| field.name.name == name) {
             return;
         }
 
         let message = format!(
-            "`{owner}` has a field named `{name}`, so in this {body} `{name}` would mean the \
+            "`{owner}` has a field named `{name}`, so in this operation `{name}` would mean the \
              {what} and the field couldn't be read: give the {what} a different name"
         );
 
         self.error(message, span);
     }
 
-    /// A field of the command's aggregate or of the adapter. `for_set` leaves
-    /// out the identity, which never changes.
-    pub(super) fn own_field(&self, name: &str, _span: Span, for_set: bool) -> Option<Type> {
-        let fields = match self.kind {
-            BodyKind::Command(aggregate) => &aggregate.fields,
-            BodyKind::Adapter(adapter) => &adapter.fields,
-            _ => return None,
+    /// A field of the adapter.
+    pub(super) fn own_field(&self, name: &str) -> Option<Type> {
+        let BodyKind::Adapter(adapter) = self.kind else {
+            return None;
         };
 
-        let field = fields
-            .iter()
-            .find(|field| field.name.name == name && !(for_set && field.is_identity))?;
+        let field = (adapter.fields.iter()).find(|field| field.name.name == name)?;
 
         Some(self.checker.lower_type(&self.scope, &field.ty))
     }

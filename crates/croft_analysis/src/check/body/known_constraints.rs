@@ -624,7 +624,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         }
     }
 
-    /// Checks what a call to `found`, a function or translation, gives back
+    /// Checks what a call to `found`, a function, gives back
     /// against its result's constraints, when the arguments are known.
     pub(super) fn check_known_result(
         &mut self,
@@ -804,7 +804,7 @@ impl<'a> crate::check::Checker<'a> {
 }
 
 /// A parameter's or field's name, its constraints and its written type,
-/// when it has one: an identity's value has none.
+/// when it has one.
 pub(super) type Constrained<'d> = (&'d str, &'d [ConstraintUse], Option<&'d TypeExpr>);
 
 /// Where a known value goes: the scope its constraints are written in, how
@@ -928,13 +928,6 @@ fn changed_in(value: &Expr, changed: &mut HashSet<String>) {
         ExprKind::Native(_, arguments) => {
             arguments.iter().for_each(|a| changed_in(&a.value, changed))
         }
-        ExprKind::Issue(issue) => {
-            changed_in(&issue.target, changed);
-            issue
-                .arguments
-                .iter()
-                .for_each(|a| changed_in(&a.value, changed));
-        }
         ExprKind::List(items) => items.iter().for_each(|item| changed_in(item, changed)),
         ExprKind::Interpolated(parts) => (parts.iter())
             .filter_map(InterpolatedPart::value)
@@ -943,7 +936,7 @@ fn changed_in(value: &Expr, changed: &mut HashSet<String>) {
             changed_in(key, changed);
             changed_in(item, changed);
         }),
-        ExprKind::Record(_, fields) | ExprKind::Emit(_, fields) => (fields.iter())
+        ExprKind::Record(_, fields) => (fields.iter())
             .filter_map(|f| f.value.as_ref())
             .for_each(|v| changed_in(v, changed)),
         ExprKind::With(base, fields) => {

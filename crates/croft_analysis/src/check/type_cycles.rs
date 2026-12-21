@@ -2,8 +2,7 @@
 //! is kept whole inside whatever holds it, in a list, an option or a field
 //! alike, so a type that holds itself would need room for itself inside
 //! itself and has no size. Every type needs a known size, so the way round
-//! is to hold an id of the other one instead, or, for a value with no
-//! identity, its index into a list.
+//! is to hold the other one's index into a list instead.
 //!
 //! The fields of errors aren't followed: what an error can hold is checked
 //! on its own (`held_errors`), and one that holds itself is reported there.
@@ -18,13 +17,7 @@ use crate::symbols::SymbolKind;
 use crate::types::{Resolved, Type};
 
 /// The kinds of type kept whole inside whatever holds them.
-const HELD_KINDS: [SymbolKind; 5] = [
-    SymbolKind::Value,
-    SymbolKind::Entity,
-    SymbolKind::Aggregate,
-    SymbolKind::Enum,
-    SymbolKind::Event,
-];
+const HELD_KINDS: [SymbolKind; 2] = [SymbolKind::Value, SymbolKind::Enum];
 
 impl<'a> Checker<'a> {
     /// Reports each circle of types once, at the first one written, naming
@@ -67,7 +60,7 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// Every value, entity, aggregate, enum and event in the program, with
+    /// Every value and enum in the program, with
     /// where its name is written. Generic templates are left out: their
     /// instances stand for them.
     fn held_types(&self) -> Vec<(Resolved, Span)> {
@@ -92,24 +85,6 @@ impl<'a> Checker<'a> {
             for enum_decl in &context.enums {
                 let name = enum_decl.name.name.clone();
                 found.push((named(name, SymbolKind::Enum), enum_decl.name.span));
-            }
-
-            for aggregate in &context.aggregates {
-                let owner = &aggregate.name.name;
-                found.push((
-                    named(owner.clone(), SymbolKind::Aggregate),
-                    aggregate.name.span,
-                ));
-
-                for entity in &aggregate.entities {
-                    let name = format!("{owner}.{}", entity.name.name);
-                    found.push((named(name, SymbolKind::Entity), entity.name.span));
-                }
-
-                for event in &aggregate.events {
-                    let name = format!("{owner}.{}", event.name.name);
-                    found.push((named(name, SymbolKind::Event), event.name.span));
-                }
             }
         }
 
@@ -183,7 +158,6 @@ impl<'a> Checker<'a> {
 
         let scope = Scope {
             context,
-            aggregate: None,
             service: None,
             arguments: &[],
             instance: None,
@@ -246,22 +220,13 @@ impl<'a> Checker<'a> {
         )
     }
 
-    /// What to hold instead, for the message about `circle`. An aggregate
-    /// or entity in it has an identity, so the way round is its id; values,
-    /// enums and events have none, so it's an index into a list, shown on
-    /// the first type's own field when there's one to show.
+    /// What to hold instead, for the message about `circle`: an index into
+    /// a list, shown on the first type's own field when there's one to show.
     fn circle_advice(&self, circle: &[Resolved]) -> String {
         let instead = match circle {
             [only] => format!("`{}`", only.name),
             _ => "one of them".to_string(),
         };
-
-        let identified = (circle.iter())
-            .any(|held| matches!(held.kind, SymbolKind::Aggregate | SymbolKind::Entity));
-
-        if identified {
-            return format!("hold an id instead of {instead}, such as a list of ids");
-        }
 
         let advice = format!("hold an index into a list instead of {instead}");
         let next = &circle[1 % circle.len()];
@@ -400,10 +365,7 @@ fn circle_from(
 /// The word a declaration of `kind` is written with.
 fn kind_word(kind: SymbolKind) -> &'static str {
     match kind {
-        SymbolKind::Entity => "entity",
-        SymbolKind::Aggregate => "aggregate",
         SymbolKind::Enum => "enum",
-        SymbolKind::Event => "event",
         _ => "value",
     }
 }

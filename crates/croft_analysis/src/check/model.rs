@@ -1,7 +1,6 @@
 //! A read-only view of a checked program's declarations, for code generation.
 
 use super::operations::Operation;
-use super::repository::StorageShape;
 use std::collections::HashMap;
 
 use croft_syntax::ast::{ConstraintUse, Expr, Field, Path, TypeExpr};
@@ -14,7 +13,7 @@ use crate::program::Program;
 use crate::symbols::build_table;
 use crate::types::{Resolved, Type};
 
-/// One variant of an enum or error set, with its fields' types.
+/// One variant of an enum, with its fields' types.
 pub struct VariantInfo {
     pub name: String,
     pub fields: Vec<(String, Type)>,
@@ -76,16 +75,12 @@ impl<'a> Model<'a> {
     }
 
     /// Where names are looked up: a context, optionally one of its
-    /// aggregates, and the type arguments of the instances made in it.
-    fn scope(&self, context: &str, aggregate: Option<&str>) -> Scope<'_> {
+    /// services, which sees its named signatures, and the type arguments of
+    /// the instances made in it.
+    fn scope(&self, context: &str, service: Option<&str>) -> Scope<'_> {
         let context = &self.checker.program.contexts[context];
-        let owner = aggregate;
-        let aggregate =
-            aggregate.and_then(|name| context.aggregates.iter().find(|a| a.name.name == name));
 
-        // A service's name in the aggregate's place looks up from inside
-        // the service, which sees its named signatures.
-        let service = owner.and_then(|name| {
+        let service = service.and_then(|name| {
             (context.services.iter())
                 .find(|part| part.name.name == name)
                 .map(|part| part.name.name.as_str())
@@ -93,21 +88,21 @@ impl<'a> Model<'a> {
 
         Scope {
             context,
-            aggregate: aggregate.map(|a| a.name.name.as_str()),
             service,
             arguments: (self.arguments.get(&context.name.name)).map_or(&[], Vec::as_slice),
             instance: None,
         }
     }
 
-    /// The type a written type stands for, looked up from `context` and `aggregate`.
-    pub fn lower_type(&self, context: &str, aggregate: Option<&str>, ty: &TypeExpr) -> Type {
-        self.checker.lower_type(&self.scope(context, aggregate), ty)
+    /// The type a written type stands for, looked up from `context` and
+    /// `service`.
+    pub fn lower_type(&self, context: &str, service: Option<&str>, ty: &TypeExpr) -> Type {
+        self.checker.lower_type(&self.scope(context, service), ty)
     }
 
-    /// What a path names, looked up from `context` and `aggregate`.
-    pub fn resolve(&self, context: &str, aggregate: Option<&str>, path: &Path) -> Option<Resolved> {
-        self.checker.resolve(&self.scope(context, aggregate), path)
+    /// What a path names, looked up from `context` and `service`.
+    pub fn resolve(&self, context: &str, service: Option<&str>, path: &Path) -> Option<Resolved> {
+        self.checker.resolve(&self.scope(context, service), path)
     }
 
     /// The declaration `name` in `context`, if there is one.
@@ -115,7 +110,7 @@ impl<'a> Model<'a> {
         self.checker.lookup(context, name)
     }
 
-    /// The fields of a value, entity, aggregate, error or event, with their types.
+    /// The fields of a value or error, with their types.
     pub fn fields(&self, named: &Resolved) -> Vec<(String, Type, &'a Field)> {
         let scope = self.checker.scope_of(named);
         let fields = self.checker.fields_of(named).unwrap_or(&[]);
@@ -137,12 +132,7 @@ impl<'a> Model<'a> {
         self.checker.single_value_inner(ty)
     }
 
-    /// The type an identity is built on, and its constraints.
-    pub fn identity_inner(&self, named: &Resolved) -> Option<(Type, &'a [ConstraintUse])> {
-        self.checker.identity_inner(named)
-    }
-
-    /// What an adapter for `port`, a port or a repository, provides.
+    /// What an adapter for `port` provides.
     pub fn operations_of(&self, port: &Resolved) -> Vec<Operation<'a>> {
         self.checker.operations_of(port)
     }
@@ -166,11 +156,6 @@ impl<'a> Model<'a> {
         self.checker.operation_result_constraints(port, operation)
     }
 
-    /// The type of an aggregate's identity field.
-    pub fn identity_of(&self, aggregate: &Resolved) -> Type {
-        self.checker.identity_of(aggregate)
-    }
-
     /// The built-in field or method `name` of `receiver`, for editors to
     /// describe, with what it gives back where used, when known.
     pub fn built_in_member(
@@ -179,37 +164,7 @@ impl<'a> Model<'a> {
         name: &str,
         result: Option<&Type>,
     ) -> Option<crate::BuiltInMember> {
-        crate::built_in_member(receiver, name, result, &|entity| self.identity_of(entity))
-    }
-
-    /// Whether an aggregate's commands and factories can never fail, so
-    /// they give back the aggregate itself with no `Result` around it.
-    pub fn never_fails(&self, aggregate: &Resolved) -> bool {
-        self.checker.never_fails(aggregate)
-    }
-
-    /// The repository that stores an aggregate, if its context has one.
-    pub fn repository_for(&self, aggregate: &Resolved) -> Option<Resolved> {
-        self.checker.repository_for(aggregate)
-    }
-
-    /// The aggregate a repository stores.
-    pub fn repository_aggregate(&self, repository: &Resolved) -> Option<Resolved> {
-        self.checker.repository_aggregate(repository)
-    }
-
-    /// Which shape a repository's operation has, if `Storage` can provide it.
-    pub fn storage_shape(&self, repository: &Resolved, operation: &str) -> Option<StorageShape> {
-        let aggregate = self.checker.repository_aggregate(repository)?;
-        let operations = self.checker.operations_of(repository);
-        let operation = operations.iter().find(|op| op.name == operation)?;
-        self.checker.storage_shape(&aggregate, operation)
-    }
-
-    /// The start of each key a repository kept through `Storage` saves its
-    /// aggregates under, such as `rooms` for `rooms12`.
-    pub fn storage_key_prefix(&self, repository: &Resolved) -> String {
-        self.checker.storage_key_prefix(repository)
+        crate::built_in_member(receiver, name, result)
     }
 
     /// Gives the constant `name` of `context` the value `value`, which a
@@ -229,8 +184,7 @@ impl<'a> Model<'a> {
     /// and calls to `Std.Numbers`' functions, such as `max(300, COLUMNS *
     /// 8)`, looked up from `context`.
     pub fn whole_number(&self, context: &str, value: &Expr) -> Option<i64> {
-        self.checker
-            .folded_whole_number(&self.scope(context, None), value)
+        self.checker.whole_number(&self.scope(context, None), value)
     }
 
     /// Whether `value`, looked up from `context`, is known when the program
@@ -305,10 +259,5 @@ impl<'a> Model<'a> {
         let known = (self.checker).known_value(&scope, &Bindings::new(), value)?;
 
         i64::try_from(known.units_in(places)?).ok()
-    }
-
-    /// The find and save `issue ... on Room(id)` loads and saves through.
-    pub fn find_and_save(&self, repository: &Resolved) -> Option<(Operation<'a>, Operation<'a>)> {
-        self.checker.find_and_save(repository)
     }
 }

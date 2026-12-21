@@ -1,4 +1,4 @@
-//! Calls on the ports and repositories a service uses.
+//! Calls on the ports a service uses.
 
 use croft_syntax::ast::{Argument, ExprKind, FunctionDecl, Identifier, Parameter};
 
@@ -140,53 +140,5 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         let lengths = &mut self.checker.facts.result_lengths;
         let most = lengths.entry(key).or_insert(asked);
         *most = (*most).max(asked);
-    }
-
-    /// A repository gives the operations it declares, or `find(id)` and
-    /// `save(aggregate)` when it declares none.
-    pub(super) fn repository_operation(
-        &mut self,
-        repository: &Resolved,
-        method: &Identifier,
-        arguments: &[Argument],
-    ) -> Type {
-        let operations = self.checker.operations_of(repository);
-
-        let Some(operation) = operations.iter().find(|op| op.name == method.name) else {
-            let names: Vec<String> = operations
-                .iter()
-                .map(|op| format!("`{}`", op.name))
-                .collect();
-
-            let message = format!(
-                "repository `{}` has no operation `{}`; it has {}",
-                repository.name,
-                method.name,
-                names.join(", ")
-            );
-
-            self.error(message, method.span);
-            return Type::Unknown;
-        };
-
-        let parameters: Vec<(String, Type)> = (operation.parameters.iter())
-            .map(|(name, ty, _)| (name.clone(), ty.clone()))
-            .collect();
-
-        self.check_arguments(arguments, &parameters, &method.name, method.span, false);
-
-        let scope = self.checker.scope_of(repository);
-
-        let declared = (scope.context.repositories.iter())
-            .find(|r| r.name.name == repository.name)
-            .and_then(|r| r.operations.as_ref())
-            .and_then(|ops| ops.iter().find(|op| op.name.name == method.name))
-            .map(|op| op.name.span);
-
-        let result = operation.result.clone();
-        let receiver = Type::Repository(repository.clone());
-        self.note_member(method, &receiver, &result, MemberKind::Operation, declared);
-
-        result
     }
 }

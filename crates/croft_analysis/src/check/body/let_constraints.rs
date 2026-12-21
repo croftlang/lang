@@ -385,7 +385,7 @@ fn may_leave(value: &Expr) -> bool {
     children(value).into_iter().any(may_leave)
 }
 
-/// The values written for the fields of a record, `emit` or `with`.
+/// The values written for the fields of a record or `with`.
 fn field_values(fields: &[FieldValue]) -> Vec<&Expr> {
     fields.iter().filter_map(|f| f.value.as_ref()).collect()
 }
@@ -409,13 +409,10 @@ pub(in crate::check) fn children(value: &Expr) -> Vec<&Expr> {
         ExprKind::Match(subject, arms) => std::iter::once(&**subject)
             .chain(arms.iter().map(|arm| &arm.value))
             .collect(),
-        ExprKind::Issue(issue) => std::iter::once(&*issue.target)
-            .chain(issue.arguments.iter().map(|a| &a.value))
-            .collect(),
         ExprKind::List(items) => items.iter().collect(),
         ExprKind::Interpolated(parts) => parts.iter().filter_map(InterpolatedPart::value).collect(),
         ExprKind::Map(entries) => entries.iter().flat_map(|(k, v)| [k, v]).collect(),
-        ExprKind::Record(_, values) | ExprKind::Emit(_, values) => field_values(values),
+        ExprKind::Record(_, values) => field_values(values),
         ExprKind::With(base, values) => std::iter::once(&**base)
             .chain(field_values(values))
             .collect(),

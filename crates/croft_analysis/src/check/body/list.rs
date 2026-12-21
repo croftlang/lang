@@ -3,15 +3,14 @@
 use croft_syntax::ast::{Argument, Expr, ExprKind};
 use croft_syntax::Span;
 
-use super::method::entity_of;
 use super::BodyChecker;
 use crate::check::known::Known;
 use crate::check::room::{place_fault, ListSize};
 use crate::types::Type;
 
 impl<'c, 'a> BodyChecker<'c, 'a> {
-    /// A list of entities is also looked up, replaced and removed by identity.
-    /// `written` is the list the method is called on, as written.
+    /// A built-in method of a list. `written` is the list the method is
+    /// called on, as written.
     pub(super) fn list_method(
         &mut self,
         (written, item): (&Expr, &Type),
@@ -22,15 +21,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
     ) -> Option<Type> {
         let list = Type::list(item.clone());
 
-        let key = match entity_of(item) {
-            Some(entity) => self.checker.identity_of(entity),
-            None => Type::Int,
-        };
-
         match name {
-            "contains" if entity_of(item).is_some() => {
-                self.fixed(name, arguments, &[key], Type::Bool, span)
-            }
             "contains" => self.fixed(
                 name,
                 arguments,
@@ -38,9 +29,6 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 Type::Bool,
                 span,
             ),
-            "get" if entity_of(item).is_some() => {
-                self.fixed(name, arguments, &[key], item.clone(), span)
-            }
             "get" => self.fixed(
                 name,
                 arguments,
@@ -48,13 +36,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 Type::option(item.clone()),
                 span,
             ),
-            "remove" if entity_of(item).is_some() => {
-                self.fixed(name, arguments, &[key], list, span)
-            }
-            "replace" if entity_of(item).is_some() => {
-                self.fixed(name, arguments, std::slice::from_ref(item), list, span)
-            }
-            "index_of" if entity_of(item).is_none() => self.fixed(
+            "index_of" => self.fixed(
                 name,
                 arguments,
                 std::slice::from_ref(item),
@@ -72,9 +54,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 self.check_place(name, written, arguments);
                 ty
             }
-            // A list of entities changes an entity by its identity, with
-            // `replace`, so it has no `set`.
-            "set" if entity_of(item).is_none() => {
+            "set" => {
                 let ty = self.fixed(name, arguments, &[Type::Int, item.clone()], list, span);
                 self.check_place(name, written, arguments);
                 ty

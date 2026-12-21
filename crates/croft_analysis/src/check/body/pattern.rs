@@ -25,14 +25,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         let is_int = subject_type == Type::Int;
 
         if !is_int && self.match_variants(&subject_type).is_none() {
-            let message = match &subject_type {
-                Type::Named(named) if self.made_cant_fail(subject, named) => format!(
-                    "can't match on `{subject_type}`, which isn't a `Result`: `{}` has no errors or invariants, so its commands and factories give back the `{}` itself",
-                    named.name, named.name
-                ),
-                _ => format!("can't match on `{subject_type}`"),
-            };
-
+            let message = format!("can't match on `{subject_type}`");
             self.error(message, subject.span);
             return Type::Unknown;
         }
@@ -504,8 +497,8 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
     /// Whether `path`, with `front` in front of its variant, names a variant
     /// of `named`, as a value written the same way would. `front` can be
-    /// `named` itself, or an enum or error set whose values `named` holds
-    /// and that has the variant, such as `Room.Error` in an enum that
+    /// `named` itself, or an enum whose values `named` holds
+    /// and that has the variant, such as `MoveError` in an enum that
     /// includes it. Or `path` in full can name the error the variant stands
     /// for, such as `Room.Locked`.
     fn names_variant_of(&self, named: &Resolved, front: &Path, path: &Path) -> bool {
@@ -516,7 +509,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 return true;
             }
 
-            let holds = matches!(found.kind, SymbolKind::Enum | SymbolKind::ErrorSet)
+            let holds = matches!(found.kind, SymbolKind::Enum)
                 && (self.checker).accepts(&Type::Named(named.clone()), &Type::Named(found.clone()))
                 && (self.checker.variants_of(&found).iter()).any(|v| v.name == *written);
 
@@ -617,12 +610,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 ("Ok".into(), vec![(**value).clone()]),
                 ("Err".into(), vec![(**error).clone()]),
             ]),
-            Type::Named(named)
-                if matches!(
-                    named.kind,
-                    SymbolKind::Enum | SymbolKind::ErrorSet | SymbolKind::Error
-                ) =>
-            {
+            Type::Named(named) if matches!(named.kind, SymbolKind::Enum | SymbolKind::Error) => {
                 let variants = self.checker.variants_of(named).into_iter().map(|variant| {
                     let fields = variant
                         .fields
