@@ -26,6 +26,10 @@ const FUNCTION_KINDS: [&str; 4] = ["port", "adapter", "signature", "task"];
 pub(super) const EXPORT_LIST_REMOVED: &str =
     "`export { ... }` was removed from Croft: write `@export` on the line above each declaration it listed";
 
+/// The error for `@export` on a module's `let mut`.
+pub(super) const EXPORTED_LET_MUT: &str = "a module's `let mut` can't be exported: other modules \
+                                           change it by calling an `@io` function in its module";
+
 impl Parser {
     /// The file's module: its header line, if it has one, and every
     /// declaration after it.
@@ -134,6 +138,10 @@ impl Parser {
                 let message = "`@export` goes on a declaration, and an import can't be exported";
                 return Err(Diagnostic::new(message, export.name.span));
             };
+
+            if matches!(&items[0], ContextItem::Const(constant) if constant.mutable) {
+                return Err(Diagnostic::new(EXPORTED_LET_MUT, export.name.span));
+            }
 
             let exported = Identifier {
                 name: name.name.clone(),

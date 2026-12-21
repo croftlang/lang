@@ -113,7 +113,7 @@ fn a_signature_has_no_body_or_type_parameters() {
 
 #[test]
 fn reads_a_module_let_mut() {
-    let file = parse_ok("module tally\n@export\nlet mut count: Int where Range(0, 9) = 0\n");
+    let file = parse_ok("module tally\nlet mut count: Int where Range(0, 9) = 0\n");
 
     let ContextItem::Const(count) = &only_context(&file).items[0] else {
         panic!("expected a module `let mut`")
@@ -129,6 +129,14 @@ fn reads_a_module_let_mut() {
     assert_eq!(
         parse_error("module tally\nlet mut count = 0\n"),
         "a module's `let mut` says its type: `let mut count: Int = ...`"
+    );
+}
+
+#[test]
+fn keeps_a_module_let_mut_to_its_module() {
+    assert_eq!(
+        parse_error("module tally\n@export\nlet mut count: Int = 0\n"),
+        "a module's `let mut` can't be exported: other modules change it by calling an `@io` function in its module"
     );
 }
 
