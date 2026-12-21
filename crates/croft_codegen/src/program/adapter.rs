@@ -12,7 +12,7 @@ use super::constraints::{CheckPlace, Checked};
 use super::proven_ranges::Checking;
 use crate::function::usage::computes_with;
 use crate::function::{OwnFields, Returns, Writer};
-use crate::names::{c_field, c_member_name, c_name, c_parameter};
+use crate::names::{c_field, c_name, c_parameter};
 use crate::Generator;
 
 impl<'a> Generator<'a> {
@@ -85,18 +85,18 @@ impl<'a> Generator<'a> {
                 let mut writer =
                     Writer::new(self, &adapter.context, Returns::Value(result.clone()));
 
-                // The port declares the checks on the arguments and the
-                // result, so their messages name the port's operation, as
-                // `Screen.fill`. Checks the adapter writes itself, such as a
-                // `let`'s, name the adapter's.
-                let label = format!("{}.{}", port.name, operation.name.name);
+                // The port function declares the checks on the arguments
+                // and the result, so their messages name it, as `fill`.
+                // Checks the adapter writes itself, such as a `let`'s, name
+                // the adapter's own function.
+                let label = operation.name.name.clone();
 
-                writer.label = format!("{}.{}", adapter.name, operation.name.name);
+                writer.label = adapter.name.clone();
                 writer.result_label = Some(label.clone());
                 writer.own = Some(OwnFields {
                     prefix: format!("{name}_state."),
                     fields: fields.clone(),
-                    label: adapter.name.clone(),
+                    label: format!("{}.{}", adapter.context, adapter.name),
                     constraints: constraints.clone(),
                 });
 
@@ -114,7 +114,7 @@ impl<'a> Generator<'a> {
 
                 writer.bind_parameters(&renamed);
 
-                let function = c_member_name(adapter, &operation.name.name);
+                let function = name.clone();
                 let signature = self.signature(&function, &[], &renamed, Some(&result));
 
                 prototypes.push(format!("{signature};"));

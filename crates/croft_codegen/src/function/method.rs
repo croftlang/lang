@@ -9,7 +9,7 @@ use croft_syntax::ast::{Argument, Expr, ExprKind};
 
 use super::range::{is_atom, Span};
 use super::{Into, Writer};
-use crate::names::c_member_name;
+use crate::names::c_name;
 use crate::program::constraints::{CheckPlace, Checked};
 use crate::program::proven_ranges::{KNOWN, PROVEN};
 
@@ -230,13 +230,12 @@ impl<'g, 'a> Writer<'g, 'a> {
         let passed = if native {
             self.pass_any_length(arguments, &parameters)
         } else {
-            // The parameters have the port's names, so the message names
-            // the port's operation too.
-            let label = format!("{}.{name}", port.name);
-            self.pass_all(arguments, &parameters, &label)
+            // The parameters have the port function's names, so the
+            // message names the port function too.
+            self.pass_all(arguments, &parameters, name)
         };
 
-        let function = c_member_name(&adapter, name);
+        let function = c_name(&adapter);
 
         let renamed = match (known, proven) {
             (true, _) => KNOWN,
@@ -326,14 +325,12 @@ impl<'g, 'a> Writer<'g, 'a> {
             })
             .collect();
 
-        let label = format!("{}.{name}", port.name);
-
         let place = CheckPlace {
             context: &port.context,
-            label: &label,
+            label: name,
         };
 
-        let function = c_member_name(port, name);
+        let function = c_name(port);
 
         if let Some(call) = self
             .gen
