@@ -1,50 +1,78 @@
-//! Lists, maps and sets built up with no `Length` anywhere on their type.
-//! A literal says how many items it holds, and so does a list made from
-//! another (`map`, `filter`, `take`) or one a port gives back, but a value
-//! built up by `fold`, or by `set` and `add` on a map or set, can hold any
-//! number. With no `Length` on its type, the compiler can't work out how
-//! much room it needs, so it asks for one, naming the `let` or the result
-//! that keeps the value, as it does for a growing `let mut`.
+//! Lists, maps and sets built up with no `Length` of their own. A literal
+//! says how many items it holds, and so does a list made from another
+//! (`map`, `filter`, `take`) or one a port gives back, but a value built up
+//! by `fold`, or by `set` and `add` on a map or set, can hold any number.
+//! Unless the `let`, the result or the field it goes straight into writes a
+//! `Length`, the compiler can't work out how much room it needs, so it asks
+//! for one, naming the `let` or the result that keeps the value, as it does
+//! for a growing `let mut`. A `Length` on some other value of the same type
+//! doesn't size it.
 
 use croft_analysis::Type;
-use croft_syntax::ast::{Expr, ExprKind, FunctionDecl, Statement};
+use croft_syntax::ast::{ConstraintUse, Expr, ExprKind, FunctionDecl, Statement, TypeExpr};
 use croft_syntax::span::Span;
 
 use crate::types::bounds::unbounded;
 use crate::Generator;
 
-/// What keeps a value: a `let` or a function's result.
+/// What keeps a value: a `let`, a function's result or a field.
 #[derive(Clone, Copy)]
 enum Keeper<'p> {
     /// The `let` named here, written `let mut` when `mutable`, with its
-    /// type as written, if it's written.
+    /// type as written, if it's written, and its constraints.
     Let {
         name: &'p str,
         span: Span,
         mutable: bool,
-        written: Option<&'p croft_syntax::ast::TypeExpr>,
+        written: Option<&'p TypeExpr>,
+        constraints: &'p [ConstraintUse],
     },
     /// The result of the function declared here.
     Result(&'p FunctionDecl),
+    /// A field or a `let mut` with a `Length` of its own, which sizes
+    /// what it's given.
+    Sized,
     /// A call further along a chain, `x.set(a, 1).set(b, 2)`, that's
     /// already reported for building this value up.
     Reported,
 }
 
+impl Keeper<'_> {
+    /// Whether it writes a `Length` that says how many items the value
+    /// it keeps can hold.
+    fn has_length(&self) -> bool {
+        match self {
+            Keeper::Let {
+                written,
+                constraints,
+                ..
+            } => sized_by(constraints, *written),
+            Keeper::Result(function) => {
+                sized_by(&function.return_constraints, function.return_type.as_ref())
+            }
+            Keeper::Sized | Keeper::Reported => true,
+        }
+    }
+}
+
 /// Finds the values one program builds up with no size.
 struct Finder<'g, 'a> {
-    /// The generator, whose sizes say which types have a `Length`.
+    /// The generator, whose facts give each call's type.
     gen: &'g Generator<'a>,
+    /// What keeps the result of the function being read, which a guard's
+    /// block gives back too.
+    result: Option<Keeper<'g>>,
     /// Where each error goes, and what it says.
     found: Vec<(Span, String)>,
 }
 
 impl<'a> Generator<'a> {
     /// The errors for every list, map or set the program builds up with no
-    /// `Length` anywhere on its type, each asking for one.
+    /// `Length` of its own, each asking for one.
     pub(crate) fn built_up_errors(&self) -> Vec<(Span, String)> {
         let mut finder = Finder {
             gen: self,
+            result: None,
             found: Vec::new(),
         };
 
@@ -68,14 +96,15 @@ impl<'a> Generator<'a> {
 
 impl<'g, 'a> Finder<'g, 'a> {
     /// Reads the body of `function`, whose last value is its result.
-    fn body(&mut self, function: &FunctionDecl, body: &Expr) {
+    fn body(&mut self, function: &'g FunctionDecl, body: &'g Expr) {
         let keeper = (function.return_type.is_some()).then_some(Keeper::Result(function));
+        self.result = keeper;
 
         self.read(body, keeper);
     }
 
     /// Reads `expr`, kept by `keeper` when it has one.
-    fn read(&mut self, expr: &Expr, keeper: Option<Keeper>) {
+    fn read(&mut self, expr: &'g Expr, keeper: Option<Keeper<'g>>) {
         match &expr.kind {
             ExprKind::Block(statements) => {
                 for (index, statement) in statements.iter().enumerate() {
@@ -86,38 +115,90 @@ impl<'g, 'a> Finder<'g, 'a> {
                             mutable,
                             name,
                             ty,
+                            constraints,
                             value,
-                            ..
                         } => {
                             let keeper = Keeper::Let {
                                 name: &name.name,
                                 span: name.span,
                                 mutable: *mutable,
                                 written: ty.as_ref(),
+                                constraints,
                             };
 
                             self.read(value, Some(keeper));
                         }
-                        Statement::Set(_, value) => self.read(value, None),
+                        // A `let mut` that's set again has a `Length` of its
+                        // own, or analysis asks for one.
+                        Statement::Set(_, value) => self.read(value, Some(Keeper::Sized)),
                         Statement::Expr(value) => self.read(value, keeper.filter(|_| last)),
                     }
                 }
             }
             ExprKind::Call(callee, arguments) => {
+                // `Ok(value)` and `Some(value)` hold what's built up, kept
+                // where they are.
+                if matches!(&callee.kind, ExprKind::Name(name) if name == "Ok" || name == "Some") {
+                    for argument in arguments {
+                        self.read(&argument.value, keeper);
+                    }
+
+                    return;
+                }
+
+                let mut step = None;
+
                 if let ExprKind::Field(receiver, method) = &callee.kind {
                     let reported = self.method(expr, &method.name, method.span, keeper);
                     let keeper = keeper.or(reported.then_some(Keeper::Reported));
+
+                    // What `fold`'s lambda gives back is the value being
+                    // built up, kept where the `fold`'s answer is.
+                    if method.name == "fold" {
+                        step = keeper;
+                    }
 
                     self.read(receiver, keeper);
                 } else {
                     self.read(callee, None);
                 }
 
-                for argument in arguments {
-                    self.read(&argument.value, None);
+                for (index, argument) in arguments.iter().enumerate() {
+                    match &argument.value.kind {
+                        ExprKind::Lambda(_, body) if index == 1 && step.is_some() => {
+                            self.read(body, step);
+                        }
+                        _ => self.read(&argument.value, None),
+                    }
                 }
             }
             ExprKind::Try(inside) => self.read(inside, keeper),
+            ExprKind::If(condition, block) => {
+                self.read(condition, None);
+                self.read(block, self.result);
+            }
+            ExprKind::Match(subject, arms) => {
+                self.read(subject, None);
+
+                for arm in arms {
+                    self.read(&arm.value, keeper);
+                }
+            }
+            ExprKind::Record(_, fields) | ExprKind::With(_, fields) => {
+                if let ExprKind::With(base, _) = &expr.kind {
+                    self.read(base, None);
+                }
+
+                for field in fields {
+                    let Some(value) = &field.value else {
+                        continue;
+                    };
+
+                    let sized = self.field_has_length(expr, &field.name.name);
+
+                    self.read(value, sized.then_some(Keeper::Sized));
+                }
+            }
             _ => {
                 for child in expr.children() {
                     self.read(child, None);
@@ -126,9 +207,21 @@ impl<'g, 'a> Finder<'g, 'a> {
         }
     }
 
+    /// Whether the field `field` of the record or copy `record` makes
+    /// writes a `Length` of its own.
+    fn field_has_length(&self, record: &Expr, field: &str) -> bool {
+        let Some(Type::Named(named)) = self.gen.facts.types.get(&record.id) else {
+            return false;
+        };
+
+        (self.gen.model.fields(named).into_iter())
+            .find(|(name, _, _)| name == field)
+            .is_some_and(|(_, _, field)| sized_by(&field.constraints, Some(&field.ty)))
+    }
+
     /// Reports the call `call` to the method `method`, written at `at`,
-    /// when it builds up a list, map or set with no `Length` on its type,
-    /// and says whether it did.
+    /// when it builds up a list, map or set that `keeper` gives no
+    /// `Length`, and says whether it did.
     fn method(&mut self, call: &Expr, method: &str, at: Span, keeper: Option<Keeper>) -> bool {
         let Some(ty) = self.gen.facts.types.get(&call.id).map(unbounded) else {
             return false;
@@ -140,7 +233,7 @@ impl<'g, 'a> Finder<'g, 'a> {
                 | ("set" | "add", Type::Map(..) | Type::Set(_))
         );
 
-        if !builds || self.has_length(&ty) {
+        if !builds || keeper.is_some_and(|keeper| keeper.has_length()) {
             return false;
         }
 
@@ -155,6 +248,7 @@ impl<'g, 'a> Finder<'g, 'a> {
                 span,
                 mutable,
                 written,
+                ..
             }) => {
                 let written = written.map_or_else(|| ty.to_string(), |t| t.text());
                 let mutable = if mutable { "mut " } else { "" };
@@ -180,12 +274,12 @@ impl<'g, 'a> Finder<'g, 'a> {
 
                 (function.name.span, message)
             }
-            Some(Keeper::Reported) => return true,
+            Some(Keeper::Sized | Keeper::Reported) => return true,
             None => {
                 let message = format!(
-                    "this `{method}` builds up a `{ty}` with no `Length` anywhere on its type, \
-                     so the compiler can't work out how many {items} it holds: keep it in a \
-                     `let` with a `Length` first, such as `: {ty} & Length(0, 100)`"
+                    "this `{method}` builds up a `{ty}` with no `Length` of its own, so the \
+                     compiler can't work out how many {items} it holds: keep it in a `let` \
+                     with a `Length` first, such as `: {ty} & Length(0, 100)`"
                 );
 
                 (at, message)
@@ -196,15 +290,27 @@ impl<'g, 'a> Finder<'g, 'a> {
 
         true
     }
+}
 
-    /// Whether a `Length` anywhere in the program is on a list, map or set
-    /// of `ty`'s type, which then sizes it.
-    fn has_length(&self, ty: &Type) -> bool {
-        match ty {
-            Type::List(item) => self.gen.sizes.has_list_length(item),
-            _ => self.gen.sizes.has_length(ty),
-        }
+/// Whether `constraints`, written beside the type `written`, hold a
+/// `Length`, or `written` is an `Option` or `Result` whose value has one,
+/// as in `Result<List<Int> & Length(0, 9), Full>`.
+fn sized_by(constraints: &[ConstraintUse], written: Option<&TypeExpr>) -> bool {
+    let is_length =
+        |constraint: &ConstraintUse| !constraint.each && constraint.name.text() == "Length";
+
+    if constraints.iter().any(is_length) {
+        return true;
     }
+
+    let Some(written) = written else {
+        return false;
+    };
+
+    let wraps = matches!(written.path.text().as_str(), "Option" | "Result");
+
+    wraps
+        && (written.arguments.first()).is_some_and(|value| value.constraints.iter().any(is_length))
 }
 
 /// Tests for lists, maps and sets built up with no `Length`, and the ones
@@ -260,13 +366,91 @@ mod tests {
                  & Length(0, 100)`\n\
                  main.croft:21:7: `doubled` is built up by `fold`, so say how many items it can \
                  hold with a `Length`, such as `let doubled: List<Int> & Length(0, 100) = ...`\n\
-                 main.croft:23:21: this `fold` builds up a `List<Int>` with no `Length` \
-                 anywhere on its type, so the compiler can't work out how many items it holds: \
-                 keep it in a `let` with a `Length` first, such as `: List<Int> & Length(0, \
-                 100)`"
+                 main.croft:23:21: this `fold` builds up a `List<Int>` with no `Length` of its \
+                 own, so the compiler can't work out how many items it holds: keep it in a `let` \
+                 with a `Length` first, such as `: List<Int> & Length(0, 100)`"
                     .to_string()
             )
         );
+    }
+
+    /// A `Length` on another value of the same type doesn't size a value
+    /// built up by `fold` or `set`: each asks for its own, even beside a
+    /// field, a `let` and a result of its type that have one.
+    #[test]
+    fn asks_for_a_length_beside_other_sized_values_of_its_type() {
+        let source = "module grow\n\n\
+                      import { print } from std.console\n\
+                      import { Map } from std.collections\n\n\
+                      struct Shelf {\n  counts: List<Int> & Length(0, 100),\n  \
+                        names: Map<String & Length(0, 8), Int> & Length(0, 10),\n}\n\n\
+                      fn total(xs: List<Int>): Int {\n  xs.fold(0, (sum, x) -> sum + x)\n}\n\n\
+                      fn kept(): List<Int> & Length(0, 50) {\n  [1, 2]\n}\n\n\
+                      fn evens(xs: List<Int>): List<Int> {\n  \
+                        xs.fold([], (all, x) -> all.add(x * 2))\n\
+                      }\n\n\
+                      @io\nfn run() {\n  \
+                        let shelf = Shelf { counts: [1], names: [\"a\": 1] }\n  \
+                        let sized: List<Int> & Length(0, 20) = [3, 4]\n  \
+                        let doubled: List<Int> = sized.fold([], (all, x) -> all.add(x * 2))\n  \
+                        let more = shelf.names.set(\"b\", 2)\n  \
+                        print(\"{total(evens(kept()))} {total(doubled)} {more.length()}\")\n  \
+                        print(\"{shelf.counts.length()} {shelf.names.set(\"c\", 3).length()}\")\n\
+                      }\n";
+
+        assert_eq!(
+            build(source),
+            Err(
+                "main.croft:19:4: `evens`'s result is built up by `fold`, so say how many items \
+                 it can hold with a `Length`, such as `fn evens(...): List<Int> & Length(0, \
+                 100)`\n\
+                 main.croft:27:7: `doubled` is built up by `fold`, so say how many items it can \
+                 hold with a `Length`, such as `let doubled: List<Int> & Length(0, 100) = ...`\n\
+                 main.croft:28:7: `more` is built up by `set`, so say how many entries it can \
+                 hold with a `Length`, such as `let more: Map<String, Int> & Length(0, 100) = \
+                 ...`\n\
+                 main.croft:30:47: this `set` builds up a `Map<String, Int>` with no `Length` \
+                 of its own, so the compiler can't work out how many entries it holds: keep it \
+                 in a `let` with a `Length` first, such as `: Map<String, Int> & Length(0, 100)`"
+                    .to_string()
+            )
+        );
+    }
+
+    /// A value built up by `fold` or `set` is sized by a `Length` on the
+    /// `let`, the result or the field it goes straight into, on a `let mut`
+    /// it's given to again, on an `Option` or `Result` it's held in, and
+    /// through a guard's block, a `match` arm and the `fold`'s own lambda.
+    #[test]
+    fn sizes_what_is_built_up_from_its_own_length() {
+        let source = "module grow\n\n\
+                      import { print } from std.console\n\
+                      import { Map, Set } from std.collections\n\n\
+                      struct Shelf {\n  counts: List<Int> & Length(0, 100),\n}\n\n\
+                      error Full\n\n\
+                      fn total(xs: List<Int>): Int {\n  xs.fold(0, (sum, x) -> sum + x)\n}\n\n\
+                      fn evens(xs: List<Int>): List<Int> & Length(0, 8) {\n  \
+                        if xs.is_empty() {\n    [0].fold([], (all, x) -> all.add(x))\n  }\n\n  \
+                        xs.fold([], (all, x) -> all.add(x * 2))\n\
+                      }\n\n\
+                      fn picked(xs: List<Int>): Result<List<Int> & Length(0, 8), Full> {\n  \
+                        Ok(xs.fold([], (all, x) -> all.add(x)))\n\
+                      }\n\n\
+                      fn seen(xs: List<Int>): Set<Int> & Length(0, 4) {\n  \
+                        xs.fold([], (all, x) -> all.add(x))\n\
+                      }\n\n\
+                      @io\nfn run() {\n  \
+                        let shelf = Shelf { counts: [1, 2].fold([], (all, x) -> all.add(x)) }\n  \
+                        let mut table: Map<String, Int> & Length(0, 4) = [:]\n  \
+                        table = table.set(\"a\", 1).set(\"b\", 2)\n  \
+                        let chosen: List<Int> & Length(0, 6) = match shelf.counts.length() {\n    \
+                          0 -> []\n    \
+                          _ -> shelf.counts.fold([], (all, x) -> all.add(x))\n  \
+                        }\n  \
+                        print(\"{total(evens(chosen))} {table.length()} {seen([1]).length()}\")\n\
+                      }\n";
+
+        assert_eq!(build(source), Ok(()));
     }
 
     /// Lists sized by their values need no `Length`: literals, lists made
