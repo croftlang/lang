@@ -33,7 +33,6 @@
 
 (function_declaration name: (identifier) @function)
 (constraint_declaration name: (identifier) @function)
-(policy_declaration name: (type_identifier) @function)
 (const_declaration name: (identifier) @constant)
 (enum_variant name: (identifier) @constructor)
 
@@ -42,7 +41,6 @@
 (call_expression function: (identifier) @function)
 (call_expression function: (field_expression field: (field_identifier) @function))
 (native_call function: (identifier) @function)
-(issue_expression command: (identifier) @function)
 
 ((identifier) @constructor
   (#match? @constructor "^(Some|None|Ok|Err)$"))
@@ -50,7 +48,7 @@
 (record_expression name: (identifier) @type)
 (record_expression name: (field_expression field: (field_identifier) @type))
 
-; In a path, `Room` in `Room.Error` is a type; the last segment of a
+; In a path, `Snake` in `Snake.Key` is a type; the last segment of a
 ; constraint or pattern is the constraint or variant itself.
 ((path (identifier) @type)
   (#match? @type "^[A-Z]"))
@@ -75,15 +73,11 @@
 
 [
   "context"
-  "domain"
   "export"
   "import"
   "from"
   "as"
   "value"
-  "entity"
-  "aggregate"
-  "identity"
   "enum"
   "include"
   "const"
@@ -91,29 +85,17 @@
   "signature"
   "invariant"
   "error"
-  "event"
-  "command"
-  "factory"
-  "policy"
-  "when"
   "fn"
   "service"
-  "translation"
   "port"
   "adapter"
-  "repository"
   "channel"
   "for"
-  "contexts"
-  "uses"
   "calls"
   "let"
   "set"
   "loop"
   "spawn"
-  "emit"
-  "issue"
-  "on"
   "if"
   "match"
   "with"

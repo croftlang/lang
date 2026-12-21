@@ -6,17 +6,8 @@
     "source_file": {
       "type": "REPEAT",
       "content": {
-        "type": "CHOICE",
-        "members": [
-          {
-            "type": "SYMBOL",
-            "name": "domain_declaration"
-          },
-          {
-            "type": "SYMBOL",
-            "name": "context_declaration"
-          }
-        ]
+        "type": "SYMBOL",
+        "name": "context_declaration"
       }
     },
     "comment": {
@@ -137,15 +128,6 @@
                         "type": "ALIAS",
                         "content": {
                           "type": "SYMBOL",
-                          "name": "_aggregate_header"
-                        },
-                        "named": true,
-                        "value": "aggregate_declaration"
-                      },
-                      {
-                        "type": "ALIAS",
-                        "content": {
-                          "type": "SYMBOL",
                           "name": "_service_header"
                         },
                         "named": true,
@@ -238,15 +220,7 @@
         },
         {
           "type": "SYMBOL",
-          "name": "identity_declaration"
-        },
-        {
-          "type": "SYMBOL",
           "name": "constraint_declaration"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "aggregate_declaration"
         },
         {
           "type": "SYMBOL",
@@ -258,19 +232,11 @@
         },
         {
           "type": "SYMBOL",
-          "name": "policy_declaration"
-        },
-        {
-          "type": "SYMBOL",
           "name": "port_declaration"
         },
         {
           "type": "SYMBOL",
           "name": "adapter_declaration"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "repository_declaration"
         },
         {
           "type": "SYMBOL",
@@ -453,244 +419,6 @@
         ]
       }
     },
-    "domain_declaration": {
-      "type": "PREC_RIGHT",
-      "value": 0,
-      "content": {
-        "type": "SEQ",
-        "members": [
-          {
-            "type": "STRING",
-            "value": "domain"
-          },
-          {
-            "type": "FIELD",
-            "name": "name",
-            "content": {
-              "type": "SYMBOL",
-              "name": "_type_name"
-            }
-          },
-          {
-            "type": "STRING",
-            "value": "{"
-          },
-          {
-            "type": "REPEAT",
-            "content": {
-              "type": "SEQ",
-              "members": [
-                {
-                  "type": "CHOICE",
-                  "members": [
-                    {
-                      "type": "SYMBOL",
-                      "name": "context_map"
-                    },
-                    {
-                      "type": "SYMBOL",
-                      "name": "import_declaration"
-                    },
-                    {
-                      "type": "SYMBOL",
-                      "name": "calls_clause"
-                    }
-                  ]
-                },
-                {
-                  "type": "CHOICE",
-                  "members": [
-                    {
-                      "type": "STRING",
-                      "value": ","
-                    },
-                    {
-                      "type": "BLANK"
-                    }
-                  ]
-                }
-              ]
-            }
-          },
-          {
-            "type": "STRING",
-            "value": "}"
-          },
-          {
-            "type": "STRING",
-            "value": "="
-          },
-          {
-            "type": "FIELD",
-            "name": "body",
-            "content": {
-              "type": "SYMBOL",
-              "name": "_expression"
-            }
-          }
-        ]
-      }
-    },
-    "context_map": {
-      "type": "SEQ",
-      "members": [
-        {
-          "type": "STRING",
-          "value": "contexts"
-        },
-        {
-          "type": "STRING",
-          "value": "{"
-        },
-        {
-          "type": "REPEAT",
-          "content": {
-            "type": "SEQ",
-            "members": [
-              {
-                "type": "SYMBOL",
-                "name": "context_relation"
-              },
-              {
-                "type": "CHOICE",
-                "members": [
-                  {
-                    "type": "STRING",
-                    "value": ","
-                  },
-                  {
-                    "type": "BLANK"
-                  }
-                ]
-              }
-            ]
-          }
-        },
-        {
-          "type": "STRING",
-          "value": "}"
-        }
-      ]
-    },
-    "context_relation": {
-      "type": "SEQ",
-      "members": [
-        {
-          "type": "FIELD",
-          "name": "downstream",
-          "content": {
-            "type": "SYMBOL",
-            "name": "_context_name"
-          }
-        },
-        {
-          "type": "CHOICE",
-          "members": [
-            {
-              "type": "SEQ",
-              "members": [
-                {
-                  "type": "STRING",
-                  "value": "uses"
-                },
-                {
-                  "type": "FIELD",
-                  "name": "upstream",
-                  "content": {
-                    "type": "SYMBOL",
-                    "name": "_context_name"
-                  }
-                }
-              ]
-            },
-            {
-              "type": "BLANK"
-            }
-          ]
-        }
-      ]
-    },
-    "_context_name": {
-      "type": "SEQ",
-      "members": [
-        {
-          "type": "CHOICE",
-          "members": [
-            {
-              "type": "ALIAS",
-              "content": {
-                "type": "SYMBOL",
-                "name": "identifier"
-              },
-              "named": true,
-              "value": "type_identifier"
-            },
-            {
-              "type": "ALIAS",
-              "content": {
-                "type": "STRING",
-                "value": "event"
-              },
-              "named": true,
-              "value": "type_identifier"
-            },
-            {
-              "type": "ALIAS",
-              "content": {
-                "type": "STRING",
-                "value": "error"
-              },
-              "named": true,
-              "value": "type_identifier"
-            }
-          ]
-        },
-        {
-          "type": "REPEAT",
-          "content": {
-            "type": "SEQ",
-            "members": [
-              {
-                "type": "STRING",
-                "value": "."
-              },
-              {
-                "type": "CHOICE",
-                "members": [
-                  {
-                    "type": "ALIAS",
-                    "content": {
-                      "type": "SYMBOL",
-                      "name": "identifier"
-                    },
-                    "named": true,
-                    "value": "type_identifier"
-                  },
-                  {
-                    "type": "ALIAS",
-                    "content": {
-                      "type": "STRING",
-                      "value": "event"
-                    },
-                    "named": true,
-                    "value": "type_identifier"
-                  },
-                  {
-                    "type": "ALIAS",
-                    "content": {
-                      "type": "STRING",
-                      "value": "error"
-                    },
-                    "named": true,
-                    "value": "type_identifier"
-                  }
-                ]
-              }
-            ]
-          }
-        }
-      ]
-    },
     "value_declaration": {
       "type": "SEQ",
       "members": [
@@ -767,31 +495,6 @@
               }
             }
           ]
-        }
-      ]
-    },
-    "entity_declaration": {
-      "type": "SEQ",
-      "members": [
-        {
-          "type": "STRING",
-          "value": "entity"
-        },
-        {
-          "type": "FIELD",
-          "name": "name",
-          "content": {
-            "type": "SYMBOL",
-            "name": "_type_name"
-          }
-        },
-        {
-          "type": "FIELD",
-          "name": "body",
-          "content": {
-            "type": "SYMBOL",
-            "name": "record_body"
-          }
         }
       ]
     },
@@ -1110,39 +813,6 @@
         }
       ]
     },
-    "event_declaration": {
-      "type": "SEQ",
-      "members": [
-        {
-          "type": "STRING",
-          "value": "event"
-        },
-        {
-          "type": "FIELD",
-          "name": "name",
-          "content": {
-            "type": "SYMBOL",
-            "name": "_type_name"
-          }
-        },
-        {
-          "type": "CHOICE",
-          "members": [
-            {
-              "type": "FIELD",
-              "name": "fields",
-              "content": {
-                "type": "SYMBOL",
-                "name": "field_list"
-              }
-            },
-            {
-              "type": "BLANK"
-            }
-          ]
-        }
-      ]
-    },
     "const_declaration": {
       "type": "PREC_RIGHT",
       "value": 0,
@@ -1203,186 +873,6 @@
           }
         ]
       }
-    },
-    "identity_declaration": {
-      "type": "SEQ",
-      "members": [
-        {
-          "type": "STRING",
-          "value": "identity"
-        },
-        {
-          "type": "FIELD",
-          "name": "name",
-          "content": {
-            "type": "SYMBOL",
-            "name": "_type_name"
-          }
-        },
-        {
-          "type": "STRING",
-          "value": "for"
-        },
-        {
-          "type": "FIELD",
-          "name": "owner",
-          "content": {
-            "type": "SYMBOL",
-            "name": "path"
-          }
-        },
-        {
-          "type": "STRING",
-          "value": ":"
-        },
-        {
-          "type": "FIELD",
-          "name": "type",
-          "content": {
-            "type": "SYMBOL",
-            "name": "type"
-          }
-        },
-        {
-          "type": "CHOICE",
-          "members": [
-            {
-              "type": "FIELD",
-              "name": "constraints",
-              "content": {
-                "type": "SYMBOL",
-                "name": "where_clause"
-              }
-            },
-            {
-              "type": "BLANK"
-            }
-          ]
-        }
-      ]
-    },
-    "aggregate_declaration": {
-      "type": "SEQ",
-      "members": [
-        {
-          "type": "STRING",
-          "value": "aggregate"
-        },
-        {
-          "type": "FIELD",
-          "name": "name",
-          "content": {
-            "type": "SYMBOL",
-            "name": "_type_name"
-          }
-        },
-        {
-          "type": "STRING",
-          "value": "{"
-        },
-        {
-          "type": "REPEAT",
-          "content": {
-            "type": "SEQ",
-            "members": [
-              {
-                "type": "SYMBOL",
-                "name": "_aggregate_member"
-              },
-              {
-                "type": "CHOICE",
-                "members": [
-                  {
-                    "type": "STRING",
-                    "value": ","
-                  },
-                  {
-                    "type": "BLANK"
-                  }
-                ]
-              }
-            ]
-          }
-        },
-        {
-          "type": "STRING",
-          "value": "}"
-        }
-      ]
-    },
-    "_aggregate_header": {
-      "type": "PREC_RIGHT",
-      "value": 0,
-      "content": {
-        "type": "SEQ",
-        "members": [
-          {
-            "type": "STRING",
-            "value": "aggregate"
-          },
-          {
-            "type": "FIELD",
-            "name": "name",
-            "content": {
-              "type": "SYMBOL",
-              "name": "_type_name"
-            }
-          },
-          {
-            "type": "REPEAT",
-            "content": {
-              "type": "SEQ",
-              "members": [
-                {
-                  "type": "SYMBOL",
-                  "name": "_aggregate_member"
-                },
-                {
-                  "type": "CHOICE",
-                  "members": [
-                    {
-                      "type": "STRING",
-                      "value": ","
-                    },
-                    {
-                      "type": "BLANK"
-                    }
-                  ]
-                }
-              ]
-            }
-          }
-        ]
-      }
-    },
-    "_aggregate_member": {
-      "type": "CHOICE",
-      "members": [
-        {
-          "type": "SYMBOL",
-          "name": "entity_declaration"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "invariant"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "error_declaration"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "event_declaration"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "function_declaration"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "field_declaration"
-        }
-      ]
     },
     "invariant": {
       "type": "PREC_RIGHT",
@@ -1720,18 +1210,6 @@
                 {
                   "type": "STRING",
                   "value": "fn"
-                },
-                {
-                  "type": "STRING",
-                  "value": "translation"
-                },
-                {
-                  "type": "STRING",
-                  "value": "command"
-                },
-                {
-                  "type": "STRING",
-                  "value": "factory"
                 },
                 {
                   "type": "STRING",
@@ -2106,47 +1584,6 @@
         }
       ]
     },
-    "policy_declaration": {
-      "type": "SEQ",
-      "members": [
-        {
-          "type": "STRING",
-          "value": "policy"
-        },
-        {
-          "type": "FIELD",
-          "name": "name",
-          "content": {
-            "type": "SYMBOL",
-            "name": "_type_name"
-          }
-        },
-        {
-          "type": "STRING",
-          "value": "when"
-        },
-        {
-          "type": "FIELD",
-          "name": "event",
-          "content": {
-            "type": "SYMBOL",
-            "name": "path"
-          }
-        },
-        {
-          "type": "STRING",
-          "value": "="
-        },
-        {
-          "type": "FIELD",
-          "name": "body",
-          "content": {
-            "type": "SYMBOL",
-            "name": "_expression"
-          }
-        }
-      ]
-    },
     "port_declaration": {
       "type": "SEQ",
       "members": [
@@ -2332,63 +1769,6 @@
         ]
       }
     },
-    "repository_declaration": {
-      "type": "SEQ",
-      "members": [
-        {
-          "type": "STRING",
-          "value": "repository"
-        },
-        {
-          "type": "FIELD",
-          "name": "name",
-          "content": {
-            "type": "SYMBOL",
-            "name": "_type_name"
-          }
-        },
-        {
-          "type": "STRING",
-          "value": "for"
-        },
-        {
-          "type": "FIELD",
-          "name": "aggregate",
-          "content": {
-            "type": "SYMBOL",
-            "name": "path"
-          }
-        },
-        {
-          "type": "CHOICE",
-          "members": [
-            {
-              "type": "SEQ",
-              "members": [
-                {
-                  "type": "STRING",
-                  "value": "{"
-                },
-                {
-                  "type": "REPEAT",
-                  "content": {
-                    "type": "SYMBOL",
-                    "name": "function_declaration"
-                  }
-                },
-                {
-                  "type": "STRING",
-                  "value": "}"
-                }
-              ]
-            },
-            {
-              "type": "BLANK"
-            }
-          ]
-        }
-      ]
-    },
     "channel_declaration": {
       "type": "SEQ",
       "members": [
@@ -2448,15 +1828,6 @@
                 "type": "ALIAS",
                 "content": {
                   "type": "STRING",
-                  "value": "event"
-                },
-                "named": true,
-                "value": "type_identifier"
-              },
-              {
-                "type": "ALIAS",
-                "content": {
-                  "type": "STRING",
                   "value": "error"
                 },
                 "named": true,
@@ -2481,15 +1852,6 @@
                       "content": {
                         "type": "SYMBOL",
                         "name": "identifier"
-                      },
-                      "named": true,
-                      "value": "type_identifier"
-                    },
-                    {
-                      "type": "ALIAS",
-                      "content": {
-                        "type": "STRING",
-                        "value": "event"
                       },
                       "named": true,
                       "value": "type_identifier"
@@ -2675,14 +2037,6 @@
         {
           "type": "SYMBOL",
           "name": "spawn_expression"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "issue_expression"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "emit_expression"
         },
         {
           "type": "SYMBOL",
@@ -3204,7 +2558,7 @@
     },
     "field_expression": {
       "type": "PREC",
-      "value": 14,
+      "value": 13,
       "content": {
         "type": "SEQ",
         "members": [
@@ -3248,15 +2602,6 @@
                   "type": "ALIAS",
                   "content": {
                     "type": "STRING",
-                    "value": "domain"
-                  },
-                  "named": true,
-                  "value": "field_identifier"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "STRING",
                     "value": "export"
                   },
                   "named": true,
@@ -3276,33 +2621,6 @@
                   "content": {
                     "type": "STRING",
                     "value": "value"
-                  },
-                  "named": true,
-                  "value": "field_identifier"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "STRING",
-                    "value": "entity"
-                  },
-                  "named": true,
-                  "value": "field_identifier"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "STRING",
-                    "value": "aggregate"
-                  },
-                  "named": true,
-                  "value": "field_identifier"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "STRING",
-                    "value": "identity"
                   },
                   "named": true,
                   "value": "field_identifier"
@@ -3365,42 +2683,6 @@
                   "type": "ALIAS",
                   "content": {
                     "type": "STRING",
-                    "value": "event"
-                  },
-                  "named": true,
-                  "value": "field_identifier"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "STRING",
-                    "value": "command"
-                  },
-                  "named": true,
-                  "value": "field_identifier"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "STRING",
-                    "value": "factory"
-                  },
-                  "named": true,
-                  "value": "field_identifier"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "STRING",
-                    "value": "policy"
-                  },
-                  "named": true,
-                  "value": "field_identifier"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "STRING",
                     "value": "fn"
                   },
                   "named": true,
@@ -3429,24 +2711,6 @@
                   "content": {
                     "type": "STRING",
                     "value": "adapter"
-                  },
-                  "named": true,
-                  "value": "field_identifier"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "STRING",
-                    "value": "repository"
-                  },
-                  "named": true,
-                  "value": "field_identifier"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "STRING",
-                    "value": "translation"
                   },
                   "named": true,
                   "value": "field_identifier"
@@ -3492,24 +2756,6 @@
                   "content": {
                     "type": "STRING",
                     "value": "spawn"
-                  },
-                  "named": true,
-                  "value": "field_identifier"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "STRING",
-                    "value": "emit"
-                  },
-                  "named": true,
-                  "value": "field_identifier"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "STRING",
-                    "value": "issue"
                   },
                   "named": true,
                   "value": "field_identifier"
@@ -3612,7 +2858,7 @@
     },
     "call_expression": {
       "type": "PREC",
-      "value": 14,
+      "value": 13,
       "content": {
         "type": "SEQ",
         "members": [
@@ -3637,7 +2883,7 @@
     },
     "with_expression": {
       "type": "PREC",
-      "value": 14,
+      "value": 13,
       "content": {
         "type": "SEQ",
         "members": [
@@ -3869,15 +3115,6 @@
                   "type": "ALIAS",
                   "content": {
                     "type": "STRING",
-                    "value": "domain"
-                  },
-                  "named": true,
-                  "value": "field_identifier"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "STRING",
                     "value": "export"
                   },
                   "named": true,
@@ -3897,33 +3134,6 @@
                   "content": {
                     "type": "STRING",
                     "value": "value"
-                  },
-                  "named": true,
-                  "value": "field_identifier"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "STRING",
-                    "value": "entity"
-                  },
-                  "named": true,
-                  "value": "field_identifier"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "STRING",
-                    "value": "aggregate"
-                  },
-                  "named": true,
-                  "value": "field_identifier"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "STRING",
-                    "value": "identity"
                   },
                   "named": true,
                   "value": "field_identifier"
@@ -3986,42 +3196,6 @@
                   "type": "ALIAS",
                   "content": {
                     "type": "STRING",
-                    "value": "event"
-                  },
-                  "named": true,
-                  "value": "field_identifier"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "STRING",
-                    "value": "command"
-                  },
-                  "named": true,
-                  "value": "field_identifier"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "STRING",
-                    "value": "factory"
-                  },
-                  "named": true,
-                  "value": "field_identifier"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "STRING",
-                    "value": "policy"
-                  },
-                  "named": true,
-                  "value": "field_identifier"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "STRING",
                     "value": "fn"
                   },
                   "named": true,
@@ -4050,24 +3224,6 @@
                   "content": {
                     "type": "STRING",
                     "value": "adapter"
-                  },
-                  "named": true,
-                  "value": "field_identifier"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "STRING",
-                    "value": "repository"
-                  },
-                  "named": true,
-                  "value": "field_identifier"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "STRING",
-                    "value": "translation"
                   },
                   "named": true,
                   "value": "field_identifier"
@@ -4113,24 +3269,6 @@
                   "content": {
                     "type": "STRING",
                     "value": "spawn"
-                  },
-                  "named": true,
-                  "value": "field_identifier"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "STRING",
-                    "value": "emit"
-                  },
-                  "named": true,
-                  "value": "field_identifier"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "STRING",
-                    "value": "issue"
                   },
                   "named": true,
                   "value": "field_identifier"
@@ -4596,15 +3734,6 @@
                                           "type": "ALIAS",
                                           "content": {
                                             "type": "STRING",
-                                            "value": "event"
-                                          },
-                                          "named": true,
-                                          "value": "binding"
-                                        },
-                                        {
-                                          "type": "ALIAS",
-                                          "content": {
-                                            "type": "STRING",
                                             "value": "error"
                                           },
                                           "named": true,
@@ -4731,15 +3860,6 @@
                 "type": "ALIAS",
                 "content": {
                   "type": "STRING",
-                  "value": "domain"
-                },
-                "named": true,
-                "value": "field_identifier"
-              },
-              {
-                "type": "ALIAS",
-                "content": {
-                  "type": "STRING",
                   "value": "export"
                 },
                 "named": true,
@@ -4759,33 +3879,6 @@
                 "content": {
                   "type": "STRING",
                   "value": "value"
-                },
-                "named": true,
-                "value": "field_identifier"
-              },
-              {
-                "type": "ALIAS",
-                "content": {
-                  "type": "STRING",
-                  "value": "entity"
-                },
-                "named": true,
-                "value": "field_identifier"
-              },
-              {
-                "type": "ALIAS",
-                "content": {
-                  "type": "STRING",
-                  "value": "aggregate"
-                },
-                "named": true,
-                "value": "field_identifier"
-              },
-              {
-                "type": "ALIAS",
-                "content": {
-                  "type": "STRING",
-                  "value": "identity"
                 },
                 "named": true,
                 "value": "field_identifier"
@@ -4848,42 +3941,6 @@
                 "type": "ALIAS",
                 "content": {
                   "type": "STRING",
-                  "value": "event"
-                },
-                "named": true,
-                "value": "field_identifier"
-              },
-              {
-                "type": "ALIAS",
-                "content": {
-                  "type": "STRING",
-                  "value": "command"
-                },
-                "named": true,
-                "value": "field_identifier"
-              },
-              {
-                "type": "ALIAS",
-                "content": {
-                  "type": "STRING",
-                  "value": "factory"
-                },
-                "named": true,
-                "value": "field_identifier"
-              },
-              {
-                "type": "ALIAS",
-                "content": {
-                  "type": "STRING",
-                  "value": "policy"
-                },
-                "named": true,
-                "value": "field_identifier"
-              },
-              {
-                "type": "ALIAS",
-                "content": {
-                  "type": "STRING",
                   "value": "fn"
                 },
                 "named": true,
@@ -4912,24 +3969,6 @@
                 "content": {
                   "type": "STRING",
                   "value": "adapter"
-                },
-                "named": true,
-                "value": "field_identifier"
-              },
-              {
-                "type": "ALIAS",
-                "content": {
-                  "type": "STRING",
-                  "value": "repository"
-                },
-                "named": true,
-                "value": "field_identifier"
-              },
-              {
-                "type": "ALIAS",
-                "content": {
-                  "type": "STRING",
-                  "value": "translation"
                 },
                 "named": true,
                 "value": "field_identifier"
@@ -4975,24 +4014,6 @@
                 "content": {
                   "type": "STRING",
                   "value": "spawn"
-                },
-                "named": true,
-                "value": "field_identifier"
-              },
-              {
-                "type": "ALIAS",
-                "content": {
-                  "type": "STRING",
-                  "value": "emit"
-                },
-                "named": true,
-                "value": "field_identifier"
-              },
-              {
-                "type": "ALIAS",
-                "content": {
-                  "type": "STRING",
-                  "value": "issue"
                 },
                 "named": true,
                 "value": "field_identifier"
@@ -5122,15 +4143,6 @@
                             "type": "ALIAS",
                             "content": {
                               "type": "STRING",
-                              "value": "event"
-                            },
-                            "named": true,
-                            "value": "binding"
-                          },
-                          {
-                            "type": "ALIAS",
-                            "content": {
-                              "type": "STRING",
                               "value": "error"
                             },
                             "named": true,
@@ -5245,92 +4257,6 @@
               "type": "SYMBOL",
               "name": "_expression"
             }
-          }
-        ]
-      }
-    },
-    "issue_expression": {
-      "type": "PREC",
-      "value": 13,
-      "content": {
-        "type": "SEQ",
-        "members": [
-          {
-            "type": "STRING",
-            "value": "issue"
-          },
-          {
-            "type": "FIELD",
-            "name": "command",
-            "content": {
-              "type": "SYMBOL",
-              "name": "_name"
-            }
-          },
-          {
-            "type": "CHOICE",
-            "members": [
-              {
-                "type": "FIELD",
-                "name": "arguments",
-                "content": {
-                  "type": "SYMBOL",
-                  "name": "arguments"
-                }
-              },
-              {
-                "type": "BLANK"
-              }
-            ]
-          },
-          {
-            "type": "STRING",
-            "value": "on"
-          },
-          {
-            "type": "FIELD",
-            "name": "target",
-            "content": {
-              "type": "SYMBOL",
-              "name": "_expression"
-            }
-          }
-        ]
-      }
-    },
-    "emit_expression": {
-      "type": "PREC_RIGHT",
-      "value": 0,
-      "content": {
-        "type": "SEQ",
-        "members": [
-          {
-            "type": "STRING",
-            "value": "emit"
-          },
-          {
-            "type": "FIELD",
-            "name": "event",
-            "content": {
-              "type": "SYMBOL",
-              "name": "path"
-            }
-          },
-          {
-            "type": "CHOICE",
-            "members": [
-              {
-                "type": "FIELD",
-                "name": "fields",
-                "content": {
-                  "type": "SYMBOL",
-                  "name": "field_values"
-                }
-              },
-              {
-                "type": "BLANK"
-              }
-            ]
           }
         ]
       }
@@ -5596,15 +4522,6 @@
           "type": "ALIAS",
           "content": {
             "type": "STRING",
-            "value": "event"
-          },
-          "named": true,
-          "value": "identifier"
-        },
-        {
-          "type": "ALIAS",
-          "content": {
-            "type": "STRING",
             "value": "error"
           },
           "named": true,
@@ -5638,15 +4555,6 @@
           "content": {
             "type": "SYMBOL",
             "name": "identifier"
-          },
-          "named": true,
-          "value": "type_identifier"
-        },
-        {
-          "type": "ALIAS",
-          "content": {
-            "type": "STRING",
-            "value": "event"
           },
           "named": true,
           "value": "type_identifier"
