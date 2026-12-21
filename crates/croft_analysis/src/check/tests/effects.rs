@@ -8,8 +8,8 @@ fn game(extra: &str) -> String {
     format!(
         "module game\n\
          value RoomId: Int\n\
-         @port\nfn clear(): Unit\n@\
-         port\nfn find(id: RoomId): Result<Room, NotFound>\n\
+         @port\nfn clear(): Unit\n\
+         @port\nfn find(id: RoomId): Result<Room, NotFound>\n\
          value Room {{\n id: RoomId\n lives: Int\n }}\n\
          error NotFound\n\
          enum GameError {{\n include NotFound\n }}\n\
@@ -20,14 +20,14 @@ fn game(extra: &str) -> String {
 #[test]
 fn checks_failures_are_handled_and_can_be_passed_up() {
     let service =
-        "@io\nfn run(id: RoomId): Result<Unit, NotFound> = {\nStore.find(id)\nUnit\n} ";
+        "@io\nfn run(id: RoomId): Result<Unit, NotFound> = {\nfind(id)\nUnit\n} ";
 
     assert_error(
         &game(service),
         "this `Result` isn't handled: add `?`, or `or` and an error",
     );
 
-    let service = "@io\nfn run(id: RoomId): Unit = {\nStore.find(id)?\nUnit\n} ";
+    let service = "@io\nfn run(id: RoomId): Unit = {\nfind(id)?\nUnit\n} ";
 
     assert_error(
         &game(service),
@@ -47,13 +47,13 @@ fn checks_failures_are_handled_and_can_be_passed_up() {
 #[test]
 fn checks_where_each_effect_is_allowed() {
     assert_error(
-        &game("fn f(): Int = {\n lives = 3\n 3\n}"),
-        "`set` only works in adapters and services",
+        &game("fn f(): Int = {\n let lives = 2\n lives = 3\n 3\n}"),
+        "`lives` is a `let`, so it can't be assigned: write `let mut lives` where it's named",
     );
 
-    assert_error(
-        &game("fn f(): Unit = {\n loop {\n break\n }\n}"),
-        "only services and adapters can loop; use a list method such as `map` here",
+    assert_eq!(
+        errors(&game("fn f(): Unit = {\n loop {\n break\n }\n}")),
+        Vec::<String>::new()
     );
 
     assert_error(
@@ -70,7 +70,7 @@ fn checks_where_each_effect_is_allowed() {
 #[test]
 fn counts_a_loop_through_a_range() {
     let service =
-        "@io\nfn run(): Unit = {\nloop (let row where Range(0, 23)) {\nScreen.clear()\n}\n} ";
+        "@io\nfn run(): Unit = {\nloop (let row where Range(0, 23)) {\nclear()\n}\n} ";
     assert_eq!(errors(&game(service)), Vec::<String>::new());
 
     let service = "@io\nfn run(): Unit = {\nloop (let row where Length(0, 23)) {\nUnit\n}\n} ";
@@ -85,7 +85,7 @@ fn counts_a_loop_through_a_range() {
 }
 
 #[test]
-fn gives_services_their_command_line_arguments() {
+fn gives_io_functions_their_command_line_arguments() {
     let service =
         "import { arguments } from std.console\n\n@io\nfn run(): Bool = arguments().contains(\"--demo\") ";
     assert_eq!(errors(&game(service)), Vec::<String>::new());
@@ -96,7 +96,7 @@ fn gives_services_their_command_line_arguments() {
 }
 
 #[test]
-fn gives_services_the_built_in_console() {
+fn gives_io_functions_the_built_in_console() {
     let service =
         "import { print } from std.console\n\n@io\nfn run(): Unit = print(\"hello\") ";
     assert_eq!(errors(&game(service)), Vec::<String>::new());
@@ -104,8 +104,8 @@ fn gives_services_the_built_in_console() {
     let service = "import { print } from std.console\n\n@io\nfn run(): Unit = print(3) ";
     assert_error(&game(service), "expected `String`, found `Int`");
 
-    let service = "@io\nfn run(): Unit = Console.shout(\"hello\") ";
-    assert_error(&game(service), "port `Console` has no operation `shout`");
+    let service = "@io\nfn run(): Unit = std.console.shout(\"hello\") ";
+    assert_error(&game(service), "can't find `std.console.shout` here");
 }
 
 #[test]
@@ -119,17 +119,17 @@ fn reads_lines_and_prints_errors_through_the_built_in_console() {
 }
 
 #[test]
-fn gives_services_the_built_in_process() {
+fn gives_io_functions_the_built_in_exit() {
     let service = "import { exit } from std.console\n\n@io\nfn run(): Unit = exit(3) ";
     assert_eq!(errors(&game(service)), Vec::<String>::new());
 
-    let service = "import { exit } from std.console\n\n fn run(): Unit = exit(3) ";
-    assert_error(&game(service), "can't find `Process.exit` here");
+    let service = "import { exit } from std.console\n\nfn run(): Unit = exit(3) ";
+    assert_error(&game(service), "`run` calls `exit`, a port, so it needs `@io`");
 
     let service = "import { exit } from std.console\n\n@io\nfn run(): Unit = exit(256) ";
     assert_error(
         &game(service),
-        "`Process.exit` is given `256` for `code`, which breaks `Range(0, 255)`",
+        "`exit` is given `256` for `code`, which breaks `Range(0, 255)`",
     );
 }
 
@@ -142,7 +142,7 @@ fn checks_known_arguments_to_a_port_operation() {
 
     assert_error(
         &source,
-        "`Log.write` is given `4` for `level`, which breaks `Range(1, 3)`",
+        "`write` is given `4` for `level`, which breaks `Range(1, 3)`",
     );
 }
 
