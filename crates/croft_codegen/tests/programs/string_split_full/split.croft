@@ -6,6 +6,7 @@ module splitting
 import { split, lines, repeat } from std.text
 import { arguments } from std.console
 
+@export
 error WrongAnswer
 
 fn check(holds: Bool): Result<Unit, WrongAnswer> {

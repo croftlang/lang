@@ -65,6 +65,13 @@ Anything without it is private to its module. A port needs it too before
 an adapter in another module can fill it, as `@adapter(snake.tile)` names
 `snake`'s `tile`.
 
+A module that uses an exported function must be able to use what it takes
+and gives back, so each type its own module declares in an exported
+function's parameters or result needs `@export` too. Otherwise it's an
+error that names the type, such as "exported function `first` gives back
+`Cell`, which isn't exported". The same goes for a `@port` or
+`@signature` function.
+
 `@export` only says who may use a declaration. Every call to an exported
 function is still Croft the compiler can see, so it's built like any other
 function. Its sizes are worked out from its body and its calls, as a private

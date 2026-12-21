@@ -3,6 +3,7 @@ module top
 import { give, take, private, results } from mid
 import { own } from lib
 
+@export
 error WrongAnswer
 
 fn check(ok: Bool): Result<Unit, WrongAnswer> {

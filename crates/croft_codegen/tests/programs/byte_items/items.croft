@@ -6,6 +6,7 @@ module packets
 import { to_int } from std.text
 import { arguments } from std.console
 
+@export
 error WrongAnswer
 
 fn check(ok: Bool): Result<Unit, WrongAnswer> {

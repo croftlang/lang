@@ -1742,6 +1742,7 @@ struct Flags { lit: Bool, shut: Bool }
 
 @export\nenum Direction { North, East, South, West }
 
+@export
 enum Shape {
   Dot
   Circle(radius: Int)

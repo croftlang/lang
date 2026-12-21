@@ -1,6 +1,7 @@
 // A program whose main operation fails, so it stops with the error's name.
 module shop
 
+@export
 error Closed
 
 @export

@@ -5,6 +5,7 @@ module notes
 import { repeat } from std.text
 import { arguments } from std.console
 
+@export
 error WrongAnswer
 
 struct Note {

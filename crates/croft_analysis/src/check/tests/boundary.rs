@@ -70,11 +70,19 @@ fn compares_parameters_by_name_when_the_counts_differ() {
 
 #[test]
 fn checks_only_io_functions_call_ports() {
-    let source = dungeon(&format!("{SCREEN}\n@io\nfn run(): Unit {{ clear() }}"));
+    let screened = |run: &str| {
+        dungeon(&format!("{SCREEN}\n{run}")).replacen(
+            "struct Position",
+            "@export\nstruct Position",
+            1,
+        )
+    };
+
+    let source = screened("@io\nfn run(): Unit { clear() }");
     assert_eq!(errors(&source), Vec::<String>::new());
 
     assert_error(
-        &dungeon(&format!("{SCREEN}\nfn run(): Unit {{ clear() }}")),
+        &screened("fn run(): Unit { clear() }"),
         "`run` calls `clear`, a port, so it needs `@io`",
     );
 }
