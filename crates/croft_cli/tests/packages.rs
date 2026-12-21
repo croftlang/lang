@@ -179,3 +179,78 @@ fn says_what_is_wrong_with_a_listed_package() {
 
     fs::remove_dir_all(root).ok();
 }
+
+/// The package `beeper`: `sound` declares a port, and two modules fill it,
+/// `loud` naming the port with the package in front and `quiet` without.
+const BEEPER: [(&str, &str); 4] = [
+    (
+        "croft.toml",
+        "[package]\nname = \"beeper\"\nversion = \"0.1.0\"\n",
+    ),
+    (
+        "sound.croft",
+        "module sound\n\n@export\n@port\nfn beep(pitch: Int)\n",
+    ),
+    (
+        "loud.croft",
+        "module loud\n\nimport { print } from std.console\n\n@adapter(beeper.sound.beep)\nfn beep(pitch: Int) {\n  print(\"BEEP {pitch}\")\n}\n",
+    ),
+    (
+        "quiet.croft",
+        "module quiet\n\nimport { print } from std.console\n\n@adapter(sound.beep)\nfn beep(pitch: Int) {\n  print(\"beep {pitch}\")\n}\n",
+    ),
+];
+
+/// Inside a package, an adapter names its port by the module's name in the
+/// package, `sound.beep`, or by its full name, `beeper.sound.beep`, both
+/// when the package is checked on its own and when a program uses it.
+#[test]
+fn an_adapter_in_a_package_names_its_port_either_way() {
+    let root =
+        std::env::temp_dir().join(format!("croft_cli_packages_beeper_{}", std::process::id()));
+    fs::remove_dir_all(&root).ok();
+
+    let beeper = root.join("beeper");
+    fs::create_dir_all(&beeper).unwrap();
+
+    for (file, text) in BEEPER {
+        fs::write(beeper.join(file), text).unwrap();
+    }
+
+    let checked = croft("check", &beeper);
+    let (_, errors) = printed(&checked);
+    assert!(checked.status.success(), "{errors}");
+
+    let game = root.join("game");
+    fs::create_dir_all(&game).unwrap();
+    fs::write(
+        game.join("main.croft"),
+        "import { beep } from beeper.sound\n\n@io\nfn main() {\n  beep(7)\n}\n",
+    )
+    .unwrap();
+
+    for (adapters, expected) in [("loud", "BEEP 7\n"), ("quiet", "beep 7\n")] {
+        let manifest = format!(
+            "[package]\nname = \"game\"\n\n[dependencies]\nbeeper = {{ path = \"../beeper\" }}\n\n\
+             [target.desktop]\nadapters = [\"beeper.{adapters}\"]\n"
+        );
+
+        fs::write(game.join("croft.toml"), manifest).unwrap();
+
+        let checked = croft("check", &game);
+        let (_, errors) = printed(&checked);
+        assert!(checked.status.success(), "{adapters}: {errors}");
+
+        if !has_c_compiler() {
+            continue;
+        }
+
+        let ran = croft("run", &game);
+        let (out, errors) = printed(&ran);
+
+        assert!(ran.status.success(), "{adapters}: {errors}");
+        assert_eq!(out, expected);
+    }
+
+    fs::remove_dir_all(root).ok();
+}
