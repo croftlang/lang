@@ -25,25 +25,28 @@ imports, with no import of their own.
 The module of the files that have no header line. It's named after the
 package, the `name` under `[package]` in croft.toml, or `main` when there's
 no croft.toml. The project's other modules import from it by that name:
-`import { label } from snake` in a project whose package is `snake`.
+`import { label } from snake` in a project whose package is `snake`. The
+program starts at the root module's [`main`](#main).
 
 ### Header line
 The line at the top of a file, below any comments, that says which module
-the file is in: `module snake`. A file can also have a header line for a
-service or an adapter, `service Play` or `adapter ScriptedControls for
-Controls`, which claims everything below it to the end of the file. So it
-comes after the module's header line and anything else the file declares,
-and there's one at most in each file. A service or adapter written that way
-can be split across files by starting each file with the same header lines.
-Ports, values and the rest are always braced. It's not a C header file, such
-as the `program.h` Croft writes.
+the file is in: `module snake`. It's the only header line Croft has. It's
+not a C header file, such as the `program.h` Croft writes.
 
 ### Decorator
 A line above a declaration that starts with `@` and says something about
 it, such as `@export`. It can take arguments in brackets after its name,
-and each argument is a name, such as `limit` or `console.print`, or a
-literal. `@export` is the only decorator Croft knows yet, and any other is
-an error.
+and each argument is a name, such as `limit` or `snake.tile`, or a literal.
+Croft knows six: [`@export`](#export), [`@io`](#io), [`@port`](#port),
+[`@adapter`](#adapter), [`@task`](#task) and `@signature` (see
+[Signature](#signature)). Any other is an error. A declaration can have
+several, one to a line, in any order:
+
+```croft
+@export
+@port
+fn pressed(): Key
+```
 
 ### Export
 `@export` on the line above a declaration lets other modules use it:
@@ -58,10 +61,9 @@ value Position {
 }
 ```
 
-Anything without it is private to its module. An operation is kept closer
-still: without `@export`, only its own service's operations can call it,
-even when other services sit in the same module. Another module reaches an
-operation only when the service and the operation both have `@export`.
+Anything without it is private to its module. A port needs it too before
+an adapter in another module can fill it, as `@adapter(snake.tile)` names
+`snake`'s `tile`.
 
 ### Import
 How a module brings in names another module exports: `import { Screen,
@@ -81,9 +83,10 @@ A name written with its module in front, `snake.Position` or
 `std.time.Date`. It needs no import, as long as the module exports the name.
 
 ### Module level
-Declared directly in a module rather than inside a service, port or
-adapter. Values, enums, errors, constants, constraints, functions, services,
-ports, adapters and channels live at module level.
+Declared directly in a module rather than inside a function or a value.
+Values, enums, errors, constants, constraints, functions, channels and
+[module state](#module-state) live at module level, and nothing else holds
+declarations.
 
 ## Syntax
 
@@ -103,13 +106,15 @@ the body, here a code block holding one statement, the string literal
 
 ### Declaration
 Something a program names and defines: a value, enum, error, constant,
-constraint, function, service, port, adapter or channel. It starts with
-its keyword, such as `fn`, `value` or `service`.
+constraint, function, channel or module `let mut`. It starts with its
+keyword, such as `fn`, `value` or `let`. Ports, adapters, tasks and named
+signatures are functions with a decorator above them.
 
 ### Keyword
-A word the language reserves, such as `fn`, `let`, `if`, `match` or `where`.
-It can't be used as a name. Words such as `for`, `from`, `as` and `include`
-are only special in one place, so they stay ordinary names elsewhere.
+A word the language reserves, such as `fn`, `let`, `mut`, `if`, `match` or
+`where`. It can't be used as a name. Words such as `from`, `as`, `include`
+and `channel` are only special in one place, so they stay ordinary names
+elsewhere. A decorator's name, such as `port` or `io`, isn't a keyword.
 
 ### Comment
 Text the compiler skips. A line comment runs from `//` to the end of the
@@ -124,11 +129,18 @@ column of stars, as in `/** ... */`, is shown without them.
 ### Signature
 How code is called, written before its contract: the keyword, the name, any
 type parameters, the parameters and the return type, as in
-`fn first_or<T>(items: List<T>, fallback: T): T`. A port declares its
-operations by signature only.
+`fn first_or<T>(items: List<T>, fallback: T): T`. A port is a function
+written as its signature only.
 
-A named signature is a signature given a name of its own by a `signature`
-declaration, with no body, so it can be used as a type: `signature Handler(request: Request): Response`.
+A named signature is a signature given a name of its own, a function with
+`@signature` above it and no body, so it can be used as a type. It's named
+in PascalCase, as types are:
+
+```croft
+@signature
+fn Handler(request: Request): Response
+```
+
 A parameter, a `let`, a list item, a constant, a value's field or a variant's
 field of that type holds a function, and calling it, `handler(request)`, runs
 that function. Any function whose parameter types and result match fits,
@@ -137,22 +149,20 @@ text("Welcome aboard")`, and one that reads names from around it is a
 closure. A named signature has no contract lines of its own: they belong to
 each function that fits it.
 
-Where a named signature is written decides what it holds, as it does for
-`fn`. One written at module level, outside any service, is pure: it holds plain
-functions and lambdas, which can't call ports or services, and anything can
-call through it. One written in a service is for operations, and is named
-like them, `Kernel.Handler`, and exported with `@export` as they are. It can
-call the ports its service calls, or fewer, listed in its own contract block
-as an operation's are: `signature Handler(ctx: Context): Result<Body,
-HttpError> { calls { Console } }`. It holds operations of any service, plain
-functions and lambdas. A lambda given as one is checked as an operation that
-calls the signature's ports, so it can call services too. An operation of the
-same service fits when it calls no port the signature doesn't list; an
-operation of another service fits whatever ports it calls, as calling another
-service never adds its ports to the caller's. Only an operation can call
-through a named signature written in a service. Inside a task, a call
-through one runs to its end without pausing for now, so the other tasks wait
-while it does.
+A named signature is pure unless it's marked [`@io`](#io) too, as a
+function is. A pure one holds only pure functions and lambdas, and any code
+can call through it. An `@io` one holds pure and `@io` functions alike, and
+a lambda given as one may call ports, but only `@io` code can call through
+it:
+
+```croft
+@io
+@signature
+fn Handler(ctx: Context): Result<Body, HttpError>
+```
+
+Inside a task, a call through an `@io` one runs to its end without pausing
+for now, so the other tasks wait while it does.
 
 A function held this way can't be compared with `==` or sent over a
 channel, so a value or variant holding one can't be a field of an error, and
@@ -167,8 +177,8 @@ counts every function used as that named signature where it can't tell.
 A list of functions of one named signature, run one after another, where
 each decides whether the rest run. The named signature's last parameter is
 a `Next`, which names the named signature that ends the chain:
-`signature Middleware(ctx: Context, next: Next<Handler>): Result<Body,
-HttpError>`, with `signature Handler(ctx: Context): Result<Body,
+`@signature fn Middleware(ctx: Context, next: Next<Handler>): Result<Body,
+HttpError>`, with `@signature fn Handler(ctx: Context): Result<Body,
 HttpError>`. The chain's named signature takes the same parameters as its
 end, then the `Next`, and gives back the same. Calling the `Next`,
 `next(ctx)`, runs the rest of the chain and gives back what that gives: it
@@ -191,8 +201,8 @@ where it's written: `fn greeter(greeting: String): Greeting = name ->
 greeting + ", " + name`. What it reads is copied when the lambda is made,
 and goes wherever the value goes, so a function can give one back. Croft's
 values never change in place, so the copy reads as the original would, and
-a closure can't read a name that a `set` changes. It can't read a `Next`, a
-port or a channel, or a value that holds its own named
+a closure can't read a `let mut`, in its function or in the module. It can't
+read a `Next` or a channel, or a value that holds its own named
 signature. A named signature that has a closure anywhere in the program
 holds room for the largest one's copies in every value of it, which `croft
 size` shows; one that has none is still just a pointer to a function.
@@ -248,8 +258,8 @@ call. The compiler checks them against the value's type and works out how
 long the text can be from them.
 
 ### Statement
-One step of a code block, on its own line: a `let`, a `set`, or an
-expression.
+One step of a code block, on its own line: a `let`, an
+[assignment](#assignment), or an expression.
 
 ### Block
 Anything in braces. Each kind holds different things:
@@ -258,16 +268,13 @@ Anything in braces. Each kind holds different things:
   the last. A body, a guard and a loop each hold one:
   `if kept.contains(next) { Err(HitSelf { at: next }) }`.
 - A contract block sits between a signature and `=`, and holds
-  constraints, on parameters or on lines of their own, and `calls`. See
-  Contract block.
+  constraints, on parameters or on lines of their own. See Contract block.
 - A field block holds the fields of a value or error:
   `value Pair<A, B> { first: A, second: B }`.
 - A field value block gives fields their values when making or copying
   one: `Position { column, row }`, `game with { food: None }`.
 - A variant block holds an enum's variants.
 - A match block holds a `match`'s arms.
-- A declaration block holds the declarations inside a service, port or
-  adapter.
 - A term block lists the terms a module imports:
   `import { Screen, Controls } from snake`.
 
@@ -361,8 +368,8 @@ that asks for more is an error on that target.
 
 ### Capacity
 How much a string, list or `Bytes` can hold, fixed when the program is
-compiled. A string field, variant field, parameter, result or `let` that `set`
-changes with a `Length` constraint holds that many characters. A string the program builds holds as
+compiled. A string field, variant field, parameter, result or `let mut`
+with a `Length` constraint holds that many characters. A string the program builds holds as
 many as it can need: a literal is as long as it is, `trim`, `slice` and each
 part of `split` or `lines` are no longer than the string they come from, a
 joined string is as long as both parts, one with values in braces as long
@@ -377,29 +384,29 @@ copying them, unless that string can change before the function returns. A
 string with nothing to bound it, such as a field, holds the target's
 `strings_length`, 32 unless croft.toml sets it, whatever `Length`s the rest
 of the program has, and a parameter borrows what it is given, up to its
-`Length` or that size. A `let` that `set` changes, and the result and parameters
-of a function or operation that isn't exported, are kept in their inferred size instead. An
-operation the runtime or native C supplies, such as `Console.print` or
-`Files.write`, takes a string or `Bytes` of any length, and so does a
+`Length` or that size. A `let mut`, and the result and parameters
+of a function that isn't exported, are kept in their inferred size instead. A
+port the runtime or native C fills, such as `std.console`'s `print` or
+`std.files`'s `write`, takes a string or `Bytes` of any length, and so does a
 constraint: it reads the value it checks where it is, at whatever length that
 value has, and a `Length` on its own parameter is checked like any other. A string too long for where it
 goes stops the program and says which field it was. `Bytes` are kept the same way: a field, variant field,
-parameter, result or `let` that `set` changes with a `Length` holds that many values, a literal holds
+parameter, result or `let mut` with a `Length` holds that many values, a literal holds
 as many as it has, `slice` and `set` no more than it came from, `add` one
 more, `add_u16` two more, `+` as many as both, and
-`to_bytes` as many as the string has characters, and `Files.read(path, most)`
-as many as `most`. A `Bytes` with nothing to bound it holds the target's
+`to_bytes` as many as the string has characters, and `std.files`'s
+`read(path, most)` as many as `most`. A `Bytes` with nothing to bound it holds the target's
 `bytes_length`, 64 unless croft.toml sets it, whatever `Length`s the rest of
 the program has; a longer one going into it stops the program. Lists are kept the same way: a field, variant field, parameter,
-result or `let` that `set` changes with a `Length` holds that many items, a literal holds as many as it
+result or `let mut` with a `Length` holds that many items, a literal holds as many as it
 has, `filter`, `map`, `drop`, `take`, `remove`, `set`, `reverse`, `sort` and
 `unique` no more than the list they come from, `add` and `insert` one more, `+` as many as both, `split`
 one more than its string has characters, `lines` as many, each no more than a list of strings with
 nothing to bound it (more parts than that stop the program), and `keys` and
 `values` as many as the map holds, and a set's `items` as many as it holds. A list with nothing to bound it holds the
 longest `Length` on any list of the same items, or 16 if none has one. A
-`let` list, set or map that `set` changes must say its `Length`, as in
-`let items: List<Int> where Length(0, 200) = []`, since nothing else says
+`let mut` list, set or map must say its `Length`, as in
+`let mut items: List<Int> where Length(0, 200) = []`, since nothing else says
 how much it can grow. A map or set with room for more than 32 entries also
 keeps a hash index beside them, from 2 to 8 bytes for each entry it has room
 for, so finding a key takes about as long however many it holds; a smaller
@@ -408,7 +415,7 @@ no more memory.
 
 ### Inferred size
 The capacity the compiler works out for a `let`, a temporary, or the result
-or a parameter of a function or operation that isn't exported, from every value it can hold, when it has no
+or a parameter of a function that isn't exported, from every value it can hold, when it has no
 `Length` of its own. A `Length` written by hand always wins.
 
 ### Size hint
@@ -449,11 +456,11 @@ program runs otherwise.
 ### Error
 A named way that something can fail, optionally with fields:
 `error HitWall { at: Position }`. A module declares errors for its
-functions, services and ports: Snake's `move` fails with `HitWall` or
+functions and ports: Snake's `move` fails with `HitWall` or
 `HitSelf`, gathered in the enum `Crash`, and `std.files` declares `NotFound`,
 `NoRoom` and `Unreadable`, and gathers them in the enum `FileError` that its
-`Files` port fails with. An error says what went wrong in the program's own
-terms; the message a person reads isn't part of it, so `Play.play` turns
+ports fail with. An error says what went wrong in the program's own
+terms; the message a person reads isn't part of it, so `play` turns
 `HitWall` into "Hit the wall". A field can hold another error or an enum of
 errors, `error GameOver { why: Crash }`, but only directly, never inside a
 list, option or value, and never the error itself.
@@ -462,15 +469,16 @@ list, option or value, and never the error itself.
 What a piece of code needs and what it promises, written before its body:
 the constraints on its parameters, after each type or in its contract block
 (`deadline where Range(0, 3650)`, or a line of its own such as `from != to`),
-and, for a service's operations, `calls`; and the `where` constraints on its
-result. A contract states the program's rules once, where they apply, names
+and the `where` constraints on its result. A contract states the program's rules once, where they apply, names
 its failures, keeps bodies simple, and tells the compiler how much memory
 data needs.
 
 ### Contract block
 The braces between a signature and `=`, holding the parts of a contract
-that don't go in the signature: constraints on parameters, contract lines
-such as `from != to`, and `calls`. It's left out when there's nothing to say.
+that don't go in the signature: constraints on parameters and contract lines
+such as `from != to`. It's left out when there's nothing to say. A port has
+one when its callers must keep a rule, as `std.random`'s `between(low, high)`
+says `low <= high`.
 
 ```croft
 value Position {
@@ -484,38 +492,48 @@ fn jump(from: Position, to: Position, cost: Int): Int {
 } = cost * 2
 ```
 
-A service's own `calls` are the default contract for its operations: one that lists its own `calls` in its contract
-block can only narrow them.
-
 ## Behaviour
 
 ### Function
-A pure calculation that doesn't belong to one value:
-`fn next_to(position: Position, direction: Direction): Option<Position> = ...`. With no return
-type, a function or operation gives back `Unit`.
+Named code written with `fn`:
+`fn next_to(position: Position, direction: Direction): Option<Position> = ...`.
+With no return type, a function gives back `Unit`. A function is
+[pure](#pure-function) unless it has [`@io`](#io) above it. Calls in the
+same module name it alone, `next_to(head, Direction.Up)`, and other modules
+import it or write it with its module in front, as `snake.tile` names
+`snake`'s `tile`. A function with no body is a [port](#port), or a named
+signature with `@signature` (see Signature).
 
-### Service
-The outer layer, where the program meets the world: a named group of
-operations, `service Play { fn play() = ... }`. A service holds no
-state of its own. Other modules reach its operations only when it has
-`@export` above it (see Export). It may list `calls`, the default contract
-for its operations: one that lists no `calls` of its own gets these, and one
-that does may only narrow them in its contract block. A service may list
-`calls` more than once, and the lists join. Its `calls` can go anywhere
-among its operations; `croft fmt` puts them first.
-It can be written with a [header line](#header-line). When it's split
-across files, each file's `calls` apply only to the operations in that file.
+### Pure function
+A function without `@io`, which gives back the same result for the same
+arguments and changes nothing outside itself. Every function is pure unless
+it's marked otherwise. A pure function can't call a port, read or change
+[module state](#module-state), use a channel or `spawn`, and nor can anything
+it calls. Snake's `move`, `tick` and `steer_by` are pure: they work out a new
+game from the old one, and only `play` draws it. The compiler can run a pure
+function while it compiles, when it knows the arguments, to check a
+constraint on what it gives back.
 
-### Operation
-What a service does, written with `fn` inside it: it lists the ports it
-uses in `calls` in its contract block, and calls ports. Called with its
-service in front, `Play.play()`, from another service's operation; an
-operation names the others in its own service without it, as `play` calls
-`draw(game)`. Without `@export` above it, only its own service's operations
-can call it. An operation in another module can call it only when it and
-its service both have `@export` above them. An operation that calls another in its
-own service lists every port that one calls. Ports and adapters have
-operations too, written the same way.
+### `@io`
+Marks a function that reaches the world outside its arguments: it calls a
+port, reads or changes [module state](#module-state), uses a channel or
+`spawn`s a task, directly or through anything it calls. Snake's `draw` calls
+the `tile` port, so it's marked:
+
+```croft
+@io
+fn draw(game: Game) = {
+  clear()
+  score(game.score)
+  show()
+}
+```
+
+A function that does any of those without `@io` is an error naming the first
+call on the way, such as "`draw` calls `tile`, a port, so it needs `@io`".
+`main`, a target's `main`, every `@adapter` and every `@task` count as `@io`
+without writing it. An `@io` function can call pure ones, but a pure one
+can't call an `@io` one.
 
 ### Body
 Everything after `=`: one expression, or a code block. Bodies are expressions with no `else`.
@@ -523,60 +541,108 @@ No body calls itself, directly or through others: each call needs room on
 the stack, so with no calls going round in a circle every program's stack has
 a known size, and a loop does the same work. `croft check`, `croft compile`
 and `croft run` fail when that size is over the target's `stack` in
-croft.toml, 1 MiB unless it sets one. Functions and constraints have no
-loops, so they always finish; list methods such as `map` and `sum` do their
-iterating.
+croft.toml, 1 MiB unless it sets one. Any body can loop, so when the
+compiler runs a pure function while it compiles, it gives up after a fixed
+number of steps and leaves the check to run time.
 
 ### Let
-Names a value that never changes. Works in every body.
+Names a value: `let next = keys.first()`. A plain `let` never changes: it
+can't be assigned to, and another `let` with the same name in the same body
+is an error. Works in every body.
+
+### `let mut`
+A `let` that [assignments](#assignment) can change, in a body or at
+[module level](#module-state). It keeps the constraints it was written with
+whatever it's changed to, so `let mut total: Int where Range(0, 99) = 0`
+stays in that `Range`. It's the function's own copy, as every value is, so
+changing it never changes the value it was made from:
+
+```croft
+fn delayed(position: Position): Position = {
+  let mut moved = position
+  moved.column = 0
+  moved
+}
+```
+
+### Module state
+A `let mut` at module level, the one place a program keeps values between
+calls. Any module can have one. It's given a value when the program starts,
+and only `@io` functions and adapters can read or change it, since reading
+it makes a function's result depend on more than its arguments. No `@task`,
+and nothing a task calls, can reach it, so tasks never share it. Snake's
+`test` target plays a fixed route by keeping its keys there:
+
+```croft
+module scripted
+
+import { Key } from snake
+
+let mut keys: List<Key> where Length(0, 16) = [Key.Down, Key.Down, Key.Left]
+
+@adapter(snake.pressed)
+fn pressed(): Key = {
+  let next = keys.first().unwrap_or(Key.Quit)
+  keys = keys.drop(1)
+  next
+}
+```
+
+### Assignment
+Changes a `let mut`, or one field of one, on a line of its own:
+`game = next`, or `moved.column = 0`, at any depth (`game.snake.heading =
+Direction.Up`). It's a statement, never a value, so it can't sit inside an
+expression. A field's constraints and the value's invariants are checked
+again after each one; to change several fields at once and check them once,
+assign a copy made `with` them. List and string methods give back a changed
+copy, and a list changes by assigning that copy back: `keys = keys.drop(1)`.
 
 ### List literal
 `[a, b, c]` makes a list of exactly those items, and `[]` an empty one,
 whose item type comes from where it is used.
 
-### Set statement
-Changes an adapter's field, or a service's own `let` name, as
-`set game = next` does in `Play.play`. Not allowed anywhere else. A `let` name keeps the
-constraints its `let` wrote whatever `set` changes it to.
-
 ### Loop
-Repeats a block, in services and adapters only. `loop { ... }` runs until
+Repeats a block, in any function, pure or `@io`. `loop { ... }` runs until
 `break`. `loop (let i where Range(0, 99)) { ... }` runs once for each value the
 counter's constraints allow, in order; `Range` includes both ends, so that loop runs
-100 times. A loop gives back `Unit`, and `?` inside it leaves the whole service.
+100 times. A loop gives back `Unit`, and `?` inside it leaves the whole function.
 
 ### Break
 Ends the loop it is in. Written alone on its line, usually inside a guard.
 
 ### Spawn
-Starts a service operation as a task of its own and carries on without
-waiting for it: `spawn answer(request)`. Like `loop`, it's only allowed in
-services. The operation it starts must give back `Unit`, since nothing waits
-for a result, so the task handles its own errors. The task gets its own copy
-of every argument, strings and `Bytes` included. A task can't outlive the
-operation that spawned it: when that operation reaches its end, it waits
-there until all of its tasks have finished. A task can't spawn tasks of its
-own, so neither the operation `spawn` starts nor any operation it calls may
-use `spawn`.
+Starts a [`@task`](#task) function as a task of its own and carries on
+without waiting for it: `spawn answer(request)`. Any `@io` function can
+spawn, and spawning makes a function `@io`. `spawn` only takes a call to a
+`@task` function, though that function can also be called the usual way.
+The task gets its own copy of every argument, strings and `Bytes` included.
+A task can't outlive the function that spawned it: when that function
+reaches its end, it waits there until all of its tasks have finished. A task
+can't spawn tasks of its own, so neither a `@task` function nor anything it
+calls may use `spawn`.
 
 ### Task
-An operation started by `spawn`, running beside the operation that started
-it and any other tasks. Tasks take turns: a task pauses just before each
-port call, in its own operation or in any operation it calls, and the next
-task gets a turn. Plain functions never pause, since they can't call ports.
-A check that fails inside a task, such as a value too long for its place,
+A function with `@task` above it, and a run of it started by `spawn`,
+running beside the function that started it and any other tasks. A `@task`
+function gives back `Unit`, since nothing waits for a result, so it handles
+its own errors. It counts as `@io` without writing it, but it can't reach
+[module state](#module-state), and nor can anything it calls: tasks share
+nothing and talk through channels. Tasks take turns: a task pauses just
+before each port call, in its own function or in any function it calls, and
+the next task gets a turn. Pure functions never pause, since they can't call
+ports. A check that fails inside a task, such as a value too long for its place,
 ends only that task: its message is printed and its slot is freed, while the other tasks carry on.
-Adapters let go of what the task was using: `SocketServer` answers 500 if
-nothing was sent yet and closes the task's connection, and `StdioFiles`
+Adapters let go of what the task was using: `std.socket_server` answers 500 if
+nothing was sent yet and closes the task's connection, and `std.stdio_files`
 closes its open files. A connection the task was given but never read from
-isn't the task's yet, so `SocketServer` closes it once the request timeout
+isn't the task's yet, so `std.socket_server` closes it once the request timeout
 has passed without any task reading from it. Once it finishes, a program in which a task failed
 exits with status 1.
 
 ### Task slot
 Room for one task. Each target has a fixed number of them, set with `tasks`
 in `croft.toml`, or 16 when it doesn't say. Every slot is as big as the
-largest operation any `spawn` starts, including the operations it calls
+largest `@task` function any `spawn` starts, including the functions it calls
 that can pause, so the program never allocates memory for a task. When
 every slot is in use, `spawn` gives the running tasks turns until one of
 them finishes.
@@ -595,9 +661,10 @@ every task while it waits.
 ### Channel
 A queue of messages, the values that tasks pass to each other, declared in a
 module with the type of message it holds and how many it holds at once:
-`channel Orders: Order where Length(0, 8)`. A service lists it in `calls`
-like a port. `Orders.send(order)` adds a message at the back, and
-`Orders.receive()` takes the message at the front as an `Option`. When the
+`channel orders: Order where Length(0, 8)`. Its name is lowercase, and
+`@export` lets other modules use it. Using a channel makes a function `@io`.
+`orders.send(order)` adds a message at the back, and
+`orders.receive()` takes the message at the front as an `Option`. When the
 channel is full, `send` waits until a task takes a message out. When it's
 empty, `receive` waits until a task sends one, and gives back `None` once
 no task is left that could. A `send` that would wait with no task left
@@ -610,7 +677,7 @@ copy, so tasks still share nothing.
 ### Guard
 An `if` without `else`. When its condition holds and its block gives back a
 value, that value is returned and the body ends. A block that only takes
-steps (`set`, `break`, a port call) runs them and the body carries on.
+steps (an assignment, `break`, a port call) runs them and the body carries on.
 Every body ends with an unconditional line.
 
 ### Match
@@ -628,8 +695,8 @@ names every field, or leaves the braces out. A whole number, written as
 anywhere else (`0`, `-1`, `0x4F`, `1_000`), matches an `Int`, on its own or
 inside brackets as in `Some(0)`. A match on an `Int` ends with `_`, unless the
 `Int` has a `Range` of at most 256 numbers and each of them has an arm. A call
-has the `Range` on its function's or port operation's result, and a `let`
-that's never `set` has the `Range` of what it's given, as well as its own. A
+has the `Range` on its function's or port's result, and a plain `let`
+has the `Range` of what it's given, as well as its own. A
 remainder `x % k` counts as having the `Range` 0 to `k - 1` when `x` is never
 below 0 (its `Range` starts at 0 or above, or it's a `length()`) and `k` is a
 number above 0 known as the program is compiled, so `match frame % 4` needs
@@ -648,8 +715,8 @@ A `Result` that is neither passed up nor the body's result doesn't compile.
 
 ### Result
 What a body that can fail gives back: `Result<Snake, Crash>`. A body
-whose last line is a plain value counts as success, so a service returning
-`Result<Unit, Crash>` can end with a port call. Its error side is an
+whose last line is a plain value counts as success, so an `@io` function
+returning `Result<Unit, Crash>` can end with a port call. Its error side is an
 error or an enum of them, so `Result<Int, Int>` doesn't compile.
 
 ### Built-ins
@@ -703,12 +770,12 @@ it can need, as a string is; see Capacity.
 
 ### Open file
 
-A file a program opened with `Files.open(path)`, to read it in parts
+A file a program opened with `std.files`'s `open(path)`, to read it in parts
 without opening it again for each one. `open` gives back a `File`, each
-`Files.read_from(file, length)` gives back the next part of up to `length`
-bytes, and none once the file has ended, and `Files.close(file)` lets it go.
+`read_from(file, length)` gives back the next part of up to `length`
+bytes, and none once the file has ended, and `close(file)` lets it go.
 A `File` that's been closed reads nothing: `read_from` fails with
-`Unreadable`, even if another file has been opened since. `StdioFiles`
+`Unreadable`, even if another file has been opened since. `std.stdio_files`
 keeps as many files open as there are task slots, or `FOPEN_MAX` in a
 program without tasks, and `open` fails with `NoRoom` once they're all in
 use, so a file left open uses one up until the program ends.
@@ -723,6 +790,8 @@ whole numbers, `from_code` and `from_hex`, `join` for a list of strings, and
 `to_text` for bytes. `std.numbers`
 has `Decimal`, `max`, `min`, `abs`, `clamp`, `pow`, `sign`, `sqrt`,
 `checked_add`, `checked_subtract` and `checked_multiply`. `std.collections` has `Map` and `Set`.
+`std.console` has the ports for printing, reading lines, arguments, the
+environment and exiting (see Console).
 A standard name can also be written in full, with its module in front,
 `std.collections.Map<String, Int>`, `std.numbers.Decimal<2>` or
 `std.time.Date`, and then needs no import, as `snake.Position` needs none.
@@ -736,14 +805,18 @@ Each file of a module sees what any of them imports.
 Some standard modules are written in Croft and join the program when it
 imports from them or writes one of their names in full, such as
 `std.files.FileError.NotFound` or `std.time.days_between`.
-`std.files` has the `Files` port, with `read`,
+Each port of a standard module is a function with `@port` above it,
+imported like any other function, and each adapter module that fills them
+is listed under a target's `adapters` in `croft.toml`.
+`std.files` has the ports `read`,
 `read_part`, which reads up to a length from an offset, `size`, `write`,
 `append`, `exists`, `remove`, `list`, which gives the names in a folder in
 byte order, each folder's ending in `/`, `make_folder`, which makes each
 folder on the way, `copy`, for a file of any size, `rename`, and `open`,
 `read_from` and `close`, for an open file, its errors `NotFound`, `NoRoom` and
-`Unreadable`, the enum `FileError` that includes them, and the `StdioFiles`
-adapter, which uses C's stdio: `Files = "StdioFiles"` in `croft.toml`. Its
+`Unreadable`, and the enum `FileError` that includes them. The adapter
+module `std.stdio_files` fills them with C's stdio: `adapters =
+["std.stdio_files"]` in `croft.toml`. Its
 `list` and `make_folder` need POSIX, so they fail with `Unreadable` on
 machines without it. It fails with `NotFound` only when nothing is at the
 path, or a file is written, appended to, copied or renamed into a folder
@@ -758,7 +831,7 @@ that fails part way leaves the old file as it was. On a POSIX machine it
 fails with `Unreadable` when a file is already at that name, and leaves it
 alone; it writes the file a symbolic link points to, keeping the link, and
 the new file keeps the old one's permissions.
-`std.http` has the `Http` port, with `get`, `post`, `put` and `delete`. Each
+`std.http` has the ports `get`, `post`, `put` and `delete`. Each
 takes a URL of up to 1024 characters and a map of up to 8 headers to send,
 `[:]` for none, and `post` and `put` take a body after them. Each gives a
 `Response` (its `status`, its `headers` as a map with names in
@@ -768,39 +841,39 @@ header that comes more than once with `, `, its `cookies`, each `set-cookie`
 value on its own in the order they came, up to 8, and its `body`) or an
 `HttpError`:
 `Unreachable`, `TimedOut` or `TooLarge`, which means the body is longer than
-`BODY_LENGTH` bytes. Its `CurlHttp` adapter uses libcurl,
-which also handles HTTPS, so a program that binds it is linked with `-lcurl`.
+`BODY_LENGTH` bytes. The adapter module `std.curl_http` uses libcurl,
+which also handles HTTPS, so a program that lists it is linked with `-lcurl`.
 It follows at most 10 redirects (301, 302, 303, 307 and 308) and gives the
 last answer's status, headers, cookies and body. A 303 turns any request into a `get`
 and a 301 or 302 turns a `post` into one, each leaving the body behind; 307 and
 308 keep the method and the body. It speaks only http and https, redirects included: any other URL,
 such as `file:///etc/passwd`, and an eleventh redirect fail with `Unreachable`.
-`std.http` also has the `Server` port, for answering requests rather than
-making them. `Server.listen(port_number)` starts listening on every network
-interface, or fails with `PortInUse` or `CantListen`. `Server.accept()` waits
+`std.http` also has ports for answering requests rather than
+making them. `listen(port_number)` starts listening on every network
+interface, or fails with `PortInUse` or `CantListen`. `accept()` waits
 for the next connection and gives it back as a `Connection`, or `None` when
 the server isn't listening. A program spawns a task for each connection, and
-the task calls `Server.read(connection)` for each request on it, which gives
+the task calls `read(connection)` for each request on it, which gives
 back a `Request` (its `connection`, `method`, `path`, `query`, `headers` with
 names in lower case, and `body`), or `None` once the connection has closed.
-`Server.respond(request, response)` answers it with a `Response`, whose
+`respond(request, response)` answers it with a `Response`, whose
 status must be from 100 to 599. A body too large to hold at once goes in
-parts: `Server.begin(request, response, length)` sends the status, headers
+parts: `begin(request, response, length)` sends the status, headers
 and cookies with a body of `length` bytes, `response.body` being the first
-part, and each `Server.send(request, part)` sends the next. Other tasks get
+part, and each `send(request, part)` sends the next. Other tasks get
 a turn between parts, and a task's frame only holds one part. A connection
 stays open for the next request unless the client asks to close it, or a
 streamed body ends up longer or shorter than its `length`. A file is sent
-whole with `Server.send_file(request, response, path)`, which sends
+whole with `send_file(request, response, path)`, which sends
 `response`'s status, headers and cookies, then the file as the body,
 without its bytes passing through the program. It fails with `NoFile` when
 there's no file at `path` the program may read, and with `NotAFile` for a
 folder or anything else that isn't a file, before anything is sent, so the
-program can answer some other way. `SocketServer` sends the file with the
+program can answer some other way. `std.socket_server` sends the file with the
 machine's `sendfile` where it has one. The adapter answers a request
 that's broken with 400, one too large for its fields with 413 and one
 that's too slow with 408, then closes the connection, so Croft code never
-sees it. Its `SocketServer` adapter uses POSIX sockets. How long a client
+sees it. The adapter module `std.socket_server` uses POSIX sockets. How long a client
 gets to send a request, to send the next one on an open connection and to
 take a response are set in `croft.toml` with `request_timeout`,
 `idle_timeout` and `send_timeout`, in seconds, under the target's `server`
@@ -809,8 +882,8 @@ up to `BODY_LENGTH` bytes, a constant of `std.http` that the target's
 `body_length` sets under the same table, 16384 when it doesn't say. Only
 response bodies take that size, so a page needn't make every `Bytes` in the
 program as large, and a body larger than it goes out in parts with
-`Server.begin` and `Server.send`, or straight from a file with
-`Server.send_file`. `croft check` checks a body it can work out against
+`begin` and `send`, or straight from a file with
+`send_file`. `croft check` checks a body it can work out against
 16384. In the same way, a `Request`'s `path` holds up to `PATH_LENGTH`
 characters and its `query` up to `QUERY_LENGTH`, which the target's
 `path_length` and `query_length` set, 1024 each when it doesn't say. A
@@ -822,7 +895,7 @@ up to `HEADER_LENGTH`, which the target's `header_length` sets under the
 same table, 256 when it doesn't say. The adapter leaves out a request's
 header that's longer, and a `Response` with one fails its check. A server uses more than one core when its target sets `processes`
 under the same table, such as `processes = 8`, or `processes = "cores"` for
-one on each core: `Server.listen` opens the port, then starts that many
+one on each core: `listen` opens the port, then starts that many
 worker processes, which each carry on from there with their own tasks and
 memory, sharing nothing. Tasks the program spawned before `listen` run in
 every worker. The process that started them stays in `listen` and only
@@ -838,27 +911,29 @@ which could slip another header in, or whose name is empty or holds a colon,
 fails the request with `Unreachable` before anything is sent. The headers go
 only to the origin the program named: once a redirect leads to another
 scheme, host or port, none of them are sent again.
-`std.random` has the `Random` port, with `between(low, high)`, a whole number
-from `low` to `high` with both ends included, and two adapters. `SeededRandom`
-(`Random = "SeededRandom"` in `croft.toml`) is a xorshift32 generator, seeded
+`std.random` has the port `between(low, high)`, a whole number
+from `low` to `high` with both ends included, and two adapter modules fill
+it. `std.seeded_random` (`adapters = ["std.seeded_random"]` in `croft.toml`)
+is a xorshift32 generator, seeded
 from C's `time` and the process id the first time it's used, so it's no good
-for anything secret. `SystemRandom` reads the operating system's own random
+for anything secret. `std.system_random` reads the operating system's own random
 numbers (`arc4random_buf`, `getrandom`, WASI's `random_get` or `/dev/urandom`)
 and stops the program when there are none to read. `low` above `high` breaks
 `between`'s contract.
 `std.time` has the values `Date`, a `year` from 1 to 9999, `month` and `day`
 on the Gregorian calendar, only ever a day its month has, so 30 February and
 29 February 2025 are no date, and `Time`, an `hour`, `minute` and `second` on a
-24-hour clock, the `Clock` port, with `today`, `now`, `wait` and `elapsed`,
+24-hour clock, the ports `today`, `now`, `wait` and `elapsed`,
 and the functions
 `days_between` and `add_days`, which count leap years. It exports the
 rules behind `Date` too, the constraint `DayInMonth` and the function
-`is_leap_year`, for a program's own constraints. Its `SystemClock`
-adapter uses C's `time` and `localtime`: `Clock = "SystemClock"` in
-`croft.toml`. A machine with no clock gives 1 January 1970 at midnight.
-`Clock.wait(milliseconds)` waits before carrying on. A task gives up its
+`is_leap_year`, for a program's own constraints. The adapter module
+`std.system_clock` fills its ports with C's `time` and `localtime`:
+`adapters = ["std.system_clock"]` in `croft.toml`. A machine with no clock
+gives 1 January 1970 at midnight.
+`wait(milliseconds)` waits before carrying on. A task gives up its
 turn while it waits, so the other tasks run, and anywhere else the whole
-program waits. `Clock.elapsed()` gives the milliseconds since the program
+program waits. `elapsed()` gives the milliseconds since the program
 first used the clock, on a steady clock that changes to the time of day
 don't move. It's for measuring how long something took, and it starts
 again from 0 after about 24 days.
@@ -866,60 +941,91 @@ again from 0 after about 24 days.
 ## The outside world
 
 ### Port
-What a program needs from the outside world, by signature only:
-`port Controls { fn pressed(): Key }`. An
-operation's contract, such as `low <= high`, is kept by each caller, whatever
-adapter fills the port.
+What a program needs from the outside world: a function with `@port` above
+it and no body, which an [adapter](#adapter) fills on each target. Snake's
+`snake` module declares the ports it draws with and reads keys from:
 
-### Arguments
-The port in `std.console` that gives a program its command-line arguments,
-with no import needed. A service lists it in `calls`, then reads
-`Arguments.all()` for a `List<String>`. Every target supplies it; targets
-without a command line, such as the ZX Spectrum, give an empty list. With
-checks on, an argument longer than a string, or more arguments than the
-list holds, stops the program rather than being cut short.
+```croft
+@export
+@port
+fn tile(column: Int where Range(0, 39), row: Int where Range(0, 23), tile: Tile)
+
+@export
+@port
+fn pressed(): Key
+```
+
+It's called like any other function, `tile(column, row, Tile.Head)`, and
+only from `@io` code. A port's contract, such as `std.random`'s
+`low <= high`, is kept by each caller, whatever adapter fills it. A port
+needs `@export` before an adapter in another module can fill it. Every port
+the program reaches needs exactly one adapter among the modules a target
+lists, and `croft check` names the port and the target when one has none or
+two.
 
 ### Console
-The port in `std.console` that prints and reads lines, with no import
-needed: `Console.print("hello")` in a service that lists it in
-`calls`, `Console.write` and `Console.write_bytes` for text and bytes
-without a new line, `Console.print_error` for the error output, and
-`Console.read_line()` for an `Option<String>`, None at the end of the input.
-Every target supplies it, so `croft.toml` names no adapter for it. A
-program's own port called `Console` replaces it.
+The ports in `std.console` that print and read lines, imported like any
+other: `import { print } from std.console`, then `print("hello")` in an
+`@io` function. `write` and `write_bytes` write text and bytes without a new
+line, `print_error` prints to the error output, and `read_line()` gives an
+`Option<String>`, None at the end of the input. Every target has built-in
+adapters for them, so `croft.toml` lists none, unless one of the target's
+adapter modules fills a console port itself, as a test target's can to keep
+what's printed.
 
-### Environment
-The port in `std.console` that reads the program's environment variables,
-with no import needed: `Environment.get("HOME")` gives an `Option<String>`,
-None when the variable isn't set. Every target supplies it, through C's
-`getenv`; targets without environment variables give None. With checks
-on, a value longer than a string stops the program rather than being cut
+### Arguments
+The port in `std.console` that gives a program its command-line arguments:
+`arguments()` gives a `List<String>`. Targets without a command line, such
+as the ZX Spectrum, give an empty list. An argument longer than a string, or
+more arguments than the list holds, stops the program rather than being cut
 short.
 
+### Environment
+The port in `std.console` that reads the program's environment variables:
+`environment("HOME")` gives an `Option<String>`, None when the variable
+isn't set. Every target fills it, through C's `getenv`; targets without
+environment variables give None. A value longer than a string stops the
+program rather than being cut short.
+
 ### Process
-The port in `std.console` for the running program, with no import needed:
-`Process.exit(code)` stops it at once with an exit code from 0 to 255.
-Every target supplies it, through C's `exit`.
+The port in `std.console` for the running program: `exit(code)` stops it at
+once with an exit code from 0 to 255. Every target fills it, through C's
+`exit`.
 
 ### Adapter
-Implements a port, usually in a `platform` module: `adapter TextScreen for
-Screen { ... }`. Must provide every operation the port declares. Which
-targets use it is chosen in `croft.toml`, so one adapter can serve several:
-Snake's `desktop` target reads keys with `KeyboardControls` and its `test`
-target plays a fixed route with `ScriptedControls`. It can be written with a
-[header line](#header-line), `adapter ScriptedControls for Controls`, and
-every part of a split adapter names the same port.
+A function with `@adapter` above it that fills a port on the targets that
+list its module. The decorator names the port, and the function matches it
+exactly: the same parameter types and constraints, and the same result, as a
+function must to fit a named signature. Adapters usually sit in a module of
+their own, such as Snake's `platform`, which draws with native C:
+
+```croft
+module platform
+
+import { Tile } from snake
+
+@adapter(snake.tile)
+fn tile(column: Int where Range(0, 39), row: Int where Range(0, 23), tile: Tile) = native text_tile(column, row, tile)
+```
+
+An adapter counts as `@io` without writing it, and keeps anything it needs
+between calls in [module state](#module-state). Which adapters a target
+uses is chosen in `croft.toml` by listing their modules, so Snake's
+`desktop` target reads keys with the `keyboard` module and its `test`
+target plays a fixed route with the `scripted` module.
 
 ### Starting value
 What a field holds when it is left out, written after its type and
 constraints: `lives: Int where Range(0, 9) = 3`. Values and errors may give
-their fields one; every adapter field needs one, which it holds when the
-program starts: `numbers: List<Int> where Length(0, 8) = [3, 4, 0, 0, 8, 5]`. An enum
-variant's fields have none, since they are given like arguments.
+their fields one. An enum variant's fields have none, since they are given
+like arguments. A module `let mut` always has a value, which it holds when
+the program starts: `let mut numbers: List<Int> where Length(0, 8) = [3, 4,
+0, 0, 8, 5]`.
 
 ### Native
-Calls a C function from an adapter: `native text_tile(column, row, tile)`.
-Only allowed inside adapters. Its prototype in `program.h` is written from
+Calls a C function: `native text_tile(column, row, tile)`. Only allowed
+inside `@adapter` functions, so every call to C goes through a port. Its
+prototype in `program.h` is written from
 the calls: a whole number whose own `Range` fits 8 or 16 bits is passed as
 the `croft_ranged_*` type that holds it, and any other as a `croft_int`.
 Since a `Range` can read a constant a target sets, `program.h` also gives
@@ -957,7 +1063,7 @@ tariffs`, and its other modules with the package's name in front:
 each other without it, and import its root module by the package's name.
 Only the modules the program reaches are read, and the package's targets are
 left out. Its `[adapter.<name>]` tables come with it, so a
-program builds the C an adapter needs only on targets that bind it. A package can list packages of its own. The program gets one version of each,
+program builds the C an adapter needs only on targets that use it. A package can list packages of its own. The program gets one version of each,
 the highest of the lowest versions asked for.
 
 ### Lock file
@@ -977,7 +1083,7 @@ either one, and `croft check` reports the call for each such target.
 
 ### Short code
 What a failed check prints on a target that sets `error_short_codes = true`:
-`E12 Screen.tile` in place of `Screen.tile: column must satisfy Range(0,
+`E12 tile` in place of `tile: column must satisfy Range(0,
 39)`, so the messages don't take room on a small machine. The build
 writes every message the program can stop with, by its code, to `errors.txt`
 beside the C. Codes are numbered in the order the messages come in the C, so
@@ -986,28 +1092,39 @@ they can change when the program does.
 ### Project file
 `croft.toml`, beside the source files. Like Rust's `Cargo.toml`, it holds what
 is about the build rather than the program's code: the program's name, and
-for each target the operation it starts at (`main = "snake.Play.play"`), the
-adapter that fills each port (`Screen = "TextScreen"`), the C files holding
-its native functions, the number of task slots (`tasks`) and the server's
-timeouts (`[target.desktop.server]`). A project without one can still be
-checked, and building it fails as a target without `main` does.
+for each target the adapter modules that fill its ports (`adapters =
+["platform", "scripted"]`), the C files holding its native functions, the
+number of task slots (`tasks`), the server's timeouts
+(`[target.desktop.server]`), and, only when it starts somewhere other than
+the root module's `main`, the function it starts at (`main = "checks.run"`).
+The old `[target.<name>.adapters]` table is an error that shows the
+`adapters` key instead. A project without a croft.toml runs its root
+module's `main` on `desktop`.
 
 ### Machine
 What a target builds for, named by its `machine` setting (`machine =
 "spectrum"`). An adapter's `[adapter.<name>]` table can have a table for each
 machine (`[adapter.NativeDisplay.spectrum]`) with the C it needs there only,
-and a target that binds the adapter builds the adapter's own C and the C for
+and a target that uses the adapter builds the adapter's own C and the C for
 its machine. Such a target has to say which machine it's for.
 
 ### Main
-The operation every program starts at, named by `main` under each target
-in `croft.toml` with its module and service in front:
-`main = "snake.Play.play"`. It takes no parameters. It doesn't need
-`@export`, since it's where the program starts rather than a caller. It
+Where a program starts: the function `main` in the [root module](#root-module).
+
+```croft
+// The program starts here.
+fn main() = play()
+```
+
+It takes no parameters, and counts as `@io` without writing it. It doesn't
+need `@export`, since it's where the program starts rather than a caller. It
 gives back `Unit`, or a `Result` whose error it can pass up with `?`; the
 program then prints the error's name on standard error and stops with exit
-code 1. Building or running a target that has no `main` is an
-error that says to add one. `croft check` doesn't need it.
+code 1. A target can start somewhere else by naming a function, with its
+module in front, under `main` in `croft.toml`: `main = "checks.run"`. That
+function counts as `@io` too. Building or running a program with no `main`
+in its root module, for a target that names none, is an error.
+`croft check` doesn't need one.
 
 ### Target
 A machine to build for, such as `spectrum_48k`, `atari_st`, `desktop` or `test`.
