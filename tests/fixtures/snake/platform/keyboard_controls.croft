@@ -5,4 +5,6 @@ module keyboard_controls
 import { Key } from snake
 
 @adapter(snake.pressed)
-fn pressed(): Key = native keyboard_key()
+fn pressed(): Key {
+  native keyboard_key()
+}

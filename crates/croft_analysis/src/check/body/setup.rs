@@ -1,7 +1,7 @@
 //! What a body starts with: its parameters, the ports a service calls, its
 //! contract lines, and the type its last line must have.
 
-use croft_syntax::ast::{CalledPort, Expr, ExprKind, Parameter};
+use croft_syntax::ast::{CalledPort, Expr, Parameter};
 
 use super::BodyChecker;
 use crate::check::Checker;
@@ -24,11 +24,6 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         for parameter in parameters {
             let ty = self.checker.parameter_type(&self.scope, parameter);
 
-            // `mg` in a contract line `mg where Overdose(4000)` is the parameter.
-            for again in &parameter.named_in_contract {
-                self.note_local(&again.name, &ty, again.span, Some(parameter.name.span));
-            }
-
             self.check_hides_module_let(&parameter.name.name, parameter.name.span, "parameter");
             self.bind(&parameter.name.name, ty, false, Some(parameter.name.span));
             self.keep_constraints(&parameter.name.name, &parameter.constraints);
@@ -46,20 +41,6 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             };
 
             self.bind(&called.name.local_name(), handle, false, None);
-        }
-    }
-
-    /// A line of a contract: a constraint such as `from != to`, or with `or`,
-    /// `cond or Error { ... }`, failing with that error.
-    pub(super) fn check_contract_line(&mut self, line: &Expr) {
-        match &line.kind {
-            ExprKind::OrElse(condition, error) => {
-                self.expect(condition, &Type::Bool);
-                self.check_failure(error);
-            }
-            _ => {
-                self.expect(line, &Type::Bool);
-            }
         }
     }
 

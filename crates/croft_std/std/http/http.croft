@@ -6,21 +6,21 @@ import { Map } from std.collections
 // The server couldn't be reached, the connection broke, the URL isn't
 // http or https, or it redirected more than 10 times.
 @export
-error Unreachable
+struct Unreachable {}
 
 // The server took longer than 30 seconds to answer.
 @export
-error TimedOut
+struct TimedOut {}
 
 // The answer's body is longer than `BODY_LENGTH` bytes.
 @export
-error TooLarge
+struct TooLarge {}
 
 @export
 enum HttpError {
-  include Unreachable
-  include TimedOut
-  include TooLarge
+  ..Unreachable
+  ..TimedOut
+  ..TooLarge
 }
 
 // The most bytes a response's body holds. A target sets it with
@@ -54,11 +54,11 @@ const HEADER_LENGTH: Int = 256
 // `set-cookie` value on its own, in the order they came, leaving out any
 // past the first 8 or longer than a string.
 @export
-value Response {
-  status: Int where Range(0, 999)
-  headers: Map<String where Length(0, 64), String where Length(0, HEADER_LENGTH)> where Length(0, 16)
-  cookies: List<String> where Length(0, 8)
-  body: Bytes where Length(0, BODY_LENGTH)
+struct Response {
+  status: Int & Range(0, 999)
+  headers: Map<String & Length(0, 64), String & Length(0, HEADER_LENGTH)> & Length(0, 16)
+  cookies: List<String> & Length(0, 8)
+  body: Bytes & Length(0, BODY_LENGTH)
 }
 
 // Each request sends the URL, at most 1024 characters, borrowed for the
@@ -68,31 +68,31 @@ value Response {
 @export
 @port
 fn get(
-  url: String where Length(1, 1024),
-  headers: Map<String where Length(0, 64), String where Length(0, HEADER_LENGTH)> where Length(0, 8),
+  url: String & Length(1, 1024),
+  headers: Map<String & Length(0, 64), String & Length(0, HEADER_LENGTH)> & Length(0, 8),
 ): Result<Response, HttpError>
 
 @export
 @port
 fn post(
-  url: String where Length(1, 1024),
-  headers: Map<String where Length(0, 64), String where Length(0, HEADER_LENGTH)> where Length(0, 8),
+  url: String & Length(1, 1024),
+  headers: Map<String & Length(0, 64), String & Length(0, HEADER_LENGTH)> & Length(0, 8),
   body: Bytes,
 ): Result<Response, HttpError>
 
 @export
 @port
 fn put(
-  url: String where Length(1, 1024),
-  headers: Map<String where Length(0, 64), String where Length(0, HEADER_LENGTH)> where Length(0, 8),
+  url: String & Length(1, 1024),
+  headers: Map<String & Length(0, 64), String & Length(0, HEADER_LENGTH)> & Length(0, 8),
   body: Bytes,
 ): Result<Response, HttpError>
 
 @export
 @port
 fn delete(
-  url: String where Length(1, 1024),
-  headers: Map<String where Length(0, 64), String where Length(0, HEADER_LENGTH)> where Length(0, 8),
+  url: String & Length(1, 1024),
+  headers: Map<String & Length(0, 64), String & Length(0, HEADER_LENGTH)> & Length(0, 8),
 ): Result<Response, HttpError>
 
 // How a request asks for what it wants.
@@ -110,7 +110,7 @@ enum Method {
 // A connection a client opened to the server. Requests come in on it one
 // after another, and the answer to each goes back on it.
 @export
-value Connection {
+struct Connection {
   id: Int
 }
 
@@ -121,42 +121,42 @@ value Connection {
 // is left out, as are any past the first 16, and a header that comes more
 // than once is kept once, its values joined with `, `.
 @export
-value Request {
+struct Request {
   connection: Connection
   method: Method
-  path: String where Length(1, PATH_LENGTH)
-  query: String where Length(0, QUERY_LENGTH)
-  headers: Map<String where Length(0, 64), String where Length(0, HEADER_LENGTH)> where Length(0, 16)
+  path: String & Length(1, PATH_LENGTH)
+  query: String & Length(0, QUERY_LENGTH)
+  headers: Map<String & Length(0, 64), String & Length(0, HEADER_LENGTH)> & Length(0, 16)
   body: Bytes
 }
 
 // Another program is already listening on the port.
 @export
-error PortInUse
+struct PortInUse {}
 
 // The server can't listen on the port, such as one below 1024 without
 // the rights for it.
 @export
-error CantListen
+struct CantListen {}
 
 @export
 enum ServerError {
-  include PortInUse
-  include CantListen
+  ..PortInUse
+  ..CantListen
 }
 
 // There's no file at the path, or the program may not read it.
 @export
-error NoFile
+struct NoFile {}
 
 // What's at the path is a folder, or anything else that isn't a file.
 @export
-error NotAFile
+struct NotAFile {}
 
 @export
 enum SendFileError {
-  include NoFile
-  include NotAFile
+  ..NoFile
+  ..NotAFile
 }
 
 // Requests coming in, and the answers going back.
@@ -164,7 +164,7 @@ enum SendFileError {
 // interface.
 @export
 @port
-fn listen(port_number: Int where Range(1, 65535)): Result<Unit, ServerError>
+fn listen(port_number: Int & Range(1, 65535)): Result<Unit, ServerError>
 
 // Waits for the next connection. None when the server isn't
 // listening.
@@ -180,15 +180,22 @@ fn accept(): Option<Connection>
 @port
 fn read(connection: Connection): Option<Request>
 
+// Whether `response` has a status HTTP defines, from 100 to 599.
+constraint HasStatus(response: Response) {
+  response.status >= 100 && response.status <= 599
+}
+
 // Answers `request` with `response`. The server works out the
 // `content-length` header itself, and sends each cookie as a
 // `set-cookie` header of its own. A `head` request gets the headers
 // without the body.
 @export
 @port
-fn respond(request: Request, response: Response): Unit {
-  response.status >= 100
-  response.status <= 599
+fn respond(request: Request, response: Response & HasStatus): Unit
+
+// Whether `length` leaves room for the part of the body `response` holds.
+constraint HoldsBody(length: Int, response: Response) {
+  response.body.length() <= length
 }
 
 // Starts answering `request` with `response`'s status, headers and
@@ -198,17 +205,18 @@ fn respond(request: Request, response: Response): Unit {
 // the connection once it's sent.
 @export
 @port
-fn begin(request: Request, response: Response, length: Int where Range(0, 2147483647)): Unit {
-  response.status >= 100
-  response.status <= 599
-  response.body.length() <= length
-}
+fn begin(request: Request, response: Response & HasStatus, length: Int & Range(0, 2147483647) & HoldsBody(response)): Unit
 
 // Sends the next part of the body `begin` started for `request`. Other
 // tasks get a turn while the client takes it.
 @export
 @port
 fn send(request: Request, part: Bytes): Unit
+
+// Whether `response` has no body of its own, as a file sent after it.
+constraint NoBody(response: Response) {
+  response.body.length() == 0
+}
 
 // Answers `request` with `response`'s status, headers and cookies, and
 // the file at `path` as the body, without its bytes passing through
@@ -217,8 +225,4 @@ fn send(request: Request, part: Bytes): Unit
 // takes the file.
 @export
 @port
-fn send_file(request: Request, response: Response, path: String): Result<Unit, SendFileError> {
-  response.status >= 100
-  response.status <= 599
-  response.body.length() == 0
-}
+fn send_file(request: Request, response: Response & HasStatus & NoBody, path: String): Result<Unit, SendFileError>

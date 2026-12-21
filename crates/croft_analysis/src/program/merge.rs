@@ -4,6 +4,9 @@
 
 use croft_syntax::ast::*;
 
+use std::collections::HashSet;
+
+use super::errors::ErrorNames;
 use super::Context;
 
 impl Context {
@@ -17,6 +20,7 @@ impl Context {
             values: Vec::new(),
             enums: Vec::new(),
             errors: Vec::new(),
+            error_enums: HashSet::new(),
             consts: Vec::new(),
             constraints: Vec::new(),
             signatures: Vec::new(),
@@ -30,14 +34,28 @@ impl Context {
     }
 
     /// Adds one part's declarations.
-    pub(super) fn add_items(&mut self, items: Vec<ContextItem>) {
+    /// A struct `errors` says the program uses as an error is kept as one,
+    /// and so is an enum it uses as the error side of a `Result`.
+    pub(super) fn add_items(&mut self, items: Vec<ContextItem>, errors: &ErrorNames) {
         for item in items {
             match item {
                 ContextItem::Export(paths) => self.exports.extend(paths),
                 ContextItem::Import(import) => self.imports.push(import),
+                ContextItem::Value(value) if errors.is_error_struct(&value) => {
+                    self.errors.push(RecordDecl {
+                        doc: value.doc,
+                        name: value.name,
+                        fields: value.fields,
+                    });
+                }
                 ContextItem::Value(value) => self.values.push(value),
-                ContextItem::Enum(enum_decl) => self.enums.push(enum_decl),
-                ContextItem::Error(error) => self.errors.push(error),
+                ContextItem::Enum(enum_decl) => {
+                    if errors.is_error_enum(&enum_decl.name.name) {
+                        self.error_enums.insert(enum_decl.name.name.clone());
+                    }
+
+                    self.enums.push(enum_decl);
+                }
                 ContextItem::Const(constant) => self.consts.push(constant),
                 ContextItem::Constraint(constraint) => self.constraints.push(constraint),
                 ContextItem::Signature(signature) => self.signatures.push(signature),

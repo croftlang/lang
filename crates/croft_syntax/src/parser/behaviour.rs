@@ -6,10 +6,14 @@ use crate::keyword::Keyword;
 use crate::span::Diagnostic;
 use crate::token::TokenKind;
 
+/// What an old contract block, the braces between a signature and `=`, gets.
+const CONTRACT_REMOVED: &str = "contract blocks were removed from Croft: put each rule on the \
+     parameter it checks with `&`, where it can read the parameters before it, as in \
+     `high: Int & AtLeast(low)`, and write the body in braces with no `=`";
+
 impl Parser {
     /// Anything with a signature: a name, parameters, a return type with
-    /// constraints, a contract block and a body after `=`. Only the name is
-    /// required. `owner` says what it belongs to, for the message about the
+    /// constraints and a body in braces. Only the name is required. `owner` says what it belongs to, for the message about the
     /// old `private`.
     pub(super) fn parse_function(&mut self, owner: Owner) -> ParseResult<FunctionDecl> {
         self.reject_private(owner)?;
@@ -47,7 +51,7 @@ impl Parser {
         let name = self.expect_identifier()?;
         let type_parameters = self.parse_type_parameters()?;
 
-        let mut parameters = if self.check(&TokenKind::LeftParen) {
+        let parameters = if self.check(&TokenKind::LeftParen) {
             Some(self.parse_parameters()?)
         } else {
             None
@@ -57,16 +61,16 @@ impl Parser {
 
         if self.eat(&TokenKind::Colon) {
             return_type = Some(self.parse_type()?);
-            return_constraints = self.parse_constraints()?;
+            // The `{` after the result's constraints starts the body, so an
+            // error named there with `or` can't take braces.
+            return_constraints = self.with_records(false, Self::parse_constraints)?;
         }
 
         let has_parameters = parameters.as_ref().is_some_and(|all| !all.is_empty());
         let has_brackets = parameters.is_some();
 
-        let word = "fn";
-
         let signature = || {
-            let mut text = format!("{word} {}", name.name);
+            let mut text = format!("fn {}", name.name);
 
             if has_parameters {
                 text.push_str("(...)");
@@ -78,22 +82,26 @@ impl Parser {
                 text.push_str(&format!(": {}", ty.text()));
             }
 
-            if !return_constraints.is_empty() {
-                let constraints: Vec<String> =
-                    return_constraints.iter().map(|c| c.text()).collect();
-                text.push_str(&format!(" where {}", constraints.join(", ")));
+            for constraint in &return_constraints {
+                text.push_str(&format!(" & {}", constraint.text()));
             }
 
             text
         };
 
-        let (preconditions, calls) = self.parse_contract(parameters.as_mut(), signature)?;
+        if self.check(&TokenKind::Equal) {
+            return Err(self.body_after_equals(&signature()));
+        }
 
-        let body = if self.eat(&TokenKind::Equal) {
-            Some(self.parse_expression()?)
+        let body = if self.check(&TokenKind::LeftBrace) {
+            Some(self.parse_block()?)
         } else {
             None
         };
+
+        if body.is_some() && self.check(&TokenKind::Equal) {
+            return Err(Diagnostic::new(CONTRACT_REMOVED, self.span()));
+        }
 
         Ok(FunctionDecl {
             doc,
@@ -103,8 +111,7 @@ impl Parser {
             parameters,
             return_type,
             return_constraints,
-            preconditions,
-            calls,
+            calls: Vec::new(),
             body,
             decorators: Vec::new(),
         })
@@ -136,7 +143,7 @@ impl Parser {
 
         if let Some(body) = &signature.body {
             let message = format!(
-                "a named signature is a type, so it has no body: take `= ...` off `{}`, and write a function that fits it to give one",
+                "a named signature is a type, so it has no body: take the braces off `{}`, and write a function that fits it to give one",
                 signature.name.name
             );
 
@@ -144,6 +151,17 @@ impl Parser {
         }
 
         Ok(signature)
+    }
+
+    /// The error for a body written after `=`, as Croft once had it: a
+    /// body now goes in braces straight after the signature, as in
+    /// `fn fare(...): Pence { ... }`.
+    fn body_after_equals(&self, signature: &str) -> Diagnostic {
+        let message = format!(
+            "a body goes in braces straight after the signature, with no `=`: `{signature} {{ ... }}`"
+        );
+
+        Diagnostic::new(message, self.span())
     }
 
     /// `private` was once also written after `fn`, `fn private describe(...)`,
@@ -161,7 +179,7 @@ impl Parser {
         Err(Diagnostic::new(owner.private_message(name), self.span()))
     }
 
-    /// `constraint Alive(enemy: Room.Enemy) = enemy.hit_points > 0`
+    /// `constraint Alive(enemy: Room.Enemy) { enemy.hit_points > 0 }`
     pub(super) fn parse_constraint(&mut self) -> ParseResult<ConstraintDecl> {
         let doc = self.doc();
 
@@ -170,9 +188,12 @@ impl Parser {
         let name = self.expect_identifier()?;
         let parameters = self.parse_parameters()?;
 
-        self.expect(&TokenKind::Equal)?;
+        if self.check(&TokenKind::Equal) {
+            let signature = format!("constraint {}(...)", name.name);
+            return Err(self.body_after_equals(&signature));
+        }
 
-        let body = self.parse_expression()?;
+        let body = self.parse_block()?;
 
         Ok(ConstraintDecl {
             doc,

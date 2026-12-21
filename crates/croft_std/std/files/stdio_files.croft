@@ -24,43 +24,43 @@ module stdio_files
 import { File, FileError } from std.files
 
 @adapter(std.files.read)
-fn read(path: String, most: Int where Range(1, 65535)): Result<Bytes, FileError> where Length(0, most) = native croft_files_read(path, most)
+fn read(path: String, most: Int & Range(1, 65535)): Result<Bytes, FileError> & Length(0, most) { native croft_files_read(path, most) }
 
 @adapter(std.files.read_part)
-fn read_part(path: String, offset: Int where Range(0, 2147483647), length: Int where Range(1, 65535)): Result<Bytes, FileError> where Length(0, length) = native croft_files_read_part(path, offset, length)
+fn read_part(path: String, offset: Int & Range(0, 2147483647), length: Int & Range(1, 65535)): Result<Bytes, FileError> & Length(0, length) { native croft_files_read_part(path, offset, length) }
 
 @adapter(std.files.size)
-fn size(path: String): Result<Int, FileError> = native croft_files_size(path)
+fn size(path: String): Result<Int, FileError> { native croft_files_size(path) }
 
 @adapter(std.files.write)
-fn write(path: String, data: Bytes): Result<Unit, FileError> = native croft_files_write(path, data)
+fn write(path: String, data: Bytes): Result<Unit, FileError> { native croft_files_write(path, data) }
 
 @adapter(std.files.append)
-fn append(path: String, data: Bytes): Result<Unit, FileError> = native croft_files_append(path, data)
+fn append(path: String, data: Bytes): Result<Unit, FileError> { native croft_files_append(path, data) }
 
 @adapter(std.files.exists)
-fn exists(path: String): Bool = native croft_files_exists(path)
+fn exists(path: String): Bool { native croft_files_exists(path) }
 
 @adapter(std.files.remove)
-fn remove(path: String): Result<Unit, FileError> = native croft_files_remove(path)
+fn remove(path: String): Result<Unit, FileError> { native croft_files_remove(path) }
 
 @adapter(std.files.list)
-fn list(folder: String): Result<List<String>, FileError> = native croft_files_list(folder)
+fn list(folder: String): Result<List<String>, FileError> { native croft_files_list(folder) }
 
 @adapter(std.files.make_folder)
-fn make_folder(path: String): Result<Unit, FileError> = native croft_files_make_folder(path)
+fn make_folder(path: String): Result<Unit, FileError> { native croft_files_make_folder(path) }
 
 @adapter(std.files.copy)
-fn copy(from: String, to: String): Result<Unit, FileError> = native croft_files_copy(from, to)
+fn copy(from: String, to: String): Result<Unit, FileError> { native croft_files_copy(from, to) }
 
 @adapter(std.files.rename)
-fn rename(from: String, to: String): Result<Unit, FileError> = native croft_files_rename(from, to)
+fn rename(from: String, to: String): Result<Unit, FileError> { native croft_files_rename(from, to) }
 
 @adapter(std.files.open)
-fn open(path: String): Result<File, FileError> = native croft_files_open(path)
+fn open(path: String): Result<File, FileError> { native croft_files_open(path) }
 
 @adapter(std.files.read_from)
-fn read_from(file: File, length: Int where Range(1, 65535)): Result<Bytes, FileError> where Length(0, length) = native croft_files_read_from(file, length)
+fn read_from(file: File, length: Int & Range(1, 65535)): Result<Bytes, FileError> & Length(0, length) { native croft_files_read_from(file, length) }
 
 @adapter(std.files.close)
-fn close(file: File): Unit = native croft_files_close(file)
+fn close(file: File): Unit { native croft_files_close(file) }

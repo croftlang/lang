@@ -29,9 +29,9 @@ pub enum ContextItem {
     /// its decorator's name.
     Export(Vec<Path>),
     Import(ImportDecl),
+    /// A struct: `struct Booking { ... }`, or `struct Pence: Int` with one value.
     Value(ValueDecl),
     Enum(EnumDecl),
-    Error(RecordDecl),
     Const(ConstDecl),
     Constraint(ConstraintDecl),
     /// `@signature fn Handler(request: Request): Response`: a function type.
@@ -88,16 +88,18 @@ pub struct CalledPort {
     pub from: Option<Path>,
 }
 
-/// A value: named fields with optional invariants.
+/// A struct: named fields with optional invariants. Errors are structs
+/// too: one used as an error is kept as an error once the program is put
+/// together.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ValueDecl {
     pub doc: Vec<String>,
     pub name: Identifier,
-    /// `A` and `B` in `value Pair<A, B> { first: A, second: B }`.
+    /// `A` and `B` in `struct Pair<A, B> { first: A, second: B }`.
     pub type_parameters: Vec<Identifier>,
     pub fields: Vec<Field>,
     pub invariants: Vec<Invariant>,
-    /// Written `value Score: Int where Range(0, 999_999)`: a type of its own
+    /// Written `struct Score: Int & Range(0, 999_999)`: a type of its own
     /// around one value, held in a single field called `value`.
     pub single: bool,
 }
@@ -109,7 +111,7 @@ pub struct Invariant {
     pub error: Option<Expr>,
 }
 
-/// An error or an enum variant: a name with optional fields.
+/// An enum variant, or a struct used as an error: a name with optional fields.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RecordDecl {
     pub doc: Vec<String>,
@@ -117,16 +119,18 @@ pub struct RecordDecl {
     pub fields: Vec<Field>,
 }
 
-/// An enum. `include Room.Error` adds every variant of another enum.
+/// An enum. `..Overbooked` among its variants takes in every variant of
+/// another enum, or a struct as one variant.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EnumDecl {
     pub doc: Vec<String>,
     pub name: Identifier,
+    /// What each `..` names, in the order written.
     pub includes: Vec<Path>,
     pub variants: Vec<RecordDecl>,
 }
 
-/// `const MAX_ENEMIES: Int where Range(1, 99) = 16`
+/// `const MAX_ENEMIES: Int & Range(1, 99) = 16`
 #[derive(Debug, Clone, PartialEq)]
 pub struct ConstDecl {
     pub doc: Vec<String>,
@@ -140,7 +144,7 @@ pub struct ConstDecl {
     pub mutable: bool,
 }
 
-/// `constraint Alive(enemy: Room.Enemy) = enemy.hit_points > 0`
+/// `constraint Alive(enemy: Room.Enemy) { enemy.hit_points > 0 }`
 #[derive(Debug, Clone, PartialEq)]
 pub struct ConstraintDecl {
     pub doc: Vec<String>,

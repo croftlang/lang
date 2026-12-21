@@ -31,6 +31,7 @@ impl Lexer<'_> {
                     let (value, codes) = self.read_value(here)?;
                     pieces.push(InterpolatedPiece::Value(value, codes));
                 }
+                c if !c.is_ascii() => return Err(not_ascii(c, here)),
                 c => text.push(c),
             }
         }
@@ -185,4 +186,17 @@ fn unclosed(open: Span) -> Diagnostic {
         "This string's `{` has no closing `}`. To write a `{` itself, write `\\{`.",
         open,
     )
+}
+
+/// The error for a character in a string that isn't ASCII, such as `é`.
+/// Strings hold ASCII only, so every machine can show them; an adapter turns
+/// text into a machine's own characters.
+fn not_ascii(found: char, at: Span) -> Diagnostic {
+    let message = format!(
+        "`{found}` (U+{:04X}) isn't an ASCII character, and strings hold ASCII only: write it \
+         another way, and let an adapter turn text into the machine's own characters",
+        u32::from(found)
+    );
+
+    Diagnostic::new(message, at)
 }

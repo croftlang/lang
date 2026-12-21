@@ -28,7 +28,6 @@ pub fn each_constraint_use(file: &mut File, each: &mut dyn FnMut(&str, &mut Cons
                         in_fields(&mut variant.fields, &mut each);
                     }
                 }
-                ContextItem::Error(error) => in_fields(&mut error.fields, &mut each),
                 ContextItem::Const(constant) => in_expr(&mut constant.value, &mut each),
                 ContextItem::Signature(signature) => in_function(signature, &mut each),
                 ContextItem::Constraint(constraint) => {
@@ -75,19 +74,17 @@ fn in_parameters(parameters: &mut [Parameter], each: &mut dyn FnMut(&mut Constra
     }
 }
 
-/// The constraint on each type argument in `ty`, however deep:
-/// `Length(0, 8)` in `List<String where Length(0, 8)>`.
+/// The constraints on each type argument in `ty`, however deep:
+/// `Length(0, 8)` in `List<String & Length(0, 8)>`.
 fn in_type(ty: &mut TypeExpr, each: &mut dyn FnMut(&mut ConstraintUse)) {
     for argument in &mut ty.arguments {
-        if let Some(constraint) = &mut argument.constraint {
-            each(constraint);
-        }
+        argument.constraints.iter_mut().for_each(&mut *each);
 
         in_type(argument, each);
     }
 }
 
-/// A function's parameters, result, contract lines and body.
+/// A function's parameters, result and body.
 fn in_function(function: &mut FunctionDecl, each: &mut dyn FnMut(&mut ConstraintUse)) {
     if let Some(parameters) = &mut function.parameters {
         in_parameters(parameters, each);
@@ -97,10 +94,6 @@ fn in_function(function: &mut FunctionDecl, each: &mut dyn FnMut(&mut Constraint
 
     if let Some(ty) = &mut function.return_type {
         in_type(ty, each);
-    }
-
-    for line in &mut function.preconditions {
-        in_expr(line, each);
     }
 
     if let Some(body) = &mut function.body {

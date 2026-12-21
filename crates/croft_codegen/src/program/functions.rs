@@ -301,7 +301,7 @@ impl<'a> Generator<'a> {
         let mut written: Vec<Option<&TypeExpr>> = Vec::new();
         let mut result_written: Option<&TypeExpr> = None;
 
-        let (result, declared, preconditions, body, constraints, return_constraints) = if found.kind
+        let (result, declared, body, constraints, return_constraints) = if found.kind
             == SymbolKind::Constraint
         {
             let Some(decl) = context
@@ -319,7 +319,6 @@ impl<'a> Generator<'a> {
             (
                 Type::Bool,
                 Type::Bool,
-                &[][..],
                 Some(&decl.body),
                 lengths.iter().map(Vec::as_slice).collect::<Vec<_>>(),
                 &[][..],
@@ -352,7 +351,6 @@ impl<'a> Generator<'a> {
             (
                 result,
                 declared,
-                decl.preconditions.as_slice(),
                 decl.body.as_ref(),
                 constraints,
                 decl.return_constraints.as_slice(),
@@ -425,15 +423,10 @@ impl<'a> Generator<'a> {
         // is worked with as a copy in that type. A task keeps its parameters
         // between steps, so it reads them where they are.
         if !task {
-            let read = |name: &str| {
-                body.is_some_and(|body| computes_with(body, name))
-                    || preconditions.iter().any(|line| computes_with(line, name))
-            };
+            let read = |name: &str| body.is_some_and(|body| computes_with(body, name));
 
             writer.narrow_parameters(&parameters, &ranges, read);
         }
-
-        writer.preconditions(preconditions, &found.name);
 
         let before = self.start_asking();
 
@@ -604,32 +597,5 @@ impl<'a> Generator<'a> {
             })
             .cloned()
             .collect()
-    }
-}
-
-impl<'g, 'a> Writer<'g, 'a> {
-    /// A contract's lines: `cond or Error` fails with the error, and a plain
-    /// constraint such as `from != to` stops the program when it's false.
-    pub fn preconditions(&mut self, preconditions: &[Expr], owner: &str) {
-        for precondition in preconditions {
-            match &precondition.kind {
-                ExprKind::OrElse(condition, error) => {
-                    let condition = self.value(condition, &Type::Bool);
-                    self.open(format!("if (!{condition})"));
-
-                    let error = self.value(error, &Type::Errors(Vec::new()));
-                    self.fail(&error);
-                    self.close();
-                }
-                _ => {
-                    let condition = self.value(precondition, &Type::Bool);
-                    let message = self
-                        .gen
-                        .c_text(&format!("{owner}: {} must hold", precondition.text()));
-
-                    self.line(format!("CROFT_CHECK({condition}, {message});"));
-                }
-            }
-        }
     }
 }

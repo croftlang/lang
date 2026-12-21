@@ -1,6 +1,6 @@
 //! What an adapter must provide: the operations of its port.
 
-use croft_syntax::ast::{ConstraintUse, Expr, FunctionDecl, TypeExpr};
+use croft_syntax::ast::{ConstraintUse, FunctionDecl, TypeExpr};
 
 use super::{Checker, Resolved, Scope};
 use crate::types::Type;
@@ -17,9 +17,6 @@ pub struct Operation<'a> {
     pub result_constraints: &'a [ConstraintUse],
     /// The result's type as written, when there is one.
     pub result_type: Option<&'a TypeExpr>,
-    /// The lines of its contract, such as `low <= high`, which only a port's
-    /// operations have.
-    pub preconditions: &'a [Expr],
 }
 
 impl<'a> Checker<'a> {
@@ -61,7 +58,6 @@ impl<'a> Checker<'a> {
                     .map_or(Type::Unit, |ty| self.lower_type(&scope, ty)),
                 result_constraints: operation.return_constraints.as_slice(),
                 result_type: operation.return_type.as_ref(),
-                preconditions: operation.preconditions.as_slice(),
             })
             .collect()
     }

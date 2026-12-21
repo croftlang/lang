@@ -2,7 +2,7 @@
 //! constraints they must keep, so a broken one is found by `croft check`.
 
 use croft_syntax::ast::{
-    Argument, ConstDecl, ConstraintUse, Expr, ExprId, ExprKind, Field, FieldValue, FunctionDecl,
+    Argument, ConstDecl, ConstraintUse, Expr, ExprId, ExprKind, Field, FieldValue,
     InterpolatedPart, Parameter, Statement, TypeExpr,
 };
 
@@ -225,12 +225,8 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 ..*place
             };
 
-            if let Some(constraint) = &argument.constraint {
-                self.check_known_value_with(
-                    part,
-                    std::slice::from_ref(constraint.as_ref()),
-                    &inner,
-                );
+            if !argument.constraints.is_empty() {
+                self.check_known_value_with(part, &argument.constraints, &inner);
             }
 
             self.check_known_contents(part, argument, &inner);
@@ -679,57 +675,6 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         }
     }
 
-    /// Checks each constraint written as a line of `function`'s contract,
-    /// such as `!numbers.is_empty()`, against the arguments that are known. One
-    /// with an error, `mg > 0 or Refused`, is a failure the caller handles, so
-    /// it is left to the program.
-    pub(super) fn check_known_contract(
-        &mut self,
-        function: &FunctionDecl,
-        owner: &Scope<'a>,
-        arguments: &[Argument],
-        callee: &str,
-        span: Span,
-    ) {
-        let must_hold: Vec<&Expr> = (function.preconditions.iter())
-            .filter(|line| !matches!(line.kind, ExprKind::OrElse(..)))
-            .collect();
-
-        if must_hold.is_empty() {
-            return;
-        }
-
-        let parameters = function.parameters.as_deref().unwrap_or(&[]);
-        let mut bindings = Bindings::new();
-
-        for (position, argument) in arguments.iter().enumerate() {
-            let parameter = match &argument.name {
-                Some(name) => parameters.iter().find(|p| p.name.name == name.name),
-                None => parameters.get(position),
-            };
-
-            let known = self.known_local_value(&argument.value);
-
-            if let (Some(parameter), Some(known)) = (parameter, known) {
-                bindings.insert(parameter.name.name.clone(), known);
-            }
-        }
-
-        for line in must_hold {
-            if self.checker.known_value(owner, &bindings, line) != Some(Known::Bool(false)) {
-                continue;
-            }
-
-            let message = format!(
-                "`{callee}({})` breaks `{}`",
-                self.written_arguments(arguments),
-                line.text()
-            );
-
-            self.error(message, span);
-        }
-    }
-
     /// The arguments of a call as their known values, `...` where one is not
     /// known, for messages: `move_bed(3, ...)`.
     pub(super) fn written_arguments(&self, arguments: &[Argument]) -> String {
@@ -828,7 +773,7 @@ pub(super) struct KnownPlace<'p, 'a> {
 /// Whether `ty`'s own constraint, or one on any type argument inside it,
 /// is there to check.
 fn has_constraint(ty: &TypeExpr) -> bool {
-    ty.constraint.is_some() || ty.arguments.iter().any(has_constraint)
+    !ty.constraints.is_empty() || ty.arguments.iter().any(has_constraint)
 }
 
 /// "`low` given `5`", with `said` as the word between, for each name in

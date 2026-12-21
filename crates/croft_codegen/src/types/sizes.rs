@@ -226,8 +226,7 @@ impl Sizes {
         let is_list = type_name(&ty.path) == "List" && ty.arguments.len() == 1;
 
         for argument in &ty.arguments {
-            let mut own: Vec<ConstraintUse> =
-                argument.constraint.iter().map(|c| (**c).clone()).collect();
+            let mut own: Vec<ConstraintUse> = argument.constraints.clone();
 
             if is_list {
                 own.extend(

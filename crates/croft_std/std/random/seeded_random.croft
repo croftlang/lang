@@ -6,4 +6,4 @@
 module seeded_random
 
 @adapter(std.random.between)
-fn between(low: Int, high: Int): Int = native croft_random_between(low, high)
+fn between(low: Int, high: Int): Int { native croft_random_between(low, high) }

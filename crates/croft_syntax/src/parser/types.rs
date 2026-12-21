@@ -1,7 +1,7 @@
 //! Paths, imported names, types, fields and parameters.
 
 use super::{ParseResult, Parser};
-use crate::ast::{ConstraintUse, Field, Identifier, ImportedName, Parameter, Path, TypeExpr};
+use crate::ast::{Field, Identifier, ImportedName, Parameter, Path, TypeExpr};
 use crate::keyword::Keyword;
 use crate::span::Diagnostic;
 use crate::token::TokenKind;
@@ -89,13 +89,13 @@ impl Parser {
                     path,
                     arguments,
                     number,
-                    constraint: None,
+                    constraints: Vec::new(),
                 });
             }
 
             loop {
                 let mut argument = self.parse_type()?;
-                argument.constraint = self.parse_argument_constraint()?.map(Box::new);
+                argument.constraints = self.parse_argument_constraints()?;
                 arguments.push(argument);
 
                 if !self.eat(&TokenKind::Comma) {
@@ -110,40 +110,12 @@ impl Parser {
             path,
             arguments,
             number,
-            constraint: None,
+            constraints: Vec::new(),
         })
     }
 
-    /// The one constraint a type argument may have, after `where` inside the
-    /// angle brackets: `Length(0, 8)` in `List<String where Length(0, 8)>`.
-    /// A comma there starts the next type argument, so only one fits, and
-    /// `each` and `or` belong after the whole type rather than here.
-    fn parse_argument_constraint(&mut self) -> ParseResult<Option<ConstraintUse>> {
-        if !self.eat_keyword(Keyword::Where) {
-            return Ok(None);
-        }
-
-        if self.check_keyword(Keyword::Each) {
-            return Err(Diagnostic::new(
-                "`each` can't go inside angle brackets: write it after the whole type, as in `List<String> where each Alive`",
-                self.span(),
-            ));
-        }
-
-        let constraint = self.parse_constraint_use()?;
-
-        if self.check_keyword(Keyword::Or) {
-            return Err(Diagnostic::new(
-                "a type argument's constraint can't name an error with `or`: put the constraint after the whole type instead",
-                self.span(),
-            ));
-        }
-
-        Ok(Some(constraint))
-    }
-
-    /// A field: `hit_points: Int where Range(0, 100)`, with a starting value
-    /// after `=` in an adapter.
+    /// A field: `hit_points: Int & Range(0, 100)`, with a starting value
+    /// after `=`.
     pub(super) fn parse_field(&mut self) -> ParseResult<Field> {
         let doc = self.doc();
         let name = self.expect_identifier()?;
@@ -168,21 +140,7 @@ impl Parser {
         })
     }
 
-    /// Fields in braces, separated by commas or new lines.
-    pub(super) fn parse_field_block(&mut self) -> ParseResult<Vec<Field>> {
-        self.expect(&TokenKind::LeftBrace)?;
-
-        let mut fields = Vec::new();
-
-        while !self.eat(&TokenKind::RightBrace) {
-            fields.push(self.parse_field()?);
-            self.end_item(&TokenKind::RightBrace, "fields")?;
-        }
-
-        Ok(fields)
-    }
-
-    /// An enum variant's fields: `Coins(count: Int where Range(1, 99))`.
+    /// An enum variant's fields: `Coins(count: Int & Range(1, 99))`.
     pub(super) fn parse_variant_fields(&mut self) -> ParseResult<Vec<Field>> {
         self.expect(&TokenKind::LeftParen)?;
 
@@ -196,7 +154,7 @@ impl Parser {
         Ok(fields)
     }
 
-    /// `(enemy_id: EnemyId, damage: Int where Range(1, 20))`
+    /// `(enemy_id: EnemyId, damage: Int & Range(1, 20))`
     pub(super) fn parse_parameters(&mut self) -> ParseResult<Vec<Parameter>> {
         self.expect(&TokenKind::LeftParen)?;
 
@@ -220,7 +178,6 @@ impl Parser {
                 name,
                 types,
                 constraints,
-                named_in_contract: Vec::new(),
             });
 
             if !self.eat(&TokenKind::Comma) {

@@ -9,7 +9,7 @@ use crate::roles::{is_name, Role};
 ///
 /// Words and operators get one space between them. There is none just
 /// inside `()` and `[]`, in an empty `{}`, before `,`, `:`, `.` and `?`,
-/// after `.` and the `@` of a decorator, after a `-`, `!` or `~` that comes before a value, around type
+/// after `.`, the `..` of a spread and the `@` of a decorator, after a `-`, `!` or `~` that comes before a value, around type
 /// arguments, or before the `(` of a call or parameter list.
 pub(crate) fn space_between(
     tokens: &[Token],
@@ -28,6 +28,11 @@ pub(crate) fn space_between(
         before,
         TokenKind::LeftParen | TokenKind::LeftBracket | TokenKind::Dot | TokenKind::At
     ) {
+        return "";
+    }
+
+    // `..sailing` in a copy or an enum, but `.. }` at the end of a pattern.
+    if *before == TokenKind::DotDot && *after != TokenKind::RightBrace {
         return "";
     }
 

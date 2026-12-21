@@ -1,27 +1,25 @@
-//! `where` clauses and the constraints they apply.
+//! The constraints after a type, each after `&`, and the old `where` and
+//! `each` they replace.
 
 use super::{ParseResult, Parser};
 use crate::ast::ConstraintUse;
 use crate::keyword::Keyword;
+use crate::span::Diagnostic;
 use crate::token::TokenKind;
 
 impl Parser {
-    /// `where Length(0, MAX_ENEMIES), each Alive`, where each may end with
-    /// the error it fails with: `Overdose(4000) or Overdosed`. A comma
-    /// followed by `name:` starts the next parameter or field instead, and
-    /// one followed by anything but a name only ends the item, as in
-    /// `stock: Int where Range(0, 99),` before `}` or the next member.
+    /// `& Range(0, MAX_ENEMIES) & Alive`, where each may end with the error
+    /// it fails with: `& Overdose(4000) or Overdosed`. Nothing when no `&`
+    /// follows. The old `where` gets an error that shows the new form.
     pub(super) fn parse_constraints(&mut self) -> ParseResult<Vec<ConstraintUse>> {
+        self.reject_where()?;
+
         let mut constraints = Vec::new();
 
-        if !self.eat_keyword(Keyword::Where) {
-            return Ok(constraints);
-        }
+        while self.eat(&TokenKind::Ampersand) {
+            self.reject_each()?;
 
-        loop {
-            let each = self.eat_keyword(Keyword::Each);
             let mut constraint = self.parse_constraint_use()?;
-            constraint.each = each;
 
             if self.check_keyword(Keyword::Or) && !self.peek().newline_before {
                 self.advance();
@@ -29,39 +27,33 @@ impl Parser {
             }
 
             constraints.push(constraint);
-
-            if !self.check(&TokenKind::Comma) || !self.constraint_after_comma() {
-                return Ok(constraints);
-            }
-
-            self.advance();
         }
+
+        Ok(constraints)
     }
 
-    /// Whether the comma ahead is followed by another constraint: `each`, or
-    /// a name that isn't the next field (`name:`) or a contract line's
-    /// parameter (`name where`). On the line after the comma, the name must
-    /// be a constraint's, which starts with a capital letter, since a
-    /// contract line such as `from != to` can follow there.
-    fn constraint_after_comma(&self) -> bool {
-        let next = self.peek_nth(1);
+    /// The constraints of a type argument, inside the angle brackets:
+    /// `Length(0, 8)` in `List<String & Length(0, 8)>`. They can't name an
+    /// error with `or`, since nothing is called that could fail with it.
+    pub(super) fn parse_argument_constraints(&mut self) -> ParseResult<Vec<ConstraintUse>> {
+        self.reject_where()?;
 
-        if next.kind == TokenKind::Keyword(Keyword::Each) {
-            return true;
+        let mut constraints = Vec::new();
+
+        while self.eat(&TokenKind::Ampersand) {
+            self.reject_each()?;
+            constraints.push(self.parse_constraint_use()?);
+
+            if self.check_keyword(Keyword::Or) {
+                return Err(Diagnostic::new(
+                    "a type argument's constraint can't name an error with `or`: put the \
+                     constraint after the whole type instead",
+                    self.span(),
+                ));
+            }
         }
 
-        let TokenKind::Identifier(name) = &next.kind else {
-            return false;
-        };
-
-        if matches!(
-            self.peek_nth(2).kind,
-            TokenKind::Colon | TokenKind::Keyword(Keyword::Where)
-        ) {
-            return false;
-        }
-
-        !next.newline_before || name.starts_with(|c: char| c.is_ascii_uppercase())
+        Ok(constraints)
     }
 
     /// `Range(1, 20)`, `Range(low: 1, high: 20)` or just `Alive`.
@@ -84,5 +76,84 @@ impl Parser {
             names,
             error: None,
         })
+    }
+
+    /// The old `where Range(0, 9), Alive` after a type: the constraints
+    /// now follow it, each after `&`, so the error shows them that way.
+    pub(super) fn reject_where(&mut self) -> ParseResult<()> {
+        let named = matches!(self.peek_nth(1).kind, TokenKind::Identifier(_));
+
+        if !self.check_word("where") || !named || self.peek().newline_before {
+            return Ok(());
+        }
+
+        let span = self.span();
+
+        let message = match self.old_constraints_text() {
+            Some(text) => format!(
+                "`where` was removed from Croft: constraints follow the type, each after `&`, \
+                 as in `Int {text}`"
+            ),
+            None => "`where` was removed from Croft: constraints follow the type, each after \
+                     `&`, as in `Int & Range(0, 9)`"
+                .to_string(),
+        };
+
+        Err(Diagnostic::new(message, span))
+    }
+
+    /// The constraints after an old `where`, written the new way:
+    /// `& Range(0, 9) & Alive`. Nothing when they can't be read, or when
+    /// one has `each`. Reads nothing, whatever it finds.
+    fn old_constraints_text(&mut self) -> Option<String> {
+        let start = self.position;
+        self.advance();
+
+        let text = self.old_constraints();
+
+        self.position = start;
+        text
+    }
+
+    /// The constraints of an old `where` list, from the first one's name.
+    fn old_constraints(&mut self) -> Option<String> {
+        let mut written = Vec::new();
+
+        loop {
+            if self.check_word("each") {
+                return None;
+            }
+
+            let constraint = self.parse_constraint_use().ok()?;
+            written.push(format!("& {}", constraint.text()));
+
+            let next = &self.peek_nth(1).kind;
+            let capital = matches!(next, TokenKind::Identifier(name) if name.starts_with(|c: char| c.is_ascii_uppercase()));
+
+            if !self.check(&TokenKind::Comma) || !capital {
+                return Some(written.join(" "));
+            }
+
+            self.advance();
+        }
+    }
+
+    /// The old `each Alive`, a rule for every item of a list: it now goes
+    /// on the item type, `List<Enemy & Alive>`.
+    fn reject_each(&self) -> ParseResult<()> {
+        let TokenKind::Identifier(constraint) = &self.peek_nth(1).kind else {
+            return Ok(());
+        };
+
+        if !self.check_word("each") {
+            return Ok(());
+        }
+
+        let message = format!(
+            "`each` was removed from Croft: a rule for every item goes on the item type, as in \
+             `List<Item & {constraint}>`"
+        );
+
+        Err(Diagnostic::new(message, self.span()))
     }
 }

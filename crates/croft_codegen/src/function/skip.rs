@@ -160,7 +160,6 @@ impl<'g, 'a> Writer<'g, 'a> {
         let parameters = decl.parameters.as_deref().unwrap_or(&[]);
 
         let unchecked = decl.type_parameters.is_empty()
-            && decl.preconditions.is_empty()
             && decl.return_constraints.is_empty()
             && parameters.iter().all(|p| p.constraints.is_empty());
 

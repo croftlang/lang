@@ -170,9 +170,8 @@ impl Parser {
 
         let item = match keyword {
             Keyword::Import => ContextItem::Import(self.parse_import()?),
-            Keyword::Value => ContextItem::Value(self.parse_value()?),
+            Keyword::Struct => ContextItem::Value(self.parse_value()?),
             Keyword::Enum => ContextItem::Enum(self.parse_enum()?),
-            Keyword::Error => ContextItem::Error(self.parse_error()?),
             Keyword::Const => ContextItem::Const(self.parse_const()?),
             Keyword::Constraint => ContextItem::Constraint(self.parse_constraint()?),
             Keyword::Let => ContextItem::Const(self.parse_module_let()?),
@@ -283,7 +282,8 @@ impl Parser {
             if let Some(body) = &function.body {
                 let message = format!(
                     "a port function has no body, since each target's adapter gives it one: \
-                     take `= ...` off `{name}`"
+                     take the braces off `{name}`, and put any rule they held on a parameter \
+                     with `&`, as in `high: Int & AtLeast(low)`"
                 );
 
                 return Err(Diagnostic::new(message, body.span));
@@ -293,6 +293,15 @@ impl Parser {
                 let message = format!("port function `{name}` can't have type parameters");
                 return Err(Diagnostic::new(message, function.name.span));
             }
+        }
+
+        if function.body.is_none() && !function.has("port") {
+            let message = format!(
+                "`{name}` has no body: write it in braces after the signature, \
+                 `fn {name}(...) {{ ... }}`, or put `@port` or `@signature` above it"
+            );
+
+            return Err(Diagnostic::new(message, function.name.span));
         }
 
         if function.has("task") && function.return_type.is_some() {
@@ -432,7 +441,6 @@ fn declared_name(item: &ContextItem) -> Option<&Identifier> {
         ContextItem::Export(_) | ContextItem::Import(_) => return None,
         ContextItem::Value(value) => &value.name,
         ContextItem::Enum(enum_decl) => &enum_decl.name,
-        ContextItem::Error(error) => &error.name,
         ContextItem::Const(constant) => &constant.name,
         ContextItem::Constraint(constraint) => &constraint.name,
         ContextItem::Signature(signature) => &signature.name,

@@ -5,29 +5,29 @@ module files
 // put it in. If a file cannot be opened due to permissions, it is
 // `Unreadable` instead.
 @export
-error NotFound
+struct NotFound {}
 
 // The disk is full, the file is more than `read` requested, or,
 // for `size`, more bytes than an `Int` counts.
 @export
-error NoRoom
+struct NoRoom {}
 
 // The machine couldn't read or write it, for any other reason, or the
 // path is one the adapter can't pass on whole, such as being too long.
 @export
-error Unreadable
+struct Unreadable {}
 
 @export
 enum FileError {
-  include NotFound
-  include NoRoom
-  include Unreadable
+  ..NotFound
+  ..NoRoom
+  ..Unreadable
 }
 
 // A file `Files.open` opened, to read in parts with `Files.read_from`
 // until `Files.close` lets it go.
 @export
-value File {
+struct File {
   id: Int
 }
 
@@ -37,7 +37,7 @@ value File {
 // `Files.read(path, 4096)`.
 @export
 @port
-fn read(path: String, most: Int where Range(1, 65535)): Result<Bytes, FileError> where Length(0, most)
+fn read(path: String, most: Int & Range(1, 65535)): Result<Bytes, FileError> & Length(0, most)
 
 // Up to `length` bytes of the file, from `offset` bytes into it:
 // fewer when the file ends first, and none when `offset` is at or
@@ -46,7 +46,7 @@ fn read(path: String, most: Int where Range(1, 65535)): Result<Bytes, FileError>
 // `Files.read_part(path, offset, 512)`.
 @export
 @port
-fn read_part(path: String, offset: Int where Range(0, 2147483647), length: Int where Range(1, 65535)): Result<Bytes, FileError> where Length(0, length)
+fn read_part(path: String, offset: Int & Range(0, 2147483647), length: Int & Range(1, 65535)): Result<Bytes, FileError> & Length(0, length)
 
 // How many bytes the file holds, however many that is. Fails with
 // `NoRoom` for one of more than 2147483647 bytes, and `Unreadable`
@@ -123,7 +123,7 @@ fn open(path: String): Result<File, FileError>
 // program is compiled, as for `read_part`.
 @export
 @port
-fn read_from(file: File, length: Int where Range(1, 65535)): Result<Bytes, FileError> where Length(0, length)
+fn read_from(file: File, length: Int & Range(1, 65535)): Result<Bytes, FileError> & Length(0, length)
 
 // Lets the file go, so another can be opened in its place. A file
 // that's already closed is left as it is.

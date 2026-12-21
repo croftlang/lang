@@ -7,11 +7,11 @@ fn clear()
 
 @export
 @port
-fn tile(column: Int where Range(0, 39), row: Int where Range(0, 23), tile: Tile)
+fn tile(column: Int & Range(0, 39), row: Int & Range(0, 23), tile: Tile)
 
 @export
 @port
-fn score(points: Int where Range(0, 999))
+fn score(points: Int & Range(0, 999))
 
 @export
 @port
@@ -20,7 +20,7 @@ fn show()
 // Says how the game ended, with the final score.
 @export
 @port
-fn over(message: String where Length(0, 40), points: Int where Range(0, 999))
+fn over(message: String & Length(0, 40), points: Int & Range(0, 999))
 
 // A key pressed since the last frame.
 @export

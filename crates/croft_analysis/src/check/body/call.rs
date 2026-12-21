@@ -261,12 +261,6 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             self.check_known_call_faults(found, arguments, span);
         }
 
-        let function = (scope.context.functions.iter()).find(|f| f.name.name == found.name);
-
-        if let (Some(function), false) = (function, found.kind == SymbolKind::Constraint) {
-            self.check_known_contract(function, &scope, arguments, &found.name, span);
-        }
-
         result
     }
 

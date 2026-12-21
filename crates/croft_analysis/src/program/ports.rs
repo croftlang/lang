@@ -273,14 +273,12 @@ fn argument_constraints<'a>(
     constraints: &mut Vec<&'a mut ConstraintUse>,
 ) {
     let TypeExpr {
-        constraint,
+        constraints: own,
         arguments,
         ..
     } = argument;
 
-    if let Some(constraint) = constraint {
-        constraints.push(&mut **constraint);
-    }
+    constraints.extend(own.iter_mut());
 
     for inner in arguments {
         argument_constraints(inner, constraints);

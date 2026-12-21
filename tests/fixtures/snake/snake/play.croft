@@ -2,7 +2,7 @@
 
 import { between } from std.random
 
-fn main() = {
+fn main() {
   let mut game = new_game()
   draw(game)
   loop {
@@ -33,7 +33,7 @@ fn main() = {
 // Puts new food on a cell picked at random, unless that cell is under
 // the snake. Then it tries again on the next step.
 @io
-fn with_food(game: Game): Game = {
+fn with_food(game: Game): Game {
   if game.food.is_some() {
     game
   }
@@ -44,14 +44,14 @@ fn with_food(game: Game): Game = {
   if game.snake.body.contains(spot) {
     game
   }
-  game with { food: Some(spot) }
+  { ..game, food: Some(spot) }
 }
 
 @io
-fn draw(game: Game) = {
+fn draw(game: Game) {
   clear()
-  loop (let row where Range(0, 23)) {
-    loop (let column where Range(0, 39)) {
+  loop (let row: Int & Range(0, 23)) {
+    loop (let column: Int & Range(0, 39)) {
       if row < ROWS && column < COLUMNS {
         tile(column, row, tile_at(game, Position { column, row }))
       }
@@ -61,10 +61,12 @@ fn draw(game: Game) = {
   show()
 }
 
-fn steer_by(game: Game, key: Key): Game = match key {
-  Key.Up -> steer(game, Direction.Up)
-  Key.Down -> steer(game, Direction.Down)
-  Key.Left -> steer(game, Direction.Left)
-  Key.Right -> steer(game, Direction.Right)
-  _ -> game
+fn steer_by(game: Game, key: Key): Game {
+  match key {
+    Key.Up -> steer(game, Direction.Up)
+    Key.Down -> steer(game, Direction.Down)
+    Key.Left -> steer(game, Direction.Left)
+    Key.Right -> steer(game, Direction.Right)
+    _ -> game
+  }
 }

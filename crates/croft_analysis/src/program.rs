@@ -4,10 +4,11 @@
 //! Parts with the same name are joined here, so the checks never need to
 //! know which file a declaration came from.
 
+mod errors;
 mod merge;
 mod ports;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use croft_syntax::ast::*;
 
@@ -43,7 +44,11 @@ pub struct Context {
     pub imports: Vec<ImportDecl>,
     pub values: Vec<ValueDecl>,
     pub enums: Vec<EnumDecl>,
+    /// The structs the program uses as errors, kept apart from `values`.
     pub errors: Vec<RecordDecl>,
+    /// The enums written as the error side of a `Result`, by name: each of
+    /// their own variants is an error.
+    pub error_enums: HashSet<String>,
     pub consts: Vec<ConstDecl>,
     pub constraints: Vec<ConstraintDecl>,
     /// Function types: `signature Handler(request: Request): Response`.
@@ -108,6 +113,7 @@ impl Program {
     /// context, service and adapter.
     pub fn from_files(files: Vec<File>) -> Program {
         let mut program = Program::default();
+        let errors = errors::ErrorNames::of(&files);
 
         for file in files {
             for part in file.contexts {
@@ -127,7 +133,7 @@ impl Program {
                 }
 
                 context.parts.push(part.name.clone());
-                context.add_items(part.items);
+                context.add_items(part.items, &errors);
             }
         }
 

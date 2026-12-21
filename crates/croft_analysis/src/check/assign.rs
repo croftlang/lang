@@ -23,7 +23,11 @@ impl<'a> Checker<'a> {
         match named.kind {
             SymbolKind::Error => true,
             SymbolKind::Enum => {
-                (self.includes_of(named).iter()).any(|included| self.is_error_type(included))
+                let written_as_error = (self.program.contexts.get(&named.context))
+                    .is_some_and(|context| context.error_enums.contains(&named.name));
+
+                written_as_error
+                    || (self.includes_of(named).iter()).any(|included| self.is_error_type(included))
             }
             _ => false,
         }

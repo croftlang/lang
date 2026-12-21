@@ -5,7 +5,6 @@ mod behaviour;
 mod block;
 mod channel;
 mod constraints;
-mod contract;
 mod data;
 mod expression;
 mod file;

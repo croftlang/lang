@@ -32,7 +32,7 @@ impl Parser {
         Ok(self.make_expr(ExprKind::Block(statements), span))
     }
 
-    /// A `let` or `let mut`, with an optional type and `where` clause, an
+    /// A `let` or `let mut`, with an optional type and constraints, an
     /// assignment, `name = value` or `name.field = value`, or an expression.
     fn parse_statement(&mut self) -> ParseResult<Statement> {
         if self.check_word("set") && matches!(self.peek_nth(1).kind, TokenKind::Identifier(_)) {
@@ -90,7 +90,7 @@ impl Parser {
     }
 
     /// `name = value`, or `name.field = value`, which is read as the whole
-    /// value with that field changed, `name = name with { field: value }`,
+    /// value with that field changed, `name = { ..name, field: value }`,
     /// so the field's constraints and the value's invariants are checked
     /// on each assignment. `target` is what was written before `=`.
     fn parse_assignment(&mut self, target: Expr) -> ParseResult<Statement> {
@@ -115,8 +115,8 @@ impl Parser {
     }
 
     /// `value` put into the field `fields` names inside `path`'s first
-    /// part: `booking with { children: value }` for `booking.children`,
-    /// one `with` inside another for each field deeper.
+    /// part: `{ ..booking, children: value }` for `booking.children`, one
+    /// copy inside another for each field deeper.
     fn changed_fields(&mut self, path: &Path, fields: &[Identifier], value: Expr) -> Expr {
         let Some((field, deeper)) = fields.split_first() else {
             return value;
@@ -198,7 +198,7 @@ impl Parser {
 
         let path = self.parse_path()?;
         let mut arguments = Vec::new();
-        let mut fields = None;
+        let (mut fields, mut rest) = (None, false);
 
         if self.eat(&TokenKind::LeftParen) {
             while !self.eat(&TokenKind::RightParen) {
@@ -206,13 +206,16 @@ impl Parser {
                 self.end_item(&TokenKind::RightParen, "patterns")?;
             }
         } else if self.check(&TokenKind::LeftBrace) {
-            fields = Some(self.parse_field_patterns()?);
+            let (named, skips_rest) = self.parse_field_patterns()?;
+            fields = Some(named);
+            rest = skips_rest;
         }
 
         Ok(Pattern {
             path,
             arguments,
             fields,
+            rest,
             number: None,
         })
     }
@@ -248,18 +251,31 @@ impl Parser {
             },
             arguments: Vec::new(),
             fields: None,
+            rest: false,
             number: Some(number),
         })
     }
 
     /// `{ reason, at: when }`: the fields a pattern names in braces, each
-    /// bound to its own name or to the pattern after its `:`.
-    fn parse_field_patterns(&mut self) -> ParseResult<Vec<FieldPattern>> {
+    /// bound to its own name or to the pattern after its `:`, and whether
+    /// `..` ends them, skipping the rest.
+    fn parse_field_patterns(&mut self) -> ParseResult<(Vec<FieldPattern>, bool)> {
         self.expect(&TokenKind::LeftBrace)?;
 
         let mut fields = Vec::new();
 
         while !self.eat(&TokenKind::RightBrace) {
+            if self.eat(&TokenKind::DotDot) {
+                self.eat(&TokenKind::Comma);
+
+                if !self.eat(&TokenKind::RightBrace) {
+                    let message = "`..` goes last in a pattern's braces, after the fields it names";
+                    return Err(Diagnostic::new(message, self.span()));
+                }
+
+                return Ok((fields, true));
+            }
+
             let name = self.expect_field_name()?;
 
             let pattern = match self.eat(&TokenKind::Colon) {
@@ -270,6 +286,7 @@ impl Parser {
                     },
                     arguments: Vec::new(),
                     fields: None,
+                    rest: false,
                     number: None,
                 },
             };
@@ -278,6 +295,6 @@ impl Parser {
             self.end_item(&TokenKind::RightBrace, "fields")?;
         }
 
-        Ok(fields)
+        Ok((fields, false))
     }
 }

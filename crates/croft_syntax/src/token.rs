@@ -32,6 +32,9 @@ pub enum TokenKind {
     Comma,
     Colon,
     Dot,
+    /// `..`: everything from a struct, in a copy `{ ..sailing, ship }`, a
+    /// pattern `Booking { adults, .. }` or an enum `enum E { ..Overbooked }`.
+    DotDot,
     Plus,
     Minus,
     Star,
@@ -79,6 +82,7 @@ impl TokenKind {
             TokenKind::Comma => ",",
             TokenKind::Colon => ":",
             TokenKind::Dot => ".",
+            TokenKind::DotDot => "..",
             TokenKind::Plus => "+",
             TokenKind::Minus => "-",
             TokenKind::Star => "*",

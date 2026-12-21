@@ -100,10 +100,6 @@ impl<'a> Checker<'a> {
             let mut body = BodyChecker::new(self, scope, BodyKind::Function, Type::Bool);
             body.bind_parameters(parameters);
             body.check_constraint_arguments(parameters);
-
-            for line in &operation.preconditions {
-                body.expect(line, &Type::Bool);
-            }
         }
     }
 
@@ -135,10 +131,6 @@ impl<'a> Checker<'a> {
         body.check_constraint_arguments(parameters);
 
         body.bind_calls(&function.calls);
-
-        for precondition in &function.preconditions {
-            body.check_contract_line(precondition);
-        }
 
         // A parameter's constraint with `or` fails the call with its error.
         for parameter in function.parameters.iter().flatten() {

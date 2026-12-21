@@ -350,7 +350,7 @@ impl<'a> Checker<'a> {
         self.parameter_steps(&scope, function.parameters.iter().flatten(), &mut steps);
         self.constraint_steps(&scope, &function.return_constraints, &mut steps);
 
-        for value in function.preconditions.iter().chain(&function.body) {
+        for value in function.body.iter() {
             self.steps_in(&scope, value, &mut steps);
         }
 

@@ -47,15 +47,6 @@ impl<'a> Checker<'a> {
             self.check_constraints(scope, &signature.return_constraints, Some(ty), place);
         }
 
-        if let Some(line) = signature.preconditions.first() {
-            let message = format!(
-                "a named signature has no contract lines: write `{}` on each function that fits `{name}` instead",
-                line.text()
-            );
-
-            self.error(message, line.span);
-        }
-
         let Some(found) = self.lookup(&scope.context.name.name, name) else {
             return;
         };
@@ -374,7 +365,7 @@ fn constraints_of(parameter: &Parameter) -> Vec<String> {
 
 /// Adds the constraints of `ty`'s type arguments, however deep, as written.
 fn type_argument_constraints(ty: &croft_syntax::ast::TypeExpr, out: &mut Vec<String>) {
-    out.extend(ty.constraint.iter().map(|c| c.text()));
+    out.extend(ty.constraints.iter().map(|c| c.text()));
 
     for argument in &ty.arguments {
         type_argument_constraints(argument, out);

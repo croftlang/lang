@@ -1,17 +1,16 @@
-//! Reserved words. Words such as `for`, `from`, `as` and `include` are only
-//! special in one place, so they stay identifiers and the parser checks for
-//! them where they're expected.
+//! Reserved words. Words such as `for`, `from` and `as` are only special in
+//! one place, so they stay identifiers and the parser checks for them where
+//! they're expected.
 
 /// A reserved word.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Keyword {
     Import,
-    Value,
+    Struct,
     Enum,
     Const,
     Constraint,
     Invariant,
-    Error,
     Fn,
     Let,
     Loop,
@@ -19,9 +18,6 @@ pub enum Keyword {
     Spawn,
     If,
     Match,
-    With,
-    Where,
-    Each,
     Native,
     Or,
     True,
@@ -29,14 +25,13 @@ pub enum Keyword {
 }
 
 /// Each reserved word as written, and the keyword it reads as.
-const KEYWORDS: [(&str, Keyword); 21] = [
+const KEYWORDS: [(&str, Keyword); 17] = [
     ("import", Keyword::Import),
-    ("value", Keyword::Value),
+    ("struct", Keyword::Struct),
     ("enum", Keyword::Enum),
     ("const", Keyword::Const),
     ("constraint", Keyword::Constraint),
     ("invariant", Keyword::Invariant),
-    ("error", Keyword::Error),
     ("fn", Keyword::Fn),
     ("let", Keyword::Let),
     ("loop", Keyword::Loop),
@@ -44,9 +39,6 @@ const KEYWORDS: [(&str, Keyword); 21] = [
     ("spawn", Keyword::Spawn),
     ("if", Keyword::If),
     ("match", Keyword::Match),
-    ("with", Keyword::With),
-    ("where", Keyword::Where),
-    ("each", Keyword::Each),
     ("native", Keyword::Native),
     ("or", Keyword::Or),
     ("true", Keyword::True),

@@ -152,16 +152,6 @@ impl<'a> Generator<'a> {
                     body.is_some_and(|body| computes_with(body, name))
                 });
 
-                if let Some(call) = self.contract_check(
-                    &function,
-                    &place,
-                    &parameters,
-                    expected.preconditions,
-                    &passed,
-                ) {
-                    writer.line(&call);
-                }
-
                 if let Some(body) = &operation.body {
                     writer.result_check = self.result_check(
                         &function,

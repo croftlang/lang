@@ -6,6 +6,9 @@ module random
 // both are known, and otherwise a stop while the program runs.
 @export
 @port
-fn between(low: Int, high: Int): Int {
-  low <= high
+fn between(low: Int, high: Int & AtLeast(low)): Int
+
+// Whether `high` is at least `low`.
+constraint AtLeast(high: Int, low: Int) {
+  high >= low
 }

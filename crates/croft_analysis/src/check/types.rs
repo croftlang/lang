@@ -102,10 +102,10 @@ impl<'a> Checker<'a> {
 
             // An error is checked where it's made, by its own fields.
             if index == 1 && ty.path.text() == "Result" {
-                if let Some(constraint) = &argument.constraint {
+                if let Some(constraint) = argument.constraints.first() {
                     let message = format!(
                         "a `Result`'s error type can't take a constraint, since each error is \
-                         checked by its own fields where it's made: take `where {}` off `{}`",
+                         checked by its own fields where it's made: take `& {}` off `{}`",
                         constraint.text(),
                         argument.path.text()
                     );
@@ -304,20 +304,18 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// A type argument's own constraint, `Length(0, 8)` in `List<String
-    /// where Length(0, 8)>`, names a constraint, takes the right arguments
-    /// and checks values of the argument's type. Its arguments read only
+    /// A type argument's own constraints, `Length(0, 8)` in `List<String &
+    /// Length(0, 8)>`, each name a constraint, take the right arguments and
+    /// check values of the argument's type. Their arguments read only
     /// constants, as a field's do.
     fn check_argument_constraint(&mut self, scope: &Scope<'a>, argument: &TypeExpr) {
-        let Some(constraint) = &argument.constraint else {
-            return;
-        };
+        for constraint in &argument.constraints {
+            self.check_constraint_use(scope, constraint);
 
-        self.check_constraint_use(scope, constraint);
-
-        let ty = self.lower_type(scope, argument);
-        let mut body = BodyChecker::new(self, *scope, BodyKind::Constant, ty.clone());
-        body.check_arguments_of(constraint, &ty);
+            let ty = self.lower_type(scope, argument);
+            let mut body = BodyChecker::new(self, *scope, BodyKind::Constant, ty.clone());
+            body.check_arguments_of(constraint, &ty);
+        }
     }
 
     /// Each field is declared once, and its type and constraints are checked.

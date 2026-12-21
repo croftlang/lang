@@ -90,13 +90,12 @@ impl Parser {
         Err(self.unexpected(&format!("`{word}`")))
     }
 
-    /// A name. `error` also works as a name, as in `error.code`.
+    /// A name.
     pub(super) fn expect_identifier(&mut self) -> ParseResult<Identifier> {
         let span = self.span();
 
         let name = match &self.peek().kind {
             TokenKind::Identifier(name) => name.clone(),
-            TokenKind::Keyword(Keyword::Error) => "error".to_string(),
             _ => return Err(self.unexpected("a name")),
         };
 
@@ -124,10 +123,7 @@ impl Parser {
 
     /// Whether the next token can be read as a name.
     pub(super) fn is_identifier(&self) -> bool {
-        matches!(
-            self.peek().kind,
-            TokenKind::Identifier(_) | TokenKind::Keyword(Keyword::Error)
-        )
+        matches!(self.peek().kind, TokenKind::Identifier(_))
     }
 
     /// The doc comment written directly above the next token.

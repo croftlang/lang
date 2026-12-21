@@ -8,13 +8,13 @@ module system_clock
 import { Date, Time } from std.time
 
 @adapter(std.time.today)
-fn today(): Date = native croft_time_today()
+fn today(): Date { native croft_time_today() }
 
 @adapter(std.time.now)
-fn now(): Time = native croft_time_now()
+fn now(): Time { native croft_time_now() }
 
 @adapter(std.time.wait)
-fn wait(milliseconds: Int where Range(0, 2147483647)): Unit = native croft_time_wait(milliseconds)
+fn wait(milliseconds: Int & Range(0, 2147483647)): Unit { native croft_time_wait(milliseconds) }
 
 @adapter(std.time.elapsed)
-fn elapsed(): Int = native croft_time_elapsed()
+fn elapsed(): Int { native croft_time_elapsed() }

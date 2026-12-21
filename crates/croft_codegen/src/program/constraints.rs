@@ -103,37 +103,6 @@ impl<'a> Generator<'a> {
         Some(call)
     }
 
-    /// A function that checks the lines of a port operation's contract, such
-    /// as `low <= high`, and the call to it with `arguments`, when it has any.
-    /// The lines read the port's names for the parameters, whatever the
-    /// adapter calls them.
-    pub fn contract_check(
-        &self,
-        function: &str,
-        place: &CheckPlace,
-        parameters: &[(String, Type)],
-        preconditions: &[Expr],
-        arguments: &[String],
-    ) -> Option<String> {
-        if preconditions.is_empty() {
-            return None;
-        }
-
-        let name = format!("croft_check_contract_{function}");
-
-        let mut writer = self.check_writer(place);
-        writer.bind_parameters(parameters);
-        writer.preconditions(preconditions, place.label);
-
-        self.add_check(
-            writer,
-            &self.signature(&name, &[], parameters, None),
-            parameters,
-        );
-
-        Some(format!("{name}({});", arguments.join(", ")))
-    }
-
     /// A function that checks a result against its constraints, when it has any.
     pub fn result_check(
         &self,

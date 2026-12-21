@@ -57,4 +57,4 @@ fn environment_variable(name: String): Option<String>
 // else for a failure. Nothing after the call runs.
 @export
 @port
-fn exit(code: Int where Range(0, 255)): Unit
+fn exit(code: Int & Range(0, 255)): Unit

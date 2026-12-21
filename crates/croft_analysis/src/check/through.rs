@@ -127,7 +127,7 @@ impl<'a> Checker<'a> {
                     parameters: parameter_names(function),
                 };
 
-                for value in function.preconditions.iter().chain(&function.body) {
+                for value in function.body.iter() {
                     self.uses_in(&owner, value, nodes, &mut uses);
                 }
             }

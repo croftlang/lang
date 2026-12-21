@@ -4,16 +4,26 @@ module text_screen
 import { Tile } from snake
 
 @adapter(snake.clear)
-fn clear() = native text_clear()
+fn clear() {
+  native text_clear()
+}
 
 @adapter(snake.tile)
-fn tile(column: Int where Range(0, 39), row: Int where Range(0, 23), tile: Tile) = native text_tile(column, row, tile)
+fn tile(column: Int & Range(0, 39), row: Int & Range(0, 23), tile: Tile) {
+  native text_tile(column, row, tile)
+}
 
 @adapter(snake.score)
-fn score(points: Int where Range(0, 999)) = native text_score(points)
+fn score(points: Int & Range(0, 999)) {
+  native text_score(points)
+}
 
 @adapter(snake.show)
-fn show() = native text_show()
+fn show() {
+  native text_show()
+}
 
 @adapter(snake.over)
-fn over(message: String where Length(0, 40), points: Int where Range(0, 999)) = native text_over(message, points)
+fn over(message: String & Length(0, 40), points: Int & Range(0, 999)) {
+  native text_over(message, points)
+}

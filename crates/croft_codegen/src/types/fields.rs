@@ -192,11 +192,7 @@ impl<'a> Generator<'a> {
     fn sized_argument(&self, context: &str, inner: &Type, written: &TypeExpr) -> Type {
         let sized = self.sized_contents(context, inner, written, &[]);
 
-        let Some(constraint) = &written.constraint else {
-            return sized;
-        };
-
-        match self.length_bound(context, std::slice::from_ref(constraint.as_ref())) {
+        match self.length_bound(context, &written.constraints) {
             Some(length) => self.sized_to(sized, length),
             None => sized,
         }

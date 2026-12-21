@@ -2,33 +2,17 @@
 
 use std::collections::HashSet;
 
-use croft_syntax::ast::{ExprKind, FunctionDecl, Parameter, PortDecl};
+use croft_syntax::ast::{FunctionDecl, Parameter, PortDecl};
 
 use super::constraints::ConstraintPlace;
 use super::{Checker, Scope};
 use crate::facts::LocalName;
 
 impl<'a> Checker<'a> {
-    /// A port declares operations by signature only, each with a contract
-    /// its callers keep, such as `low <= high`.
+    /// A port declares operations by signature only, each with constraints
+    /// its callers keep, such as `high: Int & AtLeast(low)`.
     pub(super) fn check_port(&mut self, scope: &Scope<'a>, port: &PortDecl) {
         self.check_operations(scope, &port.operations);
-
-        for operation in &port.operations {
-            for line in &operation.preconditions {
-                let ExprKind::OrElse(_, error) = &line.kind else {
-                    continue;
-                };
-
-                let message = format!(
-                    "a port's contract line must hold, so `{}` can't fail with `{}`; give it a `Result` its adapter fails with",
-                    operation.name.name,
-                    error.text()
-                );
-
-                self.error(message, line.span);
-            }
-        }
     }
 
     /// A port's operations, declared by signature only.

@@ -2,12 +2,11 @@
 
 use super::{ParseResult, Parser};
 use crate::ast::ChannelDecl;
-use crate::keyword::Keyword;
 use crate::span::Diagnostic;
 use crate::token::TokenKind;
 
 impl Parser {
-    /// `channel quotes: Quote where Length(0, 4)`
+    /// `channel quotes: Quote & Length(0, 4)`
     pub(super) fn parse_channel(&mut self) -> ParseResult<ChannelDecl> {
         let doc = self.doc();
 
@@ -28,9 +27,11 @@ impl Parser {
 
         let item = self.parse_type()?;
 
-        if !self.check_keyword(Keyword::Where) {
+        self.reject_where()?;
+
+        if !self.check(&TokenKind::Ampersand) {
             let message = format!(
-                "a channel holds a fixed number of values: write how many after its type, as in `channel {}: {} where Length(0, 8)`",
+                "a channel holds a fixed number of values: write how many after its type, as in `channel {}: {} & Length(0, 8)`",
                 name.name,
                 item.text()
             );

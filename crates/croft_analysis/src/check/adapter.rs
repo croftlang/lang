@@ -42,9 +42,6 @@ impl<'a> Checker<'a> {
                     // An operation whose own types are wrong isn't checked again in its body.
                     let name = format!("{}.{}", adapter.name.name, operation.name.name);
                     self.note_faulty(scope.context, &name, before);
-
-                    // Its body is still checked: the port gives it every type.
-                    self.check_no_contract(operation, &port);
                 }
                 None => {
                     let message = format!(
@@ -128,35 +125,6 @@ impl<'a> Checker<'a> {
             );
 
             self.error(message, written.path.span());
-        }
-    }
-
-    /// An adapter fills in a port function, so it has no contract block of
-    /// its own: its constraints go on the port function, `port`, where
-    /// callers keep them.
-    fn check_no_contract(&mut self, operation: &FunctionDecl, port: &str) {
-        let put = |rule: String| {
-            format!("an adapter can't have a contract block: put `{rule}` on {port}")
-        };
-
-        for line in &operation.preconditions {
-            self.error(put(line.text()), line.span);
-        }
-
-        for parameter in operation.parameters.iter().flatten() {
-            for again in &parameter.named_in_contract {
-                let at = (again.span.line, again.span.column);
-
-                // The first constraint written after the name in the block.
-                let Some(constraint) = (parameter.constraints.iter())
-                    .find(|c| (c.name.span().line, c.name.span().column) > at)
-                else {
-                    continue;
-                };
-
-                let rule = format!("{} where {}", again.name, constraint.text());
-                self.error(put(rule), again.span);
-            }
         }
     }
 

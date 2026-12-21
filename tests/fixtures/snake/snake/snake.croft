@@ -10,47 +10,51 @@ const GROWTH: Int = 2
 
 // The snake, head first.
 @export
-value Snake {
-  body: List<Position> where Length(1, MOST_CELLS)
+struct Snake {
+  body: List<Position> & Length(1, MOST_CELLS)
   heading: Direction
   // Cells still to grow by. The tail stays put while this is above 0.
-  growing: Int where Range(0, 9)
+  growing: Int & Range(0, 9)
 }
 
 @export
-error HitWall { at: Position }
+struct HitWall { at: Position }
 @export
-error HitSelf { at: Position }
+struct HitSelf { at: Position }
 
 // Every way a move can end the game.
 @export
 enum Crash {
-  include HitWall
-  include HitSelf
+  ..HitWall
+  ..HitSelf
 }
 
 @export
-fn start(): Snake = Snake {
-  body: [Position { column: 2, row: 2 }, Position { column: 1, row: 2 }],
-  heading: Direction.Right,
-  growing: 0
+fn start(): Snake {
+  Snake {
+    body: [Position { column: 2, row: 2 }, Position { column: 1, row: 2 }],
+    heading: Direction.Right,
+    growing: 0
+  }
 }
 
 @export
-fn head(snake: Snake): Position = snake.body.first().unwrap_or(Position { column: 0, row: 0 })
+fn head(snake: Snake): Position {
+  snake.body.first().unwrap_or(Position { column: 0, row: 0 })
+}
 
 // Turns the snake, unless that would take it straight back into itself.
 @export
-fn turn(snake: Snake, direction: Direction): Snake = {
+fn turn(snake: Snake, direction: Direction): Snake {
   if direction == opposite(snake.heading) {
     snake
   }
-  snake with { heading: direction }
+  { ..snake, heading: direction }
 }
 
 // Moves the snake one cell the way it's heading.
 @export
-fn move(snake: Snake): Result<Snake, Crash> = {
+fn move(snake: Snake): Result<Snake, Crash> {
   let from = head(snake)
   let next = next_to(from, snake.heading) or HitWall { at: from }
   let kept = tail_kept(snake)
@@ -62,7 +66,7 @@ fn move(snake: Snake): Result<Snake, Crash> = {
 
 // The body behind the new head. The last cell moves away, unless the
 // snake is growing.
-fn tail_kept(snake: Snake): List<Position> = {
+fn tail_kept(snake: Snake): List<Position> {
   if snake.growing > 0 {
     snake.body
   }
@@ -70,4 +74,6 @@ fn tail_kept(snake: Snake): List<Position> = {
 }
 
 @export
-fn grow(snake: Snake): Snake = snake with { growing: min(snake.growing + GROWTH, 9) }
+fn grow(snake: Snake): Snake {
+  { ..snake, growing: min(snake.growing + GROWTH, 9) }
+}

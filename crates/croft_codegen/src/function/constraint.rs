@@ -75,7 +75,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             // `Holds: names: each value must satisfy Range(0, 5)`.
             let what = format!("{what}: {named}");
 
-            if let Some(constraint) = &argument.constraint {
+            for constraint in &argument.constraints {
                 self.check_constraint(&inner_value, &inner, constraint, &what);
             }
 
@@ -662,7 +662,7 @@ fn literal(number: i64, original: &croft_syntax::ast::Expr) -> croft_syntax::ast
 /// Whether `ty`'s own constraint, or one on any type argument inside it,
 /// is there to check.
 pub fn has_constraint(ty: &TypeExpr) -> bool {
-    ty.constraint.is_some() || ty.arguments.iter().any(has_constraint)
+    !ty.constraints.is_empty() || ty.arguments.iter().any(has_constraint)
 }
 
 /// Whether any type argument inside `ty` has a constraint of its own.

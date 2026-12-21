@@ -119,7 +119,7 @@ pub fn renumber(
 /// `ty`, however deep.
 fn in_type_constraints(ty: &mut croft_syntax::ast::TypeExpr, each: &mut dyn FnMut(&mut Expr)) {
     for argument in &mut ty.arguments {
-        if let Some(constraint) = &mut argument.constraint {
+        for constraint in &mut argument.constraints {
             constraint.arguments.iter_mut().for_each(&mut *each);
 
             if let Some(error) = &mut constraint.error {

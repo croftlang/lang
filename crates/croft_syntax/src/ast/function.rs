@@ -26,8 +26,6 @@ pub struct FunctionDecl {
     pub parameters: Option<Vec<Parameter>>,
     pub return_type: Option<TypeExpr>,
     pub return_constraints: Vec<ConstraintUse>,
-    /// The contract lines, such as `from != to`: constraints without a name.
-    pub preconditions: Vec<Expr>,
     /// The ports the body calls. Nothing writes these: analysis fills them
     /// in from the port functions the body calls by name.
     pub calls: Vec<CalledPort>,
@@ -70,7 +68,7 @@ pub struct PortDecl {
     pub operations: Vec<FunctionDecl>,
 }
 
-/// `channel Orders: Order where Length(0, 8)`: a queue of values tasks
+/// `channel orders: Order & Length(0, 8)`: a queue of values tasks
 /// pass to each other, holding at most as many as its `Length` says.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChannelDecl {

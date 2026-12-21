@@ -7,7 +7,15 @@ use crate::span::Diagnostic;
 use crate::token::TokenKind;
 
 /// Each removed declaration, and what to write instead.
-const REMOVED_DECLARATIONS: [(&str, &str); 15] = [
+const REMOVED_DECLARATIONS: [(&str, &str); 17] = [
+    (
+        "value",
+        "write `struct` instead, as in `struct Booking { ... }` or `struct Pence: Int & Range(0, 999)`",
+    ),
+    (
+        "error",
+        "errors are ordinary structs and enums, so write `struct` instead, as in `struct Overbooked { requested: Int }`",
+    ),
     ("context", "start the file with `module name`"),
     (
         "domain",
@@ -30,11 +38,11 @@ const REMOVED_DECLARATIONS: [(&str, &str); 15] = [
         "signature",
         "write a `fn` with no body and `@signature` above it",
     ),
-    ("aggregate", "use a `value` and functions"),
-    ("entity", "use a `value`"),
+    ("aggregate", "use a `struct` and functions"),
+    ("entity", "use a `struct`"),
     (
         "identity",
-        "use a `value` with one field, such as `value RoomId: Int where Range(1, 20)`",
+        "use a `struct` with one value, such as `struct RoomId: Int & Range(1, 20)`",
     ),
     ("factory", "use a `fn` that gives back the new value"),
     ("command", "use a `fn` that gives back the changed value"),
