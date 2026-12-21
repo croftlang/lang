@@ -3,8 +3,6 @@ module text_screen
 
 import { Tile } from snake
 
-import { tile } from snake
-
 @adapter(snake.clear)
 fn clear() = native text_clear()
 
