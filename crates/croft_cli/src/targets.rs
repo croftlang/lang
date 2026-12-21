@@ -151,9 +151,10 @@ pub fn target_program<'p>(
 /// targets. Each target is checked on a thread of its own. A rule about
 /// one place in the source is reported there; one about the whole program,
 /// such as the stack, at the target's name in `croft.toml`, or at the
-/// first context when there's no croft.toml. A target with no `main` has
-/// nothing to run, so only the rules that read the program are applied to
-/// it: checking doesn't need a `main`, and building says to add one.
+/// first context when there's no croft.toml. A target with no `main`, and
+/// no `fn main()` in the root module, has nothing to run, so only the rules
+/// that read the program are applied to it: checking doesn't need a `main`,
+/// and building says to add one.
 pub fn diagnostics(program: &Program, only: Option<&str>, rules: Rules) -> Vec<Diagnostic> {
     let Some(manifest) = &program.manifest else {
         return Vec::new();
@@ -171,9 +172,9 @@ pub fn diagnostics(program: &Program, only: Option<&str>, rules: Rules) -> Vec<D
             .map(|target| {
                 let name = target.name.name.as_str();
 
-                let rules = match target.main {
-                    Some(_) => rules,
-                    None => Rules::WithoutC,
+                let rules = match starts(program, target) {
+                    true => rules,
+                    false => Rules::WithoutC,
                 };
 
                 // As much stack as the main thread has, so code nested as
@@ -204,6 +205,19 @@ pub fn diagnostics(program: &Program, only: Option<&str>, rules: Rules) -> Vec<D
             })
         })
         .collect()
+}
+
+/// Whether `target` has somewhere to start: its `main`, or else a `fn
+/// main()` in the root module.
+fn starts(program: &Program, target: &TargetConfig) -> bool {
+    if target.main.is_some() {
+        return true;
+    }
+
+    let root = croft_analysis::packages::root_module(program.manifest.as_ref());
+
+    (program.contexts.get(&root))
+        .is_some_and(|module| module.functions.iter().any(|f| f.name.name == "main"))
 }
 
 /// Where a rule about the whole program on `target` is reported: the
