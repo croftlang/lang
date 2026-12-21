@@ -24,13 +24,6 @@ context Count {
     fn run(): Int = down(10)
   }
 }
-
-domain Counter {
-  contexts { Count }
-  import { Start } from Count
-} = {
-  let left = Start.run()
-}
 ";
 
 /// A program whose notes only ever hold literals, so a size hint can
@@ -57,13 +50,6 @@ context Notes {
     fn run(): Int = note_for(3).text.length()
   }
 }
-
-domain Notebook {
-  contexts { Notes }
-  import { Start } from Notes
-} = {
-  let left = Start.run()
-}
 ";
 
 /// A `croft.toml` with a target that has `memory`, laid out as a Z80, and
@@ -73,12 +59,14 @@ const MANIFEST: &str = "\
 name = \"counter\"
 
 [target.small]
+main = \"Start.run\"
 memory = 32000
 pointer_size = 2
 alignment = 1
 struct_alignment = 1
 
 [target.desktop]
+main = \"Start.run\"
 ";
 
 /// Writes a project with one source file, `app.croft`, and `croft.toml` to

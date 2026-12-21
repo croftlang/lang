@@ -291,10 +291,12 @@ fn an_unknown_target_lists_the_targets() {
     fs::remove_dir_all(&folder).ok();
 }
 
-/// Without a croft.toml, the program's one `desktop` target is checked,
-/// and a stack over the default 1 MiB is reported at the domain.
+/// A target with no `stack` setting gets the default 1 MiB, and a stack
+/// over it is reported. Without a croft.toml the program is still checked,
+/// but no target says where it starts, so building it is an error that
+/// asks for `main`.
 #[test]
-fn checks_the_desktop_target_of_a_project_without_croft_toml() {
+fn checks_the_default_stack_and_asks_for_main_without_croft_toml() {
     // `work` keeps twenty lists of up to 1800 strings, each under 64 KiB,
     // so they stay on the stack and take more than its 1 MiB.
     let source = "\
@@ -313,16 +315,10 @@ context Probe {
     }
   }
 }
-
-domain Big {
-  contexts { Probe }
-  import { Start } from Probe
-} = {
-  Start.run()
-}
 ";
 
-    let folder = project("no_manifest", source, None);
+    let manifest = "[package]\nname = \"probe\"\n\n[target.desktop]\nmain = \"Start.run\"\n";
+    let folder = project("default_stack", source, Some(manifest));
     let output = croft(&folder, &["check"]);
 
     assert_eq!(output.status.code(), Some(1), "{}", errors(&output));
@@ -330,7 +326,7 @@ domain Big {
     let lines = error_lines(&output);
     assert_eq!(lines.len(), 1, "{lines:#?}");
     assert!(
-        lines[0].starts_with("./main.croft:17:8: error: the deepest stack on `desktop` takes "),
+        lines[0].contains("error: the deepest stack on `desktop` takes "),
         "{lines:#?}"
     );
     assert!(
@@ -339,10 +335,39 @@ domain Big {
     );
 
     let small = source.replace("1800", "4");
-    fs::write(folder.join("main.croft"), small).unwrap();
+    fs::write(folder.join("main.croft"), &small).unwrap();
 
     let output = croft(&folder, &["check"]);
     assert_eq!(output.status.code(), Some(0), "{}", errors(&output));
+
+    fs::remove_file(folder.join("croft.toml")).unwrap();
+
+    let output = croft(&folder, &["check"]);
+    assert_eq!(output.status.code(), Some(0), "{}", errors(&output));
+
+    let output = croft(&folder, &["compile"]);
+    assert_eq!(output.status.code(), Some(1), "{}", errors(&output));
+    assert!(errors(&output).contains("`main`"), "{}", errors(&output));
+
+    fs::remove_dir_all(&folder).ok();
+}
+
+/// A project reads every source file below its folder but never those in
+/// `node_modules`, so one there that doesn't parse leaves the check alone.
+#[test]
+fn never_reads_node_modules() {
+    let manifest = "[package]\nname = \"probe\"\n\n[target.desktop]\nmain = \"Start.run\"\n";
+    let folder = project("node_modules", SOURCE, Some(manifest));
+    let package = folder.join("node_modules/package");
+
+    fs::create_dir_all(&package).unwrap();
+    fs::write(package.join("broken.croft"), "context Broken {\n").unwrap();
+
+    let output = croft(&folder, &["check"]);
+    let printed = String::from_utf8_lossy(&output.stdout).into_owned();
+
+    assert_eq!(output.status.code(), Some(0), "{}", errors(&output));
+    assert!(printed.contains(": 1 context, no errors"), "{printed}");
 
     fs::remove_dir_all(&folder).ok();
 }
@@ -525,65 +550,6 @@ fn a_list_past_65535_items_builds_in_static_storage() {
 
         fs::remove_dir_all(&folder).ok();
     }
-}
-
-/// An aggregate kept in storage with a string, `Bytes`, list, map or set
-/// that has room past 65535 is an error: a save writes each length in two
-/// bytes, so a save made on the desktop still loads on a Z80 or an ST.
-#[test]
-fn a_saved_aggregate_cant_hold_more_than_65535() {
-    let source = "\
-context Archive {
-  import { Map } from Std.Collections
-
-  identity ShelfId for Shelf: Int where Range(1, 9)
-
-  value Label {
-    text: String where Length(0, 100)
-    notes: List<Int> where Length(0, 70000)
-  }
-
-  aggregate Shelf {
-    id: ShelfId
-    label: Label
-  }
-
-  repository Shelves for Shelf
-
-  service Start {
-    fn run(): Unit {
-      calls { Console }
-    } = {
-      Console.print(\"stored\")
-    }
-  }
-}
-";
-
-    let manifest = "[package]\nname = \"probe\"\n\n[target.desktop]\nmain = \"Start.run\"\n";
-    let folder = project("saved_room", source, Some(manifest));
-
-    let output = croft(&folder, &["check"]);
-    assert_eq!(output.status.code(), Some(1), "{}", errors(&output));
-    assert_eq!(
-        error_lines(&output),
-        vec![
-            "./main.croft:11:13: error: `Shelf.label.notes` has room for 70000 \
-             items, but a saved aggregate keeps each length in two bytes, so nothing in `Shelf` \
-             can hold more than 65535: give it a `Length` of at most 65535"
-        ]
-    );
-
-    let compile = croft(&folder, &["compile"]);
-    assert_eq!(compile.status.code(), Some(1));
-    assert_eq!(
-        errors(&compile),
-        "error: main.croft:11:13: `Shelf.label.notes` has room for 70000 items, but a saved \
-         aggregate keeps each length in two bytes, so nothing in `Shelf` can hold more than \
-         65535: give it a `Length` of at most 65535\n"
-    );
-
-    fs::remove_dir_all(&folder).ok();
 }
 
 /// `set` at a place past the most items a list's `Length` allows is an

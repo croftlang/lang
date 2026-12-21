@@ -42,21 +42,11 @@ context Till {
     }
   }
 }
-
-domain Shop {
-  contexts {
-    Till uses Money.Pricing
-  }
-
-  import { Checkout } from Till
-} = {
-  Checkout.run()
-}
 ";
 
 /// The shop's `croft.toml`, using `money` from `path`.
 fn shop_manifest(path: &str) -> String {
-    format!("[package]\nname = \"shop\"\n\n[dependencies]\nmoney = {{ path = \"{path}\" }}\n\n[target.desktop]\n")
+    format!("[package]\nname = \"shop\"\n\n[dependencies]\nmoney = {{ path = \"{path}\" }}\n\n[target.desktop]\nmain = \"Till.Checkout.run\"\n")
 }
 
 /// A fresh folder holding `shop` and the package at `money_folder` inside
@@ -144,7 +134,7 @@ fn reads_a_package_inside_the_project_once() {
     let (out, errors) = printed(&checked);
 
     assert!(checked.status.success(), "{errors}");
-    assert!(out.contains("domain Shop with 3 contexts"), "{out}");
+    assert!(out.contains(": 3 contexts, no errors"), "{out}");
 
     fs::remove_dir_all(root).ok();
 }

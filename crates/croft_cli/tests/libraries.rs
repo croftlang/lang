@@ -10,7 +10,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-/// A domain that prints the number a native adapter reads from the library.
+/// A service that prints the number a native adapter reads from the library.
 const SOURCE: &str = "\
 context Greeting {
   export { Read }
@@ -26,20 +26,14 @@ context Greeting {
   service Read {
     export { run }
 
-    fn run(): Int {
-      calls { Greeter }
-    } = Greeter.number()
+    fn run(): Unit {
+      calls { Greeter, Console }
+    } = {
+      let number = Greeter.number()
+
+      Console.print(\"{number}\")
+    }
   }
-}
-
-domain Greetings {
-  contexts { Greeting }
-  import { Read } from Greeting
-  calls { Console }
-} = {
-  let number = Read.run()
-
-  Console.print(\"{number}\")
 }
 ";
 
@@ -70,7 +64,7 @@ fn project(name: &str, settings: &str) -> Option<PathBuf> {
     fs::write(
         folder.join("croft.toml"),
         format!(
-            "[package]\nname = \"greetings\"\n\n[target.desktop]\nnative = [\"greet.c\"]\n{settings}\n\n[target.desktop.adapters]\nGreeter = \"NativeGreeter\"\n"
+            "[package]\nname = \"greetings\"\n\n[target.desktop]\nmain = \"Greeting.Read.run\"\nnative = [\"greet.c\"]\n{settings}\n\n[target.desktop.adapters]\nGreeter = \"NativeGreeter\"\n"
         ),
     )
     .unwrap();

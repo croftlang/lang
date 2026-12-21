@@ -6,12 +6,13 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::{Command, Output};
 
-/// A `croft.toml` with one target, `desktop`.
+/// A `croft.toml` with one target, `desktop`, which starts at `Start.run`.
 const MANIFEST: &str = "\
 [package]
 name = \"greeting\"
 
 [target.desktop]
+main = \"Start.run\"
 ";
 
 /// A `croft.toml` with two targets.
@@ -20,34 +21,10 @@ const TWO_TARGETS: &str = "\
 name = \"greeting\"
 
 [target.desktop]
+main = \"Start.run\"
 
 [target.spectrum]
-";
-
-/// A port the domain calls, with no adapter.
-const KEYBOARD: &str = "\
-context Game {
-  export { Read }
-
-  port Keyboard {
-    fn pressed(): Int
-  }
-
-  service Read {
-    export { run }
-
-    fn run(): Int {
-      calls { Keyboard }
-    } = Keyboard.pressed()
-  }
-}
-
-domain Arcade {
-  contexts { Game }
-  import { Read } from Game
-} = {
-  let pressed = Read.run()
-}
+main = \"Start.run\"
 ";
 
 /// A context with nothing to run.
@@ -57,44 +34,31 @@ context Sums {
 }
 ";
 
-/// A domain that prints a greeting through `Console`.
+/// A program that prints a greeting through `Console`.
 const HELLO: &str = "\
 context Greeter {
-  export { greet }
-
   fn greet(): String where Length(0, 12) = {
     \"Hello, World\"
   }
-}
 
-domain Application {
-  contexts { Greeter }
-  import { greet } from Greeter
-  calls { Console }
-} = {
-  Console.print(greet())
+  service Start {
+    fn run(): Unit {
+      calls { Console }
+    } = {
+      Console.print(greet())
+    }
+  }
 }
 ";
 
-/// A domain whose body fails, so the program exits with 1.
+/// A program whose main operation fails, so it exits with 1.
 const FAILING: &str = "\
 context Shop {
-  export { Open }
-
   error Closed
 
-  service Open {
-    export { run }
-
+  service Start {
     fn run(): Result<Unit, Closed> = Err(Closed)
   }
-}
-
-domain Market {
-  contexts { Shop }
-  import { Open } from Shop
-} = {
-  Open.run()?
 }
 ";
 
@@ -102,13 +66,9 @@ domain Market {
 /// the sixth, when `half` gives back 3.
 const STOPPING: &str = "\
 context Counting {
-  export { Count }
-
   fn half(n: Int): Int where Range(0, 2) = n / 2
 
-  service Count {
-    export { run }
-
+  service Start {
     fn run(): Unit {
       calls { Console }
     } = {
@@ -120,13 +80,6 @@ context Counting {
     }
   }
 }
-
-domain Application {
-  contexts { Counting }
-  import { Count } from Counting
-} = {
-  Count.run()
-}
 ";
 
 /// A `croft.toml` whose desktop target fills `Keyboard` with native C.
@@ -135,18 +88,17 @@ const NATIVE_MANIFEST: &str = "\
 name = \"arcade\"
 
 [target.desktop]
+main = \"Start.run\"
 native = [\"keys.c\"]
 
 [target.desktop.adapters]
 Keyboard = \"NativeKeyboard\"
 ";
 
-/// The domain from `KEYBOARD`, with an adapter calling a native function, and
-/// a line printed once the key is read.
+/// A port with an adapter calling a native function, and a line printed
+/// once the key is read.
 const NATIVE_KEYBOARD: &str = "\
 context Game {
-  export { Read }
-
   port Keyboard {
     fn pressed(): Int
   }
@@ -155,23 +107,15 @@ context Game {
     fn pressed() = native read_key()
   }
 
-  service Read {
-    export { run }
+  service Start {
+    fn run(): Unit {
+      calls { Keyboard, Console }
+    } = {
+      let pressed = Keyboard.pressed()
 
-    fn run(): Int {
-      calls { Keyboard }
-    } = Keyboard.pressed()
+      Console.print(\"Read a key\")
+    }
   }
-}
-
-domain Arcade {
-  contexts { Game }
-  import { Read } from Game
-  calls { Console }
-} = {
-  let pressed = Read.run()
-
-  Console.print(\"Read a key\")
 }
 ";
 
@@ -368,24 +312,6 @@ fn runs_the_only_target_without_being_told() {
 }
 
 #[test]
-fn runs_a_project_without_a_croft_toml_on_desktop() {
-    if !has_c_compiler() {
-        return;
-    }
-
-    let folder = project_with("no_manifest", HELLO, None);
-    let ran = croft_run(&folder, &[]);
-
-    assert!(ran.status.success(), "{}", errors(&ran));
-    assert_eq!(String::from_utf8_lossy(&ran.stdout), "Hello, World\n");
-
-    // Named after `domain Application`.
-    let program = format!("application{}", std::env::consts::EXE_SUFFIX);
-    assert!(folder.join("target/croft/desktop").join(program).is_file());
-    fs::remove_dir_all(folder).ok();
-}
-
-#[test]
 fn runs_a_file_with_the_croft_toml_beside_it() {
     if !has_c_compiler() {
         return;
@@ -396,23 +322,9 @@ fn runs_a_file_with_the_croft_toml_beside_it() {
 
     assert!(ran.status.success(), "{}", errors(&ran));
 
-    // Named by the `croft.toml`, not the domain.
+    // Named by the `croft.toml`.
     let program = format!("greeting{}", std::env::consts::EXE_SUFFIX);
     assert!(folder.join("target/croft/desktop").join(program).is_file());
-    fs::remove_dir_all(folder).ok();
-}
-
-#[test]
-fn says_when_an_error_comes_from_the_default_croft_toml() {
-    let folder = project_with("default_error", KEYBOARD, None);
-    let checked = croft("check", &folder, &[]);
-
-    assert!(!checked.status.success());
-
-    let expected = "error: target `desktop` has no adapter for port `Keyboard`\n  \
-                    note: there is no croft.toml, so the program runs its domain on one \
-                    `desktop` target with no adapters; add a croft.toml to change that";
-    assert!(errors(&checked).contains(expected), "{}", errors(&checked));
     fs::remove_dir_all(folder).ok();
 }
 
@@ -423,13 +335,10 @@ fn checks_contexts_with_nothing_to_run_but_does_not_run_them() {
     let checked = croft("check", &folder, &[]);
     assert!(checked.status.success(), "{}", errors(&checked));
 
+    // With no croft.toml, no target says which operation to start at.
     let ran = croft_run(&folder, &[]);
     assert!(!ran.status.success());
-    assert!(
-        errors(&ran).contains("there is nothing to run: declare a `domain`"),
-        "{}",
-        errors(&ran)
-    );
+    assert!(errors(&ran).contains("`main`"), "{}", errors(&ran));
 
     fs::remove_dir_all(folder).ok();
 }
@@ -503,7 +412,7 @@ fn builds_for_speed_or_size_as_the_target_says() {
         return;
     }
 
-    let manifest = "[package]\nname = \"greeting\"\n\n[target.fast]\noptimise = \"speed\"\n\n[target.small]\noptimise = \"size\"\n";
+    let manifest = "[package]\nname = \"greeting\"\n\n[target.fast]\nmain = \"Start.run\"\noptimise = \"speed\"\n\n[target.small]\nmain = \"Start.run\"\noptimise = \"size\"\n";
     let folder = project_with("optimise", HELLO, Some(manifest));
 
     // A compiler that writes each command it is given to a log, then runs `cc`.

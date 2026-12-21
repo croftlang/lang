@@ -44,16 +44,6 @@ context Till {
     }
   }
 }
-
-domain Shop {
-  contexts {
-    Till uses Money.Pricing
-  }
-
-  import { Checkout } from Till
-} = {
-  Checkout.run()
-}
 ";
 
 /// Whether git and a C compiler are installed.
@@ -93,7 +83,7 @@ fn workspace(name: &str) -> PathBuf {
     fs::write(shop.join("shop.croft"), SHOP).unwrap();
     fs::write(
         shop.join("croft.toml"),
-        "[package]\nname = \"shop\"\n\n[target.desktop]\n",
+        "[package]\nname = \"shop\"\n\n[target.desktop]\nmain = \"Till.Checkout.run\"\n",
     )
     .unwrap();
 
@@ -186,7 +176,7 @@ fn adds_a_package_and_builds_from_the_cache() {
     let manifest = fs::read_to_string(shop.join("croft.toml")).unwrap();
     assert!(
         manifest.ends_with(&format!(
-            "[dependencies]\nmoney = {{ git = \"{}\", version = \"0.1.0\" }}\n\n[target.desktop]\n",
+            "[dependencies]\nmoney = {{ git = \"{}\", version = \"0.1.0\" }}\n\n[target.desktop]\nmain = \"Till.Checkout.run\"\n",
             address(&money)
         )),
         "{manifest}"
