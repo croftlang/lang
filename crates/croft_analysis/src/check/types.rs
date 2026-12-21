@@ -98,8 +98,21 @@ impl<'a> Checker<'a> {
     /// A written type names a type, with as many type arguments as it takes.
     /// With `generic`, a type parameter such as `T` is a type too.
     pub(super) fn check_type(&mut self, scope: &Scope<'a>, ty: &TypeExpr, generic: bool) {
+        self.check_type_reading(scope, ty, generic, false);
+    }
+
+    /// `check_type`, for a type written in a body when `in_body`, such as
+    /// on a `let`: its type arguments' constraints can read the body's
+    /// names, so the body checks their arguments instead.
+    pub(super) fn check_type_reading(
+        &mut self,
+        scope: &Scope<'a>,
+        ty: &TypeExpr,
+        generic: bool,
+        in_body: bool,
+    ) {
         for (index, argument) in ty.arguments.iter().enumerate() {
-            self.check_type(scope, argument, generic);
+            self.check_type_reading(scope, argument, generic, in_body);
 
             // An error is checked where it's made, by its own fields.
             if index == 1 && ty.path.text() == "Result" {
@@ -116,7 +129,7 @@ impl<'a> Checker<'a> {
                 }
             }
 
-            self.check_argument_constraint(scope, argument);
+            self.check_argument_constraint(scope, argument, in_body);
         }
 
         let name = type_name(&ty.path);
@@ -307,8 +320,8 @@ impl<'a> Checker<'a> {
     /// A type argument's own constraints, `Length(0, 8)` in `List<String &
     /// Length(0, 8)>`, each name a constraint, take the right arguments and
     /// check values of the argument's type. Their arguments read only
-    /// constants, as a field's do.
-    fn check_argument_constraint(&mut self, scope: &Scope<'a>, argument: &TypeExpr) {
+    /// constants, as a field's do, unless the type is written `in_body`.
+    fn check_argument_constraint(&mut self, scope: &Scope<'a>, argument: &TypeExpr, in_body: bool) {
         for constraint in &argument.constraints {
             self.check_constraint_use(scope, constraint);
 
@@ -321,6 +334,10 @@ impl<'a> Checker<'a> {
                 );
 
                 self.error(message, error.span);
+            }
+
+            if in_body {
+                continue;
             }
 
             let ty = self.lower_type(scope, argument);

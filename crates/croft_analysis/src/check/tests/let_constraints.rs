@@ -184,3 +184,20 @@ fn a_let_constraint_reads_the_known_values_of_names_before_it() {
         "`left` is set to `12`, which breaks `Range(low, 9)`, with `low` as `3`",
     );
 }
+
+/// An item's constraint on a `let`'s list can read the body's names.
+#[test]
+fn an_item_constraint_on_a_let_reads_a_local() {
+    let source = "module counting\n\
+                  constraint AtLeast(value: Int, low: Int) { value >= low }\n\
+                  fn count(number: Int): Int {\n  let low: List<Int & AtLeast(number)> = [1, 2]\n  low.length()\n}\n";
+
+    assert_eq!(errors(source), Vec::<String>::new());
+
+    assert_error(
+        "module counting\n\
+         constraint AtLeast(value: Int, low: Int) { value >= low }\n\
+         struct Kept { all: List<Int & AtLeast(number)> & Length(0, 4) }\n",
+        "can't find `number` here",
+    );
+}

@@ -235,9 +235,32 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
     }
 
     /// A type written in a body, such as on a `let`, reported if it is wrong.
+    /// Its type arguments' constraints can read the body's names, as in
+    /// `let low: List<Int & AtLeast(number)> = [1, 2]`.
     fn lower_written(&mut self, written: &TypeExpr) -> Type {
-        self.checker.check_type(&self.scope, written, false);
+        self.checker
+            .check_type_reading(&self.scope, written, false, true);
+
+        self.check_argument_constraints(written);
         self.checker.lower_type(&self.scope, written)
+    }
+
+    /// The arguments of each constraint on `written`'s type arguments,
+    /// however deep, which can read the body's names.
+    fn check_argument_constraints(&mut self, written: &TypeExpr) {
+        for argument in &written.arguments {
+            self.check_argument_constraints(argument);
+
+            if argument.constraints.is_empty() {
+                continue;
+            }
+
+            let ty = self.checker.lower_type(&self.scope, argument);
+
+            for constraint in &argument.constraints {
+                self.check_arguments_of(constraint, &ty);
+            }
+        }
     }
 
     /// Whether `value`, already checked, calls the built-in `debug` or
