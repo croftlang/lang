@@ -1,49 +1,48 @@
 // Waiting for a time with Clock.wait, and measuring with Clock.elapsed.
-context Probe {
-  service Start {
-    calls { Console }
-    calls { Clock } from Std.Time
+module probe
+service Start {
+  calls { Console }
+  calls { Clock } from std.time
 
-    // Three tasks wait for different times. They take turns while they
-    // wait, so the shortest wait finishes first, and the whole run takes
-    // about as long as the longest wait, not all three added up.
-    fn run() = {
-      let started = Clock.elapsed()
-      spawn sleep("slow", 300)
-      spawn sleep("fast", 100)
-      spawn sleep("middle", 200)
-      wait_for_tasks()
-      let took = Clock.elapsed() - started
-      if took >= 300 && took < 590 {
-        Console.print("took about as long as the longest wait")
-      }
+  // Three tasks wait for different times. They take turns while they
+  // wait, so the shortest wait finishes first, and the whole run takes
+  // about as long as the longest wait, not all three added up.
+  fn run() = {
+    let started = Clock.elapsed()
+    spawn sleep("slow", 300)
+    spawn sleep("fast", 100)
+    spawn sleep("middle", 200)
+    wait_for_tasks()
+    let took = Clock.elapsed() - started
+    if took >= 300 && took < 590 {
+      Console.print("took about as long as the longest wait")
     }
+  }
 
-    // Code outside the tasks waits longer than they do, and they finish
-    // first.
-    fn outside() = {
-      spawn sleep("task", 100)
-      Clock.wait(250)
-      Console.print("outside")
-    }
+  // Code outside the tasks waits longer than they do, and they finish
+  // first.
+  fn outside() = {
+    spawn sleep("task", 100)
+    Clock.wait(250)
+    Console.print("outside")
+  }
 
-    // With no tasks, the program just waits.
-    fn alone() = {
-      let started = Clock.elapsed()
-      Clock.wait(120)
-      if Clock.elapsed() - started >= 120 {
-        Console.print("waited")
-      }
+  // With no tasks, the program just waits.
+  fn alone() = {
+    let started = Clock.elapsed()
+    Clock.wait(120)
+    if Clock.elapsed() - started >= 120 {
+      Console.print("waited")
     }
+  }
 
-    // An operation that spawns waits for its tasks when it ends.
-    fn wait_for_tasks() = {
-      spawn sleep("first", 0)
-    }
+  // An operation that spawns waits for its tasks when it ends.
+  fn wait_for_tasks() = {
+    spawn sleep("first", 0)
+  }
 
-    fn sleep(name: String, milliseconds: Int where Range(0, 1000)) = {
-      Clock.wait(milliseconds)
-      Console.print(name)
-    }
+  fn sleep(name: String, milliseconds: Int where Range(0, 1000)) = {
+    Clock.wait(milliseconds)
+    Console.print(name)
   }
 }

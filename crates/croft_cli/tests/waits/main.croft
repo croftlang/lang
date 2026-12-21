@@ -1,71 +1,70 @@
 // Tasks and code outside them waiting on a socket: here a pipe, whose
 // native functions wait through the scheduler.
-context Probe {
-  // One end of a pipe to write numbers to, and one to read them from.
-  port Pipe {
-    fn read(): Int
-    fn write(number: Int): Unit
-    // Has another process write `number` a little later.
-    fn write_later(number: Int): Unit
+module probe
+// One end of a pipe to write numbers to, and one to read them from.
+port Pipe {
+  fn read(): Int
+  fn write(number: Int): Unit
+  // Has another process write `number` a little later.
+  fn write_later(number: Int): Unit
+}
+
+adapter NativePipe for Pipe {
+  fn read() = native pipe_read()
+  fn write(number) = native pipe_write(number)
+  fn write_later(number) = native pipe_write_later(number)
+}
+
+service Start {
+  calls { Console, Pipe }
+
+  // The reader gives up its turn while the pipe is empty, so the writer
+  // runs.
+  fn run() = {
+    spawn reader()
+    spawn writer()
   }
 
-  adapter NativePipe for Pipe {
-    fn read() = native pipe_read()
-    fn write(number) = native pipe_write(number)
-    fn write_later(number) = native pipe_write_later(number)
+  // Code outside the tasks gives them turns while it waits.
+  fn outside() = {
+    spawn writer()
+    Console.print("read " + Pipe.read().to_string())
   }
 
-  service Start {
-    calls { Console, Pipe }
+  // Every task waits until the other process writes.
+  fn later() = {
+    Pipe.write_later(9)
+    spawn reader()
+  }
 
-    // The reader gives up its turn while the pipe is empty, so the writer
-    // runs.
-    fn run() = {
-      spawn reader()
-      spawn writer()
-    }
+  // A task that waits on the pipe two operations down.
+  fn helped() = {
+    spawn deep_reader()
+    spawn writer()
+  }
 
-    // Code outside the tasks gives them turns while it waits.
-    fn outside() = {
-      spawn writer()
-      Console.print("read " + Pipe.read().to_string())
-    }
+  fn deep_reader() = {
+    Console.print("waiting")
+    let number = read_through()
+    Console.print("read " + number.to_string())
+  }
 
-    // Every task waits until the other process writes.
-    fn later() = {
-      Pipe.write_later(9)
-      spawn reader()
-    }
+  fn read_through(): Int = read_one() * 2
 
-    // A task that waits on the pipe two operations down.
-    fn helped() = {
-      spawn deep_reader()
-      spawn writer()
-    }
+  fn read_one(): Int = {
+    Console.print("reading")
+    Pipe.read()
+  }
 
-    fn deep_reader() = {
-      Console.print("waiting")
-      let number = read_through()
-      Console.print("read " + number.to_string())
-    }
+  fn reader() = {
+    Console.print("waiting")
+    Console.print("read " + Pipe.read().to_string())
+  }
 
-    fn read_through(): Int = read_one() * 2
-
-    fn read_one(): Int = {
-      Console.print("reading")
-      Pipe.read()
-    }
-
-    fn reader() = {
-      Console.print("waiting")
-      Console.print("read " + Pipe.read().to_string())
-    }
-
-    fn writer() = {
-      Console.print("one")
-      Console.print("two")
-      Pipe.write(7)
-      Console.print("wrote")
-    }
+  fn writer() = {
+    Console.print("one")
+    Console.print("two")
+    Pipe.write(7)
+    Console.print("wrote")
   }
 }
