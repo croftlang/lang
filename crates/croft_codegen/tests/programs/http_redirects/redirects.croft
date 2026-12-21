@@ -39,8 +39,3 @@ context Fetch {
         }
     }
 }
-
-domain Program {
-    contexts { Fetch }
-    import { Talk } from Fetch
-} = Talk.run()?

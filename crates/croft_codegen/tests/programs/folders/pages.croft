@@ -22,8 +22,3 @@ context Pages {
         }
     }
 }
-
-domain Program {
-    contexts { Pages }
-    import { Show } from Pages
-} = Show.run()?

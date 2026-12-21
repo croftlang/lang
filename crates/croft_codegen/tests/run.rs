@@ -41,7 +41,7 @@ fn writes_c_names_in_ascii() {
     fs::remove_dir_all(output).ok();
 }
 
-/// A domain calling one function, printing through the built-in `Console`.
+/// A program calling one function, printing through the built-in `Console`.
 #[test]
 fn prints_through_the_console() {
     if !has_c_compiler() {
@@ -870,133 +870,6 @@ fn fails_instead_of_cutting_paths_and_arguments_short() {
     fs::remove_dir_all(output).ok();
 }
 
-/// A shelf saved through FileStorage comes back the same, a missing one is
-/// `NotFound`, and a damaged file is `StorageDamaged`.
-#[test]
-fn saves_and_finds_aggregates_in_files() {
-    if !has_c_compiler() {
-        return;
-    }
-
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/storage");
-    let output = generate(&source, "test", "storage");
-
-    let built = compile(
-        &output,
-        &[
-            "croft_runtime.c",
-            "croft_files.c",
-            "program.c",
-            "-o",
-            "program",
-        ],
-    );
-
-    assert!(
-        built.status.success(),
-        "{}",
-        String::from_utf8_lossy(&built.stderr)
-    );
-
-    let ran = std::process::Command::new(output.join("program"))
-        .current_dir(&output)
-        .output()
-        .expect("it runs");
-
-    assert_eq!(String::from_utf8_lossy(&ran.stdout), "ok\n");
-    assert!(ran.status.success());
-    fs::remove_dir_all(output).ok();
-}
-
-/// A saved file changed so that a number no longer fits its field, a tag
-/// names no variant, a flag is neither true nor false, or a constraint or
-/// invariant is broken loads as `StorageDamaged`.
-#[test]
-fn finds_damaged_aggregates_in_files() {
-    if !has_c_compiler() {
-        return;
-    }
-
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/damaged_storage");
-
-    let target = "test";
-    let output = generate(&source, "test", "damaged_storage");
-
-    let built = compile(
-        &output,
-        &[
-            "croft_runtime.c",
-            "croft_files.c",
-            "program.c",
-            "-o",
-            "program",
-        ],
-    );
-
-    assert!(
-        built.status.success(),
-        "{}",
-        String::from_utf8_lossy(&built.stderr)
-    );
-
-    let ran = std::process::Command::new(output.join("program"))
-        .current_dir(&output)
-        .output()
-        .expect("it runs");
-
-    assert_eq!(
-        String::from_utf8_lossy(&ran.stdout),
-        "ok\n",
-        "{target}: {}",
-        String::from_utf8_lossy(&ran.stderr)
-    );
-    assert!(ran.status.success());
-    fs::remove_dir_all(output).ok();
-}
-
-/// A key longer than the 8 characters a key holds stops the program,
-/// instead of being cut short into another aggregate's key.
-#[test]
-fn stops_on_a_key_too_long_to_keep() {
-    if !has_c_compiler() {
-        return;
-    }
-
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/storage_keys");
-
-    let target = "test";
-    let output = generate(&source, target, "storage_keys");
-    let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
-
-    assert!(
-        built.status.success(),
-        "{}",
-        String::from_utf8_lossy(&built.stderr)
-    );
-
-    let run = |arguments: &[&str]| {
-        std::process::Command::new(output.join("program"))
-            .args(arguments)
-            .output()
-            .expect("it runs")
-    };
-
-    let fits = run(&[]);
-    assert_eq!(String::from_utf8_lossy(&fits.stdout), "1\n", "{target}");
-    assert!(fits.status.success(), "{target}");
-
-    let too_long = run(&["long"]);
-    assert_eq!(String::from_utf8_lossy(&too_long.stdout), "", "{target}");
-    assert_eq!(
-            String::from_utf8_lossy(&too_long.stderr),
-            "a key for `Boards` is longer than 8 characters: give `BoardId` a `Range` with fewer digits\n",
-            "{target}"
-        );
-    assert_eq!(too_long.status.code(), Some(1), "{target}");
-
-    fs::remove_dir_all(output).ok();
-}
-
 /// `Files.write` never replaces a file already at its temporary name,
 /// writes through a symbolic link to the file it points to, leaving the
 /// link, and keeps the old file's permissions.
@@ -1225,25 +1098,20 @@ fn copies_files_safely_onto_others() {
 }
 
 #[test]
-fn keeps_aggregates_through_adapters_of_the_programs_own() {
-    run_program("repository_adapter");
-}
-
-#[test]
 fn makes_an_instance_of_each_generic_for_each_type() {
     run_program("generics");
 }
 
-/// The domain body uses generics declared in a context, whose instances are
-/// made in that context.
+/// A service in another context uses generics declared in a context, whose
+/// instances are made in that context.
 #[test]
-fn makes_instances_the_domain_body_uses() {
+fn makes_instances_a_service_in_another_context_uses() {
     if !has_c_compiler() {
         return;
     }
 
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/domain_generics");
-    let output = generate(&source, "test", "domain_generics");
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/called_generics");
+    let output = generate(&source, "test", "called_generics");
     let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
 
     assert!(
@@ -1312,8 +1180,9 @@ fn makes_instances_another_context_uses() {
     fs::remove_dir_all(output).ok();
 }
 
-/// Generic values used from other contexts and the domain body, each
-/// instance made once in the context that declares its template.
+/// Generic values used from other contexts and the service the program
+/// starts at, each instance made once in the context that declares its
+/// template.
 #[test]
 fn makes_one_instance_of_a_generic_value_for_the_whole_program() {
     if !has_c_compiler() {
@@ -1339,7 +1208,7 @@ fn makes_one_instance_of_a_generic_value_for_the_whole_program() {
 }
 
 /// Standard types are the type arguments of generic functions and values,
-/// from a context and from the domain body.
+/// from a context and from the service the program starts at.
 #[test]
 fn makes_instances_for_standard_types() {
     if !has_c_compiler() {
@@ -1367,29 +1236,17 @@ fn makes_instances_for_standard_types() {
 /// Generics across contexts: templates used from their own context, another
 /// that imports them and a third, filled with private, imported, standard
 /// and generic types, named with a context in front, and compared, copied,
-/// listed and kept in an aggregate.
+/// listed and kept in another value.
 #[test]
 fn uses_generics_across_contexts() {
     run_program("generic_contexts");
 }
 
-/// Lists get room from the `Length` on a function's result and a command's
-/// parameter, not only from fields.
+/// Lists get room from the `Length` on a function's result and parameter,
+/// not only from fields.
 #[test]
-fn sizes_lists_from_results_and_command_parameters() {
+fn sizes_lists_from_results_and_parameters() {
     run_program("sizes");
-}
-
-#[test]
-fn runs_commands_events_policies_and_repositories() {
-    run_program("game");
-}
-
-/// A factory holds a new board to its invariant, and its event reaches the
-/// policy only when the board is saved.
-#[test]
-fn makes_aggregates_through_factories() {
-    run_program("factories");
 }
 
 /// A service split across two files, with `calls` and an `export` for each
@@ -1529,7 +1386,7 @@ fn stops_on_a_full_channel_nothing_takes_from() {
     fs::remove_dir_all(output).ok();
 }
 
-/// A field left out of a record, an event or an error holds its starting value.
+/// A field left out of a record or an error holds its starting value.
 #[test]
 fn fills_in_starting_values() {
     run_program("starting_values");
@@ -1537,8 +1394,8 @@ fn fills_in_starting_values() {
 
 /// `with` changes only the fields it names: every other field keeps the
 /// value it was copied with, not its starting value, on values, nested
-/// values, generic instances, entities and aggregates in their factories and
-/// commands, and a value's invariant still holds.
+/// values, generic instances and values made by functions, and a value's
+/// invariant still holds.
 #[test]
 fn with_keeps_the_fields_it_leaves_out() {
     run_program("with_keeps_fields");
@@ -1574,8 +1431,8 @@ fn keeps_variants_of_included_enums() {
     run_program("included_enums");
 }
 
-/// An error with a field that holds another error, an error set or an enum
-/// of errors, two deep and in an aggregate's error: built, read with `.`,
+/// An error with a field that holds another error, an enum that includes
+/// errors or an enum of errors, and two deep: built, read with `.`,
 /// changed with `with`, matched inside patterns and passed up.
 #[test]
 fn keeps_errors_in_the_fields_of_errors() {
@@ -1619,10 +1476,9 @@ fn checks_narrow_fields_before_cutting_values_down() {
         ("literal", "Pos: y must satisfy Range(0, 100)"),
         ("with", "Pos: y must satisfy Range(0, 100)"),
         ("single", "Level: value must satisfy Range(0, 1000)"),
-        ("factory", "Board: points must satisfy Range(0, 100)"),
-        ("command", "Board: points must satisfy Range(0, 100)"),
-        ("entity", "Board.Piece: size must satisfy Range(0, 100)"),
-        ("event", "Board.Scored: points must satisfy Range(0, 100)"),
+        ("board", "Board: points must satisfy Range(0, 100)"),
+        ("board_with", "Board: points must satisfy Range(0, 100)"),
+        ("piece", "Piece: size must satisfy Range(0, 100)"),
     ];
 
     for (argument, message) in cases {
@@ -1917,7 +1773,7 @@ fn calls_operations_held_as_values() {
 
     assert!(
         header.contains(
-            "typedef void (*Park_Kernel_Handler)(Park_DinosaurId p_id, croft_string *out);"
+            "typedef void (*Park_Kernel_Handler)(const Park_DinosaurId *p_id, croft_string *out);"
         ),
         "{header}"
     );
@@ -2307,24 +2163,6 @@ fn checks_rules_in_every_build_by_default() {
         )
     );
 
-    assert_eq!(
-        run("checked", "repository"),
-        (Some(1), "Beds.keep: bed must satisfy Made".to_string())
-    );
-
-    assert_eq!(
-        run("checked", "event"),
-        (
-            Some(1),
-            "Bed.Changed: sheets must satisfy Range(0, 100000)".to_string()
-        )
-    );
-
-    assert_eq!(
-        run("checked", "event_custom"),
-        (Some(1), "Bed.Changed: turned must satisfy Even".to_string())
-    );
-
     fs::remove_dir_all(output).ok();
 }
 
@@ -2639,46 +2477,30 @@ fn a_target_that_turns_debug_off_is_not_built_with_one() {
     );
 }
 
+/// The Snake fixture's test target plays a scripted game: the snake eats
+/// two pieces of food, then runs into itself.
 #[test]
-fn runs_the_logistics_fixture() {
-    run_program_at(&logistics(), "logistics_run");
-}
-
-/// The folder of the Logistics fixture.
-fn logistics() -> std::path::PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/logistics")
-}
-
-/// The scripted reports take the cargo from Hong Kong to Helsinki along the
-/// route Routing found. Each handling event registered reaches the cargo
-/// through the `UpdateDelivery` policy, until it is claimed.
-#[test]
-fn ships_the_cargo_as_scripted() {
+fn runs_the_snake_fixture() {
     if !has_c_compiler() {
         return;
     }
 
-    let output = generate(&logistics(), "test", "logistics_outcome");
-    let harness = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/harness/logistics_outcome.c");
-    fs::copy(harness, output.join("outcome.c")).unwrap();
-
-    let renamed = compile(&output, &["-c", "-Dmain=croft_program_main", "program.c"]);
-
-    assert!(
-        renamed.status.success(),
-        "{}",
-        String::from_utf8_lossy(&renamed.stderr)
-    );
+    let fixture = snake();
+    let output = generate(&fixture, "test", "snake_run");
+    fs::copy(
+        fixture.join("platform/terminal.c"),
+        output.join("terminal.c"),
+    )
+    .unwrap();
 
     let built = compile(
         &output,
         &[
-            "-I.",
-            "outcome.c",
-            "program.o",
             "croft_runtime.c",
+            "program.c",
+            "terminal.c",
             "-o",
-            "outcome",
+            "program",
         ],
     );
 
@@ -2688,38 +2510,51 @@ fn ships_the_cargo_as_scripted() {
         String::from_utf8_lossy(&built.stderr)
     );
 
-    let ran = std::process::Command::new(output.join("outcome"))
+    let ran = std::process::Command::new(output.join("program"))
         .output()
-        .expect("the harness runs");
+        .expect("the game runs");
+
+    assert!(
+        ran.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
 
     let printed = String::from_utf8_lossy(&ran.stdout);
 
-    assert_eq!(
-        printed,
-        "Claimed at FIHEL\nRouted\nstatus 0\nlegs 2\nclaimed 1 at FIHEL\nmisdirected 0\n"
+    assert!(
+        printed.ends_with("\nHit itself. Final score 2\n"),
+        "{printed}"
     );
 
     fs::remove_dir_all(output).ok();
 }
 
+/// The folder of the Snake fixture.
+fn snake() -> std::path::PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/snake")
+}
+
 #[test]
-fn compiles_the_logistics_fixture_for_every_target() {
+fn compiles_the_snake_fixture_for_every_target() {
     if !has_c_compiler() {
         return;
     }
 
-    let fixture = logistics();
+    let fixture = snake();
 
     for target in ["test", "desktop"] {
-        let output = generate(&fixture, target, "logistics");
-        let mut files = vec!["-c", "croft_runtime.c", "program.c"];
+        let output = generate(&fixture, target, "snake");
+        fs::copy(
+            fixture.join("platform/terminal.c"),
+            output.join("terminal.c"),
+        )
+        .unwrap();
 
-        if target == "desktop" {
-            fs::copy(fixture.join("platform/desktop.c"), output.join("desktop.c")).unwrap();
-            files.extend(["croft_files.c", "desktop.c"]);
-        }
-
-        let built = compile(&output, &files);
+        let built = compile(
+            &output,
+            &["-c", "croft_runtime.c", "program.c", "terminal.c"],
+        );
 
         assert!(
             built.status.success(),
@@ -2729,22 +2564,6 @@ fn compiles_the_logistics_fixture_for_every_target() {
 
         fs::remove_dir_all(output).ok();
     }
-}
-
-/// Repositories that declare their own operations: finds, a save and a
-/// remove that Storage provides, and a query an adapter written for the
-/// repository answers.
-#[test]
-fn runs_operations_a_repository_declares() {
-    run_program("repository_operations");
-}
-
-/// A repository that only saves, and one that only finds: each gets the
-/// serializer it calls and no other, so the strict build has no unused
-/// function to reject.
-#[test]
-fn builds_repositories_that_only_save_or_only_find() {
-    run_program("one_way_repositories");
 }
 
 /// Literals and string parameters passed as borrowed views, and copied only
@@ -2776,7 +2595,7 @@ fn writes_string_literals_straight_into_results() {
     fs::remove_dir_all(output).ok();
 }
 
-/// Two or more Bool fields packed into bits: read, set, compared and saved.
+/// Two or more Bool fields packed into bits: read, set and compared.
 #[test]
 fn packs_bool_fields_into_bits() {
     run_program("flags");
@@ -2794,16 +2613,13 @@ fn packs_bool_fields_into_bits() {
 /// `croft size`: what each kept type takes and the largest frames.
 #[test]
 fn reports_sizes_for_a_target() {
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/repository_operations");
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/size_hints");
     let program = support::check_program(&source);
     let report = croft_codegen::size_report(&program, "test").expect("a report");
 
-    let shelf = report.types.iter().find(|ty| ty.name == "Shop.Shelf");
+    let note = report.types.iter().find(|ty| ty.name == "Hints.Note");
 
-    assert!(
-        shelf.is_some_and(|shelf| shelf.stored.is_some()),
-        "{report:?}"
-    );
+    assert!(note.is_some_and(|note| note.in_memory > 0), "{report:?}");
     assert!(!report.frames.is_empty(), "{report:?}");
 }
 
@@ -2840,7 +2656,7 @@ fn sizes_strings_from_where_they_come_from() {
 }
 
 /// `Bytes` kept in the size they can need, through literals, `add`, `slice`,
-/// fields, variants, options, `with`, `set`, and an aggregate saved and found.
+/// fields, variants, options, `with` and `set`.
 #[test]
 fn keeps_bytes_in_the_size_they_can_need() {
     run_program("bounded_bytes");
@@ -2873,12 +2689,11 @@ fn sizes_bytes_from_where_they_come_from() {
 }
 
 /// A `Bytes` parameter borrows what it is given, so a short `Bytes` is never
-/// copied into a full one to be passed. A save, and `MemoryStorage`, hold as
-/// much as the aggregate's save needs, not as much as the longest `Bytes`.
+/// copied into a full one to be passed.
 #[test]
-fn sizes_saves_and_arguments_by_what_they_hold() {
+fn sizes_arguments_by_what_they_hold() {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/bounded_bytes");
-    let output = generate(&source, "test", "bounded_bytes_saves_c");
+    let output = generate(&source, "test", "bounded_bytes_arguments_c");
     let c = fs::read_to_string(output.join("program.c")).expect("program.c");
 
     // The magic of a copied header goes to `body_length` where it is.
@@ -2887,26 +2702,14 @@ fn sizes_saves_and_arguments_by_what_they_hold() {
         "{c}"
     );
 
-    // A mailbox saves in 13 bytes: its layout's hash, its identity and its
-    // tag of up to 3, though a `Bytes` with no `Length` holds 64.
+    // A `Bytes` with no `Length` holds 64, which no field here needs.
     let runtime = fs::read_to_string(output.join("croft.h")).expect("croft.h");
     assert!(runtime.contains("#define CROFT_BYTES_CAPACITY 64"));
-
-    let start = c.find("void Packets_Mailboxes_save(").expect("save");
-    let save = &c[start..start + c[start..].find("\n}\n").expect("its end")];
-    assert!(save.contains("    croft_bytes_13 data;"), "{save}");
-    assert!(!save.contains("croft_bytes data;"), "{save}");
-
-    assert!(
-        c.contains("static croft_bytes_13 croft_memory_values[8];"),
-        "{c}"
-    );
     fs::remove_dir_all(output).ok();
 }
 
 /// Lists kept in the size they can need, through literals, `add`, `+`,
-/// `filter`, `map`, `split`, fields, variants, `with`, `set`, and an
-/// aggregate saved and found.
+/// `filter`, `map`, `split`, fields, variants, `with` and `set`.
 /// A `let` list that a loop adds to gets room from its `Length`, not the 16
 /// items a list with nothing to bound it holds.
 #[test]
@@ -3126,7 +2929,8 @@ fn sizes_lists_from_where_they_come_from() {
 }
 
 /// `set items = items.add(item)` and `set items = items + more` add to the
-/// list being set: in a loop, from the list itself, and in a command.
+/// list being set: in a loop, from the list itself, and in a field through
+/// `with`.
 #[test]
 fn adds_to_a_list_in_place() {
     run_program("appends");
@@ -3222,8 +3026,8 @@ fn reads_and_sets_known_places() {
     fs::remove_dir_all(output).ok();
 }
 
-/// A single-value type, a value's fields or an identity made from a number
-/// `croft check` works out, such as `Tile(SPACE)`, was checked against its
+/// A single-value type or a value's fields made from a number `croft
+/// check` works out, such as `Tile(SPACE)`, was checked against its
 /// constraints by `croft check`, so the C doesn't check it again. The same
 /// types made from a number given while the program runs are checked.
 #[test]
@@ -3240,18 +3044,12 @@ fn makes_values_from_known_numbers_with_no_checks() {
         "Known_small(",
         "Known_pair(",
         "Known_started(",
-        "Known_crate_id(",
     ] {
         let body = function_body(&program, &format!("void {known}"));
         assert!(!body.to_lowercase().contains("check"), "{body}");
     }
 
-    for given in [
-        "Known_any_tile(",
-        "Known_any_small(",
-        "Known_any_pair(",
-        "Known_any_crate_id(",
-    ] {
+    for given in ["Known_any_tile(", "Known_any_small(", "Known_any_pair("] {
         let body = function_body(&program, &format!("void {given}"));
         assert!(body.to_lowercase().contains("check"), "{body}");
     }
@@ -3604,8 +3402,8 @@ fn checks_constraints_whose_arguments_are_only_known_while_running() {
     fs::remove_dir_all(output).ok();
 }
 
-/// Adding to the list being set copies no whole list, in a service or in a
-/// command: the new items are written straight onto its end.
+/// Adding to the list being set copies no whole list in a service: the new
+/// items are written straight onto its end.
 #[test]
 fn copies_no_list_to_add_to_it() {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/appends");
@@ -3633,26 +3431,19 @@ fn copies_no_list_to_add_to_it() {
         assert!(!copied, "{line}");
     }
 
-    let pack = function_body(&program, "void Appends_Bag_Pack(");
-    assert!(!pack.contains("croft_list"), "{pack}");
-    assert!(
-        pack.contains("(*p_changed).names.items[(*p_changed).names.length] = t;"),
-        "{pack}"
-    );
-
     fs::remove_dir_all(output).ok();
 }
 
 /// `set map = map.set(key, value)` and `set items = items.add(item)` on a
 /// set change the map or set being set: in a loop, from itself, and in a
-/// command.
+/// field through `with`.
 #[test]
 fn changes_a_map_or_set_in_place() {
     run_program("changes_in_place");
 }
 
 /// Setting a key of the map being set, or adding to the set being set,
-/// copies no whole map or set, in a service or in a command.
+/// copies no whole map or set in a service.
 #[test]
 fn copies_no_map_or_set_to_change_it() {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/changes_in_place");
@@ -3680,20 +3471,6 @@ fn copies_no_map_or_set_to_change_it() {
 
         assert!(!copied, "{line}");
     }
-
-    let stock = function_body(&program, "void Changes_Shelf_Stock(");
-
-    for copy in [
-        "= (*p_changed).counts;",
-        "= (*p_changed).tags;",
-        "(*p_changed).counts = ",
-        "(*p_changed).tags = ",
-    ] {
-        assert!(!stock.contains(copy), "{stock}");
-    }
-
-    assert!(stock.contains("(*p_changed).counts.values["), "{stock}");
-    assert!(stock.contains("(*p_changed).tags.items["), "{stock}");
 
     fs::remove_dir_all(output).ok();
 }
@@ -4756,8 +4533,8 @@ fn keeps_a_set_let_in_the_size_its_length_gives() {
 
 /// A result, field or `let` grown, copied or given a list literal past its
 /// `Length` stops the program with the message the result, field or `let`
-/// check gives, for functions, services, values, `with`, factories,
-/// commands and adapters. A list no `Length` names still says only that
+/// check gives, for functions, services, values, `with` and adapters. A
+/// list no `Length` names still says only that
 /// it's full.
 #[test]
 fn names_the_result_or_field_a_growing_step_breaks() {
@@ -4803,21 +4580,10 @@ fn names_the_result_or_field_a_growing_step_breaks() {
         ("field", "Kit: items must satisfy Length(0, 2)"),
         ("with", "Kit: items must satisfy Length(0, 2)"),
         ("tray", "Tray: items must satisfy Length(0, 1)"),
-        ("factory", "Pack: carrying must satisfy Length(0, 2)"),
-        ("command", "Pack: carrying must satisfy Length(0, 2)"),
-        ("swap", "Pack: latest must satisfy Length(0, 1)"),
         ("adapter", "ListShelf: items must satisfy Length(0, 2)"),
         ("latest", "ListShelf: latest must satisfy Length(0, 1)"),
         ("literal", "Kit: items must satisfy Length(0, 2)"),
         ("literal_with", "Kit: items must satisfy Length(0, 2)"),
-        (
-            "literal_factory",
-            "Pack: carrying must satisfy Length(0, 2)",
-        ),
-        (
-            "literal_command",
-            "Pack: carrying must satisfy Length(0, 2)",
-        ),
         (
             "literal_adapter",
             "ListShelf: items must satisfy Length(0, 2)",
@@ -4984,10 +4750,9 @@ fn leaves_out_standard_functions_nothing_calls() {
     fs::remove_dir_all(output).ok();
 }
 
-/// An adapter's field starts with its starting value, whether the adapter
-/// is for a port, a repository or `Storage`. A starting value `croft check`
-/// can't work out that breaks the field's constraints stops the program
-/// before it runs, with the field check's message.
+/// An adapter's field starts with its starting value. A starting value
+/// `croft check` can't work out that breaks the field's constraints stops
+/// the program before it runs, with the field check's message.
 #[test]
 fn checks_adapter_starting_values() {
     if !has_c_compiler() {
@@ -5010,12 +4775,6 @@ fn checks_adapter_starting_values() {
             Some(1),
             "",
             "BigShelf: size must satisfy Range(0, 9)",
-        ),
-        (
-            "stored",
-            Some(1),
-            "",
-            "ListPacks: saved must satisfy Range(0, 9)",
         ),
     ];
 
@@ -5152,7 +4911,7 @@ fn works_out_fallbacks_only_when_needed() {
 /// `set m = m.set(k, m.get(k).unwrap_or(0) + 1)` looks `k` up once, in a
 /// map that goes through its keys and in one with a hash index, and counts
 /// as two lookups did: with the key another lookup reads, in a fallback,
-/// twice, through `contains`, around `debug`, in an aggregate's own map, and
+/// twice, through `contains`, around `debug`, in a map from a value's field, and
 /// into a full map.
 #[test]
 fn looks_a_key_up_once_to_update_it() {
@@ -5170,7 +4929,7 @@ fn looks_a_key_up_once_to_update_it() {
         c[start..end].to_string()
     };
 
-    let mark = function("Tally_Mark");
+    let mark = function("Check_mark");
     assert_eq!(mark.matches("CROFT_SLOT(").count(), 1, "{mark}");
 
     let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
@@ -5191,7 +4950,7 @@ fn looks_a_key_up_once_to_update_it() {
     );
     assert_eq!(
         String::from_utf8_lossy(&ran.stderr),
-        "updates.croft:75: small.get(\"a\") = Some(34)\nupdates.croft:76: small.get(\"f\") = None\n"
+        "updates.croft:61: small.get(\"a\") = Some(34)\nupdates.croft:62: small.get(\"f\") = None\n"
     );
     assert!(ran.status.success());
     fs::remove_dir_all(output).ok();
@@ -5277,36 +5036,6 @@ fn keeps_the_size_an_option_map_gives() {
     );
 
     fs::remove_dir_all(output).ok();
-}
-
-/// The domain passes up an enum of errors that includes an aggregate with none yet,
-/// whose factory and command give back the aggregate itself.
-#[test]
-fn passes_up_an_enum_of_errors_that_has_none_yet() {
-    run_program("empty_errors");
-}
-
-/// An aggregate with no errors or invariants gives back its commands' and
-/// factories' changes alone, with no `?`, changed where they're kept unless
-/// an argument reads from that place, and still raises its events.
-#[test]
-fn runs_commands_that_cant_fail() {
-    run_program("commands_that_cant_fail");
-}
-
-/// Commands and factories that can fail change the aggregate in the place
-/// they're given, which may be where it's kept, and a failure leaves the
-/// aggregate issued on as it was, undoes its events and saves nothing.
-#[test]
-fn runs_commands_that_can_fail() {
-    run_program("commands_that_can_fail");
-}
-
-/// A factory that gives back its aggregate early, from an `if`, holds it to
-/// its invariants and gives its events their source, as at the end of its body.
-#[test]
-fn gives_back_a_factorys_early_aggregate() {
-    run_program("factory_early_returns");
 }
 
 /// A constraint with `or`, on a parameter or in the contract, fails the call
@@ -5909,81 +5638,6 @@ fn stops_at_a_byte_past_255() {
     fs::remove_dir_all(output).ok();
 }
 
-/// A save or a `Files.write` that fails part way, here because the program
-/// may write no bytes at all (`ulimit -f 0`), leaves the copy that was
-/// there before as it was, and no temporary file beside it.
-#[cfg(unix)]
-#[test]
-fn keeps_the_old_copy_when_a_save_fails() {
-    if !has_c_compiler() {
-        return;
-    }
-
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/failed_saves");
-    let output = generate(&source, "test", "failed_saves");
-
-    let built = compile(
-        &output,
-        &[
-            "croft_runtime.c",
-            "croft_files.c",
-            "program.c",
-            "-o",
-            "program",
-        ],
-    );
-
-    assert!(
-        built.status.success(),
-        "{}",
-        String::from_utf8_lossy(&built.stderr)
-    );
-
-    // The shell ignores the signal a write past the limit sends, and the
-    // program it starts keeps ignoring it, so the write fails instead.
-    let run = |limit: &str, step: &str| {
-        let ran = std::process::Command::new("sh")
-            .args([
-                "-c",
-                &format!("trap '' XFSZ; ulimit -f {limit}; exec ./program {step}"),
-            ])
-            .current_dir(&output)
-            .output()
-            .expect("it runs");
-
-        (
-            String::from_utf8_lossy(&ran.stdout).into_owned(),
-            String::from_utf8_lossy(&ran.stderr).into_owned(),
-        )
-    };
-
-    let kept = |before: &str| (format!("{before}500\nfirst\n"), String::new());
-
-    assert_eq!(run("unlimited", "first"), kept("saved\n"));
-    assert_eq!(
-        run("0", "second"),
-        kept("account not saved\nnote not written\n")
-    );
-    assert_eq!(run("unlimited", "check"), kept(""));
-
-    let mut names: Vec<String> = fs::read_dir(&output)
-        .expect("the folder")
-        .map(|entry| {
-            entry
-                .expect("an entry")
-                .file_name()
-                .to_string_lossy()
-                .into_owned()
-        })
-        .filter(|name| !name.ends_with(".c") && !name.ends_with(".h"))
-        .collect();
-
-    names.sort();
-
-    assert_eq!(names, ["accoun1.dat", "note.txt", "program"]);
-    fs::remove_dir_all(output).ok();
-}
-
 /// A string or `Bytes` longer than a parameter's size stops the program at
 /// the call, so the body of a function or an adapter never works with more
 /// than it was written for. A
@@ -6534,7 +6188,7 @@ fn stops_a_string_grown_in_place_past_its_room() {
 }
 
 /// `set text = text + ...` and `set bytes = bytes.add(byte)` join nothing
-/// into a new string or `Bytes` to copy back, in a service or a command, and a string nothing sets
+/// into a new string or `Bytes` to copy back in a service, and a string nothing sets
 /// afterwards is split into parts that borrow from it.
 #[test]
 fn copies_no_string_to_add_to_it() {
@@ -6570,19 +6224,9 @@ fn copies_no_string_to_add_to_it() {
         .count();
     assert_eq!((borrowed, copied), (1, 6), "{check}");
 
-    let write = function_body(&program, "void Appending_Note_Write(");
-    assert!(!write.contains("croft_string_join("), "{write}");
-    assert!(!write.contains("croft_text"), "{write}");
-
-    let mark = function_body(&program, "void Appending_Note_Mark(");
-    assert!(!mark.contains("croft_bytes_join("), "{mark}");
-
-    // `add` writes its byte straight onto the end, in a service or a
-    // command, with no copy of the `Bytes`.
+    // `add` writes its byte straight onto the end, with no copy of the
+    // `Bytes`.
     assert!(!check.contains("croft_bytes_add("), "{check}");
-    let tick = function_body(&program, "void Appending_Note_Tick(");
-    assert!(!tick.contains("croft_bytes_add("), "{tick}");
-    assert!(!tick.contains("croft_bytes_copy("), "{tick}");
 
     fs::remove_dir_all(output).ok();
 }
@@ -6670,8 +6314,7 @@ fn writes_decimal_arithmetic_into_the_program() {
 /// Maps and sets with room for more than 32 entries find keys through a
 /// hash index kept beside their entries: keys whose hashes point to the
 /// same slot, keys removed from the middle of such a run, a full map,
-/// string, record and enum keys, and a map read back from `Storage`, whose
-/// index isn't saved but filled again from the entries read.
+/// string, record and enum keys, and a map kept in a value's field.
 #[test]
 fn finds_keys_of_large_maps_and_sets_through_a_hash_index() {
     run_program("hashed_collections");
@@ -6688,12 +6331,6 @@ fn finds_keys_of_large_maps_and_sets_through_a_hash_index() {
 
     let check = function_body(&program, "void Hashed_Check_colliding(");
     assert!(check.contains("CROFT_SLOT("), "{check}");
-
-    let read = function_body(
-        &program,
-        "croft_read_map_int_int(croft_bytes_view in, croft_length *at, croft_map_int_int *value)\n{",
-    );
-    assert!(read.contains("croft_index_map_int_int(value);"), "{read}");
 
     fs::remove_dir_all(output).ok();
 }
@@ -6765,8 +6402,8 @@ fn stops_at_a_full_large_map() {
 
 /// Removing a key from a map keeps the other keys in the order they were
 /// added, from the start, the middle and the end, in a small map and in a
-/// large one with a hash index, which still finds every key it holds. A map
-/// saved and read back keeps that order too.
+/// large one with a hash index, which still finds every key it holds. Maps
+/// in a value's fields keep that order too.
 #[test]
 fn keeps_the_order_of_a_map_after_a_remove() {
     run_program("map_order");
@@ -7022,53 +6659,6 @@ fn checks_constants_croft_check_cant_work_out() {
     }
 }
 
-/// An identity made from a number worked out while the program runs, in its
-/// own context, is checked against its `Range` then, and another context
-/// reads its number with `.value`.
-#[test]
-fn makes_identities_from_numbers() {
-    if !has_c_compiler() {
-        return;
-    }
-
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/identity_numbers");
-    let output = generate(&source, "test", "identity_numbers");
-    let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
-
-    assert!(
-        built.status.success(),
-        "{}",
-        String::from_utf8_lossy(&built.stderr)
-    );
-
-    let cases = [
-        (vec!["a"], Some(0), "Invoice for cargo 300\n", ""),
-        (vec!["a", "b", "c"], Some(0), "Invoice for cargo 900\n", ""),
-        (
-            vec!["a", "b", "c", "d"],
-            Some(1),
-            "",
-            "TrackingId: value must satisfy Range(1, 999)\n",
-        ),
-    ];
-
-    for (arguments, code, printed, message) in cases {
-        let ran = run_in(&output, &arguments);
-
-        assert_eq!(
-            (
-                ran.status.code(),
-                String::from_utf8_lossy(&ran.stdout).as_ref(),
-                String::from_utf8_lossy(&ran.stderr).as_ref(),
-            ),
-            (code, printed, message),
-            "{arguments:?}"
-        );
-    }
-
-    fs::remove_dir_all(output).ok();
-}
-
 /// `to_float`, `round` and `floor`, with halves and numbers below zero.
 #[test]
 fn turns_whole_numbers_into_floats_and_back() {
@@ -7207,33 +6797,6 @@ fn keeps_values_on_the_stack_where_calls_overlap() {
 
     fs::remove_dir_all(output).ok();
     run_target_with_indexes_checked("static_values_reentry", "test");
-}
-
-/// An event over 64 KiB, on a target whose lengths have 32 bits: the copy
-/// a command fills in and the copy being handed to policies are kept in
-/// static storage, and each event reaches its policy whole.
-#[test]
-fn keeps_a_large_event_in_static_storage() {
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/static_events");
-    let output = generate(&source, "test", "static_events_c");
-    let c = fs::read_to_string(output.join("program.c")).unwrap();
-
-    assert_eq!(c.matches("    static croft_event event;").count(), 2, "{c}");
-    fs::remove_dir_all(output).ok();
-
-    let program = support::check_program(&source);
-    let report = croft_codegen::size_report(&program, "test").unwrap();
-    let holds: Vec<&str> = (report.static_values.iter())
-        .map(|value| value.holds.as_str())
-        .collect();
-
-    assert!(holds.contains(&"the event it raises"), "{holds:?}");
-    assert!(
-        holds.contains(&"the event being handed to policies"),
-        "{holds:?}"
-    );
-
-    run_target_with_indexes_checked("static_events", "test");
 }
 
 /// A `let` over 64 KiB that an operation gives back is made straight in its

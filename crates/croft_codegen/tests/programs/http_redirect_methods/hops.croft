@@ -39,8 +39,3 @@ context Hops {
     }
   }
 }
-
-domain Program {
-  contexts { Hops }
-  import { Talk } from Hops
-} = Talk.run()

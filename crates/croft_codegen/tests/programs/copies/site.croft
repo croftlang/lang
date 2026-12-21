@@ -22,8 +22,3 @@ context Site {
         }
     }
 }
-
-domain Program {
-    contexts { Site }
-    import { Build } from Site
-} = Build.run()?

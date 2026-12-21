@@ -1,33 +1,14 @@
 // Adding to the list being set, with `add` or `+`, writes the new items
-// straight onto its end: in a loop, from the list itself, and in a field.
+// straight onto its end: in a loop and from the list itself. A bag's list
+// is added to through `with` too.
 context Appends
 
 import { to_upper } from Std.Text
 
 error WrongAnswer
 
-identity BagId for Bag: Int where Range(1, 9)
-
-aggregate Bag {
-    id: BagId
+value Bag {
     names: List<String> where Length(0, 4)
-
-    error NotFound
-
-    factory Open(id: BagId) = Bag { id, names: ["rope"] }
-
-    command Pack(name: String) = {
-        set names = names.add(name)
-        set names = names + [name.to_upper()]
-    }
-}
-
-repository Bags for Bag
-
-enum Failure {
-    include WrongAnswer
-    include Bag.Error
-    include StorageError
 }
 
 fn check(ok: Bool): Result<Unit, WrongAnswer> = {
@@ -42,9 +23,7 @@ fn no_numbers(): List<Int> where Length(0, 120) = []
 fn no_words(): List<String> where Length(0, 8) = []
 
 service Check {
-    fn run(): Result<Unit, Failure> {
-        calls { Bags }
-    } = {
+    fn run(): Result<Unit, WrongAnswer> = {
         let numbers: List<Int> where Length(0, 120) = no_numbers()
         loop (let i where Range(0, 99)) {
             set numbers = numbers.add(i * 2)
@@ -61,10 +40,9 @@ service Check {
         check(words == ["up", "the", "hill", "up", "the", "hill"])?
         set words = words + words.take(2).reverse()
         check(words.length() == 8 && words.drop(6) == ["the", "up"])?
-        let bag = Bag.Open(id: 2)?
-        Bags.save(bag)?
-        issue Pack(name: "lamp") on Bag(2)?
-        let found = Bags.find(2)?
-        check(found.names == ["rope", "lamp", "LAMP"])
+        let bag = Bag { names: ["rope"] }
+        set bag = bag with { names: bag.names.add("lamp") }
+        set bag = bag with { names: bag.names + ["lamp".to_upper()] }
+        check(bag.names == ["rope", "lamp", "LAMP"])
     }
 }

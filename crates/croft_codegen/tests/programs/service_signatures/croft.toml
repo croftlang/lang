@@ -5,4 +5,4 @@ name = "service_signatures"
 main = "Start.run"
 
 [target.test.adapters]
-Dinosaurs = "MemoryStorage"
+Dinosaurs = "KeptDinosaurs"

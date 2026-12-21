@@ -1,4 +1,4 @@
-// A domain whose body fails, so the program stops with the error's name.
+// A program whose main operation fails, so it stops with the error's name.
 context Shop {
     export { Open }
 
@@ -9,11 +9,4 @@ context Shop {
 
         fn run(): Result<Unit, Closed> = Err(Closed)
     }
-}
-
-domain Market {
-    contexts { Shop }
-    import { Open } from Shop
-} = {
-    Open.run()?
 }

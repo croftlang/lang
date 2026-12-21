@@ -1,9 +1,0 @@
-[package]
-name = "repository_operations"
-
-[target.test]
-main = "Check.run"
-
-[target.test.adapters]
-Shelves = "MemoryStorage"
-Tills = "ListTills"

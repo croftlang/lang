@@ -2,3 +2,4 @@
 name = "failing"
 
 [target.test]
+main = "Shop.Open.run"

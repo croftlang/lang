@@ -1,11 +1,9 @@
-// Errors with a field that holds another error: one error, an error set,
-// an enum of errors with a variant of its own, two deep and in an
-// aggregate's error. Each is built, read with `.`, changed with `with`,
+// Errors with a field that holds another error: one error, an enum that
+// only includes errors, an enum of errors with a variant of its own, and two
+// deep. Each is built, read with `.`, changed with `with`,
 // matched with patterns inside patterns and passed up. Each value depends
 // on the arguments, so the C works it out while running.
 context Game
-
-identity BoardId for Board: Int where Range(1, 9)
 
 error WrongAnswer
 
@@ -22,18 +20,20 @@ enum DoorError {
     Jammed(turns: Int)
 }
 
-aggregate Board {
-    id: BoardId
+error Full
 
-    error Full
+error Taken {
+    at: Int
+}
 
-    error Taken {
-        at: Int
-    }
+error Lost {
+    why: Blocked
+}
 
-    error Lost {
-        why: Blocked
-    }
+enum BoardError {
+    include Full
+    include Taken
+    include Lost
 }
 
 error Wrapped {
@@ -55,7 +55,7 @@ error AnyDoor {
 }
 
 error OnBoard {
-    inner: Board.Error
+    inner: BoardError
 }
 
 fn check(ok: Bool): Result<Unit, WrongAnswer> = {
@@ -103,13 +103,13 @@ fn door_value(n: Int): Int = match door(n) {
 
 fn board(n: Int): Result<Int, OnBoard> = {
     if n == 1 {
-        Err(OnBoard { inner: Board.Full })
+        Err(OnBoard { inner: Full })
     }
     if n == 2 {
-        Err(OnBoard { inner: Board.Taken { at: n * 4 } })
+        Err(OnBoard { inner: Taken { at: n * 4 } })
     }
     if n == 3 {
-        Err(OnBoard { inner: Board.Lost { why: Blocked { reason: "pit", at: n * 7 } } })
+        Err(OnBoard { inner: Lost { why: Blocked { reason: "pit", at: n * 7 } } })
     }
     Ok(n)
 }

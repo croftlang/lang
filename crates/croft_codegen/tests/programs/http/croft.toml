@@ -1,6 +1,9 @@
 [package]
 name = "http"
 
+[target.test]
+main = "Fetch.Talk.run"
+
 [target.test.adapters]
 Http = "CurlHttp"
 

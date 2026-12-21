@@ -32,8 +32,3 @@ context Labels {
     }
   }
 }
-
-domain Program {
-  contexts { Labels }
-  import { Check } from Labels
-} = Check.run()?

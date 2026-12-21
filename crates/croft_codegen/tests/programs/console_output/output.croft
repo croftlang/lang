@@ -39,8 +39,3 @@ context Output {
     }
   }
 }
-
-domain Program {
-  contexts { Output }
-  import { Write } from Output
-} = Write.run()

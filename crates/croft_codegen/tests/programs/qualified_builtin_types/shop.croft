@@ -1,7 +1,7 @@
 // Built-in standard types written with their standard context in front,
 // `Std.Collections.Map`, `Std.Collections.Set` and `Std.Numbers.Decimal`, in
 // a let, a parameter, a result, a field, a type argument, a generic
-// instance made in another context, and the domain body.
+// instance made in another context, and the service the program starts at.
 context Lib {
     export { Box, twin }
 
@@ -75,17 +75,23 @@ context Shop {
     }
 }
 
-domain Program {
-    contexts { Shop uses Lib }
+context Program {
     import { Check, Stock } from Shop
     import { Box, twin } from Lib
     import { Map } from Std.Collections
-    calls { Console }
-} = {
-    let totals: Box<Std.Collections.Map<String, Int>> = twin(Box { item: ["a": 1], count: 1 })
 
-    match Check.run() {
-        Ok(_) -> Console.print((totals.item.get("a").unwrap_or(0) + totals.count).to_string())
-        Err(error) -> Console.print("wrong")
+    service Start {
+        export { run }
+
+        fn run(): Unit {
+            calls { Console }
+        } = {
+            let totals: Box<Std.Collections.Map<String, Int>> = twin(Box { item: ["a": 1], count: 1 })
+
+            match Check.run() {
+                Ok(_) -> Console.print((totals.item.get("a").unwrap_or(0) + totals.count).to_string())
+                Err(error) -> Console.print("wrong")
+            }
+        }
     }
 }

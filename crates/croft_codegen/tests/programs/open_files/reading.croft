@@ -62,8 +62,3 @@ context Reading {
     }
   }
 }
-
-domain Program {
-  contexts { Reading }
-  import { Run } from Reading
-} = Run.run()?

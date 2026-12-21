@@ -78,8 +78,3 @@ context Parts {
         }
     }
 }
-
-domain Program {
-    contexts { Parts }
-    import { Run } from Parts
-} = Run.run()?

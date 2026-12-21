@@ -158,19 +158,6 @@ fn size_hints_come_most_saved_first() {
     assert_eq!(saves, vec![-11, 476, 42, 36, 27, 15, 3]);
 }
 
-/// A saved type's size hint says a shorter `Length` stops longer saves
-/// loading.
-#[test]
-fn a_saved_types_size_hint_warns_about_older_saves() {
-    let hint = hint_on("size_hint_settings", 24).expect("a size hint for `Harbour.name`");
-
-    assert_eq!(
-        hint.message(None),
-        "`Harbour.name` never holds more than 5 characters; `Length(0, 5)` would save 27 bytes \
-         per `Harbour`. `Harbour` is saved, so older saves with a longer `name` won't load"
-    );
-}
-
 /// A size worked out from a Croft adapter's literals has no room for more
 /// values (decision 10a).
 #[test]
@@ -195,7 +182,7 @@ fn a_program_whose_strings_are_all_known_gets_a_strings_length() {
     assert!(
         hint.message(None).starts_with(
             "no string on `test` needs more than 8 characters; `strings_length = 8` would save \
-             20 bytes per string, "
+             24 bytes per string, "
         ),
         "{}",
         hint.message(None)

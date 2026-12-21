@@ -54,16 +54,6 @@ context Till {
     }
   }
 }
-
-domain Shop {
-  contexts {
-    Till uses Greetings.Greeting
-  }
-
-  import { Report } from Till
-} = {
-  Report.run()
-}
 ";
 
 /// The program's croft.toml: `desktop` binds the native greeter, `plain`
@@ -77,6 +67,7 @@ name = \"shop\"
 greetings = { path = \"../greeter\" }
 
 [target.desktop]
+main = \"Till.Report.run\"
 include_folders = [\"../greeter/vendor/include\"]
 library_folders = [\"../greeter/vendor/lib\"]
 
@@ -84,6 +75,7 @@ library_folders = [\"../greeter/vendor/lib\"]
 Greeter = \"NativeGreeter\"
 
 [target.plain]
+main = \"Till.Report.run\"
 
 [target.plain.adapters]
 Greeter = \"PlainGreeter\"
@@ -275,12 +267,14 @@ name = \"yard\"
 freight = { path = \"../freight\" }
 
 [target.desktop]
+main = \"Gate.Report.run\"
 machine = \"desktop\"
 
 [target.desktop.adapters]
 Display = \"NativeDisplay\"
 
 [target.terminal]
+main = \"Gate.Report.run\"
 machine = \"terminal\"
 
 [target.terminal.adapters]
@@ -304,16 +298,6 @@ context Gate {
       Console.print(\"{bay}\")
     }
   }
-}
-
-domain Yard {
-  contexts {
-    Gate uses Freight.Dispatch
-  }
-
-  import { Report } from Gate
-} = {
-  Report.run()
 }
 ";
 
@@ -416,7 +400,7 @@ fn reports_a_target_without_a_machine_at_its_binding() {
 
     assert!(!checked.status.success(), "{out}");
     assert!(
-        errors.contains("croft.toml:16:12: error: `NativeDisplay` has C for the machines `desktop` and `terminal`, but target `terminal` doesn't say which machine it's for: add one under `[target.terminal]`, such as `machine = \"terminal\"`"),
+        errors.contains("croft.toml:18:12: error: `NativeDisplay` has C for the machines `desktop` and `terminal`, but target `terminal` doesn't say which machine it's for: add one under `[target.terminal]`, such as `machine = \"terminal\"`"),
         "{errors}"
     );
 

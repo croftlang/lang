@@ -11,6 +11,7 @@ const MANIFEST: &str = "\
 name = \"deep\"
 
 [target.desktop]
+main = \"Deep.Start.run\"
 ";
 
 /// A program whose functions nest `depth` brackets, chain `depth` operators
@@ -34,14 +35,14 @@ context Deep {{
 {opened}    1
 {closed}    2
   }}
-}}
 
-domain Application {{
-  contexts {{ Deep }}
-  import {{ brackets, chain, guards }} from Deep
-  calls {{ Console }}
-}} = {{
-  Console.print((brackets(1) + chain(1) + guards(1)).to_string())
+  service Start {{
+    fn run(): Unit {{
+      calls {{ Console }}
+    }} = {{
+      Console.print((brackets(1) + chain(1) + guards(1)).to_string())
+    }}
+  }}
 }}
 "
     )
@@ -102,11 +103,10 @@ context Deep {{
   export {{ first }}
 
   fn first(x: {ty}): Int = 1
-}}
 
-domain Application {{
-  contexts {{ Deep }}
-}} = {{
+  service Start {{
+    fn run(): Unit = Unit
+  }}
 }}
 "
     )

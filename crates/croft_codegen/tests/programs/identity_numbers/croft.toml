@@ -1,5 +1,0 @@
-[package]
-name = "identity_numbers"
-
-[target.test]
-main = "Invoice.run"

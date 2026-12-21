@@ -49,8 +49,3 @@ context Packets {
         }
     }
 }
-
-domain Program {
-    contexts { Packets }
-    import { Check } from Packets
-} = Check.run()?

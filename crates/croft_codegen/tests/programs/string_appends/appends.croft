@@ -1,5 +1,5 @@
 // Adding to the end of the string or `Bytes` being set, with `+` or
-// `Bytes`' `add`, writes the new part straight onto its end: in a loop, in a field, and with parts
+// `Bytes`' `add`, writes the new part straight onto its end: in a loop and with parts
 // read from elsewhere. Parts that read it itself see it as it was. Parts
 // split from a string borrow from it while it stays put, and are copied
 // when it changes while they're kept.
@@ -9,42 +9,22 @@ import { slice, split } from Std.Text
 
 error WrongAnswer
 
-identity NoteId for Note: Int where Range(1, 9)
-
-aggregate Note {
-  id: NoteId
+value Note {
   text: String where Length(0, 12)
   marks: Bytes where Length(0, 6)
-
-  error NotFound
-
-  factory Open(id: NoteId) = Note { id, text: "", marks: [] }
-
-  command Write(word: String) = {
-    set text = text + word + "."
-  }
-
-  command Mark(mark: Int) = {
-    set marks = marks + [mark] + [0]
-  }
-
-  command Tick(mark: Int) = {
-    set marks = marks.add(mark)
-  }
 }
 
-repository Notes for Note
+// A note's text and marks grow through `with` too.
+fn write(note: Note, word: String): Note = note with { text: note.text + word + "." }
+
+fn mark(note: Note, given: Int): Note = note with { marks: note.marks + [given] + [0] }
+
+fn tick(note: Note, given: Int): Note = note with { marks: note.marks.add(given) }
 
 // One letter, as fasta keeps the letters it picks from.
 value Letter {
   code: String where Length(1, 1)
   spare: String where Length(0, 1)
-}
-
-enum Failure {
-  include WrongAnswer
-  include Note.Error
-  include StorageError
 }
 
 fn check(holds: Bool): Result<Unit, WrongAnswer> = {
@@ -55,8 +35,8 @@ fn check(holds: Bool): Result<Unit, WrongAnswer> = {
 }
 
 service Check {
-  fn run(): Result<Unit, Failure> {
-    calls { Arguments, Notes }
+  fn run(): Result<Unit, WrongAnswer> {
+    calls { Arguments }
   } = {
     let extra = Arguments.all().length()
     let text = ""
@@ -126,13 +106,7 @@ service Check {
       set spelled = spelled + letters.get(i).map(l -> l.spare).unwrap_or("")
     }
     check(spelled == "x-y-z?-")?
-    let note = Note.Open(id: 1)?
-    Notes.save(note)?
-    issue Write(word: "ab") on Note(1)?
-    issue Write(word: "cd") on Note(1)?
-    issue Mark(mark: 7) on Note(1)?
-    issue Tick(mark: 8) on Note(1)?
-    let found = Notes.find(1)?
+    let found = tick(mark(write(write(Note { text: "", marks: [] }, "ab"), "cd"), 7), 8)
     check(found.text == "ab.cd." && found.marks == [7, 0, 8])?
   }
 }
@@ -145,8 +119,8 @@ service Grow {
   // room (6). Letters added one at a time to the `Length` of 10 stop
   // there too, and so do bytes added one at a time to a `Length` of 10, to
   // a field's room, or past 255.
-  fn run(): Result<Unit, Failure> {
-    calls { Arguments, Console, Notes }
+  fn run(): Unit {
+    calls { Arguments, Console }
   } = {
     let chosen = Arguments.all()
     let count = chosen.length() + 19
@@ -175,30 +149,24 @@ service Grow {
       }
     }
     if chosen.contains("field") {
-      let note = Note.Open(id: 2)?
-      Notes.save(note)?
+      let found = Note { text: "", marks: [] }
       loop (let n where Range(1, count)) {
-        issue Write(word: n.to_string()) on Note(2)?
+        set found = write(found, n.to_string())
       }
-      let found = Notes.find(2)?
       Console.print(found.text)
     }
     if chosen.contains("marks") {
-      let note = Note.Open(id: 3)?
-      Notes.save(note)?
+      let found = Note { text: "", marks: [] }
       loop (let n where Range(1, count)) {
-        issue Mark(mark: n) on Note(3)?
+        set found = mark(found, n)
       }
-      let found = Notes.find(3)?
       Console.print(found.marks.length().to_string())
     }
     if chosen.contains("ticks") {
-      let note = Note.Open(id: 4)?
-      Notes.save(note)?
+      let found = Note { text: "", marks: [] }
       loop (let n where Range(1, count)) {
-        issue Tick(mark: n) on Note(4)?
+        set found = tick(found, n)
       }
-      let found = Notes.find(4)?
       Console.print(found.marks.length().to_string())
     }
     Console.print(small.length().to_string())
@@ -207,6 +175,5 @@ service Grow {
     }
     Console.print(plain)
     Console.print(short)
-    Ok(Unit)
   }
 }

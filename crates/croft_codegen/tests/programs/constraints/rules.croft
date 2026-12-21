@@ -104,36 +104,9 @@ context Clinic {
         fn dispense(given, taken) = given + taken.length()
     }
 
-    identity BedId for Bed: Int where Range(1, 9)
-
-    constraint Made(bed: Bed) = bed.sheets >= 1
-
-    aggregate Bed {
-        id: BedId
-        sheets: Int where Range(0, 4)
-
-        // An event's fields keep their constraints, however wide the field
-        // is kept in C.
-        event Changed {
-            sheets: Int where Range(0, 100000)
-            turned: Int where Even
-        }
-
-        factory Strip(id: BedId, sheets: Int) = Bed { id, sheets }
-
-        command Change(more: Int, turned: Int) = {
-            emit Changed { sheets: sheets + more, turned }
-        }
-    }
-
-    // `Storage` saves a bed, after checking it against the constraint.
-    repository Beds for Bed {
-        fn keep(bed: Bed where Made): Result<Unit, StorageError>
-    }
-
     service Start {
         fn run(): Unit {
-            calls { Arguments, Pharmacy, Beds }
+            calls { Arguments, Pharmacy }
         } = {
             let chosen = Arguments.all()
             if chosen.contains("argument") {
@@ -214,17 +187,6 @@ context Clinic {
             }
             if chosen.contains("port_result") {
                 let dispensed = Pharmacy.dispense(50, [2, 4, chosen.length() * 2])
-            }
-            if chosen.contains("repository") {
-                let kept = Beds.keep(Bed.Strip(id: 1, sheets: chosen.length() - 1)).is_ok()
-            }
-            if chosen.contains("event") {
-                let bed = Bed.Strip(id: 1, sheets: 1)
-                let changed = issue Change(more: chosen.length() * 100000, turned: 2) on bed
-            }
-            if chosen.contains("event_custom") {
-                let bed = Bed.Strip(id: 1, sheets: 1)
-                let changed = issue Change(more: 1, turned: chosen.length() * 2 + 1) on bed
             }
             if chosen.contains("between") {
                 let fine = span(chosen.length(), chosen.length() + 2, chosen.length() + 1)

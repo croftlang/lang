@@ -119,19 +119,18 @@ fn write_shop(root: &Path, dependencies: &[(&str, &str)]) -> PathBuf {
 
     fs::write(
         shop.join("croft.toml"),
-        format!("[package]\nname = \"shop\"\n\n[dependencies]\n{listed}\n[target.desktop]\n"),
+        format!("[package]\nname = \"shop\"\n\n[dependencies]\n{listed}\n[target.desktop]\nmain = \"Till.Checkout.run\"\n"),
     )
     .unwrap();
 
     let uses_money = dependencies.iter().any(|(name, _)| *name == "money");
 
-    let (import, print, uses) = match uses_money {
+    let (import, print) = match uses_money {
         true => (
             "  import { price } from Money.Pricing\n",
             "      Console.print(\"{price(3)}\")\n",
-            "\n    Till uses Money.Pricing",
         ),
-        false => ("", "", ""),
+        false => ("", ""),
     };
 
     let text = format!(
@@ -149,16 +148,6 @@ fn write_shop(root: &Path, dependencies: &[(&str, &str)]) -> PathBuf {
 {print}      Console.print(\"{{duty(3)}}\")
     }}
   }}
-}}
-
-domain Shop {{
-  contexts {{
-    Till uses Tax.Duty{uses}
-  }}
-
-  import {{ Checkout }} from Till
-}} = {{
-  Checkout.run()
 }}
 "
     );

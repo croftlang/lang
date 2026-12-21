@@ -20,8 +20,3 @@ context Notes {
     }
   }
 }
-
-domain Program {
-  contexts { Notes }
-  import { Write } from Notes
-} = Write.run()?

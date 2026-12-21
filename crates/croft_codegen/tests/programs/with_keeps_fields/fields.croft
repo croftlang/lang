@@ -5,9 +5,6 @@ context Game
 
 const START_LIVES: Int = 3
 
-identity BoardId for Board: Int where Range(1, 9)
-identity TileId for Board.Tile: Int where Range(0, 9)
-
 enum Direction { North, South, East }
 
 fn seeded(): Int = START_LIVES * 4
@@ -33,37 +30,26 @@ value Window {
     invariant Ordered
 }
 
-aggregate Board {
-    id: BoardId
+value Tile {
+    number: Int where Range(0, 9)
+    lit: Bool = true
+    label: String where Length(0, 8) = "floor"
+}
+
+value Board {
     lives: Int where Range(0, 9) = START_LIVES
     spot: Box = Box {}
     tiles: List<Tile> where Length(0, 4) = []
-
-    entity Tile {
-        id: TileId
-        lit: Bool = true
-        label: String where Length(0, 8) = "floor"
-    }
-
-    factory Open(id: BoardId, lives: Int, spot: Box) = {
-        let board = Board { id, lives: 1, spot }
-        board with { lives }
-    }
-
-    command Move(b: Int) = {
-        set spot = spot with { b }
-    }
 }
 
-repository Boards for Board
+fn open(lives: Int, spot: Box): Board = {
+    let board = Board { lives: 1, spot }
+    board with { lives }
+}
+
+fn move(board: Board, b: Int): Board = board with { spot: board.spot with { b } }
 
 error WrongAnswer
-
-enum GameError {
-    include Board.Error
-    include StorageError
-    include WrongAnswer
-}
 
 fn check(ok: Bool): Result<Unit, WrongAnswer> = {
     if ok {
@@ -77,8 +63,8 @@ fn kept(box: Box): Bool =
     box.a == 10 && box.c == 40 && box.facing == East && box.name == "moved"
 
 service Start {
-    fn run(): Result<Unit, GameError> {
-        calls { Arguments, Boards }
+    fn run(): Result<Unit, WrongAnswer> {
+        calls { Arguments }
     } = {
         let ten = Arguments.all().length() + 10
         let start = Box { a: ten, b: 20, c: 40, facing: East, name: "moved" }
@@ -100,16 +86,14 @@ service Start {
         let raised = window with { high: ten + 6 }
         check(raised.low == 10 && raised.high == 16)?
 
-        let tile = Board.Tile { id: 1, lit: false, label: "wall" }
-        let renamed = tile with { id: 2 }
-        check(!renamed.lit && renamed.label == "wall" && renamed.id == 2)?
+        let tile = Tile { number: 1, lit: false, label: "wall" }
+        let renamed = tile with { number: 2 }
+        check(!renamed.lit && renamed.label == "wall" && renamed.number == 2)?
 
-        let board = Board.Open(id: 1, lives: 7, spot: start)
+        let board = open(7, start)
         check(board.lives == 7 && kept(board.spot) && board.spot.b == 20)?
-        Boards.save(board)?
 
-        issue Move(b: 32) on Board(1)?
-        let moved = Boards.find(1)?
+        let moved = move(board, 32)
         check(moved.lives == 7 && kept(moved.spot) && moved.spot.b == 32)?
     }
 }

@@ -1,5 +1,5 @@
 // Standard types as the type arguments of generic functions and values,
-// used from a context and from the domain body.
+// used from a context and from the service the program starts at.
 context Shop {
     export { Box, twin, kind, days }
 
@@ -40,17 +40,23 @@ context Shop {
     }
 }
 
-domain Program {
-    contexts { Shop }
+context Program {
     import { Box, twin, kind, days } from Shop
     import { FileError } from Std.Files
     import { Set } from Std.Collections
-    calls { Console }
-} = {
-    let errors: Set<FileError> = [FileError.NoRoom]
-    let boxed = twin(Box { item: errors, count: 3 })
 
-    Console.print(kind().to_string())
-    Console.print(days().to_string())
-    Console.print((boxed.item.length() + boxed.count).to_string())
+    service Start {
+        export { run }
+
+        fn run(): Unit {
+            calls { Console }
+        } = {
+            let errors: Set<FileError> = [FileError.NoRoom]
+            let boxed = twin(Box { item: errors, count: 3 })
+
+            Console.print(kind().to_string())
+            Console.print(days().to_string())
+            Console.print((boxed.item.length() + boxed.count).to_string())
+        }
+    }
 }

@@ -1,7 +1,0 @@
-[package]
-name = "storage_keys"
-
-# Strings shorter than a key with a ten digit identity, so building one
-# would have to cut it short.
-[target.test]
-strings_length = 8

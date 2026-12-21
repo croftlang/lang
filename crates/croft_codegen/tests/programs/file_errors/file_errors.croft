@@ -44,8 +44,3 @@ context Probe {
         }
     }
 }
-
-domain Program {
-    contexts { Probe }
-    import { Open } from Probe
-} = Open.run()?

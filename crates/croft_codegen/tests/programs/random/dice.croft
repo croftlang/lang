@@ -88,8 +88,3 @@ context Dice {
     }
   }
 }
-
-domain Program {
-  contexts { Dice }
-  import { Roll } from Dice
-} = Roll.run()?

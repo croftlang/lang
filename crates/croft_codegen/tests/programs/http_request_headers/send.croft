@@ -40,8 +40,3 @@ context Send {
         }
     }
 }
-
-domain Program {
-    contexts { Send }
-    import { Talk } from Send
-} = Talk.run()?

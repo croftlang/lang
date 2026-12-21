@@ -25,8 +25,3 @@ context Settings {
         }
     }
 }
-
-domain Program {
-    contexts { Settings }
-    import { Show } from Settings
-} = Show.run()

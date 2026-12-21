@@ -20,7 +20,7 @@ const FILES: [(&str, &str); 4] = [
     ),
     (
         "examples/demo/croft.toml",
-        "[package]\nname = \"demo\"\n\n[dependencies]\nmoney = { path = \"../..\" }\n\n[target.desktop]\n",
+        "[package]\nname = \"demo\"\n\n[dependencies]\nmoney = { path = \"../..\" }\n\n[target.desktop]\nmain = \"Till.Checkout.run\"\n",
     ),
     ("examples/demo/demo.croft", DEMO),
 ];
@@ -42,16 +42,6 @@ context Till {
       Console.print(\"{rate() * 3}\")
     }
   }
-}
-
-domain Shop {
-  contexts {
-    Till uses Money.Rates
-  }
-
-  import { Checkout } from Till
-} = {
-  Checkout.run()
 }
 ";
 
