@@ -10,7 +10,7 @@ fn shop(extra: &str) -> String {
         "module shop\n\
          import {{ FileError }} from std.files\n\
          error Locked {{}}\n\
-         error Blocked {{ reason: String, at: Int }}\n\
+         error Blocked {{ reason: String & Length(0, 32), at: Int }}\n\
          error DoorError {{\n ..Locked\n ..Blocked\n }}\n\
          enum Coin {{ Gold(amount: Int), Copper }}\n\
          enum Purse {{ Holds(coin: Coin), Empty }}\n\

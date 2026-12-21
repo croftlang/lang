@@ -170,7 +170,7 @@ fn checks_the_types_an_adapter_operation_writes() {
 /// one the adapter can write.
 #[test]
 fn an_adapter_writes_only_types_its_context_can_name() {
-    let engine = "module engine\n@export\nstruct Verb { id: String }\n@export\n@port\nfn verbs(): List<Verb>\n";
+    let engine = "module engine\n@export\nstruct Verb { id: String & Length(0, 32) }\n@export\n@port\nfn verbs(): List<Verb> & Length(0, 16)\n";
 
     let game = "module game\n\n@adapter(engine.verbs)\nfn verbs(): List<Verb> { [] }\n";
 
@@ -183,7 +183,7 @@ fn an_adapter_writes_only_types_its_context_can_name() {
 /// A type an adapter writes is recorded, so editors show it and go to it.
 #[test]
 fn records_the_types_an_adapter_operation_writes() {
-    let engine = "module engine\n@export\nstruct Verb { id: String }\n@export\n@port\nfn verbs(): List<Verb>\n";
+    let engine = "module engine\n@export\nstruct Verb { id: String & Length(0, 32) }\n@export\n@port\nfn verbs(): List<Verb> & Length(0, 16)\n";
 
     let game = "module game\nimport { Verb } from engine\n\n\
                 @adapter(engine.verbs)\nfn verbs(): List<Verb> { [] }\n";

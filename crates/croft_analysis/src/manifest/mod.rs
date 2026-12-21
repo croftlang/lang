@@ -29,15 +29,6 @@ pub const ERRORS_FILE: &str = "errors.txt";
 /// The target a project without a `croft.toml` is built for.
 pub const DEFAULT_TARGET: &str = "desktop";
 
-/// How many values a `Bytes` with no `Length` holds when the target doesn't
-/// set `bytes_length`.
-pub const DEFAULT_BYTES_LENGTH: u32 = 64;
-
-/// How many items a list, set or map with no `Length` holds, unless a
-/// `Length` on another of the same items makes room for more. No target
-/// setting changes it.
-pub const DEFAULT_LIST_LENGTH: u32 = 16;
-
 /// How many tasks can run at once on a target that doesn't set `tasks`.
 pub const DEFAULT_TASKS: u16 = 16;
 
@@ -93,10 +84,6 @@ pub struct ServerSettings {
     /// `processes`: how many processes the server runs in.
     pub processes: Processes,
 }
-
-/// How many characters a string with no `Length` holds when the target
-/// doesn't set `strings_length`.
-pub const DEFAULT_STRINGS_LENGTH: u32 = 32;
 
 /// The most a length kept in 16 bits counts. A target whose `max_length` is
 /// no more keeps every length in the C in 16 bits, and one whose
@@ -260,12 +247,6 @@ pub struct TargetConfig {
     /// in `errors.txt` beside the C. Off unless the target sets
     /// `error_short_codes = true`.
     pub error_short_codes: bool,
-    /// How many values a `Bytes` with no `Length` of its own holds on this
-    /// target: `bytes_length`, or `DEFAULT_BYTES_LENGTH`.
-    pub bytes_length: u32,
-    /// How many characters a string with no `Length` of its own holds on
-    /// this target: `strings_length`, or `DEFAULT_STRINGS_LENGTH`.
-    pub strings_length: u32,
     /// The most a string, `Bytes`, list, map or set holds on this target:
     /// `max_length`, or what its compiler can hold (`Layout::max_length`).
     /// Past `MAX_LENGTH_IN_16_BITS`, the C keeps every length in 32 bits.
@@ -438,8 +419,6 @@ impl Manifest {
                 machine: None,
                 debug: true,
                 error_short_codes: false,
-                bytes_length: DEFAULT_BYTES_LENGTH,
-                strings_length: DEFAULT_STRINGS_LENGTH,
                 max_length: host.max_length(),
                 tasks: DEFAULT_TASKS,
                 server: DEFAULT_SERVER_SETTINGS,

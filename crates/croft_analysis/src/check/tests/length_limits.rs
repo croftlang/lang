@@ -39,7 +39,7 @@ fn a_length_past_65535_is_no_error_without_a_target() {
     assert_eq!(errors(&service(body)), Vec::<String>::new());
 
     let fields = shipping(
-        "struct Ports { names: Map<Int, String> & Length(0, 65536), seen: Set<Int> & Length(0, 100000), data: Bytes & Length(70000) }",
+        "struct Ports { names: Map<Int, String & Length(0, 32)> & Length(0, 65536), seen: Set<Int> & Length(0, 100000), data: Bytes & Length(70000) }",
     );
 
     assert_eq!(errors(&fields), Vec::<String>::new());
@@ -59,6 +59,7 @@ fn each_length_with_a_known_most_is_kept() {
          fn longest(most: Int, text: String & Length(0, most)): Int { text.length() }",
     );
 
+    // The standard console's own `Length`s are kept too.
     let mut kept = kept_lengths(&source);
     kept.sort();
     kept.dedup();
@@ -68,8 +69,10 @@ fn each_length_with_a_known_most_is_kept() {
         vec![
             ("Length(0, 100000)".to_string(), 100000),
             ("Length(0, 12)".to_string(), 12),
+            ("Length(0, 65535)".to_string(), 65535),
             ("Length(0, 70000)".to_string(), 70000),
             ("Length(0, 8)".to_string(), 8),
+            ("Length(0, TEXT_LENGTH)".to_string(), 32),
             ("Length(MOST_LEGS)".to_string(), 70000),
         ]
     );

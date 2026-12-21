@@ -7,7 +7,7 @@ use super::{assert_error, dungeon, errors};
 fn not_an_error(found: &str) -> String {
     format!(
         "`{found}` isn't an error, so it can't be the error side of a `Result`: declare one \
-         with `error`, as in `error Failed {{ reason: String }}`"
+         with `error`, as in `error Failed {{ reason: String & Length(0, 32) }}`"
     )
 }
 

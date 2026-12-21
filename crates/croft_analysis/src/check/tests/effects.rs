@@ -148,7 +148,7 @@ fn checks_known_arguments_to_a_port_operation() {
 #[test]
 fn gives_back_unit_when_there_is_no_return_type() {
     let source = game(
-        "@port\nfn write(text: String)\n@io\n\
+        "@port\nfn write(text: String & Length(0, 65535))\n@io\n\
          fn run(): Unit { write(\"hi\") } \n\
          fn nothing() { Unit }",
     );

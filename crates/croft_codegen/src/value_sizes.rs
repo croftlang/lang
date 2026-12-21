@@ -25,6 +25,16 @@ pub enum Holds {
     Items(i64),
 }
 
+/// The shared size of a string with no size of its own, as hover names it.
+pub const SHARED_STRING: &str = "the shared string size";
+
+/// The shared size of a `Bytes` with no size of its own.
+pub const SHARED_BYTES: &str = "the shared Bytes size";
+
+/// The shared size of a list, map or set of a type no `Length` sizes: the
+/// most any list `Length` or literal in the program holds.
+pub const SHARED_LIST: &str = "the longest list in the program";
+
 /// Where a size comes from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SizeSource {
@@ -37,11 +47,12 @@ pub enum SizeSource {
     Body,
     /// An inferred size: the most the compiler worked out it can hold.
     Inferred,
-    /// The target's default: `setting` is `strings_length`, `bytes_length`
-    /// or `the default list size`, and `reason` says why nothing smaller
-    /// was worked out, when there's one to give.
+    /// The shared size a value with no size of its own is kept in: `shared`
+    /// names it, as `the shared string size` or `the longest list in the
+    /// program`, and `reason` says why nothing smaller was worked out, when
+    /// there's one to give.
     Default {
-        setting: String,
+        shared: String,
         reason: Option<String>,
     },
     /// The longest `Length` on any other value of the same type, such as
@@ -49,7 +60,7 @@ pub enum SizeSource {
     Shared(String),
     /// The most any call asks for through the parameter named here, as
     /// `most` sizes what `Files.read(path, most)` gives back, when that's
-    /// more than the target's default.
+    /// more than the shared size.
     LargestCall(String),
     /// An enum whose variants carry nothing, kept as a number: how many
     /// variants it has.
@@ -98,11 +109,6 @@ impl ValueSizes {
     /// result) whose name is declared at `span`.
     pub fn get(&self, span: Span) -> Option<&ValueSize> {
         self.sizes.get(&key(span))
-    }
-
-    /// Every size kept, with the source, line and column of its name.
-    pub(crate) fn all(&self) -> impl Iterator<Item = (&(u32, u32, u32), &ValueSize)> {
-        self.sizes.iter()
     }
 
     /// Keeps `size` for the name at `span`. When one name has several sizes,
@@ -236,22 +242,22 @@ impl<'a> Generator<'a> {
             _ => {}
         }
 
-        let default = |setting: &str| SizeSource::Default {
-            setting: setting.to_string(),
+        let default = |shared: &str| SizeSource::Default {
+            shared: shared.to_string(),
             reason: None,
         };
 
         match ty {
             Type::Option(item) | Type::Result(item, _) if holds => self.source_of(item, sized),
-            Type::String => default("strings_length"),
-            Type::Bytes => default("bytes_length"),
+            Type::String => default(SHARED_STRING),
+            Type::Bytes => default(SHARED_BYTES),
             Type::List(item) if self.sizes.has_list_length(item) => {
                 SizeSource::Shared(format!("List<{item}>"))
             }
             Type::Map(..) | Type::Set(_) if self.sizes.has_length(ty) => {
                 SizeSource::Shared(ty.to_string())
             }
-            Type::List(_) | Type::Map(..) | Type::Set(_) => default("the default list size"),
+            Type::List(_) | Type::Map(..) | Type::Set(_) => default(SHARED_LIST),
             _ if holds => sized,
             Type::Named(named) => self.named_source(named),
             _ => SizeSource::Type,
@@ -406,7 +412,7 @@ impl<'a> Generator<'a> {
 
     /// What a port operation gives back and the bytes it takes, or nothing
     /// when it gives back `Unit`. A result whose `Length` names a parameter
-    /// is kept in the most any call asks for, or the target's default.
+    /// is kept in the most any call asks for, or the shared size.
     fn operation_size(&self, port: &Resolved, operation: &FunctionDecl) -> Option<ValueSize> {
         let result = self.operation_result(port, &operation.name.name);
 

@@ -7,7 +7,7 @@ use super::{assert_error, errors};
 fn kitchen(channel: &str, extra: &str) -> String {
     format!(
         "module kitchen\n\
-         struct Order {{ dish: String }}\n\
+         struct Order {{ dish: String & Length(0, 32) }}\n\
          struct TableId: Int & Range(1, 9)\n\
          struct Table {{ id: TableId }}\n\
          {channel}\n\

@@ -3,7 +3,7 @@
 //! methods that make one from another, and keeps it in a `croft_text_N`, a
 //! `croft_bytes_N` or a `croft_listN_...` of just that size. A string or
 //! `Bytes` with no bound is a full `croft_string` or `croft_bytes`, of the
-//! target's `strings_length` or `bytes_length`, and a list with no bound
+//! shared string or `Bytes` size, and a list with no bound
 //! below the shared size a full `croft_list_...`.
 
 use croft_analysis::Type;

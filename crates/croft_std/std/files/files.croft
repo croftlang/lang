@@ -37,7 +37,7 @@ struct File {
 // `Files.read(path, 4096)`.
 @export
 @port
-fn read(path: String, most: Int & Range(1, 65535)): Result<Bytes, FileError> & Length(0, most)
+fn read(path: String & Length(0, 65535), most: Int & Range(1, 65535)): Result<Bytes, FileError> & Length(0, most)
 
 // Up to `length` bytes of the file, from `offset` bytes into it:
 // fewer when the file ends first, and none when `offset` is at or
@@ -46,7 +46,7 @@ fn read(path: String, most: Int & Range(1, 65535)): Result<Bytes, FileError> & L
 // `Files.read_part(path, offset, 512)`.
 @export
 @port
-fn read_part(path: String, offset: Int & Range(0, 2147483647), length: Int & Range(1, 65535)): Result<Bytes, FileError> & Length(0, length)
+fn read_part(path: String & Length(0, 65535), offset: Int & Range(0, 2147483647), length: Int & Range(1, 65535)): Result<Bytes, FileError> & Length(0, length)
 
 // How many bytes the file holds, however many that is. Fails with
 // `NoRoom` for one of more than 2147483647 bytes, and `Unreadable`
@@ -54,44 +54,44 @@ fn read_part(path: String, offset: Int & Range(0, 2147483647), length: Int & Ran
 // which it doesn't open.
 @export
 @port
-fn size(path: String): Result<Int, FileError>
+fn size(path: String & Length(0, 65535)): Result<Int, FileError>
 
 // Replaces the file, or makes it. Fails with `NotFound` when the
 // folder it goes in isn't there.
 @export
 @port
-fn write(path: String, data: Bytes): Result<Unit, FileError>
+fn write(path: String & Length(0, 65535), data: Bytes & Length(0, 65535)): Result<Unit, FileError>
 
 // Adds to the end of the file, or makes it. Fails with `NotFound`
 // when the folder it goes in isn't there.
 @export
 @port
-fn append(path: String, data: Bytes): Result<Unit, FileError>
+fn append(path: String & Length(0, 65535), data: Bytes & Length(0, 65535)): Result<Unit, FileError>
 
 // Whether there is a file at that path, even one the program may
 // not read. Anything there that isn't a file or a folder, such as a
 // FIFO, gives `false` without being opened.
 @export
 @port
-fn exists(path: String): Bool
+fn exists(path: String & Length(0, 65535)): Bool
 
 @export
 @port
-fn remove(path: String): Result<Unit, FileError>
+fn remove(path: String & Length(0, 65535)): Result<Unit, FileError>
 
 // The name of everything in the folder, in order, with a `/` on the
 // end of each folder's name. Fails with `NotFound` when there is no
-// such folder, and `NoRoom` when there are more names than a
-// `List<String>` holds or a name is longer than a string.
+// such folder, and `NoRoom` when there are more than 16 names or a name
+// is longer than 32 characters.
 @export
 @port
-fn list(folder: String): Result<List<String>, FileError>
+fn list(folder: String & Length(0, 65535)): Result<List<String & Length(0, 32)> & Length(0, 16), FileError>
 
 // Makes the folder, and each folder it is in that isn't there yet.
 // A folder that is already there is left as it is.
 @export
 @port
-fn make_folder(path: String): Result<Unit, FileError>
+fn make_folder(path: String & Length(0, 65535)): Result<Unit, FileError>
 
 // Copies the file, however large, replacing the copy or making it.
 // A file copied onto itself is left as it is. Fails with `NotFound`
@@ -99,7 +99,7 @@ fn make_folder(path: String): Result<Unit, FileError>
 // `Unreadable` for a folder, which it doesn't make a copy for.
 @export
 @port
-fn copy(from: String, to: String): Result<Unit, FileError>
+fn copy(from: String & Length(0, 65535), to: String & Length(0, 65535)): Result<Unit, FileError>
 
 // Moves the file to `to`, which may be in another folder on the
 // same disk. Fails with `NotFound` when there is nothing to move, or
@@ -108,14 +108,14 @@ fn copy(from: String, to: String): Result<Unit, FileError>
 // such as Windows, fail with `Unreadable`.
 @export
 @port
-fn rename(from: String, to: String): Result<Unit, FileError>
+fn rename(from: String & Length(0, 65535), to: String & Length(0, 65535)): Result<Unit, FileError>
 
 // Opens the file to read it in parts with `read_from`, without opening
 // it again for each part. Fails with `NoRoom` when the adapter has as
 // many files open as it can keep.
 @export
 @port
-fn open(path: String): Result<File, FileError>
+fn open(path: String & Length(0, 65535)): Result<File, FileError>
 
 // The next part of the file, of up to `length` bytes: fewer when the
 // file ends first, and none once it has ended. Fails with `Unreadable`

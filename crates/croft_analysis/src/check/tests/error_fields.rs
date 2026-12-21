@@ -11,7 +11,7 @@ fn doors(extra: &str) -> String {
          error Locked {{ at: Int }}\n\
          error Gone {{}}\n\
          error RoomError {{\n ..EnemyMissing\n ..Locked\n ..Gone\n }}\n\
-         error Blocked {{ reason: String, at: Int }}\n\
+         error Blocked {{ reason: String & Length(0, 32), at: Int }}\n\
          error DoorError {{\n ..RoomError\n ..Blocked\n }}\n\
          {extra}"
     ))

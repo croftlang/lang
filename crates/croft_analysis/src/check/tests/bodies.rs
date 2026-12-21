@@ -16,7 +16,7 @@ fn game(extra: &str) -> String {
          struct Room {{\n\
              id: RoomId\n\
              lives: Int\n\
-             enemies: List<Enemy>\n\
+             enemies: List<Enemy> & Length(0, 16)\n\
          }}\n\
          struct NotFound {{}}\n\
          {extra}\n"

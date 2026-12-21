@@ -21,6 +21,7 @@ impl<'a> Checker<'a> {
 
         for operation in operations {
             let name = &operation.name;
+            self.check_port_lengths(operation);
 
             if !seen.insert(name.name.as_str()) {
                 self.error(

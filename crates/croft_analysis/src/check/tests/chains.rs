@@ -10,7 +10,7 @@ fn shop(extra: &str) -> String {
     format!(
         "module shop\n\
          error Refused {{}}\n\
-         struct Order {{\n item: String\n total: Int = 0\n}}\n\
+         struct Order {{\n item: String & Length(0, 32)\n total: Int = 0\n}}\n\
          @signature\nfn Finish(order: Order): Result<Int, Refused>\n\
          @signature\nfn Step(order: Order, next: Next<Finish>): Result<Int, Refused>\n\
          fn priced(order: Order, next: Next<Finish>): Result<Int, Refused> {{ next({{ ..order, total: 12 }}) }}\n\

@@ -1,7 +1,7 @@
 //! The fields of the structs for values and errors. A
-//! string field with a `Length` other than the target's `strings_length` is
+//! string field with a `Length` other than the shared string size is
 //! kept in a `croft_text_N` of just that many characters, a `Bytes` field
-//! with one other than the target's `bytes_length` in a `croft_bytes_N`, and a list
+//! with one other than the shared `Bytes` size in a `croft_bytes_N`, and a list
 //! field with one shorter than the longest list of its items in a
 //! `croft_listN_...`. When a value has two or more `Bool`
 //! fields, each is one bit of `croft_flags`, eight to a byte.
@@ -260,7 +260,7 @@ impl<'a> Generator<'a> {
 
     /// The `Length` of a field of type `kind`, `String` or `Bytes`, when it
     /// differs from the shared size for that type, the target's
-    /// `strings_length` or `bytes_length`, shorter or longer.
+    /// shared string or `Bytes` size, shorter or longer.
     fn kept_capacity(&self, owner: &Resolved, field: &str, kind: &Type) -> Option<i64> {
         if !self.keeps_own_sizes(owner) {
             return None;

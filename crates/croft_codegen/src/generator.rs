@@ -13,7 +13,7 @@ use crate::report::{InferredValue, StaticDeclared};
 use crate::size_hints::Observed;
 use crate::target_rules::{program_rules, TargetError};
 use crate::types::memory::Layout;
-use crate::types::sizes::{Sizes, DEFAULT_LIST_CAPACITY};
+use crate::types::sizes::Sizes;
 use crate::value_sizes::{SizeSource, ValueSizes};
 
 /// The standard context whose `BODY_LENGTH`, `PATH_LENGTH`, `QUERY_LENGTH`
@@ -131,7 +131,7 @@ pub struct Generator<'a> {
     pub(crate) settling: Cell<bool>,
     /// Where the size of each `let` that `set` changes comes from, by where
     /// its name is declared: its inferred size, its `Length`, or the
-    /// target's default with why.
+    /// shared size with why.
     pub(crate) let_sources: RefCell<HashMap<(u32, u32, u32), SizeSource>>,
     /// Each `let` kept in its inferred size in the final C, with the
     /// function it's in, so a stack too deep can name the largest.
@@ -150,15 +150,14 @@ pub struct Generator<'a> {
     pub(crate) observed: RefCell<Observed>,
 }
 
-/// The target's defaults for values with no `Length`, set apart from
-/// `croft.toml`: size hints move them to find which sizes come from them,
-/// and try the `strings_length` a hint suggests.
+/// The shared sizes for values with no size of their own, set by hand:
+/// size hints move them to find which sizes come from them.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Defaults {
-    /// In place of the target's `strings_length`.
-    pub strings_length: Option<u32>,
-    /// In place of the target's `bytes_length`.
-    pub bytes_length: Option<u32>,
+    /// In place of the characters the shared string type holds.
+    pub string: Option<u32>,
+    /// In place of the values the shared `Bytes` type holds.
+    pub bytes: Option<u32>,
     /// In place of the items a list, set or map with no `Length` holds.
     pub list: Option<i64>,
 }
@@ -225,13 +224,7 @@ impl<'a> Generator<'a> {
                 ),
             })?;
 
-        let mut target_config = target_config.clone();
-        target_config.strings_length =
-            (defaults.strings_length).unwrap_or(target_config.strings_length);
-        target_config.bytes_length = (defaults.bytes_length).unwrap_or(target_config.bytes_length);
-
-        let default_list = defaults.list.unwrap_or(DEFAULT_LIST_CAPACITY);
-        let sizes = Sizes::measure(program, &model, &target_config, default_list);
+        let sizes = Sizes::measure(program, &model, target_config, &defaults);
 
         let generator = Generator {
             program,

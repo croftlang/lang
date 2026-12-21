@@ -453,7 +453,7 @@ fn not_an_error(written: &str, ty: &Type) -> String {
         ),
         None => format!(
             "`{written}` isn't an error, so it can't be the error side of a `Result`: declare \
-             one with `error`, as in `error Failed {{ reason: String }}`"
+             one with `error`, as in `error Failed {{ reason: String & Length(0, 32) }}`"
         ),
     }
 }

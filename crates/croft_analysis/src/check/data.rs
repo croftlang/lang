@@ -66,6 +66,11 @@ impl<'a> Checker<'a> {
 
             self.note_variant(scope, enum_decl, &variant.name);
 
+            let owner = format!(
+                "variant `{}` of `{}`",
+                variant.name.name, enum_decl.name.name
+            );
+            self.check_field_lengths(&owner, &variant.fields);
             self.check_fields(scope, &variant.fields);
 
             for value in variant.fields.iter().filter_map(|f| f.value.as_ref()) {

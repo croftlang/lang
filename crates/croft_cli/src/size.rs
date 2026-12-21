@@ -383,7 +383,7 @@ fn capacities(report: &SizeReport, style: Style) -> String {
     }
 
     table.render(style)
-        + &style.dim("A string with no Length holds strings_length characters, and a Bytes holds bytes_length values. Both are set in croft.toml.")
+        + &style.dim("A value with no Length of its own is kept in the shared size. That's the longest Length or literal of its type in the program.")
         + "\n"
 }
 
@@ -446,12 +446,7 @@ fn size_hints(report: &SizeReport, whole: &Whole, hints: &[SizeHint], style: Sty
         table.row(cells);
     }
 
-    // A setting saves bytes in the same values as the fields kept in its
-    // size, so it isn't counted again.
-    let saved: i64 = (hints.iter())
-        .filter(|hint| !hint.is_setting())
-        .map(|hint| hint.saves.max(0))
-        .sum();
+    let saved: i64 = (hints.iter()).map(|hint| hint.saves.max(0)).sum();
 
     let room = match whole.memory.map(i64::from) {
         Some(memory) if memory >= total(report, whole) => {
@@ -588,7 +583,7 @@ Each frame is one function's variables. It doesn't include the functions it call
 Capacity                 No Length   In memory   With a Length
 String, characters              32          34   5 sizes, 11 to 2000
 List<Shop.Item>, items          16          66   20
-A string with no Length holds strings_length characters, and a Bytes holds bytes_length values. Both are set in croft.toml.
+A value with no Length of its own is kept in the shared size. That's the longest Length or literal of its type in the program.
 ";
 
         assert_eq!(

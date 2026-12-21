@@ -1,0 +1,161 @@
+//! A `Length` is needed on struct, error and variant fields, `@port`
+//! parameters and results, and inside what a channel carries, wherever
+//! their types hold a `String`, `Bytes`, list, map or set. Everything else
+//! is sized from its values.
+
+use super::{dungeon, errors};
+
+/// A field's message, with its place and the form to write.
+fn field(place: &str, form: &str) -> String {
+    format!(
+        "{place} needs a `Length` wherever its type holds a `String`, `Bytes`, list, map or set, \
+         since a value keeps room for the most each of its fields can hold: write `{form}`"
+    )
+}
+
+#[test]
+fn a_struct_field_needs_a_length() {
+    assert_eq!(
+        errors(&dungeon("struct Player { name: String, lives: Int }")),
+        vec![field(
+            "field `name` of `Player`",
+            "name: String & Length(0, 32)"
+        )]
+    );
+}
+
+#[test]
+fn the_items_of_a_field_need_one_too() {
+    assert_eq!(
+        errors(&dungeon("struct Bag { tags: List<String> & Length(0, 9) }")),
+        vec![field(
+            "field `tags` of `Bag`",
+            "tags: List<String & Length(0, 32)> & Length(0, 9)"
+        )]
+    );
+
+    assert_eq!(
+        errors(&dungeon("struct Bag { seen: std.collections.Map<String & Length(0, 8), Bytes> }")),
+        vec![field(
+            "field `seen` of `Bag`",
+            "seen: std.collections.Map<String & Length(0, 8), Bytes & Length(0, 64)> & Length(0, 16)"
+        )]
+    );
+}
+
+#[test]
+fn error_and_variant_fields_need_one() {
+    assert_eq!(
+        errors(&dungeon("error Refused { why: String }")),
+        vec![field(
+            "field `why` of error `Refused`",
+            "why: String & Length(0, 32)"
+        )]
+    );
+
+    assert_eq!(
+        errors(&dungeon("enum Shape { Dot, Label(text: String) }")),
+        vec![field(
+            "field `text` of variant `Label` of `Shape`",
+            "text: String & Length(0, 32)"
+        )]
+    );
+}
+
+#[test]
+fn a_single_value_struct_needs_one() {
+    assert_eq!(
+        errors(&dungeon("struct Name: String")),
+        vec![
+            "struct `Name` needs a `Length` wherever its type holds a `String`, `Bytes`, list, \
+             map or set, since a value keeps room for the most it can hold: write \
+             `struct Name: String & Length(0, 32)`"
+                .to_string()
+        ]
+    );
+}
+
+#[test]
+fn a_port_needs_one_on_its_parameters_and_result() {
+    assert_eq!(
+        errors(&dungeon(
+            "@port\nfn show(text: String, most: Int & Range(1, 9)): List<Int> & Length(0, 4)\n\
+             @port\nfn names(most: Int & Range(1, 9)): Option<String>"
+        )),
+        vec![
+            "parameter `text` of port `show` needs a `Length` wherever its type holds a \
+             `String`, `Bytes`, list, map or set, since the compiler can't see what a port's \
+             adapter does with it: write `text: String & Length(0, 32)`"
+                .to_string(),
+            "the result of port `names` needs a `Length` wherever its type holds a `String`, \
+             `Bytes`, list, map or set, since the compiler can't see where a port's results \
+             come from: write `fn names(most: Int & Range(1, 9)): Option<String & Length(0, 32)>`"
+                .to_string(),
+        ]
+    );
+}
+
+#[test]
+fn a_length_on_a_result_counts_for_what_it_holds() {
+    let source = dungeon(
+        "error Failed\n@port\nfn read(most: Int & Range(1, 9)): Result<Bytes, Failed> & Length(0, most)",
+    );
+
+    assert_eq!(errors(&source), Vec::<String>::new());
+}
+
+#[test]
+fn a_channel_carrying_text_needs_a_struct_around_it() {
+    assert_eq!(
+        errors(&dungeon("channel lines: String & Length(0, 4)")),
+        vec![
+            "channel `lines` carries a `String`, but its `Length` counts the values it holds, so \
+             there's nowhere to say how long each is: carry a struct whose field says it, such as \
+             `struct Message { value: String & Length(0, 32) }` and \
+             `channel lines: Message & Length(0, 8)`"
+                .to_string()
+        ]
+    );
+
+    assert_eq!(
+        errors(&dungeon("channel jobs: Option<List<Int>> & Length(0, 4)")),
+        vec![
+            "channel `jobs` needs a `Length` wherever its type holds a `String`, `Bytes`, list, \
+             map or set, since the compiler can't see which task sends what it carries: write \
+             `channel jobs: Option<List<Int> & Length(0, 16)> & Length(0, 4)`"
+                .to_string()
+        ]
+    );
+}
+
+#[test]
+fn lets_results_parameters_and_constants_need_none() {
+    let source = dungeon(
+        "const GREETING: String = \"a greeting much longer than thirty-two characters\"\n\
+         const PRIMES: List<Int> = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59]\n\
+         fn shout(text: String): String { text + \"!\" }\n\
+         fn twice(items: List<Int>): List<Int> { items.map(item -> item * 2) }",
+    );
+
+    assert_eq!(errors(&source), Vec::<String>::new());
+}
+
+#[test]
+fn a_generic_struct_is_checked_where_it_is_written() {
+    assert_eq!(
+        errors(&dungeon(
+            "struct Box<T> { item: T, names: List<String & Length(0, 8)> }\n\
+             struct Shelf { boxes: Box<String> }"
+        )),
+        vec![
+            field(
+                "field `names` of `Box`",
+                "names: List<String & Length(0, 8)> & Length(0, 16)"
+            ),
+            field(
+                "field `boxes` of `Shelf`",
+                "boxes: Box<String & Length(0, 32)>"
+            ),
+        ]
+    );
+}

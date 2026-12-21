@@ -361,7 +361,10 @@ fn a_built_in_port_is_shown_as_if_declared() {
     let line = "import { print } from std.console";
     let hover = hover_at(state, &path, line, "print");
 
-    assert!(hover.contains("fn print(text: String): Unit"), "{hover}");
+    assert!(
+        hover.contains("fn print(text: String & Length(0, 65535)): Unit"),
+        "{hover}"
+    );
     assert!(
         hover.contains("Prints the text to whoever runs the program and starts a new line."),
         "{hover}"
@@ -372,7 +375,10 @@ fn a_built_in_port_is_shown_as_if_declared() {
     assert!(file.ends_with("std.console.croft"), "{}", file.display());
 
     let hover = hover_at(state, &path, "print(\"done\")", "print");
-    assert!(hover.contains("fn print(text: String): Unit"), "{hover}");
+    assert!(
+        hover.contains("fn print(text: String & Length(0, 65535)): Unit"),
+        "{hover}"
+    );
 }
 
 #[test]
@@ -885,7 +891,7 @@ fn a_pattern_in_braces_shows_each_field() {
         &[
             (
                 "errors.croft",
-                "module doors\n\n// Something's in the way.\nerror Blocked { reason: String, at: Int }\n",
+                "module doors\n\n// Something's in the way.\nerror Blocked { reason: String & Length(0, 32), at: Int }\n",
             ),
             (
                 "open.croft",
@@ -995,7 +1001,7 @@ enum Remedy {
     Pills(
         // How many.
         count: Int,
-        label: String,
+        label: String & Length(0, 32),
     )
 }
 
@@ -1408,21 +1414,22 @@ fn debug_shows_what_it_does() {
     assert!(hover.contains("fn debug_stop(value: T): T"), "{hover}");
 }
 
-/// Targets that keep strings of different sizes: 64 characters on
-/// `desktop` and `atari_st`, and the default 32 on `spectrum_48k`. Neither
-/// `desktop` nor `atari_st` names a compiler, so both are laid out as this
-/// machine, while z88dk gives `spectrum_48k` 2-byte pointers.
+/// Targets that keep `Note.tag` in different sizes: 64 characters on
+/// `desktop` and `atari_st`, and 32 on `spectrum_48k`, which sets `TAG`.
+/// Neither `desktop` nor `atari_st` names a compiler, so both are laid out
+/// as this machine, while z88dk gives `spectrum_48k` 2-byte pointers.
 const TARGETS: &str = "[package]\nname = \"notes\"\nversion = \"0.1.0\"\n\n\
-                       [target.desktop]\nmain = \"notes.run\"\nstrings_length = 64\n\n\
-                       [target.atari_st]\nmain = \"notes.run\"\nstrings_length = 64\n\n\
-                       [target.spectrum_48k]\nmain = \"notes.run\"\ncc = \"zcc +zx\"\n";
+                       [target.desktop]\nmain = \"notes.run\"\n\n\
+                       [target.atari_st]\nmain = \"notes.run\"\n\n\
+                       [target.spectrum_48k]\nmain = \"notes.run\"\ncc = \"zcc +zx\"\n\n\
+                       [target.spectrum_48k.constants]\n\"notes.TAG\" = 32\n";
 
 /// A program with sized fields, `let`s, parameters and results.
 const NOTES: &str = "module notes\n\nimport { print } from std.console
 
 struct Note {
   text: String & Length(0, 40)
-  tag: String
+  tag: String & Length(0, TAG)
   count: Int & Range(0, 200)
 }
 
@@ -1442,7 +1449,7 @@ fn run(): Unit {
 }
 
 @io\nfn echo(text: String): String { text }
-";
+\n@export\nconst TAG: Int = 64\n";
 
 /// Hovering a field shows what it holds, the bytes it takes and where its
 /// size comes from on every target, one line when they agree, and what its
@@ -1472,12 +1479,11 @@ fn a_field_shows_its_size_on_every_target() {
 
     let hover = hover_at(state, &path, "tag: String", "tag");
     assert!(
-        hover
-            .contains("up to 64 characters, 68 bytes on desktop and atari_st, from strings_length"),
+        hover.contains("up to 64 characters, 68 bytes on desktop and atari_st, from your Length"),
         "{hover}"
     );
     assert!(
-        hover.contains("up to 32 characters, 34 bytes on spectrum_48k, from strings_length"),
+        hover.contains("up to 32 characters, 34 bytes on spectrum_48k, from your Length"),
         "{hover}"
     );
 
@@ -1490,7 +1496,7 @@ fn a_field_shows_its_size_on_every_target() {
     // A field used after a value shows the same.
     let hover = hover_at(state, &path, "+ note.tag", "tag");
     assert!(
-        hover.contains("up to 32 characters, 34 bytes on spectrum_48k, from strings_length"),
+        hover.contains("up to 32 characters, 34 bytes on spectrum_48k, from your Length"),
         "{hover}"
     );
 }
@@ -1522,7 +1528,7 @@ fn lets_parameters_and_results_show_their_sizes() {
 
     let hover = hover_at(state, &path, "let mut names", "names");
     assert!(
-        hover.contains("12 items, 820 bytes on desktop and atari_st, from your Length"),
+        hover.contains("12 items, 436 bytes on desktop and atari_st, from your Length"),
         "{hover}"
     );
     assert!(
@@ -1540,16 +1546,18 @@ fn lets_parameters_and_results_show_their_sizes() {
         "{hover}"
     );
 
+    // An exported function's result is sized from its body too.
     let hover = hover_at(state, &path, "shout(greeting)", "shout");
     assert!(
-        hover.contains("up to 32 characters, 34 bytes on spectrum_48k, from strings_length"),
+        hover.contains("up to 33 characters, 35 bytes on spectrum_48k, from the body"),
         "{hover}"
     );
 
     let hover = hover_at(state, &path, "fn shout(words", "words");
     assert!(
         hover.contains(
-            "up to 64 characters, borrowed (16 bytes) on desktop and atari_st, from strings_length"
+            "up to 32 characters, borrowed (16 bytes) on desktop and atari_st, from the shared \
+             string size"
         ),
         "{hover}"
     );
@@ -1596,7 +1604,7 @@ fn a_desktop_is_sized_with_its_compilers_pointers() {
 
     let hover = hover_at(state, &path, "fn shout(words", "words");
     assert!(
-        hover.contains("up to 32 characters, borrowed (16 bytes), from strings_length"),
+        hover.contains("up to 32 characters, borrowed (16 bytes), from the shared string size"),
         "{hover}"
     );
 }
@@ -1623,10 +1631,10 @@ fn a_project_with_errors_shows_no_sizes() {
 /// them.
 #[test]
 fn size_hints_show_once_when_every_target_agrees() {
-    // Every target laid out alike, so only `strings_length` tells them apart.
+    // Every target laid out alike, so only `TAG` tells them apart.
     let targets = TARGETS.replace(
-        "strings_length = 64\n",
-        "strings_length = 64\ncc = \"zcc\"\n",
+        "main = \"notes.run\"\n\n",
+        "main = \"notes.run\"\ncc = \"zcc\"\n\n",
     );
     let (session, folder) = scratch(
         "size-hints",
@@ -1652,7 +1660,8 @@ fn size_hints_show_once_when_every_target_agrees() {
         messages.contains(&(
             7,
             "size hint: `Note.tag` never holds more than 1 character on `desktop` and \
-             `atari_st`; `Length(0, 1)` would save 63 bytes per `Note`"
+             `atari_st`; `Length(0, 1)` instead of `Length(0, TAG)` would save 63 bytes per \
+             `Note`"
                 .to_string()
         )),
         "{messages:#?}"
@@ -1661,7 +1670,7 @@ fn size_hints_show_once_when_every_target_agrees() {
         messages.contains(&(
             7,
             "size hint: `Note.tag` never holds more than 1 character on `spectrum_48k`; \
-             `Length(0, 1)` would save 31 bytes per `Note`"
+             `Length(0, 1)` instead of `Length(0, TAG)` would save 31 bytes per `Note`"
                 .to_string()
         )),
         "{messages:#?}"
@@ -2171,7 +2180,7 @@ fn a_project_without_croft_toml_checks_its_desktop_target() {
 
     let source = "module probe\n
 import { arguments, print } from std.console\n\n  @export\n  @port
-    fn talk_say(text: String)
+    fn talk_say(text: String & Length(0, 65535))
 
   fn work(items: List<String> & Length(0, 1800)): Int { items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() }
 

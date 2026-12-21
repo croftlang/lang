@@ -70,7 +70,7 @@ fn gives_a_value_with_an_id_starting_values() {
 #[test]
 fn gives_errors_starting_values() {
     let source = dungeon(
-        "error Blocked { reason: String = \"a wall\" }\n\
+        "error Blocked { reason: String & Length(0, 32) = \"a wall\" }\n\
          fn blocked(): Result<Unit, Blocked> { Err(Blocked {}) }",
     );
 
@@ -80,7 +80,7 @@ fn gives_errors_starting_values() {
 #[test]
 fn gives_generic_values_starting_values() {
     let source = dungeon(
-        "struct Shelf<T> { items: List<T> & Length(0, 4) = [], name: String }\n\
+        "struct Shelf<T> { items: List<T> & Length(0, 4) = [], name: String & Length(0, 32) }\n\
          fn empty(): Shelf<Int> { Shelf { name: \"top\" } }",
     );
 

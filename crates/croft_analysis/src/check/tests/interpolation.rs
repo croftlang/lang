@@ -11,7 +11,7 @@ fn shop(body: &str) -> String {
         "module shop\n\
          import {{ Decimal }} from std.numbers\n\
          struct Point {{ x: Int, y: Int }}\n\
-         struct Tag {{ flags: List<Bool> }}\n\
+         struct Tag {{ flags: List<Bool> & Length(0, 16) }}\n\
          enum Way {{ North, South }}\n\
          struct Parcel {{ id: ParcelId, weight: Int }}\n\
          struct ParcelId: Int\n\

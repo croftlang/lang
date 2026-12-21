@@ -45,7 +45,7 @@ fn exists(path: String): Bool { native croft_files_exists(path) }
 fn remove(path: String): Result<Unit, FileError> { native croft_files_remove(path) }
 
 @adapter(std.files.list)
-fn list(folder: String): Result<List<String>, FileError> { native croft_files_list(folder) }
+fn list(folder: String): Result<List<String & Length(0, 32)> & Length(0, 16), FileError> { native croft_files_list(folder) }
 
 @adapter(std.files.make_folder)
 fn make_folder(path: String): Result<Unit, FileError> { native croft_files_make_folder(path) }

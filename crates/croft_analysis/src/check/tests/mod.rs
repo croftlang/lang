@@ -52,6 +52,7 @@ mod qualified_types;
 mod record_patterns;
 mod recursion;
 mod references;
+mod required_lengths;
 mod results;
 mod signatures;
 mod single_value_constraints;

@@ -4,7 +4,7 @@
 //! makes. Each round writes the whole program with the sizes the last round
 //! found and notes what every such value was given, until nothing changes.
 //! A `Length` written by hand always wins, and anything still growing after
-//! a few rounds falls back to the target's default.
+//! a few rounds falls back to the shared size.
 
 use std::collections::{HashMap, HashSet};
 
@@ -16,7 +16,7 @@ use croft_syntax::span::Span;
 
 use crate::names::source_place;
 use crate::types::bounds::{is_bytes, is_string};
-use crate::value_sizes::SizeSource;
+use crate::value_sizes::{SizeSource, SHARED_BYTES, SHARED_STRING};
 use crate::Generator;
 
 /// The rounds after which a size still changing falls back to the target's
@@ -26,7 +26,7 @@ const GIVE_UP_AFTER: usize = 10;
 /// The most rounds `settle_sizes` writes.
 const MOST_ROUNDS: usize = 16;
 
-/// Why a `let` that `set` changes keeps the target's default size.
+/// Why a `let` that `set` changes keeps the shared size.
 pub const SET_FROM_ITSELF: &str = "set from itself in a loop";
 
 /// Why a size still growing after `GIVE_UP_AFTER` rounds keeps the
@@ -48,7 +48,7 @@ pub struct Inferred {
     pub longest: (i64, i64),
     /// The most characters and `Bytes` values a literal has.
     pub literals: (i64, i64),
-    /// `let`s whose size kept changing, which keep the target's default.
+    /// `let`s whose size kept changing, which keep the shared size.
     pub given_up_lets: HashSet<ExprId>,
     /// Parameters whose size kept changing, which keep their declared type.
     pub given_up_parameters: HashSet<(Resolved, usize)>,
@@ -57,6 +57,8 @@ pub struct Inferred {
     /// Values the last round found would need more than any string or
     /// `Bytes` can hold.
     pub too_long: Vec<TooLong>,
+    /// Values the last round found no size for.
+    pub no_size: Vec<Unsized>,
 }
 
 /// What one round of writing the program saw.
@@ -72,6 +74,19 @@ pub struct Seen {
     pub results: HashMap<Resolved, Type>,
     /// Values asked to hold more than any string or `Bytes` can.
     pub too_long: Vec<TooLong>,
+    /// Values whose size the compiler can't work out.
+    pub no_size: Vec<Unsized>,
+}
+
+/// A value with no `Length` whose size the compiler can't work out, such
+/// as a string set from itself in a loop: where its name is declared, and
+/// the message asking for a `Length`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Unsized {
+    /// Where its name is declared.
+    pub span: Span,
+    /// What to tell the user.
+    pub message: String,
 }
 
 /// A value whose inferred size is more than any string or `Bytes` holds.
@@ -173,6 +188,7 @@ impl<'a> Generator<'a> {
             given_up_parameters: current.given_up_parameters.clone(),
             given_up_results: current.given_up_results.clone(),
             too_long: seen.too_long.clone(),
+            no_size: seen.no_size.clone(),
         }
     }
 
@@ -180,26 +196,65 @@ impl<'a> Generator<'a> {
     /// string or `Bytes` can hold, each naming where it's declared and the
     /// `Length` to give it instead.
     pub(crate) fn too_long_errors(&self) -> Result<(), String> {
-        let mut too_long = self.inferred.borrow().too_long.clone();
+        let inferred = self.inferred.borrow();
 
-        if too_long.is_empty() {
+        let mut found: Vec<(Span, String)> = (inferred.too_long.iter())
+            .map(|value| (value.span, too_long_message(value, self.max_length())))
+            .chain((inferred.no_size.iter()).map(|value| (value.span, value.message.clone())))
+            .chain(self.unsized_results())
+            .collect();
+
+        if found.is_empty() {
             return Ok(());
         }
 
-        too_long.sort_by_key(|value| (value.span.source.0, value.span.line, value.span.column));
-        too_long.dedup_by(|a, b| a.span == b.span);
+        found.sort_by_key(|(span, _)| (span.source.0, span.line, span.column));
+        found.dedup_by(|a, b| a.0 == b.0);
 
-        let messages: Vec<String> = (too_long.iter())
-            .map(|value| {
-                format!(
-                    "{}: {}",
-                    source_place(self.program, value.span),
-                    too_long_message(value, self.max_length())
-                )
-            })
+        let messages: Vec<String> = (found.iter())
+            .map(|(span, message)| format!("{}: {message}", source_place(self.program, *span)))
             .collect();
 
         Err(messages.join("\n"))
+    }
+
+    /// The errors for each function whose string or `Bytes` result kept
+    /// growing through calls, so the compiler can't work out its size.
+    fn unsized_results(&self) -> Vec<(Span, String)> {
+        let inferred = self.inferred.borrow();
+        let mut found = Vec::new();
+
+        for function in &inferred.given_up_results {
+            let Some(decl) = self.function_decl(function) else {
+                continue;
+            };
+
+            let Some(written) = &decl.return_type else {
+                continue;
+            };
+
+            let ty = self.function_result(&function.context, decl);
+
+            if !is_inferable(&ty) || self.has_result_length(function) {
+                continue;
+            }
+
+            let message = format!(
+                "the compiler can't work out how long `{}`'s result gets, since what its body \
+                 gives back keeps growing through calls: give it a `Length`, such as `{}`",
+                function.name,
+                with_length(&written.text(), &ty)
+            );
+
+            found.push((decl.name.span, message));
+        }
+
+        found
+    }
+
+    /// Notes a value whose size the compiler can't work out.
+    pub(crate) fn see_unsized(&self, value: Unsized) {
+        self.seen.borrow_mut().no_size.push(value);
     }
 
     /// Notes `given`, a value given to the `let` whose first value is
@@ -314,7 +369,7 @@ impl<'a> Generator<'a> {
 
     /// The most characters a string worked out only roughly can need, such
     /// as `repeat` with a count of any size: the longest `Length`, the
-    /// target's `strings_length`, or the longest literal. Joins don't count
+    /// shared string size, or the longest literal. Joins don't count
     /// here, so a rough string joined to more can't grow its own bound.
     pub fn rough_text(&self) -> i64 {
         (self.sizes.string_largest).max(self.inferred.borrow().literals.0)
@@ -400,8 +455,8 @@ impl<'a> Generator<'a> {
         }
     }
 
-    /// The target's default size for a value of `ty`, a string or `Bytes`
-    /// alone or in an `Option`, with why inference gave up on it, if it did.
+    /// The shared size for a value of `ty`, a string or `Bytes` alone or in
+    /// an `Option`, with why inference gave up on it, if it did.
     pub(crate) fn default_source(&self, ty: &Type, reason: Option<&str>) -> SizeSource {
         if let Type::Option(item) = ty {
             return self.default_source(item, reason);
@@ -410,13 +465,13 @@ impl<'a> Generator<'a> {
         let reason = reason.map(str::to_string);
 
         if is_bytes(ty) || is_string(ty) {
-            let setting = match is_bytes(ty) {
-                true => "bytes_length",
-                false => "strings_length",
+            let shared = match is_bytes(ty) {
+                true => SHARED_BYTES,
+                false => SHARED_STRING,
             };
 
             return SizeSource::Default {
-                setting: setting.to_string(),
+                shared: shared.to_string(),
                 reason,
             };
         }
@@ -424,7 +479,7 @@ impl<'a> Generator<'a> {
         // A collection's default is the list size, or the longest `Length`
         // on any of its type; anything else is sized by its type alone.
         match self.source_of(ty, SizeSource::Type) {
-            SizeSource::Default { setting, .. } => SizeSource::Default { setting, reason },
+            SizeSource::Default { shared, .. } => SizeSource::Default { shared, reason },
             other => other,
         }
     }
@@ -523,6 +578,25 @@ fn give_up_changing(
     for key in changed {
         results.remove(&key);
         next.given_up_results.insert(key);
+    }
+}
+
+/// `written`, the type of a value of the checker's type `ty`, with the
+/// `Length` it would need, at the size a value with none held before sizes
+/// were worked out: `String & Length(0, 32)`, or
+/// `Option<String & Length(0, 32)>` for one that may be missing.
+pub fn with_length(written: &str, ty: &Type) -> String {
+    let most = match is_bytes(ty) || matches!(ty, Type::Option(item) if is_bytes(item)) {
+        true => 64,
+        false => 32,
+    };
+
+    match written
+        .strip_prefix("Option<")
+        .and_then(|inside| inside.strip_suffix('>'))
+    {
+        Some(inside) => format!("Option<{inside} & Length(0, {most})>"),
+        None => format!("{written} & Length(0, {most})"),
     }
 }
 

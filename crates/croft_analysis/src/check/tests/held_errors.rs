@@ -72,7 +72,7 @@ fn says_an_enum_variant_cant_hold_itself() {
 #[test]
 fn says_an_error_holds_another_only_directly() {
     assert_error(
-        &doors("error Many { all: List<Locked> }\nerror Uses {\n ..Many\n }"),
+        &doors("error Many { all: List<Locked> & Length(0, 16) }\nerror Uses {\n ..Many\n }"),
         "error `Many` can only hold another error directly, but its field `all` keeps \
          `Locked` inside `List<Locked>`; give `Many` a field of type `Locked` instead",
     );

@@ -22,6 +22,7 @@ mod generics;
 mod held_errors;
 mod import_cycles;
 mod known;
+mod lengths;
 mod manifest;
 mod model;
 mod model_types;
@@ -165,35 +166,6 @@ impl<'a> Checker<'a> {
         self.errors.push(Diagnostic::new(message, span));
     }
 
-    /// The fewest characters a string with no `Length` holds on any
-    /// target, and that target's name: its `strings_length`. With no
-    /// targets, a string's default.
-    fn shortest_strings(&self) -> (usize, Option<String>) {
-        let targets = (self.program.manifest.iter()).flat_map(|manifest| &manifest.targets);
-        let shortest = targets.min_by_key(|target| target.strings_length);
-
-        match shortest {
-            Some(target) => (
-                target.strings_length as usize,
-                Some(target.name.name.clone()),
-            ),
-            None => (crate::manifest::DEFAULT_STRINGS_LENGTH as usize, None),
-        }
-    }
-
-    /// The fewest values a `Bytes` with no `Length` holds on any target, and
-    /// that target's name: its `bytes_length`. With no targets, a `Bytes`'s
-    /// default.
-    fn shortest_bytes(&self) -> (usize, Option<String>) {
-        let targets = (self.program.manifest.iter()).flat_map(|manifest| &manifest.targets);
-        let shortest = targets.min_by_key(|target| target.bytes_length);
-
-        match shortest {
-            Some(target) => (target.bytes_length as usize, Some(target.name.name.clone())),
-            None => (crate::manifest::DEFAULT_BYTES_LENGTH as usize, None),
-        }
-    }
-
     /// Notes `name` in `context` as faulty when checking it reported
     /// anything since there were `before` errors.
     fn note_faulty(&mut self, context: &Context, name: &str, before: usize) {
@@ -235,6 +207,8 @@ impl<'a> Checker<'a> {
         self.check_import_cycles(context);
 
         for value in &context.values {
+            self.check_value_lengths(context, value);
+
             if value.type_parameters.is_empty() {
                 let scope = self.instance_scope(context, &value.name.name);
                 self.check_value(&scope, value);
@@ -248,6 +222,8 @@ impl<'a> Checker<'a> {
         }
 
         for error in &context.errors {
+            let owner = format!("error `{}`", error.name.name);
+            self.check_field_lengths(&owner, &error.fields);
             self.check_fields(&scope, &error.fields);
             self.check_held_errors(&scope, &error.name.name, &error.fields);
 
@@ -290,6 +266,7 @@ impl<'a> Checker<'a> {
         }
 
         for channel in &context.channels {
+            self.check_channel_lengths(channel);
             self.check_channel(&scope, channel);
         }
 

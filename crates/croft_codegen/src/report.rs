@@ -115,7 +115,7 @@ pub enum Stack {
         calls: Vec<String>,
         largest: Option<FrameSize>,
         /// The `let` kept in its inferred size that takes the most of the
-        /// largest frame, when it holds more than the target's default.
+        /// largest frame, when it holds more than the shared size.
         inferred: Option<InferredValue>,
     },
     /// A function calls itself, directly or through others, so the stack
@@ -145,7 +145,7 @@ pub struct InferredValue {
     pub first: String,
 }
 
-/// How much one kind of string, `Bytes` or list holds: the target's default
+/// How much one kind of string, `Bytes` or list holds: the shared size
 /// for one with no `Length`, and each size a `Length` asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Capacities {
@@ -176,7 +176,7 @@ pub fn generate_with_report(
 
 /// The C files and report for one target, as `generate_with_report` gives
 /// them, with `defaults` in place of the target's own.
-pub(crate) fn generate_with_defaults(
+fn generate_with_defaults(
     program: &Program,
     target: &str,
     defaults: Defaults,
@@ -624,7 +624,7 @@ fn deepest_stack(functions: &[Function], frames: &[FrameSize], through: &[Throug
 }
 
 /// `stack` with the `let` in its largest frame that takes the most and is
-/// kept in an inferred size longer than the target's default, among
+/// kept in an inferred size longer than the shared size, among
 /// `inferred`.
 fn with_inferred(stack: Stack, inferred: &[InferredValue]) -> Stack {
     let Stack::Deepest {

@@ -5,15 +5,20 @@ use std::collections::HashMap;
 
 use croft_analysis::standard::type_name;
 use croft_analysis::{Model, Program, TargetConfig, Type};
-use croft_syntax::ast::{ConstraintUse, TypeExpr};
+use croft_syntax::ast::{ConstraintUse, Expr, ExprKind, TypeExpr};
 
 use super::bounds::unbounded;
 use super::constant::evaluate;
+use crate::generator::Defaults;
 
-/// How many items a list, set or map holds when no `Length` constraint says
-/// otherwise: analysis's `DEFAULT_LIST_LENGTH`, which `croft check` measures
-/// list constants against.
-pub const DEFAULT_LIST_CAPACITY: i64 = croft_analysis::DEFAULT_LIST_LENGTH as i64;
+/// How many characters the shared string type holds: `croft.h`'s own
+/// `CROFT_STRING_CAPACITY`, which the runtime and the standard modules' C
+/// fill. A string sized any other way is kept in a size of its own.
+pub const SHARED_TEXT: i64 = 32;
+
+/// How many values the shared `Bytes` type holds: `croft.h`'s own
+/// `CROFT_BYTES_CAPACITY`, as `SHARED_TEXT` is for strings.
+pub const SHARED_BYTES: i64 = 64;
 
 /// Maps and sets with room for more than this many entries find a key
 /// through a hash index. Smaller ones go through their keys in order, which
@@ -76,17 +81,16 @@ impl Index {
 
 /// The capacities of strings, bytes, lists, sets and maps for one program.
 pub struct Sizes {
-    /// How many characters a string with no `Length` of its own holds: the
-    /// target's `strings_length`. A string with a `Length`, shorter or
-    /// longer, is kept in a size of its own.
+    /// How many characters the shared string type holds: `SHARED_TEXT`,
+    /// unless size hints moved it to see which sizes come from it. A string
+    /// with any other size is kept in a size of its own.
     pub string_capacity: i64,
     /// The most characters a string can need, from the program's `Length`s:
     /// the longest `Length` on one, or `string_capacity` if that is more.
     /// Literals and joins can be longer (`Generator::longest_text`).
     pub string_largest: i64,
-    /// How many values a `Bytes` with no `Length` of its own holds: the
-    /// target's `bytes_length`. A `Bytes` with a `Length`, shorter or longer,
-    /// is kept in a size of its own.
+    /// How many values the shared `Bytes` type holds: `SHARED_BYTES`, as
+    /// `string_capacity` is for strings.
     pub bytes_capacity: i64,
     /// The most values a `Bytes` can need, from the program's `Length`s:
     /// the longest `Length` on one, or `bytes_capacity` if that is more.
@@ -98,9 +102,10 @@ pub struct Sizes {
     pub alignment: i64,
     /// The least bytes a struct is aligned to on the target, for `croft size`.
     pub struct_alignment: i64,
-    /// How many items a list, set or map with no `Length` holds:
-    /// `DEFAULT_LIST_CAPACITY`, unless size hints moved it to see which
-    /// sizes come from it.
+    /// How many items a list, set or map holds when no `Length` in the
+    /// program is on one of its type: the most any list, map or set
+    /// `Length` or list literal in the program has, unless size hints
+    /// moved it to see which sizes come from it.
     pub default_list: i64,
     /// The most a string, `Bytes`, list, map or set holds on the target:
     /// its `max_length`. No size worked out here is more.
@@ -114,27 +119,24 @@ pub struct Sizes {
 }
 
 impl Sizes {
-    /// Reads every `Length` in the program to work out its sizes. A `Bytes`
-    /// with none holds the target's `bytes_length` values, and a string its
-    /// `strings_length` characters.
+    /// Reads every `Length` and list literal in the program to work out its
+    /// sizes. A list with no `Length` of its own is sized from what the
+    /// program's values hold, never from a setting.
     pub fn measure(
         program: &Program,
         model: &Model,
         target: &TargetConfig,
-        default_list: i64,
+        defaults: &Defaults,
     ) -> Sizes {
-        let bytes_length = i64::from(target.bytes_length);
-        let strings_length = i64::from(target.strings_length);
-
         let mut sizes = Sizes {
-            string_capacity: strings_length,
-            string_largest: strings_length,
-            bytes_capacity: bytes_length,
-            bytes_largest: bytes_length,
+            string_capacity: 0,
+            string_largest: 0,
+            bytes_capacity: 0,
+            bytes_largest: 0,
             pointer_size: i64::from(target.pointer_size),
             alignment: i64::from(target.alignment),
             struct_alignment: i64::from(target.struct_alignment),
-            default_list,
+            default_list: 0,
             max_length: i64::from(target.max_length),
             list_capacity: HashMap::new(),
             map_capacity: HashMap::new(),
@@ -153,12 +155,11 @@ impl Sizes {
                 fields.extend(list.iter().map(|f| (&f.ty, f.constraints.as_slice())));
             }
 
-            let functions = (context.functions.iter())
-                .chain(context.ports.iter().flat_map(|p| p.operations.iter()));
+            // A `Length` on a parameter or on the result counts as much as
+            // one on a field does, an adapter's included.
+            let adapters = (context.adapters.iter()).flat_map(|a| a.operations.iter());
 
-            // A `where` on a parameter or on the result counts as much as
-            // one on a field does.
-            for function in functions {
+            for function in context.functions.iter().chain(adapters) {
                 for parameter in function.parameters.iter().flatten() {
                     if let Some(ty) = parameter.types.first() {
                         fields.push((ty, &parameter.constraints));
@@ -167,6 +168,15 @@ impl Sizes {
 
                 if let Some(ty) = &function.return_type {
                     fields.push((ty, &function.return_constraints));
+                }
+            }
+
+            // A port's results count too, but not its parameters: those
+            // only say how much its callers may pass, and the parameters of
+            // the adapter that fills it say what it keeps.
+            for operation in context.ports.iter().flat_map(|p| p.operations.iter()) {
+                if let Some(ty) = &operation.return_type {
+                    fields.push((ty, &operation.return_constraints));
                 }
             }
 
@@ -191,6 +201,23 @@ impl Sizes {
             sizes.bytes_largest = sizes.bytes_largest.max(*asked);
         }
 
+        // A list with no `Length` on any of its type holds the most any
+        // `Length` or literal in the program does.
+        let literals = Literals::measure(program);
+        let lists = (sizes.list_capacity.values())
+            .chain(sizes.map_capacity.values())
+            .chain(sizes.set_capacity.values())
+            .copied()
+            .max()
+            .unwrap_or(0);
+
+        sizes.string_capacity = (defaults.string).map(i64::from).unwrap_or(SHARED_TEXT);
+        sizes.bytes_capacity = (defaults.bytes).map(i64::from).unwrap_or(SHARED_BYTES);
+        sizes.default_list = (defaults.list).unwrap_or(lists.max(literals.items).max(1));
+
+        sizes.string_largest = sizes.string_largest.max(sizes.string_capacity);
+        sizes.bytes_largest = sizes.bytes_largest.max(sizes.bytes_capacity);
+
         // No length is more than the target's `max_length`. `croft check`
         // reports a longer `Length`, so this only keeps a size worked out
         // some other way from wrapping.
@@ -198,6 +225,9 @@ impl Sizes {
 
         sizes.bytes_largest = sizes.bytes_largest.min(most);
         sizes.string_largest = sizes.string_largest.min(most);
+        sizes.bytes_capacity = sizes.bytes_capacity.min(most);
+        sizes.string_capacity = sizes.string_capacity.min(most);
+        sizes.default_list = sizes.default_list.min(most);
 
         let collections = (sizes.list_capacity.values_mut())
             .chain(sizes.map_capacity.values_mut())
@@ -285,10 +315,7 @@ impl Sizes {
 
                 // `keys` and `values` give lists, which need room for every entry.
                 for item in [key, value] {
-                    let list = self
-                        .list_capacity
-                        .entry((**item).clone())
-                        .or_insert(self.default_list);
+                    let list = self.list_capacity.entry((**item).clone()).or_insert(0);
 
                     *list = (*list).max(longest);
                 }
@@ -298,10 +325,7 @@ impl Sizes {
                 *capacity = (*capacity).max(longest);
 
                 // `items` gives a list, which needs room for every item.
-                let list = self
-                    .list_capacity
-                    .entry((**item).clone())
-                    .or_insert(self.default_list);
+                let list = self.list_capacity.entry((**item).clone()).or_insert(0);
 
                 *list = (*list).max(longest);
             }
@@ -360,6 +384,53 @@ impl Sizes {
             .get(&unbounded(item))
             .copied()
             .unwrap_or(self.default_list)
+    }
+}
+
+/// The longest list literal a program writes.
+#[derive(Default)]
+struct Literals {
+    /// The most items a list literal has.
+    items: i64,
+}
+
+impl Literals {
+    /// Reads every constant's value and every function's body.
+    fn measure(program: &Program) -> Literals {
+        let mut literals = Literals::default();
+
+        for context in program.contexts.values() {
+            for constant in &context.consts {
+                literals.read(&constant.value);
+            }
+
+            for function in &context.functions {
+                if let Some(body) = &function.body {
+                    literals.read(body);
+                }
+            }
+
+            let operations = (context.adapters.iter()).flat_map(|a| a.operations.iter());
+
+            for body in operations.filter_map(|operation| operation.body.as_ref()) {
+                literals.read(body);
+            }
+        }
+
+        literals
+    }
+
+    /// Reads `expr` and everything inside it.
+    fn read(&mut self, expr: &Expr) {
+        let mut waiting = vec![expr];
+
+        while let Some(expr) = waiting.pop() {
+            if let ExprKind::List(items) = &expr.kind {
+                self.items = self.items.max(items.len() as i64);
+            }
+
+            waiting.extend(expr.children());
+        }
     }
 }
 

@@ -9,7 +9,6 @@ use croft_syntax::Span;
 use super::range::{WHOLE_HIGH, WHOLE_LOW};
 use super::Writer;
 use crate::size_hints::FieldSite;
-use crate::value_sizes::key;
 
 impl<'g, 'a> Writer<'g, 'a> {
     /// Notes `ty`, the type `value` was worked out as, while size hints
@@ -25,17 +24,6 @@ impl<'g, 'a> Writer<'g, 'a> {
         // A native function makes its values in C, out of sight.
         if let ExprKind::Native(..) = &value.kind {
             self.gen.made_outside(ty, &mut observed.outside);
-        }
-
-        // What a port gives back comes from outside the program, so its
-        // size is only known when its signature says it.
-        if let ExprKind::Call(callee, _) = &value.kind {
-            if let ExprKind::Field(receiver, _) = &callee.kind {
-                if matches!(self.gen.facts.type_of(receiver.id), Type::Port(_)) {
-                    let inside = (self.gen.inside(ty, false), self.gen.inside(ty, true));
-                    observed.inputs.insert(key(value.span), inside);
-                }
-            }
         }
     }
 

@@ -16,7 +16,7 @@ fn reports_a_value_that_holds_itself() {
 #[test]
 fn reports_a_value_that_holds_itself_in_a_list() {
     assert_error(
-        &dungeon("struct Node { children: List<Node> }"),
+        &dungeon("struct Node { children: List<Node> & Length(0, 16) }"),
         "struct `Node` holds itself, so it has no known size, and every type needs one; \
          hold an index into a list instead of `Node`, such as `children: List<Int>`",
     );
@@ -34,7 +34,7 @@ fn reports_a_value_whose_field_is_itself() {
 #[test]
 fn reports_a_value_that_holds_itself_in_a_map() {
     assert_error(
-        &dungeon("struct Node { children: std.collections.Map<String, Node> }"),
+        &dungeon("struct Node { children: std.collections.Map<String & Length(0, 32), Node> & Length(0, 16) }"),
         "struct `Node` holds itself, so it has no known size, and every type needs one; \
          hold an index into a list instead of `Node`, such as \
          `children: std.collections.Map<String, Int>`",
@@ -71,7 +71,7 @@ fn reports_an_enum_that_holds_itself() {
 #[test]
 fn reports_types_that_hold_each_other_once() {
     assert_error(
-        &dungeon("struct Ward { beds: List<Bed> }\nstruct Bed { ward: Ward }"),
+        &dungeon("struct Ward { beds: List<Bed> & Length(0, 16) }\nstruct Bed { ward: Ward }"),
         "struct `Ward` goes round in a circle: `Ward` holds `Bed`, which holds `Ward`, \
          so they have no known size, and every type needs one; \
          hold an index into a list instead of one of them, such as `beds: List<Int>`",
@@ -98,7 +98,9 @@ fn reports_values_whose_fields_are_each_other() {
 #[test]
 fn reports_a_circle_through_several_values_once() {
     assert_error(
-        &dungeon("struct A { b: B }\nstruct B { c: Option<C> }\nstruct C { a: List<A> }"),
+        &dungeon(
+            "struct A { b: B }\nstruct B { c: Option<C> }\nstruct C { a: List<A> & Length(0, 16) }",
+        ),
         "struct `A` goes round in a circle: `A` holds `B`, which holds `C`, \
          which holds `A`, so they have no known size, and every type needs one; \
          hold an index into a list instead of one of them, such as `b: Int`",
@@ -118,7 +120,7 @@ fn reports_a_circle_through_an_error_at_the_error() {
 fn reports_a_circle_through_an_enum() {
     assert_error(
         &dungeon(
-            "enum Shape {\n  Dot\n  Group(parts: Parts)\n}\nstruct Parts { all: List<Shape> }",
+            "enum Shape {\n  Dot\n  Group(parts: Parts)\n}\nstruct Parts { all: List<Shape> & Length(0, 16) }",
         ),
         "enum `Shape` goes round in a circle: `Shape` holds `Parts`, which holds `Shape`, \
          so they have no known size, and every type needs one; \
@@ -197,7 +199,7 @@ fn reports_a_generic_value_that_holds_itself() {
 #[test]
 fn reports_a_circle_across_contexts() {
     let source = "module wards\n\
-                    @export struct Ward { beds: List<beds.Bed> }\n\
+                    @export struct Ward { beds: List<beds.Bed> & Length(0, 16) }\n\
                   \n\
                   module beds\n\
                     @export struct Bed { ward: Option<wards.Ward> }\n\
@@ -213,7 +215,7 @@ fn reports_a_circle_across_contexts() {
 
 #[test]
 fn accepts_a_type_that_holds_ids_of_its_own_kind() {
-    let source = dungeon("struct Room { id: RoomId, exits: List<RoomId> }");
+    let source = dungeon("struct Room { id: RoomId, exits: List<RoomId> & Length(0, 16) }");
 
     assert_eq!(errors(&source), Vec::<String>::new());
 }
@@ -233,7 +235,7 @@ fn accepts_enums_that_include_the_same_enum() {
 fn accepts_a_type_held_twice_by_another() {
     let source = dungeon(
         "struct Line { from: Position, to: Position }\n\
-         struct Path { lines: List<Line>, start: Position }",
+         struct Path { lines: List<Line> & Length(0, 16), start: Position }",
     );
 
     assert_eq!(errors(&source), Vec::<String>::new());

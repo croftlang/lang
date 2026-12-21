@@ -9,7 +9,7 @@ use super::{assert_error, errors};
 fn office(extra: &str) -> String {
     format!(
         "module office\n\
-         @port\nfn write(entry: String): Unit\n@port\nfn ring(): Unit\n\
+         @port\nfn write(entry: String & Length(0, 65535)): Unit\n@port\nfn ring(): Unit\n\
          @io\nfn file(entry: String) {{ write(entry) }}\n\
          {extra}\n"
     )

@@ -92,7 +92,7 @@ pub fn fits(stack: &Stack, limit: StackLimit, target: &str) -> Result<(), String
 }
 
 /// What a stack too deep says about the `let` in its largest frame kept in
-/// an inferred size longer than the target's default: how much it holds,
+/// an inferred size longer than the shared size: how much it holds,
 /// what gave it that, and the `Length` that would shrink it.
 fn inferred_sentence(value: &InferredValue) -> String {
     let (unit, written) = match value.is_bytes {

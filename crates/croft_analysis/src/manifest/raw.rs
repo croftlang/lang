@@ -14,9 +14,8 @@ use toml::Spanned;
 use super::{
     compiler_layout, package_prefix, span_at, AdapterFiles, ConstantSetting, Dependency, Layout,
     LayoutSource, MachineFiles, Manifest, Optimise, PackageSource, Processes, ServerSettings,
-    SettingValue, TargetConfig, DEFAULT_BYTES_LENGTH, DEFAULT_SERVER_SETTINGS,
-    DEFAULT_STRINGS_LENGTH, DEFAULT_TASKS, GENERATED_FILES, LARGEST_MAX_LENGTH,
-    MAX_LENGTH_IN_16_BITS,
+    SettingValue, TargetConfig, DEFAULT_SERVER_SETTINGS, DEFAULT_TASKS, GENERATED_FILES,
+    LARGEST_MAX_LENGTH, MAX_LENGTH_IN_16_BITS,
 };
 
 /// `croft.toml` as written, before it is turned into a `Manifest`.
@@ -156,8 +155,10 @@ struct RawTarget {
     checks: Option<Spanned<toml::Value>>,
     debug: Option<bool>,
     error_short_codes: Option<bool>,
-    bytes_length: Option<Spanned<i64>>,
-    strings_length: Option<Spanned<i64>>,
+    /// The old `bytes_length` setting, kept only to say it has been removed.
+    bytes_length: Option<Spanned<toml::Value>>,
+    /// The old `strings_length` setting, kept only to say it has been removed.
+    strings_length: Option<Spanned<toml::Value>>,
     max_length: Option<Spanned<i64>>,
     tasks: Option<Spanned<i64>>,
     server: Option<RawServer>,
@@ -286,6 +287,24 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
             return Err(removed_checks(text, source, &target_name, checks));
         }
 
+        let lengths = [
+            ("strings_length", "String", &target.strings_length),
+            ("bytes_length", "Bytes", &target.bytes_length),
+        ];
+
+        for (setting, kind, written) in lengths {
+            if let Some(written) = written {
+                return Err(removed_length(
+                    text,
+                    source,
+                    &target_name,
+                    setting,
+                    kind,
+                    written,
+                ));
+            }
+        }
+
         let cc = compiler(text, source, target.cc.as_ref())?;
         let optimise = optimise(text, source, &target_name, target.optimise.as_ref())?;
         let (layout_of_target, layout_source) = target_layout(text, source, target, cc.as_deref())?;
@@ -305,18 +324,6 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
             machine,
             debug: target.debug.unwrap_or(true),
             error_short_codes: target.error_short_codes.unwrap_or(false),
-            bytes_length: length(
-                text,
-                source,
-                target.bytes_length.as_ref(),
-                bytes_length(max_length),
-            )?,
-            strings_length: length(
-                text,
-                source,
-                target.strings_length.as_ref(),
-                strings_length(max_length),
-            )?,
             max_length,
             tasks: count(text, source, target.tasks.as_ref(), TASKS)?,
             server: server_settings(text, source, target.server.as_ref())?,
@@ -720,40 +727,13 @@ fn name_error(name: &Identifier, setting: NameSetting) -> Diagnostic {
     Diagnostic::new(message, name.span)
 }
 
-/// A setting for how much a value with no `Length` holds: its name in
-/// `croft.toml`, its default, the most it can be, and what it counts, for
-/// the error.
+/// A whole-number setting in `croft.toml`: its name, its default, the most
+/// it can be, and what it counts, for the error.
 struct LengthSetting {
     name: &'static str,
     default: u32,
     most: u32,
     holds: Cow<'static, str>,
-}
-
-/// `bytes_length`: how many values a `Bytes` with no `Length` holds, at
-/// most the target's `max_length`.
-fn bytes_length(max_length: u32) -> LengthSetting {
-    LengthSetting {
-        name: "bytes_length",
-        default: DEFAULT_BYTES_LENGTH.min(max_length),
-        most: max_length,
-        holds: Cow::Owned(format!(
-            "a `Bytes` holds from 1 to {max_length} values on this target"
-        )),
-    }
-}
-
-/// `strings_length`: how many characters a string with no `Length` holds,
-/// at most the target's `max_length`.
-fn strings_length(max_length: u32) -> LengthSetting {
-    LengthSetting {
-        name: "strings_length",
-        default: DEFAULT_STRINGS_LENGTH.min(max_length),
-        most: max_length,
-        holds: Cow::Owned(format!(
-            "a string holds from 1 to {max_length} characters on this target"
-        )),
-    }
 }
 
 /// A target's `max_length`: from 1 to `LARGEST_MAX_LENGTH`, or when it has
@@ -1069,8 +1049,6 @@ fn compiler(
     Ok(Some(written.get_ref().trim().to_string()))
 }
 
-/// The error for a target that still sets `checks`, at the key: Croft
-/// always checks its constraints, so the setting has gone.
 /// A target's `adapters`: the modules whose `@adapter` functions fill its
 /// ports. The old `[target.<name>.adapters]` table, which named an adapter
 /// for each port, gets an error that shows the list.
@@ -1119,6 +1097,35 @@ fn adapter_modules(
     Ok(modules)
 }
 
+/// The error for a target that still sets `strings_length` or
+/// `bytes_length`, at the key: a value with no `Length` now takes its size
+/// from what it holds, and fields and ports say their own.
+fn removed_length(
+    text: &str,
+    source: SourceId,
+    target: &Identifier,
+    setting: &str,
+    kind: &str,
+    written: &Spanned<toml::Value>,
+) -> Diagnostic {
+    let key = text[..written.span().start]
+        .rfind(setting)
+        .unwrap_or(written.span().start);
+
+    Diagnostic::new(
+        format!(
+            "`{setting}` under `[target.{}]` was removed from Croft: delete this line and put a \
+             `Length` on each field or port that holds a `{kind}`, such as \
+             `name: {kind} & Length(0, {})`",
+            target.name,
+            written.get_ref()
+        ),
+        span_at(text, key, source),
+    )
+}
+
+/// The error for a target that still sets `checks`, at the key: Croft
+/// always checks its constraints, so the setting has gone.
 fn removed_checks(
     text: &str,
     source: SourceId,
@@ -1166,8 +1173,8 @@ fn optimise(
     }
 }
 
-/// A target's `bytes_length` or `strings_length`: from 1 to the setting's
-/// most, the target's `max_length`, or the default when it has none.
+/// A whole-number setting such as `tasks`: from 1 to the setting's most,
+/// or the default when it has none.
 fn length(
     text: &str,
     source: SourceId,

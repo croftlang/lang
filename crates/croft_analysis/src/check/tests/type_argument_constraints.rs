@@ -90,7 +90,7 @@ fn values_that_keep_their_constraints_are_accepted() {
 
 #[test]
 fn a_type_argument_s_constraint_must_check_its_type() {
-    let source = port("struct Hold {\n tags: List<Bool & Length(0, 4)>\n }");
+    let source = port("struct Hold {\n tags: List<Bool & Length(0, 4)> & Length(0, 16)\n }");
 
     assert!(
         errors(&source).iter().any(|e| e.contains("Length")),

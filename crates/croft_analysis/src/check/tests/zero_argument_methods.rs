@@ -86,7 +86,7 @@ fn a_field_called_with_brackets_is_an_error_that_shows_it_without() {
 
 #[test]
 fn a_record_field_named_like_a_built_in_method_is_still_a_field() {
-    let source = "module shop\nstruct Shelf { length: Int, items: List<Int> }\n\
+    let source = "module shop\nstruct Shelf { length: Int, items: List<Int> & Length(0, 16) }\n\
                   fn f(shelf: Shelf): Int { shelf.length + shelf.items.length() }\n";
 
     assert_eq!(errors(source), Vec::<String>::new());

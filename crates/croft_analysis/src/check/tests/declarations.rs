@@ -21,7 +21,7 @@ fn reports_unknown_and_wrong_kinds_of_type() {
 #[test]
 fn checks_type_arguments_of_built_in_types() {
     assert_error(
-        &dungeon("struct Door { keys: List }"),
+        &dungeon("struct Door { keys: List & Length(0, 16) }"),
         "`List` takes 1 type argument, found 0",
     );
 

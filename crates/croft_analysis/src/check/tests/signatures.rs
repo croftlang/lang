@@ -9,7 +9,7 @@ fn shipping(extra: &str) -> String {
     format!(
         "module shipping\n\
          @signature\nfn Fare(miles: Int & Range(0, 500)): Int\n\
-         struct Route {{\n name: String\n fare: Fare\n}}\n\
+         struct Route {{\n name: String & Length(0, 32)\n fare: Fare\n}}\n\
          fn flat(miles: Int & Range(0, 500)): Int {{ 12 }}\n\
          fn by_mile(miles: Int & Range(0, 500)): Int {{ miles * 2 }}\n\
          {extra}\n"

@@ -186,74 +186,32 @@ fn a_target_prints_whole_messages_unless_it_asks_for_short_codes() {
     assert!(manifest.target("spectrum_48k").unwrap().error_short_codes);
 }
 
-/// A target says how many values a `Bytes` with no `Length` holds, 64 unless
-/// it sets `bytes_length`, from 1 to its `max_length`.
+/// `strings_length` and `bytes_length` were removed: a value with no
+/// `Length` takes its size from what it holds, so each is an error at the
+/// key saying where a `Length` goes instead.
 #[test]
-fn a_target_sizes_bytes_without_a_length() {
-    let text = "[package]\nname = \"game\"\n\n[target.desktop]\n\n[target.spectrum_48k]\nbytes_length = 512\n";
-    let manifest = Manifest::parse(text, SourceId(1)).unwrap();
+fn the_old_length_settings_are_errors() {
+    let cases = [
+        (
+            "strings_length = 64",
+            "`strings_length` under `[target.desktop]` was removed from Croft: delete this line \
+             and put a `Length` on each field or port that holds a `String`, such as `name: \
+             String & Length(0, 64)`",
+        ),
+        (
+            "bytes_length = 512",
+            "`bytes_length` under `[target.desktop]` was removed from Croft: delete this line and \
+             put a `Length` on each field or port that holds a `Bytes`, such as `name: Bytes & \
+             Length(0, 512)`",
+        ),
+    ];
 
-    assert_eq!(manifest.target("desktop").unwrap().bytes_length, 64);
-    assert_eq!(manifest.target("spectrum_48k").unwrap().bytes_length, 512);
-
-    for wrong in ["0", "65536", "-1"] {
-        let text = format!(
-            "[package]\nname = \"game\"\n\n[target.zx]\ncc = \"zcc\"\nbytes_length = {wrong}\n"
-        );
+    for (setting, message) in cases {
+        let text = format!("[package]\nname = \"game\"\n\n[target.desktop]\n{setting}\n");
         let error = Manifest::parse(&text, SourceId(1)).unwrap_err();
 
-        assert_eq!(
-            error.message,
-            format!("`bytes_length` is {wrong}, but a `Bytes` holds from 1 to 65535 values on this target")
-        );
-    }
-}
-
-/// A target says how many characters a string with no `Length` holds, 32
-/// unless it sets `strings_length`, from 1 to its `max_length`.
-#[test]
-fn a_target_sizes_strings_without_a_length() {
-    let text = "[package]\nname = \"game\"\n\n[target.desktop]\n\n[target.spectrum_48k]\nstrings_length = 16\n";
-    let manifest = Manifest::parse(text, SourceId(1)).unwrap();
-
-    assert_eq!(manifest.target("desktop").unwrap().strings_length, 32);
-    assert_eq!(manifest.target("spectrum_48k").unwrap().strings_length, 16);
-
-    for wrong in ["0", "65536", "-1"] {
-        let text = format!(
-            "[package]\nname = \"game\"\n\n[target.zx]\ncc = \"zcc\"\nstrings_length = {wrong}\n"
-        );
-        let error = Manifest::parse(&text, SourceId(1)).unwrap_err();
-
-        assert_eq!(
-            error.message,
-            format!("`strings_length` is {wrong}, but a string holds from 1 to 65535 characters on this target")
-        );
-    }
-}
-
-/// `strings_length` and `bytes_length` reach a target's `max_length` and go
-/// no further, even given a number past 32 bits.
-#[test]
-fn a_target_holds_no_more_than_its_max_length() {
-    let text = "[package]\nname = \"game\"\n\n[target.desktop]\nmax_length = 100000\nstrings_length = 100000\nbytes_length = 70000\n";
-    let manifest = Manifest::parse(text, SourceId(1)).unwrap();
-    let desktop = manifest.target("desktop").unwrap();
-
-    assert_eq!(desktop.max_length, 100000);
-    assert_eq!(desktop.strings_length, 100000);
-    assert_eq!(desktop.bytes_length, 70000);
-
-    for wrong in ["100001", "4294967296"] {
-        let text = format!(
-            "[package]\nname = \"game\"\n\n[target.desktop]\nmax_length = 100000\nstrings_length = {wrong}\n"
-        );
-        let error = Manifest::parse(&text, SourceId(1)).unwrap_err();
-
-        assert_eq!(
-            error.message,
-            format!("`strings_length` is {wrong}, but a string holds from 1 to 100000 characters on this target")
-        );
+        assert_eq!(error.message, message);
+        assert_eq!((error.span.line, error.span.column), (5, 1));
     }
 }
 
@@ -321,11 +279,6 @@ fn a_target_sets_its_max_length() {
 
         assert_eq!(manifest.target("zx").unwrap().max_length, most);
     }
-
-    let manifest = parse("10").unwrap();
-    let zx = manifest.target("zx").unwrap();
-
-    assert_eq!((zx.strings_length, zx.bytes_length), (10, 10));
 
     for wrong in ["0", "-1", "2147483648", "4294967296"] {
         let error = parse(wrong).unwrap_err();

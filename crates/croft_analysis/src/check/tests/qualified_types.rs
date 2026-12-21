@@ -20,8 +20,8 @@ fn shop(items: &str) -> String {
 #[test]
 fn takes_a_built_in_standard_type_with_its_context_in_front_wherever_a_type_is_written() {
     let items = "struct Stock {\n\
-             prices: std.collections.Map<String, std.numbers.Decimal<2>> & Length(0, 20)\n\
-             seen: std.collections.Set<Int>\n\
+             prices: std.collections.Map<String & Length(0, 32), std.numbers.Decimal<2>> & Length(0, 20)\n\
+             seen: std.collections.Set<Int> & Length(0, 16)\n\
          }\n\
          fn count(items: std.collections.Set<Int>): Int { items.length() }\n\
          fn single(amount: Int): std.collections.Map<String, Int> { [\"a\": amount] }\n\
