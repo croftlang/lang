@@ -54,7 +54,16 @@ fn accepts_the_snake_fixture() {
         .collect();
 
     modules.sort();
-    assert_eq!(modules, ["platform", "snake"]);
+    assert_eq!(
+        modules,
+        [
+            "fixed_random",
+            "keyboard_controls",
+            "scripted_controls",
+            "snake",
+            "text_screen"
+        ]
+    );
 }
 
 #[test]

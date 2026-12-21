@@ -79,7 +79,7 @@ fn a_single_value_is_checked_at_a_result() {
 }
 
 #[test]
-fn a_single_value_is_checked_at_a_port_operation() {
+fn a_single_value_is_checked_at_a_port_function() {
     let source = "module shapes\n\
                   value Tile: Int where Range(32, 191)\n\
                   constraint OwnTile(tile: Tile) = tile.value >= 128\n\
@@ -90,7 +90,7 @@ fn a_single_value_is_checked_at_a_port_operation() {
 
     assert_error(
         source,
-        "`Screen.load_tile` is given `65` for `tile`, which breaks `OwnTile`",
+        "`load_tile` is given `65` for `tile`, which breaks `OwnTile`",
     );
 }
 

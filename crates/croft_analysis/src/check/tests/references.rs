@@ -99,20 +99,20 @@ fn keeps_what_it_learned_when_there_are_errors() {
 }
 
 #[test]
-fn notes_fields_and_operations() {
+fn notes_fields_and_port_functions() {
     let source = "\
 module dungeon
-    value Position {
-        x: Int
-        y: Int
-    }
-    @port
-        fn draw(at: Position): Unit
-    fn right(at: Position): Position = Position { x: at.x + 1, y: at.y }
- fn run(at: Position): Unit {
-} = {
+value Position {
+    x: Int
+    y: Int
+}
+@port
+fn draw(at: Position): Unit
+fn right(at: Position): Position = Position { x: at.x + 1, y: at.y }
+@io
+fn run(at: Position): Unit = {
     draw(at)
-} 
+}
 ";
 
     let analysis = analyze_source(source);
@@ -132,15 +132,15 @@ module dungeon
     };
 
     // `x:` in the record, and `.x` after `at`, are the field on line 3.
-    for column in [51, 57] {
-        let member = at(9, column);
+    for column in [47, 53] {
+        let member = at(8, column);
         assert_eq!(member.name, "x");
         assert_eq!(member.defined.map(|s| s.line), Some(3));
         assert_eq!(member.ty, crate::types::Type::Int);
     }
 
-    // `draw` in `Screen.draw(at)` is the operation on line 7.
-    let draw = at(13, 16);
+    // `draw` in `draw(at)` is the port function on line 7.
+    let draw = at(11, 5);
     assert_eq!(draw.kind, crate::facts::MemberKind::Operation);
     assert_eq!(draw.defined.map(|s| s.line), Some(7));
 }

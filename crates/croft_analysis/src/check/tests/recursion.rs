@@ -52,7 +52,7 @@ fn accepts_functions_that_share_what_they_call() {
 }
 
 #[test]
-fn reports_an_operation_that_calls_itself() {
+fn reports_an_io_function_that_calls_itself() {
     let source = dungeon(
         "@io\n\
          fn down(n: Int): Int = {\nif n <= 0 {\n  0\n}\ndown(n - 1)\n}",
@@ -60,7 +60,7 @@ fn reports_an_operation_that_calls_itself() {
 
     assert_error(
         &source,
-        "operation `Count.down` calls itself, so the stack it needs has no known size, \
+        "function `down` calls itself, so the stack it needs has no known size, \
          and every program's stack needs one; use a loop instead",
     );
 }
