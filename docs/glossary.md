@@ -55,9 +55,9 @@ fn pressed(): Key
 module snake
 
 @export
-value Position {
-  column: Int where Range(0, 9)
-  row: Int where Range(0, 5)
+struct Position {
+  column: Int & Range(0, 9)
+  row: Int & Range(0, 5)
 }
 ```
 
@@ -83,8 +83,8 @@ A name written with its module in front, `snake.Position` or
 `std.time.Date`. It needs no import, as long as the module exports the name.
 
 ### Module level
-Declared directly in a module rather than inside a function or a value.
-Values, enums, errors, constants, constraints, functions, channels and
+Declared directly in a module rather than inside a function or a struct.
+Structs, enums, constants, constraints, functions, channels and
 [module state](#module-state) live at module level, and nothing else holds
 declarations.
 
@@ -93,28 +93,28 @@ declarations.
 The parts of a declaration, named on one function:
 
 ```croft
-fn greet(): String where Length(0, 12) = {
+fn greet(): String & Length(0, 12) {
   "Hello, World"
 }
 ```
 
 `fn` is the keyword, `greet` the name, `()` the empty parameter list and
-`String` the return type. Together they are the signature. `where Length(0, 12)`
-constrains the result, so it is part of the contract. Everything after `=` is
-the body, here a code block holding one statement, the string literal
-`"Hello, World"`.
+`String` the return type. Together they are the signature. `& Length(0, 12)`
+constrains the result. The braces after it hold the body, here a code block
+with one statement, the string literal `"Hello, World"`.
 
 ### Declaration
-Something a program names and defines: a value, enum, error, constant,
+Something a program names and defines: a struct, enum, constant,
 constraint, function, channel or module `let mut`. It starts with its
-keyword, such as `fn`, `value` or `let`. Ports, adapters, tasks and named
+keyword, such as `fn`, `struct` or `let`. Ports, adapters, tasks and named
 signatures are functions with a decorator above them.
 
 ### Keyword
-A word the language reserves, such as `fn`, `let`, `mut`, `if`, `match` or
-`where`. It can't be used as a name. Words such as `from`, `as`, `include`
-and `channel` are only special in one place, so they stay ordinary names
-elsewhere. A decorator's name, such as `port` or `io`, isn't a keyword.
+A word the language reserves, such as `fn`, `struct`, `let`, `mut`, `if` or
+`match`. It can't be used as a name. Words such as `from`, `as` and
+`channel` are only special in one place, so they stay ordinary names
+elsewhere. Words Croft has dropped, such as `where`, `each`, `with`, `value`,
+`error` and `include`, are names again. A decorator's name, such as `port` or `io`, isn't a keyword.
 
 ### Comment
 Text the compiler skips. A line comment runs from `//` to the end of the
@@ -127,7 +127,7 @@ code belongs to that line, so it's never a doc. A block comment written with a
 column of stars, as in `/** ... */`, is shown without them.
 
 ### Signature
-How code is called, written before its contract: the keyword, the name, any
+How code is called, written before its body: the keyword, the name, any
 type parameters, the parameters and the return type, as in
 `fn first_or<T>(items: List<T>, fallback: T): T`. A port is a function
 written as its signature only.
@@ -141,13 +141,12 @@ in PascalCase, as types are:
 fn Handler(request: Request): Response
 ```
 
-A parameter, a `let`, a list item, a constant, a value's field or a variant's
+A parameter, a `let`, a list item, a constant, a struct's field or a variant's
 field of that type holds a function, and calling it, `handler(request)`, runs
 that function. Any function whose parameter types and result match fits,
 whatever its parameters are called. So does a lambda, such as `request ->
 text("Welcome aboard")`, and one that reads names from around it is a
-closure. A named signature has no contract lines of its own: they belong to
-each function that fits it.
+closure.
 
 A named signature is pure unless it's marked [`@io`](#io) too, as a
 function is. A pure one holds only pure functions and lambdas, and any code
@@ -165,11 +164,11 @@ Inside a task, a call through an `@io` one runs to its end without pausing
 for now, so the other tasks wait while it does.
 
 A function held this way can't be compared with `==` or sent over a
-channel, so a value or variant holding one can't be a field of an error, and
+channel, so a struct or variant holding one can't be used as an error, and
 can't go over a channel. Generic functions can't be
 held yet. The rule against calls that come back round still holds: a call
 through a named signature counts as a call to each function the compiler can see it
-reaching: what a constant, list or field of a value was given anywhere, and
+reaching: what a constant, list or field of a struct was given anywhere, and
 for a parameter, what each caller passes, counted as run by that caller. It
 counts every function used as that named signature where it can't tell.
 
@@ -197,8 +196,8 @@ again is still caught.
 
 ### Closure
 A lambda given as a value of a named signature that reads names from around
-where it's written: `fn greeter(greeting: String): Greeting = name ->
-greeting + ", " + name`. What it reads is copied when the lambda is made,
+where it's written: `fn greeter(greeting: String): Greeting { name ->
+greeting + ", " + name }`. What it reads is copied when the lambda is made,
 and goes wherever the value goes, so a function can give one back. Croft's
 values never change in place, so the copy reads as the original would, and
 a closure can't read a `let mut`, in its function or in the module. It can't
@@ -209,10 +208,20 @@ size` shows; one that has none is still just a pointer to a function.
 
 ### Parameter
 One named input in a signature, with its type and any constraints:
-`deadline: Int where Range(0, 3650)`. A function with none still writes `()`.
+`points: Int & Range(0, 999)`. A function with none still writes `()`.
+
+A parameter's constraints can read the parameters before it in their
+arguments, as `std.random`'s port does,
+`fn between(low: Int, high: Int & AtLeast(low))`, or as
+`width: Int & Range(1, COLUMNS - column)` does. They're checked while compiling
+when the compiler knows the arguments, and otherwise when the call runs,
+`or` included. They can't read a parameter that comes later.
 
 A call gives its arguments by place, `add(2, 3)`, or names every one,
-`add(b: 3, a: 2)`, in any order. It can't mix the two. A constraint's
+`add(b: 3, a: 2)`, in any order. It can't mix the two. In a call that names
+its arguments, a bare name stands for the argument of that name, as a field
+does when making a struct: `place(column, row: 0)` means
+`place(column: column, row: 0)`. A constraint's
 arguments follow the same rule, and their names leave out the value it checks: `Range(low: 0, high: 99)`.
 
 ### Type parameter
@@ -225,8 +234,9 @@ With no return type it is `Unit`.
 
 ### Type
 What kind of thing a value is: `Int`, `String`, `List<Position>`, `Snake`. A
-type can be followed by `where` and constraints wherever it appears on a
-field, parameter, return type, `let` or constant.
+type can be followed by [`&`](#-attaching-constraints) and constraints
+wherever it appears: on a field, parameter, return type, `let`, loop
+counter, channel or constant, and inside angle brackets.
 
 ### Expression
 Code that works out to a value: `1 + 2`, `game.score`, `"Hello, World"`,
@@ -238,6 +248,12 @@ each operator, call or field in a chain. Deeper code is a `croft check` error.
 ### Literal
 A value written out in full: `30`, `2.50`, `"Hit the wall"`, `true`, `[a, b]`, `[]`,
 `["w": 1]`, `[:]`.
+
+A string literal holds ASCII characters only, so its text is the same on
+every machine. A character outside ASCII, such as `£` or `é`, is an error
+that names it. A machine's own characters, such as the pound sign on an
+Atari ST, are swapped in by its adapters, at the edge of the program.
+Comments may hold any character.
 
 ### Interpolation
 A value written into a string between braces: `"Hello, {name}"`. Any
@@ -267,71 +283,105 @@ Anything in braces. Each kind holds different things:
 - A code block holds statements, run in order, and gives back the value of
   the last. A body, a guard and a loop each hold one:
   `if kept.contains(next) { Err(HitSelf { at: next }) }`.
-- A contract block sits between a signature and `=`, and holds
-  constraints, on parameters or on lines of their own. See Contract block.
-- A field block holds the fields of a value or error:
-  `value Pair<A, B> { first: A, second: B }`.
+- A field block holds the fields of a struct:
+  `struct Pair<A, B> { first: A, second: B }`.
 - A field value block gives fields their values when making or copying
-  one: `Position { column, row }`, `game with { food: None }`.
-- A variant block holds an enum's variants.
+  one: `Position { column, row }`, `{ ..game, food: None }`. A copy starts
+  with `..` straight after its `{`, which is how it's told apart from a code
+  block.
+- A variant block holds an enum's variants, and the enums and structs whose
+  variants it takes in with `..`.
 - A match block holds a `match`'s arms.
 - A term block lists the terms a module imports:
   `import { Screen, Controls } from snake`.
 
 Every block except a code block is a list, and so are brackets. Items on the
-same line are separated by commas: `value Pair<A, B> { first: A, second: B }`,
+same line are separated by commas: `struct Pair<A, B> { first: A, second: B }`,
 `Coins(count, extra) -> count + extra`. Inside braces a new line separates
 them too, so a field block over several lines needs no commas, though a comma
 at the end of a line is fine.
 
 ## Data
 
-### Value
-A type defined only by its fields, equal when its fields are equal, and
-never changed. Made with its type name, `Position { column: 6, row: 2 }`.
+### Struct
+A type defined by its fields, declared with `struct`:
+
+```croft
+struct Position {
+  column: Int & Range(0, LAST_COLUMN)
+  row: Int & Range(0, LAST_ROW)
+}
+```
+
+A struct is a value: it's equal to another when their fields are equal, and
+it's copied wherever it goes, so a function given one can't change the
+caller's. It's made with its type name and braces,
+`Position { column: 6, row: 2 }`, and a bare name there gives the field of
+that name its value, so `Position { column, row }` means
+`Position { column: column, row: row }`. A changed one is made as a
+[copy](#copy). Any struct can be used as an [error](#error).
 
 ### Generic
-A value or function written once for many types, with type parameters that
-are single capital letters: `value Pair<A, B> { first: A, second: B }`,
+A struct or function written once for many types, with type parameters that
+are single capital letters: `struct Pair<A, B> { first: A, second: B }`,
 `fn first_or<T>(items: List<T>, fallback: T): T`. Each use with different
 types is an instance, such as `Pair<Int, String>` or `first_or<Position>`, which
 the compiler makes and checks as if it had been written out by hand, so a
 mistake in a template shows where it is used. A call's type parameters come
 from what it is given, and from the type it must give back. A generic
-function's body, and a generic value's fields and constraints, use the names
+function's body, and a generic struct's fields and constraints, use the names
 of the module that declares it, wherever it's used; only the types for its
 type parameters come from where it's used. Each instance is one type for the
 whole program, so `Pair<Int, Int>` made in one module is the `Pair<Int, Int>`
 another names.
 
 ### Single-value type
-A value around one value of another type, so it can't be mixed up with
-other uses of that type: `value Day: Int where Range(0, 3650)`. Made
-with `Day(30)`, or a literal where a `Day` is expected, and read with
-`day.value`. It has none of the operators of the type it holds, so
-`Day(day.value + 1)` makes a new one, and its constraints are checked
+A struct around one value of another type, so it can't be mixed up with
+other uses of that type: `struct Pence: Int & Range(0, 2_000_000)`. Made
+with `Pence(1200)`, or a literal where a `Pence` is expected, and read with
+`fare.value`. It has none of the operators of the type it holds, so
+`Pence(fare.value * 2)` makes a new one, and its constraints are checked
 there.
 
-### With
-Makes a changed copy of a value: `snake with { heading: direction }`. The original
-is untouched.
+### Copy
+A struct with some of its fields changed, written in braces with `..` and
+the struct it copies first: `{ ..game, food: None }`. Every field not named
+after it comes from `game`, which is left as it was. The `..` comes first
+and only once, and naming a field twice is an error. A bare name gives the
+field of that name its value, as it does when making a struct, so
+`{ ..snake, heading }` means `{ ..snake, heading: heading }`. A copy is an
+expression, so it can go anywhere a value can, as in `Ok({ ..game, snake })`.
+Its fields change all at once, so the struct's constraints and invariants
+are checked once, on the copy.
 
 ### Field
-One named, typed part of a value or error:
-`score: Int where Range(0, 999)`. A field's value is kept whole inside
+One named, typed part of a struct:
+`score: Int & Range(0, 999)`. A field's value is kept whole inside
 the one holding it, in a list or option too, so a type can't hold itself,
 directly or through other types: every type needs a known size. It holds
 the other one's index into a list instead, such as `next: Option<Int>`.
 
 ### Enum
 A fixed set of named variants, which can carry data: `Held(days: Int)`. An
-enum can have up to 256 variants, counting the ones it includes, and
-`croft check` reports one that has more. An enum of errors doesn't have this
-limit.
+enum can take in the variants of another enum, or a struct as a variant of
+its own, by writing `..` and its name among its variants:
+
+```croft
+enum Crash {
+  ..HitWall
+  ..HitSelf
+}
+```
+
+The variants taken in are the enum's own, as if written there, so `?` passes
+any of them up and `match` names them directly: `Err(HitWall { at })`. An
+enum can have up to 256 variants, counting the ones it takes in, and
+`croft check` reports one that has more. An enum used as an error doesn't
+have this limit.
 
 ### Const
 A named value fixed at compile time, in UPPER_SNAKE_CASE. It can take
-constraints like a field: `const COLUMNS: Int where Range(4, 40) = 10`. Its value
+constraints like a field: `const COLUMNS: Int & Range(4, 40) = 10`. Its value
 is known when the program is compiled, so `croft check` reports one that breaks
 them. A `Length` on a string, `Bytes` or list constant also says how much room
 it's kept in. Without one, it's kept in the target's `strings_length` or
@@ -345,17 +395,23 @@ worked out from it follow, and `croft check` checks the program again with
 each target's values.
 
 ### Constraint
-A rule a value must keep. A named one is a pure check that returns `Bool`,
-whose first parameter is the value being checked: `constraint Overdose(mg:
-Int, max: Int) = mg <= max`, used as `mg: Int where Overdose(4000)`. It can
-only be used on a value of that type. A
-contract line such as `from != to` is a constraint without a name. Without
-`or`, breaking one is a mistake by the caller: an error from `croft check`
-when the compiler knows the value, and otherwise a stop while the program
-runs. With `or`, which only a
-parameter's constraint or a contract line can have, breaking it fails the
-call with that error, which the caller handles like any other failure:
-`mg where Overdose(4000) or Overdosed`.
+A rule a value must keep, attached to its type with
+[`&`](#-attaching-constraints). A named one is a pure check that returns
+`Bool`, whose first parameter is the value being checked, with its body in
+braces:
+
+```croft
+constraint OnGrid(position: Position) {
+  position.column < COLUMNS && position.row < ROWS
+}
+```
+
+It's used as `position: Position & OnGrid`, and only on a value of that
+type. Without `or`, breaking one is a mistake by the caller: an error from
+`croft check` when the compiler knows the value, and otherwise a stop while
+the program runs. With `or`, which only a parameter's constraint can have,
+breaking it fails the call with that error, which the caller handles like
+any other failure: `column: Int & Range(0, LAST_COLUMN) or OffGrid { column }`.
 
 ### Range and Length
 The built-in constraints. `Range(low, high)` limits a number. `Length(low, high)`
@@ -406,7 +462,7 @@ nothing to bound it (more parts than that stop the program), and `keys` and
 `values` as many as the map holds, and a set's `items` as many as it holds. A list with nothing to bound it holds the
 longest `Length` on any list of the same items, or 16 if none has one. A
 `let mut` list, set or map must say its `Length`, as in
-`let mut items: List<Int> where Length(0, 200) = []`, since nothing else says
+`let mut items: List<Int> & Length(0, 200) = []`, since nothing else says
 how much it can grow. A map or set with room for more than 32 entries also
 keeps a hash index beside them, from 2 to 8 bytes for each entry it has room
 for, so finding a key takes about as long however many it holds; a smaller
@@ -424,79 +480,68 @@ setting that would fit what a program actually holds, with the bytes it would
 save on a target. A size hint never changes the program; you write the
 `Length` yourself.
 
-### Where
-Attaches constraints to a type, on a field, parameter, return type, `let` or
-constant:
-`deadline: Int where Range(0, 3650)`.
-A type argument can have one constraint of its own, inside the angle
-brackets: `List<String where Length(0, 8)>`, `Option<Int where Range(1, 99)>`
-or `Map<String where Length(0, 64), String where Length(0, 256)>`. It applies
-to every item, key or value of that type, to the value inside a `Some` or
-an `Ok`, and to each place a generic declaration uses its type parameter, so
-`Pair<String where Length(0, 8), Int>` is an instance of its own. A
-`Result`'s error type takes none, since each error is checked by its own
-fields where it's made. A `Length` there sizes those items, so they take no
-more room than it allows. Only one constraint fits inside the brackets,
-since a comma there starts the next type argument: a list can add more with
-`each`, and any type can use a constraint of its own that checks several
-things.
+### `&` (attaching constraints)
+Attaches constraints to a type, wherever a type is written: on a field,
+parameter, return type, `let`, loop counter, channel or constant, as in
+`score: Int & Range(0, 999)`. Several chain with more `&`s, and the value
+must keep each of them: `Int & Range(0, 99) & Even`.
 
-### Each
-Applies a constraint to every item in a list: `where Length(1, MOST_CELLS), each OnGrid`.
-`each Length(0, 8)` sizes the items as well, the same as writing
-`List<String where Length(0, 8)>`.
+A type argument can have constraints of its own, inside the angle brackets,
+and they apply to every item, key or value of that type, to the value
+inside a `Some` or an `Ok`, and to each place a generic declaration uses its
+type parameter:
+
+```croft
+struct Snake {
+  body: List<Position & OnGrid> & Length(1, MOST_CELLS)
+}
+```
+
+There, every cell of the body is on the grid, and the `&` after the `>` is
+about the list itself. Maps and options work the same way:
+`Map<String & Length(0, 64), Int & Range(0, 9)>`, `Option<Int & Range(1, 99)>`.
+So `Pair<String & Length(0, 8), Int>` is an instance of its own. A
+`Result`'s error type takes none, since each error is checked by its own
+fields where it's made. A `Length` inside the brackets sizes those items, so
+they take no more room than it allows.
+
+On a parameter, a constraint can end with `or` and the error a broken one
+fails the call with. The `or` belongs to the constraint just before it:
+`column: Int & Range(0, LAST_COLUMN) or OffGrid { column } & Even`. Between
+two values, `&` is still the bit operator, as in `bits & 0x0F`.
 
 ### Invariant
-A constraint on a value as a whole, declared inside it. Making a value
+A constraint on a struct as a whole, declared inside it. Making a struct
 can't fail, so an invariant has no `or` and must hold, as a field's
 constraints must: `invariant DayInMonth` on `std.time`'s `Date`. It is an error
 from `croft check` when the compiler knows the value, and a stop while the
 program runs otherwise.
 
 ### Error
-A named way that something can fail, optionally with fields:
-`error HitWall { at: Position }`. A module declares errors for its
-functions and ports: Snake's `move` fails with `HitWall` or
-`HitSelf`, gathered in the enum `Crash`, and `std.files` declares `NotFound`,
-`NoRoom` and `Unreadable`, and gathers them in the enum `FileError` that its
-ports fail with. An error says what went wrong in the program's own
-terms; the message a person reads isn't part of it, so `play` turns
-`HitWall` into "Hit the wall". A field can hold another error or an enum of
-errors, `error GameOver { why: Crash }`, but only directly, never inside a
-list, option or value, and never the error itself.
-
-### Contract
-What a piece of code needs and what it promises, written before its body:
-the constraints on its parameters, after each type or in its contract block
-(`deadline where Range(0, 3650)`, or a line of its own such as `from != to`),
-and the `where` constraints on its result. A contract states the program's rules once, where they apply, names
-its failures, keeps bodies simple, and tells the compiler how much memory
-data needs.
-
-### Contract block
-The braces between a signature and `=`, holding the parts of a contract
-that don't go in the signature: constraints on parameters and contract lines
-such as `from != to`. It's left out when there's nothing to say. A port has
-one when its callers must keep a rule, as `std.random`'s `between(low, high)`
-says `low <= high`.
+A way that something can fail. It's an ordinary struct or enum, with no
+declaration of its own, and `Result<T, E>` takes any type as `E`:
 
 ```croft
-value Position {
-  column: Int where Range(0, 9)
-  row: Int where Range(0, 5)
-}
-
-fn jump(from: Position, to: Position, cost: Int): Int {
-  cost where Range(1, 9)
-  from != to
-} = cost * 2
+@export
+struct HitWall { at: Position }
+@export
+struct HitSelf { at: Position }
 ```
+
+A module declares the errors of its functions and ports: Snake's `move`
+fails with `HitWall` or `HitSelf`, taken in by the enum `Crash` with `..`,
+and `std.files` declares `NotFound`, `NoRoom` and `Unreadable`, and takes
+them into the enum `FileError` that its ports fail with. An error struct is
+made like any struct, as in `Err(HitSelf { at: next })`, or after `or`:
+`next_to(from, snake.heading) or HitWall { at: from }`. An error says what
+went wrong in the program's own terms. The message a person reads isn't part
+of it, so `main` turns `HitWall` into "Hit the wall".
 
 ## Behaviour
 
 ### Function
 Named code written with `fn`:
-`fn next_to(position: Position, direction: Direction): Option<Position> = ...`.
+`fn next_to(position: Position, direction: Direction): Option<Position> { ... }`.
 With no return type, a function gives back `Unit`. A function is
 [pure](#pure-function) unless it has [`@io`](#io) above it. Calls in the
 same module name it alone, `next_to(head, Direction.Up)`, and other modules
@@ -510,7 +555,7 @@ arguments and changes nothing outside itself. Every function is pure unless
 it's marked otherwise. A pure function can't call a port, read or change
 [module state](#module-state), use a channel or `spawn`, and nor can anything
 it calls. Snake's `move`, `tick` and `steer_by` are pure: they work out a new
-game from the old one, and only `play` draws it. The compiler can run a pure
+game from the old one, and only `main` and `draw` draw it. The compiler can run a pure
 function while it compiles, when it knows the arguments, to check a
 constraint on what it gives back.
 
@@ -522,7 +567,7 @@ the `tile` port, so it's marked:
 
 ```croft
 @io
-fn draw(game: Game) = {
+fn draw(game: Game) {
   clear()
   score(game.score)
   show()
@@ -536,8 +581,19 @@ without writing it. An `@io` function can call pure ones, but a pure one
 can't call an `@io` one.
 
 ### Body
-Everything after `=`: one expression, or a code block. Bodies are expressions with no `else`.
-No body calls itself, directly or through others: each call needs room on
+The code block in braces after a signature, whose last line is the result.
+There's no `=` before it:
+
+```croft
+fn head(snake: Snake): Position {
+  snake.body.first().unwrap_or(Position { column: 0, row: 0 })
+}
+```
+
+A body is an expression with no `else`. A function with no body must have
+`@port` or `@signature` above it, and a named constraint's body takes braces
+too. A constant and a module `let mut` still take `=`, since what follows
+them is a value rather than a body. No body calls itself, directly or through others: each call needs room on
 the stack, so with no calls going round in a circle every program's stack has
 a known size, and a loop does the same work. `croft check`, `croft compile`
 and `croft run` fail when that size is over the target's `stack` in
@@ -553,12 +609,12 @@ is an error. Works in every body.
 ### `let mut`
 A `let` that [assignments](#assignment) can change, in a body or at
 [module level](#module-state). It keeps the constraints it was written with
-whatever it's changed to, so `let mut total: Int where Range(0, 99) = 0`
+whatever it's changed to, so `let mut total: Int & Range(0, 99) = 0`
 stays in that `Range`. It's the function's own copy, as every value is, so
 changing it never changes the value it was made from:
 
 ```croft
-fn delayed(position: Position): Position = {
+fn delayed(position: Position): Position {
   let mut moved = position
   moved.column = 0
   moved
@@ -580,10 +636,10 @@ module scripted
 
 import { Key } from snake
 
-let mut keys: List<Key> where Length(0, 16) = [Key.Down, Key.Down, Key.Left]
+let mut keys: List<Key> & Length(0, 16) = [Key.Down, Key.Down, Key.Left]
 
 @adapter(snake.pressed)
-fn pressed(): Key = {
+fn pressed(): Key {
   let next = keys.first().unwrap_or(Key.Quit)
   keys = keys.drop(1)
   next
@@ -595,8 +651,8 @@ Changes a `let mut`, or one field of one, on a line of its own:
 `game = next`, or `moved.column = 0`, at any depth (`game.snake.heading =
 Direction.Up`). It's a statement, never a value, so it can't sit inside an
 expression. A field's constraints and the value's invariants are checked
-again after each one; to change several fields at once and check them once,
-assign a copy made `with` them. List and string methods give back a changed
+again after each one. To change several fields at once and check them once,
+assign a [copy](#copy): `game = { ..game, snake, food: None }`. List and string methods give back a changed
 copy, and a list changes by assigning that copy back: `keys = keys.drop(1)`.
 
 ### List literal
@@ -605,9 +661,10 @@ whose item type comes from where it is used.
 
 ### Loop
 Repeats a block, in any function, pure or `@io`. `loop { ... }` runs until
-`break`. `loop (let i where Range(0, 99)) { ... }` runs once for each value the
-counter's constraints allow, in order; `Range` includes both ends, so that loop runs
-100 times. A loop gives back `Unit`, and `?` inside it leaves the whole function.
+`break`. A counted loop writes its counter's type and constraints, as a
+`let` does: `loop (let row: Int & Range(0, 23)) { ... }` runs once for each
+value the counter's constraints allow, in order. `Range` includes both ends,
+so that loop runs 24 times. A loop gives back `Unit`, and `?` inside it leaves the whole function.
 
 ### Break
 Ends the loop it is in. Written alone on its line, usually inside a guard.
@@ -663,7 +720,7 @@ every task while it waits.
 ### Channel
 A queue of messages, the values that tasks pass to each other, declared in a
 module with the type of message it holds and how many it holds at once:
-`channel orders: Order where Length(0, 8)`. Its name is lowercase, and
+`channel orders: Order & Length(0, 8)`. Its name is lowercase, and
 `@export` lets other modules use it. Using a channel makes a function `@io`.
 `orders.send(order)` adds a message at the back, and
 `orders.receive()` takes the message at the front as an `Option`. When the
@@ -683,17 +740,24 @@ steps (an assignment, `break`, a port call) runs them and the body carries on.
 Every body ends with an unconditional line.
 
 ### Match
-Chooses by enum variant or whole number and must handle every value. A last
+Chooses by enum variant, struct or whole number and must handle every value. A last
 arm of `_` handles everything the arms above it don't: `_ -> 0`. Inside a variant's
 brackets, a plain name binds that field, and a pattern matches only what it
 names, at any depth: `Err(NotFound) -> 2` handles one error, and
 `Some(Ok(Coins(count)))` one variant inside two others. Arms are tried in
 order, so a later `Err(other)` handles the errors left. Anything in front of a
 variant names the type matched there, written any way that type can be:
-`Coin.Copper` or `shop.Coin.Copper`, but not `Purse.Copper`. An error is made
-with braces, so its pattern can name its fields in braces too, in any order:
-`Blocked { reason, at: when }` binds `reason`, and binds `at` to `when`. It
-names every field, or leaves the braces out. A whole number, written as
+`Coin.Copper` or `shop.Coin.Copper`, but not `Purse.Copper`.
+
+A struct's pattern is written as the struct is made, with its fields in
+braces in any order: `HitWall { at }` binds `at`, and `HitWall { at: spot }`
+binds it to `spot`. A field can hold a pattern of its own, such as a number,
+and then matches only that: `Position { column: 0, row }`. Without `..` every
+field must be named. With `..` at the end, the fields it doesn't name are
+skipped: `HitWall { at: Position { row: 0, .. } }`. The struct's name alone,
+as in `Err(HitWall)`, binds nothing.
+
+A whole number, written as
 anywhere else (`0`, `-1`, `0x4F`, `1_000`), matches an `Int`, on its own or
 inside brackets as in `Some(0)`. A match on an `Int` ends with `_`, unless the
 `Int` has a `Range` of at most 256 numbers and each of them has an arm. A call
@@ -707,10 +771,10 @@ handles the numbers left as well.
 
 ### `?` and `or`
 How failure is handled. `?` passes a failure up when the body's error type
-includes it. An enum that declares variants of its own beside its
-`include`s, such as `Closed`, only passes up through an error type that
-includes that enum; one without them passes up wherever every error it
-includes does. `or` fails with a more specific error instead:
+is the same, or takes it in with `..`. An enum that declares variants of its
+own beside the ones it takes in, such as `Closed`, only passes up through an
+error type that takes in that enum. One without them passes up wherever
+every error it takes in does. `or` fails with a more specific error instead:
 `next_to(from, snake.heading) or HitWall { at: from }`. `or` works on a
 `Result`, on an `Option` (failing when it is `None`) and on a `Bool` check.
 A `Result` that is neither passed up nor the body's result doesn't compile.
@@ -718,8 +782,9 @@ A `Result` that is neither passed up nor the body's result doesn't compile.
 ### Result
 What a body that can fail gives back: `Result<Snake, Crash>`. A body
 whose last line is a plain value counts as success, so an `@io` function
-returning `Result<Unit, Crash>` can end with a port call. Its error side is an
-error or an enum of them, so `Result<Int, Int>` doesn't compile.
+returning `Result<Unit, Crash>` can end with a port call. Its error side can
+be any type, usually a struct or an enum that says what went wrong (see
+Error).
 
 ### Built-ins
 Functions and methods every program has, with no import. Functions: `Some`,
@@ -736,7 +801,7 @@ those its lambda gives back `true` for as one list each, empty ones included, an
 Results: `is_ok`, `is_err`, `map`, `map_err`, `unwrap_or`. Every method is
 called with brackets, even one that takes nothing: `names.length()`,
 `found.is_none()`, `stock.keys()`. Only fields are read without them, such as
-`score.value` or a record's own fields.
+`fare.value` or a struct's own fields.
 
 ### Map
 Keys, each with a value, imported with `import { Map } from std.collections`:
@@ -816,7 +881,7 @@ is listed under a target's `adapters` in `croft.toml`.
 byte order, each folder's ending in `/`, `make_folder`, which makes each
 folder on the way, `copy`, for a file of any size, `rename`, and `open`,
 `read_from` and `close`, for an open file, its errors `NotFound`, `NoRoom` and
-`Unreadable`, and the enum `FileError` that includes them. The adapter
+`Unreadable`, and the enum `FileError` that takes them in. The adapter
 module `std.stdio_files` fills them with C's stdio: `adapters =
 ["std.stdio_files"]` in `croft.toml`. Its
 `list` and `make_folder` need POSIX, so they fail with `Unreadable` on
@@ -921,8 +986,8 @@ from C's `time` and the process id the first time it's used, so it's no good
 for anything secret. `std.system_random` reads the operating system's own random
 numbers (`arc4random_buf`, `getrandom`, WASI's `random_get` or `/dev/urandom`)
 and stops the program when there are none to read. `low` above `high` breaks
-`between`'s contract.
-`std.time` has the values `Date`, a `year` from 1 to 9999, `month` and `day`
+the constraint on `between`'s `high`, `AtLeast(low)`.
+`std.time` has the structs `Date`, a `year` from 1 to 9999, `month` and `day`
 on the Gregorian calendar, only ever a day its month has, so 30 February and
 29 February 2025 are no date, and `Time`, an `hour`, `minute` and `second` on a
 24-hour clock, the ports `today`, `now`, `wait` and `elapsed`,
@@ -950,7 +1015,7 @@ it and no body, which an [adapter](#adapter) fills on each target. Snake's
 ```croft
 @export
 @port
-fn tile(column: Int where Range(0, 39), row: Int where Range(0, 23), tile: Tile)
+fn tile(column: Int & Range(0, 39), row: Int & Range(0, 23), tile: Tile)
 
 @export
 @port
@@ -958,8 +1023,9 @@ fn pressed(): Key
 ```
 
 It's called like any other function, `tile(column, row, Tile.Head)`, and
-only from `@io` code. A port's contract, such as `std.random`'s
-`low <= high`, is kept by each caller, whatever adapter fills it. A port
+only from `@io` code. A port's parameter constraints, such as
+`std.random`'s `high: Int & AtLeast(low)`, are kept by each caller,
+whatever adapter fills it. A port
 needs `@export` before an adapter in another module can fill it. Every port
 the program reaches needs exactly one adapter among the modules a target
 lists, and `croft check` names the port and the target when one has none or
@@ -1007,7 +1073,9 @@ module platform
 import { Tile } from snake
 
 @adapter(snake.tile)
-fn tile(column: Int where Range(0, 39), row: Int where Range(0, 23), tile: Tile) = native text_tile(column, row, tile)
+fn tile(column: Int & Range(0, 39), row: Int & Range(0, 23), tile: Tile) {
+  native text_tile(column, row, tile)
+}
 ```
 
 An adapter counts as `@io` without writing it, and keeps anything it needs
@@ -1018,10 +1086,10 @@ target plays a fixed route with the `scripted` module.
 
 ### Starting value
 What a field holds when it is left out, written after its type and
-constraints: `lives: Int where Range(0, 9) = 3`. Values and errors may give
-their fields one. An enum variant's fields have none, since they are given
+constraints: `lives: Int & Range(0, 9) = 3`. Any struct may give its fields
+one. An enum variant's fields have none, since they are given
 like arguments. A module `let mut` always has a value, which it holds when
-the program starts: `let mut numbers: List<Int> where Length(0, 8) = [3, 4,
+the program starts: `let mut numbers: List<Int> & Length(0, 8) = [3, 4,
 0, 0, 8, 5]`.
 
 ### Native
@@ -1115,7 +1183,10 @@ Where a program starts: the function `main` in the [root module](#root-module).
 
 ```croft
 // The program starts here.
-fn main() = play()
+fn main() {
+  let mut game = new_game()
+  draw(game)
+}
 ```
 
 It takes no parameters, and counts as `@io` without writing it. It doesn't
