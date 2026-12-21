@@ -20,40 +20,38 @@ fn check(ok: Bool): Result<Unit, WrongAnswer> = {
   Err(WrongAnswer)
 }
 
-service Check {
-  fn run(): Result<Unit, WrongAnswer> = {
-    let squares: Map<Int, Int> where Length(0, 120) = [:]
-    loop (let i where Range(0, 99)) {
-      set squares = squares.set(i, i * i)
-    }
-    check(squares.length() == 100 && squares.get(99) == Some(9801))?
-    // From the map itself: its length as a new key's value, and a value it
-    // already holds.
-    set squares = squares.set(squares.length(), squares.length())
-    check(squares.length() == 101 && squares.get(100) == Some(100))?
-    set squares = squares.set(5, squares.get(5).unwrap_or(0) + squares.length())
-    check(squares.length() == 101 && squares.get(5) == Some(126))?
-    let seen: Set<Int> where Length(0, 50) = []
-    loop (let i where Range(0, 99)) {
-      set seen = seen.add(i % 40)
-    }
-    check(seen.items().length() == 40 && seen.items().get(39) == Some(39))?
-    set seen = seen.add(seen.items().length())
-    check(seen.items().length() == 41 && seen.contains(40))?
-    let shelf = Shelf { counts: ["rope": 1], tags: ["old"] }
-    let found = stock(shelf, "lamp")
-    check(found.counts.length() == 3 && found.counts.get("lamp") == Some(1))?
-    check(found.counts.get("LAMP") == Some(2) && found.tags.items() == ["old", "lamp"])
+fn run(): Result<Unit, WrongAnswer> = {
+  let mut squares: Map<Int, Int> where Length(0, 120) = [:]
+  loop (let i where Range(0, 99)) {
+    squares = squares.set(i, i * i)
   }
+  check(squares.length() == 100 && squares.get(99) == Some(9801))?
+  // From the map itself: its length as a new key's value, and a value it
+  // already holds.
+  squares = squares.set(squares.length(), squares.length())
+  check(squares.length() == 101 && squares.get(100) == Some(100))?
+  squares = squares.set(5, squares.get(5).unwrap_or(0) + squares.length())
+  check(squares.length() == 101 && squares.get(5) == Some(126))?
+  let mut seen: Set<Int> where Length(0, 50) = []
+  loop (let i where Range(0, 99)) {
+    seen = seen.add(i % 40)
+  }
+  check(seen.items().length() == 40 && seen.items().get(39) == Some(39))?
+  seen = seen.add(seen.items().length())
+  check(seen.items().length() == 41 && seen.contains(40))?
+  let shelf = Shelf { counts: ["rope": 1], tags: ["old"] }
+  let found = stock(shelf, "lamp")
+  check(found.counts.length() == 3 && found.counts.get("lamp") == Some(1))?
+  check(found.counts.get("LAMP") == Some(2) && found.tags.items() == ["old", "lamp"])
+}
 
-  // The shelf with one more `name` counted, its upper case form counted by
-  // how many names it has, and `name` tagged twice.
-  fn stock(shelf: Shelf, name: String): Shelf = {
-    let changed = shelf
-    set changed = changed with { counts: changed.counts.set(name, changed.counts.get(name).unwrap_or(0) + 1) }
-    set changed = changed with { counts: changed.counts.set(name.to_upper(), changed.counts.length()) }
-    set changed = changed with { tags: changed.tags.add(name) }
-    set changed = changed with { tags: changed.tags.add(name) }
-    changed
-  }
+// The shelf with one more `name` counted, its upper case form counted by
+// how many names it has, and `name` tagged twice.
+fn stock(shelf: Shelf, name: String): Shelf = {
+  let mut changed = shelf
+  changed = changed with { counts: changed.counts.set(name, changed.counts.get(name).unwrap_or(0) + 1) }
+  changed = changed with { counts: changed.counts.set(name.to_upper(), changed.counts.length()) }
+  changed = changed with { tags: changed.tags.add(name) }
+  changed = changed with { tags: changed.tags.add(name) }
+  changed
 }

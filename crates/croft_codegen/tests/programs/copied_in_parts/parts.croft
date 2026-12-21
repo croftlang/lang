@@ -70,38 +70,36 @@ fn written(message: Message): String = match message {
   Short(text) -> text
 }
 
-service Check {
-  fn run(): Result<Unit, WrongAnswer> = {
-    let first = note("first")
-    let second = first with { title: "second", lines: first.lines.add("third") }
-    check(first.title == "first" && first.lines.length() == 2)?
-    check(second.title == "second" && second.lines == ["first", "second", "third"])?
-    check(second.tags == first.tags)?
+fn run(): Result<Unit, WrongAnswer> = {
+  let first = note("first")
+  let second = first with { title: "second", lines: first.lines.add("third") }
+  check(first.title == "first" && first.lines.length() == 2)?
+  check(second.title == "second" && second.lines == ["first", "second", "third"])?
+  check(second.tags == first.tags)?
 
-    let notes: List<Note> where Length(0, 4) = [first, second]
-    let copied = notes
-    check(copied == notes && copied.length() == 2)?
+  let notes: List<Note> where Length(0, 4) = [first, second]
+  let copied = notes
+  check(copied == notes && copied.length() == 2)?
 
-    check(found(notes, "second") == Some(second))?
-    check(found(notes, "third") == None)?
-    check(kept(found(notes, "first")) == Ok(first))?
-    check(kept(found(notes, "nowhere")).is_err())?
+  check(found(notes, "second") == Some(second))?
+  check(found(notes, "third") == None)?
+  check(kept(found(notes, "first")) == Ok(first))?
+  check(kept(found(notes, "nowhere")).is_err())?
 
-    check(longest(notes).title == "second")?
+  check(longest(notes).title == "second")?
 
-    let messages: List<Message> where Length(0, 3) = [Empty, Written(second), Short("a short one")]
-    let shown = messages.map(m -> written(m))
-    check(shown == ["empty", "second", "a short one"])?
-    check(messages.get(1) == Some(Written(second)))?
+  let messages: List<Message> where Length(0, 3) = [Empty, Written(second), Short("a short one")]
+  let shown = messages.map(m -> written(m))
+  check(shown == ["empty", "second", "a short one"])?
+  check(messages.get(1) == Some(Written(second)))?
 
-    let sent = letter("to the ferry", true)
-    check(sent.note.title == "to the ferry" && sent.note.lines == ["dear"] && sent.note.tags.length() == 0)?
-    check(sent.sent && sent.body == "to the ferry".to_bytes() && sent.marks.length() == 0)?
-    let unsent = letter("", false)
-    check(!unsent.sent && unsent.body.length() == 0 && unsent.note.title == "")?
+  let sent = letter("to the ferry", true)
+  check(sent.note.title == "to the ferry" && sent.note.lines == ["dear"] && sent.note.tags.length() == 0)?
+  check(sent.sent && sent.body == "to the ferry".to_bytes() && sent.marks.length() == 0)?
+  let unsent = letter("", false)
+  check(!unsent.sent && unsent.body.length() == 0 && unsent.note.title == "")?
 
-    check(found(notes, "first").unwrap_or(note("spare")) == first)?
-    check(found(notes, "nowhere").unwrap_or(note("spare")).title == "spare")?
-    Ok(Unit)
-  }
+  check(found(notes, "first").unwrap_or(note("spare")) == first)?
+  check(found(notes, "nowhere").unwrap_or(note("spare")).title == "spare")?
+  Ok(Unit)
 }

@@ -1,0 +1,8 @@
+module long_shelf
+
+import { pair } from shelves
+
+let mut items: List<Int> where Length(0, 1) = pair(1)
+
+@adapter(shelves.count)
+fn count(): Int = items.length()

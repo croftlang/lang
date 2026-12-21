@@ -2,7 +2,5 @@
 name = "http_redirect_methods"
 
 [target.test]
-main = "hops.Talk.run"
-
-[target.test.adapters]
-Http = "CurlHttp"
+main = "hops.run"
+adapters = ["std.curl_http"]

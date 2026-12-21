@@ -3,22 +3,18 @@
 // the address of a server it runs for the purpose.
 module headers
 
-import { Http, HttpError } from std.http
+import { HttpError, get } from std.http
 import { join } from std.text
+import { print } from std.console
 
 @export
-service Show {
-  @export
-  fn run(): Result<Unit, HttpError> {
-    calls { Http, Console }
-  } = {
-    let page = Http.get("http://SERVER/headers", [:])?
-    Console.print(page.headers.keys().join(","))
-    Console.print(page.headers.get("x-short").unwrap_or("none"))
-    Console.print(page.headers.get("x-long").unwrap_or("none"))
-    Console.print(page.headers.get("set-cookie").unwrap_or("none"))
-    Console.print(page.headers.get("x-full").unwrap_or("none"))
-    Console.print(page.cookies.join("|"))
-    Unit
-  }
+fn run(): Result<Unit, HttpError> = {
+  let page = get("http://SERVER/headers", [:])?
+  print(page.headers.keys().join(","))
+  print(page.headers.get("x-short").unwrap_or("none"))
+  print(page.headers.get("x-long").unwrap_or("none"))
+  print(page.headers.get("set-cookie").unwrap_or("none"))
+  print(page.headers.get("x-full").unwrap_or("none"))
+  print(page.cookies.join("|"))
+  Unit
 }

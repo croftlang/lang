@@ -3,42 +3,23 @@
 // before it runs, with the message the field check gives.
 module shelves
 
+import { print } from std.console
+
 // Two of `number`, made in a way `croft check` doesn't work out.
+@export
 fn pair(number: Int): List<Int> = {
   let first = [number]
   first.add(number)
 }
 
 // Twelve, which `croft check` doesn't work out either.
+@export
 fn twelve(): Int = pair(6).length() * 6
 
-port Shelf {
-  fn count(): Int
-}
+@export
+@port
+fn count(): Int
 
-adapter GoodShelf for Shelf {
-  items: List<Int> where Length(0, 2) = pair(1)
-  size: Int where Range(0, 9) = twelve() - 9
-
-  fn count() = items.length() + size
-}
-
-adapter LongShelf for Shelf {
-  items: List<Int> where Length(0, 1) = pair(1)
-
-  fn count() = items.length()
-}
-
-adapter BigShelf for Shelf {
-  size: Int where Range(0, 9) = twelve()
-
-  fn count() = size
-}
-
-service Start {
-  fn run(): Unit {
-    calls { Console, Shelf }
-  } = {
-    Console.print(Shelf.count().to_string())
-  }
+fn run(): Unit = {
+  print(count().to_string())
 }

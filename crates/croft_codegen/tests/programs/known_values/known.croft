@@ -4,6 +4,8 @@
 // runs are still checked.
 module known
 
+import { arguments } from std.console
+
 error WrongAnswer
 
 const SPACE: Int = 32
@@ -42,18 +44,14 @@ fn any_small(number: Int): Small = Small(number)
 
 fn any_pair(number: Int): Pair = Pair { low: number, wide: number }
 
-service Check {
-  calls { Arguments }
-
-  fn run(): Result<Unit, WrongAnswer> = {
-    let given = Arguments.all().length()
-    check(space().value == 32)?
-    check(last_but_space().value == 223)?
-    check(small().value == 33)?
-    check(pair() == Pair { low: 32, wide: 32 })?
-    check(started().wide == 20)?
-    check(any_tile(given + 8).value == 8)?
-    check(any_small(given + 8).value == 8)?
-    check(any_pair(given + 8).low == 8)
-  }
+fn run(): Result<Unit, WrongAnswer> = {
+  let given = arguments().length()
+  check(space().value == 32)?
+  check(last_but_space().value == 223)?
+  check(small().value == 33)?
+  check(pair() == Pair { low: 32, wide: 32 })?
+  check(started().wide == 20)?
+  check(any_tile(given + 8).value == 8)?
+  check(any_small(given + 8).value == 8)?
+  check(any_pair(given + 8).low == 8)
 }

@@ -4,6 +4,7 @@
 module lists
 
 import { join } from std.text
+import { arguments, print } from std.console
 
 error WrongAnswer
 
@@ -37,85 +38,79 @@ fn places(): Result<Unit, WrongAnswer> = {
   check([1, 2, 3].set(2, 9) == [1, 2, 9])?
 }
 
-service Check {
-  fn run(): Result<Unit, WrongAnswer> {
-    calls { Arguments }
-  } = {
-    places()?
-    long_list(Arguments.all().length())?
-    floats()?
-    strings()?
-    values()?
-    enums()?
-    options()?
-  }
+fn run(): Result<Unit, WrongAnswer> = {
+  places()?
+  long_list(arguments().length())?
+  floats()?
+  strings()?
+  values()?
+  enums()?
+  options()?
+}
 
-  // A copy leaves the list it came from as it was, and in place each item
-  // can read the one it changes. `given` is only known while the program runs.
-  fn long_list(given: Int): Result<Unit, WrongAnswer> = {
-    let xs: List<Int> where Length(0, 1000) = []
-    loop (let i where Range(1, 1000)) {
-      set xs = xs.add(0)
-    }
-    let ys = xs.set(0, 9)
-    check(xs.get(0) == Some(0) && ys.get(0) == Some(9))?
-    check(ys.length() == 1000 && ys.get(1) == Some(0))?
-    loop (let i where Range(0, 999)) {
-      set xs = xs.set(i, xs.get(i).unwrap_or(0) + 1)
-    }
-    check(xs.length() == 1000 && xs.all(n -> n == 1))?
-    set xs = xs.set(given + 999, 5)
-    check(xs.get(999) == Some(5) && xs.get(998) == Some(1))?
-    check([4, 5].set(given + 1, 6) == [4, 6])?
+// A copy leaves the list it came from as it was, and in place each item
+// can read the one it changes. `given` is only known while the program runs.
+fn long_list(given: Int): Result<Unit, WrongAnswer> = {
+  let mut xs: List<Int> where Length(0, 1000) = []
+  loop (let i where Range(1, 1000)) {
+    xs = xs.add(0)
   }
-
-  fn floats(): Result<Unit, WrongAnswer> = {
-    let rates: List<Float> where Length(0, 4) = [1.5, 2.5]
-    set rates = rates.set(1, 0.25)
-    check(rates == [1.5, 0.25])?
+  let ys = xs.set(0, 9)
+  check(xs.get(0) == Some(0) && ys.get(0) == Some(9))?
+  check(ys.length() == 1000 && ys.get(1) == Some(0))?
+  loop (let i where Range(0, 999)) {
+    xs = xs.set(i, xs.get(i).unwrap_or(0) + 1)
   }
+  check(xs.length() == 1000 && xs.all(n -> n == 1))?
+  xs = xs.set(given + 999, 5)
+  check(xs.get(999) == Some(5) && xs.get(998) == Some(1))?
+  check([4, 5].set(given + 1, 6) == [4, 6])?
+}
 
-  // One read from the list itself, and one longer than before.
-  fn strings(): Result<Unit, WrongAnswer> = {
-    let words: List<String> where Length(0, 4) = ["a", "b"]
-    set words = words.set(0, words.get(1).unwrap_or(""))
-    check(words == ["b", "b"])?
-    set words = words.set(1, "a longer word")
-    check(words == ["b", "a longer word"])?
+fn floats(): Result<Unit, WrongAnswer> = {
+  let mut rates: List<Float> where Length(0, 4) = [1.5, 2.5]
+  rates = rates.set(1, 0.25)
+  check(rates == [1.5, 0.25])?
+}
+
+// One read from the list itself, and one longer than before.
+fn strings(): Result<Unit, WrongAnswer> = {
+  let mut words: List<String> where Length(0, 4) = ["a", "b"]
+  words = words.set(0, words.get(1).unwrap_or(""))
+  check(words == ["b", "b"])?
+  words = words.set(1, "a longer word")
+  check(words == ["b", "a longer word"])?
+}
+
+fn values(): Result<Unit, WrongAnswer> = {
+  let mut points: List<Point> where Length(0, 4) = [Point { x: 1, y: 2 }, Point { x: 3, y: 4 }]
+  points = points.set(1, Point { x: 5, y: 6 })
+  check(points == [Point { x: 1, y: 2 }, Point { x: 5, y: 6 }])?
+}
+
+fn enums(): Result<Unit, WrongAnswer> = {
+  let mut shades: List<Shade> where Length(0, 4) = [Shade.Light, Shade.Dark]
+  shades = shades.set(0, Shade.Grey(level: 3))
+  check(shades == [Shade.Grey(level: 3), Shade.Dark])?
+}
+
+fn options(): Result<Unit, WrongAnswer> = {
+  let mut found: List<Option<Int>> where Length(0, 4) = [None, Some(1)]
+  found = found.set(0, Some(2))
+  check(found == [Some(2), Some(1)])?
+}
+
+// Sets a place the list doesn't have: in place past its end for
+// "past", and in a copy below 0 for "below".
+fn wrong() = {
+  let chosen = arguments()
+  let mut xs: List<Int> where Length(0, 4) = [1, 2]
+  if chosen.contains("past") {
+    xs = xs.set(chosen.length() + 1, 7)
+    print(shown(xs))
   }
-
-  fn values(): Result<Unit, WrongAnswer> = {
-    let points: List<Point> where Length(0, 4) = [Point { x: 1, y: 2 }, Point { x: 3, y: 4 }]
-    set points = points.set(1, Point { x: 5, y: 6 })
-    check(points == [Point { x: 1, y: 2 }, Point { x: 5, y: 6 }])?
-  }
-
-  fn enums(): Result<Unit, WrongAnswer> = {
-    let shades: List<Shade> where Length(0, 4) = [Shade.Light, Shade.Dark]
-    set shades = shades.set(0, Shade.Grey(level: 3))
-    check(shades == [Shade.Grey(level: 3), Shade.Dark])?
-  }
-
-  fn options(): Result<Unit, WrongAnswer> = {
-    let found: List<Option<Int>> where Length(0, 4) = [None, Some(1)]
-    set found = found.set(0, Some(2))
-    check(found == [Some(2), Some(1)])?
-  }
-
-  // Sets a place the list doesn't have: in place past its end for
-  // "past", and in a copy below 0 for "below".
-  fn wrong() {
-    calls { Arguments, Console }
-  } = {
-    let chosen = Arguments.all()
-    let xs: List<Int> where Length(0, 4) = [1, 2]
-    if chosen.contains("past") {
-      set xs = xs.set(chosen.length() + 1, 7)
-      Console.print(shown(xs))
-    }
-    if chosen.contains("below") {
-      let ys = xs.set(0 - chosen.length(), 7)
-      Console.print(shown(ys))
-    }
+  if chosen.contains("below") {
+    let ys = xs.set(0 - chosen.length(), 7)
+    print(shown(ys))
   }
 }

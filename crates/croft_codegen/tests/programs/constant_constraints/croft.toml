@@ -2,4 +2,4 @@
 name = "constant_constraints"
 
 [target.test]
-main = "Check.run"
+main = "constants.run"

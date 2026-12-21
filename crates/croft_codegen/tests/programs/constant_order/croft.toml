@@ -2,4 +2,4 @@
 name = "constant_order"
 
 [target.test]
-main = "Check.run"
+main = "orders.run"

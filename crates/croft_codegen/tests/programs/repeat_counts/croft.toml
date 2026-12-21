@@ -4,5 +4,5 @@ name = "repeat_counts"
 # Strings hold 12 characters, so a few repeats fill one, and any count
 # still fits in an argument.
 [target.test]
-main = "Start.run"
+main = "repeats.run"
 strings_length = 12

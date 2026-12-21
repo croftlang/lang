@@ -3,6 +3,7 @@
 // length. The first argument picks the case, and how long the note is.
 module views
 import { repeat, to_upper, to_bytes, starts_with } from std.text
+import { arguments, print } from std.console
 
 constraint Shouting(text: String) = text == text.to_upper()
 constraint Brief(text: String where Length(0, 10)) = text.length() > 0
@@ -25,50 +26,46 @@ fn size_for(case: String): Int = {
   42
 }
 
-service Start {
-  fn run() {
-    calls { Arguments, Console }
-  } = {
-    let case = Arguments.all().first().unwrap_or("")
-    let loud: String where Length(0, 120) = "A".repeat(size_for(case))
-    let quiet: String where Length(0, 121) = loud + "a"
-    if case == "shout" || case == "long_shout" {
-      Console.print(shout(loud))
-    }
-    if case == "quiet_shout" {
-      Console.print(shout(quiet))
-    }
-    if case == "memo" {
-      Console.print(Memo { text: loud }.text)
-    }
-    if case == "quiet_memo" {
-      Console.print(Memo { text: quiet }.text)
-    }
-    if case == "let" {
-      let kept: String where Length(0, 100), Shouting = loud
-      Console.print(kept)
-    }
-    if case == "result" {
-      Console.print(echo(loud))
-    }
-    if case == "quiet_result" {
-      Console.print(echo(quiet))
-    }
-    if case == "brief" {
-      let short: String where Length(0, 100), Brief = loud
-      Console.print(short)
-    }
-    if case == "begins" {
-      let begun: String where Length(0, 120), Begins(loud) = loud
-      Console.print(begun)
-    }
-    if case == "bytes" {
-      let data: Bytes where Length(0, 241), Even = (loud + loud).to_bytes()
-      Console.print(data.length().to_string())
-    }
-    if case == "odd_bytes" {
-      let data: Bytes where Length(0, 241), Even = (loud + quiet).to_bytes()
-      Console.print(data.length().to_string())
-    }
+fn run() = {
+  let case = arguments().first().unwrap_or("")
+  let loud: String where Length(0, 120) = "A".repeat(size_for(case))
+  let quiet: String where Length(0, 121) = loud + "a"
+  if case == "shout" || case == "long_shout" {
+    print(shout(loud))
+  }
+  if case == "quiet_shout" {
+    print(shout(quiet))
+  }
+  if case == "memo" {
+    print(Memo { text: loud }.text)
+  }
+  if case == "quiet_memo" {
+    print(Memo { text: quiet }.text)
+  }
+  if case == "let" {
+    let kept: String where Length(0, 100), Shouting = loud
+    print(kept)
+  }
+  if case == "result" {
+    print(echo(loud))
+  }
+  if case == "quiet_result" {
+    print(echo(quiet))
+  }
+  if case == "brief" {
+    let short: String where Length(0, 100), Brief = loud
+    print(short)
+  }
+  if case == "begins" {
+    let begun: String where Length(0, 120), Begins(loud) = loud
+    print(begun)
+  }
+  if case == "bytes" {
+    let data: Bytes where Length(0, 241), Even = (loud + loud).to_bytes()
+    print(data.length().to_string())
+  }
+  if case == "odd_bytes" {
+    let data: Bytes where Length(0, 241), Even = (loud + quiet).to_bytes()
+    print(data.length().to_string())
   }
 }

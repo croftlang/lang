@@ -2,4 +2,3 @@
 name = "floats"
 
 [target.test]
-main = "Check.run"

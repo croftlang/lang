@@ -3,6 +3,7 @@
 module packets
 
 import { to_int } from std.text
+import { arguments } from std.console
 
 error WrongAnswer
 
@@ -14,16 +15,11 @@ fn check(ok: Bool): Result<Unit, WrongAnswer> = {
 }
 
 @export
-service Check {
-  @export
-  fn run(): Result<Unit, WrongAnswer> {
-    calls { Arguments }
-  } = {
-    let given = Arguments.all()
-    let index = given.first().unwrap_or("0").to_int().unwrap_or(0)
-    let data: Bytes = [1, 2, 3, 4]
-    check(data.get_u16(index) == None && data.get_u16_be(index) == None)?
-    check(data.get(index) == None)?
-    check(data.get_u16(2) == Some(0x0403) && data.get_u16(3) == None)?
-  }
+fn run(): Result<Unit, WrongAnswer> = {
+  let given = arguments()
+  let index = given.first().unwrap_or("0").to_int().unwrap_or(0)
+  let data: Bytes = [1, 2, 3, 4]
+  check(data.get_u16(index) == None && data.get_u16_be(index) == None)?
+  check(data.get(index) == None)?
+  check(data.get_u16(2) == Some(0x0403) && data.get_u16(3) == None)?
 }

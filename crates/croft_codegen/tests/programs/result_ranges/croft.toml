@@ -2,4 +2,4 @@
 name = "result_ranges"
 
 [target.test]
-main = "ranges.Start.run"
+main = "ranges.run"

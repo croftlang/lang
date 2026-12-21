@@ -2,4 +2,4 @@
 name = "flags"
 
 [target.test]
-main = "Check.run"
+main = "quest.run"

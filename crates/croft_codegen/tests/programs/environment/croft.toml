@@ -2,4 +2,4 @@
 name = "environment"
 
 [target.test]
-main = "settings.Show.run"
+main = "settings.run"

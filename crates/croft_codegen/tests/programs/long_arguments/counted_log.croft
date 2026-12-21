@@ -1,0 +1,6 @@
+module counted_log
+
+import { repeat, to_bytes } from std.text
+
+@adapter(long.log_weigh)
+fn weigh(text: String): Int = text.length() * 60000000

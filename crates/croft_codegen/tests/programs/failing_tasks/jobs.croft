@@ -3,20 +3,19 @@
 // check fails inside it: only that task ends, and the first carries on.
 module jobs
 
-service Run {
-  calls { Console, Arguments }
+import { arguments, print } from std.console
 
-  fn run() = {
-    spawn count("a", 1)
-    spawn count("b", 8 + Arguments.all().length())
-  }
+fn run() = {
+  spawn count("a", 1)
+  spawn count("b", 8 + arguments().length())
+}
 
-  // Prints `name` with `start` and the number after it.
-  fn count(name: String, start: Int where Range(0, 100)) = {
-    Console.print(name + " " + shown(start))
-    Console.print(name + " " + shown(start + 1))
-    Console.print(name + " done")
-  }
+// Prints `name` with `start` and the number after it.
+@task
+fn count(name: String, start: Int where Range(0, 100)) = {
+  print(name + " " + shown(start))
+  print(name + " " + shown(start + 1))
+  print(name + " done")
 }
 
 // A number from 0 to 9, as text.

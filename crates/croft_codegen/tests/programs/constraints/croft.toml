@@ -2,7 +2,5 @@
 name = "constraints"
 
 [target.test]
-main = "Start.run"
-
-[target.test.adapters]
-Pharmacy = "CountingPharmacy"
+main = "clinic.run"
+adapters = ["counting_pharmacy"]

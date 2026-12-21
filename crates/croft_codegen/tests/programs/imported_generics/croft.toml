@@ -2,4 +2,4 @@
 name = "imported_generics"
 
 [target.test]
-main = "hospital.Start.run"
+main = "hospital.run"

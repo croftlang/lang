@@ -6,6 +6,8 @@
 // so the C tests it while running.
 module depot
 
+import { arguments } from std.console
+
 error WrongAnswer
 
 error Held {
@@ -105,64 +107,60 @@ fn check(ok: Bool): Result<Unit, WrongAnswer> = {
   Err(WrongAnswer)
 }
 
-service Start {
-  fn run(): Result<Unit, WrongAnswer> {
-    calls { Arguments }
-  } = {
-    let zero = Arguments.all().length()
+fn run(): Result<Unit, WrongAnswer> = {
+  let zero = arguments().length()
 
-    check(label(zero) == "none")?
-    check(label(zero + 1) == "one")?
-    check(label(zero - 1) == "owed")?
-    check(label(zero + 16) == "sixteen")?
-    check(label(zero + 5) == "five")?
-    check(label(zero + 1000) == "thousand")?
-    check(label(zero + 70000) == "big")?
-    // Worked out in two steps: zsdcc gets `zero - 2147483647 - 1` wrong
-    // as one expression.
-    let low = zero - 2147483647
-    check(label(low - 1) == "lowest")?
-    check(label(zero + 2147483647) == "highest")?
-    check(label(zero + 2) == "many")?
-    check(label(zero + 65536) == "many")?
+  check(label(zero) == "none")?
+  check(label(zero + 1) == "one")?
+  check(label(zero - 1) == "owed")?
+  check(label(zero + 16) == "sixteen")?
+  check(label(zero + 5) == "five")?
+  check(label(zero + 1000) == "thousand")?
+  check(label(zero + 70000) == "big")?
+  // Worked out in two steps: zsdcc gets `zero - 2147483647 - 1` wrong
+  // as one expression.
+  let low = zero - 2147483647
+  check(label(low - 1) == "lowest")?
+  check(label(zero + 2147483647) == "highest")?
+  check(label(zero + 2) == "many")?
+  check(label(zero + 65536) == "many")?
 
-    check(dock(zero + 1) == 10)?
-    check(dock(zero + 2) == 20)?
-    check(dock(zero + 3) == 30)?
+  check(dock(zero + 1) == 10)?
+  check(dock(zero + 2) == 20)?
+  check(dock(zero + 3) == 30)?
 
-    check(pose(zero + 8) == 10)?
-    check(pose(zero + 1) == 11)?
-    check(pose(zero + 999) == 13)?
-    check(side([zero, zero]) == 20)?
-    check(side([zero]) == 21)?
+  check(pose(zero + 8) == 10)?
+  check(pose(zero + 1) == 11)?
+  check(pose(zero + 999) == 13)?
+  check(side([zero, zero]) == 20)?
+  check(side([zero]) == 21)?
 
-    check(first_label(zero) == 100)?
-    check(first_label(zero - 2) == 200)?
-    check(first_label(zero + 7) == 7)?
-    check(first_label(zero + 9) == 9)?
+  check(first_label(zero) == 100)?
+  check(first_label(zero - 2) == 200)?
+  check(first_label(zero + 7) == 7)?
+  check(first_label(zero + 9) == 9)?
 
-    check(crates(zero) == 1)?
-    check(crates(zero + 4) == 8)?
-    check(crates(zero + 9) == 0)?
+  check(crates(zero) == 1)?
+  check(crates(zero + 4) == 8)?
+  check(crates(zero + 9) == 0)?
 
-    check(held(zero + 6) == 11)?
-    check(held(zero + 8) == 300)?
-    check(held(zero + 2) == 2)?
+  check(held(zero + 6) == 11)?
+  check(held(zero + 8) == 300)?
+  check(held(zero + 2) == 2)?
 
-    check(doubled(zero + 2) == 1)?
-    check(doubled(zero + 3) == 2)?
-    check(doubled(zero + 4) == 3)?
+  check(doubled(zero + 2) == 1)?
+  check(doubled(zero + 3) == 2)?
+  check(doubled(zero + 4) == 3)?
 
-    // A `break` in an arm still ends the loop around the `match`.
-    let found = 0
-    loop (let bay where Range(0, 9)) {
-      match bay + zero {
-        4 -> break
-        _ -> {
-          set found = found + bay
-        }
+  // A `break` in an arm still ends the loop around the `match`.
+  let mut found = 0
+  loop (let bay where Range(0, 9)) {
+    match bay + zero {
+      4 -> break
+      _ -> {
+        found = found + bay
       }
     }
-    check(found == 6)?
   }
+  check(found == 6)?
 }

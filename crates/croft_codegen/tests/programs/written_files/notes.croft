@@ -2,19 +2,15 @@
 // stops the program with the error's name, and prints `written`.
 module notes
 
-import { Files, FileError } from std.files
+import { FileError, write } from std.files
 import { to_bytes } from std.text
+import { print } from std.console
 
 @export
-service Write {
-  @export
-  fn run(): Result<Unit, FileError> {
-    calls { Files, Console, Arguments }
-  } = {
-    let arguments = Arguments.all()
-    let path = arguments.first().unwrap_or("")
-    let text = arguments.last().unwrap_or("")
-    Files.write(path, text.to_bytes())?
-    Console.print("written")
-  }
+fn run(): Result<Unit, FileError> = {
+  let given_arguments = std.console.arguments()
+  let path = given_arguments.first().unwrap_or("")
+  let text = given_arguments.last().unwrap_or("")
+  write(path, text.to_bytes())?
+  print("written")
 }

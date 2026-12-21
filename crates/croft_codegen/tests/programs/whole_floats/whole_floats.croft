@@ -42,28 +42,26 @@ fn one(): Float = 1
 
 fn warm(x: Float where Range(0, 100)): Float = x
 
-service Check {
-  fn run(): Result<Unit, WrongText> = {
-    let q: Float = 10 / 4
-    let point = Point { x: 3, y: -2 }
-    let room: Celsius = 21
-    let marks: List<Float> = [1, 0x10, 0b11, 1_000]
-    check(shown(q), "2.5")?
-    check((10 / 4).to_string(), "2")?
-    check(shown(twice(1.25)), "2.5")?
-    check(shown(twice_left(1.25)), "2.5")?
-    check(shown(TEN / 4), "2.5")?
-    check(shown(QUARTER), "0.25")?
-    check(shown(one() + 1), "2")?
-    check(shown(point.x - point.y), "5")?
-    check(shown(room.value), "21")?
-    check(shown(marks.get(1).unwrap_or(0)), "16")?
-    check(shown(warm(50) / 100), "0.5")?
-    check(shown(max(0, q - 3)), "0")?
-    check(shown(min(0, q)), "0")?
-    check(shown(-2147483648), "-2.14748e+09")?
-    check(shown(16777216 * 2), "3.35544e+07")?
-    holds(0 < q && q < 3 && q != 2 && 2 != q)?
-    Ok(Unit)
-  }
+fn run(): Result<Unit, WrongText> = {
+  let q: Float = 10 / 4
+  let point = Point { x: 3, y: -2 }
+  let room: Celsius = 21
+  let marks: List<Float> = [1, 0x10, 0b11, 1_000]
+  check(shown(q), "2.5")?
+  check((10 / 4).to_string(), "2")?
+  check(shown(twice(1.25)), "2.5")?
+  check(shown(twice_left(1.25)), "2.5")?
+  check(shown(TEN / 4), "2.5")?
+  check(shown(QUARTER), "0.25")?
+  check(shown(one() + 1), "2")?
+  check(shown(point.x - point.y), "5")?
+  check(shown(room.value), "21")?
+  check(shown(marks.get(1).unwrap_or(0)), "16")?
+  check(shown(warm(50) / 100), "0.5")?
+  check(shown(max(0, q - 3)), "0")?
+  check(shown(min(0, q)), "0")?
+  check(shown(-2147483648), "-2.14748e+09")?
+  check(shown(16777216 * 2), "3.35544e+07")?
+  holds(0 < q && q < 3 && q != 2 && 2 != q)?
+  Ok(Unit)
 }

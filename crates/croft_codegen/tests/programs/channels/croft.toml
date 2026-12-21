@@ -2,14 +2,11 @@
 name = "channels"
 
 [target.test]
-main = "Checks.run"
-
-[target.test.adapters]
-Log = "MemoryLog"
+main = "tests.run"
 
 # A send to a full channel, with no task left that could take from it.
-[target.full]
-main = "Checks.overfill"
+adapters = ["memory_log"]
 
-[target.full.adapters]
-Log = "MemoryLog"
+[target.full]
+main = "tests.overfill"
+adapters = ["memory_log"]

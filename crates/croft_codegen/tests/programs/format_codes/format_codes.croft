@@ -114,23 +114,21 @@ fn methods(count: Int, flags: Int, ratio: Float, price: Decimal<2>, name: String
   Ok(Unit)
 }
 
-service Check {
-  fn run(): Result<Unit, WrongText> = {
-    let count = 42
-    let below = 0 - 5
-    let flags = 5
-    let name = "Ada"
-    let price: Decimal<2> = 2.50
-    let ratio = 2.5
-    let tiny = 0.0 - 0.125
+fn run(): Result<Unit, WrongText> = {
+  let count = 42
+  let below = 0 - 5
+  let flags = 5
+  let name = "Ada"
+  let price: Decimal<2> = 2.50
+  let ratio = 2.5
+  let tiny = 0.0 - 0.125
 
-    widths(count, below)?
-    bases(flags, below)?
-    floats(ratio, tiny)?
-    decimals(price)?
-    text(name)?
-    inside()?
-    methods(count, flags, ratio, price, name)?
-    Ok(Unit)
-  }
+  widths(count, below)?
+  bases(flags, below)?
+  floats(ratio, tiny)?
+  decimals(price)?
+  text(name)?
+  inside()?
+  methods(count, flags, ratio, price, name)?
+  Ok(Unit)
 }

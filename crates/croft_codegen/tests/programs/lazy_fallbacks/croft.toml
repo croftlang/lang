@@ -2,4 +2,4 @@
 name = "lazy_fallbacks"
 
 [target.test]
-main = "Check.run"
+main = "fallbacks.run"

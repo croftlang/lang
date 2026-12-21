@@ -2,7 +2,5 @@
 name = "open_files"
 
 [target.test]
-main = "reading.Run.run"
-
-[target.test.adapters]
-Files = "StdioFiles"
+main = "reading.run"
+adapters = ["std.stdio_files"]

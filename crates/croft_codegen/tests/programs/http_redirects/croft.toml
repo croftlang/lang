@@ -2,7 +2,5 @@
 name = "http_redirects"
 
 [target.test]
-main = "fetch.Talk.run"
-
-[target.test.adapters]
-Http = "CurlHttp"
+main = "fetch.run"
+adapters = ["std.curl_http"]

@@ -2,4 +2,4 @@
 name = "known_places"
 
 [target.test]
-main = "Check.run"
+main = "places.run"

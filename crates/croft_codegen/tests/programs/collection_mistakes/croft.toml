@@ -2,4 +2,4 @@
 name = "collection_mistakes"
 
 [target.test]
-main = "Start.run"
+main = "mistakes.run"

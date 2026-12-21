@@ -2,7 +2,5 @@
 name = "http_headers"
 
 [target.test]
-main = "headers.Show.run"
-
-[target.test.adapters]
-Http = "CurlHttp"
+main = "headers.run"
+adapters = ["std.curl_http"]

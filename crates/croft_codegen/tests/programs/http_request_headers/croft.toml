@@ -2,7 +2,5 @@
 name = "http_request_headers"
 
 [target.test]
-main = "send.Talk.run"
-
-[target.test.adapters]
-Http = "CurlHttp"
+main = "send.run"
+adapters = ["std.curl_http"]

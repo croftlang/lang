@@ -2,7 +2,7 @@
 name = "target_constants"
 
 [target.test]
-main = "Check.run"
+main = "screen.run"
 
 # The values the program checks for, in place of the ones in the code.
 [target.test.constants]

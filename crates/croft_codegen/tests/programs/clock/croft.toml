@@ -2,7 +2,5 @@
 name = "clock"
 
 [target.test]
-main = "Show.run"
-
-[target.test.adapters]
-Clock = "SystemClock"
+main = "diary.run"
+adapters = ["std.system_clock"]

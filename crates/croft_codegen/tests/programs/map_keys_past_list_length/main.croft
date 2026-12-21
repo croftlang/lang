@@ -19,12 +19,10 @@ fn check(holds: Bool): Result<Unit, WrongAnswer> = {
 
 fn few(numbers: List<Int> where Length(0, 4)): Int = numbers.length()
 
-service Check {
-  fn run(): Result<Unit, WrongAnswer> = {
-    let counts: Map<Int, Int> = [0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8, 9: 9, 10: 10, 11: 11]
-    let keys = counts.keys()
-    let values = counts.values()
-    check(few([1, 2]) == 2 && keys.length() == 12 && keys.sum(k -> k) == 66)?
-    check(values.length() == 12 && values.sum(v -> v) == 66)
-  }
+fn run(): Result<Unit, WrongAnswer> = {
+  let counts: Map<Int, Int> = [0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8, 9: 9, 10: 10, 11: 11]
+  let keys = counts.keys()
+  let values = counts.values()
+  check(few([1, 2]) == 2 && keys.length() == 12 && keys.sum(k -> k) == 66)?
+  check(values.length() == 12 && values.sum(v -> v) == 66)
 }

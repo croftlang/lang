@@ -2,4 +2,4 @@
 name = "starting_values"
 
 [target.test]
-main = "Start.run"
+main = "game.run"

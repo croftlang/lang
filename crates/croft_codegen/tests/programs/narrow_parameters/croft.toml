@@ -2,4 +2,4 @@
 name = "narrow_parameters"
 
 [target.test]
-main = "narrow.Start.run"
+main = "narrow.run"

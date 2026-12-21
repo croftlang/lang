@@ -2,6 +2,6 @@
 name = "let_sizes"
 
 [target.test]
-main = "Start.run"
+main = "sizes.run"
 strings_length = 8
 bytes_length = 16

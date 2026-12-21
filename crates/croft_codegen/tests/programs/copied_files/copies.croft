@@ -2,18 +2,14 @@
 // so a failure stops the program with the error's name, and prints `copied`.
 module copies
 
-import { Files, FileError } from std.files
+import { FileError, copy } from std.files
+import { print } from std.console
 
 @export
-service Copy {
-  @export
-  fn run(): Result<Unit, FileError> {
-    calls { Files, Console, Arguments }
-  } = {
-    let arguments = Arguments.all()
-    let from = arguments.first().unwrap_or("")
-    let to = arguments.last().unwrap_or("")
-    Files.copy(from, to)?
-    Console.print("copied")
-  }
+fn run(): Result<Unit, FileError> = {
+  let given_arguments = std.console.arguments()
+  let from = given_arguments.first().unwrap_or("")
+  let to = given_arguments.last().unwrap_or("")
+  copy(from, to)?
+  print("copied")
 }

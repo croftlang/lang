@@ -6,6 +6,7 @@
 module appending
 
 import { slice, split } from std.text
+import { arguments, print } from std.console
 
 error WrongAnswer
 
@@ -34,146 +35,138 @@ fn check(holds: Bool): Result<Unit, WrongAnswer> = {
   Err(WrongAnswer)
 }
 
-service Check {
-  fn run(): Result<Unit, WrongAnswer> {
-    calls { Arguments }
-  } = {
-    let extra = Arguments.all().length()
-    let text = ""
-    loop (let n where Range(1, 5 + extra)) {
-      set text = text + n.to_string() + ","
-    }
-    check(text == "1,2,3,4,5,")?
-    // Parts reading the string itself read it as it was.
-    set text = text + text
-    check(text == "1,2,3,4,5,1,2,3,4,5,")?
-    let short = "ab"
-    set short = short + short.slice(0, 1) + short
-    check(short == "abaab")?
-    set short = "x" + short
-    check(short == "xabaab")?
-    // Nothing sets `text` while its parts are kept.
-    let parts = text.split(",")
-    check(parts.length() == 11 && parts.get(4) == Some("5") && parts.last() == Some(""))?
-    // `words` changes while `before` is kept.
-    let words = "a b"
-    let before = words.split(" ")
-    set words = "x y z"
-    check(before == ["a", "b"] && words.split(" ").length() == 3)?
-    // `kept` is made in a block of its own, and kept while `source` changes.
-    let source = "m,n"
-    let kept = {
-      let split = source.split(",")
-      split
-    }
-    set source = "q,r"
-    check(kept == ["m", "n"] && source == "q,r")?
-    // Each time round, `pieces` keeps the parts of the line before it changes.
-    let line = "p q"
-    let pieces: List<String> where Length(0, 16) = []
-    loop (let n where Range(1, 2 + extra)) {
-      set pieces = line.split(" ")
-      set line = n.to_string() + " z"
-    }
-    check(pieces == ["1", "z"])?
-    // `first` is kept while `word` changes.
-    let word = "ab"
-    let seen = ""
-    loop (let n where Range(1, 2 + extra)) {
-      let first = word.slice(0, 1)
-      set word = n.to_string() + word
-      set seen = seen + first
-    }
-    check(word == "21ab" && seen == "a1")?
-    let log: Bytes = []
-    loop (let n where Range(1, 3 + extra)) {
-      set log = log + [n] + [0]
-    }
-    set log = log + log
-    check(log == [1, 0, 2, 0, 3, 0, 1, 0, 2, 0, 3, 0])?
-    // `add` writes its byte onto the end, read from the `Bytes` as they were.
-    let tiles: Bytes where Length(0, 8) = [9]
-    loop (let n where Range(1, 3 + extra)) {
-      set tiles = tiles.add(n * 2)
-    }
-    set tiles = tiles.add(tiles.length())
-    check(tiles == [9, 2, 4, 6, 4])?
-    // Parts of at most one character are written straight onto the end.
-    let letters = [Letter { code: "x", spare: "" }, Letter { code: "y", spare: "z" }]
-    let spelled = ""
-    loop (let i where Range(0, 2 + extra)) {
-      set spelled = spelled + letters.get(i).map(l -> l.code).unwrap_or("?") + "-"
-      set spelled = spelled + letters.get(i).map(l -> l.spare).unwrap_or("")
-    }
-    check(spelled == "x-y-z?-")?
-    let found = tick(mark(write(write(Note { text: "", marks: [] }, "ab"), "cd"), 7), 8)
-    check(found.text == "ab.cd." && found.marks == [7, 0, 8])?
+fn check_run(): Result<Unit, WrongAnswer> = {
+  let extra = arguments().length()
+  let mut text = ""
+  loop (let n where Range(1, 5 + extra)) {
+    text = text + n.to_string() + ","
   }
+  check(text == "1,2,3,4,5,")?
+  // Parts reading the string itself read it as it was.
+  text = text + text
+  check(text == "1,2,3,4,5,1,2,3,4,5,")?
+  let mut short = "ab"
+  short = short + short.slice(0, 1) + short
+  check(short == "abaab")?
+  short = "x" + short
+  check(short == "xabaab")?
+  // Nothing sets `text` while its parts are kept.
+  let parts = text.split(",")
+  check(parts.length() == 11 && parts.get(4) == Some("5") && parts.last() == Some(""))?
+  // `words` changes while `before` is kept.
+  let mut words = "a b"
+  let before = words.split(" ")
+  words = "x y z"
+  check(before == ["a", "b"] && words.split(" ").length() == 3)?
+  // `kept` is made in a block of its own, and kept while `source` changes.
+  let mut source = "m,n"
+  let kept = {
+    let split = source.split(",")
+    split
+  }
+  source = "q,r"
+  check(kept == ["m", "n"] && source == "q,r")?
+  // Each time round, `pieces` keeps the parts of the line before it changes.
+  let mut line = "p q"
+  let mut pieces: List<String> where Length(0, 16) = []
+  loop (let n where Range(1, 2 + extra)) {
+    pieces = line.split(" ")
+    line = n.to_string() + " z"
+  }
+  check(pieces == ["1", "z"])?
+  // `first` is kept while `word` changes.
+  let mut word = "ab"
+  let mut seen = ""
+  loop (let n where Range(1, 2 + extra)) {
+    let first = word.slice(0, 1)
+    word = n.to_string() + word
+    seen = seen + first
+  }
+  check(word == "21ab" && seen == "a1")?
+  let mut log: Bytes = []
+  loop (let n where Range(1, 3 + extra)) {
+    log = log + [n] + [0]
+  }
+  log = log + log
+  check(log == [1, 0, 2, 0, 3, 0, 1, 0, 2, 0, 3, 0])?
+  // `add` writes its byte onto the end, read from the `Bytes` as they were.
+  let mut tiles: Bytes where Length(0, 8) = [9]
+  loop (let n where Range(1, 3 + extra)) {
+    tiles = tiles.add(n * 2)
+  }
+  tiles = tiles.add(tiles.length())
+  check(tiles == [9, 2, 4, 6, 4])?
+  // Parts of at most one character are written straight onto the end.
+  let letters = [Letter { code: "x", spare: "" }, Letter { code: "y", spare: "z" }]
+  let mut spelled = ""
+  loop (let i where Range(0, 2 + extra)) {
+    spelled = spelled + letters.get(i).map(l -> l.code).unwrap_or("?") + "-"
+    spelled = spelled + letters.get(i).map(l -> l.spare).unwrap_or("")
+  }
+  check(spelled == "x-y-z?-")?
+  let found = tick(mark(write(write(Note { text: "", marks: [] }, "ab"), "cd"), 7), 8)
+  check(found.text == "ab.cd." && found.marks == [7, 0, 8])?
 }
 
-service Grow {
-  // Each string named in the arguments grown a number and a comma at a
-  // time, from 1 to 20: past the room a string has (32), past a `Length`
-  // of 10, and past a field's room (12). `Bytes` grown four values at a
-  // time past the room they have (64), and two at a time past a field's
-  // room (6). Letters added one at a time to the `Length` of 10 stop
-  // there too, and so do bytes added one at a time to a `Length` of 10, to
-  // a field's room, or past 255.
-  fn run(): Unit {
-    calls { Arguments, Console }
-  } = {
-    let chosen = Arguments.all()
-    let count = chosen.length() + 19
-    let plain = ""
-    let short: String where Length(0, 10) = ""
-    let data: Bytes = []
-    let small: Bytes where Length(0, 10) = []
-    loop (let n where Range(1, count)) {
-      if chosen.contains("small") {
-        set small = small.add(n)
-      }
-      if chosen.contains("big") {
-        set small = small.add(n + 250)
-      }
-      if chosen.contains("bytes") {
-        set data = data + [1, 2] + [3, 4]
-      }
-      if chosen.contains("plain") {
-        set plain = plain + n.to_string() + ","
-      }
-      if chosen.contains("short") {
-        set short = short + n.to_string() + ","
-      }
-      if chosen.contains("letters") {
-        set short = short + Letter { code: "a", spare: "" }.code
-      }
+// Each string named in the arguments grown a number and a comma at a
+// time, from 1 to 20: past the room a string has (32), past a `Length`
+// of 10, and past a field's room (12). `Bytes` grown four values at a
+// time past the room they have (64), and two at a time past a field's
+// room (6). Letters added one at a time to the `Length` of 10 stop
+// there too, and so do bytes added one at a time to a `Length` of 10, to
+// a field's room, or past 255.
+fn grow_run(): Unit = {
+  let chosen = arguments()
+  let count = chosen.length() + 19
+  let mut plain = ""
+  let mut short: String where Length(0, 10) = ""
+  let mut data: Bytes = []
+  let mut small: Bytes where Length(0, 10) = []
+  loop (let n where Range(1, count)) {
+    if chosen.contains("small") {
+      small = small.add(n)
     }
-    if chosen.contains("field") {
-      let found = Note { text: "", marks: [] }
-      loop (let n where Range(1, count)) {
-        set found = write(found, n.to_string())
-      }
-      Console.print(found.text)
+    if chosen.contains("big") {
+      small = small.add(n + 250)
     }
-    if chosen.contains("marks") {
-      let found = Note { text: "", marks: [] }
-      loop (let n where Range(1, count)) {
-        set found = mark(found, n)
-      }
-      Console.print(found.marks.length().to_string())
-    }
-    if chosen.contains("ticks") {
-      let found = Note { text: "", marks: [] }
-      loop (let n where Range(1, count)) {
-        set found = tick(found, n)
-      }
-      Console.print(found.marks.length().to_string())
-    }
-    Console.print(small.length().to_string())
     if chosen.contains("bytes") {
-      Console.print(data.length().to_string())
+      data = data + [1, 2] + [3, 4]
     }
-    Console.print(plain)
-    Console.print(short)
+    if chosen.contains("plain") {
+      plain = plain + n.to_string() + ","
+    }
+    if chosen.contains("short") {
+      short = short + n.to_string() + ","
+    }
+    if chosen.contains("letters") {
+      short = short + Letter { code: "a", spare: "" }.code
+    }
   }
+  if chosen.contains("field") {
+    let mut found = Note { text: "", marks: [] }
+    loop (let n where Range(1, count)) {
+      found = write(found, n.to_string())
+    }
+    print(found.text)
+  }
+  if chosen.contains("marks") {
+    let mut found = Note { text: "", marks: [] }
+    loop (let n where Range(1, count)) {
+      found = mark(found, n)
+    }
+    print(found.marks.length().to_string())
+  }
+  if chosen.contains("ticks") {
+    let mut found = Note { text: "", marks: [] }
+    loop (let n where Range(1, count)) {
+      found = tick(found, n)
+    }
+    print(found.marks.length().to_string())
+  }
+  print(small.length().to_string())
+  if chosen.contains("bytes") {
+    print(data.length().to_string())
+  }
+  print(plain)
+  print(short)
 }

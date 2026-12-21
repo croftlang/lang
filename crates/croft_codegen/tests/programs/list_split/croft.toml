@@ -2,7 +2,7 @@
 name = "list_split"
 
 [target.test]
-main = "Check.run"
+main = "splitting.run"
 
 [target.full]
-main = "Check.full"
+main = "splitting.full"

@@ -2,4 +2,4 @@
 name = "mapped_set_items"
 
 [target.test]
-main = "Check.run"
+main = "mapping.run"

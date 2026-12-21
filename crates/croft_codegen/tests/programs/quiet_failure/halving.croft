@@ -2,17 +2,15 @@
 // prints nothing else, so on a Spectrum the ROM prints the failure.
 module halving
 
+import { arguments } from std.console
+
 error TooSmall
 
-service Halve {
-  calls { Arguments }
-
-  fn run(): Result<Unit, TooSmall> = {
-    if halved(20 + Arguments.all().length()) > 100 {
-      Ok(Unit)
-    }
-    Err(TooSmall)
+fn run(): Result<Unit, TooSmall> = {
+  if halved(20 + arguments().length()) > 100 {
+    Ok(Unit)
   }
+  Err(TooSmall)
 }
 
 // Half a number from 0 to 9.

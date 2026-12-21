@@ -50,11 +50,9 @@ fn check_split_parts(): Result<Unit, WrongText> = {
   Ok(Unit)
 }
 
-service Check {
-  fn run(): Result<Unit, WrongText> = {
-    check_mapped_text()?
-    check_mapped_calls()?
-    check_split_parts()?
-    Ok(Unit)
-  }
+fn main(): Result<Unit, WrongText> = {
+  check_mapped_text()?
+  check_mapped_calls()?
+  check_split_parts()?
+  Ok(Unit)
 }

@@ -5,69 +5,58 @@
 // wrong one doesn't build.
 module cranes
 
+import { print } from std.console
+
+@export
 const LAST_BAY: Int = 39
 
 // The weight on a hook, given back within its `Range`.
+@export
 fn load(weight: Int where Range(0, 30000)): Int where Range(0, 30000) = weight
 
+// Ranges that fit `croft_u8`, `croft_i8`, `croft_i16` and `croft_u16`.
 @export
-port Crane {
-  // Ranges that fit `croft_u8`, `croft_i8`, `croft_i16` and `croft_u16`.
-  fn lift(
-    bay: Int where Range(0, LAST_BAY),
-    tier: Int where Range(-4, 4),
-    weight: Int where Range(0, 30000),
-    length: Int where Range(0, 65535)
-  ): Int
+@port
+fn lift(
+  bay: Int where Range(0, LAST_BAY),
+  tier: Int where Range(-4, 4),
+  weight: Int where Range(0, 30000),
+  length: Int where Range(0, 65535)
+): Int
 
-  // Two calls to one native, giving a `croft_i8` and a `croft_u8`.
-  fn tier(tier: Int where Range(-4, 4)): Int
-  fn hook(): Int
-
-  // Two calls to one native, one giving a number with no `Range`.
-  fn count(bay: Int where Range(0, LAST_BAY)): Int
-  fn count_any(seal: Int): Int
-
-  // No `Range`, one too wide for 16 bits, a literal and a sum.
-  fn note(seal: Int, distance: Int where Range(0, 100000)): Int
-
-  // A `let` and a loop counter, in an adapter's own field.
-  fn sweep(): Int
-}
+// Two calls to one native, giving a `croft_i8` and a `croft_u8`.
+@export
+@port
+fn tier(tier: Int where Range(-4, 4)): Int
 
 @export
-adapter NativeCrane for Crane {
-  hook: Int where Range(0, 200) = 150
-  swept: Int where Range(0, 1000) = 0
+@port
+fn hook(): Int
 
-  fn lift(bay, tier, weight, length) = native crane_lift(bay, tier, load(weight), length)
-  fn tier(tier) = native crane_mark(tier)
-  fn hook() = native crane_mark(hook)
-  fn count(bay) = native crane_count(bay)
-  fn count_any(seal) = native crane_count(seal)
-  fn note(seal, distance) = native crane_note(seal, distance, 3, distance + 1)
-
-  fn sweep() = {
-    let rows: Int where Range(1, 3) = hook / 100 + 1
-
-    loop (let row where Range(0, 2)) {
-      set swept = swept + native crane_row(row, rows)
-    }
-
-    swept
-  }
-}
+// Two calls to one native, one giving a number with no `Range`.
+@export
+@port
+fn count(bay: Int where Range(0, LAST_BAY)): Int
 
 @export
-service Start {
-  @export
-  fn run() {
-    calls { Console, Crane }
-  } = {
-    Console.print("{Crane.lift(LAST_BAY, -4, 30000, 65535)}")
-    Console.print("{Crane.tier(-4)} {Crane.hook()}")
-    Console.print("{Crane.count(7)} {Crane.count_any(-9)}")
-    Console.print("{Crane.note(70000, 100000)}")
-    Console.print("{Crane.sweep()}")
-  }
+@port
+fn count_any(seal: Int): Int
+
+// No `Range`, one too wide for 16 bits, a literal and a sum.
+@export
+@port
+fn note(seal: Int, distance: Int where Range(0, 100000)): Int
+
+// A `let` and a loop counter, in an adapter's own field.
+@export
+@port
+fn sweep(): Int
+
+@export
+fn run() = {
+  print("{lift(LAST_BAY, -4, 30000, 65535)}")
+  print("{cranes.tier(-4)} {hook()}")
+  print("{count(7)} {count_any(-9)}")
+  print("{note(70000, 100000)}")
+  print("{sweep()}")
 }

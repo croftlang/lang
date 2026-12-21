@@ -5,4 +5,4 @@ name = "long_lengths"
 # 65535. Values this large are kept in static storage, so the default stack
 # of 1 MiB is enough.
 [target.test]
-main = "Check.run"
+main = "long.run"

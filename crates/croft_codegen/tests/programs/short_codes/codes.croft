@@ -1,14 +1,12 @@
 // Checks of every kind, broken by the arguments the program is given, for
 // a target that prints short codes in place of the messages.
 module codes
-port Screen {
-  fn fill(column: Int where Range(0, 39), width: Int where Range(1, 40)): Int {
-    column + width <= 40
-  }
-}
 
-adapter PlainScreen for Screen {
-  fn fill(left, wide) = left + wide
+import { arguments } from std.console
+@export
+@port
+fn fill(column: Int where Range(0, 39), width: Int where Range(1, 40)): Int {
+  column + width <= 40
 }
 
 constraint Ordered(span: Span) = span.low <= span.high
@@ -22,30 +20,26 @@ value Span {
 
 fn halve(n: Int where Range(0, 100)): Int = n / 2
 
-service Start {
-  fn run(): Unit {
-    calls { Arguments, Screen }
-  } = {
-    let chosen = Arguments.all()
-    let count = chosen.length()
+fn run(): Unit = {
+  let chosen = arguments()
+  let count = chosen.length()
 
-    if chosen.contains("column") {
-      let filled = Screen.fill(count * 40, 1)
-    }
-    if chosen.contains("again") {
-      let filled = Screen.fill(1, count * 50)
-    }
-    if chosen.contains("contract") {
-      let filled = Screen.fill(30, count * 20)
-    }
-    if chosen.contains("function") {
-      let halved = halve(count * 200)
-    }
-    if chosen.contains("invariant") {
-      let span = Span { low: count, high: 0 }
-    }
-    if chosen.contains("overflow") {
-      let halved = halve(count * 2000000000 + count * 2000000000)
-    }
+  if chosen.contains("column") {
+    let filled = fill(count * 40, 1)
+  }
+  if chosen.contains("again") {
+    let filled = fill(1, count * 50)
+  }
+  if chosen.contains("contract") {
+    let filled = fill(30, count * 20)
+  }
+  if chosen.contains("function") {
+    let halved = halve(count * 200)
+  }
+  if chosen.contains("invariant") {
+    let span = Span { low: count, high: 0 }
+  }
+  if chosen.contains("overflow") {
+    let halved = halve(count * 2000000000 + count * 2000000000)
   }
 }

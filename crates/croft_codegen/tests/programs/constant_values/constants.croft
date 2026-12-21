@@ -93,23 +93,21 @@ fn check(holds: Bool): Result<Unit, WrongAnswer> = {
   Err(WrongAnswer)
 }
 
-service Check {
-  fn run(): Result<Unit, WrongAnswer> = {
-    check(BRICK.value == 128 && ROOF.value == 130)?
-    check(WALLS.ink == Colour.Red && WALLS.paper == Colour.Blue)?
-    check(SAME == WALLS)?
-    check(FLAGS.shown && !FLAGS.solid && FLAGS.bright)?
-    check(BRUSH.paint == WALLS && BRUSH.tile.value == 128 && BRUSH.size == 3)?
-    check(BRUSH.price == 2.50 && BRUSH.flags == FLAGS)?
-    check(WHOLE.column + WHOLE.width == 40)?
-    check(ON && START == Colour.Blue)?
-    check(NAMED.name == "Red" && NAMED.ink == Colour.Red)?
-    check(LABEL.name == "Red" && LABEL.size == 2)?
-    check(TITLE == "Crypt \"one\"? é" && TITLE.length() == 15)?
-    check(FULL == "Hello" && NOTHING.length() == 0 && JOINED == "Crypt")?
-    check(MAP.length() == 18 && MAP.get(9).unwrap_or(0) == 129)?
-    check(MAP.get(17).unwrap_or(0) == 255 && SAME_MAP == MAP)?
-    check(NO_BYTES.length() == 0)?
-    check(MADE.ink == Colour.Black)
-  }
+fn run(): Result<Unit, WrongAnswer> = {
+  check(BRICK.value == 128 && ROOF.value == 130)?
+  check(WALLS.ink == Colour.Red && WALLS.paper == Colour.Blue)?
+  check(SAME == WALLS)?
+  check(FLAGS.shown && !FLAGS.solid && FLAGS.bright)?
+  check(BRUSH.paint == WALLS && BRUSH.tile.value == 128 && BRUSH.size == 3)?
+  check(BRUSH.price == 2.50 && BRUSH.flags == FLAGS)?
+  check(WHOLE.column + WHOLE.width == 40)?
+  check(ON && START == Colour.Blue)?
+  check(NAMED.name == "Red" && NAMED.ink == Colour.Red)?
+  check(LABEL.name == "Red" && LABEL.size == 2)?
+  check(TITLE == "Crypt \"one\"? é" && TITLE.length() == 15)?
+  check(FULL == "Hello" && NOTHING.length() == 0 && JOINED == "Crypt")?
+  check(MAP.length() == 18 && MAP.get(9).unwrap_or(0) == 129)?
+  check(MAP.get(17).unwrap_or(0) == 255 && SAME_MAP == MAP)?
+  check(NO_BYTES.length() == 0)?
+  check(MADE.ink == Colour.Black)
 }

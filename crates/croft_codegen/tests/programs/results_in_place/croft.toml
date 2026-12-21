@@ -2,4 +2,4 @@
 name = "results_in_place"
 
 [target.test]
-main = "Check.run"
+main = "results.run"

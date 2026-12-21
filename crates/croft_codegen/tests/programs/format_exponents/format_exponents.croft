@@ -4,26 +4,24 @@
 // the largest and smallest a Float can be, and arithmetic on them.
 module floats
 
+import { print } from std.console
+
 const SOLAR_MASS: Float = 3.94784176043574344e+01
 const DAYS_PER_YEAR: Float = 365.24
 const JUPITER_X: Float = 4.84143144246472090e+00
 const JUPITER_MASS: Float = 9.54791938424326609e-04
 
-service Show {
-  fn run(): Unit {
-    calls { Console }
-  } = {
-    Console.print("{1.66007664274403694e-03:.17}")
-    Console.print("{JUPITER_X:.17}")
-    Console.print("{JUPITER_MASS * SOLAR_MASS:.17}")
-    Console.print("{-1.16032004402742839e+00 * DAYS_PER_YEAR:.17}")
-    Console.print("{6.02E23:.1}")
-    Console.print("{1e9:.0}")
-    Console.print("{2.5e+00:.3}")
-    Console.print("{1_000.5e-2:.4}")
-    Console.print("{1.5e-3:.17}")
-    Console.print("{1.7976931348623157e308:.0}")
-    Console.print("{4.9e-324 * 1e300:.17}")
-    Console.print("{0e5:.2}")
-  }
+fn run(): Unit = {
+  print("{1.66007664274403694e-03:.17}")
+  print("{JUPITER_X:.17}")
+  print("{JUPITER_MASS * SOLAR_MASS:.17}")
+  print("{-1.16032004402742839e+00 * DAYS_PER_YEAR:.17}")
+  print("{6.02E23:.1}")
+  print("{1e9:.0}")
+  print("{2.5e+00:.3}")
+  print("{1_000.5e-2:.4}")
+  print("{1.5e-3:.17}")
+  print("{1.7976931348623157e308:.0}")
+  print("{4.9e-324 * 1e300:.17}")
+  print("{0e5:.2}")
 }

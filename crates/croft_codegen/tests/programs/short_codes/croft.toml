@@ -3,15 +3,12 @@ name = "short_codes"
 
 # Prints a short code when a check fails, with the messages in errors.txt.
 [target.test]
-main = "Start.run"
+main = "codes.run"
 error_short_codes = true
 
-[target.test.adapters]
-Screen = "PlainScreen"
-
 # The same program printing whole messages.
-[target.whole]
-main = "Start.run"
+adapters = ["plain_screen"]
 
-[target.whole.adapters]
-Screen = "PlainScreen"
+[target.whole]
+main = "codes.run"
+adapters = ["plain_screen"]

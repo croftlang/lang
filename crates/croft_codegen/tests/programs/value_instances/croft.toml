@@ -2,4 +2,4 @@
 name = "value_instances"
 
 [target.test]
-main = "program.Start.run"
+main = "program.run"

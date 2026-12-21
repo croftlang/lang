@@ -3,8 +3,9 @@
 // server it runs for the purpose.
 module fetch
 
-import { Http, Response, HttpError, Unreachable, TimedOut, TooLarge } from std.http
+import { Response, HttpError, Unreachable, TimedOut, TooLarge, get } from std.http
 import { join, to_text } from std.text
+import { print } from std.console
 
 // What a request came to: the error's name, or "answered".
 fn outcome(answer: Result<Response, HttpError>): String = match answer {
@@ -20,20 +21,15 @@ fn name_of(error: HttpError): String = match error {
 }
 
 @export
-service Talk {
-  @export
-  fn run(): Result<Unit, HttpError> {
-    calls { Http, Console }
-  } = {
-    let page = Http.get("http://SERVER/moved", [:])?
-    Console.print(page.status.to_string())
-    Console.print(page.body.to_text())
-    Console.print(page.headers.get("x-step").unwrap_or("none"))
-    Console.print(page.headers.get("location").unwrap_or("none"))
-    Console.print(page.headers.length().to_string())
-    Console.print(page.cookies.join(","))
-    Console.print(outcome(Http.get("http://SERVER/loop", [:])))
-    Console.print(outcome(Http.get("file:///etc/passwd", [:])))
-    Unit
-  }
+fn run(): Result<Unit, HttpError> = {
+  let page = get("http://SERVER/moved", [:])?
+  print(page.status.to_string())
+  print(page.body.to_text())
+  print(page.headers.get("x-step").unwrap_or("none"))
+  print(page.headers.get("location").unwrap_or("none"))
+  print(page.headers.length().to_string())
+  print(page.cookies.join(","))
+  print(outcome(get("http://SERVER/loop", [:])))
+  print(outcome(get("file:///etc/passwd", [:])))
+  Unit
 }

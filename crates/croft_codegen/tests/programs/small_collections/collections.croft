@@ -55,26 +55,24 @@ fn check(holds: Bool): Result<Unit, WrongAnswer> = {
   Err(WrongAnswer)
 }
 
-service Check {
-  fn run(): Result<Unit, WrongAnswer> = {
-    let opened = open_pack()
-    check(opened.latest.length() + opened.pair.length() + opened.seen.length() + opened.marks.length() == 0)?
-    let swapped = swap_latest(opened, [7])
-    check(swapped.latest == [7])?
-    let given = pack_from([3])
-    check(given.latest == [3] && given.pair == [1])?
-    let emptied_pack = empty_pack(given)
-    check(emptied_pack.latest.length() + emptied_pack.pair.length() + emptied_pack.seen.length() == 0)?
-    let filtered = filter_latest(emptied_pack, [5])
-    check(filtered.latest == [5])?
-    let taken = take_latest(filtered, [6])
-    check(taken.latest == [6])?
-    let unique = unique_latest(taken, [8])
-    check(unique.latest == [8])?
-    let doubled = double_latest(unique, [4])
-    check(doubled.latest == [8])?
-    check(cut(emptied(tray([2])), [9]).items == [9] && emptied(tray([2])).items.length() == 0)?
-    check(single([4]) == [4])?
-    Ok(Unit)
-  }
+fn run(): Result<Unit, WrongAnswer> = {
+  let opened = open_pack()
+  check(opened.latest.length() + opened.pair.length() + opened.seen.length() + opened.marks.length() == 0)?
+  let swapped = swap_latest(opened, [7])
+  check(swapped.latest == [7])?
+  let given = pack_from([3])
+  check(given.latest == [3] && given.pair == [1])?
+  let emptied_pack = empty_pack(given)
+  check(emptied_pack.latest.length() + emptied_pack.pair.length() + emptied_pack.seen.length() == 0)?
+  let filtered = filter_latest(emptied_pack, [5])
+  check(filtered.latest == [5])?
+  let taken = take_latest(filtered, [6])
+  check(taken.latest == [6])?
+  let unique = unique_latest(taken, [8])
+  check(unique.latest == [8])?
+  let doubled = double_latest(unique, [4])
+  check(doubled.latest == [8])?
+  check(cut(emptied(tray([2])), [9]).items == [9] && emptied(tray([2])).items.length() == 0)?
+  check(single([4]) == [4])?
+  Ok(Unit)
 }

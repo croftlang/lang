@@ -7,23 +7,16 @@
 // even where every call in Croft passes one that fits.
 module docks
 
-port Crane {
-  fn lift(weight: Int where Range(1, 40)): Int
+import { arguments, print } from std.console
 
-  fn lower(weight: Int where Range(1, 40), height: Int where Range(0, 9)): Int {
-    weight > height
-  }
-}
+@export
+@port
+fn lift(weight: Int where Range(1, 40)): Int
 
-adapter HarbourCrane for Crane {
-  lifted: Int where Range(0, 400) = 0
-
-  fn lift(weight) = {
-    set lifted = lifted + weight
-    lifted
-  }
-
-  fn lower(weight, height) = weight - height
+@export
+@port
+fn lower(weight: Int where Range(1, 40), height: Int where Range(0, 9)): Int {
+  weight > height
 }
 
 // Nothing calls this.
@@ -43,26 +36,19 @@ fn label(name: String where Length(1, 4), weight: Int where Range(1, 40)): Int {
 // Only `weigh` calls this.
 fn tared(weight: Int): Int = weight * 3
 
+// Nothing in Croft calls this, but the service exports it.
 @export
-service Scales {
-  // Nothing in Croft calls this, but the service exports it.
-  @export
-  fn reading(weight: Int where Range(1, 40)): Int = weigh(weight) * 10 + label("ab", 3)
+fn reading(weight: Int where Range(1, 40)): Int = weigh(weight) * 10 + label("ab", 3)
 
-  // Nothing calls this, and the service doesn't export it.
-  fn zeroed(): Int = 0
-}
+// Nothing calls this, and the service doesn't export it.
+fn zeroed(): Int = 0
 
-service Start {
-  fn run(): Unit {
-    calls { Arguments, Console, Crane }
-  } = {
-    Crane.lift(12)
+fn run(): Unit = {
+  lift(12)
 
-    // Known only while the program runs, so the call keeps its check.
-    let weight = 30 + Arguments.all().length()
-    let total = Crane.lift(weight)
+  // Known only while the program runs, so the call keeps its check.
+  let weight = 30 + arguments().length()
+  let total = lift(weight)
 
-    Console.print(total.to_string())
-  }
+  print(total.to_string())
 }

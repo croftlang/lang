@@ -26,12 +26,10 @@ fn check(ok: Bool): Result<Unit, WrongAnswer> = {
   Err(WrongAnswer)
 }
 
-service Start {
-  fn run(): Result<Unit, WrongAnswer> = {
-    check(timetable().length() == 5)?
-    check(timetable().sum(stop -> stop.code) == 15)?
-    let crates = [Crate { weight: 1 }, Crate { weight: 2 }, Crate { weight: 3 }, Crate { weight: 4 }]
-    let loaded = load(crates)
-    check(loaded == 4)?
-  }
+fn main(): Result<Unit, WrongAnswer> = {
+  check(timetable().length() == 5)?
+  check(timetable().sum(stop -> stop.code) == 15)?
+  let crates = [Crate { weight: 1 }, Crate { weight: 2 }, Crate { weight: 3 }, Crate { weight: 4 }]
+  let loaded = load(crates)
+  check(loaded == 4)?
 }

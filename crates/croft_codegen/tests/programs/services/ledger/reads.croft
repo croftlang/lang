@@ -1,13 +1,12 @@
 // The second file of `Counter`, under a header, with its own `calls`.
 module ledger
-@export
-service Counter
-calls { Tally as tally }
 
 // The total so far, by adding nothing.
 @export
-fn total(): Int = tally.add(0)
+@io
+fn total(): Int = add(0)
 
 // Calls a private operation written in the other file.
 @export
+@io
 fn add_one(): Int = add_once(1)

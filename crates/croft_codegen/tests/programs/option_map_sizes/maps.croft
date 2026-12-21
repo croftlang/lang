@@ -24,32 +24,30 @@ fn check(ok: Bool): Result<Unit, WrongAnswer> = {
 fn picked(stops: List<Stop>, wanted: String): String =
   stops.find(s -> s.code == wanted).map(s -> s.code).unwrap_or("-")
 
-service Check {
-  fn run(): Result<Unit, WrongAnswer> = {
-    let long = "a note that is longer than thirty two characters, at fifty"
-    let stops = [
-      Stop { code: "a", note: long, tag: "ab".to_bytes() },
-      Stop { code: "b", note: " b ", tag: "c".to_bytes() },
-    ]
-    check(picked(stops, "b") == "b" && picked(stops, "z") == "-")?
-    check(line(stops) == "ab??")?
-    check(stops.first().map(s -> s.note).unwrap_or("none") == long)?
-    check(stops.last().map(s -> s.note.trim()).unwrap_or("none") == "b")?
-    check(stops.get(5).map(s -> s.note).unwrap_or("missing") == "missing")?
-    check(stops.first().map(s -> "{s.code}!").unwrap_or("none") == "a!")?
-    check(stops.first().map(s -> s.tag).unwrap_or("".to_bytes()).length() == 2)?
-    let kept: Option<String> = stops.first().map(s -> s.code)
-    check(kept == Some("a") && kept != None)?
-    let noted = stops.first().map(s -> s.note)
-    check(noted.map(n -> n.length()).unwrap_or(0) == 58)
-  }
+fn run(): Result<Unit, WrongAnswer> = {
+  let long = "a note that is longer than thirty two characters, at fifty"
+  let stops = [
+    Stop { code: "a", note: long, tag: "ab".to_bytes() },
+    Stop { code: "b", note: " b ", tag: "c".to_bytes() },
+  ]
+  check(picked(stops, "b") == "b" && picked(stops, "z") == "-")?
+  check(line(stops) == "ab??")?
+  check(stops.first().map(s -> s.note).unwrap_or("none") == long)?
+  check(stops.last().map(s -> s.note.trim()).unwrap_or("none") == "b")?
+  check(stops.get(5).map(s -> s.note).unwrap_or("missing") == "missing")?
+  check(stops.first().map(s -> "{s.code}!").unwrap_or("none") == "a!")?
+  check(stops.first().map(s -> s.tag).unwrap_or("".to_bytes()).length() == 2)?
+  let kept: Option<String> = stops.first().map(s -> s.code)
+  check(kept == Some("a") && kept != None)?
+  let noted = stops.first().map(s -> s.note)
+  check(noted.map(n -> n.length()).unwrap_or(0) == 58)
+}
 
-  // Letters added to a line one at a time, as fasta adds its letters.
-  fn line(stops: List<Stop>): String where Length(0, 8) = {
-    let text: String where Length(0, 8) = ""
-    loop (let i where Range(0, 3)) {
-      set text = text + stops.get(i).map(s -> s.code).unwrap_or("?")
-    }
-    text
+// Letters added to a line one at a time, as fasta adds its letters.
+fn line(stops: List<Stop>): String where Length(0, 8) = {
+  let mut text: String where Length(0, 8) = ""
+  loop (let i where Range(0, 3)) {
+    text = text + stops.get(i).map(s -> s.code).unwrap_or("?")
   }
+  text
 }

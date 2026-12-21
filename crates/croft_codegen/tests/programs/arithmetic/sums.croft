@@ -6,6 +6,7 @@
 module sums
 import { Decimal, abs, clamp, pow, sign, checked_add, checked_subtract, checked_multiply } from std.numbers
 import { starts_with, to_decimal, to_int } from std.text
+import { arguments, print } from std.console
 
 fn work_out(operation: String, a: Int, b: Int, c: Int): Int = {
   if operation == "add" {
@@ -184,57 +185,53 @@ fn work_out_checked(operation: String, a: Int, b: Int): Option<Int> = {
   checked_multiply(a, b)
 }
 
-service Start {
-  // A `let` that's set keeps to its Range after every check, as fasta's
-  // random number generator does, so working out the next number needs
-  // no overflow checks. Adding `b`, which has no Range, is still
-  // checked, and so is the total against its own Range after each `set`.
-  fn steps(a: Int, b: Int): Int = {
-    let last: Int where Range(0, 139967) = a
-    let total: Int where Range(0, 1000000) = 0
-    loop (let step where Range(1, 10)) {
-      set last = (last * 3877 + 29573) % 139968
-      set total = total + last + b
-    }
-    total
+// A `let` that's set keeps to its Range after every check, as fasta's
+// random number generator does, so working out the next number needs
+// no overflow checks. Adding `b`, which has no Range, is still
+// checked, and so is the total against its own Range after each `set`.
+fn steps(a: Int, b: Int): Int = {
+  let mut last: Int where Range(0, 139967) = a
+  let mut total: Int where Range(0, 1000000) = 0
+  loop (let step where Range(1, 10)) {
+    last = (last * 3877 + 29573) % 139968
+    total = total + last + b
   }
+  total
+}
 
-  fn run(): Unit {
-    calls { Arguments, Console }
-  } = {
-    let given = Arguments.all()
-    let operation = given.first().unwrap_or("")
-    let a = given.get(1).unwrap_or("0").to_int().unwrap_or(0)
-    let b = given.get(2).unwrap_or("0").to_int().unwrap_or(0)
-    let c = given.get(3).unwrap_or("0").to_int().unwrap_or(0)
-    if operation.starts_with("decimal") {
-      Console.print(work_out_decimal(operation, a, b, b).to_string())
-    }
-    if operation.starts_with("checked") {
-      Console.print(work_out_checked(operation, a, b).map(n -> n.to_string()).unwrap_or("none"))
-    }
-    if operation.starts_with("hundredths") {
-      let a_text = given.get(1).unwrap_or("0")
-      let b_text = given.get(2).unwrap_or("0")
-      Console.print(work_out_hundredths(operation, a_text, b_text).to_string())
-    }
-    if operation.starts_with("whole") {
-      Console.print(work_out_whole(operation, a, b).to_string())
-    }
-    if operation.starts_with("small") {
-      Console.print(work_out_small(operation, a, b).to_string())
-    }
-    if operation == "steps" {
-      Console.print(steps(a, b).to_string())
-    }
-    if operation.starts_with("ranged") {
-      Console.print(work_out_ranged(operation, a, b).to_string())
-    }
-    let worked = operation == "steps" || operation.starts_with("checked") || operation.starts_with("ranged") || operation.starts_with("hundredths") || operation.starts_with("whole")
-    let other = !worked && !operation.starts_with("small")
-    if !operation.starts_with("decimal") && other {
-      Console.print(work_out(operation, a, b, c).to_string())
-    }
-    Unit
+fn run(): Unit = {
+  let given = arguments()
+  let operation = given.first().unwrap_or("")
+  let a = given.get(1).unwrap_or("0").to_int().unwrap_or(0)
+  let b = given.get(2).unwrap_or("0").to_int().unwrap_or(0)
+  let c = given.get(3).unwrap_or("0").to_int().unwrap_or(0)
+  if operation.starts_with("decimal") {
+    print(work_out_decimal(operation, a, b, b).to_string())
   }
+  if operation.starts_with("checked") {
+    print(work_out_checked(operation, a, b).map(n -> n.to_string()).unwrap_or("none"))
+  }
+  if operation.starts_with("hundredths") {
+    let a_text = given.get(1).unwrap_or("0")
+    let b_text = given.get(2).unwrap_or("0")
+    print(work_out_hundredths(operation, a_text, b_text).to_string())
+  }
+  if operation.starts_with("whole") {
+    print(work_out_whole(operation, a, b).to_string())
+  }
+  if operation.starts_with("small") {
+    print(work_out_small(operation, a, b).to_string())
+  }
+  if operation == "steps" {
+    print(steps(a, b).to_string())
+  }
+  if operation.starts_with("ranged") {
+    print(work_out_ranged(operation, a, b).to_string())
+  }
+  let worked = operation == "steps" || operation.starts_with("checked") || operation.starts_with("ranged") || operation.starts_with("hundredths") || operation.starts_with("whole")
+  let other = !worked && !operation.starts_with("small")
+  if !operation.starts_with("decimal") && other {
+    print(work_out(operation, a, b, c).to_string())
+  }
+  Unit
 }

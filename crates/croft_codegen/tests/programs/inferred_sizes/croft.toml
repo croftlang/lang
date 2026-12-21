@@ -2,7 +2,7 @@
 name = "inferred_sizes"
 
 [target.test]
-main = "Start.run"
+main = "inferred.run"
 strings_length = 8
 # Laid out as on the Z80, with lengths of 16 bits, so the sizes the tests
 # expect don't depend on the machine running them.

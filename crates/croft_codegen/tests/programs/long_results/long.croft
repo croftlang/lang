@@ -7,14 +7,11 @@
 module long
 
 import { repeat, to_bytes, to_upper } from std.text
+import { arguments, print } from std.console
 
-port Echo {
-  fn echo(text: String where Length(0, 100)): String
-}
-
-adapter PlainEcho for Echo {
-  fn echo(text) = text
-}
+@export
+@port
+fn echo(text: String where Length(0, 100)): String
 
 constraint Shouting(text: String) = text == text.to_upper()
 
@@ -44,10 +41,7 @@ fn greeting(case: String): String = {
   "Hi"
 }
 
-service Notes {
-  @export
-  fn say(note: String where Length(0, 100)): String = note
-}
+fn say(note: String where Length(0, 100)): String = note
 
 // How many characters to make for a case: one that fits a string, or more.
 fn count_for(case: String): Int = {
@@ -57,36 +51,32 @@ fn count_for(case: String): Int = {
   40
 }
 
-service Start {
-  fn run() {
-    calls { Arguments, Console, Echo }
-  } = {
-    let case = Arguments.all().first().unwrap_or("")
-    let note: String where Length(0, 100) = "X".repeat(count_for(case))
-    let bytes: Bytes where Length(0, 100) = "y".repeat(2 * count_for(case)).to_bytes()
-    if case == "fits" {
-      Console.print(shout(note))
-    }
-    if case == "function" {
-      Console.print(shout(note))
-    }
-    if case == "bytes" {
-      Console.print(raw(bytes).length().to_string())
-    }
-    if case == "capped" {
-      Console.print(capped(note))
-    }
-    if case == "early" {
-      Console.print(early(note))
-    }
-    if case == "literal" {
-      Console.print(greeting(case))
-    }
-    if case == "service" {
-      Console.print(Notes.say(note))
-    }
-    if case == "adapter" {
-      Console.print(Echo.echo(note))
-    }
+fn run() = {
+  let case = arguments().first().unwrap_or("")
+  let note: String where Length(0, 100) = "X".repeat(count_for(case))
+  let bytes: Bytes where Length(0, 100) = "y".repeat(2 * count_for(case)).to_bytes()
+  if case == "fits" {
+    print(shout(note))
+  }
+  if case == "function" {
+    print(shout(note))
+  }
+  if case == "bytes" {
+    print(raw(bytes).length().to_string())
+  }
+  if case == "capped" {
+    print(capped(note))
+  }
+  if case == "early" {
+    print(early(note))
+  }
+  if case == "literal" {
+    print(greeting(case))
+  }
+  if case == "service" {
+    print(say(note))
+  }
+  if case == "adapter" {
+    print(echo(note))
   }
 }

@@ -6,8 +6,10 @@
 // numbers come from the arguments, so they're only known while running.
 module proven
 import { to_int } from std.text
+import { arguments, print } from std.console
 
-signature Step(n: Int where Range(0, 100)): Int
+@signature
+fn Step(n: Int where Range(0, 100)): Int
 
 fn capped(a: Int): Int where Range(0, 100) = {
   if a > 100 {
@@ -32,34 +34,30 @@ fn second(items: List<Int> where Length(2, 4), at: Int where Range(0, 1)): Int =
 // Used as a value as well as called, so it keeps its check.
 fn tripled(n: Int where Range(0, 100)): Int = n * 3
 
-service Start {
-  fn run(): Unit {
-    calls { Arguments, Console }
-  } = {
-    let given = Arguments.all()
-    let operation = given.first().unwrap_or("")
-    let a = given.get(1).unwrap_or("0").to_int().unwrap_or(0)
-    if operation == "square" {
-      let total = 0
-      loop (let i where Range(0, 10)) {
-        set total = total + square(i)
-      }
-      let kept: Int where Range(0, 50) = a
-      Console.print("{total} {square(kept)} {square(capped(a))} {square(7)}")
+fn run(): Unit = {
+  let given = arguments()
+  let operation = given.first().unwrap_or("")
+  let a = given.get(1).unwrap_or("0").to_int().unwrap_or(0)
+  if operation == "square" {
+    let mut total = 0
+    loop (let i where Range(0, 10)) {
+      total = total + square(i)
     }
-    if operation == "halved" {
-      Console.print("{halved(a)} {halved(40)}")
+    let kept: Int where Range(0, 50) = a
+    print("{total} {square(kept)} {square(capped(a))} {square(7)}")
+  }
+  if operation == "halved" {
+    print("{halved(a)} {halved(40)}")
+  }
+  if operation == "second" {
+    let mut items: List<Int> where Length(0, 4) = []
+    loop (let i where Range(1, a)) {
+      items = items.add(i * 10)
     }
-    if operation == "second" {
-      let items: List<Int> where Length(0, 4) = []
-      loop (let i where Range(1, a)) {
-        set items = items.add(i * 10)
-      }
-      Console.print(second(items, 1).to_string())
-    }
-    if operation == "tripled" {
-      let step: Step = tripled
-      Console.print("{step(a)} {tripled(5)}")
-    }
+    print(second(items, 1).to_string())
+  }
+  if operation == "tripled" {
+    let step: Step = tripled
+    print("{step(a)} {tripled(5)}")
   }
 }

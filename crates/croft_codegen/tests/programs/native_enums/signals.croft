@@ -4,33 +4,28 @@
 // is given by pointer, as any other value is.
 module signals
 
+import { print } from std.console
+
+@export
 enum Light { Off, Red, Amber, Green }
 
+@export
 enum Flash { Steady, Blinking(times: Int) }
 
 @export
-port Lamp {
-  fn show(light: Light, flash: Flash): Int
-  fn last(): Light
-}
+@port
+fn show(light: Light, flash: Flash): Int
 
 @export
-adapter NativeLamp for Lamp {
-  fn show(light, flash) = native lamp_show(light, flash)
-  fn last() = native lamp_last()
-}
+@port
+fn last(): Light
 
 @export
-service Start {
-  @export
-  fn run() {
-    calls { Console, Lamp }
-  } = {
-    Console.print("{Lamp.show(Light.Amber, Flash.Steady)}")
-    Console.print("{Lamp.show(Light.Green, Flash.Blinking(3))}")
+fn run() = {
+  print("{show(Light.Amber, Flash.Steady)}")
+  print("{show(Light.Green, Flash.Blinking(3))}")
 
-    if Lamp.last() == Light.Green {
-      Console.print("green")
-    }
+  if last() == Light.Green {
+    print("green")
   }
 }

@@ -2,4 +2,4 @@
 name = "proven_ranges"
 
 [target.test]
-main = "proven.Start.run"
+main = "proven.run"

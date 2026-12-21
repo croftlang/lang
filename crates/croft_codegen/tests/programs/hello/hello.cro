@@ -1,12 +1,9 @@
 // The smallest program that shows something: one function, and a service
 // that prints what it gives back through the built-in Console port.
 
+import { print } from std.console
+
 fn add(a: Int, b: Int): Int = a + b
 
 @export
-service Program {
-  @export
-  fn run() {
-    calls { Console }
-  } = Console.print(add(2, 3).to_string())
-}
+fn main() = print(add(2, 3).to_string())

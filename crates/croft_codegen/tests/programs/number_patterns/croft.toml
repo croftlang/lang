@@ -2,4 +2,4 @@
 name = "number_patterns"
 
 [target.test]
-main = "Start.run"
+main = "depot.run"

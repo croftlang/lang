@@ -31,13 +31,11 @@ fn check(right: Bool): Result<Unit, WrongValue> = {
   Err(WrongValue)
 }
 
-service Check {
-  fn run(): Result<Unit, WrongValue> = {
-    check(ADDED == "abcdefghijabcdefghij")?
-    check(BRACED == "<abcdefghij>")?
-    check(CROSS == "piece?")?
-    check(LIMITS.get(0) == Some(Route { path: "/home", most: 3 }))?
-    check(MADE == "hey!")?
-    Ok(Unit)
-  }
+fn run(): Result<Unit, WrongValue> = {
+  check(ADDED == "abcdefghijabcdefghij")?
+  check(BRACED == "<abcdefghij>")?
+  check(CROSS == "piece?")?
+  check(LIMITS.get(0) == Some(Route { path: "/home", most: 3 }))?
+  check(MADE == "hey!")?
+  Ok(Unit)
 }

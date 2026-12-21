@@ -1,0 +1,16 @@
+// Today, for the tests: always the same day and time.
+module fixed_clock
+
+import { Date, Time, is_leap_year, days_between, add_days } from std.time
+
+@adapter(std.time.today)
+fn today(): Date = Date { year: 2026, month: 11, day: 27 }
+
+@adapter(std.time.now)
+fn now(): Time = Time { hour: 23, minute: 59, second: 59 }
+
+@adapter(std.time.wait)
+fn wait(milliseconds: Int where Range(0, 2147483647)): Unit = Unit
+
+@adapter(std.time.elapsed)
+fn elapsed(): Int = 0

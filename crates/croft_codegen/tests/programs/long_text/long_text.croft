@@ -95,12 +95,10 @@ fn check_greeting_text(): Result<Unit, WrongText> = {
   Ok(Unit)
 }
 
-service Check {
-  fn run(): Result<Unit, WrongText> = {
-    check_page()?
-    check_filled_text()?
-    check_answers()?
-    check_greeting_text()?
-    Ok(Unit)
-  }
+fn main(): Result<Unit, WrongText> = {
+  check_page()?
+  check_filled_text()?
+  check_answers()?
+  check_greeting_text()?
+  Ok(Unit)
 }

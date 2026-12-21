@@ -2,7 +2,5 @@
 name = "c_names"
 
 [target.test]
-main = "Check.run"
-
-[target.test.adapters]
-Tally = "KeptTally"
+main = "names.run"
+adapters = ["kept_tally"]

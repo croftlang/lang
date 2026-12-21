@@ -4,6 +4,7 @@
 module labels
 
 import { slice } from std.text
+import { arguments } from std.console
 
 error WrongAnswer
 
@@ -15,18 +16,13 @@ fn check(ok: Bool): Result<Unit, WrongAnswer> = {
 }
 
 @export
-service Check {
-  @export
-  fn run(): Result<Unit, WrongAnswer> {
-    calls { Arguments }
-  } = {
-    let none = Arguments.all().length() * 0
-    let code = "FIHEL"
-    check(code.slice(none + 2, none + 9) == "HEL")?
-    check(code.slice(none + 5, none + 9) == "")?
-    check(code.slice(none + 6, none + 9) == "")?
-    check(code.slice(none + 70000, none + 70002) == "")?
-    check(code.slice(none + 2147483646, none + 2147483647) == "")?
-    check(code.slice(none + 4, none + 1) == "")?
-  }
+fn run(): Result<Unit, WrongAnswer> = {
+  let none = arguments().length() * 0
+  let code = "FIHEL"
+  check(code.slice(none + 2, none + 9) == "HEL")?
+  check(code.slice(none + 5, none + 9) == "")?
+  check(code.slice(none + 6, none + 9) == "")?
+  check(code.slice(none + 70000, none + 70002) == "")?
+  check(code.slice(none + 2147483646, none + 2147483647) == "")?
+  check(code.slice(none + 4, none + 1) == "")?
 }

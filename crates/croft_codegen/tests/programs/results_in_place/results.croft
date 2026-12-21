@@ -20,7 +20,8 @@ fn swapped(pair: Pair): Pair = Pair { left: pair.right, right: pair.left, count:
 
 fn twice(pair: Pair): Pair = swapped(swapped(pair))
 
-signature Turn(pair: Pair): Pair
+@signature
+fn Turn(pair: Pair): Pair
 
 // Passes the place it was given for its result on to `swapped`.
 fn via(pair: Pair): Pair = swapped(pair)
@@ -43,36 +44,34 @@ fn check(ok: Bool): Result<Unit, WrongAnswer> = {
   Err(WrongAnswer)
 }
 
-service Check {
-  fn run(): Result<Unit, WrongAnswer> = {
-    let pair = Pair { left: "a", right: "b", count: 0 }
-    set pair = swapped(pair)
-    check(pair.left == "b" && pair.right == "a" && pair.count == 1)?
-    loop (let i where Range(1, 3)) {
-      set pair = swapped(pair)
-    }
-    check(pair.left == "a" && pair.right == "b" && pair.count == 4)?
-    let pairs: List<Pair> where Length(0, 3) = [pair, pair]
-    let turned = pairs.map(p -> swapped(p))
-    check(turned.get(0).map(p -> p.left) == Some("b"))?
-    let folded = pairs.fold(pair, (total, p) -> swapped(total))
-    check(folded.left == "a" && folded.count == 6)?
-    check(twice(pair) == pair with { count: 6 })?
-    set pair = named(pair.right, pair)
-    check(pair.left == "b" && pair.right == "a")?
-    set pair = Pair { left: pair.right, right: pair.left, count: pair.count }
-    check(pair.left == "a" && pair.right == "b")?
-    set pair = via(pair)
-    check(pair.left == "b" && pair.right == "a")?
-    set pair = through(pair, p -> Pair { left: p.right, right: p.left, count: p.count })
-    check(pair.left == "a" && pair.right == "b")?
-    set pair = through(pair, swapped)
-    check(pair.left == "b" && pair.right == "a")?
-    set pair = flipped(pair, true)
-    check(pair.left == "a" && pair.right == "b")?
-    let outer = Outer { inner: pair, name: "o" }
-    set outer = Outer { inner: Pair { left: outer.inner.right, right: outer.inner.left, count: 0 }, name: outer.inner.left }
-    check(outer.inner.left == "b" && outer.inner.right == "a" && outer.name == "a")?
-    Ok(Unit)
+fn run(): Result<Unit, WrongAnswer> = {
+  let mut pair = Pair { left: "a", right: "b", count: 0 }
+  pair = swapped(pair)
+  check(pair.left == "b" && pair.right == "a" && pair.count == 1)?
+  loop (let i where Range(1, 3)) {
+    pair = swapped(pair)
   }
+  check(pair.left == "a" && pair.right == "b" && pair.count == 4)?
+  let pairs: List<Pair> where Length(0, 3) = [pair, pair]
+  let turned = pairs.map(p -> swapped(p))
+  check(turned.get(0).map(p -> p.left) == Some("b"))?
+  let folded = pairs.fold(pair, (total, p) -> swapped(total))
+  check(folded.left == "a" && folded.count == 6)?
+  check(twice(pair) == pair with { count: 6 })?
+  pair = named(pair.right, pair)
+  check(pair.left == "b" && pair.right == "a")?
+  pair = Pair { left: pair.right, right: pair.left, count: pair.count }
+  check(pair.left == "a" && pair.right == "b")?
+  pair = via(pair)
+  check(pair.left == "b" && pair.right == "a")?
+  pair = through(pair, p -> Pair { left: p.right, right: p.left, count: p.count })
+  check(pair.left == "a" && pair.right == "b")?
+  pair = through(pair, swapped)
+  check(pair.left == "b" && pair.right == "a")?
+  pair = flipped(pair, true)
+  check(pair.left == "a" && pair.right == "b")?
+  let mut outer = Outer { inner: pair, name: "o" }
+  outer = Outer { inner: Pair { left: outer.inner.right, right: outer.inner.left, count: 0 }, name: outer.inner.left }
+  check(outer.inner.left == "b" && outer.inner.right == "a" && outer.name == "a")?
+  Ok(Unit)
 }

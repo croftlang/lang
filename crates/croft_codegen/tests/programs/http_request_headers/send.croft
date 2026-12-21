@@ -3,8 +3,9 @@
 // SERVER with the address of a server it runs for the purpose.
 module send
 
-import { Http, Response, HttpError, Unreachable, TimedOut, TooLarge } from std.http
+import { Response, HttpError, Unreachable, TimedOut, TooLarge, delete, get, post, put } from std.http
 import { repeat, to_bytes, to_text } from std.text
+import { print } from std.console
 
 // What a request came to: the error's name, or "answered".
 fn outcome(answer: Result<Response, HttpError>): String = match answer {
@@ -20,21 +21,16 @@ fn name_of(error: HttpError): String = match error {
 }
 
 @export
-service Talk {
-  @export
-  fn run(): Result<Unit, HttpError> {
-    calls { Http, Console }
-  } = {
-    let seen = Http.get("http://SERVER/seen", ["X-Token": "abc", "X-Empty": ""])?
-    Console.print(seen.body.to_text())
-    let long = Http.get("http://SERVER/" + "a".repeat(990), [:])?
-    Console.print(long.body.to_text())
-    let posted = Http.put("http://SERVER/seen", ["X-Kind": "save"], "sent".to_bytes())?
-    Console.print(posted.body.to_text())
-    Console.print(outcome(Http.get("http://SERVER/seen", ["X-Bad": "a\r\nX-Evil: 1"])))
-    Console.print(outcome(Http.post("http://SERVER/seen", ["X-Bad": "a\nX-Evil: 1"], "".to_bytes())))
-    Console.print(outcome(Http.get("http://SERVER/seen", ["X-Evil: 1\r\nX-Bad": "a"])))
-    Console.print(outcome(Http.delete("http://SERVER/seen", ["X-Evil: 1": "a"])))
-    Unit
-  }
+fn run(): Result<Unit, HttpError> = {
+  let seen = get("http://SERVER/seen", ["X-Token": "abc", "X-Empty": ""])?
+  print(seen.body.to_text())
+  let long = get("http://SERVER/" + "a".repeat(990), [:])?
+  print(long.body.to_text())
+  let posted = put("http://SERVER/seen", ["X-Kind": "save"], "sent".to_bytes())?
+  print(posted.body.to_text())
+  print(outcome(get("http://SERVER/seen", ["X-Bad": "a\r\nX-Evil: 1"])))
+  print(outcome(post("http://SERVER/seen", ["X-Bad": "a\nX-Evil: 1"], "".to_bytes())))
+  print(outcome(get("http://SERVER/seen", ["X-Evil: 1\r\nX-Bad": "a"])))
+  print(outcome(delete("http://SERVER/seen", ["X-Evil: 1": "a"])))
+  Unit
 }

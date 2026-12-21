@@ -3,6 +3,8 @@
 // show something, through `debug` or a port, still runs for every item.
 module searches
 
+import { print } from std.console
+
 error WrongAnswer
 
 value Stop {
@@ -21,31 +23,27 @@ fn first_past(stops: List<Stop>, mile: Int): Option<Stop> = stops.find(s -> s.mi
 
 fn seen_past(numbers: List<Int>, least: Int): Option<Int> = numbers.find(n -> debug(n) > least)
 
-service Check {
-  calls { Console }
-
-  fn run(): Result<Unit, WrongAnswer> = {
-    let stops = [
-      Stop { name: "a", mile: 3 },
-      Stop { name: "b", mile: 9 },
-      Stop { name: "c", mile: 9 },
-      Stop { name: "d", mile: 1 }
-    ]
-    check(first_past(stops, 5).map(s -> s.name) == Some("b"))?
-    check(first_past(stops, 9).is_none())?
-    check(first_past(stops, 0).map(s -> s.name) == Some("a"))?
-    check(stops.any(s -> s.mile == 9) && !stops.any(s -> s.mile == 7))?
-    check(stops.all(s -> s.mile > 0) && !stops.all(s -> s.mile > 1))?
-    let none: List<Int> = []
-    check(none.find(n -> n > 0).is_none() && !none.any(n -> n > 0) && none.all(n -> n > 0))?
-    check([4, 7, 7, 2].index_of(7) == Some(1) && [4, 7].index_of(5).is_none())?
-    check([4, 7, 7, 2].contains(7) && !none.contains(7))?
-    check(["x", "y", "y"].index_of("y") == Some(1) && ["x"].contains("x"))?
-    check(seen_past([1, 2, 3], 1) == Some(2))?
-    let shown = [1, 2, 3].any(n -> {
-      Console.print("looked at {n}")
-      n == 1
-    })
-    check(shown)
-  }
+fn run(): Result<Unit, WrongAnswer> = {
+  let stops = [
+    Stop { name: "a", mile: 3 },
+    Stop { name: "b", mile: 9 },
+    Stop { name: "c", mile: 9 },
+    Stop { name: "d", mile: 1 }
+  ]
+  check(first_past(stops, 5).map(s -> s.name) == Some("b"))?
+  check(first_past(stops, 9).is_none())?
+  check(first_past(stops, 0).map(s -> s.name) == Some("a"))?
+  check(stops.any(s -> s.mile == 9) && !stops.any(s -> s.mile == 7))?
+  check(stops.all(s -> s.mile > 0) && !stops.all(s -> s.mile > 1))?
+  let none: List<Int> = []
+  check(none.find(n -> n > 0).is_none() && !none.any(n -> n > 0) && none.all(n -> n > 0))?
+  check([4, 7, 7, 2].index_of(7) == Some(1) && [4, 7].index_of(5).is_none())?
+  check([4, 7, 7, 2].contains(7) && !none.contains(7))?
+  check(["x", "y", "y"].index_of("y") == Some(1) && ["x"].contains("x"))?
+  check(seen_past([1, 2, 3], 1) == Some(2))?
+  let shown = [1, 2, 3].any(n -> {
+    print("looked at {n}")
+    n == 1
+  })
+  check(shown)
 }

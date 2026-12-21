@@ -4,8 +4,9 @@
 // redirect there goes to another origin.
 module hops
 
-import { Http, Response, HttpError, Unreachable, TimedOut, TooLarge } from std.http
+import { Response, HttpError, Unreachable, TimedOut, TooLarge, delete, get, post, put } from std.http
 import { to_bytes, to_text } from std.text
+import { print } from std.console
 
 // What reached the end of the redirect, or the error's name.
 fn landed(answer: Result<Response, HttpError>): String = match answer {
@@ -16,24 +17,19 @@ fn landed(answer: Result<Response, HttpError>): String = match answer {
 }
 
 @export
-service Talk {
-  @export
-  fn run() {
-    calls { Http, Console }
-  } = {
-    let key = ["X-Key": "k"]
-    let data = "data".to_bytes()
-    Console.print(landed(Http.post("http://SERVER/to/301/same", key, data)))
-    Console.print(landed(Http.post("http://SERVER/to/302/same", key, data)))
-    Console.print(landed(Http.delete("http://SERVER/to/301/same", key)))
-    Console.print(landed(Http.put("http://SERVER/to/302/same", key, data)))
-    Console.print(landed(Http.put("http://SERVER/to/303/same", key, data)))
-    Console.print(landed(Http.delete("http://SERVER/to/303/same", key)))
-    Console.print(landed(Http.post("http://SERVER/to/307/same", key, data)))
-    Console.print(landed(Http.put("http://SERVER/to/308/same", key, data)))
-    Console.print(landed(Http.get("http://SERVER/to/302/other", key)))
-    Console.print(landed(Http.post("http://SERVER/to/307/other", key, data)))
-    Console.print(landed(Http.delete("http://SERVER/to/308/other", key)))
-    Console.print(landed(Http.post("http://SERVER/to/307/back", key, data)))
-  }
+fn run() = {
+  let key = ["X-Key": "k"]
+  let data = "data".to_bytes()
+  print(landed(post("http://SERVER/to/301/same", key, data)))
+  print(landed(post("http://SERVER/to/302/same", key, data)))
+  print(landed(delete("http://SERVER/to/301/same", key)))
+  print(landed(put("http://SERVER/to/302/same", key, data)))
+  print(landed(put("http://SERVER/to/303/same", key, data)))
+  print(landed(delete("http://SERVER/to/303/same", key)))
+  print(landed(post("http://SERVER/to/307/same", key, data)))
+  print(landed(put("http://SERVER/to/308/same", key, data)))
+  print(landed(get("http://SERVER/to/302/other", key)))
+  print(landed(post("http://SERVER/to/307/other", key, data)))
+  print(landed(delete("http://SERVER/to/308/other", key)))
+  print(landed(post("http://SERVER/to/307/back", key, data)))
 }

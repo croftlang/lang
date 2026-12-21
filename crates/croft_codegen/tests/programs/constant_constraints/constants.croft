@@ -30,14 +30,12 @@ fn check(ok: Bool): Result<Unit, WrongAnswer> = {
   Err(WrongAnswer)
 }
 
-service Check {
-  fn run(): Result<Unit, WrongAnswer> = {
-    check(MAX_N + FEW == 7)?
-    check(INTRO.length() == 67)?
-    check(INTRO.ends_with("by the shelf."))?
-    check(SIZES.length() == 19)?
-    check(TOTAL == 135)?
-    check(CODE == "ABABABAB")?
-    check(WIDEST == 300 && LAST == 320 && at_most(TOTAL) == 135)
-  }
+fn run(): Result<Unit, WrongAnswer> = {
+  check(MAX_N + FEW == 7)?
+  check(INTRO.length() == 67)?
+  check(INTRO.ends_with("by the shelf."))?
+  check(SIZES.length() == 19)?
+  check(TOTAL == 135)?
+  check(CODE == "ABABABAB")?
+  check(WIDEST == 300 && LAST == 320 && at_most(TOTAL) == 135)
 }

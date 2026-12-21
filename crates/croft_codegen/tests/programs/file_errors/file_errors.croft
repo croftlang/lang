@@ -3,42 +3,38 @@
 // first argument says, so a failure stops the program with the error's name.
 module probe
 
-import { Files, FileError } from std.files
+import { FileError, append, copy, exists, list, read, write } from std.files
 import { to_bytes } from std.text
+import { print } from std.console
 
 @export
-service Open {
-  @export
-  fn run(): Result<Unit, FileError> {
-    calls { Files, Console, Arguments }
-  } = {
-    let arguments = Arguments.all()
-    let operation = arguments.first().unwrap_or("read")
-    let path = arguments.last().unwrap_or("")
-    if Files.exists(path) {
-      Console.print("there")
-    }
-    if operation == "list" {
-      Files.list(path)?
-      Console.print("listed")
-    }
-    if operation == "copy" {
-      Files.copy(path, "copy.bin")?
-      Console.print("copied")
-    }
-    if operation == "copy_to" {
-      Files.copy("open.txt", path)?
-      Console.print("copied")
-    }
-    if operation == "write" {
-      Files.write(path, "x".to_bytes())?
-      Console.print("written")
-    }
-    if operation == "append" {
-      Files.append(path, "x".to_bytes())?
-      Console.print("appended")
-    }
-    Files.read(path, 64)?
-    Console.print("read")
+fn run(): Result<Unit, FileError> = {
+  let given_arguments = std.console.arguments()
+  let operation = given_arguments.first().unwrap_or("read")
+  let path = given_arguments.last().unwrap_or("")
+  if exists(path) {
+    print("there")
   }
+  if operation == "list" {
+    list(path)?
+    print("listed")
+  }
+  if operation == "copy" {
+    copy(path, "copy.bin")?
+    print("copied")
+  }
+  if operation == "copy_to" {
+    copy("open.txt", path)?
+    print("copied")
+  }
+  if operation == "write" {
+    write(path, "x".to_bytes())?
+    print("written")
+  }
+  if operation == "append" {
+    append(path, "x".to_bytes())?
+    print("appended")
+  }
+  read(path, 64)?
+  print("read")
 }

@@ -2,14 +2,11 @@
 name = "random"
 
 [target.test]
-main = "dice.Roll.run"
-
-[target.test.adapters]
-Random = "SeededRandom"
+main = "dice.roll_run"
 
 # The same rolls through the operating system's random numbers.
-[target.system]
-main = "dice.Roll.run"
+adapters = ["std.seeded_random"]
 
-[target.system.adapters]
-Random = "SystemRandom"
+[target.system]
+main = "dice.roll_run"
+adapters = ["std.system_random"]

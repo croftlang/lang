@@ -4,7 +4,4 @@ module shop
 error Closed
 
 @export
-service Open {
-  @export
-  fn run(): Result<Unit, Closed> = Err(Closed)
-}
+fn run(): Result<Unit, Closed> = Err(Closed)

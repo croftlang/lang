@@ -31,24 +31,22 @@ fn left_over(total: Int, count: Int): Decimal<2> = total % count / 2
 
 fn capped(price: Decimal<2> where Range(0, 10 / 4)): Decimal<2> = price
 
-service Check {
-  fn run(): Result<Unit, WrongText> = {
-    let d: Decimal<2> = 10 / 4
-    let price: Decimal<2> = 2.50
-    check(shown(d), "2.50")?
-    check((10 / 4).to_string(), "2")?
-    check(shown(average(10, 4)), "2.50")?
-    check(floored(10, 4).to_string(), "2")?
-    check(shown(average(-5, 8)), "-0.62")?
-    check(shown(average(7, 8)), "0.88")?
-    check(shown(share(5, price)), "2.00")?
-    check(shown(left_over(7, 4)), "1.50")?
-    check(shown(10 / 4 * price), "6.25")?
-    check(shown(price * (10 / 4)), "6.25")?
-    check(shown(HALF), "2.50")?
-    check(shown(EIGHTH), "0.12")?
-    check(shown(TWO), "2.00")?
-    check(shown(capped(2.50)), "2.50")?
-    Ok(Unit)
-  }
+fn run(): Result<Unit, WrongText> = {
+  let d: Decimal<2> = 10 / 4
+  let price: Decimal<2> = 2.50
+  check(shown(d), "2.50")?
+  check((10 / 4).to_string(), "2")?
+  check(shown(average(10, 4)), "2.50")?
+  check(floored(10, 4).to_string(), "2")?
+  check(shown(average(-5, 8)), "-0.62")?
+  check(shown(average(7, 8)), "0.88")?
+  check(shown(share(5, price)), "2.00")?
+  check(shown(left_over(7, 4)), "1.50")?
+  check(shown(10 / 4 * price), "6.25")?
+  check(shown(price * (10 / 4)), "6.25")?
+  check(shown(HALF), "2.50")?
+  check(shown(EIGHTH), "0.12")?
+  check(shown(TWO), "2.00")?
+  check(shown(capped(2.50)), "2.50")?
+  Ok(Unit)
 }

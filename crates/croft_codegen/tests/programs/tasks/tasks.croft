@@ -19,73 +19,66 @@ value Job {
 }
 
 // Where tasks write, in the order they wrote.
-port Log {
-  fn write(entry: String): Unit
-  fn entries(): List<String>
-  fn clear(): Unit
+@export
+@port
+fn write(entry: String): Unit
+
+@export
+@port
+fn entries(): List<String>
+
+@export
+@port
+fn clear(): Unit
+
+fn run(): Result<Unit, WrongAnswer> = {
+  take_turns()
+  check(entries() == ["a1", "b1", "a2", "b2", "a3", "b3", "c1", "c2"])?
+
+  clear()
+  copy_arguments()
+  check(entries() == ["first", "second"])?
+
+  clear()
+  check(wait_before_failing().is_err())?
+  check(entries() == ["early"])?
 }
 
-adapter MemoryLog for Log {
-  kept: List<String> where Length(0, 16) = []
-
-  fn write(entry) = {
-    set kept = kept.add(entry)
-  }
-
-  fn entries() = kept
-
-  fn clear() = {
-    set kept = []
-  }
+// Three jobs and two slots: `c` waits until `a` and `b` are done.
+@io
+fn take_turns() = {
+  spawn count(Job { name: "a", times: 3 })
+  spawn count(Job { name: "b", times: 3 })
+  spawn count(Job { name: "c", times: 2 })
 }
 
-service Checks {
-  calls { Log }
+// Each task keeps the word it was given, though `word` changes after.
+@io
+fn copy_arguments() = {
+  let mut word: String where Length(0, 8) = "first"
+  spawn echo(word)
+  word = "second"
+  spawn echo(word)
+}
 
-  fn run(): Result<Unit, WrongAnswer> = {
-    take_turns()
-    check(Log.entries() == ["a1", "b1", "a2", "b2", "a3", "b3", "c1", "c2"])?
+// Failing part way still waits for the task it spawned.
+@io
+fn wait_before_failing(): Result<Unit, WrongAnswer> = {
+  spawn echo("early")
+  check(false)?
+  spawn echo("late")
+  Ok(Unit)
+}
 
-    Log.clear()
-    copy_arguments()
-    check(Log.entries() == ["first", "second"])?
-
-    Log.clear()
-    check(wait_before_failing().is_err())?
-    check(Log.entries() == ["early"])?
-  }
-
-  // Three jobs and two slots: `c` waits until `a` and `b` are done.
-  fn take_turns() = {
-    spawn count(Job { name: "a", times: 3 })
-    spawn count(Job { name: "b", times: 3 })
-    spawn count(Job { name: "c", times: 2 })
-  }
-
-  // Each task keeps the word it was given, though `word` changes after.
-  fn copy_arguments() = {
-    let word: String where Length(0, 8) = "first"
-    spawn echo(word)
-    set word = "second"
-    spawn echo(word)
-  }
-
-  // Failing part way still waits for the task it spawned.
-  fn wait_before_failing(): Result<Unit, WrongAnswer> = {
-    spawn echo("early")
-    check(false)?
-    spawn echo("late")
-    Ok(Unit)
-  }
-
-  fn count(job: Job) = {
-    loop (let i where Range(1, 3)) {
-      if i > job.times {
-        break
-      }
-      Log.write(job.name + i.to_string())
+@task
+fn count(job: Job) = {
+  loop (let i where Range(1, 3)) {
+    if i > job.times {
+      break
     }
+    write(job.name + i.to_string())
   }
-
-  fn echo(word: String) = Log.write(word)
 }
+
+@task
+fn echo(word: String) = write(word)

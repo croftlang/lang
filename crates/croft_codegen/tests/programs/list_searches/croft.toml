@@ -2,4 +2,4 @@
 name = "list_searches"
 
 [target.test]
-main = "Check.run"
+main = "searches.run"

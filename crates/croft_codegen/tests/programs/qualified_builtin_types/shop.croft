@@ -36,23 +36,20 @@ fn check(ok: Bool): Result<Unit, WrongAnswer> = {
 }
 
 @export
-service Check {
-  @export
-  fn run(): Result<Unit, WrongAnswer> = {
-    let m: std.collections.Map<String, Int> = ["a": 5]
-    let seen: std.collections.Set<Int> = [1, 2, 3]
-    let price: std.numbers.Decimal<2> = 1.25
-    let stock = Stock { prices: ["tea": price], seen: seen }
-    let held = boxed(seen)
-    let plain: Box<Set<Int>> = held
-    let tally = Tally { counts: [1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8, 9: 9, 10: 10, 11: 11, 12: 12, 13: 13, 14: 14, 15: 15, 16: 16, 17: 17, 18: 18, 19: 19, 20: 20] }
+fn run(): Result<Unit, WrongAnswer> = {
+  let m: std.collections.Map<String, Int> = ["a": 5]
+  let seen: std.collections.Set<Int> = [1, 2, 3]
+  let price: std.numbers.Decimal<2> = 1.25
+  let stock = Stock { prices: ["tea": price], seen: seen }
+  let held = boxed(seen)
+  let plain: Box<Set<Int>> = held
+  let tally = Tally { counts: [1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8, 9: 9, 10: 10, 11: 11, 12: 12, 13: 13, 14: 14, 15: 15, 16: 16, 17: 17, 18: 18, 19: 19, 20: 20] }
 
-    check(m.get("a").unwrap_or(0) == 5)?
-    check(count(seen) == 3)?
-    check(single(4).get("a").unwrap_or(0) == 4)?
-    check(stock.prices.get("tea").unwrap_or(0) == price)?
-    check(stock.seen.contains(2))?
-    check(tally.counts.length() == 20 && tally.counts.get(20).unwrap_or(0) == 20)?
-    check(held.item.length() + held.count == 4 && plain == held)?
-  }
+  check(m.get("a").unwrap_or(0) == 5)?
+  check(count(seen) == 3)?
+  check(single(4).get("a").unwrap_or(0) == 4)?
+  check(stock.prices.get("tea").unwrap_or(0) == price)?
+  check(stock.seen.contains(2))?
+  check(tally.counts.length() == 20 && tally.counts.get(20).unwrap_or(0) == 20)?
+  check(held.item.length() + held.count == 4 && plain == held)?
 }

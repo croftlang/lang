@@ -6,57 +6,53 @@
 // file in its place, and `full` opens it until no more files can be open.
 module reading
 
-import { Files, FileError } from std.files
+import { FileError, close, open, read_from } from std.files
 import { to_text } from std.text
+import { print } from std.console
 
 @export
-service Run {
-  @export
-  fn run(): Result<Unit, FileError> {
-    calls { Files, Console, Arguments }
-  } = {
-    let arguments = Arguments.all()
-    let operation = arguments.first().unwrap_or("parts")
-    let path = arguments.last().unwrap_or("")
-    if operation == "parts" {
-      let file = Files.open(path)?
-      let empty = 0
-      loop {
-        let part = Files.read_from(file, 4)?
-        if part.length() == 0 {
-          set empty = empty + 1
-        }
-        if part.length() > 0 {
-          Console.print(part.to_text())
-        }
-        if empty == 2 {
-          break
-        }
+fn run(): Result<Unit, FileError> = {
+  let given_arguments = std.console.arguments()
+  let operation = given_arguments.first().unwrap_or("parts")
+  let path = given_arguments.last().unwrap_or("")
+  if operation == "parts" {
+    let file = open(path)?
+    let mut empty = 0
+    loop {
+      let part = read_from(file, 4)?
+      if part.length() == 0 {
+        empty = empty + 1
       }
-      Files.close(file)
-      Files.close(file)
-      Console.print(empty.to_string())
-    }
-    if operation == "closed" {
-      let file = Files.open(path)?
-      Files.close(file)
-      let part = Files.read_from(file, 4)?
-      Console.print(part.to_text())
-    }
-    if operation == "reused" {
-      let file = Files.open(path)?
-      Files.close(file)
-      let other = Files.open(path)?
-      let part = Files.read_from(other, 4)?
-      Console.print(part.to_text())
-      let stale = Files.read_from(file, 4)?
-      Console.print(stale.to_text())
-    }
-    if operation == "full" {
-      loop {
-        Files.open(path)?
+      if part.length() > 0 {
+        print(part.to_text())
+      }
+      if empty == 2 {
+        break
       }
     }
-    Unit
+    close(file)
+    close(file)
+    print(empty.to_string())
   }
+  if operation == "closed" {
+    let file = open(path)?
+    close(file)
+    let part = read_from(file, 4)?
+    print(part.to_text())
+  }
+  if operation == "reused" {
+    let file = open(path)?
+    close(file)
+    let other = open(path)?
+    let part = read_from(other, 4)?
+    print(part.to_text())
+    let stale = read_from(file, 4)?
+    print(stale.to_text())
+  }
+  if operation == "full" {
+    loop {
+      open(path)?
+    }
+  }
+  Unit
 }

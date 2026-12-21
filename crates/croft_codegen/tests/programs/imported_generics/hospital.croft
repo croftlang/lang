@@ -2,15 +2,11 @@ module hospital
 import { first_beds, total, Pair } from front
 import { back_total } from back
 import { Beds } from ward
+import { print } from std.console
 
-service Start {
-  @export
-  fn run(): Unit {
-    calls { Console }
-  } = {
-    Console.print(first_beds().to_string())
-    Console.print(back_total().to_string())
-    let pair: Pair<Beds, Int> = Pair { first: Beds { count: 7 }, second: 1 }
-    Console.print(total(pair).to_string())
-  }
+fn run(): Unit = {
+  print(first_beds().to_string())
+  print(back_total().to_string())
+  let pair: Pair<Beds, Int> = Pair { first: Beds { count: 7 }, second: 1 }
+  print(total(pair).to_string())
 }

@@ -2,7 +2,5 @@
 name = "unused_operations"
 
 [target.test]
-main = "Start.run"
-
-[target.test.adapters]
-Crane = "HarbourCrane"
+main = "docks.run"
+adapters = ["harbour_crane"]

@@ -4,6 +4,8 @@
 // `split` and `==`.
 module mapping
 
+import { arguments } from std.console
+
 value Tally {
   n: Int
 }
@@ -30,25 +32,21 @@ fn pick(wide: Bool, numbers: List<Int>): List<Tally> = {
   [Tally { n: 1 }]
 }
 
-service Check {
-  calls { Arguments }
-
-  fn run(): Result<Unit, WrongAnswer> = {
-    let numbers: List<Int> where Length(0, 64) = []
-    loop (let i where Range(0, 39)) {
-      set numbers = numbers.add(i)
-    }
-    let tallies = numbers.map(i -> Tally { n: i })
-    check(tallies.length() == 40 && tallies.sum(t -> t.n) == 780)?
-    let picked = pick(Arguments.all().length() < 100, numbers)
-    check(picked.length() == 40)?
-    let board = Board { tallies: numbers.take(20).map(i -> Tally { n: i }) }
-    check(board.tallies.length() == 20)?
-    check(total(numbers.take(3).map(i -> Tally { n: i })) == 3)?
-    let large = numbers.map(i -> Tally { n: i }).filter(t -> t.n > 9)
-    check(large.length() == 30)?
-    let groups = numbers.map(i -> Tally { n: i }).split(t -> t.n % 10 == 0)
-    check(groups.length() == 5)?
-    check(numbers.map(i -> Tally { n: i }) == tallies)
+fn run(): Result<Unit, WrongAnswer> = {
+  let mut numbers: List<Int> where Length(0, 64) = []
+  loop (let i where Range(0, 39)) {
+    numbers = numbers.add(i)
   }
+  let tallies = numbers.map(i -> Tally { n: i })
+  check(tallies.length() == 40 && tallies.sum(t -> t.n) == 780)?
+  let picked = pick(arguments().length() < 100, numbers)
+  check(picked.length() == 40)?
+  let board = Board { tallies: numbers.take(20).map(i -> Tally { n: i }) }
+  check(board.tallies.length() == 20)?
+  check(total(numbers.take(3).map(i -> Tally { n: i })) == 3)?
+  let large = numbers.map(i -> Tally { n: i }).filter(t -> t.n > 9)
+  check(large.length() == 30)?
+  let groups = numbers.map(i -> Tally { n: i }).split(t -> t.n % 10 == 0)
+  check(groups.length() == 5)?
+  check(numbers.map(i -> Tally { n: i }) == tallies)
 }

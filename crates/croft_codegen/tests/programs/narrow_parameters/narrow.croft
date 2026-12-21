@@ -8,6 +8,7 @@
 // arguments, so they're only known while running.
 module narrow
 import { to_int } from std.text
+import { arguments, print } from std.console
 
 // Given a number from the arguments, so it's checked when it starts and
 // then copied into a byte.
@@ -26,39 +27,35 @@ fn doubled(n: Int where Range(0, 255)): Int = n * 2
 // program rather than pass as 1.
 fn stepped(n: Int where Range(0, 1000)): Int = n * 30
 
-service Start {
-  fn run(): Unit {
-    calls { Arguments, Console }
-  } = {
-    let given = Arguments.all()
-    let operation = given.first().unwrap_or("")
-    let a = given.get(1).unwrap_or("0").to_int().unwrap_or(0)
-    if operation == "next" {
-      Console.print(next_byte(a * 2).to_string())
+fn run(): Unit = {
+  let given = arguments()
+  let operation = given.first().unwrap_or("")
+  let a = given.get(1).unwrap_or("0").to_int().unwrap_or(0)
+  if operation == "next" {
+    print(next_byte(a * 2).to_string())
+  }
+  if operation == "sums" {
+    let mut total = 0
+    loop (let i where Range(-100, 100)) {
+      total = total + scaled(i)
     }
-    if operation == "sums" {
-      let total = 0
-      loop (let i where Range(-100, 100)) {
-        set total = total + scaled(i)
-      }
-      let bytes = 0
-      loop (let b where Range(0, 255)) {
-        set bytes = bytes + doubled(b)
-      }
-      Console.print("{total} {bytes} {scaled(a % 101)}")
+    let mut bytes = 0
+    loop (let b where Range(0, 255)) {
+      bytes = bytes + doubled(b)
     }
-    if operation == "step" {
-      Console.print(stepped(a).to_string())
+    print("{total} {bytes} {scaled(a % 101)}")
+  }
+  if operation == "step" {
+    print(stepped(a).to_string())
+  }
+  if operation == "lets" {
+    let mut kept: Int where Range(0, 2000) = 0
+    loop (let i where Range(0, 10)) {
+      let twice: Int where Range(0, 20) = i * 2
+      kept = twice * 100
     }
-    if operation == "lets" {
-      let kept: Int where Range(0, 2000) = 0
-      loop (let i where Range(0, 10)) {
-        let twice: Int where Range(0, 20) = i * 2
-        set kept = twice * 100
-      }
-      let more: Int where Range(0, 2000) = kept
-      set more = more + a
-      Console.print("{kept} {more}")
-    }
+    let mut more: Int where Range(0, 2000) = kept
+    more = more + a
+    print("{kept} {more}")
   }
 }

@@ -1,0 +1,6 @@
+module quayside
+
+import { Berth } from settings
+
+@adapter(settings.all)
+fn all(): List<Berth> = [Berth { name: "North" }, Berth { name: "Old quay" }]

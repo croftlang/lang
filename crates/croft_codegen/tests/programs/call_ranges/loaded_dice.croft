@@ -1,0 +1,9 @@
+module loaded_dice
+
+let mut turns: Int = 0
+
+@adapter(rolls.roll)
+fn roll(): Int where Range(1, 6) = {
+  turns = turns + 1
+  turns % 6 + 1
+}

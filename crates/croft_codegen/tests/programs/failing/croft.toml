@@ -2,4 +2,4 @@
 name = "failing"
 
 [target.test]
-main = "shop.Open.run"
+main = "shop.run"

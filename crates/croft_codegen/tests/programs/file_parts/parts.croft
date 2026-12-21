@@ -9,70 +9,66 @@
 // short.txt to it, and `write` and `append` put an `x` in it.
 module parts
 
-import { Files, FileError } from std.files
+import { FileError, append, copy, exists, read, read_part, rename, write } from std.files
 import { to_bytes, to_text } from std.text
+import { print } from std.console
 
 @export
-service Run {
-  @export
-  fn run(): Result<Unit, FileError> {
-    calls { Files, Console, Arguments }
-  } = {
-    let arguments = Arguments.all()
-    let operation = arguments.first().unwrap_or("size")
-    let path = arguments.last().unwrap_or("")
-    if operation == "size" {
-      let size = Files.size(path)?
-      Console.print(size.to_string())
+fn run(): Result<Unit, FileError> = {
+  let given_arguments = std.console.arguments()
+  let operation = given_arguments.first().unwrap_or("size")
+  let path = given_arguments.last().unwrap_or("")
+  if operation == "size" {
+    let size = std.files.size(path)?
+    print(size.to_string())
+  }
+  if operation == "part" {
+    let part = read_part(path, 6, 3)?
+    print(part.to_text())
+  }
+  if operation == "long" {
+    let part = read_part(path, 50, 100)?
+    print(part.length().to_string())
+  }
+  if operation == "past" {
+    let part = read_part(path, 100, 3)?
+    print(part.length().to_string())
+  }
+  if operation == "rename" {
+    rename(path, "moved.txt")?
+    print("renamed")
+  }
+  if operation == "rename_to" {
+    rename("short.txt", path)?
+    print("renamed")
+  }
+  if operation == "exists" {
+    let there = exists(path)
+    if there {
+      print("true")
     }
-    if operation == "part" {
-      let part = Files.read_part(path, 6, 3)?
-      Console.print(part.to_text())
+    if !there {
+      print("false")
     }
-    if operation == "long" {
-      let part = Files.read_part(path, 50, 100)?
-      Console.print(part.length().to_string())
-    }
-    if operation == "past" {
-      let part = Files.read_part(path, 100, 3)?
-      Console.print(part.length().to_string())
-    }
-    if operation == "rename" {
-      Files.rename(path, "moved.txt")?
-      Console.print("renamed")
-    }
-    if operation == "rename_to" {
-      Files.rename("short.txt", path)?
-      Console.print("renamed")
-    }
-    if operation == "exists" {
-      let there = Files.exists(path)
-      if there {
-        Console.print("true")
-      }
-      if !there {
-        Console.print("false")
-      }
-    }
-    if operation == "read" {
-      let data = Files.read(path, 64)?
-      Console.print(data.length().to_string())
-    }
-    if operation == "copy" {
-      Files.copy(path, "copied.txt")?
-      Console.print("copied")
-    }
-    if operation == "copy_to" {
-      Files.copy("short.txt", path)?
-      Console.print("copied")
-    }
-    if operation == "write" {
-      Files.write(path, "x".to_bytes())?
-      Console.print("written")
-    }
-    if operation == "append" {
-      Files.append(path, "x".to_bytes())?
-      Console.print("appended")
-    }
+  }
+  if operation == "read" {
+    let data = read(path, 64)?
+    print(data.length().to_string())
+  }
+  if operation == "copy" {
+    copy(path, "copied.txt")?
+    print("copied")
+  }
+  if operation == "copy_to" {
+    copy("short.txt", path)?
+    print("copied")
+  }
+  if operation == "write" {
+    write(path, "x".to_bytes())?
+    print("written")
+  }
+  if operation == "append" {
+    append(path, "x".to_bytes())?
+    print("appended")
   }
 }

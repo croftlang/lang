@@ -2,4 +2,4 @@
 name = "lambda_ranges"
 
 [target.test]
-main = "lambdas.Start.run"
+main = "lambdas.run"

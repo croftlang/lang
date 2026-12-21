@@ -2,4 +2,3 @@
 name = "long_text"
 
 [target.test]
-main = "Check.run"

@@ -2,7 +2,5 @@
 name = "services"
 
 [target.test]
-main = "Checks.run"
-
-[target.test.adapters]
-Tally = "CountingTally"
+main = "tests.run"
+adapters = ["counting_tally"]

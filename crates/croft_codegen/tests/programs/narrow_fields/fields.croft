@@ -6,6 +6,7 @@
 module shapes
 
 import { to_int } from std.text
+import { arguments } from std.console
 
 value Pos {
   x: Int
@@ -25,36 +26,32 @@ value Board {
 
 fn height(pos: Pos): Int = pos.y
 
-service Start {
-  fn run(): Unit {
-    calls { Arguments }
-  } = {
-    let given = Arguments.all()
-    let chosen = given.first().unwrap_or("")
-    let more = given.length() - 1
-    let small = 356 + more
-    let large = 65636 + more
-    let base = Pos { x: 1, y: 2 }
-    let board = Board { points: 0, pieces: [] }
+fn run(): Unit = {
+  let given = arguments()
+  let chosen = given.first().unwrap_or("")
+  let more = given.length() - 1
+  let small = 356 + more
+  let large = 65636 + more
+  let base = Pos { x: 1, y: 2 }
+  let board = Board { points: 0, pieces: [] }
 
-    if chosen == "literal" {
-      let high = height(Pos { x: 1, y: small })
-    }
-    if chosen == "with" {
-      let high = height(base with { y: small })
-    }
-    if chosen == "single" {
-      let level = Level(large).value
-    }
-    if chosen == "board" {
-      let opened = Board { points: small, pieces: [] }
-    }
-    if chosen == "board_with" {
-      let added = board with { points: board.points + small }
-    }
-    if chosen == "piece" {
-      let placed = board with { pieces: board.pieces + [Piece { size: small }] }
-    }
-    Unit
+  if chosen == "literal" {
+    let high = height(Pos { x: 1, y: small })
   }
+  if chosen == "with" {
+    let high = height(base with { y: small })
+  }
+  if chosen == "single" {
+    let level = Level(large).value
+  }
+  if chosen == "board" {
+    let opened = Board { points: small, pieces: [] }
+  }
+  if chosen == "board_with" {
+    let added = board with { points: board.points + small }
+  }
+  if chosen == "piece" {
+    let placed = board with { pieces: board.pieces + [Piece { size: small }] }
+  }
+  Unit
 }

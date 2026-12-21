@@ -4,4 +4,4 @@ name = "large_results"
 # A desktop target, so lengths have 32 bits and values over 64 KiB are kept
 # in static storage.
 [target.test]
-main = "Check.run"
+main = "kept.run"

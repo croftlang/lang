@@ -21,27 +21,25 @@ fn no_numbers(): List<Int> where Length(0, 120) = []
 
 fn no_words(): List<String> where Length(0, 8) = []
 
-service Check {
-  fn run(): Result<Unit, WrongAnswer> = {
-    let numbers: List<Int> where Length(0, 120) = no_numbers()
-    loop (let i where Range(0, 99)) {
-      set numbers = numbers.add(i * 2)
-    }
-    check(numbers.length() == 100 && numbers.get(99) == Some(198))?
-    // From the list itself: its own items, and itself.
-    set numbers = numbers.add(numbers.length())
-    set numbers = numbers + [numbers.first().unwrap_or(7), 5]
-    check(numbers.length() == 103 && numbers.drop(100) == [100, 0, 5])?
-    let words: List<String> where Length(0, 8) = no_words()
-    set words = words.add("up")
-    set words = words + ["the", "hill"]
-    set words = words + words
-    check(words == ["up", "the", "hill", "up", "the", "hill"])?
-    set words = words + words.take(2).reverse()
-    check(words.length() == 8 && words.drop(6) == ["the", "up"])?
-    let bag = Bag { names: ["rope"] }
-    set bag = bag with { names: bag.names.add("lamp") }
-    set bag = bag with { names: bag.names + ["lamp".to_upper()] }
-    check(bag.names == ["rope", "lamp", "LAMP"])
+fn main(): Result<Unit, WrongAnswer> = {
+  let mut numbers: List<Int> where Length(0, 120) = no_numbers()
+  loop (let i where Range(0, 99)) {
+    numbers = numbers.add(i * 2)
   }
+  check(numbers.length() == 100 && numbers.get(99) == Some(198))?
+  // From the list itself: its own items, and itself.
+  numbers = numbers.add(numbers.length())
+  numbers = numbers + [numbers.first().unwrap_or(7), 5]
+  check(numbers.length() == 103 && numbers.drop(100) == [100, 0, 5])?
+  let mut words: List<String> where Length(0, 8) = no_words()
+  words = words.add("up")
+  words = words + ["the", "hill"]
+  words = words + words
+  check(words == ["up", "the", "hill", "up", "the", "hill"])?
+  words = words + words.take(2).reverse()
+  check(words.length() == 8 && words.drop(6) == ["the", "up"])?
+  let mut bag = Bag { names: ["rope"] }
+  bag = bag with { names: bag.names.add("lamp") }
+  bag = bag with { names: bag.names + ["lamp".to_upper()] }
+  check(bag.names == ["rope", "lamp", "LAMP"])
 }

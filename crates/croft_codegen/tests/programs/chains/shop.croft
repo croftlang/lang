@@ -5,7 +5,7 @@
 // a narrow type, and its name is a string, passed as a view.
 module shop
 
-import { Console } from std.console
+import { print } from std.console
 
 error WrongAnswer
 error Refused
@@ -16,10 +16,14 @@ value Order {
   notes: Int where Range(0, 10) = 0
 }
 
-signature Finish(order: Order): Result<Int, Refused>
-signature Step(order: Order, next: Next<Finish>): Result<Int, Refused>
-signature Scale(name: String, grams: Int where Range(0, 1000)): Int
-signature Weigh(name: String, grams: Int where Range(0, 1000), next: Next<Scale>): Int
+@signature
+fn Finish(order: Order): Result<Int, Refused>
+@signature
+fn Step(order: Order, next: Next<Finish>): Result<Int, Refused>
+@signature
+fn Scale(name: String, grams: Int where Range(0, 1000)): Int
+@signature
+fn Weigh(name: String, grams: Int where Range(0, 1000), next: Next<Scale>): Int
 
 value Till {
   steps: List<Step> where Length(0, 4)
@@ -71,24 +75,20 @@ fn scale(name: String, grams: Int where Range(0, 1000)): Int = name.length() + g
 
 const STEPS: List<Step> where Length(0, 4) = [refuse_krakens, noted, doubled]
 
-service Start {
-  fn run(): Result<Unit, WrongAnswer> {
-    calls { Console }
-  } = {
-    check(STEPS.run(Order { item: "lamp", quantity: 2 }, price) == Ok(14))?
-    check(STEPS.run(Order { item: "kraken" }, price) == Err(Refused))?
+fn run(): Result<Unit, WrongAnswer> = {
+  check(STEPS.run(Order { item: "lamp", quantity: 2 }, price) == Ok(14))?
+  check(STEPS.run(Order { item: "kraken" }, price) == Err(Refused))?
 
-    let till = Till { steps: [noted_twice, (order, next) -> next(order with { quantity: 5 }), by_till] }
-    check(ring_up(till, Order { item: "rope" }) == Ok(17))?
-    check(ring_up(Till { steps: [] }, Order { item: "rope" }) == Ok(3))?
+  let till = Till { steps: [noted_twice, (order, next) -> next(order with { quantity: 5 }), by_till] }
+  check(ring_up(till, Order { item: "rope" }) == Ok(17))?
+  check(ring_up(Till { steps: [] }, Order { item: "rope" }) == Ok(3))?
 
-    let finish: Finish = order -> Ok(100)
-    check(STEPS.run(Order { item: "sail" }, finish) == Ok(200))?
+  let finish: Finish = order -> Ok(100)
+  check(STEPS.run(Order { item: "sail" }, finish) == Ok(200))?
 
-    let weighing: List<Weigh> where Length(0, 2) = [heavier, heavier]
-    check(weighing.run("flour", 400, scale) == 107)?
+  let weighing: List<Weigh> where Length(0, 2) = [heavier, heavier]
+  check(weighing.run("flour", 400, scale) == 107)?
 
-    Console.print("Every chain ran as it should")
-    Ok(Unit)
-  }
+  print("Every chain ran as it should")
+  Ok(Unit)
 }

@@ -2,4 +2,4 @@
 name = "std_type_arguments"
 
 [target.test]
-main = "program.Start.run"
+main = "program.run"

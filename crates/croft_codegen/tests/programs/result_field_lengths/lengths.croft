@@ -7,6 +7,7 @@
 module lengths
 
 import { Map, Set } from std.collections
+import { arguments, print } from std.console
 
 // A result with room for two numbers, grown past it.
 fn grow(numbers: List<Int> where Length(0, 2), number: Int): List<Int> where Length(0, 2) =
@@ -35,12 +36,9 @@ fn count_three(number: Int): Int = {
 }
 
 // A service's result, grown in a block after a `let` of its own.
-service Gather {
-  @export
-  fn run(number: Int): List<Int> where Length(0, 2) = {
-    let first = [number]
-    first.add(number).add(number)
-  }
+fn gather_run(number: Int): List<Int> where Length(0, 2) = {
+  let first = [number]
+  first.add(number).add(number)
 }
 
 value Kit {
@@ -51,96 +49,78 @@ value Tray {
   items: List<Int> where Length(0, 1)
 }
 
-port Shelf {
-  fn put(number: Int): Int
-  fn replace(numbers: List<Int> where Length(0, 2)): Int
-  fn fill(number: Int): Int
-}
+@export
+@port
+fn put(number: Int): Int
 
-adapter ListShelf for Shelf {
-  items: List<Int> where Length(0, 2) = []
-  latest: List<Int> where Length(0, 1) = []
+@export
+@port
+fn replace(numbers: List<Int> where Length(0, 2)): Int
 
-  fn put(number) = {
-    set items = items.add(number)
-    items.length()
+@export
+@port
+fn fill(number: Int): Int
+
+fn start_run(): Unit = {
+  let chosen = arguments()
+  let count = chosen.length()
+  let two = [count, count + 1]
+  let kit = Kit { items: two }
+  if chosen.contains("result") {
+    print(grow(two, count).length().to_string())
   }
-
-  fn replace(numbers) = {
-    set latest = numbers
-    latest.length()
+  if chosen.contains("copy") {
+    print(single(two).length().to_string())
   }
-
-  fn fill(number) = {
-    set items = [number, number, number]
-    items.length()
+  if chosen.contains("set") {
+    print(widen([count, count + 1], count + 2).items().length().to_string())
   }
-}
-
-service Start {
-  fn run(): Unit {
-    calls { Arguments, Console, Shelf }
-  } = {
-    let chosen = Arguments.all()
-    let count = chosen.length()
-    let two = [count, count + 1]
-    let kit = Kit { items: two }
-    if chosen.contains("result") {
-      Console.print(grow(two, count).length().to_string())
-    }
-    if chosen.contains("copy") {
-      Console.print(single(two).length().to_string())
-    }
-    if chosen.contains("set") {
-      Console.print(widen([count, count + 1], count + 2).items().length().to_string())
-    }
-    if chosen.contains("map") {
-      Console.print(mark([count: 1, count + 1: 2], count + 2).length().to_string())
-    }
-    if chosen.contains("service") {
-      Console.print(Gather.run(count).length().to_string())
-    }
-    if chosen.contains("plain") {
-      Console.print(total(two, count).to_string())
-    }
-    if chosen.contains("field") {
-      Console.print(Kit { items: two.add(count) }.items.length().to_string())
-    }
-    if chosen.contains("with") {
-      let grown = kit with { items: kit.items.add(count) }
-      Console.print(grown.items.length().to_string())
-    }
-    if chosen.contains("tray") {
-      Console.print(Tray { items: two }.items.length().to_string())
-    }
-    if chosen.contains("adapter") {
-      Shelf.put(count)
-      Shelf.put(count)
-      Console.print(Shelf.put(count).to_string())
-    }
-    if chosen.contains("latest") {
-      Console.print(Shelf.replace(two).to_string())
-    }
-    if chosen.contains("literal") {
-      Console.print(Kit { items: [count, count, count] }.items.length().to_string())
-    }
-    if chosen.contains("literal_with") {
-      let filled = kit with { items: [count, count, count] }
-      Console.print(filled.items.length().to_string())
-    }
-    if chosen.contains("literal_adapter") {
-      Console.print(Shelf.fill(count).to_string())
-    }
-    if chosen.contains("literal_result") {
-      Console.print(three(count).length().to_string())
-    }
-    if chosen.contains("literal_let") {
-      Console.print(count_three(count).to_string())
-    }
-    if chosen.contains("literal_plain") {
-      let grid: List<List<Int>> where Length(0, 2), each Length(0, 2) = [[count, count, count]]
-      Console.print(grid.length().to_string())
-    }
-    Unit
+  if chosen.contains("map") {
+    print(mark([count: 1, count + 1: 2], count + 2).length().to_string())
   }
+  if chosen.contains("service") {
+    print(gather_run(count).length().to_string())
+  }
+  if chosen.contains("plain") {
+    print(total(two, count).to_string())
+  }
+  if chosen.contains("field") {
+    print(Kit { items: two.add(count) }.items.length().to_string())
+  }
+  if chosen.contains("with") {
+    let grown = kit with { items: kit.items.add(count) }
+    print(grown.items.length().to_string())
+  }
+  if chosen.contains("tray") {
+    print(Tray { items: two }.items.length().to_string())
+  }
+  if chosen.contains("adapter") {
+    put(count)
+    put(count)
+    print(put(count).to_string())
+  }
+  if chosen.contains("latest") {
+    print(replace(two).to_string())
+  }
+  if chosen.contains("literal") {
+    print(Kit { items: [count, count, count] }.items.length().to_string())
+  }
+  if chosen.contains("literal_with") {
+    let filled = kit with { items: [count, count, count] }
+    print(filled.items.length().to_string())
+  }
+  if chosen.contains("literal_adapter") {
+    print(fill(count).to_string())
+  }
+  if chosen.contains("literal_result") {
+    print(three(count).length().to_string())
+  }
+  if chosen.contains("literal_let") {
+    print(count_three(count).to_string())
+  }
+  if chosen.contains("literal_plain") {
+    let grid: List<List<Int>> where Length(0, 2), each Length(0, 2) = [[count, count, count]]
+    print(grid.length().to_string())
+  }
+  Unit
 }

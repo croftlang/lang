@@ -19,10 +19,8 @@ fn check(holds: Bool): Result<Unit, WrongAnswer> = {
 
 fn few(numbers: List<Int> where Length(0, 4)): Int = numbers.length()
 
-service Check {
-  fn run(): Result<Unit, WrongAnswer> = {
-    let seen: Set<Int> = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
-    let items = seen.items()
-    check(few([1, 2]) == 2 && items.length() == 12 && items.sum(i -> i) == 66)
-  }
+fn run(): Result<Unit, WrongAnswer> = {
+  let seen: Set<Int> = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+  let items = seen.items()
+  check(few([1, 2]) == 2 && items.length() == 12 && items.sum(i -> i) == 66)
 }

@@ -5,28 +5,24 @@
 module echo
 
 import { to_int } from std.text
+import { arguments, exit, print, print_error, read_line } from std.console
 
 @export
-service Repeat {
-  @export
-  fn run(): Unit {
-    calls { Console, Arguments, Process }
-  } = {
-    loop {
-      match Console.read_line() {
-        Some(line) -> {
-          if line == "stop" {
-            Process.exit(Arguments.all().first().unwrap_or("0").to_int().unwrap_or(0))
-          }
-          if line.is_empty() {
-            Console.print_error("an empty line")
-          }
-          Console.print(line.length().to_string())
-          Console.print(line)
+fn run(): Unit = {
+  loop {
+    match read_line() {
+      Some(line) -> {
+        if line == "stop" {
+          exit(arguments().first().unwrap_or("0").to_int().unwrap_or(0))
         }
-        None -> break
+        if line.is_empty() {
+          print_error("an empty line")
+        }
+        print(line.length().to_string())
+        print(line)
       }
+      None -> break
     }
-    Console.print("the end")
   }
+  print("the end")
 }

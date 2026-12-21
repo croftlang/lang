@@ -2,7 +2,5 @@
 name = "folders"
 
 [target.test]
-main = "pages.Show.run"
-
-[target.test.adapters]
-Files = "StdioFiles"
+main = "pages.run"
+adapters = ["std.stdio_files"]

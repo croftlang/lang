@@ -2,4 +2,4 @@
 name = "format_codes"
 
 [target.test]
-main = "Check.run"
+main = "formatting.run"

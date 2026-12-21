@@ -5,6 +5,8 @@
 // on the arguments, so the C works it out while running.
 module game
 
+import { arguments } from std.console
+
 error WrongAnswer
 
 error Locked
@@ -145,46 +147,42 @@ fn bound(n: Int): Int = match outer(n) {
   Err(Outer(carried, tries)) -> at_of(carried.inner) + tries
 }
 
-service Start {
-  fn start(): Result<Unit, WrongAnswer> {
-    calls { Arguments }
-  } = {
-    let zero = Arguments.all().length()
+fn start(): Result<Unit, WrongAnswer> = {
+  let zero = arguments().length()
 
-    check(why(zero + 1) == 2)?
-    check(why(zero + 7) == 7)?
+  check(why(zero + 1) == 2)?
+  check(why(zero + 7) == 7)?
 
-    let held = carried(zero + 6)
-    check(held.inner.at == 6 && held.inner.reason == "gate" && held.note == 7)?
-    check(at_of(held.inner) == 6)?
+  let held = carried(zero + 6)
+  check(held.inner.at == 6 && held.inner.reason == "gate" && held.note == 7)?
+  check(at_of(held.inner) == 6)?
 
-    let moved = held with { inner: held.inner with { at: zero + 9 } }
-    check(moved.inner.at == 9 && moved.note == 7 && held.inner.at == 6)?
+  let moved = held with { inner: held.inner with { at: zero + 9 } }
+  check(moved.inner.at == 9 && moved.note == 7 && held.inner.at == 6)?
 
-    let wrapper = Wrapped { inner: Locked }
-    check(wrapper.inner == Locked)?
+  let wrapper = Wrapped { inner: Locked }
+  check(wrapper.inner == Locked)?
 
-    check(door_value(zero + 1) == 100)?
-    check(door_value(zero + 2) == 24)?
-    check(door_value(zero + 3) == 9000)?
-    check(door_value(zero + 4) == 4)?
+  check(door_value(zero + 1) == 100)?
+  check(door_value(zero + 2) == 24)?
+  check(door_value(zero + 3) == 9000)?
+  check(door_value(zero + 4) == 4)?
 
-    check(board_value(zero + 1) == 50)?
-    check(board_value(zero + 2) == 8)?
-    check(board_value(zero + 3) == 213)?
-    check(board_value(zero + 4) == 4)?
+  check(board_value(zero + 1) == 50)?
+  check(board_value(zero + 2) == 8)?
+  check(board_value(zero + 3) == 213)?
+  check(board_value(zero + 4) == 4)?
 
-    let deep = Outer { carried: held, tries: zero + 2 }
-    check(deep.carried.inner.at == 6 && deep.carried.note == 7 && deep.tries == 2)?
+  let deep = Outer { carried: held, tries: zero + 2 }
+  check(deep.carried.inner.at == 6 && deep.carried.note == 7 && deep.tries == 2)?
 
-    check(outer_value(zero + 1) == 563)?
-    check(outer_value(zero) == 0)?
-    check(bound(zero + 2) == 13)?
+  check(outer_value(zero + 1) == 563)?
+  check(outer_value(zero) == 0)?
+  check(bound(zero + 2) == 13)?
 
-    let passed = match inner_of(zero + 3) {
-      Ok(k) -> k
-      Err(Blocked(reason, at)) -> at + reason.length()
-    }
-    check(passed == 19)?
+  let passed = match inner_of(zero + 3) {
+    Ok(k) -> k
+    Err(Blocked(reason, at)) -> at + reason.length()
   }
+  check(passed == 19)?
 }

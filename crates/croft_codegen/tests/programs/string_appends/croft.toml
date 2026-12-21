@@ -2,8 +2,8 @@
 name = "string_appends"
 
 [target.test]
-main = "Check.run"
+main = "appending.check_run"
 
 # Strings grown past their room, chosen by the program's arguments.
 [target.grow]
-main = "Grow.run"
+main = "appending.grow_run"

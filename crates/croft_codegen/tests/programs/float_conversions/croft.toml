@@ -2,9 +2,9 @@
 name = "float_conversions"
 
 [target.test]
-main = "Check.run"
+main = "conversions.check_run"
 
 # Works out the method the arguments name on two numbers, such as `round 5 2`
 # for `(5.0 / 2.0).round()`, and prints the answer.
 [target.edges]
-main = "Edges.run"
+main = "conversions.edges_run"

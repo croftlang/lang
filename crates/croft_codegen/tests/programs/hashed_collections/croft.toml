@@ -2,8 +2,8 @@
 name = "hashed_collections"
 
 [target.test]
-main = "Check.run"
+main = "hashed.check_run"
 
 # A map given one more key than its Length allows.
 [target.full]
-main = "Overfill.run"
+main = "hashed.overfill_run"

@@ -24,14 +24,12 @@ fn check(right: Bool): Result<Unit, WrongValue> = {
 
 fn last(column: Int where Range(0, LAST_COLUMN)): Int = column
 
-service Check {
-  fn run(): Result<Unit, WrongValue> = {
-    check(COLUMNS == 32)?
-    check(LAST_COLUMN == 31)?
-    check(FAST)?
-    check(TITLE == "Spectrum")?
-    check(HIDDEN == 7)?
-    check(last(31) == 31)?
-    Ok(Unit)
-  }
+fn run(): Result<Unit, WrongValue> = {
+  check(COLUMNS == 32)?
+  check(LAST_COLUMN == 31)?
+  check(FAST)?
+  check(TITLE == "Spectrum")?
+  check(HIDDEN == 7)?
+  check(last(31) == 31)?
+  Ok(Unit)
 }

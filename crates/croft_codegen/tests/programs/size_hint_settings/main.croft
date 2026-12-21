@@ -3,30 +3,24 @@
 // adapter's literals.
 module settings
 
+import { print } from std.console
+
+@export
 value Berth {
   name: String
 }
 
-port Berths {
-  fn all(): List<Berth>
-}
-
-adapter Quayside for Berths {
-  fn all() = [Berth { name: "North" }, Berth { name: "Old quay" }]
-}
+@export
+@port
+fn all(): List<Berth>
 
 value Harbour {
   name: String
 }
 
-@export
-service Start {
-  fn run(): Unit {
-    calls { Berths, Console }
-  } = {
-    let harbour = Harbour { name: "Leith" }
-    let berths = Berths.all()
-    Console.print(berths.get(1).map(berth -> berth.name).unwrap_or("none"))
-    Console.print(harbour.name)
-  }
+fn run(): Unit = {
+  let harbour = Harbour { name: "Leith" }
+  let berths = all()
+  print(berths.get(1).map(berth -> berth.name).unwrap_or("none"))
+  print(harbour.name)
 }

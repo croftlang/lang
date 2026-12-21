@@ -1,0 +1,7 @@
+module native_lamp
+
+@adapter(lamps.light)
+fn light(level: Int where Range(0, 9)): Int = native lamp_light(level)
+
+@adapter(lamps.dim)
+fn dim(level: Int where Range(0, 9)): Int = native lamp_dim(level)

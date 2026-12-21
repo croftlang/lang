@@ -9,6 +9,8 @@
 // running.
 module tiles
 
+import { arguments } from std.console
+
 error WrongAnswer
 
 enum Low { A, B }
@@ -273,88 +275,84 @@ fn check(ok: Bool): Result<Unit, WrongAnswer> = {
   Err(WrongAnswer)
 }
 
-service Start {
-  fn run(): Result<Unit, WrongAnswer> {
-    calls { Arguments }
-  } = {
-    let zero = Arguments.all().length()
-    let one = zero + 1
+fn run(): Result<Unit, WrongAnswer> = {
+  let zero = arguments().length()
+  let one = zero + 1
 
-    // A result.
-    check(name(as_tile(zero)) == "A")?
-    check(name(as_tile(one)) == "B")?
+  // A result.
+  check(name(as_tile(zero)) == "A")?
+  check(name(as_tile(one)) == "B")?
 
-    check(name(guarded(zero)) == "B")?
-    check(name(guarded(one)) == "X")?
+  check(name(guarded(zero)) == "B")?
+  check(name(guarded(one)) == "X")?
 
-    // An argument.
-    check(name(low(one)) == "B")?
-    check(name(high(zero)) == "C")?
-    check(name(Low.A) == "A")?
+  // An argument.
+  check(name(low(one)) == "B")?
+  check(name(high(zero)) == "C")?
+  check(name(Low.A) == "A")?
 
-    // A `let` with the including type.
-    let kept: Tile = low(one)
-    check(name(kept) == "B")?
+  // A `let` with the including type.
+  let kept: Tile = low(one)
+  check(name(kept) == "B")?
 
-    // A field.
-    let cell = Cell { tile: high(one) }
-    check(name(cell.tile) == "D")?
+  // A field.
+  let cell = Cell { tile: high(one) }
+  check(name(cell.tile) == "D")?
 
-    // A list item.
-    let tiles: List<Tile> = [Tile.X, low(zero), high(one)]
-    check(second(tiles) == "A")?
-    check(second([low(one), high(zero)]) == "C")?
+  // A list item.
+  let tiles: List<Tile> = [Tile.X, low(zero), high(one)]
+  check(second(tiles) == "A")?
+  check(second([low(one), high(zero)]) == "C")?
 
-    // A `match` arm.
-    check(name(picked(zero)) == "A")?
-    check(name(picked(one)) == "D")?
+  // A `match` arm.
+  check(name(picked(zero)) == "A")?
+  check(name(picked(one)) == "D")?
 
-    // `Some` and `Ok`.
-    check(maybe_name(one) == "B")?
-    check(found_name(zero) == "C")?
+  // `Some` and `Ok`.
+  check(maybe_name(one) == "B")?
+  check(found_name(zero) == "C")?
 
-    // `==` either way round.
-    check(kept == low(one))?
-    check(low(one) == kept)?
-    check(Tile.X != low(zero))?
-    check(low(zero) != Tile.X)?
+  // `==` either way round.
+  check(kept == low(one))?
+  check(low(one) == kept)?
+  check(Tile.X != low(zero))?
+  check(low(zero) != Tile.X)?
 
-    // Through an enum that includes it.
-    check(ground(as_ground(zero)) == "A")?
-    check(ground(low(one)) == "B")?
-    check(ground(as_tile(one)) == "B")?
+  // Through an enum that includes it.
+  check(ground(as_ground(zero)) == "A")?
+  check(ground(low(one)) == "B")?
+  check(ground(as_tile(one)) == "B")?
 
-    // An enum with no variants of its own, numbered in another order.
-    check(name(from_mixed(zero)) == "A")?
-    check(name(from_mixed(one)) == "B")?
-    check(name(from_mixed(one + 1)) == "C")?
-    check(name(from_mixed(one + 2)) == "D")?
+  // An enum with no variants of its own, numbered in another order.
+  check(name(from_mixed(zero)) == "A")?
+  check(name(from_mixed(one)) == "B")?
+  check(name(from_mixed(one + 1)) == "C")?
+  check(name(from_mixed(one + 2)) == "D")?
 
-    // Variants with fields keep them.
-    check(worth(loot(zero)) == 1)?
-    check(worth(loot(one + 2)) == 30)?
-    check(worth(Loot.Gem(name: "ruby")) == 4)?
+  // Variants with fields keep them.
+  check(worth(loot(zero)) == 1)?
+  check(worth(loot(one + 2)) == 30)?
+  check(worth(Loot.Gem(name: "ruby")) == 4)?
 
-    // Variants with no fields, in an enum whose variants have them.
-    check(drawn(drawing(zero)) == "Dot")?
-    check(drawn(drawing(one)) == "Line")?
+  // Variants with no fields, in an enum whose variants have them.
+  check(drawn(drawing(zero)) == "Dot")?
+  check(drawn(drawing(one)) == "Line")?
 
-    // An error enum's own variant, passed up through one that includes it.
-    check(failed(one) == "Closed")?
-    check(failed(one + 1) == "Locked")?
-    check(failed(one + 2) == "Broken")?
-    check(failed(one + 3) == "ok")?
-    check(inner_closed(one) == "Closed")?
+  // An error enum's own variant, passed up through one that includes it.
+  check(failed(one) == "Closed")?
+  check(failed(one + 1) == "Locked")?
+  check(failed(one + 2) == "Broken")?
+  check(failed(one + 3) == "ok")?
+  check(inner_closed(one) == "Closed")?
 
-    // A plain enum's value, passed up as an error.
-    check(what(one) == 1)?
-    check(what(one + 1) == 20)?
-    check(what(one + 2) == 3)?
-    check(what(one + 3) == 400)?
-    check(how_bad(one) == 1)?
-    check(how_bad(one + 1) == 20)?
-    check(how_bad(one + 2) == 3)?
-    check(how_bad(one + 3) == 4)?
-    check(how_bad(one + 4) == 500)?
-  }
+  // A plain enum's value, passed up as an error.
+  check(what(one) == 1)?
+  check(what(one + 1) == 20)?
+  check(what(one + 2) == 3)?
+  check(what(one + 3) == 400)?
+  check(how_bad(one) == 1)?
+  check(how_bad(one + 1) == 20)?
+  check(how_bad(one + 2) == 3)?
+  check(how_bad(one + 3) == 4)?
+  check(how_bad(one + 4) == 500)?
 }

@@ -2,4 +2,4 @@
 name = "escaped_text"
 
 [target.test]
-main = "program.Start.run"
+main = "program.run"

@@ -8,18 +8,9 @@ module rolls
 
 error WrongAnswer
 
-port Dice {
-  fn roll(): Int where Range(1, 6)
-}
-
-adapter LoadedDice for Dice {
-  turns: Int = 0
-
-  fn roll() = {
-    set turns = turns + 1
-    turns % 6 + 1
-  }
-}
+@export
+@port
+fn roll(): Int where Range(1, 6)
 
 fn steps(): Int where Range(1, 4) = 3
 
@@ -30,35 +21,31 @@ fn check(holds: Bool): Result<Unit, WrongAnswer> = {
   Err(WrongAnswer)
 }
 
-service Check {
-  calls { Dice }
+fn run(): Result<Unit, WrongAnswer> = {
+  let rolled = roll()
+  let walked = steps()
+  let far = rolled * walked * 1000000
+  check(far == 6000000)?
 
-  fn run(): Result<Unit, WrongAnswer> = {
-    let rolled = Dice.roll()
-    let walked = steps()
-    let far = rolled * walked * 1000000
-    check(far == 6000000)?
+  // Set past the `Range` of the call it was given.
+  let mut moved = roll()
+  moved = moved * 100000000
+  check(moved == 300000000)?
 
-    // Set past the `Range` of the call it was given.
-    let moved = Dice.roll()
-    set moved = moved * 100000000
-    check(moved == 300000000)?
-
-    // Every number the roll can be has an arm.
-    let face = Dice.roll()
-    let points = match face {
-      1 -> 10
-      2 -> 20
-      3 -> 30
-      4 -> 40
-      5 -> 50
-      6 -> 60
-    }
-    let turn = match face % 3 {
-      0 -> 30
-      1 -> 10
-      2 -> 20
-    }
-    check(points == 40 && turn == 10)
+  // Every number the roll can be has an arm.
+  let face = roll()
+  let points = match face {
+    1 -> 10
+    2 -> 20
+    3 -> 30
+    4 -> 40
+    5 -> 50
+    6 -> 60
   }
+  let turn = match face % 3 {
+    0 -> 30
+    1 -> 10
+    2 -> 20
+  }
+  check(points == 40 && turn == 10)
 }

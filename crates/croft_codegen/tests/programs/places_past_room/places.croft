@@ -4,6 +4,8 @@
 // build that reads an array past its end, even in code that never runs.
 module places
 
+import { arguments } from std.console
+
 error WrongAnswer
 
 value Shelf {
@@ -31,33 +33,28 @@ fn dropped_below(items: List<Int> where Length(0, 10)): List<Int> = items.drop(-
 
 fn taken_below(items: List<Int> where Length(0, 10)): List<Int> = items.take(-1)
 
-service Check {
-  // A counter whose `Range` is past the room.
-  fn counted(items: List<Int> where Length(0, 10)): Int = {
-    let sum = 0
-    loop (let i where Range(10, 12)) {
-      set sum = sum + items.get(i).unwrap_or(100)
-    }
-    sum
+// A counter whose `Range` is past the room.
+fn counted(items: List<Int> where Length(0, 10)): Int = {
+  let mut sum = 0
+  loop (let i where Range(10, 12)) {
+    sum = sum + items.get(i).unwrap_or(100)
   }
+  sum
+}
 
-  // A place worked out from a port's answer, which is still asked.
-  fn asked(items: List<Int> where Length(0, 10)): Int {
-    calls { Arguments }
-  } = items.get(Arguments.all().length() + 10).unwrap_or(-4)
+// A place worked out from a port's answer, which is still asked.
+@io
+fn asked(items: List<Int> where Length(0, 10)): Int = items.get(arguments().length() + 10).unwrap_or(-4)
 
-  fn run(): Result<Unit, WrongAnswer> {
-    calls { Arguments }
-  } = {
-    let full = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-    check(past(full) == -1)?
-    check(far_past(full) == -2)?
-    check(below(full) == -3)?
-    check(on_shelf(Shelf { items: full }))?
-    check(counted(full) == 300)?
-    check(asked(full) == -4)?
-    check(dropped(full).is_empty())?
-    check(dropped_below(full) == full)?
-    check(taken_below(full).is_empty())
-  }
+fn run(): Result<Unit, WrongAnswer> = {
+  let full = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+  check(past(full) == -1)?
+  check(far_past(full) == -2)?
+  check(below(full) == -3)?
+  check(on_shelf(Shelf { items: full }))?
+  check(counted(full) == 300)?
+  check(asked(full) == -4)?
+  check(dropped(full).is_empty())?
+  check(dropped_below(full) == full)?
+  check(taken_below(full).is_empty())
 }

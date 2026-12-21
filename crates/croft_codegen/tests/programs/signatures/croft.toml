@@ -2,4 +2,4 @@
 name = "signatures"
 
 [target.test]
-main = "Start.run"
+main = "ferries.run"

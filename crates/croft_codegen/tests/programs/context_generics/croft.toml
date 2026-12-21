@@ -2,4 +2,4 @@
 name = "context_generics"
 
 [target.test]
-main = "program.Start.run"
+main = "program.run"

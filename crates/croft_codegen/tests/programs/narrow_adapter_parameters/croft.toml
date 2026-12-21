@@ -2,7 +2,5 @@
 name = "narrow_adapter_parameters"
 
 [target.test]
-main = "plotting.Start.run"
-
-[target.test.adapters]
-Plotter = "CroftPlotter"
+main = "plotting.run"
+adapters = ["croft_plotter"]

@@ -40,19 +40,17 @@ fn check(ok: Bool): Result<Unit, WrongAnswer> = {
   Err(WrongAnswer)
 }
 
-service Check {
-  fn run(): Result<Unit, WrongAnswer> = {
-    let start = begin()
-    check(start.has_lamp && start.met_keeper && !start.has_key && !start.won)?
-    let found = find(start, true)
-    check(found.has_key && found.saw_ship && found.has_lamp && found.score == 10)?
-    check(found != start && found == found)?
-    let loaded = finish(found)
-    check(loaded.won && !loaded.has_key && loaded.saw_ship && loaded.has_lamp)?
-    check(loaded.met_keeper && !loaded.fed_cat && loaded.score == 10)?
-    let door = Door { open: false, locked: true, painted: true }
-    let opened = door with { open: true, locked: false }
-    check(opened.open && !opened.locked && opened.painted)?
-    check([door, opened].count(d -> d.open) == 1)
-  }
+fn run(): Result<Unit, WrongAnswer> = {
+  let start = begin()
+  check(start.has_lamp && start.met_keeper && !start.has_key && !start.won)?
+  let found = find(start, true)
+  check(found.has_key && found.saw_ship && found.has_lamp && found.score == 10)?
+  check(found != start && found == found)?
+  let loaded = finish(found)
+  check(loaded.won && !loaded.has_key && loaded.saw_ship && loaded.has_lamp)?
+  check(loaded.met_keeper && !loaded.fed_cat && loaded.score == 10)?
+  let door = Door { open: false, locked: true, painted: true }
+  let opened = door with { open: true, locked: false }
+  check(opened.open && !opened.locked && opened.painted)?
+  check([door, opened].count(d -> d.open) == 1)
 }

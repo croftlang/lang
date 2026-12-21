@@ -6,6 +6,7 @@
 module names
 
 import { to_upper } from std.text
+import { arguments } from std.console
 
 constraint Under(int: Int, máximo: Int) = int < máximo
 constraint Loud(char: String) = char == char.to_upper()
@@ -75,19 +76,9 @@ fn turn(box: Box, for: Int where Range(0, 99)): Box = {
   box with { int: turned.for, do: true, return: Kind.Café, año: box.año + for }
 }
 
-port Tally {
-  fn add_up(for: Int where Range(0, 9)): Int
-}
-
-adapter KeptTally for Tally {
-  int: Int where Range(0, 99) = 1
-  día: Int = 2
-
-  fn add_up(for) = {
-    set int = int + for
-    int + día
-  }
-}
+@export
+@port
+fn add_up(for: Int where Range(0, 9)): Int
 
 enum Failure {
   include WrongAnswer
@@ -122,37 +113,33 @@ fn broken(long: Int, día: Int): Result<Int, Broke> = {
   Ok(long + día)
 }
 
-service Check {
-  fn run(): Result<Unit, Failure> {
-    calls { Arguments, Tally }
-  } = {
-    let none = Arguments.all().length()
-    check(a(none) == 1 && a_(none) == 2 && café(none) == 3 && caf(none) == 4)?
-    let día = none + 8
-    let dia = none + 9
-    check(día == 8 && dia == 9)?
-    check(Tally.add_up(none + 3) == 6 && Tally.add_up(none + 1) == 7)?
-    let warm = Café { cups: none + 6, for: 1, día: "hoy" }
-    let cold = Caf { cups: none + 7 }
-    check(warm.cups == 6 && cold.cups == 7 && warm.for == 1)?
-    check(warm with { for: 2 } != warm && warm with { día: "hoy" } == warm)?
-    check(kind_number(Kind.Café) == 20 && kind_number(Kind.Caf) == 30)?
-    check(kind_number(Kind.Long(for: none + 1, día: 2)) == 3)?
-    let failed = match broken(none + 5, día) {
-      Ok(sum) -> 0
-      Err(error) -> error.long + error.día
-    }
-    check(failed == 0 && broken(none + 9, 2) == Err(Broke { long: 9, día: 2 }))?
-    let box = pack(none + 1)
-    check(box.int == 1 && box.char == 2 && box.static == "still")?
-    check(box.switch && !box.do && box.día == 8 && box.dia == 9)?
-    check(box.croft_flags == 10 && box.stdout == 11 && box.errno == 12)?
-    check(kind_number(box.return) == 11)?
-    debug(box)
-    let found = turn(box, none + 7)
-    check(found.int == 7 && found.do && found.return == Kind.Café)?
-    check(found != box && found.día == 8 && found.año == 20 && found.long == "LOUD")?
-    check(Under(none + 1, 2) && !Under(none + 2, 2) && Loud(box.long))?
-    Unit
+fn run(): Result<Unit, Failure> = {
+  let none = arguments().length()
+  check(a(none) == 1 && a_(none) == 2 && café(none) == 3 && caf(none) == 4)?
+  let día = none + 8
+  let dia = none + 9
+  check(día == 8 && dia == 9)?
+  check(add_up(none + 3) == 6 && add_up(none + 1) == 7)?
+  let warm = Café { cups: none + 6, for: 1, día: "hoy" }
+  let cold = Caf { cups: none + 7 }
+  check(warm.cups == 6 && cold.cups == 7 && warm.for == 1)?
+  check(warm with { for: 2 } != warm && warm with { día: "hoy" } == warm)?
+  check(kind_number(Kind.Café) == 20 && kind_number(Kind.Caf) == 30)?
+  check(kind_number(Kind.Long(for: none + 1, día: 2)) == 3)?
+  let failed = match broken(none + 5, día) {
+    Ok(sum) -> 0
+    Err(error) -> error.long + error.día
   }
+  check(failed == 0 && broken(none + 9, 2) == Err(Broke { long: 9, día: 2 }))?
+  let box = pack(none + 1)
+  check(box.int == 1 && box.char == 2 && box.static == "still")?
+  check(box.switch && !box.do && box.día == 8 && box.dia == 9)?
+  check(box.croft_flags == 10 && box.stdout == 11 && box.errno == 12)?
+  check(kind_number(box.return) == 11)?
+  debug(box)
+  let found = turn(box, none + 7)
+  check(found.int == 7 && found.do && found.return == Kind.Café)?
+  check(found != box && found.día == 8 && found.año == 20 && found.long == "LOUD")?
+  check(Under(none + 1, 2) && !Under(none + 2, 2) && Loud(box.long))?
+  Unit
 }

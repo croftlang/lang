@@ -3,6 +3,8 @@
 // comes from the program's arguments, so its size isn't known.
 module hints
 
+import { arguments, print } from std.console
+
 @export
 value Note {
   text: String
@@ -54,20 +56,15 @@ fn stop_for(n: Int): Stop = {
   Stop.Quay(name: "Leith")
 }
 
-@export
-service Start {
-  fn run(): Unit {
-    calls { Arguments, Console }
-  } = {
-    let all = Arguments.all()
-    let n = all.length()
-    let note = note_for(n, all.get(0).unwrap_or(""))
-    let stop = stop_for(n)
-    Console.print(note.text + note.title + note.route + summary(n))
-    Console.print(note.count.to_string())
-    match stop {
-      Stop.Quay(name) -> Console.print(name)
-      Stop.Anchorage -> Console.print("anchored")
-    }
+fn run(): Unit = {
+  let all = arguments()
+  let n = all.length()
+  let note = note_for(n, all.get(0).unwrap_or(""))
+  let stop = stop_for(n)
+  print(note.text + note.title + note.route + summary(n))
+  print(note.count.to_string())
+  match stop {
+    Stop.Quay(name) -> print(name)
+    Stop.Anchorage -> print("anchored")
   }
 }

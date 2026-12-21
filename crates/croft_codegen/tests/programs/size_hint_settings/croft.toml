@@ -2,12 +2,10 @@
 name = "size_hint_settings"
 
 [target.test]
-main = "Start.run"
+main = "settings.run"
 # Laid out as on the Z80, so the sizes the tests expect don't depend on the
 # machine running them.
 pointer_size = 2
 alignment = 1
 struct_alignment = 1
-
-[target.test.adapters]
-Berths = "Quayside"
+adapters = ["quayside"]

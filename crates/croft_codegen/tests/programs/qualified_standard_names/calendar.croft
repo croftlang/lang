@@ -33,17 +33,15 @@ fn check(ok: Bool): Result<Unit, WrongAnswer> = {
   Err(WrongAnswer)
 }
 
-service Check {
-  fn run(): Result<Unit, WrongAnswer> = {
-    let start = std.time.Date { year: 2024, month: 2, day: 28 }
-    let end: std.time.Date = after_february(2)
-    let prices: std.collections.Map<String, std.numbers.Decimal<2>> = ["tea": 1.25]
-    let seen: std.collections.Set<Int> = [1, 2, 3]
+fn run(): Result<Unit, WrongAnswer> = {
+  let start = std.time.Date { year: 2024, month: 2, day: 28 }
+  let end: std.time.Date = after_february(2)
+  let prices: std.collections.Map<String, std.numbers.Decimal<2>> = ["tea": 1.25]
+  let seen: std.collections.Set<Int> = [1, 2, 3]
 
-    check(end == std.time.Date { year: 2024, month: 3, day: 1 })?
-    check(std.time.days_between(start, end) == 2)?
-    check(std.time.is_leap_year(2024) && !std.time.is_leap_year(2100))?
-    check(is_missing(missing()) && code(std.files.NoRoom) == 2)?
-    check(prices.get("tea").unwrap_or(0) == 1.25 && seen.contains(2))
-  }
+  check(end == std.time.Date { year: 2024, month: 3, day: 1 })?
+  check(std.time.days_between(start, end) == 2)?
+  check(std.time.is_leap_year(2024) && !std.time.is_leap_year(2100))?
+  check(is_missing(missing()) && code(std.files.NoRoom) == 2)?
+  check(prices.get("tea").unwrap_or(0) == 1.25 && seen.contains(2))
 }

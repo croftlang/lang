@@ -2,21 +2,17 @@
 // through std.files and StdioFiles, with room for long names in each string.
 module pages
 
-import { Files, FileError } from std.files
+import { FileError, list } from std.files
+import { arguments, print } from std.console
 
 @export
-service Show {
-  @export
-  fn run(): Result<Unit, FileError> {
-    calls { Files, Console, Arguments }
-  } = {
-    let folder = Arguments.all().first().unwrap_or(".")
-    let names = Files.list(folder)?
-    loop (let index where Range(0, 15)) {
-      match names.get(index) {
-        Some(name) -> Console.print(name)
-        None -> Unit
-      }
+fn run(): Result<Unit, FileError> = {
+  let folder = arguments().first().unwrap_or(".")
+  let names = list(folder)?
+  loop (let index where Range(0, 15)) {
+    match names.get(index) {
+      Some(name) -> print(name)
+      None -> Unit
     }
   }
 }

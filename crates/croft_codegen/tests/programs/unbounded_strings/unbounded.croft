@@ -3,6 +3,7 @@
 module notes
 
 import { repeat } from std.text
+import { arguments } from std.console
 
 error WrongAnswer
 
@@ -26,26 +27,21 @@ fn check(ok: Bool): Result<Unit, WrongAnswer> = {
 fn size_of(given: String where Length(0, 300)): Int = given.length()
 
 @export
-service Check {
-  @export
-  fn run(): Result<Unit, WrongAnswer> {
-    calls { Arguments }
-  } = {
-    let chosen = Arguments.all()
-    let page = Page { text: "ab".repeat(chosen.length() * 100) }
-    check(page.text.length() == 200 && size_of(page.text) == 200)?
-    let note = Note { text: "01234567" }
-    check(note.text.length() == 8)?
-    if chosen.contains("long") {
-      let cut = Note { text: page.text }
-      check(cut.text.length() == 8)?
-    }
-    // A `let` that `set` changes keeps room for every value it's
-    // given, its inferred size: as long as the longest string here.
-    let kept = ""
-    if chosen.contains("set") {
-      set kept = "ab".repeat(chosen.length() * 9)
-      check(kept.length() == 18 * chosen.length())?
-    }
+fn run(): Result<Unit, WrongAnswer> = {
+  let chosen = arguments()
+  let page = Page { text: "ab".repeat(chosen.length() * 100) }
+  check(page.text.length() == 200 && size_of(page.text) == 200)?
+  let note = Note { text: "01234567" }
+  check(note.text.length() == 8)?
+  if chosen.contains("long") {
+    let cut = Note { text: page.text }
+    check(cut.text.length() == 8)?
+  }
+  // A `let` that `set` changes keeps room for every value it's
+  // given, its inferred size: as long as the longest string here.
+  let mut kept = ""
+  if chosen.contains("set") {
+    kept = "ab".repeat(chosen.length() * 9)
+    check(kept.length() == 18 * chosen.length())?
   }
 }

@@ -2,10 +2,10 @@
 name = "string_split_full"
 
 [target.test]
-main = "Check.run"
+main = "splitting.run"
 
 [target.split]
-main = "Check.split"
+main = "splitting.split"
 
 [target.lines]
-main = "Check.lines"
+main = "splitting.lines"

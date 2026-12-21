@@ -1,0 +1,13 @@
+module kept_tally
+
+import { to_upper } from std.text
+
+let mut int: Int where Range(0, 99) = 1
+
+let mut día: Int = 2
+
+@adapter(names.add_up)
+fn add_up(for: Int where Range(0, 9)): Int = {
+  int = int + for
+  int + día
+}

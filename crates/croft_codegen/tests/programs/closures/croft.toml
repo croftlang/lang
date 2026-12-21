@@ -2,4 +2,4 @@
 name = "closures"
 
 [target.test]
-main = "Start.run"
+main = "greet.run"

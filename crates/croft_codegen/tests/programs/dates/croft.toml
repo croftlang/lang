@@ -2,7 +2,5 @@
 name = "dates"
 
 [target.test]
-main = "Check.run"
-
-[target.test.adapters]
-Clock = "FixedClock"
+main = "calendar.run"
+adapters = ["fixed_clock"]

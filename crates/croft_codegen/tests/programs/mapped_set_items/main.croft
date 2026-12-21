@@ -17,13 +17,11 @@ fn check(holds: Bool): Result<Unit, WrongAnswer> = {
   Err(WrongAnswer)
 }
 
-service Check {
-  fn run(): Result<Unit, WrongAnswer> = {
-    let seen: Set<Int> where Length(0, 64) = []
-    loop (let i where Range(0, 39)) {
-      set seen = seen.add(i)
-    }
-    let tallies = seen.items().map(i -> Tally { n: i })
-    check(tallies.length() == 40 && tallies.sum(t -> t.n) == 780)
+fn run(): Result<Unit, WrongAnswer> = {
+  let mut seen: Set<Int> where Length(0, 64) = []
+  loop (let i where Range(0, 39)) {
+    seen = seen.add(i)
   }
+  let tallies = seen.items().map(i -> Tally { n: i })
+  check(tallies.length() == 40 && tallies.sum(t -> t.n) == 780)
 }

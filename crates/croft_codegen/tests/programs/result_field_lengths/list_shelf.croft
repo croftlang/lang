@@ -1,0 +1,25 @@
+module list_shelf
+
+import { Map, Set } from std.collections
+
+let mut items: List<Int> where Length(0, 2) = []
+
+let mut latest: List<Int> where Length(0, 1) = []
+
+@adapter(lengths.put)
+fn put(number: Int): Int = {
+  items = items.add(number)
+  items.length()
+}
+
+@adapter(lengths.replace)
+fn replace(numbers: List<Int> where Length(0, 2)): Int = {
+  latest = numbers
+  latest.length()
+}
+
+@adapter(lengths.fill)
+fn fill(number: Int): Int = {
+  items = [number, number, number]
+  items.length()
+}

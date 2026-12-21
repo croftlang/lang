@@ -5,31 +5,23 @@
 // C builds for both targets.
 module screens
 
+import { print } from std.console
+
 @export
 const LAST_X: Int = 304
 
+// `x` reads the constant, and `y` doesn't.
 @export
-port Screen {
-  // `x` reads the constant, and `y` doesn't.
-  fn draw(x: Int where Range(0, LAST_X), y: Int where Range(0, 191)): Int
+@port
+fn draw(x: Int where Range(0, LAST_X), y: Int where Range(0, 191)): Int
 
-  // A literal and a sum, which have no names of their own.
-  fn mark(x: Int where Range(0, LAST_X)): Int
-}
-
+// A literal and a sum, which have no names of their own.
 @export
-adapter NativeScreen for Screen {
-  fn draw(x, y) = native screen_draw(x, y)
-  fn mark(x) = native screen_mark(x, 2, x + 1)
-}
+@port
+fn mark(x: Int where Range(0, LAST_X)): Int
 
 @export
-service Start {
-  @export
-  fn run() {
-    calls { Console, Screen }
-  } = {
-    Console.print("{Screen.draw(LAST_X, 191)}")
-    Console.print("{Screen.mark(LAST_X)}")
-  }
+fn run() = {
+  print("{draw(LAST_X, 191)}")
+  print("{mark(LAST_X)}")
 }

@@ -2,7 +2,5 @@
 name = "result_field_lengths"
 
 [target.test]
-main = "Start.run"
-
-[target.test.adapters]
-Shelf = "ListShelf"
+main = "lengths.start_run"
+adapters = ["list_shelf"]

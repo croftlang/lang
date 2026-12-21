@@ -2,10 +2,10 @@
 name = "console_input"
 
 [target.test]
-main = "echo.Repeat.run"
+main = "echo.run"
 
 # Room for lines longer than the part of a line the desktop runtime reads
 # at a time.
 [target.long_lines]
-main = "echo.Repeat.run"
+main = "echo.run"
 strings_length = 600

@@ -2,4 +2,4 @@
 name = "long_literals"
 
 [target.test]
-main = "Start.run"
+main = "long.run"

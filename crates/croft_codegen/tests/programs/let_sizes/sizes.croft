@@ -5,37 +5,34 @@
 module sizes
 
 import { to_bytes } from std.text
+import { arguments, print } from std.console
 
-service Start {
-  fn run(): Unit {
-    calls { Arguments, Console }
-  } = {
-    let chosen = Arguments.all()
-    let more = chosen.contains("more")
-    let text: String where Length(0, 12) = ""
-    let short: String where Length(0, 4) = ""
-    let data: Bytes where Length(0, 20) = "".to_bytes()
-    let items: List<Int> where Length(0, 3) = []
-    loop (let n where Range(1, 21)) {
-      if n > chosen.length() * 21 {
-        break
-      }
-      if chosen.contains("text") && (n <= 12 || more) {
-        set text = text + "a"
-      }
-      if chosen.contains("short") && (n <= 4 || more) {
-        set short = short + "b"
-      }
-      if chosen.contains("data") && (n <= 20 || more) {
-        set data = data + "c".to_bytes()
-      }
-      if chosen.contains("items") && (n <= 3 || more) {
-        set items = items.add(n)
-      }
+fn run(): Unit = {
+  let chosen = arguments()
+  let more = chosen.contains("more")
+  let mut text: String where Length(0, 12) = ""
+  let mut short: String where Length(0, 4) = ""
+  let mut data: Bytes where Length(0, 20) = "".to_bytes()
+  let mut items: List<Int> where Length(0, 3) = []
+  loop (let n where Range(1, 21)) {
+    if n > chosen.length() * 21 {
+      break
     }
-    Console.print(text.length().to_string())
-    Console.print(short.length().to_string())
-    Console.print(data.length().to_string())
-    Console.print(items.length().to_string())
+    if chosen.contains("text") && (n <= 12 || more) {
+      text = text + "a"
+    }
+    if chosen.contains("short") && (n <= 4 || more) {
+      short = short + "b"
+    }
+    if chosen.contains("data") && (n <= 20 || more) {
+      data = data + "c".to_bytes()
+    }
+    if chosen.contains("items") && (n <= 3 || more) {
+      items = items.add(n)
+    }
   }
+  print(text.length().to_string())
+  print(short.length().to_string())
+  print(data.length().to_string())
+  print(items.length().to_string())
 }

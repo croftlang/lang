@@ -2,4 +2,4 @@
 name = "console_output"
 
 [target.test]
-main = "output.Write.run"
+main = "output.run"

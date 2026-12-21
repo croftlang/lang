@@ -5,24 +5,17 @@
 // `lamp_dim`, which only it calls, isn't defined either.
 module lamps
 
-@export
-port Lamp {
-  fn light(level: Int where Range(0, 9)): Int
-  fn dim(level: Int where Range(0, 9)): Int
-}
+import { print } from std.console
 
 @export
-adapter NativeLamp for Lamp {
-  fn light(level) = native lamp_light(level)
-  fn dim(level) = native lamp_dim(level)
-}
+@port
+fn light(level: Int where Range(0, 9)): Int
 
 @export
-service Start {
-  @export
-  fn run() {
-    calls { Console, Lamp }
-  } = {
-    Console.print("{Lamp.light(7)}")
-  }
+@port
+fn dim(level: Int where Range(0, 9)): Int
+
+@export
+fn run() = {
+  print("{light(7)}")
 }

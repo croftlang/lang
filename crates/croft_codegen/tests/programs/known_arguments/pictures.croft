@@ -1,0 +1,6 @@
+module pictures
+
+import { OwnTile, Tile } from tiles
+
+@adapter(tiles.load_tile)
+fn load_tile(tile: Tile where OwnTile, pixels: Bytes where Length(2, 2)): Int = tile.value + pixels.length()

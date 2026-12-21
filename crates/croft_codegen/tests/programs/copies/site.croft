@@ -2,21 +2,17 @@
 // into it, and prints what the folder then holds.
 module site
 
-import { Files, FileError } from std.files
+import { FileError, copy, list, make_folder } from std.files
 import { join } from std.text
+import { arguments, print } from std.console
 
 @export
-service Build {
-  @export
-  fn run(): Result<Unit, FileError> {
-    calls { Files, Console, Arguments }
-  } = {
-    let source = Arguments.all().first().unwrap_or("big.bin")
-    Files.make_folder("site/blog/posts")?
-    // Already there, so left as it is.
-    Files.make_folder("site/blog")?
-    Files.copy(source, "site/blog/big.bin")?
-    let names = Files.list("site/blog")?
-    Console.print(names.join(","))
-  }
+fn run(): Result<Unit, FileError> = {
+  let source = arguments().first().unwrap_or("big.bin")
+  make_folder("site/blog/posts")?
+  // Already there, so left as it is.
+  make_folder("site/blog")?
+  copy(source, "site/blog/big.bin")?
+  let names = list("site/blog")?
+  print(names.join(","))
 }
