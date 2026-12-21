@@ -7871,3 +7871,44 @@ fn prints_short_codes_with_the_messages_beside_the_c() {
     fs::remove_dir_all(coded).ok();
     fs::remove_dir_all(whole).ok();
 }
+
+/// `contains`, `index_of` and the lookups of maps and sets give back
+/// nothing found for a value longer than any item can be, instead of
+/// stopping the program when it doesn't fit an item's size.
+#[test]
+fn finds_nothing_longer_than_an_item() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/longer_searches");
+    let output = generate(&source, "test", "longer_searches");
+    let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let cases: [&[&str]; 6] = [
+        &["and"],
+        &["then"],
+        &["x"],
+        &["abcdefghijkl"],
+        &["and", "abcdefghijklmnopqrstuvwx"],
+        &["a", "b", "c"],
+    ];
+
+    for arguments in cases {
+        let ran = run_in(&output, arguments);
+
+        assert!(
+            ran.status.success(),
+            "{arguments:?}: {}",
+            String::from_utf8_lossy(&ran.stderr)
+        );
+    }
+
+    fs::remove_dir_all(output).ok();
+}

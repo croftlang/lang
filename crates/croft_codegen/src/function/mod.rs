@@ -76,6 +76,8 @@ mod scope;
 mod set;
 /// Expressions whose work can be left out unseen.
 mod skip;
+/// What `contains` and the lookups of maps and sets look for.
+mod sought;
 /// String methods.
 mod string;
 /// Tasks: `spawn`, and operations written as steps.

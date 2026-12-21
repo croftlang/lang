@@ -92,15 +92,18 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         match name {
             "contains" => {
-                let key = first(self, item);
+                let sought = self.sought(arguments, item);
+                self.line(format!("{temp} = 0;"));
+
+                let key = self.start_search(&sought);
                 let test = self.equal(&current, &key, item);
 
-                self.line(format!("{temp} = 0;"));
                 self.open(&each);
 
                 // Comparing items can't show anything, so the rest needn't be compared.
                 self.line(format!("if ({test}) {{ {temp} = 1; CROFT_END_SEARCH; }}"));
                 self.close();
+                self.end_search(&sought, None);
             }
             "get" if known => {
                 let position = first(self, &Type::Int);
@@ -142,11 +145,13 @@ impl<'g, 'a> Writer<'g, 'a> {
                 self.close();
             }
             "index_of" => {
-                let wanted = first(self, item);
-                let test = self.equal(&current, &wanted, item);
-
+                let sought = self.sought(arguments, item);
                 self.line(format!("{temp}.some = 0;"));
                 self.line(format!("{temp}.value = 0;"));
+
+                let wanted = self.start_search(&sought);
+                let test = self.equal(&current, &wanted, item);
+
                 self.open(&each);
 
                 self.line(format!(
@@ -154,6 +159,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                 ));
 
                 self.close();
+                self.end_search(&sought, None);
             }
             "unique" => {
                 let seen = self.index_variable();

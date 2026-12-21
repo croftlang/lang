@@ -9,6 +9,7 @@ use croft_analysis::Type;
 use croft_syntax::ast::{Argument, Expr};
 
 use super::find::Found;
+use super::sought::Sought;
 use super::Writer;
 
 impl<'g, 'a> Writer<'g, 'a> {
@@ -41,28 +42,48 @@ impl<'g, 'a> Writer<'g, 'a> {
     ) -> String {
         let set_type = Type::set(item.clone());
 
+        // Looking for an item never copies it into an item's size: one
+        // that doesn't fit isn't there.
+        if name == "contains" || name == "remove" {
+            let sought = self.sought(arguments, item);
+            return self.set_search(set, item, name, &sought);
+        }
+
         let given = match arguments.first() {
             Some(argument) => self.value(&argument.value, item),
             None => "0".to_string(),
         };
 
         match name {
-            "contains" => {
-                let index = self.set_find(set, &given, item, &set_type).index;
-                format!("({index} < {set}.length)")
-            }
             "add" => {
                 let copy = self.temp(&set_type);
                 self.copy_whole(&copy, set, &set_type);
                 self.set_add_in_place(&copy, &given, &set_type);
                 self.typed(copy, &set_type)
             }
-            "remove" => {
+            _ => "0".to_string(),
+        }
+    }
+
+    /// `set.contains(x)` or `set.remove(x)`, on `set`, a set of `item`,
+    /// where `sought` is `x`.
+    fn set_search(&mut self, set: &str, item: &Type, name: &str, sought: &Sought) -> String {
+        let set_type = Type::set(item.clone());
+
+        match name {
+            "contains" => {
+                let given = self.start_search(sought);
+                let index = self.set_find(set, &given, item, &set_type).index;
+                self.end_search(sought, Some(format!("{index} = {set}.length;")));
+                format!("({index} < {set}.length)")
+            }
+            _ => {
                 let copy = self.temp(&set_type);
                 self.copy_whole(&copy, set, &set_type);
 
                 // The items after it move down one place, so the rest keep
                 // their order.
+                let given = self.start_search(sought);
                 let index = self.set_find(&copy, &given, item, &set_type).index;
                 self.open(format!("if ({index} < {copy}.length)"));
                 self.line(format!("{copy}.length--;"));
@@ -76,10 +97,10 @@ impl<'g, 'a> Writer<'g, 'a> {
                 self.close();
                 self.fill_index(&copy, &set_type);
                 self.close();
+                self.end_search(sought, None);
 
                 self.typed(copy, &set_type)
             }
-            _ => "0".to_string(),
         }
     }
 

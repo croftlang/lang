@@ -85,16 +85,41 @@ impl<'g, 'a> Writer<'g, 'a> {
             _ => None,
         };
 
-        let k = match reused {
-            Some(_) => String::new(),
-            None => argument(self, 0, key),
+        // Looking for a key never copies it into a key's size: one that
+        // doesn't fit isn't there.
+        let sought = match (&reused, name) {
+            (None, "get" | "contains" | "remove") => Some(self.sought(arguments, key)),
+            _ => None,
+        };
+
+        let k = match (&reused, &sought) {
+            (None, None) => argument(self, 0, key),
+            _ => String::new(),
         };
 
         match name {
             "get" | "contains" => {
-                let index = match reused.or_else(|| looked_up(self, Some(&k))) {
-                    Some(index) => index,
-                    None => self.map_find(map, &k, key, &map_type).index,
+                let index = match (reused, &sought) {
+                    (Some(index), _) => index,
+                    (None, Some(sought)) => {
+                        let k = self.start_search(sought);
+
+                        // An index found earlier isn't set again when the
+                        // key doesn't fit.
+                        let earlier = match sought.is_copied() {
+                            true => None,
+                            false => looked_up(self, Some(&k)),
+                        };
+
+                        let index = match earlier {
+                            Some(index) => index,
+                            None => self.map_find(map, &k, key, &map_type).index,
+                        };
+
+                        self.end_search(sought, Some(format!("{index} = {map}.length;")));
+                        index
+                    }
+                    (None, None) => self.map_find(map, &k, key, &map_type).index,
                 };
 
                 if name == "contains" {
@@ -124,6 +149,11 @@ impl<'g, 'a> Writer<'g, 'a> {
                 let copy = self.temp(&map_type);
                 self.copy_whole(&copy, map, &map_type);
 
+                let k = match &sought {
+                    Some(sought) => self.start_search(sought),
+                    None => k,
+                };
+
                 // The entries after it move down one place, so the rest keep
                 // the order they were added in, as a set's items do.
                 let index = self.map_find(&copy, &k, key, &map_type).index;
@@ -141,6 +171,10 @@ impl<'g, 'a> Writer<'g, 'a> {
                 self.close();
                 self.fill_index(&copy, &map_type);
                 self.close();
+
+                if let Some(sought) = &sought {
+                    self.end_search(sought, None);
+                }
 
                 self.typed(copy, &map_type)
             }
