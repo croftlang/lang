@@ -520,7 +520,15 @@ fn describe_member(state: &ProjectState, member: Written, of: &str, method: bool
         markdown.push_str(&format!("\n\n{doc}"));
     }
 
-    markdown.push_str(&format!("\n\n*{what} of {of}*"));
+    // A port function is a port with itself as its one operation.
+    let port = format!("`{}` in ", member.name);
+
+    match of.strip_prefix(&port) {
+        Some(module) if member.kind == MemberKind::Operation && !method => {
+            markdown.push_str(&format!("\n\n*A port in {module}*"));
+        }
+        _ => markdown.push_str(&format!("\n\n*{what} of {of}*")),
+    }
 
     markdown
 }
@@ -787,6 +795,24 @@ fn declaration_text(text: &str, line: u32, kind: SymbolKind, is_variant: bool) -
         if let Some(last) = written.last_mut() {
             *last = signature(last, kind);
         }
+    }
+
+    // A function's decorators, `@io` or `@port`, say what kind it is.
+    // `@export` is left out, as `export` was.
+    if matches!(kind, Function | Operation | Signature) && !is_variant {
+        let above: Vec<&str> = text.lines().take(line as usize - 1).collect();
+
+        let decorators: Vec<&str> = (above.iter().rev())
+            .map(|line| line.trim())
+            .take_while(|line| line.starts_with('@'))
+            .flat_map(|line| line.split_whitespace())
+            .filter(|word| *word != "@export")
+            .collect();
+
+        let mut decorators: Vec<String> = decorators.into_iter().map(str::to_string).collect();
+        decorators.reverse();
+        decorators.extend(written);
+        written = decorators;
     }
 
     written.join("\n")

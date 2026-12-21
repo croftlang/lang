@@ -93,6 +93,16 @@ pub fn complete(
         column,
     };
 
+    // `snake.` or `std.random.` offers what that module exports, or all of
+    // it from inside the module.
+    let written = chain.join(".");
+    let local = (state.analysis.program.facts.locals.iter())
+        .any(|l| l.name == chain[0] && l.span.source == id);
+
+    if !local && state.analysis.program.contexts.contains_key(&written) {
+        return module_members(state, &written, written == context);
+    }
+
     match target(state, &model, context, &chain, at) {
         Some(Target::Value(ty)) => members_of(state, &model, &ty),
         Some(Target::Declaration(declaration)) => {
@@ -340,6 +350,39 @@ fn enclosing_service(
     let (service, _) = split_name(name).filter(|_| symbol.kind == SymbolKind::Operation)?;
 
     Some(format!("{context}.{service}"))
+}
+
+/// The declarations of the module `module` that can follow its name and a
+/// `.`: those it exports, or all of them when `own` says the code is in it.
+fn module_members(state: &ProjectState, module: &str, own: bool) -> Vec<CompletionItem> {
+    let program = &state.analysis.program;
+
+    let Some(table) = state.analysis.symbols.get(module) else {
+        return Vec::new();
+    };
+
+    let exported = |name: &str| {
+        (program.contexts.get(module))
+            .is_some_and(|context| context.exports.iter().any(|p| p.text() == name))
+    };
+
+    let mut items = Vec::new();
+
+    for (name, symbol) in &table.symbols {
+        if name.contains('.') || !(own || exported(name)) {
+            continue;
+        }
+
+        let target = Resolved {
+            context: module.to_string(),
+            name: name.clone(),
+            kind: symbol.kind,
+        };
+
+        items.push(declaration_item(state, name, &target, 1));
+    }
+
+    items
 }
 
 /// What can follow a declaration's name and a `.`: an enum's variants or a

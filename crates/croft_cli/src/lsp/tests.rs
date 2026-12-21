@@ -65,35 +65,35 @@ fn a_called_port_goes_to_its_port() {
     let (session, path) = checked("snake/play.croft", None);
     let state = session.project_for(&path).expect("checked");
     let found =
-        found_at(state, &path, "Controls.pressed()", "Controls").expect("Controls is found");
+        found_at(state, &path, "let key = pressed()", "pressed").expect("pressed is found");
     let (span, _) = lookup::definition(state, &found).expect("a definition");
     let file = state.file(span.source).expect("a project file");
     assert!(file.path.ends_with("snake/ports.croft"));
 }
 
 #[test]
-fn a_service_shows_what_it_exports() {
+fn an_io_function_shows_its_decorator() {
     let (session, path) = checked("snake/play.croft", None);
     let state = session.project_for(&path).expect("checked");
-    let hover = hover_at(state, &path, "", "Play");
-    assert!(hover.starts_with("```croft\n@io\nfn play"), "{hover}");
+    let hover = hover_at(state, &path, "fn draw(game: Game)", "draw");
+    assert!(hover.starts_with("```croft\n@io\nfn draw"), "{hover}");
 
     let hover = hover_at(state, &path, "game = with_food(game)", "with_food");
     assert!(hover.contains("fn with_food("), "{hover}");
 }
 
 #[test]
-fn an_exported_operation_goes_to_itself() {
+fn a_function_goes_to_itself() {
     let (session, path) = checked("snake/play.croft", None);
     let state = session.project_for(&path).expect("checked");
-    let line = "fn play() = {";
+    let line = "fn main() = {";
 
-    let hover = hover_at(state, &path, line, "play");
-    assert!(hover.contains("fn play()"), "{hover}");
+    let hover = hover_at(state, &path, line, "main");
+    assert!(hover.contains("fn main()"), "{hover}");
 
-    let found = found_at(state, &path, line, "play").expect("found");
+    let found = found_at(state, &path, line, "main").expect("found");
     let (span, _) = lookup::definition(state, &found).expect("a definition");
-    assert_eq!(span.line, path_line(&path, "fn play("));
+    assert_eq!(span.line, path_line(&path, "fn main("));
 }
 
 /// The line, counted from 1, of the first line of `path` that contains `text`.
@@ -156,7 +156,7 @@ fn definition_file(state: &ProjectState, path: &Path, line: &str, word: &str) ->
 fn fields_and_operations_after_a_dot() {
     let (session, path) = checked("snake/play.croft", None);
     let state = session.project_for(&path).expect("checked");
-    let line = "Screen.over(\"Stopped\", game.score)";
+    let line = "over(\"Stopped\", game.score)";
     let hover = hover_at(state, &path, line, "score)");
     assert!(hover.contains("score: Int"), "{hover}");
 
@@ -165,10 +165,10 @@ fn fields_and_operations_after_a_dot() {
     let file = definition_file(state, &path, line, "score)");
     assert!(file.ends_with("snake/game.croft"), "{file:?}");
 
-    let line = "let key = Controls.pressed()";
+    let line = "let key = pressed()";
     let hover = hover_at(state, &path, line, "pressed");
     assert!(hover.contains("fn pressed("), "{hover}");
-    assert!(hover.contains("*An operation of `Controls`"), "{hover}");
+    assert!(hover.contains("*A port in `snake`"), "{hover}");
 
     let file = definition_file(state, &path, line, "pressed");
     assert!(file.ends_with("snake/ports.croft"), "{file:?}");
@@ -199,11 +199,11 @@ fn a_field_where_it_is_declared() {
 fn a_standard_declaration_opens_a_file_of_its_own() {
     let (session, path) = checked("snake/play.croft", None);
     let state = session.project_for(&path).expect("checked");
-    let file = definition_file(state, &path, "import { Random } from std.random", "Random");
+    let file = definition_file(state, &path, "import { between } from std.random", "between");
     assert!(file.ends_with("std.random.croft"), "{file:?}");
 
     let text = std::fs::read_to_string(&file).expect("the file is written");
-    assert!(text.contains("port Random"));
+    assert!(text.contains("fn between("));
     assert!(super::standard::source_at(&file).is_some());
 }
 
@@ -216,7 +216,7 @@ fn the_standard_files_are_in_a_private_folder() {
 
     let (session, path) = checked("snake/play.croft", None);
     let state = session.project_for(&path).expect("checked");
-    let file = definition_file(state, &path, "import { Random } from std.random", "Random");
+    let file = definition_file(state, &path, "import { between } from std.random", "between");
     let folder = file.parent().expect("a folder");
     let metadata = std::fs::symlink_metadata(folder).expect("the folder is there");
 
@@ -262,21 +262,21 @@ fn completions(after: &str, typed: &str) -> Vec<String> {
     completions_in("snake/play.croft", after, typed)
 }
 
-/// Another service is offered only the operations a service exports, while
-/// the service's own operations see them all.
+/// Another module is offered only what a module exports.
 #[test]
-fn offers_only_the_operations_a_service_exports() {
-    let offered = completions_in("snake/game.croft", "let moved = move(game.snake)?", "Play.");
-    assert_eq!(offered, ["play"]);
+fn offers_only_what_a_module_exports() {
+    let offered = completions_in("platform/fixed_random.croft", "let next = numbers.first().unwrap_or(low)", "snake.");
 
-    let mut offered = completions("let key = Controls.pressed()", "Play.");
-    offered.sort();
-    assert_eq!(offered, ["draw", "play", "with_food"]);
+    for name in ["clear", "pressed", "Key", "Tile"] {
+        assert!(offered.iter().any(|o| o == name), "{name} in {offered:?}");
+    }
+
+    assert!(!offered.iter().any(|o| o == "with_food"), "{offered:?}");
 }
 
 #[test]
 fn completes_what_comes_after_a_dot() {
-    let after = "let key = Controls.pressed()";
+    let after = "let key = pressed()";
     let offered = completions(after, "game.");
 
     for name in ["snake", "food", "score"] {
@@ -286,22 +286,16 @@ fn completes_what_comes_after_a_dot() {
     let offered = completions(after, "game.snake.hea");
     assert!(offered.iter().any(|o| o == "heading"), "{offered:?}");
 
-    let offered = completions(after, "Controls.");
-    assert_eq!(offered, ["pressed"]);
-
-    let offered = completions(after, "Screen.");
-    assert!(offered.iter().any(|o| o == "over"), "{offered:?}");
-
     let offered = completions(after, "Key.");
     assert_eq!(offered, ["Nothing", "Up", "Down", "Left", "Right", "Quit"]);
 }
 
 #[test]
 fn completes_names_in_scope() {
-    let offered = completions("let key = Controls.pressed()", "ga");
+    let offered = completions("let key = pressed()", "ga");
 
     for name in [
-        "game", "key", "Controls", "Screen", "new_game", "Game", "let", "match", "Some",
+        "game", "key", "pressed", "over", "new_game", "Game", "let", "match", "Some",
     ] {
         assert!(offered.iter().any(|o| o == name), "{name} in {offered:?}");
     }
@@ -309,7 +303,7 @@ fn completes_names_in_scope() {
 
 #[test]
 fn offers_only_the_words_the_parser_reads() {
-    let offered = completions("let key = Controls.pressed()", "");
+    let offered = completions("let key = pressed()", "");
 
     for word in ["from", "as", "for", "in", "when", "include"] {
         assert!(offered.iter().any(|o| o == word), "{word} in {offered:?}");
@@ -322,9 +316,9 @@ fn offers_only_the_words_the_parser_reads() {
 
 #[test]
 fn a_context_shows_what_it_exports_and_goes_to_its_declaration() {
-    let (session, path) = checked("platform/terminal.croft", None);
+    let (session, path) = checked("platform/text_screen.croft", None);
     let state = session.project_for(&path).expect("checked");
-    let line = "import { Screen, Controls, Key, Tile } from snake";
+    let line = "import { Tile } from snake";
 
     let hover = hover_at(state, &path, line, "snake");
     assert!(hover.starts_with("```croft\nmodule snake\n"), "{hover}");
@@ -341,51 +335,29 @@ fn a_built_in_port_is_shown_as_if_declared() {
 
     let text = text
         .replace(
-            "calls { Screen, Controls, Random }",
-            "calls { Screen, Controls, Random, Console }",
+            "import { between } from std.random\n",
+            "import { between } from std.random\nimport { print } from std.console\n",
         )
-        .replace(
-            "    Screen.show()\n",
-            "import { print } from std.console\n\n    Screen.show()\n    print(\"done\")\n",
-        );
+        .replace("  show()\n", "  show()\n  print(\"done\")\n");
 
     let (session, path) = checked("snake/play.croft", Some(&text));
     let state = session.project_for(&path).expect("checked");
 
-    let hover = hover_at(state, &path, "Random, Console }", "Console");
+    let line = "import { print } from std.console";
+    let hover = hover_at(state, &path, line, "print");
 
+    assert!(hover.contains("fn print(text: String): Unit"), "{hover}");
     assert!(
-        hover.contains(
-            "@port\nfn print(text: String): Unit\n\n@port\n\
-             fn write(text: String): Unit\n\n@port\n\
-             fn write_bytes(bytes: Bytes): Unit\n\n@port\n\
-             fn print_error(text: String): Unit\n\n@port\n\
-             fn read_line(): Option<String>"
-        ),
-        "{hover}"
-    );
-
-    assert!(
-        hover.contains("Text to and from whoever runs the program."),
+        hover.contains("Prints the text to whoever runs the program and starts a new line."),
         "{hover}"
     );
     assert!(hover.contains("in `std.console`*"), "{hover}");
 
-    let file = definition_file(state, &path, "Random, Console }", "Console");
+    let file = definition_file(state, &path, line, "print");
     assert!(file.ends_with("std.console.croft"), "{}", file.display());
 
-    let hover = hover_at(state, &path, "Console.print", "print");
+    let hover = hover_at(state, &path, "print(\"done\")", "print");
     assert!(hover.contains("fn print(text: String): Unit"), "{hover}");
-    assert!(
-        hover.contains("Prints the text and starts a new line."),
-        "{hover}"
-    );
-
-    let hover = hover_at(state, &path, "Console.print", "Console");
-    assert!(
-        hover.contains("Text to and from whoever runs the program."),
-        "{hover}"
-    );
 }
 
 #[test]
@@ -625,7 +597,7 @@ fn shows_the_removed_checks_setting_in_croft_toml() {
 #[test]
 fn completes_built_in_methods_with_their_signature_and_doc() {
     let original = std::fs::read_to_string(snake().join("snake/play.croft")).unwrap();
-    let after = "let key = Controls.pressed()";
+    let after = "let key = pressed()";
     let typed = "words.";
     let named = original.replacen(after, &format!("{after}\n    let words = \"snake\""), 1);
     let text = named.replacen(
