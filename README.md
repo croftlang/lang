@@ -1,7 +1,29 @@
 <img src="./branding/banner.png" alt="Croft" width="100%">
 
-This repository contains the source code for the Croft programming language;
-its compiler, standard library and language server.
+A pure functional language with checked constraints, extreme portability and high performance.
+
+This repository contains the source code for Croft: its compiler, standard library and
+language server.
+
+```croft
+context Snake
+
+// A cell of the grid, counted from the top left.
+value Position {
+  column: Int where Range(0, 9)
+  row: Int where Range(0, 5)
+}
+
+error HitWall { at: Position }
+
+// The cell to the right, or HitWall past the edge of the grid.
+fn right_of(position: Position): Result<Position, HitWall> = {
+  if position.column == 9 {
+    Err(HitWall { at: position })
+  }
+  Ok(position with { column: position.column + 1 })
+}
+```
 
 ![CI](https://github.com/croftlang/lang/actions/workflows/ci.yml/badge.svg)
 
