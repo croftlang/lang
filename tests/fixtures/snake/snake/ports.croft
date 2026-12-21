@@ -1,0 +1,21 @@
+// What the game needs from the machine it runs on.
+context Snake
+
+export { Screen, Controls, Key }
+
+// Draws one frame at a time: clear, draw, then show.
+port Screen {
+  fn clear()
+  fn tile(column: Int where Range(0, 39), row: Int where Range(0, 23), tile: Tile)
+  fn score(points: Int where Range(0, 999))
+  fn show()
+  // Says how the game ended, with the final score.
+  fn over(message: String where Length(0, 40), points: Int where Range(0, 999))
+}
+
+// A key pressed since the last frame.
+enum Key { Nothing, Up, Down, Left, Right, Quit }
+
+port Controls {
+  fn pressed(): Key
+}

@@ -1,0 +1,46 @@
+// The grid the snake moves on, and the ways it can move across it.
+context Snake
+
+export { Position, Direction, COLUMNS, ROWS, next_to, opposite }
+
+const COLUMNS: Int where Range(4, 40) = 10
+const ROWS: Int where Range(4, 24) = 6
+const LAST_COLUMN: Int = COLUMNS - 1
+const LAST_ROW: Int = ROWS - 1
+
+// A cell of the grid, counted from the top left.
+value Position {
+  column: Int where Range(0, LAST_COLUMN)
+  row: Int where Range(0, LAST_ROW)
+}
+
+enum Direction { Up, Down, Left, Right }
+
+// The cell one step from `position`, or None past the edge of the grid.
+fn next_to(position: Position, direction: Direction): Option<Position> = {
+  let column = position.column + across(direction)
+  let row = position.row + down(direction)
+  if column < 0 || column > LAST_COLUMN || row < 0 || row > LAST_ROW {
+    None
+  }
+  Some(Position { column, row })
+}
+
+fn across(direction: Direction): Int where Range(-1, 1) = match direction {
+  Direction.Left -> -1
+  Direction.Right -> 1
+  _ -> 0
+}
+
+fn down(direction: Direction): Int where Range(-1, 1) = match direction {
+  Direction.Up -> -1
+  Direction.Down -> 1
+  _ -> 0
+}
+
+fn opposite(direction: Direction): Direction = match direction {
+  Direction.Up -> Direction.Down
+  Direction.Down -> Direction.Up
+  Direction.Left -> Direction.Right
+  Direction.Right -> Direction.Left
+}

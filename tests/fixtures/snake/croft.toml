@@ -1,0 +1,28 @@
+# Snake: the example game the compiler's tests, the glossary and the docs
+# use. The game is in snake/, and platform/ fills its ports on each machine.
+
+[package]
+name = "snake"
+version = "0.1.0"
+
+# Played in a terminal: w, a, s and d turn the snake, q stops, and Enter
+# moves it on a step.
+[target.desktop]
+main = "Snake.Play.play"
+native = ["platform/terminal.c"]
+
+[target.desktop.adapters]
+Screen = "TextScreen"
+Controls = "KeyboardControls"
+Random = "SeededRandom"
+
+# Played through from a script with food in fixed places, so every run
+# prints the same frames.
+[target.test]
+main = "Snake.Play.play"
+native = ["platform/terminal.c"]
+
+[target.test.adapters]
+Screen = "TextScreen"
+Controls = "ScriptedControls"
+Random = "FixedRandom"
