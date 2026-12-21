@@ -27,20 +27,20 @@ fn target_at(analysis: &Analysis, line: u32, column: u32) -> Option<(String, Sym
     Some((format!("{}.{}", target.context, target.name), target.kind))
 }
 
-/// A dungeon with a `Room` aggregate, for the reference tests.
+/// A dungeon with a `Room` value, for the reference tests.
 const ROOM: &str = "\
 context Dungeon {
-    identity RoomId for Room: Int where Range(1, 20)
-    aggregate Room {
+    value RoomId: Int where Range(1, 20)
+    value Room {
         id: RoomId
         lives: Int
-        error NotFound
-        command Heal(amount: Int) = {
-            let more = lives + amount
-            set lives = more
-        }
     }
-    fn first(): Room.Error = NotFound
+    error NotFound
+    fn heal(room: Room, amount: Int): Room = {
+        let more = room.lives + amount
+        Room { id: room.id, lives: more }
+    }
+    fn first(): NotFound = NotFound
 }";
 
 #[test]
@@ -56,10 +56,10 @@ fn notes_types_and_their_paths() {
     // `RoomId` in `id: RoomId`.
     let (name, kind) = target_at(&analysis, 4, 13).expect("RoomId is noted");
     assert_eq!(name, "Dungeon.RoomId");
-    assert_eq!(kind);
+    assert_eq!(kind, SymbolKind::Value);
 
-    // `Room` in `Room.Error` names the aggregate.
-    let (name, _) = target_at(&analysis, 12, 17).expect("Room is noted");
+    // `Room` in `room: Room` names the value.
+    let (name, _) = target_at(&analysis, 8, 19).expect("Room is noted");
     assert_eq!(name, "Dungeon.Room");
 }
 
@@ -67,8 +67,8 @@ fn notes_types_and_their_paths() {
 fn notes_names_in_bodies() {
     let analysis = analyze_source(ROOM);
     // `NotFound` in the body of `first`.
-    let (name, _) = target_at(&analysis, 12, 30).expect("NotFound is noted");
-    assert_eq!(name, "Dungeon.Room.NotFound");
+    let (name, _) = target_at(&analysis, 12, 28).expect("NotFound is noted");
+    assert_eq!(name, "Dungeon.NotFound");
 }
 
 #[test]
@@ -80,8 +80,8 @@ fn notes_where_locals_are_bound_and_used() {
 
     let bound = Span {
         source: SourceId(0),
-        line: 8,
-        column: 17,
+        line: 9,
+        column: 13,
     };
 
     assert!(uses.iter().all(|l| l.defined == Some(bound)));

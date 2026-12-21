@@ -10,7 +10,7 @@ const NOTES: &str = "context Notes {\n\
          Files.write(\"copy.txt\", data)\n\
      } }\n\
      }\n\
-     domain Program {\n contexts { Notes }\n import { Keep } from Notes\n} = Keep.run()?";
+     context Program {\n import { Keep } from Notes\n import { FileError } from Std.Files\n service Main { fn run(): Result<Unit, FileError> = Keep.run() }\n}";
 
 #[test]
 fn joins_a_standard_context_when_it_is_imported() {
@@ -106,7 +106,7 @@ fn dice(roll: &str) -> String {
          import {{ Random }} from Std.Random\n\
          service Roll {{\n export {{ run }}\n fn run(sides: Int): Int {{\n calls {{ Random }}\n}} = {{\n{roll}\n}} }}\n\
          }}\n\
-         domain Program {{\n contexts {{ Dice }}\n import {{ Roll }} from Dice\n}} = {{\n Roll.run(6)\n Unit\n}}"
+         context Program {{\n import {{ Roll }} from Dice\n service Main {{ fn run(): Unit {{\n }} = {{\n Roll.run(6)\n Unit\n}} }}\n}}"
     )
 }
 
@@ -147,7 +147,7 @@ fn calendar(date: &str) -> String {
          import {{ Date }} from Std.Time\n\
          fn due(): Date = {date}\n\
          }}\n\
-         domain Program {{\n contexts {{ Calendar }}\n import {{ due }} from Calendar\n}} = {{\n due()\n Unit\n}}"
+         context Program {{\n import {{ due }} from Calendar\n service Main {{ fn run(): Unit {{\n }} = {{\n due()\n Unit\n}} }}\n}}"
     )
 }
 
@@ -214,7 +214,7 @@ fn games(year: &str) -> String {
          value Games {{\n year: Int where LeapYear\n opening: Date where DayInMonth\n}}\n\
          fn held(): Games = Games {{ year: {year}, opening: Date {{ year: 2024, month: 7, day: 26 }} }}\n\
          }}\n\
-         domain Program {{\n contexts {{ Calendar }}\n import {{ held }} from Calendar\n}} = {{\n held()\n Unit\n}}"
+         context Program {{\n import {{ held }} from Calendar\n service Main {{ fn run(): Unit {{\n }} = {{\n held()\n Unit\n}} }}\n}}"
     )
 }
 

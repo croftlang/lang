@@ -81,9 +81,6 @@ fn checks_what_each_target_runs() {
         check_with(&file),
         vec!["5: can't find an operation named `Start`"]
     );
-
-    let file = toml("[target.test.adapters]\nScreen = \"TestScreen\"\n");
-    assert_eq!(check_with(&file), vec!["4: target `test` has nothing to run: declare a `domain`, or name a service's operation with `main`"]);
 }
 
 #[test]
@@ -118,19 +115,6 @@ fn reports_unknown_keys_in_the_file() {
     );
 }
 
-/// A context with a repository, and a `Main` service that saves through it.
-const SHOP: &str = "context Shop {\n\
-    identity ShelfId for Shelf: Int where Range(1, 9)\n\
-    aggregate Shelf {\n id: ShelfId\n error NotFound\n factory Open(id: ShelfId) = Shelf { id }\n }\n\
-    enum ShopError {\n include Shelf.Error\n include StorageError\n }\n\
-    repository Shelves for Shelf\n\
-    service Main { fn run(): Result<Unit, ShopError> {\n calls { Shelves }\n} = Shelves.save(Shelf.Open(id: 1)?) }\n}";
-
-/// Checks `SHOP` with `adapters` bound on its test target.
-fn check_shop(adapters: &str) -> Vec<String> {
-    check_source(SHOP, adapters)
-}
-
 /// Checks `source` with a `croft.toml` whose test target runs `Main` and
 /// binds `adapters`.
 pub(super) fn check_source(source: &str, adapters: &str) -> Vec<String> {
@@ -148,116 +132,6 @@ pub(super) fn check_source(source: &str, adapters: &str) -> Vec<String> {
             .map(|e| format!("{}: {}", e.span.line, e.message))
             .collect(),
     }
-}
-
-#[test]
-fn keeps_repositories_in_memory_or_in_files() {
-    assert_eq!(check_shop(""), Vec::<String>::new());
-
-    assert_eq!(
-        check_shop("Shelves = \"MemoryStorage\"\n"),
-        Vec::<String>::new()
-    );
-
-    assert_eq!(
-        check_shop("Files = \"StdioFiles\"\nShelves = \"FileStorage\"\n"),
-        Vec::<String>::new()
-    );
-
-    assert_eq!(
-        check_shop("Shelves = \"FileStorage\"\n"),
-        vec!["8: `FileStorage` saves through `Files`, so target `test` needs an adapter for `Files`, such as `Files = \"StdioFiles\"`"]
-    );
-
-    assert_eq!(
-        check_shop("Shelves = \"StdioFiles\"\nFiles = \"StdioFiles\"\n"),
-        vec!["8: `StdioFiles` isn't an adapter for `Storage` or for `Shelves`, so it can't keep its aggregates"]
-    );
-
-    assert_eq!(
-        check_shop("Shelves = \"Cloud\"\n"),
-        vec!["8: can't find an adapter named `Cloud`"]
-    );
-}
-
-/// A context keeping `Order`s in `Orders` and `Old`s in a second repository
-/// called `name` on line 13, whose identity is an `Int` followed by `range`.
-fn two_repositories(name: &str, range: &str) -> String {
-    format!(
-        "context Shop {{\n\
-         identity OrderId for Order: Int\n\
-         identity OldId for Old: Int{range}\n\
-         aggregate Order {{\n id: OrderId\n error NotFound\n }}\n\
-         aggregate Old {{\n id: OldId\n error NotFound\n }}\n\
-         repository Orders for Order\n\
-         repository {name} for Old\n\
-         service Main {{ fn run(): Unit = Unit }}\n}}"
-    )
-}
-
-#[test]
-fn reports_repositories_whose_keys_start_the_same() {
-    let clash = |shorter: &str, longer: &str| {
-        vec![format!("13: `Orders` and `{longer}` both keep their aggregates under keys that start `{shorter}` on target `test`, so each would overwrite the other's: rename one so their first {} letters differ", shorter.len())]
-    };
-
-    let archive = two_repositories("OrderArchive", "");
-
-    assert_eq!(check_source(&archive, ""), clash("ord", "OrderArchive"));
-
-    let in_files =
-        "Files = \"StdioFiles\"\nOrders = \"FileStorage\"\nOrderArchive = \"FileStorage\"\n";
-    assert_eq!(
-        check_source(&archive, in_files),
-        clash("ord", "OrderArchive")
-    );
-
-    let apart = "Files = \"StdioFiles\"\nOrderArchive = \"FileStorage\"\n";
-    assert_eq!(check_source(&archive, apart), Vec::<String>::new());
-
-    // A one digit identity leaves room for `orderar`, which no key of
-    // `Orders` starts with, but `ord1` and a number can be `ord` and one.
-    let short = two_repositories("OrderArchive", " where Range(1, 9)");
-    assert_eq!(check_source(&short, ""), Vec::<String>::new());
-
-    let numbered = two_repositories("Ord1", " where Range(1, 9)");
-    assert_eq!(check_source(&numbered, ""), clash("ord", "Ord1"));
-
-    let renamed = two_repositories("Archive", "");
-    assert_eq!(check_source(&renamed, ""), Vec::<String>::new());
-}
-
-#[test]
-fn keeps_in_storage_only_finds_saves_and_removes() {
-    let shop = |operations: &str| {
-        format!(
-            "context Shop {{\n\
-             identity ShelfId for Shelf: Int where Range(1, 9)\n\
-             aggregate Shelf {{\n id: ShelfId\n error NotFound\n }}\n\
-             enum Lookup {{\n include Shelf.NotFound\n include StorageError\n }}\n\
-             repository Shelves for Shelf {{\n{operations}\n}}\n\
-             service Main {{ fn run(): Result<Unit, StorageError> {{\n calls {{ Shelves }}\n}} = Ok(Unit) }}\n}}"
-        )
-    };
-
-    let kept = "fn find(id: ShelfId): Result<Shelf, Lookup>\n\
-                fn find_kept(id: ShelfId): Result<Option<Shelf>, StorageError>\n\
-                fn save(shelf: Shelf): Result<Unit, StorageError>\n\
-                fn remove(id: ShelfId): Result<Unit, StorageError>";
-
-    assert_eq!(check_source(&shop(kept), ""), Vec::<String>::new());
-
-    let empty = "fn empty(): Result<List<Shelf>, StorageError>";
-
-    assert_eq!(
-        check_source(&shop(empty), "Shelves = \"MemoryStorage\"\n"),
-        vec!["8: `Storage` can't provide `Shelves.empty`, so target `test` needs an adapter written for `Shelves`"]
-    );
-
-    assert_eq!(
-        check_source(&shop(empty), ""),
-        vec!["4: `Storage` can't provide `Shelves.empty`, so target `test` needs an adapter written for `Shelves`"]
-    );
 }
 
 #[test]

@@ -71,20 +71,6 @@ fn a_function_named_where_no_signature_is_expected_isnt_a_value() {
 }
 
 #[test]
-fn an_aggregate_cant_hold_a_function() {
-    let source = shipping(
-        "identity VoyageId for Voyage: Int\n\
-         aggregate Voyage {\n id: VoyageId\n route: Route\n}",
-    );
-
-    assert_error(
-        &source,
-        "field `route` holds a `Fare` in `Route.fare`, so it can't be in aggregate `Voyage`: \
-         only values, enum variants, parameters, `let`s, lists and constants can hold a function",
-    );
-}
-
-#[test]
 fn a_function_cant_be_compared_or_be_a_maps_key() {
     let compared = shipping("fn same(a: Fare, b: Fare): Bool = a == b");
 

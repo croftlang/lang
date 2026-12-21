@@ -53,22 +53,6 @@ fn still_checks_the_extra_arguments() {
 }
 
 #[test]
-fn reports_unnamed_arguments_to_a_command_once() {
-    let source = dungeon(
-        "aggregate Room {\n id: RoomId\n hits: Int\n command Heal(amount: Int) = {\n set hits = hits + amount\n }\n}\n\
-         fn f(room: Room): Result<Room, Room.Error> = issue Heal(1, 2, 3) on room",
-    );
-
-    assert_eq!(
-        errors(&source),
-        [
-            "arguments to `Heal` are always named: `name: value`",
-            "`Heal` takes 1 argument, not 3"
-        ]
-    );
-}
-
-#[test]
 fn reports_a_parameter_given_again_and_again_once() {
     let source = dungeon(
         "fn weigh(kilos: Int): Int = kilos\nfn f(): Int = weigh(kilos: 1, kilos: 2, kilos: 3)",

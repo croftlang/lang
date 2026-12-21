@@ -32,13 +32,13 @@ fn calls_operations_of_its_own_and_other_services() {
 
 #[test]
 fn calls_an_operation_of_another_context() {
-    let domain = "domain Fun {\n contexts { Arcade }\n import { Game } from Arcade\n} = {\n Game.play()\n Arcade.Game.play()\n}";
-    assert!(check_files(&[&arcade(GAME), domain]).is_ok());
+    let main = "context Fun {\n import { Game } from Arcade\n service Main { fn run(): Unit {\n } = {\n Game.play()\n Arcade.Game.play()\n} }\n}";
+    assert!(check_files(&[&arcade(GAME), main]).is_ok());
 
-    let domain =
-        "domain Fun {\n contexts { Arcade }\n import { Game } from Arcade\n} = Game.draw()";
+    let main =
+        "context Fun {\n import { Game } from Arcade\n service Main { fn run(): Unit {\n calls { Console }\n } = Game.draw() }\n}";
     assert_eq!(
-        check_files(&[&arcade(GAME), domain]).err().unwrap(),
+        check_files(&[&arcade(GAME), main]).err().unwrap(),
         [UNEXPORTED_DRAW]
     );
 }
@@ -89,9 +89,9 @@ fn reads_a_services_export_and_calls_anywhere_among_its_operations() {
                  service Game\nfn play() = draw()\nexport { play }\ncalls { Screen }\n";
     let second = "context Arcade\nservice Game\nfn draw() = Screen.clear()\n\
                   calls { Screen }\nexport { draw }\n";
-    let domain = "domain Fun {\n contexts { Arcade }\n import { Game } from Arcade\n} = {\n Game.play()\n Game.draw()\n}";
+    let main = "context Fun {\n import { Game } from Arcade\n service Main { fn run(): Unit {\n } = {\n Game.play()\n Game.draw()\n} }\n}";
 
-    assert!(check_files(&[first, second, domain]).is_ok());
+    assert!(check_files(&[first, second, main]).is_ok());
 
     // Lists written twice join, and a name in both is still reported.
     assert_eq!(
@@ -121,20 +121,20 @@ fn exports_each_name_from_a_context_once() {
 #[test]
 fn reaches_another_context_only_through_both_exports() {
     // `Arcade` exports `Game`, but `Game` doesn't export `draw`.
-    let domain =
-        "domain Fun {\n contexts { Arcade }\n import { Game } from Arcade\n} = Arcade.Game.draw()";
+    let main =
+        "context Fun {\n import { Game } from Arcade\n service Main { fn run(): Unit {\n calls { Console }\n } = Arcade.Game.draw() }\n}";
     assert_eq!(
-        check_files(&[&arcade(GAME), domain]).err().unwrap(),
+        check_files(&[&arcade(GAME), main]).err().unwrap(),
         [UNEXPORTED_DRAW]
     );
 
     // `Game` exports `play`, but `Arcade` doesn't export `Game`.
     let hidden =
         "context Arcade {\n port Screen {\n fn clear(): Unit\n}\n".to_string() + GAME + "\n}";
-    let domain =
-        "domain Fun {\n contexts { Arcade }\n import { Game } from Arcade\n} = Game.play()";
+    let main =
+        "context Fun {\n import { Game } from Arcade\n service Main { fn run(): Unit {\n calls { Console }\n } = Game.play() }\n}";
     assert_eq!(
-        check_files(&[&hidden, domain]).err().unwrap(),
+        check_files(&[&hidden, main]).err().unwrap(),
         ["context `Arcade` doesn't export `Game`"]
     );
 }
@@ -209,8 +209,8 @@ fn joins_a_service_written_in_several_files() {
 
     // Each file may export its own operations, and the lists join.
     let second = "context Arcade\nservice Game\nexport { draw }\nfn draw() {\n calls { Screen }\n} = Screen.clear()\n";
-    let domain = "domain Fun {\n contexts { Arcade }\n import { Game } from Arcade\n} = {\n Game.play()\n Game.draw()\n}";
-    assert!(check_files(&[first, second, domain]).is_ok());
+    let main = "context Fun {\n import { Game } from Arcade\n service Main { fn run(): Unit {\n } = {\n Game.play()\n Game.draw()\n} }\n}";
+    assert!(check_files(&[first, second, main]).is_ok());
 
     let second = "context Arcade\nservice Game\nexport { play }\nfn draw() {\n calls { Screen }\n} = Screen.clear()\n";
     assert_eq!(

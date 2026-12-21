@@ -2,27 +2,29 @@
 
 use super::{check_files, errors};
 
-/// A context that exports a port, a service and an event, for a domain to use.
+/// A context that exports a port, a service and a value, for other contexts to use.
 const DUNGEON: &str = "context Dungeon {\n\
-     export { Keyboard, Greet, Room.Moved }\n\
+     export { Keyboard, Greet, Moved }\n\
      port Keyboard {\n fn pressed(): Int\n}\n\
-     identity RoomId for Room: Int\n\
-     aggregate Room {\n id: RoomId\n event Moved { to: Int }\n}\n\
+     value RoomId: Int\n\
+     value Room {\n id: RoomId\n}\n\
+     value Moved { to: Int }\n\
      service Greet {\n export { run }\n fn run(): Unit {\n calls { Console }\n} = Console.print(\"hello\") }\n\
      }";
 
-/// The program with `domain` as its domain.
-fn program(domain: &str) -> Vec<String> {
-    match check_files(&[DUNGEON, domain]) {
+/// The errors in `DUNGEON` and `main`, checked as one program.
+fn program(main: &str) -> Vec<String> {
+    match check_files(&[DUNGEON, main]) {
         Ok(_) => Vec::new(),
         Err(errors) => errors,
     }
 }
 
-/// The errors in a `Game` domain over `DUNGEON`, with `contract` and `body`.
+/// The errors in a `Game` context over `DUNGEON`, whose `Main.run` has
+/// `contract` and `body`.
 fn game(contract: &str, body: &str) -> Vec<String> {
     program(&format!(
-        "domain Game {{\n contexts {{ Dungeon }}\n {contract}\n}} = {{\n {body}\n}}"
+        "context Game {{\n service Main {{ fn run(): Unit {{\n {contract}\n }} = {{\n {body}\n}} }}\n}}"
     ))
 }
 
@@ -62,7 +64,7 @@ fn checks_what_calls_brings_in_from_a_context() {
     let service = game("calls { Greet } from Dungeon", "Unit");
     assert_eq!(
         service,
-        ["expected a port, repository or channel, but `Greet` is a service"]
+        ["expected a port or channel, but `Greet` is a service"]
     );
 
     let unexported = game("calls { Screen } from Dungeon", "Unit");
@@ -70,7 +72,7 @@ fn checks_what_calls_brings_in_from_a_context() {
 
     let unlisted = program(
         "context Arcade {}\n\
-         domain Game {\n contexts { Dungeon, Arcade }\n calls { Keyboard } from Arcade\n} = Unit",
+         context Game {\n service Main { fn run(): Unit {\n calls { Keyboard } from Arcade\n } = Unit }\n}",
     );
     assert_eq!(unlisted, ["context `Arcade` doesn't export `Keyboard`"]);
 }
@@ -83,9 +85,8 @@ fn lists_each_called_port_once_under_a_free_name() {
     );
     assert!(twice.contains(&"`Console` is already in `calls`".to_string()));
 
-    let taken = game(
-        "import { Greet } from Dungeon\n calls { Console as Greet }",
-        "Unit",
+    let taken = program(
+        "context Game {\n import { Greet } from Dungeon\n service Main { fn run(): Unit {\n calls { Console as Greet }\n } = Unit }\n}",
     );
     assert_eq!(
         taken,
@@ -94,20 +95,14 @@ fn lists_each_called_port_once_under_a_free_name() {
 }
 
 #[test]
-fn a_service_calls_a_port_from_a_context_upstream_of_it() {
+fn a_service_calls_a_port_from_another_context() {
     let arcade = "context Arcade {\n\
          service Play { fn run(): Int {\n calls { Keyboard as keys } from Dungeon\n} = keys.pressed() }\n\
          }";
 
-    let upstream = "domain Game {\n contexts { Arcade uses Dungeon }\n} = Unit";
+    let upstream =
+        "context Game {\n service Main { fn run(): Unit {\n calls { Console }\n } = Unit }\n}";
     assert!(check_files(&[DUNGEON, arcade, upstream]).is_ok());
-
-    let unrelated = "domain Game {\n contexts { Dungeon, Arcade }\n} = Unit";
-    let found = check_files(&[DUNGEON, arcade, unrelated]).err().unwrap();
-    assert_eq!(
-        found,
-        ["`Arcade` can't use `Dungeon` until `contexts` says so: add `Arcade uses Dungeon`"]
-    );
 }
 
 #[test]
@@ -124,15 +119,16 @@ fn calls_a_standard_port_from_its_standard_context() {
 #[test]
 fn uses_a_name_given_with_as_in_place_of_the_declared_one() {
     let scoring = "context Scoring {\n\
-         import { Room.Moved as Moved, Greet as Welcome } from Dungeon\n\
+         import { Moved as Step, Greet as Welcome } from Dungeon\n\
          service Start { fn run(): Unit = Welcome.run() }\n\
-         fn to(moved: Moved): Int = moved.to\n\
+         fn to(moved: Step): Int = moved.to\n\
          }";
-    let domain = "domain Game {\n contexts { Scoring uses Dungeon }\n} = Unit";
-    assert!(check_files(&[DUNGEON, scoring, domain]).is_ok());
+    let main =
+        "context Game {\n service Main { fn run(): Unit {\n calls { Console }\n } = Unit }\n}";
+    assert!(check_files(&[DUNGEON, scoring, main]).is_ok());
 
     let declared = scoring.replace("= Welcome.run()", "= Greet.run()");
-    let found = check_files(&[DUNGEON, &declared, domain]).err().unwrap();
+    let found = check_files(&[DUNGEON, &declared, main]).err().unwrap();
     assert_eq!(found, ["can't find `Greet.run` here"]);
 }
 
@@ -143,23 +139,4 @@ fn keeps_the_name_of_a_built_in_method() {
         errors(source),
         ["`trim` is built in, so it can't be renamed"]
     );
-}
-
-/// The domain's body always finishes, so it can't loop. A service it calls can.
-#[test]
-fn keeps_loops_out_of_the_domain_body() {
-    let message = "only services and adapters can loop; use a list method such as `map` here";
-    let contract = "calls { Keyboard } from Dungeon";
-
-    let looping = game(
-        contract,
-        "loop {\n if Keyboard.pressed() == 0 {\n break\n }\n }",
-    );
-    assert_eq!(looping, [message]);
-
-    let counted = game(
-        contract,
-        "loop (let turn where Range(1, 3)) {\n Keyboard.pressed()\n }",
-    );
-    assert_eq!(counted, [message]);
 }

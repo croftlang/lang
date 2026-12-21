@@ -85,22 +85,6 @@ fn reports_set_on_a_let_with_a_length() {
 }
 
 #[test]
-fn reports_set_on_an_aggregate_field_in_a_command() {
-    let source = shipping(
-        "identity ShipId for Ship: Int\n\
-         aggregate Ship {\n\
-         id: ShipId\n\
-         holds: List<Int> where Length(0, 10)\n\
-         command Load(weight: Int) = {\n\
-         set holds = holds.set(10, weight)\n\
-         }\n\
-         }",
-    );
-
-    assert_error(&source, &set_message("10"));
-}
-
-#[test]
 fn reports_set_at_a_counter_whose_range_is_past_the_length() {
     let source = shipping(
         "service Fill { fn run(start: List<Int> where Length(0, 10)): List<Int> = {\n\

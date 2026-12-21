@@ -17,12 +17,10 @@ mod context_generics;
 mod cycles;
 mod debug;
 mod declarations;
-mod domain;
 mod effects;
 mod encoding;
 mod enum_variant_limits;
 mod error_fields;
-mod factories;
 mod failing_constraints;
 mod files;
 mod float_exponents;
@@ -30,7 +28,6 @@ mod functions;
 mod generics;
 mod held_errors;
 mod hidden_fields;
-mod identity_values;
 mod import_aliases;
 mod included_enums;
 mod interpolation;
@@ -52,7 +49,6 @@ mod record_patterns;
 mod recursion;
 mod references;
 mod results;
-mod saved_fields;
 mod service_signatures;
 mod services;
 mod signatures;
@@ -98,18 +94,18 @@ fn assert_error(source: &str, expected: &str) {
     assert_eq!(errors(source), vec![expected.to_string()]);
 }
 
-/// A small valid context to add declarations to. It has a bare `Room` for
-/// `RoomId` to identify, unless `extra` declares its own.
+/// A small valid context to add declarations to. It has a bare `Room`
+/// holding a `RoomId`, unless `extra` declares its own.
 fn dungeon(extra: &str) -> String {
-    let room = if extra.contains("aggregate Room") {
+    let room = if extra.contains("value Room ") {
         ""
     } else {
-        "aggregate Room { id: RoomId }"
+        "value Room { id: RoomId }"
     };
 
     format!(
         "context Dungeon {{\n\
-         identity RoomId for Room: Int where Range(1, 20)\n\
+         value RoomId: Int where Range(1, 20)\n\
          value Position {{ x: Int, y: Int }}\n\
          {room}\n\
          {extra}\n}}"

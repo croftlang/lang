@@ -69,15 +69,6 @@ fn reports_an_enum_that_holds_itself() {
 }
 
 #[test]
-fn reports_an_aggregate_that_holds_itself() {
-    assert_error(
-        &dungeon("aggregate Room { id: RoomId, next: Option<Room> }"),
-        "aggregate `Room` holds itself, so it has no known size, and every type needs one; \
-         hold an id instead of `Room`, such as a list of ids",
-    );
-}
-
-#[test]
 fn reports_types_that_hold_each_other_once() {
     assert_error(
         &dungeon("value Ward { beds: List<Bed> }\nvalue Bed { ward: Ward }"),
@@ -222,39 +213,8 @@ fn reports_a_circle_across_contexts() {
 }
 
 #[test]
-fn reports_an_entity_that_holds_itself() {
-    let source = "context Dungeon {\n\
-                    identity RoomId for Room: Int\n\
-                    identity EnemyId for Enemy: Int\n\
-                    aggregate Room {\n\
-                      id: RoomId\n\
-                      entity Enemy {\n\
-                        id: EnemyId\n\
-                        leader: Option<Enemy>\n\
-                      }\n\
-                    }\n\
-                  }";
-
-    assert_error(
-        source,
-        "entity `Room.Enemy` holds itself, so it has no known size, and every type needs one; \
-         hold an id instead of `Room.Enemy`, such as a list of ids",
-    );
-}
-
-#[test]
-fn tells_a_circle_through_an_aggregate_to_hold_an_id() {
-    assert_error(
-        &dungeon("aggregate Room { id: RoomId, doors: List<Door> }\nvalue Door { to: Room }"),
-        "aggregate `Room` goes round in a circle: `Room` holds `Door`, which holds `Room`, \
-         so they have no known size, and every type needs one; \
-         hold an id instead of one of them, such as a list of ids",
-    );
-}
-
-#[test]
 fn accepts_a_type_that_holds_ids_of_its_own_kind() {
-    let source = dungeon("aggregate Room { id: RoomId, exits: List<RoomId> }");
+    let source = dungeon("value Room { id: RoomId, exits: List<RoomId> }");
 
     assert_eq!(errors(&source), Vec::<String>::new());
 }

@@ -48,13 +48,13 @@ fn a_length_past_65535_is_no_error_without_a_target() {
 }
 
 /// Every built-in `Length` whose most is known is kept, worked out from
-/// constants, on lets, fields, parameters, results, identities and the items
+/// constants, on lets, fields, parameters, results and the items
 /// of a list. One whose most is known only while the program runs isn't.
 #[test]
 fn each_length_with_a_known_most_is_kept() {
     let source = shipping(
-        "identity CargoId for Cargo: String where Length(0, 12)\n\
-         aggregate Cargo { id: CargoId }\n\
+        "value CargoId: String where Length(0, 12)\n\
+         value Cargo { id: CargoId }\n\
          value Note { text: String where Length(0, 70000) }\n\
          fn count(legs: List<Int> where Length(MOST_LEGS)): Int = legs.length()\n\
          fn names(all: List<String> where each Length(0, 100000)): List<String> where Length(0, 8) = []\n\

@@ -51,14 +51,13 @@ fn reports_a_type_argument_that_makes_a_result_fail_with_a_value() {
 }
 
 #[test]
-fn accepts_errors_enums_of_errors_and_error_sets_as_the_error_side() {
+fn accepts_errors_and_enums_of_errors_as_the_error_side() {
     let source = dungeon(
         "error Locked\n\
-         enum DoorError {\n include Locked\n include Room.Error\n }\n\
+         error Flooded\n\
+         enum DoorError {\n include Locked\n include Flooded\n }\n\
          fn open(id: RoomId): Result<Int, Locked> = 1\n\
-         fn shut(id: RoomId): Result<Int, DoorError> = 1\n\
-         fn find(id: RoomId): Result<Int, Room.Error> = 1\n\
-         repository Rooms for Room {\n fn find(id: RoomId): Result<Option<Room>, StorageError>\n}",
+         fn shut(id: RoomId): Result<Int, DoorError> = 1",
     );
 
     assert_eq!(errors(&source), Vec::<String>::new());

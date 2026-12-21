@@ -4,7 +4,7 @@
 
 use super::{assert_error, check_files};
 
-/// A program whose context `Shop` has `items` in it, and a domain that runs it.
+/// A program whose context `Shop` has `items` in it, and a `Program` context that runs it.
 fn program(items: &str) -> Vec<String> {
     let shop = format!(
         "context Shop {{\n\
@@ -13,13 +13,9 @@ fn program(items: &str) -> Vec<String> {
          }}"
     );
 
-    let domain = "domain Program {\n\
-         contexts { Shop }\n\
-         import { count } from Shop\n\
-         calls { Console }\n\
-     } = Console.print(count().to_string())";
+    let main = "context Program {\n import { count } from Shop\n service Main { fn run(): Unit {\n calls { Console }\n } = Console.print(count().to_string()) }\n}";
 
-    check_files(&[&shop, domain]).err().unwrap_or_default()
+    check_files(&[&shop, main]).err().unwrap_or_default()
 }
 
 /// The one error checking `items` in `Shop` reports.
@@ -60,7 +56,7 @@ fn lists_the_standard_contexts_when_none_is_close() {
         "context Shop {\n fn f(day: Std.Calendar.Date): Int = 0\n}",
         "there's no standard context `Std.Calendar`; the standard contexts are \
          `Std.Collections`, `Std.Console`, `Std.Encoding`, `Std.Files`, `Std.Http`, \
-         `Std.Numbers`, `Std.Random`, `Std.Storage`, `Std.Text` and `Std.Time`",
+         `Std.Numbers`, `Std.Random`, `Std.Text` and `Std.Time`",
     );
 }
 
@@ -116,15 +112,10 @@ fn suggests_the_standard_context_a_context_imports_from() {
 fn suggests_the_built_in_standard_context_the_domain_imports_from() {
     let shop = "context Shop {\n export { count }\n fn count(): Int = 1\n}";
 
-    let domain = "domain Program {\n\
-         contexts { Shop }\n\
-         import { count } from Shop\n\
-         import { trim } from Std.Txt\n\
-         calls { Console }\n\
-     } = Console.print(count().to_string())";
+    let main = "context Program {\n import { count } from Shop\n import { trim } from Std.Txt\n service Main { fn run(): Unit {\n calls { Console }\n } = Console.print(count().to_string()) }\n}";
 
     assert_eq!(
-        check_files(&[shop, domain]).err().unwrap_or_default(),
+        check_files(&[shop, main]).err().unwrap_or_default(),
         vec!["there's no standard context `Std.Txt`; did you mean `Std.Text`?".to_string()]
     );
 }

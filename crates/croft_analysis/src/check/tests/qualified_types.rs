@@ -47,18 +47,13 @@ fn takes_a_built_in_standard_type_with_its_context_in_front_from_the_domain() {
          value Box<T> { item: T, count: Int }\n\
      }";
 
-    let domain = "domain Program {\n\
-         contexts { Maths }\n\
-         import { twin, Box } from Maths\n\
-         import { Map } from Std.Collections\n\
-         calls { Console }\n\
-     } = {\n\
+    let main = "context Program {\n import { twin, Box } from Maths\n import { Map } from Std.Collections\n service Main { fn run(): Unit {\n  calls { Console }\n } = {\n\
          let totals: Box<Std.Collections.Map<String, Int>> = twin(Box { item: [\"a\": 1], count: 1 })\n\
          Console.print(totals.count.to_string())\n\
-     }";
+     } }\n}";
 
     assert_eq!(
-        check_files(&[maths, domain]).err().unwrap_or_default(),
+        check_files(&[maths, main]).err().unwrap_or_default(),
         Vec::<String>::new()
     );
 }
@@ -145,14 +140,12 @@ fn takes_a_standard_type_written_in_croft_with_its_context_in_front_without_an_i
         Vec::<String>::new()
     );
 
-    let domain = "domain Program {\n\
-         calls { Console }\n\
-     } = {\n\
+    let main = "context Program {\n service Main { fn run(): Unit {\n  calls { Console }\n } = {\n\
          let failure: Option<Std.Files.FileError> = None\n\
          Console.print(\"ok\")\n\
-     }";
+     } }\n}";
 
-    assert_eq!(errors(domain), Vec::<String>::new());
+    assert_eq!(errors(main), Vec::<String>::new());
 }
 
 #[test]
@@ -240,18 +233,14 @@ fn takes_a_standard_type_the_caller_imported_as_a_type_argument() {
          value Box<T> { item: T, count: Int }\n\
      }";
 
-    let domain = "domain Program {\n\
-         contexts { Maths }\n\
-         import { twin, Box } from Maths\n\
-         calls { Console }\n\
-     } = {\n\
+    let main = "context Program {\n import { twin, Box } from Maths\n service Main { fn run(): Unit {\n  calls { Console }\n } = {\n\
          let day = Std.Time.Date { year: 2020, month: 1, day: 1 }\n\
          let boxed: Box<Option<Std.Time.Date>> = twin(Box { item: Some(day), count: 2 })\n\
          Console.print(boxed.count.to_string())\n\
-     }";
+     } }\n}";
 
     assert_eq!(
-        check_files(&[maths, domain]).err().unwrap_or_default(),
+        check_files(&[maths, main]).err().unwrap_or_default(),
         Vec::<String>::new()
     );
 }

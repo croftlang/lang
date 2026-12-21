@@ -3,18 +3,20 @@
 
 use super::{assert_error, errors};
 
-/// A shop with an enum, an aggregate's errors, an enum of errors, an enum
+/// A shop with an enum, an enum of a room's errors, another enum of errors, an enum
 /// that includes another and an imported standard error, with `extra` added.
 fn shop(extra: &str) -> String {
     format!(
         "context Shop {{\n\
          import {{ FileError, FileError as Problem }} from Std.Files\n\
-         identity RoomId for Room: Int\n\
-         aggregate Room {{\n id: RoomId\n error Locked\n error Flooded\n }}\n\
+         value RoomId: Int\n\
+         error Locked\n\
+         error Flooded\n\
+         enum RoomError {{\n include Locked\n include Flooded\n }}\n\
          error Lost\n\
          enum Coin {{ Gold(amount: Int), Copper }}\n\
          enum Purse {{ Holds(coin: Coin), Empty }}\n\
-         enum DoorError {{\n include Room.Error\n include Lost\n }}\n\
+         enum DoorError {{\n include RoomError\n include Lost\n }}\n\
          enum StoreError {{\n include Lost\n Closed\n }}\n\
          enum Wrapped {{\n include StoreError\n }}\n\
          fn open(): Result<Int, FileError> = Err(FileError.NotFound)\n\
@@ -54,22 +56,21 @@ fn accepts_the_type_being_matched_written_any_way_it_can_be() {
 
 #[test]
 fn accepts_an_included_errors_own_name_and_the_enum_that_declares_a_variant() {
-    for locked in ["Locked", "Room.Locked", "Room.Error.Locked"] {
+    for locked in ["Locked", "RoomError.Locked"] {
         let arms = [&format!("{locked} -> 1"), "Flooded -> 2"];
 
-        assert_eq!(errors(&matching("Room.Error", &arms)), Vec::<String>::new());
+        assert_eq!(errors(&matching("RoomError", &arms)), Vec::<String>::new());
     }
 
     for locked in [
         "Locked",
-        "Room.Locked",
-        "Room.Error.Locked",
+        "RoomError.Locked",
         "DoorError.Locked",
         "Shop.DoorError.Locked",
     ] {
         let arms = [
             &format!("{locked} -> 1"),
-            "Room.Error.Flooded -> 2",
+            "RoomError.Flooded -> 2",
             "Shop.Lost -> 3",
         ];
 

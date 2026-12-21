@@ -93,18 +93,6 @@ fn a_record_field_named_like_a_built_in_method_is_still_a_field() {
 }
 
 #[test]
-fn an_event_source_is_a_field() {
-    let source = "context Shop {\n identity CartId for Cart: Int\n aggregate Cart {\n \
-                  id: CartId\n event Emptied {}\n }\n \
-                  fn f(event: Cart.Emptied): CartId = event.source()\n}";
-
-    assert_error(
-        source,
-        "`source` is a field, so it takes no brackets: `event.source`",
-    );
-}
-
-#[test]
 fn a_known_length_is_worked_out_through_the_brackets() {
     assert_error(
         &shop(

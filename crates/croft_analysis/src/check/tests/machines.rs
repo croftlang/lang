@@ -220,14 +220,12 @@ fn checks_a_package_adapter_against_its_machines() {
   }
 }
 
-domain Shipping {
-  contexts {
-    Yard uses Freight.Dispatch
-  }
-
-  import { Run } from Yard
-} = {
+context Shipping {
+ import { Run } from Yard
+ service Main { fn run(): Unit {
+ } = {
   Run.run()
+} }
 }
 ";
 

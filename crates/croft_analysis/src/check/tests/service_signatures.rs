@@ -71,7 +71,7 @@ fn only_an_operation_calls_through_one() {
              }\n\
              fn send(note: Desk.Note): Unit = note(\"a\")",
         ),
-        "a `Desk.Note` is written in a service, so it can hold operations, and only a service operation or the domain can call one",
+        "a `Desk.Note` is written in a service, so it can hold operations, and only a service operation can call one",
     );
 }
 

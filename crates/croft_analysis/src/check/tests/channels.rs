@@ -2,14 +2,14 @@
 
 use super::{assert_error, errors};
 
-/// A context with an `Order` value, an aggregate `Table`, `channel` and
+/// A context with an `Order` value, a `Table` value, `channel` and
 /// `extra` beside them.
 fn kitchen(channel: &str, extra: &str) -> String {
     format!(
         "context Kitchen {{\n\
          value Order {{ dish: String }}\n\
-         identity TableId for Table: Int where Range(1, 9)\n\
-         aggregate Table {{ id: TableId }}\n\
+         value TableId: Int where Range(1, 9)\n\
+         value Table {{ id: TableId }}\n\
          {channel}\n\
          {extra}\n}}"
     )
@@ -66,17 +66,6 @@ fn says_how_many_it_holds_with_a_length() {
         &kitchen("channel Orders: Order where Length(0, 0)", ""),
         "`Length(0, 0)` lets channel `Orders` hold 0 values, but a channel holds from 1 to 65535",
     );
-}
-
-#[test]
-fn holds_no_aggregates() {
-    assert_error(
-        &kitchen("channel Tables: Table where Length(0, 4)", ""),
-        "channel `Tables` can't hold `Table`, an aggregate, which stays in its repository: send its identity instead",
-    );
-
-    let identities = kitchen("channel Tables: TableId where Length(0, 4)", "");
-    assert_eq!(errors(&identities), Vec::<String>::new());
 }
 
 /// A task waits on a channel in any operation it calls, since each one

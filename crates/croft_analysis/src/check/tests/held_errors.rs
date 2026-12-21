@@ -1,5 +1,5 @@
 //! What an error's fields can hold: another error directly, whether one
-//! error, an error set or an enum of errors, but never the error itself, and
+//! error or an enum of errors, but never the error itself, and
 //! never an error inside a list, option or other value.
 
 use super::{assert_error, dungeon, errors};
@@ -8,14 +8,16 @@ use super::{assert_error, dungeon, errors};
 /// variant of its own, and two deep, with `extra` beside them.
 fn doors(extra: &str) -> String {
     dungeon(&format!(
-        "aggregate Room {{\n id: RoomId\n error Full\n error Lost {{ why: Blocked }}\n }}\n\
+        "error Full\n\
+         error Lost {{ why: Blocked }}\n\
+         enum RoomError {{\n include Full\n include Lost\n }}\n\
          error Locked\n\
          error Blocked {{ at: Int }}\n\
          enum DoorError {{\n include Locked\n include Blocked\n Jammed(inner: Locked)\n }}\n\
          error Wrapped {{ inner: Locked }}\n\
          error Carried {{ inner: Wrapped, note: Int }}\n\
          error AnyDoor {{ inner: DoorError }}\n\
-         error InRoom {{ inner: Room.Error }}\n\
+         error InRoom {{ inner: RoomError }}\n\
          {extra}"
     ))
 }
@@ -25,7 +27,7 @@ fn an_error_can_hold_another_error_directly() {
     let source = doors(
         "fn a(error: Carried): Int = error.note\n\
          fn b(): Result<Int, AnyDoor> = Err(AnyDoor { inner: DoorError.Jammed(inner: Locked) })\n\
-         fn c(): Result<Int, InRoom> = Err(InRoom { inner: Room.Lost { why: Blocked { at: 3 } } })",
+         fn c(): Result<Int, InRoom> = Err(InRoom { inner: Lost { why: Blocked { at: 3 } } })",
     );
 
     assert_eq!(errors(&source), Vec::<String>::new());
@@ -59,17 +61,11 @@ fn says_an_error_cant_hold_itself() {
 }
 
 #[test]
-fn says_an_enum_variant_or_aggregate_error_cant_hold_itself() {
+fn says_an_enum_variant_cant_hold_itself() {
     assert_error(
         &doors("enum Spin {\n include Locked\n Again(inner: Spin)\n }"),
         "error `Spin.Again` can't hold itself, but its field `inner` can; \
          give `inner` an error that never holds `Spin.Again`",
-    );
-
-    assert_error(
-        &dungeon("aggregate Room {\n id: RoomId\n error Stuck { inner: Room.Error }\n }"),
-        "error `Room.Stuck` can't hold itself, but its field `inner` can; \
-         give `inner` an error that never holds `Room.Stuck`",
     );
 }
 

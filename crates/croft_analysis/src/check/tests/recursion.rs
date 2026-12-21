@@ -125,21 +125,6 @@ fn reports_a_circle_through_a_variant_made_with_a_field_constraint() {
 }
 
 #[test]
-fn reports_a_command_that_calls_a_function_that_issues_it() {
-    let source = dungeon(
-        "aggregate Room {\n  id: RoomId\n  lit: Int\n  command Light = {\n    set lit = glow(lit)\n  }\n  factory Open(id: RoomId) = Room { id, lit: 0 }\n}\n\
-         fn glow(level: Int): Int = (issue Light on Room.Open(id: 1)).lit + level",
-    );
-
-    assert_error(
-        &source,
-        "command `Room.Light` goes round in a circle: `Room.Light` calls `glow`, \
-         which issues `Room.Light`, so the stack they need has no known size, \
-         and every program's stack needs one; use a loop in one of them instead",
-    );
-}
-
-#[test]
 fn reports_a_generic_function_that_calls_itself_once() {
     let source = dungeon(
         "fn last<T>(items: List<T>): Option<T> = last(items)\n\

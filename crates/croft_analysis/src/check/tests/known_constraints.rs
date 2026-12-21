@@ -164,12 +164,9 @@ fn a_call_from_the_domain_is_checked_against_the_context_constraint() {
                   export { administer }\n\
                   constraint Overdose(milligrams: Int, limit: Int) = milligrams <= limit\n\
                   fn administer(milligrams: Int where Overdose(4000)): Int = milligrams\n}\n\
-                  domain App {\n\
-                  contexts { Clinic }\n\
-                  import { administer } from Clinic\n\
-                  calls { Console }\n} = {\n\
+                  context App {\n import { administer } from Clinic\n service Main { fn run(): Unit {\n  calls { Console }\n } = {\n\
                   administer(5000)\n\
-                  Console.print(\"OK\")\n}";
+                  Console.print(\"OK\")\n} }\n}";
 
     assert_error(
         source,
@@ -223,48 +220,6 @@ fn a_let_name_holding_a_known_value_is_checked_where_it_is_used() {
     assert_error(
         &source,
         "`give` is given `5000` for `mg`, which breaks `Overdose(4000)`",
-    );
-}
-
-#[test]
-fn a_command_argument_is_checked() {
-    let source = "context Ward {\n\
-                  identity BedId for Bed: Int where Range(1, 9)\n\
-                  aggregate Bed {\n\
-                  id: BedId\n\
-                  given: Int\n\
-                  error NotFound\n\
-                  command Give(mg: Int where Range(1, 4000)) = {\n set given = given + mg\n }\n\
-                  }\n\
-                  repository Beds for Bed\n\
-                  enum WardError {\n include Bed.Error\n include StorageError\n }\n\
-                  service Treat { fn run(): Result<Unit, WardError> {\n calls { Beds }\n} = {\n\
-                  issue Give(mg: 5000) on Bed(1)?\n} }\n}";
-
-    assert_error(
-        source,
-        "`Give` is given `5000` for `mg`, which breaks `Range(1, 4000)`",
-    );
-}
-
-#[test]
-fn a_factory_argument_is_checked() {
-    let source = "context Ward {\n\
-                  identity BedId for Bed: Int where Range(1, 9)\n\
-                  aggregate Bed {\n\
-                  id: BedId\n\
-                  given: Int\n\
-                  error NotFound\n\
-                  factory Admit(id: BedId, given: Int where Range(0, 4000)) = Bed { id, given }\n\
-                  }\n\
-                  repository Beds for Bed\n\
-                  enum WardError {\n include Bed.Error\n include StorageError\n }\n\
-                  service Start { fn run(): Result<Unit, WardError> {\n calls { Beds }\n} = {\n\
-                  let bed = Bed.Admit(id: 1, given: 5000)?\n Beds.save(bed)?\n} }\n}";
-
-    assert_error(
-        source,
-        "`Admit` is given `5000` for `given`, which breaks `Range(0, 4000)`",
     );
 }
 
@@ -476,39 +431,6 @@ fn a_known_with_keeps_the_fields_it_leaves_out() {
 #[test]
 fn a_value_with_a_field_not_known_is_left_to_runtime() {
     let source = dosage("fn usual(most: Int): Dosage = Dosage { least: 20, most }");
-
-    assert_eq!(errors(&source), Vec::<String>::new());
-}
-
-/// A ward whose `Give` command has `contract` between its signature and body.
-fn ward(contract: &str, issued: &str) -> String {
-    format!(
-        "context Ward {{\n\
-         identity BedId for Bed: Int where Range(1, 9)\n\
-         aggregate Bed {{\n\
-         id: BedId\n\
-         given: Int\n\
-         error NotFound\n\
-         error Refused\n\
-         command Give(mg: Int) {{\n {contract}\n}} = {{\n set given = given + mg\n }}\n\
-         }}\n\
-         repository Beds for Bed\n\
-         enum WardError {{\n include Bed.Error\n include StorageError\n }}\n\
-         service Treat {{ fn run(): Result<Unit, WardError> {{\n calls {{ Beds }}\n}} = {{\n\
-         issue Give(mg: {issued}) on Bed(1)?\n}} }}\n}}"
-    )
-}
-
-#[test]
-fn a_command_contract_line_is_checked() {
-    let source = ward("mg > 0", "0");
-
-    assert_error(&source, "`Give(mg: 0)` breaks `mg > 0`");
-}
-
-#[test]
-fn a_contract_line_with_an_error_is_a_failure_the_caller_handles() {
-    let source = ward("mg > 0 or Refused", "0");
 
     assert_eq!(errors(&source), Vec::<String>::new());
 }

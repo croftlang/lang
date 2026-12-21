@@ -14,13 +14,11 @@ const MONEY: [&str; 3] = [
     "context Unused {\n  fn broken(): Int = \"not a number\"\n}\n",
 ];
 
-/// A program that imports `price` from `Money.Pricing`, with `map` as its
-/// domain's context map.
-fn shop(map: &str) -> String {
-    format!(
-        "context Till {{\n  import {{ price }} from Money.Pricing\n  export {{ total }}\n\n  fn total(): Int = price(3).pence\n}}\n\n\
-         domain Shop {{\n  contexts {{\n    {map}\n  }}\n\n  import {{ total }} from Till\n}} = {{\n  let pence = total()\n}}\n"
-    )
+/// A program that imports `price` from `Money.Pricing`.
+fn shop() -> String {
+    "context Till {\n  import { price } from Money.Pricing\n  export { total }\n\n  fn total(): Int = price(3).pence\n}\n\n\
+         context Shop {\n import { total } from Till\n service Main { fn run(): Unit {\n } = {\n  let pence = total()\n} }\n}\n"
+    .to_string()
 }
 
 /// Checks the program's own `files` with the package `money` made of
@@ -53,8 +51,8 @@ fn errors_with_money(files: &[&str]) -> Vec<String> {
 /// without it, and only the contexts the program reaches are read.
 #[test]
 fn reads_the_package_contexts_the_program_reaches() {
-    let program = check_with_package(&[&shop("Till uses Money.Pricing")], &MONEY)
-        .unwrap_or_else(|errors| panic!("{errors:?}"));
+    let program =
+        check_with_package(&[&shop()], &MONEY).unwrap_or_else(|errors| panic!("{errors:?}"));
 
     let names: Vec<&str> = (program.contexts.keys().map(String::as_str))
         .filter(|name| !name.starts_with("Std."))
@@ -74,7 +72,7 @@ fn a_package_names_its_own_contexts_without_its_prefix() {
         .replace("  import { rate } from Rates\n", "")
         .replace("count * rate()", "count * Rates.rate()");
 
-    let program = check_with_package(&[&shop("Till uses Money.Pricing")], &[MONEY[0], &pricing])
+    let program = check_with_package(&[&shop()], &[MONEY[0], &pricing])
         .unwrap_or_else(|errors| panic!("{errors:?}"));
 
     assert!(program.contexts.contains_key("Money.Rates"));
@@ -84,26 +82,15 @@ fn a_package_names_its_own_contexts_without_its_prefix() {
 #[test]
 fn the_program_can_name_a_package_export_in_full() {
     let till = "context Till {\n  export { total }\n\n  fn total(): Int = Money.Pricing.price(3).pence\n}\n\n\
-                domain Shop {\n  contexts {\n    Till uses Money.Pricing\n  }\n\n  import { total } from Till\n} = {\n  let pence = total()\n}\n";
+                context Shop {\n import { total } from Till\n service Main { fn run(): Unit {\n } = {\n  let pence = total()\n} }\n}\n";
 
     assert_eq!(errors_with_money(&[till]), Vec::<String>::new());
-}
-
-/// The program's own contexts need a `uses` line for a package's context,
-/// like any other, but the package's contexts are never listed.
-#[test]
-fn the_context_map_lists_what_the_program_uses_from_a_package() {
-    assert_eq!(
-        errors_with_money(&[&shop("Till")]),
-        ["`Till` can't use `Money.Pricing` until `contexts` says so: add `Till uses Money.Pricing`"]
-    );
 }
 
 /// Only what a package's context exports can be imported from it.
 #[test]
 fn imports_only_what_a_package_exports() {
-    let till =
-        shop("Till uses Money.Pricing").replace("import { price }", "import { price, rate }");
+    let till = shop().replace("import { price }", "import { price, rate }");
 
     assert_eq!(
         errors_with_money(&[&till]),
@@ -116,7 +103,7 @@ fn imports_only_what_a_package_exports() {
 #[test]
 fn a_context_cant_take_a_package_prefix_or_std() {
     for name in ["Money", "Std"] {
-        let program = shop(&format!("Till uses Money.Pricing\n    {name}"));
+        let program = shop();
         let own = format!("context {name} {{\n  fn one(): Int = 1\n}}\n");
 
         let expected = match name {
@@ -128,22 +115,13 @@ fn a_context_cant_take_a_package_prefix_or_std() {
     }
 }
 
-/// A package's domain is never read.
-#[test]
-fn ignores_a_package_domain() {
-    let domain = "domain Money {\n  contexts { Rates }\n} = {\n  let five = 5\n}\n";
-    let package = [MONEY[0], MONEY[1], domain];
-
-    assert!(check_with_package(&[&shop("Till uses Money.Pricing")], &package).is_ok());
-}
-
 /// A package's adapter that croft.toml binds brings its context in, though
 /// nothing imports from it.
 #[test]
 fn reads_the_context_of_an_adapter_croft_toml_binds() {
     let clock = "context Clocks {\n  export { Clock, FixedClock }\n\n  port Clock {\n    fn now(): Int\n  }\n\n  adapter FixedClock for Clock {\n    fn now() = 42\n  }\n}\n";
     let till = "context Till {\n  export { Read }\n\n  service Read {\n    export { run }\n\n    fn run(): Int {\n      calls { Clock } from Money.Clocks\n    } = Clock.now()\n  }\n}\n\n\
-                domain Shop {\n  contexts {\n    Till uses Money.Clocks\n  }\n\n  import { Read } from Till\n} = {\n  let now = Read.run()\n}\n";
+                context Shop {\n import { Read } from Till\n service Main { fn run(): Unit {\n } = {\n  let now = Read.run()\n} }\n}\n";
     let toml = "[package]\nname = \"shop\"\n\n[target.desktop]\n\n[target.desktop.adapters]\nClock = \"FixedClock\"\n";
 
     let manifest = Manifest::parse(toml, SourceId(9)).unwrap();
@@ -261,7 +239,7 @@ fn database(native: &str) -> String {
 fn checked_with_database(native: &str, bound: &str) -> Result<Program, Vec<String>> {
     let till = format!(
         "context Till {{\n  export {{ Report }}\n\n  adapter Fixed for Money.Database.Server {{\n    fn version() = native {native}()\n  }}\n\n  service Report {{\n    export {{ run }}\n\n    fn run(): Int {{\n      calls {{ Server }} from Money.Database\n    }} = Server.version()\n  }}\n}}\n\n\
-         domain Shop {{\n  contexts {{\n    Till uses Money.Database\n  }}\n\n  import {{ Report }} from Till\n}} = {{\n  let version = Report.run()\n}}\n"
+         context Shop {{\n import {{ Report }} from Till\n service Main {{ fn run(): Unit {{\n }} = {{\n  let version = Report.run()\n}} }}\n}}\n"
     );
     let toml = format!("[package]\nname = \"shop\"\n\n[target.desktop]\n\n[target.desktop.adapters]\nServer = \"{bound}\"\n");
 

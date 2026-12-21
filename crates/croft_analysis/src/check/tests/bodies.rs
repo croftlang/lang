@@ -2,25 +2,23 @@
 
 use super::{assert_error, errors};
 
-/// A small context with an aggregate, to write bodies against.
+/// A small context with a room and its enemies, to write bodies against.
 fn game(extra: &str) -> String {
     format!(
         "context Game {{\n\
          import {{ trim, starts_with }} from Std.Text\n\
          import {{ Decimal, max, min, abs }} from Std.Numbers\n\
-         identity RoomId for Room: Int where Range(1, 20)\n\
-         identity EnemyId for Enemy: Int where Range(0, 9)\n\
+         value RoomId: Int where Range(1, 20)\n\
+         value EnemyId: Int where Range(0, 9)\n\
          enum Direction {{ North, South }}\n\
          value Position {{ x: Int, y: Int }}\n\
-         aggregate Room {{\n\
+         value Enemy {{\n id: EnemyId\n hit_points: Int\n }}\n\
+         value Room {{\n\
              id: RoomId\n\
              lives: Int\n\
-             entity Enemy {{\n id: EnemyId\n hit_points: Int\n }}\n\
              enemies: List<Enemy>\n\
-             error NotFound\n\
-             event Moved {{ to: Position }}\n\
-             command Heal(amount: Int) = {{\n set lives = lives + amount\n }}\n\
          }}\n\
+         error NotFound\n\
          {extra}\n}}"
     )
 }
@@ -43,17 +41,6 @@ fn checks_a_body_against_its_return_type() {
     );
 
     assert_error(&game("fn f(): Int = width"), "can't find `width` here");
-}
-
-#[test]
-fn keeps_identities_apart() {
-    assert_eq!(
-        errors(&game("const FIRST: RoomId = 1")),
-        Vec::<String>::new()
-    );
-
-    let source = game("fn f(enemy: EnemyId): RoomId = enemy");
-    assert_error(&source, "expected `RoomId`, found `EnemyId`");
 }
 
 #[test]
@@ -126,11 +113,7 @@ fn checks_list_methods_and_lambdas() {
     );
 
     let source = game("fn f(room: Room, id: RoomId): Bool = room.enemies.contains(id)");
-    assert_error(&source, "expected `EnemyId`, found `RoomId`");
-
-    // An entity is changed by its identity, with `replace`, never by place.
-    let source = game("fn f(room: Room): Int = room.enemies.set(0, room).length()");
-    assert_error(&source, "`List<Room.Enemy>` has no method `set`");
+    assert_error(&source, "expected `Enemy`, found `RoomId`");
 }
 
 #[test]
@@ -571,29 +554,6 @@ fn reports_a_faulty_declaration_once() {
         [
             "can't find a type named `Nonsense`",
             "expected `Int`, found `String`",
-        ]
-    );
-}
-
-/// An identity whose type can't be found takes anything, so its uses aren't
-/// reported for the same mistake, and a lambda passed to something unknown
-/// isn't reported as a lambda in the wrong place.
-#[test]
-fn reports_nothing_more_for_a_faulty_identity_or_an_unknown_result() {
-    let source = "context Map {\n\
-                  identity SpotId for Spot: Inx\n\
-                  aggregate Spot { id: SpotId }\n\
-                  fn first(): SpotId = 1\n\
-                  error Small\n\
-                  fn count(n: Inx): Result<Int, Small> = Ok(1)\n\
-                  fn named(n: Int): Result<String, Small> = count(n).map(v -> \"n\")\n\
-                  }";
-
-    assert_eq!(
-        super::errors(source),
-        [
-            "identity `SpotId` must be an `Int` or a `String`",
-            "can't find a type named `Inx`",
         ]
     );
 }

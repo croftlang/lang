@@ -1,5 +1,5 @@
-//! Starting values: what a field holds when a record, event, error or
-//! adapter leaves it out.
+//! Starting values: what a field holds when a record, error or adapter
+//! leaves it out.
 
 use super::{assert_error, dungeon, errors};
 
@@ -54,32 +54,24 @@ fn reads_constants_but_not_other_fields() {
 }
 
 #[test]
-fn gives_aggregates_and_entities_starting_values() {
+fn gives_a_value_with_an_id_starting_values() {
     let source = dungeon(
-        "aggregate Room {\n\
+        "value Room {\n\
              id: RoomId\n\
              lives: Int where Range(0, 9) = 3\n\
              visited: Bool = false\n\
-             factory Open(id: RoomId) = Room { id }\n\
-         }",
+         }\n\
+         fn open(id: RoomId): Room = Room { id }",
     );
 
     assert_eq!(errors(&source), Vec::<String>::new());
 }
 
 #[test]
-fn gives_events_and_errors_starting_values() {
+fn gives_errors_starting_values() {
     let source = dungeon(
         "error Blocked { reason: String = \"a wall\" }\n\
-         fn blocked(): Result<Unit, Blocked> = Err(Blocked {})\n\
-         aggregate Room {\n\
-             id: RoomId\n\
-             event Opened { lives: Int = 3 }\n\
-             factory Open(id: RoomId) = {\n\
-                 emit Opened {}\n\
-                 Room { id }\n\
-             }\n\
-         }",
+         fn blocked(): Result<Unit, Blocked> = Err(Blocked {})",
     );
 
     assert_eq!(errors(&source), Vec::<String>::new());

@@ -4,7 +4,7 @@ use croft_syntax::{parse, SourceId};
 
 use super::{assert_error, errors};
 
-/// A context with a record, an enum and an identity, and `body` among its
+/// A context with a record, an enum and a value of one number, and `body` among its
 /// functions.
 fn shop(body: &str) -> String {
     format!(
@@ -13,8 +13,8 @@ fn shop(body: &str) -> String {
          value Point {{ x: Int, y: Int }}\n\
          value Tag {{ flags: List<Bool> }}\n\
          enum Way {{ North, South }}\n\
-         aggregate Parcel {{ id: ParcelId, weight: Int }}\n\
-         identity ParcelId for Parcel: Int\n\
+         value Parcel {{ id: ParcelId, weight: Int }}\n\
+         value ParcelId: Int\n\
          {body}\n}}"
     )
 }

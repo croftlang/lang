@@ -162,19 +162,13 @@ fn makes_one_instance_for_every_context_and_the_domain() {
          }\n\
      }";
 
-    let domain = "domain Program {\n\
-         contexts {\n Middle uses Front\n Back uses Middle\n Back uses Front\n }\n\
-         import { Pair, made } from Front\n\
-         import { swap } from Middle\n\
-         import { total } from Back\n\
-         calls { Console }\n\
-     } = {\n\
+    let main = "context Program {\n import { Pair, made } from Front\n import { swap } from Middle\n import { total } from Back\n service Main { fn run(): Unit {\n  calls { Console }\n } = {\n\
          let p: Pair<Int, Int> = swap(Pair { first: total(), second: 1 })\n\
          Console.print(p.first.to_string())\n\
-     }";
+     } }\n}";
 
     let program =
-        check_files(&[FRONT, middle, back, domain]).unwrap_or_else(|errors| panic!("{errors:?}"));
+        check_files(&[FRONT, middle, back, main]).unwrap_or_else(|errors| panic!("{errors:?}"));
 
     let made: Vec<&str> = (program.instances.iter())
         .filter(|request| request.name() == "Pair<Int, Int>")
@@ -199,21 +193,20 @@ fn names_the_callers_own_type_with_its_context_in_front_as_a_type_argument() {
 }
 
 /// An instance with the caller's private type is copied, listed, compared
-/// and kept in the caller's own aggregate.
+/// and kept in a value of the caller's own.
 #[test]
-fn keeps_an_instance_of_the_callers_private_type_in_its_aggregate() {
+fn keeps_an_instance_of_the_callers_private_type_in_its_value() {
     let items = "value Secret { n: Int }\n\
-         identity HolderId for Holder: Int\n\
-         aggregate Holder {\n\
+         value HolderId: Int\n\
+         value Holder {\n\
              id: HolderId\n\
              held: Box<Secret>\n\
-             factory Make(id: HolderId, held: Box<Secret>) = Holder { id, held }\n\
          }\n\
          fn total(): Int = {\n\
              let b = Box { item: Secret { n: 2 }, count: 3 }\n\
              let changed = b with { count: 4 }\n\
              let boxes = [b, changed]\n\
-             let holder = Holder.Make(id: 1, held: changed)\n\
+             let holder = Holder { id: 1, held: changed }\n\
              holder.held.count + boxes.count(i -> i == b)\n\
          }";
 
@@ -294,24 +287,17 @@ fn takes_a_standard_type_as_a_type_argument_from_the_domain() {
          value Box<T> { item: T, count: Int }\n\
      }";
 
-    let domain = "domain Program {\n\
-         contexts { Maths }\n\
-         import { twin, Box } from Maths\n\
-         import { FileError } from Std.Files\n\
-         import { Set } from Std.Collections\n\
-         import { Decimal } from Std.Numbers\n\
-         calls { Console }\n\
-     } = {\n\
+    let main = "context Program {\n import { twin, Box } from Maths\n import { FileError } from Std.Files\n import { Set } from Std.Collections\n import { Decimal } from Std.Numbers\n service Main { fn run(): Unit {\n  calls { Console }\n } = {\n\
          let e = twin(FileError.NotFound)\n\
          let b: Box<Option<FileError>> = twin(Box { item: Some(e), count: 1 })\n\
          let errors: Set<FileError> = []\n\
          let held = twin(Box { item: errors, count: 2 })\n\
          let price: Decimal<2> = twin(1.25)\n\
          Console.print((b.count + held.count).to_string())\n\
-     }";
+     } }\n}";
 
     assert_eq!(
-        check_files(&[maths, domain]).err().unwrap_or_default(),
+        check_files(&[maths, main]).err().unwrap_or_default(),
         Vec::<String>::new()
     );
 }
@@ -366,31 +352,23 @@ fn still_asks_a_template_to_import_what_it_writes_itself() {
          fn keep<T>(item: T, seen: Set<Int>): T = item\n\
      }";
 
-    let domain = "domain Program {\n\
-         contexts { Maths }\n\
-         import { keep } from Maths\n\
-         import { Set } from Std.Collections\n\
-         calls { Console }\n\
-     } = {\n\
+    let main = "context Program {\n import { keep } from Maths\n import { Set } from Std.Collections\n service Main { fn run(): Unit {\n  calls { Console }\n } = {\n\
          let seen: Set<Int> = [1]\n\
          Console.print(keep(seen, seen).length().to_string())\n\
-     }";
+     } }\n}";
 
     assert_eq!(
-        check_files(&[maths, domain]).err().unwrap_or_default(),
+        check_files(&[maths, main]).err().unwrap_or_default(),
         vec!["`Set` needs `import { Set } from Std.Collections`"]
     );
 }
 
 #[test]
 fn names_a_standard_type_with_its_context_in_front() {
-    let source = "domain Program {\n\
-         import { FileError } from Std.Files\n\
-         calls { Console }\n\
-     } = {\n\
+    let source = "context Program {\n import { FileError } from Std.Files\n service Main { fn run(): Unit {\n  calls { Console }\n } = {\n\
          let e: Std.Files.FileError = Std.Files.FileError.NotFound\n\
          Console.print(\"ok\")\n\
-     }";
+     } }\n}";
 
     assert_eq!(
         check_files(&[source]).err().unwrap_or_default(),

@@ -1,6 +1,6 @@
 //! `spawn`: where it's allowed and what it can start.
 
-use super::{assert_error, check_files, errors};
+use super::{assert_error, errors};
 
 /// A context with a `Log` port and `extra` beside it.
 fn office(extra: &str) -> String {
@@ -54,19 +54,6 @@ fn spawns_only_from_services() {
              fn busy() = spawn Desk.note(\"a\")",
         ),
         ONLY_SERVICES,
-    );
-
-    let domain = "domain Work {\n contexts { Office }\n import { Desk } from Office\n} = {\n spawn Desk.note(\"a\")\n}";
-    let source = office(
-        "service Desk {\n\
-         export { note }\n\
-         calls { Log }\n\
-         fn note(entry: String) = Log.write(entry)\n}",
-    );
-
-    assert_eq!(
-        check_files(&[&source, domain]).err().unwrap(),
-        [ONLY_SERVICES]
     );
 }
 

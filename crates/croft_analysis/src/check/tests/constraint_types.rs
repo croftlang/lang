@@ -10,8 +10,8 @@ fn clinic(extra: &str) -> String {
         "context Clinic {{\n\
          constraint Short(text: String) = text.length() < 10\n\
          constraint Overdose(mg: Int, max: Int) = mg <= max\n\
-         identity PatientId for Patient: Int\n\
-         aggregate Patient {{ id: PatientId }}\n\
+         value PatientId: Int\n\
+         value Patient {{ id: PatientId }}\n\
          {extra}\n}}"
     )
 }
@@ -53,7 +53,7 @@ fn a_constraint_on_a_field_result_or_identity_of_another_type_is_an_error() {
     let source = clinic("fn count(): Int where Short = 3");
     assert_error(&source, &short_on("an `Int`"));
 
-    let source = clinic("identity BedId for Bed: Int where Short\naggregate Bed { id: BedId }");
+    let source = clinic("value BedId: Int where Short\nvalue Bed { id: BedId }");
     assert_error(&source, &short_on("an `Int`"));
 }
 
@@ -90,47 +90,21 @@ fn each_checks_the_items_of_a_list() {
 }
 
 #[test]
-fn an_invariant_checks_the_value_or_aggregate_it_is_declared_in() {
+fn an_invariant_checks_the_value_it_is_declared_in() {
     let source = clinic("value Dose {\n mg: Int\n invariant Short\n}");
     assert_error(&source, &short_on("a `Dose`"));
 
     let source = clinic(
         "constraint Ordered(dose: Dose) = dose.low <= dose.high\n\
          value Dose {\n low: Int\n high: Int\n}\n\
-         identity BedId for Bed: Int\n\
-         aggregate Bed {\n id: BedId\n invariant Ordered or Unmade\n error Unmade\n}",
+         value BedId: Int\n\
+         value Bed {\n id: BedId\n invariant Ordered\n}",
     );
 
     assert_error(
         &source,
         "`Ordered` checks a `Dose` and can't be used on a `Bed`",
     );
-}
-
-#[test]
-fn a_constraint_on_an_entity_does_not_check_its_identity() {
-    let source = clinic(
-        "identity WardId for Ward: Int\n\
-         identity BedId for Bed: Int\n\
-         aggregate Ward {\n id: WardId\n entity Bed {\n id: BedId\n made: Bool\n }\n}\n\
-         constraint Made(bed: Ward.Bed) = bed.made\n\
-         fn show(bed: BedId where Made): Int = 1",
-    );
-
-    assert_error(
-        &source,
-        "`Made` checks a `Ward.Bed` and can't be used on a `BedId`",
-    );
-}
-
-#[test]
-fn a_constraint_on_an_identitys_own_type_is_accepted() {
-    let source = clinic(
-        "constraint Even(number: Int) = number % 2 == 0\n\
-         fn show(patient: PatientId where Even, mg: Int where Even): Int = mg",
-    );
-
-    assert_eq!(errors(&source), Vec::<String>::new());
 }
 
 #[test]
@@ -160,7 +134,7 @@ fn a_built_in_constraint_checks_its_own_kinds_of_value() {
     );
 
     let source = clinic(
-        "fn show(patient: PatientId where Range(1, 9), names: List<String> where Length(0, 3)): Int = 1",
+        "fn show(patient: Int where Range(1, 9), names: List<String> where Length(0, 3)): Int = 1",
     );
 
     assert_eq!(errors(&source), Vec::<String>::new());
