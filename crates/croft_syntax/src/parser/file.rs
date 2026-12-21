@@ -12,22 +12,17 @@ use crate::span::Diagnostic;
 use crate::token::TokenKind;
 
 impl Parser {
-    /// Every context and domain in the file.
+    /// Every context in the file.
     pub(super) fn parse_file(&mut self) -> ParseResult<File> {
         let mut file = File::default();
 
         while !self.check(&TokenKind::EndOfFile) {
-            if self.check_keyword(Keyword::Domain) {
-                file.domains.push(self.parse_domain()?);
-                continue;
-            }
-
             if !self.check_keyword(Keyword::Context) {
                 if let Some(misplaced) = self.misplaced_in_file() {
                     return Err(misplaced);
                 }
 
-                return Err(self.unexpected("`context` or `domain`"));
+                return Err(self.unexpected("`context`"));
             }
 
             file.contexts.push(self.parse_context()?);
@@ -69,11 +64,15 @@ impl Parser {
     }
 
     /// One declaration in the context `context`. `braced` says whether the
-    /// context is in braces, since an aggregate, service or adapter inside a
-    /// braced context must be braced too.
+    /// context is in braces, since a service or adapter inside a braced
+    /// context must be braced too.
     fn parse_context_item(&mut self, context: &str, braced: bool) -> ParseResult<ContextItem> {
         self.reject_old_term_list()?;
         self.reject_private(Owner::Context(context))?;
+
+        if let Some(removed) = self.removed_declaration() {
+            return Err(removed);
+        }
 
         // `channel` is only special here, so a program can still name a
         // value `channel`.
@@ -91,22 +90,16 @@ impl Parser {
                 ContextItem::Export(self.parse_path_list()?)
             }
             Keyword::Import => ContextItem::Import(self.parse_import()?),
-            Keyword::Value => ContextItem::Value(self.parse_value(Keyword::Value)?),
+            Keyword::Value => ContextItem::Value(self.parse_value()?),
             Keyword::Enum => ContextItem::Enum(self.parse_enum()?),
-            Keyword::Error => ContextItem::Error(self.parse_record(Keyword::Error)?),
+            Keyword::Error => ContextItem::Error(self.parse_error()?),
             Keyword::Const => ContextItem::Const(self.parse_const()?),
-            Keyword::Identity => ContextItem::Identity(self.parse_identity()?),
             Keyword::Constraint => ContextItem::Constraint(self.parse_constraint()?),
             Keyword::Signature => ContextItem::Signature(self.parse_signature_declaration()?),
-            Keyword::Aggregate => ContextItem::Aggregate(self.parse_aggregate(braced)?),
-            Keyword::Fn | Keyword::Translation => {
-                ContextItem::Function(self.parse_function(Owner::Context(context))?)
-            }
+            Keyword::Fn => ContextItem::Function(self.parse_function(Owner::Context(context))?),
             Keyword::Service => ContextItem::Service(self.parse_service(braced)?),
-            Keyword::Policy => ContextItem::Policy(self.parse_policy()?),
             Keyword::Port => ContextItem::Port(self.parse_port()?),
             Keyword::Adapter => ContextItem::Adapter(self.parse_adapter(braced)?),
-            Keyword::Repository => ContextItem::Repository(self.parse_repository()?),
             _ => {
                 return Err(self
                     .misplaced_in_context()

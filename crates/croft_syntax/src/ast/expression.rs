@@ -60,8 +60,6 @@ pub enum ExprKind {
     /// Always holds a call.
     Spawn(Box<Expr>),
     Block(Vec<Statement>),
-    Issue(Issue),
-    Emit(Path, Vec<FieldValue>),
     Native(Identifier, Vec<Argument>),
 }
 
@@ -91,14 +89,6 @@ impl InterpolatedPart {
             InterpolatedPart::Text(_) => None,
         }
     }
-}
-
-/// `issue Attack(enemy_id: target, damage: 5) on room`
-#[derive(Debug, Clone, PartialEq)]
-pub struct Issue {
-    pub command: Identifier,
-    pub arguments: Vec<Argument>,
-    pub target: Box<Expr>,
 }
 
 /// A call argument, named (`amount: 100`) or positional.

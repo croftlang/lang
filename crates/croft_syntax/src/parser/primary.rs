@@ -1,7 +1,7 @@
-//! Literals, names, lambdas (`e -> e.id`, `(total, item) -> total + item`), brackets, and the `issue`, `emit` and `native` forms.
+//! Literals, names, lambdas (`e -> e.id`, `(total, item) -> total + item`), brackets, and the `native` form.
 
 use super::{ParseResult, Parser};
-use crate::ast::{Expr, ExprKind, Issue};
+use crate::ast::{Expr, ExprKind};
 use crate::keyword::Keyword;
 use crate::span::Diagnostic;
 use crate::token::TokenKind;
@@ -10,6 +10,10 @@ impl Parser {
     /// What a postfix expression starts with: a literal, a name, a lambda, an
     /// expression in brackets, a block, or a form that starts with a keyword.
     pub(super) fn parse_primary(&mut self) -> ParseResult<Expr> {
+        if let Some(removed) = self.removed_statement() {
+            return Err(removed);
+        }
+
         let span = self.span();
 
         let kind = match self.peek().kind.clone() {
@@ -61,20 +65,6 @@ impl Parser {
             TokenKind::Keyword(Keyword::Loop) => return self.parse_loop(),
             TokenKind::Keyword(Keyword::Break) => self.literal(ExprKind::Break),
             TokenKind::Keyword(Keyword::Spawn) => return self.parse_spawn(),
-            TokenKind::Keyword(Keyword::Issue) => ExprKind::Issue(self.parse_issue()?),
-            TokenKind::Keyword(Keyword::Emit) => {
-                self.advance();
-
-                let event = self.parse_path()?;
-
-                let fields = if self.check(&TokenKind::LeftBrace) && !self.peek().newline_before {
-                    self.parse_field_values()?
-                } else {
-                    Vec::new()
-                };
-
-                ExprKind::Emit(event, fields)
-            }
             TokenKind::Keyword(Keyword::Native) => {
                 self.advance();
                 let function = self.expect_identifier()?;
@@ -118,28 +108,5 @@ impl Parser {
     fn literal(&mut self, kind: ExprKind) -> ExprKind {
         self.advance();
         kind
-    }
-
-    /// `issue Attack(enemy_id: target, damage: 5) on room`
-    fn parse_issue(&mut self) -> ParseResult<Issue> {
-        self.expect_keyword(Keyword::Issue)?;
-
-        let command = self.expect_identifier()?;
-
-        let arguments = if self.check(&TokenKind::LeftParen) {
-            self.parse_arguments()?
-        } else {
-            Vec::new()
-        };
-
-        self.expect_word("on")?;
-
-        let target = Box::new(self.parse_postfix(false)?);
-
-        Ok(Issue {
-            command,
-            arguments,
-            target,
-        })
     }
 }

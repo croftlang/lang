@@ -102,7 +102,7 @@ fn reads_records_and_with() {
 
 #[test]
 fn reads_the_block_after_an_if_condition() {
-    let body = statements("if Ready {\n    emit Started\n}\nStopped");
+    let body = statements("if Ready {\n    start()\n}\nStopped");
 
     let Statement::Expr(guard) = &body[0] else {
         panic!("expected an if")
@@ -116,27 +116,8 @@ fn reads_the_block_after_an_if_condition() {
 }
 
 #[test]
-fn applies_try_to_the_whole_issue() {
-    let body = statements("issue Attack(enemy_id: target, damage: 5) on Room(room_id)?");
-
-    let Statement::Expr(value) = &body[0] else {
-        panic!("expected an expression")
-    };
-
-    let ExprKind::Try(inner) = &value.kind else {
-        panic!("expected a try")
-    };
-
-    let ExprKind::Issue(issue) = &inner.kind else {
-        panic!("expected an issue")
-    };
-
-    assert!(matches!(issue.target.kind, ExprKind::Call(_, _)));
-}
-
-#[test]
 fn reads_or_as_a_replacement_error() {
-    let body = statements("issue Reset on Scoreboard(MAIN) or GameError.ScoreboardUnavailable");
+    let body = statements("find(MAIN) or GameError.ScoreboardUnavailable");
 
     let Statement::Expr(value) = &body[0] else {
         panic!("expected an expression")
@@ -255,8 +236,8 @@ fn needs_a_comma_between_fields_of_a_pattern_on_the_same_line() {
 }
 
 #[test]
-fn reads_event_as_a_name_in_a_policy() {
-    let body = statements("issue DropTreasure(at: event.at) on Room(event.source)");
+fn reads_event_as_a_name() {
+    let body = statements("drop_treasure(event.at, event.source)");
     assert_eq!(body.len(), 1);
 }
 

@@ -90,13 +90,12 @@ impl Parser {
         Err(self.unexpected(&format!("`{word}`")))
     }
 
-    /// A name. `event` and `error` also work as names, as in `event.source`.
+    /// A name. `error` also works as a name, as in `error.code`.
     pub(super) fn expect_identifier(&mut self) -> ParseResult<Identifier> {
         let span = self.span();
 
         let name = match &self.peek().kind {
             TokenKind::Identifier(name) => name.clone(),
-            TokenKind::Keyword(Keyword::Event) => "event".to_string(),
             TokenKind::Keyword(Keyword::Error) => "error".to_string(),
             _ => return Err(self.unexpected("a name")),
         };
@@ -127,7 +126,7 @@ impl Parser {
     pub(super) fn is_identifier(&self) -> bool {
         matches!(
             self.peek().kind,
-            TokenKind::Identifier(_) | TokenKind::Keyword(Keyword::Event | Keyword::Error)
+            TokenKind::Identifier(_) | TokenKind::Keyword(Keyword::Error)
         )
     }
 

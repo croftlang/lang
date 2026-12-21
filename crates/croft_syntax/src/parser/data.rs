@@ -1,27 +1,21 @@
-//! Values, entities, enums, constants and identities.
+//! Values, enums, errors and constants.
 
 use super::{ParseResult, Parser};
-use crate::ast::{ConstDecl, EnumDecl, Field, Identifier, IdentityDecl, RecordDecl, ValueDecl};
+use crate::ast::{ConstDecl, EnumDecl, Field, Identifier, Invariant, RecordDecl, ValueDecl};
 use crate::keyword::Keyword;
-use crate::span::Diagnostic;
 use crate::token::TokenKind;
 
 impl Parser {
-    /// A value or an entity: fields and invariants in braces.
-    pub(super) fn parse_value(&mut self, keyword: Keyword) -> ParseResult<ValueDecl> {
+    /// A value: fields and invariants in braces.
+    pub(super) fn parse_value(&mut self) -> ParseResult<ValueDecl> {
         let doc = self.doc();
 
-        self.expect_keyword(keyword)?;
+        self.expect_keyword(Keyword::Value)?;
 
         let name = self.expect_identifier()?;
+        let type_parameters = self.parse_type_parameters()?;
 
-        let type_parameters = if keyword == Keyword::Value {
-            self.parse_type_parameters()?
-        } else {
-            Vec::new()
-        };
-
-        if keyword == Keyword::Value && self.check(&TokenKind::Colon) {
+        if self.check(&TokenKind::Colon) {
             return self.parse_single_value(doc, name);
         }
 
@@ -65,7 +59,6 @@ impl Parser {
             },
             ty,
             constraints,
-            is_identity: false,
             value: None,
         };
 
@@ -147,39 +140,35 @@ impl Parser {
         })
     }
 
-    /// `identity RoomId for Room: Int where Range(1, 20)`
-    pub(super) fn parse_identity(&mut self) -> ParseResult<IdentityDecl> {
+    /// `invariant ExitClear or ExitBlocked`
+    pub(super) fn parse_invariant(&mut self) -> ParseResult<Invariant> {
+        self.expect_keyword(Keyword::Invariant)?;
+
+        let constraint = self.parse_constraint_use()?;
+
+        let error = if self.eat_keyword(Keyword::Or) {
+            Some(self.parse_or_operand()?)
+        } else {
+            None
+        };
+
+        Ok(Invariant { constraint, error })
+    }
+
+    /// An error: `error HitWall { at: Position }`.
+    pub(super) fn parse_error(&mut self) -> ParseResult<RecordDecl> {
         let doc = self.doc();
 
-        self.expect_keyword(Keyword::Identity)?;
+        self.expect_keyword(Keyword::Error)?;
 
         let name = self.expect_identifier()?;
 
-        if !self.check_word("for") {
-            let message = format!(
-                "an identity names the aggregate or entity it identifies: \
-                 `identity {} for Name: Int`",
-                name.name
-            );
+        let fields = if self.check(&TokenKind::LeftBrace) && !self.peek().newline_before {
+            self.parse_field_block()?
+        } else {
+            Vec::new()
+        };
 
-            return Err(Diagnostic::new(message, self.span()));
-        }
-
-        self.advance();
-
-        let owner = self.parse_path()?;
-
-        self.expect(&TokenKind::Colon)?;
-
-        let ty = self.parse_type()?;
-        let constraints = self.parse_constraints()?;
-
-        Ok(IdentityDecl {
-            doc,
-            name,
-            owner,
-            ty,
-            constraints,
-        })
+        Ok(RecordDecl { doc, name, fields })
     }
 }

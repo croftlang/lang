@@ -1,8 +1,8 @@
-//! Declarations at context level, and the domain.
+//! Declarations at context level.
 
 use super::{
     AdapterDecl, ChannelDecl, ConstraintUse, Expr, Field, FunctionDecl, Identifier, Parameter,
-    Path, PolicyDecl, PortDecl, RepositoryDecl, ServiceDecl, TypeExpr,
+    Path, PortDecl, ServiceDecl, TypeExpr,
 };
 
 /// A context, or the part of one written in a single file.
@@ -22,17 +22,13 @@ pub enum ContextItem {
     Enum(EnumDecl),
     Error(RecordDecl),
     Const(ConstDecl),
-    Identity(IdentityDecl),
     Constraint(ConstraintDecl),
     /// `signature Handler(request: Request): Response`: a function type.
     Signature(FunctionDecl),
-    Aggregate(AggregateDecl),
     Function(FunctionDecl),
     Service(ServiceDecl),
-    Policy(PolicyDecl),
     Port(PortDecl),
     Adapter(AdapterDecl),
-    Repository(RepositoryDecl),
     Channel(ChannelDecl),
 }
 
@@ -72,7 +68,7 @@ impl ImportedName {
     }
 }
 
-/// A port or repository a service or domain may call, from `calls { ... }`,
+/// A port a service may call, from `calls { ... }`,
 /// with the context it comes from when that is written after `from`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CalledPort {
@@ -82,7 +78,7 @@ pub struct CalledPort {
     pub from: Option<Path>,
 }
 
-/// A value or an entity: named fields with optional invariants.
+/// A value: named fields with optional invariants.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ValueDecl {
     pub doc: Vec<String>,
@@ -96,21 +92,6 @@ pub struct ValueDecl {
     pub single: bool,
 }
 
-/// An aggregate, or the part of one written in a single file.
-#[derive(Debug, Clone, PartialEq)]
-pub struct AggregateDecl {
-    pub doc: Vec<String>,
-    pub name: Identifier,
-    pub fields: Vec<Field>,
-    pub invariants: Vec<Invariant>,
-    pub entities: Vec<ValueDecl>,
-    pub errors: Vec<RecordDecl>,
-    pub events: Vec<RecordDecl>,
-    pub commands: Vec<FunctionDecl>,
-    /// The only ways to make a new one: `factory Book(...) = Cargo { ... }`.
-    pub factories: Vec<FunctionDecl>,
-}
-
 /// `invariant ExitClear or ExitBlocked`
 #[derive(Debug, Clone, PartialEq)]
 pub struct Invariant {
@@ -118,7 +99,7 @@ pub struct Invariant {
     pub error: Option<Expr>,
 }
 
-/// An error, event or enum variant: a name with optional fields.
+/// An error or an enum variant: a name with optional fields.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RecordDecl {
     pub doc: Vec<String>,
@@ -145,49 +126,11 @@ pub struct ConstDecl {
     pub value: Expr,
 }
 
-/// `identity RoomId for Room: Int where Range(1, 20)`
-#[derive(Debug, Clone, PartialEq)]
-pub struct IdentityDecl {
-    pub doc: Vec<String>,
-    pub name: Identifier,
-    /// The aggregate or entity it identifies: `Room`, or `Room.Enemy`.
-    pub owner: Path,
-    pub ty: TypeExpr,
-    pub constraints: Vec<ConstraintUse>,
-}
-
 /// `constraint Alive(enemy: Room.Enemy) = enemy.hit_points > 0`
 #[derive(Debug, Clone, PartialEq)]
 pub struct ConstraintDecl {
     pub doc: Vec<String>,
     pub name: Identifier,
     pub parameters: Vec<Parameter>,
-    pub body: Expr,
-}
-
-/// `Scoring uses Dungeon` in a domain's `contexts`: Scoring is downstream of
-/// Dungeon, so Scoring may import what Dungeon exports.
-#[derive(Debug, Clone, PartialEq)]
-pub struct ContextUse {
-    /// The context that uses the other, written first.
-    pub downstream: Identifier,
-    /// The context it uses, written after `uses`.
-    pub upstream: Identifier,
-}
-
-/// `domain Game { ... } = { ... }`: the whole program. It lists the contexts
-/// the domain is divided into, imports what they export, and its body runs first.
-#[derive(Debug, Clone, PartialEq)]
-pub struct DomainDecl {
-    pub doc: Vec<String>,
-    pub name: Identifier,
-    /// Every context named in `contexts`, once for each time it is written.
-    pub contexts: Vec<Identifier>,
-    /// The context map: each `Scoring uses Dungeon` line, in the order written.
-    pub relations: Vec<ContextUse>,
-    /// What it imports from contexts with `import { ... } from`.
-    pub imports: Vec<ImportDecl>,
-    /// The ports the body calls, as a service lists them.
-    pub calls: Vec<CalledPort>,
     pub body: Expr,
 }

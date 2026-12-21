@@ -17,9 +17,8 @@ enum Postfix {
 
 impl Parser {
     /// Field access, calls, `?`, `with` and record literals after a primary.
-    /// An `issue` target is read without `?`, so the `?` applies to the issue.
     /// Each one makes the tree one level deeper.
-    pub(super) fn parse_postfix(&mut self, allow_try: bool) -> ParseResult<Expr> {
+    pub(super) fn parse_postfix(&mut self) -> ParseResult<Expr> {
         let (mut value, mut height) = self.measured(Self::parse_primary)?;
         let mut links = 0;
 
@@ -27,8 +26,7 @@ impl Parser {
             let span = value.span;
             let link = self.peek().clone();
 
-            let (next, link_height) =
-                self.measured(|parser| parser.parse_postfix_link(value, allow_try))?;
+            let (next, link_height) = self.measured(|parser| parser.parse_postfix_link(value))?;
 
             let kind = match next {
                 Postfix::Link(kind) => kind,
@@ -44,7 +42,7 @@ impl Parser {
     }
 
     /// The link after `value`, or `value` back when nothing follows it.
-    fn parse_postfix_link(&mut self, value: Expr, allow_try: bool) -> ParseResult<Postfix> {
+    fn parse_postfix_link(&mut self, value: Expr) -> ParseResult<Postfix> {
         let same_line = !self.peek().newline_before;
 
         let kind = match self.peek().kind {
@@ -55,7 +53,7 @@ impl Parser {
             TokenKind::LeftParen if same_line => {
                 ExprKind::Call(Box::new(value), self.parse_arguments()?)
             }
-            TokenKind::Question if allow_try => {
+            TokenKind::Question => {
                 self.advance();
                 ExprKind::Try(Box::new(value))
             }

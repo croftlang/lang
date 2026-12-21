@@ -1,7 +1,7 @@
-//! Functions, service operations, translations, commands, factories, policies and constraints.
+//! Functions, service operations, named signatures and constraints.
 
 use super::{ParseResult, Parser};
-use crate::ast::{ConstraintDecl, FunctionDecl, FunctionKind, PolicyDecl};
+use crate::ast::{ConstraintDecl, FunctionDecl, FunctionKind};
 use crate::keyword::Keyword;
 use crate::span::Diagnostic;
 use crate::token::TokenKind;
@@ -24,16 +24,10 @@ impl Parser {
         Ok(operation)
     }
 
-    /// `private` in front of a function, command, factory, translation or
-    /// operation. It once kept a service's operation to its own service,
+    /// `private` in front of a function or an operation. It once kept a service's operation to its own service,
     /// which its `export` now decides, so it gets an error saying so.
     pub(super) fn reject_private(&self, owner: Owner) -> ParseResult<()> {
-        let function = matches!(
-            self.peek_nth(1).kind,
-            TokenKind::Keyword(
-                Keyword::Fn | Keyword::Translation | Keyword::Command | Keyword::Factory
-            )
-        );
+        let function = matches!(self.peek_nth(1).kind, TokenKind::Keyword(Keyword::Fn));
 
         if !self.check_word("private") || !function {
             return Ok(());
@@ -47,16 +41,13 @@ impl Parser {
         Err(Diagnostic::new(owner.private_message(&name), self.span()))
     }
 
-    /// A function, command, factory, translation or operation. `owner`
+    /// A function, operation or named signature. `owner`
     /// decides what the old `fn private name` form is told.
     fn parse_signature(&mut self, owner: Owner) -> ParseResult<FunctionDecl> {
         let doc = self.doc();
 
         let kind = match self.advance().kind {
             TokenKind::Keyword(Keyword::Fn) => FunctionKind::Function,
-            TokenKind::Keyword(Keyword::Translation) => FunctionKind::Translation,
-            TokenKind::Keyword(Keyword::Command) => FunctionKind::Command,
-            TokenKind::Keyword(Keyword::Factory) => FunctionKind::Factory,
             TokenKind::Keyword(Keyword::Signature) => FunctionKind::Signature,
             _ => unreachable!("only called on a function keyword"),
         };
@@ -83,9 +74,6 @@ impl Parser {
         let has_brackets = parameters.is_some();
 
         let word = match kind {
-            FunctionKind::Translation => "translation",
-            FunctionKind::Command => "command",
-            FunctionKind::Factory => "factory",
             FunctionKind::Signature => "signature",
             _ => "fn",
         };
@@ -185,41 +173,6 @@ impl Parser {
         Err(Diagnostic::new(owner.private_message(name), self.span()))
     }
 
-    /// `policy DropLootOnDefeat when Room.EnemyDefeated = { ... }`
-    pub(super) fn parse_policy(&mut self) -> ParseResult<PolicyDecl> {
-        let doc = self.doc();
-
-        self.expect_keyword(Keyword::Policy)?;
-
-        let name = self.expect_identifier()?;
-
-        self.expect_word("when")?;
-
-        let event = self.parse_path()?;
-
-        // A policy's body was once written straight after its event.
-        if self.check(&TokenKind::LeftBrace) {
-            let message = format!(
-                "a policy's body goes after `=`: `policy {} when {} = {{ ... }}`",
-                name.name,
-                event.text()
-            );
-
-            return Err(Diagnostic::new(message, self.span()));
-        }
-
-        self.expect(&TokenKind::Equal)?;
-
-        let body = self.parse_expression()?;
-
-        Ok(PolicyDecl {
-            doc,
-            name,
-            event,
-            body,
-        })
-    }
-
     /// `constraint Alive(enemy: Room.Enemy) = enemy.hit_points > 0`
     pub(super) fn parse_constraint(&mut self) -> ParseResult<ConstraintDecl> {
         let doc = self.doc();
@@ -242,15 +195,15 @@ impl Parser {
     }
 }
 
-/// What a function, command or operation belongs to, which decides what
+/// What a function or operation belongs to, which decides what
 /// the old `private` in front of it is told.
 #[derive(Clone, Copy)]
 pub(super) enum Owner<'a> {
     /// An operation of the service with this name.
     Service(&'a str),
-    /// A function or translation of the context with this name.
+    /// A function of the context with this name.
     Context(&'a str),
-    /// A command, factory, or an operation of a port, adapter or repository.
+    /// An operation of a port or adapter, or a named signature.
     Other,
 }
 

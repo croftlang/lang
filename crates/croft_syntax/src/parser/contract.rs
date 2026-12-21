@@ -82,7 +82,7 @@ impl Parser {
         Ok(calls)
     }
 
-    /// A statement only a body holds, such as `let` or `emit`, means the body
+    /// A statement only a body holds, such as `let` or `set`, means the body
     /// was written straight after the signature without `=`, so the braces
     /// read as the contract block. `lines` counts the contract lines before it.
     fn reject_statement(&self, lines: usize, signature: &impl Fn() -> String) -> ParseResult<()> {
@@ -93,8 +93,6 @@ impl Parser {
         let statements = [
             Keyword::Let,
             Keyword::Set,
-            Keyword::Emit,
-            Keyword::Issue,
             Keyword::Loop,
             Keyword::Break,
             Keyword::Spawn,

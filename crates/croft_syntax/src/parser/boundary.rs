@@ -1,9 +1,8 @@
-//! Ports, adapters and repositories: where the domain meets the outside
-//! world. Channels are here too, since services call them as they do ports.
+//! Ports and adapters: where the program meets the outside world. Channels are here too, since services call them as they do ports.
 
 use super::behaviour::Owner;
 use super::{ParseResult, Parser};
-use crate::ast::{AdapterDecl, ChannelDecl, FunctionDecl, FunctionKind, PortDecl, RepositoryDecl};
+use crate::ast::{AdapterDecl, ChannelDecl, FunctionDecl, FunctionKind, PortDecl};
 use crate::keyword::Keyword;
 use crate::span::Diagnostic;
 use crate::token::TokenKind;
@@ -33,8 +32,8 @@ impl Parser {
         })
     }
 
-    /// `adapter SpectrumScreen for Screen { ... }`: fields and operations, like
-    /// an aggregate's members, not a body. In a file with a context header line it
+    /// `adapter SpectrumScreen for Screen { ... }`: fields and operations in
+    /// braces, with no body. In a file with a context header line it
     /// can also be a header line, `adapter SpectrumScreen for Screen`, that
     /// claims the rest of the file, as a service can. Which targets use it is
     /// chosen in `croft.toml`.
@@ -109,7 +108,7 @@ impl Parser {
         })
     }
 
-    /// An operation of a port, adapter or repository, written with `fn`.
+    /// An operation of a port or adapter, written with `fn`.
     fn parse_operation(&mut self) -> ParseResult<FunctionDecl> {
         self.reject_private(Owner::Other)?;
 
@@ -121,46 +120,6 @@ impl Parser {
         operation.kind = FunctionKind::Operation;
 
         Ok(operation)
-    }
-
-    /// `repository Rooms for Room`, or with operations of its own:
-    /// `repository Rooms for Room { fn find(id: RoomId): ... }`
-    pub(super) fn parse_repository(&mut self) -> ParseResult<RepositoryDecl> {
-        let doc = self.doc();
-
-        self.expect_keyword(Keyword::Repository)?;
-
-        let name = self.expect_identifier()?;
-
-        self.expect_word("for")?;
-
-        let aggregate = self.parse_path()?;
-
-        if self.check_word("in") && !self.peek().newline_before {
-            let message =
-                "a repository's storage is chosen in croft.toml, such as `Rooms = \"FileStorage\"`";
-            return Err(Diagnostic::new(message, self.span()));
-        }
-
-        let operations = if self.eat(&TokenKind::LeftBrace) {
-            let mut operations = Vec::new();
-
-            while !self.eat(&TokenKind::RightBrace) {
-                operations.push(self.parse_operation()?);
-                self.end_item(&TokenKind::RightBrace, "operations")?;
-            }
-
-            Some(operations)
-        } else {
-            None
-        };
-
-        Ok(RepositoryDecl {
-            doc,
-            name,
-            aggregate,
-            operations,
-        })
     }
 
     /// `channel Orders: Order where Length(0, 8)`

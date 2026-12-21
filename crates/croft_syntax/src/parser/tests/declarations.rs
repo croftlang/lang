@@ -5,35 +5,10 @@ use crate::ast::{ContextItem, FunctionKind};
 
 #[test]
 fn reads_a_context_header_as_the_rest_of_the_file() {
-    let file = parse_ok("context Dungeon\n\nconst MAX: Int = 16\nidentity RoomId for Room: Int");
+    let file = parse_ok("context Dungeon\n\nconst MAX: Int = 16\nvalue RoomId: Int");
     let context = only_context(&file);
     assert_eq!(context.name.name, "Dungeon");
     assert_eq!(context.items.len(), 2);
-}
-
-#[test]
-fn reads_an_aggregate_header_as_the_rest_of_the_file() {
-    let source = "context Dungeon\naggregate Room\n\nid: RoomId\nerror NotFound\n\
-                  command Reset = {\n    set lives = 3\n}";
-    let file = parse_ok(source);
-
-    let [ContextItem::Aggregate(room)] = &only_context(&file).items[..] else {
-        panic!("expected one aggregate");
-    };
-
-    assert_eq!(room.name.name, "Room");
-    assert_eq!(room.errors.len(), 1);
-    assert_eq!(room.commands[0].kind, FunctionKind::Command);
-    assert!(room.commands[0].parameters.is_none());
-}
-
-#[test]
-fn needs_braces_for_an_aggregate_inside_a_braced_context() {
-    let message = parse_error("context Dungeon {\n    aggregate Room\n    error NotFound\n}");
-    assert_eq!(
-        message,
-        "an aggregate inside a braced context must be braced too: `aggregate Room { ... }`"
-    );
 }
 
 #[test]
@@ -242,84 +217,6 @@ fn a_comment_at_the_end_of_a_line_is_not_the_next_declarations_doc() {
 }
 
 #[test]
-fn reads_a_domain() {
-    let source = "domain Game {\n    contexts { Dungeon, Scoring }\n    import { PlayTurn } from Dungeon\n    calls { Keyboard }\n} = {\n    PlayTurn()?\n}";
-    let file = parse_ok(source);
-
-    let [domain] = &file.domains[..] else {
-        panic!("expected one domain")
-    };
-
-    assert_eq!(domain.name.name, "Game");
-    assert_eq!(domain.contexts.len(), 2);
-    assert_eq!(domain.imports[0].from.text(), "Dungeon");
-    assert_eq!(domain.calls[0].name.text(), "Keyboard");
-}
-
-#[test]
-fn reads_a_context_map() {
-    let source = "domain Game {\n  contexts {\n    Scoring uses Dungeon\n    Reports uses Scoring, Settings\n  }\n} = Unit";
-    let file = parse_ok(source);
-    let domain = &file.domains[0];
-    let names: Vec<&str> = domain.contexts.iter().map(|c| c.name.as_str()).collect();
-    assert_eq!(
-        names,
-        ["Scoring", "Dungeon", "Reports", "Scoring", "Settings"]
-    );
-
-    let uses: Vec<(&str, &str)> = (domain.relations.iter())
-        .map(|uses| (uses.downstream.name.as_str(), uses.upstream.name.as_str()))
-        .collect();
-
-    assert_eq!(uses, [("Scoring", "Dungeon"), ("Reports", "Scoring")]);
-}
-
-/// A package's context is named with its prefix in the map, kept as one
-/// name placed where it starts.
-#[test]
-fn reads_a_package_context_in_a_context_map() {
-    let source = "domain Shop {\n  contexts {\n    Till uses Money.Pricing\n  }\n} = Unit";
-    let file = parse_ok(source);
-    let uses = &file.domains[0].relations[0];
-
-    assert_eq!(uses.upstream.name, "Money.Pricing");
-    assert_eq!(
-        (uses.upstream.span.line, uses.upstream.span.column),
-        (3, 15)
-    );
-}
-
-#[test]
-fn rejects_an_arrow_in_a_context_map() {
-    let source = "domain Logistics {\n  contexts {\n    Routing -> Shipping\n  }\n} = Unit";
-
-    assert_eq!(
-        parse_error(source),
-        "the context map names the context that uses another first: write `Shipping uses Routing` instead of `Routing -> Shipping`"
-    );
-}
-
-#[test]
-fn rejects_a_chain_of_arrows_in_a_context_map() {
-    let source = "domain Logistics {\n  contexts { Routing -> Shipping -> Platform }\n} = Unit";
-
-    assert_eq!(
-        parse_error(source),
-        "the context map names the context that uses another first: write `Shipping uses Routing` and `Platform uses Shipping` instead of `Routing -> Shipping -> Platform`"
-    );
-}
-
-#[test]
-fn rejects_a_chain_of_uses_in_a_context_map() {
-    let source = "domain Logistics {\n  contexts { Platform uses Shipping uses Routing }\n} = Unit";
-
-    assert_eq!(
-        parse_error(source),
-        "write one `uses` per line: `Platform uses Shipping` and `Shipping uses Routing`"
-    );
-}
-
-#[test]
 fn reads_the_starting_value_of_an_adapter_field() {
     let source = "context Platform {\n    adapter ScriptedKeyboard for Keyboard {\n        keys: List<Key> where Length(0, 32) = [Up, Fire]\n    }\n}";
     let file = parse_ok(source);
@@ -337,77 +234,10 @@ fn reads_the_starting_value_of_an_adapter_field() {
 }
 
 #[test]
-fn explains_that_an_entity_belongs_in_an_aggregate() {
-    assert_eq!(
-        parse_error("context Shop {\n entity Item {\n identity id: ItemId\n }\n}"),
-        "an entity belongs inside an aggregate; a thing with identity on its own is an `aggregate` with no entities"
-    );
-}
-
-#[test]
-fn explains_that_an_identity_type_belongs_in_the_context() {
-    assert_eq!(
-        parse_error("context Shop {\n aggregate Cart {\n identity CartId: String\n }\n}"),
-        "an identity type is declared in the context, beside the aggregate: `identity CartId for Cart: Int`; the field that holds it is written `id: CartId`"
-    );
-}
-
-#[test]
-fn reads_what_an_identity_is_for() {
-    let file = parse_ok("context Shop {\n identity LineId for Cart.Line: Int\n}");
-
-    let ContextItem::Identity(identity) = &only_context(&file).items[0] else {
-        panic!("expected an identity")
-    };
-
-    assert_eq!(identity.owner.text(), "Cart.Line");
-}
-
-#[test]
-fn explains_that_an_identity_names_what_it_identifies() {
-    assert_eq!(
-        parse_error("context Shop {\n identity CartId: String\n}"),
-        "an identity names the aggregate or entity it identifies: `identity CartId for Name: Int`"
-    );
-}
-
-#[test]
-fn explains_that_an_identity_field_needs_no_marker() {
-    assert_eq!(
-        parse_error("context Shop {\n aggregate Cart {\n identity id: CartId\n }\n}"),
-        "an identity field needs no marker: write `id: CartId`, and declare the type in the context with what it identifies: `identity CartId for Cart: Int`"
-    );
-}
-
-#[test]
-fn explains_that_a_service_belongs_in_the_context() {
-    assert_eq!(
-        parse_error("context Shop {\n aggregate Cart {\n service Checkout { fn run() = Unit }\n }\n}"),
-        "`service` is declared in the context, not inside an aggregate; an aggregate holds fields, entities, invariants, errors, events, commands and factories"
-    );
-}
-
-#[test]
-fn explains_that_aggregates_do_not_nest() {
-    assert_eq!(
-        parse_error("context Shop {\n aggregate Cart {\n aggregate Line {}\n }\n}"),
-        "aggregates don't nest; declare each aggregate in the context and refer to another by its identity"
-    );
-}
-
-#[test]
-fn explains_that_an_event_belongs_in_an_aggregate() {
-    assert_eq!(
-        parse_error("context Shop {\n event CartEmptied {}\n}"),
-        "an event belongs inside the aggregate that emits it"
-    );
-}
-
-#[test]
 fn explains_that_declarations_go_inside_a_context() {
     assert_eq!(
-        parse_error("identity CartId for Cart: String"),
-        "`identity` is declared inside a context: `context Name { ... }`"
+        parse_error("const LIMIT: Int = 3"),
+        "`const` is declared inside a context: `context Name { ... }`"
     );
 }
 
@@ -444,10 +274,6 @@ fn explains_that_use_is_now_import() {
     assert_eq!(
         parse_error("context Scoring {\n use { EnemyId as Enemy } from Dungeon\n}"),
         "`use` is now `import`: `import { EnemyId as Enemy } from Dungeon`"
-    );
-    assert_eq!(
-        parse_error("domain Game {\n use { Play } from Dungeon\n} = Unit"),
-        "`use` is now `import`: `import { Play } from Dungeon`"
     );
 }
 
@@ -540,39 +366,6 @@ fn reports_rules_in_a_contract_for_a_name_that_is_not_a_parameter() {
 }
 
 #[test]
-fn explains_that_storage_is_chosen_in_the_project_file() {
-    assert_eq!(
-        parse_error("context Shop {\n repository Shelves for Shelf in Storage\n}"),
-        "a repository's storage is chosen in croft.toml, such as `Rooms = \"FileStorage\"`"
-    );
-}
-
-#[test]
-fn reads_a_repository_with_and_without_operations() {
-    let source = "context Shop {\n    repository Tills for Till\n    repository Shelves for Shelf {\n        \
-                  fn find(id: ShelfId): Result<Option<Shelf>, StorageError>\n        \
-                  fn empty(): Result<List<Shelf>, StorageError>\n    }\n}";
-
-    let file = parse_ok(source);
-    let items = &only_context(&file).items;
-
-    let ContextItem::Repository(tills) = &items[0] else {
-        panic!("expected a repository")
-    };
-
-    assert!(tills.operations.is_none());
-
-    let ContextItem::Repository(shelves) = &items[1] else {
-        panic!("expected a repository")
-    };
-
-    let operations = shelves.operations.as_ref().unwrap();
-    assert_eq!(operations.len(), 2);
-    assert_eq!(operations[1].name.name, "empty");
-    assert_eq!(operations[1].kind, FunctionKind::Operation);
-}
-
-#[test]
 fn reads_a_channel() {
     let source = "context Kitchen {\n    channel Orders: Order where Length(0, 8)\n}";
     let file = parse_ok(source);
@@ -620,7 +413,7 @@ fn keeps_every_name_written_with_dots() {
 fn explains_that_from_goes_after_the_braces() {
     assert_eq!(
         parse_error(
-            "domain Game {\n calls { Console as console, Files from Std.Files }\n} = Unit"
+            "context Game {\n service Play {\n calls { Console as console, Files from Std.Files }\n }\n}"
         ),
         "`from` goes after the `}` and applies to every port in the list: put `Files` in a `calls` of its own, `calls { Files } from Std.Files`"
     );
@@ -638,8 +431,6 @@ fn explains_a_body_written_without_equals() {
     let starts = [
         "let y = x",
         "set total = 1",
-        "emit Closed",
-        "issue cargo",
         "loop {\n break\n }",
         "break",
         "if x > 1 { 1 }",
@@ -658,13 +449,6 @@ fn explains_a_body_written_without_equals() {
     assert_eq!(
         parse_error("context Shipping {\n fn f(): Int where Range(1, 9) {\n let y = 1\n y\n }\n}"),
         "`{ ... }` straight after the signature is the contract block, which holds constraints, not a body: write `fn f(): Int where Range(1, 9) = { ... }`"
-    );
-
-    assert_eq!(
-        parse_error(
-            "context Shipping {\n aggregate Cargo {\n id: Int\n event Closed\n command Close {\n emit Closed\n }\n }\n}"
-        ),
-        "`{ ... }` straight after the signature is the contract block, which holds constraints, not a body: write `command Close = { ... }`"
     );
 }
 
@@ -712,25 +496,52 @@ fn reads_a_constant_with_constraints() {
     assert_eq!(written, vec!["Range(0, 9)"]);
 }
 
-/// A policy's body runs, so it goes after `=` like every other body.
+/// Each construct Croft no longer has gets an error that says what to
+/// write instead.
 #[test]
-fn reads_a_policy_body_after_equals() {
-    let source = "context Shipping {\n policy Notify when Cargo.Delivered = {\n Unit\n }\n}";
-    let file = parse_ok(source);
+fn explains_what_replaced_a_removed_declaration() {
+    assert_eq!(
+        parse_error("domain Game {\n contexts { Dungeon }\n} = Unit"),
+        "`domain` was removed from Croft: a program starts at the `main` under its target in croft.toml, such as `main = \"Snake.Play.play\"`"
+    );
 
-    let [ContextItem::Policy(policy)] = &only_context(&file).items[..] else {
-        panic!("expected a policy")
-    };
+    let removed = [
+        ("aggregate Cart {\n id: Int\n }", "`aggregate` was removed from Croft: use a `value` and a service"),
+        ("entity Line { at: Int }", "`entity` was removed from Croft: use a `value`"),
+        ("identity CartId for Cart: Int", "`identity` was removed from Croft: use a `value` with one field, such as `value RoomId: Int where Range(1, 20)`"),
+        ("policy Notify when Cart.Emptied = Unit", "`policy` was removed from Croft: call what it did from the service that needs it"),
+        ("repository Carts for Cart", "`repository` was removed from Croft: declare a `port` for what the program saves and loads"),
+        ("translation price(cart: Cart): Int = 0", "`translation` was removed from Croft: use a `fn`"),
+        ("event Emptied {}", "`event` was removed from Croft: call what should happen next from the service"),
+    ];
 
-    assert_eq!(policy.name.name, "Notify");
-    assert_eq!(policy.event.text(), "Cargo.Delivered");
+    for (declaration, message) in removed {
+        assert_eq!(
+            parse_error(&format!("context Shop {{\n {declaration}\n}}")),
+            message
+        );
+    }
 }
 
-/// The old form, with the body straight after the event, shows the new one.
+/// `issue` and `emit` are statements Croft no longer has.
 #[test]
-fn shows_the_new_form_for_a_policy_without_equals() {
+fn explains_what_replaced_a_removed_statement() {
     assert_eq!(
-        parse_error("context Shipping {\n policy Notify when Cargo.Delivered {\n Unit\n }\n}"),
-        "a policy's body goes after `=`: `policy Notify when Cargo.Delivered = { ... }`"
+        parse_error("context Shop {\n fn f(cart: Cart) = {\n issue Empty on cart\n }\n}"),
+        "`issue` was removed from Croft: call a `fn` that gives back the changed value"
     );
+    assert_eq!(
+        parse_error("context Shop {\n fn f() = {\n emit Emptied\n }\n}"),
+        "`emit` was removed from Croft: call what should happen next from the service"
+    );
+}
+
+/// The removed words aren't keywords any more, so they can be names.
+#[test]
+fn reads_a_removed_word_as_a_name() {
+    let file = parse_ok(
+        "context Shop {\n value Order { event: Int, command: Int, domain: Int }\n fn policy(issue: Int): Int = issue\n}",
+    );
+
+    assert_eq!(only_context(&file).items.len(), 2);
 }

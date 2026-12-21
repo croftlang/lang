@@ -4,38 +4,6 @@ use super::{only_context, parse_error, parse_ok};
 use crate::ast::ContextItem;
 
 #[test]
-fn reads_a_comma_after_each_member_of_an_aggregate() {
-    let source = "context Shop {\n aggregate Shelf {\n id: ShelfId,\n stock: Int where Range(0, 99),\n \
-                  invariant Stocked,\n entity Slot { at: Int },\n error Empty,\n event Sold { count: Int },\n \
-                  command Sell(count: Int) = Unit,\n factory Open(id: ShelfId) = Unit,\n }\n}";
-    let file = parse_ok(source);
-
-    let [ContextItem::Aggregate(shelf)] = &only_context(&file).items[..] else {
-        panic!("expected one aggregate");
-    };
-
-    assert_eq!(shelf.fields.len(), 2);
-    assert_eq!(shelf.invariants.len(), 1);
-    assert_eq!(shelf.entities.len(), 1);
-    assert_eq!(shelf.errors.len(), 1);
-    assert_eq!(shelf.events.len(), 1);
-    assert_eq!(shelf.commands.len(), 1);
-    assert_eq!(shelf.factories.len(), 1);
-}
-
-#[test]
-fn reads_a_comma_after_each_member_of_an_aggregate_header() {
-    let file = parse_ok("context Shop\naggregate Shelf\n\nid: ShelfId,\nerror Empty,\n");
-
-    let [ContextItem::Aggregate(shelf)] = &only_context(&file).items[..] else {
-        panic!("expected one aggregate");
-    };
-
-    assert_eq!(shelf.fields.len(), 1);
-    assert_eq!(shelf.errors.len(), 1);
-}
-
-#[test]
 fn reads_a_comma_after_each_member_of_an_adapter() {
     let source = "context Shop {\n adapter ListFeed for Feed {\n left: Int = 3,\n \
                   fn next() = left,\n fn done() = true,\n }\n}";
@@ -77,11 +45,10 @@ fn still_reads_a_constraint_on_the_line_after_a_comma() {
 }
 
 #[test]
-fn reads_a_comma_after_each_member_of_an_enum_port_and_repository() {
+fn reads_a_comma_after_each_member_of_an_enum_and_port() {
     let source =
         "context Shop {\n enum Fault {\n include Shelf.Error,\n Jammed(turns: Int),\n }\n \
-                  port Feed {\n fn next(): Int,\n fn done(): Bool,\n }\n \
-                  repository Shelves for Shelf {\n fn all(): List<Shelf>,\n }\n}";
+                  port Feed {\n fn next(): Int,\n fn done(): Bool,\n }\n}";
     let file = parse_ok(source);
     let items = &only_context(&file).items;
 
@@ -97,12 +64,6 @@ fn reads_a_comma_after_each_member_of_an_enum_port_and_repository() {
     };
 
     assert_eq!(feed.operations.len(), 2);
-
-    let ContextItem::Repository(shelves) = &items[2] else {
-        panic!("expected a repository");
-    };
-
-    assert_eq!(shelves.operations.as_ref().map(Vec::len), Some(1));
 }
 
 #[test]
@@ -135,18 +96,6 @@ fn reads_a_comma_after_each_declaration_of_a_context() {
 
     let file = parse_ok("context Shop\n\nconst MOST: Int = 9,\nvalue Spot { x: Int },\n");
     assert_eq!(only_context(&file).items.len(), 2);
-}
-
-#[test]
-fn reads_a_comma_after_each_member_of_the_domain() {
-    let source = "domain Store {\n contexts { Shop },\n import { Sell } from Shop,\n \
-                  calls { Console },\n} = Unit";
-    let file = parse_ok(source);
-    let domain = &file.domains[0];
-
-    assert_eq!(domain.contexts.len(), 1);
-    assert_eq!(domain.imports.len(), 1);
-    assert_eq!(domain.calls.len(), 1);
 }
 
 #[test]

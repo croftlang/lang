@@ -18,9 +18,9 @@ fn token_kinds(source: &str) -> Vec<TokenKind> {
 #[test]
 fn reads_keywords_and_identifiers() {
     assert_eq!(
-        token_kinds("aggregate Room on"),
+        token_kinds("value Room on"),
         vec![
-            TokenKind::Keyword(Keyword::Aggregate),
+            TokenKind::Keyword(Keyword::Value),
             TokenKind::Identifier("Room".into()),
             TokenKind::Identifier("on".into()),
             TokenKind::EndOfFile,

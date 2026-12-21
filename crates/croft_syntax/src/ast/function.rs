@@ -8,21 +8,15 @@ pub enum FunctionKind {
     Function,
     /// An operation of a service, written with `fn` inside `service Name { ... }`.
     Service,
-    Translation,
-    Command,
-    /// Makes a new aggregate: `factory Book(...) = Cargo { ... }`.
-    Factory,
-    /// An operation of a port, adapter or repository, written with `fn`.
+    /// An operation of a port or adapter, written with `fn`.
     Operation,
-    /// The body of a `domain`, which runs first.
-    Domain,
     /// A function type with a name and no body: `signature Handler(request:
     /// Request): Response`.
     Signature,
 }
 
-/// Anything with a signature: functions, services, translations, commands,
-/// factories and port or adapter operations. Commands without parameters have none.
+/// Anything with a signature: functions, service operations, named
+/// signatures and port or adapter operations.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FunctionDecl {
     pub doc: Vec<String>,
@@ -35,7 +29,7 @@ pub struct FunctionDecl {
     pub return_constraints: Vec<ConstraintUse>,
     /// The contract lines, such as `from != to`: constraints without a name.
     pub preconditions: Vec<Expr>,
-    /// The ports a service operation or domain calls: `calls { Screen, Keyboard }`.
+    /// The ports a service operation calls: `calls { Screen, Keyboard }`.
     pub calls: Vec<CalledPort>,
     pub body: Option<Expr>,
 }
@@ -61,16 +55,8 @@ pub struct ServiceDecl {
     pub signatures: Vec<FunctionDecl>,
 }
 
-/// `policy DropLootOnDefeat when Room.EnemyDefeated = { ... }`
-#[derive(Debug, Clone, PartialEq)]
-pub struct PolicyDecl {
-    pub doc: Vec<String>,
-    pub name: Identifier,
-    pub event: Path,
-    pub body: Expr,
-}
-
-/// `port Screen { fn clear() }`: what the domain needs, by signature only.
+/// `port Screen { fn clear() }`: what the program needs from outside, by
+/// signature only.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PortDecl {
     pub doc: Vec<String>,
@@ -98,15 +84,4 @@ pub struct AdapterDecl {
     pub port: Path,
     pub fields: Vec<Field>,
     pub operations: Vec<FunctionDecl>,
-}
-
-/// `repository Rooms for Room`, or `repository Rooms for Room { fn ... }`
-/// with operations of its own. Where it saves is chosen in `croft.toml`.
-#[derive(Debug, Clone, PartialEq)]
-pub struct RepositoryDecl {
-    pub doc: Vec<String>,
-    pub name: Identifier,
-    pub aggregate: Path,
-    /// The operations it declares, or `None` for `find` and `save`.
-    pub operations: Option<Vec<FunctionDecl>>,
 }

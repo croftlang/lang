@@ -177,11 +177,6 @@ impl Parser {
     /// after `=` in an adapter.
     pub(super) fn parse_field(&mut self) -> ParseResult<Field> {
         let doc = self.doc();
-
-        if let Some(misplaced) = self.identity_in_fields(None) {
-            return Err(misplaced);
-        }
-
         let name = self.expect_identifier()?;
 
         self.expect(&TokenKind::Colon)?;
@@ -201,7 +196,6 @@ impl Parser {
             name,
             ty,
             constraints,
-            is_identity: false,
         })
     }
 

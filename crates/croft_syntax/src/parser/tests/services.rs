@@ -200,7 +200,6 @@ fn shows_what_to_do_instead_of_private_outside_a_service() {
 
     for source in [
         "context Dungeon {\n    private fn helper() = Unit\n}",
-        "context Dungeon {\n    private translation helper() = Unit\n}",
         "context Dungeon {\n    fn private helper() = Unit\n}",
         "context Dungeon\n\nprivate fn helper() = Unit\n",
     ] {
@@ -213,8 +212,6 @@ fn shows_what_to_do_instead_of_private_outside_a_service() {
     for source in [
         "context Dungeon {\n    port Screen {\n        private fn clear()\n    }\n}",
         "context Dungeon {\n    adapter Lcd for Screen {\n        private fn clear() = Unit\n    }\n}",
-        "context Dungeon {\n    repository Rooms for Room {\n        private fn find(id: Int): Room\n    }\n}",
-        "context Dungeon {\n    aggregate Room {\n        id: RoomId\n        private command Enter() = Unit\n    }\n}",
         "context Dungeon {\n    port Screen {\n        fn private clear()\n    }\n}",
     ] {
         assert_eq!(parse_error(source), others, "{source}");

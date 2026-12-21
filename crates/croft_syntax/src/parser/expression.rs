@@ -107,7 +107,7 @@ impl Parser {
             TokenKind::Not => UnaryOp::Not,
             TokenKind::Minus => UnaryOp::Negate,
             TokenKind::Tilde => UnaryOp::BitNot,
-            _ => return self.parse_postfix(true),
+            _ => return self.parse_postfix(),
         };
 
         let operand = self.nested(|parser| {

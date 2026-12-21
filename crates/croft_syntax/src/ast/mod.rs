@@ -333,16 +333,13 @@ impl BinaryOp {
     }
 }
 
-/// A field of a value, entity, aggregate, error, event, enum variant or adapter.
+/// A field of a value, error, enum variant or adapter.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Field {
     pub doc: Vec<String>,
     pub name: Identifier,
     pub ty: TypeExpr,
     pub constraints: Vec<ConstraintUse>,
-    /// Whether this field holds its aggregate's or entity's own identity: it is
-    /// of the identity type declared `for` them. Set by analysis, not written.
-    pub is_identity: bool,
     /// The starting value of an adapter's field: `keys: List<Key> = []`.
     pub value: Option<Expr>,
 }
@@ -364,7 +361,6 @@ pub struct Parameter {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct File {
     pub contexts: Vec<ContextDecl>,
-    pub domains: Vec<DomainDecl>,
     /// Every name written with dots, such as `Std.Time.Date` or
     /// `hero.health`, in the order written, so the contexts a file names in
     /// full can be found without walking its tree.
