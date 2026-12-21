@@ -17,18 +17,13 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// Whether a named type is an error type. So is an enum that includes
-    /// one, such as `enum Crash { include HitWall }`.
+    /// Whether a named type is an error type: an `error`, with fields or
+    /// with variants, such as `error Crash { HitSelf, ..HitWall }`.
     pub(super) fn is_error_type(&self, named: &Resolved) -> bool {
         match named.kind {
             SymbolKind::Error => true,
-            SymbolKind::Enum => {
-                let written_as_error = (self.program.contexts.get(&named.context))
-                    .is_some_and(|context| context.error_enums.contains(&named.name));
-
-                written_as_error
-                    || (self.includes_of(named).iter()).any(|included| self.is_error_type(included))
-            }
+            SymbolKind::Enum => (self.program.contexts.get(&named.context))
+                .is_some_and(|context| context.error_enums.contains(&named.name)),
             _ => false,
         }
     }

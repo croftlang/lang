@@ -8,7 +8,7 @@ use super::{assert_error, errors};
 fn shop(extra: &str) -> String {
     format!(
         "module shop\n\
-         struct Closed {{}}\n\
+         error Closed {{}}\n\
          constraint Small(count: Int) {{ count < 10 }}\n\
          constraint Below(count: Int, most: Int) {{ count < most }}\n\
          {extra}\n"

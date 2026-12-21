@@ -8,9 +8,9 @@ use super::{assert_error, errors};
 fn count(arms: &[&str]) -> String {
     format!(
         "module shop\n\
-         struct Locked {{}}\n\
-         struct Blocked {{ reason: String, at: Int }}\n\
-         enum DoorError {{\n ..Locked\n ..Blocked\n }}\n\
+         error Locked {{}}\n\
+         error Blocked {{ reason: String, at: Int }}\n\
+         error DoorError {{\n ..Locked\n ..Blocked\n }}\n\
          enum Coin {{ Gold(amount: Int), Copper }}\n\
          fn door(): Result<Int, DoorError> {{ Err(Locked) }}\n\
          fn coin(): Coin {{ Coin.Copper }}\n\

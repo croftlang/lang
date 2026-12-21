@@ -116,6 +116,9 @@ impl TypeExpr {
 /// its first argument.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ConstraintUse {
+    /// Checks each item of a parameter's list rather than the list: an item
+    /// constraint with `or`, `List<Int & Even or OddDose>`, is kept on the
+    /// parameter so the call can fail with its error.
     pub each: bool,
     pub name: Path,
     /// The arguments after the value it checks. Analysis puts named ones in
@@ -130,8 +133,8 @@ pub struct ConstraintUse {
 }
 
 impl ConstraintUse {
-    /// The constraint as written, for messages: `Range(1, 50)`,
-    /// `Range(low: 1, high: 50)` or `each Alive`.
+    /// The constraint as written, for messages: `Range(1, 50)` or
+    /// `Range(low: 1, high: 50)`.
     pub fn text(&self) -> String {
         let name = self.name.text();
         let names = self.names.iter().chain(std::iter::repeat(&None));
@@ -142,16 +145,10 @@ impl ConstraintUse {
             })
             .collect();
 
-        let call = if arguments.is_empty() {
+        if arguments.is_empty() {
             name
         } else {
             format!("{name}({})", arguments.join(", "))
-        };
-
-        if self.each {
-            format!("each {call}")
-        } else {
-            call
         }
     }
 }

@@ -32,6 +32,9 @@ pub enum ContextItem {
     /// A struct: `struct Booking { ... }`, or `struct Pence: Int` with one value.
     Value(ValueDecl),
     Enum(EnumDecl),
+    /// An error with fields, or none: `error Overbooked { requested: Int }`
+    /// or `error Closed`. An error with variants is an `Enum` marked as one.
+    Error(RecordDecl),
     Const(ConstDecl),
     Constraint(ConstraintDecl),
     /// `@signature fn Handler(request: Request): Response`: a function type.
@@ -88,9 +91,7 @@ pub struct CalledPort {
     pub from: Option<Path>,
 }
 
-/// A struct: named fields with optional invariants. Errors are structs
-/// too: one used as an error is kept as an error once the program is put
-/// together.
+/// A struct: named fields with optional invariants.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ValueDecl {
     pub doc: Vec<String>,
@@ -111,7 +112,7 @@ pub struct Invariant {
     pub error: Option<Expr>,
 }
 
-/// An enum variant, or a struct used as an error: a name with optional fields.
+/// An enum variant or an error: a name with optional fields.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RecordDecl {
     pub doc: Vec<String>,
@@ -119,12 +120,16 @@ pub struct RecordDecl {
     pub fields: Vec<Field>,
 }
 
-/// An enum. `..Overbooked` among its variants takes in every variant of
-/// another enum, or a struct as one variant.
+/// An enum, or an error with variants. `..Shape` among an enum's variants
+/// takes in every variant of another enum, and `..Overbooked` among an
+/// error's takes in another error.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EnumDecl {
     pub doc: Vec<String>,
     pub name: Identifier,
+    /// Written `error FerryError { Cancelled, ..Overbooked }`: each of its
+    /// variants is an error.
+    pub error: bool,
     /// What each `..` names, in the order written.
     pub includes: Vec<Path>,
     pub variants: Vec<RecordDecl>,

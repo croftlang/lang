@@ -49,7 +49,7 @@ fn checks_a_values_invariant_has_no_error() {
     let value = |invariant: &str| {
         dungeon(&format!(
             "constraint Ordered(span: Span) {{ span.low <= span.high }}\n\
-             struct Unordered {{}}\n\
+             error Unordered {{}}\n\
              struct Span {{\n low: Int\n high: Int\n {invariant}\n}}"
         ))
     };

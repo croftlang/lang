@@ -18,13 +18,13 @@ struct Snake {
 }
 
 @export
-struct HitWall { at: Position }
+error HitWall { at: Position }
 @export
-struct HitSelf { at: Position }
+error HitSelf { at: Position }
 
 // Every way a move can end the game.
 @export
-enum Crash {
+error Crash {
   ..HitWall
   ..HitSelf
 }

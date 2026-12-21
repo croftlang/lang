@@ -9,7 +9,7 @@ use super::{assert_error, errors};
 fn shop(extra: &str) -> String {
     format!(
         "module shop\n\
-         struct Refused {{}}\n\
+         error Refused {{}}\n\
          struct Order {{\n item: String\n total: Int = 0\n}}\n\
          @signature\nfn Finish(order: Order): Result<Int, Refused>\n\
          @signature\nfn Step(order: Order, next: Next<Finish>): Result<Int, Refused>\n\

@@ -199,7 +199,7 @@ fn a_signatures_constraint_arguments_are_checked() {
 #[test]
 fn a_signatures_constraint_with_or_needs_a_result() {
     let source = shipping(
-        "struct TooFar {}\n\
+        "error TooFar\n\
          @signature\nfn Leg(miles: Int & Range(0, 500) or TooFar): Int",
     );
 
@@ -209,7 +209,7 @@ fn a_signatures_constraint_with_or_needs_a_result() {
     );
 
     let fits = shipping(
-        "struct TooFar {}\n\
+        "error TooFar\n\
          @signature\nfn Leg(miles: Int & Range(0, 500) or TooFar): Result<Int, TooFar>\n\
          fn go(leg: Leg): Result<Int, TooFar> { leg(600) }\n\
          fn far(): Result<Int, TooFar> { go(miles -> Ok(miles)) }",

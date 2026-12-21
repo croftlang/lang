@@ -7,7 +7,7 @@ use super::{assert_error, errors};
 fn shop(functions: &str) -> String {
     format!(
         "module shop\nimport {{ Map, Set }} from std.collections\nstruct Day: Int\n\
-         struct Pos {{ x: Int, y: Int }}\nstruct Late {{}}\n{functions}\n"
+         struct Pos {{ x: Int, y: Int }}\nerror Late\n{functions}\n"
     )
 }
 

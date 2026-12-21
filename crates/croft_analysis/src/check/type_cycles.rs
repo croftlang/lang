@@ -190,7 +190,10 @@ impl<'a> Checker<'a> {
     /// the first are written in full.
     fn circle_message(&self, circle: &[Resolved]) -> String {
         let first = &circle[0];
-        let word = kind_word(first.kind);
+        let word = match self.is_error_type(first) {
+            true => "error",
+            false => kind_word(first.kind),
+        };
         let name = &first.name;
         let advice = self.circle_advice(circle);
 

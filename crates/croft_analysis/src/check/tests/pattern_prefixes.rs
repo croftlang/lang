@@ -10,15 +10,15 @@ fn shop(extra: &str) -> String {
         "module shop\n\
          import {{ FileError, FileError as Problem }} from std.files\n\
          struct RoomId: Int\n\
-         struct Locked {{}}\n\
-         struct Flooded {{}}\n\
-         enum RoomError {{\n ..Locked\n ..Flooded\n }}\n\
-         struct Lost {{}}\n\
+         error Locked {{}}\n\
+         error Flooded {{}}\n\
+         error RoomError {{\n ..Locked\n ..Flooded\n }}\n\
+         error Lost {{}}\n\
          enum Coin {{ Gold(amount: Int), Copper }}\n\
          enum Purse {{ Holds(coin: Coin), Empty }}\n\
-         enum DoorError {{\n ..RoomError\n ..Lost\n }}\n\
-         enum StoreError {{\n ..Lost\n Closed\n }}\n\
-         enum Wrapped {{\n ..StoreError\n }}\n\
+         error DoorError {{\n ..RoomError\n ..Lost\n }}\n\
+         error StoreError {{\n ..Lost\n Closed\n }}\n\
+         error Wrapped {{\n ..StoreError\n }}\n\
          fn open(): Result<Int, FileError> {{ Err(FileError.NotFound) }}\n\
          {extra}\n"
     )
@@ -186,7 +186,7 @@ fn reports_anything_in_front_of_the_wildcard_at_any_depth() {
 
     for (ty, arms, front) in cases {
         let source =
-            matching(ty, arms).replace("fn count(", "struct Short { coin: Coin }\nfn count(");
+            matching(ty, arms).replace("fn count(", "error Short { coin: Coin }\nfn count(");
 
         assert_error(
             &source,

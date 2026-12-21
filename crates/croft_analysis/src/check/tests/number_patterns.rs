@@ -10,7 +10,7 @@ fn depot(extra: &str) -> String {
     format!(
         "module depot\n\
          struct Lost {{}}\n\
-         struct Held {{ bay: Int }}\n\
+         error Held {{ bay: Int }}\n\
          enum Status {{ Waiting, Shipped(crates: Int) }}\n\
          fn first_bay(): Option<Int> {{ Some(1) }}\n\
          fn held(): Result<Int, Held> {{ Err(Held {{ bay: 4 }}) }}\n\

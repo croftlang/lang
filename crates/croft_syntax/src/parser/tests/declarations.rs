@@ -102,14 +102,82 @@ fn explains_that_where_became_an_ampersand() {
     );
 }
 
+/// An item's constraint with `or` on a parameter's list is kept on the
+/// parameter as a check of each item, since the call is what fails.
 #[test]
-fn explains_that_a_type_argument_fails_with_no_error() {
+fn moves_an_item_error_onto_its_parameter() {
     let source =
         "module ports\nfn load(names: List<String & Length(0, 8) or TooLong>): Int { 0 }\n";
+    let file = parse_ok(source);
+
+    let ContextItem::Function(load) = &only_context(&file).items[0] else {
+        panic!("expected a function");
+    };
+
+    let names = &load.parameters.as_ref().expect("parameters")[0];
+
+    assert!(names.types[0].arguments[0].constraints.is_empty());
+    assert_eq!(names.constraints.len(), 1);
+    assert!(names.constraints[0].each);
+    assert_eq!(names.constraints[0].name.text(), "Length");
+    assert!(names.constraints[0].error.is_some());
+}
+
+/// The error after `or` in angle brackets stops before the `>`.
+#[test]
+fn reads_an_item_error_before_the_closing_bracket() {
+    let source =
+        "module ports\nstruct Doses {\n all: List<Int & Even or OddDose> & Length(0, 4)\n}\n";
+    let file = parse_ok(source);
+
+    let ContextItem::Value(doses) = &only_context(&file).items[0] else {
+        panic!("expected a struct");
+    };
+
+    let item = &doses.fields[0].ty.arguments[0];
+
+    assert_eq!(item.constraints.len(), 1);
+    assert!(item.constraints[0].error.is_some());
+    assert_eq!(doses.fields[0].constraints.len(), 1);
+}
+
+/// `error` declares an error with fields, with none, or with variants,
+/// and stays a name everywhere else.
+#[test]
+fn reads_each_form_of_error() {
+    let source = "module ferries\n\
+                  error Overbooked { requested: Int }\n\
+                  error Closed\n\
+                  error FerryError {\n  Cancelled\n  NoSailing(route: Int)\n  ..Overbooked\n}\n\
+                  fn f(error: Int): Int { error }\n";
+    let file = parse_ok(source);
+    let items = &only_context(&file).items;
+
+    let ContextItem::Error(overbooked) = &items[0] else {
+        panic!("expected an error with fields");
+    };
+
+    assert_eq!(overbooked.fields.len(), 1);
+    assert!(matches!(&items[1], ContextItem::Error(closed) if closed.fields.is_empty()));
+
+    let ContextItem::Enum(ferry) = &items[2] else {
+        panic!("expected an error with variants");
+    };
+
+    assert!(ferry.error);
+    assert_eq!(ferry.variants.len(), 2);
+    assert_eq!(ferry.includes[0].text(), "Overbooked");
+}
+
+#[test]
+fn says_an_error_has_fields_or_variants() {
+    let source = "module ferries\nerror FerryError {\n  reason: String\n  Cancelled\n}\n";
 
     assert_eq!(
         parse_error(source),
-        "a type argument's constraint can't name an error with `or`: put the constraint after the whole type instead"
+        "`FerryError` has both fields and variants, and an error has one or the other: write \
+         `error FerryError { reason: String }` for fields, or `error FerryError { Closed, \
+         ..Overbooked }` for variants"
     );
 }
 

@@ -9,9 +9,9 @@ fn shop(extra: &str) -> String {
     format!(
         "module shop\n\
          import {{ FileError }} from std.files\n\
-         struct Locked {{}}\n\
-         struct Blocked {{ reason: String, at: Int }}\n\
-         enum DoorError {{\n ..Locked\n ..Blocked\n }}\n\
+         error Locked {{}}\n\
+         error Blocked {{ reason: String, at: Int }}\n\
+         error DoorError {{\n ..Locked\n ..Blocked\n }}\n\
          enum Coin {{ Gold(amount: Int), Copper }}\n\
          enum Purse {{ Holds(coin: Coin), Empty }}\n\
          fn open(): Result<Int, FileError> {{ Err(FileError.NotFound) }}\n\
@@ -250,7 +250,7 @@ fn takes_patterns_at_any_depth() {
 fn names_a_variant_inside_an_errors_field() {
     let wrapped = |arms: &[&str]| {
         shop(&format!(
-            "struct Wrapped {{ inner: DoorError }}\n\
+            "error Wrapped {{ inner: DoorError }}\n\
              fn count(found: Result<Int, Wrapped>): Int {{\n  match found {{\n  {}\n  }}\n}}",
             arms.join("\n")
         ))

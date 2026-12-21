@@ -50,7 +50,7 @@ fn enums_that_dont_include_each_other_cant_be_compared() {
 #[test]
 fn takes_an_included_value_on_its_own() {
     let source = tiles(
-        "struct Missing {}\n\
+        "error Missing\n\
          fn one(low: Low): Tile { low }\n\
          fn items(low: Low): List<Tile> { [Tile.X, low] }\n\
          fn maybe(low: Low): Option<Tile> { Some(low) }\n\
@@ -66,7 +66,7 @@ fn takes_an_included_value_on_its_own() {
 fn doesnt_take_a_whole_collection_of_an_included_enum() {
     let source = tiles(
         "import { Map, Set } from std.collections\n\
-         struct Missing {}\n\
+         error Missing\n\
          fn items(lows: List<Low>): List<Tile> { lows }\n\
          fn kinds(lows: Set<Low>): Set<Tile> { lows }\n\
          fn named(lows: Map<String, Low>): Map<String, Tile> { lows }\n\
@@ -91,12 +91,12 @@ fn doesnt_take_a_whole_collection_of_an_included_enum() {
 #[test]
 fn takes_a_whole_list_of_an_included_error_enum() {
     let source = "module doors\n\
-         struct Locked {}\n\
-         enum Inner {\n\
+         error Locked\n\
+         error Inner {\n\
            ..Locked,\n\
            Closed\n\
          }\n\
-         enum Outer {\n\
+         error Outer {\n\
            ..Inner,\n\
            Broken\n\
          }\n\

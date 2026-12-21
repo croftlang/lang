@@ -7,7 +7,7 @@ use super::{assert_error, errors};
 fn ward(extra: &str) -> String {
     format!(
         "module ward\n\
-         struct Lost {{}}\n\
+         error Lost {{}}\n\
          constraint Overdose(mg: Int, max: Int) {{ mg <= max }}\n\
          fn give(mg: Int & Overdose(4000)): Int {{ mg }}\n\
          {extra}\n"

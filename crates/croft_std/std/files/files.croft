@@ -5,20 +5,20 @@ module files
 // put it in. If a file cannot be opened due to permissions, it is
 // `Unreadable` instead.
 @export
-struct NotFound {}
+error NotFound
 
 // The disk is full, the file is more than `read` requested, or,
 // for `size`, more bytes than an `Int` counts.
 @export
-struct NoRoom {}
+error NoRoom
 
 // The machine couldn't read or write it, for any other reason, or the
 // path is one the adapter can't pass on whole, such as being too long.
 @export
-struct Unreadable {}
+error Unreadable
 
 @export
-enum FileError {
+error FileError {
   ..NotFound
   ..NoRoom
   ..Unreadable

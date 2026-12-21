@@ -101,6 +101,43 @@ fn reads_records_and_with() {
     assert!(matches!(&body[1], Statement::Expr(e) if matches!(e.kind, ExprKind::With(_, _))));
 }
 
+/// A bare name is named as itself in struct literals and copies, and in a
+/// call only when the call names other arguments.
+#[test]
+fn reads_a_bare_name_as_named_only_beside_named_arguments() {
+    let body = statements(
+        "let ship = 1\nlet made = Sailing { ship }\nlet copied = { ..made, ship }\nplace(ship, row: 0)\nmove(ship)",
+    );
+
+    let Statement::Let { value, .. } = &body[1] else {
+        panic!("expected let")
+    };
+
+    assert!(matches!(&value.kind, ExprKind::Record(_, fields) if fields[0].value.is_none()));
+
+    let Statement::Let { value, .. } = &body[2] else {
+        panic!("expected let")
+    };
+
+    assert!(matches!(&value.kind, ExprKind::With(_, fields) if fields[0].value.is_none()));
+
+    let names = |statement: &Statement| match statement {
+        Statement::Expr(call) => match &call.kind {
+            ExprKind::Call(_, arguments) => (arguments.iter())
+                .map(|argument| argument.name.as_ref().map(|name| name.name.clone()))
+                .collect::<Vec<_>>(),
+            other => panic!("expected a call, found {other:?}"),
+        },
+        other => panic!("expected a call, found {other:?}"),
+    };
+
+    assert_eq!(
+        names(&body[3]),
+        vec![Some("ship".to_string()), Some("row".to_string())]
+    );
+    assert_eq!(names(&body[4]), vec![None]);
+}
+
 #[test]
 fn reads_the_block_after_an_if_condition() {
     let body = statements("if Ready {\n    start()\n}\nStopped");

@@ -443,11 +443,11 @@ fn checks_the_newer_text_list_and_result_methods() {
         "expected `String`, found `Int`",
     );
 
-    let source = "module shop\nstruct Late {}\nfn f(r: Result<Int, Late>): Bool { r.is_ok() && r.map(n -> n + 1).unwrap_or(0) > 1 }\n";
+    let source = "module shop\nerror Late\nfn f(r: Result<Int, Late>): Bool { r.is_ok() && r.map(n -> n + 1).unwrap_or(0) > 1 }\n";
     assert_eq!(errors(source), Vec::<String>::new());
 
     assert_error(
-        "module shop\nstruct Late {}\nfn f(r: Result<Int, Late>): Result<Int, Late> { r.map_err(e -> 3) }\n",
+        "module shop\nerror Late\nfn f(r: Result<Int, Late>): Result<Int, Late> { r.map_err(e -> 3) }\n",
         "the lambda passed to `map_err` must give back an error, found `Int`",
     );
 }

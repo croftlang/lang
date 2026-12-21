@@ -8,7 +8,7 @@ fn service(body: &str) -> String {
     format!(
         "module counting\n\
          import {{ Map }} from std.collections\n\
-         struct Missing {{}}\n\
+         error Missing {{}}\n\
           fn run(extra: Int): Int {{\n\
          {body}\n\
          }} \n"

@@ -9,7 +9,7 @@ fn reading(imports: &str, body: &str) -> String {
         "module parsing\n\
          @export\n\
          enum Direction {{ North, South }}\n\
-         @export\nstruct Unreadable {{}}\n\
+         @export\nerror Unreadable\n\
          @export\n@io\nfn count(text: String): Int {{ text.length() }}\n\
          \n\
          module reading\n\

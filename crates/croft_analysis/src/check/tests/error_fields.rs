@@ -7,12 +7,12 @@ use super::{assert_error, dungeon, errors};
 /// enum of both.
 fn doors(extra: &str) -> String {
     dungeon(&format!(
-        "struct EnemyMissing {{ enemy: Int, at: Int }}\n\
-         struct Locked {{ at: Int }}\n\
-         struct Gone {{}}\n\
-         enum RoomError {{\n ..EnemyMissing\n ..Locked\n ..Gone\n }}\n\
-         struct Blocked {{ reason: String, at: Int }}\n\
-         enum DoorError {{\n ..RoomError\n ..Blocked\n }}\n\
+        "error EnemyMissing {{ enemy: Int, at: Int }}\n\
+         error Locked {{ at: Int }}\n\
+         error Gone {{}}\n\
+         error RoomError {{\n ..EnemyMissing\n ..Locked\n ..Gone\n }}\n\
+         error Blocked {{ reason: String, at: Int }}\n\
+         error DoorError {{\n ..RoomError\n ..Blocked\n }}\n\
          {extra}"
     ))
 }

@@ -44,7 +44,7 @@ fn reports_a_value_that_holds_itself_in_a_map() {
 #[test]
 fn reports_a_value_that_holds_itself_in_a_result() {
     assert_error(
-        &dungeon("struct Lost {}\nstruct Node { found: Result<Node, Lost> }"),
+        &dungeon("error Lost\nstruct Node { found: Result<Node, Lost> }"),
         "struct `Node` holds itself, so it has no known size, and every type needs one; \
          hold an index into a list instead of `Node`, such as `found: Result<Int, Lost>`",
     );
@@ -108,7 +108,7 @@ fn reports_a_circle_through_several_values_once() {
 #[test]
 fn reports_a_circle_through_an_error_at_the_error() {
     assert_error(
-        &dungeon("struct Node { problem: Option<Lost> }\nstruct Lost { at: Node }\nenum Uses {\n ..Lost\n }"),
+        &dungeon("struct Node { problem: Option<Lost> }\nerror Lost { at: Node }\nerror Uses {\n ..Lost\n }"),
         "error `Lost` can only hold another error directly, but its field `at` keeps \
          `Lost` inside `Node`; give `Lost` a field of type `Lost` instead",
     );
@@ -145,14 +145,14 @@ fn reports_enums_that_include_each_other() {
 #[test]
 fn reports_enums_of_errors_that_include_each_other() {
     let source = dungeon(
-        "struct Locked {}\n\
-         enum DoorError {\n  ..Locked\n  ..GateError\n}\n\
-         enum GateError {\n  ..DoorError\n}",
+        "error Locked\n\
+         error DoorError {\n  ..Locked\n  ..GateError\n}\n\
+         error GateError {\n  ..DoorError\n}",
     );
 
     assert_error(
         &source,
-        "enum `DoorError` goes round in a circle: `DoorError` holds `GateError`, \
+        "error `DoorError` goes round in a circle: `DoorError` holds `GateError`, \
          which holds `DoorError`, so they have no known size, and every type needs one; \
          hold an index into a list instead of one of them",
     );

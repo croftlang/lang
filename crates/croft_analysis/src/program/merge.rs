@@ -6,7 +6,6 @@ use croft_syntax::ast::*;
 
 use std::collections::HashSet;
 
-use super::errors::ErrorNames;
 use super::Context;
 
 impl Context {
@@ -33,24 +32,17 @@ impl Context {
         }
     }
 
-    /// Adds one part's declarations.
-    /// A struct `errors` says the program uses as an error is kept as one,
-    /// and so is an enum it uses as the error side of a `Result`.
-    pub(super) fn add_items(&mut self, items: Vec<ContextItem>, errors: &ErrorNames) {
+    /// Adds one part's declarations. An error with variants is kept with
+    /// the enums, and its name is noted as an error's.
+    pub(super) fn add_items(&mut self, items: Vec<ContextItem>) {
         for item in items {
             match item {
                 ContextItem::Export(paths) => self.exports.extend(paths),
                 ContextItem::Import(import) => self.imports.push(import),
-                ContextItem::Value(value) if errors.is_error_struct(&value) => {
-                    self.errors.push(RecordDecl {
-                        doc: value.doc,
-                        name: value.name,
-                        fields: value.fields,
-                    });
-                }
                 ContextItem::Value(value) => self.values.push(value),
+                ContextItem::Error(error) => self.errors.push(error),
                 ContextItem::Enum(enum_decl) => {
-                    if errors.is_error_enum(&enum_decl.name.name) {
+                    if enum_decl.error {
                         self.error_enums.insert(enum_decl.name.name.clone());
                     }
 

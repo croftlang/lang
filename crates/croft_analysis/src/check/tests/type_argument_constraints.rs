@@ -9,7 +9,7 @@ fn port(extra: &str) -> String {
     format!(
         "module ports\n\
          import {{ Map }} from std.collections\n\
-         struct Missing {{}}\n\
+         error Missing\n\
          struct Manifest {{\n\
          crew: List<String & Length(1, 4)> & Length(0, 3)\n\
          berth: Option<Int & Range(1, 9)>\n\

@@ -11,8 +11,8 @@ fn game(extra: &str) -> String {
          @port\nfn clear(): Unit\n\
          @port\nfn find(id: RoomId): Result<Room, NotFound>\n\
          struct Room {{\n id: RoomId\n lives: Int\n }}\n\
-         struct NotFound {{}}\n\
-         enum GameError {{\n ..NotFound\n }}\n\
+         error NotFound {{}}\n\
+         error GameError {{\n ..NotFound\n }}\n\
          {extra}\n"
     )
 }
@@ -33,7 +33,7 @@ fn checks_failures_are_handled_and_can_be_passed_up() {
         "this body can't fail: give it a `Result` return type",
     );
 
-    let service = "struct Lost {}\n\
+    let service = "error Lost\n\
                    fn lose(): Result<Unit, Lost> { Err(Lost) }\n\
                    @io\nfn run(id: RoomId): Result<Unit, NotFound> {\nlose()?\n} ";
 
@@ -163,12 +163,12 @@ fn gives_back_unit_when_there_is_no_return_type() {
 fn shop(shop_body: &str, extra: &str) -> String {
     format!(
         "module shop\n\
-         struct Broken {{}}\n\
-         struct Lost {{}}\n\
-         enum StoreError {{\n ..Broken\n Closed\n }}\n\
-         enum Narrow {{\n ..Broken\n }}\n\
-         enum Wrapped {{\n ..StoreError\n }}\n\
-         enum ShopError {{\n {shop_body}\n }}\n\
+         error Broken {{}}\n\
+         error Lost {{}}\n\
+         error StoreError {{\n ..Broken\n Closed\n }}\n\
+         error Narrow {{\n ..Broken\n }}\n\
+         error Wrapped {{\n ..StoreError\n }}\n\
+         error ShopError {{\n {shop_body}\n }}\n\
          fn store(): Result<Int, StoreError> {{ Err(StoreError.Closed) }}\n\
          fn narrow(): Result<Int, Narrow> {{ Err(Broken) }}\n\
          fn wrapped(): Result<Int, Wrapped> {{ store() }}\n\

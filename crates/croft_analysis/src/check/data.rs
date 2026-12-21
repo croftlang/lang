@@ -1,4 +1,4 @@
-//! Values and enums.
+//! Structs, enums and errors.
 
 use std::collections::HashSet;
 
@@ -91,7 +91,18 @@ impl<'a> Checker<'a> {
         let kinds = [SymbolKind::Enum, SymbolKind::Error];
 
         for include in &enum_decl.includes {
-            self.expect_kind(scope, include, &kinds, "an enum or errors to include");
+            let expected = "an enum or an error to take in";
+
+            let Some(found) = self.expect_kind(scope, include, &kinds, expected) else {
+                continue;
+            };
+
+            if self.is_error_type(&found) == enum_decl.error {
+                continue;
+            }
+
+            let message = spread_across(&enum_decl.name.name, enum_decl.error, &include.text());
+            self.error(message, include.span());
         }
     }
 
@@ -159,5 +170,21 @@ pub(super) fn expr_path(value: &Expr) -> Option<Path> {
             Some(path)
         }
         _ => None,
+    }
+}
+
+/// The error for `..{taken}` in `name` when one is an error and the other
+/// isn't: an enum takes in enums, and an error takes in errors.
+fn spread_across(name: &str, is_error: bool, taken: &str) -> String {
+    if is_error {
+        format!(
+            "`{taken}` is an enum, so the error `{name}` can't take it in with `..`: an error \
+             takes in other errors, so declare `{taken}` with `error` if it's one"
+        )
+    } else {
+        format!(
+            "`{taken}` is an error, so the enum `{name}` can't take it in with `..`: an enum \
+             takes in other enums, so declare `{name}` with `error` if it's one"
+        )
     }
 }

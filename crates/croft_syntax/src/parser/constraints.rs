@@ -2,7 +2,7 @@
 //! `each` they replace.
 
 use super::{ParseResult, Parser};
-use crate::ast::ConstraintUse;
+use crate::ast::{ConstraintUse, TypeExpr};
 use crate::keyword::Keyword;
 use crate::span::Diagnostic;
 use crate::token::TokenKind;
@@ -12,6 +12,13 @@ impl Parser {
     /// it fails with: `& Overdose(4000) or Overdosed`. Nothing when no `&`
     /// follows. The old `where` gets an error that shows the new form.
     pub(super) fn parse_constraints(&mut self) -> ParseResult<Vec<ConstraintUse>> {
+        self.parse_constraints_ending(false)
+    }
+
+    /// The constraints after a type, as `parse_constraints` reads them. In
+    /// angle brackets the error after `or` is one name or value, so it stops
+    /// before the `>` that closes them.
+    fn parse_constraints_ending(&mut self, in_angles: bool) -> ParseResult<Vec<ConstraintUse>> {
         self.reject_where()?;
 
         let mut constraints = Vec::new();
@@ -23,7 +30,14 @@ impl Parser {
 
             if self.check_keyword(Keyword::Or) && !self.peek().newline_before {
                 self.advance();
-                constraint.error = Some(self.parse_or_operand()?);
+
+                let error = if in_angles {
+                    self.parse_unary_operand()?
+                } else {
+                    self.parse_or_operand()?
+                };
+
+                constraint.error = Some(error);
             }
 
             constraints.push(constraint);
@@ -33,27 +47,37 @@ impl Parser {
     }
 
     /// The constraints of a type argument, inside the angle brackets:
-    /// `Length(0, 8)` in `List<String & Length(0, 8)>`. They can't name an
-    /// error with `or`, since nothing is called that could fail with it.
+    /// `Length(0, 8)` in `List<String & Length(0, 8)>`. On a parameter's
+    /// list, one can name the error a call fails with when an item breaks
+    /// it: `doses: List<Int & Even or OddDose>`.
     pub(super) fn parse_argument_constraints(&mut self) -> ParseResult<Vec<ConstraintUse>> {
-        self.reject_where()?;
+        self.parse_constraints_ending(true)
+    }
 
-        let mut constraints = Vec::new();
-
-        while self.eat(&TokenKind::Ampersand) {
-            self.reject_each()?;
-            constraints.push(self.parse_constraint_use()?);
-
-            if self.check_keyword(Keyword::Or) {
-                return Err(Diagnostic::new(
-                    "a type argument's constraint can't name an error with `or`: put the \
-                     constraint after the whole type instead",
-                    self.span(),
-                ));
-            }
+    /// Moves each constraint with `or` on the items of a parameter's list or
+    /// set, `List<Int & Even or OddDose>`, onto the parameter, as a check of
+    /// each item, since the call is what fails with the error.
+    pub(super) fn hoist_item_errors(ty: &mut TypeExpr, constraints: &mut Vec<ConstraintUse>) {
+        if !matches!(ty.path.text().as_str(), "List" | "Set") {
+            return;
         }
 
-        Ok(constraints)
+        let Some(item) = ty.arguments.first_mut() else {
+            return;
+        };
+
+        let (failing, kept) = std::mem::take(&mut item.constraints)
+            .into_iter()
+            .partition(|constraint| constraint.error.is_some());
+
+        item.constraints = kept;
+
+        let failing: Vec<ConstraintUse> = failing;
+
+        for mut constraint in failing.into_iter().rev() {
+            constraint.each = true;
+            constraints.insert(0, constraint);
+        }
     }
 
     /// `Range(1, 20)`, `Range(low: 1, high: 20)` or just `Alive`.

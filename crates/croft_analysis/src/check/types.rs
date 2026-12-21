@@ -12,6 +12,7 @@ use super::{Checker, Scope};
 use crate::facts::BuiltinName;
 use crate::program::Context;
 use crate::standard::{standard_context_of, type_name, wrong_standard_type_message};
+use crate::symbols::SymbolKind;
 use crate::types::{Type, MAX_PLACES};
 
 /// The built-in types, each with how many type arguments it takes.
@@ -250,8 +251,8 @@ impl<'a> Checker<'a> {
             .collect()
     }
 
-    /// The error side of a written `Result` is an error type: a struct or an
-    /// enum, which the program then uses as an error. A type parameter, and a
+    /// The error side of a written `Result` is an error type, declared with
+    /// `error`, such as `error Overbooked { requested: Int }`. A type parameter, and a
     /// name that doesn't resolve, which was already reported, are left alone.
     /// So is a type argument an instance worked out for itself, which has no
     /// place in the source: the type it was worked out from is checked where
@@ -280,47 +281,9 @@ impl<'a> Checker<'a> {
             return;
         }
 
-        let written = error.text();
-
-        let message = match self.struct_kept_from_errors(&lowered) {
-            Some(reason) => {
-                format!("`{written}` can't be the error side of a `Result` while it {reason}")
-            }
-            None => format!(
-                "`{written}` can't be the error side of a `Result`: an error is a struct with \
-                 fields or an enum, such as `struct Failed {{ reason: String }}`"
-            ),
-        };
+        let message = not_an_error(&error.text(), &lowered);
 
         self.error(message, span);
-    }
-
-    /// Why a struct the program uses as an error can't be one, when `ty`
-    /// is such a struct: it holds one value, has type parameters or has an
-    /// invariant.
-    fn struct_kept_from_errors(&self, ty: &Type) -> Option<&'static str> {
-        let Type::Named(named) = ty else {
-            return None;
-        };
-
-        let context = self.program.contexts.get(&named.context)?;
-        let value = (context.values.iter()).find(|value| value.name.name == named.name)?;
-
-        if value.single {
-            return Some(
-                "holds one value: give it named fields, as in `struct Failed { code: Int }`",
-            );
-        }
-
-        if !value.type_parameters.is_empty() {
-            return Some("has type parameters: write an error struct for each use");
-        }
-
-        if !value.invariants.is_empty() {
-            return Some("has an invariant: an error is checked by its fields' own constraints");
-        }
-
-        None
     }
 
     /// `Decimal<2>`: the places must be given, from 1 to `MAX_PLACES`. The
@@ -348,6 +311,17 @@ impl<'a> Checker<'a> {
     fn check_argument_constraint(&mut self, scope: &Scope<'a>, argument: &TypeExpr) {
         for constraint in &argument.constraints {
             self.check_constraint_use(scope, constraint);
+
+            if let Some(error) = &constraint.error {
+                let message = format!(
+                    "only a parameter's list can fail with `or {}` when an item breaks `{}`, \
+                     since a call is what fails",
+                    error.text(),
+                    constraint.text()
+                );
+
+                self.error(message, error.span);
+            }
 
             let ty = self.lower_type(scope, argument);
             let mut body = BodyChecker::new(self, *scope, BodyKind::Constant, ty.clone());
@@ -442,5 +416,27 @@ impl<'a> Checker<'a> {
                 place,
             );
         }
+    }
+}
+
+/// The error for `written`, of type `ty`, written as the error side of a
+/// `Result` when it isn't an error. A struct or an enum is declared with
+/// `error` instead.
+fn not_an_error(written: &str, ty: &Type) -> String {
+    let kind = match ty {
+        Type::Named(named) if named.kind == SymbolKind::Value => Some("a struct"),
+        Type::Named(named) if named.kind == SymbolKind::Enum => Some("an enum"),
+        _ => None,
+    };
+
+    match kind {
+        Some(kind) => format!(
+            "`{written}` is {kind}, so it can't be the error side of a `Result`: declare it \
+             with `error` instead, as in `error {written} {{ ... }}`"
+        ),
+        None => format!(
+            "`{written}` isn't an error, so it can't be the error side of a `Result`: declare \
+             one with `error`, as in `error Failed {{ reason: String }}`"
+        ),
     }
 }

@@ -479,7 +479,7 @@ fn an_error_named_inside_err_goes_to_the_error() {
     let state = session.project_for(&path).expect("checked");
 
     let hover = hover_at(state, &path, "Err(HitWall { at })", "HitWall");
-    assert!(hover.contains("struct HitWall {"), "{hover}");
+    assert!(hover.contains("error HitWall {"), "{hover}");
 
     let hover = hover_at(state, &path, "Err(HitWall { at })", "Err");
     assert!(hover.contains("fn Err(error: E): Result<T, E>"), "{hover}");
@@ -883,7 +883,7 @@ fn a_pattern_in_braces_shows_each_field() {
         &[
             (
                 "errors.croft",
-                "module doors\n\n// Something's in the way.\nstruct Blocked { reason: String, at: Int }\n",
+                "module doors\n\n// Something's in the way.\nerror Blocked { reason: String, at: Int }\n",
             ),
             (
                 "open.croft",
@@ -984,7 +984,7 @@ fn set_targets_and_aliases_show_what_they_name() {
 /// each given named arguments.
 const CLINIC: &str = "module clinic
 
-struct WrongAnswer {}
+error WrongAnswer
 
 // What a patient is given.
 enum Remedy {
@@ -1365,7 +1365,7 @@ fn port_operations_and_parameters_where_they_are_declared() {
 /// parameter and goes to it.
 #[test]
 fn calls_from_and_contract_names_show_what_they_name() {
-    let clinic = "module clinic\n\n    struct Overdosed {}\n    constraint Overdose(mg: Int, most: Int) { mg <= most }\n\n    @export\n    fn give(mg: Int & Overdose(4000) or Overdosed): Result<Int, Overdosed> { mg }\n";
+    let clinic = "module clinic\n\n    error Overdosed\n    constraint Overdose(mg: Int, most: Int) { mg <= most }\n\n    @export\n    fn give(mg: Int & Overdose(4000) or Overdosed): Result<Int, Overdosed> { mg }\n";
     let source =
         "module ward\n import { FileError } from std.files\n@io\nfn run(): Unit {\n   Unit\n} \n";
 

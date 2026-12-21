@@ -9,7 +9,7 @@ use super::{assert_error, errors};
 fn clinic(extra: &str) -> String {
     format!(
         "module clinic\n\
-         struct Overdosed {{}}\n\
+         error Overdosed {{}}\n\
          constraint Overdose(mg: Int, max: Int) {{ mg <= max }}\n\
          {extra}\n"
     )
@@ -83,8 +83,11 @@ fn a_loop_counter_constraint_cannot_have_an_error() {
 /// The error after a constraint's or a contract line's `or` must exist.
 #[test]
 fn the_error_must_exist() {
-    let with_enum =
-        |function: &str| clinic(&format!("enum DoseError {{\n ..Overdosed\n }}\n{function}"));
+    let with_enum = |function: &str| {
+        clinic(&format!(
+            "error DoseError {{\n ..Overdosed\n }}\n{function}"
+        ))
+    };
 
     let parameter = with_enum(
         "fn give(mg: Int & Overdose(4000) or DoseError.Missing): Result<Int, DoseError> { mg }",

@@ -55,7 +55,10 @@ fn counts_the_variants_an_enum_includes() {
 #[test]
 fn accepts_an_enum_of_errors_with_more_than_256_variants() {
     let problem = numbered("Problem", "  ..Locked\n", "P", 300);
-    let source = dungeon(&format!("struct Locked {{}}\n{problem}"));
+    let source = dungeon(&format!(
+        "error Locked\n{}",
+        problem.replacen("enum", "error", 1)
+    ));
 
     assert_eq!(errors(&source), Vec::<String>::new());
 }

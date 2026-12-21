@@ -117,7 +117,7 @@ fn a_string_length_is_checked() {
 
 /// A string's length counts bytes, as the program counts them: `é` is two.
 #[test]
-fn a_string_length_counts_characters() {
+fn a_string_length_counts_bytes() {
     let source = clinic("fn admit(name: String & Length(1, 4)): String { name }\n fn treat(): String { admit(\"cafes\") }");
 
     assert_error(
@@ -237,8 +237,8 @@ fn an_enum_variant_field_is_checked() {
 
 /// An enum with a constrained variant, and an error enum with one of its own.
 const VARIANTS: &str = "enum Item {\n Coins(count: Int & Range(1, 99))\n Key\n}\n\
-     struct Lost {}\n\
-     enum Trouble {\n ..Lost\n Stuck(code: Int & Range(1, 9))\n}\n\
+     error Lost\n\
+     error Trouble {\n ..Lost\n Stuck(code: Int & Range(1, 9))\n}\n\
      fn keep(item: Item): Int { 1 }";
 
 #[test]

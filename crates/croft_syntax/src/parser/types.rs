@@ -172,7 +172,11 @@ impl Parser {
                 }
             }
 
-            let constraints = self.parse_constraints()?;
+            let mut constraints = self.parse_constraints()?;
+
+            if let [ty] = types.as_mut_slice() {
+                Self::hoist_item_errors(ty, &mut constraints);
+            }
 
             parameters.push(Parameter {
                 name,

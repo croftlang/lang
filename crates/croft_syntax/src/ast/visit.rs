@@ -23,6 +23,7 @@ pub fn each_constraint_use(file: &mut File, each: &mut dyn FnMut(&str, &mut Cons
                     in_fields(&mut value.fields, &mut each);
                     in_invariants(&mut value.invariants, &mut each);
                 }
+                ContextItem::Error(error) => in_fields(&mut error.fields, &mut each),
                 ContextItem::Enum(enum_decl) => {
                     for variant in &mut enum_decl.variants {
                         in_fields(&mut variant.fields, &mut each);

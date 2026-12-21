@@ -40,6 +40,12 @@ impl Parser {
         self.parse_binary(1)
     }
 
+    /// An expression with no binary operator, such as the error after `or`
+    /// inside angle brackets, where a `>` closes them.
+    pub(super) fn parse_unary_operand(&mut self) -> ParseResult<Expr> {
+        self.parse_unary()
+    }
+
     /// Binary operators that bind at least as tightly as `min_precedence`.
     /// Each operator in a chain makes the tree one level deeper.
     fn parse_binary(&mut self, min_precedence: u8) -> ParseResult<Expr> {

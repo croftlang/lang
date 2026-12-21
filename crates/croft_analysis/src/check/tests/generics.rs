@@ -4,7 +4,7 @@
 use super::{check_files, errors};
 
 /// A context that exports a value and an enum for another to fill generics with.
-const WARD: &str = "module ward\n@export struct Beds { count: Int }\n@export enum Room {\nSingle\nShared(beds: Int)\n}\n";
+const WARD: &str = "module ward\n@export error Beds { count: Int }\n@export enum Room {\nSingle\nShared(beds: Int)\n}\n";
 
 /// A context that fills its own generic values with `WARD`'s types, then
 /// runs `body` in a function that gives back an `Int`.

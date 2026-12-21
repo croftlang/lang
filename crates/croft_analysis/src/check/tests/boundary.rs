@@ -124,8 +124,8 @@ fn checks_a_port_parameter_constraint_that_reads_another_parameter() {
 fn lets_a_context_name_its_own_types_with_its_name_in_front() {
     let source = dungeon(
         "struct Box<T> { item: T }\n\
-         struct Lost {}\n\
-         enum Problem {\n ..dungeon.Lost\n }\n\
+         error Lost\n\
+         error Problem {\n ..dungeon.Lost\n }\n\
          fn far(at: dungeon.Position): dungeon.Position { at }\n\
          fn total(): Int {\n\
              let p: dungeon.Position = far(Position { x: 1, y: 2 })\n\

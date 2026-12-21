@@ -6,18 +6,18 @@ import { Map } from std.collections
 // The server couldn't be reached, the connection broke, the URL isn't
 // http or https, or it redirected more than 10 times.
 @export
-struct Unreachable {}
+error Unreachable
 
 // The server took longer than 30 seconds to answer.
 @export
-struct TimedOut {}
+error TimedOut
 
 // The answer's body is longer than `BODY_LENGTH` bytes.
 @export
-struct TooLarge {}
+error TooLarge
 
 @export
-enum HttpError {
+error HttpError {
   ..Unreachable
   ..TimedOut
   ..TooLarge
@@ -132,29 +132,29 @@ struct Request {
 
 // Another program is already listening on the port.
 @export
-struct PortInUse {}
+error PortInUse
 
 // The server can't listen on the port, such as one below 1024 without
 // the rights for it.
 @export
-struct CantListen {}
+error CantListen
 
 @export
-enum ServerError {
+error ServerError {
   ..PortInUse
   ..CantListen
 }
 
 // There's no file at the path, or the program may not read it.
 @export
-struct NoFile {}
+error NoFile
 
 // What's at the path is a folder, or anything else that isn't a file.
 @export
-struct NotAFile {}
+error NotAFile
 
 @export
-enum SendFileError {
+error SendFileError {
   ..NoFile
   ..NotAFile
 }

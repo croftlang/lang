@@ -7,14 +7,10 @@ use crate::span::Diagnostic;
 use crate::token::TokenKind;
 
 /// Each removed declaration, and what to write instead.
-const REMOVED_DECLARATIONS: [(&str, &str); 17] = [
+const REMOVED_DECLARATIONS: [(&str, &str); 16] = [
     (
         "value",
         "write `struct` instead, as in `struct Booking { ... }` or `struct Pence: Int & Range(0, 999)`",
-    ),
-    (
-        "error",
-        "errors are ordinary structs and enums, so write `struct` instead, as in `struct Overbooked { requested: Int }`",
     ),
     ("context", "start the file with `module name`"),
     (

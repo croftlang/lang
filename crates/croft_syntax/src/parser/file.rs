@@ -106,6 +106,8 @@ impl Parser {
         self.reject_old_term_list()?;
         self.reject_private(Owner::Context(module))?;
 
+        let named = matches!(self.peek_nth(1).kind, TokenKind::Identifier(_));
+
         if let Some(removed) = self.removed_declaration() {
             return Err(removed);
         }
@@ -114,12 +116,12 @@ impl Parser {
             return Err(Diagnostic::new(EXPORT_LIST_REMOVED, self.span()));
         }
 
-        // `channel` is only special here, so a program can still name a
-        // value `channel`.
-        let item = if self.check_word("channel")
-            && matches!(self.peek_nth(1).kind, TokenKind::Identifier(_))
-        {
+        // `channel` and `error` are only special here, so a program can
+        // still name a value `channel` or `error`.
+        let item = if self.check_word("channel") && named {
             ContextItem::Channel(self.parse_channel()?)
+        } else if self.check_word("error") && named {
+            self.parse_error()?
         } else {
             self.parse_keyword_item(module, &decorators)?
         };
@@ -441,6 +443,7 @@ fn declared_name(item: &ContextItem) -> Option<&Identifier> {
         ContextItem::Export(_) | ContextItem::Import(_) => return None,
         ContextItem::Value(value) => &value.name,
         ContextItem::Enum(enum_decl) => &enum_decl.name,
+        ContextItem::Error(error) => &error.name,
         ContextItem::Const(constant) => &constant.name,
         ContextItem::Constraint(constraint) => &constraint.name,
         ContextItem::Signature(signature) => &signature.name,

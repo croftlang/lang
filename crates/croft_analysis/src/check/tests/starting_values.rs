@@ -70,7 +70,7 @@ fn gives_a_value_with_an_id_starting_values() {
 #[test]
 fn gives_errors_starting_values() {
     let source = dungeon(
-        "struct Blocked { reason: String = \"a wall\" }\n\
+        "error Blocked { reason: String = \"a wall\" }\n\
          fn blocked(): Result<Unit, Blocked> { Err(Blocked {}) }",
     );
 
