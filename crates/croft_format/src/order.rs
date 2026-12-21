@@ -1,18 +1,16 @@
-//! Moving a context's `export` and a service's `export` and `calls` to the
-//! top, where they go by convention.
+//! Moving a service's `calls` to the top, where they go by convention.
 //!
-//! The compiler reads them anywhere among a context's declarations or a
-//! service's operations; the formatter puts them first so a reader finds
-//! them in one place. A context's `export` goes straight under its header
-//! line or opening brace. A service's `export` goes there too, then its
-//! `calls`, then a blank line before the rest. Each moves as whole lines,
-//! together with the comment lines directly above it and the comment that
-//! ends its last line, and the rest keeps the order it was written in.
+//! The compiler reads them anywhere among a service's operations; the
+//! formatter puts them first so a reader finds them in one place, straight
+//! under the service's header line or opening brace, then a blank line
+//! before the rest. Each moves as whole lines, together with the comment
+//! lines directly above it and the comment that ends its last line, and the
+//! rest keeps the order it was written in.
 //!
-//! A context or service whose lists are already at the top is left exactly
-//! as written. One where a list shares a line with something else, or the
-//! opening brace has a declaration after it on the same line, is left
-//! alone too, since moving whole lines would carry the other code along.
+//! A service whose `calls` are already at the top is left exactly as
+//! written. One where a list shares a line with something else, or the
+//! opening brace has an operation after it on the same line, is left alone
+//! too, since moving whole lines would carry the other code along.
 
 use std::collections::HashSet;
 
@@ -21,8 +19,8 @@ use croft_syntax::lexer::{tokenize_with_comments, TokenizedSource};
 use croft_syntax::token::{Token, TokenKind};
 use croft_syntax::{Diagnostic, SourceId};
 
-/// Gives back the source with every context's and service's lists moved to
-/// the top, or `None` when they all are already. The source must parse.
+/// Gives back the source with every service's `calls` moved to the top, or
+/// `None` when they all are already. The source must parse.
 pub(crate) fn put_lists_first(source: &str) -> Result<Option<String>, Diagnostic> {
     let mut text = source.to_string();
     let mut changed = false;
@@ -48,30 +46,15 @@ pub(crate) fn put_lists_first(source: &str) -> Result<Option<String>, Diagnostic
     Ok(changed.then_some(text))
 }
 
-/// What a block is: only a service has `calls` to move.
-#[derive(Debug, Clone, Copy, PartialEq)]
-enum BlockKind {
-    Context,
-    Service,
-}
-
-/// Which list an item is, in the order they go at the top.
-#[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
-enum List {
-    Export,
-    Calls,
-}
-
-/// One `export { ... }` or `calls { ... } from X` in a block.
+/// One `calls { ... }`, or `calls { ... } from X`, in a service.
 #[derive(Debug, Clone)]
 struct ListItem {
-    list: List,
     /// Its first and last token, by index.
     first: usize,
     last: usize,
 }
 
-/// A context or a service, in braces or under a header line.
+/// A service, in braces or under a header line.
 #[derive(Debug, Clone)]
 struct Block {
     /// The last token of the line that opens it: its `{`, or its name.
@@ -85,7 +68,7 @@ struct Block {
     out_of_order: bool,
 }
 
-/// Finds every context and service in the file, with their lists.
+/// Finds every service in the file, with its lists.
 fn find_blocks(tokens: &[Token]) -> Vec<Block> {
     let end = tokens.len().saturating_sub(1);
     let mut blocks = Vec::new();
@@ -95,8 +78,8 @@ fn find_blocks(tokens: &[Token]) -> Vec<Block> {
     while index < end {
         let kind = &tokens[index].kind;
 
-        if depth == 0 && *kind == TokenKind::Keyword(Keyword::Context) {
-            index = read_block(tokens, BlockKind::Context, index, &mut blocks);
+        if depth == 0 && *kind == TokenKind::Keyword(Keyword::Service) {
+            index = read_block(tokens, index, &mut blocks);
             continue;
         }
 
@@ -107,17 +90,11 @@ fn find_blocks(tokens: &[Token]) -> Vec<Block> {
     blocks
 }
 
-/// Reads the block whose keyword is at `start`, adding it and any service
-/// inside it to `blocks`. Gives back the index after it.
-fn read_block(tokens: &[Token], kind: BlockKind, start: usize, blocks: &mut Vec<Block>) -> usize {
+/// Reads the service whose keyword is at `start`, adding it to `blocks`.
+/// Gives back the index after it.
+fn read_block(tokens: &[Token], start: usize, blocks: &mut Vec<Block>) -> usize {
     let end = tokens.len().saturating_sub(1);
-    let mut name = start + 1;
-
-    // Context names may have dots in them, such as `Std.Files`.
-    while tokens[name + 1].kind == TokenKind::Dot && !tokens[name + 1].newline_before {
-        name += 2;
-    }
-
+    let name = start + 1;
     let braced = tokens[name + 1].kind == TokenKind::LeftBrace && !tokens[name + 1].newline_before;
     let opener = if braced { name + 1 } else { name };
 
@@ -131,9 +108,6 @@ fn read_block(tokens: &[Token], kind: BlockKind, start: usize, blocks: &mut Vec<
     let position = blocks.len();
     blocks.push(block.clone());
 
-    // The rank of the last thing read: lists go in `List` order, and
-    // everything else after them.
-    let mut reached: Option<List> = None;
     let mut other_seen = false;
     let mut depth = 0usize;
     let mut index = opener + 1;
@@ -148,37 +122,15 @@ fn read_block(tokens: &[Token], kind: BlockKind, start: usize, blocks: &mut Vec<
         }
 
         if depth == 0 {
-            if let Some(list) = list_at(kind, &token.kind) {
+            if token.kind == TokenKind::Keyword(Keyword::Calls) {
                 let last = list_end(tokens, index);
 
-                if other_seen || reached.is_some_and(|reached| reached > list) {
+                if other_seen {
                     block.out_of_order = true;
                 }
 
-                reached = Some(list);
-                block.items.push(ListItem {
-                    list,
-                    first: index,
-                    last,
-                });
+                block.items.push(ListItem { first: index, last });
                 index = last + 1;
-                continue;
-            }
-
-            if kind == BlockKind::Context && holds_rest_of_file(tokens, index) {
-                // A service or adapter header line claims the
-                // rest of the file, so the context's own part ends here.
-                if token.kind == TokenKind::Keyword(Keyword::Service) {
-                    read_block(tokens, BlockKind::Service, index, blocks);
-                }
-
-                index = end;
-                break;
-            }
-
-            if kind == BlockKind::Context && token.kind == TokenKind::Keyword(Keyword::Service) {
-                other_seen = true;
-                index = read_block(tokens, BlockKind::Service, index, blocks);
                 continue;
             }
 
@@ -241,13 +193,12 @@ fn move_lists(text: &str, tokenized: &TokenizedSource, block: &Block) -> Option<
         .filter(|line| !covered.contains(line))
         .collect();
 
-    let mut items = block.items.clone();
-    items.sort_by(|a, b| a.list.partial_cmp(&b.list).expect("lists are ordered"));
+    let items = &block.items;
 
     let mut moved_lines = HashSet::new();
     let mut moved = Vec::new();
 
-    for item in &items {
+    for item in items {
         let mut start = tokens[item.first].span.line as usize;
 
         while start - 1 > opener_line && comment_lines.contains(&(start - 1)) {
@@ -291,15 +242,6 @@ fn move_lists(text: &str, tokenized: &TokenizedSource, block: &Block) -> Option<
     Some(result)
 }
 
-/// The list the token starts in a block of `kind`, if any.
-fn list_at(kind: BlockKind, token: &TokenKind) -> Option<List> {
-    match token {
-        TokenKind::Keyword(Keyword::Export) => Some(List::Export),
-        TokenKind::Keyword(Keyword::Calls) if kind == BlockKind::Service => Some(List::Calls),
-        _ => None,
-    }
-}
-
 /// The last token of the list starting at `start`: the `}` after its names,
 /// or for `calls` the name after `from` on the same line.
 fn list_end(tokens: &[Token], start: usize) -> usize {
@@ -334,31 +276,6 @@ fn list_end(tokens: &[Token], start: usize) -> usize {
     }
 
     index
-}
-
-/// Whether the token at `index` starts a service or adapter
-/// written with a header line rather than braces.
-fn holds_rest_of_file(tokens: &[Token], index: usize) -> bool {
-    let starts = matches!(
-        tokens[index].kind,
-        TokenKind::Keyword(Keyword::Service | Keyword::Adapter)
-    );
-
-    if !starts {
-        return false;
-    }
-
-    for token in &tokens[index + 1..] {
-        if token.kind == TokenKind::LeftBrace && !token.newline_before {
-            return false;
-        }
-
-        if token.newline_before || token.kind == TokenKind::EndOfFile {
-            return true;
-        }
-    }
-
-    true
 }
 
 /// The bracket depth after a token.
