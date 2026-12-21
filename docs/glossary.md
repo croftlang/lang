@@ -53,13 +53,13 @@ ports and adapters live at context level.
 The parts of a declaration, named on one function:
 
 ```croft
-fn greet(): String where Length(0, 11) = {
+fn greet(): String where Length(0, 12) = {
   "Hello, World"
 }
 ```
 
 `fn` is the keyword, `greet` the name, `()` the empty parameter list and
-`String` the return type. Together they are the signature. `where Length(0, 11)`
+`String` the return type. Together they are the signature. `where Length(0, 12)`
 constrains the result, so it is part of the contract. Everything after `=` is
 the body, here a code block holding one statement, the string literal
 `"Hello, World"`.
