@@ -40,6 +40,20 @@ fn a_list_without_a_written_type_needs_a_length_too() {
 }
 
 #[test]
+fn an_empty_list_that_set_changes_needs_a_type() {
+    let body = "let mut items = []\nitems = items.add(extra)\nitems.length()";
+
+    assert_eq!(
+        errors(&service(body)),
+        vec![
+            "`items` starts empty, so say what it holds and how many with a type, such as \
+             `let mut items: List<Int> & Length(0, 100) = []`"
+                .to_string()
+        ]
+    );
+}
+
+#[test]
 fn a_map_that_set_changes_needs_a_length() {
     let body =
         "let mut counts: Map<Int, Int> = [1: 1]\ncounts = counts.set(extra, 1)\ncounts.length()";

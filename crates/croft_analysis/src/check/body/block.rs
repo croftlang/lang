@@ -85,6 +85,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         }
 
         if changed {
+            self.require_empty_type(name, written, value);
             self.require_length(name, written, &ty, constraints);
         }
 

@@ -112,6 +112,34 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             .push((name.name.clone(), ty.clone(), longest));
     }
 
+    /// A `let mut` that starts as an empty list or map with no type written
+    /// says its type, since nothing in `[]` or `[:]` says what it holds.
+    pub(super) fn require_empty_type(
+        &mut self,
+        name: &Identifier,
+        written: Option<&TypeExpr>,
+        value: &Expr,
+    ) {
+        let example = match &value.kind {
+            ExprKind::List(items) if items.is_empty() => "List<Int>",
+            ExprKind::Map(entries) if entries.is_empty() => "Map<String, Int>",
+            _ => return,
+        };
+
+        if written.is_some() {
+            return;
+        }
+
+        let message = format!(
+            "`{name}` starts empty, so say what it holds and how many with a type, such as \
+             `let mut {name}: {example} & Length(0, 100) = {empty}`",
+            name = name.name,
+            empty = value.text()
+        );
+
+        self.error(message, name.span);
+    }
+
     /// A list, set or map that `set` changes needs a `Length`, so the program
     /// keeps room for as many items as it can grow to.
     pub(super) fn require_length(
