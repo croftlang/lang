@@ -4,9 +4,9 @@
 // key, a lookup in a fallback worked out only on `None`, two lookups of the
 // key, `contains`, `debug` around the lookup, a map taken from a value's
 // field, and a key added to a full map.
-context Updates
+module updates
 
-import { Map } from Std.Collections
+import { Map } from std.collections
 
 error WrongAnswer
 

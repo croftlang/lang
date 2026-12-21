@@ -2,9 +2,9 @@
 // `let`, a constant, a field, a single value, a list, an argument and a
 // result, and beside a `Float` in arithmetic or a comparison. The C gets
 // a `double` for each, so `10 / 4` gives 2.5 there and 2 as an `Int`.
-context Floats
+module floats
 
-import { max, min } from Std.Numbers
+import { max, min } from std.numbers
 
 error WrongText
 

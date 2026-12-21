@@ -4,7 +4,7 @@
 // past what a C `int` holds on a small machine, and inside `Some(...)` and
 // an error's braces. Each value depends on the arguments,
 // so the C tests it while running.
-context Depot
+module depot
 
 error WrongAnswer
 

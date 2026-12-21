@@ -4,9 +4,8 @@
 // `match`, `==` on long text, a list of long text and text past ASCII.
 // Each kind is checked in a function of its own, so their copies don't
 // share one stack frame on a Spectrum.
-context LongText
 
-import { ends_with, starts_with } from Std.Text
+import { ends_with, starts_with } from std.text
 
 error WrongText
 

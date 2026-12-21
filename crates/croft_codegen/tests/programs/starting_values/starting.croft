@@ -1,6 +1,6 @@
 // Starting values: a field left out of a record or error holds the value
 // written after its type and constraints.
-context Game
+module game
 
 const START_LIVES: Int = 3
 
@@ -15,53 +15,53 @@ value Speed { x: Int, y: Int = 5 }
 value Shelf<T> { items: List<T> where Length(0, 4) = [], name: String }
 
 value Tile {
-    lit: Bool = true
-    label: String where Length(0, 8) = "floor"
+  lit: Bool = true
+  label: String where Length(0, 8) = "floor"
 }
 
 value Board {
-    lives: Int where Range(0, 9) = START_LIVES
-    facing: Direction = South
-    tiles: List<Tile> where Length(0, 4) = []
-    welcomed: Bool = false
+  lives: Int where Range(0, 9) = START_LIVES
+  facing: Direction = South
+  tiles: List<Tile> where Length(0, 4) = []
+  welcomed: Bool = false
 }
 
 enum GameError {
-    include WrongAnswer
-    include Blocked
+  include WrongAnswer
+  include Blocked
 }
 
 fn check(ok: Bool): Result<Unit, WrongAnswer> = {
-    if ok {
-        Ok(Unit)
-    }
-    Err(WrongAnswer)
+  if ok {
+    Ok(Unit)
+  }
+  Err(WrongAnswer)
 }
 
 fn blocked(at: Int): Result<Unit, Blocked> = Err(Blocked { at })
 
 service Start {
-    fn run(): Result<Unit, GameError> = {
-        let walking = Speed { x: 2 }
-        check(walking.x == 2 && walking.y == 5)?
-        let climbing = Speed { x: 0, y: 1 }
-        check(climbing.y == 1)?
+  fn run(): Result<Unit, GameError> = {
+    let walking = Speed { x: 2 }
+    check(walking.x == 2 && walking.y == 5)?
+    let climbing = Speed { x: 0, y: 1 }
+    check(climbing.y == 1)?
 
-        let shelf: Shelf<Int> = Shelf { name: "top" }
-        check(shelf.items.length() == 0 && shelf.name == "top")?
+    let shelf: Shelf<Int> = Shelf { name: "top" }
+    check(shelf.items.length() == 0 && shelf.name == "top")?
 
-        let refused = match blocked(4) {
-            Ok(done) -> false
-            Err(error) -> error.reason == "a wall" && error.at == 4
-        }
-        check(refused)?
-
-        let board = Board { tiles: [Tile {}] }
-        check(board.lives == 3 && board.facing == South && !board.welcomed)?
-        let tile = match board.tiles.first() {
-            Some(found) -> found.lit && found.label == "floor"
-            None -> false
-        }
-        check(tile)?
+    let refused = match blocked(4) {
+      Ok(done) -> false
+      Err(error) -> error.reason == "a wall" && error.at == 4
     }
+    check(refused)?
+
+    let board = Board { tiles: [Tile {}] }
+    check(board.lives == 3 && board.facing == South && !board.welcomed)?
+    let tile = match board.tiles.first() {
+      Some(found) -> found.lit && found.label == "floor"
+      None -> false
+    }
+    check(tile)?
+  }
 }

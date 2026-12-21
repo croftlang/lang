@@ -1,8 +1,8 @@
 // A set's `items` has room for every item, though a `Length` elsewhere keeps
 // lists of its items to 4, fewer than the 16 the set holds.
-context Mapping
+module mapping
 
-import { Set } from Std.Collections
+import { Set } from std.collections
 
 value Tally {
   n: Int

@@ -4,9 +4,8 @@
 // parts `split` gives are as long as the text they come from. Each kind is
 // checked in a function of its own, so their copies don't share one stack
 // frame on a Spectrum.
-context LongItems
 
-import { ends_with, join, repeat, split, starts_with, to_lower } from Std.Text
+import { ends_with, join, repeat, split, starts_with, to_lower } from std.text
 
 error WrongText
 

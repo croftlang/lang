@@ -2,9 +2,9 @@
 // that's safe, and still read every value as it was before the `set`. Each
 // failing case is chosen by an argument and breaks one rule the copying way
 // checks, so the test sees each check still stop the program.
-context Moves
+module moves
 
-import { trim } from Std.Text
+import { trim } from std.text
 
 constraint Calm(state: State) = state.score < 1000
 

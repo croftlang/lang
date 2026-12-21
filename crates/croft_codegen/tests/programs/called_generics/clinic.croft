@@ -1,0 +1,23 @@
+// A service in another context calls generic functions and makes and names
+// generic values, all declared in one context.
+module clinic
+
+@export
+value Count: Int where Range(0, 9)
+
+@export
+value Pair<A, B> {
+  first: A
+  second: B
+}
+
+fn double(n: Int): Int = n * 2
+
+@export
+fn same<T>(item: T): T = item
+
+@export
+fn first_or<T>(items: List<T>, fallback: T): T = items.first().unwrap_or(fallback)
+
+@export
+fn pairs<T>(item: T, n: Int): Pair<T, Int> = Pair { first: item, second: double(n) }

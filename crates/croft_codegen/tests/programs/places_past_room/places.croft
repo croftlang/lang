@@ -2,7 +2,7 @@
 // gives it, or below 0. Each gives back `None`, so the fallback, and
 // `drop` gives back nothing. Linux gcc fails a
 // build that reads an array past its end, even in code that never runs.
-context Places
+module places
 
 error WrongAnswer
 

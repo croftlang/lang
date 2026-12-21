@@ -1,0 +1,9 @@
+module back
+
+import { made, total } from front
+
+@export
+fn back_total(): Int = {
+  let pair = made(2)
+  total(pair) + pair.first.count
+}

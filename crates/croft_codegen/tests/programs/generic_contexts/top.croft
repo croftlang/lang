@@ -1,0 +1,25 @@
+module top
+
+import { give, take, private, results } from mid
+import { own } from lib
+
+error WrongAnswer
+
+fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+  if ok {
+    Ok(Unit)
+  }
+  Err(WrongAnswer)
+}
+
+@export
+service Check {
+  @export
+  fn run(): Result<Unit, WrongAnswer> = {
+    check(own() == 3)?
+    check(private() == 17)?
+    check(results() == 7)?
+    check(take(give()) == 5)?
+    check(give().item.length() == 1 && give() == give())?
+  }
+}

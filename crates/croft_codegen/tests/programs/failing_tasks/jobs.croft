@@ -1,7 +1,7 @@
 // Two tasks count up, printing each number. The second starts at a number
 // given at run time, so its next number breaks `shown`'s `Range` and that
 // check fails inside it: only that task ends, and the first carries on.
-context Jobs
+module jobs
 
 service Run {
   calls { Console, Arguments }

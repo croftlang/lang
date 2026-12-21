@@ -1,6 +1,5 @@
 // A list's capacity comes from every `Length` on a list of its item type:
 // on fields, and on the parameters and results of functions.
-context Sizes
 
 error WrongAnswer
 
@@ -17,22 +16,22 @@ fn load(crates: List<Crate> where Length(0, 6)): Int = crates.length()
 
 // Five stops, more than `Route` allows, so only the result's `Length` makes room.
 fn timetable(): List<Stop> where Length(0, 5) = [
-    Stop { code: 1 }, Stop { code: 2 }, Stop { code: 3 }, Stop { code: 4 }, Stop { code: 5 }
+  Stop { code: 1 }, Stop { code: 2 }, Stop { code: 3 }, Stop { code: 4 }, Stop { code: 5 }
 ]
 
 fn check(ok: Bool): Result<Unit, WrongAnswer> = {
-    if ok {
-        Ok(Unit)
-    }
-    Err(WrongAnswer)
+  if ok {
+    Ok(Unit)
+  }
+  Err(WrongAnswer)
 }
 
 service Start {
-    fn run(): Result<Unit, WrongAnswer> = {
-        check(timetable().length() == 5)?
-        check(timetable().sum(stop -> stop.code) == 15)?
-        let crates = [Crate { weight: 1 }, Crate { weight: 2 }, Crate { weight: 3 }, Crate { weight: 4 }]
-        let loaded = load(crates)
-        check(loaded == 4)?
-    }
+  fn run(): Result<Unit, WrongAnswer> = {
+    check(timetable().length() == 5)?
+    check(timetable().sum(stop -> stop.code) == 15)?
+    let crates = [Crate { weight: 1 }, Crate { weight: 2 }, Crate { weight: 3 }, Crate { weight: 4 }]
+    let loaded = load(crates)
+    check(loaded == 4)?
+  }
 }

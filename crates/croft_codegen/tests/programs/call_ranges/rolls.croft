@@ -4,7 +4,7 @@
 // that's `set` later takes no `Range`, as a `let` given a literal doesn't,
 // so it may be set to any whole number. A `match` on one that isn't set
 // needs no `_` when every number in its `Range` has an arm.
-context Rolls
+module rolls
 
 error WrongAnswer
 

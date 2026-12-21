@@ -8,7 +8,7 @@
 // worked out before it runs. A `let` with a `Length` longer than every value
 // it's given is kept in the longest of those, and a string set from itself
 // in a loop keeps the target's 8.
-context Inferred
+module inferred
 
 enum Stop {
   Leith

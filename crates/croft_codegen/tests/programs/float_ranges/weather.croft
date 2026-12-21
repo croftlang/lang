@@ -1,7 +1,7 @@
 // `-` on a `Float` keeps its decimal places, and a `Range` on a `Float`
 // takes bounds with decimal places too. Run with `hot`, it makes a reading
 // past its `Range`, which stops the program.
-context Weather
+module weather
 
 error WrongAnswer
 error TooHot

@@ -1,7 +1,7 @@
 // `unwrap_or` works its fallback out only when there's no value, unless
 // working it out could show something: a fallback that writes with `debug`
 // or calls a port still runs when there's a value.
-context Fallbacks
+module fallbacks
 
 error WrongAnswer
 

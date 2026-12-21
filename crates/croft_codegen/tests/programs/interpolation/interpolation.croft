@@ -1,9 +1,8 @@
 // Strings with values put in them: numbers of every kind, text, calls,
 // fields and sums inside the braces, a string with braces of its own
 // inside, escaped braces, and a string over several lines.
-context Interpolation
 
-import { Decimal } from Std.Numbers
+import { Decimal } from std.numbers
 
 error WrongText
 

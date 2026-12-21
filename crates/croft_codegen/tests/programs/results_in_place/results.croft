@@ -1,7 +1,7 @@
 // Results that land where their arguments were: a function or a record
 // that reads a variable and is set back into it, directly, through another
 // function, through a function held as a value, and from a guard.
-context Results
+module results
 
 error WrongAnswer
 

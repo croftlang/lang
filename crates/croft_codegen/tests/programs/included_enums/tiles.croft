@@ -7,7 +7,7 @@
 // enum that includes it, as does a plain enum's variant in an enum of
 // errors. Each value depends on the arguments, so the C tests it while
 // running.
-context Tiles
+module tiles
 
 error WrongAnswer
 

@@ -1,10 +1,9 @@
 // Fields, results and settings a size hint can suggest a size for. Every
 // value a `Note` gets is a literal or a join of them, except `body`, which
 // comes from the program's arguments, so its size isn't known.
-context Hints
+module hints
 
-export { Start, summary, Note }
-
+@export
 value Note {
   text: String
   title: String where Length(1, 40)
@@ -19,6 +18,7 @@ enum Stop {
   Anchorage
 }
 
+@export
 fn summary(n: Int): String where Length(0, 50) = {
   if n > 3 {
     "long one"
@@ -54,6 +54,7 @@ fn stop_for(n: Int): Stop = {
   Stop.Quay(name: "Leith")
 }
 
+@export
 service Start {
   fn run(): Unit {
     calls { Arguments, Console }

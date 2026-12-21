@@ -2,7 +2,7 @@
 name = "files"
 
 [target.test]
-main = "Notes.Keep.run"
+main = "notes.Keep.run"
 
 [target.test.adapters]
 Files = "StdioFiles"

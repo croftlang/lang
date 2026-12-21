@@ -2,10 +2,10 @@
 // have 32 bits. A `let` an operation gives back is made straight in its
 // caller's place, so a sequence of ten million letters is kept once, and
 // a map is emptied by clearing only the slots its entries fill.
-context Kept
+module kept
 
-import { Map } from Std.Collections
-import { code_at } from Std.Text
+import { Map } from std.collections
+import { code_at } from std.text
 
 const LETTERS: Int = 10000000
 const RUNS: Int = 8192

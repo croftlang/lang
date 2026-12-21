@@ -2,7 +2,7 @@
 // checked against their constraints, so the program doesn't check them
 // again. The same types made from a number worked out while the program
 // runs are still checked.
-context Known
+module known
 
 error WrongAnswer
 

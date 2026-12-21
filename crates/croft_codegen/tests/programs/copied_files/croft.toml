@@ -2,7 +2,7 @@
 name = "copied_files"
 
 [target.test]
-main = "Copies.Copy.run"
+main = "copies.Copy.run"
 
 [target.test.adapters]
 Files = "StdioFiles"

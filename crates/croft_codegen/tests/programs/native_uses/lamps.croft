@@ -3,23 +3,23 @@
 // program calls, and natives.c leaves the others out with `#ifdef`. The
 // program never uses `Lamp.dim`, so Croft leaves that operation out, and
 // `lamp_dim`, which only it calls, isn't defined either.
-context Lamps
+module lamps
 
-export { Lamp, NativeLamp, Start }
-
+@export
 port Lamp {
   fn light(level: Int where Range(0, 9)): Int
   fn dim(level: Int where Range(0, 9)): Int
 }
 
+@export
 adapter NativeLamp for Lamp {
   fn light(level) = native lamp_light(level)
   fn dim(level) = native lamp_dim(level)
 }
 
+@export
 service Start {
-  export { run }
-
+  @export
   fn run() {
     calls { Console, Lamp }
   } = {

@@ -1,90 +1,87 @@
-// Rolls through Std.Random many times, and fails if a number falls outside
+// Rolls through std.random many times, and fails if a number falls outside
 // its range or a side of the die never comes up. Two arguments, such as
 // `6 1`, roll once between the numbers they name, which with `low` above
 // `high` stops the program. One argument prints three numbers drawn from
 // every Int from 0 up, so two runs can be compared.
-context Dice {
-  export { Roll, Wrong }
+module dice
 
-  import { Random } from Std.Random
-  import { to_int } from Std.Text
+import { Random } from std.random
+import { to_int } from std.text
 
-  error Wrong
+@export
+error Wrong
 
-  fn check(ok: Bool): Result<Unit, Wrong> = {
-    if ok {
-      Ok(Unit)
-    }
-    Err(Wrong)
+fn check(ok: Bool): Result<Unit, Wrong> = {
+  if ok {
+    Ok(Unit)
   }
+  Err(Wrong)
+}
 
-  // Every roll of a die with `sides` sides, `count` times, is on the die,
-  // and each side comes up at least once.
-  service RollDie {
-    export { run }
-
-    fn run(sides: Int, count: Int): Result<Unit, Wrong> {
-      calls { Random }
-    } = {
-      let seen: List<Int> where Length(0, 20) = []
-      loop (let turn where Range(1, 1000)) {
-        if turn <= count {
-          let rolled = Random.between(1, sides)
-          check(rolled >= 1 && rolled <= sides)?
-          if !seen.contains(rolled) {
-            set seen = seen.add(rolled)
-          }
+// Every roll of a die with `sides` sides, `count` times, is on the die,
+// and each side comes up at least once.
+service RollDie {
+  @export
+  fn run(sides: Int, count: Int): Result<Unit, Wrong> {
+    calls { Random }
+  } = {
+    let seen: List<Int> where Length(0, 20) = []
+    loop (let turn where Range(1, 1000)) {
+      if turn <= count {
+        let rolled = Random.between(1, sides)
+        check(rolled >= 1 && rolled <= sides)?
+        if !seen.contains(rolled) {
+          set seen = seen.add(rolled)
         }
       }
-      check(seen.length() == sides)
     }
+    check(seen.length() == sides)
   }
+}
 
-  // Every roll between `low` and `high` lands between them.
-  service RollBetween {
-    export { run }
-
-    fn run(low: Int, high: Int): Result<Unit, Wrong> {
-      calls { Random }
-    } = {
-      loop (let turn where Range(1, 1000)) {
-        let rolled = Random.between(low, high)
-        check(rolled >= low && rolled <= high)?
-      }
-      Unit
+// Every roll between `low` and `high` lands between them.
+service RollBetween {
+  @export
+  fn run(low: Int, high: Int): Result<Unit, Wrong> {
+    calls { Random }
+  } = {
+    loop (let turn where Range(1, 1000)) {
+      let rolled = Random.between(low, high)
+      check(rolled >= low && rolled <= high)?
     }
+    Unit
   }
+}
 
-  service Roll {
-    export { run }
-
-    fn run(): Result<Unit, Wrong> {
-      calls { Random, Arguments, Console }
-    } = {
-      let given = Arguments.all()
-      if given.length() == 2 {
-        let low = given.get(0).unwrap_or("0").to_int().unwrap_or(0)
-        let high = given.get(1).unwrap_or("0").to_int().unwrap_or(0)
-        Console.print(Random.between(low, high).to_string())
-        Ok(Unit)
-      }
-      if given.length() == 1 {
-        let first = Random.between(0, 2147483647).to_string()
-        let second = Random.between(0, 2147483647).to_string()
-        let third = Random.between(0, 2147483647).to_string()
-        Console.print(first + " " + second + " " + third)
-        Ok(Unit)
-      }
-      RollDie.run(6, 1000)?
-      RollDie.run(2, 200)?
-      RollDie.run(16, 1000)?
-      RollBetween.run(5, 5)?
-      RollBetween.run(-3, 3)?
-      RollBetween.run(-2000000000, 2000000000)?
-      RollBetween.run(2147483640, 2147483647)?
-      RollBetween.run(-2147483647, -2147483640)?
-      Console.print("ok")
-      Unit
+@export
+service Roll {
+  @export
+  fn run(): Result<Unit, Wrong> {
+    calls { Random, Arguments, Console }
+  } = {
+    let given = Arguments.all()
+    if given.length() == 2 {
+      let low = given.get(0).unwrap_or("0").to_int().unwrap_or(0)
+      let high = given.get(1).unwrap_or("0").to_int().unwrap_or(0)
+      Console.print(Random.between(low, high).to_string())
+      Ok(Unit)
     }
+    if given.length() == 1 {
+      let first = Random.between(0, 2147483647).to_string()
+      let second = Random.between(0, 2147483647).to_string()
+      let third = Random.between(0, 2147483647).to_string()
+      Console.print(first + " " + second + " " + third)
+      Ok(Unit)
+    }
+    RollDie.run(6, 1000)?
+    RollDie.run(2, 200)?
+    RollDie.run(16, 1000)?
+    RollBetween.run(5, 5)?
+    RollBetween.run(-3, 3)?
+    RollBetween.run(-2000000000, 2000000000)?
+    RollBetween.run(2147483640, 2147483647)?
+    RollBetween.run(-2147483647, -2147483640)?
+    Console.print("ok")
+    Unit
   }
 }

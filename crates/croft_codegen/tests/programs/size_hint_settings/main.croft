@@ -1,9 +1,7 @@
 // A program whose every string is a literal, so strings can be kept in
 // fewer characters than the target's default. Its berths come from an
 // adapter's literals.
-context Settings
-
-export { Start }
+module settings
 
 value Berth {
   name: String
@@ -21,6 +19,7 @@ value Harbour {
   name: String
 }
 
+@export
 service Start {
   fn run(): Unit {
     calls { Berths, Console }

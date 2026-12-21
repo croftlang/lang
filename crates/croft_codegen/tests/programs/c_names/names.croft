@@ -3,9 +3,9 @@
 // changed, matched and written with `debug`, so every place a field's C name
 // goes is built. A narrow field, a turn's fields and a constraint's
 // parameters are checked with names like these too.
-context Names
+module names
 
-import { to_upper } from Std.Text
+import { to_upper } from std.text
 
 constraint Under(int: Int, máximo: Int) = int < máximo
 constraint Loud(char: String) = char == char.to_upper()

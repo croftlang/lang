@@ -2,9 +2,9 @@
 // framework-like `Kernel` takes handlers of its `Handler`: operations of
 // another service, which read and write through the park's own service and
 // its port, and a lambda that logs and calls the park.
-context Park
+module park
 
-import { Console } from Std.Console
+import { Console } from std.console
 
 error WrongAnswer
 
@@ -34,13 +34,14 @@ adapter KeptDinosaurs for Dinosaurs {
 
 // The app's own service, which owns the port.
 service Keeper {
-  export { hatch, describe, adopt, roll_call }
   calls { Dinosaurs }
 
+  @export
   fn hatch(id: DinosaurId, name: String) = {
     Dinosaurs.keep(Dinosaur { id, name })
   }
 
+  @export
   fn describe(id: DinosaurId): String = match Dinosaurs.find(id) {
     Some(found) -> found.name + adopted_note(found.adopted)
     None -> "nobody"
@@ -48,6 +49,7 @@ service Keeper {
 
   // Every name in the park, longer than a string with no `Length` holds,
   // which the result's own `Length` makes room for.
+  @export
   fn roll_call(times: Int where Range(1, 20)): String where Length(0, 100) = {
     let called: String where Length(0, 100) = ""
     let at = 0
@@ -61,6 +63,7 @@ service Keeper {
     called
   }
 
+  @export
   fn adopt(id: DinosaurId) = {
     match Dinosaurs.find(id) {
       Some(found) -> Dinosaurs.keep(found with { adopted: true })
@@ -71,23 +74,24 @@ service Keeper {
 
 // A framework-like service, with a named signature for its handlers.
 service Kernel {
-  export { Handler, answer }
   calls { Console }
 
+  @export
   signature Handler(id: DinosaurId): String {
     calls { Console }
   }
 
+  @export
   fn answer(handlers: List<Handler> where Length(0, 4), id: DinosaurId): List<String> where Length(0, 4) =
     handlers.map(handler -> handler(id))
 }
 
 // The app's controllers.
 service Pages {
-  export { show, adopt_and_show }
-
+  @export
   fn show(id: DinosaurId): String = Keeper.describe(id)
 
+  @export
   fn adopt_and_show(id: DinosaurId): String = {
     Keeper.adopt(id)
     Keeper.describe(id)

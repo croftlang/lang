@@ -1,9 +1,9 @@
 // Whole numbers as `Float`s and back again: `to_float`, then `round`, which
 // takes a half to the even whole number, and `floor`, which goes down. The
 // numbers come from functions, so the C works them out while it runs.
-context Conversions
+module conversions
 
-import { to_int } from Std.Text
+import { to_int } from std.text
 
 error WrongAnswer
 

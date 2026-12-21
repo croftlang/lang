@@ -4,9 +4,9 @@
 // passed in a narrow type, and a greeting's result has a `Length`, so
 // every function that fits gives back the same size. A named signature
 // written in a service holds one of the service's operations.
-context Ferries
+module ferries
 
-import { Console } from Std.Console
+import { Console } from std.console
 
 error WrongAnswer
 

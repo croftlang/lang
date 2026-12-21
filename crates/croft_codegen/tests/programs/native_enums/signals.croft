@@ -2,35 +2,35 @@
 // no fields, is given as its variant's number, 0 for the first, in the
 // enum's own C type, and program.h names each number. An enum with fields
 // is given by pointer, as any other value is.
-context Signals {
-  export { Lamp, NativeLamp, Start }
+module signals
 
-  enum Light { Off, Red, Amber, Green }
+enum Light { Off, Red, Amber, Green }
 
-  enum Flash { Steady, Blinking(times: Int) }
+enum Flash { Steady, Blinking(times: Int) }
 
-  port Lamp {
-    fn show(light: Light, flash: Flash): Int
-    fn last(): Light
-  }
+@export
+port Lamp {
+  fn show(light: Light, flash: Flash): Int
+  fn last(): Light
+}
 
-  adapter NativeLamp for Lamp {
-    fn show(light, flash) = native lamp_show(light, flash)
-    fn last() = native lamp_last()
-  }
+@export
+adapter NativeLamp for Lamp {
+  fn show(light, flash) = native lamp_show(light, flash)
+  fn last() = native lamp_last()
+}
 
-  service Start {
-    export { run }
+@export
+service Start {
+  @export
+  fn run() {
+    calls { Console, Lamp }
+  } = {
+    Console.print("{Lamp.show(Light.Amber, Flash.Steady)}")
+    Console.print("{Lamp.show(Light.Green, Flash.Blinking(3))}")
 
-    fn run() {
-      calls { Console, Lamp }
-    } = {
-      Console.print("{Lamp.show(Light.Amber, Flash.Steady)}")
-      Console.print("{Lamp.show(Light.Green, Flash.Blinking(3))}")
-
-      if Lamp.last() == Light.Green {
-        Console.print("green")
-      }
+    if Lamp.last() == Light.Green {
+      Console.print("green")
     }
   }
 }

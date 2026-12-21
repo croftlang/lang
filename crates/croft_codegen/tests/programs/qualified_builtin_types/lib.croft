@@ -1,0 +1,16 @@
+// Built-in standard types written with their standard context in front,
+// `std.collections.Map`, `std.collections.Set` and `std.numbers.Decimal`, in
+// a let, a parameter, a result, a field, a type argument, a generic
+// instance made in another context, and the service the program starts at.
+module lib
+
+// Something held, with a count.
+@export
+value Box<T> {
+  item: T
+  count: Int
+}
+
+// Hands back what it's given.
+@export
+fn twin<T>(item: T): T = item

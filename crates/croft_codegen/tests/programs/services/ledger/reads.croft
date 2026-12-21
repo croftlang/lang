@@ -1,11 +1,13 @@
 // The second file of `Counter`, under a header, with its own `calls`.
-context Ledger
+module ledger
+@export
 service Counter
-export { total, add_one }
 calls { Tally as tally }
 
 // The total so far, by adding nothing.
+@export
 fn total(): Int = tally.add(0)
 
 // Calls a private operation written in the other file.
+@export
 fn add_one(): Int = add_once(1)

@@ -5,9 +5,7 @@
 // outside the program may. Each of those checks its own arguments, so C
 // outside the program can't give it a number its `Range` doesn't allow,
 // even where every call in Croft passes one that fits.
-context Docks
-
-export { weigh, label, Scales }
+module docks
 
 port Crane {
   fn lift(weight: Int where Range(1, 40)): Int
@@ -32,10 +30,12 @@ adapter HarbourCrane for Crane {
 fn unloaded(weight: Int where Range(1, 40)): Int = weight * 2
 
 // Nothing in Croft calls this, but the context exports it.
+@export
 fn weigh(weight: Int where Range(1, 40)): Int = tared(weight) + 1
 
 // The context exports this too, and `reading` calls it with arguments that
 // fit.
+@export
 fn label(name: String where Length(1, 4), weight: Int where Range(1, 40)): Int {
   weight != 7
 } = name.length() + weight
@@ -43,10 +43,10 @@ fn label(name: String where Length(1, 4), weight: Int where Range(1, 40)): Int {
 // Only `weigh` calls this.
 fn tared(weight: Int): Int = weight * 3
 
+@export
 service Scales {
-  export { reading }
-
   // Nothing in Croft calls this, but the service exports it.
+  @export
   fn reading(weight: Int where Range(1, 40)): Int = weigh(weight) * 10 + label("ab", 3)
 
   // Nothing calls this, and the service doesn't export it.

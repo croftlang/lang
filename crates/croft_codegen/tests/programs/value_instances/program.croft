@@ -1,0 +1,18 @@
+module program
+import { Pair, made } from front
+import { swap } from middle
+import { total, counted, secret, nested } from back
+
+service Start {
+  @export
+  fn run(): Unit {
+    calls { Console }
+  } = {
+    Console.print(total().to_string())
+    Console.print(counted().to_string())
+    Console.print(secret().to_string())
+    Console.print(nested().to_string())
+    let pair: Pair<Int, Int> = swap(made())
+    Console.print(pair.first.to_string())
+  }
+}

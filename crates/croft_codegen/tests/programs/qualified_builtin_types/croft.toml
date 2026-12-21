@@ -2,4 +2,4 @@
 name = "qualified_builtin_types"
 
 [target.test]
-main = "Program.Start.run"
+main = "program.Start.run"

@@ -1,6 +1,6 @@
 // Breaks `halved`'s `Range` with a number worked out while it runs, and
 // prints nothing else, so on a Spectrum the ROM prints the failure.
-context Halving
+module halving
 
 error TooSmall
 

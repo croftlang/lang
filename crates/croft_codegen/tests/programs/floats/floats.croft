@@ -2,9 +2,8 @@
 // calls its floating point library for each, so on z88dk the program only
 // links with that library. Run with `below`, it takes the square root of a
 // number below zero, which stops the program.
-context Floats
 
-import { clamp, max, min, sqrt } from Std.Numbers
+import { clamp, max, min, sqrt } from std.numbers
 
 error WrongAnswer
 

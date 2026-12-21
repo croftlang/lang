@@ -3,9 +3,9 @@
 // `Length` of its own, a fare keeps numbers with a `Range`, one closure
 // keeps a function value of another named signature, and a chain runs
 // closures and named functions side by side, ending with a closure.
-context Greet
+module greet
 
-import { Console } from Std.Console
+import { Console } from std.console
 
 error WrongAnswer
 

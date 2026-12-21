@@ -1,10 +1,10 @@
-// `from_hex` and `to_hex` from Std.Text read and write whole numbers.
-context Numbers {
-    export { number_of, hex_of_number }
+// `from_hex` and `to_hex` from std.text read and write whole numbers.
+module numbers
 
-    import { from_hex, to_hex } from Std.Text
+import { from_hex, to_hex } from std.text
 
-    fn number_of(text: String): Option<Int> = from_hex(text)
+@export
+fn number_of(text: String): Option<Int> = from_hex(text)
 
-    fn hex_of_number(number: Int): String = number.to_hex()
-}
+@export
+fn hex_of_number(number: Int): String = number.to_hex()

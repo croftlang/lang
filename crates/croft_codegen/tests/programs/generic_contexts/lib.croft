@@ -1,0 +1,35 @@
+module lib
+
+const LIMIT: Int = 10
+
+value Cell {
+  n: Int
+}
+
+fn helper(n: Int): Int = n + 1
+
+@export
+value Box<T> {
+  item: T
+  count: Int
+}
+
+@export
+value Kept<T> {
+  item: T
+  count: Int where Range(0, LIMIT)
+}
+
+@export
+fn twin<T>(item: T): T = item
+
+@export
+fn wrap<T>(item: T): Box<T> = Box { item: item, count: helper(0) }
+
+// Its own types, named with its own name in front: 3.
+@export
+fn own(): Int = {
+  let cell: lib.Cell = twin(lib.Cell { n: 2 })
+  let box: lib.Box<lib.Cell> = Box { item: cell, count: 1 }
+  box.item.n + box.count
+}

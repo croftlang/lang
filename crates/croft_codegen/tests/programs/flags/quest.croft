@@ -1,32 +1,32 @@
 // Bool fields packed eight to a byte: made, set with `with` and compared.
-context Quest
+module quest
 
 error WrongAnswer
 
 value Door {
-    open: Bool
-    locked: Bool
-    painted: Bool
+  open: Bool
+  locked: Bool
+  painted: Bool
 }
 
 value Quest {
-    has_key: Bool
-    has_lamp: Bool
-    door_open: Bool
-    lamp_lit: Bool
-    met_keeper: Bool
-    read_note: Bool
-    fed_cat: Bool
-    rang_bell: Bool
-    saw_ship: Bool
-    won: Bool
-    score: Int where Range(0, 100)
+  has_key: Bool
+  has_lamp: Bool
+  door_open: Bool
+  lamp_lit: Bool
+  met_keeper: Bool
+  read_note: Bool
+  fed_cat: Bool
+  rang_bell: Bool
+  saw_ship: Bool
+  won: Bool
+  score: Int where Range(0, 100)
 }
 
 fn begin(): Quest = Quest {
-    has_key: false, has_lamp: true, door_open: false, lamp_lit: false,
-    met_keeper: true, read_note: false, fed_cat: false, rang_bell: false,
-    saw_ship: false, won: false, score: 0
+  has_key: false, has_lamp: true, door_open: false, lamp_lit: false,
+  met_keeper: true, read_note: false, fed_cat: false, rang_bell: false,
+  saw_ship: false, won: false, score: 0
 }
 
 fn find(quest: Quest, key: Bool): Quest = quest with { has_key: key, saw_ship: true, score: quest.score + 10 }
@@ -34,25 +34,25 @@ fn find(quest: Quest, key: Bool): Quest = quest with { has_key: key, saw_ship: t
 fn finish(quest: Quest): Quest = quest with { won: quest.has_key && quest.saw_ship, has_key: false }
 
 fn check(ok: Bool): Result<Unit, WrongAnswer> = {
-    if ok {
-        Ok(Unit)
-    }
-    Err(WrongAnswer)
+  if ok {
+    Ok(Unit)
+  }
+  Err(WrongAnswer)
 }
 
 service Check {
-    fn run(): Result<Unit, WrongAnswer> = {
-        let start = begin()
-        check(start.has_lamp && start.met_keeper && !start.has_key && !start.won)?
-        let found = find(start, true)
-        check(found.has_key && found.saw_ship && found.has_lamp && found.score == 10)?
-        check(found != start && found == found)?
-        let loaded = finish(found)
-        check(loaded.won && !loaded.has_key && loaded.saw_ship && loaded.has_lamp)?
-        check(loaded.met_keeper && !loaded.fed_cat && loaded.score == 10)?
-        let door = Door { open: false, locked: true, painted: true }
-        let opened = door with { open: true, locked: false }
-        check(opened.open && !opened.locked && opened.painted)?
-        check([door, opened].count(d -> d.open) == 1)
-    }
+  fn run(): Result<Unit, WrongAnswer> = {
+    let start = begin()
+    check(start.has_lamp && start.met_keeper && !start.has_key && !start.won)?
+    let found = find(start, true)
+    check(found.has_key && found.saw_ship && found.has_lamp && found.score == 10)?
+    check(found != start && found == found)?
+    let loaded = finish(found)
+    check(loaded.won && !loaded.has_key && loaded.saw_ship && loaded.has_lamp)?
+    check(loaded.met_keeper && !loaded.fed_cat && loaded.score == 10)?
+    let door = Door { open: false, locked: true, painted: true }
+    let opened = door with { open: true, locked: false }
+    check(opened.open && !opened.locked && opened.painted)?
+    check([door, opened].count(d -> d.open) == 1)
+  }
 }

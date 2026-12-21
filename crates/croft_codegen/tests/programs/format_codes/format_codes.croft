@@ -2,9 +2,9 @@
 // `format`: widths, fills and alignment, signs, zeros after the sign,
 // hexadecimal and binary, places on a Float, text cut short, and a `:`
 // inside a call or a record that doesn't start any codes.
-context Formatting
+module formatting
 
-import { Decimal } from Std.Numbers
+import { Decimal } from std.numbers
 
 error WrongText
 

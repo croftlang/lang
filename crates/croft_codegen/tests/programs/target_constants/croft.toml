@@ -8,4 +8,4 @@ main = "Check.run"
 [target.test.constants]
 COLUMNS = 32
 FAST = true
-"Screen.TITLE" = "Spectrum"
+"screen.TITLE" = "Spectrum"

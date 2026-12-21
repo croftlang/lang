@@ -1,7 +1,7 @@
 // find, any, all, contains and index_of stop at the first item that answers
 // them, and give back what looking at every item would. A lambda that could
 // show something, through `debug` or a port, still runs for every item.
-context Searches
+module searches
 
 error WrongAnswer
 

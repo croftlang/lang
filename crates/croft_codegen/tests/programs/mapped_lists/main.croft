@@ -2,7 +2,7 @@
 // what the lambda gives hold only 20. The answer still goes into a field,
 // a function's parameter and a function's result, and through `filter`,
 // `split` and `==`.
-context Mapping
+module mapping
 
 value Tally {
   n: Int

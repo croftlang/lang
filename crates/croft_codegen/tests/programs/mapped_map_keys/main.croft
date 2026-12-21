@@ -1,8 +1,8 @@
 // `map` over a map's `keys` gives a list with room for every key, though
 // lists of what the lambda gives hold only 16 by default.
-context Mapping
+module mapping
 
-import { Map } from Std.Collections
+import { Map } from std.collections
 
 value Tally {
   n: Int

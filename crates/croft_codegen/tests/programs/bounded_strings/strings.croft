@@ -1,73 +1,71 @@
 // Strings kept in the size they can need: from literals, `Length`s, and the
 // methods that make one string from another. Nothing is ever cut short.
-context Words
+module words
 
-import { trim, split, to_lower } from Std.Text
+import { trim, split, to_lower } from std.text
 
 error WrongAnswer
 
 value Label {
-    name: String where Length(1, 8)
+  name: String where Length(1, 8)
 }
 
 enum Command {
-    Take(noun: String where Length(1, 6))
-    Wait
+  Take(noun: String where Length(1, 6))
+  Wait
 }
 
 // Longer than a string with no `Length` holds, so borrowed in its own size.
 fn shout(text: String where Length(0, 40)): String = text + "!"
 
 fn check(ok: Bool): Result<Unit, WrongAnswer> = {
-    if ok {
-        Ok(Unit)
-    }
-    Err(WrongAnswer)
+  if ok {
+    Ok(Unit)
+  }
+  Err(WrongAnswer)
 }
 
 fn words(line: String where Length(0, 12)): List<String> = line.trim().to_lower().split(" ")
 
 fn second(line: String where Length(0, 12)): String = {
-    let parts = line.split(" ")
-    parts.drop(1).first().unwrap_or("there is no second word")
+  let parts = line.split(" ")
+  parts.drop(1).first().unwrap_or("there is no second word")
 }
 
 fn read_command(line: String where Length(0, 12)): Command = {
-    let parts = line.split(" ")
-    let noun = parts.drop(1).first().unwrap_or("")
-    if noun.is_empty() {
-        Command.Wait
-    }
-    Command.Take(noun: noun)
+  let parts = line.split(" ")
+  let noun = parts.drop(1).first().unwrap_or("")
+  if noun.is_empty() {
+    Command.Wait
+  }
+  Command.Take(noun: noun)
 }
 
 fn noun_of(given: Command): String = match given {
-    Take(noun) -> noun
-    Wait -> "nothing"
+  Take(noun) -> noun
+  Wait -> "nothing"
 }
 
 // A result as long as the longest thing it gives back, or its own `Length`.
 fn code(): String where Length(0, 10) = "ab"
 
-
 fn first_long(found: List<String>): Option<String> = {
-    if found.is_empty() {
-        None
-    }
-    Some(found.first().unwrap_or("") + "!")
+  if found.is_empty() {
+    None
+  }
+  Some(found.first().unwrap_or("") + "!")
 }
 
 // Dots added in a loop to a `let` that `set` changes, kept in its `Length`.
 service Dots {
-    export { after }
-
-    fn after(word: String, count: Int): String where Length(0, 10) = {
-        let text: String where Length(0, 10) = word
-        loop (let i where Range(1, count)) {
-            set text = text + "."
-        }
-        text
+  @export
+  fn after(word: String, count: Int): String where Length(0, 10) = {
+    let text: String where Length(0, 10) = word
+    loop (let i where Range(1, count)) {
+      set text = text + "."
     }
+    text
+  }
 }
 
 // Parts borrowed from the line, kept in a field, passed on, and given back.
@@ -78,34 +76,34 @@ fn last_word(line: String where Length(0, 12)): String = line.trim().split(" ").
 fn greet(label: Label): String = "hello " + label.name + ", " + 42.to_string()
 
 service Check {
-    fn run(): Result<Unit, WrongAnswer> = {
-        let found = words("  Get LAMP ")
-        check(found.length() == 2 && found.first().unwrap_or("") == "get")?
-        check(found.last().unwrap_or("") == "lamp")?
-        check(second("get lamp") == "lamp")?
-        check(second("look") == "there is no second word")?
-        check(noun_of(read_command("get key")) == "key")?
-        check(noun_of(read_command("look")) == "nothing")?
-        check(greet(Label { name: "bri" }) == "hello bri, 42")?
-        check(shout("short") == "short!")?
-        check(code() == "ab" && Dots.after("done", 3) == "done...")?
-        check(first_long(found).unwrap_or("") == "get!" && first_long([]).is_none())?
-        let longer = ["a"].add("much longer than a")
-        check(longer.last().unwrap_or("") == "much longer than a")?
-        check(labelled("a key").name == "key" && last_word(" a lamp ") == "lamp")?
-        check(greet(labelled("x bri")) == "hello bri, 42")?
-        // Splitting what is set later copies the parts, so they keep their words.
-        let said = "one two"
-        let parts = said.split(" ")
-        set said = "six ten"
-        check(parts.first().unwrap_or("") == "one" && said == "six ten")?
-        let label = "a"
-        set label = "set to something longer"
-        check(label == "set to something longer")?
-        let picked = match found.first() {
-            Some(word) -> word
-            None -> "a longer answer than any word"
-        }
-        check(picked == "get")
+  fn run(): Result<Unit, WrongAnswer> = {
+    let found = words("  Get LAMP ")
+    check(found.length() == 2 && found.first().unwrap_or("") == "get")?
+    check(found.last().unwrap_or("") == "lamp")?
+    check(second("get lamp") == "lamp")?
+    check(second("look") == "there is no second word")?
+    check(noun_of(read_command("get key")) == "key")?
+    check(noun_of(read_command("look")) == "nothing")?
+    check(greet(Label { name: "bri" }) == "hello bri, 42")?
+    check(shout("short") == "short!")?
+    check(code() == "ab" && Dots.after("done", 3) == "done...")?
+    check(first_long(found).unwrap_or("") == "get!" && first_long([]).is_none())?
+    let longer = ["a"].add("much longer than a")
+    check(longer.last().unwrap_or("") == "much longer than a")?
+    check(labelled("a key").name == "key" && last_word(" a lamp ") == "lamp")?
+    check(greet(labelled("x bri")) == "hello bri, 42")?
+    // Splitting what is set later copies the parts, so they keep their words.
+    let said = "one two"
+    let parts = said.split(" ")
+    set said = "six ten"
+    check(parts.first().unwrap_or("") == "one" && said == "six ten")?
+    let label = "a"
+    set label = "set to something longer"
+    check(label == "set to something longer")?
+    let picked = match found.first() {
+      Some(word) -> word
+      None -> "a longer answer than any word"
     }
+    check(picked == "get")
+  }
 }

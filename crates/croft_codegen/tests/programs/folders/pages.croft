@@ -1,24 +1,22 @@
 // Lists the folder named on the command line, printing each name in order,
-// through Std.Files and its StdioFiles adapter.
-context Pages {
-    export { Show }
+// through std.files and its StdioFiles adapter.
+module pages
 
-    import { Files, FileError } from Std.Files
+import { Files, FileError } from std.files
 
-    service Show {
-        export { run }
-
-        fn run(): Result<Unit, FileError> {
-            calls { Files, Console, Arguments }
-        } = {
-            let folder = Arguments.all().first().unwrap_or(".")
-            let names = Files.list(folder)?
-            loop (let index where Range(0, 15)) {
-                match names.get(index) {
-                    Some(name) -> Console.print(name)
-                    None -> Unit
-                }
-            }
-        }
+@export
+service Show {
+  @export
+  fn run(): Result<Unit, FileError> {
+    calls { Files, Console, Arguments }
+  } = {
+    let folder = Arguments.all().first().unwrap_or(".")
+    let names = Files.list(folder)?
+    loop (let index where Range(0, 15)) {
+      match names.get(index) {
+        Some(name) -> Console.print(name)
+        None -> Unit
+      }
     }
+  }
 }

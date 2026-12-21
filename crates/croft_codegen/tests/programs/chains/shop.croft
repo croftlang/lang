@@ -3,9 +3,9 @@
 // rest, with the order it was given or a changed one, and can change what
 // the rest gives back. A step's quantity has a `Range`, so it's passed in
 // a narrow type, and its name is a string, passed as a view.
-context Shop
+module shop
 
-import { Console } from Std.Console
+import { Console } from std.console
 
 error WrongAnswer
 error Refused

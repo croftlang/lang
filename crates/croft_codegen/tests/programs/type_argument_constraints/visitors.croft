@@ -3,10 +3,10 @@
 // `Length` holds, so each would be cut short and stop the program if its
 // map didn't keep them in their own size. With an argument, the program
 // breaks one constraint in a way known only while it runs.
-context Visitors
+module visitors
 
-import { Map } from Std.Collections
-import { repeat, to_int } from Std.Text
+import { Map } from std.collections
+import { repeat, to_int } from std.text
 
 error WrongAnswer
 

@@ -2,4 +2,4 @@
 name = "hello"
 
 [target.test]
-main = "Hello.Program.run"
+main = "hello.Program.run"

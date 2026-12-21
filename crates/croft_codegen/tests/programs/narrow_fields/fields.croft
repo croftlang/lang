@@ -3,9 +3,9 @@
 // to fit. The argument picks which way a field is filled, and the value is
 // 356 or 65636 (100 more than a `croft_u8` or `croft_u16` holds), known only
 // while running: cut down, it would be 100 and pass.
-context Shapes
+module shapes
 
-import { to_int } from Std.Text
+import { to_int } from std.text
 
 value Pos {
   x: Int

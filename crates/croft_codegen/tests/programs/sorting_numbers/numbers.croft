@@ -2,9 +2,9 @@
 // order one item at a time, then merged. Lists of every length up to 40,
 // some with repeats and negatives, cover each run and each merge, checked
 // against sort_by, which sorts the items' places instead.
-context Numbers
+module numbers
 
-import { Decimal } from Std.Numbers
+import { Decimal } from std.numbers
 
 error WrongAnswer
 

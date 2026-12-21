@@ -1,10 +1,10 @@
 // Setting a key of the map being set, or adding to the set being set,
 // changes it where it is: in a loop and from itself. A shelf's map and set
 // are changed through `with` too.
-context Changes
+module changes
 
-import { Map, Set } from Std.Collections
-import { to_upper } from Std.Text
+import { Map, Set } from std.collections
+import { to_upper } from std.text
 
 error WrongAnswer
 

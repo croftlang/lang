@@ -2,7 +2,7 @@
 // with what C's printf writes for the same literals: the Benchmarks Game's
 // nbody constants, a capital E, a `+`, no point at all, `_` in the digits,
 // the largest and smallest a Float can be, and arithmetic on them.
-context Floats
+module floats
 
 const SOLAR_MASS: Float = 3.94784176043574344e+01
 const DAYS_PER_YEAR: Float = 365.24

@@ -2,7 +2,7 @@
 // `Range` is below the fewest items the list's `Length` allows, or the items
 // it was made with. Each gives the same answers as a list read past its end,
 // which gives back the fallback.
-context Places
+module places
 
 error WrongAnswer
 

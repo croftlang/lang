@@ -1,35 +1,37 @@
 // Constants the `test` target sets in croft.toml, each of a kind
 // croft.toml can set, and one worked out from another, which follows the
 // target too, with the `Range` it gives a parameter.
-context Screen {
-  export { COLUMNS, LAST_COLUMN, FAST, TITLE }
+module screen
 
-  error WrongValue
+error WrongValue
 
-  const COLUMNS: Int where Range(1, 40) = 40
-  const LAST_COLUMN: Int = COLUMNS - 1
-  const FAST: Bool = false
-  const TITLE: String where Length(0, 12) = "Croft"
-  const HIDDEN: Int = 7
+@export
+const COLUMNS: Int where Range(1, 40) = 40
+@export
+const LAST_COLUMN: Int = COLUMNS - 1
+@export
+const FAST: Bool = false
+@export
+const TITLE: String where Length(0, 12) = "Croft"
+const HIDDEN: Int = 7
 
-  fn check(right: Bool): Result<Unit, WrongValue> = {
-    if right {
-      Ok(Unit)
-    }
-    Err(WrongValue)
+fn check(right: Bool): Result<Unit, WrongValue> = {
+  if right {
+    Ok(Unit)
   }
+  Err(WrongValue)
+}
 
-  fn last(column: Int where Range(0, LAST_COLUMN)): Int = column
+fn last(column: Int where Range(0, LAST_COLUMN)): Int = column
 
-  service Check {
-    fn run(): Result<Unit, WrongValue> = {
-      check(COLUMNS == 32)?
-      check(LAST_COLUMN == 31)?
-      check(FAST)?
-      check(TITLE == "Spectrum")?
-      check(HIDDEN == 7)?
-      check(last(31) == 31)?
-      Ok(Unit)
-    }
+service Check {
+  fn run(): Result<Unit, WrongValue> = {
+    check(COLUMNS == 32)?
+    check(LAST_COLUMN == 31)?
+    check(FAST)?
+    check(TITLE == "Spectrum")?
+    check(HIDDEN == 7)?
+    check(last(31) == 31)?
+    Ok(Unit)
   }
 }

@@ -4,10 +4,10 @@
 // whole copy is worth, so the unused room is never cleared or read. A
 // record made in another's field, text turned into bytes there, an empty
 // map there and `unwrap_or`'s fallback are written in place.
-context Parts
+module parts
 
-import { Map } from Std.Collections
-import { to_bytes } from Std.Text
+import { Map } from std.collections
+import { to_bytes } from std.text
 
 error WrongAnswer
 

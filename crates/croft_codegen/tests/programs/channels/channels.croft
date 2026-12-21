@@ -1,7 +1,7 @@
 // Tasks pass values through channels: in the order they were sent, waiting
 // while a channel is full or empty, and with None once no task is left
 // that could send.
-context Tests
+module tests
 
 error WrongAnswer
 

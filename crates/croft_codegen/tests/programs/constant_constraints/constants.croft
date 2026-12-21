@@ -1,11 +1,11 @@
 // Constants with constraints. A `Length` sizes a string or list constant,
 // so text longer than a string holds is kept whole, and a value `croft check`
 // can't work out is checked when the program starts. Constants made with
-// `Std.Numbers`' functions are worked out when the program is compiled.
-context Constants
+// `std.numbers`' functions are worked out when the program is compiled.
+module constants
 
-import { ends_with, repeat } from Std.Text
-import { clamp, max } from Std.Numbers
+import { ends_with, repeat } from std.text
+import { clamp, max } from std.numbers
 
 error WrongAnswer
 

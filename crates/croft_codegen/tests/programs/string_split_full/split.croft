@@ -2,62 +2,60 @@
 // for at the shared size (16) stops the program. The text is built from
 // the arguments, so the C
 // can't fold it away.
-context Splitting {
-  export { Check }
+module splitting
 
-  import { split, lines, repeat } from Std.Text
+import { split, lines, repeat } from std.text
 
-  error WrongAnswer
+error WrongAnswer
 
-  fn check(holds: Bool): Result<Unit, WrongAnswer> = {
-    if holds {
-      Ok(Unit)
-    }
-    Err(WrongAnswer)
+fn check(holds: Bool): Result<Unit, WrongAnswer> = {
+  if holds {
+    Ok(Unit)
+  }
+  Err(WrongAnswer)
+}
+
+// `count` copies of `piece`, then `last`.
+fn repeated(piece: String, count: Int, last: String): String = piece.repeat(count) + last
+
+@export
+service Check {
+  // Parts and lines that just fit, and a last line ending in a newline,
+  // which has no empty line after it.
+  @export
+  fn run(): Result<Unit, WrongAnswer> {
+    calls { Arguments }
+  } = {
+    let extra = Arguments.all().length()
+
+    let parts = repeated(",", extra + 15, "x").split(",")
+    check(parts.length() == 16)?
+    check(parts.last() == Some("x"))?
+
+    let lines = repeated("\n", extra + 15, "z").lines()
+    check(lines.length() == 16)?
+    check(lines.last() == Some("z"))?
+
+    let ended = repeated("a\n", extra + 16, "").lines()
+    check(ended.length() == 16)?
+    check(ended.last() == Some("a"))
   }
 
-  // `count` copies of `piece`, then `last`.
-  fn repeated(piece: String, count: Int, last: String): String = piece.repeat(count) + last
+  // Seventeen parts.
+  fn split(): Result<Unit, WrongAnswer> {
+    calls { Arguments }
+  } = {
+    let parts = repeated(",", Arguments.all().length() + 16, "x").split(",")
+    check(parts.length() == 16)?
+    check(parts.last() == Some(""))
+  }
 
-  service Check {
-    export { run }
-
-    // Parts and lines that just fit, and a last line ending in a newline,
-    // which has no empty line after it.
-    fn run(): Result<Unit, WrongAnswer> {
-      calls { Arguments }
-    } = {
-      let extra = Arguments.all().length()
-
-      let parts = repeated(",", extra + 15, "x").split(",")
-      check(parts.length() == 16)?
-      check(parts.last() == Some("x"))?
-
-      let lines = repeated("\n", extra + 15, "z").lines()
-      check(lines.length() == 16)?
-      check(lines.last() == Some("z"))?
-
-      let ended = repeated("a\n", extra + 16, "").lines()
-      check(ended.length() == 16)?
-      check(ended.last() == Some("a"))
-    }
-
-    // Seventeen parts.
-    fn split(): Result<Unit, WrongAnswer> {
-      calls { Arguments }
-    } = {
-      let parts = repeated(",", Arguments.all().length() + 16, "x").split(",")
-      check(parts.length() == 16)?
-      check(parts.last() == Some(""))
-    }
-
-    // Seventeen lines.
-    fn lines(): Result<Unit, WrongAnswer> {
-      calls { Arguments }
-    } = {
-      let lines = repeated("\n", Arguments.all().length() + 16, "z").lines()
-      check(lines.length() == 16)?
-      check(lines.last() == Some(""))
-    }
+  // Seventeen lines.
+  fn lines(): Result<Unit, WrongAnswer> {
+    calls { Arguments }
+  } = {
+    let lines = repeated("\n", Arguments.all().length() + 16, "z").lines()
+    check(lines.length() == 16)?
+    check(lines.last() == Some(""))
   }
 }

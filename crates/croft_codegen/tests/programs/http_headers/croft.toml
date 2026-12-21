@@ -2,7 +2,7 @@
 name = "http_headers"
 
 [target.test]
-main = "Headers.Show.run"
+main = "headers.Show.run"
 
 [target.test.adapters]
 Http = "CurlHttp"

@@ -2,7 +2,7 @@
 name = "http_redirect_methods"
 
 [target.test]
-main = "Hops.Talk.run"
+main = "hops.Talk.run"
 
 [target.test.adapters]
 Http = "CurlHttp"

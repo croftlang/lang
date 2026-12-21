@@ -1,46 +1,44 @@
 // Says whether the path named on the command line is there, then reads,
 // lists, copies, writes or appends to it, or copies open.txt to it, as the
 // first argument says, so a failure stops the program with the error's name.
-context Probe {
-    export { Open }
+module probe
 
-    import { Files, FileError } from Std.Files
-    import { to_bytes } from Std.Text
+import { Files, FileError } from std.files
+import { to_bytes } from std.text
 
-    service Open {
-        export { run }
-
-        fn run(): Result<Unit, FileError> {
-            calls { Files, Console, Arguments }
-        } = {
-            let arguments = Arguments.all()
-            let operation = arguments.first().unwrap_or("read")
-            let path = arguments.last().unwrap_or("")
-            if Files.exists(path) {
-                Console.print("there")
-            }
-            if operation == "list" {
-                Files.list(path)?
-                Console.print("listed")
-            }
-            if operation == "copy" {
-                Files.copy(path, "copy.bin")?
-                Console.print("copied")
-            }
-            if operation == "copy_to" {
-                Files.copy("open.txt", path)?
-                Console.print("copied")
-            }
-            if operation == "write" {
-                Files.write(path, "x".to_bytes())?
-                Console.print("written")
-            }
-            if operation == "append" {
-                Files.append(path, "x".to_bytes())?
-                Console.print("appended")
-            }
-            Files.read(path, 64)?
-            Console.print("read")
-        }
+@export
+service Open {
+  @export
+  fn run(): Result<Unit, FileError> {
+    calls { Files, Console, Arguments }
+  } = {
+    let arguments = Arguments.all()
+    let operation = arguments.first().unwrap_or("read")
+    let path = arguments.last().unwrap_or("")
+    if Files.exists(path) {
+      Console.print("there")
     }
+    if operation == "list" {
+      Files.list(path)?
+      Console.print("listed")
+    }
+    if operation == "copy" {
+      Files.copy(path, "copy.bin")?
+      Console.print("copied")
+    }
+    if operation == "copy_to" {
+      Files.copy("open.txt", path)?
+      Console.print("copied")
+    }
+    if operation == "write" {
+      Files.write(path, "x".to_bytes())?
+      Console.print("written")
+    }
+    if operation == "append" {
+      Files.append(path, "x".to_bytes())?
+      Console.print("appended")
+    }
+    Files.read(path, 64)?
+    Console.print("read")
+  }
 }

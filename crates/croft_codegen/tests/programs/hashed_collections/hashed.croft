@@ -4,9 +4,9 @@
 // 144 and 288 to the last, so the run wraps round), keys removed from the
 // middle of such a run, a full map, keys of several kinds, and a map kept
 // in a field and added to through `with`.
-context Hashed
+module hashed
 
-import { Map, Set } from Std.Collections
+import { Map, Set } from std.collections
 
 error WrongAnswer
 

@@ -4,59 +4,58 @@
 // 32 bits. The numbers come from the arguments, so they're only known while
 // running, and each is checked against its `Range` before it's turned into
 // text.
-context Digits {
-  import { to_int } from Std.Text
+module digits
+import { to_int } from std.text
 
-  // From 0 to 65535: an `unsigned int` holds every one.
-  fn natural(n: Int where Range(0, 65535)): String = n.to_string()
+// From 0 to 65535: an `unsigned int` holds every one.
+fn natural(n: Int where Range(0, 65535)): String = n.to_string()
 
-  // Below zero too, and every one fits an `int`.
-  fn signed(n: Int where Range(-32767, 32767)): String = "[{n}]"
+// Below zero too, and every one fits an `int`.
+fn signed(n: Int where Range(-32767, 32767)): String = "[{n}]"
 
-  // One digit, with or without its sign.
-  fn small(n: Int where Range(-9, 9)): String = n.to_string()
+// One digit, with or without its sign.
+fn small(n: Int where Range(-9, 9)): String = n.to_string()
 
-  // Past 16 bits, so worked out in 32.
-  fn wide(n: Int where Range(0, 65536)): String = n.to_string()
+// Past 16 bits, so worked out in 32.
+fn wide(n: Int where Range(0, 65536)): String = n.to_string()
 
-  // No `Range` at all.
-  fn whole(n: Int): String = n.to_string()
+// No `Range` at all.
+fn whole(n: Int): String = n.to_string()
 
-  service Start {
-    fn run(): Unit {
-      calls { Arguments, Console }
-    } = {
-      let given = Arguments.all()
-      let operation = given.first().unwrap_or("")
-      let a = given.get(1).unwrap_or("0").to_int().unwrap_or(0)
-      if operation == "natural" {
-        Console.print(natural(a))
+service Start {
+  fn run(): Unit {
+    calls { Arguments, Console }
+  } = {
+    let given = Arguments.all()
+    let operation = given.first().unwrap_or("")
+    let a = given.get(1).unwrap_or("0").to_int().unwrap_or(0)
+    if operation == "natural" {
+      Console.print(natural(a))
+    }
+    if operation == "signed" {
+      Console.print(signed(a))
+    }
+    if operation == "small" {
+      Console.print(small(a))
+    }
+    if operation == "wide" {
+      Console.print(wide(a))
+    }
+    if operation == "whole" {
+      Console.print(whole(a))
+    }
+    if operation == "padded" {
+      let kept: Int where Range(0, 65535) = a
+      Console.print("<{kept:>7}|{kept:<6}|{kept:05}>")
+    }
+    if operation == "count" {
+      let frames: Int where Range(0, 9999) = 0
+      let shown = ""
+      loop (let i where Range(1, 12)) {
+        set frames = (frames + a) % 10000
+        set shown = "Frame {frames}"
       }
-      if operation == "signed" {
-        Console.print(signed(a))
-      }
-      if operation == "small" {
-        Console.print(small(a))
-      }
-      if operation == "wide" {
-        Console.print(wide(a))
-      }
-      if operation == "whole" {
-        Console.print(whole(a))
-      }
-      if operation == "padded" {
-        let kept: Int where Range(0, 65535) = a
-        Console.print("<{kept:>7}|{kept:<6}|{kept:05}>")
-      }
-      if operation == "count" {
-        let frames: Int where Range(0, 9999) = 0
-        let shown = ""
-        loop (let i where Range(1, 12)) {
-          set frames = (frames + a) % 10000
-          set shown = "Frame {frames}"
-        }
-        Console.print(shown)
-      }
+      Console.print(shown)
     }
   }
 }

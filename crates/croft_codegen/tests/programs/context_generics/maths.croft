@@ -1,0 +1,26 @@
+// Generic functions used from another context. Their bodies use names only
+// their own context sees, and their type arguments can be the caller's own types.
+module maths
+
+const LIMIT: Int = 10
+
+value Tag {
+  n: Int
+}
+
+fn double(n: Int): Int = n * 2
+
+@export
+fn twice<T>(item: T, n: Int where Range(0, LIMIT)): Int = {
+  let tag = Tag { n: double(n) }
+  tag.n
+}
+
+@export
+fn first_or<T>(items: List<T>, fallback: T): T = items.first().unwrap_or(fallback)
+
+@export
+value Box<T> {
+  item: T
+  size: Int
+}

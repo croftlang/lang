@@ -1,9 +1,9 @@
 // Constants whose values C can fill in before the program starts, written
 // as C initialisers, and constants `croft_init` still sets as the program
 // starts. Each reads back as it was written.
-context Constants
+module constants
 
-import { Decimal } from Std.Numbers
+import { Decimal } from std.numbers
 
 error WrongAnswer
 

@@ -1,7 +1,7 @@
 // Tasks take turns, pausing before each port call; `spawn` copies its
 // arguments, waits for a slot when they're all in use, and an operation
 // that spawns waits for its tasks before it ends.
-context Tests
+module tests
 
 error WrongAnswer
 

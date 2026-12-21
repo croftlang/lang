@@ -1,15 +1,12 @@
 // The smallest program that shows something: one function, and a service
 // that prints what it gives back through the built-in Console port.
-context Hello {
-  export { Program }
 
-  fn add(a: Int, b: Int): Int = a + b
+fn add(a: Int, b: Int): Int = a + b
 
-  service Program {
-    export { run }
-
-    fn run() {
-      calls { Console }
-    } = Console.print(add(2, 3).to_string())
-  }
+@export
+service Program {
+  @export
+  fn run() {
+    calls { Console }
+  } = Console.print(add(2, 3).to_string())
 }

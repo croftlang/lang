@@ -1,10 +1,10 @@
 // A list, a string, a map, a set and sorts with more than 65535 items, as a
 // target whose lengths have 32 bits holds them. Each is checked in an
 // operation of its own, so the stack holds one at a time.
-context Long
+module long
 
-import { Map, Set } from Std.Collections
-import { ends_with, index_of, slice } from Std.Text
+import { Map, Set } from std.collections
+import { ends_with, index_of, slice } from std.text
 
 const MOST: Int = 100000
 const KEYS: Int = 70000

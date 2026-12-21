@@ -1,9 +1,9 @@
 // An option's `map` keeps the string or `Bytes` its lambda gives in that
 // value's own size: a one-letter field stays one letter, and a field
 // longer than a full string's 32 characters isn't cut down to them.
-context Maps
+module maps
 
-import { to_bytes, trim } from Std.Text
+import { to_bytes, trim } from std.text
 
 error WrongAnswer
 

@@ -1,12 +1,10 @@
 // A program whose main operation fails, so it stops with the error's name.
-context Shop {
-    export { Open }
+module shop
 
-    error Closed
+error Closed
 
-    service Open {
-        export { run }
-
-        fn run(): Result<Unit, Closed> = Err(Closed)
-    }
+@export
+service Open {
+  @export
+  fn run(): Result<Unit, Closed> = Err(Closed)
 }

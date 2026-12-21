@@ -1,8 +1,8 @@
 // A map's `keys` has room for every key, though a `Length` elsewhere keeps
 // lists of its keys to 4 items, fewer than the 16 entries the map holds.
-context Mapping
+module mapping
 
-import { Map } from Std.Collections
+import { Map } from std.collections
 
 value Tally {
   n: Int

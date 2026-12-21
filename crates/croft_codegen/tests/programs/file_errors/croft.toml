@@ -2,7 +2,7 @@
 name = "file_errors"
 
 [target.test]
-main = "Probe.Open.run"
+main = "probe.Open.run"
 
 [target.test.adapters]
 Files = "StdioFiles"

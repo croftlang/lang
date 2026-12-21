@@ -2,7 +2,7 @@
 name = "http_request_headers"
 
 [target.test]
-main = "Send.Talk.run"
+main = "send.Talk.run"
 
 [target.test.adapters]
 Http = "CurlHttp"

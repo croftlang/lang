@@ -3,12 +3,12 @@
 // a `croft_ranged_i16` up to 304 and a `croft_ranged_u8` up to 240, so
 // natives.c names it by the type program.h declares for it, and the same
 // C builds for both targets.
-context Screens
+module screens
 
-export { LAST_X, Screen, NativeScreen, Start }
-
+@export
 const LAST_X: Int = 304
 
+@export
 port Screen {
   // `x` reads the constant, and `y` doesn't.
   fn draw(x: Int where Range(0, LAST_X), y: Int where Range(0, 191)): Int
@@ -17,14 +17,15 @@ port Screen {
   fn mark(x: Int where Range(0, LAST_X)): Int
 }
 
+@export
 adapter NativeScreen for Screen {
   fn draw(x, y) = native screen_draw(x, y)
   fn mark(x) = native screen_mark(x, 2, x + 1)
 }
 
+@export
 service Start {
-  export { run }
-
+  @export
   fn run() {
     calls { Console, Screen }
   } = {

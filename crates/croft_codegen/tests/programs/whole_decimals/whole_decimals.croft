@@ -2,9 +2,9 @@
 // arithmetic, literals and `Int` values alike, so `10 / 4` gives 2.50 there
 // and 2 as an `Int`. Dividing and multiplying round half to even, and `%`
 // is still worked out on whole numbers, since a `Decimal` has no remainder.
-context Prices
+module prices
 
-import { Decimal } from Std.Numbers
+import { Decimal } from std.numbers
 
 error WrongText
 

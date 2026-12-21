@@ -6,60 +6,59 @@
 // call, takes the narrow type itself. A `let` or `set` whose value is
 // already inside its `Range` isn't checked again. The numbers come from the
 // arguments, so they're only known while running.
-context Narrow {
-  import { to_int } from Std.Text
+module narrow
+import { to_int } from std.text
 
-  // Given a number from the arguments, so it's checked when it starts and
-  // then copied into a byte.
-  fn next_byte(n: Int where Range(0, 255)): Int = n + 1
+// Given a number from the arguments, so it's checked when it starts and
+// then copied into a byte.
+fn next_byte(n: Int where Range(0, 255)): Int = n + 1
 
-  // Given a loop counter, and a number worked out from the arguments, so
-  // it's checked when it starts and then copied into a `croft_i8`, and
-  // 100 * 300 fits an `int`.
-  fn scaled(n: Int where Range(-100, 100)): Int = n * 300
+// Given a loop counter, and a number worked out from the arguments, so
+// it's checked when it starts and then copied into a `croft_i8`, and
+// 100 * 300 fits an `int`.
+fn scaled(n: Int where Range(-100, 100)): Int = n * 300
 
-  // Every call gives it a loop counter, so it takes a byte.
-  fn doubled(n: Int where Range(0, 255)): Int = n * 2
+// Every call gives it a loop counter, so it takes a byte.
+fn doubled(n: Int where Range(0, 255)): Int = n * 2
 
-  // Its one call passes a name it can't prove, so the call checks the
-  // whole number before passing it as a `croft_i16`: 65537 must stop the
-  // program rather than pass as 1.
-  fn stepped(n: Int where Range(0, 1000)): Int = n * 30
+// Its one call passes a name it can't prove, so the call checks the
+// whole number before passing it as a `croft_i16`: 65537 must stop the
+// program rather than pass as 1.
+fn stepped(n: Int where Range(0, 1000)): Int = n * 30
 
-  service Start {
-    fn run(): Unit {
-      calls { Arguments, Console }
-    } = {
-      let given = Arguments.all()
-      let operation = given.first().unwrap_or("")
-      let a = given.get(1).unwrap_or("0").to_int().unwrap_or(0)
-      if operation == "next" {
-        Console.print(next_byte(a * 2).to_string())
+service Start {
+  fn run(): Unit {
+    calls { Arguments, Console }
+  } = {
+    let given = Arguments.all()
+    let operation = given.first().unwrap_or("")
+    let a = given.get(1).unwrap_or("0").to_int().unwrap_or(0)
+    if operation == "next" {
+      Console.print(next_byte(a * 2).to_string())
+    }
+    if operation == "sums" {
+      let total = 0
+      loop (let i where Range(-100, 100)) {
+        set total = total + scaled(i)
       }
-      if operation == "sums" {
-        let total = 0
-        loop (let i where Range(-100, 100)) {
-          set total = total + scaled(i)
-        }
-        let bytes = 0
-        loop (let b where Range(0, 255)) {
-          set bytes = bytes + doubled(b)
-        }
-        Console.print("{total} {bytes} {scaled(a % 101)}")
+      let bytes = 0
+      loop (let b where Range(0, 255)) {
+        set bytes = bytes + doubled(b)
       }
-      if operation == "step" {
-        Console.print(stepped(a).to_string())
+      Console.print("{total} {bytes} {scaled(a % 101)}")
+    }
+    if operation == "step" {
+      Console.print(stepped(a).to_string())
+    }
+    if operation == "lets" {
+      let kept: Int where Range(0, 2000) = 0
+      loop (let i where Range(0, 10)) {
+        let twice: Int where Range(0, 20) = i * 2
+        set kept = twice * 100
       }
-      if operation == "lets" {
-        let kept: Int where Range(0, 2000) = 0
-        loop (let i where Range(0, 10)) {
-          let twice: Int where Range(0, 20) = i * 2
-          set kept = twice * 100
-        }
-        let more: Int where Range(0, 2000) = kept
-        set more = more + a
-        Console.print("{kept} {more}")
-      }
+      let more: Int where Range(0, 2000) = kept
+      set more = more + a
+      Console.print("{kept} {more}")
     }
   }
 }

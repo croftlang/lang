@@ -1,53 +1,51 @@
 // Strings with no `Length` hold the target's `strings_length`, 8 here,
 // while one with a `Length` is kept in a size of its own, longer or shorter.
-context Notes {
-    export { Check }
+module notes
 
-    import { repeat } from Std.Text
+import { repeat } from std.text
 
-    error WrongAnswer
+error WrongAnswer
 
-    value Note {
-        text: String
+value Note {
+  text: String
+}
+
+value Page {
+  text: String where Length(0, 300)
+}
+
+fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+  if ok {
+    Ok(Unit)
+  }
+  Err(WrongAnswer)
+}
+
+// A string parameter borrows what it is given, up to its `Length`, without
+// copying it.
+fn size_of(given: String where Length(0, 300)): Int = given.length()
+
+@export
+service Check {
+  @export
+  fn run(): Result<Unit, WrongAnswer> {
+    calls { Arguments }
+  } = {
+    let chosen = Arguments.all()
+    let page = Page { text: "ab".repeat(chosen.length() * 100) }
+    check(page.text.length() == 200 && size_of(page.text) == 200)?
+    let note = Note { text: "01234567" }
+    check(note.text.length() == 8)?
+    if chosen.contains("long") {
+      let cut = Note { text: page.text }
+      check(cut.text.length() == 8)?
     }
-
-    value Page {
-        text: String where Length(0, 300)
+    // A `let` that `set` changes keeps room for every value it's
+    // given, its inferred size: as long as the longest string here.
+    let kept = ""
+    if chosen.contains("set") {
+      set kept = "ab".repeat(chosen.length() * 9)
+      check(kept.length() == 18 * chosen.length())?
     }
-
-    fn check(ok: Bool): Result<Unit, WrongAnswer> = {
-        if ok {
-            Ok(Unit)
-        }
-        Err(WrongAnswer)
-    }
-
-    // A string parameter borrows what it is given, up to its `Length`, without
-    // copying it.
-    fn size_of(given: String where Length(0, 300)): Int = given.length()
-
-    service Check {
-        export { run }
-
-        fn run(): Result<Unit, WrongAnswer> {
-            calls { Arguments }
-        } = {
-            let chosen = Arguments.all()
-            let page = Page { text: "ab".repeat(chosen.length() * 100) }
-            check(page.text.length() == 200 && size_of(page.text) == 200)?
-            let note = Note { text: "01234567" }
-            check(note.text.length() == 8)?
-            if chosen.contains("long") {
-                let cut = Note { text: page.text }
-                check(cut.text.length() == 8)?
-            }
-            // A `let` that `set` changes keeps room for every value it's
-            // given, its inferred size: as long as the longest string here.
-            let kept = ""
-            if chosen.contains("set") {
-                set kept = "ab".repeat(chosen.length() * 9)
-                check(kept.length() == 18 * chosen.length())?
-            }
-        }
-    }
+  }
 }

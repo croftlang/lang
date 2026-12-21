@@ -1,0 +1,15 @@
+// Generic values filled with types imported from another context: made,
+// named, copied, matched, nested, and passed to and returned from functions
+// across contexts and the service the program starts at.
+module ward
+
+@export
+value Beds {
+  count: Int
+}
+
+@export
+enum Room {
+  Single
+  Shared(beds: Int)
+}

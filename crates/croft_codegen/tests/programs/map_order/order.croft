@@ -3,9 +3,9 @@
 // through its keys in order and a large one with a hash index: `keys`,
 // `values`, a walk over them, and maps kept in a value's fields all show
 // that order, and a large map still finds every key it holds.
-context Ordered
+module ordered
 
-import { Map } from Std.Collections
+import { Map } from std.collections
 
 error WrongAnswer
 

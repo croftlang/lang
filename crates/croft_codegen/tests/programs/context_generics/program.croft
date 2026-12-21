@@ -1,0 +1,13 @@
+module program
+import { total, boxed, secret } from shop
+
+service Start {
+  @export
+  fn run(): Unit {
+    calls { Console }
+  } = {
+    Console.print(total().to_string())
+    Console.print(boxed().to_string())
+    Console.print(secret().to_string())
+  }
+}

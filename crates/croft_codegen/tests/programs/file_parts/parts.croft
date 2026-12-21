@@ -7,74 +7,72 @@
 // `exists` prints whether there's a file there, `read` prints how many
 // bytes it holds, `copy` copies it to copied.txt, `copy_to` copies
 // short.txt to it, and `write` and `append` put an `x` in it.
-context Parts {
-    export { Run }
+module parts
 
-    import { Files, FileError } from Std.Files
-    import { to_bytes, to_text } from Std.Text
+import { Files, FileError } from std.files
+import { to_bytes, to_text } from std.text
 
-    service Run {
-        export { run }
-
-        fn run(): Result<Unit, FileError> {
-            calls { Files, Console, Arguments }
-        } = {
-            let arguments = Arguments.all()
-            let operation = arguments.first().unwrap_or("size")
-            let path = arguments.last().unwrap_or("")
-            if operation == "size" {
-                let size = Files.size(path)?
-                Console.print(size.to_string())
-            }
-            if operation == "part" {
-                let part = Files.read_part(path, 6, 3)?
-                Console.print(part.to_text())
-            }
-            if operation == "long" {
-                let part = Files.read_part(path, 50, 100)?
-                Console.print(part.length().to_string())
-            }
-            if operation == "past" {
-                let part = Files.read_part(path, 100, 3)?
-                Console.print(part.length().to_string())
-            }
-            if operation == "rename" {
-                Files.rename(path, "moved.txt")?
-                Console.print("renamed")
-            }
-            if operation == "rename_to" {
-                Files.rename("short.txt", path)?
-                Console.print("renamed")
-            }
-            if operation == "exists" {
-                let there = Files.exists(path)
-                if there {
-                    Console.print("true")
-                }
-                if !there {
-                    Console.print("false")
-                }
-            }
-            if operation == "read" {
-                let data = Files.read(path, 64)?
-                Console.print(data.length().to_string())
-            }
-            if operation == "copy" {
-                Files.copy(path, "copied.txt")?
-                Console.print("copied")
-            }
-            if operation == "copy_to" {
-                Files.copy("short.txt", path)?
-                Console.print("copied")
-            }
-            if operation == "write" {
-                Files.write(path, "x".to_bytes())?
-                Console.print("written")
-            }
-            if operation == "append" {
-                Files.append(path, "x".to_bytes())?
-                Console.print("appended")
-            }
-        }
+@export
+service Run {
+  @export
+  fn run(): Result<Unit, FileError> {
+    calls { Files, Console, Arguments }
+  } = {
+    let arguments = Arguments.all()
+    let operation = arguments.first().unwrap_or("size")
+    let path = arguments.last().unwrap_or("")
+    if operation == "size" {
+      let size = Files.size(path)?
+      Console.print(size.to_string())
     }
+    if operation == "part" {
+      let part = Files.read_part(path, 6, 3)?
+      Console.print(part.to_text())
+    }
+    if operation == "long" {
+      let part = Files.read_part(path, 50, 100)?
+      Console.print(part.length().to_string())
+    }
+    if operation == "past" {
+      let part = Files.read_part(path, 100, 3)?
+      Console.print(part.length().to_string())
+    }
+    if operation == "rename" {
+      Files.rename(path, "moved.txt")?
+      Console.print("renamed")
+    }
+    if operation == "rename_to" {
+      Files.rename("short.txt", path)?
+      Console.print("renamed")
+    }
+    if operation == "exists" {
+      let there = Files.exists(path)
+      if there {
+        Console.print("true")
+      }
+      if !there {
+        Console.print("false")
+      }
+    }
+    if operation == "read" {
+      let data = Files.read(path, 64)?
+      Console.print(data.length().to_string())
+    }
+    if operation == "copy" {
+      Files.copy(path, "copied.txt")?
+      Console.print("copied")
+    }
+    if operation == "copy_to" {
+      Files.copy("short.txt", path)?
+      Console.print("copied")
+    }
+    if operation == "write" {
+      Files.write(path, "x".to_bytes())?
+      Console.print("written")
+    }
+    if operation == "append" {
+      Files.append(path, "x".to_bytes())?
+      Console.print("appended")
+    }
+  }
 }

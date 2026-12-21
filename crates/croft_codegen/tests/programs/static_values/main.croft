@@ -2,9 +2,9 @@
 // keeps in static storage instead of on the stack. Each function is called
 // more than once, and in loops, so each call has to start from the values
 // it sets itself and never from what the call before it left behind.
-context Kept
+module kept
 
-import { Map } from Std.Collections
+import { Map } from std.collections
 
 const MOST: Int = 1000000
 const KEYS: Int = 70000

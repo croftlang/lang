@@ -3,9 +3,9 @@
 // read from elsewhere. Parts that read it itself see it as it was. Parts
 // split from a string borrow from it while it stays put, and are copied
 // when it changes while they're kept.
-context Appending
+module appending
 
-import { slice, split } from Std.Text
+import { slice, split } from std.text
 
 error WrongAnswer
 

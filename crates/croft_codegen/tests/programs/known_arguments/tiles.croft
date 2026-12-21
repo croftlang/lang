@@ -3,7 +3,7 @@
 // them again: a single value made from a number, a constant, a whole
 // number, and bytes a function gives back. A function also given an
 // argument worked out while the program runs still checks every call.
-context Tiles
+module tiles
 
 error WrongAnswer
 

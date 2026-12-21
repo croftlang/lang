@@ -1,9 +1,9 @@
 // `set` gives a copy of a list with the item at a place changed, counting
 // from 0. Written as `set items = items.set(place, item)`, it changes the
 // list where it is. A place the list doesn't have stops the program.
-context Lists
+module lists
 
-import { join } from Std.Text
+import { join } from std.text
 
 error WrongAnswer
 

@@ -3,7 +3,7 @@
 // step that a chain lists twice runs inside itself, and in a program that
 // spawns tasks, a task can call an operation while an earlier call of it
 // waits. A function that never runs twice at once keeps its value static.
-context Again
+module again
 
 const ROOM: Int = 20000
 

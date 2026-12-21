@@ -1,6 +1,6 @@
 // Float's to_string: six significant digits, as C's %g writes them, with
 // an exponent once the number is too big or too small for that.
-context Floats
+module floats
 
 error WrongText
 
