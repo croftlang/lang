@@ -49,7 +49,7 @@ fn run(): Result<Unit, WrongAnswer> {
   }
   check(visitor.headers.get("user-agent") == Some(agent()))?
   check(visitor.names.first() == Some("Ishbel Macleod of the Western Isles"))?
-  let more_headers = visitor.headers.set("referer", "x".repeat(110))
+  let more_headers: Map<String, String> & Length(0, 4) = visitor.headers.set("referer", "x".repeat(110))
   check(more_headers.get("referer").unwrap_or("").length() == 110)?
   check(longest(["a".repeat(50)]).unwrap_or("").length() == 50)?
   let kept: List<String & Length(0, 70)> = ["b".repeat(65)]

@@ -27,7 +27,7 @@ fn joined(words: List<String>): String {
   words.fold("", (text, word) -> text + word + ";")
 }
 
-fn doubled(numbers: List<Int>): List<Int> {
+fn doubled(numbers: List<Int>): List<Int> & Length(0, 8) {
   numbers.fold([], (kept, number) -> kept + [number * 2])
 }
 
@@ -72,14 +72,19 @@ fn main(): Result<Unit, WrongAnswer> {
 
   let numbers: Set<Int> = [3, 1, 2]
   check(numbers.length() == 3 && numbers.contains(1) && !numbers.contains(4))?
-  check(numbers.add(1).length() == 3 && numbers.add(count + 4).length() == 4)?
-  check(numbers.add(1 + count) == numbers)?
+  let numbers_added: Set<Int> & Length(0, 4) = numbers.add(1)
+  let numbers_added_2: Set<Int> & Length(0, 4) = numbers.add(count + 4)
+  check(numbers_added.length() == 3 && numbers_added_2.length() == 4)?
+  let numbers_added_3: Set<Int> & Length(0, 4) = numbers.add(1 + count)
+  check(numbers_added_3 == numbers)?
   check(numbers.remove(1).items() == [3, 2] && numbers.remove(9) == numbers)?
   check(numbers.items() == [3, 1, 2])?
   check(numbers == [2, 3, 1] && numbers != [1, 2])?
 
   let names: Set<String> & Length(0, 16) = ["ann", "bo"]
-  check(names.add("ann").length() == 2 && names.add("cy").contains("cy"))?
+  let names_added: Set<String> & Length(0, 16) = names.add("ann")
+  let names_added_2: Set<String> & Length(0, 16) = names.add("cy")
+  check(names_added.length() == 2 && names_added_2.contains("cy"))?
   check(names.remove("ann").items() == ["bo"])?
 
   let tags: Set<Tag> = [Tag { name: "red", weight: 1 }]

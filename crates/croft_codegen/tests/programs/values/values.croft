@@ -126,7 +126,8 @@ fn run(): Result<Unit, WrongAnswer> {
   check(more.remove("sword").length() == 2 && !more.remove("sword").contains("sword"))?
   check(more.keys().length() == 3 && more.values().sum(n -> n) == 7)?
   let empty: Map<Int, Bool> & Length(0, 16) = [:]
-  check(empty.is_empty() && empty.set(3, true).get(3) == Some(true))?
+  let empty_changed: Map<Int, Bool> & Length(0, 16) = empty.set(3, true)
+  check(empty.is_empty() && empty_changed.get(3) == Some(true))?
   check(["a": 1, "b": 2] == ["b": 2, "a": 1] && ["a": 1] != ["a": 2])?
   let header: Bytes = [0x44, 0x4E, 1]
   check(header.length() == 3 && header.get(0) == Some(68) && header.get(3).is_none())?
