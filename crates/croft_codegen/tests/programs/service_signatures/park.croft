@@ -1,30 +1,35 @@
 // Named signatures written in a service, which hold operations. The
 // framework-like `Kernel` takes handlers of its `Handler`: operations of
 // another service, which read and write through the park's own service and
-// its repository, and a lambda that logs and calls the park.
+// its port, and a lambda that logs and calls the park.
 context Park
 
 import { Console } from Std.Console
 
 error WrongAnswer
 
-identity DinosaurId for Dinosaur: Int where Range(1, 99)
+value DinosaurId: Int where Range(1, 99)
 
-aggregate Dinosaur {
+value Dinosaur {
   id: DinosaurId
   name: String where Length(0, 20)
   adopted: Bool = false
-
-  factory Hatch(id: DinosaurId, name: String) = Dinosaur { id, name }
-
-  command Adopt = {
-    set adopted = true
-  }
 }
 
-repository Dinosaurs for Dinosaur {
-  fn find(id: DinosaurId): Result<Option<Dinosaur>, StorageError>
-  fn keep(dinosaur: Dinosaur): Result<Unit, StorageError>
+port Dinosaurs {
+  fn find(id: DinosaurId): Option<Dinosaur>
+  fn keep(dinosaur: Dinosaur)
+}
+
+// Keeps the park's dinosaurs while the program runs.
+adapter KeptDinosaurs for Dinosaurs {
+  kept: List<Dinosaur> where Length(0, 4) = []
+
+  fn find(id) = kept.find(dinosaur -> dinosaur.id == id)
+
+  fn keep(dinosaur) = {
+    set kept = kept.filter(other -> other.id != dinosaur.id).add(dinosaur)
+  }
 }
 
 // The app's own service, which owns the port.
@@ -33,12 +38,12 @@ service Keeper {
   calls { Dinosaurs }
 
   fn hatch(id: DinosaurId, name: String) = {
-    Dinosaurs.keep(Dinosaur.Hatch(id: id, name: name)).unwrap_or(Unit)
+    Dinosaurs.keep(Dinosaur { id, name })
   }
 
   fn describe(id: DinosaurId): String = match Dinosaurs.find(id) {
-    Ok(Some(found)) -> found.name + adopted_note(found.adopted)
-    _ -> "nobody"
+    Some(found) -> found.name + adopted_note(found.adopted)
+    None -> "nobody"
   }
 
   // Every name in the park, longer than a string with no `Length` holds,
@@ -58,8 +63,8 @@ service Keeper {
 
   fn adopt(id: DinosaurId) = {
     match Dinosaurs.find(id) {
-      Ok(Some(found)) -> Dinosaurs.keep(issue Adopt on found).unwrap_or(Unit)
-      _ -> Unit
+      Some(found) -> Dinosaurs.keep(found with { adopted: true })
+      None -> Unit
     }
   }
 }

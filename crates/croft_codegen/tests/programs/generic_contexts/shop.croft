@@ -2,7 +2,7 @@
 // another that imports them, and from a third through the second's
 // functions; filled with private, imported, standard and generic types;
 // named with a context in front; made, compared, matched, copied, listed,
-// and kept in an aggregate.
+// and kept in another value.
 context Ward {
     export { Beds, Duo }
 
@@ -16,7 +16,7 @@ context Ward {
 }
 
 context Lib {
-    export { Box, Kept, twin, Wrap, own }
+    export { Box, Kept, twin, wrap, own }
 
     const LIMIT: Int = 10
 
@@ -38,7 +38,7 @@ context Lib {
 
     fn twin<T>(item: T): T = item
 
-    translation Wrap<T>(item: T): Box<T> = Box { item: item, count: helper(0) }
+    fn wrap<T>(item: T): Box<T> = Box { item: item, count: helper(0) }
 
     // Its own types, named with its own name in front: 3.
     fn own(): Int = {
@@ -51,7 +51,7 @@ context Lib {
 context Mid {
     export { give, take, private, results }
 
-    import { Box, Kept, twin, Wrap } from Lib
+    import { Box, Kept, twin, wrap } from Lib
     import { Beds, Duo } from Ward
     import { FileError } from Std.Files
     import { Map } from Std.Collections
@@ -60,29 +60,24 @@ context Mid {
         n: Int
     }
 
-    identity HolderId for Holder: Int where Range(1, 9)
-
-    aggregate Holder {
-        id: HolderId
+    value Holder {
         held: Box<Secret>
-
-        factory Make(id: HolderId, held: Box<Secret>) = Holder { id, held }
     }
 
     // A map in a box, for a context that doesn't import `Map`.
-    fn give(): Box<Map<String, Int>> = Wrap(["a": 5])
+    fn give(): Box<Map<String, Int>> = wrap(["a": 5])
 
     fn take(box: Box<Map<String, Int>>): Int = box.item.get("a").unwrap_or(0)
 
     // Its own private type, named with its own name in front, in a box,
-    // copied, listed and kept in an aggregate: 3 + 4 + 2 + 5 + 3 = 17.
+    // copied, listed and kept in another value: 3 + 4 + 2 + 5 + 3 = 17.
     fn private(): Int = {
         let secret: Mid.Secret = twin(Secret { n: 3 })
         let box: Lib.Box<Mid.Secret> = Box { item: secret, count: 1 }
         let kept: Kept<Duo<Beds>> = Kept { item: Duo { a: Beds { count: 4 } }, count: 2 }
         let changed = box with { item: Secret { n: 5 } }
         let boxes = [box, changed]
-        let holder = Holder.Make(id: 1, held: changed)
+        let holder = Holder { held: changed }
         let held = holder.held.item.n
         box.item.n + kept.item.a.count + kept.count + held + boxes.count(b -> b == box) * 3
     }
@@ -124,22 +119,5 @@ context Top {
             check(take(give()) == 5)?
             check(give().item.length() == 1 && give() == give())?
         }
-    }
-}
-
-domain Shop {
-    contexts {
-        Lib uses Ward
-        Mid uses Lib
-        Mid uses Ward
-        Top uses Mid
-        Top uses Lib
-    }
-    import { Check } from Top
-    calls { Console }
-} = {
-    match Check.run() {
-        Ok(_) -> Console.print("ok")
-        Err(error) -> Console.print("wrong")
     }
 }

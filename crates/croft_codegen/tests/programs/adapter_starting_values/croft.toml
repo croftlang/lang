@@ -21,11 +21,3 @@ main = "Start.run"
 
 [target.big.adapters]
 Shelf = "BigShelf"
-
-# An adapter for a repository, whose starting value breaks its `Range`.
-[target.stored]
-main = "Start.run"
-
-[target.stored.adapters]
-Shelf = "GoodShelf"
-Packs = "ListPacks"

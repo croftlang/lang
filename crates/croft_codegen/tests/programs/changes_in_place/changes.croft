@@ -1,5 +1,6 @@
 // Setting a key of the map being set, or adding to the set being set,
-// changes it where it is: in a loop, from itself, and in a field.
+// changes it where it is: in a loop and from itself. A shelf's map and set
+// are changed through `with` too.
 context Changes
 
 import { Map, Set } from Std.Collections
@@ -7,31 +8,9 @@ import { to_upper } from Std.Text
 
 error WrongAnswer
 
-identity ShelfId for Shelf: Int where Range(1, 9)
-
-aggregate Shelf {
-  id: ShelfId
+value Shelf {
   counts: Map<String, Int> where Length(0, 4)
   tags: Set<String> where Length(0, 4)
-
-  error NotFound
-
-  factory Open(id: ShelfId) = Shelf { id, counts: ["rope": 1], tags: ["old"] }
-
-  command Stock(name: String) = {
-    set counts = counts.set(name, counts.get(name).unwrap_or(0) + 1)
-    set counts = counts.set(name.to_upper(), counts.length())
-    set tags = tags.add(name)
-    set tags = tags.add(name)
-  }
-}
-
-repository Shelves for Shelf
-
-enum Failure {
-  include WrongAnswer
-  include Shelf.Error
-  include StorageError
 }
 
 fn check(ok: Bool): Result<Unit, WrongAnswer> = {
@@ -42,9 +21,7 @@ fn check(ok: Bool): Result<Unit, WrongAnswer> = {
 }
 
 service Check {
-  fn run(): Result<Unit, Failure> {
-    calls { Shelves }
-  } = {
+  fn run(): Result<Unit, WrongAnswer> = {
     let squares: Map<Int, Int> where Length(0, 120) = [:]
     loop (let i where Range(0, 99)) {
       set squares = squares.set(i, i * i)
@@ -63,11 +40,20 @@ service Check {
     check(seen.items().length() == 40 && seen.items().get(39) == Some(39))?
     set seen = seen.add(seen.items().length())
     check(seen.items().length() == 41 && seen.contains(40))?
-    let shelf = Shelf.Open(id: 2)?
-    Shelves.save(shelf)?
-    issue Stock(name: "lamp") on Shelf(2)?
-    let found = Shelves.find(2)?
+    let shelf = Shelf { counts: ["rope": 1], tags: ["old"] }
+    let found = stock(shelf, "lamp")
     check(found.counts.length() == 3 && found.counts.get("lamp") == Some(1))?
     check(found.counts.get("LAMP") == Some(2) && found.tags.items() == ["old", "lamp"])
+  }
+
+  // The shelf with one more `name` counted, its upper case form counted by
+  // how many names it has, and `name` tagged twice.
+  fn stock(shelf: Shelf, name: String): Shelf = {
+    let changed = shelf
+    set changed = changed with { counts: changed.counts.set(name, changed.counts.get(name).unwrap_or(0) + 1) }
+    set changed = changed with { counts: changed.counts.set(name.to_upper(), changed.counts.length()) }
+    set changed = changed with { tags: changed.tags.add(name) }
+    set changed = changed with { tags: changed.tags.add(name) }
+    changed
   }
 }

@@ -1,43 +1,22 @@
 // Removing a key from a map keeps the rest in the order they were added,
 // from the start, the middle and the end, for a small map that goes
 // through its keys in order and a large one with a hash index: `keys`,
-// `values`, a walk over them, and a map saved and read back all show that
-// order, and a large map still finds every key it holds.
+// `values`, a walk over them, and maps kept in a value's fields all show
+// that order, and a large map still finds every key it holds.
 context Ordered
 
 import { Map } from Std.Collections
 
 error WrongAnswer
 
-identity ShelfId for Shelf: Int where Range(1, 9)
-
-aggregate Shelf {
-  id: ShelfId
+value Shelf {
   few: Map<Int, Int> where Length(0, 8)
   many: Map<Int, Int> where Length(0, 40)
-
-  error NotFound
-
-  factory Open(id: ShelfId) = Shelf { id, few: [:], many: [:] }
-
-  command Put(at: Int) = {
-    set few = few.set(at, at * 2)
-    set many = many.set(at, at * 2)
-  }
-
-  command Take(at: Int) = {
-    set few = few.remove(at)
-    set many = many.remove(at)
-  }
 }
 
-repository Shelves for Shelf
+fn put(shelf: Shelf, at: Int): Shelf = shelf with { few: shelf.few.set(at, at * 2), many: shelf.many.set(at, at * 2) }
 
-enum Failure {
-  include WrongAnswer
-  include Shelf.Error
-  include StorageError
-}
+fn take(shelf: Shelf, at: Int): Shelf = shelf with { few: shelf.few.remove(at), many: shelf.many.remove(at) }
 
 fn check(ok: Bool): Result<Unit, WrongAnswer> = {
   if ok {
@@ -52,14 +31,14 @@ fn small(count: Int): Map<String, Int> = ["d": 4 + count, "a": 1, "c": 3, "e": 5
 fn walk(map: Map<String, Int>): String = map.keys().fold("", (all, key) -> all + key)
 
 service Check {
-  fn run(): Result<Unit, Failure> {
-    calls { Arguments, Shelves }
+  fn run(): Result<Unit, WrongAnswer> {
+    calls { Arguments }
   } = {
     // Zero, but not known until the program runs.
     let count = Arguments.all().length()
     few(count)?
     many(count)?
-    saved(count)
+    kept(count)
   }
 
   fn few(count: Int): Result<Unit, WrongAnswer> = {
@@ -96,18 +75,12 @@ service Check {
     check(found == 37 && map.set(89, 1).keys().get(37) == Some(89))
   }
 
-  fn saved(count: Int): Result<Unit, Failure> {
-    calls { Shelves }
-  } = {
-    let shelf = Shelf.Open(id: 1)?
-    Shelves.save(shelf)?
+  fn kept(count: Int): Result<Unit, WrongAnswer> = {
+    let shelf = Shelf { few: [:], many: [:] }
     loop (let i where Range(1, 6)) {
-      issue Put(at: i + count) on Shelf(1)?
+      set shelf = put(shelf, i + count)
     }
-    issue Take(at: 1) on Shelf(1)?
-    issue Take(at: 4) on Shelf(1)?
-    issue Take(at: 6) on Shelf(1)?
-    let found = Shelves.find(1)?
+    let found = take(take(take(shelf, 1), 4), 6)
     check(found.few.keys() == [2, 3, 5] && found.few.values() == [4, 6, 10])?
     check(found.many.keys() == [2, 3, 5] && found.many.values() == [4, 6, 10])?
     check(found.many.get(5) == Some(10) && !found.many.contains(4))

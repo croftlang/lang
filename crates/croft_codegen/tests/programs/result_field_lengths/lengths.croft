@@ -52,39 +52,6 @@ value Tray {
     items: List<Int> where Length(0, 1)
 }
 
-identity PackId for Pack: Int where Range(1, 9)
-
-aggregate Pack {
-    id: PackId
-    carrying: List<Int> where Length(0, 2)
-    latest: List<Int> where Length(0, 1)
-
-    factory Open(id: PackId, numbers: List<Int> where Length(0, 2)) =
-        Pack { id, carrying: numbers.add(1), latest: [] }
-
-    factory Fill(id: PackId, number: Int) =
-        Pack { id, carrying: [number, number, number], latest: [] }
-
-    command Carry(item: Int) = {
-        set carrying = carrying.add(item)
-    }
-
-    command Swap(numbers: List<Int> where Length(0, 2)) = {
-        set latest = numbers
-    }
-
-    command Refill(item: Int) = {
-        set carrying = [item, item, item]
-    }
-}
-
-repository Packs for Pack
-
-enum Failure {
-    include Pack.Error
-    include StorageError
-}
-
 port Shelf {
     fn put(number: Int): Int
     fn replace(numbers: List<Int> where Length(0, 2)): Int
@@ -112,8 +79,8 @@ adapter ListShelf for Shelf {
 }
 
 service Start {
-    fn run(): Result<Unit, Failure> {
-        calls { Arguments, Console, Packs, Shelf }
+    fn run(): Unit {
+        calls { Arguments, Console, Shelf }
     } = {
         let chosen = Arguments.all()
         let count = chosen.length()
@@ -147,19 +114,6 @@ service Start {
         if chosen.contains("tray") {
             Console.print(Tray { items: two }.items.length().to_string())
         }
-        if chosen.contains("factory") {
-            Console.print(Pack.Open(id: 1, numbers: two).carrying.length().to_string())
-        }
-        if chosen.contains("command") {
-            Packs.save(Pack.Open(id: 2, numbers: [count]))?
-            issue Carry(item: count) on Pack(2)?
-            Console.print(Packs.find(2)?.carrying.length().to_string())
-        }
-        if chosen.contains("swap") {
-            Packs.save(Pack.Open(id: 3, numbers: []))?
-            issue Swap(numbers: two) on Pack(3)?
-            Console.print(Packs.find(3)?.latest.length().to_string())
-        }
         if chosen.contains("adapter") {
             Shelf.put(count)
             Shelf.put(count)
@@ -175,14 +129,6 @@ service Start {
             let filled = kit with { items: [count, count, count] }
             Console.print(filled.items.length().to_string())
         }
-        if chosen.contains("literal_factory") {
-            Console.print(Pack.Fill(id: 4, number: count).carrying.length().to_string())
-        }
-        if chosen.contains("literal_command") {
-            Packs.save(Pack.Open(id: 5, numbers: []))?
-            issue Refill(item: count) on Pack(5)?
-            Console.print(Packs.find(5)?.carrying.length().to_string())
-        }
         if chosen.contains("literal_adapter") {
             Console.print(Shelf.fill(count).to_string())
         }
@@ -196,6 +142,6 @@ service Start {
             let grid: List<List<Int>> where Length(0, 2), each Length(0, 2) = [[count, count, count]]
             Console.print(grid.length().to_string())
         }
-        Ok(Unit)
+        Unit
     }
 }
