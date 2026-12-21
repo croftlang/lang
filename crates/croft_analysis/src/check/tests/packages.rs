@@ -116,20 +116,22 @@ fn a_module_cant_take_a_package_name_or_std() {
     }
 }
 
-/// A package's adapter that croft.toml binds brings its context in, though
-/// nothing imports from it.
+/// A package's module of adapters that croft.toml lists brings its module
+/// in, though nothing imports from it.
 #[test]
 fn reads_the_context_of_an_adapter_croft_toml_binds() {
     let clock = "module clocks\n\n@export\n@port\nfn now(): Int\n\nmodule fixed_clock\n\n@adapter(clocks.now)\nfn now(): Int = 42\n";
-    let till = "module till\n\n@export\n@io\nfn run(): Int = Clock.now()\n\n\
-                module shop\nimport { run } from till\n@io\nfn run(): Unit = {\nlet now = till.run()\n} \n";
-    let toml = "[package]\nname = \"shop\"\n\n[target.desktop]\nadapters = [\"fixed_clock\"]\n";
+    let till = "module till\n\n@export\n@io\nfn now(): Int = money.clocks.now()\n\n\
+                module shop\nimport { now } from till\n@io\nfn main(): Unit = {\nlet now = now()\n}\n";
+    let toml = "[package]\nname = \"shop\"\n\n[target.desktop]\nadapters = [\"money.fixed_clock\"]\n";
 
     let manifest = Manifest::parse(toml, SourceId(9)).unwrap();
     let mut files = super::parse_modules(till, 10);
-    let mut package = parse(clock, SourceId(1)).unwrap();
-    package.package = Some("money".to_string());
-    files.push(package);
+
+    for mut package in super::parse_modules(clock, 1) {
+        package.package = Some("money".to_string());
+        files.push(package);
+    }
 
     let program =
         crate::check::check(files, Some(manifest)).unwrap_or_else(|errors| panic!("{errors:?}"));
@@ -227,39 +229,42 @@ fn reads_the_packages_croft_toml_lists() {
     }
 }
 
-/// A package whose `Database` context has a port, an adapter calling the
-/// native function `native`, and one that calls nothing.
+/// A package whose `database` module has a port function, with a module of
+/// adapters calling the native function `native` and one that calls nothing.
 fn database(native: &str) -> String {
     format!(
         "module database\n\n@export\n@port\nfn version(): Int\n\nmodule libpq_database\n\n@adapter(database.version)\nfn version(): Int = native {native}()\nmodule no_database\n\n@adapter(database.version)\nfn version(): Int = 0\n"
     )
 }
 
-/// A program calling `Server` from the package's `Database`, with its own
-/// adapter calling the native function `native`, binding `Server` to `bound`.
+/// A program calling `version` from the package's `database`, with its own
+/// adapter calling the native function `native`, listing the module of
+/// adapters `bound`.
 fn checked_with_database(native: &str, bound: &str) -> Result<Program, Vec<String>> {
     let till = format!(
-        "module till\n\n@export\n@io\nfn run(): Int = Server.version()\n\nmodule shop\nimport {{ run }} from till\n@io\nfn run(): Unit = {{\nlet version = till.run()\n}} \nmodule fixed\n\n@adapter(std.http.version)\nfn version() = native {native}()\n"
+        "module till\n\n@export\n@io\nfn version(): Int = money.database.version()\n\n\
+         module shop\nimport {{ version }} from till\n@io\nfn main(): Unit = {{\nlet found = version()\n}}\n\
+         module fixed\n\n@adapter(money.database.version)\nfn version(): Int = native {native}()\n"
     );
     let toml =
         format!("[package]\nname = \"shop\"\n\n[target.desktop]\nadapters = [\"{bound}\"]\n");
 
     let manifest = Manifest::parse(&toml, SourceId(9)).unwrap();
-    let mut package = parse(&database("pg_version"), SourceId(1)).unwrap();
-    package.package = Some("money".to_string());
-
     let mut files = super::parse_modules(&till, 10);
-    files.push(package);
+
+    for mut package in super::parse_modules(&database("pg_version"), 1) {
+        package.package = Some("money".to_string());
+        files.push(package);
+    }
 
     crate::check::check(files, Some(manifest))
         .map_err(|errors| errors.into_iter().map(|error| error.message).collect())
 }
 
-/// An adapter written in full, with its package's context in front, is
-/// found, although that context's name has a dot in it.
+/// A package's module of adapters is listed with the package in front.
 #[test]
-fn binds_an_adapter_named_with_its_package_context() {
-    let program = checked_with_database("own_version", "money.database.LibpqDatabase");
+fn lists_a_module_of_adapters_with_its_package_in_front() {
+    let program = checked_with_database("own_version", "money.libpq_database");
 
     assert!(program.is_ok(), "{program:?}");
 }
@@ -268,11 +273,11 @@ fn binds_an_adapter_named_with_its_package_context() {
 /// name, since each defines it in its own C.
 #[test]
 fn a_native_function_belongs_to_one_package() {
-    let errors = checked_with_database("pg_version", "LibpqDatabase").unwrap_err();
+    let errors = checked_with_database("pg_version", "money.libpq_database").unwrap_err();
 
     assert_eq!(
         errors,
-        ["`pg_version` is already a native function of the package imported as `money`, and the C can't have two functions with one name: give one of them another name"]
+        ["`pg_version` is already a native function of the program, and the C can't have two functions with one name: give one of them another name"]
     );
 }
 
@@ -280,11 +285,11 @@ fn a_native_function_belongs_to_one_package() {
 /// the libraries they call.
 #[test]
 fn reads_the_c_an_adapter_needs() {
-    let text = "[package]\nname = \"postgres\"\n\n[adapter.LibpqDatabase]\nnative = [\"c/libpq.c\"]\nlibraries = [\"pq\"]\n";
+    let text = "[package]\nname = \"postgres\"\n\n[adapter.libpq_database]\nnative = [\"c/libpq.c\"]\nlibraries = [\"pq\"]\n";
     let manifest = Manifest::parse(text, SourceId(1)).unwrap();
     let table = &manifest.adapters[0];
 
-    assert_eq!(table.name.name, "LibpqDatabase");
+    assert_eq!(table.name.name, "libpq_database");
     assert_eq!(table.native[0].name, "c/libpq.c");
     assert_eq!(table.libraries[0].name, "pq");
 
@@ -305,7 +310,7 @@ fn reads_the_c_an_adapter_needs() {
     ];
 
     for (line, message) in wrong {
-        let text = format!("[package]\nname = \"postgres\"\n\n[adapter.LibpqDatabase]\n{line}\n");
+        let text = format!("[package]\nname = \"postgres\"\n\n[adapter.libpq_database]\n{line}\n");
         let error = Manifest::parse(&text, SourceId(1)).unwrap_err();
 
         assert_eq!(
@@ -316,14 +321,15 @@ fn reads_the_c_an_adapter_needs() {
     }
 }
 
-/// An `[adapter.<name>]` table names one of the program's own adapters.
+/// An `[adapter.<name>]` table names one of the program's own modules of
+/// adapters.
 #[test]
 fn an_adapter_table_names_an_adapter_of_the_program() {
     let source = database("pg_version");
-    let toml = "[package]\nname = \"postgres\"\n\n[adapter.LibpqDatabase]\nlibraries = [\"pq\"]\n\n[adapter.PqDatabase]\nlibraries = [\"pq\"]\n";
+    let toml = "[package]\nname = \"postgres\"\n\n[adapter.libpq_database]\nlibraries = [\"pq\"]\n\n[adapter.pq_database]\nlibraries = [\"pq\"]\n";
 
     let manifest = Manifest::parse(toml, SourceId(9)).unwrap();
-    let files = vec![parse(&source, SourceId(0)).unwrap()];
+    let files = super::parse_modules(&source, 0);
 
     let errors: Vec<String> = match crate::check::check(files, Some(manifest)) {
         Ok(_) => Vec::new(),
@@ -332,6 +338,6 @@ fn an_adapter_table_names_an_adapter_of_the_program() {
 
     assert_eq!(
         errors,
-        ["croft.toml has `[adapter.PqDatabase]`, but the program declares no adapter called `PqDatabase`"]
+        ["croft.toml has `[adapter.pq_database]`, but the program has no module called `pq_database` with `@adapter` functions"]
     );
 }
