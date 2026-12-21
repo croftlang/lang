@@ -12,7 +12,7 @@ use crate::symbols::SymbolKind;
 
 impl<'a> Checker<'a> {
     /// Each target's `main` names an operation it can start at, and each
-    /// target has an adapter for every port the services call. A target with
+    /// target has an adapter for every port it reaches. A target with
     /// no `main` is reported when it's built, since `croft check` doesn't run
     /// anything.
     pub(super) fn check_manifest(&mut self, manifest: &Manifest) {
@@ -90,7 +90,7 @@ impl<'a> Checker<'a> {
     }
 
     /// Each module a target lists in `adapters` is one with adapters, and
-    /// each port the program calls has exactly one adapter among them. The
+    /// each port the target reaches has exactly one adapter among them. The
     /// console's ports have the standard adapters unless a listed module
     /// adapts one itself.
     fn check_target(
@@ -125,6 +125,11 @@ impl<'a> Checker<'a> {
         }
 
         let bound = self.bindings(target);
+
+        // A target with nowhere to start needs an adapter for every port
+        // the program calls.
+        let reached = self.ports_reached(target, &bound);
+        let needed = reached.as_ref().unwrap_or(needed);
 
         for (port, adapters) in &bound {
             if adapters.len() < 2 {
