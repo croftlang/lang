@@ -194,7 +194,9 @@ pub(crate) fn find_setting(
     };
 
     if let Some((context_name, name)) = written.rsplit_once('.') {
-        let Some(context) = (program.contexts.get(context_name)).filter(|c| can_set_in(c)) else {
+        // A standard module's constant is set only by its full name, such
+        // as `std.console.TEXT_LENGTH`.
+        let Some(context) = program.contexts.get(context_name) else {
             return Err(unknown());
         };
 
@@ -234,9 +236,10 @@ pub(crate) fn find_setting(
     }
 }
 
-/// Whether a target can set constants of `context`: one of the program's
-/// own or a package's. The standard contexts' are set through the target's
-/// own settings, such as `body_length`.
+/// Whether a target can set constants of `context` by their names alone:
+/// one of the program's own or a package's. A standard module's are set by
+/// their full names, or through the target's own settings, such as
+/// `body_length`.
 fn can_set_in(context: &Context) -> bool {
     !context.is_standard
 }

@@ -323,3 +323,30 @@ fn a_program_no_target_changes_is_checked_with_the_codes_values() {
         "{messages:#?}"
     );
 }
+
+/// A standard module's constant is set by its full name, such as the
+/// console's `TEXT_LENGTH`, which sizes the lines `read_line` gives back.
+#[test]
+fn sets_a_standard_modules_constant_by_its_full_name() {
+    let source = "module screen\nimport { read_line } from std.console\n\n\
+                  @io\nfn run(): Int { read_line().unwrap_or(\"\").length() }\n";
+
+    assert_eq!(
+        small_errors_in(source, "\"std.console.TEXT_LENGTH\" = 200"),
+        Vec::<String>::new()
+    );
+
+    assert_eq!(
+        small_errors_in(source, "TEXT_LENGTH = 200"),
+        vec![
+            "[target.small.constants] sets `TEXT_LENGTH`, but no module exports a constant by \
+             that name"
+                .to_string()
+        ]
+    );
+}
+
+/// The errors checking `source` for `small` gives, with `constants`.
+fn small_errors_in(source: &str, constants: &str) -> Vec<String> {
+    target_errors(&[source], &manifest(constants), "small")
+}
