@@ -27,7 +27,6 @@ static jmp_buf stopped;
 #include "reading.c"
 #include "decimal.c"
 #include "bytes.c"
-#include "saving.c"
 #include "encoding.c"
 #undef exit
 
@@ -39,9 +38,6 @@ static jmp_buf stopped;
    lengths have 32 bits, well past that but small enough to allocate. A
    length near a room less a longer length is cut to this too. */
 #define MOST (LONG_LENGTHS ? 300000UL : 65535UL)
-
-/* The most a save writes for a length: two bytes, whatever the target. */
-#define MOST_SAVED 65535UL
 
 /* Room sizes worth trying: none, a little, the default sizes of a string
    and of Bytes and either side of them, and the largest 16 bits count. */
@@ -446,73 +442,6 @@ static void values(void)
     }
 }
 
-/* One case for writing a save and reading it back, and for reading saves
-   cut short or made of random bytes. */
-static void saves(void)
-{
-    croft_length capacity = room();
-    unsigned char *items = hold(capacity);
-    croft_length length = 0;
-    croft_bytes_writer writer;
-    croft_string_view written = text((croft_length) below(40));
-    croft_bytes_view saved;
-    croft_length at = 0;
-    croft_length room_left = (croft_length) below(40);
-    char *read = (char *) hold(room_left);
-    croft_length read_length;
-    croft_int whole;
-    croft_u8 byte;
-    croft_length count;
-    int step;
-    croft_bytes_writer_to(items, &length, capacity, &writer);
-    for (step = 0; step < 6; step++) {
-        switch (below(5)) {
-        case 0:
-            (void) croft_bytes_put_int(&writer, number());
-            break;
-        case 1:
-            (void) croft_bytes_put_byte(&writer, (croft_u8) below(256));
-            break;
-        case 2:
-            (void) croft_bytes_put_length(&writer, (croft_length) below(MOST_SAVED + 1UL));
-            break;
-        case 3:
-            (void) croft_bytes_put_string(&writer, written);
-            break;
-        default:
-            (void) croft_bytes_put_bytes(&writer, croft_bytes_view_from((const unsigned char *) written.text,
-                                                                        written.length));
-            break;
-        }
-        within("save", length, capacity);
-    }
-    saved = below(2) ? croft_bytes_view_from(items, (croft_length) below(length + 1UL)) : bytes(length_near(capacity));
-    for (step = 0; step < 8 && at < saved.length; step++) {
-        switch (below(5)) {
-        case 0:
-            (void) croft_bytes_take_int(saved, &at, &whole);
-            break;
-        case 1:
-            (void) croft_bytes_take_byte(saved, &at, &byte);
-            break;
-        case 2:
-            (void) croft_bytes_take_length(saved, &at, &count);
-            break;
-        case 3:
-            if (croft_bytes_take_string(saved, &at, read, &read_length, room_left)) {
-                within("take string", read_length, room_left);
-            }
-            break;
-        default:
-            if (croft_bytes_take_bytes(saved, &at, (unsigned char *) read, &read_length, room_left)) {
-                within("take bytes", read_length, room_left);
-            }
-            break;
-        }
-        within("read place", at, saved.length);
-    }
-}
-
 /* The answer a + b, a - b or a * b in a double, which holds any sum or
    difference of two croft_ints exactly, and a product exactly up to 2 to
    the 53, far past where 32 bits end. */
@@ -676,7 +605,6 @@ int main(int count, char **arguments)
             one_case(values);
             break;
         case 2:
-            one_case(saves);
             break;
         default:
             one_case(arithmetic);

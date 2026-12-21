@@ -7744,12 +7744,11 @@ fn prints_short_codes_with_the_messages_beside_the_c() {
         "E1 halve: n must satisfy Range(0, 100)\n\
          E2 there are more arguments than a list can hold\n\
          E3 Span must satisfy Ordered\n\
-         E4 too many events at once\n\
-         E5 Screen.fill: column must satisfy Range(0, 39)\n\
-         E6 Screen.fill: width must satisfy Range(1, 40)\n\
-         E7 Screen.fill: column + width <= 40 must hold\n\
-         E8 an argument is longer than a string can hold\n\
-         E9 a whole number doesn't fit in 32 bits\n"
+         E4 Screen.fill: column must satisfy Range(0, 39)\n\
+         E5 Screen.fill: width must satisfy Range(1, 40)\n\
+         E6 Screen.fill: column + width <= 40 must hold\n\
+         E7 an argument is longer than a string can hold\n\
+         E8 a whole number doesn't fit in 32 bits\n"
     );
     assert!(!whole.join("errors.txt").exists());
 
@@ -7776,17 +7775,17 @@ fn prints_short_codes_with_the_messages_beside_the_c() {
         ("none", "", ""),
         (
             "column",
-            "E5 Screen.fill",
+            "E4 Screen.fill",
             "Screen.fill: column must satisfy Range(0, 39)",
         ),
         (
             "again",
-            "E6 Screen.fill",
+            "E5 Screen.fill",
             "Screen.fill: width must satisfy Range(1, 40)",
         ),
         (
             "contract",
-            "E7 Screen.fill",
+            "E6 Screen.fill",
             "Screen.fill: column + width <= 40 must hold",
         ),
         (
@@ -7795,7 +7794,7 @@ fn prints_short_codes_with_the_messages_beside_the_c() {
             "halve: n must satisfy Range(0, 100)",
         ),
         ("invariant", "E3 Span", "Span must satisfy Ordered"),
-        ("overflow", "E9", "a whole number doesn't fit in 32 bits"),
+        ("overflow", "E8", "a whole number doesn't fit in 32 bits"),
     ];
 
     for (case, short, message) in cases {
