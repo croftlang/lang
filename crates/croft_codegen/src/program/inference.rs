@@ -20,10 +20,12 @@ use crate::value_sizes::{SizeSource, SHARED_BYTES, SHARED_STRING};
 use crate::Generator;
 
 /// The rounds after which a size still changing falls back to the target's
-/// default, so the rest can settle.
+/// default, so the rest can settle, besides one for each call in the
+/// program's longest chain of calls.
 const GIVE_UP_AFTER: usize = 10;
 
-/// The most rounds `settle_sizes` writes.
+/// The most rounds `settle_sizes` writes, besides one for each call in the
+/// program's longest chain of calls.
 const MOST_ROUNDS: usize = 16;
 
 /// Why a `let` that `set` changes keeps the shared size.
@@ -122,7 +124,12 @@ impl<'a> Generator<'a> {
 
         let mut settled = false;
 
-        for round in 0..MOST_ROUNDS {
+        // A size passed along a chain of calls takes a round for each
+        // call, so a long chain still settles before anything is given up.
+        let give_up_after = GIVE_UP_AFTER + self.facts.call_depth;
+        let most_rounds = MOST_ROUNDS + self.facts.call_depth;
+
+        for round in 0..most_rounds {
             *self.seen.borrow_mut() = Seen::default();
             self.longest_asked.set((0, 0));
             self.literals_asked.set((0, 0));
@@ -144,7 +151,7 @@ impl<'a> Generator<'a> {
                 break;
             }
 
-            if round + 1 >= GIVE_UP_AFTER {
+            if round + 1 >= give_up_after {
                 give_up_changing(&current, &mut next, &mut results, &self.results.borrow());
             }
 
@@ -633,5 +640,81 @@ pub fn is_inferable(ty: &Type) -> bool {
         Type::Option(item) => is_inferable(item),
         Type::String | Type::Text(_) | Type::Borrowed(_) => true,
         ty => is_bytes(ty),
+    }
+}
+
+/// Tests for sizes the compiler can't work out, and a long chain of calls
+/// it can.
+#[cfg(test)]
+mod tests {
+    use croft_syntax::SourceId;
+
+    /// What building `source`, the one file `main.croft` of a program
+    /// starting at `grow.run`, gives: its C, or the errors.
+    fn build(source: &str) -> Result<(), String> {
+        let file = croft_syntax::parse(source, SourceId(0)).expect("valid syntax");
+        let toml = "[package]\nname = \"grow\"\n\n[target.test]\nmain = \"grow.run\"\n";
+        let manifest = croft_analysis::Manifest::parse(toml, SourceId(999)).expect("valid");
+
+        let mut program = croft_analysis::check(vec![file], Some(manifest))
+            .unwrap_or_else(|errors| panic!("{errors:#?}"));
+        program.sources = vec!["main.croft".to_string()];
+
+        crate::generate(&program, "test").map(|_| ())
+    }
+
+    /// Two `let mut`s set from each other in a loop grow every time round,
+    /// and so does a result giving one back.
+    #[test]
+    fn says_which_sizes_keep_growing() {
+        let source = "module grow\n\n\
+                      import { print } from std.console\n\n\
+                      fn swapped(): String {\n  \
+                        let mut a = \"x\"\n  \
+                        let mut b = \"y\"\n  \
+                        loop (let i: Int & Range(0, 3)) {\n    \
+                          a = b + \"x\"\n    \
+                          b = a\n  \
+                        }\n  \
+                        a\n\
+                      }\n\n\
+                      @io\nfn run() {\n  print(swapped())\n}\n";
+
+        assert_eq!(
+            build(source),
+            Err(
+                "main.croft:5:4: the compiler can't work out how long `swapped`'s result gets, \
+                 since what its body gives back keeps growing through calls: give it a \
+                 `Length`, such as `String & Length(0, 32)`\n\
+                 main.croft:6:11: the compiler can't work out how long `a` gets, since what \
+                 it's given keeps growing through calls: give it a `Length`, such as \
+                 `let mut a: String & Length(0, 32) = \"x\"`\n\
+                 main.croft:7:11: the compiler can't work out how long `b` gets, since what \
+                 it's given keeps growing through calls: give it a `Length`, such as \
+                 `let mut b: String & Length(0, 32) = \"y\"`"
+                    .to_string()
+            )
+        );
+    }
+
+    /// A result passed along more calls than the rounds the compiler takes
+    /// before giving up still settles, a round for each call.
+    #[test]
+    fn a_long_chain_of_calls_settles() {
+        let mut source = String::from(
+            "module grow\n\nimport { print } from std.console\n\n\
+             fn f0(s: String & Length(0, 4)): String { s + \"x\" }\n",
+        );
+
+        for n in 1..=20 {
+            source.push_str(&format!(
+                "fn f{n}(s: String & Length(0, 4)): String {{ f{}(s) + \"x\" }}\n",
+                n - 1
+            ));
+        }
+
+        source.push_str("\n@io\nfn run() {\n  print(f20(\"ab\"))\n}\n");
+
+        assert_eq!(build(&source), Ok(()));
     }
 }

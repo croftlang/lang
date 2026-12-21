@@ -125,6 +125,7 @@ impl<'a> Checker<'a> {
         }
 
         self.facts.constant_order = self.constant_order(&nodes);
+        self.facts.call_depth = call_depth(&nodes);
         (self.facts.through, self.facts.chain_lists) = self.through_calls();
     }
 
@@ -517,6 +518,53 @@ impl<'a> Checker<'a> {
 }
 
 /// Adds `found` to `steps` unless it's there already.
+/// The most declarations in `nodes` one leads through, one after
+/// another, itself included. A step back into a circle counts nothing
+/// more, since circles are reported on their own.
+fn call_depth(nodes: &HashMap<Declaration, Node>) -> usize {
+    let mut depths: HashMap<&Declaration, usize> = HashMap::new();
+    let mut deepest = 0;
+
+    for start in nodes.keys() {
+        deepest = deepest.max(depth_from(start, nodes, &mut depths, &mut HashSet::new()));
+    }
+
+    deepest
+}
+
+/// The most declarations `at` leads through, as `call_depth` counts them,
+/// remembering each one worked out in `depths`. `on_the_way` holds those
+/// being worked out, so a circle ends there.
+fn depth_from<'n>(
+    at: &'n Declaration,
+    nodes: &'n HashMap<Declaration, Node>,
+    depths: &mut HashMap<&'n Declaration, usize>,
+    on_the_way: &mut HashSet<&'n Declaration>,
+) -> usize {
+    if let Some(depth) = depths.get(at) {
+        return *depth;
+    }
+
+    let Some(node) = nodes.get(at) else {
+        return 0;
+    };
+
+    if !on_the_way.insert(at) {
+        return 0;
+    }
+
+    let mut deepest = 0;
+
+    for (next, _) in &node.steps {
+        deepest = deepest.max(depth_from(next, nodes, depths, on_the_way));
+    }
+
+    on_the_way.remove(at);
+    depths.insert(at, deepest + 1);
+
+    deepest + 1
+}
+
 pub(super) fn add_step(steps: &mut Vec<(Declaration, Step)>, found: Declaration, step: Step) {
     if !steps.iter().any(|(at, _)| *at == found) {
         steps.push((found, step));

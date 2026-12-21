@@ -75,6 +75,10 @@ pub struct Facts {
     /// each after the constants its value and constraints read, through
     /// any functions they call, and otherwise by context and name.
     pub constant_order: Vec<Resolved>,
+    /// The most declarations one call leads through, one after another,
+    /// such as 3 for `a` calling `b` calling `c`. Codegen works sizes out
+    /// in rounds, one more for each, so it waits this many before giving up.
+    pub call_depth: usize,
     /// Whether checking with the values in the code left a check to each
     /// target, because it failed on a constant some target sets. Each
     /// target then checks the program again with its own values, even one
