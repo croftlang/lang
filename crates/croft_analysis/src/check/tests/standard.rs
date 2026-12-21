@@ -1,15 +1,15 @@
-//! Standard contexts written in Croft, such as `Std.Files`.
+//! Standard modules written in Croft, such as `std.files`.
 
 use super::{assert_error, errors};
 
 const NOTES: &str = "module notes\n\
-     import { FileError, NotFound, read, write } from std.files\n\
+     import { FileError, NotFound, read, read_part, size, write } from std.files\n\
      @export\n@io\nfn run(): Result<Unit, FileError> = {\n\
          let data = read(\"notes.txt\", 4096)?\n\
          write(\"copy.txt\", data)\n\
      } \n\
      \n\
-     module program\nimport { run } from notes\nimport { FileError } from std.files\n fn run(): Result<Unit, FileError> = run() \n";
+     module program\nimport { run } from notes\nimport { FileError } from std.files\n@io\nfn main(): Result<Unit, FileError> = run()\n";
 
 #[test]
 fn joins_a_standard_context_when_it_is_imported() {
@@ -18,103 +18,109 @@ fn joins_a_standard_context_when_it_is_imported() {
 
 #[test]
 fn names_the_import_a_standard_name_needs() {
-    let source = NOTES.replace("import { Files, FileError, NotFound } from std.files", "");
+    let source = NOTES.replace("import { FileError, NotFound, read, read_part, size, write } from std.files\n", "");
 
     assert_eq!(
         errors(&source),
         [
             "`FileError` needs `import { FileError } from std.files`",
-            "`Files` needs `from std.files`: add `calls { Files } from std.files` as a `calls` of its own, or write its full name, `std.files.Files`",
         ]
+    );
+
+    let source = NOTES.replace("NotFound, read, ", "NotFound, ");
+
+    assert_eq!(
+        errors(&source),
+        ["`read` needs `import { read } from std.files`"]
     );
 }
 
 #[test]
 fn reports_a_name_a_standard_context_does_not_export() {
-    let source = NOTES.replace("NotFound }", "Missing }");
+    let source = NOTES.replace("NotFound, ", "Missing, ");
     assert_error(&source, "module `std.files` doesn't export `Missing`");
 }
 
-/// `Files.read` says the most it reads, which sizes its result, so a
+/// `read` says the most it reads, which sizes its result, so a
 /// number not known when the program is compiled is an error, as is one
 /// outside `Range(1, 65535)`. Leaving it out names it.
 #[test]
 fn reads_a_file_of_at_most_a_known_size() {
-    let read = |given: &str| NOTES.replace("let data = Files.read(\"notes.txt\", 4096)?", given);
+    let read = |given: &str| NOTES.replace("let data = read(\"notes.txt\", 4096)?", given);
 
-    let limit = "let limit = 512\nlet data = Files.read(\"notes.txt\", limit * 2)?";
+    let limit = "let limit = 512\nlet data = read(\"notes.txt\", limit * 2)?";
     assert_eq!(errors(&read(limit)), Vec::<String>::new());
 
     assert_error(
-        &read("let data = Files.read(\"notes.txt\")?"),
+        &read("let data = read(\"notes.txt\")?"),
         "`read` needs a value for `most`",
     );
 
     assert_error(
-        &read("let data = Files.read(\"notes.txt\", 70000)?"),
-        "`Files.read` is given `70000` for `most`, which breaks `Range(1, 65535)`",
+        &read("let data = read(\"notes.txt\", 70000)?"),
+        "`read` is given `70000` for `most`, which breaks `Range(1, 65535)`",
     );
 
-    let measured = "let first = Files.read(\"notes.txt\", 16)?\n\
-                    let data = Files.read(\"notes.txt\", first.length())?";
+    let measured = "let first = read(\"notes.txt\", 16)?\n\
+                    let data = read(\"notes.txt\", first.length())?";
 
     assert_error(
         &read(measured),
         "`most` must be known when the program is compiled, since it says how much room \
-         `Files.read` keeps for its result: use a number or a constant",
+         `read` keeps for its result: use a number or a constant",
     );
 }
 
-/// `Files.read_part` says how many bytes it reads, which sizes its result,
+/// `read_part` says how many bytes it reads, which sizes its result,
 /// so a length not known when the program is compiled is an error, as is
 /// one outside `Range(1, 65535)` or an offset below 0. The offset may be
 /// known only when it runs.
 #[test]
 fn reads_part_of_a_file_of_a_known_length() {
-    let read = |given: &str| NOTES.replace("let data = Files.read(\"notes.txt\", 4096)?", given);
+    let read = |given: &str| NOTES.replace("let data = read(\"notes.txt\", 4096)?", given);
 
-    let offset = "let size = Files.size(\"notes.txt\")?\n\
-                  let data = Files.read_part(\"notes.txt\", size - 16, 16)?";
+    let offset = "let total = size(\"notes.txt\")?\n\
+                  let data = read_part(\"notes.txt\", total - 16, 16)?";
     assert_eq!(errors(&read(offset)), Vec::<String>::new());
 
     assert_error(
-        &read("let data = Files.read_part(\"notes.txt\", 0, 0)?"),
-        "`Files.read_part` is given `0` for `length`, which breaks `Range(1, 65535)`",
+        &read("let data = read_part(\"notes.txt\", 0, 0)?"),
+        "`read_part` is given `0` for `length`, which breaks `Range(1, 65535)`",
     );
 
     assert_error(
-        &read("let data = Files.read_part(\"notes.txt\", -1, 16)?"),
-        "`Files.read_part` is given `-1` for `offset`, which breaks `Range(0, 2147483647)`",
+        &read("let data = read_part(\"notes.txt\", -1, 16)?"),
+        "`read_part` is given `-1` for `offset`, which breaks `Range(0, 2147483647)`",
     );
 
-    let measured = "let size = Files.size(\"notes.txt\")?\n\
-                    let data = Files.read_part(\"notes.txt\", 0, size)?";
+    let measured = "let total = size(\"notes.txt\")?\n\
+                    let data = read_part(\"notes.txt\", 0, total)?";
 
     assert_error(
         &read(measured),
         "`length` must be known when the program is compiled, since it says how much room \
-         `Files.read_part` keeps for its result: use a number or a constant",
+         `read_part` keeps for its result: use a number or a constant",
     );
 }
 
-/// A game rolling a die through Std.Random, with `roll` in its body.
+/// A game rolling a die through std.random, with `roll` in its body.
 fn dice(roll: &str) -> String {
     format!(
         "module dice\n\
-         \n\
+         import {{ between }} from std.random\n\
          @export\n@io\nfn run(sides: Int): Int = {{\n{roll}\n}} \n\
          \n\
-         module program\nimport {{ run }} from dice\n fn run(): Unit = {{\nrun(6)\nUnit\n}} \n"
+         module program\nimport {{ run }} from dice\n@io\nfn main(): Unit = {{\nrun(6)\nUnit\n}}\n"
     )
 }
 
 #[test]
 fn joins_std_random_when_it_is_imported() {
     assert_eq!(
-        errors(&dice("Random.between(1, sides)")),
+        errors(&dice("between(1, sides)")),
         Vec::<String>::new()
     );
-    assert_eq!(errors(&dice("Random.between(4, 4)")), Vec::<String>::new());
+    assert_eq!(errors(&dice("between(4, 4)")), Vec::<String>::new());
 }
 
 /// `low <= high` is the caller's to keep, so known numbers that break it
@@ -122,17 +128,17 @@ fn joins_std_random_when_it_is_imported() {
 #[test]
 fn reports_a_known_low_above_high() {
     assert_error(
-        &dice("Random.between(6, 1)"),
-        "`Random.between(6, 1)` breaks `low <= high`",
+        &dice("between(6, 1)"),
+        "`between(6, 1)` breaks `low <= high`",
     );
 
     assert_error(
-        &dice("let low = 7\nRandom.between(low, 6)"),
-        "`Random.between(7, 6)` breaks `low <= high`",
+        &dice("let low = 7\nbetween(low, 6)"),
+        "`between(7, 6)` breaks `low <= high`",
     );
 
     assert_eq!(
-        errors(&dice("Random.between(sides, 1)")),
+        errors(&dice("between(sides, 1)")),
         Vec::<String>::new()
     );
 }
@@ -144,7 +150,7 @@ fn calendar(date: &str) -> String {
          import {{ Date }} from std.time\n\
          @export\nfn due(): Date = {date}\n\
          \n\
-         module program\nimport {{ due }} from calendar\n fn run(): Unit = {{\ndue()\nUnit\n}} \n"
+         module program\nimport {{ due }} from calendar\nfn run(): Unit = {{\ndue()\nUnit\n}} \n"
     )
 }
 
@@ -210,7 +216,7 @@ fn games(year: &str) -> String {
          value Games {{\n year: Int where LeapYear\n opening: Date where DayInMonth\n}}\n\
          @export\nfn held(): Games = Games {{ year: {year}, opening: Date {{ year: 2024, month: 7, day: 26 }} }}\n\
          \n\
-         module program\nimport {{ held }} from calendar\n fn run(): Unit = {{\nheld()\nUnit\n}} \n"
+         module program\nimport {{ held }} from calendar\nfn run(): Unit = {{\nheld()\nUnit\n}} \n"
     )
 }
 

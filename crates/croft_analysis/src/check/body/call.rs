@@ -143,7 +143,29 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 return ty;
             }
 
-            self.report_unknown_path(&path);
+            // A standard module's function, such as `read`, needs importing.
+            let standard = (path.segments.len() == 1)
+                .then(|| crate::standard::standard_context_exporting(&name))
+                .flatten();
+
+            // Imported under another name, it's called by that name.
+            let renamed = (self.scope.context.imports.iter())
+                .flat_map(|import| &import.names)
+                .find(|imported| imported.alias.is_some() && imported.path.text() == name)
+                .map(|imported| imported.local_name());
+
+            match (renamed, standard) {
+                (Some(local), _) => {
+                    let message = format!("`{name}` is imported as `{local}`, so call it `{local}`");
+                    self.error(message, callee.span);
+                }
+                (None, Some(module)) => {
+                    let message = format!("`{name}` needs `import {{ {name} }} from {module}`");
+                    self.error(message, callee.span);
+                }
+                (None, None) => self.report_unknown_path(&path),
+            }
+
             return Type::Unknown;
         };
 

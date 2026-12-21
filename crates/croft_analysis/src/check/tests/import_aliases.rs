@@ -2,8 +2,8 @@
 
 use super::{assert_error, errors};
 
-/// A `Parsing` context exporting a service, an enum and an error, and a
-/// `Reading` context importing them with `imports` and running `body`.
+/// A `parsing` module exporting a function, an enum and an error, and a
+/// `reading` module importing them with `imports` and running `body`.
 fn reading(imports: &str, body: &str) -> String {
     format!(
         "module parsing\n\
@@ -17,16 +17,6 @@ fn reading(imports: &str, body: &str) -> String {
          {body}\n\
          "
     )
-}
-
-#[test]
-fn calls_a_service_imported_under_a_lowercase_name() {
-    let source = reading(
-        "Parser as parser",
-        "@io\nfn three(): Int = parser.count(\"abc\")",
-    );
-
-    assert_eq!(errors(&source), Vec::<String>::new());
 }
 
 #[test]
@@ -56,21 +46,11 @@ fn uses_an_error_imported_under_a_lowercase_name() {
 #[test]
 fn reads_a_local_before_a_term_of_the_same_name() {
     let source = reading(
-        "Parser as parser",
-        "fn size(): Int = {\n let parser = \"abc\"\n parser.length()\n}",
+        "count as tally",
+        "fn size(): Int = {\n let tally = \"abc\"\n tally.length()\n}",
     );
 
     assert_eq!(errors(&source), Vec::<String>::new());
-}
-
-#[test]
-fn still_says_a_lowercase_service_name_alone_is_no_value() {
-    let source = reading(
-        "Parser as parser",
-        "@io\nfn copy(): Int = {\nlet held = parser\n3\n}",
-    );
-
-    assert_error(&source, "`parser` is a service, not a value");
 }
 
 #[test]

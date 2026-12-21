@@ -118,6 +118,21 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
     /// `set`: the body would read the new name, so the field is hidden while
     /// `set` still changes it. `what` says what the name is ("parameter").
     pub(super) fn check_hides_field(&mut self, name: &str, span: Span, what: &str) {
+        let context = self.scope.context;
+
+        // A module's `let mut` is read and changed by its plain name too.
+        if (context.consts.iter()).any(|value| value.mutable && value.name.name == name) {
+            let message = format!(
+                "module `{module}` has a `let mut` named `{name}`, so in this function `{name}` \
+                 would mean the {what} and the module's `{name}` couldn't be read: give the \
+                 {what} a different name",
+                module = context.name.name
+            );
+
+            self.error(message, span);
+            return;
+        }
+
         let BodyKind::Adapter(adapter) = self.kind else {
             return;
         };

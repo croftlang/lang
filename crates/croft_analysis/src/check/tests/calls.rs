@@ -48,7 +48,7 @@ fn calls_a_port_by_its_own_name_or_in_full() {
 fn names_the_name_an_import_gives_a_port() {
     let renamed = game("import { print as say } from std.console", "print(\"hi\")");
 
-    assert_eq!(renamed, ["can't find `print` here"]);
+    assert_eq!(renamed, ["`print` is imported as `say`, so call it `say`"]);
 }
 
 #[test]
@@ -80,7 +80,7 @@ fn uses_a_name_given_with_as_in_place_of_the_declared_one() {
 
     let declared = scoring.replace("= welcome()", "= greet()");
     let found = check_files(&[DUNGEON, &declared]).err().unwrap();
-    assert_eq!(found, ["can't find `greet` here"]);
+    assert_eq!(found, ["`greet` is imported as `welcome`, so call it `welcome`"]);
 }
 
 #[test]
