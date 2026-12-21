@@ -1,5 +1,8 @@
 [package]
 name = "written_files"
 
+[target.test]
+main = "Notes.Write.run"
+
 [target.test.adapters]
 Files = "StdioFiles"

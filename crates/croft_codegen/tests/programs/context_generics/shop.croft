@@ -43,12 +43,18 @@ context Shop {
     fn secret(): Int = first_or([Secret { n: 7 }], Secret { n: 0 }).n
 }
 
-domain Program {
-    contexts { Shop uses Maths }
+context Program {
     import { total, boxed, secret } from Shop
-    calls { Console }
-} = {
-    Console.print(total().to_string())
-    Console.print(boxed().to_string())
-    Console.print(secret().to_string())
+
+    service Start {
+        export { run }
+
+        fn run(): Unit {
+            calls { Console }
+        } = {
+            Console.print(total().to_string())
+            Console.print(boxed().to_string())
+            Console.print(secret().to_string())
+        }
+    }
 }

@@ -61,8 +61,3 @@ context Splitting {
     }
   }
 }
-
-domain Program {
-  contexts { Splitting }
-  import { Check } from Splitting
-} = Check.run()?

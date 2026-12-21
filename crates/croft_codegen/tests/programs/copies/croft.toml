@@ -1,5 +1,8 @@
 [package]
 name = "copies"
 
+[target.test]
+main = "Site.Build.run"
+
 [target.test.adapters]
 Files = "StdioFiles"

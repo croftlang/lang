@@ -24,8 +24,3 @@ context Headers {
     }
   }
 }
-
-domain Program {
-  contexts { Headers }
-  import { Show } from Headers
-} = Show.run()?

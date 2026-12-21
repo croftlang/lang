@@ -19,8 +19,3 @@ context Copies {
     }
   }
 }
-
-domain Program {
-  contexts { Copies }
-  import { Copy } from Copies
-} = Copy.run()?

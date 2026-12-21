@@ -32,8 +32,3 @@ context Echo {
         }
     }
 }
-
-domain Program {
-    contexts { Echo }
-    import { Repeat } from Echo
-} = Repeat.run()

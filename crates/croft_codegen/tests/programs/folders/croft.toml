@@ -1,5 +1,8 @@
 [package]
 name = "folders"
 
+[target.test]
+main = "Pages.Show.run"
+
 [target.test.adapters]
 Files = "StdioFiles"

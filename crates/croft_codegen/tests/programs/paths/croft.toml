@@ -3,6 +3,7 @@ name = "paths"
 
 # Room in each string for a path longer than StdioFiles can pass on.
 [target.test]
+main = "Paths.Write.run"
 strings_length = 300
 
 [target.test.adapters]

@@ -51,8 +51,3 @@ context Notes {
         }
     }
 }
-
-domain Program {
-    contexts { Notes }
-    import { Check } from Notes
-} = Check.run()?

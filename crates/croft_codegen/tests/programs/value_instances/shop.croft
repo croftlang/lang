@@ -1,7 +1,7 @@
-// Generic values used from other contexts and the domain body. Each instance
-// is made once, in the context that declares the template, so its fields and
-// constraints use that context's own names, and `Pair<Int, Int>` is the same
-// type wherever it's named.
+// Generic values used from other contexts and the service the program
+// starts at. Each instance is made once, in the context that declares the
+// template, so its fields and constraints use that context's own names, and
+// `Pair<Int, Int>` is the same type wherever it's named.
 context Front {
     export { Pair, Box, made }
 
@@ -60,21 +60,23 @@ context Back {
     }
 }
 
-domain Program {
-    contexts {
-        Middle uses Front
-        Back uses Middle
-        Back uses Front
-    }
+context Program {
     import { Pair, made } from Front
     import { swap } from Middle
     import { total, counted, secret, nested } from Back
-    calls { Console }
-} = {
-    Console.print(total().to_string())
-    Console.print(counted().to_string())
-    Console.print(secret().to_string())
-    Console.print(nested().to_string())
-    let pair: Pair<Int, Int> = swap(made())
-    Console.print(pair.first.to_string())
+
+    service Start {
+        export { run }
+
+        fn run(): Unit {
+            calls { Console }
+        } = {
+            Console.print(total().to_string())
+            Console.print(counted().to_string())
+            Console.print(secret().to_string())
+            Console.print(nested().to_string())
+            let pair: Pair<Int, Int> = swap(made())
+            Console.print(pair.first.to_string())
+        }
+    }
 }
