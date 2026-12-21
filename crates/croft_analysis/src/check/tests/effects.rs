@@ -259,3 +259,19 @@ fn an_enum_with_its_own_variants_is_not_taken_for_another_enum() {
         "`ShopError` doesn't include `StoreError`, so it can't be passed up here",
     );
 }
+
+#[test]
+fn calls_a_port_inside_a_constraints_arguments() {
+    let function = "import { arguments } from std.console\n\n\
+                    @io\nfn run(): Int = {\n\
+                    let most: Int where AtLeast(arguments().length()) = 40\n\
+                    let mut total = 0\n\
+                    loop (let i where Range(0, arguments().length())) {\n\
+                    total = total + i\n\
+                    }\n\
+                    most + total\n\
+                    }\n\
+                    constraint AtLeast(number: Int, low: Int) = number >= low";
+
+    assert_eq!(errors(&game(function)), Vec::<String>::new());
+}

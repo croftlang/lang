@@ -196,7 +196,76 @@ fn call_ports_in(value: &mut Expr, visible: &Visible, calls: &mut Vec<CalledPort
         }
     }
 
+    for constraint in constraints_in(value) {
+        for argument in constraint.arguments.iter_mut().chain(&mut constraint.error) {
+            call_ports_in(argument, visible, calls, ids);
+        }
+    }
+
     for child in value.children_mut() {
         call_ports_in(child, visible, calls, ids);
+    }
+}
+
+/// The constraints written directly in `value`: those of each `let` in a
+/// block, its type's included, and those of a counted loop's counter. Their
+/// arguments may call ports too: `AtLeast(arguments().length())`.
+fn constraints_in(value: &mut Expr) -> Vec<&mut ConstraintUse> {
+    match &mut value.kind {
+        ExprKind::Loop(Some(counter), _) => counter.constraints.iter_mut().collect(),
+        ExprKind::Block(statements) => {
+            let mut constraints = Vec::new();
+
+            for statement in statements {
+                if let Statement::Let {
+                    ty,
+                    constraints: own,
+                    ..
+                } = statement
+                {
+                    constraints.extend(own.iter_mut());
+
+                    if let Some(ty) = ty {
+                        constraints.extend(type_constraints(ty));
+                    }
+                }
+            }
+
+            constraints
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// The constraints on a written type's arguments, however deep:
+/// `List<Int where AtLeast(low)>`.
+fn type_constraints(ty: &mut TypeExpr) -> Vec<&mut ConstraintUse> {
+    let mut constraints = Vec::new();
+
+    for argument in &mut ty.arguments {
+        argument_constraints(argument, &mut constraints);
+    }
+
+    constraints
+}
+
+/// Adds the constraint on the type argument `argument` and those inside it
+/// to `constraints`.
+fn argument_constraints<'a>(
+    argument: &'a mut TypeExpr,
+    constraints: &mut Vec<&'a mut ConstraintUse>,
+) {
+    let TypeExpr {
+        constraint,
+        arguments,
+        ..
+    } = argument;
+
+    if let Some(constraint) = constraint {
+        constraints.push(&mut **constraint);
+    }
+
+    for inner in arguments {
+        argument_constraints(inner, constraints);
     }
 }
