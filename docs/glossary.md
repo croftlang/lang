@@ -545,11 +545,13 @@ each turn with nothing to stop it growing. Then the `let mut` needs a
 A list, map or set is sized from its values in the same way, and nothing
 else: no setting or other list in the program gives it room. When nothing
 says how many items it can get, as for one that `fold` builds up, or a map
-that `set` adds to, it needs a `Length` too. One on any value of the same
-type is enough, since lists of the same items share their room. Without
-one, `croft check` names the `let` or the result that keeps it and shows
-where the `Length` goes: `let totals: Map<String, Int> & Length(0, 100) =
-...`.
+that `set` adds to, it needs a `Length` of its own. It's written on the
+`let`, the result or the field the value goes into, or on the `let mut` it's
+given to again. A `Length` on some other value of the same type doesn't
+count. Without one, `croft check` names the `let` or the result that keeps
+it and shows where the `Length` goes: `let totals: Map<String, Int> &
+Length(0, 100) = ...`. A value built up inside a longer line, such as
+`scores.set("ann", 3).length()`, goes in a `let` with a `Length` first.
 
 A map or set with room for more than 32 entries also keeps a hash index
 beside them, from 2 to 8 bytes for each entry it has room for, so finding a
