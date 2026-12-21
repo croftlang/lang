@@ -1,10 +1,10 @@
-//! The C a target builds for the adapters it binds: each `[adapter.<name>]`
-//! table, the project's own and its packages', whose adapter the target
-//! binds in `croft.toml`. A table for an adapter the target doesn't bind is
-//! left out, so a desktop build can link libpq while a Spectrum build of
-//! the same program never sees it. An adapter's table can also have a
-//! table for each machine, `[adapter.<name>.<machine>]`, whose C a target
-//! builds only when its `machine` is that one.
+//! The C a target builds for the adapter modules it lists: each
+//! `[adapter.<module>]` table, the project's own and its packages', whose
+//! module the target lists in `croft.toml`. A table for a module the target
+//! doesn't list is left out, so a desktop build can link libpq while a
+//! Spectrum build of the same program never sees it. A module's table can
+//! also have a table for each machine, `[adapter.<module>.<machine>]`, whose
+//! C a target builds only when its `machine` is that one.
 
 use std::path::{Path, PathBuf};
 
@@ -14,7 +14,7 @@ use croft_syntax::ast::Identifier;
 
 use crate::project::Project;
 
-/// The C the bound adapters need on one target.
+/// The C the listed adapter modules need on one target.
 #[derive(Debug, Default)]
 pub struct AdapterC {
     /// Each native file, and the name it's copied to beside the generated
@@ -27,7 +27,7 @@ pub struct AdapterC {
     pub libraries: Vec<String>,
 }
 
-/// The C for the adapters `target` binds, from the tables in the project's
+/// The C for the adapter modules `target` lists, from the tables in the project's
 /// croft.toml and its packages'. Fails when two native files would be
 /// copied to one name, or one would replace a file Croft writes.
 pub fn adapter_c(
@@ -35,7 +35,7 @@ pub fn adapter_c(
     program: &Program,
     target: &TargetConfig,
 ) -> Result<AdapterC, String> {
-    let bound = bound_adapters(program, target);
+    let listed = adapter_modules(program, target);
     let mut needed = AdapterC::default();
 
     let Some(manifest) = program.manifest.as_ref() else {
@@ -54,11 +54,18 @@ pub fn adapter_c(
     });
 
     for (prefix, package_name, folder, table) in own_tables.chain(package_tables) {
-        let binds = (bound.iter()).any(|(context, adapter)| {
-            *adapter == table.name.name && program.contexts[context].package() == prefix
+        // A table is named for its module as the package writes it, without
+        // the package's name in front.
+        let lists = (listed.iter()).any(|module| {
+            let package = program.contexts[module].package();
+            let own_name = (package.and_then(|p| module.strip_prefix(p)))
+                .and_then(|rest| rest.strip_prefix('.'))
+                .unwrap_or(module);
+
+            own_name == table.name.name && package == prefix
         });
 
-        if !binds {
+        if !lists {
             continue;
         }
 
@@ -93,21 +100,14 @@ pub fn adapter_c(
     Ok(needed)
 }
 
-/// Each adapter in the modules `target` lists, as its module and name.
-fn bound_adapters(program: &Program, target: &TargetConfig) -> Vec<(String, String)> {
-    let mut bound = Vec::new();
-
-    for module in &target.adapters {
-        let Some(declared) = program.contexts.get(&module.name) else {
-            continue;
-        };
-
-        for adapter in &declared.adapters {
-            bound.push((module.name.clone(), adapter.name.name.clone()));
-        }
-    }
-
-    bound
+/// The modules `target` lists that hold adapters.
+fn adapter_modules(program: &Program, target: &TargetConfig) -> Vec<String> {
+    (target.adapters.iter())
+        .filter(|module| {
+            (program.contexts.get(&module.name)).is_some_and(|m| !m.adapters.is_empty())
+        })
+        .map(|module| module.name.clone())
+        .collect()
 }
 
 /// Adds a native file to copy as `copy_as`, unless the same file is there
