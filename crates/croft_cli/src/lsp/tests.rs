@@ -762,8 +762,8 @@ fn shows_nothing_outside_a_call() {
     assert_eq!(signature_at("let t = (1 + |"), None);
 }
 
-/// A name in `export { ... }` is shown as the declaration it exports, and
-/// goes to it, as a name in `import { ... }` does.
+/// A declaration written with `@export` shows itself on hover, and a name
+/// that uses it goes to it.
 #[test]
 fn an_exported_name_shows_and_goes_to_its_declaration() {
     let (session, path) = checked("snake/grid.croft", None);

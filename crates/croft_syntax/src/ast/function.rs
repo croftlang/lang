@@ -40,9 +40,8 @@ pub struct FunctionDecl {
 pub struct ServiceDecl {
     pub doc: Vec<String>,
     pub name: Identifier,
-    /// The operations this part lets other services call: `export { play,
-    /// start }`, anywhere among the operations. Lists written more than once,
-    /// here or in other parts of the service, join.
+    /// The operations this part lets other services call: those written
+    /// with `@export` above them.
     pub exports: Vec<Identifier>,
     /// The ports this part's operations call when they don't list their own:
     /// `calls { Rooms, Screen }`, anywhere among the operations. Lists
