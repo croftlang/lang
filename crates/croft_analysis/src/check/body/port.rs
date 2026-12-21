@@ -69,9 +69,16 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
         let names: Vec<&Identifier> = declared.iter().map(|p| &p.name).collect();
 
+        // A port function is a port with itself as its one operation, and
+        // it's called by its own name.
+        let callee = match port.name == method.name {
+            true => method.name.clone(),
+            false => format!("{}.{}", port.name, method.name),
+        };
+
         let owner = Resolved {
             context: port.context.clone(),
-            name: format!("{}.{}", port.name, method.name),
+            name: callee.clone(),
             kind: SymbolKind::Operation,
         };
 
@@ -79,12 +86,6 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         self.note_argument_names(arguments, &names, &parameters, owner, kind);
 
         let constraints = Self::parameter_constraints(declared);
-        // A port function is a port with itself as its one operation, and
-        // it's called by its own name.
-        let callee = match port.name == method.name {
-            true => method.name.clone(),
-            false => format!("{}.{}", port.name, method.name),
-        };
         self.check_known_arguments(arguments, &constraints, &scope, &callee);
         self.check_known_contract(operation, &scope, arguments, &callee, method.span);
         self.note_result_length(port, operation, arguments, &callee);

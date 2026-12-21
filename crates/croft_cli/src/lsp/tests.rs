@@ -647,7 +647,7 @@ fn completes_built_in_methods_with_their_signature_and_doc() {
 
 #[test]
 fn completes_after_a_method_that_takes_nothing() {
-    let offered = completions("let key = Controls.pressed()", "game.snake.body.first().");
+    let offered = completions("let key = pressed()", "game.snake.body.first().");
 
     for name in ["is_some", "map", "unwrap_or"] {
         assert!(offered.iter().any(|o| o == name), "{name} in {offered:?}");
@@ -797,10 +797,10 @@ impl Drop for ScratchFolder {
 /// and each one shows what it names.
 #[test]
 fn a_header_line_shows_what_it_names() {
-    let (session, path) = checked("platform/terminal.croft", None);
+    let (session, path) = checked("platform/text_screen.croft", None);
     let state = session.project_for(&path).expect("checked");
 
-    let hover = hover_at(state, &path, "module platform", "platform");
+    let hover = hover_at(state, &path, "module text_screen", "text_screen");
     assert!(hover.contains("*A module*"), "{hover}");
 
     let (session, folder) = scratch(
@@ -816,32 +816,29 @@ fn a_header_line_shows_what_it_names() {
 
     let path = folder.0.join("more.croft");
     let state = session.project_for(&path).expect("checked");
-    let hover = hover_at(state, &path, "", "Counter");
-    assert!(hover.contains("fn two(): Int"), "{hover}");
-    assert!(hover.contains("Counts."), "{hover}");
 
     let hover = hover_at(state, &path, "module ledger", "ledger");
     assert!(hover.contains("*A module*"), "{hover}");
 }
 
-/// An adapter written as a header line, and split across files, shows all
-/// of itself from any part, and each part's header line goes to the first.
+/// A module of adapters split across files shows as a module from any
+/// part, and its `let mut` goes to the file it's in.
 #[test]
-fn a_split_adapter_shows_every_part() {
+fn a_split_module_of_adapters_shows_every_part() {
     let (session, folder) = scratch(
-        "adapter-header-line",
+        "adapter-module",
         &[
             (
                 "clock.croft",
-                "module time\n\n@port\nfn now(): Int\n\n@port\nfn later(): Int\n",
+                "module time\n\n@export\n@port\nfn now(): Int\n\n@export\n@port\nfn later(): Int\n",
             ),
             (
                 "fixed.croft",
-                "module time\n\n// Always the same time.\nmodule frozen\n\nimport { Time } from std.time\n\nlet mut start: Int = 3\n\n@adapter(std.time.now)\nfn now(): Time = start\n",
+                "// Always the same time.\nmodule frozen\n\nlet mut start: Int = 3\n\n@adapter(time.now)\nfn now(): Int = start\n",
             ),
             (
                 "more.croft",
-                "module time\nmodule frozen\n\n@adapter(std.time.later)\nfn later(): Int = start + 1\n",
+                "module frozen\n\n@adapter(time.later)\nfn later(): Int = start + 1\n",
             ),
         ],
     );
@@ -854,18 +851,8 @@ fn a_split_adapter_shows_every_part() {
         state.analysis.diagnostics
     );
 
-    let hover = hover_at(state, &path, "adapter Frozen", "Frozen");
-
-    let outline = "module frozen\n\nimport { Time } from std.time\n\nlet mut start: Int = 3\n\n@adapter(std.time.now)\nfn now(): Time\n\n@adapter(std.time.later)\nfn later(): Int\n";
-    assert!(hover.contains(outline), "{hover}");
-    assert!(hover.contains("Always the same time."), "{hover}");
-    assert!(hover.contains("*An adapter in `time`*"), "{hover}");
-
-    let file = definition_file(state, &path, "adapter Frozen", "Frozen");
-    assert!(file.ends_with("fixed.croft"), "{file:?}");
-
-    let file = definition_file(state, &path, "module frozen\n\n", "Clock");
-    assert!(file.ends_with("clock.croft"), "{file:?}");
+    let hover = hover_at(state, &path, "module frozen", "frozen");
+    assert!(hover.contains("*A module*"), "{hover}");
 
     let hover = hover_at(state, &path, "start + 1", "start");
     assert!(hover.contains("start: Int"), "{hover}");
@@ -959,9 +946,9 @@ fn a_standard_import_shows_what_it_provides() {
 /// import each show what they name.
 #[test]
 fn set_targets_and_aliases_show_what_they_name() {
-    let tally = "module ledger\n\n    // Keeps a total.\n    @export\n    @port\n        fn add(n: Int): Int\n\n    fn total(): Int = {\n        let mut sum: Int = 0\n        sum = add(1)\n        sum\n    }\n";
+    let tally = "module ledger\n\n// Keeps a total.\n@export\n@port\nfn add(n: Int): Int\n\n@io\nfn total(): Int = {\n  let mut sum: Int = 0\n  sum = add(1)\n  sum\n}\n";
 
-    let checks = "module checks\n    import { Counter as counter } from ledger\n";
+    let checks = "module checks\nimport { add as tally } from ledger\n";
 
     let (session, folder) = scratch(
         "aliases",
@@ -970,16 +957,13 @@ fn set_targets_and_aliases_show_what_they_name() {
     let path = folder.0.join("ledger.croft");
     let state = session.project_for(&path).expect("checked");
 
-    let hover = hover_at(state, &path, "set sum", "sum");
+    let hover = hover_at(state, &path, "  sum = add(1)", "sum");
     assert!(hover.contains("sum: Int"), "{hover}");
 
-    let hover = hover_at(state, &path, "calls { Tally as tally }", "tally");
-    assert!(hover.contains("port Tally"), "{hover}");
-    assert!(hover.contains("Keeps a total."), "{hover}");
-
     let path = folder.0.join("checks.croft");
-    let hover = hover_at(state, &path, "Counter as counter", "counter");
-    assert!(hover.contains(""), "{hover}");
+    let hover = hover_at(state, &path, "add as tally", "tally");
+    assert!(hover.contains("fn add(n: Int): Int"), "{hover}");
+    assert!(hover.contains("Keeps a total."), "{hover}");
 }
 
 /// A Clinic project with an enum whose variant has fields, an error with
@@ -1178,15 +1162,15 @@ fn a_named_argument_to_a_function_or_port_shows_its_parameter() {
 fn grow(count: Int, by: Int): Int = count + by
 
 @io
-fn run(): Int {
-} = {
+fn run(): Int = {
     let grown = grow(count: 1, by: 2)
     add(amount: grown)
 }
-module counting_tally
-\n@adapter(ledger.add)\nfn add(amount: Int): Int = amount\n";
+";
+    let tally = "module counting_tally\n\n@adapter(ledger.add)\nfn add(amount: Int): Int = amount\n";
 
-    let (session, folder) = scratch("function-arguments", &[("ledger.croft", source)]);
+    let files = [("ledger.croft", source), ("tally.croft", tally)];
+    let (session, folder) = scratch("function-arguments", &files);
     let path = folder.0.join("ledger.croft");
     let state = session.project_for(&path).expect("checked");
     assert!(state.diagnostics.is_empty(), "{:?}", state.diagnostics);
@@ -1198,10 +1182,10 @@ module counting_tally
         "{hover}"
     );
 
-    let hover = hover_at(state, &path, "Tally.add(amount: grown)", "amount:");
+    let hover = hover_at(state, &path, "add(amount: grown)", "amount:");
     assert!(hover.contains("```croft\namount: Int\n```"), "{hover}");
     assert!(
-        hover.contains("*A parameter of `Tally.add` in `ledger`*"),
+        hover.contains("*A parameter of `add` in `ledger`*"),
         "{hover}"
     );
 }
@@ -1241,7 +1225,7 @@ fn one(): Int = 1
 
     let checks = "module checks
 
-import { Counter } from ledger
+import { one } from ledger
 
 fn missing(): Result<Int, std.files.FileError> = Err(std.files.FileError.NotFound)
 
@@ -1251,7 +1235,7 @@ fn code(error: std.files.FileError): Int = match error {
 }
 
 @io
-fn sum(): Int = ledger.Counter.one()
+fn sum(): Int = ledger.one() + one()
 
 fn priced(): std.collections.Map<String, std.numbers.Decimal<2>> = [\"tea\": 1.25]
 ";
@@ -1264,14 +1248,14 @@ fn priced(): std.collections.Map<String, std.numbers.Decimal<2>> = [\"tea\": 1.2
     let state = session.project_for(&path).expect("checked");
     assert!(state.diagnostics.is_empty(), "{:?}", state.diagnostics);
 
-    let line = "    fn sum(): Int = ledger.Counter.one()";
+    let line = "fn sum(): Int = ledger.one() + one()";
     let hover = hover_at(state, &path, line, "ledger");
     assert!(hover.contains("*A module*"), "{hover}");
     let file = definition_file(state, &path, line, "ledger");
     assert!(file.ends_with("ledger.croft"), "{file:?}");
 
-    let hover = hover_at(state, &path, line, "Counter");
-    assert!(hover.contains(""), "{hover}");
+    let hover = hover_at(state, &path, line, "one()");
+    assert!(hover.contains("fn one(): Int"), "{hover}");
 
     let line = "    std.files.FileError.NotFound -> 1";
     let hover = hover_at(state, &path, line, "std");
@@ -1350,7 +1334,7 @@ fn port_operations_and_parameters_where_they_are_declared() {
     );
     assert!(hover.contains("Finds a shelf."), "{hover}");
     assert!(
-        hover.contains("*An operation of `Shelves` in `shop`*"),
+        hover.contains("*A port in `shop`*"),
         "{hover}"
     );
 
@@ -1382,7 +1366,7 @@ fn calls_from_and_contract_names_show_what_they_name() {
     let state = session.project_for(&path).expect("checked");
 
     let hover = hover_at(state, &path, "} from std.files", "std");
-    assert!(hover.contains("Files"), "{hover}");
+    assert!(hover.contains("FileError"), "{hover}");
     assert!(hover.contains("*A standard module*"), "{hover}");
 
     let hover = hover_at(state, &clinic, "mg where Overdose(4000)", "mg");
@@ -1415,9 +1399,9 @@ fn debug_shows_what_it_does() {
 /// `desktop` nor `atari_st` names a compiler, so both are laid out as this
 /// machine, while z88dk gives `spectrum_48k` 2-byte pointers.
 const TARGETS: &str = "[package]\nname = \"notes\"\nversion = \"0.1.0\"\n\n\
-                       [target.desktop]\nmain = \"Start.run\"\nstrings_length = 64\n\n\
-                       [target.atari_st]\nmain = \"Start.run\"\nstrings_length = 64\n\n\
-                       [target.spectrum_48k]\nmain = \"Start.run\"\ncc = \"zcc +zx\"\n";
+                       [target.desktop]\nmain = \"notes.run\"\nstrings_length = 64\n\n\
+                       [target.atari_st]\nmain = \"notes.run\"\nstrings_length = 64\n\n\
+                       [target.spectrum_48k]\nmain = \"notes.run\"\ncc = \"zcc +zx\"\n";
 
 /// A program with sized fields, `let`s, parameters and results.
 const NOTES: &str = "module notes\n\nimport { print } from std.console
@@ -1433,8 +1417,7 @@ value Note {
 @export\nfn shout(words: String): String = words + \"!\"
 
 @io
-fn run(): Unit {
-} = {
+fn run(): Unit = {
   let greeting = \"Good evening\"
   let mut names: List<String> where Length(0, 12) = []
   names = names.add(greeting)
@@ -1589,7 +1572,7 @@ fn lets_parameters_and_results_show_their_sizes() {
 #[test]
 fn a_desktop_is_sized_with_its_compilers_pointers() {
     let manifest = "[package]\nname = \"notes\"\nversion = \"0.1.0\"\n\n\
-                    [target.desktop]\nmain = \"Start.run\"\n";
+                    [target.desktop]\nmain = \"notes.run\"\n";
     let (session, folder) = scratch(
         "desktop-pointers",
         &[("notes.croft", NOTES), ("croft.toml", manifest)],
@@ -1712,8 +1695,8 @@ fn a_constant_shows_its_constraints() {
 /// Two targets with the same settings, so a size that's the same on both
 /// is given once, for every target.
 const TWO_TARGETS: &str = "[package]\nname = \"kinds\"\nversion = \"0.1.0\"\n\n\
-                           [target.desktop]\nmain = \"Start.run\"\npointer_size = 8\nalignment = 8\nadapters = [\"quiet_say\"]\n\n\
-                           [target.laptop]\nmain = \"Start.run\"\npointer_size = 8\nalignment = 8\nadapters = [\"quiet_say\"]\n";
+                           [target.desktop]\nmain = \"probe.run\"\npointer_size = 8\nalignment = 8\nadapters = [\"quiet_say\"]\n\n\
+                           [target.laptop]\nmain = \"probe.run\"\npointer_size = 8\nalignment = 8\nadapters = [\"quiet_say\"]\n";
 
 /// A program with a value of every kind a hover sizes: enums with and
 /// without fields, a value of one number, packed flags, a port and an adapter whose
@@ -1754,8 +1737,7 @@ value Crate {
 }
 
 @io
-fn run() {
-} = {
+fn run() = {
   let mut spot = Spot { x: 1, y: 2 }
   spot = spot with { x: 3 }
   let shape = Shape.Circle(4)
@@ -1767,14 +1749,19 @@ fn run() {
   tell()
 }
 
-@io\nfn tell() {
-} = print(\"x\")
+@io\nfn tell() = print(\"x\")
 module quiet_say\n\nimport { trim } from std.text
 import { Spot } from probe\n\n@adapter(probe.write)\nfn write(text: String where Length(0, 40)) = native quiet_write(text)\n\n@adapter(probe.go)\nfn go(direction: Int where Range(0, 3), at: Spot): Int = native quiet_go(direction, at)\n\n@adapter(probe.take)\nfn take(most: Int where Range(1, 100)): Bytes where Length(0, most) = native quiet_take(most)\n";
 
 /// The hover for `word` in `KINDS`, on the first line containing `line`.
 fn kinds_hover(name: &str, line: &str, word: &str) -> String {
-    let (session, folder) = scratch(name, &[("kinds.croft", KINDS), ("croft.toml", TWO_TARGETS)]);
+    let (kinds, adapters) = KINDS.split_at(KINDS.find("module quiet_say").expect("adapters"));
+    let files = [
+        ("kinds.croft", kinds),
+        ("quiet_say.croft", adapters),
+        ("croft.toml", TWO_TARGETS),
+    ];
+    let (session, folder) = scratch(name, &files);
     let path = folder.0.join("kinds.croft");
     let state = session.project_for(&path).expect("checked");
 
@@ -1785,12 +1772,8 @@ fn kinds_hover(name: &str, line: &str, word: &str) -> String {
 #[test]
 fn a_unit_result_shows_no_size() {
     for (line, word) in [
-        (
-            "import { print } from std.console\n\nprint(trimmed)",
-            "print",
-        ),
+        ("  print(trimmed)", "print"),
         ("fn write(text: String", "write"),
-        ("fn write(text)", "write"),
         ("fn tell()", "tell"),
         ("    tell()", "tell"),
     ] {
@@ -1799,20 +1782,20 @@ fn a_unit_result_shows_no_size() {
     }
 }
 
-/// An adapter's parameter written without a type shows what the port's
-/// parameter shows: the C function takes the port's types.
+/// An adapter's parameter shows what the port's parameter shows: the C
+/// function takes the port's types.
 #[test]
 fn an_adapter_parameter_shows_the_ports_size() {
-    let hover = kinds_hover("adapter-text", "fn write(text)", "text");
+    let hover = kinds_hover("adapter-text", "fn write(text: String where Length(0, 40)) = native", "text");
     assert!(
         hover.contains("up to 40 characters, borrowed (16 bytes), from your Length (every target)"),
         "{hover}"
     );
 
-    let hover = kinds_hover("adapter-number", "fn go(direction, at)", "direction");
+    let hover = kinds_hover("adapter-number", "Spot): Int = native quiet_go", "direction");
     assert!(hover.contains("4 bytes (every target)"), "{hover}");
 
-    let hover = kinds_hover("adapter-record", "fn go(direction, at)", "at");
+    let hover = kinds_hover("adapter-record", "Spot): Int = native quiet_go", "at:");
     assert!(
         hover.contains("borrowed (8 bytes) (every target)"),
         "{hover}"
@@ -1836,7 +1819,7 @@ fn a_parameter_range_never_narrows_it() {
 /// setting named, since nothing but its type sizes it.
 #[test]
 fn a_record_let_names_no_setting() {
-    let hover = kinds_hover("record-let", "let spot", "spot");
+    let hover = kinds_hover("record-let", "let mut spot", "spot");
     assert!(hover.contains("8 bytes (every target)"), "{hover}");
     assert!(!hover.contains("from"), "{hover}");
 }
@@ -1997,8 +1980,7 @@ fn format_codes_say_what_they_do() {
 const PROBE: &str = "module probe\n\nimport { arguments, print } from std.console
   fn work(items: List<String> where Length(0, 200)): Int = items.reverse().length()
 
-  fn run(): Unit {
-  } = {
+  fn run(): Unit = {
     print(debug(work(arguments())).to_string())
   }
 ";
@@ -2014,9 +1996,9 @@ fn lines_and_messages(diagnostics: &[croft_syntax::Diagnostic]) -> Vec<(u32, Str
 /// you type, naming the target.
 #[test]
 fn debug_turned_off_shows_for_each_target_as_you_type() {
-    let manifest = "[package]\nname = \"probe\"\n\n[target.desktop]\nmain = \"Start.run\"\n\n\
-                    [target.release]\nmain = \"Start.run\"\ndebug = false\n\n\
-                    [target.spectrum_48k]\nmain = \"Start.run\"\ndebug = false\n";
+    let manifest = "[package]\nname = \"probe\"\n\n[target.desktop]\nmain = \"probe.run\"\n\n\
+                    [target.release]\nmain = \"probe.run\"\ndebug = false\n\n\
+                    [target.spectrum_48k]\nmain = \"probe.run\"\ndebug = false\n";
 
     let (session, folder) = scratch(
         "debug-off",
@@ -2036,13 +2018,13 @@ fn debug_turned_off_shows_for_each_target_as_you_type() {
         lines_and_messages(&state.target_diagnostics),
         vec![
             (
-                8,
+                7,
                 "`debug` is turned off for target `release`: take it out, or remove \
                  `debug = false` from `[target.release]`"
                     .to_string()
             ),
             (
-                8,
+                7,
                 "`debug` is turned off for target `spectrum_48k`: take it out, or remove \
                  `debug = false` from `[target.spectrum_48k]`"
                     .to_string()
@@ -2063,13 +2045,12 @@ fn a_float_z88dk_cant_hold_shows_for_its_targets_as_you_type() {
     let source = "module probe\n\nimport { print } from std.console
   fn far(x: Float): Float = x * -16777217
 
-  fn run(): Unit {
-  } = {
+  fn run(): Unit = {
     print(far(2.0).to_string())
   }
 ";
-    let manifest = "[package]\nname = \"probe\"\n\n[target.desktop]\nmain = \"Start.run\"\n\n\
-                    [target.zx]\nmain = \"Start.run\"\ncc = \"zcc +zx -compiler=sdcc\"\n";
+    let manifest = "[package]\nname = \"probe\"\n\n[target.desktop]\nmain = \"probe.run\"\n\n\
+                    [target.zx]\nmain = \"probe.run\"\ncc = \"zcc +zx -compiler=sdcc\"\n";
 
     let (session, folder) = scratch(
         "inexact-float",
@@ -2088,7 +2069,7 @@ fn a_float_z88dk_cant_hold_shows_for_its_targets_as_you_type() {
     assert_eq!(
         lines_and_messages(&state.target_diagnostics),
         vec![(
-            2,
+            4,
             "`16777217` can't be held exactly by a `Float` on target `zx`, since z88dk gives a \
              `Float` 24 bits for its digits: use a number nearer 0, or write `16777217.0` if the \
              nearest `Float` will do"
@@ -2106,9 +2087,9 @@ fn a_stack_too_deep_shows_at_each_target_it_is_over() {
         "import { arguments } from std.console\n\nwork(arguments())",
     );
     let manifest =
-        "[package]\nname = \"probe\"\n\n[target.small]\nmain = \"Start.run\"\nstack = 4000\n\n\
-                    [target.roomy]\nmain = \"Start.run\"\nstack = 100000\n\n\
-                    [target.tiny]\nmain = \"Start.run\"\nstack = 3000\n";
+        "[package]\nname = \"probe\"\n\n[target.small]\nmain = \"probe.run\"\nstack = 4000\n\n\
+                    [target.roomy]\nmain = \"probe.run\"\nstack = 100000\n\n\
+                    [target.tiny]\nmain = \"probe.run\"\nstack = 3000\n";
 
     let (session, folder) = scratch(
         "stack-budget",
@@ -2165,8 +2146,7 @@ import { arguments, print } from std.console\n\n  @export\n  @port
 
   fn work(items: List<String> where Length(0, 1800)): Int = items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length()
 
-  @export\n  fn run(): Unit {
-  } = {
+  @export\n  @io\n  fn run(): Unit = {
     print(work(arguments()).to_string())
   }
 
@@ -2182,15 +2162,11 @@ import { arguments, print } from std.console\n\n  @export\n  @port
     assert!(state.diagnostics.is_empty(), "{:?}", state.diagnostics);
 
     // A port with no adapter on the target it gets is shown at the first context.
-    let calls_talk = source.replace(
-        "calls { Arguments, Console }",
-        "calls { Arguments, Console, Talk }",
-    );
     session.open(
         path.clone(),
-        calls_talk.replace(
-            "import { print } from std.console\n\nprint(",
-            "import { print } from std.console\n\nTalk.say(\"hi\")\n      print(",
+        source.replace(
+            "    print(work(arguments()).to_string())",
+            "    talk_say(\"hi\")\n    print(work(arguments()).to_string())",
         ),
     );
     session.refresh(&path).expect("the project loads");
@@ -2206,9 +2182,10 @@ import { arguments, print } from std.console\n\n  @export\n  @port
         placed,
         vec![(
             1,
-            "target `desktop` has no adapter for port `Talk`\nnote: there is no croft.toml, so \
-             the program has one `desktop` target with no adapters and no `main`; add a \
-             croft.toml to change that"
+            "target `desktop` has no adapter for port `probe.talk_say`: list a module with an \
+             `@adapter(probe.talk_say)` function in its `adapters`\nnote: there's no croft.toml, \
+             so the program has one `desktop` target that lists no adapters and starts at `main`; \
+             add a croft.toml to change that"
                 .to_string()
         )]
     );
@@ -2369,9 +2346,9 @@ const SCREEN: &str = "module screen\n
 
 /// `SCREEN`'s croft.toml: `desktop` keeps the code's width, `spectrum` sets
 /// 32 and `amstrad` 36.
-const SCREEN_TARGETS: &str = "[package]\nname = \"screen\"\n\n[target.desktop]\nmain = \"Draw.run\"\n\n\
-     [target.spectrum]\nmain = \"Draw.run\"\n\n[target.spectrum.constants]\nCOLUMNS = 32\n\n\
-     [target.amstrad]\nmain = \"Draw.run\"\n\n[target.amstrad.constants]\n\"screen.COLUMNS\" = 36\n";
+const SCREEN_TARGETS: &str = "[package]\nname = \"screen\"\n\n[target.desktop]\nmain = \"screen.run\"\n\n\
+     [target.spectrum]\nmain = \"screen.run\"\n\n[target.spectrum.constants]\nCOLUMNS = 32\n\n\
+     [target.amstrad]\nmain = \"screen.run\"\n\n[target.amstrad.constants]\n\"screen.COLUMNS\" = 36\n";
 
 /// Hovering over a constant some targets set shows the value in the code
 /// and what each of those targets sets.
@@ -2412,7 +2389,7 @@ fn a_call_a_targets_constants_break_shows_as_you_type() {
     assert_eq!(
         lines_and_messages(&state.target_diagnostics),
         vec![(
-            9,
+            10,
             "on target `spectrum`, `draw` is given `34` for `column`, which breaks `Range(0, LAST_COLUMN)`, and `LAST_COLUMN` is 31 there".to_string()
         )]
     );
