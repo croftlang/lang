@@ -35,7 +35,7 @@ int main(int argc, char **argv)
     }
 
     docks_weigh(4, &weight);
-    docks_Scales_reading(4, &reading);
+    docks_reading(4, &reading);
     docks_label(croft_string_view_from("ab", 2), 3, &label);
     printf("weigh %ld\nreading %ld\nlabel %ld\n", (long) weight, (long) reading, (long) label);
     return 0;

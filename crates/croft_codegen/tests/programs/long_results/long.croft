@@ -41,6 +41,7 @@ fn greeting(case: String): String = {
   "Hi"
 }
 
+@export
 fn say(note: String where Length(0, 100)): String = note
 
 // How many characters to make for a case: one that fits a string, or more.

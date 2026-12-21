@@ -10,28 +10,31 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-/// A service that prints the number a native adapter reads from the library.
+/// A program that prints the number a native adapter reads from the
+/// library.
 const SOURCE: &str = "\
 module greeting
 
-  port Greeter {
-    fn number(): Int
-  }
+import { print } from std.console
 
-  adapter NativeGreeter for Greeter {
-    fn number() = native read_greeting()
-  }
+@export
+@port
+fn number(): Int
 
-  @export service Read {
+@export
+fn run() = {
+  let given = number()
 
-    @export fn run(): Unit {
-      calls { Greeter, Console }
-    } = {
-      let number = Greeter.number()
+  print(\"{given}\")
+}
+";
 
-      Console.print(\"{number}\")
-    }
-  }
+/// The adapter that reads the number from the library.
+const ADAPTER: &str = "\
+module native_greeter
+
+@adapter(greeting.number)
+fn number(): Int = native read_greeting()
 ";
 
 /// The native function, which includes the library's header from its
@@ -57,11 +60,12 @@ fn project(name: &str, settings: &str) -> Option<PathBuf> {
     fs::create_dir_all(folder.join("vendor/lib")).unwrap();
 
     fs::write(folder.join("app.croft"), SOURCE).unwrap();
+    fs::write(folder.join("native_greeter.croft"), ADAPTER).unwrap();
     fs::write(folder.join("greet.c"), NATIVE_C).unwrap();
     fs::write(
         folder.join("croft.toml"),
         format!(
-            "[package]\nname = \"greetings\"\n\n[target.desktop]\nmain = \"greeting.Read.run\"\nnative = [\"greet.c\"]\n{settings}\n\n[target.desktop.adapters]\nGreeter = \"NativeGreeter\"\n"
+            "[package]\nname = \"greetings\"\n\n[target.desktop]\nmain = \"greeting.run\"\nnative = [\"greet.c\"]\n{settings}\nadapters = [\"native_greeter\"]\n"
         ),
     )
     .unwrap();

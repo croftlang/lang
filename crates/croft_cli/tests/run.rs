@@ -6,13 +6,13 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::{Command, Output};
 
-/// A `croft.toml` with one target, `desktop`, which starts at `Start.run`.
+/// A `croft.toml` with one target, `desktop`, which starts at the root
+/// module's `main`.
 const MANIFEST: &str = "\
 [package]
 name = \"greeting\"
 
 [target.desktop]
-main = \"Start.run\"
 ";
 
 /// A `croft.toml` with two targets.
@@ -21,100 +21,97 @@ const TWO_TARGETS: &str = "\
 name = \"greeting\"
 
 [target.desktop]
-main = \"Start.run\"
 
 [target.spectrum]
-main = \"Start.run\"
 ";
 
-/// A context with nothing to run.
+/// A module with nothing to run.
 const LIBRARY: &str = "\
 module sums
-  fn add(a: Int, b: Int): Int = a + b
+
+fn add(a: Int, b: Int): Int = a + b
 ";
 
-/// A program that prints a greeting through `Console`.
+/// A program that prints a greeting through `print`.
 const HELLO: &str = "\
-module greeter
-  fn greet(): String where Length(0, 12) = {
-    \"Hello, World\"
-  }
+import { print } from std.console
 
-  service Start {
-    fn run(): Unit {
-      calls { Console }
-    } = {
-      Console.print(greet())
-    }
-  }
+fn greet(): String where Length(0, 12) = {
+  \"Hello, World\"
+}
+
+fn main() = {
+  print(greet())
+}
 ";
 
-/// A program whose main operation fails, so it exits with 1.
+/// A program whose `main` fails, so it exits with 1.
 const FAILING: &str = "\
 module shop
-  error Closed
 
-  service Start {
-    fn run(): Result<Unit, Closed> = Err(Closed)
-  }
+error Closed
+
+fn run(): Result<Unit, Closed> = Err(Closed)
 ";
 
-/// A service that prints a line on each turn and stops on a failed check on
+/// A `croft.toml` whose one target starts at `shop.run`.
+const SHOP_MANIFEST: &str = "\
+[package]
+name = \"greeting\"
+
+[target.desktop]
+main = \"shop.run\"
+";
+
+/// A program that prints a line on each turn and stops on a failed check on
 /// the sixth, when `half` gives back 3.
 const STOPPING: &str = "\
-module counting
-  fn half(n: Int): Int where Range(0, 2) = n / 2
+import { print } from std.console
 
-  service Start {
-    fn run(): Unit {
-      calls { Console }
-    } = {
-      loop (let count where Range(1, 10)) {
-        Console.print(\"line\")
-        let halved = half(count)
-      }
-      Unit
-    }
+fn half(n: Int): Int where Range(0, 2) = n / 2
+
+fn main() = {
+  loop (let count where Range(1, 10)) {
+    print(\"line\")
+    let halved = half(count)
   }
+}
 ";
 
-/// A `croft.toml` whose desktop target fills `Keyboard` with native C.
+/// A `croft.toml` whose desktop target fills `pressed` with native C.
 const NATIVE_MANIFEST: &str = "\
 [package]
 name = \"arcade\"
 
 [target.desktop]
-main = \"Start.run\"
 native = [\"keys.c\"]
-
-[target.desktop.adapters]
-Keyboard = \"NativeKeyboard\"
+adapters = [\"native_keyboard\"]
 ";
 
-/// A port with an adapter calling a native function, and a line printed
-/// once the key is read.
+/// A port function, and a line printed once the key is read.
 const NATIVE_KEYBOARD: &str = "\
-module game
-  port Keyboard {
-    fn pressed(): Int
-  }
+import { print } from std.console
 
-  adapter NativeKeyboard for Keyboard {
-    fn pressed() = native read_key()
-  }
+@export
+@port
+fn pressed(): Int
 
-  service Start {
-    fn run(): Unit {
-      calls { Keyboard, Console }
-    } = {
-      let pressed = Keyboard.pressed()
+fn main() = {
+  let key = pressed()
 
-      Console.print(\"Read a key\")
-    }
-  }
+  print(\"Read a key\")
+}
 ";
 
-/// The native function for `NativeKeyboard`, with an unused variable so that
+/// The adapter that fills `pressed` with a native function.
+const NATIVE_ADAPTER: &str = "\
+module native_keyboard
+
+@adapter(arcade.pressed)
+fn pressed(): Int = native read_key()
+";
+
+/// The native function for `native_keyboard`, with an unused variable so that
 /// `-Wall` warns about it.
 const KEYS_C: &str = "\
 #include \"program.h\"
@@ -126,7 +123,7 @@ void read_key(croft_int *out)
 }
 ";
 
-/// The native function for `NativeKeyboard`, stopping the program with
+/// The native function for `native_keyboard`, stopping the program with
 /// `SIGSEGV` once it has read the key.
 const CRASHING_KEYS_C: &str = "\
 #include <signal.h>
@@ -216,7 +213,7 @@ fn exits_with_the_program_exit_code() {
         return;
     }
 
-    let folder = project("failing", FAILING);
+    let folder = project_with("failing", FAILING, Some(SHOP_MANIFEST));
     let ran = croft_run(&folder, &["--target=desktop"]);
 
     assert_eq!(
@@ -330,7 +327,8 @@ fn checks_modules_with_nothing_to_run_but_does_not_run_them() {
     let checked = croft("check", &folder, &[]);
     assert!(checked.status.success(), "{}", errors(&checked));
 
-    // With no croft.toml, no target says which operation to start at.
+    // With no croft.toml, the program starts at the root module's `main`,
+    // and this one has none.
     let ran = croft_run(&folder, &[]);
     assert!(!ran.status.success());
     assert!(errors(&ran).contains("`main`"), "{}", errors(&ran));
@@ -348,6 +346,7 @@ fn builds_optimised_with_warnings_as_errors_except_in_native_c() {
     }
 
     let folder = project_with("native", NATIVE_KEYBOARD, Some(NATIVE_MANIFEST));
+    fs::write(folder.join("native_keyboard.croft"), NATIVE_ADAPTER).unwrap();
     fs::write(folder.join("keys.c"), KEYS_C).unwrap();
 
     // A compiler that writes each command it is given to a log, then runs `cc`.
@@ -407,7 +406,7 @@ fn builds_for_speed_or_size_as_the_target_says() {
         return;
     }
 
-    let manifest = "[package]\nname = \"greeting\"\n\n[target.fast]\nmain = \"Start.run\"\noptimise = \"speed\"\n\n[target.small]\nmain = \"Start.run\"\noptimise = \"size\"\n";
+    let manifest = "[package]\nname = \"greeting\"\n\n[target.fast]\noptimise = \"speed\"\n\n[target.small]\noptimise = \"size\"\n";
     let folder = project_with("optimise", HELLO, Some(manifest));
 
     // A compiler that writes each command it is given to a log, then runs `cc`.
@@ -455,6 +454,7 @@ fn says_which_signal_stopped_the_program() {
     }
 
     let folder = project_with("signal", NATIVE_KEYBOARD, Some(NATIVE_MANIFEST));
+    fs::write(folder.join("native_keyboard.croft"), NATIVE_ADAPTER).unwrap();
     fs::write(folder.join("keys.c"), CRASHING_KEYS_C).unwrap();
 
     let ran = croft_run(&folder, &[]);

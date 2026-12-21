@@ -16,34 +16,32 @@ const MONEY: [(&str, &str); 3] = [
     ),
     (
         "rates.croft",
-        "module rates\n\n  @export fn rate(): Int = 5\n",
+        "module rates\n\n@export\nfn rate(): Int = 5\n",
     ),
     (
         "pricing.croft",
-        "module pricing\n  import { rate } from rates\n\n  @export value Price { pence: Int }\n\n  @export fn price(count: Int): Price = Price { pence: count * rate() }\n\n  @export fn refund(price: Price): Int = 0 - price.pence\n",
+        "module pricing\n\nimport { rate } from rates\n\n@export\nvalue Price { pence: Int }\n\n@export\nfn price(count: Int): Price = Price { pence: count * rate() }\n\n@export\nfn refund(price: Price): Int = 0 - price.pence\n",
     ),
 ];
 
 /// A shop that prices three things with `money`.
 const SHOP: &str = "\
 module till
-  import { price } from money.pricing
 
-  @export service Checkout {
+import { print } from std.console
+import { price } from money.pricing
 
-    @export fn run() {
-      calls { Console }
-    } = {
-      let total = price(3)
+@export
+fn run() = {
+  let total = price(3)
 
-      Console.print(\"{total.pence}\")
-    }
-  }
+  print(\"{total.pence}\")
+}
 ";
 
 /// The shop's `croft.toml`, using `money` from `path`.
 fn shop_manifest(path: &str) -> String {
-    format!("[package]\nname = \"shop\"\n\n[dependencies]\nmoney = {{ path = \"{path}\" }}\n\n[target.desktop]\nmain = \"till.Checkout.run\"\n")
+    format!("[package]\nname = \"shop\"\n\n[dependencies]\nmoney = {{ path = \"{path}\" }}\n\n[target.desktop]\nmain = \"till.run\"\n")
 }
 
 /// A fresh folder holding `shop` and the package at `money_folder` inside

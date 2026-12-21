@@ -79,7 +79,7 @@ fn release_money(root: &Path, version: &str, rate: i64) {
         ),
         (
             "pricing.croft",
-            format!("module pricing\n\n  @export fn price(count: Int): Int = count * {rate}\n"),
+            format!("module pricing\n\n@export\nfn price(count: Int): Int = count * {rate}\n"),
         ),
     ];
 
@@ -97,7 +97,7 @@ fn release_tax(root: &Path, version: &str, money_version: &str) {
         ),
         (
             "duty.croft",
-            "module duty\n\n  import { price } from money.pricing\n\n  @export fn duty(count: Int): Int = price(count) + 1\n".to_string(),
+            "module duty\n\nimport { price } from money.pricing\n\n@export\nfn duty(count: Int): Int = price(count) + 1\n".to_string(),
         ),
     ];
 
@@ -119,7 +119,7 @@ fn write_shop(root: &Path, dependencies: &[(&str, &str)]) -> PathBuf {
 
     fs::write(
         shop.join("croft.toml"),
-        format!("[package]\nname = \"shop\"\n\n[dependencies]\n{listed}\n[target.desktop]\nmain = \"till.Checkout.run\"\n"),
+        format!("[package]\nname = \"shop\"\n\n[dependencies]\n{listed}\n[target.desktop]\nmain = \"till.run\"\n"),
     )
     .unwrap();
 
@@ -127,8 +127,8 @@ fn write_shop(root: &Path, dependencies: &[(&str, &str)]) -> PathBuf {
 
     let (import, print) = match uses_money {
         true => (
-            "  import { price } from money.pricing\n",
-            "      Console.print(\"{price(3)}\")\n",
+            "import { price } from money.pricing\n",
+            "  print(\"{price(3)}\")\n",
         ),
         false => ("", ""),
     };
@@ -136,16 +136,13 @@ fn write_shop(root: &Path, dependencies: &[(&str, &str)]) -> PathBuf {
     let text = format!(
         "module till
 
-  import {{ duty }} from tax.duty
+import {{ print }} from std.console
+import {{ duty }} from tax.duty
 {import}
-  @export service Checkout {{
-
-    @export fn run() {{
-      calls {{ Console }}
-    }} = {{
-{print}      Console.print(\"{{duty(3)}}\")
-    }}
-  }}
+@export
+fn run() = {{
+{print}  print(\"{{duty(3)}}\")
+}}
 "
     );
 
@@ -288,8 +285,8 @@ fn updates_a_package_reached_through_another_in_the_lock() {
     // Importing money without listing it is refused.
     let text = fs::read_to_string(shop.join("shop.croft")).unwrap();
     let text = text.replace(
-        "  import { duty } from tax.duty\n",
-        "  import { duty } from tax.duty\n  import { price } from money.pricing\n",
+        "import { duty } from tax.duty\n",
+        "import { duty } from tax.duty\nimport { price } from money.pricing\n",
     );
     fs::write(shop.join("shop.croft"), text).unwrap();
 
@@ -359,7 +356,7 @@ fn uses_the_projects_own_folder_for_a_package() {
     .unwrap();
     fs::write(
         local.join("pricing.croft"),
-        "module pricing\n\n  @export fn price(count: Int): Int = count * 100\n",
+        "module pricing\n\n@export\nfn price(count: Int): Int = count * 100\n",
     )
     .unwrap();
 
@@ -414,7 +411,7 @@ fn says_when_a_package_it_uses_has_native_c() {
         ),
         (
             "pricing.croft",
-            "module pricing\n\n  @export fn price(count: Int): Int = count * 5\n".to_string(),
+            "module pricing\n\n@export\nfn price(count: Int): Int = count * 5\n".to_string(),
         ),
         ("rates.c", "int money_rate(void) { return 5; }\n".to_string()),
     ];

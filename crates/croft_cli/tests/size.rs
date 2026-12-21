@@ -8,42 +8,36 @@ use std::process::{Command, Output};
 
 /// A program whose `down` calls itself, so its stack has no limit.
 const RECURSIVE: &str = "\
-module count
-
-  fn down(n: Int): Int = {
-    if n <= 0 {
-      0
-    }
-    1 + down(n - 1)
+fn down(n: Int): Int = {
+  if n <= 0 {
+    0
   }
+  1 + down(n - 1)
+}
 
-  @export service Start {
-
-    @export fn run(): Int = down(10)
-  }
+fn main() = {
+  let counted = down(10)
+}
 ";
 
 /// A program whose notes only ever hold literals, so a size hint can
 /// suggest a shorter `Length` for each field.
 const NOTES: &str = "\
-module notes
+value Note {
+  text: String
+  tag: String where Length(0, 20)
+}
 
-  value Note {
-    text: String
-    tag: String where Length(0, 20)
+fn note_for(n: Int): Note = {
+  if n > 2 {
+    Note { text: \"Leith\", tag: \"quay\" }
   }
+  Note { text: \"Rotterdam\", tag: \"dock\" }
+}
 
-  fn note_for(n: Int): Note = {
-    if n > 2 {
-      Note { text: \"Leith\", tag: \"quay\" }
-    }
-    Note { text: \"Rotterdam\", tag: \"dock\" }
-  }
-
-  @export service Start {
-
-    @export fn run(): Int = note_for(3).text.length()
-  }
+fn main() = {
+  let length = note_for(3).text.length()
+}
 ";
 
 /// A `croft.toml` with a target that has `memory`, laid out as a Z80, and
@@ -53,14 +47,12 @@ const MANIFEST: &str = "\
 name = \"counter\"
 
 [target.small]
-main = \"Start.run\"
 memory = 32000
 pointer_size = 2
 alignment = 1
 struct_alignment = 1
 
 [target.desktop]
-main = \"Start.run\"
 ";
 
 /// Writes a project with one source file, `app.croft`, and `croft.toml` to
@@ -121,9 +113,9 @@ fn lists_the_size_hints_for_the_target() {
 
     let expected = "\
 Size hints     Saves   Write                             Note
-app.croft:4       23   text: String where Length(0, 9)
+app.croft:2       23   text: String where Length(0, 9)
 croft.toml:4      23   strings_length = 9
-app.croft:5       16   tag: String where Length(0, 4)    lowers your Length
+app.croft:3       16   tag: String where Length(0, 4)    lowers your Length
 Size hints would save about 39 bytes on small (";
 
     assert!(printed.contains(expected), "{printed}");

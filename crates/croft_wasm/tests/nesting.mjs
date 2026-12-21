@@ -80,31 +80,27 @@ function chain(operator) {
 }
 
 // A program whose `f` has `signature` and `body`, a `same` for it to call,
-// and a service for the target's `main` to start at.
+// and a `main` to start at.
 function program(signature, body) {
   return `import { to_upper } from std.text
+import { print } from std.console
 
 @export
 ${signature} = ${body}
 
 fn same(x: Int): Int = x
 
-service Start {
-  fn run(): Unit {
-    calls { Console }
-  } = {
-    Console.print("deep")
-  }
+fn main() = {
+  print("deep")
 }
 `;
 }
 
-// A `croft.toml` whose one target starts at `deep.Start.run`.
+// A `croft.toml` whose one target starts at the root module's `main`.
 const MANIFEST = `[package]
 name = "deep"
 
 [target.desktop]
-main = "deep.Start.run"
 `;
 
 // Each kind of nesting, as deep as allowed. A call or a method call adds two

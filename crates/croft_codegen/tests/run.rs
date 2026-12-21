@@ -161,7 +161,7 @@ fn rolls_through(folder: &Path) {
 
     assert_eq!(
         String::from_utf8_lossy(&reversed.stderr),
-        "Random.between: low <= high must hold\n"
+        "between: low <= high must hold\n"
     );
 
     let first = run_in(folder, &["draw"]);
@@ -184,7 +184,7 @@ fn rolls_within_range() {
     fs::remove_dir_all(output).ok();
 }
 
-/// std.random through SystemRandom, which reads the operating system's
+/// std.random through std.system_random, which reads the operating system's
 /// random numbers.
 #[test]
 fn rolls_through_the_system() {
@@ -196,7 +196,7 @@ fn rolls_through_the_system() {
     fs::remove_dir_all(output).ok();
 }
 
-/// SystemRandom reads the file `CROFT_RANDOM_FILE` names when a build
+/// std.system_random reads the file `CROFT_RANDOM_FILE` names when a build
 /// defines it, and stops the program when it can't read it, since it has
 /// no number to give.
 #[test]
@@ -216,7 +216,7 @@ fn stops_when_the_system_has_no_random_numbers() {
 
     assert_eq!(
         String::from_utf8_lossy(&ran.stderr),
-        "SystemRandom.between: can't read random numbers from the system\n"
+        "between: can't read random numbers from the system\n"
     );
 
     fs::remove_dir_all(output).ok();
@@ -1380,7 +1380,7 @@ fn stops_on_a_full_channel_nothing_takes_from() {
     assert_eq!(ran.status.code(), Some(1));
     assert_eq!(
         String::from_utf8_lossy(&ran.stderr),
-        "channel `Orders` is full and no task is left that can take from it\n"
+        "channel `orders` is full and no task is left that can take from it\n"
     );
 
     fs::remove_dir_all(output).ok();
@@ -1773,7 +1773,7 @@ fn calls_operations_held_as_values() {
 
     assert!(
         header.contains(
-            "typedef void (*park_Kernel_Handler)(const park_DinosaurId *p_id, croft_string *out);"
+            "typedef void (*park_Handler)(const park_DinosaurId *p_id, croft_string *out);"
         ),
         "{header}"
     );
@@ -1879,7 +1879,7 @@ fn checks_what_a_type_holds_against_its_arguments_constraints() {
         ),
         (
             "let",
-            "Start.run: let short: each item must satisfy Length(2, 70)",
+            "run: let short: each item must satisfy Length(2, 70)",
         ),
     ];
 
@@ -2128,14 +2128,14 @@ fn checks_rules_in_every_build_by_default() {
         run("checked", "let"),
         (
             Some(1),
-            "Start.run: let doses must satisfy Length(0, 3)".to_string()
+            "run: let doses must satisfy Length(0, 3)".to_string()
         )
     );
     assert_eq!(
         run("checked", "full"),
         (
             Some(1),
-            "Start.run: let few must satisfy Length(0, 8)".to_string()
+            "run: let few must satisfy Length(0, 8)".to_string()
         )
     );
 
@@ -2143,7 +2143,7 @@ fn checks_rules_in_every_build_by_default() {
         run("checked", "port"),
         (
             Some(1),
-            "Pharmacy.dispense: amount must satisfy Range(1, 50)".to_string()
+            "dispense: amount must satisfy Range(1, 50)".to_string()
         )
     );
 
@@ -2151,7 +2151,7 @@ fn checks_rules_in_every_build_by_default() {
         run("checked", "port_each"),
         (
             Some(1),
-            "Pharmacy.dispense: doses must satisfy each Even".to_string()
+            "dispense: doses must satisfy each Even".to_string()
         )
     );
 
@@ -2159,7 +2159,7 @@ fn checks_rules_in_every_build_by_default() {
         run("checked", "port_result"),
         (
             Some(1),
-            "Pharmacy.dispense: the result must satisfy Range(0, 52)".to_string()
+            "dispense: the result must satisfy Range(0, 52)".to_string()
         )
     );
 
@@ -2324,7 +2324,7 @@ fn keeps_strings_short_beside_a_long_url() {
 
     let header = fs::read_to_string(output.join("program.h")).expect("program.h");
     assert!(!header.contains("croft_text_1024"), "{header}");
-    assert!(header.contains("void std_http_CurlHttp_get(croft_string_view p_url,"));
+    assert!(header.contains("void std_curl_http_get(croft_string_view p_url,"));
 
     fs::remove_dir_all(output).ok();
 }
@@ -2380,33 +2380,33 @@ fn writes_out_values_with_debug() {
         .output()
         .expect("the program runs");
 
-    let expected = r#"debug.croft:36: dose = Dose {
+    let expected = r#"debug.croft:35: dose = Dose {
     mg: 250
     name: "aspirin"
     given: true
     checked: false
 }
 debug.croft:31: mg * 2 = 40
-debug.croft:39: price = 1.25
-debug.croft:40: "say \"hi\"" = "say \"hi\""
-debug.croft:41: [Remedy.Rest, Remedy.Pills(count: 2, note: "after food")] = [
+debug.croft:38: price = 1.25
+debug.croft:39: "say \"hi\"" = "say \"hi\""
+debug.croft:40: [Remedy.Rest, Remedy.Pills(count: 2, note: "after food")] = [
     Remedy.Rest,
     Remedy.Pills(count: 2, note: "after food")
 ]
-debug.croft:43: stock = ["sword": 1, "shield": 2]
-debug.croft:45: seen = [Side.North]
-debug.croft:47: none = None
-debug.croft:48: Some(more) = Some(41)
-debug.croft:50: lost = Err(Overdosed { mg: 9000 })
-debug.croft:51: Score(5) = Score(5)
-debug.croft:53: code = [0x44, 0x4E]
-debug.croft:55: empty = []
-debug.croft:58: [dose, stronger, other] = [
+debug.croft:42: stock = ["sword": 1, "shield": 2]
+debug.croft:44: seen = [Side.North]
+debug.croft:46: none = None
+debug.croft:47: Some(more) = Some(41)
+debug.croft:49: lost = Err(Overdosed { mg: 9000 })
+debug.croft:50: Score(5) = Score(5)
+debug.croft:52: code = [0x44, 0x4E]
+debug.croft:54: empty = []
+debug.croft:57: [dose, stronger, other] = [
     Dose { mg: 250, name: "aspirin", given: true, checked: false },
     Dose { mg: 500, name: "aspirin", given: true, checked: false },
     Dose { mg: 250, name: "ibuprofen", given: true, checked: false }
 ]
-debug.croft:59: given.length() = 3
+debug.croft:58: given.length() = 3
 "#;
 
     assert_eq!(String::from_utf8_lossy(&ran.stderr), expected);
@@ -2853,7 +2853,7 @@ fn copies_no_list_to_match_a_list_literal() {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/bounded_lists");
     let output = generate(&source, "test", "bounded_lists_literals_c");
     let program = fs::read_to_string(output.join("program.c")).expect("program.c");
-    let check = function_body(&program, "void packing_Check_run(");
+    let check = function_body(&program, "void packing_run(");
 
     // `words("up the") + ["ma"]`: the words' items, whole.
     assert!(check.contains("croft_list1_text_9 "), "{check}");
@@ -3123,7 +3123,7 @@ fn leaves_out_checks_every_call_is_known_to_keep() {
     for known in [
         "void tiles_known_only(",
         "void tiles_even_only(",
-        "void tiles_Pictures_load_tile(",
+        "void pictures_load_tile(",
     ] {
         let body = function_body(&program, known);
         assert!(!body.contains("CROFT_CHECK"), "{body}");
@@ -3146,7 +3146,7 @@ fn takes_the_range_of_a_call_into_a_plain_let() {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/call_ranges");
     let checked = generate(&source, "test", "call_ranges_c");
     let program = fs::read_to_string(checked.join("program.c")).expect("program.c");
-    let run = function_body(&program, "void rolls_Check_run(");
+    let run = function_body(&program, "void rolls_run(");
 
     assert!(run.contains("croft_u8 v_rolled;"), "{run}");
     assert!(
@@ -3166,7 +3166,7 @@ fn reads_known_places_with_no_test() {
     let checked = generate(&source, "test", "known_places_c");
     let checked_c = fs::read_to_string(checked.join("program.c")).expect("program.c");
 
-    let moved = function_body(&checked_c, "void places_Check_moved(");
+    let moved = function_body(&checked_c, "void places_moved(");
     assert!(moved.contains("t = v_bodies.items[v_i];"), "{moved}");
     assert!(moved.contains("v_bodies.items[at] = t_3;"), "{moved}");
     assert!(!moved.contains("no place to set at"), "{moved}");
@@ -3174,23 +3174,23 @@ fn reads_known_places_with_no_test() {
 
     // A counter past the fewest items still gives back the fallback.
     // Its argument check, written at its start, reads the length too.
-    let total = function_body(&checked_c, "void places_Check_total(");
+    let total = function_body(&checked_c, "void places_total(");
     let tested = (total.lines())
         .filter(|line| !line.trim().starts_with("CROFT_CHECK("))
         .filter(|line| line.contains(".length"))
         .count();
     assert_eq!(tested, 1, "{total}");
 
-    let field = function_body(&checked_c, "void places_Check_named(");
+    let field = function_body(&checked_c, "void places_named(");
     assert!(field.contains("= (*p_pair).items.items[0];"), "{field}");
 
-    let doubled = function_body(&checked_c, "void places_Check_doubled(");
+    let doubled = function_body(&checked_c, "void places_doubled(");
     assert!(!doubled.contains("no place to set at"), "{doubled}");
     assert!(!doubled.contains("croft_option"), "{doubled}");
 
     // A list a function gave back has the places its result's `Length`
     // says; only the read past them keeps its option.
-    let returned = function_body(&checked_c, "void places_Check_returned(");
+    let returned = function_body(&checked_c, "void places_returned(");
     assert!(!returned.contains("no place to set at"), "{returned}");
     assert_eq!(
         returned.matches("croft_option_int ").count(),
@@ -3227,7 +3227,7 @@ fn reads_places_past_the_room() {
         }
 
         // The port is still asked, though its answer isn't needed.
-        let asked = function_body(&program, "void places_Check_asked(");
+        let asked = function_body(&program, "void places_asked(");
         assert!(asked.contains("croft_argument_count()"), "{asked}");
 
         if has_c_compiler() {
@@ -3357,22 +3357,10 @@ fn checks_constraints_whose_arguments_are_only_known_while_running() {
 
     let cases = [
         ("let 3", "above: let checked must satisfy AtLeast(low)"),
-        (
-            "set 0",
-            "Check.run: let held must satisfy Range(number, top)",
-        ),
-        (
-            "each 3",
-            "Check.run: let low must satisfy each AtLeast(number)",
-        ),
-        (
-            "text 5",
-            "Check.run: let wrong must satisfy StartsWith(prefix)",
-        ),
-        (
-            "decimal -1",
-            "Check.run: let cost must satisfy Range(0, number)",
-        ),
+        ("set 0", "run: let held must satisfy Range(number, top)"),
+        ("each 3", "run: let low must satisfy each AtLeast(number)"),
+        ("text 5", "run: let wrong must satisfy StartsWith(prefix)"),
+        ("decimal -1", "run: let cost must satisfy Range(0, number)"),
         ("gap 0", "gap: high must satisfy AtLeast(low + STEP)"),
         (
             "named 5",
@@ -3410,7 +3398,7 @@ fn copies_no_list_to_add_to_it() {
     let output = generate(&source, "test", "appends_c");
     let program = fs::read_to_string(output.join("program.c")).expect("program.c");
 
-    let check = function_body(&program, "void appends_Check_run(");
+    let check = function_body(&program, "void appends_main(");
 
     assert!(
         check.contains("        t.items[t.length] = (v_i * 2);"),
@@ -3450,7 +3438,7 @@ fn copies_no_map_or_set_to_change_it() {
     let output = generate(&source, "test", "changes_in_place_c");
     let program = fs::read_to_string(output.join("program.c")).expect("program.c");
 
-    let check = function_body(&program, "void changes_Check_run(");
+    let check = function_body(&program, "void changes_run(");
 
     // Every map and set the service keeps, and no line copying one into another.
     let kept: Vec<&str> = (check.lines())
@@ -3930,15 +3918,15 @@ fn works_out_whole_numbers_in_32_bits() {
         ("steps 0 -1", (Some(0), "700333".to_string())),
         (
             "steps 139968 0",
-            outside("Start.steps", "let last", "Range(0, 139967)"),
+            outside("steps", "let last", "Range(0, 139967)"),
         ),
         (
             "steps 42 100000",
-            outside("Start.steps", "let total", "Range(0, 1000000)"),
+            outside("steps", "let total", "Range(0, 1000000)"),
         ),
         (
             "steps 0 -100000",
-            outside("Start.steps", "let total", "Range(0, 1000000)"),
+            outside("steps", "let total", "Range(0, 1000000)"),
         ),
         ("steps 42 2147483647", too_big.clone()),
         ("ranged_twice 100", (Some(0), "20000".to_string())),
@@ -4222,7 +4210,7 @@ fn stops_searching_lists_at_the_answer() {
 
     assert_eq!(
         String::from_utf8_lossy(&ran.stderr),
-        "searches.croft:22: n = 1\nsearches.croft:22: n = 2\nsearches.croft:22: n = 3\n"
+        "searches.croft:24: n = 1\nsearches.croft:24: n = 2\nsearches.croft:24: n = 3\n"
     );
 
     assert_eq!(
@@ -4389,7 +4377,7 @@ fn stops_at_a_missing_place_or_a_full_set() {
     };
 
     let missing = "a list has no place to insert at".to_string();
-    let full = "Start.run: let seen must satisfy Length(0, 2)".to_string();
+    let full = "run: let seen must satisfy Length(0, 2)".to_string();
 
     assert_eq!(
         run(&checked_output, "insert"),
@@ -4445,7 +4433,7 @@ fn names_the_let_a_growing_step_breaks() {
         (
             Some(1),
             String::new(),
-            format!("Start.run: let {name} must satisfy Length(0, 2)"),
+            format!("run: let {name} must satisfy Length(0, 2)"),
         )
     };
 
@@ -4517,7 +4505,7 @@ fn keeps_a_set_let_in_the_size_its_length_gives() {
         (
             Some(1),
             String::new(),
-            format!("Start.run: let {name} must satisfy Length(0, {most})"),
+            format!("run: let {name} must satisfy Length(0, {most})"),
         )
     };
 
@@ -4574,19 +4562,19 @@ fn names_the_result_or_field_a_growing_step_breaks() {
         ("map", "mark: the result must satisfy Length(0, 2)"),
         (
             "service",
-            "Gather.run: the result must satisfy Length(0, 2)",
+            "gather_run: the result must satisfy Length(0, 2)",
         ),
         ("plain", "a list is full"),
         ("field", "Kit: items must satisfy Length(0, 2)"),
         ("with", "Kit: items must satisfy Length(0, 2)"),
         ("tray", "Tray: items must satisfy Length(0, 1)"),
-        ("adapter", "ListShelf: items must satisfy Length(0, 2)"),
-        ("latest", "ListShelf: latest must satisfy Length(0, 1)"),
+        ("adapter", "list_shelf.items must satisfy Length(0, 2)"),
+        ("latest", "list_shelf.latest must satisfy Length(0, 1)"),
         ("literal", "Kit: items must satisfy Length(0, 2)"),
         ("literal_with", "Kit: items must satisfy Length(0, 2)"),
         (
             "literal_adapter",
-            "ListShelf: items must satisfy Length(0, 2)",
+            "list_shelf.items must satisfy Length(0, 2)",
         ),
         (
             "literal_result",
@@ -4623,13 +4611,16 @@ fn leaves_out_operations_and_functions_nothing_calls() {
     let header = fs::read_to_string(output.join("program.h")).expect("the header");
 
     for name in [
-        "docks_HarbourCrane_lower",
-        "croft_check_docks_HarbourCrane_lower",
-        "croft_check_contract_docks_HarbourCrane_lower",
-        "croft_check_range_docks_HarbourCrane_lower",
+        "harbour_crane_lower",
+        "docks_lower",
+        "croft_check_harbour_crane_lower",
+        "croft_check_docks_lower",
+        "croft_check_contract_harbour_crane_lower",
+        "croft_check_contract_docks_lower",
+        "croft_check_range_harbour_crane_lower",
         "docks_unloaded",
         "croft_check_docks_unloaded",
-        "docks_Scales_zeroed",
+        "docks_zeroed",
     ] {
         let defined = format!("{name}(");
 
@@ -4637,13 +4628,12 @@ fn leaves_out_operations_and_functions_nothing_calls() {
         assert!(!header.contains(&defined), "{name} in {header}");
     }
 
-    assert!(
-        program.contains("void docks_HarbourCrane_lift("),
-        "{program}"
-    );
+    assert!(program.contains("void harbour_crane_lift("), "{program}");
     // Its one call checks the weight itself, written where it calls.
     assert!(
-        program.contains("\"Crane.lift: weight must satisfy Range(1, 40)\");\n    docks_HarbourCrane_lift(v_weight, "),
+        program.contains(
+            "\"lift: weight must satisfy Range(1, 40)\");\n    harbour_crane_lift(v_weight, "
+        ),
         "{program}"
     );
     assert!(!program.contains("croft_check_"), "{program}");
@@ -4670,7 +4660,7 @@ fn keeps_exported_functions_nothing_in_croft_calls() {
         "docks_weigh(",
         "docks_label(",
         "docks_tared(",
-        "docks_Scales_reading(",
+        "docks_reading(",
     ] {
         assert!(header.contains(name), "{name} in {header}");
     }
@@ -4768,13 +4758,13 @@ fn checks_adapter_starting_values() {
             "long",
             Some(1),
             "",
-            "LongShelf: items must satisfy Length(0, 1)",
+            "long_shelf.items must satisfy Length(0, 1)",
         ),
         (
             "big",
             Some(1),
             "",
-            "BigShelf: size must satisfy Range(0, 9)",
+            "big_shelf.size must satisfy Range(0, 9)",
         ),
     ];
 
@@ -4901,7 +4891,7 @@ fn works_out_fallbacks_only_when_needed() {
 
     assert_eq!(
         String::from_utf8_lossy(&ran.stderr),
-        "fallbacks.croft:26: 5 = 5\nfallbacks.croft:28: n = 6\nfallbacks.croft:28: n = 7\nfallbacks.croft:28: n = 7\n"
+        "fallbacks.croft:28: 5 = 5\nfallbacks.croft:30: n = 6\nfallbacks.croft:30: n = 7\nfallbacks.croft:30: n = 7\n"
     );
 
     assert_eq!(String::from_utf8_lossy(&ran.stdout), "printed\n");
@@ -4929,7 +4919,7 @@ fn looks_a_key_up_once_to_update_it() {
         c[start..end].to_string()
     };
 
-    let mark = function("Check_mark");
+    let mark = function("mark");
     assert_eq!(mark.matches("CROFT_SLOT(").count(), 1, "{mark}");
 
     let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
@@ -4950,7 +4940,7 @@ fn looks_a_key_up_once_to_update_it() {
     );
     assert_eq!(
         String::from_utf8_lossy(&ran.stderr),
-        "updates.croft:61: small.get(\"a\") = Some(34)\nupdates.croft:62: small.get(\"f\") = None\n"
+        "updates.croft:59: small.get(\"a\") = Some(34)\nupdates.croft:60: small.get(\"f\") = None\n"
     );
     assert!(ran.status.success());
     fs::remove_dir_all(output).ok();
@@ -4958,7 +4948,7 @@ fn looks_a_key_up_once_to_update_it() {
     // Only the `full` target calls `overfill`, so only its C has it.
     let output = generate(&source, "full", "map_updates_full");
     let c = fs::read_to_string(output.join("program.c")).expect("program.c");
-    let start = c.find("\nvoid updates_Check_overfill(").expect("overfill");
+    let start = c.find("\nvoid updates_overfill(").expect("overfill");
     let end = start + c[start..].find("\n}\n").expect("the function's end");
     let overfill = &c[start..end];
 
@@ -4987,7 +4977,7 @@ fn looks_a_key_up_once_to_update_it() {
 
     assert_eq!(
         String::from_utf8_lossy(&ran.stderr),
-        "Check.overfill: let small must satisfy Length(0, 8)\n"
+        "overfill: let small must satisfy Length(0, 8)\n"
     );
     assert_eq!(ran.status.code(), Some(1));
     fs::remove_dir_all(output).ok();
@@ -5010,7 +5000,7 @@ fn keeps_the_size_an_option_map_gives() {
     let output = generate(&source, "test", "option_map_sizes_c");
     let c = fs::read_to_string(output.join("program.c")).expect("program.c");
 
-    let start = c.find("void maps_Check_line(").expect("line");
+    let start = c.find("void maps_line(").expect("line");
     let end = start + c[start..].find("\n}\n").expect("the function's end");
     let line = &c[start..end];
 
@@ -5292,10 +5282,7 @@ fn never_cuts_a_line_short() {
     assert_eq!(too_long.status.code(), Some(1));
 
     let bad_code = run("stop\n", &["300"]);
-    assert_eq!(
-        said(&bad_code),
-        "Process.exit: code must satisfy Range(0, 255)\n"
-    );
+    assert_eq!(said(&bad_code), "exit: code must satisfy Range(0, 255)\n");
     assert_eq!(bad_code.status.code(), Some(1));
 
     fs::remove_dir_all(checked).ok();
@@ -5697,7 +5684,7 @@ fn checks_values_longer_than_their_parameters() {
 
     assert_eq!(
         run(&checked, "adapter"),
-        stopped("Log.weigh: text is longer than 32 characters")
+        stopped("log_weigh: text is longer than 32 characters")
     );
 
     assert_eq!(
@@ -5765,8 +5752,8 @@ fn names_what_gives_back_a_value_longer_than_its_result() {
     for (case, owner) in [
         ("function", "shout"),
         ("early", "early"),
-        ("service", "Notes.say"),
-        ("adapter", "Echo.echo"),
+        ("service", "say"),
+        ("adapter", "echo"),
     ] {
         assert_eq!(run(&checked, case), stopped(&longer(owner)), "{case}");
     }
@@ -5854,10 +5841,7 @@ fn checks_long_values_against_constraints_in_place() {
         ("brief", stopped("Brief: text must satisfy Length(0, 10)")),
         ("begins", printed(&loud)),
         ("bytes", printed("84")),
-        (
-            "odd_bytes",
-            stopped("Start.run: let data must satisfy Even"),
-        ),
+        ("odd_bytes", stopped("run: let data must satisfy Even")),
     ];
 
     for (case, expected) in cases {
@@ -5938,11 +5922,11 @@ fn a_z88dk_target_is_not_built_with_a_whole_float_it_cant_hold() {
                   \n\
                   fn far(x: Float): Float = x * -16777217\n\
                   \n\
-                  service Start {\n  fn run(): Unit = {\n    let near = far(exact())\n  }\n}\n";
+                  @io\nfn run(): Unit = {\n  let near = far(exact())\n}\n";
 
     let manifest = "[package]\nname = \"float_digits\"\n\n\
-                    [target.desktop]\nmain = \"Start.run\"\n\n\
-                    [target.zx]\nmain = \"Start.run\"\ncc = \"zcc +zx -compiler=sdcc\"\n";
+                    [target.desktop]\nmain = \"probe.run\"\n\n\
+                    [target.zx]\nmain = \"probe.run\"\ncc = \"zcc +zx -compiler=sdcc\"\n";
 
     fs::write(folder.join("main.croft"), source).unwrap();
     fs::write(folder.join("croft.toml"), manifest).unwrap();
@@ -5975,10 +5959,10 @@ fn a_z88dk_target_is_built_with_a_whole_float_written_with_an_exponent() {
                   \n\
                   fn far(x: Float): Float = x * -1.6777217e7 + 1e9\n\
                   \n\
-                  service Start {\n  fn run(): Unit = {\n    let near = far(2.5)\n  }\n}\n";
+                  @io\nfn run(): Unit = {\n  let near = far(2.5)\n}\n";
 
     let manifest = "[package]\nname = \"float_exponent\"\n\n\
-                    [target.zx]\nmain = \"Start.run\"\ncc = \"zcc +zx -compiler=sdcc\"\n";
+                    [target.zx]\nmain = \"probe.run\"\ncc = \"zcc +zx -compiler=sdcc\"\n";
 
     fs::write(folder.join("main.croft"), source).unwrap();
     fs::write(folder.join("croft.toml"), manifest).unwrap();
@@ -6030,8 +6014,8 @@ const RECORDS_IN_PLACE: [(&str, &str); 9] = [
     ("invariant_call", "State must satisfy Calm"),
     ("length", "State: first is longer than 8 characters"),
     ("length_call", "State: first is longer than 8 characters"),
-    ("let", "Start.run: let span must satisfy Narrow"),
-    ("let_call", "Start.run: let span must satisfy Narrow"),
+    ("let", "run: let span must satisfy Narrow"),
+    ("let_call", "run: let span must satisfy Narrow"),
     ("range", "State: level must satisfy Range(0, 200)"),
     ("range_call", "State: level must satisfy Range(0, 200)"),
     ("list", "State: seen must satisfy Length(0, 6)"),
@@ -6154,7 +6138,7 @@ fn stops_a_string_grown_in_place_past_its_room() {
 
     assert_eq!(
         run("grow", "short"),
-        stopped("Grow.run: let short must satisfy Length(0, 10)")
+        stopped("grow_run: let short must satisfy Length(0, 10)")
     );
 
     assert_eq!(
@@ -6171,12 +6155,12 @@ fn stops_a_string_grown_in_place_past_its_room() {
 
     assert_eq!(
         run("grow", "letters"),
-        stopped("Grow.run: let short must satisfy Length(0, 10)")
+        stopped("grow_run: let short must satisfy Length(0, 10)")
     );
 
     assert_eq!(
         run("grow", "small"),
-        stopped("Grow.run: let small must satisfy Length(0, 10)")
+        stopped("grow_run: let small must satisfy Length(0, 10)")
     );
 
     assert_eq!(
@@ -6196,7 +6180,7 @@ fn copies_no_string_to_add_to_it() {
     let output = generate(&source, "test", "string_appends_c");
     let program = fs::read_to_string(output.join("program.c")).expect("program.c");
 
-    let check = function_body(&program, "void appending_Check_run(");
+    let check = function_body(&program, "void appending_check_run(");
     let joins = check.matches("croft_string_join(").count();
 
     // Only `+`s that start with another string, or read the one being set,
@@ -6261,15 +6245,15 @@ fn writes_long_sums_and_constants_that_read_each_other_quickly() {
            if ok {{\n    Ok(Unit)\n  }}\n  \
            Err(WrongAnswer)\n\
          }}\n\n\
-         service Check {{\n  \
+         @io\n\
            fn run(): Result<Unit, WrongAnswer> = check(sum(9) == 18064)\n\
-         }}\n"
+         "
     );
 
     fs::write(folder.join("sums.croft"), source).unwrap();
     fs::write(
         folder.join("croft.toml"),
-        "[package]\nname = \"long_sums\"\n\n[target.test]\nmain = \"Check.run\"\n",
+        "[package]\nname = \"long_sums\"\n\n[target.test]\nmain = \"sums.run\"\n",
     )
     .unwrap();
 
@@ -6329,7 +6313,7 @@ fn finds_keys_of_large_maps_and_sets_through_a_hash_index() {
     assert!(header.contains("croft_u8 slots[128];"), "{header}");
     assert!(header.contains("croft_u16 slots[1024];"), "{header}");
 
-    let check = function_body(&program, "void hashed_Check_colliding(");
+    let check = function_body(&program, "void hashed_colliding(");
     assert!(check.contains("CROFT_SLOT("), "{check}");
 
     fs::remove_dir_all(output).ok();
@@ -6395,7 +6379,7 @@ fn stops_at_a_full_large_map() {
         (
             Some(1),
             String::new(),
-            "Overfill.run: let marks must satisfy Length(0, 64)".to_string()
+            "overfill_run: let marks must satisfy Length(0, 64)".to_string()
         )
     );
 }
@@ -6557,10 +6541,7 @@ fn keeps_a_let_in_its_written_length() {
 
     let stopped = run(&checked_output, "abcdefghijkl");
     assert_eq!(stopped.0, Some(1));
-    assert_eq!(
-        stopped.2,
-        "Start.run: let more must satisfy Length(0, 10)\n"
-    );
+    assert_eq!(stopped.2, "run: let more must satisfy Length(0, 10)\n");
 
     fs::remove_dir_all(checked_output).ok();
 }
@@ -6757,20 +6738,20 @@ fn keeps_values_over_64_kib_in_static_storage() {
     assert!(report.static_data > 3 * 4000000, "{}", report.static_data);
 
     let sums: Vec<&str> = (report.static_values.iter())
-        .filter(|value| value.function == "kept_Check_sums")
+        .filter(|value| value.function == "kept_sums")
         .map(|value| value.holds.as_str())
         .collect();
 
     assert_eq!(sums.len(), 3, "{:?}", report.static_values);
     assert!(sums.iter().all(|holds| holds.contains(" at ")), "{sums:?}");
-    assert!(sums[0].starts_with("`a` at ") && sums[0].ends_with("main.croft:30"));
+    assert!(sums[0].starts_with("`a` at ") && sums[0].ends_with("main.croft:29"));
 
     run_target_with_indexes_checked("static_values", target);
 }
 
 /// A value over 64 KiB stays on the stack where a call of its function can
 /// start while another is going: in a step that a chain lists twice, and in
-/// an operation of a program that spawns tasks. A function that never runs
+/// a function that can wait at a port in a program that spawns tasks. A function that never runs
 /// twice at once keeps its value static, and every answer comes out right.
 #[test]
 fn keeps_values_on_the_stack_where_calls_overlap() {
@@ -6788,7 +6769,10 @@ fn keeps_values_on_the_stack_where_calls_overlap() {
 
     assert!(body("again_tripled_sum").contains("    static croft_list_int t;"));
 
-    for name in ["again_doubling", "again_Checks_count", "again_Checks_run"] {
+    // `run` is where the program starts, so it never runs twice at once.
+    assert!(body("again_run").contains("    static croft_list_int t"));
+
+    for name in ["again_doubling", "again_count"] {
         let function = body(name);
 
         assert!(function.contains("    croft_list_int t"), "{function}");
@@ -6819,19 +6803,15 @@ fn makes_a_large_result_in_its_callers_place() {
         c[start..start + end].to_string()
     };
 
-    for name in [
-        "kept_Check_sequence",
-        "kept_Check_dashes",
-        "kept_Check_tally",
-    ] {
+    for name in ["kept_sequence", "kept_dashes", "kept_tally"] {
         let function = body(name);
 
         assert!(!function.contains("static "), "{function}");
         assert!(!function.contains("croft_copy"), "{function}");
     }
 
-    assert!(body("kept_Check_tally").contains("croft_empty_map_int_int(&(*out));"));
-    assert!(body("kept_Check_run").contains("kept_Check_dashes(CROFT_VIEW(t_"));
+    assert!(body("kept_tally").contains("croft_empty_map_int_int(&(*out));"));
+    assert!(body("kept_run").contains("kept_dashes(CROFT_VIEW(t_"));
     fs::remove_dir_all(output).ok();
 
     let program = support::check_program(&source);
@@ -6845,8 +6825,8 @@ fn makes_a_large_result_in_its_callers_place() {
     assert_eq!(
         sequences,
         [
-            "`letters` at main.croft:73, `same` at main.croft:76",
-            "`short` at main.croft:88"
+            "`letters` at main.croft:72, `same` at main.croft:75",
+            "`short` at main.croft:87"
         ],
         "{:?}",
         report.static_values
@@ -6862,21 +6842,9 @@ fn makes_a_large_result_in_its_callers_place() {
 const PROVEN_RANGES: [(&str, i32, &str); 14] = [
     ("square 3", 0, "385 9 9 49"),
     ("square 50", 0, "385 2500 2500 49"),
-    (
-        "square 51",
-        1,
-        "Start.run: let kept must satisfy Range(0, 50)",
-    ),
-    (
-        "square -5",
-        1,
-        "Start.run: let kept must satisfy Range(0, 50)",
-    ),
-    (
-        "square 200",
-        1,
-        "Start.run: let kept must satisfy Range(0, 50)",
-    ),
+    ("square 51", 1, "run: let kept must satisfy Range(0, 50)"),
+    ("square -5", 1, "run: let kept must satisfy Range(0, 50)"),
+    ("square 200", 1, "run: let kept must satisfy Range(0, 50)"),
     ("halved 100", 0, "50 20"),
     ("halved 101", 1, "halved: n must satisfy Range(0, 100)"),
     ("halved -1", 1, "halved: n must satisfy Range(0, 100)"),
@@ -7036,11 +7004,7 @@ const NARROW_PARAMETERS: [(&str, i32, &str); 12] = [
     ("step 1001", 1, "stepped: n must satisfy Range(0, 1000)"),
     ("step 65537", 1, "stepped: n must satisfy Range(0, 1000)"),
     ("lets 0", 0, "2000 2000"),
-    (
-        "lets 1",
-        1,
-        "Start.run: let more must satisfy Range(0, 2000)",
-    ),
+    ("lets 1", 1, "run: let more must satisfy Range(0, 2000)"),
 ];
 
 /// A whole-number parameter whose `Range` fits a narrower C type is checked
@@ -7092,7 +7056,7 @@ fn works_with_a_checked_parameter_in_its_narrow_type() {
     assert!(!doubled.contains("croft_check"), "{doubled}");
     assert!(!program.contains("croft_check_narrow_doubled"), "{program}");
 
-    let run = function_body(&program, "void narrow_Start_run(");
+    let run = function_body(&program, "void narrow_run(");
     let check = run
         .find("CROFT_CHECK((t_7 >= 0L && t_7 <= 1000L), ")
         .expect(run);
@@ -7142,24 +7106,12 @@ fn works_with_a_checked_parameter_in_its_narrow_type() {
 const NARROW_ADAPTER_PARAMETERS: [(&str, i32, &str); 8] = [
     ("put", 0, "8372096"),
     ("step 1000", 0, "30000"),
-    (
-        "step 1001",
-        1,
-        "Plotter.step: steps must satisfy Range(0, 1000)",
-    ),
-    (
-        "step 65537",
-        1,
-        "Plotter.step: steps must satisfy Range(0, 1000)",
-    ),
+    ("step 1001", 1, "step: steps must satisfy Range(0, 1000)"),
+    ("step 65537", 1, "step: steps must satisfy Range(0, 1000)"),
     ("next 127", 0, "255"),
-    ("next 128", 1, "Plotter.next: n must satisfy Range(0, 255)"),
-    (
-        "next 32868",
-        1,
-        "Plotter.next: n must satisfy Range(0, 255)",
-    ),
-    ("next -1", 1, "Plotter.next: n must satisfy Range(0, 255)"),
+    ("next 128", 1, "next: n must satisfy Range(0, 255)"),
+    ("next 32868", 1, "next: n must satisfy Range(0, 255)"),
+    ("next -1", 1, "next: n must satisfy Range(0, 255)"),
 ];
 
 /// An adapter operation takes a whole-number parameter whose `Range`, from
@@ -7177,7 +7129,7 @@ fn gives_adapter_operations_narrow_numbers() {
     // Every call gives it loop counters.
     let put = function_body(
         &program,
-        "void plotting_CroftPlotter_put(croft_ranged_u8 p_x, croft_ranged_u8 p_y",
+        "void croft_plotter_put(croft_ranged_u8 p_x, croft_ranged_u8 p_y",
     );
     assert!(!put.contains("croft_check"), "{put}");
     assert!(
@@ -7187,7 +7139,7 @@ fn gives_adapter_operations_narrow_numbers() {
 
     let header = fs::read_to_string(checked.join("program.h")).expect("program.h");
     let prototype =
-        "void plotting_CroftPlotter_put(croft_ranged_u8 p_x, croft_ranged_u8 p_y, croft_int *out);";
+        "void croft_plotter_put(croft_ranged_u8 p_x, croft_ranged_u8 p_y, croft_int *out);";
     assert!(header.contains(prototype), "{header}");
 
     assert!(
@@ -7198,28 +7150,22 @@ fn gives_adapter_operations_narrow_numbers() {
     assert!(!program.contains("croft_checked_"), "{program}");
 
     // Its one call checks the whole number before passing it.
-    let step = function_body(
-        &program,
-        "void plotting_CroftPlotter_step(croft_ranged_i16 p_count",
-    );
+    let step = function_body(&program, "void croft_plotter_step(croft_ranged_i16 p_count");
     assert!(!step.contains("croft_check"), "{step}");
     assert!(
         !program.contains("croft_check_plotting_CroftPlotter_step("),
         "{program}"
     );
 
-    let run = function_body(&program, "void plotting_Start_run(");
+    let run = function_body(&program, "void plotting_run(");
     let check = run
         .find("CROFT_CHECK((t_7 >= 0L && t_7 <= 1000L), ")
         .expect(run);
-    let call = run.find("plotting_CroftPlotter_step(t_7, ").expect(run);
+    let call = run.find("croft_plotter_step(t_7, ").expect(run);
     assert!(check < call, "{run}");
 
     // Checked while it's a whole `croft_int`, then copied into a byte.
-    let next = function_body(
-        &program,
-        "void plotting_CroftPlotter_next(croft_int p_number",
-    );
+    let next = function_body(&program, "void croft_plotter_next(croft_int p_number");
     let check = next
         .find("CROFT_CHECK((p_number >= 0L && p_number <= 255L), ")
         .expect(next);
@@ -7344,7 +7290,7 @@ fn turns_a_narrow_whole_number_into_text_in_16_bits() {
         assert!(!body.contains("16_to_string"), "{body}");
     }
 
-    let run = function_body(&program, "void digits_Start_run(");
+    let run = function_body(&program, "void digits_run(");
     assert!(
         run.contains("croft_u16_to_string((unsigned int) v_frames, CROFT_OUT("),
         "{run}"
@@ -7441,7 +7387,7 @@ fn checks_a_lambdas_signature_constraints() {
         "{program}"
     );
 
-    let lambda = function_body(&program, "void lambdas_lambda_0_0_43_26(");
+    let lambda = function_body(&program, "void lambdas_lambda_0_0_47_24(");
     let check = lambda.find("croft_check_lambdas_Step(p_n);").expect(lambda);
     let multiply = lambda
         .find("(*out) = ((croft_int) p_n * 20000000L);")
@@ -7744,9 +7690,9 @@ fn prints_short_codes_with_the_messages_beside_the_c() {
         "E1 halve: n must satisfy Range(0, 100)\n\
          E2 there are more arguments than a list can hold\n\
          E3 Span must satisfy Ordered\n\
-         E4 Screen.fill: column must satisfy Range(0, 39)\n\
-         E5 Screen.fill: width must satisfy Range(1, 40)\n\
-         E6 Screen.fill: column + width <= 40 must hold\n\
+         E4 fill: column must satisfy Range(0, 39)\n\
+         E5 fill: width must satisfy Range(1, 40)\n\
+         E6 fill: column + width <= 40 must hold\n\
          E7 an argument is longer than a string can hold\n\
          E8 a whole number doesn't fit in 32 bits\n"
     );
@@ -7775,18 +7721,14 @@ fn prints_short_codes_with_the_messages_beside_the_c() {
         ("none", "", ""),
         (
             "column",
-            "E4 Screen.fill",
-            "Screen.fill: column must satisfy Range(0, 39)",
+            "E4 fill",
+            "fill: column must satisfy Range(0, 39)",
         ),
-        (
-            "again",
-            "E5 Screen.fill",
-            "Screen.fill: width must satisfy Range(1, 40)",
-        ),
+        ("again", "E5 fill", "fill: width must satisfy Range(1, 40)"),
         (
             "contract",
-            "E6 Screen.fill",
-            "Screen.fill: column + width <= 40 must hold",
+            "E6 fill",
+            "fill: column + width <= 40 must hold",
         ),
         (
             "function",

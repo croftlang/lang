@@ -1,9 +1,11 @@
 // Values over 64 KiB that stay on the stack, though lengths have 32 bits,
 // because a call of their function can start while another is going: a
 // step that a chain lists twice runs inside itself, and in a program that
-// spawns tasks, a task can call an operation while an earlier call of it
-// waits. A function that never runs twice at once keeps its value static.
+// spawns tasks, a task can call a function while an earlier call of it
+// waits at a port. A function that never runs twice at once keeps its value static.
 module again
+
+import { arguments } from std.console
 
 const ROOM: Int = 20000
 
@@ -38,13 +40,15 @@ fn tripled_sum(numbers: List<Int> where Length(0, ROOM)): Int = {
   tripled.fold(0, (total, n) -> total + n)
 }
 
-// A large value in an operation of a program that spawns tasks.
+// A large value in a function of a program that spawns tasks. It calls a
+// port, where it can wait while a task calls it again.
+@io
 fn count(n: Int where Range(0, ROOM)): Int = {
   let mut items: List<Int> where Length(0, ROOM) = []
   loop (let i where Range(0, n - 1)) {
     items = items + [i]
   }
-  items.length()
+  items.length() + arguments().length()
 }
 
 @task

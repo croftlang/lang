@@ -58,7 +58,7 @@ fn holds_and_from(span: Span) -> (Option<Holds>, SizeSource) {
 #[test]
 fn a_set_let_holds_the_widest_value_it_is_given() {
     assert_eq!(
-        holds_and_from(span_of("let ", "name")),
+        holds_and_from(span_of("let mut ", "name")),
         (Some(Holds::Characters(44)), SizeSource::Inferred)
     );
 }
@@ -67,7 +67,7 @@ fn a_set_let_holds_the_widest_value_it_is_given() {
 #[test]
 fn a_let_set_from_itself_outside_a_loop_grows_by_what_it_adds() {
     assert_eq!(
-        holds_and_from(span_of("let ", "route")),
+        holds_and_from(span_of("let mut ", "route")),
         (Some(Holds::Characters(29)), SizeSource::Inferred)
     );
 }
@@ -77,7 +77,7 @@ fn a_let_set_from_itself_outside_a_loop_grows_by_what_it_adds() {
 #[test]
 fn a_let_set_from_itself_in_a_loop_keeps_the_default() {
     assert_eq!(
-        holds_and_from(span_of("let ", "report")),
+        holds_and_from(span_of("let mut ", "report")),
         (
             Some(Holds::Characters(8)),
             SizeSource::Default {
@@ -93,7 +93,7 @@ fn a_let_set_from_itself_in_a_loop_keeps_the_default() {
 #[test]
 fn a_let_with_a_length_is_kept_in_its_longest_value() {
     assert_eq!(
-        holds_and_from(span_of("let ", "label")),
+        holds_and_from(span_of("let mut ", "label")),
         (Some(Holds::Characters(7)), SizeSource::Written)
     );
 }
@@ -129,32 +129,26 @@ fn an_unexported_parameter_holds_the_longest_argument() {
     assert_eq!(size.bytes, 4);
 }
 
-/// An operation its service exports can be called from other services, so
-/// its result keeps the target's default, while one it doesn't export is
-/// sized from its body.
+/// An exported function's result is what its body gives back, as a private
+/// one's is, but it's marked as coming from the body: other modules may
+/// call it, so its callers aren't what sized it.
 #[test]
-fn an_exported_operations_result_keeps_the_default() {
+fn an_exported_functions_result_is_what_its_body_gives_back() {
     let folder = std::env::temp_dir().join(format!("croft_exported_{}", std::process::id()));
     fs::create_dir_all(&folder).unwrap();
 
     fs::write(
         folder.join("croft.toml"),
-        "[package]\nname = \"exported\"\n\n[target.test]\nmain = \"Start.run\"\n",
+        "[package]\nname = \"exported\"\n\n[target.test]\nmain = \"ports.run\"\n",
     )
     .unwrap();
 
     let source = "module ports\n\n\
+                  import { print } from std.console\n\n\
                   @export\n\
-                  service Harbour {\n\
-                  \x20 @export\n\
-                  \x20 fn notice(): String = quiet()\n\n\
-                  \x20 fn quiet(): String = \"Quiet\"\n\
-                  }\n\n\
-                  service Start {\n\
-                  \x20 fn run() {\n\
-                  \x20   calls { Console }\n\
-                  \x20 } = Console.print(Harbour.notice())\n\
-                  }\n";
+                  fn notice(): String = quiet()\n\n\
+                  fn quiet(): String = \"Quiet\"\n\n\
+                  fn run() = print(notice())\n";
 
     fs::write(folder.join("main.croft"), source).unwrap();
 
@@ -172,17 +166,11 @@ fn an_exported_operations_result_keeps_the_default() {
     };
 
     assert_eq!(
-        at(6, 6),
-        Some((
-            Some(Holds::Characters(32)),
-            SizeSource::Default {
-                setting: "strings_length".to_string(),
-                reason: None,
-            }
-        ))
+        at(6, 4),
+        Some((Some(Holds::Characters(5)), SizeSource::Body))
     );
     assert_eq!(
-        at(8, 6),
+        at(8, 4),
         Some((Some(Holds::Characters(5)), SizeSource::Inferred))
     );
 
@@ -200,30 +188,25 @@ fn a_let_longer_than_any_string_is_a_build_error() {
 
     fs::write(
         folder.join("croft.toml"),
-        "[package]\nname = \"too_long\"\n\n[target.test]\nmain = \"Start.run\"\nmax_length = 65535\n\n\
-         [target.desktop]\nmain = \"Start.run\"\n",
+        "[package]\nname = \"too_long\"\n\n[target.test]\nmax_length = 65535\n\n\
+         [target.desktop]\n",
     )
     .unwrap();
 
     fs::write(
         folder.join("main.croft"),
-        "module long\n\n\
-         import { repeat } from std.text\n\n\
-         service Start {\n\
-         \x20 fn run(): Unit {\n\
-         \x20   calls { Arguments, Console }\n\
-         \x20 } = {\n\
-         \x20   twice(\"x\".repeat(Arguments.all().length()))\n\
-         \x20 }\n\n\
-         \x20 fn twice(a: String where Length(0, 40000)) {\n\
-         \x20   calls { Console }\n\
-         \x20 } = {\n\
-         \x20   let report = \"\"\n\
-         \x20   if a.length() > 1 {\n\
-         \x20     set report = a + a\n\
-         \x20   }\n\
-         \x20   Console.print(report)\n\
+        "import { repeat } from std.text\n\
+         import { arguments, print } from std.console\n\n\
+         fn main() = {\n\
+         \x20 twice(\"x\".repeat(arguments().length()))\n\
+         }\n\n\
+         @io\n\
+         fn twice(a: String where Length(0, 40000)) = {\n\
+         \x20 let mut report = \"\"\n\
+         \x20 if a.length() > 1 {\n\
+         \x20   report = a + a\n\
          \x20 }\n\
+         \x20 print(report)\n\
          }\n",
     )
     .unwrap();
@@ -234,7 +217,7 @@ fn a_let_longer_than_any_string_is_a_build_error() {
     assert_eq!(
         error.as_deref(),
         Some(
-            "main.croft:15:9: `report` can hold 80000 characters, more than any string can \
+            "main.croft:10:11: `report` can hold 80000 characters, more than any string can \
              (65535): give it a `Length`, such as `let report: String where Length(0, 4000) = \"\"`"
         )
     );
@@ -261,8 +244,8 @@ fn a_let_never_set_is_kept_in_its_written_length() {
 
     let span = Span {
         source: croft_syntax::SourceId(0),
-        line: 12,
-        column: 9,
+        line: 11,
+        column: 7,
     };
     let size = sizes.get(span).cloned().expect("a size for `more`");
 
@@ -281,25 +264,20 @@ fn unit_results_have_no_size_and_record_lets_name_no_setting() {
 
     fs::write(
         folder.join("croft.toml"),
-        "[package]\nname = \"unit_sizes\"\n\n[target.test]\nmain = \"Start.run\"\n",
+        "[package]\nname = \"unit_sizes\"\n\n[target.test]\n",
     )
     .unwrap();
 
-    let source = "module ports\n\n\
+    let source = "import { print } from std.console\n\n\
                   value Spot { x: Int, y: Int }\n\n\
-                  service Start {\n\
-                  \x20 fn run() {\n\
-                  \x20   calls { Console }\n\
-                  \x20 } = {\n\
-                  \x20   let spot = Spot { x: 1, y: 2 }\n\
-                  \x20   set spot = spot with { x: 3 }\n\
-                  \x20   Console.print(spot.x.to_string())\n\
-                  \x20   tell()\n\
-                  \x20 }\n\n\
-                  \x20 fn tell() {\n\
-                  \x20   calls { Console }\n\
-                  \x20 } = Console.print(\"x\")\n\
-                  }\n";
+                  fn main() = {\n\
+                  \x20 let mut spot = Spot { x: 1, y: 2 }\n\
+                  \x20 spot = spot with { x: 3 }\n\
+                  \x20 print(spot.x.to_string())\n\
+                  \x20 tell()\n\
+                  }\n\n\
+                  @io\n\
+                  fn tell() = print(\"x\")\n";
 
     fs::write(folder.join("main.croft"), source).unwrap();
 
@@ -317,11 +295,11 @@ fn unit_results_have_no_size_and_record_lets_name_no_setting() {
     };
 
     // `run` and `tell` give back `Unit`.
-    assert_eq!(at(6, 6), None);
-    assert_eq!(at(15, 6), None);
+    assert_eq!(at(5, 4), None);
+    assert_eq!(at(13, 4), None);
 
     // `spot` takes its 8 bytes.
-    assert_eq!(at(9, 9), Some((8, SizeSource::Type)));
+    assert_eq!(at(6, 11), Some((8, SizeSource::Type)));
 
     fs::remove_dir_all(folder).ok();
 }

@@ -16,11 +16,11 @@ const FILES: [(&str, &str); 4] = [
     ),
     (
         "rates.croft",
-        "module rates\n\n  @export fn rate(): Int = 5\n",
+        "module rates\n\n@export\nfn rate(): Int = 5\n",
     ),
     (
         "examples/demo/croft.toml",
-        "[package]\nname = \"demo\"\n\n[dependencies]\nmoney = { path = \"../..\" }\n\n[target.desktop]\nmain = \"till.Checkout.run\"\n",
+        "[package]\nname = \"demo\"\n\n[dependencies]\nmoney = { path = \"../..\" }\n\n[target.desktop]\nmain = \"till.run\"\n",
     ),
     ("examples/demo/demo.croft", DEMO),
 ];
@@ -30,15 +30,13 @@ const FILES: [(&str, &str); 4] = [
 /// whether the example was touched.
 const DEMO: &str = "\
 module till
+
+  import { print } from std.console
   import { rate } from money.rates
 
-  @export service Checkout {
-
-    @export fn run() {
-      calls { Console }
-    } = {
-      Console.print(\"{rate() * 3}\")
-    }
+  @export
+  fn run() = {
+    print(\"{rate() * 3}\")
   }
 ";
 
@@ -141,7 +139,7 @@ fn formatting_a_package_leaves_its_example_alone() {
     assert!(formatted.status.success(), "{errors}");
     assert!(fs::read_to_string(&demo)
         .unwrap()
-        .contains("\n@export service Checkout {\n  @export fn run()"));
+        .contains("\n@export\nfn run() = {\n"));
 
     fs::remove_dir_all(root).ok();
 }
