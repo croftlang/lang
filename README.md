@@ -14,8 +14,8 @@ struct Position {
   row: Int & Range(0, 5)
 }
 
-// An error is an ordinary struct.
-struct HitWall { at: Position }
+// An error has its own declaration, with fields as a struct has.
+error HitWall { at: Position }
 
 // The cell to the right, or HitWall past the edge of the grid.
 fn right_of(position: Position): Result<Position, HitWall> {
