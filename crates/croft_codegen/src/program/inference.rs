@@ -402,10 +402,10 @@ impl<'a> Generator<'a> {
     }
 
     /// Whether every call to `function` is in sight, so its result and
-    /// parameters get inferred sizes: a service's operation that its
-    /// `export` doesn't list, or a context's function that its `export`
-    /// doesn't list (decisions 1a and 2a) and that isn't `@extern`, since C
-    /// outside the program may call that.
+    /// parameters get inferred sizes: a port or adapter function its module
+    /// doesn't export, or any function but an `@extern` one, which C
+    /// outside the program may call. Calls from other modules to an
+    /// exported function are in sight too (decisions 1a and 2a).
     pub fn is_private(&self, function: &Resolved) -> bool {
         // A function held as a value of a signature is called where it
         // can't be seen, so it keeps its declared sizes, as an exported one
@@ -420,7 +420,7 @@ impl<'a> Generator<'a> {
 
         match function.kind {
             SymbolKind::Operation => !self.is_exported(function),
-            SymbolKind::Function => !self.is_exported(function) && !self.is_extern(function),
+            SymbolKind::Function => !self.is_extern(function),
             _ => false,
         }
     }

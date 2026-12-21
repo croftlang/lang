@@ -1,4 +1,4 @@
-//! Size hints: the `Length`, `Range` or setting `size_hints` suggests for
+//! Size hints: the `Length` or `Range` `size_hints` suggests for
 //! each field, result and target of a program, with the bytes each saves.
 
 // Shared with run.rs; this file uses only part of it.
@@ -39,8 +39,8 @@ fn a_field_given_only_literals_holds_the_longest() {
     assert_eq!(
         said(hint_on("size_hints", 10)),
         Some((
-            "`Note.text` never holds more than 17 characters; `Length(0, 17)` would save 15 \
-             bytes per `Note`"
+            "`Note.text` never holds more than 17 characters; `Length(0, 17)` instead of \
+             `Length(0, 32)` would save 15 bytes per `Note`"
                 .to_string(),
             "text: String & Length(0, 17)".to_string(),
             15
@@ -76,10 +76,10 @@ fn a_list_field_gets_room_for_its_most_items() {
     assert_eq!(
         said(hint_on("size_hints", 13)),
         Some((
-            "`Note.stops` never holds more than 2 items; `Length(0, 2)` would save 476 bytes \
-             per `Note`"
+            "`Note.stops` never holds more than 2 items; `Length(0, 2)` instead of \
+             `Length(0, 16)` would save 476 bytes per `Note`"
                 .to_string(),
-            "stops: List<String> & Length(0, 2)".to_string(),
+            "stops: List<String & Length(0, 32)> & Length(0, 2)".to_string(),
             476
         ))
     );
@@ -101,22 +101,12 @@ fn a_whole_number_field_whose_values_are_known_gets_a_range() {
     );
 }
 
-/// One place known to give a field more than it holds is enough for a
-/// bigger `Length`, which costs bytes, and those come first.
+/// A field given more than its `Length` holds gets no size hint: the
+/// `Length` is a rule of the program, checked as the value goes in, so a
+/// bigger one isn't suggested.
 #[test]
-fn a_field_given_more_than_it_holds_gets_a_bigger_length() {
-    let first = hints("size_hints").first().cloned();
-
-    assert_eq!(
-        said(first),
-        Some((
-            "`Note.route` can be given 43 characters (main.croft:39), more than the 32 a \
-             `String` holds, so it's cut short; `Length(0, 43)` keeps it whole"
-                .to_string(),
-            "route: String & Length(0, 43)".to_string(),
-            -11
-        ))
-    );
+fn a_field_given_more_than_its_length_gets_no_size_hint() {
+    assert_eq!(said(hint_on("size_hints", 15)), None);
 }
 
 /// A variant's field is sized like any other, and saves bytes in its enum.
@@ -125,8 +115,8 @@ fn a_variant_field_gets_a_size_hint() {
     assert_eq!(
         said(hint_on("size_hints", 19)),
         Some((
-            "`Stop.Quay.name` never holds more than 5 characters; `Length(0, 5)` would save 27 \
-             bytes per `Stop`"
+            "`Stop.Quay.name` never holds more than 5 characters; `Length(0, 5)` instead of \
+             `Length(0, 32)` would save 27 bytes per `Stop`"
                 .to_string(),
             "name: String & Length(0, 5)".to_string(),
             27
@@ -134,20 +124,11 @@ fn a_variant_field_gets_a_size_hint() {
     );
 }
 
-/// An exported function whose result's `Length` is longer than anything
-/// its body gives back gets a smaller one.
+/// An exported function's result is sized from what its body gives back,
+/// as a private one's is, so it gets no size hint.
 #[test]
-fn an_exported_result_gets_the_most_its_body_gives_back() {
-    assert_eq!(
-        said(hint_on("size_hints", 24)),
-        Some((
-            "`hints.summary` never gives back more than 8 characters; `: String & \
-             Length(0, 8)` would save 42 bytes in each copy"
-                .to_string(),
-            ": String & Length(0, 8)".to_string(),
-            42
-        ))
-    );
+fn an_exported_result_needs_no_size_hint() {
+    assert_eq!(said(hint_on("size_hints", 24)), None);
 }
 
 /// Size hints come most saved first, after those that keep a value whole.
@@ -155,7 +136,7 @@ fn an_exported_result_gets_the_most_its_body_gives_back() {
 fn size_hints_come_most_saved_first() {
     let saves: Vec<i64> = hints("size_hints").iter().map(|hint| hint.saves).collect();
 
-    assert_eq!(saves, vec![-11, 476, 42, 36, 27, 15, 3]);
+    assert_eq!(saves, vec![476, 36, 27, 15, 3]);
 }
 
 /// A size worked out from a Croft adapter's literals has no room for more
@@ -166,38 +147,14 @@ fn a_size_from_an_adapters_literals_has_no_room_for_more() {
 
     assert_eq!(
         hint.message(None),
-        "`Berth.name` never holds more than 8 characters; `Length(0, 8)` would save 24 bytes \
-         per `Berth`. That's exactly what `quayside.all` has now, so adding a value there means raising it"
+        "`Berth.name` never holds more than 8 characters; `Length(0, 8)` instead of \
+         `Length(0, 32)` would save 24 bytes per `Berth`. That's exactly what `quayside.all` has now, so adding a value there means raising it"
     );
-    assert_eq!(hint.notes, vec!["no room to add more".to_string()]);
-}
-
-/// When every string kept in the default size is known, `strings_length`
-/// can come down to the longest, saving bytes in every one.
-#[test]
-fn a_program_whose_strings_are_all_known_gets_a_strings_length() {
-    let hint = hint_on("size_hint_settings", 4).expect("a size hint for the target");
-
-    assert_eq!(hint.write, "strings_length = 8");
-    assert!(
-        hint.message(None).starts_with(
-            "no string on `test` needs more than 8 characters; `strings_length = 8` would save \
-             24 bytes per string, "
-        ),
-        "{}",
-        hint.message(None)
-    );
-}
-
-/// A program that reads a string from outside gets no `strings_length`,
-/// since that string could be longer.
-#[test]
-fn a_program_that_reads_strings_from_outside_gets_no_strings_length() {
-    let all = hints("size_hints");
-
-    assert!(
-        !all.iter()
-            .any(|hint| hint.write.starts_with("strings_length")),
-        "{all:#?}"
+    assert_eq!(
+        hint.notes,
+        vec![
+            "lowers your Length".to_string(),
+            "no room to add more".to_string()
+        ]
     );
 }

@@ -1544,28 +1544,28 @@ fn lets_parameters_and_results_show_their_sizes() {
         "{hover}"
     );
 
+    // An exported function's sizes are inferred like a private one's: every
+    // call to it is in sight, whichever module makes it.
     let hover = hover_at(state, &path, "fn label()", "label");
     assert!(
-        hover.contains("up to 8 characters, 12 bytes on desktop and atari_st, from the body"),
+        hover.contains("up to 8 characters, 12 bytes on desktop and atari_st, inferred size"),
         "{hover}"
     );
     assert!(
-        hover.contains("up to 8 characters, 10 bytes on spectrum_48k, from the body"),
+        hover.contains("up to 8 characters, 10 bytes on spectrum_48k, inferred size"),
         "{hover}"
     );
 
-    // An exported function's result is sized from its body too.
     let hover = hover_at(state, &path, "shout(greeting)", "shout");
     assert!(
-        hover.contains("up to 33 characters, 35 bytes on spectrum_48k, from the body"),
+        hover.contains("up to 13 characters, 15 bytes on spectrum_48k, inferred size"),
         "{hover}"
     );
 
     let hover = hover_at(state, &path, "fn shout(words", "words");
     assert!(
         hover.contains(
-            "up to 32 characters, borrowed (16 bytes) on desktop and atari_st, from the shared \
-             string size"
+            "up to 12 characters, borrowed (16 bytes) on desktop and atari_st, inferred size"
         ),
         "{hover}"
     );
@@ -1612,7 +1612,7 @@ fn a_desktop_is_sized_with_its_compilers_pointers() {
 
     let hover = hover_at(state, &path, "fn shout(words", "words");
     assert!(
-        hover.contains("up to 32 characters, borrowed (16 bytes), from the shared string size"),
+        hover.contains("up to 12 characters, borrowed (16 bytes), inferred size"),
         "{hover}"
     );
 }

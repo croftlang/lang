@@ -1,9 +1,10 @@
-// Gives back strings and `Bytes` longer than a result's size from a
+// Gives back strings and `Bytes` longer than 32 characters from a
 // function, a service, an adapter, an early return and a literal, picked by
-// the first argument. Each result keeps the target's size, so the program
-// stops naming what gave it back.
-// The functions are exported, so their results keep their declared size
-// rather than an inferred one.
+// the first argument. A result with no `Length` is as long as its body can
+// give back, so those come back whole. The adapter's result and `capped`
+// have a `Length`, so they stop the program, naming it.
+// The functions are `@extern`, so C outside may call them too.
+
 module long
 
 import { repeat, to_bytes, to_upper } from std.text
@@ -11,27 +12,27 @@ import { arguments, print } from std.console
 
 @export
 @port
-fn echo(text: String & Length(0, 100)): String
+fn echo(text: String & Length(0, 100)): String & Length(0, 32)
 
 constraint Shouting(text: String) {
   text == text.to_upper()
 }
 
-@export
+@extern
 fn shout(note: String & Length(0, 100) & Shouting): String {
   note
 }
-@export
+@extern
 fn raw(b: Bytes & Length(0, 100)): Bytes {
   b
 }
-@export
+@extern
 fn capped(note: String & Length(0, 100)): String & Length(0, 36) {
   note
 }
 
 // Gives `note` back early unless it's empty.
-@export
+@extern
 fn early(note: String & Length(0, 100)): String {
   if note.length() > 0 {
     note
@@ -41,7 +42,7 @@ fn early(note: String & Length(0, 100)): String {
 
 // Gives back a literal longer than any `Length` in the program, asked for
 // by name, or a short one.
-@export
+@extern
 fn greeting(case: String): String {
   if case == "literal" {
     "Good evening, and welcome aboard the late ferry to the islands. Please keep your tickets ready for the crew."
@@ -49,7 +50,7 @@ fn greeting(case: String): String {
   "Hi"
 }
 
-@export
+@extern
 fn say(note: String & Length(0, 100)): String {
   note
 }

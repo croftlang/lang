@@ -2,7 +2,7 @@
 // adapter and a constraint, picked by the first argument. Each body's
 // arithmetic fits the parameter's size and overflows past it: the functions
 // and the adapter rely on that size, and the constraint reads what it's given.
-// The functions are exported, so their parameters keep their declared size
+// The functions are `@extern`, so their parameters keep their declared size
 // rather than an inferred one.
 module long
 
@@ -17,19 +17,19 @@ constraint Wide(text: String) {
   text.length() * 60000000 > 0
 }
 
-@export
+@extern
 fn scaled(s: String): Int {
   s.length() * 60000000
 }
-@export
+@extern
 fn keep(s: String): String {
   s
 }
-@export
+@extern
 fn weigh(b: Bytes): Int {
   b.length() * 30000000
 }
-@export
+@extern
 fn limited(s: String & Length(0, 10)): Int {
   s.length() * 200000000
 }

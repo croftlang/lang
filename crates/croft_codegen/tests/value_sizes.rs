@@ -72,19 +72,13 @@ fn a_let_set_from_itself_outside_a_loop_grows_by_what_it_adds() {
     );
 }
 
-/// A string set from itself in a loop keeps the target's default, and says
-/// why (decision 4a).
+/// A string set from itself in a loop needs a `Length`, and is kept in
+/// the one written on it.
 #[test]
-fn a_let_set_from_itself_in_a_loop_keeps_the_default() {
+fn a_let_set_from_itself_in_a_loop_keeps_its_written_length() {
     assert_eq!(
         holds_and_from(span_of("let mut ", "report")),
-        (
-            Some(Holds::Characters(8)),
-            SizeSource::Default {
-                setting: "strings_length".to_string(),
-                reason: Some("set from itself in a loop".to_string()),
-            }
-        )
+        (Some(Holds::Characters(8)), SizeSource::Written)
     );
 }
 
@@ -129,9 +123,9 @@ fn an_unexported_parameter_holds_the_longest_argument() {
     assert_eq!(size.bytes, 4);
 }
 
-/// An exported function's result is what its body gives back, as a private
-/// one's is, but it's marked as coming from the body: other modules may
-/// call it, so its callers aren't what sized it.
+/// An exported function's result is inferred from what its body gives
+/// back, as a private one's is: every call from another module is in sight
+/// too. Only an `@extern` one keeps its declared sizes.
 #[test]
 fn an_exported_functions_result_is_what_its_body_gives_back() {
     let folder = std::env::temp_dir().join(format!("croft_exported_{}", std::process::id()));
@@ -167,7 +161,7 @@ fn an_exported_functions_result_is_what_its_body_gives_back() {
 
     assert_eq!(
         at(6, 4),
-        Some((Some(Holds::Characters(5)), SizeSource::Body))
+        Some((Some(Holds::Characters(5)), SizeSource::Inferred))
     );
     assert_eq!(
         at(8, 4),
