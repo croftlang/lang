@@ -73,11 +73,10 @@ fn takes_text_to_decode_and_nothing_to_encode() {
 }
 
 #[test]
-fn keeps_the_name_of_an_encoding_function() {
-    assert_error(
-        "module codes\nimport { from_hex as unhex } from std.encoding\n",
-        "`from_hex` is built in, so it can't be renamed",
-    );
+fn renames_an_encoding_function_on_import() {
+    let source = "module codes\nimport { from_hex as unhex } from std.encoding\n\
+                  fn f(text: String): Option<Bytes> { unhex(text) }\n";
+    assert!(errors(source).is_empty(), "{:?}", errors(source));
 }
 
 #[test]

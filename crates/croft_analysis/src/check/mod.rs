@@ -35,6 +35,7 @@ mod room;
 mod rounds;
 mod signatures;
 mod single_value;
+mod standard_aliases;
 mod target_constants;
 mod tasks;
 #[cfg(test)]

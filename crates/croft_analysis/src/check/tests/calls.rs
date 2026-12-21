@@ -88,10 +88,26 @@ fn uses_a_name_given_with_as_in_place_of_the_declared_one() {
 }
 
 #[test]
-fn keeps_the_name_of_a_built_in_method() {
-    let source = "module words\nimport { trim as strip } from std.text\n";
+fn renames_a_built_in_method_on_import() {
+    let source = "module words\nimport { pad_left as padded, trim as strip } from std.text\n\
+                  fn f(text: String): String { text.strip().padded(7, \" \") }\n";
+    assert!(errors(source).is_empty(), "{:?}", errors(source));
+}
+
+#[test]
+fn renames_a_built_in_function_and_type_on_import() {
+    let source = "module words\nimport { max as biggest } from std.numbers\n\
+                  import { Map as Dict } from std.collections\n\
+                  fn f(counts: Dict<String, Int>): Int { biggest(counts.length(), 1) }\n";
+    assert!(errors(source).is_empty(), "{:?}", errors(source));
+}
+
+#[test]
+fn calls_a_renamed_built_in_function_by_its_alias() {
+    let source = "module words\nimport { max as biggest } from std.numbers\n\
+                  fn f(n: Int): Int { max(n, 1) }\n";
     assert_eq!(
         errors(source),
-        ["`trim` is built in, so it can't be renamed"]
+        ["`max` is imported as `biggest`, so call it `biggest`"]
     );
 }

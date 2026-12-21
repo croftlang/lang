@@ -148,8 +148,8 @@ impl<'a> Checker<'a> {
     }
 
     /// A name after `as` replaces the declared one, so it can't be one the
-    /// context already has. A built-in method or function keeps its own name,
-    /// since it is called as written.
+    /// context already has. A built-in name's alias is written back as the
+    /// name before checking (`standard_aliases`).
     fn check_aliases(&mut self, context: &Context, from: &str, names: &[&ImportedName]) {
         let scope = Scope {
             context,
@@ -158,21 +158,11 @@ impl<'a> Checker<'a> {
         };
 
         for name in names {
-            let Some(alias) = &name.alias else {
-                continue;
-            };
-
-            let text = name.path.text();
-            let target = self.lookup(from, &text);
-
-            let built_in = standard_contexts_of(&text).any(|standard| standard == from);
-
-            if built_in && target.is_none() {
-                let message = format!("`{text}` is built in, so it can't be renamed");
-                self.error(message, alias.span);
+            if name.alias.is_none() {
                 continue;
             }
 
+            let target = self.lookup(from, &name.path.text());
             self.check_alias(&scope, name, target.as_ref());
         }
     }

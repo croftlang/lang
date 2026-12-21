@@ -70,7 +70,10 @@ How a module brings in names another module exports: `import { Screen,
 Controls } from snake`. An alias after `as` gives a name another name in the
 importing module, in place of its own: `import { Controls as Keys } from
 snake`. An alias can be in any case, and is used like the name itself:
-`import { Parser as parser }` is called as `parser.count(text)`. Importing a
+`import { Parser as parser }` is called as `parser.count(text)`. A standard
+module's built-in names take one too: after `import { pad_left as padded }
+from std.text`, `text.padded(7, " ")` pads `text`, and `pad_left` is called
+by the alias there, as any import is. Importing a
 name the module doesn't export is an error. Imports can't go round in a
 circle: since `platform` imports from `snake`, `snake` can't import from
 `platform`, directly or through other modules, and the error names each
