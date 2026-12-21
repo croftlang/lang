@@ -922,3 +922,31 @@ fn tells_which_compilers_build_for_this_machine() {
         assert!(!builds_for_host(Some(cc)), "{cc}");
     }
 }
+
+/// `std.random`'s port is filled by `std.seeded_random` or by
+/// `std.system_random`, whichever a target lists, but not by both.
+#[test]
+fn fills_std_random_from_the_seeded_or_the_system_generator() {
+    let source = "module game\n\
+        import { between } from std.random\n\n\
+        @io\nfn run(): Int = between(1, 6)\n";
+
+    assert_eq!(
+        check_listing(source, "\"std.seeded_random\""),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        check_listing(source, "\"std.system_random\""),
+        Vec::<String>::new()
+    );
+
+    assert_eq!(
+        check_listing(source, "\"std.seeded_random\", \"std.system_random\""),
+        ["4: port `std.random.between` has more than one adapter on target `test`: `std.seeded_random.between` and `std.system_random.between`"]
+    );
+
+    assert_eq!(
+        check_listing(source, ""),
+        ["4: target `test` has no adapter for port `std.random.between`: list a module with an `@adapter(std.random.between)` function in its `adapters`"]
+    );
+}
