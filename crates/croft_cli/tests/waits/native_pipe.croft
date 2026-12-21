@@ -1,0 +1,10 @@
+module native_pipe
+
+@adapter(probe.read)
+fn read(): Int = native pipe_read()
+
+@adapter(probe.write)
+fn write(number: Int): Unit = native pipe_write(number)
+
+@adapter(probe.write_later)
+fn write_later(number: Int): Unit = native pipe_write_later(number)

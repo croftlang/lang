@@ -1,48 +1,49 @@
 // Waiting for a time with Clock.wait, and measuring with Clock.elapsed.
 module probe
-service Start {
-  calls { Console }
-  calls { Clock } from std.time
 
-  // Three tasks wait for different times. They take turns while they
-  // wait, so the shortest wait finishes first, and the whole run takes
-  // about as long as the longest wait, not all three added up.
-  fn run() = {
-    let started = Clock.elapsed()
-    spawn sleep("slow", 300)
-    spawn sleep("fast", 100)
-    spawn sleep("middle", 200)
-    wait_for_tasks()
-    let took = Clock.elapsed() - started
-    if took >= 300 && took < 590 {
-      Console.print("took about as long as the longest wait")
-    }
-  }
+import { elapsed, wait } from std.time
+import { print } from std.console
 
-  // Code outside the tasks waits longer than they do, and they finish
-  // first.
-  fn outside() = {
-    spawn sleep("task", 100)
-    Clock.wait(250)
-    Console.print("outside")
+// Three tasks wait for different times. They take turns while they
+// wait, so the shortest wait finishes first, and the whole run takes
+// about as long as the longest wait, not all three added up.
+fn run() = {
+  let started = elapsed()
+  spawn sleep("slow", 300)
+  spawn sleep("fast", 100)
+  spawn sleep("middle", 200)
+  wait_for_tasks()
+  let took = elapsed() - started
+  if took >= 300 && took < 590 {
+    print("took about as long as the longest wait")
   }
+}
 
-  // With no tasks, the program just waits.
-  fn alone() = {
-    let started = Clock.elapsed()
-    Clock.wait(120)
-    if Clock.elapsed() - started >= 120 {
-      Console.print("waited")
-    }
-  }
+// Code outside the tasks waits longer than they do, and they finish
+// first.
+fn outside() = {
+  spawn sleep("task", 100)
+  wait(250)
+  print("outside")
+}
 
-  // An operation that spawns waits for its tasks when it ends.
-  fn wait_for_tasks() = {
-    spawn sleep("first", 0)
+// With no tasks, the program just waits.
+fn alone() = {
+  let started = elapsed()
+  wait(120)
+  if elapsed() - started >= 120 {
+    print("waited")
   }
+}
 
-  fn sleep(name: String, milliseconds: Int where Range(0, 1000)) = {
-    Clock.wait(milliseconds)
-    Console.print(name)
-  }
+// An operation that spawns waits for its tasks when it ends.
+@io
+fn wait_for_tasks() = {
+  spawn sleep("first", 0)
+}
+
+@task
+fn sleep(name: String, milliseconds: Int where Range(0, 1000)) = {
+  wait(milliseconds)
+  print(name)
 }
