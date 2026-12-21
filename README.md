@@ -9,19 +9,20 @@ language server.
 module snake
 
 // A cell of the grid, counted from the top left.
-value Position {
-  column: Int where Range(0, 9)
-  row: Int where Range(0, 5)
+struct Position {
+  column: Int & Range(0, 9)
+  row: Int & Range(0, 5)
 }
 
-error HitWall { at: Position }
+// An error is an ordinary struct.
+struct HitWall { at: Position }
 
 // The cell to the right, or HitWall past the edge of the grid.
-fn right_of(position: Position): Result<Position, HitWall> = {
+fn right_of(position: Position): Result<Position, HitWall> {
   if position.column == 9 {
     Err(HitWall { at: position })
   }
-  Ok(position with { column: position.column + 1 })
+  Ok({ ..position, column: position.column + 1 })
 }
 ```
 
