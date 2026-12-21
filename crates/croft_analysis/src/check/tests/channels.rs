@@ -1,8 +1,8 @@
-//! Channels: what they hold, how many, and how services send and receive.
+//! Channels: what they hold, how many, and how functions send and receive.
 
 use super::{assert_error, errors};
 
-/// A context with an `Order` value, a `Table` value, `channel` and
+/// A module with an `Order` value, a `Table` value, `channel` and
 /// `extra` beside them.
 fn kitchen(channel: &str, extra: &str) -> String {
     format!(
@@ -24,8 +24,8 @@ fn sends_and_receives() {
         ORDERS,
         "@io\n\
          fn run() = {\n\
-         Orders.send(Order { dish: \"soup\" })\n\
-         let next: Option<Order> = Orders.receive()\n\
+         orders.send(Order { dish: \"soup\" })\n\
+         let next: Option<Order> = orders.receive()\n\
          }",
     );
 
@@ -38,15 +38,15 @@ fn has_only_send_and_receive() {
         &kitchen(
             ORDERS,
             "@io\n\
-             fn run() = Orders.peek()",
+             fn run() = orders.peek()",
         ),
-        "channel `Orders` has no operation `peek`: it has `send` and `receive`",
+        "channel `orders` has no operation `peek`: it has `send` and `receive`",
     );
 }
 
 #[test]
 fn says_how_many_it_holds_with_a_length() {
-    let how_many = "a channel says how many values it holds with one `Length`, as in `channel Orders: Order where Length(0, 8)`";
+    let how_many = "a channel says how many values it holds with one `Length`, as in `channel orders: Order where Length(0, 8)`";
 
     assert_error(
         &kitchen("channel orders: Order where Range(0, 4)", ""),
@@ -60,11 +60,11 @@ fn says_how_many_it_holds_with_a_length() {
 
     assert_error(
         &kitchen("channel orders: Order where Length(0, 0)", ""),
-        "`Length(0, 0)` lets channel `Orders` hold 0 values, but a channel holds from 1 to 65535",
+        "`Length(0, 0)` lets channel `orders` hold 0 values, but a channel holds from 1 to 65535",
     );
 }
 
-/// A task waits on a channel in any operation it calls, since each one
+/// A task waits on a channel in any function it calls, since each one
 /// on the way is written as a step.
 #[test]
 fn is_used_in_operations_a_task_calls() {
@@ -73,7 +73,7 @@ fn is_used_in_operations_a_task_calls() {
         "@io\n\
          fn run() = spawn serve()\n@io\n@task\n\
          fn serve() = send(\"soup\")\n@io\n\
-         fn send(dish: String) = Orders.send(Order { dish: dish })",
+         fn send(dish: String) = orders.send(Order { dish: dish })",
     );
 
     assert_eq!(errors(&source), Vec::<String>::new());
