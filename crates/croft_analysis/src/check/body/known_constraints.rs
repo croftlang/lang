@@ -181,7 +181,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
     /// Checks each item, key or value written in `value`, a list or map
     /// literal, `Some(...)` or `Ok(...)`, against the constraint `written`
     /// gives its type argument, however deep: `["mast", "sails"]` for a
-    /// `List<String where Length(0, 4)>` breaks it with `"sails"`.
+    /// `List<String & Length(0, 4)>` breaks it with `"sails"`.
     pub(super) fn check_known_contents(
         &mut self,
         value: &Expr,
@@ -264,7 +264,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         let message = format!(
             "`{}` is given {} for `{}`, more than the {room} a `String` \
              holds{on}, so it would always be cut short: give the field a `Length`, such as \
-             `{}: String where Length(0, {length})`",
+             `{}: String & Length(0, {length})`",
             named.name,
             crate::naming::counted(length, "character"),
             field.name.name,
@@ -310,6 +310,40 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 "`{}` {is} `{}`, which breaks `{}`",
                 constant.name.name,
                 known.describe(),
+                constraint.text()
+            );
+
+            self.error(message, constant.value.span);
+        }
+
+        self.check_constant_items(constant, &known);
+    }
+
+    /// Checks each item of a known constant list against the constraints
+    /// on its item type: `List<Int & Range(1, 9)>`.
+    fn check_constant_items(&mut self, constant: &ConstDecl, known: &Known) {
+        let (Known::List(items), Some(item_type)) = (known, constant.ty.arguments.first()) else {
+            return;
+        };
+
+        if !matches!(constant.ty.path.text().as_str(), "List" | "Set") {
+            return;
+        }
+
+        for constraint in &item_type.constraints {
+            let broken = items.iter().find(|item| {
+                (self.checker).keeps_constraint(&self.scope, &Bindings::new(), constraint, item)
+                    == Some(false)
+            });
+
+            let Some(item) = broken else {
+                continue;
+            };
+
+            let message = format!(
+                "`{}` holds `{}`, which breaks `{}`",
+                constant.name.name,
+                item.describe(),
                 constraint.text()
             );
 
@@ -509,7 +543,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
         let message = format!(
             "`{}` {size}, but {kind} without a `Length` holds up to {room}{on}. Add one that \
-             fits it, such as `where Length(0, {length})`.",
+             fits it, such as `& Length(0, {length})`.",
             constant.name.name
         );
 

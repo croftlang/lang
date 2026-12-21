@@ -205,7 +205,7 @@ impl<'a> Checker<'a> {
 
             let text = match &decl.return_type {
                 Some(written) if constraints.is_empty() => written.text(),
-                Some(written) => format!("{} where {}", written.text(), constraints.join(", ")),
+                Some(written) => format!("{} & {}", written.text(), constraints.join(" & ")),
                 None => "Unit".to_string(),
             };
 
@@ -372,7 +372,7 @@ fn type_argument_constraints(ty: &croft_syntax::ast::TypeExpr, out: &mut Vec<Str
     }
 }
 
-/// A parameter's type and constraints as written: `String where Length(0, 8)`.
+/// A parameter's type and constraints as written: `String & Length(0, 8)`.
 fn parameter_text(parameter: &Parameter) -> String {
     let types: Vec<String> = parameter.types.iter().map(|t| t.text()).collect();
     let constraints: Vec<String> = parameter.constraints.iter().map(|c| c.text()).collect();
@@ -381,5 +381,5 @@ fn parameter_text(parameter: &Parameter) -> String {
         return types.join(" | ");
     }
 
-    format!("{} where {}", types.join(" | "), constraints.join(", "))
+    format!("{} & {}", types.join(" | "), constraints.join(" & "))
 }

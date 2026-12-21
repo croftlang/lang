@@ -8,6 +8,10 @@ use crate::keyword::Keyword;
 use crate::span::Diagnostic;
 use crate::token::TokenKind;
 
+/// What an old `calls { ... }` list gets: port functions are called by name.
+const CALLS_REMOVED: &str = "`calls` was removed from Croft: call a port function by its name, \
+     such as `print(text)`, from a function marked `@io`";
+
 impl Parser {
     /// `{ ... }`: one statement per line, the last line being the result.
     pub(super) fn parse_block(&mut self) -> ParseResult<Expr> {
@@ -46,6 +50,10 @@ impl Parser {
             );
 
             return Err(Diagnostic::new(message, self.span()));
+        }
+
+        if self.check_word("calls") && self.peek_nth(1).kind == TokenKind::LeftBrace {
+            return Err(Diagnostic::new(CALLS_REMOVED, self.span()));
         }
 
         if !self.check_keyword(Keyword::Let) {

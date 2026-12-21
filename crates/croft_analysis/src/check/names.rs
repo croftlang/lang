@@ -77,7 +77,7 @@ impl<'a> Checker<'a> {
         self.check_builtin_names(context);
 
         for value in &context.values {
-            self.expect_case(&value.name, Case::Pascal, "value");
+            self.expect_case(&value.name, Case::Pascal, "struct");
             self.expect_fields_case(&value.fields);
         }
 

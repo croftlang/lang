@@ -153,7 +153,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
     /// Writes `part`, a string, onto the end of `target`, stopping a checked
     /// build with `message` when it doesn't fit. A part that holds at most
-    /// one character, such as `"a"` or a `String where Length(1, 1)` field,
+    /// one character, such as `"a"` or a `String & Length(1, 1)` field,
     /// is written straight in while there's room, without a call into the
     /// runtime: fasta adds each letter of its lines that way. Anything else,
     /// a full `target`, or any part on z88dk (`CROFT_HAS_ROOM` in croft.h),

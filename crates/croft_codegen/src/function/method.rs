@@ -57,7 +57,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                 self.string_method((&text, &bounded), name, arguments, ty)
             }
             // A map or set is used in the sizes it's kept in, such as a
-            // field's `Map<String where Length(0, 64), String>`.
+            // field's `Map<String & Length(0, 64), String>`.
             Type::Map(..) => {
                 let (map, kept) = self.eval(receiver, Some(&receiver_type));
                 let Type::Map(key, value) = &kept else {

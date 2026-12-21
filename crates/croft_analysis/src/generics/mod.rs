@@ -54,7 +54,7 @@ impl Request {
 
 /// The name of an instance: the template's name with its type arguments,
 /// such as `Pair<Int, String>`, and any constraint a type argument has, so
-/// `Pair<String where Length(0, 8), Int>` is an instance of its own.
+/// `Pair<String & Length(0, 8), Int>` is an instance of its own.
 pub fn instance_name(template: &str, arguments: &[TypeExpr]) -> String {
     let wrapped = TypeExpr {
         arguments: arguments.to_vec(),

@@ -44,7 +44,7 @@ pub struct SizeHint {
     pub span: Span,
     /// Where that is, as `file:line`.
     pub place: String,
-    /// The exact text to write there, such as `text: String where Length(0, 48)`.
+    /// The exact text to write there, such as `text: String & Length(0, 48)`.
     pub write: String,
     /// The bytes it saves on the target. For a field or a result, that's in
     /// each value; for a setting, it's the whole program.
@@ -910,7 +910,7 @@ impl<'a> Generator<'a> {
                 hints.push(SizeHint {
                     span: function.name.span,
                     place: self.place(function.name.span),
-                    write: format!(": {} where {constraints}", return_type.text()),
+                    write: format!(": {} & {constraints}", return_type.text()),
                     saves,
                     notes,
                     sentence,
@@ -1046,7 +1046,7 @@ impl<'a> Generator<'a> {
     }
 
     /// Whether `named` is a type of its own around one value, such as
-    /// `value Score: Int where Range(0, 999)`, whose size is its type's.
+    /// `value Score: Int & Range(0, 999)`, whose size is its type's.
     fn is_single_value(&self, named: &Resolved) -> bool {
         (self.program.contexts.get(&named.context))
             .and_then(|context| context.values.iter().find(|v| v.name.name == named.name))
@@ -1115,10 +1115,10 @@ fn kind_name(ty: &Type) -> String {
 }
 
 /// A field as written, with `constraint` in place of its own constraint
-/// called `name`, or first when it has none: `text: String where Length(0, 48)`.
+/// called `name`, or first when it has none: `text: String & Length(0, 48)`.
 fn field_text(field: &Field, name: &str, constraint: &str) -> String {
     format!(
-        "{}: {} where {}",
+        "{}: {} & {}",
         field.name.name,
         field.ty.text(),
         with_constraint(&field.constraints, name, constraint)

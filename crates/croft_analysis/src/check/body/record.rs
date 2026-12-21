@@ -115,7 +115,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         ty
     }
 
-    /// `start with { x: 11 }`: a copy with some fields replaced.
+    /// `{ ..start, x: 11 }`: a copy with some fields replaced.
     pub(super) fn with(&mut self, base: &Expr, fields: &[FieldValue]) -> Type {
         if let Some(ty) = self.with_on_a_type(base, fields) {
             return ty;
@@ -127,7 +127,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         ty
     }
 
-    /// `Position with { x: 1 }`: `with` on a type's name rather than a value
+    /// `{ ..Position, x: 1 }`: a copy of a type's name rather than a value
     /// of it, when what was meant is a new one, `Position { x: 1 }`.
     fn with_on_a_type(&mut self, base: &Expr, fields: &[FieldValue]) -> Option<Type> {
         let path = self.as_type_path(base)?;
@@ -135,7 +135,8 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         let made = self.how_to_make(&found)?;
 
         let message = format!(
-            "`with` copies a `{}` you already have; make a new one with {made}",
+            "`{{ ..{} }}` copies a `{}` you already have; make a new one with {made}",
+            path.text(),
             path.text()
         );
 

@@ -96,7 +96,10 @@ impl<'a> Checker<'a> {
         }
 
         if operation.body.is_none() {
-            self.error(format!("`{}` needs a body after `=`", name.name), name.span);
+            self.error(
+                format!("`{}` needs a body in braces after its signature", name.name),
+                name.span,
+            );
         }
 
         for (parameter, (_, wanted, _)) in parameters.iter().zip(&expected.parameters) {

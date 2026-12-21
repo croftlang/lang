@@ -312,7 +312,7 @@ impl Parser {
         Ok(ContextItem::Function(function))
     }
 
-    /// `let mut score: Int where Range(0, 999) = 0` at module level: a value
+    /// `let mut score: Int & Range(0, 999) = 0` at module level: a value
     /// the module's functions may change. A module's own values that never
     /// change are constants.
     fn parse_module_let(&mut self) -> ParseResult<crate::ast::ConstDecl> {

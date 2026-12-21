@@ -80,7 +80,7 @@ pub(super) struct Local {
     /// Its value, when that is known when the program is compiled and nothing
     /// can change it, so constraints on where it goes can be worked out.
     pub(super) known: Option<crate::check::known::Known>,
-    /// The constraints written on the name: a `let`'s, `where Length(0,
+    /// The constraints written on the name: a `let`'s, `& Length(0,
     /// 200)`, checked on each value `set` gives it, or a parameter's or loop
     /// counter's, which say what values it can have.
     pub(super) constraints: Vec<croft_syntax::ast::ConstraintUse>,

@@ -29,12 +29,12 @@ impl SymbolKind {
         matches!(self, Value | Enum | Error | Signature)
     }
 
-    /// The kind with its article, for messages, such as `a value`.
+    /// The kind with its article, for messages, such as `a struct`.
     pub fn describe(self) -> &'static str {
         use SymbolKind::*;
 
         match self {
-            Value => "a value",
+            Value => "a struct",
             Enum => "an enum",
             Error => "an error",
             Constraint => "a constraint",

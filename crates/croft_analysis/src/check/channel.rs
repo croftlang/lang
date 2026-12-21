@@ -34,7 +34,7 @@ impl<'a> Checker<'a> {
         }
 
         let how_many = format!(
-            "a channel says how many values it holds with one `Length`, as in `channel {}: {} where Length(0, 8)`",
+            "a channel says how many values it holds with one `Length`, as in `channel {}: {} & Length(0, 8)`",
             channel.name.name,
             channel.item.text()
         );

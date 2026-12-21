@@ -225,7 +225,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         self.gen.c_text(&format!(
-            "{longer}: give the result a Length, such as `: {written} where Length(0, {most})`"
+            "{longer}: give the result a Length, such as `: {written} & Length(0, {most})`"
         ))
     }
 }

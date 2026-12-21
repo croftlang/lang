@@ -34,7 +34,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
     /// Writes a check of what `value`, of type `ty`, holds against the
     /// constraints its written type, `written`, gives its type arguments:
-    /// each item of `List<String where Length(0, 8)>`, each key or value of
+    /// each item of `List<String & Length(0, 8)>`, each key or value of
     /// a map, an option's value or a result's success, however deep.
     pub fn check_contents(&mut self, value: &str, ty: &Type, written: &TypeExpr, what: &str) {
         let contents: Vec<(&str, &str, Type)> = match ty {

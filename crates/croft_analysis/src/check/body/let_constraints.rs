@@ -136,7 +136,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
         let message = format!(
             "`{name}` is assigned again later, so say how many {what} it can hold with a \
-             `Length`, such as `let mut {name}: {written} where Length(0, 100) = ...`",
+             `Length`, such as `let mut {name}: {written} & Length(0, 100) = ...`",
             name = name.name
         );
 

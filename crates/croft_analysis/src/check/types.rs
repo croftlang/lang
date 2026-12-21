@@ -283,9 +283,9 @@ impl<'a> Checker<'a> {
         let written = error.text();
 
         let message = match self.struct_kept_from_errors(&lowered) {
-            Some(reason) => format!(
-                "`{written}` can't be the error side of a `Result` while it {reason}"
-            ),
+            Some(reason) => {
+                format!("`{written}` can't be the error side of a `Result` while it {reason}")
+            }
             None => format!(
                 "`{written}` can't be the error side of a `Result`: an error is a struct with \
                  fields or an enum, such as `struct Failed {{ reason: String }}`"
@@ -307,7 +307,9 @@ impl<'a> Checker<'a> {
         let value = (context.values.iter()).find(|value| value.name.name == named.name)?;
 
         if value.single {
-            return Some("holds one value: give it named fields, as in `struct Failed { code: Int }`");
+            return Some(
+                "holds one value: give it named fields, as in `struct Failed { code: Int }`",
+            );
         }
 
         if !value.type_parameters.is_empty() {

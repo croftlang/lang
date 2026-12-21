@@ -135,7 +135,7 @@ impl<'a> Generator<'a> {
 
     /// The type a field is kept in when what it holds has sizes of its own:
     /// the items, keys, values or contents its written type's arguments give
-    /// a `Length`, as in `Map<String where Length(0, 64), String where
+    /// a `Length`, as in `Map<String & Length(0, 64), String where
     /// Length(0, 256)>`, or a list's items an `each Length`.
     fn contents_field_type(&self, owner: &Resolved, field: &str) -> Option<Type> {
         if !self.keeps_own_sizes(owner) {
@@ -342,7 +342,7 @@ impl<'a> Generator<'a> {
 
     /// `parameter_type`, with what it holds kept in the sizes its written
     /// type, `written`, gives its type arguments: a parameter's or result's
-    /// `Map<String where Length(0, 64), String>` keeps its keys in 64
+    /// `Map<String & Length(0, 64), String>` keeps its keys in 64
     /// characters.
     pub fn written_parameter_type(
         &self,

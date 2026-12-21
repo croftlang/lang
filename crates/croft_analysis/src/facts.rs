@@ -106,7 +106,7 @@ pub struct Facts {
     /// `player` in `room.player`, and the field names in records, for editors.
     pub members: Vec<Member>,
     /// Each built-in type, function or constraint named, such as the `Int`
-    /// and the `Range` in `Int where Range(1, 9)`, for editors.
+    /// and the `Range` in `Int & Range(1, 9)`, for editors.
     pub builtins: Vec<BuiltinName>,
     /// Each context named in front of a name written in full, such as the
     /// `std.files` in `std.files.FileError`, for editors.

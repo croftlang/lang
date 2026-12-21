@@ -539,15 +539,15 @@ fn too_long_message(value: &TooLong, most: i64) -> String {
     match &value.place {
         TooLongPlace::Let { name, first } => format!(
             "`{name}` can hold {asked} {unit}, more than {kind} can ({most}): give it a \
-             `Length`, such as `let {name}: {written} where Length(0, 4000) = {first}`"
+             `Length`, such as `let {name}: {written} & Length(0, 4000) = {first}`"
         ),
         TooLongPlace::Result { function } => format!(
             "`{function}` can give back {asked} {unit}, more than {kind} can ({most}): \
-             give the result a `Length`, such as `: {written} where Length(0, 4000)`"
+             give the result a `Length`, such as `: {written} & Length(0, 4000)`"
         ),
         TooLongPlace::Parameter { function, name } => format!(
             "`{name}` in `{function}` can be given {asked} {unit}, more than {kind} can \
-             ({most}): give it a `Length`, such as `{name}: {written} where Length(0, 4000)`"
+             ({most}): give it a `Length`, such as `{name}: {written} & Length(0, 4000)`"
         ),
     }
 }

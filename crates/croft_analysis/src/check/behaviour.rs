@@ -32,7 +32,10 @@ impl<'a> Checker<'a> {
         }
 
         if function.body.is_none() {
-            self.error(format!("`{}` needs a body after `=`", name.name), span);
+            self.error(
+                format!("`{}` needs a body in braces after its signature", name.name),
+                span,
+            );
         }
     }
 

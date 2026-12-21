@@ -46,7 +46,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             .any(|constraint| !constraint.each && constraint.name.text() == "Range");
 
         if !has_range {
-            let message = "a counted loop needs a `Range` constraint, such as `where Range(0, 9)`";
+            let message = "a counted loop needs a `Range` constraint, such as `& Range(0, 9)`";
             self.error(message, counter.name.span);
         }
 

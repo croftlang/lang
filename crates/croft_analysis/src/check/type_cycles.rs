@@ -266,7 +266,7 @@ impl<'a> Checker<'a> {
         let ty = self.with_index(&scope, &field.ty, next);
 
         if self.is_single_value(named) {
-            return Some(format!("value {}: {ty}", named.name));
+            return Some(format!("struct {}: {ty}", named.name));
         }
 
         Some(format!("{}: {ty}", field.name.name))
@@ -365,6 +365,6 @@ fn circle_from(
 fn kind_word(kind: SymbolKind) -> &'static str {
     match kind {
         SymbolKind::Enum => "enum",
-        _ => "value",
+        _ => "struct",
     }
 }

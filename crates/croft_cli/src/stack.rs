@@ -102,7 +102,7 @@ fn inferred_sentence(value: &InferredValue) -> String {
 
     format!(
         "`{name}` can hold {holds} {unit} (inferred size, from `{from}`): give it a `Length`, \
-         such as `let {name}: {written} where Length(0, 1000) = {first}`",
+         such as `let {name}: {written} & Length(0, 1000) = {first}`",
         name = value.name,
         holds = value.holds,
         from = value.from,
@@ -224,7 +224,7 @@ mod tests {
                 "the deepest stack on `small` takes at least 6000 bytes, 2000 more than its \
                  stack of 4000: `main` > `Shop_restock`, where `Shop_restock` alone takes \
                  5990. `report` can hold 4200 characters (inferred size, from `header + \
-                 body`): give it a `Length`, such as `let report: String where Length(0, \
+                 body`): give it a `Length`, such as `let report: String & Length(0, \
                  1000) = \"\"`, or raise `stack` under `[target.small]` in croft.toml"
                     .to_string()
             )

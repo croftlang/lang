@@ -596,11 +596,11 @@ fn has_unknown(ty: &Type) -> bool {
     }
 }
 
-/// What an error about a copy a `with` on `base` makes says to do instead.
+/// What an error about a copy `{ ..base }` makes says to do instead.
 pub(super) fn with_advice(base: &Expr) -> String {
     format!(
-        "`with` makes a new value. To change `{base}` where it's kept, write `{base} = \
-         {base} with {{ ... }}`, or give it a smaller `Length`",
+        "`{{ ..{base} }}` makes a new value. To change `{base}` where it's kept, write `{base} = \
+         {{ ..{base}, ... }}`, or give it a smaller `Length`",
         base = base.text()
     )
 }

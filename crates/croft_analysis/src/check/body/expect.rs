@@ -21,15 +21,17 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
     /// Like `Checker::accepts`, and any literal also counts as a
     /// single-value type around its type.
     pub(super) fn accepts(&mut self, expected: &Type, found: &Type, value: &Expr) -> bool {
-        // A literal is also a single-value type around its type: `let best: Score = 100`.
+        // A literal is also a single-value type around its type: `let best: Score = 100`,
+        // or a body whose last line is one.
+        let given = given_back(value);
         let is_literal = matches!(
-            value.kind,
+            given.kind,
             ExprKind::Int(_) | ExprKind::Float(_) | ExprKind::String(_) | ExprKind::Bool(_)
         );
 
         if let Some(inner) = self.checker.single_value_inner(expected) {
             if is_literal && self.checker.accepts(&inner, found) {
-                self.checker.facts.wanted.insert(value.id, expected.clone());
+                self.checker.facts.wanted.insert(given.id, expected.clone());
                 return true;
             }
         }
