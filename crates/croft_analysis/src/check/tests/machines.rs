@@ -22,7 +22,6 @@ const DISPATCH: &str = "module dispatch
 
 @export service Board {
   fn run() {
-    calls { Display }
   } = Display.show(3)
 }
 ";
@@ -208,16 +207,15 @@ fn checks_a_package_adapter_against_its_machines() {
     let program = "module yard
 \n@export service Run {
 \n  @export fn run() {
-    calls { Display } from freight.dispatch
   } = Display.show(4)
 }
 
 module shipping
 import { Run } from yard
-service Main { fn run(): Unit {
+@io\nfn run(): Unit {
 } = {
- Run.run()
-} }
+Run.run()
+} 
 ";
 
     let check = |machine: &str| {

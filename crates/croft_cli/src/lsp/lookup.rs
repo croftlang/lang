@@ -531,9 +531,7 @@ fn describe(state: &ProjectState, target: &Resolved, written: &str) -> Option<St
     let text = state.text(span.source)?;
     let is_variant = target.kind == SymbolKind::Enum && last_part(&target.name) != written;
 
-    let header = match target.kind {
-        kind => declaration_text(text, span.line, kind, is_variant),
-    };
+    let header = declaration_text(text, span.line, target.kind, is_variant);
 
     let doc = doc_above(text, span.line);
 

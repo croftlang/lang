@@ -13,7 +13,6 @@ impl<'a> Checker<'a> {
         for context in self.program.contexts.values() {
             let scope = Scope {
                 context,
-                service: None,
                 arguments: &[],
                 instance: None,
             };

@@ -161,19 +161,6 @@ impl<'a> Checker<'a> {
         (parameters, result)
     }
 
-    /// The ports a signature lists in its `calls`.
-    pub(super) fn signature_ports(&self, signature: &Resolved) -> Vec<Resolved> {
-        let Some(decl) = self.signature_decl(signature) else {
-            return Vec::new();
-        };
-
-        let scope = self.scope_of(signature);
-
-        (decl.calls.iter())
-            .filter_map(|called| self.find_called(&scope, called))
-            .collect()
-    }
-
     /// Why `function` doesn't fit `signature`, or `None` when it does: its
     /// parameters and result must be the same types with the same
     /// constraints, since a call through the signature passes them as the

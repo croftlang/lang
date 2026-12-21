@@ -86,7 +86,6 @@ impl<'a> Checker<'a> {
 
                 let scope = Scope {
                     context: owner,
-                    service: None,
                     arguments: &[],
                     instance: None,
                 };

@@ -6,7 +6,6 @@ use croft_syntax::ast::{FunctionDecl, Parameter};
 use super::{BodyChecker, BodyKind};
 use crate::check::{Checker, Scope};
 use crate::program::Context;
-use crate::symbols::split_name;
 use crate::types::Type;
 
 impl<'a> Checker<'a> {
@@ -15,7 +14,6 @@ impl<'a> Checker<'a> {
     pub(in crate::check) fn check_bodies(&mut self, context: &'a Context) {
         let scope = Scope {
             context,
-            service: None,
             arguments: &[],
             instance: None,
         };
@@ -85,9 +83,7 @@ impl<'a> Checker<'a> {
             if self.is_faulty(&context.name.name, &signature.name.name) {
                 continue;
             }
-
-            let service = split_name(&signature.name.name).map(|(service, _)| service);
-            self.check_signature_constraints(Scope { service, ..scope }, signature);
+            self.check_signature_constraints(scope, signature);
         }
 
         for adapter in &context.adapters {

@@ -93,7 +93,7 @@ fn a_function_cant_be_compared_or_be_a_maps_key() {
 
 #[test]
 fn a_signature_has_no_contract_lines() {
-    let source = shipping("signature Checked(miles: Int): Int {\n miles > 0\n}");
+    let source = shipping("@signature\nfn Checked(miles: Int): Int {\n miles > 0\n}");
 
     assert_error(
         &source,
@@ -155,7 +155,7 @@ fn a_call_through_a_field_reaches_only_what_that_field_is_given() {
     // middleware with the same function. No route has the router in its
     // list, so there's no circle.
     let source = shipping(
-        "signature Step(miles: Int): Int\n\
+        "@signature\nfn Step(miles: Int): Int\n\
          value Config {\n steps: List<Step> where Length(0, 4)\n}\n\
          value Leg {\n steps: List<Step> where Length(0, 4) = []\n}\n\
          const LEGS: List<Leg> where Length(0, 2) = [Leg { steps: [] }]\n\
@@ -190,12 +190,12 @@ fn a_call_through_a_value_from_anywhere_reaches_every_function_given_as_it() {
 fn a_signatures_constraint_arguments_are_checked() {
     let source = shipping(
         "constraint AtLeast(number: Int, least: Int) = number >= least\n\
-         signature Leg(start: Int, end: Int where AtLeast(\"start\")): Int",
+         @signature\nfn Leg(start: Int, end: Int where AtLeast(\"start\")): Int",
     );
 
     assert_error(&source, "expected `Int`, found `String`");
 
-    let reading = shipping("signature Leg(start: Int): Int where Range(0, start)");
+    let reading = shipping("@signature\nfn Leg(start: Int): Int where Range(0, start)");
 
     assert_error(
         &reading,
@@ -211,7 +211,7 @@ fn a_signatures_constraint_arguments_are_checked() {
 fn a_signatures_constraint_with_or_needs_a_result() {
     let source = shipping(
         "error TooFar\n\
-         signature Leg(miles: Int where Range(0, 500) or TooFar): Int",
+         @signature\nfn Leg(miles: Int where Range(0, 500) or TooFar): Int",
     );
 
     assert_error(
@@ -221,7 +221,7 @@ fn a_signatures_constraint_with_or_needs_a_result() {
 
     let fits = shipping(
         "error TooFar\n\
-         signature Leg(miles: Int where Range(0, 500) or TooFar): Result<Int, TooFar>\n\
+         @signature\nfn Leg(miles: Int where Range(0, 500) or TooFar): Result<Int, TooFar>\n\
          fn go(leg: Leg): Result<Int, TooFar> = leg(600)\n\
          fn far(): Result<Int, TooFar> = go(miles -> Ok(miles))",
     );

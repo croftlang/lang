@@ -84,7 +84,6 @@ impl<'a> Model<'a> {
 
         Scope {
             context,
-            service: None,
             arguments: (self.arguments.get(&context.name.name)).map_or(&[], Vec::as_slice),
             instance: None,
         }

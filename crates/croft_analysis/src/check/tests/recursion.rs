@@ -54,9 +54,8 @@ fn accepts_functions_that_share_what_they_call() {
 #[test]
 fn reports_an_operation_that_calls_itself() {
     let source = dungeon(
-        "service Count {\n\
-         fn down(n: Int): Int = {\n  if n <= 0 {\n    0\n  }\n  down(n - 1)\n}\n\
-         }",
+        "@io\n\
+         fn down(n: Int): Int = {\nif n <= 0 {\n  0\n}\ndown(n - 1)\n}",
     );
 
     assert_error(

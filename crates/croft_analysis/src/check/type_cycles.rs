@@ -158,7 +158,6 @@ impl<'a> Checker<'a> {
 
         let scope = Scope {
             context,
-            service: None,
             arguments: &[],
             instance: None,
         };

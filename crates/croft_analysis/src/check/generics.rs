@@ -125,7 +125,6 @@ impl<'a> Checker<'a> {
 
         Scope {
             context,
-            service: None,
             arguments: self.instance_type_arguments(instance),
             instance,
         }

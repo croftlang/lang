@@ -23,7 +23,7 @@ fn reading(imports: &str, body: &str) -> String {
 fn calls_a_service_imported_under_a_lowercase_name() {
     let source = reading(
         "Parser as parser",
-        "service Counts {\n fn three(): Int = parser.count(\"abc\")\n}",
+        "@io\nfn three(): Int = parser.count(\"abc\")",
     );
 
     assert_eq!(errors(&source), Vec::<String>::new());
@@ -67,7 +67,7 @@ fn reads_a_local_before_a_term_of_the_same_name() {
 fn still_says_a_lowercase_service_name_alone_is_no_value() {
     let source = reading(
         "Parser as parser",
-        "service Counts {\n fn copy(): Int = {\n let held = parser\n 3\n}\n}",
+        "@io\nfn copy(): Int = {\nlet held = parser\n3\n}",
     );
 
     assert_error(&source, "`parser` is a service, not a value");

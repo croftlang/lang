@@ -23,15 +23,13 @@ fn office(extra: &str) -> String {
 #[test]
 fn holds_operations_of_any_service_and_calls_through_them() {
     let source = office(
-        "service Desk {\n\
-         calls { Bell }\n\
-         @export signature Note(entry: String): Unit\n\
+        "\
+         @export signature Note(entry: String): Unit\n@io\n\
          fn ring(entry: String) = Bell.ring()\n\
          @export fn take(notes: List<Note> where Length(0, 4)) = {\n\
          let taken = notes.map(note -> note(\"a\"))\n\
          }\n\
-         fn run() = take([Filing.file, ring, entry -> Filing.file(entry)])\n\
-         }",
+         @io\nfn run() = take([Filing.file, ring, entry -> Filing.file(entry)])",
     );
 
     assert_eq!(errors(&source), Vec::<String>::new());
@@ -40,7 +38,7 @@ fn holds_operations_of_any_service_and_calls_through_them() {
 #[test]
 fn a_named_signature_outside_a_service_calls_no_ports() {
     assert_error(
-        &office("signature Note(entry: String): Unit {\n calls { Log }\n}"),
+        &office("@signature\nfn Note(entry: String): Unit {\n}"),
         "`Note` is written outside a service, so it's pure and can't call ports: write it in the service whose ports it calls",
     );
 }
@@ -49,11 +47,10 @@ fn a_named_signature_outside_a_service_calls_no_ports() {
 fn an_operation_fits_only_a_named_signature_written_in_a_service() {
     assert_error(
         &office(
-            "signature Plain(entry: String): Unit\n\
-             service Desk {\n\
+            "@signature\nfn Plain(entry: String): Unit\n\
+             @io\n\
              fn pick() = {\n\
              let plain: Plain = Filing.file\n\
-             }\n\
              }",
         ),
         "`Filing.file` doesn't fit `Plain`: it's a service operation, and `Plain` is written outside a service, so it's pure and holds only functions: write `Plain` in a service, or make `file` a function",
@@ -64,10 +61,10 @@ fn an_operation_fits_only_a_named_signature_written_in_a_service() {
 fn only_an_operation_calls_through_one() {
     assert_error(
         &office(
-            "service Desk {\n\
+            "\
              @export \
              signature Note(entry: String): Unit\n\
-             }\n\
+             \
              fn send(note: Desk.Note): Unit = note(\"a\")",
         ),
         "a `Desk.Note` is written in a service, so it can hold operations, and only a service operation can call one",
@@ -78,10 +75,9 @@ fn only_an_operation_calls_through_one() {
 fn narrows_its_services_calls() {
     assert_error(
         &office(
-            "service Desk {\n\
-             calls { Bell }\n\
-             signature Note(entry: String): Unit {\n calls { Log }\n}\n\
-             }",
+            "@io\n\
+             @\
+             signature\nfn Note(entry: String): Unit {\n}",
         ),
         "`Note` calls `Log`, which `Desk` doesn't list in its `calls`",
     );
@@ -91,13 +87,12 @@ fn narrows_its_services_calls() {
 fn an_operation_of_the_same_service_calls_only_ports_it_lists() {
     assert_error(
         &office(
-            "service Desk {\n\
-             calls { Bell, Log }\n\
-             signature Note(entry: String): Unit {\n calls { Log }\n}\n\
-             fn ring(entry: String) {\n calls { Bell }\n} = Bell.ring()\n\
+            "@io\n\
+             @\
+             signature\nfn Note(entry: String): Unit {\n}\n@io\n\
+             fn ring(entry: String) {\n} = Bell.ring()\n@io\n\
              fn pick() = {\n\
              let note: Note = ring\n\
-             }\n\
              }",
         ),
         "`ring` doesn't fit `Desk.Note`: it calls `Bell`, which `Desk.Note` doesn't list in its `calls`",
@@ -107,10 +102,9 @@ fn an_operation_of_the_same_service_calls_only_ports_it_lists() {
 #[test]
 fn a_next_ending_in_a_service_belongs_to_an_operation() {
     let found = errors(&office(
-        "service Desk {\n\
+        "\
          @export \
          signature Note(entry: String): Unit\n\
-         }\n\
          fn passing(entry: String, next: Next<Desk.Note>): Unit = next(entry)",
     ));
 
@@ -125,13 +119,12 @@ fn a_next_ending_in_a_service_belongs_to_an_operation() {
 #[test]
 fn a_task_calls_through_one_without_pausing() {
     let source = office(
-        "service Desk {\n\
-         signature Note(entry: String): Unit\n\
+        "@io\n\
+         @signature\nfn Note(entry: String): Unit\n\
          @export fn open() = spawn note()\n\
-         fn note() = {\n\
+         @io\n@task\nfn note() = {\n\
          let note: Note = Filing.file\n\
          note(\"a\")\n\
-         }\n\
          }",
     );
 

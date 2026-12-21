@@ -226,7 +226,7 @@ fn reached(
     // standard adapter does.
     for file in files.iter().filter(|file| file.package.is_some()) {
         for context in &file.contexts {
-            let binds = bound.iter().any(|name| *name == context.name.name);
+            let binds = bound.contains(&context.name.name);
 
             if binds {
                 waiting.push(context.name.name.clone());

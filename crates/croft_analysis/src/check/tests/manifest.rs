@@ -8,12 +8,10 @@ use crate::manifest::{
 
 /// A context with two ports, an adapter for each, and two services.
 const GAME: &str = "module game\n\
-    port Screen {\n fn clear(): Unit\n}\n\
-    port Clock {\n fn tick(): Unit\n}\n\
-    adapter TestScreen for Screen {\n fn clear() = Unit\n}\n\
-    adapter TestClock for Clock {\n fn tick() = Unit\n}\n\
-    service Main { fn run(): Unit {\n calls { Screen }\n} = Unit }\n\
-    service Turn { fn run(count: Int): Unit = Unit\n fn reset(): Unit = Unit }\n";
+    @export\n@port\nfn clear(): Unit\n@ex\
+    port\n@port\nfn tick(): Unit\n\n\
+    @io\nfn run(): Unit {\n} = Unit \n\
+    @io\nfn run(count: Int): Unit = Unit\n@io\nfn reset(): Unit = Unit \nmodule test_screen\n\n@adapter(game.clear)\nfn clear(): Unit = Unit\nmodule test_clock\n\n@adapter(game.tick)\nfn tick(): Unit = Unit\n";
 
 /// Checks the game with a `croft.toml`, giving each error with its line in the file.
 fn check_with(toml: &str) -> Vec<String> {
@@ -37,9 +35,7 @@ fn toml(extra: &str) -> String {
 
 #[test]
 fn accepts_a_target_that_fills_every_port() {
-    let file = toml(
-        "[target.test]\nmain = \"Main.run\"\n\n[target.test.adapters]\nScreen = \"TestScreen\"\n",
-    );
+    let file = toml("[target.test]\nmain = \"Main.run\"\nadapters = [\"test_screen\"]\n");
     assert_eq!(check_with(&file), Vec::<String>::new());
 }
 
@@ -55,9 +51,7 @@ fn reports_a_port_without_an_adapter() {
 
 #[test]
 fn reports_an_adapter_for_the_wrong_port() {
-    let file = toml(
-        "[target.test]\nmain = \"Main.run\"\n\n[target.test.adapters]\nScreen = \"TestClock\"\n",
-    );
+    let file = toml("[target.test]\nmain = \"Main.run\"\nadapters = [\"test_clock\"]\n");
 
     assert_eq!(
         check_with(&file),
@@ -67,7 +61,7 @@ fn reports_an_adapter_for_the_wrong_port() {
 
 #[test]
 fn checks_what_each_target_runs() {
-    let adapters = "\n[target.test.adapters]\nScreen = \"TestScreen\"\n";
+    let adapters = "\n\n[target.test]\nadapters = [\"test_screen\"]\n";
     let file = toml(&format!("[target.test]\nmain = \"Turn.run\"\n{adapters}"));
 
     assert_eq!(
@@ -85,7 +79,7 @@ fn checks_what_each_target_runs() {
 
 #[test]
 fn main_names_any_operation() {
-    let adapters = "\n[target.test.adapters]\nScreen = \"TestScreen\"\n";
+    let adapters = "\n\n[target.test]\nadapters = [\"test_screen\"]\n";
 
     let file = toml(&format!("[target.test]\nmain = \"Main\"\n{adapters}"));
     assert_eq!(
@@ -137,7 +131,7 @@ pub(super) fn check_source(source: &str, adapters: &str) -> Vec<String> {
 #[test]
 fn needs_no_adapter_for_the_standard_console() {
     let source = "module game\n\
-        service Main { fn run(): Unit {\n calls { Console }\n} = Console.print(\"hi\") }\n";
+        \nimport { print } from std.console\n@io\nfn run(): Unit {\n} = print(\"hi\") \n";
 
     assert_eq!(check_source(source, ""), Vec::<String>::new());
 
@@ -150,9 +144,8 @@ fn needs_no_adapter_for_the_standard_console() {
 #[test]
 fn a_port_of_the_programs_own_replaces_the_standard_one() {
     let source = "module game\n\
-        port Console {\n fn beep(): Unit\n}\n\
-        adapter Beeper for Console {\n fn beep() = Unit\n}\n\
-        service Main { fn run(): Unit {\n calls { Console }\n} = Console.beep() }\n";
+        @export\n@port\nfn beep(): Unit\n\n\
+        @io\nfn run(): Unit {\n} = beep() \nmodule beeper\n\n@adapter(game.beep)\nfn beep(): Unit = Unit\n";
 
     assert_eq!(
         check_source(source, "Console = \"Beeper\"\n"),
@@ -673,7 +666,9 @@ fn a_target_says_what_to_optimise_for() {
 fn binds_a_programs_own_adapter_named_like_a_standard_one() {
     let source = GAME.replace("TestClock", "SystemClock");
     let file = parse(&source, SourceId(0)).expect("valid syntax");
-    let text = toml("[target.test]\nmain = \"Main.run\"\n\n[target.test.adapters]\nScreen = \"TestScreen\"\nClock = \"SystemClock\"\n");
+    let text = toml(
+        "[target.test]\nmain = \"Main.run\"\nadapters = [\"test_screen\", \"std.system_clock\"]\n",
+    );
     let manifest = Manifest::parse(&text, SourceId(1)).expect("a valid croft.toml");
 
     let errors: Vec<String> = match crate::check(vec![file], Some(manifest)) {
@@ -689,10 +684,7 @@ fn binds_a_programs_own_adapter_named_like_a_standard_one() {
 /// still know what each name in them is.
 #[test]
 fn checks_bodies_when_only_the_manifest_is_wrong() {
-    let source = GAME.replace(
-        "calls { Screen }\n} = Unit",
-        "calls { Screen }\n} = Screen.clear(1)",
-    );
+    let source = GAME.replace("} = Unit", "} = Screen.clear(1)");
     let file = parse(&source, SourceId(0)).expect("valid syntax");
     let manifest = Manifest::parse(&toml("[target.test]\nmain = \"Main.run\"\n"), SourceId(1))
         .expect("a valid croft.toml");

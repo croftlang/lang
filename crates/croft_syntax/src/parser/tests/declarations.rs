@@ -1,7 +1,7 @@
 //! Parser tests for declarations.
 
 use super::{only_context, parse_error, parse_ok};
-use crate::ast::{ContextItem, FunctionKind};
+use crate::ast::ContextItem;
 
 #[test]
 fn reads_a_context_header_as_the_rest_of_the_file() {

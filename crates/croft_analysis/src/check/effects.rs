@@ -15,6 +15,10 @@ use crate::types::Resolved;
 /// A function, by its module and name.
 type Function = (String, String);
 
+/// Each function's effects with where each is written, and whether it's
+/// marked `@io` or counts as it.
+type Effects = HashMap<Function, (Vec<(Effect, Span)>, bool)>;
+
 /// Something a body does that reaches the outside world, or a call to a
 /// function that may, in the order written.
 #[derive(Debug, Clone)]
@@ -71,7 +75,7 @@ impl<'a> Checker<'a> {
     /// it. A task can't reach a module's `let mut`, since tasks share
     /// nothing but channels.
     pub(super) fn check_effects(&mut self) {
-        let mut effects: HashMap<Function, (Vec<(Effect, Span)>, bool)> = HashMap::new();
+        let mut effects: Effects = HashMap::new();
 
         for context in self.program.contexts.values() {
             for function in &context.functions {
@@ -152,10 +156,7 @@ impl<'a> Checker<'a> {
 
     /// What each task reaches that it can't: a module's `let mut`, in its
     /// own body or in any function it calls.
-    fn task_state(
-        &self,
-        effects: &HashMap<Function, (Vec<(Effect, Span)>, bool)>,
-    ) -> Vec<(String, Span)> {
+    fn task_state(&self, effects: &Effects) -> Vec<(String, Span)> {
         let mut messages = Vec::new();
 
         for context in self.program.contexts.values() {
@@ -215,7 +216,6 @@ impl<'a> Checker<'a> {
     ) -> HashMap<String, Resolved> {
         let scope = super::Scope {
             context,
-            service: None,
             arguments: &[],
             instance: None,
         };
@@ -301,7 +301,7 @@ impl<'a> Checker<'a> {
 
 /// The functions that reach the outside world, themselves or through what
 /// they call, however far along.
-fn needs_io(effects: &HashMap<Function, (Vec<(Effect, Span)>, bool)>) -> HashSet<Function> {
+fn needs_io(effects: &Effects) -> HashSet<Function> {
     let mut needs: HashSet<Function> = (effects.iter())
         .filter(|(_, (found, marked))| {
             *marked || found.iter().any(|(e, _)| !matches!(e, Effect::Calls(_)))

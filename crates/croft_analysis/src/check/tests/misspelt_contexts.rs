@@ -13,7 +13,7 @@ fn program(items: &str) -> Vec<String> {
          "
     );
 
-    let main = "module program\nimport { count } from shop\nservice Main { fn run(): Unit {\ncalls { Console }\n} = Console.print(count().to_string()) }\n";
+    let main = "module program\nimport { count } from shop\nimport { print } from std.console\n fn run(): Unit {\n} = print(count().to_string()) \n";
 
     check_files(&[&shop, main]).err().unwrap_or_default()
 }
@@ -112,7 +112,7 @@ fn suggests_the_standard_context_a_context_imports_from() {
 fn suggests_the_built_in_standard_context_the_domain_imports_from() {
     let shop = "module shop\n@export fn count(): Int = 1\n";
 
-    let main = "module program\nimport { count } from shop\nimport { trim } from std.txt\nservice Main { fn run(): Unit {\ncalls { Console }\n} = Console.print(count().to_string()) }\n";
+    let main = "module program\nimport { count } from shop\nimport { trim } from std.txt\nimport { print } from std.console\n fn run(): Unit {\n} = print(count().to_string()) \n";
 
     assert_eq!(
         check_files(&[shop, main]).err().unwrap_or_default(),
@@ -144,9 +144,9 @@ fn suggests_the_standard_context_of_a_misspelt_variant_in_a_match_arm() {
 fn suggests_the_standard_context_a_service_calls_a_port_from() {
     assert_program_error(
         "fn count(): Int = 1\n\
-         service Now { fn run(): Int {\n\
-             calls { Clock } from std.tiem\n\
-         } = 1 }",
+          fn run(): Int {\n\
+             \
+         } = 1 ",
         "there's no standard module `std.tiem`; did you mean `std.time`?",
     );
 }

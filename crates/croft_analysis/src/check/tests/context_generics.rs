@@ -158,10 +158,10 @@ fn makes_one_instance_for_every_context_and_the_domain() {
          }\n\
      ";
 
-    let main = "module program\nimport { Pair, made } from front\nimport { swap } from middle\nimport { total } from back\nservice Main { fn run(): Unit {\n calls { Console }\n} = {\n\
+    let main = "module program\nimport { Pair, made } from front\nimport { swap } from middle\nimport { total } from back\nimport { print } from std.console\n@io\nfn run(): Unit {\n} = {\n\
          let p: Pair<Int, Int> = swap(Pair { first: total(), second: 1 })\n\
-         Console.print(p.first.to_string())\n\
-     } }\n";
+         print(p.first.to_string())\n\
+     } \n";
 
     let program =
         check_files(&[FRONT, middle, back, main]).unwrap_or_else(|errors| panic!("{errors:?}"));
@@ -281,14 +281,14 @@ fn takes_a_standard_type_as_a_type_argument_from_the_domain() {
          @export value Box<T> { item: T, count: Int }\n\
      ";
 
-    let main = "module program\nimport { twin, Box } from maths\nimport { FileError } from std.files\nimport { Set } from std.collections\nimport { Decimal } from std.numbers\nservice Main { fn run(): Unit {\n calls { Console }\n} = {\n\
+    let main = "module program\nimport { twin, Box } from maths\nimport { FileError } from std.files\nimport { Set } from std.collections\nimport { Decimal } from std.numbers\nimport { print } from std.console\n@io\nfn run(): Unit {\n} = {\n\
          let e = twin(FileError.NotFound)\n\
          let b: Box<Option<FileError>> = twin(Box { item: Some(e), count: 1 })\n\
          let errors: Set<FileError> = []\n\
          let held = twin(Box { item: errors, count: 2 })\n\
          let price: Decimal<2> = twin(1.25)\n\
-         Console.print((b.count + held.count).to_string())\n\
-     } }\n";
+         print((b.count + held.count).to_string())\n\
+     } \n";
 
     assert_eq!(
         check_files(&[maths, main]).err().unwrap_or_default(),
@@ -346,10 +346,10 @@ fn still_asks_a_template_to_import_what_it_writes_itself() {
          fn keep<T>(item: T, seen: Set<Int>): T = item\n\
      ";
 
-    let main = "module program\nimport { keep } from maths\nimport { Set } from std.collections\nservice Main { fn run(): Unit {\n calls { Console }\n} = {\n\
+    let main = "module program\nimport { keep } from maths\nimport { Set } from std.collections\nimport { print } from std.console\n@io\nfn run(): Unit {\n} = {\n\
          let seen: Set<Int> = [1]\n\
-         Console.print(keep(seen, seen).length().to_string())\n\
-     } }\n";
+         print(keep(seen, seen).length().to_string())\n\
+     } \n";
 
     assert_eq!(
         check_files(&[maths, main]).err().unwrap_or_default(),
@@ -359,10 +359,10 @@ fn still_asks_a_template_to_import_what_it_writes_itself() {
 
 #[test]
 fn names_a_standard_type_with_its_context_in_front() {
-    let source = "module program\nimport { FileError } from std.files\nservice Main { fn run(): Unit {\n calls { Console }\n} = {\n\
+    let source = "module program\nimport { FileError } from std.files\nimport { print } from std.console\n@io\nfn run(): Unit {\n} = {\n\
          let e: std.files.FileError = std.files.FileError.NotFound\n\
-         Console.print(\"ok\")\n\
-     } }\n";
+         print(\"ok\")\n\
+     } \n";
 
     assert_eq!(
         check_files(&[source]).err().unwrap_or_default(),

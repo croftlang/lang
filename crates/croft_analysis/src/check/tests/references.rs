@@ -106,15 +106,13 @@ module dungeon
         x: Int
         y: Int
     }
-    port Screen {
+    @port
         fn draw(at: Position): Unit
-    }
     fn right(at: Position): Position = Position { x: at.x + 1, y: at.y }
-    service Show { fn run(at: Position): Unit {
-        calls { Screen }
-    } = {
-        Screen.draw(at)
-    } }
+ fn run(at: Position): Unit {
+} = {
+    draw(at)
+} 
 ";
 
     let analysis = analyze_source(source);

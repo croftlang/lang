@@ -178,7 +178,6 @@ impl<'a> Checker<'a> {
 
             let scope = Scope {
                 context,
-                service: None,
                 arguments: &[],
                 instance: None,
             };
@@ -258,16 +257,6 @@ impl<'a> Checker<'a> {
         };
 
         self.error(message, written.span);
-    }
-
-    /// A declaration of `kind` from any context, without reporting it when there is none.
-    fn find_quietly(&self, name: &Identifier, kind: SymbolKind) -> Option<Resolved> {
-        let path = to_path(name);
-
-        self.tables
-            .keys()
-            .filter_map(|context| self.lookup(context, &path.text()))
-            .find(|r| r.kind == kind)
     }
 }
 

@@ -325,7 +325,6 @@ impl<'a> Checker<'a> {
     ) {
         let scope = super::Scope {
             context: &self.program.contexts[&lambda.0],
-            service: None,
             arguments: &[],
             instance: None,
         };

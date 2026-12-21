@@ -46,10 +46,10 @@ fn takes_a_built_in_standard_type_with_its_context_in_front_from_the_domain() {
          @export value Box<T> { item: T, count: Int }\n\
      ";
 
-    let main = "module program\nimport { twin, Box } from maths\nimport { Map } from std.collections\nservice Main { fn run(): Unit {\n calls { Console }\n} = {\n\
+    let main = "module program\nimport { twin, Box } from maths\nimport { Map } from std.collections\nimport { print } from std.console\n@io\nfn run(): Unit {\n} = {\n\
          let totals: Box<std.collections.Map<String, Int>> = twin(Box { item: [\"a\": 1], count: 1 })\n\
-         Console.print(totals.count.to_string())\n\
-     } }\n";
+         print(totals.count.to_string())\n\
+     } \n";
 
     assert_eq!(
         check_files(&[maths, main]).err().unwrap_or_default(),
@@ -139,10 +139,11 @@ fn takes_a_standard_type_written_in_croft_with_its_context_in_front_without_an_i
         Vec::<String>::new()
     );
 
-    let main = "module program\nservice Main { fn run(): Unit {\n calls { Console }\n} = {\n\
+    let main =
+        "module program\n\nimport { print } from std.console\n@io\nfn run(): Unit {\n} = {\n\
          let failure: Option<std.files.FileError> = None\n\
-         Console.print(\"ok\")\n\
-     } }\n";
+         print(\"ok\")\n\
+     } \n";
 
     assert_eq!(errors(main), Vec::<String>::new());
 }
@@ -232,11 +233,11 @@ fn takes_a_standard_type_the_caller_imported_as_a_type_argument() {
          @export value Box<T> { item: T, count: Int }\n\
      ";
 
-    let main = "module program\nimport { twin, Box } from maths\nservice Main { fn run(): Unit {\n calls { Console }\n} = {\n\
+    let main = "module program\nimport { twin, Box } from maths\nimport { print } from std.console\n@io\nfn run(): Unit {\n} = {\n\
          let day = std.time.Date { year: 2020, month: 1, day: 1 }\n\
          let boxed: Box<Option<std.time.Date>> = twin(Box { item: Some(day), count: 2 })\n\
-         Console.print(boxed.count.to_string())\n\
-     } }\n";
+         print(boxed.count.to_string())\n\
+     } \n";
 
     assert_eq!(
         check_files(&[maths, main]).err().unwrap_or_default(),

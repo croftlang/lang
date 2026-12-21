@@ -84,7 +84,7 @@ fn a_next_names_its_end() {
 #[test]
 fn a_chain_takes_what_its_end_takes() {
     assert_error(
-        &shop("signature Counted(count: Int, next: Next<Finish>): Result<Int, Refused>"),
+        &shop("@signature\nfn Counted(count: Int, next: Next<Finish>): Result<Int, Refused>"),
         "`Counted` runs as a chain that ends with `Finish`, so before its `Next` it takes what a `Finish` takes, and it gives back what a `Finish` does",
     );
 }
@@ -93,7 +93,7 @@ fn a_chain_takes_what_its_end_takes() {
 fn a_next_passed_on_has_the_same_end() {
     assert_error(
         &shop(
-            "signature Tally(count: Int): Result<Int, Refused>\n\
+            "@signature\nfn Tally(count: Int): Result<Int, Refused>\n\
              fn counted(count: Int, next: Next<Tally>): Result<Int, Refused> = next(count)\n\
              fn mixed(order: Order, next: Next<Finish>): Result<Int, Refused> = counted(3, next)",
         ),

@@ -17,11 +17,9 @@ const ONLY_SERVICES: &str = "only services can spawn a task; start it from a ser
 #[test]
 fn spawns_an_operation_from_a_service() {
     let source = office(
-        "service Desk {\n\
-         \
-         calls { Log }\n\
-         @export fn open() = {\n spawn note(\"a\")\n spawn note(\"b\")\n}\n\
-         fn note(entry: String) = Log.write(entry)\n}",
+        "\
+         @export fn open() = {\nspawn note(\"a\")\nspawn note(\"b\")\n}\n@io\n@task\n\
+         fn note(entry: String) = Log.write(entry)",
     );
 
     assert_eq!(errors(&source), Vec::<String>::new());
@@ -30,13 +28,10 @@ fn spawns_an_operation_from_a_service() {
 #[test]
 fn spawns_another_services_operation() {
     let source = office(
-        "service Desk {\n\
+        "\
          @export \
-         fn open() = spawn Notes.note(\"a\")\n}\n\
-         service Notes {\n\
-         \
-         calls { Log }\n\
-         @export fn note(entry: String) = Log.write(entry)\n}",
+         fn open() = spawn Notes.note(\"a\")\n\
+         @export fn note(entry: String) = Log.write(entry)",
     );
 
     assert_eq!(errors(&source), Vec::<String>::new());
@@ -46,10 +41,8 @@ fn spawns_another_services_operation() {
 fn spawns_only_from_services() {
     assert_error(
         &office(
-            "service Desk {\n\
-             \
-             calls { Log }\n\
-             @export fn note(entry: String) = Log.write(entry)\n}\n\
+            "\
+             @export fn note(entry: String) = Log.write(entry)\n\
              fn busy() = spawn Desk.note(\"a\")",
         ),
         ONLY_SERVICES,
@@ -60,10 +53,10 @@ fn spawns_only_from_services() {
 fn spawns_only_operations() {
     assert_error(
         &office(
-            "fn twice(count: Int): Int = count * 2\n\
-             service Desk {\n\
+            "@task\nfn twice(count: Int): Int = count * 2\n\
+             \
              @export \
-             fn open() = spawn twice(2)\n}",
+             fn open() = spawn twice(2)",
         ),
         "`spawn` only starts a service operation, such as `spawn answer(request)`",
     );
@@ -73,10 +66,10 @@ fn spawns_only_operations() {
 fn spawns_only_operations_that_give_back_unit() {
     assert_error(
         &office(
-            "service Desk {\n\
+            "\
              @export \
              fn open() = spawn count()\n\
-             fn count(): Int = 3\n}",
+             @io\n@task\nfn count(): Int = 3",
         ),
         "`spawn` only starts an operation that gives back `Unit`, since nothing waits for its result, but `Desk.count` gives back `Int`; have it handle its own errors",
     );
@@ -86,12 +79,10 @@ fn spawns_only_operations_that_give_back_unit() {
 fn spawns_no_tasks_from_a_task() {
     assert_error(
         &office(
-            "service Desk {\n\
-             \
-             calls { Log }\n\
+            "\
              @export fn open() = spawn note(\"a\")\n\
-             fn note(entry: String) = {\n spawn write(entry)\n}\n\
-             fn write(entry: String) = Log.write(entry)\n}",
+             @io\n@task\nfn note(entry: String) = {\nspawn write(entry)\n}\n@io\n@task\n\
+             fn write(entry: String) = Log.write(entry)",
         ),
         "`Desk.note` can't spawn tasks, because `spawn` starts it as a task and a task can't start tasks of its own",
     );
@@ -101,16 +92,11 @@ fn spawns_no_tasks_from_a_task() {
 fn spawns_no_tasks_from_what_a_task_calls() {
     assert_error(
         &office(
-            "service Desk {\n\
-             \
-             calls { Log }\n\
-             @export fn open() = spawn note(\"a\")\n\
-             fn note(entry: String) = Notes.keep(entry)\n}\n\
-             service Notes {\n\
-             \
-             calls { Log }\n\
-             @export fn keep(entry: String) = {\n spawn Notes.write(entry)\n}\n\
-             fn write(entry: String) = Log.write(entry)\n}",
+            "\
+             @export fn open() = spawn note(\"a\")\n@io\n@task\n\
+             fn note(entry: String) = Notes.keep(entry)\n\
+             @export fn keep(entry: String) = {\nspawn write(entry)\n}\n@io\n@task\n\
+             fn write(entry: String) = Log.write(entry)",
         ),
         "`Notes.keep` can't spawn tasks, because the task `Desk.note` calls it and a task can't start tasks of its own",
     );

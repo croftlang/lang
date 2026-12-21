@@ -33,7 +33,7 @@ fn a_lambda_given_as_a_value_copies_what_it_reads() {
 #[test]
 fn a_closure_calls_a_function_value_it_copied() {
     let source = shipping(
-        "signature Doubled(miles: Int where Range(0, 500)): Int\n\
+        "@signature\nfn Doubled(miles: Int where Range(0, 500)): Int\n\
          fn twice(fare: Fare): Doubled = miles -> fare(miles) * 2",
     );
 
@@ -52,12 +52,11 @@ fn a_closure_cant_hold_its_own_named_signature() {
 fn a_closure_cant_copy_a_name_a_set_changes() {
     assert_error(
         &shipping(
-            "service Desk {\n\
+            "@io\n\
              fn run() = {\n\
-             let count = 1\n\
-             set count = 2\n\
+             let mut count = 1\n\
+             count = 2\n\
              let fare: Fare = miles -> miles + count\n\
-             }\n\
              }",
         ),
         "this lambda reads `count`, which a `set` changes, so the copy it keeps could be out of date: give it a `let` of the value it needs",
@@ -68,7 +67,7 @@ fn a_closure_cant_copy_a_name_a_set_changes() {
 fn a_closure_cant_copy_a_next() {
     assert_error(
         &shipping(
-            "signature Finish(miles: Int where Range(0, 500)): Int\n\
+            "@signature\nfn Finish(miles: Int where Range(0, 500)): Int\n\
              fn kept(miles: Int where Range(0, 500), next: Next<Finish>): Int = {\n\
              let later: Fare = m -> next(m)\n\
              1\n\

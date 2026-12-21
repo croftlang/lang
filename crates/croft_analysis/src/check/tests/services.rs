@@ -16,14 +16,14 @@ fn arcade(extra: &str) -> String {
 /// A service that exports `play`, which calls `draw`, which clears the screen.
 const GAME: &str = "@export service Game {\n\
                     @export \
-                    fn play() {\n calls { Screen }\n} = draw()\n\
-                    fn draw() {\n calls { Screen }\n} = Screen.clear()\n\
+                    fn play() {\n} = draw()\n\
+                    fn draw() {\n} = Screen.clear()\n\
                     }";
 
 #[test]
 fn calls_operations_of_its_own_and_other_services() {
     let source = arcade(&format!(
-        "{GAME}\nservice Turns {{\n fn take() = Game.play()\n fn again() = take()\n}}"
+        "{GAME}\n@io\nfn take() = Game.play()\n@io\nfn again() = take()"
     ));
 
     assert_eq!(errors(&source), Vec::<String>::new());
@@ -31,11 +31,10 @@ fn calls_operations_of_its_own_and_other_services() {
 
 #[test]
 fn calls_an_operation_of_another_context() {
-    let main = "module fun\nimport { Game } from arcade\nservice Main { fn run(): Unit {\n} = {\nGame.play()\narcade.Game.play()\n} }\n";
+    let main = "module fun\nimport { Game } from arcade\n fn run(): Unit {\n} = {\nGame.play()\narcade.Game.play()\n} \n";
     assert!(check_files(&[&arcade(GAME), main]).is_ok());
 
-    let main =
-        "module fun\nimport { Game } from arcade\nservice Main { fn run(): Unit {\ncalls { Console }\n} = Game.draw() }\n";
+    let main = "module fun\nimport { Game } from arcade\n fn run(): Unit {\n} = Game.draw() \n";
     assert_eq!(
         check_files(&[&arcade(GAME), main]).err().unwrap(),
         [UNEXPORTED_DRAW]
@@ -49,17 +48,13 @@ const UNEXPORTED_DRAW: &str = "`draw` isn't exported from `Game`, so only `Game`
 #[test]
 fn keeps_an_unexported_operation_to_its_own_service() {
     assert_error(
-        &arcade(&format!(
-            "{GAME}\nservice Turns {{\n fn take() = Game.draw()\n}}"
-        )),
+        &arcade(&format!("{GAME}\n@io\nfn take() = Game.draw()")),
         UNEXPORTED_DRAW,
     );
 
     // A service with no `export` exports nothing, like a context.
     assert_error(
-        &arcade(
-            "service Game {\n fn play() = Unit\n}\nservice Turns {\n fn take() = Game.play()\n}",
-        ),
+        &arcade("@io\nfn play() = Unit\n@io\nfn take() = play()"),
         "`play` isn't exported from `Game`, so only `Game`'s own operations can call it: \
          write `@export` above it",
     );
@@ -67,19 +62,18 @@ fn keeps_an_unexported_operation_to_its_own_service() {
 
 #[test]
 fn reads_a_services_export_and_calls_anywhere_among_its_operations() {
-    let first = "module arcade\nport Screen {\n fn clear(): Unit\n}\n@export \
-                 service Game\n@export fn play() = draw()\ncalls { Screen }\n";
-    let second = "module arcade\nservice Game\n@export fn draw() = Screen.clear()\n\
-                  calls { Screen }\n";
-    let main = "module fun\nimport { Game } from arcade\nservice Main { fn run(): Unit {\n} = {\nGame.play()\nGame.draw()\n} }\n";
+    let first = "module arcade\n@port\nfn clear(): Unit\n@export \
+                 service Game\n@export fn play() = draw()\n";
+    let second = "module arcade\n@export fn draw() = Screen.clear()\n\
+                  ";
+    let main = "module fun\nimport { Game } from arcade\n fn run(): Unit {\n} = {\nGame.play()\nGame.draw()\n} \n";
 
     assert!(check_files(&[first, second, main]).is_ok());
 
     // Lists written twice join, and a name in both is still reported.
     assert_eq!(
         errors(&arcade(
-            "service Game {\n @export fn play() = Screen.clear()\n calls { Screen }\n \
-             calls { Screen }\n}"
+            "@export fn play() = Screen.clear()\ncalls { Screen }"
         )),
         ["`Screen` is already in `calls`"]
     );
@@ -89,17 +83,16 @@ fn reads_a_services_export_and_calls_anywhere_among_its_operations() {
 fn reaches_another_context_only_through_both_exports() {
     // `Arcade` exports `Game`, but `Game` doesn't export `draw`.
     let main =
-        "module fun\nimport { Game } from arcade\nservice Main { fn run(): Unit {\ncalls { Console }\n} = arcade.Game.draw() }\n";
+        "module fun\nimport { Game } from arcade\n fn run(): Unit {\n} = arcade.Game.draw() \n";
     assert_eq!(
         check_files(&[&arcade(GAME), main]).err().unwrap(),
         [UNEXPORTED_DRAW]
     );
 
     // `Game` exports `play`, but `Arcade` doesn't export `Game`.
-    let hidden = "module arcade\nport Screen {\nfn clear(): Unit\n}\n".to_string()
+    let hidden = "module arcade\n@port\nfn clear(): Unit\n".to_string()
         + &GAME.replacen("@export service", "service", 1);
-    let main =
-        "module fun\nimport { Game } from arcade\nservice Main { fn run(): Unit {\ncalls { Console }\n} = Game.play() }\n";
+    let main = "module fun\nimport { Game } from arcade\n fn run(): Unit {\n} = Game.play() \n";
     assert_eq!(
         check_files(&[&hidden, main]).err().unwrap(),
         ["module `arcade` doesn't export `Game`"]
@@ -109,9 +102,7 @@ fn reaches_another_context_only_through_both_exports() {
 #[test]
 fn calls_a_service_only_through_its_operations() {
     assert_error(
-        &arcade(&format!(
-            "{GAME}\nservice Turns {{\n fn take() = Game()\n}}"
-        )),
+        &arcade(&format!("{GAME}\n@io\nfn take() = Game()")),
         "`Game` is a service, so call one of its operations: `Game.operation(...)`",
     );
 
@@ -124,15 +115,13 @@ fn calls_a_service_only_through_its_operations() {
 #[test]
 fn gives_operations_the_calls_their_service_lists() {
     let source = arcade(
-        "service Game {\n calls { Screen, Clock }\n fn play() = Screen.clear()\n\
-         fn tick(): Int {\n calls { Clock }\n} = Clock.tick()\n}",
+        "import { tick } from std.time\n\n@io\nfn play() = Screen.clear()\n\
+         @io\nfn tick(): Int {\n} = tick()",
     );
 
     assert_eq!(errors(&source), Vec::<String>::new());
 
-    let source = arcade(
-        "service Game {\n calls { Screen }\n fn tick(): Int {\n calls { Clock }\n} = Clock.tick()\n}",
-    );
+    let source = arcade("import { tick } from std.time\n\n@io\nfn tick(): Int {\n} = tick()");
 
     assert_error(
         &source,
@@ -140,7 +129,7 @@ fn gives_operations_the_calls_their_service_lists() {
     );
 
     assert_error(
-        &arcade("service Game {\n calls { Screen }\n fn tick(): Int = Clock.tick()\n}"),
+        &arcade("import { tick } from std.time\n\n@io\nfn tick(): Int = tick()"),
         "can't find `Clock.tick` here",
     );
 }
@@ -148,8 +137,8 @@ fn gives_operations_the_calls_their_service_lists() {
 #[test]
 fn lists_the_ports_of_another_operation_it_calls() {
     let source = arcade(
-        "service Game {\n fn play() {\n calls { Clock }\n} = draw()\n\
-         fn draw() {\n calls { Screen }\n} = Screen.clear()\n}",
+        "@io\nfn play() {\n} = draw()\n@io\n\
+         fn draw() {\n} = Screen.clear()",
     );
 
     assert_error(
@@ -158,36 +147,32 @@ fn lists_the_ports_of_another_operation_it_calls() {
     );
 
     // The ports of another service's operations aren't counted.
-    let source = arcade(&format!(
-        "{GAME}\nservice Turns {{\n fn take() {{\n calls {{ Clock }}\n}} = Game.play()\n}}"
-    ));
+    let source = arcade(&format!("{GAME}\n@io\nfn take() {{\n}} = Game.play()"));
 
     assert_eq!(errors(&source), Vec::<String>::new());
 }
 
 #[test]
 fn joins_a_service_written_in_several_files() {
-    let first = "module arcade\nport Screen {\n fn clear(): Unit\n}\n\
-                 @export service Game\ncalls { Screen }\n@export fn play() = draw()\n";
-    let second =
-        "module arcade\nservice Game\nfn draw() {\n calls { Screen }\n} = Screen.clear()\n";
+    let first = "module arcade\n@port\nfn clear(): Unit\n\
+                 @export service Game\n@export fn play() = draw()\n";
+    let second = "module arcade\n@io\nfn draw() {\n} = Screen.clear()\n";
 
     assert!(check_files(&[first, second]).is_ok());
 
     // Each file may export its own operations, and the lists join.
-    let second =
-        "module arcade\nservice Game\n@export fn draw() {\n calls { Screen }\n} = Screen.clear()\n";
-    let main = "module fun\nimport { Game } from arcade\nservice Main { fn run(): Unit {\n} = {\nGame.play()\nGame.draw()\n} }\n";
+    let second = "module arcade\n@export fn draw() {\n} = Screen.clear()\n";
+    let main = "module fun\nimport { Game } from arcade\n fn run(): Unit {\n} = {\nGame.play()\nGame.draw()\n} \n";
     assert!(check_files(&[first, second, main]).is_ok());
 
     // Each file's `calls` are its own.
-    let second = "module arcade\nservice Game\nfn draw() = Screen.clear()\n";
+    let second = "module arcade\n@io\nfn draw() = Screen.clear()\n";
     assert_eq!(
         check_files(&[first, second]).err().unwrap(),
         ["can't find `Screen.clear` here"]
     );
 
-    let second = "module arcade\nservice Game\nfn play() = Unit\n";
+    let second = "module arcade\n@io\nfn play() = Unit\n";
     assert_eq!(
         check_files(&[first, second]).err().unwrap(),
         ["`Game.play` is declared more than once"]

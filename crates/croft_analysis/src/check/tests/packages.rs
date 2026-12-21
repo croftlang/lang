@@ -16,7 +16,7 @@ const MONEY: [&str; 3] = [
 
 /// A program that imports `price` from `money.pricing`.
 fn shop() -> String {
-    "module till\nimport { price } from money.pricing\n\n@export fn total(): Int = price(3).pence\n\nmodule shop\nimport { total } from till\nservice Main { fn run(): Unit {\n} = {\n let pence = total()\n} }\n"
+    "module till\nimport { price } from money.pricing\n\n@export fn total(): Int = price(3).pence\n\nmodule shop\nimport { total } from till\n@io\nfn run(): Unit {\n} = {\nlet pence = total()\n} \n"
     .to_string()
 }
 
@@ -83,7 +83,7 @@ fn a_package_names_its_own_contexts_without_its_prefix() {
 /// The program can name a package's export in full, with no import.
 #[test]
 fn the_program_can_name_a_package_export_in_full() {
-    let till = "module till\n\n@export fn total(): Int = money.pricing.price(3).pence\n\nmodule shop\nimport { total } from till\nservice Main { fn run(): Unit {\n} = {\n let pence = total()\n} }\n";
+    let till = "module till\n\n@export fn total(): Int = money.pricing.price(3).pence\n\nmodule shop\nimport { total } from till\n@io\nfn run(): Unit {\n} = {\nlet pence = total()\n} \n";
 
     assert_eq!(errors_with_money(&[till]), Vec::<String>::new());
 }
@@ -121,9 +121,9 @@ fn a_module_cant_take_a_package_name_or_std() {
 #[test]
 fn reads_the_context_of_an_adapter_croft_toml_binds() {
     let clock = "module clocks\n\n@export port Clock {\n  fn now(): Int\n}\n\n@export adapter FixedClock for Clock {\n  fn now() = 42\n}\n";
-    let till = "module till\n\n@export service Read {\n\n  @export fn run(): Int {\n    calls { Clock } from money.clocks\n  } = Clock.now()\n}\n\n\
-                module shop\nimport { Read } from till\nservice Main { fn run(): Unit {\n} = {\n let now = Read.run()\n} }\n";
-    let toml = "[package]\nname = \"shop\"\n\n[target.desktop]\n\n[target.desktop.adapters]\nClock = \"FixedClock\"\n";
+    let till = "module till\n\n@export service Read {\n\n  @export fn run(): Int {\n  } = Clock.now()\n}\n\n\
+                module shop\nimport { Read } from till\n@io\nfn run(): Unit {\n} = {\nlet now = Read.run()\n} \n";
+    let toml = "[package]\nname = \"shop\"\n\n[target.desktop]\nadapters = [\"fixed_clock\"]\n";
 
     let manifest = Manifest::parse(toml, SourceId(9)).unwrap();
     let mut files = super::parse_modules(till, 10);

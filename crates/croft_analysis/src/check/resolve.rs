@@ -1,6 +1,6 @@
 //! Finding what a name refers to.
 //!
-//! A name is looked up in the current service, then the context, then the
+//! A name is looked up in the current module, then the
 //! names the context imports with `import`. A name can also be written with its
 //! context in front, `Snake.Position` or `std.files.FileError`, if
 //! that context exports it, if it's the context's own name, since a context
@@ -22,9 +22,6 @@ pub(crate) use crate::types::Resolved;
 #[derive(Clone, Copy)]
 pub(crate) struct Scope<'a> {
     pub context: &'a Context,
-    /// The service whose operation is being checked, whose other operations
-    /// it names without the service in front.
-    pub service: Option<&'a str>,
     /// The type arguments of the generic instance being checked, written out
     /// in full from the caller, or none outside an instance.
     pub arguments: &'a [TypeExpr],

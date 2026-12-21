@@ -5,42 +5,41 @@ use serde_json::{json, Value};
 use crate::handle_request;
 
 /// The hello world program.
-const HELLO: &str = r#"fn greet(): String where Length(0, 12) = {
+const HELLO: &str = r#"import { print } from std.console
+
+fn greet(): String where Length(0, 12) = {
   "Hello, World"
 }
 
-service Main {
-  fn run(): Unit {
-    calls { Console }
-  } = {
-    let output = greet()
+@io
+fn run(): Unit {
+} = {
+  let output = greet()
 
-    Console.print(output) // Hello, World
-  }
+  print(output) // Hello, World
 }
 "#;
 
 /// A `croft.toml` for `HELLO`, whose desktop target starts at `Main.run`.
 const HELLO_MANIFEST: &str =
-    "[package]\nname = \"hello\"\n\n[target.desktop]\nmain = \"hello.Main.run\"\n";
+    "[package]\nname = \"hello\"\n\n[target.desktop]\nmain = \"hello.run\"\n";
 
 /// A program that gets a page through `std.http`, which `CurlHttp` serves.
 const FETCH: &str = r#"module fetch
-  import { Http, HttpError } from std.http
+
+import { print } from std.console
+  import { HttpError, get } from std.http
   import { to_text } from std.text
 
-  service Talk {
-    fn run(): Result<Unit, HttpError> {
-      calls { Http, Console }
-    } = {
-      let page = Http.get("http://localhost/hello", [:])?
-      Console.print(page.body.to_text())
-    }
+  fn run(): Result<Unit, HttpError> {
+  } = {
+    let page = get("http://localhost/hello", [:])?
+    print(page.body.to_text())
   }
 "#;
 
 /// A `croft.toml` for `FETCH`, whose test target binds `CurlHttp`.
-const FETCH_MANIFEST: &str = "[package]\nname = \"fetch\"\n\n[target.test]\nmain = \"fetch.Talk.run\"\n\n[target.test.adapters]\nHttp = \"CurlHttp\"\n";
+const FETCH_MANIFEST: &str = "[package]\nname = \"fetch\"\n\n[target.test]\nmain = \"fetch.run\"\nadapters = [\"std.curl_http\"]\n";
 
 /// A program that breaks a constraint at line 11.
 const CLINIC: &str = r#"module clinic
@@ -49,12 +48,10 @@ const CLINIC: &str = r#"module clinic
 
   fn give(mg: Int where Overdose(4000)): Int = mg
 
-  service Treatment {
-    fn treat() = {
-      // error: `give` is given `5000` for `mg`,
-      // which breaks `Overdose(4000)`
-      let given = give(5000)
-    }
+  fn treat() = {
+    // error: `give` is given `5000` for `mg`,
+    // which breaks `Overdose(4000)`
+    let given = give(5000)
   }
 "#;
 
@@ -141,7 +138,7 @@ main.croft:11:24: error: `give` is given `5000` for `mg`, which breaks `Overdose
 
 #[test]
 fn a_diagnostic_about_the_default_croft_toml_has_no_file() {
-    let source = "module app\n import { FileError } from std.files\n service Main { fn run(): Unit {\n  calls { Files } from std.files\n } = {\n  let found = Files.exists(\"x\")\n} }\n";
+    let source = "module app\n import { FileError, exists } from std.files\n@io\nfn run(): Unit {\n} = {\n let found = exists(\"x\")\n} \n";
 
     let response = send(json!({
         "command": "check",
@@ -241,7 +238,7 @@ fn a_program_using_curl_http_must_link_libcurl() {
 
 #[test]
 fn several_targets_need_one_named() {
-    let manifest = "[package]\nname = \"hello\"\n\n[target.desktop]\nmain = \"hello.Main.run\"\n\n[target.other]\nmain = \"hello.Main.run\"\n";
+    let manifest = "[package]\nname = \"hello\"\n\n[target.desktop]\nmain = \"hello.run\"\n\n[target.other]\nmain = \"hello.run\"\n";
     let files = json!([
         { "name": "main.croft", "text": HELLO },
         { "name": "croft.toml", "text": manifest },

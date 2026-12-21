@@ -84,9 +84,9 @@ fn a_single_value_is_checked_at_a_port_operation() {
                   value Tile: Int where Range(32, 191)\n\
                   constraint OwnTile(tile: Tile) = tile.value >= 128\n\
                   const A: Tile = 65\n\
-                  port Screen {\n fn load_tile(tile: Tile where OwnTile)\n}\n\
-                  service Show {\n fn run() {\n calls { Screen }\n} = {\n\
-                  Screen.load_tile(A)\n}\n}\n";
+                  @port\nfn load_tile(tile: Tile where OwnTile)\n@io\n\
+                  fn run() {\n} = {\n\
+                  load_tile(A)\n}\n";
 
     assert_error(
         source,

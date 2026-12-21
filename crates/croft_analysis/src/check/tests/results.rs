@@ -25,12 +25,12 @@ fn reports_a_result_whose_error_side_is_not_an_error() {
     );
 
     assert_error(
-        &dungeon("port Clock {\n fn now(): Result<Int, List<Int>>\n}"),
+        &dungeon("@port\nfn now(): Result<Int, List<Int>>"),
         &not_an_error("List<Int>"),
     );
 
     assert_error(
-        &dungeon("service Look { fn run(): Result<Unit, Bool> = Ok(Unit) }"),
+        &dungeon(" fn run(): Result<Unit, Bool> = Ok(Unit) "),
         &not_an_error("Bool"),
     );
 

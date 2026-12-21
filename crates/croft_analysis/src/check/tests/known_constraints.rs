@@ -163,9 +163,9 @@ fn a_call_from_the_domain_is_checked_against_the_context_constraint() {
     let source = "module clinic\n\
                   constraint Overdose(milligrams: Int, limit: Int) = milligrams <= limit\n\
                   @export fn administer(milligrams: Int where Overdose(4000)): Int = milligrams\n\n\
-                  module app\nimport { administer } from clinic\nservice Main { fn run(): Unit {\n calls { Console }\n} = {\n\
+                  module app\nimport { administer } from clinic\nimport { print } from std.console\n@io\nfn run(): Unit {\n} = {\n\
                   administer(5000)\n\
-                  Console.print(\"OK\")\n} }\n";
+                  print(\"OK\")\n} \n";
 
     assert_error(
         source,
@@ -285,9 +285,8 @@ fn a_known_variant_field_that_keeps_its_constraint_is_accepted() {
 
 #[test]
 fn a_service_let_that_is_never_set_is_known() {
-    let source = clinic(
-        "service Treat { fn run(): Unit = {\n let dose = 5000\n let given = give(dose)\n Unit\n} }",
-    );
+    let source =
+        clinic("@io\nfn run(): Unit = {\nlet dose = 5000\nlet given = give(dose)\nUnit\n} ");
 
     assert_error(
         &source,
@@ -298,10 +297,10 @@ fn a_service_let_that_is_never_set_is_known() {
 #[test]
 fn a_service_let_that_a_loop_sets_is_left_to_runtime() {
     let source = clinic(
-        "service Treat { fn run(): Unit = {\n\
-         let dose = 1\n\
-         loop {\n let given = give(dose)\n set dose = dose * 10\n if dose > 5000 {\n break\n }\n }\n\
-         Unit\n} }",
+        "@io\nfn run(): Unit = {\n\
+         let mut dose = 1\n\
+         loop {\nlet given = give(dose)\ndose = dose * 10\nif dose > 5000 {\nbreak\n}\n}\n\
+         Unit\n} ",
     );
 
     assert_eq!(errors(&source), Vec::<String>::new());

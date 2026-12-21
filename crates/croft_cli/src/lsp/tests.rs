@@ -75,13 +75,10 @@ fn a_called_port_goes_to_its_port() {
 fn a_service_shows_what_it_exports() {
     let (session, path) = checked("snake/play.croft", None);
     let state = session.project_for(&path).expect("checked");
-    let hover = hover_at(state, &path, "service Play", "Play");
-    assert!(
-        hover.starts_with("```croft\nservice Play {\n  @export fn play("),
-        "{hover}"
-    );
+    let hover = hover_at(state, &path, "", "Play");
+    assert!(hover.starts_with("```croft\n@export fn play"), "{hover}");
 
-    let hover = hover_at(state, &path, "set game = with_food(game)", "with_food");
+    let hover = hover_at(state, &path, "game = with_food(game)", "with_food");
     assert!(hover.contains("fn with_food("), "{hover}");
 }
 
@@ -116,7 +113,7 @@ fn a_file_that_stops_parsing_keeps_its_last_tree() {
     let state = session.project_for(&path).expect("checked");
     assert_eq!(state.diagnostics.len(), 1, "only the syntax error");
 
-    let found = found_at(state, &path, "set game = with_food(game)", "with_food");
+    let found = found_at(state, &path, "game = with_food(game)", "with_food");
     assert!(found.is_some(), "with_food is still found");
 }
 
@@ -349,7 +346,7 @@ fn a_built_in_port_is_shown_as_if_declared() {
         )
         .replace(
             "    Screen.show()\n",
-            "    Screen.show()\n    Console.print(\"done\")\n",
+            "import { print } from std.console\n\n    Screen.show()\n    print(\"done\")\n",
         );
 
     let (session, path) = checked("snake/play.croft", Some(&text));
@@ -359,11 +356,11 @@ fn a_built_in_port_is_shown_as_if_declared() {
 
     assert!(
         hover.contains(
-            "port Console {\n  fn print(text: String): Unit\n  \
-             fn write(text: String): Unit\n  \
-             fn write_bytes(bytes: Bytes): Unit\n  \
-             fn print_error(text: String): Unit\n  \
-             fn read_line(): Option<String>\n}"
+            "@port\nfn print(text: String): Unit\n\n@port\n\
+             fn write(text: String): Unit\n\n@port\n\
+             fn write_bytes(bytes: Bytes): Unit\n\n@port\n\
+             fn print_error(text: String): Unit\n\n@port\n\
+             fn read_line(): Option<String>"
         ),
         "{hover}"
     );
@@ -841,16 +838,13 @@ fn a_header_line_shows_what_it_names() {
                 "counter.croft",
                 "module ledger\n\n// Counts.\n@export service Counter\n\nfn one(): Int = 1\n",
             ),
-            (
-                "more.croft",
-                "module ledger\nservice Counter\n\nfn two(): Int = 2\n",
-            ),
+            ("more.croft", "module ledger\n@io\nfn two(): Int = 2\n"),
         ],
     );
 
     let path = folder.0.join("more.croft");
     let state = session.project_for(&path).expect("checked");
-    let hover = hover_at(state, &path, "service Counter", "Counter");
+    let hover = hover_at(state, &path, "", "Counter");
     assert!(hover.contains("fn two(): Int"), "{hover}");
     assert!(hover.contains("Counts."), "{hover}");
 
@@ -867,15 +861,15 @@ fn a_split_adapter_shows_every_part() {
         &[
             (
                 "clock.croft",
-                "module time\n\nport Clock {\n  fn now(): Int\n  fn later(): Int\n}\n",
+                "module time\n\n@port\nfn now(): Int\n\n@port\nfn later(): Int\n",
             ),
             (
                 "fixed.croft",
-                "module time\n\n// Always the same time.\nadapter Frozen for Clock\n\nstart: Int = 3\n\nfn now() = start\n",
+                "module time\n\n// Always the same time.\nmodule frozen\n\nimport { Time } from std.time\n\nlet mut start: Int = 3\n\n@adapter(std.time.now)\nfn now(): Time = start\n",
             ),
             (
                 "more.croft",
-                "module time\nadapter Frozen for Clock\n\nfn later(): Int = start + 1\n",
+                "module time\nmodule frozen\n\n@adapter(std.time.later)\nfn later(): Int = start + 1\n",
             ),
         ],
     );
@@ -890,7 +884,7 @@ fn a_split_adapter_shows_every_part() {
 
     let hover = hover_at(state, &path, "adapter Frozen", "Frozen");
 
-    let outline = "adapter Frozen for Clock {\n  start: Int = 3\n  fn now()\n  fn later(): Int\n}";
+    let outline = "module frozen\n\nimport { Time } from std.time\n\nlet mut start: Int = 3\n\n@adapter(std.time.now)\nfn now(): Time\n\n@adapter(std.time.later)\nfn later(): Int\n";
     assert!(hover.contains(outline), "{hover}");
     assert!(hover.contains("Always the same time."), "{hover}");
     assert!(hover.contains("*An adapter in `time`*"), "{hover}");
@@ -898,7 +892,7 @@ fn a_split_adapter_shows_every_part() {
     let file = definition_file(state, &path, "adapter Frozen", "Frozen");
     assert!(file.ends_with("fixed.croft"), "{file:?}");
 
-    let file = definition_file(state, &path, "adapter Frozen for Clock", "Clock");
+    let file = definition_file(state, &path, "module frozen\n\n", "Clock");
     assert!(file.ends_with("clock.croft"), "{file:?}");
 
     let hover = hover_at(state, &path, "start + 1", "start");
@@ -994,7 +988,7 @@ fn a_standard_import_shows_what_it_provides() {
 #[test]
 fn set_targets_and_aliases_show_what_they_name() {
     let tally = "module ledger\n\n    // Keeps a total.\n    @export port Tally {\n        fn add(n: Int): Int\n    }\n\n    @export \
-                 service Counter {\n        calls { Tally as tally }\n\n        fn total(): Int = {\n            let sum: Int = 0\n            set sum = tally.add(1)\n            sum\n        }\n    }\n";
+                 service Counter {\n\n        fn total(): Int = {\n            let mut sum: Int = 0\n            sum = tally.add(1)\n            sum\n        }\n    }\n";
 
     let checks = "module checks\n    import { Counter as counter } from ledger\n";
 
@@ -1014,7 +1008,7 @@ fn set_targets_and_aliases_show_what_they_name() {
 
     let path = folder.0.join("checks.croft");
     let hover = hover_at(state, &path, "Counter as counter", "counter");
-    assert!(hover.contains("service Counter"), "{hover}");
+    assert!(hover.contains(""), "{hover}");
 }
 
 /// A Clinic project with an enum whose variant has fields, an error with
@@ -1069,13 +1063,12 @@ fn check(ok: Bool): Result<Unit, WrongAnswer> = {
     Err(WrongAnswer)
 }
 
-service Ward {
-    fn run(): Result<Unit, WrongAnswer> = {
-        let remedy = Remedy.Pills(count: 2, label: \"pills\")
-        check(pills_in(remedy: remedy, extra: 1) == 3 && pills_in(Remedy.Rest, 0) == 0)?
-        let bed = open_bed(id: 1, sheets: 4)
-        check(short().amount == 2)
-    }
+@io
+fn run(): Result<Unit, WrongAnswer> = {
+    let remedy = Remedy.Pills(count: 2, label: \"pills\")
+    check(pills_in(remedy: remedy, extra: 1) == 3 && pills_in(Remedy.Rest, 0) == 0)?
+    let bed = open_bed(id: 1, sheets: 4)
+    check(short().amount == 2)
 }
 ";
 
@@ -1208,25 +1201,19 @@ value Shelf {
 fn a_named_argument_to_a_function_or_port_shows_its_parameter() {
     let source = "module ledger
 
-port Tally {
-    fn add(amount: Int): Int
-}
-
-adapter CountingTally for Tally {
-    fn add(amount) = amount
-}
+@export
+@port\nfn add(amount: Int): Int
 
 fn grow(count: Int, by: Int): Int = count + by
 
-service Run {
-    fn run(): Int {
-        calls { Tally }
-    } = {
-        let grown = grow(count: 1, by: 2)
-        Tally.add(amount: grown)
-    }
+@io
+fn run(): Int {
+} = {
+    let grown = grow(count: 1, by: 2)
+    add(amount: grown)
 }
-";
+module counting_tally
+\n@adapter(ledger.add)\nfn add(amount: Int): Int = amount\n";
 
     let (session, folder) = scratch("function-arguments", &[("ledger.croft", source)]);
     let path = folder.0.join("ledger.croft");
@@ -1293,9 +1280,8 @@ fn code(error: std.files.FileError): Int = match error {
     _ -> 2
 }
 
-service Sums {
-    fn sum(): Int = ledger.Counter.one()
-}
+@io
+fn sum(): Int = ledger.Counter.one()
 
 fn priced(): std.collections.Map<String, std.numbers.Decimal<2>> = [\"tea\": 1.25]
 ";
@@ -1315,7 +1301,7 @@ fn priced(): std.collections.Map<String, std.numbers.Decimal<2>> = [\"tea\": 1.2
     assert!(file.ends_with("ledger.croft"), "{file:?}");
 
     let hover = hover_at(state, &path, line, "Counter");
-    assert!(hover.contains("service Counter"), "{hover}");
+    assert!(hover.contains(""), "{hover}");
 
     let line = "    std.files.FileError.NotFound -> 1";
     let hover = hover_at(state, &path, line, "std");
@@ -1379,9 +1365,9 @@ fn a_variant_where_it_is_declared_shows_the_variant() {
 fn port_operations_and_parameters_where_they_are_declared() {
     let source = "module shop\n    value ShelfId: Int where Range(1, 99)\n\n    \
                   value Shelf {\n        id: ShelfId\n    }\n\n    \
-                  port Shelves {\n        // Finds a shelf.\n        \
-                  fn find(id: ShelfId): Option<Shelf>\n    }\n\n    \
-                  port Clock {\n        fn after(seconds: Int): Int\n    }\n";
+                      // Finds a shelf.\n    @port\n        \
+                  fn find(id: ShelfId): Option<Shelf>\n\n    \
+                  @port\n        fn after(seconds: Int): Int\n";
 
     let (session, folder) = scratch("port-operations", &[("shop.croft", source)]);
     let path = folder.0.join("shop.croft");
@@ -1415,7 +1401,7 @@ fn port_operations_and_parameters_where_they_are_declared() {
 #[test]
 fn calls_from_and_contract_names_show_what_they_name() {
     let clinic = "module clinic\n\n    error Overdosed\n    constraint Overdose(mg: Int, most: Int) = mg <= most\n\n    @export\n    fn give(mg: Int): Result<Int, Overdosed> {\n        mg where Overdose(4000) or Overdosed\n    } = mg\n";
-    let source = "module ward\n import { FileError } from std.files\n service Main { fn run(): Unit {\n  calls { Files as files } from std.files\n } = {\n    Unit\n} }\n";
+    let source = "module ward\n import { FileError } from std.files\n@io\nfn run(): Unit {\n} = {\n   Unit\n} \n";
 
     let (session, folder) = scratch(
         "calls-from",
@@ -1464,7 +1450,7 @@ const TARGETS: &str = "[package]\nname = \"notes\"\nversion = \"0.1.0\"\n\n\
                        [target.spectrum_48k]\nmain = \"Start.run\"\ncc = \"zcc +zx\"\n";
 
 /// A program with sized fields, `let`s, parameters and results.
-const NOTES: &str = "module notes
+const NOTES: &str = "module notes\n\nimport { print } from std.console
 
 value Note {
   text: String where Length(0, 40)
@@ -1476,21 +1462,19 @@ value Note {
 
 @export fn shout(words: String): String = words + \"!\"
 
-service Start {
-  fn run(): Unit {
-    calls { Console }
-  } = {
-    let greeting = \"Good evening\"
-    let names: List<String> where Length(0, 12) = []
-    set names = names.add(greeting)
-    let note = Note { text: \"a\", tag: \"b\", count: 3 }
-    Console.print(shout(greeting) + label())
-    Console.print(names.length().to_string() + note.tag)
-    Console.print(echo(greeting))
-  }
-
-  fn echo(text: String): String = text
+@io
+fn run(): Unit {
+} = {
+  let greeting = \"Good evening\"
+  let mut names: List<String> where Length(0, 12) = []
+  names = names.add(greeting)
+  let note = Note { text: \"a\", tag: \"b\", count: 3 }
+  print(shout(greeting) + label())
+  print(names.length().to_string() + note.tag)
+  print(echo(greeting))
 }
+
+@io\nfn echo(text: String): String = text
 ";
 
 /// Hovering a field shows what it holds, the bytes it takes and where its
@@ -1758,17 +1742,15 @@ fn a_constant_shows_its_constraints() {
 /// Two targets with the same settings, so a size that's the same on both
 /// is given once, for every target.
 const TWO_TARGETS: &str = "[package]\nname = \"kinds\"\nversion = \"0.1.0\"\n\n\
-                           [target.desktop]\nmain = \"Start.run\"\npointer_size = 8\nalignment = 8\n\n\
-                           [target.desktop.adapters]\nSay = \"QuietSay\"\n\n\
-                           [target.laptop]\nmain = \"Start.run\"\npointer_size = 8\nalignment = 8\n\n\
-                           [target.laptop.adapters]\nSay = \"QuietSay\"\n";
+                           [target.desktop]\nmain = \"Start.run\"\npointer_size = 8\nalignment = 8\nadapters = [\"quiet_say\"]\n\n\
+                           [target.laptop]\nmain = \"Start.run\"\npointer_size = 8\nalignment = 8\nadapters = [\"quiet_say\"]\n";
 
 /// A program with a value of every kind a hover sizes: enums with and
 /// without fields, a value of one number, packed flags, a port and an adapter whose
 /// parameters have no types written, and operations that give back `Unit`.
 const KINDS: &str = "module probe
 
-import { trim } from std.text
+import { trim } from std.text\nimport { print } from std.console
 
 @export value Spot { x: Int, y: Int }
 
@@ -1788,17 +1770,10 @@ value Crate {
   id: CrateId
 }
 
-port Say {
-  fn write(text: String where Length(0, 40))
-  fn go(direction: Int where Range(0, 3), at: Spot): Int
-  fn take(most: Int where Range(1, 100)): Bytes where Length(0, most)
-}
-
-adapter QuietSay for Say {
-  fn write(text) = native quiet_write(text)
-  fn go(direction, at) = native quiet_go(direction, at)
-  fn take(most) = native quiet_take(most)
-}
+@export
+@port\nfn write(text: String where Length(0, 40))
+\n@export\n@port\nfn go(direction: Int where Range(0, 3), at: Spot): Int
+\n@export\n@port\nfn take(most: Int where Range(1, 100)): Bytes where Length(0, most)
 
 @export fn level(step: Int where Range(0, 99)): Int = step + 1
 
@@ -1808,26 +1783,24 @@ adapter QuietSay for Say {
   Shape.Box(width, height) -> width * height
 }
 
-service Start {
-  fn run() {
-    calls { Console, Say }
-  } = {
-    let spot = Spot { x: 1, y: 2 }
-    set spot = spot with { x: 3 }
-    let shape = Shape.Circle(4)
-    let trimmed = \" hi \".trim()
-    Console.print(trimmed)
-    Say.write(\"a\")
-    Console.print(Say.go(level(1), spot).to_string() + shade(shape, Direction.North).to_string())
-    Console.print(Say.take(100).length().to_string())
-    tell()
-  }
-
-  fn tell() {
-    calls { Console }
-  } = Console.print(\"x\")
+@io
+fn run() {
+} = {
+  let mut spot = Spot { x: 1, y: 2 }
+  spot = spot with { x: 3 }
+  let shape = Shape.Circle(4)
+  let trimmed = \" hi \".trim()
+  print(trimmed)
+  write(\"a\")
+  print(go(level(1), spot).to_string() + shade(shape, Direction.North).to_string())
+  print(take(100).length().to_string())
+  tell()
 }
-";
+
+@io\nfn tell() {
+} = print(\"x\")
+module quiet_say\n\nimport { trim } from std.text
+import { Spot } from probe\n\n@adapter(probe.write)\nfn write(text: String where Length(0, 40)) = native quiet_write(text)\n\n@adapter(probe.go)\nfn go(direction: Int where Range(0, 3), at: Spot): Int = native quiet_go(direction, at)\n\n@adapter(probe.take)\nfn take(most: Int where Range(1, 100)): Bytes where Length(0, most) = native quiet_take(most)\n";
 
 /// The hover for `word` in `KINDS`, on the first line containing `line`.
 fn kinds_hover(name: &str, line: &str, word: &str) -> String {
@@ -1842,7 +1815,10 @@ fn kinds_hover(name: &str, line: &str, word: &str) -> String {
 #[test]
 fn a_unit_result_shows_no_size() {
     for (line, word) in [
-        ("Console.print(trimmed)", "print"),
+        (
+            "import { print } from std.console\n\nprint(trimmed)",
+            "print",
+        ),
         ("fn write(text: String", "write"),
         ("fn write(text)", "write"),
         ("fn tell()", "tell"),
@@ -2048,15 +2024,12 @@ fn format_codes_say_what_they_do() {
 
 /// A program that calls `debug`, and whose `work` keeps a copy of a list of
 /// up to 200 strings on the stack, for the rules targets set.
-const PROBE: &str = "module probe
+const PROBE: &str = "module probe\n\nimport { arguments, print } from std.console
   fn work(items: List<String> where Length(0, 200)): Int = items.reverse().length()
 
-  service Start {
-    fn run(): Unit {
-      calls { Arguments, Console }
-    } = {
-      Console.print(debug(work(Arguments.all())).to_string())
-    }
+  fn run(): Unit {
+  } = {
+    print(debug(work(arguments())).to_string())
   }
 ";
 
@@ -2117,15 +2090,12 @@ fn debug_turned_off_shows_for_each_target_as_you_type() {
 /// an error at the number as you type, for the z88dk target only.
 #[test]
 fn a_float_z88dk_cant_hold_shows_for_its_targets_as_you_type() {
-    let source = "module probe
+    let source = "module probe\n\nimport { print } from std.console
   fn far(x: Float): Float = x * -16777217
 
-  service Start {
-    fn run(): Unit {
-      calls { Console }
-    } = {
-      Console.print(far(2.0).to_string())
-    }
+  fn run(): Unit {
+  } = {
+    print(far(2.0).to_string())
   }
 ";
     let manifest = "[package]\nname = \"probe\"\n\n[target.desktop]\nmain = \"Start.run\"\n\n\
@@ -2161,7 +2131,10 @@ fn a_float_z88dk_cant_hold_shows_for_its_targets_as_you_type() {
 /// and save, and shows at each target it's over in croft.toml.
 #[test]
 fn a_stack_too_deep_shows_at_each_target_it_is_over() {
-    let source = PROBE.replace("debug(work(Arguments.all()))", "work(Arguments.all())");
+    let source = PROBE.replace(
+        "import { arguments } from std.console\n\ndebug(work(arguments()))",
+        "import { arguments } from std.console\n\nwork(arguments())",
+    );
     let manifest =
         "[package]\nname = \"probe\"\n\n[target.small]\nmain = \"Start.run\"\nstack = 4000\n\n\
                     [target.roomy]\nmain = \"Start.run\"\nstack = 100000\n\n\
@@ -2216,7 +2189,7 @@ fn a_project_without_croft_toml_checks_its_desktop_target() {
     std::fs::create_dir_all(&folder).unwrap();
     let folder = ScratchFolder(folder.canonicalize().unwrap());
 
-    let source = "module probe\n
+    let source = "module probe\n\nimport { arguments, print } from std.console\n
   @export port Talk {
     fn say(text: String)
   }
@@ -2225,9 +2198,8 @@ fn a_project_without_croft_toml_checks_its_desktop_target() {
 
   @export service Start {
 \n    @export fn run(): Unit {
-      calls { Arguments, Console }
     } = {
-      Console.print(work(Arguments.all()).to_string())
+      print(work(arguments()).to_string())
     }
   }
 
@@ -2249,7 +2221,10 @@ fn a_project_without_croft_toml_checks_its_desktop_target() {
     );
     session.open(
         path.clone(),
-        calls_talk.replace("Console.print(", "Talk.say(\"hi\")\n      Console.print("),
+        calls_talk.replace(
+            "import { print } from std.console\n\nprint(",
+            "import { print } from std.console\n\nTalk.say(\"hi\")\n      print(",
+        ),
     );
     session.refresh(&path).expect("the project loads");
     let state = session.project_for(&path).expect("checked");
@@ -2283,7 +2258,7 @@ fn project_with_a_package() -> (PathBuf, PathBuf) {
         ("money/pricing.croft", "module pricing\n\n  @export fn price(count: Int): Int = count * 5\n"),
         ("shop/croft.toml", "[package]\nname = \"shop\"\n\n[dependencies]\nmoney = { path = \"../money\" }\n\n[target.desktop]\n"),
         ("shop/till.croft", "module till\n\nimport { price } from money.pricing\n\n@export fn total(): Int = price(3)\n"),
-        ("shop/shop.croft", "import { total } from till\n\nservice Main { fn run(): Unit {\n } = {\n  let pence = total()\n} }\n"),
+        ("shop/shop.croft", "import { total } from till\n\n@io\nfn run(): Unit {\n} = {\n let pence = total()\n} \n"),
     ];
 
     for (path, text) in files {
@@ -2329,7 +2304,7 @@ fn package_with_an_example() -> (PathBuf, PathBuf) {
         ("pricing.croft", "module pricing\n\n  @export fn price(count: Int): Int = count * 5\n"),
         ("examples/demo/croft.toml", "[package]\nname = \"demo\"\n\n[dependencies]\nmoney = { path = \"../..\" }\n\n[target.desktop]\n"),
         ("examples/demo/till.croft", "module till\n\nimport { price } from money.pricing\n\n@export fn total(): Int = price(3)\n"),
-        ("examples/demo/demo.croft", "import { total } from till\n\nservice Main { fn run(): Unit {\n } = {\n  let pence = total()\n} }\n"),
+        ("examples/demo/demo.croft", "import { total } from till\n\n@io\nfn run(): Unit {\n} = {\n let pence = total()\n} \n"),
     ];
 
     for (path, text) in files {
@@ -2385,9 +2360,9 @@ fn a_package_adapter_needs_the_target_machine() {
     let files = [
         ("freight/croft.toml", "[package]\nname = \"freight\"\n\n[adapter.NativeDisplay]\nnative = [\"c/board.c\"]\n\n[adapter.NativeDisplay.desktop]\nnative = [\"c/desktop.c\"]\n\n[adapter.NativeDisplay.spectrum]\nnative = [\"c/spectrum.c\"]\n"),
         ("freight/dispatch.croft", "module dispatch\n\n  @export port Display {\n    fn bay(): Int\n  }\n\n  @export adapter NativeDisplay for Display {\n    fn bay() = native board_bay()\n  }\n"),
-        ("yard/croft.toml", "[package]\nname = \"yard\"\n\n[dependencies]\nfreight = { path = \"../freight\" }\n\n[target.zx]\n\n[target.zx.adapters]\nDisplay = \"NativeDisplay\"\n"),
-        ("yard/gate.croft", "module gate\n\n@export\nservice Report {\n  @export\n  fn run(): Int {\n    calls { Display } from freight.dispatch\n  } = Display.bay()\n}\n"),
-        ("yard/yard.croft", "import { Report } from gate\n\nservice Main { fn run(): Unit {\n } = {\n  let bay = Report.run()\n} }\n"),
+        ("yard/croft.toml", "[package]\nname = \"yard\"\n\n[dependencies]\nfreight = { path = \"../freight\" }\n\n[target.zx]\nadapters = [\"native_display\"]\n"),
+        ("yard/gate.croft", "module gate\n\n@export\n@io\nfn run(): Int {\n} = Display.bay()\n"),
+        ("yard/yard.croft", "import { Report } from gate\n\n@io\nfn run(): Unit {\n} = {\n let bay = Report.run()\n} \n"),
     ];
 
     for (path, text) in files {

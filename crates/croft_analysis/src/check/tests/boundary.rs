@@ -3,7 +3,7 @@
 use super::{assert_error, dungeon, errors};
 
 /// A `Screen` port with two operations.
-const SCREEN: &str = "port Screen {\n fn clear(): Unit\n fn draw(at: Position): Unit\n}";
+const SCREEN: &str = "@port\nfn clear(): Unit\n\n@port\nfn draw(at: Position): Unit";
 
 /// The dungeon with `SCREEN` and a `TestScreen` adapter holding `operations`.
 fn with_adapter(operations: &str) -> String {
@@ -39,7 +39,7 @@ fn checks_adapters_provide_their_port() {
 
 #[test]
 fn checks_ports_only_declare_operations() {
-    let source = dungeon("port Screen {\n fn clear(): Unit = Unit\n}");
+    let source = dungeon("@port\nfn clear(): Unit = Unit");
 
     assert_error(
         &source,
@@ -49,9 +49,7 @@ fn checks_ports_only_declare_operations() {
 
 #[test]
 fn checks_services_use_ports() {
-    let source = dungeon(&format!(
-        "{SCREEN}\nservice Play {{ fn run(): Unit {{\n calls {{ Screen, Position }}\n}} = Unit }}"
-    ));
+    let source = dungeon(&format!("{SCREEN}\n@io\nfn run(): Unit {{\n}} = Unit "));
 
     assert_error(
         &source,
@@ -59,7 +57,7 @@ fn checks_services_use_ports() {
     );
 
     assert_error(
-        &dungeon("fn f(): Int {\n calls { Screen }\n} = 3"),
+        &dungeon("fn f(): Int {\n} = 3"),
         "only a service can call ports",
     );
 }
@@ -124,8 +122,8 @@ fn checks_a_port_contract_only_holds() {
 #[test]
 fn checks_a_known_argument_against_a_port_parameter() {
     let source = dungeon(
-        "port Dice {\n fn roll(sides: Int where Range(2, 20)): Int\n}\n\
-         service Play { fn run(): Int {\n calls { Dice }\n} = Dice.roll(1) }",
+        "@port\nfn roll(sides: Int where Range(2, 20)): Int\n@io\n\
+         fn run(): Int {\n} = roll(1) ",
     );
 
     assert_error(
@@ -138,8 +136,8 @@ fn checks_a_known_argument_against_a_port_parameter() {
 #[test]
 fn checks_a_port_parameter_constraint_that_reads_another_parameter() {
     let source = dungeon(
-        "port Dice {\n fn between(low: Int, high: Int where Range(low, 99)): Int\n}\n\
-         service Play { fn run(): Int {\n calls { Dice }\n} = Dice.between(6, 1) }",
+        "@port\nfn between(low: Int, high: Int where Range(low, 99)): Int\n@io\n\
+         fn run(): Int {\n} = between(6, 1) ",
     );
 
     assert_error(
@@ -268,7 +266,7 @@ fn an_adapter_operation_has_no_contract_block() {
     );
 
     assert_eq!(
-        errors(&dice("fn roll(sides) {\n calls { Console }\n} = sides")),
+        errors(&dice("fn roll(sides) {\n} = sides")),
         vec!["only a service can call ports"]
     );
 

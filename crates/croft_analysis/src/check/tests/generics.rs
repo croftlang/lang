@@ -54,7 +54,7 @@ fn copies_matches_and_nests_instances_filled_with_imported_types() {
 fn passes_instances_filled_with_imported_types_between_contexts() {
     let back = "module back\nimport { made, total } from front\n@export fn counted(): Int = {\nlet pair = made(2)\ntotal(pair) + pair.first.count\n}\n";
 
-    let hospital = "module hospital\nimport { Pair } from front\nimport { Beds } from ward\nservice Main { fn run(): Unit {\n} = {\nlet pair: Pair<Beds, Int> = Pair { first: Beds { count: 7 }, second: 1 }\nUnit\n} }\n";
+    let hospital = "module hospital\nimport { Pair } from front\nimport { Beds } from ward\n fn run(): Unit {\n} = {\nlet pair: Pair<Beds, Int> = Pair { first: Beds { count: 7 }, second: 1 }\nUnit\n} \n";
 
     let checked = check_files(&[WARD, &front("1"), back, hospital]);
 

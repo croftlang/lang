@@ -7,11 +7,11 @@ use super::assert_error;
 #[test]
 fn rejects_an_adapter_operation_parameter_named_like_a_field() {
     let source = "module shipping\n\
-                  port Tally { fn add(count: Int): Int }\n\
-                  adapter Counter for Tally {\n\
+                  @export\n@port\nfn add(count: Int): Int \n\
+                  \nmodule counter\n\nlet mut \
                       count: Int = 0\n\
-                      fn add(count) = {\n set count = count + count\n count\n }\n\
-                  }\n";
+                      \n@adapter(shipping.add)\nfn add(count: Unknown) = {\ncount = count + count\ncount\n}\n\
+                  ";
 
     assert_error(
         source,
@@ -23,13 +23,13 @@ fn rejects_an_adapter_operation_parameter_named_like_a_field() {
 #[test]
 fn rejects_an_adapter_loop_counter_named_like_a_field() {
     let source = "module shipping\n\
-                  port Tally { fn add(more: Int): Int }\n\
-                  adapter Counter for Tally {\n\
+                  @export\n@port\nfn add(more: Int): Int \n\
+                  \nmodule counter\n\nlet mut \
                       count: Int = 0\n\
-                      fn add(more) = {\n\
-                          loop (let count where Range(0, 9)) {\n debug(count + more)\n }\n\
-                          count\n }\n\
-                  }\n";
+                      \n@adapter(shipping.add)\nfn add(more: Unknown) = {\n\
+                          loop (let count where Range(0, 9)) {\ndebug(count + more)\n}\n\
+                          count\n}\n\
+                  ";
 
     assert_error(
         source,

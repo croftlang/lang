@@ -3,13 +3,13 @@
 use super::{assert_error, errors};
 
 const NOTES: &str = "module notes\n\
-     import { Files, FileError, NotFound } from std.files\n\
-     @export service Keep {\n @export fn run(): Result<Unit, FileError> {\n calls { Files }\n} = {\n\
-         let data = Files.read(\"notes.txt\", 4096)?\n\
-         Files.write(\"copy.txt\", data)\n\
+     import { FileError, NotFound, read, write } from std.files\n\
+     @export service Keep {\n @export fn run(): Result<Unit, FileError> {\n} = {\n\
+         let data = read(\"notes.txt\", 4096)?\n\
+         write(\"copy.txt\", data)\n\
      } }\n\
      \n\
-     module program\nimport { Keep } from notes\nimport { FileError } from std.files\nservice Main { fn run(): Result<Unit, FileError> = Keep.run() }\n";
+     module program\nimport { Keep } from notes\nimport { FileError } from std.files\n fn run(): Result<Unit, FileError> = Keep.run() \n";
 
 #[test]
 fn joins_a_standard_context_when_it_is_imported() {

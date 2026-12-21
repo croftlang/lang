@@ -139,7 +139,6 @@ impl<'a> Checker<'a> {
     fn check_aliases(&mut self, context: &Context, from: &str, names: &[&ImportedName]) {
         let scope = Scope {
             context,
-            service: None,
             arguments: &[],
             instance: None,
         };

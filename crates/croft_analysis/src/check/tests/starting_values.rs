@@ -100,11 +100,11 @@ fn explains_that_variant_fields_have_no_starting_values() {
 #[test]
 fn still_needs_a_starting_value_on_every_adapter_field() {
     let source = dungeon(
-        "port Clock { fn tick(): Unit }\n\
-         adapter FixedClock for Clock {\n\
-             ticks: Int\n\
+        "@export\n@port\n fn tick(): Unit \n\
+         module fixed_clock\n\nlet mut \
+             ticks: Int\n\n@adapter(main.tick)\n\
              fn tick() = Unit\n\
-         }",
+         ",
     );
 
     assert_error(
@@ -116,11 +116,11 @@ fn still_needs_a_starting_value_on_every_adapter_field() {
 #[test]
 fn reports_an_adapter_starting_value_that_breaks_its_constraints() {
     let source = dungeon(
-        "port Clock { fn tick(): Unit }\n\
-         adapter FixedClock for Clock {\n\
+        "@export\n@port\n fn tick(): Unit \n\
+         module fixed_clock\n\nlet mut \
              ticks: Int where Range(0, 9) = 10\n\
-             fn tick() = Unit\n\
-         }",
+             \n@adapter(main.tick)\nfn tick() = Unit\n\
+         ",
     );
 
     assert_error(
@@ -132,11 +132,11 @@ fn reports_an_adapter_starting_value_that_breaks_its_constraints() {
 #[test]
 fn reports_an_adapter_list_that_starts_longer_than_its_length() {
     let source = dungeon(
-        "port Clock { fn tick(): Unit }\n\
-         adapter FixedClock for Clock {\n\
+        "@export\n@port\n fn tick(): Unit \n\
+         module fixed_clock\n\nlet mut \
              ticks: List<Int> where Length(0, 1) = [1, 2]\n\
-             fn tick() = Unit\n\
-         }",
+             \n@adapter(main.tick)\nfn tick() = Unit\n\
+         ",
     );
 
     assert_error(

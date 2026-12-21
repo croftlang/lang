@@ -84,7 +84,7 @@ fn names_the_numbers_a_let_leaves_out() {
 #[test]
 fn a_let_that_is_set_takes_no_range_from_its_value() {
     let body = "let frames = Display.frames()\n\
-                set frames = frames + 10\n\
+                frames = frames + 10\n\
                 match frames {\n1 -> 10\n2 -> 20\n3 -> 30\n4 -> 40\n}";
 
     assert_error(

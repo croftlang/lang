@@ -88,9 +88,9 @@ fn writes_a_type_arguments_constraint_inside_its_brackets() {
 
 #[test]
 fn writes_a_signature_as_a_function_with_no_body() {
-    let source = "module a\nsignature   Fare( miles:Int where Range(0,500) ):Int\nsignature Timed(at: Int): Int {\ncalls { Clock }\n}\n";
+    let source = "module a\n@signature\nfn Fare( miles:Int where Range(0,500) ):Int\n@signature\nfn Timed(at: Int): Int {\n}\n";
 
-    let expected = "module a\nsignature Fare(miles: Int where Range(0, 500)): Int\nsignature Timed(at: Int): Int {\n  calls { Clock }\n}\n";
+    let expected = "module a\n@signature\nfn Fare(miles: Int where Range(0, 500)): Int\n@signature\nfn Timed(at: Int): Int {\n}\n";
 
     assert_eq!(formatted(source), expected);
     assert_eq!(formatted(expected), expected);
@@ -206,7 +206,7 @@ fn indents_lines_that_carry_on_an_expression() {
 
 #[test]
 fn keeps_one_space_after_contextual_words() {
-    let source = "module shop\nvalue ShelfId: Int where Range(1, 99)\nvalue Shelf { id: ShelfId }\nadapter FixedClock for Clock {\n  fn now() = 3\n}\n";
+    let source = "module shop\nvalue ShelfId: Int where Range(1, 99)\nvalue Shelf { id: ShelfId }\n\nmodule fixed_clock\n\nimport { Time } from std.time\n\n@adapter(std.time.now)\nfn now(): Time = 3\n";
 
     assert_eq!(formatted(source), source);
 }
@@ -237,10 +237,10 @@ fn keeps_files_without_braces_at_the_left() {
 #[test]
 fn keeps_an_adapter_header_line_at_the_left() {
     let source =
-        "module time\n\nadapter FixedClock for Clock\n\n  start:Int=3\n\n    fn now()=start\n";
+        "module time\n\nmodule fixed_clock\n\nimport { Time } from std.time\n\nlet mut start:Int=3\n\n  @adapter(std.time.now)\nfn now(): Time =start\n";
 
     let expected =
-        "module time\n\nadapter FixedClock for Clock\n\nstart: Int = 3\n\nfn now() = start\n";
+        "module time\n\nmodule fixed_clock\n\nimport { Time } from std.time\n\nlet mut start: Int = 3\n\n@adapter(std.time.now)\nfn now(): Time = start\n";
 
     assert_eq!(formatted(source), expected);
     assert_eq!(formatted(expected), expected);
@@ -249,10 +249,10 @@ fn keeps_an_adapter_header_line_at_the_left() {
 #[test]
 fn keeps_a_braced_adapter_braced() {
     let source =
-        "module time\n\nadapter FixedClock for Clock {\nstart: Int = 3\nfn now() = start\n}\n";
+        "module time\n\nmodule fixed_clock\n\nimport { Time } from std.time\n\nlet mut start: Int = 3\n\n@adapter(std.time.now)\nfn now(): Time = start\n";
 
     let expected =
-        "module time\n\nadapter FixedClock for Clock {\n  start: Int = 3\n  fn now() = start\n}\n";
+        "module time\n\nmodule fixed_clock\n\nimport { Time } from std.time\n\nlet mut start: Int = 3\n\n@adapter(std.time.now)\nfn now(): Time = start\n";
 
     assert_eq!(formatted(source), expected);
 }
@@ -321,27 +321,21 @@ import { Clock } from time
 #[test]
 fn puts_a_services_export_first_then_its_calls() {
     let source = r#"module dungeon
-service Movement {
-  @export fn look() = Unit
+@export fn look() = Unit
 
-  // The rooms it reads.
-  calls { Rooms }
+// The rooms it reads.
 
-  // Takes something.
-  @export fn take(id: Int) = Unit
-}
+// Takes something.
+@export fn take(id: Int) = Unit
 "#;
 
     let expected = r#"module dungeon
-service Movement {
-  // The rooms it reads.
-  calls { Rooms }
+// The rooms it reads.
 
-  @export fn look() = Unit
+@export fn look() = Unit
 
-  // Takes something.
-  @export fn take(id: Int) = Unit
-}
+// Takes something.
+@export fn take(id: Int) = Unit
 "#;
 
     formats_to(source, expected);
@@ -350,18 +344,12 @@ service Movement {
 #[test]
 fn puts_a_services_lists_first_under_its_header_line() {
     let source = r#"module dungeon
-service Movement
-
 // Looks around.
 @export fn look() = Unit
 
-calls { Rooms }
 "#;
 
     let expected = r#"module dungeon
-service Movement
-
-calls { Rooms }
 
 // Looks around.
 @export fn look() = Unit
@@ -373,22 +361,14 @@ calls { Rooms }
 #[test]
 fn keeps_every_export_and_calls_in_the_order_written() {
     let source = r#"module dungeon
-service Movement {
-  calls { Console as console }
-  @export fn look() = Unit
-  calls { Files } from std.files
-  @export fn take() = Unit
-}
+@export fn look() = Unit
+@export fn take() = Unit
 "#;
 
     let expected = r#"module dungeon
-service Movement {
-  calls { Console as console }
-  calls { Files } from std.files
 
-  @export fn look() = Unit
-  @export fn take() = Unit
-}
+@export fn look() = Unit
+@export fn take() = Unit
 "#;
 
     formats_to(source, expected);
@@ -399,22 +379,15 @@ fn moves_the_calls_of_a_service_to_its_top() {
     let source = r#"module dungeon
 
 @export
-service Movement {
-  @export
-  fn look() = Unit
-  calls { Screen }
-}
+@io
+fn look() = Unit
 "#;
 
     let expected = r#"module dungeon
 
 @export
-service Movement {
-  calls { Screen }
-
-  @export
-  fn look() = Unit
-}
+@io
+fn look() = Unit
 "#;
 
     formats_to(source, expected);
@@ -463,7 +436,7 @@ const MOST: Int = 3
 
 #[test]
 fn leaves_calls_after_an_operation_on_the_brace_line_where_they_are() {
-    let source = "module dungeon\nservice Movement { fn look() = Unit\n  calls { Screen }\n}\n";
+    let source = "module dungeon\n fn look() = Unit\n";
 
     formats_to(source, source);
 }

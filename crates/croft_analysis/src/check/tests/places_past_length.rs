@@ -74,11 +74,11 @@ fn reports_set_on_a_field_with_a_length() {
 #[test]
 fn reports_set_on_a_let_with_a_length() {
     let source = shipping(
-        "service Fill { fn run(start: List<Int> where Length(0, 10)): List<Int> = {\n\
-         let items: List<Int> where Length(0, 10) = start\n\
-         set items = items.set(12, 0)\n\
+        " fn run(start: List<Int> where Length(0, 10)): List<Int> = {\n\
+         let mut items: List<Int> where Length(0, 10) = start\n\
+         items = items.set(12, 0)\n\
          items\n\
-         } }",
+         } ",
     );
 
     assert_error(&source, &set_message("12"));
@@ -87,13 +87,13 @@ fn reports_set_on_a_let_with_a_length() {
 #[test]
 fn reports_set_at_a_counter_whose_range_is_past_the_length() {
     let source = shipping(
-        "service Fill { fn run(start: List<Int> where Length(0, 10)): List<Int> = {\n\
-         let items: List<Int> where Length(0, 10) = start\n\
+        " fn run(start: List<Int> where Length(0, 10)): List<Int> = {\n\
+         let mut items: List<Int> where Length(0, 10) = start\n\
          loop (let i where Range(10, 12)) {\n\
-         set items = items.set(i, 0)\n\
+         items = items.set(i, 0)\n\
          }\n\
          items\n\
-         } }",
+         } ",
     );
 
     assert_error(&source, &set_message("`i`, which is from 10 to 12"));
@@ -102,13 +102,13 @@ fn reports_set_at_a_counter_whose_range_is_past_the_length() {
 #[test]
 fn reports_set_at_arithmetic_on_a_counter() {
     let source = shipping(
-        "service Fill { fn run(start: List<Int> where Length(0, 10)): List<Int> = {\n\
-         let items: List<Int> where Length(0, 10) = start\n\
+        " fn run(start: List<Int> where Length(0, 10)): List<Int> = {\n\
+         let mut items: List<Int> where Length(0, 10) = start\n\
          loop (let i where Range(0, 3)) {\n\
-         set items = items.set(i + LAST + 1, 0)\n\
+         items = items.set(i + LAST + 1, 0)\n\
          }\n\
          items\n\
-         } }",
+         } ",
     );
 
     assert_error(
@@ -211,13 +211,13 @@ fn reports_insert_through_a_call() {
 #[test]
 fn reports_insert_at_a_counter_past_the_length() {
     let source = shipping(
-        "service Fill { fn run(start: List<Int> where Length(0, 10)): List<Int> = {\n\
-         let items: List<Int> where Length(0, 10) = start\n\
+        " fn run(start: List<Int> where Length(0, 10)): List<Int> = {\n\
+         let mut items: List<Int> where Length(0, 10) = start\n\
          loop (let i where Range(10, 11)) {\n\
-         set items = items.insert(i, 0)\n\
+         items = items.insert(i, 0)\n\
          }\n\
          items\n\
-         } }",
+         } ",
     );
 
     assert_error(&source, &insert_message("`i`, which is from 10 to 11"));
@@ -261,13 +261,13 @@ fn allows_places_that_might_be_in_reach() {
          fn put(items: List<Int> where Length(0, 10), at: Int): List<Int> = items.set(at, 0)\n\
          fn passed(items: List<Int> where Length(0, 10), at: Int): List<Int> = put(items, at)\n\
          fn near(items: List<Int> where Length(0, 10)): List<Int> = put(items, 9)\n\
-         service Fill { fn run(start: List<Int> where Length(0, 10)): List<Int> = {\n\
-         let items: List<Int> where Length(0, 10) = start\n\
+          fn run(start: List<Int> where Length(0, 10)): List<Int> = {\n\
+         let mut items: List<Int> where Length(0, 10) = start\n\
          loop (let i where Range(5, 12)) {\n\
-         set items = items.set(i, 0)\n\
+         items = items.set(i, 0)\n\
          }\n\
          items\n\
-         } }",
+         } ",
     );
 
     assert_eq!(errors(&source), Vec::<String>::new());
