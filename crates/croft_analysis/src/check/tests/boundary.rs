@@ -32,7 +32,39 @@ fn checks_adapters_fit_their_port() {
 
     assert_error(
         &with_adapter(wrong),
-        "`draw` takes 1 parameter in port function `dungeon.draw`, found 0",
+        "adapter `draw` takes 0 parameters, but port function `dungeon.draw` takes 1: give it \
+         the same parameters as the port",
+    );
+}
+
+/// When the counts differ, an adapter's parameters are compared with the
+/// port's by name, since their places don't line up.
+#[test]
+fn compares_parameters_by_name_when_the_counts_differ() {
+    let port = "@export\n@port\nfn paint(column: Int, offset: Int, flipped: Bool): Unit";
+    let source = |adapter: &str| {
+        dungeon(&format!(
+            "{port}\nmodule test_screen\n\n@adapter(dungeon.paint)\n{adapter}"
+        ))
+    };
+    let counts = "adapter `paint` takes 2 parameters, but port function `dungeon.paint` takes \
+                  3: give it the same parameters as the port";
+
+    assert_eq!(
+        errors(&source(
+            "fn paint(column: Int, flipped: Bool): Unit { Unit }"
+        )),
+        vec![counts.to_string()]
+    );
+
+    assert_eq!(
+        errors(&source(
+            "fn paint(column: Int, flipped: Int): Unit { Unit }"
+        )),
+        vec![
+            counts.to_string(),
+            "`flipped` is `Bool` in port function `dungeon.paint`, found `Int`".to_string()
+        ]
     );
 }
 
