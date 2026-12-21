@@ -163,7 +163,7 @@ fn a_call_from_the_domain_is_checked_against_the_context_constraint() {
     let source = "module clinic\n\
                   constraint Overdose(milligrams: Int, limit: Int) = milligrams <= limit\n\
                   @export\nfn administer(milligrams: Int where Overdose(4000)): Int = milligrams\n\n\
-                  module app\nimport { administer } from clinic\nimport { print } from std.console\n@io\nfn run(): Unit {\n} = {\n\
+                  module app\nimport { administer } from clinic\nimport { print } from std.console\n@io\nfn run(): Unit = {\n\
                   administer(5000)\n\
                   print(\"OK\")\n} \n";
 

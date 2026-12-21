@@ -28,7 +28,7 @@ fn run(): Int = draw(35)
 /// whose constants table is `constants`.
 fn manifest(constants: &str) -> String {
     format!(
-        "[package]\nname = \"screen\"\n\n[target.wide]\nmain = \"Draw.run\"\n\n[target.small]\nmain = \"Draw.run\"\n\n[target.small.constants]\n{constants}\n"
+        "[package]\nname = \"screen\"\n\n[target.wide]\nmain = \"screen.run\"\n\n[target.small]\nmain = \"screen.run\"\n\n[target.small.constants]\n{constants}\n"
     )
 }
 
@@ -240,9 +240,9 @@ fn run(): Int = draw(64) + fit(WIDEST / 3)
 /// `small` one's is `small`, each left out when it's empty.
 fn two_targets(wide: &str, small: &str) -> String {
     let table = |name: &str, constants: &str| match constants.is_empty() {
-        true => format!("[target.{name}]\nmain = \"Draw.run\"\n\n"),
+        true => format!("[target.{name}]\nmain = \"map.run\"\n\n"),
         false => format!(
-            "[target.{name}]\nmain = \"Draw.run\"\n\n[target.{name}.constants]\n{constants}\n\n"
+            "[target.{name}]\nmain = \"map.run\"\n\n[target.{name}.constants]\n{constants}\n\n"
         ),
     };
 

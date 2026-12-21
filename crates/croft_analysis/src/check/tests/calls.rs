@@ -9,7 +9,7 @@ const DUNGEON: &str = "module dungeon\n\
      value RoomId: Int\n\
      value Room {\n id: RoomId\n}\n\
      @export\nvalue Moved { to: Int }\n\
-     @export\n@io\nfn run(): Unit {\n} = print(\"hello\") \n\
+     @export\n@io\nfn run(): Unit = print(\"hello\") \n\
      ";
 
 /// The errors in `DUNGEON` and `main`, checked as one program.
@@ -73,7 +73,7 @@ fn checks_what_calls_brings_in_from_a_context() {
     let unexported = game("calls { Screen } from dungeon", "Unit");
     assert_eq!(unexported, ["module `dungeon` doesn't export `Screen`"]);
 
-    let unlisted = program("module arcade\n\nmodule game\n fn run(): Unit {\n} = Unit \n");
+    let unlisted = program("module arcade\n\nmodule game\n fn run(): Unit = Unit \n");
     assert_eq!(unlisted, ["module `arcade` doesn't export `Keyboard`"]);
 }
 
@@ -86,7 +86,7 @@ fn lists_each_called_port_once_under_a_free_name() {
     assert!(twice.contains(&"`Console` is already in `calls`".to_string()));
 
     let taken =
-        program("module game\nimport { Greet } from dungeon\n fn run(): Unit {\n} = Unit \n");
+        program("module game\nimport { Greet } from dungeon\n fn run(): Unit = Unit \n");
     assert_eq!(
         taken,
         ["`Greet` already names something here, so `Console` can't be called that"]
@@ -96,10 +96,10 @@ fn lists_each_called_port_once_under_a_free_name() {
 #[test]
 fn a_service_calls_a_port_from_another_context() {
     let arcade = "module arcade\n\
-         @io\nfn run(): Int {\n} = keys.pressed() \n\
+         @io\nfn run(): Int = keys.pressed() \n\
          ";
 
-    let upstream = "module game\n fn run(): Unit {\n} = Unit \n";
+    let upstream = "module game\n fn run(): Unit = Unit \n";
     assert!(check_files(&[DUNGEON, arcade, upstream]).is_ok());
 }
 
@@ -107,7 +107,7 @@ fn a_service_calls_a_port_from_another_context() {
 fn calls_a_standard_port_from_its_standard_context() {
     let notes = "module notes\n\
          import { FileError, read, write } from std.files\n\
-         @io\nfn run(): Result<Unit, FileError> {\n} = {\n\
+         @io\nfn run(): Result<Unit, FileError> = {\n\
          let data = read(\"notes.txt\", 4096)?\nwrite(\"copy.txt\", data)\n} \n\
          ";
 
@@ -121,7 +121,7 @@ fn uses_a_name_given_with_as_in_place_of_the_declared_one() {
           fn run(): Unit = Welcome.run() \n\
          fn to(moved: Step): Int = moved.to\n\
          ";
-    let main = "module game\n fn run(): Unit {\n} = Unit \n";
+    let main = "module game\n fn run(): Unit = Unit \n";
     assert!(check_files(&[DUNGEON, scoring, main]).is_ok());
 
     let declared = scoring.replace("= Welcome.run()", "= Greet.run()");

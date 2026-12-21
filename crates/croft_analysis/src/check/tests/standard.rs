@@ -4,7 +4,7 @@ use super::{assert_error, errors};
 
 const NOTES: &str = "module notes\n\
      import { FileError, NotFound, read, write } from std.files\n\
-     @export\n@io\nfn run(): Result<Unit, FileError> {\n} = {\n\
+     @export\n@io\nfn run(): Result<Unit, FileError> = {\n\
          let data = read(\"notes.txt\", 4096)?\n\
          write(\"copy.txt\", data)\n\
      } \n\
@@ -102,9 +102,9 @@ fn dice(roll: &str) -> String {
     format!(
         "module dice\n\
          \n\
-         @export\n@io\nfn run(sides: Int): Int {{\n}} = {{\n{roll}\n}} \n\
+         @export\n@io\nfn run(sides: Int): Int = {{\n{roll}\n}} \n\
          \n\
-         module program\nimport {{ run }} from dice\n fn run(): Unit {{\n}} = {{\nrun(6)\nUnit\n}} \n"
+         module program\nimport {{ run }} from dice\n fn run(): Unit = {{\nrun(6)\nUnit\n}} \n"
     )
 }
 
@@ -144,7 +144,7 @@ fn calendar(date: &str) -> String {
          import {{ Date }} from std.time\n\
          @export\nfn due(): Date = {date}\n\
          \n\
-         module program\nimport {{ due }} from calendar\n fn run(): Unit {{\n}} = {{\ndue()\nUnit\n}} \n"
+         module program\nimport {{ due }} from calendar\n fn run(): Unit = {{\ndue()\nUnit\n}} \n"
     )
 }
 
@@ -210,7 +210,7 @@ fn games(year: &str) -> String {
          value Games {{\n year: Int where LeapYear\n opening: Date where DayInMonth\n}}\n\
          @export\nfn held(): Games = Games {{ year: {year}, opening: Date {{ year: 2024, month: 7, day: 26 }} }}\n\
          \n\
-         module program\nimport {{ held }} from calendar\n fn run(): Unit {{\n}} = {{\nheld()\nUnit\n}} \n"
+         module program\nimport {{ held }} from calendar\n fn run(): Unit = {{\nheld()\nUnit\n}} \n"
     )
 }
 

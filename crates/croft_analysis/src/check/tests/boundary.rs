@@ -49,7 +49,7 @@ fn checks_ports_only_declare_operations() {
 
 #[test]
 fn checks_services_use_ports() {
-    let source = dungeon(&format!("{SCREEN}\n@io\nfn run(): Unit {{\n}} = Unit "));
+    let source = dungeon(&format!("{SCREEN}\n@io\nfn run(): Unit = Unit "));
 
     assert_error(
         &source,
@@ -57,7 +57,7 @@ fn checks_services_use_ports() {
     );
 
     assert_error(
-        &dungeon("fn f(): Int {\n} = 3"),
+        &dungeon("fn f(): Int = 3"),
         "only a service can call ports",
     );
 }
@@ -80,7 +80,7 @@ fn checks_export_and_import() {
 fn with_contract(contract: &str, call: &str) -> String {
     dungeon(&format!(
         "@port\nfn roll(low: Int, high: Int): Int {{\n{contract}\n}}\n@io\n\
-         fn run(): Int {{\n}} = {call} "
+         fn run(): Int = {call} "
     ))
 }
 
@@ -123,7 +123,7 @@ fn checks_a_port_contract_only_holds() {
 fn checks_a_known_argument_against_a_port_parameter() {
     let source = dungeon(
         "@port\nfn roll(sides: Int where Range(2, 20)): Int\n@io\n\
-         fn run(): Int {\n} = roll(1) ",
+         fn run(): Int = roll(1) ",
     );
 
     assert_error(
@@ -137,7 +137,7 @@ fn checks_a_known_argument_against_a_port_parameter() {
 fn checks_a_port_parameter_constraint_that_reads_another_parameter() {
     let source = dungeon(
         "@port\nfn between(low: Int, high: Int where Range(low, 99)): Int\n@io\n\
-         fn run(): Int {\n} = between(6, 1) ",
+         fn run(): Int = between(6, 1) ",
     );
 
     assert_error(
@@ -265,7 +265,7 @@ fn an_adapter_operation_has_no_contract_block() {
     );
 
     assert_eq!(
-        errors(&dice("fn roll(sides) {\n} = sides")),
+        errors(&dice("fn roll(sides) = sides")),
         vec!["only a service can call ports"]
     );
 

@@ -18,7 +18,7 @@ fn screen(extra: &str) -> String {
 
 /// A service operation `run` that calls `Display` with `body` as its lines.
 fn run(body: &str) -> String {
-    screen(&format!("@io\nfn run(): Int {{\n}} = {{\n{body}\n}} "))
+    screen(&format!("@io\nfn run(): Int = {{\n{body}\n}} "))
 }
 
 #[test]

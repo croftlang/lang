@@ -1399,7 +1399,7 @@ fn port_operations_and_parameters_where_they_are_declared() {
 #[test]
 fn calls_from_and_contract_names_show_what_they_name() {
     let clinic = "module clinic\n\n    error Overdosed\n    constraint Overdose(mg: Int, most: Int) = mg <= most\n\n    @export\n    fn give(mg: Int): Result<Int, Overdosed> {\n        mg where Overdose(4000) or Overdosed\n    } = mg\n";
-    let source = "module ward\n import { FileError } from std.files\n@io\nfn run(): Unit {\n} = {\n   Unit\n} \n";
+    let source = "module ward\n import { FileError } from std.files\n@io\nfn run(): Unit = {\n   Unit\n} \n";
 
     let (session, folder) = scratch(
         "calls-from",
@@ -2253,7 +2253,7 @@ fn project_with_a_package() -> (PathBuf, PathBuf) {
         ("money/pricing.croft", "module pricing\n\n  @export fn price(count: Int): Int = count * 5\n"),
         ("shop/croft.toml", "[package]\nname = \"shop\"\n\n[dependencies]\nmoney = { path = \"../money\" }\n\n[target.desktop]\n"),
         ("shop/till.croft", "module till\n\nimport { price } from money.pricing\n\n@export fn total(): Int = price(3)\n"),
-        ("shop/shop.croft", "import { total } from till\n\n@io\nfn run(): Unit {\n} = {\n let pence = total()\n} \n"),
+        ("shop/shop.croft", "import { total } from till\n\n@io\nfn run(): Unit = {\n let pence = total()\n} \n"),
     ];
 
     for (path, text) in files {
@@ -2299,7 +2299,7 @@ fn package_with_an_example() -> (PathBuf, PathBuf) {
         ("pricing.croft", "module pricing\n\n  @export fn price(count: Int): Int = count * 5\n"),
         ("examples/demo/croft.toml", "[package]\nname = \"demo\"\n\n[dependencies]\nmoney = { path = \"../..\" }\n\n[target.desktop]\n"),
         ("examples/demo/till.croft", "module till\n\nimport { price } from money.pricing\n\n@export fn total(): Int = price(3)\n"),
-        ("examples/demo/demo.croft", "import { total } from till\n\n@io\nfn run(): Unit {\n} = {\n let pence = total()\n} \n"),
+        ("examples/demo/demo.croft", "import { total } from till\n\n@io\nfn run(): Unit = {\n let pence = total()\n} \n"),
     ];
 
     for (path, text) in files {
@@ -2356,8 +2356,8 @@ fn a_package_adapter_needs_the_target_machine() {
         ("freight/croft.toml", "[package]\nname = \"freight\"\n\n[adapter.NativeDisplay]\nnative = [\"c/board.c\"]\n\n[adapter.NativeDisplay.desktop]\nnative = [\"c/desktop.c\"]\n\n[adapter.NativeDisplay.spectrum]\nnative = [\"c/spectrum.c\"]\n"),
         ("freight/dispatch.croft", "module dispatch\n\n  @export\n  @port\n    fn display_bay(): Int\n\nmodule native_display\n\n@adapter(dispatch.display_bay)\nfn bay(): Int = native board_bay()\n"),
         ("yard/croft.toml", "[package]\nname = \"yard\"\n\n[dependencies]\nfreight = { path = \"../freight\" }\n\n[target.zx]\nadapters = [\"native_display\"]\n"),
-        ("yard/gate.croft", "module gate\n\n@export\n@io\nfn run(): Int {\n} = Display.bay()\n"),
-        ("yard/yard.croft", "import { Report } from gate\n\n@io\nfn run(): Unit {\n} = {\n let bay = Report.run()\n} \n"),
+        ("yard/gate.croft", "module gate\n\n@export\n@io\nfn run(): Int = Display.bay()\n"),
+        ("yard/yard.croft", "import { Report } from gate\n\n@io\nfn run(): Unit = {\n let bay = Report.run()\n} \n"),
     ];
 
     for (path, text) in files {

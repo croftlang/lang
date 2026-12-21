@@ -86,7 +86,7 @@ fn an_operation_of_the_same_service_calls_only_ports_it_lists() {
             "@io\n\
              @\
              signature\nfn Note(entry: String): Unit {\n}\n@io\n\
-             fn ring(entry: String) {\n} = Bell.ring()\n@io\n\
+             fn ring(entry: String) = Bell.ring()\n@io\n\
              fn pick() = {\n\
              let note: Note = ring\n\
              }",

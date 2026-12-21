@@ -10,7 +10,7 @@ use crate::manifest::{Manifest, PackageAdapters};
 const DISPATCH: &str = "module dispatch
 \n@export\n@port
 fn show(count: Int): Unit
-\n@io\nfn run() {\n} = show(3)\nmodule native_display
+\n@io\nfn run() = show(3)\nmodule native_display
 
 @adapter(dispatch.show)
 fn show(count: Int): Unit = native show_count(count)

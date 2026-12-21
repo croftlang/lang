@@ -138,7 +138,7 @@ main.croft:11:24: error: `give` is given `5000` for `mg`, which breaks `Overdose
 
 #[test]
 fn a_diagnostic_about_the_default_croft_toml_has_no_file() {
-    let source = "module app\n import { FileError, exists } from std.files\n@io\nfn run(): Unit {\n} = {\n let found = exists(\"x\")\n} \n";
+    let source = "module app\n import { FileError, exists } from std.files\n@io\nfn run(): Unit = {\n let found = exists(\"x\")\n} \n";
 
     let response = send(json!({
         "command": "check",
