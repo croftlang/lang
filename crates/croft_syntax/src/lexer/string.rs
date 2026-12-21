@@ -111,12 +111,22 @@ impl Lexer<'_> {
                 return Ok((tokens, codes));
             }
 
+            // A `"` here ends the string, not the value, when the value has
+            // no `}`: the text after it is then read as a string of its
+            // own, which can run on to a later line. Anything that goes
+            // wrong past the value's line means its `{` was never closed.
             let kind = self.read_token(current, span).map_err(|error| {
-                match error.message.starts_with("unterminated") {
+                let past = error.span.line != open.line;
+
+                match past || error.message.starts_with("unterminated") {
                     true => unclosed(open),
                     false => error,
                 }
             })?;
+
+            if self.line != open.line {
+                return Err(unclosed(open));
+            }
 
             match kind {
                 TokenKind::LeftBrace | TokenKind::LeftParen | TokenKind::LeftBracket => depth += 1,
