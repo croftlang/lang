@@ -9,7 +9,7 @@
  *   expression on. Code written that way is rare, and the compiler reads it
  *   as two statements.
  * - The compiler reads `{` after a name in an `if` or `match` condition as
- *   the start of the block, never a record. Here both readings are tried and
+ *   the start of the block, never a struct. Here both readings are tried and
  *   the one that parses is kept.
  */
 
@@ -36,12 +36,12 @@ const PREC = {
   postfix: 13,
 };
 
-// crates/croft_syntax/src/keyword.rs. A field name after `.` or in a record can
-// be any of these: `score.value`, `Score { value: 3 }`.
+// crates/croft_syntax/src/keyword.rs. A field name after `.` or in a struct can
+// be any of these: `rule.match`, `Shape { struct: 3 }`.
 const KEYWORDS = [
-  'module', 'import', 'value', 'enum', 'const', 'constraint', 'invariant',
-  'error', 'fn', 'let', 'mut', 'loop', 'break', 'spawn', 'if', 'match', 'with',
-  'where', 'each', 'native', 'or', 'true', 'false',
+  'module', 'import', 'struct', 'enum', 'const', 'constraint', 'invariant',
+  'fn', 'let', 'mut', 'loop', 'break', 'spawn', 'if', 'match', 'native', 'or',
+  'true', 'false',
 ];
 
 module.exports = grammar({
@@ -52,10 +52,8 @@ module.exports = grammar({
   word: $ => $.identifier,
 
   conflicts: $ => [
-    // `if x == Foo {`: a record, or the end of the condition.
+    // `if x == Foo {`: a struct, or the end of the condition.
     [$._expression, $.record_expression],
-    // `where Range(0, 9), next: Int`: another constraint, or the next field.
-    [$.where_clause],
     // `Err(other` in a pattern: a binding, or a pattern of its own.
     [$.pattern, $._name],
   ],
@@ -88,9 +86,8 @@ module.exports = grammar({
     ),
 
     _declaration: $ => choice(
-      $.value_declaration,
+      $.struct_declaration,
       $.enum_declaration,
-      $.error_declaration,
       $.const_declaration,
       $.constraint_declaration,
       $.function_declaration,
@@ -122,13 +119,14 @@ module.exports = grammar({
 
     // Data.
 
-    // `value Position { x: Int, y: Int }` or `value Score: Int where Range(0, 999)`
-    value_declaration: $ => seq(
-      'value',
+    // `struct Position { column: Int, row: Int }`, or a single-value type
+    // such as `struct Score: Int & Range(0, 999)`. Errors are structs too.
+    struct_declaration: $ => seq(
+      'struct',
       field('name', $._type_name),
       optional(field('type_parameters', $.type_parameters)),
       choice(
-        seq(':', field('type', $.type), optional(field('constraints', $.where_clause))),
+        seq(':', field('type', $.type), optional(field('constraints', $.constraints))),
         field('body', $.record_body),
       ),
     ),
@@ -136,41 +134,40 @@ module.exports = grammar({
     // Fields and invariants, separated by commas or new lines.
     record_body: $ => seq('{', repeat(seq(choice($.field_declaration, $.invariant), optional(','))), '}'),
 
-    // `heading: Direction` or `score: Int where Range(0, 999)`
+    // `heading: Direction`, `score: Int & Range(0, 999)`, or a field with a
+    // starting value, `cancelled: Bool = false`.
     field_declaration: $ => prec.right(seq(
       field('name', $._name),
       ':',
       field('type', $.type),
-      optional(field('constraints', $.where_clause)),
+      optional(field('constraints', $.constraints)),
       optional(seq('=', field('value', $._expression))),
     )),
-
-    field_list: $ => seq('{', repeat(seq($.field_declaration, optional(','))), '}'),
 
     enum_declaration: $ => seq(
       'enum',
       field('name', $._type_name),
       '{',
-      repeat(seq(choice($.enum_include, $.enum_variant), optional(','))),
+      repeat(seq(choice($.enum_spread, $.enum_variant), optional(','))),
       '}',
     ),
 
-    enum_include: $ => seq('include', $.path),
+    // `..HitWall`: every variant of another struct or enum, taken in as
+    // variants of this one.
+    enum_spread: $ => seq('..', field('type', $.path)),
 
-    // `Coins(count: Int where Range(1, 99))` or `Up`
+    // `Coins(count: Int & Range(1, 99))` or `Up`
     enum_variant: $ => seq(
       field('name', $.identifier),
       optional(seq('(', repeat(seq($.field_declaration, optional(','))), ')')),
     ),
-
-    error_declaration: $ => seq('error', field('name', $._type_name), optional(field('fields', $.field_list))),
 
     const_declaration: $ => prec.right(seq(
       'const',
       field('name', $.identifier),
       ':',
       field('type', $.type),
-      optional(field('constraints', $.where_clause)),
+      optional(field('constraints', $.constraints)),
       '=',
       field('value', $._expression),
     )),
@@ -184,37 +181,39 @@ module.exports = grammar({
 
     // Constraints.
 
-    // `where Length(1, MOST_CELLS), each OnGrid`
-    where_clause: $ => seq(
-      'where',
-      $.constraint_use,
-      optional($.constraint_error),
-      repeat(seq(',', $.constraint_use, optional($.constraint_error))),
-    ),
+    // `& Length(1, MOST_CELLS) & Unique`, after a type. Each constraint
+    // may end with the error a broken one fails with, as in
+    // `& Range(1, MAX_PASSENGERS) or Overbooked { requested }`.
+    constraints: $ => repeat1(seq('&', $.constraint_use, optional($.constraint_error))),
 
-    // `Range(1, 20)`, `OnGrid` or `each OnGrid`
+    // Inside angle brackets and after a function's result, where `or` can't
+    // follow: `List<Position & OnGrid>`.
+    _plain_constraints: $ => repeat1(seq('&', $.constraint_use)),
+
+    // `Range(1, 20)`, `AtLeast(low)` or `OnGrid`
     constraint_use: $ => prec.right(seq(
-      optional('each'),
       field('name', $.path),
       optional(field('arguments', $.arguments)),
     )),
 
-    // On a parameter, the error a broken constraint fails the call with:
-    // the `or Overdosed` in `where Overdose(4000) or Overdosed`.
-    constraint_error: $ => prec.right(seq('or', field('error', $._expression))),
+    // The error a broken constraint fails the call with: the `or Overdosed`
+    // in `& Overdose(4000) or Overdosed`. A `&` after the error starts the
+    // next constraint, so the error ends there. It also ends before any
+    // operator that binds more loosely than `&`.
+    constraint_error: $ => prec.left(PREC.bit_and, seq('or', field('error', $._expression))),
 
-    // `constraint OnGrid(position: Position) = position.column < COLUMNS`
-    constraint_declaration: $ => prec.right(seq(
+    // `constraint OnGrid(position: Position) { position.column < COLUMNS }`
+    constraint_declaration: $ => seq(
       'constraint',
       field('name', $.identifier),
       field('parameters', $.parameters),
-      '=',
-      field('body', $._expression),
-    )),
+      field('body', $.block),
+    ),
 
     // Functions and module state.
 
-    // `fn moved(snake: Snake): Snake = ...`. A function with no body, such as
+    // `fn moved(snake: Snake): Snake { ... }`, its body in braces with the
+    // last line as the result. A function with no body, such as
     // `@port fn pressed(): Option<Key>`, is a port or, with `@signature`, a
     // function type. Only the name is required.
     function_declaration: $ => prec.right(seq(
@@ -225,10 +224,9 @@ module.exports = grammar({
       optional(seq(
         ':',
         field('return_type', $.type),
-        optional(field('return_constraints', $.where_clause)),
+        optional(field('return_constraints', alias($._plain_constraints, $.constraints))),
       )),
-      optional(field('contract', $.contract)),
-      optional(seq('=', field('body', $._expression))),
+      optional(field('body', $.block)),
     )),
 
     // `(snake: Snake, direction: Direction)`
@@ -238,40 +236,39 @@ module.exports = grammar({
       optional(','),
     )), ')'),
 
+    // `damage: Int & Range(1, 20)`. A constraint may read the parameters
+    // before it: `high: Int & AtLeast(low)`.
     parameter: $ => seq(
       field('name', $._name),
       ':',
       field('type', $.type),
       repeat(seq('or', field('type', $.type))),
-      optional(field('constraints', $.where_clause)),
+      optional(field('constraints', $.constraints)),
     ),
 
-    // Constraints, on a parameter or on their own line.
-    contract: $ => seq('{', repeat(seq(choice($.parameter_constraint, $._expression), optional(','))), '}'),
-
-    // `damage where Range(1, 20)`, in a contract.
-    parameter_constraint: $ => seq(field('name', $._name), field('constraints', $.where_clause)),
-
-    // `let mut keys: List<Key> where Length(0, 40) = [...]` at module level:
+    // `let mut keys: List<Key> & Length(0, 40) = [...]` at module level:
     // state that any `@io` function in the module can read and change.
     let_declaration: $ => prec.right(seq(
       'let',
       'mut',
       field('name', $._name),
-      optional(seq(':', field('type', $.type))),
-      optional(field('constraints', $.where_clause)),
+      optional(seq(
+        ':',
+        field('type', $.type),
+        optional(field('constraints', $.constraints)),
+      )),
       '=',
       field('value', $._expression),
     )),
 
-    // `channel quotes: Quote where Length(0, 4)`. `channel` is only special
+    // `channel quotes: Quote & Length(0, 4)`. `channel` is only special
     // here, so it's still a name everywhere else.
     channel_declaration: $ => seq(
       'channel',
       field('name', $.identifier),
       ':',
       field('type', $.type),
-      field('constraints', $.where_clause),
+      field('constraints', $.constraints),
     ),
 
     // Types.
@@ -289,9 +286,12 @@ module.exports = grammar({
       '>',
     ),
 
-    // `Int`, or `String where Length(0, 8)`: a type argument may have one
-    // constraint of its own.
-    _type_argument: $ => seq($.type, optional(seq('where', $.constraint_use))),
+    // `Int`, or `String & Length(0, 8)`: a type argument may have
+    // constraints of its own.
+    _type_argument: $ => seq(
+      $.type,
+      optional(field('constraints', alias($._plain_constraints, $.constraints))),
+    ),
 
     type_parameters: $ => seq(
       '<',
@@ -322,7 +322,7 @@ module.exports = grammar({
       $.field_expression,
       $.call_expression,
       $.try_expression,
-      $.with_expression,
+      $.copy_expression,
       $.record_expression,
       $.unary_expression,
       $.binary_expression,
@@ -367,12 +367,16 @@ module.exports = grammar({
       field('arguments', $.arguments),
     )),
 
-    // `game with { snake: moved }`
-    with_expression: $ => prec(PREC.postfix, seq(
+    // `{ ..game, snake: moved, food }`: a copy of `game` with the fields
+    // named after it changed. The spread comes first.
+    copy_expression: $ => seq(
+      '{',
+      '..',
       field('value', $._expression),
-      'with',
-      field('fields', $.field_values),
-    )),
+      optional(','),
+      repeat(seq($.field_value, optional(','))),
+      '}',
+    ),
 
     // `Position { column: 0, row: 0 }` or `snake.Position { ... }`
     record_expression: $ => prec.dynamic(1, seq(
@@ -406,14 +410,17 @@ module.exports = grammar({
 
     _statement: $ => choice($.let_statement, $.assignment_statement, $._expression),
 
-    // `let items: List<Int> where Length(0, 200) = []`, or `let mut total = 0`
+    // `let items: List<Int> & Length(0, 200) = []`, or `let mut total = 0`
     // for a local that assignments can change.
     let_statement: $ => prec.right(seq(
       'let',
       optional('mut'),
       field('name', $._name),
-      optional(seq(':', field('type', $.type))),
-      optional(field('constraints', $.where_clause)),
+      optional(seq(
+        ':',
+        field('type', $.type),
+        optional(field('constraints', $.constraints)),
+      )),
       '=',
       field('value', $._expression),
     )),
@@ -444,7 +451,7 @@ module.exports = grammar({
     // a pattern for each field in the brackets: `Err(FileError.NotFound)`.
     // A plain name there is a binding here; the compiler reads it as a
     // variant when the field's type has one by that name, as in `Err(NotFound)`.
-    // An error's fields can be named in braces instead: `Blocked { reason, at }`.
+    // A struct's fields are named in braces: `HitWall { at }`.
     // A whole number, such as `0` or `-1`, matches an `Int`, at any depth.
     pattern: $ => choice(
       field('number', choice($.integer, alias($._negative_integer, $.integer))),
@@ -461,18 +468,35 @@ module.exports = grammar({
       ),
     ),
 
-    // `{ reason, at: when }`: each field binds its own name, or what comes after `:`.
-    field_patterns: $ => seq('{', repeat(seq($.field_pattern, optional(','))), '}'),
+    // `{ reason, at: when }`: each field binds its own name, or what comes
+    // after `:`, which can be a pattern such as `0`. Every field must be
+    // named unless `..` at the end skips the rest: `{ vehicles: 0, .. }`.
+    field_patterns: $ => seq(
+      '{',
+      repeat(seq($.field_pattern, optional(','))),
+      optional($.rest_pattern),
+      '}',
+    ),
+
+    rest_pattern: _ => '..',
 
     field_pattern: $ => seq(
       field('name', fieldName($)),
       optional(seq(':', choice(prec(1, nameAs($, 'binding')), field('pattern', $.pattern)))),
     ),
 
-    // `loop { ... }` or `loop (let i where Range(0, 99)) { ... }`
+    // `loop { ... }` or `loop (let i: Int & Range(0, 99)) { ... }`
     loop_expression: $ => seq('loop', optional(field('counter', $.loop_counter)), field('body', $.block)),
 
-    loop_counter: $ => seq('(', 'let', field('name', $._name), field('constraints', $.where_clause), ')'),
+    loop_counter: $ => seq(
+      '(',
+      'let',
+      field('name', $._name),
+      ':',
+      field('type', $.type),
+      optional(field('constraints', $.constraints)),
+      ')',
+    ),
 
     break_expression: _ => 'break',
 
@@ -516,12 +540,10 @@ module.exports = grammar({
 
     // Names and literals.
 
-    // A name. `error` is a name too, outside its declarations.
-    // `from` is a keyword only after `import { ... }`;
+    // A name. `from` is a keyword only after `import { ... }`;
     // elsewhere, such as a parameter called `from`, it's a name.
     _name: $ => choice(
       $.identifier,
-      alias('error', $.identifier),
       alias('from', $.identifier),
       alias('channel', $.identifier),
     ),
@@ -575,16 +597,13 @@ module.exports = grammar({
 });
 
 /**
- * A name, `error` included, shown as the node `kind`.
+ * A name, shown as the node `kind`.
  *
  * @param {GrammarSymbols<string>} $
  * @param {string} kind
  */
 function nameAs($, kind) {
-  return choice(
-    alias($.identifier, $[kind]),
-    alias('error', $[kind]),
-  );
+  return alias($.identifier, $[kind]);
 }
 
 /**

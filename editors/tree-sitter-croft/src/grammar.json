@@ -121,15 +121,11 @@
       "members": [
         {
           "type": "SYMBOL",
-          "name": "value_declaration"
+          "name": "struct_declaration"
         },
         {
           "type": "SYMBOL",
           "name": "enum_declaration"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "error_declaration"
         },
         {
           "type": "SYMBOL",
@@ -335,12 +331,12 @@
         ]
       }
     },
-    "value_declaration": {
+    "struct_declaration": {
       "type": "SEQ",
       "members": [
         {
           "type": "STRING",
-          "value": "value"
+          "value": "struct"
         },
         {
           "type": "FIELD",
@@ -392,7 +388,7 @@
                       "name": "constraints",
                       "content": {
                         "type": "SYMBOL",
-                        "name": "where_clause"
+                        "name": "constraints"
                       }
                     },
                     {
@@ -494,7 +490,7 @@
                 "name": "constraints",
                 "content": {
                   "type": "SYMBOL",
-                  "name": "where_clause"
+                  "name": "constraints"
                 }
               },
               {
@@ -530,43 +526,6 @@
         ]
       }
     },
-    "field_list": {
-      "type": "SEQ",
-      "members": [
-        {
-          "type": "STRING",
-          "value": "{"
-        },
-        {
-          "type": "REPEAT",
-          "content": {
-            "type": "SEQ",
-            "members": [
-              {
-                "type": "SYMBOL",
-                "name": "field_declaration"
-              },
-              {
-                "type": "CHOICE",
-                "members": [
-                  {
-                    "type": "STRING",
-                    "value": ","
-                  },
-                  {
-                    "type": "BLANK"
-                  }
-                ]
-              }
-            ]
-          }
-        },
-        {
-          "type": "STRING",
-          "value": "}"
-        }
-      ]
-    },
     "enum_declaration": {
       "type": "SEQ",
       "members": [
@@ -596,7 +555,7 @@
                 "members": [
                   {
                     "type": "SYMBOL",
-                    "name": "enum_include"
+                    "name": "enum_spread"
                   },
                   {
                     "type": "SYMBOL",
@@ -625,16 +584,20 @@
         }
       ]
     },
-    "enum_include": {
+    "enum_spread": {
       "type": "SEQ",
       "members": [
         {
           "type": "STRING",
-          "value": "include"
+          "value": ".."
         },
         {
-          "type": "SYMBOL",
-          "name": "path"
+          "type": "FIELD",
+          "name": "type",
+          "content": {
+            "type": "SYMBOL",
+            "name": "path"
+          }
         }
       ]
     },
@@ -696,39 +659,6 @@
         }
       ]
     },
-    "error_declaration": {
-      "type": "SEQ",
-      "members": [
-        {
-          "type": "STRING",
-          "value": "error"
-        },
-        {
-          "type": "FIELD",
-          "name": "name",
-          "content": {
-            "type": "SYMBOL",
-            "name": "_type_name"
-          }
-        },
-        {
-          "type": "CHOICE",
-          "members": [
-            {
-              "type": "FIELD",
-              "name": "fields",
-              "content": {
-                "type": "SYMBOL",
-                "name": "field_list"
-              }
-            },
-            {
-              "type": "BLANK"
-            }
-          ]
-        }
-      ]
-    },
     "const_declaration": {
       "type": "PREC_RIGHT",
       "value": 0,
@@ -767,7 +697,7 @@
                 "name": "constraints",
                 "content": {
                   "type": "SYMBOL",
-                  "name": "where_clause"
+                  "name": "constraints"
                 }
               },
               {
@@ -836,58 +766,49 @@
         ]
       }
     },
-    "where_clause": {
-      "type": "SEQ",
-      "members": [
-        {
-          "type": "STRING",
-          "value": "where"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "constraint_use"
-        },
-        {
-          "type": "CHOICE",
-          "members": [
-            {
-              "type": "SYMBOL",
-              "name": "constraint_error"
-            },
-            {
-              "type": "BLANK"
-            }
-          ]
-        },
-        {
-          "type": "REPEAT",
-          "content": {
-            "type": "SEQ",
+    "constraints": {
+      "type": "REPEAT1",
+      "content": {
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "STRING",
+            "value": "&"
+          },
+          {
+            "type": "SYMBOL",
+            "name": "constraint_use"
+          },
+          {
+            "type": "CHOICE",
             "members": [
               {
-                "type": "STRING",
-                "value": ","
-              },
-              {
                 "type": "SYMBOL",
-                "name": "constraint_use"
+                "name": "constraint_error"
               },
               {
-                "type": "CHOICE",
-                "members": [
-                  {
-                    "type": "SYMBOL",
-                    "name": "constraint_error"
-                  },
-                  {
-                    "type": "BLANK"
-                  }
-                ]
+                "type": "BLANK"
               }
             ]
           }
-        }
-      ]
+        ]
+      }
+    },
+    "_plain_constraints": {
+      "type": "REPEAT1",
+      "content": {
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "STRING",
+            "value": "&"
+          },
+          {
+            "type": "SYMBOL",
+            "name": "constraint_use"
+          }
+        ]
+      }
     },
     "constraint_use": {
       "type": "PREC_RIGHT",
@@ -895,18 +816,6 @@
       "content": {
         "type": "SEQ",
         "members": [
-          {
-            "type": "CHOICE",
-            "members": [
-              {
-                "type": "STRING",
-                "value": "each"
-              },
-              {
-                "type": "BLANK"
-              }
-            ]
-          },
           {
             "type": "FIELD",
             "name": "name",
@@ -935,8 +844,8 @@
       }
     },
     "constraint_error": {
-      "type": "PREC_RIGHT",
-      "value": 0,
+      "type": "PREC_LEFT",
+      "value": 7,
       "content": {
         "type": "SEQ",
         "members": [
@@ -956,45 +865,37 @@
       }
     },
     "constraint_declaration": {
-      "type": "PREC_RIGHT",
-      "value": 0,
-      "content": {
-        "type": "SEQ",
-        "members": [
-          {
-            "type": "STRING",
-            "value": "constraint"
-          },
-          {
-            "type": "FIELD",
-            "name": "name",
-            "content": {
-              "type": "SYMBOL",
-              "name": "identifier"
-            }
-          },
-          {
-            "type": "FIELD",
-            "name": "parameters",
-            "content": {
-              "type": "SYMBOL",
-              "name": "parameters"
-            }
-          },
-          {
-            "type": "STRING",
-            "value": "="
-          },
-          {
-            "type": "FIELD",
-            "name": "body",
-            "content": {
-              "type": "SYMBOL",
-              "name": "_expression"
-            }
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "STRING",
+          "value": "constraint"
+        },
+        {
+          "type": "FIELD",
+          "name": "name",
+          "content": {
+            "type": "SYMBOL",
+            "name": "identifier"
           }
-        ]
-      }
+        },
+        {
+          "type": "FIELD",
+          "name": "parameters",
+          "content": {
+            "type": "SYMBOL",
+            "name": "parameters"
+          }
+        },
+        {
+          "type": "FIELD",
+          "name": "body",
+          "content": {
+            "type": "SYMBOL",
+            "name": "block"
+          }
+        }
+      ]
     },
     "function_declaration": {
       "type": "PREC_RIGHT",
@@ -1071,8 +972,13 @@
                         "type": "FIELD",
                         "name": "return_constraints",
                         "content": {
-                          "type": "SYMBOL",
-                          "name": "where_clause"
+                          "type": "ALIAS",
+                          "content": {
+                            "type": "SYMBOL",
+                            "name": "_plain_constraints"
+                          },
+                          "named": true,
+                          "value": "constraints"
                         }
                       },
                       {
@@ -1092,36 +998,11 @@
             "members": [
               {
                 "type": "FIELD",
-                "name": "contract",
+                "name": "body",
                 "content": {
                   "type": "SYMBOL",
-                  "name": "contract"
+                  "name": "block"
                 }
-              },
-              {
-                "type": "BLANK"
-              }
-            ]
-          },
-          {
-            "type": "CHOICE",
-            "members": [
-              {
-                "type": "SEQ",
-                "members": [
-                  {
-                    "type": "STRING",
-                    "value": "="
-                  },
-                  {
-                    "type": "FIELD",
-                    "name": "body",
-                    "content": {
-                      "type": "SYMBOL",
-                      "name": "_expression"
-                    }
-                  }
-                ]
               },
               {
                 "type": "BLANK"
@@ -1240,80 +1121,13 @@
               "name": "constraints",
               "content": {
                 "type": "SYMBOL",
-                "name": "where_clause"
+                "name": "constraints"
               }
             },
             {
               "type": "BLANK"
             }
           ]
-        }
-      ]
-    },
-    "contract": {
-      "type": "SEQ",
-      "members": [
-        {
-          "type": "STRING",
-          "value": "{"
-        },
-        {
-          "type": "REPEAT",
-          "content": {
-            "type": "SEQ",
-            "members": [
-              {
-                "type": "CHOICE",
-                "members": [
-                  {
-                    "type": "SYMBOL",
-                    "name": "parameter_constraint"
-                  },
-                  {
-                    "type": "SYMBOL",
-                    "name": "_expression"
-                  }
-                ]
-              },
-              {
-                "type": "CHOICE",
-                "members": [
-                  {
-                    "type": "STRING",
-                    "value": ","
-                  },
-                  {
-                    "type": "BLANK"
-                  }
-                ]
-              }
-            ]
-          }
-        },
-        {
-          "type": "STRING",
-          "value": "}"
-        }
-      ]
-    },
-    "parameter_constraint": {
-      "type": "SEQ",
-      "members": [
-        {
-          "type": "FIELD",
-          "name": "name",
-          "content": {
-            "type": "SYMBOL",
-            "name": "_name"
-          }
-        },
-        {
-          "type": "FIELD",
-          "name": "constraints",
-          "content": {
-            "type": "SYMBOL",
-            "name": "where_clause"
-          }
         }
       ]
     },
@@ -1356,24 +1170,24 @@
                       "type": "SYMBOL",
                       "name": "type"
                     }
+                  },
+                  {
+                    "type": "CHOICE",
+                    "members": [
+                      {
+                        "type": "FIELD",
+                        "name": "constraints",
+                        "content": {
+                          "type": "SYMBOL",
+                          "name": "constraints"
+                        }
+                      },
+                      {
+                        "type": "BLANK"
+                      }
+                    ]
                   }
                 ]
-              },
-              {
-                "type": "BLANK"
-              }
-            ]
-          },
-          {
-            "type": "CHOICE",
-            "members": [
-              {
-                "type": "FIELD",
-                "name": "constraints",
-                "content": {
-                  "type": "SYMBOL",
-                  "name": "where_clause"
-                }
               },
               {
                 "type": "BLANK"
@@ -1427,7 +1241,7 @@
           "name": "constraints",
           "content": {
             "type": "SYMBOL",
-            "name": "where_clause"
+            "name": "constraints"
           }
         }
       ]
@@ -1439,27 +1253,13 @@
         "type": "SEQ",
         "members": [
           {
-            "type": "CHOICE",
-            "members": [
-              {
-                "type": "ALIAS",
-                "content": {
-                  "type": "SYMBOL",
-                  "name": "identifier"
-                },
-                "named": true,
-                "value": "type_identifier"
-              },
-              {
-                "type": "ALIAS",
-                "content": {
-                  "type": "STRING",
-                  "value": "error"
-                },
-                "named": true,
-                "value": "type_identifier"
-              }
-            ]
+            "type": "ALIAS",
+            "content": {
+              "type": "SYMBOL",
+              "name": "identifier"
+            },
+            "named": true,
+            "value": "type_identifier"
           },
           {
             "type": "REPEAT",
@@ -1471,27 +1271,13 @@
                   "value": "."
                 },
                 {
-                  "type": "CHOICE",
-                  "members": [
-                    {
-                      "type": "ALIAS",
-                      "content": {
-                        "type": "SYMBOL",
-                        "name": "identifier"
-                      },
-                      "named": true,
-                      "value": "type_identifier"
-                    },
-                    {
-                      "type": "ALIAS",
-                      "content": {
-                        "type": "STRING",
-                        "value": "error"
-                      },
-                      "named": true,
-                      "value": "type_identifier"
-                    }
-                  ]
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "SYMBOL",
+                    "name": "identifier"
+                  },
+                  "named": true,
+                  "value": "type_identifier"
                 }
               ]
             }
@@ -1573,17 +1359,17 @@
           "type": "CHOICE",
           "members": [
             {
-              "type": "SEQ",
-              "members": [
-                {
-                  "type": "STRING",
-                  "value": "where"
-                },
-                {
+              "type": "FIELD",
+              "name": "constraints",
+              "content": {
+                "type": "ALIAS",
+                "content": {
                   "type": "SYMBOL",
-                  "name": "constraint_use"
-                }
-              ]
+                  "name": "_plain_constraints"
+                },
+                "named": true,
+                "value": "constraints"
+              }
             },
             {
               "type": "BLANK"
@@ -1716,7 +1502,7 @@
         },
         {
           "type": "SYMBOL",
-          "name": "with_expression"
+          "name": "copy_expression"
         },
         {
           "type": "SYMBOL",
@@ -2267,7 +2053,7 @@
                   "type": "ALIAS",
                   "content": {
                     "type": "STRING",
-                    "value": "value"
+                    "value": "struct"
                   },
                   "named": true,
                   "value": "field_identifier"
@@ -2304,15 +2090,6 @@
                   "content": {
                     "type": "STRING",
                     "value": "invariant"
-                  },
-                  "named": true,
-                  "value": "field_identifier"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "STRING",
-                    "value": "error"
                   },
                   "named": true,
                   "value": "field_identifier"
@@ -2393,33 +2170,6 @@
                   "type": "ALIAS",
                   "content": {
                     "type": "STRING",
-                    "value": "with"
-                  },
-                  "named": true,
-                  "value": "field_identifier"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "STRING",
-                    "value": "where"
-                  },
-                  "named": true,
-                  "value": "field_identifier"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "STRING",
-                    "value": "each"
-                  },
-                  "named": true,
-                  "value": "field_identifier"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "STRING",
                     "value": "native"
                   },
                   "named": true,
@@ -2483,34 +2233,66 @@
         ]
       }
     },
-    "with_expression": {
-      "type": "PREC",
-      "value": 13,
-      "content": {
-        "type": "SEQ",
-        "members": [
-          {
-            "type": "FIELD",
-            "name": "value",
-            "content": {
-              "type": "SYMBOL",
-              "name": "_expression"
-            }
-          },
-          {
-            "type": "STRING",
-            "value": "with"
-          },
-          {
-            "type": "FIELD",
-            "name": "fields",
-            "content": {
-              "type": "SYMBOL",
-              "name": "field_values"
-            }
+    "copy_expression": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "STRING",
+          "value": "{"
+        },
+        {
+          "type": "STRING",
+          "value": ".."
+        },
+        {
+          "type": "FIELD",
+          "name": "value",
+          "content": {
+            "type": "SYMBOL",
+            "name": "_expression"
           }
-        ]
-      }
+        },
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "STRING",
+              "value": ","
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
+        },
+        {
+          "type": "REPEAT",
+          "content": {
+            "type": "SEQ",
+            "members": [
+              {
+                "type": "SYMBOL",
+                "name": "field_value"
+              },
+              {
+                "type": "CHOICE",
+                "members": [
+                  {
+                    "type": "STRING",
+                    "value": ","
+                  },
+                  {
+                    "type": "BLANK"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "type": "STRING",
+          "value": "}"
+        }
+      ]
     },
     "record_expression": {
       "type": "PREC_DYNAMIC",
@@ -2726,7 +2508,7 @@
                   "type": "ALIAS",
                   "content": {
                     "type": "STRING",
-                    "value": "value"
+                    "value": "struct"
                   },
                   "named": true,
                   "value": "field_identifier"
@@ -2763,15 +2545,6 @@
                   "content": {
                     "type": "STRING",
                     "value": "invariant"
-                  },
-                  "named": true,
-                  "value": "field_identifier"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "STRING",
-                    "value": "error"
                   },
                   "named": true,
                   "value": "field_identifier"
@@ -2844,33 +2617,6 @@
                   "content": {
                     "type": "STRING",
                     "value": "match"
-                  },
-                  "named": true,
-                  "value": "field_identifier"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "STRING",
-                    "value": "with"
-                  },
-                  "named": true,
-                  "value": "field_identifier"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "STRING",
-                    "value": "where"
-                  },
-                  "named": true,
-                  "value": "field_identifier"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "STRING",
-                    "value": "each"
                   },
                   "named": true,
                   "value": "field_identifier"
@@ -3043,24 +2789,24 @@
                       "type": "SYMBOL",
                       "name": "type"
                     }
+                  },
+                  {
+                    "type": "CHOICE",
+                    "members": [
+                      {
+                        "type": "FIELD",
+                        "name": "constraints",
+                        "content": {
+                          "type": "SYMBOL",
+                          "name": "constraints"
+                        }
+                      },
+                      {
+                        "type": "BLANK"
+                      }
+                    ]
                   }
                 ]
-              },
-              {
-                "type": "BLANK"
-              }
-            ]
-          },
-          {
-            "type": "CHOICE",
-            "members": [
-              {
-                "type": "FIELD",
-                "name": "constraints",
-                "content": {
-                  "type": "SYMBOL",
-                  "name": "where_clause"
-                }
               },
               {
                 "type": "BLANK"
@@ -3284,27 +3030,13 @@
                                     "type": "PREC",
                                     "value": 1,
                                     "content": {
-                                      "type": "CHOICE",
-                                      "members": [
-                                        {
-                                          "type": "ALIAS",
-                                          "content": {
-                                            "type": "SYMBOL",
-                                            "name": "identifier"
-                                          },
-                                          "named": true,
-                                          "value": "binding"
-                                        },
-                                        {
-                                          "type": "ALIAS",
-                                          "content": {
-                                            "type": "STRING",
-                                            "value": "error"
-                                          },
-                                          "named": true,
-                                          "value": "binding"
-                                        }
-                                      ]
+                                      "type": "ALIAS",
+                                      "content": {
+                                        "type": "SYMBOL",
+                                        "name": "identifier"
+                                      },
+                                      "named": true,
+                                      "value": "binding"
                                     }
                                   },
                                   {
@@ -3389,10 +3121,26 @@
           }
         },
         {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "rest_pattern"
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
+        },
+        {
           "type": "STRING",
           "value": "}"
         }
       ]
+    },
+    "rest_pattern": {
+      "type": "STRING",
+      "value": ".."
     },
     "field_pattern": {
       "type": "SEQ",
@@ -3434,7 +3182,7 @@
                 "type": "ALIAS",
                 "content": {
                   "type": "STRING",
-                  "value": "value"
+                  "value": "struct"
                 },
                 "named": true,
                 "value": "field_identifier"
@@ -3471,15 +3219,6 @@
                 "content": {
                   "type": "STRING",
                   "value": "invariant"
-                },
-                "named": true,
-                "value": "field_identifier"
-              },
-              {
-                "type": "ALIAS",
-                "content": {
-                  "type": "STRING",
-                  "value": "error"
                 },
                 "named": true,
                 "value": "field_identifier"
@@ -3560,33 +3299,6 @@
                 "type": "ALIAS",
                 "content": {
                   "type": "STRING",
-                  "value": "with"
-                },
-                "named": true,
-                "value": "field_identifier"
-              },
-              {
-                "type": "ALIAS",
-                "content": {
-                  "type": "STRING",
-                  "value": "where"
-                },
-                "named": true,
-                "value": "field_identifier"
-              },
-              {
-                "type": "ALIAS",
-                "content": {
-                  "type": "STRING",
-                  "value": "each"
-                },
-                "named": true,
-                "value": "field_identifier"
-              },
-              {
-                "type": "ALIAS",
-                "content": {
-                  "type": "STRING",
                   "value": "native"
                 },
                 "named": true,
@@ -3639,27 +3351,13 @@
                       "type": "PREC",
                       "value": 1,
                       "content": {
-                        "type": "CHOICE",
-                        "members": [
-                          {
-                            "type": "ALIAS",
-                            "content": {
-                              "type": "SYMBOL",
-                              "name": "identifier"
-                            },
-                            "named": true,
-                            "value": "binding"
-                          },
-                          {
-                            "type": "ALIAS",
-                            "content": {
-                              "type": "STRING",
-                              "value": "error"
-                            },
-                            "named": true,
-                            "value": "binding"
-                          }
-                        ]
+                        "type": "ALIAS",
+                        "content": {
+                          "type": "SYMBOL",
+                          "name": "identifier"
+                        },
+                        "named": true,
+                        "value": "binding"
                       }
                     },
                     {
@@ -3734,12 +3432,32 @@
           }
         },
         {
+          "type": "STRING",
+          "value": ":"
+        },
+        {
           "type": "FIELD",
-          "name": "constraints",
+          "name": "type",
           "content": {
             "type": "SYMBOL",
-            "name": "where_clause"
+            "name": "type"
           }
+        },
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "FIELD",
+              "name": "constraints",
+              "content": {
+                "type": "SYMBOL",
+                "name": "constraints"
+              }
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
         },
         {
           "type": "STRING",
@@ -4033,15 +3751,6 @@
           "type": "ALIAS",
           "content": {
             "type": "STRING",
-            "value": "error"
-          },
-          "named": true,
-          "value": "identifier"
-        },
-        {
-          "type": "ALIAS",
-          "content": {
-            "type": "STRING",
             "value": "from"
           },
           "named": true,
@@ -4059,27 +3768,13 @@
       ]
     },
     "_type_name": {
-      "type": "CHOICE",
-      "members": [
-        {
-          "type": "ALIAS",
-          "content": {
-            "type": "SYMBOL",
-            "name": "identifier"
-          },
-          "named": true,
-          "value": "type_identifier"
-        },
-        {
-          "type": "ALIAS",
-          "content": {
-            "type": "STRING",
-            "value": "error"
-          },
-          "named": true,
-          "value": "type_identifier"
-        }
-      ]
+      "type": "ALIAS",
+      "content": {
+        "type": "SYMBOL",
+        "name": "identifier"
+      },
+      "named": true,
+      "value": "type_identifier"
     },
     "identifier": {
       "type": "PATTERN",
@@ -4276,9 +3971,6 @@
     [
       "_expression",
       "record_expression"
-    ],
-    [
-      "where_clause"
     ],
     [
       "pattern",

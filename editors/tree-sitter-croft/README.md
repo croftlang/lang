@@ -28,7 +28,7 @@ binary operator or `(` carries on the line above. The compiler reads that
 as two statements. Code is rarely written that way.
 
 In an `if` or `match` condition, the compiler reads `{` after a name as the
-start of the block. The grammar tries both a record and a block and keeps
+start of the block. The grammar tries both a struct and a block and keeps
 the one that parses.
 
 ## Highlight queries

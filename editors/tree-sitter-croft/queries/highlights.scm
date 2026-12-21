@@ -25,7 +25,6 @@
 (named_argument name: (identifier) @property)
 
 (parameter name: (identifier) @variable.parameter)
-(parameter_constraint name: (identifier) @variable.parameter)
 (lambda_expression parameter: (identifier) @variable.parameter)
 (binding) @variable.parameter
 
@@ -35,6 +34,7 @@
 (constraint_declaration name: (identifier) @function)
 (const_declaration name: (identifier) @constant)
 (enum_variant name: (identifier) @constructor)
+(enum_spread type: (path (identifier) @type .))
 
 ; Calls, constraints and patterns
 
@@ -84,13 +84,11 @@
   "import"
   "from"
   "as"
-  "value"
+  "struct"
   "enum"
-  "include"
   "const"
   "constraint"
   "invariant"
-  "error"
   "fn"
   "channel"
   "let"
@@ -99,9 +97,6 @@
   "spawn"
   "if"
   "match"
-  "with"
-  "where"
-  "each"
   "native"
   "or"
 ] @keyword
@@ -118,8 +113,13 @@
 [
   "||" "&&" "==" "!=" "<=" ">=" "<<" ">>"
   "+" "-" "*" "/" "%" "|" "^" "&" "!" "~"
-  "=" "->" "?"
+  "=" "->" "?" ".."
 ] @operator
+
+; `&` after a type adds a constraint, as in `Int & Range(0, 9)`. It's an
+; operator there too, so it reads the same as in a value.
+(constraints "&" @operator)
+(rest_pattern) @operator
 
 (binary_expression operator: ["<" ">"] @operator)
 

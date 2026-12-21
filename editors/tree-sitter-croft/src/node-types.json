@@ -28,6 +28,10 @@
           "named": true
         },
         {
+          "type": "copy_expression",
+          "named": true
+        },
+        {
           "type": "field_expression",
           "named": true
         },
@@ -98,10 +102,6 @@
         {
           "type": "unary_expression",
           "named": true
-        },
-        {
-          "type": "with_expression",
-          "named": true
         }
       ]
     }
@@ -149,6 +149,10 @@
             "named": true
           },
           {
+            "type": "copy_expression",
+            "named": true
+          },
+          {
             "type": "field_expression",
             "named": true
           },
@@ -214,10 +218,6 @@
           },
           {
             "type": "unary_expression",
-            "named": true
-          },
-          {
-            "type": "with_expression",
             "named": true
           }
         ]
@@ -253,6 +253,10 @@
             "named": true
           },
           {
+            "type": "copy_expression",
+            "named": true
+          },
+          {
             "type": "field_expression",
             "named": true
           },
@@ -318,10 +322,6 @@
           },
           {
             "type": "unary_expression",
-            "named": true
-          },
-          {
-            "type": "with_expression",
             "named": true
           }
         ]
@@ -433,6 +433,10 @@
             "named": true
           },
           {
+            "type": "copy_expression",
+            "named": true
+          },
+          {
             "type": "field_expression",
             "named": true
           },
@@ -499,10 +503,6 @@
           {
             "type": "unary_expression",
             "named": true
-          },
-          {
-            "type": "with_expression",
-            "named": true
           }
         ]
       }
@@ -538,6 +538,10 @@
         },
         {
           "type": "call_expression",
+          "named": true
+        },
+        {
+          "type": "copy_expression",
           "named": true
         },
         {
@@ -611,10 +615,6 @@
         {
           "type": "unary_expression",
           "named": true
-        },
-        {
-          "type": "with_expression",
-          "named": true
         }
       ]
     }
@@ -668,6 +668,10 @@
             "named": true
           },
           {
+            "type": "copy_expression",
+            "named": true
+          },
+          {
             "type": "field_expression",
             "named": true
           },
@@ -734,10 +738,6 @@
           {
             "type": "unary_expression",
             "named": true
-          },
-          {
-            "type": "with_expression",
-            "named": true
           }
         ]
       }
@@ -752,7 +752,7 @@
         "required": true,
         "types": [
           {
-            "type": "where_clause",
+            "type": "constraints",
             "named": true
           }
         ]
@@ -788,7 +788,7 @@
         "required": false,
         "types": [
           {
-            "type": "where_clause",
+            "type": "constraints",
             "named": true
           }
         ]
@@ -838,6 +838,10 @@
             "named": true
           },
           {
+            "type": "copy_expression",
+            "named": true
+          },
+          {
             "type": "field_expression",
             "named": true
           },
@@ -903,10 +907,6 @@
           },
           {
             "type": "unary_expression",
-            "named": true
-          },
-          {
-            "type": "with_expression",
             "named": true
           }
         ]
@@ -922,95 +922,7 @@
         "required": true,
         "types": [
           {
-            "type": "binary_expression",
-            "named": true
-          },
-          {
             "type": "block",
-            "named": true
-          },
-          {
-            "type": "boolean",
-            "named": true
-          },
-          {
-            "type": "break_expression",
-            "named": true
-          },
-          {
-            "type": "call_expression",
-            "named": true
-          },
-          {
-            "type": "field_expression",
-            "named": true
-          },
-          {
-            "type": "float",
-            "named": true
-          },
-          {
-            "type": "identifier",
-            "named": true
-          },
-          {
-            "type": "if_expression",
-            "named": true
-          },
-          {
-            "type": "integer",
-            "named": true
-          },
-          {
-            "type": "lambda_expression",
-            "named": true
-          },
-          {
-            "type": "list_expression",
-            "named": true
-          },
-          {
-            "type": "loop_expression",
-            "named": true
-          },
-          {
-            "type": "map_expression",
-            "named": true
-          },
-          {
-            "type": "match_expression",
-            "named": true
-          },
-          {
-            "type": "native_call",
-            "named": true
-          },
-          {
-            "type": "parenthesized_expression",
-            "named": true
-          },
-          {
-            "type": "record_expression",
-            "named": true
-          },
-          {
-            "type": "spawn_expression",
-            "named": true
-          },
-          {
-            "type": "string",
-            "named": true
-          },
-          {
-            "type": "try_expression",
-            "named": true
-          },
-          {
-            "type": "unary_expression",
-            "named": true
-          },
-          {
-            "type": "with_expression",
             "named": true
           }
         ]
@@ -1066,6 +978,10 @@
             "named": true
           },
           {
+            "type": "copy_expression",
+            "named": true
+          },
+          {
             "type": "field_expression",
             "named": true
           },
@@ -1132,10 +1048,6 @@
           {
             "type": "unary_expression",
             "named": true
-          },
-          {
-            "type": "with_expression",
-            "named": true
           }
         ]
       }
@@ -1168,107 +1080,133 @@
     }
   },
   {
-    "type": "contract",
+    "type": "constraints",
     "named": true,
     "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "constraint_error",
+          "named": true
+        },
+        {
+          "type": "constraint_use",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "copy_expression",
+    "named": true,
+    "fields": {
+      "value": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "binary_expression",
+            "named": true
+          },
+          {
+            "type": "block",
+            "named": true
+          },
+          {
+            "type": "boolean",
+            "named": true
+          },
+          {
+            "type": "break_expression",
+            "named": true
+          },
+          {
+            "type": "call_expression",
+            "named": true
+          },
+          {
+            "type": "copy_expression",
+            "named": true
+          },
+          {
+            "type": "field_expression",
+            "named": true
+          },
+          {
+            "type": "float",
+            "named": true
+          },
+          {
+            "type": "identifier",
+            "named": true
+          },
+          {
+            "type": "if_expression",
+            "named": true
+          },
+          {
+            "type": "integer",
+            "named": true
+          },
+          {
+            "type": "lambda_expression",
+            "named": true
+          },
+          {
+            "type": "list_expression",
+            "named": true
+          },
+          {
+            "type": "loop_expression",
+            "named": true
+          },
+          {
+            "type": "map_expression",
+            "named": true
+          },
+          {
+            "type": "match_expression",
+            "named": true
+          },
+          {
+            "type": "native_call",
+            "named": true
+          },
+          {
+            "type": "parenthesized_expression",
+            "named": true
+          },
+          {
+            "type": "record_expression",
+            "named": true
+          },
+          {
+            "type": "spawn_expression",
+            "named": true
+          },
+          {
+            "type": "string",
+            "named": true
+          },
+          {
+            "type": "try_expression",
+            "named": true
+          },
+          {
+            "type": "unary_expression",
+            "named": true
+          }
+        ]
+      }
+    },
     "children": {
       "multiple": true,
       "required": false,
       "types": [
         {
-          "type": "binary_expression",
-          "named": true
-        },
-        {
-          "type": "block",
-          "named": true
-        },
-        {
-          "type": "boolean",
-          "named": true
-        },
-        {
-          "type": "break_expression",
-          "named": true
-        },
-        {
-          "type": "call_expression",
-          "named": true
-        },
-        {
-          "type": "field_expression",
-          "named": true
-        },
-        {
-          "type": "float",
-          "named": true
-        },
-        {
-          "type": "identifier",
-          "named": true
-        },
-        {
-          "type": "if_expression",
-          "named": true
-        },
-        {
-          "type": "integer",
-          "named": true
-        },
-        {
-          "type": "lambda_expression",
-          "named": true
-        },
-        {
-          "type": "list_expression",
-          "named": true
-        },
-        {
-          "type": "loop_expression",
-          "named": true
-        },
-        {
-          "type": "map_expression",
-          "named": true
-        },
-        {
-          "type": "match_expression",
-          "named": true
-        },
-        {
-          "type": "native_call",
-          "named": true
-        },
-        {
-          "type": "parameter_constraint",
-          "named": true
-        },
-        {
-          "type": "parenthesized_expression",
-          "named": true
-        },
-        {
-          "type": "record_expression",
-          "named": true
-        },
-        {
-          "type": "spawn_expression",
-          "named": true
-        },
-        {
-          "type": "string",
-          "named": true
-        },
-        {
-          "type": "try_expression",
-          "named": true
-        },
-        {
-          "type": "unary_expression",
-          "named": true
-        },
-        {
-          "type": "with_expression",
+          "type": "field_value",
           "named": true
         }
       ]
@@ -1299,10 +1237,6 @@
             "named": true
           },
           {
-            "type": "error_declaration",
-            "named": true
-          },
-          {
             "type": "function_declaration",
             "named": true
           },
@@ -1311,7 +1245,7 @@
             "named": true
           },
           {
-            "type": "value_declaration",
+            "type": "struct_declaration",
             "named": true
           }
         ]
@@ -1374,7 +1308,7 @@
       "required": false,
       "types": [
         {
-          "type": "enum_include",
+          "type": "enum_spread",
           "named": true
         },
         {
@@ -1385,18 +1319,19 @@
     }
   },
   {
-    "type": "enum_include",
+    "type": "enum_spread",
     "named": true,
-    "fields": {},
-    "children": {
-      "multiple": false,
-      "required": true,
-      "types": [
-        {
-          "type": "path",
-          "named": true
-        }
-      ]
+    "fields": {
+      "type": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "path",
+            "named": true
+          }
+        ]
+      }
     }
   },
   {
@@ -1426,32 +1361,6 @@
     }
   },
   {
-    "type": "error_declaration",
-    "named": true,
-    "fields": {
-      "fields": {
-        "multiple": false,
-        "required": false,
-        "types": [
-          {
-            "type": "field_list",
-            "named": true
-          }
-        ]
-      },
-      "name": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": "type_identifier",
-            "named": true
-          }
-        ]
-      }
-    }
-  },
-  {
     "type": "field_declaration",
     "named": true,
     "fields": {
@@ -1460,7 +1369,7 @@
         "required": false,
         "types": [
           {
-            "type": "where_clause",
+            "type": "constraints",
             "named": true
           }
         ]
@@ -1510,6 +1419,10 @@
             "named": true
           },
           {
+            "type": "copy_expression",
+            "named": true
+          },
+          {
             "type": "field_expression",
             "named": true
           },
@@ -1575,10 +1488,6 @@
           },
           {
             "type": "unary_expression",
-            "named": true
-          },
-          {
-            "type": "with_expression",
             "named": true
           }
         ]
@@ -1624,6 +1533,10 @@
             "named": true
           },
           {
+            "type": "copy_expression",
+            "named": true
+          },
+          {
             "type": "field_expression",
             "named": true
           },
@@ -1690,28 +1603,9 @@
           {
             "type": "unary_expression",
             "named": true
-          },
-          {
-            "type": "with_expression",
-            "named": true
           }
         ]
       }
-    }
-  },
-  {
-    "type": "field_list",
-    "named": true,
-    "fields": {},
-    "children": {
-      "multiple": true,
-      "required": false,
-      "types": [
-        {
-          "type": "field_declaration",
-          "named": true
-        }
-      ]
     }
   },
   {
@@ -1761,6 +1655,10 @@
         {
           "type": "field_pattern",
           "named": true
+        },
+        {
+          "type": "rest_pattern",
+          "named": true
         }
       ]
     }
@@ -1804,6 +1702,10 @@
             "named": true
           },
           {
+            "type": "copy_expression",
+            "named": true
+          },
+          {
             "type": "field_expression",
             "named": true
           },
@@ -1869,10 +1771,6 @@
           },
           {
             "type": "unary_expression",
-            "named": true
-          },
-          {
-            "type": "with_expression",
             "named": true
           }
         ]
@@ -1903,105 +1801,7 @@
         "required": false,
         "types": [
           {
-            "type": "binary_expression",
-            "named": true
-          },
-          {
             "type": "block",
-            "named": true
-          },
-          {
-            "type": "boolean",
-            "named": true
-          },
-          {
-            "type": "break_expression",
-            "named": true
-          },
-          {
-            "type": "call_expression",
-            "named": true
-          },
-          {
-            "type": "field_expression",
-            "named": true
-          },
-          {
-            "type": "float",
-            "named": true
-          },
-          {
-            "type": "identifier",
-            "named": true
-          },
-          {
-            "type": "if_expression",
-            "named": true
-          },
-          {
-            "type": "integer",
-            "named": true
-          },
-          {
-            "type": "lambda_expression",
-            "named": true
-          },
-          {
-            "type": "list_expression",
-            "named": true
-          },
-          {
-            "type": "loop_expression",
-            "named": true
-          },
-          {
-            "type": "map_expression",
-            "named": true
-          },
-          {
-            "type": "match_expression",
-            "named": true
-          },
-          {
-            "type": "native_call",
-            "named": true
-          },
-          {
-            "type": "parenthesized_expression",
-            "named": true
-          },
-          {
-            "type": "record_expression",
-            "named": true
-          },
-          {
-            "type": "spawn_expression",
-            "named": true
-          },
-          {
-            "type": "string",
-            "named": true
-          },
-          {
-            "type": "try_expression",
-            "named": true
-          },
-          {
-            "type": "unary_expression",
-            "named": true
-          },
-          {
-            "type": "with_expression",
-            "named": true
-          }
-        ]
-      },
-      "contract": {
-        "multiple": false,
-        "required": false,
-        "types": [
-          {
-            "type": "contract",
             "named": true
           }
         ]
@@ -2031,7 +1831,7 @@
         "required": false,
         "types": [
           {
-            "type": "where_clause",
+            "type": "constraints",
             "named": true
           }
         ]
@@ -2097,6 +1897,10 @@
             "named": true
           },
           {
+            "type": "copy_expression",
+            "named": true
+          },
+          {
             "type": "field_expression",
             "named": true
           },
@@ -2162,10 +1966,6 @@
           },
           {
             "type": "unary_expression",
-            "named": true
-          },
-          {
-            "type": "with_expression",
             "named": true
           }
         ]
@@ -2268,6 +2068,10 @@
           "named": true
         },
         {
+          "type": "copy_expression",
+          "named": true
+        },
+        {
           "type": "field_expression",
           "named": true
         },
@@ -2338,10 +2142,6 @@
         {
           "type": "unary_expression",
           "named": true
-        },
-        {
-          "type": "with_expression",
-          "named": true
         }
       ]
     }
@@ -2385,6 +2185,10 @@
             "named": true
           },
           {
+            "type": "copy_expression",
+            "named": true
+          },
+          {
             "type": "field_expression",
             "named": true
           },
@@ -2450,10 +2254,6 @@
           },
           {
             "type": "unary_expression",
-            "named": true
-          },
-          {
-            "type": "with_expression",
             "named": true
           }
         ]
@@ -2489,6 +2289,10 @@
             "named": true
           },
           {
+            "type": "copy_expression",
+            "named": true
+          },
+          {
             "type": "field_expression",
             "named": true
           },
@@ -2554,10 +2358,6 @@
           },
           {
             "type": "unary_expression",
-            "named": true
-          },
-          {
-            "type": "with_expression",
             "named": true
           }
         ]
@@ -2583,7 +2383,7 @@
         "required": false,
         "types": [
           {
-            "type": "where_clause",
+            "type": "constraints",
             "named": true
           }
         ]
@@ -2630,6 +2430,10 @@
           },
           {
             "type": "call_expression",
+            "named": true
+          },
+          {
+            "type": "copy_expression",
             "named": true
           },
           {
@@ -2698,10 +2502,6 @@
           },
           {
             "type": "unary_expression",
-            "named": true
-          },
-          {
-            "type": "with_expression",
             "named": true
           }
         ]
@@ -2717,7 +2517,7 @@
         "required": false,
         "types": [
           {
-            "type": "where_clause",
+            "type": "constraints",
             "named": true
           }
         ]
@@ -2764,6 +2564,10 @@
           },
           {
             "type": "call_expression",
+            "named": true
+          },
+          {
+            "type": "copy_expression",
             "named": true
           },
           {
@@ -2832,10 +2636,6 @@
           },
           {
             "type": "unary_expression",
-            "named": true
-          },
-          {
-            "type": "with_expression",
             "named": true
           }
         ]
@@ -2868,6 +2668,10 @@
         },
         {
           "type": "call_expression",
+          "named": true
+        },
+        {
+          "type": "copy_expression",
           "named": true
         },
         {
@@ -2937,10 +2741,6 @@
         {
           "type": "unary_expression",
           "named": true
-        },
-        {
-          "type": "with_expression",
-          "named": true
         }
       ]
     }
@@ -2951,10 +2751,10 @@
     "fields": {
       "constraints": {
         "multiple": false,
-        "required": true,
+        "required": false,
         "types": [
           {
-            "type": "where_clause",
+            "type": "constraints",
             "named": true
           }
         ]
@@ -2965,6 +2765,16 @@
         "types": [
           {
             "type": "identifier",
+            "named": true
+          }
+        ]
+      },
+      "type": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "type",
             "named": true
           }
         ]
@@ -3026,6 +2836,10 @@
             "named": true
           },
           {
+            "type": "copy_expression",
+            "named": true
+          },
+          {
             "type": "field_expression",
             "named": true
           },
@@ -3091,10 +2905,6 @@
           },
           {
             "type": "unary_expression",
-            "named": true
-          },
-          {
-            "type": "with_expression",
             "named": true
           }
         ]
@@ -3124,6 +2934,10 @@
             "named": true
           },
           {
+            "type": "copy_expression",
+            "named": true
+          },
+          {
             "type": "field_expression",
             "named": true
           },
@@ -3189,10 +3003,6 @@
           },
           {
             "type": "unary_expression",
-            "named": true
-          },
-          {
-            "type": "with_expression",
             "named": true
           }
         ]
@@ -3253,6 +3063,10 @@
             "named": true
           },
           {
+            "type": "copy_expression",
+            "named": true
+          },
+          {
             "type": "field_expression",
             "named": true
           },
@@ -3318,10 +3132,6 @@
           },
           {
             "type": "unary_expression",
-            "named": true
-          },
-          {
-            "type": "with_expression",
             "named": true
           }
         ]
@@ -3357,6 +3167,10 @@
             "named": true
           },
           {
+            "type": "copy_expression",
+            "named": true
+          },
+          {
             "type": "field_expression",
             "named": true
           },
@@ -3422,10 +3236,6 @@
           },
           {
             "type": "unary_expression",
-            "named": true
-          },
-          {
-            "type": "with_expression",
             "named": true
           }
         ]
@@ -3497,6 +3307,10 @@
             "named": true
           },
           {
+            "type": "copy_expression",
+            "named": true
+          },
+          {
             "type": "field_expression",
             "named": true
           },
@@ -3563,10 +3377,6 @@
           {
             "type": "unary_expression",
             "named": true
-          },
-          {
-            "type": "with_expression",
-            "named": true
           }
         ]
       }
@@ -3607,7 +3417,7 @@
         "required": false,
         "types": [
           {
-            "type": "where_clause",
+            "type": "constraints",
             "named": true
           }
         ]
@@ -3628,32 +3438,6 @@
         "types": [
           {
             "type": "type",
-            "named": true
-          }
-        ]
-      }
-    }
-  },
-  {
-    "type": "parameter_constraint",
-    "named": true,
-    "fields": {
-      "constraints": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": "where_clause",
-            "named": true
-          }
-        ]
-      },
-      "name": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": "identifier",
             "named": true
           }
         ]
@@ -3701,6 +3485,10 @@
         },
         {
           "type": "call_expression",
+          "named": true
+        },
+        {
+          "type": "copy_expression",
           "named": true
         },
         {
@@ -3769,10 +3557,6 @@
         },
         {
           "type": "unary_expression",
-          "named": true
-        },
-        {
-          "type": "with_expression",
           "named": true
         }
       ]
@@ -3899,6 +3683,11 @@
     }
   },
   {
+    "type": "rest_pattern",
+    "named": true,
+    "fields": {}
+  },
+  {
     "type": "source_file",
     "named": true,
     "root": true,
@@ -3928,10 +3717,6 @@
           "named": true
         },
         {
-          "type": "error_declaration",
-          "named": true
-        },
-        {
           "type": "function_declaration",
           "named": true
         },
@@ -3948,7 +3733,7 @@
           "named": true
         },
         {
-          "type": "value_declaration",
+          "type": "struct_declaration",
           "named": true
         }
       ]
@@ -3980,6 +3765,10 @@
           },
           {
             "type": "call_expression",
+            "named": true
+          },
+          {
+            "type": "copy_expression",
             "named": true
           },
           {
@@ -4049,10 +3838,6 @@
           {
             "type": "unary_expression",
             "named": true
-          },
-          {
-            "type": "with_expression",
-            "named": true
           }
         ]
       }
@@ -4075,6 +3860,62 @@
           "named": true
         }
       ]
+    }
+  },
+  {
+    "type": "struct_declaration",
+    "named": true,
+    "fields": {
+      "body": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "record_body",
+            "named": true
+          }
+        ]
+      },
+      "constraints": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "constraints",
+            "named": true
+          }
+        ]
+      },
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "type_identifier",
+            "named": true
+          }
+        ]
+      },
+      "type": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "type",
+            "named": true
+          }
+        ]
+      },
+      "type_parameters": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "type_parameters",
+            "named": true
+          }
+        ]
+      }
     }
   },
   {
@@ -4103,6 +3944,10 @@
         },
         {
           "type": "call_expression",
+          "named": true
+        },
+        {
+          "type": "copy_expression",
           "named": true
         },
         {
@@ -4172,10 +4017,6 @@
         {
           "type": "unary_expression",
           "named": true
-        },
-        {
-          "type": "with_expression",
-          "named": true
         }
       ]
     }
@@ -4209,15 +4050,22 @@
   {
     "type": "type_arguments",
     "named": true,
-    "fields": {},
+    "fields": {
+      "constraints": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "constraints",
+            "named": true
+          }
+        ]
+      }
+    },
     "children": {
       "multiple": true,
       "required": true,
       "types": [
-        {
-          "type": "constraint_use",
-          "named": true
-        },
         {
           "type": "integer",
           "named": true
@@ -4273,6 +4121,10 @@
             "named": true
           },
           {
+            "type": "copy_expression",
+            "named": true
+          },
+          {
             "type": "field_expression",
             "named": true
           },
@@ -4338,10 +4190,6 @@
           },
           {
             "type": "unary_expression",
-            "named": true
-          },
-          {
-            "type": "with_expression",
             "named": true
           }
         ]
@@ -4361,195 +4209,6 @@
           {
             "type": "~",
             "named": false
-          }
-        ]
-      }
-    }
-  },
-  {
-    "type": "value_declaration",
-    "named": true,
-    "fields": {
-      "body": {
-        "multiple": false,
-        "required": false,
-        "types": [
-          {
-            "type": "record_body",
-            "named": true
-          }
-        ]
-      },
-      "constraints": {
-        "multiple": false,
-        "required": false,
-        "types": [
-          {
-            "type": "where_clause",
-            "named": true
-          }
-        ]
-      },
-      "name": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": "type_identifier",
-            "named": true
-          }
-        ]
-      },
-      "type": {
-        "multiple": false,
-        "required": false,
-        "types": [
-          {
-            "type": "type",
-            "named": true
-          }
-        ]
-      },
-      "type_parameters": {
-        "multiple": false,
-        "required": false,
-        "types": [
-          {
-            "type": "type_parameters",
-            "named": true
-          }
-        ]
-      }
-    }
-  },
-  {
-    "type": "where_clause",
-    "named": true,
-    "fields": {},
-    "children": {
-      "multiple": true,
-      "required": true,
-      "types": [
-        {
-          "type": "constraint_error",
-          "named": true
-        },
-        {
-          "type": "constraint_use",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
-    "type": "with_expression",
-    "named": true,
-    "fields": {
-      "fields": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": "field_values",
-            "named": true
-          }
-        ]
-      },
-      "value": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": "binary_expression",
-            "named": true
-          },
-          {
-            "type": "block",
-            "named": true
-          },
-          {
-            "type": "boolean",
-            "named": true
-          },
-          {
-            "type": "break_expression",
-            "named": true
-          },
-          {
-            "type": "call_expression",
-            "named": true
-          },
-          {
-            "type": "field_expression",
-            "named": true
-          },
-          {
-            "type": "float",
-            "named": true
-          },
-          {
-            "type": "identifier",
-            "named": true
-          },
-          {
-            "type": "if_expression",
-            "named": true
-          },
-          {
-            "type": "integer",
-            "named": true
-          },
-          {
-            "type": "lambda_expression",
-            "named": true
-          },
-          {
-            "type": "list_expression",
-            "named": true
-          },
-          {
-            "type": "loop_expression",
-            "named": true
-          },
-          {
-            "type": "map_expression",
-            "named": true
-          },
-          {
-            "type": "match_expression",
-            "named": true
-          },
-          {
-            "type": "native_call",
-            "named": true
-          },
-          {
-            "type": "parenthesized_expression",
-            "named": true
-          },
-          {
-            "type": "record_expression",
-            "named": true
-          },
-          {
-            "type": "spawn_expression",
-            "named": true
-          },
-          {
-            "type": "string",
-            "named": true
-          },
-          {
-            "type": "try_expression",
-            "named": true
-          },
-          {
-            "type": "unary_expression",
-            "named": true
-          },
-          {
-            "type": "with_expression",
-            "named": true
           }
         ]
       }
@@ -4609,6 +4268,10 @@
   },
   {
     "type": ".",
+    "named": false
+  },
+  {
+    "type": "..",
     "named": false
   },
   {
@@ -4701,15 +4364,7 @@
     "named": false
   },
   {
-    "type": "each",
-    "named": false
-  },
-  {
     "type": "enum",
-    "named": false
-  },
-  {
-    "type": "error",
     "named": false
   },
   {
@@ -4753,10 +4408,6 @@
     "named": false
   },
   {
-    "type": "include",
-    "named": false
-  },
-  {
     "type": "integer",
     "named": true
   },
@@ -4797,24 +4448,16 @@
     "named": false
   },
   {
+    "type": "struct",
+    "named": false
+  },
+  {
     "type": "true",
     "named": false
   },
   {
     "type": "type_identifier",
     "named": true
-  },
-  {
-    "type": "value",
-    "named": false
-  },
-  {
-    "type": "where",
-    "named": false
-  },
-  {
-    "type": "with",
-    "named": false
   },
   {
     "type": "{",

@@ -4,11 +4,11 @@ A module header line names the file's module
 
 module snake
 
-value Snake {
-  body: List<Position> where Length(1, MOST_CELLS), each OnGrid
+struct Snake {
+  body: List<Position & OnGrid> & Length(1, MOST_CELLS)
   invariant HeadFirst or Tangled
 }
-error HitWall { at: Position }
+struct HitWall { at: Position }
 
 --------------------------------------------------------------------------------
 
@@ -16,7 +16,7 @@ error HitWall { at: Position }
   (module_header
     (path
       (identifier)))
-  (value_declaration
+  (struct_declaration
     (type_identifier)
     (record_body
       (field_declaration
@@ -25,25 +25,26 @@ error HitWall { at: Position }
           (type_identifier)
           (type_arguments
             (type
-              (type_identifier))))
-        (where_clause
+              (type_identifier))
+            (constraints
+              (constraint_use
+                (path
+                  (identifier))))))
+        (constraints
           (constraint_use
             (path
               (identifier))
             (arguments
               (integer)
-              (identifier)))
-          (constraint_use
-            (path
               (identifier)))))
       (invariant
         (constraint_use
           (path
             (identifier)))
         (identifier))))
-  (error_declaration
+  (struct_declaration
     (type_identifier)
-    (field_list
+    (record_body
       (field_declaration
         (identifier)
         (type
@@ -57,16 +58,14 @@ module snake
 
 @export
 @port
-fn tile(column: Int where Range(0, 39), row: Int where Range(0, 23), tile: Tile)
+fn tile(column: Int & Range(0, 39), row: Int & Range(0, 23), tile: Tile)
 
 @export
 @port
 fn pressed(): Key
 
 @port
-fn between(low: Int, high: Int): Int {
-  low <= high
-}
+fn between(low: Int, high: Int & AtLeast(low)): Int
 
 --------------------------------------------------------------------------------
 
@@ -86,7 +85,7 @@ fn between(low: Int, high: Int): Int {
           (identifier)
           (type
             (type_identifier))
-          (where_clause
+          (constraints
             (constraint_use
               (path
                 (identifier))
@@ -97,7 +96,7 @@ fn between(low: Int, high: Int): Int {
           (identifier)
           (type
             (type_identifier))
-          (where_clause
+          (constraints
             (constraint_use
               (path
                 (identifier))
@@ -131,13 +130,15 @@ fn between(low: Int, high: Int): Int {
         (parameter
           (identifier)
           (type
-            (type_identifier))))
+            (type_identifier))
+          (constraints
+            (constraint_use
+              (path
+                (identifier))
+              (arguments
+                (identifier))))))
       (type
-        (type_identifier))
-      (contract
-        (binary_expression
-          (identifier)
-          (identifier))))))
+        (type_identifier)))))
 
 ================================================================================
 An adapter fills a port and calls native C
@@ -148,7 +149,9 @@ module platform
 import { Tile } from snake
 
 @adapter(snake.tile)
-fn tile(column: Int, row: Int, tile: Tile) = native text_tile(column / 2, row, tile)
+fn tile(column: Int, row: Int, tile: Tile) {
+  native text_tile(column / 2, row, tile)
+}
 
 --------------------------------------------------------------------------------
 
@@ -185,33 +188,36 @@ fn tile(column: Int, row: Int, tile: Tile) = native text_tile(column / 2, row, t
           (identifier)
           (type
             (type_identifier))))
-      (native_call
-        (identifier)
-        (arguments
-          (binary_expression
-            (identifier)
-            (integer))
+      (block
+        (native_call
           (identifier)
-          (identifier))))))
+          (arguments
+            (binary_expression
+              (identifier)
+              (integer))
+            (identifier)
+            (identifier)))))))
 
 ================================================================================
-Values, enums and loops
+Structs, enums and loops
 ================================================================================
 
 module a
 
-value Score: Int where Range(0, 999)
-value Pair<A, B> { first: A, second: B }
+struct Score: Int & Range(0, 999)
+struct Pair<A, B> { first: A, second: B }
 enum Item {
-    include Room.Error
-    Coins(count: Int where Range(1, 99))
+    ..Room.Error
+    Coins(count: Int & Range(1, 99))
     Nothing
 }
 const LIMIT: Int = 0x1F + 0b1010_0101 + 1_000
-fn f(): List<List<Int>> = loop (let i where Range(0, 9)) {
-    total = total + i
+fn f(): List<List<Int>> {
+    loop (let i: Int & Range(0, 9)) {
+        total = total + i
+    }
 }
-fn g() = ["a": 1.5, "b\n": 2.0]
+fn g(): Map<String, Float> { ["a": 1.5, "b\n": 2.0] }
 
 --------------------------------------------------------------------------------
 
@@ -219,18 +225,18 @@ fn g() = ["a": 1.5, "b\n": 2.0]
   (module_header
     (path
       (identifier)))
-  (value_declaration
+  (struct_declaration
     (type_identifier)
     (type
       (type_identifier))
-    (where_clause
+    (constraints
       (constraint_use
         (path
           (identifier))
         (arguments
           (integer)
           (integer)))))
-  (value_declaration
+  (struct_declaration
     (type_identifier)
     (type_parameters
       (type_identifier)
@@ -246,7 +252,7 @@ fn g() = ["a": 1.5, "b\n": 2.0]
           (type_identifier)))))
   (enum_declaration
     (type_identifier)
-    (enum_include
+    (enum_spread
       (path
         (identifier)
         (identifier)))
@@ -256,7 +262,7 @@ fn g() = ["a": 1.5, "b\n": 2.0]
         (identifier)
         (type
           (type_identifier))
-        (where_clause
+        (constraints
           (constraint_use
             (path
               (identifier))
@@ -285,33 +291,44 @@ fn g() = ["a": 1.5, "b\n": 2.0]
           (type_arguments
             (type
               (type_identifier))))))
-    (loop_expression
-      (loop_counter
-        (identifier)
-        (where_clause
-          (constraint_use
-            (path
-              (identifier))
-            (arguments
-              (integer)
-              (integer)))))
-      (block
-        (assignment_statement
+    (block
+      (loop_expression
+        (loop_counter
           (identifier)
-          (binary_expression
+          (type
+            (type_identifier))
+          (constraints
+            (constraint_use
+              (path
+                (identifier))
+              (arguments
+                (integer)
+                (integer)))))
+        (block
+          (assignment_statement
             (identifier)
-            (identifier))))))
+            (binary_expression
+              (identifier)
+              (identifier)))))))
   (function_declaration
     (identifier)
     (parameters)
-    (map_expression
-      (map_entry
-        (string)
-        (float))
-      (map_entry
-        (string
-          (escape_sequence))
-        (float)))))
+    (type
+      (type_identifier)
+      (type_arguments
+        (type
+          (type_identifier))
+        (type
+          (type_identifier))))
+    (block
+      (map_expression
+        (map_entry
+          (string)
+          (float))
+        (map_entry
+          (string
+            (escape_sequence))
+          (float))))))
 
 ================================================================================
 A parameter's constraint can end with the error it fails with
@@ -319,10 +336,9 @@ A parameter's constraint can end with the error it fails with
 
 module clinic
 
-fn give(mg: Int where Overdose(4000) or Overdosed): Result<Int, Overdosed> {
-  mg where Range(1, 9999) or Overdosed
-  mg > 0
-} = mg
+fn give(mg: Int & Overdose(4000) or Overdosed & Range(1, 9999) or TooMuch { mg }): Result<Int, Overdosed> {
+  mg
+}
 
 --------------------------------------------------------------------------------
 
@@ -337,25 +353,14 @@ fn give(mg: Int where Overdose(4000) or Overdosed): Result<Int, Overdosed> {
         (identifier)
         (type
           (type_identifier))
-        (where_clause
+        (constraints
           (constraint_use
             (path
               (identifier))
             (arguments
               (integer)))
           (constraint_error
-            (identifier)))))
-    (type
-      (type_identifier)
-      (type_arguments
-        (type
-          (type_identifier))
-        (type
-          (type_identifier))))
-    (contract
-      (parameter_constraint
-        (identifier)
-        (where_clause
+            (identifier))
           (constraint_use
             (path
               (identifier))
@@ -363,14 +368,23 @@ fn give(mg: Int where Overdose(4000) or Overdosed): Result<Int, Overdosed> {
               (integer)
               (integer)))
           (constraint_error
-            (identifier))))
-      (binary_expression
-        (identifier)
-        (integer)))
-    (identifier)))
+            (record_expression
+              (identifier)
+              (field_values
+                (field_value
+                  (field_identifier))))))))
+    (type
+      (type_identifier)
+      (type_arguments
+        (type
+          (type_identifier))
+        (type
+          (type_identifier))))
+    (block
+      (identifier))))
 
 ================================================================================
-A contract line and import with names given by as
+A constraint reads the parameters before it, and an import renames with as
 ================================================================================
 
 module arcade
@@ -378,9 +392,9 @@ module arcade
 import { Room.EnemyDefeated as Defeated } from dungeon
 
 @io
-fn run(from: Int, to: Int) {
-    from != to
-} = print("go")
+fn run(from: Int, to: Int & AtLeast(from), width: Int & Range(1, 40 - to)) {
+    print("go")
+}
 
 --------------------------------------------------------------------------------
 
@@ -410,15 +424,31 @@ fn run(from: Int, to: Int) {
         (parameter
           (identifier)
           (type
-            (type_identifier))))
-      (contract
-        (binary_expression
+            (type_identifier))
+          (constraints
+            (constraint_use
+              (path
+                (identifier))
+              (arguments
+                (identifier)))))
+        (parameter
           (identifier)
-          (identifier)))
-      (call_expression
-        (identifier)
-        (arguments
-          (string))))))
+          (type
+            (type_identifier))
+          (constraints
+            (constraint_use
+              (path
+                (identifier))
+              (arguments
+                (integer)
+                (binary_expression
+                  (integer)
+                  (identifier)))))))
+      (block
+        (call_expression
+          (identifier)
+          (arguments
+            (string)))))))
 
 ================================================================================
 An @io function calls a port
@@ -431,13 +461,13 @@ import { print } from std.console
 // Draws the score, so it's marked @io.
 @export
 @io
-fn draw(game: Game) = {
+fn draw(game: Game) {
   clear()
   score(game.score)
   std.console.print("drawn")
 }
 
-fn private(a: Int): Int = a
+fn private(a: Int): Int { a }
 
 --------------------------------------------------------------------------------
 
@@ -493,7 +523,8 @@ fn private(a: Int): Int = a
           (type_identifier))))
     (type
       (type_identifier))
-    (identifier)))
+    (block
+      (identifier))))
 
 ================================================================================
 Module state, and an adapter that changes it
@@ -503,10 +534,10 @@ module scripted
 
 import { Key } from snake
 
-let mut keys: List<Key> where Length(0, 16) = [Key.Down, Key.Left]
+let mut keys: List<Key> & Length(0, 16) = [Key.Down, Key.Left]
 
 @adapter(snake.pressed)
-fn pressed(): Key = {
+fn pressed(): Key {
   let next = keys.first().unwrap_or(Key.Quit)
   keys = keys.drop(1)
   next
@@ -532,7 +563,7 @@ fn pressed(): Key = {
       (type_arguments
         (type
           (type_identifier))))
-    (where_clause
+    (constraints
       (constraint_use
         (path
           (identifier))
@@ -589,11 +620,11 @@ A local `let mut` and assignments to it and its fields
 
 module game
 
-fn moved(game: Game): Game = {
+fn moved(game: Game): Game {
   let mut next = game
   next.score = next.score + 1
   next.snake.head.column = 0
-  next = next with { food: None }
+  next = { ..next, food: None }
   next
 }
 
@@ -636,12 +667,11 @@ fn moved(game: Game): Game = {
         (integer))
       (assignment_statement
         (identifier)
-        (with_expression
+        (copy_expression
           (identifier)
-          (field_values
-            (field_value
-              (field_identifier)
-              (identifier)))))
+          (field_value
+            (field_identifier)
+            (identifier))))
       (identifier))))
 
 ================================================================================
@@ -650,13 +680,15 @@ A task, and `spawn` in an @io function
 
 module office
 
-channel notes: Note where Length(0, 4)
+channel notes: Note & Length(0, 4)
 
 @task
-fn note(text: String) = notes.send(Note { text })
+fn note(text: String) {
+  notes.send(Note { text })
+}
 
 @io
-fn open() = {
+fn open() {
   spawn note("a")
   spawn office.note("b")
 }
@@ -671,7 +703,7 @@ fn open() = {
     (identifier)
     (type
       (type_identifier))
-    (where_clause
+    (constraints
       (constraint_use
         (path
           (identifier))
@@ -688,16 +720,17 @@ fn open() = {
           (identifier)
           (type
             (type_identifier))))
-      (call_expression
-        (field_expression
-          (identifier)
-          (field_identifier))
-        (arguments
-          (record_expression
+      (block
+        (call_expression
+          (field_expression
             (identifier)
-            (field_values
-              (field_value
-                (field_identifier))))))))
+            (field_identifier))
+          (arguments
+            (record_expression
+              (identifier)
+              (field_values
+                (field_value
+                  (field_identifier)))))))))
   (decorated_declaration
     (decorator
       (identifier))
@@ -725,9 +758,9 @@ The program starts at `main` in the root module
 // No header line, so this is the root module.
 import { play } from snake
 
-fn main() = play()
+fn main() { play() }
 
-fn checked(): Result<Unit, Crash> = Ok(Unit)
+fn checked(): Result<Unit, Crash> { Ok(Unit) }
 
 --------------------------------------------------------------------------------
 
@@ -743,9 +776,10 @@ fn checked(): Result<Unit, Crash> = Ok(Unit)
   (function_declaration
     (identifier)
     (parameters)
-    (call_expression
-      (identifier)
-      (arguments)))
+    (block
+      (call_expression
+        (identifier)
+        (arguments))))
   (function_declaration
     (identifier)
     (parameters)
@@ -756,10 +790,11 @@ fn checked(): Result<Unit, Crash> = Ok(Unit)
           (type_identifier))
         (type
           (type_identifier))))
-    (call_expression
-      (identifier)
-      (arguments
-        (identifier)))))
+    (block
+      (call_expression
+        (identifier)
+        (arguments
+          (identifier))))))
 
 ================================================================================
 Private is a name like any other
@@ -767,13 +802,13 @@ Private is a name like any other
 
 module dungeon
 
-value Room {
+struct Room {
   private: Int
 }
 
-fn look(private: Int) = Unit
+fn look(private: Int) { Unit }
 
-fn private() = Unit
+fn private() { Unit }
 
 --------------------------------------------------------------------------------
 
@@ -781,7 +816,7 @@ fn private() = Unit
   (module_header
     (path
       (identifier)))
-  (value_declaration
+  (struct_declaration
     (type_identifier)
     (record_body
       (field_declaration
@@ -795,11 +830,13 @@ fn private() = Unit
         (identifier)
         (type
           (type_identifier))))
-    (identifier))
+    (block
+      (identifier)))
   (function_declaration
     (identifier)
     (parameters)
-    (identifier)))
+    (block
+      (identifier))))
 
 ================================================================================
 A constant can take constraints
@@ -807,8 +844,8 @@ A constant can take constraints
 
 module snake
 
-const COLUMNS: Int where Range(4, 40) = 10
-const INTRO: String where Length(0, 400) = "Snake ready."
+const COLUMNS: Int & Range(4, 40) = 10
+const INTRO: String & Length(0, 400) & Ascii = "Snake ready."
 
 --------------------------------------------------------------------------------
 
@@ -820,7 +857,7 @@ const INTRO: String where Length(0, 400) = "Snake ready."
     (identifier)
     (type
       (type_identifier))
-    (where_clause
+    (constraints
       (constraint_use
         (path
           (identifier))
@@ -832,13 +869,16 @@ const INTRO: String where Length(0, 400) = "Snake ready."
     (identifier)
     (type
       (type_identifier))
-    (where_clause
+    (constraints
       (constraint_use
         (path
           (identifier))
         (arguments
           (integer)
-          (integer))))
+          (integer)))
+      (constraint_use
+        (path
+          (identifier))))
     (string)))
 
 ================================================================================
@@ -847,16 +887,14 @@ A comma after any member in braces
 
 module shop
 
-value Shelf {
+struct Shelf {
   id: Int,
-  stock: Int where Range(0, 99),
+  stock: Int & Range(0, 99),
   invariant Stocked,
 },
 enum Size { Small, Large, },
-fn sell(from: Int, to: Int) {
-  from != to,
-  to where Range(0, 9),
-} = Unit,
+enum Fault { ..Shelf, Missing, },
+fn sell(from: Int, to: Int & Range(0, 9),) { Unit },
 
 --------------------------------------------------------------------------------
 
@@ -864,7 +902,7 @@ fn sell(from: Int, to: Int) {
   (module_header
     (path
       (identifier)))
-  (value_declaration
+  (struct_declaration
     (type_identifier)
     (record_body
       (field_declaration
@@ -875,7 +913,7 @@ fn sell(from: Int, to: Int) {
         (identifier)
         (type
           (type_identifier))
-        (where_clause
+        (constraints
           (constraint_use
             (path
               (identifier))
@@ -892,6 +930,13 @@ fn sell(from: Int, to: Int) {
       (identifier))
     (enum_variant
       (identifier)))
+  (enum_declaration
+    (type_identifier)
+    (enum_spread
+      (path
+        (identifier)))
+    (enum_variant
+      (identifier)))
   (function_declaration
     (identifier)
     (parameters
@@ -902,21 +947,16 @@ fn sell(from: Int, to: Int) {
       (parameter
         (identifier)
         (type
-          (type_identifier))))
-    (contract
-      (binary_expression
-        (identifier)
-        (identifier))
-      (parameter_constraint
-        (identifier)
-        (where_clause
+          (type_identifier))
+        (constraints
           (constraint_use
             (path
               (identifier))
             (arguments
               (integer)
               (integer))))))
-    (identifier)))
+    (block
+      (identifier))))
 
 ================================================================================
 A channel, and `channel` used as a name
@@ -925,9 +965,9 @@ A channel, and `channel` used as a name
 module mixer
 
 @export
-channel orders: Order where Length(0, 8)
+channel orders: Order & Length(0, 8)
 
-fn louder(channel: Int): Int = channel + 1
+fn louder(channel: Int): Int { channel + 1 }
 
 --------------------------------------------------------------------------------
 
@@ -942,7 +982,7 @@ fn louder(channel: Int): Int = channel + 1
       (identifier)
       (type
         (type_identifier))
-      (where_clause
+      (constraints
         (constraint_use
           (path
             (identifier))
@@ -958,9 +998,10 @@ fn louder(channel: Int): Int = channel + 1
           (type_identifier))))
     (type
       (type_identifier))
-    (binary_expression
-      (identifier)
-      (integer))))
+    (block
+      (binary_expression
+        (identifier)
+        (integer)))))
 
 ================================================================================
 A named signature is a function with no body and @signature
@@ -1020,7 +1061,7 @@ const BILLION: Float = 1e9
 const AVOGADRO: Float = 6.02E23
 const MASK: Int = 0x1e5
 
-fn scaled(p: Point): Float = p.e * 2.5e+00
+fn scaled(p: Point): Float { p.e * 2.5e+00 }
 
 --------------------------------------------------------------------------------
 
@@ -1062,11 +1103,12 @@ fn scaled(p: Point): Float = p.e * 2.5e+00
           (type_identifier))))
     (type
       (type_identifier))
-    (binary_expression
-      (field_expression
-        (identifier)
-        (field_identifier))
-      (float))))
+    (block
+      (binary_expression
+        (field_expression
+          (identifier)
+          (field_identifier))
+        (float)))))
 
 ================================================================================
 A file without a module header line
@@ -1075,7 +1117,7 @@ A file without a module header line
 // In the root module, named after the package.
 import { Position, moved as step } from grid
 
-fn main() = step(snake.Position { column: 0, row: 0 })
+fn main() { step(snake.Position { column: 0, row: 0 }) }
 
 --------------------------------------------------------------------------------
 
@@ -1095,20 +1137,21 @@ fn main() = step(snake.Position { column: 0, row: 0 })
   (function_declaration
     (identifier)
     (parameters)
-    (call_expression
-      (identifier)
-      (arguments
-        (record_expression
-          (field_expression
-            (identifier)
-            (field_identifier))
-          (field_values
-            (field_value
-              (field_identifier)
-              (integer))
-            (field_value
-              (field_identifier)
-              (integer))))))))
+    (block
+      (call_expression
+        (identifier)
+        (arguments
+          (record_expression
+            (field_expression
+              (identifier)
+              (field_identifier))
+            (field_values
+              (field_value
+                (field_identifier)
+                (integer))
+              (field_value
+                (field_identifier)
+                (integer)))))))))
 
 ================================================================================
 A standard module's header line
@@ -1117,7 +1160,7 @@ A standard module's header line
 module std.text
 
 @export
-fn pad_left(text: String, width: Int): String = text
+fn pad_left(text: String, width: Int): String { text }
 
 --------------------------------------------------------------------------------
 
@@ -1142,7 +1185,8 @@ fn pad_left(text: String, width: Int): String = text
             (type_identifier))))
       (type
         (type_identifier))
-      (identifier))))
+      (block
+        (identifier)))))
 
 ================================================================================
 Decorators with and without arguments
@@ -1154,10 +1198,10 @@ module platform
 const COLUMNS: Int = 10
 
 @export
-value Position { column: Int, row: Int }
+struct Position { column: Int, row: Int }
 
 @adapter(std.console.print)
-fn print(text: String) = native print_text(text)
+fn print(text: String) { native print_text(text) }
 
 @export
 @shown(std.text.Style.Bold, limit, 3, -1, 2.5, "text", true)
@@ -1184,7 +1228,7 @@ fn show()
   (decorated_declaration
     (decorator
       (identifier))
-    (value_declaration
+    (struct_declaration
       (type_identifier)
       (record_body
         (field_declaration
@@ -1211,10 +1255,11 @@ fn show()
           (identifier)
           (type
             (type_identifier))))
-      (native_call
-        (identifier)
-        (arguments
-          (identifier)))))
+      (block
+        (native_call
+          (identifier)
+          (arguments
+            (identifier))))))
   (decorated_declaration
     (decorator
       (identifier))
@@ -1258,9 +1303,9 @@ module snake
 
 @export
 // A comment between a decorator and its declaration.
-fn play() = Unit
+fn play() { Unit }
 
-@export error Crashed
+@export struct Crashed {}
 
 --------------------------------------------------------------------------------
 
@@ -1275,25 +1320,27 @@ fn play() = Unit
     (function_declaration
       (identifier)
       (parameters)
-      (identifier)))
+      (block
+        (identifier))))
   (decorated_declaration
     (decorator
       (identifier))
-    (error_declaration
-      (type_identifier))))
+    (struct_declaration
+      (type_identifier)
+      (record_body))))
 
 ================================================================================
 A constraint inside a type argument
 ================================================================================
 
-value Note {
-  lines: List<String where Length(0, 20)> where Length(0, 4)
+struct Note {
+  lines: List<String & Length(0, 20)> & Length(0, 4)
 }
 
 --------------------------------------------------------------------------------
 
 (source_file
-  (value_declaration
+  (struct_declaration
     (type_identifier)
     (record_body
       (field_declaration
@@ -1303,16 +1350,454 @@ value Note {
           (type_arguments
             (type
               (type_identifier))
-            (constraint_use
-              (path
-                (identifier))
-              (arguments
-                (integer)
-                (integer)))))
-        (where_clause
+            (constraints
+              (constraint_use
+                (path
+                  (identifier))
+                (arguments
+                  (integer)
+                  (integer))))))
+        (constraints
           (constraint_use
             (path
               (identifier))
             (arguments
               (integer)
               (integer))))))))
+
+================================================================================
+Several constraints chain with `&`, inside type arguments too
+================================================================================
+
+struct Snake {
+  body: List<Position & OnGrid & Free> & Length(1, 60) & Unique
+  names: Map<String & Length(0, 8), Int & Range(0, 9)> & Length(0, 4)
+  next: Option<Position & OnGrid>
+}
+
+struct Pence: Int & Range(0, 2_000_000) & Even
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (struct_declaration
+    (type_identifier)
+    (record_body
+      (field_declaration
+        (identifier)
+        (type
+          (type_identifier)
+          (type_arguments
+            (type
+              (type_identifier))
+            (constraints
+              (constraint_use
+                (path
+                  (identifier)))
+              (constraint_use
+                (path
+                  (identifier))))))
+        (constraints
+          (constraint_use
+            (path
+              (identifier))
+            (arguments
+              (integer)
+              (integer)))
+          (constraint_use
+            (path
+              (identifier)))))
+      (field_declaration
+        (identifier)
+        (type
+          (type_identifier)
+          (type_arguments
+            (type
+              (type_identifier))
+            (constraints
+              (constraint_use
+                (path
+                  (identifier))
+                (arguments
+                  (integer)
+                  (integer))))
+            (type
+              (type_identifier))
+            (constraints
+              (constraint_use
+                (path
+                  (identifier))
+                (arguments
+                  (integer)
+                  (integer))))))
+        (constraints
+          (constraint_use
+            (path
+              (identifier))
+            (arguments
+              (integer)
+              (integer)))))
+      (field_declaration
+        (identifier)
+        (type
+          (type_identifier)
+          (type_arguments
+            (type
+              (type_identifier))
+            (constraints
+              (constraint_use
+                (path
+                  (identifier)))))))))
+  (struct_declaration
+    (type_identifier)
+    (type
+      (type_identifier))
+    (constraints
+      (constraint_use
+        (path
+          (identifier))
+        (arguments
+          (integer)
+          (integer)))
+      (constraint_use
+        (path
+          (identifier))))))
+
+================================================================================
+A function's result can take constraints before its body
+================================================================================
+
+fn across(direction: Direction): Int & Range(-1, 1) & NotZero {
+  match direction {
+    Direction.Left -> -1
+    _ -> 1
+  }
+}
+
+@port
+fn read(): String & Length(0, 80)
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type
+          (type_identifier))))
+    (type
+      (type_identifier))
+    (constraints
+      (constraint_use
+        (path
+          (identifier))
+        (arguments
+          (unary_expression
+            (integer))
+          (integer)))
+      (constraint_use
+        (path
+          (identifier))))
+    (block
+      (match_expression
+        (identifier)
+        (match_arm
+          (pattern
+            (path
+              (identifier)
+              (identifier)))
+          (unary_expression
+            (integer)))
+        (match_arm
+          (pattern
+            (path
+              (identifier)))
+          (integer)))))
+  (decorated_declaration
+    (decorator
+      (identifier))
+    (function_declaration
+      (identifier)
+      (parameters)
+      (type
+        (type_identifier))
+      (constraints
+        (constraint_use
+          (path
+            (identifier))
+          (arguments
+            (integer)
+            (integer)))))))
+
+================================================================================
+A named constraint's body is in braces
+================================================================================
+
+module snake
+
+constraint OnGrid(position: Position) {
+  position.column < COLUMNS && position.row < ROWS
+}
+
+constraint Below(value: Int, most: Int) { value < most }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (module_header
+    (path
+      (identifier)))
+  (constraint_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type
+          (type_identifier))))
+    (block
+      (binary_expression
+        (binary_expression
+          (field_expression
+            (identifier)
+            (field_identifier))
+          (identifier))
+        (binary_expression
+          (field_expression
+            (identifier)
+            (field_identifier))
+          (identifier)))))
+  (constraint_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type
+          (type_identifier)))
+      (parameter
+        (identifier)
+        (type
+          (type_identifier))))
+    (block
+      (binary_expression
+        (identifier)
+        (identifier)))))
+
+================================================================================
+Errors are structs and enums, and an enum takes in variants with `..`
+================================================================================
+
+module snake
+
+@export
+struct HitWall { at: Position }
+
+@export
+enum Crash {
+  ..HitWall
+  ..snake.HitSelf
+  Quit
+}
+
+fn move(snake: Snake): Result<Snake, Crash> {
+  Err(HitWall { at: head(snake) })
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (module_header
+    (path
+      (identifier)))
+  (decorated_declaration
+    (decorator
+      (identifier))
+    (struct_declaration
+      (type_identifier)
+      (record_body
+        (field_declaration
+          (identifier)
+          (type
+            (type_identifier))))))
+  (decorated_declaration
+    (decorator
+      (identifier))
+    (enum_declaration
+      (type_identifier)
+      (enum_spread
+        (path
+          (identifier)))
+      (enum_spread
+        (path
+          (identifier)
+          (identifier)))
+      (enum_variant
+        (identifier))))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type
+          (type_identifier))))
+    (type
+      (type_identifier)
+      (type_arguments
+        (type
+          (type_identifier))
+        (type
+          (type_identifier))))
+    (block
+      (call_expression
+        (identifier)
+        (arguments
+          (record_expression
+            (identifier)
+            (field_values
+              (field_value
+                (field_identifier)
+                (call_expression
+                  (identifier)
+                  (arguments
+                    (identifier)))))))))))
+
+================================================================================
+A copy takes the fields of a struct, then the ones named after it
+================================================================================
+
+module snake
+
+fn steer(game: Game, snake: Snake): Game {
+  let turned = { ..game, snake, score: 1 }
+  let same = { ..game }
+  Ok({
+    ..moved(game).next,
+    food: None,
+    snake
+  })
+}
+
+fn made(column: Int, row: Int): Position { Position { column, row } }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (module_header
+    (path
+      (identifier)))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type
+          (type_identifier)))
+      (parameter
+        (identifier)
+        (type
+          (type_identifier))))
+    (type
+      (type_identifier))
+    (block
+      (let_statement
+        (identifier)
+        (copy_expression
+          (identifier)
+          (field_value
+            (field_identifier))
+          (field_value
+            (field_identifier)
+            (integer))))
+      (let_statement
+        (identifier)
+        (copy_expression
+          (identifier)))
+      (call_expression
+        (identifier)
+        (arguments
+          (copy_expression
+            (field_expression
+              (call_expression
+                (identifier)
+                (arguments
+                  (identifier)))
+              (field_identifier))
+            (field_value
+              (field_identifier)
+              (identifier))
+            (field_value
+              (field_identifier)))))))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type
+          (type_identifier)))
+      (parameter
+        (identifier)
+        (type
+          (type_identifier))))
+    (type
+      (type_identifier))
+    (block
+      (record_expression
+        (identifier)
+        (field_values
+          (field_value
+            (field_identifier))
+          (field_value
+            (field_identifier)))))))
+
+================================================================================
+A counted loop writes its counter's type
+================================================================================
+
+@io
+fn draw(game: Game) {
+  loop (let row: Int & Range(0, 23)) {
+    loop (let column: Int) {
+      tile(column, row)
+    }
+  }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (decorated_declaration
+    (decorator
+      (identifier))
+    (function_declaration
+      (identifier)
+      (parameters
+        (parameter
+          (identifier)
+          (type
+            (type_identifier))))
+      (block
+        (loop_expression
+          (loop_counter
+            (identifier)
+            (type
+              (type_identifier))
+            (constraints
+              (constraint_use
+                (path
+                  (identifier))
+                (arguments
+                  (integer)
+                  (integer)))))
+          (block
+            (loop_expression
+              (loop_counter
+                (identifier)
+                (type
+                  (type_identifier)))
+              (block
+                (call_expression
+                  (identifier)
+                  (arguments
+                    (identifier)
+                    (identifier)))))))))))
