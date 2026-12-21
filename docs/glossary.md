@@ -537,7 +537,7 @@ program and says which field it was.
 more, `+` as many as both, `to_bytes` as many as the string has
 characters, and `std.files`'s `read(path, most)` as many as `most`. Lists
 are kept the same way too: a literal holds as many items as it has,
-`filter`, `map`, `drop`, `take`, `remove`, `set`, `reverse`, `sort` and
+`filter`, `map`, `drop`, `take`, `set`, `reverse`, `sort`, `sort_by` and
 `unique` no more than the list they come from, `add` and `insert` one more,
 `+` as many as both, `split` one more than its string has characters,
 `lines` as many, `keys` and `values` as many as the map holds, and a set's
@@ -691,7 +691,7 @@ constraint on what it gives back.
 Marks a function that reaches the world outside its arguments: it calls a
 port, reads or changes [module state](#module-state), uses a channel or
 `spawn`s a task, directly or through anything it calls. Snake's `draw` calls
-the `tile` port, so it's marked:
+the `clear`, `score` and `show` ports, so it's marked:
 
 ```croft
 @io
@@ -703,7 +703,7 @@ fn draw(game: Game) {
 ```
 
 A function that does any of those without `@io` is an error naming the first
-call on the way, such as "`draw` calls `tile`, a port, so it needs `@io`".
+call on the way, such as "`draw` calls `clear`, a port, so it needs `@io`".
 `main`, a target's `main`, every `@adapter` and every `@task` count as `@io`
 without writing it. An `@io` function can call pure ones, but a pure one
 can't call an `@io` one.
