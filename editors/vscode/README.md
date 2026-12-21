@@ -44,7 +44,7 @@ web) can use the same file.
 ### Keeping it in step with the lexer
 
 The keywords come from `crates/croft_syntax/src/keyword.rs`. Words that keyword list leaves
-out, such as `from`, `for` and `include`, are only highlighted where the parser expects
-them. `error` is a keyword only when a name follows, as in `error HitWall`. Anywhere else
-it's a name, and so is any word after `.` or before `:`.
+out, such as `from` and `as`, are only highlighted where the parser expects them. Any word
+after `.` or before `:` is a name. A `&` before a constraint's name, as in
+`Int & Range(0, 9)`, is coloured as a constraint; between values it's a bit operator.
 When a keyword is added to `keyword.rs`, add it to the `keywords` rule in the grammar too.
