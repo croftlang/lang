@@ -132,6 +132,9 @@ pub struct Generator<'a> {
     pub(crate) literals_asked: Cell<(i64, i64)>,
     /// Whether `settle_sizes` is writing a round, whose C is thrown away.
     pub(crate) settling: Cell<bool>,
+    /// Each parameter a call in the final C passed a number outside the
+    /// range `settle_sizes` worked out for it, by function and place.
+    pub(crate) ranges_broken: RefCell<Vec<(Resolved, usize)>>,
     /// Where the size of each `let` that `set` changes comes from, by where
     /// its name is declared: its inferred size, its `Length`, or the
     /// shared size with why.
@@ -273,6 +276,7 @@ impl<'a> Generator<'a> {
             longest_asked: Cell::default(),
             literals_asked: Cell::default(),
             settling: Cell::default(),
+            ranges_broken: RefCell::default(),
             let_sources: RefCell::default(),
             inferred_values: RefCell::default(),
             static_values: RefCell::default(),

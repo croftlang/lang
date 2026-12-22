@@ -5,6 +5,15 @@
 //! found and notes what every such value was given, until nothing changes.
 //! A `Length` written by hand always wins, and anything still growing after
 //! a few rounds falls back to the shared size.
+//!
+//! A private function's whole-number parameter with no `Range` is worked
+//! out the same way: when every call passes a number whose range is known,
+//! the parameter takes the lowest and highest of them all, so the body's
+//! arithmetic on it is worked out in an `int` on the Z80, as it is for a
+//! parameter whose `Range` is written. The calls have worked out their
+//! ranges from bounds the program checks, so a call can't pass anything
+//! outside it. A parameter whose range is still changing after a few
+//! rounds, or a program whose sizes never settle, gets none.
 
 use std::collections::{HashMap, HashSet};
 
@@ -14,6 +23,7 @@ use croft_analysis::Type;
 use croft_syntax::ast::{ExprId, FunctionDecl};
 use croft_syntax::span::Span;
 
+use crate::function::range::Span as Values;
 use crate::types::bounds::{is_bytes, is_string, list_item};
 use crate::value_sizes::{SizeSource, SHARED_BYTES, SHARED_STRING};
 use crate::{Generator, TargetError};
@@ -45,6 +55,10 @@ pub struct Inferred {
     /// Each private string or `Bytes` parameter with no `Length`, by its
     /// function and place: the widest argument any call passes.
     pub parameters: HashMap<(Resolved, usize), Type>,
+    /// Each private whole-number parameter with no `Range`, by its
+    /// function and place: the lowest and highest number any call passes,
+    /// or nothing when a call passes one whose range isn't known.
+    pub ranges: HashMap<(Resolved, usize), Option<Values>>,
     /// Each constant with no `Length`, by its name: what its value holds.
     pub constants: HashMap<Resolved, Type>,
     /// The most characters and `Bytes` values a join makes.
@@ -57,6 +71,8 @@ pub struct Inferred {
     pub given_up_parameters: HashSet<(Resolved, usize)>,
     /// Results whose size kept changing, which keep their declared type.
     pub given_up_results: HashSet<Resolved>,
+    /// Parameters whose range kept changing, which get none.
+    pub given_up_ranges: HashSet<(Resolved, usize)>,
     /// Values the last round found would need more than any string or
     /// `Bytes` can hold.
     pub too_long: Vec<TooLong>,
@@ -73,6 +89,9 @@ pub struct Seen {
     pub lets_from: HashMap<ExprId, String>,
     /// The widest argument each private parameter was given.
     pub parameters: HashMap<(Resolved, usize), Type>,
+    /// The range of the numbers each private whole-number parameter was
+    /// given, as `Inferred::ranges` keeps it.
+    pub ranges: HashMap<(Resolved, usize), Option<Values>>,
     /// What each function's body gave back.
     pub results: HashMap<Resolved, Type>,
     /// What each constant with no `Length` was given.
@@ -169,9 +188,12 @@ impl<'a> Generator<'a> {
         }
 
         // Still changing: the longest string any value can be is no longer
-        // known, so it's the most any string holds.
+        // known, so it's the most any string holds, and no parameter's
+        // range is known either.
         if !settled {
-            self.inferred.borrow_mut().longest = (self.max_length(), self.max_length());
+            let mut inferred = self.inferred.borrow_mut();
+            inferred.longest = (self.max_length(), self.max_length());
+            inferred.ranges.clear();
         }
 
         self.settling.set(false);
@@ -183,10 +205,12 @@ impl<'a> Generator<'a> {
         let mut lets = seen.lets.clone();
         let mut parameters = seen.parameters.clone();
         let mut lets_from = seen.lets_from.clone();
+        let mut ranges = seen.ranges.clone();
 
         lets.retain(|key, _| !current.given_up_lets.contains(key));
         lets_from.retain(|key, _| lets.contains_key(key));
         parameters.retain(|key, _| !current.given_up_parameters.contains(key));
+        ranges.retain(|key, _| !current.given_up_ranges.contains(key));
 
         let (text, bytes) = self.longest_asked.get();
         let literals = self.literals_asked.get();
@@ -195,6 +219,7 @@ impl<'a> Generator<'a> {
             lets,
             lets_from,
             parameters,
+            ranges,
             constants: seen.constants.clone(),
             longest: (text.min(self.max_length()), bytes.min(self.max_length())),
             literals: (
@@ -204,6 +229,7 @@ impl<'a> Generator<'a> {
             given_up_lets: current.given_up_lets.clone(),
             given_up_parameters: current.given_up_parameters.clone(),
             given_up_results: current.given_up_results.clone(),
+            given_up_ranges: current.given_up_ranges.clone(),
             too_long: seen.too_long.clone(),
             no_size: seen.no_size.clone(),
         }
@@ -310,6 +336,94 @@ impl<'a> Generator<'a> {
         };
 
         seen.parameters.insert(key, widest);
+    }
+
+    /// Notes `given`, the range of a whole number passed to the parameter at
+    /// `index` of `function`, or nothing when it isn't known. While sizes
+    /// settle, it's kept for the next round. Once they have, every call
+    /// must pass a number inside the range the parameter was given, which
+    /// `check_inferred_ranges` makes sure of.
+    pub(crate) fn see_argument_range(
+        &self,
+        function: &Resolved,
+        index: usize,
+        given: Option<Values>,
+    ) {
+        let key = (function.clone(), index);
+
+        if !self.settling.get() {
+            if let Some(range) = self.inferred_range(function, index) {
+                if !given.is_some_and(|given| given.is_inside(range)) {
+                    self.ranges_broken.borrow_mut().push(key);
+                }
+            }
+
+            return;
+        }
+
+        let mut seen = self.seen.borrow_mut();
+
+        let widest = match seen.ranges.get(&key) {
+            Some(earlier) => earlier.zip(given).map(|(earlier, given)| {
+                Values::new(earlier.low.min(given.low), earlier.high.max(given.high))
+            }),
+            None => given,
+        };
+
+        seen.ranges.insert(key, widest);
+    }
+
+    /// The error for a call written once sizes settled that passed a
+    /// parameter a number outside the range it was given, which would be a
+    /// bug in Croft: the body works with the number as if it were inside.
+    pub(crate) fn inferred_ranges_broken(&self) -> Option<TargetError> {
+        let broken = self.ranges_broken.borrow();
+        let (function, index) = broken.first()?;
+
+        Some(TargetError {
+            message: format!(
+                "internal error: a call to `{}` passes its parameter {} a number outside \
+                 the range Croft worked out for it",
+                function.name,
+                index + 1
+            ),
+            span: None,
+        })
+    }
+
+    /// Whether `function`'s whole-number parameters with no `Range` get one
+    /// from every call: one whose sizes are inferred, as every call is in
+    /// sight, that never runs as a task and takes no `Next`, since a chain
+    /// calls it from where its calls can't be seen.
+    pub fn infers_ranges(&self, function: &Resolved) -> bool {
+        if !self.infers_sizes(function) {
+            return false;
+        }
+
+        if self.facts.spawned.contains(function) || self.facts.stepped.contains(function) {
+            return false;
+        }
+
+        let parameters = self.parameters_of(function);
+
+        !(parameters.iter()).any(|(_, ty)| matches!(ty, Type::Next(_)))
+    }
+
+    /// The range every call passes the whole-number parameter at `index` of
+    /// `function` a number inside, when it's known and settled.
+    pub fn inferred_range(&self, function: &Resolved, index: usize) -> Option<Values> {
+        if !self.infers_ranges(function) {
+            return None;
+        }
+
+        let inferred = self.inferred.borrow();
+        let key = (function.clone(), index);
+
+        if inferred.given_up_ranges.contains(&key) {
+            return None;
+        }
+
+        inferred.ranges.get(&key).copied().flatten()
     }
 
     /// Notes `returned`, what the body of `function` gave back.
@@ -605,6 +719,16 @@ fn give_up_changing(
     for key in parameters {
         next.parameters.remove(&key);
         next.given_up_parameters.insert(key);
+    }
+
+    let ranges: Vec<(Resolved, usize)> = (next.ranges.iter())
+        .filter(|(key, range)| current.ranges.get(key) != Some(range))
+        .map(|(key, _)| key.clone())
+        .collect();
+
+    for key in ranges {
+        next.ranges.remove(&key);
+        next.given_up_ranges.insert(key);
     }
 
     let changed: Vec<Resolved> = (results.iter())

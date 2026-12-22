@@ -8088,3 +8088,70 @@ fn adapters_call_ports() {
 
     fs::remove_dir_all(output).ok();
 }
+
+/// The cases of the `inferred_ranges` program, with what each prints and
+/// how it exits.
+const INFERRED_RANGES: [(&str, i32, &str); 5] = [
+    ("5 9 1", 0, "8 7 10"),
+    ("-1000 2000 0", 0, "-997 1998 2000"),
+    ("1000 0 -5", 0, "997 2 -5"),
+    ("7 7 2147483640", 0, "7 7 2147483647"),
+    ("7 7 2147483641", 1, "a whole number doesn't fit in 32 bits"),
+];
+
+/// A function whose whole-number parameters have no `Range` takes the
+/// range every call passes, so its arithmetic is worked out in the narrow
+/// types the ranges fit, without a 32-bit `croft_int_add`. One given a
+/// number of any size is worked out in 32 bits, as before.
+#[test]
+fn works_out_a_function_in_the_ranges_its_calls_pass() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/inferred_ranges");
+    let checked = generate(&source, "test", "inferred_ranges");
+    let program = fs::read_to_string(checked.join("program.c")).expect("program.c");
+
+    let towards = function_body(&program, "void walk_towards(");
+    assert!(towards.contains("croft_ranged_i16 v_from;"), "{towards}");
+    assert!(towards.contains("croft_ranged_u8 v_step;"), "{towards}");
+    assert!(!towards.contains("croft_int_add"), "{towards}");
+    assert!(!towards.contains("croft_int_subtract"), "{towards}");
+
+    let further = function_body(&program, "void walk_further(");
+    assert!(
+        further.contains("croft_int_add(p_from, p_step)"),
+        "{further}"
+    );
+
+    if !has_c_compiler() {
+        fs::remove_dir_all(checked).ok();
+        return;
+    }
+
+    let built = compile(&checked, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    for (arguments, code, printed) in INFERRED_RANGES {
+        let ran = std::process::Command::new(checked.join("program"))
+            .args(arguments.split(' '))
+            .output()
+            .expect("it runs");
+
+        let found = format!(
+            "{}{}",
+            String::from_utf8_lossy(&ran.stdout),
+            String::from_utf8_lossy(&ran.stderr)
+        );
+
+        assert_eq!(
+            (ran.status.code(), found.trim()),
+            (Some(code), printed),
+            "{arguments}"
+        );
+    }
+
+    fs::remove_dir_all(checked).ok();
+}

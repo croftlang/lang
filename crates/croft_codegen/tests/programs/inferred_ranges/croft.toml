@@ -1,0 +1,5 @@
+[package]
+name = "inferred_ranges"
+
+[target.test]
+main = "walk.run"

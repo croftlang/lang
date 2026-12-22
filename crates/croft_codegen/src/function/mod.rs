@@ -165,6 +165,9 @@ pub struct Writer<'g, 'a> {
     /// a parameter, a `let` or a loop counter. A native given one takes it
     /// in a type that holds that `Range` (`written_range`).
     pub(crate) written_ranges: HashMap<String, range::Span>,
+    /// The Croft names of parameters whose range comes from every call
+    /// rather than a `Range` the program wrote.
+    pub(crate) inferred_parameters: HashSet<String>,
     /// C names holding a list known to have at least so many items, such
     /// as a parameter whose `Length` is checked.
     fewest: HashMap<String, i64>,
@@ -268,6 +271,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             free: Vec::new(),
             ranges: HashMap::new(),
             written_ranges: HashMap::new(),
+            inferred_parameters: HashSet::new(),
             fewest: HashMap::new(),
             known_ranges: Default::default(),
             let_constraints: HashMap::new(),

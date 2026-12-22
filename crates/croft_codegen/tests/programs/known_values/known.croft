@@ -4,6 +4,7 @@
 // runs are still checked.
 module known
 
+import { to_int } from std.text
 import { arguments } from std.console
 
 error WrongAnswer
@@ -61,7 +62,9 @@ fn any_pair(number: Int): Pair {
 }
 
 fn run(): Result<Unit, WrongAnswer> {
-  let given = arguments().length()
+  // A number read from the arguments, whose range isn't known, so the
+  // functions it's given to check what they make from it.
+  let given = arguments().first().unwrap_or("0").to_int().unwrap_or(0)
   check(space().value == 32)?
   check(last_but_space().value == 223)?
   check(small().value == 33)?
