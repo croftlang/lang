@@ -127,7 +127,7 @@ fn reports_decorators_written_wrongly() {
     let cases = [
         (
             "module m\n@pure\nfn f() { 1 }\n",
-            "there's no decorator `@pure`: they're `@export`, `@extern`, `@port`, `@adapter(...)`, `@task` and `@io`",
+            "there's no decorator `@pure`: they're `@export`, `@extern`, `@port`, `@adapter(...)`, `@task`, `@io` and `@constraint`",
         ),
         ("module m\n@io(fast)\nfn f() { 1 }\n", "`@io` takes no arguments"),
         (
@@ -344,5 +344,83 @@ fn shows_what_to_do_instead_of_private() {
         "module dungeon\n\nprivate fn helper() { Unit }\n",
     ] {
         assert_eq!(parse_error(source), functions, "{source}");
+    }
+}
+
+#[test]
+fn reads_a_constraint_function() {
+    let source = "module numbers\n// At least `low`.\n@export\n@constraint\nfn AtLeast(value: Int, low: Int): Bool { value >= low }\n";
+    let file = parse_ok(source);
+    let items = &only_context(&file).items;
+
+    let ContextItem::Constraint(constraint) = &items[0] else {
+        panic!("expected a constraint, found {items:?}");
+    };
+
+    assert_eq!(constraint.name.name, "AtLeast");
+    assert_eq!(constraint.doc, vec!["At least `low`.".to_string()]);
+    assert_eq!(constraint.parameters.len(), 2);
+    assert!(matches!(&items[1], ContextItem::Export(names) if names[0].text() == "AtLeast"));
+}
+
+#[test]
+fn reports_a_constraint_function_written_wrongly() {
+    let cases = [
+        (
+            "module m\n@constraint\nfn Even(n: Int): Int { n % 2 }\n",
+            "constraint function `Even` gives back `Int`, but a constraint gives back a `Bool`, which is true when the value keeps the rule: write `@constraint fn Even(n: Int): Bool { ... }`",
+        ),
+        (
+            "module m\n@constraint\nfn Even(n: Int & Range(0, 9)) { n % 2 == 0 }\n",
+            "constraint function `Even` must say it gives back a `Bool`, which is true when the value keeps the rule: write `@constraint fn Even(n: Int & Range(0, 9)): Bool { ... }`",
+        ),
+        (
+            "module m\n@constraint\nfn Even(): Bool { true }\n",
+            "constraint function `Even` takes the value it checks as its first parameter, as in `@constraint fn Even(value: Int): Bool { ... }`",
+        ),
+        (
+            "module m\n@constraint\nfn Even(n: Int): Bool\n",
+            "constraint function `Even` needs a body in braces that checks its value: write `@constraint fn Even(n: Int): Bool { ... }`",
+        ),
+        (
+            "module m\n@constraint\nfn Even<T>(n: T): Bool { true }\n",
+            "constraint function `Even` can't have type parameters: write one for each type it checks",
+        ),
+        (
+            "module m\n@io @constraint\nfn Even(n: Int): Bool { n % 2 == 0 }\n",
+            "`@io` can't go on constraint function `Even`: the compiler runs a constraint to check the values it already knows, so its body must be pure",
+        ),
+        (
+            "module m\n@constraint @port\nfn Even(n: Int): Bool\n",
+            "`@port` can't go on constraint function `Even`: a port function has no body, and a constraint needs one to check its value",
+        ),
+        (
+            "module m\n@constraint @adapter(console.print)\nfn Even(n: Int): Bool { true }\n",
+            "`@adapter` can't go on constraint function `Even`: an adapter gives a port function its body on one target, and a constraint checks its value the same way on every target",
+        ),
+        (
+            "module m\n@constraint @task\nfn Even(n: Int): Bool { true }\n",
+            "`@task` can't go on constraint function `Even`: a task runs beside the program and gives back nothing, and a constraint gives back a `Bool`",
+        ),
+        (
+            "module m\n@constraint @extern\nfn AtLeast(value: Int, low: Int): Bool { value >= low }\n",
+            "`@extern` can't go on constraint function `AtLeast`: C outside the program can only call a plain function, so write one that calls it, such as `fn at_least(value: Int, low: Int): Bool { AtLeast(value, low) }`",
+        ),
+        (
+            "module m\n@constraint\nstruct Even { n: Int }\n",
+            "`@constraint` goes on a `fn`",
+        ),
+        (
+            "module m\n@constraint\nsignature Even(n: Int): Bool\n",
+            "`@constraint` can't go on named signature `Even`: only `@io` and `@export` go above a `signature`",
+        ),
+        (
+            "module m\n@constraint(1)\nfn Even(n: Int): Bool { true }\n",
+            "`@constraint` takes no arguments",
+        ),
+    ];
+
+    for (source, message) in cases {
+        assert_eq!(parse_error(source), message, "{source}");
     }
 }

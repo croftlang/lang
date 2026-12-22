@@ -1,0 +1,5 @@
+[package]
+name = "constraint_calls"
+
+[target.test]
+main = "calls.run"

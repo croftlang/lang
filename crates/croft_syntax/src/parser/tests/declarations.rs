@@ -536,8 +536,8 @@ fn explains_a_body_written_after_equals() {
         "a body goes in braces straight after the signature, with no `=`: `fn f(): Int & Range(1, 9) { ... }`"
     );
     assert_eq!(
-        parse_error("module shipping\nconstraint Even(n: Int) = n % 2 == 0\n"),
-        "a body goes in braces straight after the signature, with no `=`: `constraint Even(...) { ... }`"
+        parse_error("module shipping\n@constraint fn Even(n: Int): Bool = n % 2 == 0\n"),
+        "a body goes in braces straight after the signature, with no `=`: `fn Even(...): Bool { ... }`"
     );
 }
 
@@ -620,4 +620,24 @@ fn reads_a_removed_word_as_a_name() {
     );
 
     assert_eq!(only_context(&file).items.len(), 2);
+}
+
+/// The old `constraint` declaration is an error showing the `@constraint fn`
+/// that replaced it, with the constraint's own name and parameters, and
+/// `constraint` is a plain name everywhere else.
+#[test]
+fn explains_the_old_constraint_declaration() {
+    assert_eq!(
+        parse_error("module shipping\nconstraint Even(n: Int) { n % 2 == 0 }\n"),
+        "`constraint` was removed from Croft: a constraint is a function the checker calls, so write `@constraint fn Even(n: Int): Bool { ... }`"
+    );
+
+    assert_eq!(
+        parse_error(
+            "module shipping\n@export\nconstraint Between(n: Int,\n  low: Int & Range(0, 9), high: Int) = n >= low && n <= high\n"
+        ),
+        "`constraint` was removed from Croft: a constraint is a function the checker calls, so write `@constraint fn Between(n: Int, low: Int & Range(0, 9), high: Int): Bool { ... }`"
+    );
+
+    parse_ok("module shipping\nstruct Rule { constraint: Int }\nfn constraint(constraint: Int): Int { let checked = constraint\n checked }\n");
 }

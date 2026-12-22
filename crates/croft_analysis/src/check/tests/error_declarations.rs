@@ -77,7 +77,7 @@ fn lets_an_error_hold_another_directly() {
 fn says_an_item_error_goes_on_a_parameter() {
     assert_error(
         &dungeon(
-            "error Odd\nconstraint Even(n: Int) { n % 2 == 0 }\n\
+            "error Odd\n@constraint fn Even(n: Int): Bool { n % 2 == 0 }\n\
              struct Doses { all: List<Int & Even or Odd> & Length(0, 4) }",
         ),
         "only a parameter's list can fail with `or Odd` when an item breaks `Even`, since a \
@@ -86,7 +86,7 @@ fn says_an_item_error_goes_on_a_parameter() {
 
     assert_eq!(
         errors(&dungeon(
-            "error Odd\nconstraint Even(n: Int) { n % 2 == 0 }\n\
+            "error Odd\n@constraint fn Even(n: Int): Bool { n % 2 == 0 }\n\
              fn count(doses: List<Int & Even or Odd>): Result<Int, Odd> { Ok(doses.length()) }"
         )),
         Vec::<String>::new()

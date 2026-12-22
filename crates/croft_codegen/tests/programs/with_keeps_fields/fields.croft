@@ -25,7 +25,8 @@ struct Outer { inner: Box = Box {}, label: String & Length(0, 32) = "start" }
 
 struct Shelf<T> { items: List<T> & Length(0, 4) = [], count: Int = 1, item: T }
 
-constraint Ordered(window: Window) {
+@constraint
+fn Ordered(window: Window): Bool {
   window.low <= window.high
 }
 

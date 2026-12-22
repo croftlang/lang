@@ -104,7 +104,7 @@ fn checks_export_and_import() {
 /// that calls it with `call`.
 fn port_with(constraint: &str, call: &str) -> String {
     dungeon(&format!(
-        "constraint AtLeast(n: Int, low: Int) {{ n >= low }}\n\
+        "@constraint fn AtLeast(n: Int, low: Int): Bool {{ n >= low }}\n\
          @port\nfn roll(low: Int, high: Int & {constraint}): Int\n@io\n\
          fn run(): Int {{ {call} }} "
     ))
@@ -256,7 +256,7 @@ fn records_the_types_an_adapter_operation_writes() {
 #[test]
 fn a_parameter_constraint_reads_only_earlier_parameters() {
     let source = dungeon(
-        "constraint AtLeast(n: Int, low: Int) {{ n >= low }}\n\
+        "@constraint fn AtLeast(n: Int, low: Int): Bool {{ n >= low }}\n\
          fn roll(high: Int & AtLeast(low), low: Int): Int {{ high }}",
     )
     .replace("{{", "{")
@@ -269,7 +269,7 @@ fn a_parameter_constraint_reads_only_earlier_parameters() {
     );
 
     let source = dungeon(
-        "constraint AtLeast(n: Int, low: Int) { n >= low }\nfn roll(high: Int & AtLeast(high)): Int { high }",
+        "@constraint fn AtLeast(n: Int, low: Int): Bool { n >= low }\nfn roll(high: Int & AtLeast(high)): Int { high }",
     );
 
     assert_error(

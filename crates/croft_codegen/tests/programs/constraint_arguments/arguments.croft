@@ -17,15 +17,18 @@ const STEP: Int = 2
 
 const PREFIX: String = "0"
 
-constraint AtLeast(number: Int, low: Int) {
+@constraint
+fn AtLeast(number: Int, low: Int): Bool {
   number >= low
 }
 
-constraint StartsWith(text: String, start: String) {
+@constraint
+fn StartsWith(text: String, start: String): Bool {
   text.starts_with(start)
 }
 
-constraint Between(number: Int, low: Int, high: Int) {
+@constraint
+fn Between(number: Int, low: Int, high: Int): Bool {
   number >= low && number <= high
 }
 

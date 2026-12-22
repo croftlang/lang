@@ -149,7 +149,9 @@ pub struct ConstDecl {
     pub mutable: bool,
 }
 
-/// `constraint Alive(enemy: Room.Enemy) { enemy.hit_points > 0 }`
+/// A constraint function, `@constraint fn Alive(enemy: Room.Enemy): Bool {
+/// enemy.hit_points > 0 }`: its parameters and its body, which gives back a
+/// `Bool`. The parser checks its decorators and result and keeps only these.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ConstraintDecl {
     pub doc: Vec<String>,

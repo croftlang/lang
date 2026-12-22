@@ -12,7 +12,8 @@ import { arguments, print } from std.console
 // A request's path, once percent-decoded, that stays inside the folder:
 // it starts with `/`, and has no `..` or backslash in it. The server
 // refuses a path with a NUL in it as `NoFile`.
-constraint SafePath(path: String) {
+@constraint
+fn SafePath(path: String): Bool {
   path.starts_with("/") && !path.contains("..") && !path.contains("\\")
 }
 

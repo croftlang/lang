@@ -10,7 +10,7 @@ fn clinic(extra: &str) -> String {
     format!(
         "module clinic\n\
          error Overdosed {{}}\n\
-         constraint Overdose(mg: Int, max: Int) {{ mg <= max }}\n\
+         @constraint fn Overdose(mg: Int, max: Int): Bool {{ mg <= max }}\n\
          {extra}\n"
     )
 }

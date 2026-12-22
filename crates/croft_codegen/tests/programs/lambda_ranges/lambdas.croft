@@ -11,7 +11,8 @@ import { arguments, print } from std.console
 
 error TooBig
 
-constraint AtLeast(number: Int, least: Int) {
+@constraint
+fn AtLeast(number: Int, least: Int): Bool {
   number >= least
 }
 

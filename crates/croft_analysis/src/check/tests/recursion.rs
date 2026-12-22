@@ -80,7 +80,7 @@ fn finds_a_call_inside_a_lambda() {
 fn reports_a_circle_through_a_parameter_constraint() {
     let source = dungeon(
         "fn halve(n: Int & Halves): Int { n / 2 }\n\
-         constraint Halves(n: Int) { halve(n) >= 0 }",
+         @constraint fn Halves(n: Int): Bool { halve(n) >= 0 }",
     );
 
     assert_error(
@@ -96,7 +96,7 @@ fn reports_a_circle_through_a_value_made_with_a_field_constraint() {
     let source = dungeon(
         "fn spot(x: Int): Spot { Spot { x } }\n\
          struct Spot { x: Int & Near }\n\
-         constraint Near(x: Int) { spot(x - 1).x < 10 }",
+         @constraint fn Near(x: Int): Bool { spot(x - 1).x < 10 }",
     );
 
     assert_error(
@@ -111,13 +111,13 @@ fn reports_a_circle_through_a_value_made_with_a_field_constraint() {
 fn reports_a_circle_through_a_variant_made_with_a_field_constraint() {
     let source = dungeon(
         "enum Shape {\n  Dot(x: Int & Fine)\n  Empty\n}\n\
-         constraint Fine(x: Int) { x < 3 || make(x - 1) == Shape.Empty }\n\
+         @constraint fn Fine(x: Int): Bool { x < 3 || make(x - 1) == Shape.Empty }\n\
          fn make(x: Int): Shape { Shape.Dot(x: x) }",
     );
 
     assert_error(
         &source,
-        "constraint `Fine` goes round in a circle: `Fine` calls `make`, \
+        "constraint function `Fine` goes round in a circle: `Fine` calls `make`, \
          which makes `Shape.Dot`, which uses `Fine`, so the stack they need has no known size, \
          and every program's stack needs one; use a loop in one of them instead",
     );

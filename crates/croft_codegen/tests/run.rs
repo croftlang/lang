@@ -15,6 +15,14 @@ fn runs_values_enums_lists_and_strings() {
     run_program("values");
 }
 
+/// Constraint functions called in bodies as plain `Bool` functions, beside
+/// the same constraints used in types: one written into each place that
+/// tests it, one of more lines and the standard `AtLeast` and `AtMost`.
+#[test]
+fn calls_constraint_functions_in_bodies() {
+    run_program("constraint_calls");
+}
+
 /// Fields named with C's own words, names ending in `_` and names with
 /// letters past ASCII, beside the names they used to share a C name with.
 #[test]
@@ -7530,7 +7538,7 @@ fn checks_a_lambdas_signature_constraints() {
         "{program}"
     );
 
-    let lambda = function_body(&program, "void lambdas_lambda_0_0_57_24(");
+    let lambda = function_body(&program, "void lambdas_lambda_0_0_58_24(");
     let check = lambda.find("croft_check_lambdas_Step(p_n);").expect(lambda);
     let multiply = lambda
         .find("(*out) = ((croft_int) p_n * 20000000L);")

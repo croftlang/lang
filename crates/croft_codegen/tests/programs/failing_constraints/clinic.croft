@@ -6,10 +6,12 @@ error WrongAnswer
 error Overdosed
 error OddDose
 
-constraint Overdose(mg: Int, max: Int) {
+@constraint
+fn Overdose(mg: Int, max: Int): Bool {
   mg <= max
 }
-constraint Even(number: Int) {
+@constraint
+fn Even(number: Int): Bool {
   number % 2 == 0
 }
 

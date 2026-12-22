@@ -15,11 +15,13 @@ const FIRST_TILE: Int = 128
 struct Tile: Int & Range(32, 191)
 
 @export
-constraint OwnTile(tile: Tile) {
+@constraint
+fn OwnTile(tile: Tile): Bool {
   tile.value >= FIRST_TILE
 }
 
-constraint Even(number: Int) {
+@constraint
+fn Even(number: Int): Bool {
   number % 2 == 0
 }
 

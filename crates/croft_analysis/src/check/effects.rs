@@ -1,6 +1,7 @@
 //! Effects: which functions may reach the outside world. Functions are pure
 //! unless marked `@io`. `main`, a target's `main`, every `@adapter` and
-//! every `@task` count as marked without saying so.
+//! every `@task` count as marked without saying so. A constraint function
+//! is always pure.
 
 use std::collections::{HashMap, HashSet};
 
@@ -113,6 +114,22 @@ impl<'a> Checker<'a> {
             }
         }
 
+        // A constraint function is never `@io`: the compiler runs it to
+        // check the values it knows, so anything it does that needs `@io`
+        // is reported as a constraint's own mistake.
+        let mut constraints = HashSet::new();
+
+        for context in self.program.contexts.values() {
+            for constraint in &context.constraints {
+                let mut found = Vec::new();
+                self.effects_in(&constraint.body, &HashMap::new(), &mut found);
+
+                let key = (context.name.name.clone(), constraint.name.name.clone());
+                constraints.insert(key.clone());
+                effects.insert(key, (found, false));
+            }
+        }
+
         let needs = needs_io(&effects);
         let mut messages = Vec::new();
 
@@ -140,33 +157,36 @@ impl<'a> Checker<'a> {
 
             let name = &function.1;
 
-            let message = match effect {
-                Effect::Port(port) => format!("`{name}` calls `{port}`, a port, so it needs `@io`"),
-                Effect::Channel(channel) => {
-                    format!("`{name}` uses `{channel}`, a channel, so it needs `@io`")
-                }
-                Effect::Reads(value) => {
-                    format!("`{name}` reads `{value}`, a module's `let mut`, so it needs `@io`")
-                }
-                Effect::Changes(value) => {
-                    format!("`{name}` changes `{value}`, a module's `let mut`, so it needs `@io`")
-                }
-                Effect::Spawn => format!("`{name}` starts a task with `spawn`, so it needs `@io`"),
+            let did = match effect {
+                Effect::Port(port) => format!("calls `{port}`, a port"),
+                Effect::Channel(channel) => format!("uses `{channel}`, a channel"),
+                Effect::Reads(value) => format!("reads `{value}`, a module's `let mut`"),
+                Effect::Changes(value) => format!("changes `{value}`, a module's `let mut`"),
+                Effect::Spawn => "starts a task with `spawn`".to_string(),
                 // Already read as `CallsIo` or dropped above.
                 Effect::CallsNext => continue,
-                Effect::CallsIo(signature) => format!(
-                    "`{name}` calls through a `{signature}`, which is `@io`, so it needs `@io`"
-                ),
+                Effect::CallsIo(signature) => {
+                    format!("calls through a `{signature}`, which is `@io`")
+                }
                 Effect::Calls(callee) => {
                     let key = (callee.context.clone(), callee.name.clone());
                     let marked = effects.get(&key).is_some_and(|(_, marked)| *marked);
                     let what = if marked { "is" } else { "needs" };
 
-                    format!(
-                        "`{name}` calls `{}`, which {what} `@io`, so it needs `@io` too",
-                        callee.name
-                    )
+                    format!("calls `{}`, which {what} `@io`", callee.name)
                 }
+            };
+
+            let message = if constraints.contains(function) {
+                format!(
+                    "constraint function `{name}` {did}, but a constraint can't be `@io`: the \
+                     compiler runs it to check the values it already knows, so its body must \
+                     be pure"
+                )
+            } else if matches!(effect, Effect::Calls(_)) {
+                format!("`{name}` {did}, so it needs `@io` too")
+            } else {
+                format!("`{name}` {did}, so it needs `@io`")
             };
 
             messages.push((message, *span));

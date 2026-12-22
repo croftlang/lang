@@ -8,7 +8,8 @@ import { arguments } from std.console
 @port
 fn fill(column: Int & Range(0, 39), width: Int & Range(1, 40) & AtMost(40 - column)): Int
 
-constraint Ordered(span: Span) {
+@constraint
+fn Ordered(span: Span): Bool {
   span.low <= span.high
 }
 

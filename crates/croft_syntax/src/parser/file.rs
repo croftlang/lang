@@ -15,7 +15,15 @@ use crate::span::Diagnostic;
 use crate::token::TokenKind;
 
 /// Every decorator Croft knows.
-const DECORATORS: [&str; 6] = ["export", "extern", "port", "adapter", "task", "io"];
+const DECORATORS: [&str; 7] = [
+    "export",
+    "extern",
+    "port",
+    "adapter",
+    "task",
+    "io",
+    "constraint",
+];
 
 /// The decorators that say what a function is. A function has at most one.
 const FUNCTION_KINDS: [&str; 3] = ["port", "adapter", "task"];
@@ -119,6 +127,11 @@ impl Parser {
 
         // `channel`, `error` and `signature` are only special here, so a
         // program can still name a value `channel`, `error` or `signature`.
+        // `constraint` is only read here to say what replaced it.
+        if self.check_word("constraint") && named {
+            return Err(self.old_constraint());
+        }
+
         let item = if self.check_word("channel") && named {
             ContextItem::Channel(self.parse_channel()?)
         } else if self.check_word("error") && named {
@@ -130,7 +143,12 @@ impl Parser {
         };
 
         if !matches!(item, ContextItem::Function(_) | ContextItem::Signature(_)) {
-            if let Some(decorator) = decorators.iter().find(|d| d.name.name != "export") {
+            let allowed = |d: &&Decorator| {
+                d.name.name == "export"
+                    || (d.name.name == "constraint" && matches!(item, ContextItem::Constraint(_)))
+            };
+
+            if let Some(decorator) = decorators.iter().find(|d| !allowed(d)) {
                 let message = format!("`@{}` goes on a `fn`", decorator.name.name);
                 return Err(Diagnostic::new(message, decorator.name.span));
             }
@@ -178,8 +196,10 @@ impl Parser {
             Keyword::Struct => ContextItem::Value(self.parse_value()?),
             Keyword::Enum => ContextItem::Enum(self.parse_enum()?),
             Keyword::Const => ContextItem::Const(self.parse_const()?),
-            Keyword::Constraint => ContextItem::Constraint(self.parse_constraint()?),
             Keyword::Let => ContextItem::Const(self.parse_module_let()?),
+            Keyword::Fn if decorators.iter().any(|d| d.name.name == "constraint") => {
+                ContextItem::Constraint(self.parse_constraint_function(module, decorators)?)
+            }
             Keyword::Fn => self.parse_decorated_function(module, decorators)?,
             _ => {
                 return Err(self
@@ -256,7 +276,7 @@ impl Parser {
             if !DECORATORS.contains(&name.name.as_str()) {
                 let message = format!(
                     "there's no decorator `@{}`: they're `@export`, `@extern`, `@port`, \
-                     `@adapter(...)`, `@task` and `@io`",
+                     `@adapter(...)`, `@task`, `@io` and `@constraint`",
                     name.name
                 );
 
@@ -343,6 +363,22 @@ impl Parser {
         );
 
         Diagnostic::new(message, at)
+    }
+
+    /// The error for the old `constraint Even(n: Int) { ... }`, at its
+    /// `constraint`, showing the `@constraint fn` line that replaced it with
+    /// the constraint's own name and parameters, read from the tokens.
+    fn old_constraint(&self) -> Diagnostic {
+        let written = (self.signature_text(self.position + 1))
+            .map(|text| parameters_only(&text))
+            .unwrap_or_else(|| "Even(n: Int)".to_string());
+
+        let message = format!(
+            "`constraint` was removed from Croft: a constraint is a function the checker \
+             calls, so write `@constraint fn {written}: Bool {{ ... }}`"
+        );
+
+        Diagnostic::new(message, self.span())
     }
 
     /// A function's signature as written from token `start`, its name, up
@@ -608,6 +644,26 @@ fn declared_name(item: &ContextItem) -> Option<&Identifier> {
     };
 
     Some(name)
+}
+
+/// A signature's text up to the bracket that closes its parameters, so
+/// `Even(n: Int) = n % 2 == 0` is `Even(n: Int)`.
+fn parameters_only(text: &str) -> String {
+    let mut depth = 0;
+
+    for (index, c) in text.char_indices() {
+        match c {
+            '(' | '[' | '<' => depth += 1,
+            ')' | ']' | '>' => depth -= 1,
+            _ => {}
+        }
+
+        if c == ')' && depth == 0 {
+            return text[..=index].to_string();
+        }
+    }
+
+    text.to_string()
 }
 
 /// Whether `name` can name a module: lowercase letters, digits and

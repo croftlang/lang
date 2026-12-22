@@ -429,7 +429,8 @@ fn a_built_in_constraint_or_function_says_what_it_does() {
 
     let hover = hover_at(state, &path, "body: List<Position> & Length", "Length");
     assert!(
-        hover.contains("constraint Length(items: String or List<T>, low: Int, high: Int)"),
+        hover
+            .contains("@constraint fn Length(items: String or List<T>, low: Int, high: Int): Bool"),
         "{hover}"
     );
     assert!(
@@ -440,7 +441,7 @@ fn a_built_in_constraint_or_function_says_what_it_does() {
 
     let hover = hover_at(state, &path, "growing: Int & Range(0, 9)", "Range");
     assert!(
-        hover.contains("constraint Range(number: Number, low: Number, high: Number)"),
+        hover.contains("@constraint fn Range(number: Number, low: Number, high: Number): Bool"),
         "{hover}"
     );
 
@@ -1177,13 +1178,51 @@ fn pills(/* each day */ days: Int): Int { days * MOST }
     assert!(hover.contains("Pills and beds."), "{hover}");
 }
 
+/// A constraint function's hover shows its decorator and says it's a
+/// constraint function, where it's used in a type and where a body calls it.
+#[test]
+fn hover_shows_a_constraint_function() {
+    let source = "module stock
+
+// At least `low`.
+@export
+@constraint
+fn AtLeast(value: Int, low: Int): Bool {
+  value >= low
+}
+
+fn restock(count: Int & AtLeast(1)): Bool {
+  AtLeast(count, 10)
+}
+";
+
+    let (session, folder) = scratch("constraint-function", &[("stock.croft", source)]);
+    let path = folder.0.join("stock.croft");
+    let state = session.project_for(&path).expect("checked");
+    assert!(state.diagnostics.is_empty(), "{:?}", state.diagnostics);
+
+    for line in ["count: Int & AtLeast(1)", "AtLeast(count, 10)"] {
+        let hover = hover_at(state, &path, line, "AtLeast");
+
+        assert!(
+            hover.starts_with("```croft\n@constraint\nfn AtLeast(value: Int, low: Int): Bool\n```"),
+            "{hover}"
+        );
+        assert!(hover.contains("At least `low`."), "{hover}");
+        assert!(
+            hover.contains("*A constraint function in `stock`*"),
+            "{hover}"
+        );
+    }
+}
+
 /// A named argument to a constraint shows the parameter it gives a value
 /// for: a declared constraint's as declared, and `Range`'s from the compiler.
 #[test]
 fn a_named_argument_to_a_constraint_shows_its_parameter() {
     let source = "module stock
 
-constraint Between(number: Int, low: Int, high: Int) { number >= low && number <= high }
+@constraint fn Between(number: Int, low: Int, high: Int): Bool { number >= low && number <= high }
 
 struct Shelf {
     count: Int & Between(high: 9, low: 1)
@@ -1414,7 +1453,7 @@ fn port_operations_and_parameters_where_they_are_declared() {
 /// parameter and goes to it.
 #[test]
 fn calls_from_and_contract_names_show_what_they_name() {
-    let clinic = "module clinic\n\n    error Overdosed\n    constraint Overdose(mg: Int, most: Int) { mg <= most }\n\n    @export\n    fn give(mg: Int & Overdose(4000) or Overdosed): Result<Int, Overdosed> { mg }\n";
+    let clinic = "module clinic\n\n    error Overdosed\n    @constraint fn Overdose(mg: Int, most: Int): Bool { mg <= most }\n\n    @export\n    fn give(mg: Int & Overdose(4000) or Overdosed): Result<Int, Overdosed> { mg }\n";
     let source =
         "module ward\n import { FileError } from std.files\n@io\nfn run(): Unit {\n   Unit\n} \n";
 

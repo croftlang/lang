@@ -8,8 +8,8 @@ use super::{assert_error, errors};
 fn clinic(extra: &str) -> String {
     format!(
         "module clinic\n\
-         constraint Short(text: String) {{ text.length() < 10 }}\n\
-         constraint Overdose(mg: Int, max: Int) {{ mg <= max }}\n\
+         @constraint fn Short(text: String): Bool {{ text.length() < 10 }}\n\
+         @constraint fn Overdose(mg: Int, max: Int): Bool {{ mg <= max }}\n\
          struct PatientId: Int\n\
          struct Patient {{ id: PatientId }}\n\
          {extra}\n"
@@ -93,7 +93,7 @@ fn an_invariant_checks_the_value_it_is_declared_in() {
     assert_error(&source, &short_on("a `Dose`"));
 
     let source = clinic(
-        "constraint Ordered(dose: Dose) { dose.low <= dose.high }\n\
+        "@constraint fn Ordered(dose: Dose): Bool { dose.low <= dose.high }\n\
          struct Dose {\n low: Int\n high: Int\n}\n\
          struct BedId: Int\n\
          struct Bed {\n id: BedId\n invariant Ordered\n}",
@@ -108,7 +108,7 @@ fn an_invariant_checks_the_value_it_is_declared_in() {
 #[test]
 fn a_constraint_that_takes_several_types_takes_any_of_them() {
     let source = clinic(
-        "constraint Fits(items: String or List<T>) { items.length() < 10 }\n\
+        "@constraint fn Fits(items: String or List<T>): Bool { items.length() < 10 }\n\
          fn show(names: List<Int> & Fits, name: String & Fits): Int { 1 }",
     );
 

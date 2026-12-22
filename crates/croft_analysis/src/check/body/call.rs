@@ -211,6 +211,16 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                     Type::Unknown
                 }
             },
+            SymbolKind::Port if matches!(self.kind, super::BodyKind::Constraint) => {
+                let message = format!(
+                    "`{name}` is a port, and a constraint function can't call one: the \
+                     compiler runs a constraint to check the values it already knows, so its \
+                     body must be pure"
+                );
+
+                self.error(message, span);
+                Type::Unknown
+            }
             kind => {
                 self.error(
                     format!("`{name}` is {}, so it can't be called", kind.describe()),

@@ -1,4 +1,4 @@
-//! Functions, service operations and constraints.
+//! Functions, service operations and constraint functions.
 
 use croft_syntax::ast::{ConstraintDecl, FunctionDecl, FunctionKind};
 
@@ -43,7 +43,7 @@ impl<'a> Checker<'a> {
     pub(super) fn check_constraint(&mut self, scope: &Scope<'a>, constraint: &ConstraintDecl) {
         if constraint.parameters.is_empty() {
             let message = format!(
-                "constraint `{}` needs the value it checks as its first parameter",
+                "constraint function `{}` needs the value it checks as its first parameter",
                 constraint.name.name
             );
 

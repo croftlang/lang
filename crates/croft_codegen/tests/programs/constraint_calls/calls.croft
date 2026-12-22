@@ -1,0 +1,49 @@
+// Constraint functions called in bodies as plain `Bool` functions, beside
+// the same constraints used in types. Each value comes from the program's
+// arguments, so it's only known while running and every call is made.
+module calls
+
+import { arguments } from std.console
+import { AtLeast, AtMost } from std.numbers
+
+error WrongAnswer
+
+// One line that fits a C `int`, written into each place that tests it.
+@constraint
+fn Even(number: Int): Bool {
+  number % 2 == 0
+}
+
+// More than one line, so it's a function of its own.
+@constraint
+fn Short(text: String, most: Int): Bool {
+  let length = text.length()
+  length <= most
+}
+
+fn check(holds: Bool): Result<Unit, WrongAnswer> {
+  if holds {
+    Ok(Unit)
+  }
+
+  Err(WrongAnswer)
+}
+
+fn halve(number: Int & Even): Int {
+  number / 2
+}
+
+@io
+fn run(): Result<Unit, WrongAnswer> {
+  let count = arguments().length()
+  let four = count + 4
+  let five = count + 5
+  let name = "Ada" + "{count}"
+
+  check(Even(four))?
+  check(!Even(five))?
+  check(Even(number: four) && halve(four) == 2)?
+  check(AtLeast(five, 5) && !AtLeast(four, 5))?
+  check(AtMost(value: four, high: 4))?
+  check(Short(name, 4) && !Short(name, 3))
+}

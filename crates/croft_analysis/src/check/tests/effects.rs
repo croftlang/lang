@@ -261,7 +261,7 @@ fn calls_a_port_inside_a_constraints_arguments() {
                     }\n\
                     most + total\n\
                     }\n\
-                    constraint AtLeast(number: Int, low: Int) { number >= low }";
+                    @constraint fn AtLeast(number: Int, low: Int): Bool { number >= low }";
 
     assert_eq!(errors(&game(function)), Vec::<String>::new());
 }

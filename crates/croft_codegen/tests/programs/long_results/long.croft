@@ -14,7 +14,8 @@ import { arguments, print } from std.console
 @port
 fn echo(text: String & Length(0, 100)): String & Length(0, 32)
 
-constraint Shouting(text: String) {
+@constraint
+fn Shouting(text: String): Bool {
   text == text.to_upper()
 }
 

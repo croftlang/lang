@@ -1,5 +1,5 @@
-//! Naming conventions: types in PascalCase, functions and fields in snake_case and
-//! constants in UPPER_SNAKE_CASE.
+//! Naming conventions: types and constraint functions in PascalCase, other
+//! functions and fields in snake_case and constants in UPPER_SNAKE_CASE.
 
 use croft_syntax::ast::{Field, Identifier, RecordDecl};
 
@@ -100,10 +100,18 @@ impl<'a> Checker<'a> {
             self.expect_case(&channel.name, Case::Snake, "channel");
         }
 
-        let pascal = (context.constraints.iter()).map(|c| (&c.name, "constraint"));
+        // A constraint function is named like a type, since it's written in
+        // types beside the built-in `Range` and `Length`.
+        for constraint in &context.constraints {
+            if !is_pascal_case(&constraint.name.name) {
+                let message = format!(
+                    "constraint function `{}` should be written in PascalCase, since it's used \
+                     in types beside `Range` and `Length`",
+                    constraint.name.name
+                );
 
-        for (name, what) in pascal.collect::<Vec<_>>() {
-            self.expect_case(name, Case::Pascal, what);
+                self.error(message, constraint.name.span);
+            }
         }
 
         let functions = (context.functions.iter())

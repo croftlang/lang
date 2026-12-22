@@ -178,7 +178,7 @@ fn a_call_through_a_value_from_anywhere_reaches_every_function_given_as_it() {
 #[test]
 fn a_signatures_constraint_arguments_are_checked() {
     let source = shipping(
-        "constraint AtLeast(number: Int, least: Int) { number >= least }\n\
+        "@constraint fn AtLeast(number: Int, least: Int): Bool { number >= least }\n\
          signature Leg(start: Int, end: Int & AtLeast(\"start\")): Int",
     );
 

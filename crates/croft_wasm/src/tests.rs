@@ -42,7 +42,7 @@ const FETCH_MANIFEST: &str = "[package]\nname = \"fetch\"\n\n[target.test]\nmain
 /// A program that breaks a constraint at line 11.
 const CLINIC: &str = r#"module clinic
 // Never more than can safely be given at once.
-constraint Overdose(mg: Int, max: Int) { mg <= max }
+@constraint fn Overdose(mg: Int, max: Int): Bool { mg <= max }
 
 fn give(mg: Int & Overdose(4000)): Int { mg }
 

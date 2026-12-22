@@ -37,7 +37,7 @@ fn checks_constraint_arguments() {
     assert_error(&source, "`Range` takes 2 arguments here, found 1");
 
     let source = dungeon(
-        "constraint Wide(width: Int, low: Int) { width > low }\nstruct Door { width: Int & Wide }",
+        "@constraint fn Wide(width: Int, low: Int): Bool { width > low }\nstruct Door { width: Int & Wide }",
     );
 
     assert_error(&source, "`Wide` takes 1 argument here, found 0");
@@ -48,7 +48,7 @@ fn checks_constraint_arguments() {
 fn checks_a_structs_invariant_has_no_error() {
     let value = |invariant: &str| {
         dungeon(&format!(
-            "constraint Ordered(span: Span) {{ span.low <= span.high }}\n\
+            "@constraint fn Ordered(span: Span): Bool {{ span.low <= span.high }}\n\
              error Unordered {{}}\n\
              struct Span {{\n low: Int\n high: Int\n {invariant}\n}}"
         ))

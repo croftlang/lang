@@ -18,6 +18,29 @@ fn indents_by_the_braces_a_line_is_inside() {
     assert_eq!(formatted(source), expected);
 }
 
+/// A constraint function is laid out as any other function, its body a code
+/// block, and the old `constraint` declaration is refused with the parser's
+/// error.
+#[test]
+fn lays_out_a_constraint_function() {
+    let source = "module numbers\n@export\n@constraint\nfn Between(value:Int,low:Int,high:Int):Bool{\nlet above = value>=low\nif !above {\nfalse\n}\nvalue<=high\n}\n";
+
+    let expected = "module numbers\n@export\n@constraint\nfn Between(value: Int, low: Int, high: Int): Bool {\n  let above = value >= low\n\n  if !above {\n    false\n  }\n\n  value <= high\n}\n";
+
+    assert_eq!(formatted(source), expected);
+    assert_eq!(formatted(expected), expected);
+
+    let old = format_source("module numbers\nconstraint Even(n: Int) { n % 2 == 0 }\n");
+    let error = old.expect_err("the old form doesn't format");
+    assert!(
+        error
+            .message
+            .starts_with("`constraint` was removed from Croft"),
+        "{}",
+        error.message
+    );
+}
+
 #[test]
 fn spaces_words_operators_and_punctuation() {
     let source = "module a\nfn f( a :Int,b:Int ):Int{\nlet x=a+b*-1\nlet y = ! ( x>0 ) && x != 2\nlist . length ( )?\n}\n";

@@ -157,7 +157,7 @@ pub(crate) fn lay_out(source: &str, tokenized: &TokenizedSource) -> String {
 
 /// Whether the line, which ends with `{`, opens a code block: after `=` or
 /// `->` (a body, a lambda's or a `match` arm's block), on a line starting
-/// with `if` or `loop`, or on a line declaring a `fn` or a `constraint`. A
+/// with `if` or `loop`, or on a line declaring a `fn`. A
 /// `match` block, a struct's fields, a struct made with braces and a copy
 /// (`{ ..x }`) aren't code blocks.
 fn opens_code_block(tokens: &[Token], line: &SourceLine) -> bool {
@@ -193,12 +193,9 @@ fn opens_code_block(tokens: &[Token], line: &SourceLine) -> bool {
         return true;
     }
 
-    before.iter().any(|index| {
-        matches!(
-            tokens[*index].kind,
-            TokenKind::Keyword(Keyword::Fn | Keyword::Constraint)
-        )
-    })
+    before
+        .iter()
+        .any(|index| matches!(tokens[*index].kind, TokenKind::Keyword(Keyword::Fn)))
 }
 
 /// For each line, whether it needs a blank line above it because a

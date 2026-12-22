@@ -13,7 +13,8 @@ import { arguments, print } from std.console
 @port
 fn log_weigh(text: String): Int
 
-constraint Wide(text: String) {
+@constraint
+fn Wide(text: String): Bool {
   text.length() * 60000000 > 0
 }
 

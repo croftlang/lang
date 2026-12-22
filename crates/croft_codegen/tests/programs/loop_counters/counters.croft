@@ -6,11 +6,13 @@ import { arguments } from std.console
 
 error WrongAnswer
 
-constraint Even(number: Int) {
+@constraint
+fn Even(number: Int): Bool {
   number % 2 == 0
 }
 
-constraint AtLeast(number: Int, low: Int) {
+@constraint
+fn AtLeast(number: Int, low: Int): Bool {
   number >= low
 }
 
