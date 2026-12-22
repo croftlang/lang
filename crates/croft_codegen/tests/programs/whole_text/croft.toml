@@ -3,3 +3,8 @@ name = "whole_text"
 
 [target.test]
 main = "digits.run"
+
+# Built for speed, so its strings are built in quicker, bigger C.
+[target.fast]
+main = "digits.run"
+optimise = "speed"

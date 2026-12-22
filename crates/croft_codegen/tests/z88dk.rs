@@ -541,15 +541,23 @@ fn checks_a_lambdas_signature_constraints_where_int_has_16_bits() {
 
 /// A whole number whose `Range` fits 16 bits is turned into text in an
 /// `unsigned int`, and any other in 32 bits, giving the same text where
-/// `int` has 16 bits as on the desktop.
+/// `int` has 16 bits as on the desktop, both as the `test` target builds
+/// strings and as the `fast` target, built for speed, does.
 #[test]
 fn turns_whole_numbers_into_text_where_int_has_16_bits() {
     runs_cases_as_on_the_desktop("whole_text", &WHOLE_TEXT);
+    runs_target_cases_as_on_the_desktop("whole_text", "fast", &WHOLE_TEXT);
 }
 
 /// Runs each case of the program `name`, with its `test` target, on z88dk
 /// and on the desktop, and expects the same from both.
 fn runs_cases_as_on_the_desktop(name: &str, cases: &[&str]) {
+    runs_target_cases_as_on_the_desktop(name, "test", cases);
+}
+
+/// Runs each case of the program `name`, with `target`, on z88dk and on the
+/// desktop, and expects the same from both.
+fn runs_target_cases_as_on_the_desktop(name: &str, target: &str, cases: &[&str]) {
     if !has_c_compiler() || !has_z88dk() {
         eprintln!("skipping: no C compiler, or no docker with the {IMAGE} image");
         return;
@@ -559,7 +567,6 @@ fn runs_cases_as_on_the_desktop(name: &str, cases: &[&str]) {
         .join("tests/programs")
         .join(name);
 
-    let target = "test";
     let desktop = generate(&source, target, &format!("{name}_{target}_desktop"));
     let z80 = generate_for_z80(&source, target, &format!("{name}_{target}_z88dk"));
 

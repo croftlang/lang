@@ -65,4 +65,9 @@ fn run(): Unit {
     }
     print(shown)
   }
+  if operation == "mixed" {
+    let kept: Int & Range(-32767, 32767) = a
+    let name = given.get(2).unwrap_or("you")
+    print("{kept} to {name}, {kept % 100 + 1} left   !")
+  }
 }

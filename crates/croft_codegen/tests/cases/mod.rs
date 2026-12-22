@@ -343,7 +343,7 @@ pub const LAMBDA_RANGES: [&str; 18] = [
 
 /// The cases of the `whole_text` program, the same as its desktop test in
 /// run.rs runs.
-pub const WHOLE_TEXT: [&str; 29] = [
+pub const WHOLE_TEXT: [&str; 33] = [
     "natural 0",
     "natural 9",
     "natural 10",
@@ -373,4 +373,8 @@ pub const WHOLE_TEXT: [&str; 29] = [
     "padded 65535",
     "count 7",
     "count 1234",
+    "mixed 0",
+    "mixed -32767 me",
+    "mixed 32767 them",
+    "mixed 5",
 ];

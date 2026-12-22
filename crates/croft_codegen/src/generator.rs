@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 
 use croft_analysis::symbols::{split_name, SymbolKind};
 use croft_analysis::types::Resolved;
-use croft_analysis::{Facts, Model, Program, Type};
+use croft_analysis::{Facts, Model, Optimise, Program, Type};
 
 use crate::program::inference::{Inferred, Seen};
 use crate::program::natives::NativeCall;
@@ -29,6 +29,10 @@ pub struct Generator<'a> {
     /// Whether a failure prints a short code in place of its message: the
     /// target's `error_short_codes`.
     pub(crate) error_short_codes: bool,
+    /// Whether the target's `optimise` is `"speed"`, so a string with
+    /// values put in it is built in quicker, bigger C: literal parts and
+    /// 16-bit numbers go straight onto its end, with no string of their own.
+    pub(crate) for_speed: bool,
     /// Which adapter fills each port on this target.
     pub(crate) bindings: HashMap<Resolved, Resolved>,
     /// What runs first: the operation the target's `main` names.
@@ -239,6 +243,7 @@ impl<'a> Generator<'a> {
             facts: &program.facts,
             target: target.to_string(),
             error_short_codes: target_config.error_short_codes,
+            for_speed: target_config.optimise == Some(Optimise::Speed),
             bindings,
             start,
             sizes,

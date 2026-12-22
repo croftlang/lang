@@ -85,6 +85,11 @@ typedef struct {
 #define CROFT_VIEW(s) croft_string_view_from((s).text, (s).length)
 #define CROFT_OUT(s) (s).text, &(s).length, (croft_length) sizeof ((s).text)
 
+/* Where a runtime function adds characters onto the end of the string s:
+   its characters and its length. The function doesn't check for room, so
+   codegen only gives it a string that has room for the most it can add. */
+#define CROFT_END(s) (s).text, &(s).length
+
 #ifndef CROFT_BYTES_CAPACITY
 #define CROFT_BYTES_CAPACITY 64
 #endif
@@ -234,6 +239,9 @@ int croft_string_compare(croft_string_view a, croft_string_view b);
 void croft_int_to_string(croft_int value, char *out, croft_length *length, croft_length capacity);
 void croft_u16_to_string(unsigned int value, char *out, croft_length *length, croft_length capacity);
 void croft_i16_to_string(int value, char *out, croft_length *length, croft_length capacity);
+void croft_string_add(const char *text, croft_length count, char *out, croft_length *length);
+void croft_u16_append(unsigned int value, char *out, croft_length *length);
+void croft_i16_append(int value, char *out, croft_length *length);
 croft_bool croft_string_code_at(croft_string_view text, croft_int index, croft_int *out);
 void croft_string_from_code(croft_int code, char *out, croft_length *length, croft_length capacity);
 void croft_int_to_hex(croft_int value, char *out, croft_length *length, croft_length capacity);
