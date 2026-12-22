@@ -2,158 +2,176 @@
 A name before `{` in an `if` condition ends the condition
 ================================================================================
 
-context A
-fn f() = {
+fn f() {
     if pressed == Quit { break }
 }
 
 --------------------------------------------------------------------------------
 
 (source_file
-  (context_declaration
-    (type_identifier)
-    (function_declaration
-      (identifier)
-      (parameters)
-      (block
-        (if_expression
-          (binary_expression
-            (identifier)
-            (identifier))
-          (block
-            (break_expression)))))))
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (if_expression
+        (binary_expression
+          (identifier)
+          (identifier))
+        (block
+          (break_expression))))))
 
 ================================================================================
-A record literal after `let`
+A struct literal after `let`
 ================================================================================
 
-context A
-fn f() = {
+fn f() {
     let p = Position { x: 0, y: 0 }
 }
 
 --------------------------------------------------------------------------------
 
 (source_file
-  (context_declaration
-    (type_identifier)
-    (function_declaration
-      (identifier)
-      (parameters)
-      (block
-        (let_statement
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (let_statement
+        (identifier)
+        (record_expression
           (identifier)
-          (record_expression
-            (identifier)
-            (field_values
-              (field_value
-                (field_identifier)
-                (integer))
-              (field_value
-                (field_identifier)
-                (integer)))))))))
-
-================================================================================
-A `?` after an issue target applies to the issue
-================================================================================
-
-context A
-fn f() = issue Move(direction: d) on room?
-
---------------------------------------------------------------------------------
-
-(source_file
-  (context_declaration
-    (type_identifier)
-    (function_declaration
-      (identifier)
-      (parameters)
-      (try_expression
-        (issue_expression
-          (identifier)
-          (arguments
-            (named_argument
-              (identifier)
-              (identifier)))
-          (identifier))))))
+          (field_values
+            (field_value
+              (field_identifier)
+              (integer))
+            (field_value
+              (field_identifier)
+              (integer))))))))
 
 ================================================================================
 Bit operators bind tighter than comparisons
 ================================================================================
 
-context A
 const X: Bool = bits & FIRE != 0
 
 --------------------------------------------------------------------------------
 
 (source_file
-  (context_declaration
-    (type_identifier)
-    (const_declaration
-      (identifier)
-      (type
-        (type_identifier))
+  (const_declaration
+    (identifier)
+    (type
+      (type_identifier))
+    (binary_expression
       (binary_expression
-        (binary_expression
-          (identifier)
-          (identifier))
-        (integer)))))
+        (identifier)
+        (identifier))
+      (integer))))
 
 ================================================================================
-A comma after a constraint can start the next parameter
+`&` after a type adds a constraint, and in a value it's a bit operator
 ================================================================================
 
-context A
-command Attack(damage: Int where Range(1, 20), each_one: Int)
+const LOW: Int & Range(0, 15) = BITS & 0x0F
+fn f(mask: Int & Range(0, 255)): Int & Range(0, 15) { mask & 0x0F }
 
 --------------------------------------------------------------------------------
 
 (source_file
-  (context_declaration
-    (type_identifier)
-    (function_declaration
+  (const_declaration
+    (identifier)
+    (type
+      (type_identifier))
+    (constraints
+      (constraint_use
+        (path
+          (identifier))
+        (arguments
+          (integer)
+          (integer))))
+    (binary_expression
       (identifier)
-      (parameters
-        (parameter
-          (identifier)
-          (type
-            (type_identifier))
-          (where_clause
-            (constraint_use
-              (path
-                (identifier))
-              (arguments
-                (integer)
-                (integer)))))
-        (parameter
-          (identifier)
-          (type
-            (type_identifier)))))))
+      (integer)))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type
+          (type_identifier))
+        (constraints
+          (constraint_use
+            (path
+              (identifier))
+            (arguments
+              (integer)
+              (integer))))))
+    (type
+      (type_identifier))
+    (constraints
+      (constraint_use
+        (path
+          (identifier))
+        (arguments
+          (integer)
+          (integer))))
+    (block
+      (binary_expression
+        (identifier)
+        (integer)))))
+
+================================================================================
+A comma after a constraint starts the next parameter
+================================================================================
+
+fn attack(damage: Int & Range(1, 20), each_one: Int) { Unit }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type
+          (type_identifier))
+        (constraints
+          (constraint_use
+            (path
+              (identifier))
+            (arguments
+              (integer)
+              (integer)))))
+      (parameter
+        (identifier)
+        (type
+          (type_identifier))))
+    (block
+      (identifier))))
 
 ================================================================================
 Keywords as names
 ================================================================================
 
-context A
-fn message(error: GameError): String = match error {
-    NotFound -> score.value
-    _ -> Score { value: 3 }
+fn message(error: GameError): String {
+    match error {
+        NotFound -> score.value
+        _ -> Score { value: 3, struct: 1 }
+    }
 }
 
 --------------------------------------------------------------------------------
 
 (source_file
-  (context_declaration
-    (type_identifier)
-    (function_declaration
-      (identifier)
-      (parameters
-        (parameter
-          (identifier)
-          (type
-            (type_identifier))))
-      (type
-        (type_identifier))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type
+          (type_identifier))))
+    (type
+      (type_identifier))
+    (block
       (match_expression
         (identifier)
         (match_arm
@@ -172,86 +190,128 @@ fn message(error: GameError): String = match error {
             (field_values
               (field_value
                 (field_identifier)
+                (integer))
+              (field_value
+                (field_identifier)
                 (integer)))))))))
 
 ================================================================================
 Constraints on a `let` end before its `=`
 ================================================================================
 
-context A
-service S
-
-fn run(): Int = {
-    let items: List<Int> where Length(0, 200), each Positive = []
-    let left where Range(0, 9) = 3
+fn run(): Int {
+    let items: List<Int & Positive> & Length(0, 200) = []
+    let left: Int & Range(0, 9) = 3
     items.length()
 }
 
 --------------------------------------------------------------------------------
 
 (source_file
-  (context_declaration
-    (type_identifier)
-    (service_declaration
-      (type_identifier)
-      (function_declaration
+  (function_declaration
+    (identifier)
+    (parameters)
+    (type
+      (type_identifier))
+    (block
+      (let_statement
         (identifier)
-        (parameters)
+        (type
+          (type_identifier)
+          (type_arguments
+            (type
+              (type_identifier))
+            (constraints
+              (constraint_use
+                (path
+                  (identifier))))))
+        (constraints
+          (constraint_use
+            (path
+              (identifier))
+            (arguments
+              (integer)
+              (integer))))
+        (list_expression))
+      (let_statement
+        (identifier)
         (type
           (type_identifier))
-        (block
-          (let_statement
-            (identifier)
-            (type
-              (type_identifier)
-              (type_arguments
-                (type
-                  (type_identifier))))
-            (where_clause
-              (constraint_use
-                (path
-                  (identifier))
-                (arguments
-                  (integer)
-                  (integer)))
-              (constraint_use
-                (path
-                  (identifier))))
-            (list_expression))
-          (let_statement
-            (identifier)
-            (where_clause
-              (constraint_use
-                (path
-                  (identifier))
-                (arguments
-                  (integer)
-                  (integer))))
-            (integer))
-          (call_expression
-            (field_expression
-              (identifier)
-              (field_identifier))
-            (arguments)))))))
+        (constraints
+          (constraint_use
+            (path
+              (identifier))
+            (arguments
+              (integer)
+              (integer))))
+        (integer))
+      (call_expression
+        (field_expression
+          (identifier)
+          (field_identifier))
+        (arguments)))))
+
+================================================================================
+A block and a copy both start with `{`
+================================================================================
+
+fn f(game: Game): Game {
+    { ..game, score: 0 }
+}
+
+fn g(game: Game): Int {
+    { game.score }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type
+          (type_identifier))))
+    (type
+      (type_identifier))
+    (block
+      (copy_expression
+        (identifier)
+        (field_value
+          (field_identifier)
+          (integer)))))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type
+          (type_identifier))))
+    (type
+      (type_identifier))
+    (block
+      (block
+        (field_expression
+          (identifier)
+          (field_identifier))))))
 
 ================================================================================
 A lambda with its parameters in brackets, beside a name in brackets
 ================================================================================
 
-context A
-fn f(): Int = items.fold((start), (total, item) -> total + item)
-fn g(): List<Int> = items.map((item) * 2)
+fn f(): Int { items.fold((start), (total, item) -> total + item) }
+fn g(): List<Int> { items.map((item) * 2) }
 
 --------------------------------------------------------------------------------
 
 (source_file
-  (context_declaration
-    (type_identifier)
-    (function_declaration
-      (identifier)
-      (parameters)
-      (type
-        (type_identifier))
+  (function_declaration
+    (identifier)
+    (parameters)
+    (type
+      (type_identifier))
+    (block
       (call_expression
         (field_expression
           (identifier)
@@ -264,15 +324,16 @@ fn g(): List<Int> = items.map((item) * 2)
             (identifier)
             (binary_expression
               (identifier)
-              (identifier))))))
-    (function_declaration
-      (identifier)
-      (parameters)
-      (type
-        (type_identifier)
-        (type_arguments
-          (type
-            (type_identifier))))
+              (identifier)))))))
+  (function_declaration
+    (identifier)
+    (parameters)
+    (type
+      (type_identifier)
+      (type_arguments
+        (type
+          (type_identifier))))
+    (block
       (call_expression
         (field_expression
           (identifier)
@@ -288,8 +349,7 @@ A single lambda parameter in brackets
 :error
 ================================================================================
 
-context A
-fn g(): List<Int> = items.map((item) -> item * 2)
+fn g(): List<Int> { items.map((item) -> item * 2) }
 
 --------------------------------------------------------------------------------
 
@@ -299,33 +359,33 @@ fn g(): List<Int> = items.map((item) -> item * 2)
 A pattern in a pattern's brackets, or a name that binds
 ================================================================================
 
-context A
-fn code(found: Result<Int, FileError>): Int = match found {
-    Ok(n) -> n
-    Err(FileError.NotFound) -> 1
-    Err(Blocked(reason, at)) -> at
-    Err(other) -> 2
+fn code(found: Result<Int, FileError>): Int {
+    match found {
+        Ok(n) -> n
+        Err(FileError.NotFound) -> 1
+        Err(Blocked(reason, at)) -> at
+        Err(other) -> 2
+    }
 }
 
 --------------------------------------------------------------------------------
 
 (source_file
-  (context_declaration
-    (type_identifier)
-    (function_declaration
-      (identifier)
-      (parameters
-        (parameter
-          (identifier)
-          (type
-            (type_identifier)
-            (type_arguments
-              (type
-                (type_identifier))
-              (type
-                (type_identifier))))))
-      (type
-        (type_identifier))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type
+          (type_identifier)
+          (type_arguments
+            (type
+              (type_identifier))
+            (type
+              (type_identifier))))))
+    (type
+      (type_identifier))
+    (block
       (match_expression
         (identifier)
         (match_arm
@@ -364,40 +424,40 @@ fn code(found: Result<Int, FileError>): Int = match found {
 Whole numbers as patterns, alone and in brackets and braces
 ================================================================================
 
-context A
-fn code(found: Option<Int>, n: Int): Int = match found {
-    Some(0) -> match n {
-        0 -> 1
-        -1 -> 2
-        0x4F -> 3
-        _ -> 4
+fn code(found: Option<Int>, n: Int): Int {
+    match found {
+        Some(0) -> match n {
+            0 -> 1
+            -1 -> 2
+            0x4F -> 3
+            _ -> 4
+        }
+        Some(-2) -> 5
+        Err(Blocked { at: 1_000 }) -> 6
+        _ -> 7
     }
-    Some(-2) -> 5
-    Err(Blocked { at: 1_000 }) -> 6
-    _ -> 7
 }
 
 --------------------------------------------------------------------------------
 
 (source_file
-  (context_declaration
-    (type_identifier)
-    (function_declaration
-      (identifier)
-      (parameters
-        (parameter
-          (identifier)
-          (type
-            (type_identifier)
-            (type_arguments
-              (type
-                (type_identifier)))))
-        (parameter
-          (identifier)
-          (type
-            (type_identifier))))
-      (type
-        (type_identifier))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type
+          (type_identifier)
+          (type_arguments
+            (type
+              (type_identifier)))))
+      (parameter
+        (identifier)
+        (type
+          (type_identifier))))
+    (type
+      (type_identifier))
+    (block
       (match_expression
         (identifier)
         (match_arm
@@ -455,36 +515,36 @@ fn code(found: Option<Int>, n: Int): Int = match found {
 Patterns inside patterns at any depth
 ================================================================================
 
-context A
-fn code(found: Option<Result<Coin, Wrapped>>): Int = match found {
-    Some(Ok(Coins(count))) -> count
-    Some(Err(Wrapped(Inner.X))) -> 1
-    Some(other) -> 2
-    None -> 0
+fn code(found: Option<Result<Coin, Wrapped>>): Int {
+    match found {
+        Some(Ok(Coins(count))) -> count
+        Some(Err(Wrapped(Inner.X))) -> 1
+        Some(other) -> 2
+        None -> 0
+    }
 }
 
 --------------------------------------------------------------------------------
 
 (source_file
-  (context_declaration
-    (type_identifier)
-    (function_declaration
-      (identifier)
-      (parameters
-        (parameter
-          (identifier)
-          (type
-            (type_identifier)
-            (type_arguments
-              (type
-                (type_identifier)
-                (type_arguments
-                  (type
-                    (type_identifier))
-                  (type
-                    (type_identifier))))))))
-      (type
-        (type_identifier))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type
+          (type_identifier)
+          (type_arguments
+            (type
+              (type_identifier)
+              (type_arguments
+                (type
+                  (type_identifier))
+                (type
+                  (type_identifier))))))))
+    (type
+      (type_identifier))
+    (block
       (match_expression
         (identifier)
         (match_arm
@@ -527,69 +587,244 @@ fn code(found: Option<Result<Coin, Wrapped>>): Int = match found {
           (integer))))))
 
 ================================================================================
-A value named uses outside a context map
+Words Croft no longer uses are names
 ================================================================================
 
-context Shop {
-  fn count(uses: Int): Int = {
-    let more = uses + 1
-    more
-  }
+module shop
+
+fn count(event: Int, domain: Int, context: Int, export: Int): Int {
+  let command = event + domain + context + export
+  command
 }
 
 --------------------------------------------------------------------------------
 
 (source_file
-  (context_declaration
-    (type_identifier)
-    (declaration_list
-      (function_declaration
+  (module_header
+    (path
+      (identifier)))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
         (identifier)
-        (parameters
-          (parameter
-            (identifier)
-            (type
-              (type_identifier))))
         (type
-          (type_identifier))
-        (block
-          (let_statement
-            (identifier)
+          (type_identifier)))
+      (parameter
+        (identifier)
+        (type
+          (type_identifier)))
+      (parameter
+        (identifier)
+        (type
+          (type_identifier)))
+      (parameter
+        (identifier)
+        (type
+          (type_identifier))))
+    (type
+      (type_identifier))
+    (block
+      (let_statement
+        (identifier)
+        (binary_expression
+          (binary_expression
             (binary_expression
               (identifier)
-              (integer)))
-          (identifier))))))
+              (identifier))
+            (identifier))
+          (identifier)))
+      (identifier))))
+
+================================================================================
+Words Croft dropped with services and adapters are names
+================================================================================
+
+module shop
+
+fn count(service: Int, port: Int, adapter: Int, calls: Int): Int {
+  let set = service + port + adapter + calls
+  let signature = set
+  signature
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (module_header
+    (path
+      (identifier)))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type
+          (type_identifier)))
+      (parameter
+        (identifier)
+        (type
+          (type_identifier)))
+      (parameter
+        (identifier)
+        (type
+          (type_identifier)))
+      (parameter
+        (identifier)
+        (type
+          (type_identifier))))
+    (type
+      (type_identifier))
+    (block
+      (let_statement
+        (identifier)
+        (binary_expression
+          (binary_expression
+            (binary_expression
+              (identifier)
+              (identifier))
+            (identifier))
+          (identifier)))
+      (let_statement
+        (identifier)
+        (identifier))
+      (identifier))))
+
+================================================================================
+Words Croft dropped for `&`, `..` and `struct` are names
+================================================================================
+
+module shop
+
+fn count(where: Int, each: Int, with: Int, include: Int): Int {
+  let value = where + each + with + include
+  value
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (module_header
+    (path
+      (identifier)))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type
+          (type_identifier)))
+      (parameter
+        (identifier)
+        (type
+          (type_identifier)))
+      (parameter
+        (identifier)
+        (type
+          (type_identifier)))
+      (parameter
+        (identifier)
+        (type
+          (type_identifier))))
+    (type
+      (type_identifier))
+    (block
+      (let_statement
+        (identifier)
+        (binary_expression
+          (binary_expression
+            (binary_expression
+              (identifier)
+              (identifier))
+            (identifier))
+          (identifier)))
+      (identifier))))
+
+================================================================================
+A call names a bare argument only beside named ones
+================================================================================
+
+module grid
+
+fn moves(column: Int, ship: Ship): Unit {
+  place(column, row: 0)
+  sail(ship)
+  Position { column, row: 1 }
+  { ..ship, column }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (module_header
+    (path
+      (identifier)))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type
+          (type_identifier)))
+      (parameter
+        (identifier)
+        (type
+          (type_identifier))))
+    (type
+      (type_identifier))
+    (block
+      (call_expression
+        (identifier)
+        (arguments
+          (identifier)
+          (named_argument
+            (identifier)
+            (integer))))
+      (call_expression
+        (identifier)
+        (arguments
+          (identifier)))
+      (record_expression
+        (identifier)
+        (field_values
+          (field_value
+            (field_identifier))
+          (field_value
+            (field_identifier)
+            (integer))))
+      (copy_expression
+        (identifier)
+        (field_value
+          (field_identifier))))))
 
 ================================================================================
 A method that takes nothing has empty brackets, a field has none
 ================================================================================
 
-context A
-fn f(stock: Map<String, Int>, at: Pos): Bool = stock.keys().is_empty() && at.x > 0
+fn f(stock: Map<String, Int>, at: Pos): Bool { stock.keys().is_empty() && at.x > 0 }
 
 --------------------------------------------------------------------------------
 
 (source_file
-  (context_declaration
-    (type_identifier)
-    (function_declaration
-      (identifier)
-      (parameters
-        (parameter
-          (identifier)
-          (type
-            (type_identifier)
-            (type_arguments
-              (type
-                (type_identifier))
-              (type
-                (type_identifier)))))
-        (parameter
-          (identifier)
-          (type
-            (type_identifier))))
-      (type
-        (type_identifier))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type
+          (type_identifier)
+          (type_arguments
+            (type
+              (type_identifier))
+            (type
+              (type_identifier)))))
+      (parameter
+        (identifier)
+        (type
+          (type_identifier))))
+    (type
+      (type_identifier))
+    (block
       (binary_expression
         (call_expression
           (field_expression
@@ -607,89 +842,293 @@ fn f(stock: Map<String, Int>, at: Pos): Bool = stock.keys().is_empty() && at.x >
           (integer))))))
 
 ================================================================================
-A pattern that names an error's fields in braces
+A struct pattern names fields, and `..` skips the rest
 ================================================================================
 
-context Doors {
-  fn tried(): Int = match open() {
+module doors
+
+fn tried(): Int {
+  match open() {
     Err(Blocked { reason: why, at, cause: NotFound }) -> at
-    Blocked {} -> 0
+    Err(Blocked { at: Position { row: 0, .. }, .. }) -> 1
+    Booking { vehicles: 0, .. } -> 2
+    Blocked { .. } -> 3
+    Blocked -> 4
   }
 }
 
 --------------------------------------------------------------------------------
 
 (source_file
-  (context_declaration
-    (type_identifier)
-    (declaration_list
-      (function_declaration
-        (identifier)
-        (parameters)
-        (type
-          (type_identifier))
-        (match_expression
+  (module_header
+    (path
+      (identifier)))
+  (function_declaration
+    (identifier)
+    (parameters)
+    (type
+      (type_identifier))
+    (block
+      (match_expression
+        (call_expression
+          (identifier)
+          (arguments))
+        (match_arm
+          (pattern
+            (path
+              (identifier))
+            (pattern
+              (path
+                (identifier))
+              (field_patterns
+                (field_pattern
+                  (field_identifier)
+                  (binding))
+                (field_pattern
+                  (field_identifier))
+                (field_pattern
+                  (field_identifier)
+                  (binding)))))
+          (identifier))
+        (match_arm
+          (pattern
+            (path
+              (identifier))
+            (pattern
+              (path
+                (identifier))
+              (field_patterns
+                (field_pattern
+                  (field_identifier)
+                  (pattern
+                    (path
+                      (identifier))
+                    (field_patterns
+                      (field_pattern
+                        (field_identifier)
+                        (pattern
+                          (integer)))
+                      (rest_pattern))))
+                (rest_pattern))))
+          (integer))
+        (match_arm
+          (pattern
+            (path
+              (identifier))
+            (field_patterns
+              (field_pattern
+                (field_identifier)
+                (pattern
+                  (integer)))
+              (rest_pattern)))
+          (integer))
+        (match_arm
+          (pattern
+            (path
+              (identifier))
+            (field_patterns
+              (rest_pattern)))
+          (integer))
+        (match_arm
+          (pattern
+            (path
+              (identifier)))
+          (integer))))))
+
+================================================================================
+`spawn` takes the whole call after it, the module's name included
+================================================================================
+
+module office
+
+@io
+fn open() {
+  spawn note("a")
+  spawn notes.note("b")
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (module_header
+    (path
+      (identifier)))
+  (decorated_declaration
+    (decorator
+      (identifier))
+    (function_declaration
+      (identifier)
+      (parameters)
+      (block
+        (spawn_expression
           (call_expression
             (identifier)
-            (arguments))
-          (match_arm
-            (pattern
-              (path
-                (identifier))
-              (pattern
-                (path
-                  (identifier))
-                (field_patterns
-                  (field_pattern
-                    (field_identifier)
-                    (binding))
-                  (field_pattern
-                    (field_identifier))
-                  (field_pattern
-                    (field_identifier)
-                    (binding)))))
-            (identifier))
-          (match_arm
-            (pattern
-              (path
-                (identifier))
-              (field_patterns))
-            (integer)))))))
+            (arguments
+              (string))))
+        (spawn_expression
+          (call_expression
+            (field_expression
+              (identifier)
+              (field_identifier))
+            (arguments
+              (string))))))))
 
 ================================================================================
-`spawn` takes the whole call after it, the service's name included
+An assignment ends at its value, and the next line starts a statement
 ================================================================================
 
-context Office {
-  service Desk {
-    fn open() = {
-      spawn note("a")
-      spawn Notes.note("b")
-    }
-  }
+module game
+
+fn f(): Int {
+  let mut total = 0
+  total = total + 1
+  next.total = total
+  total
+}
+
+fn g(): Int {
+  let mut seen = 0
+  seen = 2
+  if seen == 2 { seen = 3 }
+  seen
 }
 
 --------------------------------------------------------------------------------
 
 (source_file
-  (context_declaration
-    (type_identifier)
-    (declaration_list
-      (service_declaration
-        (type_identifier)
-        (function_declaration
+  (module_header
+    (path
+      (identifier)))
+  (function_declaration
+    (identifier)
+    (parameters)
+    (type
+      (type_identifier))
+    (block
+      (let_statement
+        (identifier)
+        (integer))
+      (assignment_statement
+        (identifier)
+        (binary_expression
           (identifier)
-          (parameters)
-          (block
-            (spawn_expression
-              (call_expression
-                (identifier)
-                (arguments
-                  (string))))
-            (spawn_expression
-              (call_expression
-                (field_expression
-                  (identifier)
-                  (field_identifier))
-                (arguments
-                  (string))))))))))
+          (integer)))
+      (assignment_statement
+        (field_expression
+          (identifier)
+          (field_identifier))
+        (identifier))
+      (identifier)))
+  (function_declaration
+    (identifier)
+    (parameters)
+    (type
+      (type_identifier))
+    (block
+      (let_statement
+        (identifier)
+        (integer))
+      (assignment_statement
+        (identifier)
+        (integer))
+      (if_expression
+        (binary_expression
+          (identifier)
+          (integer))
+        (block
+          (assignment_statement
+            (identifier)
+            (integer))))
+      (identifier))))
+
+================================================================================
+A body after `=` was removed
+:error
+================================================================================
+
+fn f(): Int = 1
+
+--------------------------------------------------------------------------------
+
+
+
+================================================================================
+`where` was removed
+:error
+================================================================================
+
+fn f(n: Int where Range(0, 9)) { n }
+
+--------------------------------------------------------------------------------
+
+
+
+================================================================================
+A contract block was removed
+:error
+================================================================================
+
+fn f(low: Int, high: Int) {
+  low <= high
+} = high
+
+--------------------------------------------------------------------------------
+
+
+
+================================================================================
+`or` on a field was removed
+:error
+================================================================================
+
+struct Booking { adults: Int & Range(0, 250) or Overbooked }
+
+--------------------------------------------------------------------------------
+
+
+
+================================================================================
+`or` on a `let` was removed
+:error
+================================================================================
+
+fn f() {
+  let n: Int & Range(0, 9) or TooBig = 3
+  n
+}
+
+--------------------------------------------------------------------------------
+
+
+
+================================================================================
+`or` on a function's result was removed
+:error
+================================================================================
+
+fn f(n: Int): Int & Range(0, 9) or TooBig { n }
+
+--------------------------------------------------------------------------------
+
+
+
+================================================================================
+`or` on a constant was removed
+:error
+================================================================================
+
+const LIMIT: Int & Range(0, 9) or TooBig = 3
+
+--------------------------------------------------------------------------------
+
+================================================================================
+`or` on an invariant was removed
+:error
+================================================================================
+
+struct Snake {
+  body: List<Position>
+  invariant HeadFirst or Tangled
+}
+
+--------------------------------------------------------------------------------

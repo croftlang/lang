@@ -1,11 +1,13 @@
-//! Call arguments and the field values of records and `with`.
+//! Call arguments and the field values of structs being made.
 
 use super::{ParseResult, Parser};
-use crate::ast::{Argument, FieldValue};
+use crate::ast::{Argument, ExprKind, FieldValue, Identifier};
 use crate::token::TokenKind;
 
 impl Parser {
-    /// `(start, amount: 100)`: each argument is positional or named.
+    /// `(start, amount: 100)`: each argument is positional or named. When
+    /// any is named, a plain name on its own is one too, named as itself:
+    /// `(route, fare: 40)` means `(route: route, fare: 40)`.
     pub(super) fn parse_arguments(&mut self) -> ParseResult<Vec<Argument>> {
         self.expect(&TokenKind::LeftParen)?;
 
@@ -30,6 +32,17 @@ impl Parser {
             if !self.eat(&TokenKind::Comma) {
                 self.expect(&TokenKind::RightParen)?;
                 break;
+            }
+        }
+
+        if arguments.iter().any(|argument| argument.name.is_some()) {
+            for argument in &mut arguments {
+                if let (None, ExprKind::Name(name)) = (&argument.name, &argument.value.kind) {
+                    argument.name = Some(Identifier {
+                        name: name.clone(),
+                        span: argument.value.span,
+                    });
+                }
             }
         }
 
@@ -73,9 +86,7 @@ impl Parser {
 
     /// A list, `[a, b]` or `[]`, or a map, `[key: value, ...]` or `[:]`. Items
     /// are separated by commas and may run across lines.
-    pub(super) fn parse_list_or_map(&mut self) -> ParseResult<crate::ast::ExprKind> {
-        use crate::ast::ExprKind;
-
+    pub(super) fn parse_list_or_map(&mut self) -> ParseResult<ExprKind> {
         self.expect(&TokenKind::LeftBracket)?;
 
         if self.eat(&TokenKind::Colon) {

@@ -2,4 +2,4 @@
 name = "format_floats"
 
 [target.test]
-main = "Show.run"
+main = "floats.run"

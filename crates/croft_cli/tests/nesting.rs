@@ -11,6 +11,7 @@ const MANIFEST: &str = "\
 name = \"deep\"
 
 [target.desktop]
+main = \"deep.run\"
 ";
 
 /// A program whose functions nest `depth` brackets, chain `depth` operators
@@ -23,25 +24,24 @@ fn program(depth: usize, guards: usize) -> String {
 
     format!(
         "\
-context Deep {{
-  export {{ brackets, chain, guards }}
+module deep
 
-  fn brackets(x: Int): Int = {brackets}
+import {{ print }} from std.console
 
-  fn chain(x: Int): Int = {chain}
+@export
+fn brackets(x: Int): Int {{ {brackets} }}
 
-  fn guards(x: Int): Int = {{
+@export
+fn chain(x: Int): Int {{ {chain} }}
+
+@export
+fn guards(x: Int): Int {{
 {opened}    1
 {closed}    2
-  }}
 }}
 
-domain Application {{
-  contexts {{ Deep }}
-  import {{ brackets, chain, guards }} from Deep
-  calls {{ Console }}
-}} = {{
-  Console.print((brackets(1) + chain(1) + guards(1)).to_string())
+fn run() {{
+  print((brackets(1) + chain(1) + guards(1)).to_string())
 }}
 "
     )
@@ -98,16 +98,12 @@ fn nested_types(depth: usize) -> String {
 
     format!(
         "\\
-context Deep {{
-  export {{ first }}
+module deep
 
-  fn first(x: {ty}): Int = 1
-}}
+@export
+fn first(x: {ty}): Int {{ 1 }}
 
-domain Application {{
-  contexts {{ Deep }}
-}} = {{
-}}
+fn run() {{ Unit }}
 "
     )
 }

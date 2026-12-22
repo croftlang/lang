@@ -25,6 +25,16 @@ pub enum Holds {
     Items(i64),
 }
 
+/// The shared size of a string with no size of its own, as hover names it.
+pub const SHARED_STRING: &str = "the shared string size";
+
+/// The shared size of a `Bytes` with no size of its own.
+pub const SHARED_BYTES: &str = "the shared Bytes size";
+
+/// The shared size of a list, map or set of a type no `Length` sizes: the
+/// most any literal of its type, or a port's result, holds.
+pub const SHARED_LIST: &str = "the longest literal of its type";
+
 /// Where a size comes from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SizeSource {
@@ -37,11 +47,12 @@ pub enum SizeSource {
     Body,
     /// An inferred size: the most the compiler worked out it can hold.
     Inferred,
-    /// The target's default: `setting` is `strings_length`, `bytes_length`
-    /// or `the default list size`, and `reason` says why nothing smaller
-    /// was worked out, when there's one to give.
+    /// The shared size a value with no size of its own is kept in: `shared`
+    /// names it, as `the shared string size` or `the longest literal of its
+    /// type`, and `reason` says why nothing smaller was worked out, when
+    /// there's one to give.
     Default {
-        setting: String,
+        shared: String,
         reason: Option<String>,
     },
     /// The longest `Length` on any other value of the same type, such as
@@ -49,7 +60,7 @@ pub enum SizeSource {
     Shared(String),
     /// The most any call asks for through the parameter named here, as
     /// `most` sizes what `Files.read(path, most)` gives back, when that's
-    /// more than the target's default.
+    /// more than the shared size.
     LargestCall(String),
     /// An enum whose variants carry nothing, kept as a number: how many
     /// variants it has.
@@ -57,7 +68,7 @@ pub enum SizeSource {
     /// An enum whose variants carry fields: room for the largest of them,
     /// and a tag saying which it is.
     LargestVariant,
-    /// The `Range` on the identity or single-value type named here, which
+    /// The `Range` on the single-value type named here, which
     /// lets its number take fewer bytes than an `Int`.
     RangeOn(String),
     /// Nothing sizes it but its type, as for a record or a plain `Int`.
@@ -98,11 +109,6 @@ impl ValueSizes {
     /// result) whose name is declared at `span`.
     pub fn get(&self, span: Span) -> Option<&ValueSize> {
         self.sizes.get(&key(span))
-    }
-
-    /// Every size kept, with the source, line and column of its name.
-    pub(crate) fn all(&self) -> impl Iterator<Item = (&(u32, u32, u32), &ValueSize)> {
-        self.sizes.iter()
     }
 
     /// Keeps `size` for the name at `span`. When one name has several sizes,
@@ -158,8 +164,6 @@ impl<'a> Generator<'a> {
         let mut prototypes = Vec::new();
         self.constants();
         self.functions(&mut prototypes);
-        self.commands(&mut prototypes);
-        self.events(&mut prototypes);
         self.adapters(&mut prototypes);
         self.main_function();
 
@@ -238,22 +242,22 @@ impl<'a> Generator<'a> {
             _ => {}
         }
 
-        let default = |setting: &str| SizeSource::Default {
-            setting: setting.to_string(),
+        let default = |shared: &str| SizeSource::Default {
+            shared: shared.to_string(),
             reason: None,
         };
 
         match ty {
             Type::Option(item) | Type::Result(item, _) if holds => self.source_of(item, sized),
-            Type::String => default("strings_length"),
-            Type::Bytes => default("bytes_length"),
+            Type::String => default(SHARED_STRING),
+            Type::Bytes => default(SHARED_BYTES),
             Type::List(item) if self.sizes.has_list_length(item) => {
                 SizeSource::Shared(format!("List<{item}>"))
             }
             Type::Map(..) | Type::Set(_) if self.sizes.has_length(ty) => {
                 SizeSource::Shared(ty.to_string())
             }
-            Type::List(_) | Type::Map(..) | Type::Set(_) => default("the default list size"),
+            Type::List(_) | Type::Map(..) | Type::Set(_) => default(SHARED_LIST),
             _ if holds => sized,
             Type::Named(named) => self.named_source(named),
             _ => SizeSource::Type,
@@ -261,8 +265,8 @@ impl<'a> Generator<'a> {
     }
 
     /// Why a value of the type `named` takes the bytes it does, when that
-    /// isn't plain: an enum's variants, or the `Range` that narrows an
-    /// identity's or single-value type's number.
+    /// isn't plain: an enum's variants, or the `Range` that narrows a
+    /// single-value type's number.
     fn named_source(&self, named: &Resolved) -> SizeSource {
         let ty = Type::Named(named.clone());
 
@@ -272,9 +276,6 @@ impl<'a> Generator<'a> {
                 SizeSource::Variants(self.variants(named).len())
             }
             SymbolKind::Enum => SizeSource::LargestVariant,
-            SymbolKind::Identity if self.memory_size(&ty) < 4 => {
-                SizeSource::RangeOn(named.name.clone())
-            }
             SymbolKind::Value if self.model.single_value_inner(&ty) == Some(Type::Int) => {
                 let narrow = (self.struct_fields(named).into_iter())
                     .any(|(_, _, c_type)| c_type != "croft_int");
@@ -369,11 +370,9 @@ impl<'a> Generator<'a> {
 
     /// Adds the sizes written in declarations: every field, every
     /// function's and port operation's parameters and result, and every
-    /// adapter operation's, command's and factory's parameters.
+    /// adapter operation's parameters.
     fn declared_sizes(&self, sizes: &mut ValueSizes) {
-        use SymbolKind::{Adapter, Aggregate, Entity, Event, Value};
-
-        for kind in [Value, Entity, Aggregate, Event, Adapter] {
+        for kind in [SymbolKind::Value, SymbolKind::Adapter] {
             for named in self.model.all(kind) {
                 self.field_sizes(&named, sizes);
             }
@@ -408,21 +407,12 @@ impl<'a> Generator<'a> {
             for adapter in &context.adapters {
                 self.adapter_sizes(name, adapter, sizes);
             }
-
-            for aggregate in &context.aggregates {
-                let scope = Some(aggregate.name.name.as_str());
-
-                for command in aggregate.commands.iter().chain(&aggregate.factories) {
-                    let parameters = command.parameters.as_deref();
-                    self.parameter_sizes(name, scope, parameters, sizes);
-                }
-            }
         }
     }
 
     /// What a port operation gives back and the bytes it takes, or nothing
     /// when it gives back `Unit`. A result whose `Length` names a parameter
-    /// is kept in the most any call asks for, or the target's default.
+    /// is kept in the most any call asks for, or the shared size.
     fn operation_size(&self, port: &Resolved, operation: &FunctionDecl) -> Option<ValueSize> {
         let result = self.operation_result(port, &operation.name.name);
 
@@ -494,7 +484,7 @@ impl<'a> Generator<'a> {
 
     /// Adds the size of each field of `named` and what one `named` takes.
     fn field_sizes(&self, named: &Resolved, sizes: &mut ValueSizes) {
-        if named.context.starts_with("Std.") {
+        if named.context.starts_with("std.") {
             return;
         }
 
@@ -533,7 +523,7 @@ impl<'a> Generator<'a> {
 
     /// Adds the size of each field of each variant of the enum `named`.
     fn variant_sizes(&self, named: &Resolved, sizes: &mut ValueSizes) {
-        if named.context.starts_with("Std.") || self.model.is_error(&Type::Named(named.clone())) {
+        if named.context.starts_with("std.") || self.model.is_error(&Type::Named(named.clone())) {
             return;
         }
 
@@ -568,13 +558,13 @@ impl<'a> Generator<'a> {
     fn function_sizes(
         &self,
         context: &str,
-        aggregate: Option<&str>,
+        service: Option<&str>,
         function: &FunctionDecl,
         found: Option<&Resolved>,
         sizes: &mut ValueSizes,
     ) {
         let parameters = function.parameters.as_deref();
-        self.parameter_sizes(context, aggregate, parameters, sizes);
+        self.parameter_sizes(context, service, parameters, sizes);
 
         if function.return_type.is_none() || !function.type_parameters.is_empty() {
             return;
@@ -611,12 +601,12 @@ impl<'a> Generator<'a> {
     fn parameter_sizes(
         &self,
         context: &str,
-        aggregate: Option<&str>,
+        service: Option<&str>,
         parameters: Option<&[Parameter]>,
         sizes: &mut ValueSizes,
     ) {
         let parameters = parameters.unwrap_or(&[]);
-        let lowered = self.lower_parameters(context, aggregate, parameters);
+        let lowered = self.lower_parameters(context, service, parameters);
 
         for (parameter, (_, ty)) in parameters.iter().zip(lowered) {
             let mut size = self.parameter_size(&ty, written_source(&parameter.constraints));

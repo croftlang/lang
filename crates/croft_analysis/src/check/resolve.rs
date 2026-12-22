@@ -1,31 +1,27 @@
 //! Finding what a name refers to.
 //!
-//! A name is looked up in the current aggregate, then the context, then the
+//! A name is looked up in the current module, then the
 //! names the context imports with `import`. A name can also be written with its
-//! context in front, `Dungeon.Room.EnemyDefeated` or `Std.Files.FileError`, if
+//! context in front, `Snake.Position` or `std.files.FileError`, if
 //! that context exports it, if it's the context's own name, since a context
 //! sees all its own names, or if it's a type argument the instance being
 //! checked was made for, since those name the caller's types, which the
 //! caller may keep to itself.
 
-use crate::standard::{wrong_standard_context_message, CONSOLE_CONTEXT, STORAGE_CONTEXT};
+use crate::standard::wrong_standard_context_message;
 use croft_syntax::ast::{Path, TypeExpr};
 
 use crate::facts::{ContextName, Reference};
 
 use super::Checker;
 use crate::program::Context;
-use crate::symbols::{split_name, SymbolKind};
+use crate::symbols::SymbolKind;
 pub(crate) use crate::types::Resolved;
 
 /// Where a name is being looked up from.
 #[derive(Clone, Copy)]
 pub(crate) struct Scope<'a> {
     pub context: &'a Context,
-    pub aggregate: Option<&'a str>,
-    /// The service whose operation is being checked, whose other operations
-    /// it names without the service in front.
-    pub service: Option<&'a str>,
     /// The type arguments of the generic instance being checked, written out
     /// in full from the caller, or none outside an instance.
     pub arguments: &'a [TypeExpr],
@@ -47,40 +43,17 @@ impl<'a> Checker<'a> {
         })
     }
 
-    /// Whether `context` exports `name`. An exported service's operations
-    /// are exported with it; calling one its service doesn't export is
-    /// reported where it's called. Its named signatures are exported when
-    /// the service's `export` lists them as well.
+    /// Whether `context` exports `name`: it has `@export` above it.
     pub(super) fn is_exported(&self, context: &str, name: &str) -> bool {
         let Some(found) = self.program.contexts.get(context) else {
             return false;
         };
 
-        if found.exports.iter().any(|path| path.text() == name) {
-            return true;
-        }
-
-        let Some((service, _)) = split_name(name) else {
-            return false;
-        };
-
-        let Some(member) = self.lookup(context, name) else {
-            return false;
-        };
-
-        let service_exported = found.exports.iter().any(|path| path.text() == service);
-
-        // A named signature written in a service is seen outside its
-        // context only when the service exports it too.
-        match member.kind {
-            SymbolKind::Operation => service_exported,
-            SymbolKind::Signature => service_exported && found.exports_operation(name),
-            _ => false,
-        }
+        found.exports.iter().any(|path| path.text() == name)
     }
 
-    /// Finds what a path names, and notes it for editors. In `Room.Error`,
-    /// `Room` is noted too, as the aggregate.
+    /// Finds what a path names, and notes it for editors. In `Play.draw`,
+    /// `Play` is noted too, as the service.
     pub(super) fn resolve(&self, scope: &Scope, path: &Path) -> Option<Resolved> {
         self.note_context(scope, path);
 
@@ -115,7 +88,7 @@ impl<'a> Checker<'a> {
     }
 
     /// Notes the context written in front of a path for editors, such as
-    /// `Std.Files` in `Std.Files.FileError` or `Ledger` in
+    /// `std.files` in `std.files.FileError` or `Ledger` in
     /// `Ledger.Counter`, unless those parts name something in scope. The
     /// longest context name wins, as it does in `split_context`.
     pub(super) fn note_context(&self, scope: &Scope, path: &Path) {
@@ -146,24 +119,12 @@ impl<'a> Checker<'a> {
     }
 
     /// Finds what a path names, without noting it for editors: in the
-    /// aggregate, the context, its imports, the standard contexts that need no
+    /// service, the context, its imports, the standard contexts that need no
     /// import, then a context written in front, which must export it unless
     /// it's the context's own or one of the instance's type arguments.
     pub(super) fn find_path(&self, scope: &Scope, path: &Path) -> Option<Resolved> {
         let text = path.text();
         let local = scope.context.name.name.as_str();
-
-        if let Some(aggregate) = scope.aggregate {
-            if let Some(found) = self.lookup(local, &format!("{aggregate}.{text}")) {
-                return Some(found);
-            }
-        }
-
-        if let Some(service) = scope.service {
-            if let Some(found) = self.lookup(local, &format!("{service}.{text}")) {
-                return Some(found);
-            }
-        }
 
         if let Some(found) = self.lookup(local, &text) {
             return Some(found);
@@ -204,14 +165,6 @@ impl<'a> Checker<'a> {
             }
         }
 
-        // `StorageError` and its errors, and `Console`, `Arguments`,
-        // `Environment` and `Process`, need no import.
-        for standard in [STORAGE_CONTEXT, CONSOLE_CONTEXT] {
-            if self.is_exported(standard, &text) {
-                return self.lookup(standard, &text);
-            }
-        }
-
         let (context, rest) = self.split_context(scope, path)?;
 
         // A context sees all its own names, so `Back.Secret` inside `Back`
@@ -228,11 +181,11 @@ impl<'a> Checker<'a> {
     }
 
     /// A path split into the context written in front and the name after it:
-    /// `Dungeon` and `Room.Enemy` for `Dungeon.Room.Enemy`, and `Std.Files`
-    /// and `FileError` for `Std.Files.FileError`, since a context's name can
+    /// `Dungeon` and `Room.Enemy` for `Dungeon.Room.Enemy`, and `std.files`
+    /// and `FileError` for `std.files.FileError`, since a context's name can
     /// have dots in it. The longest context name wins. `None` when no part
     /// in front names a context.
-    fn split_context(&self, scope: &Scope, path: &Path) -> Option<(String, String)> {
+    pub(super) fn split_context(&self, scope: &Scope, path: &Path) -> Option<(String, String)> {
         let names: Vec<&str> = (path.segments.iter())
             .map(|segment| segment.name.as_str())
             .collect();
@@ -240,7 +193,7 @@ impl<'a> Checker<'a> {
         for end in (1..names.len()).rev() {
             let context = self.context_named(scope, &names[..end].join("."));
 
-            // Standard contexts built into the compiler, such as `Std.Text`,
+            // Standard contexts built into the compiler, such as `std.text`,
             // have no names to find here.
             if let Some(context) = context.filter(|c| self.program.contexts.contains_key(c)) {
                 return Some((context, names[end..].join(".")));
@@ -266,11 +219,37 @@ impl<'a> Checker<'a> {
         let known = self.program.contexts.contains_key(written)
             || crate::standard::standard_names(written).is_some();
 
-        known.then(|| written.to_string())
+        if known {
+            return Some(written.to_string());
+        }
+
+        self.own_module_in_full(scope, written)
     }
 
-    /// Why `text` names nothing when it starts with `Std.` but no standard
-    /// context, such as `Std.Tiem.Date`, suggesting the one it meant.
+    /// The program's own module `written` names in full, with its package's
+    /// name in front: `beeper.sound` is `sound` when the package `beeper` is
+    /// checked on its own, as it would be `beeper.sound` in a program that
+    /// uses it.
+    fn own_module_in_full(&self, scope: &Scope, written: &str) -> Option<String> {
+        if scope.context.package().is_some() {
+            return None;
+        }
+
+        // A project without croft.toml has no package name to write.
+        let manifest = (self.program.manifest.as_ref()).filter(|manifest| {
+            manifest.name.span.source != crate::manifest::DEFAULT_MANIFEST_SOURCE
+        })?;
+        let root = crate::packages::root_module(Some(manifest));
+        let rest = written.strip_prefix(&format!("{root}."))?;
+
+        let context = self.program.contexts.get(rest)?;
+        let own = !context.is_standard && context.package().is_none();
+
+        own.then(|| rest.to_string())
+    }
+
+    /// Why `text` names nothing when it starts with `std.` but no standard
+    /// context, such as `std.tiem.Date`, suggesting the one it meant.
     pub(super) fn wrong_context_message(&self, text: &str) -> Option<String> {
         wrong_standard_context_message(text, |context| self.program.contexts.contains_key(context))
     }
@@ -287,8 +266,7 @@ impl<'a> Checker<'a> {
 
         match self.resolve(scope, path) {
             None => {
-                let message = (self.outside_message(scope, path))
-                    .or_else(|| self.wrong_context_message(&text))
+                let message = (self.wrong_context_message(&text))
                     .unwrap_or_else(|| crate::standard::not_found_message(expected, &text));
 
                 self.error(message, path.span());

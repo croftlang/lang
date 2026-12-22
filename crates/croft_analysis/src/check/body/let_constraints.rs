@@ -112,6 +112,34 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             .push((name.name.clone(), ty.clone(), longest));
     }
 
+    /// A `let mut` that starts as an empty list or map with no type written
+    /// says its type, since nothing in `[]` or `[:]` says what it holds.
+    pub(super) fn require_empty_type(
+        &mut self,
+        name: &Identifier,
+        written: Option<&TypeExpr>,
+        value: &Expr,
+    ) {
+        let example = match &value.kind {
+            ExprKind::List(items) if items.is_empty() => "List<Int>",
+            ExprKind::Map(entries) if entries.is_empty() => "Map<String, Int>",
+            _ => return,
+        };
+
+        if written.is_some() {
+            return;
+        }
+
+        let message = format!(
+            "`{name}` starts empty, so say what it holds and how many with a type, such as \
+             `let mut {name}: {example} & Length(0, 100) = {empty}`",
+            name = name.name,
+            empty = value.text()
+        );
+
+        self.error(message, name.span);
+    }
+
     /// A list, set or map that `set` changes needs a `Length`, so the program
     /// keeps room for as many items as it can grow to.
     pub(super) fn require_length(
@@ -135,8 +163,8 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         let written = written.map_or_else(|| ty.to_string(), TypeExpr::text);
 
         let message = format!(
-            "`{name}` is changed with `set`, so say how many {what} it can hold with a \
-             `Length`, such as `let {name}: {written} where Length(0, 100) = ...`",
+            "`{name}` is assigned again later, so say how many {what} it can hold with a \
+             `Length`, such as `let mut {name}: {written} & Length(0, 100) = ...`",
             name = name.name
         );
 
@@ -188,7 +216,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
     /// `Length` allows. Only a loop that always runs to the end counts: one
     /// with no `break`, `?`, `or`, guard or loop inside it, whose counter has
     /// just a `Range` known when the program is compiled, adding with
-    /// `set items = items.add(...)` lines of its own block to a list that
+    /// `items = items.add(...)` lines of its own block to a list that
     /// starts with a known number of items and is only ever added to.
     pub(super) fn check_loop_growth(&mut self, counter: &LoopCounter, statements: &[Statement]) {
         let Some(times) = self.times_counted(counter) else {
@@ -385,7 +413,7 @@ fn may_leave(value: &Expr) -> bool {
     children(value).into_iter().any(may_leave)
 }
 
-/// The values written for the fields of a record, `emit` or `with`.
+/// The values written for the fields of a record or `with`.
 fn field_values(fields: &[FieldValue]) -> Vec<&Expr> {
     fields.iter().filter_map(|f| f.value.as_ref()).collect()
 }
@@ -409,13 +437,10 @@ pub(in crate::check) fn children(value: &Expr) -> Vec<&Expr> {
         ExprKind::Match(subject, arms) => std::iter::once(&**subject)
             .chain(arms.iter().map(|arm| &arm.value))
             .collect(),
-        ExprKind::Issue(issue) => std::iter::once(&*issue.target)
-            .chain(issue.arguments.iter().map(|a| &a.value))
-            .collect(),
         ExprKind::List(items) => items.iter().collect(),
         ExprKind::Interpolated(parts) => parts.iter().filter_map(InterpolatedPart::value).collect(),
         ExprKind::Map(entries) => entries.iter().flat_map(|(k, v)| [k, v]).collect(),
-        ExprKind::Record(_, values) | ExprKind::Emit(_, values) => field_values(values),
+        ExprKind::Record(_, values) => field_values(values),
         ExprKind::With(base, values) => std::iter::once(&**base)
             .chain(field_values(values))
             .collect(),

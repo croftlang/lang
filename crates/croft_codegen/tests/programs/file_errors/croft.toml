@@ -1,5 +1,6 @@
 [package]
 name = "file_errors"
 
-[target.test.adapters]
-Files = "StdioFiles"
+[target.test]
+main = "probe.run"
+adapters = ["std.stdio_files"]

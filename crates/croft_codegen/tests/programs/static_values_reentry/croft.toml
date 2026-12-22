@@ -3,4 +3,4 @@ name = "static_values_reentry"
 
 # A desktop target, so lengths have 32 bits.
 [target.test]
-main = "Checks.run"
+main = "again.run"

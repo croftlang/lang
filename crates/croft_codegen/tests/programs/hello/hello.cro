@@ -1,13 +1,13 @@
-// The smallest program that shows something: one function, and a domain that
-// prints what it gives back through the built-in Console port.
-context Hello {
-    export { add }
+// The smallest program that shows something: one function, and a service
+// that prints what it gives back through the built-in Console port.
 
-    fn add(a: Int, b: Int): Int = a + b
+import { print } from std.console
+
+fn add(a: Int, b: Int): Int {
+  a + b
 }
 
-domain Program {
-    contexts { Hello }
-    import { add } from Hello
-    calls { Console }
-} = Console.print(add(2, 3).to_string())
+@export
+fn main() {
+  print(add(2, 3).to_string())
+}

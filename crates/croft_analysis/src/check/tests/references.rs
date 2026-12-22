@@ -27,21 +27,21 @@ fn target_at(analysis: &Analysis, line: u32, column: u32) -> Option<(String, Sym
     Some((format!("{}.{}", target.context, target.name), target.kind))
 }
 
-/// A dungeon with a `Room` aggregate, for the reference tests.
+/// A dungeon with a `Room` value, for the reference tests.
 const ROOM: &str = "\
-context Dungeon {
-    identity RoomId for Room: Int where Range(1, 20)
-    aggregate Room {
+module dungeon
+    struct RoomId: Int & Range(1, 20)
+    struct Room {
         id: RoomId
         lives: Int
-        error NotFound
-        command Heal(amount: Int) = {
-            let more = lives + amount
-            set lives = more
-        }
     }
-    fn first(): Room.Error = NotFound
-}";
+    struct NotFound {}
+    fn heal(room: Room, amount: Int): Room {
+        let more = room.lives + amount
+        Room { id: room.id, lives: more }
+    }
+    fn first(): NotFound { NotFound {} }
+";
 
 #[test]
 fn notes_types_and_their_paths() {
@@ -55,20 +55,20 @@ fn notes_types_and_their_paths() {
 
     // `RoomId` in `id: RoomId`.
     let (name, kind) = target_at(&analysis, 4, 13).expect("RoomId is noted");
-    assert_eq!(name, "Dungeon.RoomId");
-    assert_eq!(kind, SymbolKind::Identity);
+    assert_eq!(name, "dungeon.RoomId");
+    assert_eq!(kind, SymbolKind::Value);
 
-    // `Room` in `Room.Error` names the aggregate.
-    let (name, _) = target_at(&analysis, 12, 17).expect("Room is noted");
-    assert_eq!(name, "Dungeon.Room");
+    // `Room` in `room: Room` names the value.
+    let (name, _) = target_at(&analysis, 8, 19).expect("Room is noted");
+    assert_eq!(name, "dungeon.Room");
 }
 
 #[test]
 fn notes_names_in_bodies() {
     let analysis = analyze_source(ROOM);
     // `NotFound` in the body of `first`.
-    let (name, _) = target_at(&analysis, 12, 30).expect("NotFound is noted");
-    assert_eq!(name, "Dungeon.Room.NotFound");
+    let (name, _) = target_at(&analysis, 12, 28).expect("NotFound is noted");
+    assert_eq!(name, "dungeon.NotFound");
 }
 
 #[test]
@@ -80,8 +80,8 @@ fn notes_where_locals_are_bound_and_used() {
 
     let bound = Span {
         source: SourceId(0),
-        line: 8,
-        column: 17,
+        line: 9,
+        column: 13,
     };
 
     assert!(uses.iter().all(|l| l.defined == Some(bound)));
@@ -91,31 +91,29 @@ fn notes_where_locals_are_bound_and_used() {
 #[test]
 fn keeps_what_it_learned_when_there_are_errors() {
     let analysis = analyze_source(
-        "context Dungeon {\n    value Position { x: Missing }\n    value Size { w: Int }\n}",
+        "module dungeon\n    struct Position { x: Missing }\n    struct Size { w: Int }\n",
     );
 
     assert_eq!(analysis.diagnostics.len(), 1);
-    assert!(analysis.symbols["Dungeon"].get("Size").is_some());
+    assert!(analysis.symbols["dungeon"].get("Size").is_some());
 }
 
 #[test]
-fn notes_fields_and_operations() {
+fn notes_fields_and_port_functions() {
     let source = "\
-context Dungeon {
-    value Position {
-        x: Int
-        y: Int
-    }
-    port Screen {
-        fn draw(at: Position): Unit
-    }
-    fn right(at: Position): Position = Position { x: at.x + 1, y: at.y }
-    service Show { fn run(at: Position): Unit {
-        calls { Screen }
-    } = {
-        Screen.draw(at)
-    } }
-}";
+module dungeon
+struct Position {
+    x: Int
+    y: Int
+}
+@port
+fn draw(at: Position): Unit
+fn right(at: Position): Position { Position { x: at.x + 1, y: at.y } }
+@io
+fn run(at: Position): Unit {
+    draw(at)
+}
+";
 
     let analysis = analyze_source(source);
 
@@ -134,15 +132,15 @@ context Dungeon {
     };
 
     // `x:` in the record, and `.x` after `at`, are the field on line 3.
-    for column in [51, 57] {
-        let member = at(9, column);
+    for column in [47, 53] {
+        let member = at(8, column);
         assert_eq!(member.name, "x");
         assert_eq!(member.defined.map(|s| s.line), Some(3));
         assert_eq!(member.ty, crate::types::Type::Int);
     }
 
-    // `draw` in `Screen.draw(at)` is the operation on line 7.
-    let draw = at(13, 16);
+    // `draw` in `draw(at)` is the port function on line 7.
+    let draw = at(11, 5);
     assert_eq!(draw.kind, crate::facts::MemberKind::Operation);
     assert_eq!(draw.defined.map(|s| s.line), Some(7));
 }

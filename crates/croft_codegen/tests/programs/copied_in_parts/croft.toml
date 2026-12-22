@@ -2,4 +2,4 @@
 name = "copied_in_parts"
 
 [target.test]
-main = "Check.run"
+main = "parts.run"

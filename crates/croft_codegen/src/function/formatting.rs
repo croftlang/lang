@@ -41,7 +41,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                 .places
                 .map_or(longest, |places| longest.min(i64::from(places)));
 
-            return self.padded(&view, &format, cut, true);
+            return self.padded(&view, &format, (cut, cut), true);
         }
 
         let (digits, longest) = self.digits(value, &ty, &format);
@@ -51,7 +51,25 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         let view = self.view_of(&digits);
-        self.padded(&view, &format, longest, false)
+        let signed = self.signed_length(value, &ty, &format, longest);
+        self.padded(&view, &format, (longest, signed), false)
+    }
+
+    /// The most characters `value`'s digits, `longest` at most, take with
+    /// the sign `format` gives them. A `+` takes the place of a `-`, which
+    /// `longest` has room for unless the value is a whole number known
+    /// never to be negative, or never as long as its highest.
+    fn signed_length(&mut self, value: &Expr, ty: &Type, format: &Format, longest: i64) -> i64 {
+        let digits_only = format.base == Base::Decimal && format.places.is_none();
+
+        if !format.plus() || *ty != Type::Int || !digits_only {
+            return longest;
+        }
+
+        match self.range_of(value) {
+            Some(span) if span.high >= 0 => longest.max(span.high.to_string().len() as i64 + 1),
+            _ => longest,
+        }
     }
 
     /// The number `value`, of type `ty`, in the digits `format` asks for,
@@ -94,14 +112,20 @@ impl<'g, 'a> Writer<'g, 'a> {
         (text, longest)
     }
 
-    /// The text `view` cut to its first `cut` characters, which is also
-    /// the most it can have, then padded as `format` asks, in a temporary of
-    /// its own, with the most characters that can hold. `text` is whether
-    /// it's a string, which goes at the start of its width unless the codes
-    /// say, rather than a number, which goes at the end. A number's longest
-    /// text has room for a `-`, which a `+` takes the place of.
-    fn padded(&mut self, view: &str, format: &Format, cut: i64, text: bool) -> (String, i64) {
-        let longest = format.longest(cut);
+    /// The text `view` cut to its first `cut` characters, then padded as
+    /// `format` asks, in a temporary of its own, with the most characters
+    /// that can hold. `signed` is the most the text takes with its sign.
+    /// `text` is whether it's a string, which goes at the start of its
+    /// width unless the codes say, rather than a number, which goes at the
+    /// end.
+    fn padded(
+        &mut self,
+        view: &str,
+        format: &Format,
+        (cut, signed): (i64, i64),
+        text: bool,
+    ) -> (String, i64) {
+        let longest = format.longest(signed);
         let temp = self.temp(&self.gen.joined_text_type(longest));
 
         let (fill, align) = match (format.zeros, format.align) {

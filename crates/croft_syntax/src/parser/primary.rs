@@ -1,7 +1,7 @@
-//! Literals, names, lambdas (`e -> e.id`, `(total, item) -> total + item`), brackets, and the `issue`, `emit` and `native` forms.
+//! Literals, names, lambdas (`e -> e.id`, `(total, item) -> total + item`), brackets, and the `native` form.
 
 use super::{ParseResult, Parser};
-use crate::ast::{Expr, ExprKind, Issue};
+use crate::ast::{Expr, ExprKind, FieldValue};
 use crate::keyword::Keyword;
 use crate::span::Diagnostic;
 use crate::token::TokenKind;
@@ -10,6 +10,10 @@ impl Parser {
     /// What a postfix expression starts with: a literal, a name, a lambda, an
     /// expression in brackets, a block, or a form that starts with a keyword.
     pub(super) fn parse_primary(&mut self) -> ParseResult<Expr> {
+        if let Some(removed) = self.removed_statement() {
+            return Err(removed);
+        }
+
         let span = self.span();
 
         let kind = match self.peek().kind.clone() {
@@ -54,27 +58,19 @@ impl Parser {
                 self.expect(&TokenKind::RightParen)?;
                 return Ok(inner);
             }
-            TokenKind::LeftBrace => return self.parse_block(),
+            TokenKind::LeftBrace if self.peek_nth(1).kind == TokenKind::DotDot => {
+                self.parse_copy()?
+            }
+            TokenKind::LeftBrace => {
+                self.reject_late_spread()?;
+                return self.parse_block();
+            }
             TokenKind::LeftBracket => self.parse_list_or_map()?,
             TokenKind::Keyword(Keyword::If) => return self.parse_if(),
             TokenKind::Keyword(Keyword::Match) => return self.parse_match(),
             TokenKind::Keyword(Keyword::Loop) => return self.parse_loop(),
             TokenKind::Keyword(Keyword::Break) => self.literal(ExprKind::Break),
             TokenKind::Keyword(Keyword::Spawn) => return self.parse_spawn(),
-            TokenKind::Keyword(Keyword::Issue) => ExprKind::Issue(self.parse_issue()?),
-            TokenKind::Keyword(Keyword::Emit) => {
-                self.advance();
-
-                let event = self.parse_path()?;
-
-                let fields = if self.check(&TokenKind::LeftBrace) && !self.peek().newline_before {
-                    self.parse_field_values()?
-                } else {
-                    Vec::new()
-                };
-
-                ExprKind::Emit(event, fields)
-            }
             TokenKind::Keyword(Keyword::Native) => {
                 self.advance();
                 let function = self.expect_identifier()?;
@@ -90,6 +86,86 @@ impl Parser {
         };
 
         Ok(self.make_expr(kind, span))
+    }
+
+    /// `{ ..sailing, ship, cancelled: false }`: a copy of a value with the
+    /// fields named after the spread changed. The spread comes first, once,
+    /// and each field is named once; `ship` alone means `ship: ship`.
+    fn parse_copy(&mut self) -> ParseResult<ExprKind> {
+        self.expect(&TokenKind::LeftBrace)?;
+        self.expect(&TokenKind::DotDot)?;
+
+        let base = self.with_records(true, Self::parse_expression)?;
+        let mut fields: Vec<FieldValue> = Vec::new();
+
+        self.end_item(&TokenKind::RightBrace, "fields")?;
+
+        while !self.eat(&TokenKind::RightBrace) {
+            if self.check(&TokenKind::DotDot) {
+                let message = format!(
+                    "a copy takes everything from one value, so `..` comes once, first: `{{ ..{}, field: value }}`",
+                    base.text()
+                );
+
+                return Err(Diagnostic::new(message, self.span()));
+            }
+
+            let name = self.expect_field_name()?;
+
+            let value = if self.eat(&TokenKind::Colon) {
+                Some(self.with_records(true, Self::parse_expression)?)
+            } else {
+                None
+            };
+
+            if fields.iter().any(|field| field.name.name == name.name) {
+                let message = format!("`{}` is named twice in this copy", name.name);
+                return Err(Diagnostic::new(message, name.span));
+            }
+
+            fields.push(FieldValue { name, value });
+            self.end_item(&TokenKind::RightBrace, "fields")?;
+        }
+
+        Ok(ExprKind::With(Box::new(base), fields))
+    }
+
+    /// A copy written with its fields before the spread, `{ ship, ..sailing }`,
+    /// which would otherwise read as a block. The spread comes first.
+    fn reject_late_spread(&self) -> ParseResult<()> {
+        let starts_with_field = matches!(self.peek_nth(1).kind, TokenKind::Identifier(_))
+            && matches!(self.peek_nth(2).kind, TokenKind::Comma | TokenKind::Colon);
+
+        if !starts_with_field {
+            return Ok(());
+        }
+
+        let mut depth = 0;
+        let mut offset = 0;
+
+        loop {
+            match &self.peek_nth(offset).kind {
+                TokenKind::LeftBrace => depth += 1,
+                TokenKind::RightBrace if depth == 1 => return Ok(()),
+                TokenKind::RightBrace => depth -= 1,
+                TokenKind::EndOfFile => return Ok(()),
+                TokenKind::DotDot if depth == 1 => break,
+                _ => {}
+            }
+
+            offset += 1;
+        }
+
+        let base = match &self.peek_nth(offset + 1).kind {
+            TokenKind::Identifier(name) => name.clone(),
+            _ => "value".to_string(),
+        };
+
+        let message = format!(
+            "in a copy, the spread comes first, before the fields it changes: `{{ ..{base}, ... }}`"
+        );
+
+        Err(Diagnostic::new(message, self.peek_nth(offset).span))
     }
 
     /// Whether the next tokens are `(total, item) ->`: the parameters of a
@@ -118,28 +194,5 @@ impl Parser {
     fn literal(&mut self, kind: ExprKind) -> ExprKind {
         self.advance();
         kind
-    }
-
-    /// `issue Attack(enemy_id: target, damage: 5) on room`
-    fn parse_issue(&mut self) -> ParseResult<Issue> {
-        self.expect_keyword(Keyword::Issue)?;
-
-        let command = self.expect_identifier()?;
-
-        let arguments = if self.check(&TokenKind::LeftParen) {
-            self.parse_arguments()?
-        } else {
-            Vec::new()
-        };
-
-        self.expect_word("on")?;
-
-        let target = Box::new(self.parse_postfix(false)?);
-
-        Ok(Issue {
-            command,
-            arguments,
-            target,
-        })
     }
 }

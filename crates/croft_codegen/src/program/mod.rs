@@ -3,14 +3,12 @@
 
 /// Adapters and their state.
 mod adapter;
-/// The built-in `Storage` adapters.
-mod builtin_storage;
+/// Lists, maps and sets built up with no `Length` on their type.
+pub(crate) mod built_up;
 /// Channels.
 mod channels;
 /// Closures, and named signatures that have them.
 pub(crate) mod closure;
-/// Commands and factories.
-pub(crate) mod command;
 /// Constants and adapters' starting values.
 mod constant;
 /// Debug-build constraint checks.
@@ -19,11 +17,10 @@ pub(crate) mod constraints;
 pub(crate) mod copying;
 /// Writing values out for `debug`.
 mod debug;
+pub(crate) mod entry_points;
 /// Equality functions.
 mod equality;
-/// Events and policies.
-mod events;
-/// Functions, translations, services and constraints.
+/// Functions, services and constraints.
 mod functions;
 /// Hash indexes for large maps and sets.
 mod hashing;
@@ -31,10 +28,6 @@ mod hashing;
 pub(crate) mod inference;
 /// Check functions written into the one place that calls them.
 pub(crate) mod inline_checks;
-/// Saved value sizes and layout hashes.
-mod layout;
-/// What a value read back from `Storage` must hold.
-mod load_checks;
 /// Facts about declarations that generated code needs.
 mod lookup;
 /// The C `main` function.
@@ -43,14 +36,10 @@ mod main;
 pub(crate) mod natives;
 /// `Range` checks a function's callers have already made.
 pub(crate) mod proven_ranges;
-/// Repositories.
-mod repository;
 /// Which functions may write their result in parts.
 mod results;
 /// The runtime functions a program calls.
 mod runtime;
-/// Turning values into bytes and back.
-pub(crate) mod serialize;
 /// Short codes in place of failure messages.
 mod short_codes;
 /// Parameters and C signatures.
@@ -65,7 +54,7 @@ mod unused;
 use croft_analysis::manifest::Processes;
 use croft_analysis::Type;
 
-use crate::{GeneratedFile, Generator};
+use crate::{GeneratedFile, Generator, TargetError};
 
 /// The runtime header, `croft.h`.
 const RUNTIME_HEADER: &str = include_str!("../runtime/croft.h");
@@ -88,7 +77,6 @@ const RUNTIME_SOURCE: &str = concat!(
     include_str!("../runtime/croft_runtime.c"),
     include_str!("../runtime/decimal.c"),
     include_str!("../runtime/bytes.c"),
-    include_str!("../runtime/saving.c"),
     include_str!("../runtime/encoding.c"),
     include_str!("../runtime/debug.c")
 );
@@ -108,9 +96,15 @@ const INLINED_SOURCE: &str = concat!(
 impl<'a> Generator<'a> {
     /// Every generated file: the header, the program's C file and the C
     /// for any standard adapters the target binds.
-    pub fn generate(&self) -> Result<Vec<GeneratedFile>, String> {
+    pub fn generate(&self) -> Result<Vec<GeneratedFile>, Vec<TargetError>> {
         self.settle_sizes();
-        self.too_long_errors()?;
+
+        let too_long = self.too_long_errors();
+
+        if !too_long.is_empty() {
+            return Err(too_long);
+        }
+
         self.inferred_values.borrow_mut().clear();
         self.static_values.borrow_mut().clear();
         self.large_copies.borrow_mut().clear();
@@ -120,25 +114,20 @@ impl<'a> Generator<'a> {
         self.made_in_parts.borrow_mut().clear();
         self.proven_ranges.borrow_mut().clear();
         self.checked_calls.borrow_mut().clear();
+        self.entry_points.borrow_mut().clear();
 
         let mut prototypes = Vec::new();
         let (defines, globals, mut init) = self.constants();
         let mut functions = self.functions(&mut prototypes);
         let mut tasks = self.tasks(&mut prototypes);
         let mut channels = self.channels(&mut prototypes);
-        let mut commands = self.commands(&mut prototypes);
-        let mut events = self.events(&mut prototypes);
-        let (adapter_state, mut adapters) = self.adapters(&mut prototypes);
-        let mut repositories = self.repositories(&mut prototypes);
-        let mut serializers = self.serializer_functions();
-        let mut storage = self.builtin_storage();
+        let mut adapters = self.adapters(&mut prototypes);
         let mut main = self.main_function();
         let error_names = self.error_names(&mut prototypes);
         let mut copies = self.constraint_copies(&mut prototypes);
         let mut lifted = self.lifted_functions(&mut prototypes);
         let mut chains = self.chain_functions(&mut prototypes);
         let mut adapters_of_values = self.adapter_functions(&mut prototypes);
-        let event_definition = self.event_definition();
         let mut equalities = self.equality_functions(&mut prototypes);
         let mut debugs = self.debug_functions(&mut prototypes);
         let mut sorts = self.sort_functions(&mut prototypes);
@@ -151,12 +140,7 @@ impl<'a> Generator<'a> {
                 &mut functions,
                 &mut tasks,
                 &mut channels,
-                &mut commands,
-                &mut events,
                 &mut adapters,
-                &mut repositories,
-                &mut serializers,
-                &mut storage,
                 &mut main,
                 &mut copies,
                 &mut lifted,
@@ -182,12 +166,7 @@ impl<'a> Generator<'a> {
             &functions,
             &tasks,
             &channels,
-            &commands,
-            &events,
             &adapters,
-            &repositories,
-            &serializers,
-            &storage,
             &main,
             &copies,
             &lifted,
@@ -212,7 +191,7 @@ impl<'a> Generator<'a> {
         );
 
         let source = format!(
-            "{globals}\n{adapter_state}{init}{checks}{equalities}{copy_functions}{indexes}{debugs}{sorts}{functions}{lifted}{chains}{adapters_of_values}{tasks}{channels}{copies}{commands}{events}{storage}{adapters}{serializers}{repositories}{error_names}{main}"
+            "{globals}\n{init}{checks}{equalities}{copy_functions}{indexes}{debugs}{sorts}{functions}{lifted}{chains}{adapters_of_values}{tasks}{channels}{copies}{adapters}{error_names}{main}"
         );
 
         // A function nothing can call is left out, with its prototype, so
@@ -220,29 +199,44 @@ impl<'a> Generator<'a> {
         // Macros, the standard adapters' C, native C through what the
         // header gives it, and the runtime's `croft_fail` in a program with
         // tasks may call functions too, and so may C outside the program
-        // call any function the program's own contexts export.
+        // call any `@extern` function.
         let header_uses = unused::uses_in_prototypes(&prototypes);
-        let exported = self.exported_functions();
+        let exported = self.extern_functions();
 
         let failing = match self.has_task_slots() {
             true => format!("{}{}", tasks::FAIL[1], tasks::FAIL_STOP[1]),
             false => String::new(),
         };
 
-        let (source, left_out) = unused::without_unused(
-            &source,
-            &[
-                RUNTIME_HEADER,
-                &types,
-                &event_definition,
-                &defines,
-                &natives,
-                &reached,
-                &header_uses,
-                &failing,
-                &exported,
-            ],
-        );
+        let kept: [&str; 8] = [
+            RUNTIME_HEADER,
+            &types,
+            &defines,
+            &natives,
+            &reached,
+            &header_uses,
+            &failing,
+            &exported,
+        ];
+
+        let (trimmed, left_out) = unused::without_unused(&source, &kept);
+
+        // A module's `let mut` some kept function names is set by its own
+        // function, which nothing names until `croft_init` calls it.
+        let started = constant::kept_starts(&source, &left_out);
+
+        let (source, left_out) = match started.is_empty() {
+            true => (trimmed, left_out),
+            false => {
+                let calls: String = (started.iter())
+                    .map(|start| format!("{start}();\n"))
+                    .collect();
+                let kept: Vec<&str> = kept.iter().copied().chain([calls.as_str()]).collect();
+                let (source, left_out) = unused::without_unused(&source, &kept);
+
+                (constant::with_starts(&source, &started), left_out)
+            }
+        };
 
         let prototypes = unused::without_prototypes(&prototypes.join("\n"), &left_out);
         let check_prototypes = unused::without_prototypes(&check_prototypes, &left_out);
@@ -262,7 +256,7 @@ impl<'a> Generator<'a> {
         };
 
         let header = format!(
-            "{banner}#ifndef CROFT_PROGRAM_H\n#define CROFT_PROGRAM_H\n\n#include \"croft.h\"\n\n{types}{event_definition}{defines}\
+            "{banner}#ifndef CROFT_PROGRAM_H\n#define CROFT_PROGRAM_H\n\n#include \"croft.h\"\n\n{types}{defines}\
              void croft_init(void);\n{prototypes}\n\n{check_prototypes}/* Native functions the adapters call. */\n{natives}\n#endif\n"
         );
 
@@ -363,10 +357,7 @@ impl<'a> Generator<'a> {
 
         self.constants();
         self.functions(&mut prototypes);
-        self.commands(&mut prototypes);
-        self.events(&mut prototypes);
         self.adapters(&mut prototypes);
-        self.repositories(&mut prototypes);
         self.main_function();
         self.constraint_copies(&mut prototypes);
     }
@@ -377,7 +368,7 @@ impl<'a> Generator<'a> {
     /// however many ports are bound to it.
     fn standard_natives(&self) -> Vec<GeneratedFile> {
         let mut adapters: Vec<&croft_std::Adapter> = (self.bindings.values())
-            .filter_map(|adapter| croft_std::adapter(&adapter.context, &adapter.name))
+            .filter_map(|adapter| croft_std::adapter(&adapter.context))
             .collect();
 
         adapters.sort_by_key(|adapter| adapter.file);
@@ -392,7 +383,7 @@ impl<'a> Generator<'a> {
             .collect()
     }
 
-    /// The type of every header map in Std.Http: names of up to 64
+    /// The type of every header map in std.http: names of up to 64
     /// characters, and values of up to the target's `header_length`.
     pub(crate) fn http_headers(&self) -> Type {
         Type::map(
@@ -416,21 +407,20 @@ impl<'a> Generator<'a> {
             out.push('\n');
         }
 
-        // Std.Http's natives name its header maps by this one name, since
+        // std.http's natives name its header maps by this one name, since
         // their C type changes with the target's `header_length`.
-        let http = self.program.contexts.contains_key("Std.Http");
+        let http = self.program.contexts.contains_key("std.http");
         let headers = self.canonical(&self.http_headers());
 
         if http && self.used_types.borrow().1.contains(&headers) {
             let headers = self.c_type(&headers);
 
             out.push_str(&format!(
-                "/* Std.Http's header maps, whose values the target's `header_length` sizes. */\ntypedef {headers} croft_http_headers;\n#ifdef CROFT_INDEX_{headers}\n#define CROFT_INDEX_croft_http_headers CROFT_INDEX_{headers}\n#endif\n"
+                "/* std.http's header maps, whose values the target's `header_length` sizes. */\ntypedef {headers} croft_http_headers;\n#ifdef CROFT_INDEX_{headers}\n#define CROFT_INDEX_croft_http_headers CROFT_INDEX_{headers}\n#endif\n"
             ));
         }
 
-        let serves = (self.bindings.values())
-            .any(|adapter| adapter.context == "Std.Http" && adapter.name == "SocketServer");
+        let serves = (self.bindings.values()).any(|adapter| adapter.context == "std.socket_server");
 
         if serves {
             let timeouts = self.server;

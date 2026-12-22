@@ -104,7 +104,6 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             return Type::Unknown;
         };
 
-        self.check_operation_signature_call(signature, span);
         self.check_arguments(given, &given_parameters, "run", span, false);
         self.expect(&last.value, &Type::Signature(end.clone()));
         self.note(Some(id), Meaning::RunChain(signature.clone(), end));

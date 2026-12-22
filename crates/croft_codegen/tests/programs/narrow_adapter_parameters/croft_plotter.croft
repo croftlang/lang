@@ -1,0 +1,18 @@
+module croft_plotter
+
+import { to_int } from std.text
+
+@adapter(plotting.put)
+fn put(x: Int & Range(0, 255), y: Int & Range(0, 255)): Int {
+  x * 256 + y
+}
+
+@adapter(plotting.step)
+fn step(count: Int & Range(0, 1000)): Int {
+  count * 30
+}
+
+@adapter(plotting.next)
+fn next(number: Int & Range(0, 255)): Int {
+  number + 1
+}

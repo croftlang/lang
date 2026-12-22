@@ -1,0 +1,4 @@
+module parts
+
+@export
+const PIECE: String & Length(0, 8) = "piece"

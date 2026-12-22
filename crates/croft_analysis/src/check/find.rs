@@ -22,7 +22,7 @@ impl<'a> Checker<'a> {
             .filter_map(|context| self.lookup(context, &text))
             .collect();
 
-        // A context's name can have dots in it, as `Money.Storage` does, so
+        // A context's name can have dots in it, as `Money.Pricing` does, so
         // every split of the path is tried.
         for end in 1..path.segments.len() {
             let part = |segments: &[croft_syntax::ast::Identifier]| {
@@ -65,9 +65,8 @@ impl<'a> Checker<'a> {
                 None
             }
             _ => {
-                let message = format!(
-                    "`{text}` is declared in more than one context; write `Context.{text}`"
-                );
+                let message =
+                    format!("`{text}` is declared in more than one module; write `module.{text}`");
 
                 self.error(message, path.span());
 

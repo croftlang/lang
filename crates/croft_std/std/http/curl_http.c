@@ -136,7 +136,7 @@ static croft_length find_header(const croft_http_headers *headers, const char *n
    cookies holds, leaving out one longer than a string. */
 static size_t keep_header(char *data, size_t size, size_t count, void *user)
 {
-    croft_result_Std_Http_Response_error *out = (croft_result_Std_Http_Response_error *) user;
+    croft_result_std_http_Response_error *out = (croft_result_std_http_Response_error *) user;
     croft_http_headers *headers;
     croft_string *cookie;
     size_t length = size * count;
@@ -455,7 +455,7 @@ static void aim(CURL *curl, const char *address, croft_http_method method, const
    headers to whatever host a redirect names. A redirect to another origin
    drops every header the program set, for the rest of the chain. */
 static void request(croft_http_method method, croft_string_view url, const croft_http_headers *headers,
-                    const croft_bytes_view *body, croft_result_Std_Http_Response_error *out)
+                    const croft_bytes_view *body, croft_result_std_http_Response_error *out)
 {
     char address[CROFT_HTTP_URL_LENGTH + 1];
     croft_http_answer answer;
@@ -476,7 +476,7 @@ static void request(croft_http_method method, croft_string_view url, const croft
     if (!copy_url(url, address) || !add_headers(headers, &lines)) {
         curl_slist_free_all(lines);
 
-        out->error.code = CROFT_ERROR_Std_Http_Unreachable;
+        out->error.code = CROFT_ERROR_std_http_Unreachable;
 
         return;
     }
@@ -485,7 +485,7 @@ static void request(croft_http_method method, croft_string_view url, const croft
 
     if (curl == 0) {
         curl_slist_free_all(lines);
-        out->error.code = CROFT_ERROR_Std_Http_Unreachable;
+        out->error.code = CROFT_ERROR_std_http_Unreachable;
 
         return;
     }
@@ -559,12 +559,12 @@ static void request(croft_http_method method, croft_string_view url, const croft
 
     if (answer.too_large) {
         croft_clear(out, sizeof *out);
-        out->error.code = CROFT_ERROR_Std_Http_TooLarge;
+        out->error.code = CROFT_ERROR_std_http_TooLarge;
     } else if (code == CURLE_OPERATION_TIMEDOUT) {
-        out->error.code = CROFT_ERROR_Std_Http_TimedOut;
+        out->error.code = CROFT_ERROR_std_http_TimedOut;
     } else if (code != CURLE_OK) {
         croft_clear(out, sizeof *out);
-        out->error.code = CROFT_ERROR_Std_Http_Unreachable;
+        out->error.code = CROFT_ERROR_std_http_Unreachable;
     } else {
         out->ok = 1;
         out->value.status = status;
@@ -577,25 +577,25 @@ static void request(croft_http_method method, croft_string_view url, const croft
 }
 
 void croft_http_get(croft_string_view url, const croft_http_headers *headers,
-                    croft_result_Std_Http_Response_error *out)
+                    croft_result_std_http_Response_error *out)
 {
     request(CROFT_HTTP_GET, url, headers, 0, out);
 }
 
 void croft_http_post(croft_string_view url, const croft_http_headers *headers, croft_bytes_view body,
-                     croft_result_Std_Http_Response_error *out)
+                     croft_result_std_http_Response_error *out)
 {
     request(CROFT_HTTP_POST, url, headers, &body, out);
 }
 
 void croft_http_put(croft_string_view url, const croft_http_headers *headers, croft_bytes_view body,
-                    croft_result_Std_Http_Response_error *out)
+                    croft_result_std_http_Response_error *out)
 {
     request(CROFT_HTTP_PUT, url, headers, &body, out);
 }
 
 void croft_http_delete(croft_string_view url, const croft_http_headers *headers,
-                       croft_result_Std_Http_Response_error *out)
+                       croft_result_std_http_Response_error *out)
 {
     request(CROFT_HTTP_DELETE, url, headers, 0, out);
 }

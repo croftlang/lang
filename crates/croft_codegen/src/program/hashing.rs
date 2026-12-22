@@ -86,7 +86,7 @@ impl<'a> Generator<'a> {
 
     /// The function that fills the hash index of each large map and set
     /// type the program uses, for the types whose function the `written` C
-    /// calls: after a `remove`, a load from `Storage` or a copy entry by
+    /// calls: after a `remove` or a copy entry by
     /// entry, or, through its `CROFT_INDEX_` macro, from a standard
     /// adapter's C that fills such a map itself. Each one's prototype and
     /// macro go in `prototypes`. Then every hash function those need.
@@ -117,9 +117,9 @@ impl<'a> Generator<'a> {
             let call = format!("{name}(");
             let macro_name = format!("CROFT_INDEX_{c_type}");
 
-            // Std.Http's adapters fill their header maps through the name
+            // std.http's adapters fill their header maps through the name
             // `program.h` gives that type, whatever the target sizes it at.
-            let headers = self.program.contexts.contains_key("Std.Http")
+            let headers = self.program.contexts.contains_key("std.http")
                 && self.canonical(&self.http_headers()) == ty;
             let alias = headers.then_some("CROFT_INDEX_croft_http_headers");
 

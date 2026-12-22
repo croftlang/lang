@@ -1,5 +1,6 @@
 [package]
 name = "file_parts"
 
-[target.test.adapters]
-Files = "StdioFiles"
+[target.test]
+main = "parts.run"
+adapters = ["std.stdio_files"]

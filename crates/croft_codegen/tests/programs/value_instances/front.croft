@@ -1,0 +1,24 @@
+// Generic values used from other contexts and the service the program
+// starts at. Each instance is made once, in the context that declares the
+// template, so its fields and constraints use that context's own names, and
+// `Pair<Int, Int>` is the same type wherever it's named.
+module front
+
+const LIMIT: Int = 10
+
+@export
+struct Pair<A, B> {
+  first: A
+  second: B
+}
+
+@export
+struct Box<T> {
+  item: T
+  count: Int & Range(0, LIMIT)
+}
+
+@export
+fn made(): Pair<Int, Int> {
+  Pair { first: 3, second: 4 }
+}

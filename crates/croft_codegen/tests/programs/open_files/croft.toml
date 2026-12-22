@@ -1,5 +1,6 @@
 [package]
 name = "open_files"
 
-[target.test.adapters]
-Files = "StdioFiles"
+[target.test]
+main = "reading.run"
+adapters = ["std.stdio_files"]

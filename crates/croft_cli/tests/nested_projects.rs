@@ -16,11 +16,11 @@ const FILES: [(&str, &str); 4] = [
     ),
     (
         "rates.croft",
-        "context Rates {\n  export { rate }\n\n  fn rate(): Int = 5\n}\n",
+        "module rates\n\n@export\nfn rate(): Int { 5 }\n",
     ),
     (
         "examples/demo/croft.toml",
-        "[package]\nname = \"demo\"\n\n[dependencies]\nmoney = { path = \"../..\" }\n\n[target.desktop]\n",
+        "[package]\nname = \"demo\"\n\n[dependencies]\nmoney = { path = \"../..\" }\n\n[target.desktop]\nmain = \"till.run\"\n",
     ),
     ("examples/demo/demo.croft", DEMO),
 ];
@@ -29,30 +29,15 @@ const FILES: [(&str, &str); 4] = [
 /// is one `croft fmt` would change, so formatting the package shows
 /// whether the example was touched.
 const DEMO: &str = "\
-context Till {
-  import { rate } from Money.Rates
-  export {Checkout}
+module till
 
-  service Checkout {
-    export { run }
+  import { print } from std.console
+  import { rate } from money.rates
 
-    fn run() {
-      calls { Console }
-    } = {
-      Console.print(\"{rate() * 3}\")
-    }
+  @export
+  fn run() {
+    print(\"{rate() * 3}\")
   }
-}
-
-domain Shop {
-  contexts {
-    Till uses Money.Rates
-  }
-
-  import { Checkout } from Till
-} = {
-  Checkout.run()
-}
 ";
 
 /// A fresh folder holding the package and its example.
@@ -154,7 +139,7 @@ fn formatting_a_package_leaves_its_example_alone() {
     assert!(formatted.status.success(), "{errors}");
     assert!(fs::read_to_string(&demo)
         .unwrap()
-        .contains("export { Checkout }"));
+        .contains("\n@export\nfn run() {\n"));
 
     fs::remove_dir_all(root).ok();
 }

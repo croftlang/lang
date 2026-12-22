@@ -12,7 +12,7 @@ use crate::c_source::{self, Declaration, Function};
 use crate::generator::Defaults;
 use crate::names::c_name;
 use crate::types::memory::{round_up, Layout};
-use crate::{GeneratedFile, Generator};
+use crate::{GeneratedFile, Generator, TargetError};
 
 /// How many of the largest function frames the report lists.
 const FRAMES_SHOWN: usize = 10;
@@ -30,7 +30,7 @@ pub struct SizeReport {
     /// Where the three sizes above come from: the target's compiler or
     /// its settings in `croft.toml`.
     pub layout_source: LayoutSource,
-    /// Each aggregate, entity and value, largest first.
+    /// Each value, largest first.
     pub types: Vec<TypeSize>,
     /// The functions whose own variables take the most stack, largest first.
     pub frames: Vec<FrameSize>,
@@ -65,15 +65,12 @@ impl SizeReport {
     }
 }
 
-/// The bytes one aggregate, entity or value takes.
+/// The bytes one value takes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TypeSize {
-    /// The type with its context, such as `Shop.Shelf`.
+    /// The type with its context, such as `Snake.Game`.
     pub name: String,
     pub in_memory: i64,
-    /// The bytes a repository's aggregate takes when saved, for one that
-    /// has a repository.
-    pub stored: Option<i64>,
 }
 
 /// The bytes the variables at the top of one generated C function take.
@@ -118,7 +115,7 @@ pub enum Stack {
         calls: Vec<String>,
         largest: Option<FrameSize>,
         /// The `let` kept in its inferred size that takes the most of the
-        /// largest frame, when it holds more than the target's default.
+        /// largest frame, when it holds more than the shared size.
         inferred: Option<InferredValue>,
     },
     /// A function calls itself, directly or through others, so the stack
@@ -148,21 +145,23 @@ pub struct InferredValue {
     pub first: String,
 }
 
-/// How much one kind of string, `Bytes` or list holds: the target's default
-/// for one with no `Length`, and each size a `Length` asks for.
+/// How much one kind of string, `Bytes` or list holds: what its shared C
+/// struct holds, and each size of its own a value is kept in, from its
+/// `Length` or from the values it holds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Capacities {
-    /// What one with no `Length` holds.
+    /// What the shared C struct holds.
     pub default: i64,
-    /// The bytes one with no `Length` takes.
+    /// The bytes the shared C struct takes.
     pub default_bytes: i64,
-    /// What those with a `Length` of their own hold, smallest first.
+    /// What those kept in sizes of their own hold, smallest first.
     pub sized: Vec<i64>,
 }
 
 /// The report for one target.
 pub fn size_report(program: &Program, target: &str) -> Result<SizeReport, String> {
-    let (_, report) = generate_with_report(program, target)?;
+    let (_, report) = (generate_with_report(program, target))
+        .map_err(|errors| crate::located(program, &errors))?;
 
     Ok(report)
 }
@@ -170,27 +169,36 @@ pub fn size_report(program: &Program, target: &str) -> Result<SizeReport, String
 /// The C files for one target, and the report on them, from one pass, so
 /// `croft compile` and `croft run` can check the stack for little more
 /// than writing the C costs.
+/// Each mistake that stops the C being written is an error of its own,
+/// at the place it's about when it has one.
 pub fn generate_with_report(
     program: &Program,
     target: &str,
-) -> Result<(Vec<GeneratedFile>, SizeReport), String> {
+) -> Result<(Vec<GeneratedFile>, SizeReport), Vec<TargetError>> {
     generate_with_defaults(program, target, Defaults::default())
 }
 
 /// The C files and report for one target, as `generate_with_report` gives
 /// them, with `defaults` in place of the target's own.
-pub(crate) fn generate_with_defaults(
+fn generate_with_defaults(
     program: &Program,
     target: &str,
     defaults: Defaults,
-) -> Result<(Vec<GeneratedFile>, SizeReport), String> {
-    let generator = Generator::with_defaults(program, target, defaults)?;
+) -> Result<(Vec<GeneratedFile>, SizeReport), Vec<TargetError>> {
+    let whole = |message: String| {
+        vec![TargetError {
+            message,
+            span: None,
+        }]
+    };
+
+    let generator = Generator::with_defaults(program, target, defaults).map_err(whole)?;
 
     // The generator found the target, so the manifest has it.
     let layout_source = (program.manifest.as_ref())
         .and_then(|manifest| manifest.target(target))
         .map(|config| config.layout_source.clone())
-        .ok_or_else(|| format!("croft.toml has no target `{target}`"))?;
+        .ok_or_else(|| whole(format!("croft.toml has no target `{target}`")))?;
     let files = generator.generate()?;
 
     let c: Vec<&str> = (files.iter())
@@ -252,31 +260,19 @@ pub(crate) fn generate_with_defaults(
 }
 
 impl<'a> Generator<'a> {
-    /// Each aggregate, entity and value, in memory and, for a repository's
-    /// aggregate, saved.
+    /// Each value, in memory.
     fn type_sizes(&self) -> Vec<TypeSize> {
         let mut types = Vec::new();
 
-        for kind in [SymbolKind::Aggregate, SymbolKind::Entity, SymbolKind::Value] {
-            for named in self.model.all(kind) {
-                if named.context.starts_with("Std.") {
-                    continue;
-                }
-
-                let ty = Type::Named(named.clone());
-                let stored = (kind == SymbolKind::Aggregate
-                    && self
-                        .storages
-                        .keys()
-                        .any(|r| self.model.repository_aggregate(r).as_ref() == Some(&named)))
-                .then(|| 4 + self.serialized_size(&ty));
-
-                types.push(TypeSize {
-                    name: format!("{}.{}", named.context, named.name),
-                    in_memory: self.memory_size(&ty),
-                    stored,
-                });
+        for named in self.model.all(SymbolKind::Value) {
+            if named.context.starts_with("std.") {
+                continue;
             }
+
+            types.push(TypeSize {
+                name: format!("{}.{}", named.context, named.name),
+                in_memory: self.memory_size(&Type::Named(named.clone())),
+            });
         }
 
         types.sort_by(|a, b| b.in_memory.cmp(&a.in_memory).then(a.name.cmp(&b.name)));
@@ -639,7 +635,7 @@ fn deepest_stack(functions: &[Function], frames: &[FrameSize], through: &[Throug
 }
 
 /// `stack` with the `let` in its largest frame that takes the most and is
-/// kept in an inferred size longer than the target's default, among
+/// kept in an inferred size longer than the shared size, among
 /// `inferred`.
 fn with_inferred(stack: Stack, inferred: &[InferredValue]) -> Stack {
     let Stack::Deepest {

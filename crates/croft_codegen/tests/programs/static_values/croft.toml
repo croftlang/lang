@@ -4,4 +4,4 @@ name = "static_values"
 # A desktop target, so lengths have 32 bits and values over 64 KiB are kept
 # in static storage. It sets no `stack`, so it has the default of 1 MiB.
 [target.test]
-main = "Check.run"
+main = "kept.run"

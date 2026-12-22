@@ -2,7 +2,5 @@
 name = "long_results"
 
 [target.test]
-main = "Start.run"
-
-[target.test.adapters]
-Echo = "PlainEcho"
+main = "long.run"
+adapters = ["plain_echo"]

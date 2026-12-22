@@ -2,68 +2,76 @@
 // `let`, a constant, a field, a single value, a list, an argument and a
 // result, and beside a `Float` in arithmetic or a comparison. The C gets
 // a `double` for each, so `10 / 4` gives 2.5 there and 2 as an `Int`.
-context Floats
+module floats
 
-import { max, min } from Std.Numbers
+import { max, min } from std.numbers
 
 error WrongText
 
 const TEN: Float = 10
 const QUARTER: Float = 1 / 4
 
-value Point {
+struct Point {
   x: Float,
   y: Float
 }
 
-value Celsius: Float where Range(-50, 60)
+struct Celsius: Float & Range(-50, 60)
 
-fn check(text: String, expected: String): Result<Unit, WrongText> = {
+fn check(text: String, expected: String): Result<Unit, WrongText> {
   if text == expected {
     Ok(Unit)
   }
   Err(WrongText)
 }
 
-fn holds(fact: Bool): Result<Unit, WrongText> = {
+fn holds(fact: Bool): Result<Unit, WrongText> {
   if fact {
     Ok(Unit)
   }
   Err(WrongText)
 }
 
-fn shown(number: Float): String = number.to_string()
+fn shown(number: Float): String {
+  number.to_string()
+}
 
-fn twice(x: Float): Float = x * 2
+fn twice(x: Float): Float {
+  x * 2
+}
 
-fn twice_left(x: Float): Float = 2 * x
+fn twice_left(x: Float): Float {
+  2 * x
+}
 
-fn one(): Float = 1
+fn one(): Float {
+  1
+}
 
-fn warm(x: Float where Range(0, 100)): Float = x
+fn warm(x: Float & Range(0, 100)): Float {
+  x
+}
 
-service Check {
-  fn run(): Result<Unit, WrongText> = {
-    let q: Float = 10 / 4
-    let point = Point { x: 3, y: -2 }
-    let room: Celsius = 21
-    let marks: List<Float> = [1, 0x10, 0b11, 1_000]
-    check(shown(q), "2.5")?
-    check((10 / 4).to_string(), "2")?
-    check(shown(twice(1.25)), "2.5")?
-    check(shown(twice_left(1.25)), "2.5")?
-    check(shown(TEN / 4), "2.5")?
-    check(shown(QUARTER), "0.25")?
-    check(shown(one() + 1), "2")?
-    check(shown(point.x - point.y), "5")?
-    check(shown(room.value), "21")?
-    check(shown(marks.get(1).unwrap_or(0)), "16")?
-    check(shown(warm(50) / 100), "0.5")?
-    check(shown(max(0, q - 3)), "0")?
-    check(shown(min(0, q)), "0")?
-    check(shown(-2147483648), "-2.14748e+09")?
-    check(shown(16777216 * 2), "3.35544e+07")?
-    holds(0 < q && q < 3 && q != 2 && 2 != q)?
-    Ok(Unit)
-  }
+fn run(): Result<Unit, WrongText> {
+  let q: Float = 10 / 4
+  let point = Point { x: 3, y: -2 }
+  let room: Celsius = 21
+  let marks: List<Float> = [1, 0x10, 0b11, 1_000]
+  check(shown(q), "2.5")?
+  check((10 / 4).to_string(), "2")?
+  check(shown(twice(1.25)), "2.5")?
+  check(shown(twice_left(1.25)), "2.5")?
+  check(shown(TEN / 4), "2.5")?
+  check(shown(QUARTER), "0.25")?
+  check(shown(one() + 1), "2")?
+  check(shown(point.x - point.y), "5")?
+  check(shown(room.value), "21")?
+  check(shown(marks.get(1).unwrap_or(0)), "16")?
+  check(shown(warm(50) / 100), "0.5")?
+  check(shown(max(0, q - 3)), "0")?
+  check(shown(min(0, q)), "0")?
+  check(shown(-2147483648), "-2.14748e+09")?
+  check(shown(16777216 * 2), "3.35544e+07")?
+  holds(0 < q && q < 3 && q != 2 && 2 != q)?
+  Ok(Unit)
 }

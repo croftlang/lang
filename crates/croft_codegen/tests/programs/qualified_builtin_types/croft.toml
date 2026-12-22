@@ -2,3 +2,4 @@
 name = "qualified_builtin_types"
 
 [target.test]
+main = "program.run"

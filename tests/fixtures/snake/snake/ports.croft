@@ -1,0 +1,31 @@
+// What the game needs from the machine it runs on.
+
+// Draws one frame at a time: clear, draw, then show.
+@export
+@port
+fn clear()
+
+@export
+@port
+fn tile(column: Int & Range(0, 39), row: Int & Range(0, 23), tile: Tile)
+
+@export
+@port
+fn score(points: Int & Range(0, 999))
+
+@export
+@port
+fn show()
+
+// Says how the game ended, with the final score.
+@export
+@port
+fn over(message: String & Length(0, 40), points: Int & Range(0, 999))
+
+// A key pressed since the last frame.
+@export
+enum Key { Nothing, Up, Down, Left, Right, Quit }
+
+@export
+@port
+fn pressed(): Key

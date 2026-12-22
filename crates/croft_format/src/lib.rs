@@ -5,8 +5,8 @@
 //! by the brackets it is inside, tokens on a line are spaced the same way
 //! everywhere, and blank lines are cut to one. It reads tokens rather than
 //! the syntax tree, since the tree leaves out brackets, comments and how
-//! numbers were written. The one thing it moves is a context's `export`
-//! and a service's `export` and `calls`, which go to the top.
+//! numbers were written. The only thing it moves is the file's first run of
+//! imports, which it puts in order (see `imports`).
 //!
 //! Two items written on one line without a comma between them, as fields
 //! once were (`{ x: Int  y: Int }`), get one, since that's the only way the
@@ -16,8 +16,8 @@
 //! back, the formatter reads it again and checks that it has the same
 //! tokens, line breaks and comments as the file it was given.
 
+mod imports;
 mod layout;
-mod order;
 mod roles;
 mod spacing;
 #[cfg(test)]
@@ -35,37 +35,31 @@ pub fn format_source(source: &str) -> Result<String, Diagnostic> {
 
     parse(source, source_id)?;
 
-    let ordered = order::put_lists_first(source)?;
-
-    if let Some(ordered) = &ordered {
-        check_same_lines(source, ordered)?;
-    }
-
-    let source = ordered.as_deref().unwrap_or(source);
     let tokenized = tokenize_with_comments(source, source_id)?;
     let formatted = layout::lay_out(source, &tokenized);
 
     check_same_program(&tokenized, &formatted)?;
 
-    Ok(formatted)
-}
-
-/// Checks that moving the lists to the top only moved lines: the result
-/// still parses and has the same lines, blank ones aside.
-fn check_same_lines(before: &str, after: &str) -> Result<(), Diagnostic> {
-    let start = Span {
-        source: SourceId(0),
-        line: 1,
-        column: 1,
+    let Some(ordered) = imports::order_imports(&formatted) else {
+        return Ok(formatted);
     };
 
-    parse(after, SourceId(0)).map_err(|_| changed(start))?;
-
-    if sorted_lines(before) != sorted_lines(after) {
-        return Err(changed(start));
+    if ordered == formatted {
+        return Ok(formatted);
     }
 
-    Ok(())
+    // The imports moved, so the tokens are checked against the moved text,
+    // and the moved text must hold the same imports as before.
+    if !same_lines(&formatted, &ordered) {
+        return Err(changed(Span::default()));
+    }
+
+    let reordered = tokenize_with_comments(&ordered, source_id)?;
+    let laid_out = layout::lay_out(&ordered, &reordered);
+
+    check_same_program(&reordered, &laid_out)?;
+
+    Ok(laid_out)
 }
 
 /// Checks that the formatted text reads as the same program: the same
@@ -108,6 +102,21 @@ fn check_same_program(before: &TokenizedSource, formatted: &str) -> Result<(), D
     Ok(())
 }
 
+/// Whether two texts hold the same lines, in any order, apart from blank
+/// lines.
+fn same_lines(before: &str, after: &str) -> bool {
+    sorted_lines(before) == sorted_lines(after)
+}
+
+/// The lines of `text` that aren't blank, sorted.
+fn sorted_lines(text: &str) -> Vec<&str> {
+    let mut lines: Vec<&str> = (text.lines())
+        .filter(|line| !line.trim().is_empty())
+        .collect();
+    lines.sort_unstable();
+    lines
+}
+
 /// Whether two tokens are of the same kind with the same value. The tokens
 /// of a value put in a string are compared by kind alone, since the string
 /// moves when its line is indented again.
@@ -130,17 +139,6 @@ fn same_kind(old: &TokenKind, new: &TokenKind) -> bool {
             }
             _ => false,
         })
-}
-
-/// The lines of `text` that aren't blank, sorted.
-fn sorted_lines(text: &str) -> Vec<&str> {
-    let mut lines: Vec<&str> = (text.lines())
-        .filter(|line| !line.trim().is_empty())
-        .collect();
-
-    lines.sort_unstable();
-
-    lines
 }
 
 /// The error for formatting that would change the program, at `span`.

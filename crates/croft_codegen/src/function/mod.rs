@@ -36,8 +36,6 @@ mod included_enums;
 mod inferred;
 /// Strings with values put in them.
 mod interpolation;
-/// Issuing commands and raising events.
-mod issue;
 /// Places a list is known to have.
 mod known;
 /// Copies of large values, which are errors.
@@ -78,6 +76,8 @@ mod scope;
 mod set;
 /// Expressions whose work can be left out unseen.
 mod skip;
+/// What `contains` and the lookups of maps and sets look for.
+mod sought;
 /// String methods.
 mod string;
 /// Tasks: `spawn`, and operations written as steps.
@@ -100,7 +100,6 @@ use croft_analysis::Type;
 use croft_syntax::ast::{ConstraintUse, TypeExpr};
 
 pub use length::TargetLength;
-pub(crate) use scope::MOST_ON_STACK;
 
 use crate::Generator;
 
@@ -112,22 +111,8 @@ pub type Into<'t> = Option<(&'t str, &'t Type)>;
 pub enum Returns {
     /// `*out = value;` and failures as `out->ok = 0`.
     Value(Type),
-    /// A command gives back its changed aggregate, or fails and undoes its events.
-    Command,
-    /// A policy gives nothing back; a failure just stops it.
+    /// Nothing is given back, as from a check, and a failure just stops it.
     Nothing,
-}
-
-/// The fields a body can read and `set` without naming their owner.
-pub struct OwnFields {
-    pub prefix: String,
-    pub fields: Vec<(String, Type)>,
-    /// The aggregate whose fields these are, for a command; `None` for an adapter.
-    pub owner: Option<croft_analysis::types::Resolved>,
-    /// How messages name the fields' owner: `Pack` or `ListShelf`.
-    pub label: String,
-    /// The constraints each field was declared with, by its name.
-    pub constraints: HashMap<String, Vec<ConstraintUse>>,
 }
 
 /// Writes the C for one function: its declarations, its lines, and what
@@ -142,22 +127,10 @@ pub struct Writer<'g, 'a> {
     /// `label`: an adapter's operation is named by its port, as
     /// `Screen.fill`, since the port declares the result's constraints.
     pub result_label: Option<String>,
-    pub aggregate: Option<String>,
-    pub own: Option<OwnFields>,
+    /// The adapter function being written, named in full, as
+    /// `quayside.all`, if it is one.
+    pub adapter: Option<String>,
     pub returns: Returns,
-    /// Writing a factory, whose events learn their source once the body ends.
-    pub factory: bool,
-    /// The events a factory raised, to be given their source.
-    pub emitted: Vec<croft_analysis::types::Resolved>,
-    /// Where a factory's events start, kept to give them their source
-    /// wherever it gives back its aggregate.
-    pub events_mark: Option<String>,
-    /// Writing a command or factory that can't fail, which gives back its
-    /// aggregate in `out` with no `Result` around it.
-    pub never_fails: bool,
-    /// Writing a command or factory that marks where its events start in
-    /// `mark`, so a failure can undo them.
-    pub undoes_events: bool,
     declarations: Vec<String>,
     lines: Vec<String>,
     depth: usize,
@@ -216,8 +189,8 @@ pub struct Writer<'g, 'a> {
     /// Each `let` name kept in its inferred size, so a round of
     /// `settle_sizes` notes what each `set` gives it.
     tracked_lets: HashMap<String, inferred::TrackedLet>,
-    /// The C name of the function being written, when it's a function,
-    /// translation or operation, for messages about its stack frame.
+    /// The C name of the function being written, when it's a function or
+    /// operation, for messages about its stack frame.
     pub function: String,
     /// Writing an operation a task can pause in, so each port call is
     /// marked as a place its task pauses, and each call to another such
@@ -263,7 +236,7 @@ pub struct Writer<'g, 'a> {
     /// Variables on the stack holding a large map or set, cleared when the
     /// function starts, so they always hold one.
     pub(crate) cleared_first: Vec<String>,
-    /// The key `set m = m.set(k, ...)` looked up before working out the
+    /// The key `m = m.set(k, ...)` looked up before working out the
     /// new value, so a `get` or `contains` of the same key in it reads
     /// where that found it (see `map::set_key_in_place`).
     looked_up: Option<map::LookedUp>,
@@ -278,14 +251,8 @@ impl<'g, 'a> Writer<'g, 'a> {
             context: context.to_string(),
             label: String::new(),
             result_label: None,
-            aggregate: None,
-            own: None,
+            adapter: None,
             returns,
-            factory: false,
-            emitted: Vec::new(),
-            events_mark: None,
-            never_fails: false,
-            undoes_events: false,
             declarations: Vec::new(),
             lines: Vec::new(),
             depth: 1,
@@ -324,25 +291,5 @@ impl<'g, 'a> Writer<'g, 'a> {
             cleared_first: Vec::new(),
             looked_up: None,
         }
-    }
-}
-
-/// The name an expression spells, if it is just a name: `ExitBlocked`, `Room.NotFound`.
-pub fn path_of(value: &croft_syntax::ast::Expr) -> Option<croft_syntax::ast::Path> {
-    use croft_syntax::ast::{ExprKind, Identifier, Path};
-
-    match &value.kind {
-        ExprKind::Name(name) => Some(Path {
-            segments: vec![Identifier {
-                name: name.clone(),
-                span: value.span,
-            }],
-        }),
-        ExprKind::Field(inner, field) => {
-            let mut path = path_of(inner)?;
-            path.segments.push(field.clone());
-            Some(path)
-        }
-        _ => None,
     }
 }

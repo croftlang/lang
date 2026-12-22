@@ -2,4 +2,4 @@
 name = "written_lengths"
 
 [target.test]
-main = "Start.run"
+main = "written.run"

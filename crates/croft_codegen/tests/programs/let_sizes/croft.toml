@@ -2,6 +2,7 @@
 name = "let_sizes"
 
 [target.test]
-main = "Start.run"
-strings_length = 8
-bytes_length = 16
+main = "sizes.run"
+
+[target.test.constants]
+"std.console.TEXT_LENGTH" = 8

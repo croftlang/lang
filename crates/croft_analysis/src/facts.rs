@@ -12,8 +12,6 @@ use crate::types::{Resolved, Type};
 pub enum Meaning {
     /// A parameter, `let` name, match binding, lambda parameter or loop counter.
     Local,
-    /// A field of the command's aggregate or the adapter.
-    OwnField,
     Const(Resolved),
     /// An error with no fields used as a value, such as `ExitBlocked`.
     Error(Resolved),
@@ -22,18 +20,14 @@ pub enum Meaning {
     Variant(Resolved, String, Option<Resolved>),
     Unit,
     NoneValue,
-    /// A function, translation, constraint or service declared in Croft.
+    /// A function, constraint or service operation declared in Croft.
     Declared(Resolved),
     /// `max`, `Some`, `Range` and the other built-in functions.
     Builtin(String),
-    /// `receiver.method(...)` on a port, repository or built-in type.
+    /// `receiver.method(...)` on a port, channel or built-in type.
     Method,
     /// `value.field`.
     Property,
-    /// `issue ... on Room(id)`: load, change and save.
-    IssueByIdentity(Resolved),
-    /// `issue ... on room`: change a value already held.
-    IssueOnValue(Resolved),
     /// A function or operation named as a value of a signature, such as the
     /// `home` in `answer(request, home)`: the function, then the signature.
     FunctionValue(Resolved, Resolved),
@@ -81,6 +75,10 @@ pub struct Facts {
     /// each after the constants its value and constraints read, through
     /// any functions they call, and otherwise by context and name.
     pub constant_order: Vec<Resolved>,
+    /// The most declarations one call leads through, one after another,
+    /// such as 3 for `a` calling `b` calling `c`. Codegen works sizes out
+    /// in rounds, one more for each, so it waits this many before giving up.
+    pub call_depth: usize,
     /// Whether checking with the values in the code left a check to each
     /// target, because it failed on a constant some target sets. Each
     /// target then checks the program again with its own values, even one
@@ -94,6 +92,12 @@ pub struct Facts {
     /// whose values hold room for what it copies.
     pub closing: HashSet<Resolved>,
     pub meanings: HashMap<ExprId, Meaning>,
+    /// Each assignment to a module's `let mut`, by the id of the value
+    /// assigned, with the `let mut` it changes.
+    pub module_sets: HashMap<ExprId, Resolved>,
+    /// For each target, the port each adapter in its listed modules fills,
+    /// with that adapter: the first one, when a port has more.
+    pub bindings: HashMap<String, Vec<(crate::types::Resolved, crate::types::Resolved)>>,
     /// The type a value was written to have, where that differs from its own,
     /// as with the `Int` in `let price: Decimal<2> = 3`.
     pub wanted: HashMap<ExprId, Type>,
@@ -106,10 +110,10 @@ pub struct Facts {
     /// `player` in `room.player`, and the field names in records, for editors.
     pub members: Vec<Member>,
     /// Each built-in type, function or constraint named, such as the `Int`
-    /// and the `Range` in `Int where Range(1, 9)`, for editors.
+    /// and the `Range` in `Int & Range(1, 9)`, for editors.
     pub builtins: Vec<BuiltinName>,
     /// Each context named in front of a name written in full, such as the
-    /// `Std.Files` in `Std.Files.FileError`, for editors.
+    /// `std.files` in `std.files.FileError`, for editors.
     pub contexts: Vec<ContextName>,
     /// Each set of format codes, after a `:` in a string's braces or given
     /// to `format`, and the type of the value they format, for editors.
@@ -187,16 +191,16 @@ pub struct FormatCodesUse {
 }
 
 /// A context named in front of a name written in full: `Ledger` in
-/// `Ledger.Counter.add_one()`, or `Std.Collections` in `Std.Collections.Map`.
+/// `Ledger.Counter.add_one()`, or `std.collections` in `std.collections.Map`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ContextName {
     /// Where its first part is written.
     pub span: Span,
-    /// Its name in full, with every part: `Std.Collections`.
+    /// Its name in full, with every part: `std.collections`.
     pub name: String,
 }
 
-/// A name as written, such as the `Room` in `Room.Error`, and what it names.
+/// A name as written, such as the `Play` in `Play.draw`, and what it names.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Reference {
     pub span: Span,
@@ -212,7 +216,7 @@ pub struct LocalName {
     pub name: String,
     pub ty: Type,
     /// Where the name is bound. `None` for names a body gets without writing
-    /// them, such as a policy's `event`.
+    /// them, such as the ports a service calls.
     pub defined: Option<Span>,
 }
 
@@ -244,7 +248,7 @@ pub struct Member {
     pub ty: Type,
     pub kind: MemberKind,
     /// Where it is declared. `None` for what the language provides, such as
-    /// `text.length()` or `Rooms.find(id)`.
+    /// `text.length()`.
     pub defined: Option<Span>,
 }
 

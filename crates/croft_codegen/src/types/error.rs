@@ -114,7 +114,7 @@ impl<'a> Generator<'a> {
     }
 
     /// The C type and the errors of a field of an error whose type is an
-    /// error, an error set or an enum of errors, such as `inner: Locked`. It's
+    /// error or an enum of errors, such as `inner: Locked`. It's
     /// kept in `croft_error_<type>`, which is laid out as `croft_error` is but
     /// only has room for those errors. `None` for any other type.
     pub fn kept_error(&self, ty: &Type) -> Option<(String, Vec<Resolved>)> {

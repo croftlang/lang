@@ -2,4 +2,4 @@
 name = "mapped_lists"
 
 [target.test]
-main = "Check.run"
+main = "mapping.run"

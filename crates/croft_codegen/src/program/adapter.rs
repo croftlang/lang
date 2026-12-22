@@ -1,38 +1,25 @@
-//! The adapters this target uses. An adapter's fields live in one global
-//! struct, which its operations read and `set`.
-
-use std::collections::HashMap;
+//! The adapters this target uses: each `@adapter` function in the modules
+//! it lists, written as a C function the port function's calls go to.
 
 use croft_analysis::types::Resolved;
 use croft_analysis::Type;
 use croft_syntax::ast::{ConstraintUse, ExprKind};
 
-use super::super::types::define::struct_definition;
 use super::constraints::{CheckPlace, Checked};
 use super::proven_ranges::Checking;
 use crate::function::usage::computes_with;
-use crate::function::{OwnFields, Returns, Writer};
-use crate::names::{c_field, c_member_name, c_name, c_parameter};
+use crate::function::{Returns, Writer};
+use crate::names::{c_name, c_parameter};
 use crate::Generator;
 
 impl<'a> Generator<'a> {
-    /// The adapters' state structs, and their operations.
-    pub fn adapters(&self, prototypes: &mut Vec<String>) -> (String, String) {
-        let (mut state, mut out) = (String::new(), String::new());
+    /// The adapters' C functions.
+    pub fn adapters(&self, prototypes: &mut Vec<String>) -> String {
+        let mut out = String::new();
 
         let mut bound: Vec<(Resolved, Resolved)> = (self.bindings.iter())
             .map(|(port, adapter)| (port.clone(), adapter.clone()))
             .collect();
-
-        let storage = self.model.lookup("Std.Storage", "Storage");
-
-        for (repository, adapter) in &self.storages {
-            if self.is_repository_adapter(repository, adapter) {
-                bound.push((repository.clone(), adapter.clone()));
-            } else if let Some(storage) = &storage {
-                bound.push((storage.clone(), adapter.clone()));
-            }
-        }
 
         bound.sort_by_key(|(_, adapter)| c_name(adapter));
         bound.dedup_by(|a, b| a.1 == b.1);
@@ -52,31 +39,6 @@ impl<'a> Generator<'a> {
 
             let name = c_name(adapter);
 
-            let fields: Vec<(String, Type)> = decl
-                .fields
-                .iter()
-                .map(|f| {
-                    (
-                        f.name.name.clone(),
-                        self.model.lower_type(&adapter.context, None, &f.ty),
-                    )
-                })
-                .collect();
-
-            let constraints: HashMap<String, Vec<ConstraintUse>> = (decl.fields.iter())
-                .map(|f| (f.name.name.clone(), f.constraints.clone()))
-                .collect();
-
-            if !fields.is_empty() {
-                let members: String = fields
-                    .iter()
-                    .map(|(f, ty)| format!("    {} {};\n", self.c_type(ty), c_field(f)))
-                    .collect();
-
-                state.push_str(&struct_definition(&format!("{name}_fields"), &members));
-                state.push_str(&format!("{name}_fields {name}_state;\n\n"));
-            }
-
             let expected_operations = self.model.operations_of(port);
 
             for operation in &decl.operations {
@@ -95,21 +57,15 @@ impl<'a> Generator<'a> {
                 let mut writer =
                     Writer::new(self, &adapter.context, Returns::Value(result.clone()));
 
-                // The port declares the checks on the arguments and the
-                // result, so their messages name the port's operation, as
-                // `Screen.fill`. Checks the adapter writes itself, such as a
-                // `let`'s, name the adapter's.
-                let label = format!("{}.{}", port.name, operation.name.name);
+                // The port function declares the checks on the arguments
+                // and the result, so their messages name it, as `fill`.
+                // Checks the adapter writes itself, such as a `let`'s, name
+                // the adapter's own function.
+                let label = operation.name.name.clone();
 
-                writer.label = format!("{}.{}", adapter.name, operation.name.name);
+                writer.label = adapter.name.clone();
                 writer.result_label = Some(label.clone());
-                writer.own = Some(OwnFields {
-                    prefix: format!("{name}_state."),
-                    fields: fields.clone(),
-                    owner: None,
-                    label: adapter.name.clone(),
-                    constraints: constraints.clone(),
-                });
+                writer.adapter = Some(format!("{}.{}", adapter.context, adapter.name));
 
                 let names: Vec<String> = operation
                     .parameters
@@ -125,14 +81,13 @@ impl<'a> Generator<'a> {
 
                 writer.bind_parameters(&renamed);
 
-                let function = c_member_name(adapter, &operation.name.name);
+                let function = name.clone();
                 let signature = self.signature(&function, &[], &renamed, Some(&result));
 
                 prototypes.push(format!("{signature};"));
 
                 let place = CheckPlace {
                     context: &port.context,
-                    aggregate: None,
                     label: &label,
                 };
 
@@ -197,16 +152,6 @@ impl<'a> Generator<'a> {
                     body.is_some_and(|body| computes_with(body, name))
                 });
 
-                if let Some(call) = self.contract_check(
-                    &function,
-                    &place,
-                    &parameters,
-                    expected.preconditions,
-                    &passed,
-                ) {
-                    writer.line(&call);
-                }
-
                 if let Some(body) = &operation.body {
                     writer.result_check = self.result_check(
                         &function,
@@ -228,7 +173,7 @@ impl<'a> Generator<'a> {
             }
         }
 
-        (state, out)
+        out
     }
 
     /// The C name of each parameter of `adapter`'s `operation`, as the
@@ -263,20 +208,5 @@ impl<'a> Generator<'a> {
         let body = operation.and_then(|operation| operation.body.as_ref());
 
         matches!(body.map(|body| &body.kind), Some(ExprKind::Native(..)))
-    }
-
-    /// Whether `adapter` was written for `repository` itself, giving the
-    /// operations it declares, rather than for `Storage`.
-    pub fn is_repository_adapter(&self, repository: &Resolved, adapter: &Resolved) -> bool {
-        let context = &self.program.contexts[&adapter.context];
-
-        let decl = context
-            .adapters
-            .iter()
-            .find(|a| a.name.name == adapter.name);
-
-        let port = decl.and_then(|decl| self.model.resolve(&adapter.context, None, &decl.port));
-
-        port.as_ref() == Some(repository)
     }
 }

@@ -43,7 +43,7 @@ pub fn renumber(
                 each(&mut argument.value);
             }
         }
-        ExprKind::Record(_, fields) | ExprKind::Emit(_, fields) => {
+        ExprKind::Record(_, fields) => {
             for field in fields {
                 if let Some(value) = &mut field.value {
                     each(value);
@@ -107,13 +107,6 @@ pub fn renumber(
                 }
             }
         }
-        ExprKind::Issue(issue) => {
-            each(&mut issue.target);
-
-            for argument in &mut issue.arguments {
-                each(&mut argument.value);
-            }
-        }
         ExprKind::Native(_, arguments) => {
             for argument in arguments {
                 each(&mut argument.value);
@@ -126,7 +119,7 @@ pub fn renumber(
 /// `ty`, however deep.
 fn in_type_constraints(ty: &mut croft_syntax::ast::TypeExpr, each: &mut dyn FnMut(&mut Expr)) {
     for argument in &mut ty.arguments {
-        if let Some(constraint) = &mut argument.constraint {
+        for constraint in &mut argument.constraints {
             constraint.arguments.iter_mut().for_each(&mut *each);
 
             if let Some(error) = &mut constraint.error {

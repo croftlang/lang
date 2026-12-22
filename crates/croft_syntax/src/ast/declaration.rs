@@ -1,38 +1,47 @@
-//! Declarations at context level, and the domain.
+//! Declarations at context level.
 
 use super::{
-    AdapterDecl, ChannelDecl, ConstraintUse, Expr, Field, FunctionDecl, Identifier, Parameter,
-    Path, PolicyDecl, PortDecl, RepositoryDecl, ServiceDecl, TypeExpr,
+    ChannelDecl, ConstraintUse, Expr, Field, FunctionDecl, Identifier, Parameter, Path, TypeExpr,
 };
 
-/// A context, or the part of one written in a single file.
+/// The part of a module written in one file. The compiler still calls a
+/// module a context inside, from when Croft had them.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ContextDecl {
     pub doc: Vec<String>,
+    /// The module's name from the file's header line, `module fares`.
+    /// Empty when the file has none, until analysis names the root module.
     pub name: Identifier,
     pub items: Vec<ContextItem>,
 }
 
-/// One declaration inside a context.
+/// A decorator above a declaration: `@export`, or `@name(arguments)`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Decorator {
+    pub name: Identifier,
+    pub arguments: Vec<Expr>,
+}
+
+/// One declaration inside a module.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ContextItem {
+    /// The names of declarations with `@export` above them, each placed at
+    /// its decorator's name.
     Export(Vec<Path>),
     Import(ImportDecl),
+    /// A struct: `struct Booking { ... }`, or `struct Pence: Int` with one value.
     Value(ValueDecl),
     Enum(EnumDecl),
+    /// An error with fields, or none: `error Overbooked { requested: Int }`
+    /// or `error Closed`. An error with variants is an `Enum` marked as one.
     Error(RecordDecl),
     Const(ConstDecl),
-    Identity(IdentityDecl),
     Constraint(ConstraintDecl),
-    /// `signature Handler(request: Request): Response`: a function type.
+    /// `@signature fn Handler(request: Request): Response`: a function type.
     Signature(FunctionDecl),
-    Aggregate(AggregateDecl),
+    /// A function, with what its decorators say: `@port` for a port
+    /// function, `@adapter(...)` for an adapter, `@task`, `@io`.
     Function(FunctionDecl),
-    Service(ServiceDecl),
-    Policy(PolicyDecl),
-    Port(PortDecl),
-    Adapter(AdapterDecl),
-    Repository(RepositoryDecl),
     Channel(ChannelDecl),
 }
 
@@ -40,7 +49,7 @@ pub enum ContextItem {
 #[derive(Debug, Clone, PartialEq)]
 pub struct ImportDecl {
     pub names: Vec<ImportedName>,
-    /// A context, or a standard context such as `Std.Text`.
+    /// A context, or a standard context such as `std.text`.
     pub from: Path,
 }
 
@@ -72,43 +81,28 @@ impl ImportedName {
     }
 }
 
-/// A port or repository a service or domain may call, from `calls { ... }`,
+/// A port a service may call, from `calls { ... }`,
 /// with the context it comes from when that is written after `from`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CalledPort {
     pub name: ImportedName,
-    /// A context, or a standard context such as `Std.Http`. Left out for a
+    /// A context, or a standard context such as `std.http`. Left out for a
     /// port the code can already see.
     pub from: Option<Path>,
 }
 
-/// A value or an entity: named fields with optional invariants.
+/// A struct: named fields with optional invariants.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ValueDecl {
     pub doc: Vec<String>,
     pub name: Identifier,
-    /// `A` and `B` in `value Pair<A, B> { first: A, second: B }`.
+    /// `A` and `B` in `struct Pair<A, B> { first: A, second: B }`.
     pub type_parameters: Vec<Identifier>,
     pub fields: Vec<Field>,
     pub invariants: Vec<Invariant>,
-    /// Written `value Score: Int where Range(0, 999_999)`: a type of its own
+    /// Written `struct Score: Int & Range(0, 999_999)`: a type of its own
     /// around one value, held in a single field called `value`.
     pub single: bool,
-}
-
-/// An aggregate, or the part of one written in a single file.
-#[derive(Debug, Clone, PartialEq)]
-pub struct AggregateDecl {
-    pub doc: Vec<String>,
-    pub name: Identifier,
-    pub fields: Vec<Field>,
-    pub invariants: Vec<Invariant>,
-    pub entities: Vec<ValueDecl>,
-    pub errors: Vec<RecordDecl>,
-    pub events: Vec<RecordDecl>,
-    pub commands: Vec<FunctionDecl>,
-    /// The only ways to make a new one: `factory Book(...) = Cargo { ... }`.
-    pub factories: Vec<FunctionDecl>,
 }
 
 /// `invariant ExitClear or ExitBlocked`
@@ -118,7 +112,7 @@ pub struct Invariant {
     pub error: Option<Expr>,
 }
 
-/// An error, event or enum variant: a name with optional fields.
+/// An enum variant or an error: a name with optional fields.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RecordDecl {
     pub doc: Vec<String>,
@@ -126,16 +120,22 @@ pub struct RecordDecl {
     pub fields: Vec<Field>,
 }
 
-/// An enum. `include Room.Error` adds every variant of another enum.
+/// An enum, or an error with variants. `..Shape` among an enum's variants
+/// takes in every variant of another enum, and `..Overbooked` among an
+/// error's takes in another error.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EnumDecl {
     pub doc: Vec<String>,
     pub name: Identifier,
+    /// Written `error FerryError { Cancelled, ..Overbooked }`: each of its
+    /// variants is an error.
+    pub error: bool,
+    /// What each `..` names, in the order written.
     pub includes: Vec<Path>,
     pub variants: Vec<RecordDecl>,
 }
 
-/// `const MAX_ENEMIES: Int where Range(1, 99) = 16`
+/// `const MAX_ENEMIES: Int & Range(1, 99) = 16`
 #[derive(Debug, Clone, PartialEq)]
 pub struct ConstDecl {
     pub doc: Vec<String>,
@@ -143,51 +143,17 @@ pub struct ConstDecl {
     pub ty: TypeExpr,
     pub constraints: Vec<ConstraintUse>,
     pub value: Expr,
+    /// Written `let mut name: T = value` at module level: a value the
+    /// module's functions may change, which makes each one that reads or
+    /// changes it `@io`.
+    pub mutable: bool,
 }
 
-/// `identity RoomId for Room: Int where Range(1, 20)`
-#[derive(Debug, Clone, PartialEq)]
-pub struct IdentityDecl {
-    pub doc: Vec<String>,
-    pub name: Identifier,
-    /// The aggregate or entity it identifies: `Room`, or `Room.Enemy`.
-    pub owner: Path,
-    pub ty: TypeExpr,
-    pub constraints: Vec<ConstraintUse>,
-}
-
-/// `constraint Alive(enemy: Room.Enemy) = enemy.hit_points > 0`
+/// `constraint Alive(enemy: Room.Enemy) { enemy.hit_points > 0 }`
 #[derive(Debug, Clone, PartialEq)]
 pub struct ConstraintDecl {
     pub doc: Vec<String>,
     pub name: Identifier,
     pub parameters: Vec<Parameter>,
-    pub body: Expr,
-}
-
-/// `Scoring uses Dungeon` in a domain's `contexts`: Scoring is downstream of
-/// Dungeon, so Scoring may import what Dungeon exports.
-#[derive(Debug, Clone, PartialEq)]
-pub struct ContextUse {
-    /// The context that uses the other, written first.
-    pub downstream: Identifier,
-    /// The context it uses, written after `uses`.
-    pub upstream: Identifier,
-}
-
-/// `domain Game { ... } = { ... }`: the whole program. It lists the contexts
-/// the domain is divided into, imports what they export, and its body runs first.
-#[derive(Debug, Clone, PartialEq)]
-pub struct DomainDecl {
-    pub doc: Vec<String>,
-    pub name: Identifier,
-    /// Every context named in `contexts`, once for each time it is written.
-    pub contexts: Vec<Identifier>,
-    /// The context map: each `Scoring uses Dungeon` line, in the order written.
-    pub relations: Vec<ContextUse>,
-    /// What it imports from contexts with `import { ... } from`.
-    pub imports: Vec<ImportDecl>,
-    /// The ports the body calls, as a service lists them.
-    pub calls: Vec<CalledPort>,
     pub body: Expr,
 }

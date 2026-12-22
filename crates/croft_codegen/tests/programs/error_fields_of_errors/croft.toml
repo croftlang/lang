@@ -2,4 +2,4 @@
 name = "error_fields_of_errors"
 
 [target.test]
-main = "Start.start"
+main = "game.start"

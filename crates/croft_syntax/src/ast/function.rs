@@ -1,28 +1,21 @@
 //! Declarations with behaviour, and the boundary with the outside world.
 
-use super::{CalledPort, ConstraintUse, Expr, Field, Identifier, Parameter, Path, TypeExpr};
+use super::{CalledPort, ConstraintUse, Decorator, Expr, Identifier, Parameter, Path, TypeExpr};
 
 /// Which kind of declaration a `FunctionDecl` is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FunctionKind {
     Function,
-    /// An operation of a service, written with `fn` inside `service Name { ... }`.
-    Service,
-    Translation,
-    Command,
-    /// Makes a new aggregate: `factory Book(...) = Cargo { ... }`.
-    Factory,
-    /// An operation of a port, adapter or repository, written with `fn`.
+    /// The operation of a port or adapter: a function with `@port` or
+    /// `@adapter(...)` above it.
     Operation,
-    /// The body of a `domain`, which runs first.
-    Domain,
-    /// A function type with a name and no body: `signature Handler(request:
-    /// Request): Response`.
+    /// A function type with a name and no body: `@signature fn
+    /// Handler(request: Request): Response`.
     Signature,
 }
 
-/// Anything with a signature: functions, services, translations, commands,
-/// factories and port or adapter operations. Commands without parameters have none.
+/// Anything with a signature: functions, service operations, named
+/// signatures and port or adapter operations.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FunctionDecl {
     pub doc: Vec<String>,
@@ -33,44 +26,41 @@ pub struct FunctionDecl {
     pub parameters: Option<Vec<Parameter>>,
     pub return_type: Option<TypeExpr>,
     pub return_constraints: Vec<ConstraintUse>,
-    /// The contract lines, such as `from != to`: constraints without a name.
-    pub preconditions: Vec<Expr>,
-    /// The ports a service operation or domain calls: `calls { Screen, Keyboard }`.
+    /// The ports the body calls. Nothing writes these: analysis fills them
+    /// in from the port functions the body calls by name.
     pub calls: Vec<CalledPort>,
     pub body: Option<Expr>,
+    /// The decorators written above it: `@io`, `@port`, `@task` and the like.
+    pub decorators: Vec<Decorator>,
 }
 
-/// `service Movement { fn take(...) = ... }`, or the part of one written in a
-/// single file under a `service Movement` header line.
-#[derive(Debug, Clone, PartialEq)]
-pub struct ServiceDecl {
-    pub doc: Vec<String>,
-    pub name: Identifier,
-    /// The operations this part lets other services call: `export { play,
-    /// start }`, anywhere among the operations. Lists written more than once,
-    /// here or in other parts of the service, join.
-    pub exports: Vec<Identifier>,
-    /// The ports this part's operations call when they don't list their own:
-    /// `calls { Rooms, Screen }`, anywhere among the operations. Lists
-    /// written more than once join.
-    pub calls: Vec<CalledPort>,
-    pub operations: Vec<FunctionDecl>,
-    /// The named signatures written in this part, `signature Handler(ctx:
-    /// Context): Body`, which hold operations and are named after the
-    /// service, `Kernel.Handler`.
-    pub signatures: Vec<FunctionDecl>,
+impl FunctionDecl {
+    /// The decorator `@name` written above it, if there is one.
+    pub fn decorator(&self, name: &str) -> Option<&Decorator> {
+        self.decorators.iter().find(|d| d.name.name == name)
+    }
+
+    /// Whether `@name` is written above it.
+    pub fn has(&self, name: &str) -> bool {
+        self.decorator(name).is_some()
+    }
+
+    /// The port function an `@adapter(console.print)` fills, if it's one.
+    pub fn adapted_port(&self) -> Option<Path> {
+        let decorator = self.decorator("adapter")?;
+
+        decorator.arguments.first().and_then(Expr::as_path)
+    }
+
+    /// Whether it may reach the outside world: it's marked `@io`, or it's
+    /// an `@adapter` or a `@task`, which count as `@io` without saying.
+    pub fn is_marked_io(&self) -> bool {
+        self.has("io") || self.has("adapter") || self.has("task") || self.has("port")
+    }
 }
 
-/// `policy DropLootOnDefeat when Room.EnemyDefeated = { ... }`
-#[derive(Debug, Clone, PartialEq)]
-pub struct PolicyDecl {
-    pub doc: Vec<String>,
-    pub name: Identifier,
-    pub event: Path,
-    pub body: Expr,
-}
-
-/// `port Screen { fn clear() }`: what the domain needs, by signature only.
+/// What the program needs from outside, by signature only. Each `@port fn`
+/// is one, holding itself as its one operation.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PortDecl {
     pub doc: Vec<String>,
@@ -78,35 +68,26 @@ pub struct PortDecl {
     pub operations: Vec<FunctionDecl>,
 }
 
-/// `channel Orders: Order where Length(0, 8)`: a queue of values tasks
-/// pass to each other, holding at most as many as its `Length` says.
+/// `channel orders: Channel<Order> & Length(0, 8)`: a queue of messages
+/// tasks pass to each other, holding at most as many as its `Length` says.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChannelDecl {
     pub doc: Vec<String>,
     pub name: Identifier,
-    /// The type of each value it holds.
+    /// The type of each message, written in `Channel<...>`, with its own
+    /// constraints, such as `String & Length(0, 32)`.
     pub item: TypeExpr,
+    /// The constraints after `Channel<...>`: the `Length` that counts its
+    /// messages.
     pub constraints: Vec<ConstraintUse>,
 }
 
-/// `adapter SpectrumScreen for Screen { ... }`, or the part of one written in
-/// a single file under an `adapter SpectrumScreen for Screen` header line.
+/// What fills a port on a target. Each `@adapter(console.print) fn` is one,
+/// holding itself, named as the port's function, as its one operation.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AdapterDecl {
     pub doc: Vec<String>,
     pub name: Identifier,
     pub port: Path,
-    pub fields: Vec<Field>,
     pub operations: Vec<FunctionDecl>,
-}
-
-/// `repository Rooms for Room`, or `repository Rooms for Room { fn ... }`
-/// with operations of its own. Where it saves is chosen in `croft.toml`.
-#[derive(Debug, Clone, PartialEq)]
-pub struct RepositoryDecl {
-    pub doc: Vec<String>,
-    pub name: Identifier,
-    pub aggregate: Path,
-    /// The operations it declares, or `None` for `find` and `save`.
-    pub operations: Option<Vec<FunctionDecl>>,
 }

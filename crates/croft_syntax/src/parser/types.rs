@@ -1,19 +1,10 @@
 //! Paths, imported names, types, fields and parameters.
 
 use super::{ParseResult, Parser};
-use crate::ast::{ConstraintUse, Field, Identifier, ImportedName, Parameter, Path, TypeExpr};
+use crate::ast::{Field, Identifier, ImportedName, Parameter, Path, TypeExpr};
 use crate::keyword::Keyword;
 use crate::span::Diagnostic;
 use crate::token::TokenKind;
-
-/// Which list of names is being read, for what its errors say.
-#[derive(Clone, Copy)]
-pub(super) enum ImportedList {
-    /// `calls { Screen, Keyboard as keys } from Dungeon`
-    Calls,
-    /// `import { EnemyId, Room.EnemyDefeated } from Dungeon`
-    Import,
-}
 
 impl Parser {
     /// A name, possibly dotted: `Room.EnemyDefeated`.
@@ -27,33 +18,16 @@ impl Parser {
         Ok(Path { segments })
     }
 
-    /// `{ RoomId, Room.EnemyDefeated }`, with optional commas.
-    pub(super) fn parse_path_list(&mut self) -> ParseResult<Vec<Path>> {
-        self.expect(&TokenKind::LeftBrace)?;
-
-        let mut paths = Vec::new();
-
-        while !self.eat(&TokenKind::RightBrace) {
-            paths.push(self.parse_path()?);
-            self.end_item(&TokenKind::RightBrace, "names")?;
-        }
-
-        Ok(paths)
-    }
-
     /// `{ RoomId, Room.EnemyDefeated as Defeated }`, with optional commas: the
-    /// names a `import` or `calls` brings in, each with an optional alias after `as`.
-    pub(super) fn parse_imported_names(
-        &mut self,
-        list: ImportedList,
-    ) -> ParseResult<Vec<ImportedName>> {
+    /// names an `import` brings in, each with an optional alias after `as`.
+    pub(super) fn parse_imported_names(&mut self) -> ParseResult<Vec<ImportedName>> {
         self.expect(&TokenKind::LeftBrace)?;
 
         let mut names: Vec<ImportedName> = Vec::new();
 
         while !self.eat(&TokenKind::RightBrace) {
             if let (true, Some(last)) = (self.check_word("from"), names.last()) {
-                return Err(self.misplaced_from(list, &last.path.text()));
+                return Err(self.misplaced_from(&last.path.text()));
             }
 
             let path = self.parse_path()?;
@@ -65,7 +39,7 @@ impl Parser {
             }
 
             if self.check_word("from") && !self.peek().newline_before {
-                return Err(self.misplaced_from(list, &path.text()));
+                return Err(self.misplaced_from(&path.text()));
             }
 
             names.push(ImportedName { path, alias });
@@ -76,9 +50,9 @@ impl Parser {
     }
 
     /// The error for `from` written inside the braces after `name`, as in
-    /// `calls { Console, Files from Std.Files }`: a `from` comes after the
+    /// `import { print, Files from std.files }`: a `from` comes after the
     /// `}` and applies to every name in the list.
-    fn misplaced_from(&mut self, list: ImportedList, name: &str) -> Diagnostic {
+    fn misplaced_from(&mut self, name: &str) -> Diagnostic {
         let span = self.span();
         self.advance();
 
@@ -87,13 +61,8 @@ impl Parser {
             Err(_) => "Context".to_string(),
         };
 
-        let (word, what, article) = match list {
-            ImportedList::Calls => ("calls", "port", "a"),
-            ImportedList::Import => ("import", "name", "an"),
-        };
-
         let message = format!(
-            "`from` goes after the `}}` and applies to every {what} in the list: put `{name}` in {article} `{word}` of its own, `{word} {{ {name} }} from {context}`"
+            "`from` goes after the `}}` and applies to every name in the list: put `{name}` in an `import` of its own, `import {{ {name} }} from {context}`"
         );
 
         Diagnostic::new(message, span)
@@ -120,13 +89,13 @@ impl Parser {
                     path,
                     arguments,
                     number,
-                    constraint: None,
+                    constraints: Vec::new(),
                 });
             }
 
             loop {
                 let mut argument = self.parse_type()?;
-                argument.constraint = self.parse_argument_constraint()?.map(Box::new);
+                argument.constraints = self.parse_argument_constraints()?;
                 arguments.push(argument);
 
                 if !self.eat(&TokenKind::Comma) {
@@ -141,47 +110,14 @@ impl Parser {
             path,
             arguments,
             number,
-            constraint: None,
+            constraints: Vec::new(),
         })
     }
 
-    /// The one constraint a type argument may have, after `where` inside the
-    /// angle brackets: `Length(0, 8)` in `List<String where Length(0, 8)>`.
-    /// A comma there starts the next type argument, so only one fits, and
-    /// `each` and `or` belong after the whole type rather than here.
-    fn parse_argument_constraint(&mut self) -> ParseResult<Option<ConstraintUse>> {
-        if !self.eat_keyword(Keyword::Where) {
-            return Ok(None);
-        }
-
-        if self.check_keyword(Keyword::Each) {
-            return Err(Diagnostic::new(
-                "`each` can't go inside angle brackets: write it after the whole type, as in `List<String> where each Alive`",
-                self.span(),
-            ));
-        }
-
-        let constraint = self.parse_constraint_use()?;
-
-        if self.check_keyword(Keyword::Or) {
-            return Err(Diagnostic::new(
-                "a type argument's constraint can't name an error with `or`: put the constraint after the whole type instead",
-                self.span(),
-            ));
-        }
-
-        Ok(Some(constraint))
-    }
-
-    /// A field: `hit_points: Int where Range(0, 100)`, with a starting value
-    /// after `=` in an adapter.
+    /// A field: `hit_points: Int & Range(0, 100)`, with a starting value
+    /// after `=`.
     pub(super) fn parse_field(&mut self) -> ParseResult<Field> {
         let doc = self.doc();
-
-        if let Some(misplaced) = self.identity_in_fields(None) {
-            return Err(misplaced);
-        }
-
         let name = self.expect_identifier()?;
 
         self.expect(&TokenKind::Colon)?;
@@ -201,25 +137,10 @@ impl Parser {
             name,
             ty,
             constraints,
-            is_identity: false,
         })
     }
 
-    /// Fields in braces, separated by commas or new lines.
-    pub(super) fn parse_field_block(&mut self) -> ParseResult<Vec<Field>> {
-        self.expect(&TokenKind::LeftBrace)?;
-
-        let mut fields = Vec::new();
-
-        while !self.eat(&TokenKind::RightBrace) {
-            fields.push(self.parse_field()?);
-            self.end_item(&TokenKind::RightBrace, "fields")?;
-        }
-
-        Ok(fields)
-    }
-
-    /// An enum variant's fields: `Coins(count: Int where Range(1, 99))`.
+    /// An enum variant's fields: `Coins(count: Int & Range(1, 99))`.
     pub(super) fn parse_variant_fields(&mut self) -> ParseResult<Vec<Field>> {
         self.expect(&TokenKind::LeftParen)?;
 
@@ -233,7 +154,7 @@ impl Parser {
         Ok(fields)
     }
 
-    /// `(enemy_id: EnemyId, damage: Int where Range(1, 20))`
+    /// `(enemy_id: EnemyId, damage: Int & Range(1, 20))`
     pub(super) fn parse_parameters(&mut self) -> ParseResult<Vec<Parameter>> {
         self.expect(&TokenKind::LeftParen)?;
 
@@ -251,13 +172,16 @@ impl Parser {
                 }
             }
 
-            let constraints = self.parse_constraints()?;
+            let mut constraints = self.parse_constraints()?;
+
+            if let [ty] = types.as_mut_slice() {
+                Self::hoist_item_errors(ty, &mut constraints);
+            }
 
             parameters.push(Parameter {
                 name,
                 types,
                 constraints,
-                named_in_contract: Vec::new(),
             });
 
             if !self.eat(&TokenKind::Comma) {

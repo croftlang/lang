@@ -1,5 +1,4 @@
-//! Testing a value against a `where` constraint, and a value read back from
-//! `Storage` against the constraints it was saved with.
+//! Testing a value against a `where` constraint.
 //!
 //! A constraint declared in Croft is a function the test calls, unless its
 //! body is one line of arithmetic and comparisons a C `int` holds, such as
@@ -35,7 +34,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
     /// Writes a check of what `value`, of type `ty`, holds against the
     /// constraints its written type, `written`, gives its type arguments:
-    /// each item of `List<String where Length(0, 8)>`, each key or value of
+    /// each item of `List<String & Length(0, 8)>`, each key or value of
     /// a map, an option's value or a result's success, however deep.
     pub fn check_contents(&mut self, value: &str, ty: &Type, written: &TypeExpr, what: &str) {
         let contents: Vec<(&str, &str, Type)> = match ty {
@@ -76,7 +75,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             // `Holds: names: each value must satisfy Range(0, 5)`.
             let what = format!("{what}: {named}");
 
-            if let Some(constraint) = &argument.constraint {
+            for constraint in &argument.constraints {
                 self.check_constraint(&inner_value, &inner, constraint, &what);
             }
 
@@ -101,18 +100,6 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         self.when_broken(value, ty, constraint, held, |writer, test| {
             writer.line(format!("CROFT_CHECK({test}, {message});"));
-        });
-    }
-
-    /// Writes a test that makes the function give back 0 when `value`
-    /// breaks `constraint`, as reading a saved value does: what is read is
-    /// outside the program, so this is written whatever the target's
-    /// `checks` setting.
-    pub fn require_constraint(&mut self, value: &str, ty: &Type, constraint: &ConstraintUse) {
-        self.when_broken(value, ty, constraint, &[], |writer, test| {
-            writer.open(format!("if (!{test})"));
-            writer.line("return 0;");
-            writer.close();
         });
     }
 
@@ -367,7 +354,6 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         // The body's names are looked up where it's written.
         let context = std::mem::replace(&mut self.context, constraint.context.clone());
-        let aggregate = self.aggregate.take();
         let label = std::mem::replace(&mut self.label, constraint.name.clone());
 
         self.push_scope();
@@ -389,7 +375,6 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         self.pop_scope();
         self.context = context;
-        self.aggregate = aggregate;
         self.label = label;
 
         // Nothing was written for it but the test itself, so a test that
@@ -425,11 +410,9 @@ impl<'g, 'a> Writer<'g, 'a> {
     /// The constraint declared with `constraint`'s name, or `None` for a
     /// built-in one such as `Range`.
     pub(super) fn find_constraint(&self, constraint: &ConstraintUse) -> Option<Resolved> {
-        let aggregate = self.aggregate.clone();
-
         self.gen
             .model
-            .resolve(&self.context, aggregate.as_deref(), &constraint.name)
+            .resolve(&self.context, None, &constraint.name)
             .filter(|found| found.kind == SymbolKind::Constraint)
     }
 
@@ -679,7 +662,7 @@ fn literal(number: i64, original: &croft_syntax::ast::Expr) -> croft_syntax::ast
 /// Whether `ty`'s own constraint, or one on any type argument inside it,
 /// is there to check.
 pub fn has_constraint(ty: &TypeExpr) -> bool {
-    ty.constraint.is_some() || ty.arguments.iter().any(has_constraint)
+    !ty.constraints.is_empty() || ty.arguments.iter().any(has_constraint)
 }
 
 /// Whether any type argument inside `ty` has a constraint of its own.

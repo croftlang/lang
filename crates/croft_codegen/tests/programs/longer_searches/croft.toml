@@ -1,0 +1,5 @@
+[package]
+name = "longer_searches"
+
+[target.test]
+main = "searches.run"

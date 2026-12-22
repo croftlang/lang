@@ -1,5 +1,5 @@
 /**
- * @file Tree-sitter grammar for the Croft domain language.
+ * @file Tree-sitter grammar for the Croft language.
  *
  * It follows the parser in crates/croft_syntax/src/parser. Two things there
  * depend on line breaks, which tree-sitter treats as plain whitespace:
@@ -9,7 +9,7 @@
  *   expression on. Code written that way is rare, and the compiler reads it
  *   as two statements.
  * - The compiler reads `{` after a name in an `if` or `match` condition as
- *   the start of the block, never a record. Here both readings are tried and
+ *   the start of the block, never a struct. Here both readings are tried and
  *   the one that parses is kept.
  */
 
@@ -33,18 +33,15 @@ const PREC = {
   multiplicative: 10,
   unary: 11,
   try: 12,
-  issue: 13,
-  postfix: 14,
+  postfix: 13,
 };
 
-// crates/croft_syntax/src/keyword.rs. A field name after `.` or in a record can
-// be any of these: `score.value`, `Score { value: 3 }`.
+// crates/croft_syntax/src/keyword.rs. A field name after `.` or in a struct can
+// be any of these: `rule.match`, `Shape { struct: 3 }`.
 const KEYWORDS = [
-  'context', 'domain', 'export', 'import', 'value', 'entity', 'aggregate',
-  'identity', 'enum', 'const', 'constraint', 'signature', 'invariant', 'error', 'event',
-  'command', 'factory', 'policy', 'fn', 'service', 'port', 'adapter', 'repository',
-  'translation', 'let', 'set', 'loop', 'break', 'spawn', 'emit', 'issue', 'if',
-  'match', 'with', 'where', 'each', 'calls', 'native', 'or', 'true', 'false',
+  'module', 'import', 'struct', 'enum', 'error', 'const', 'constraint',
+  'invariant', 'fn', 'let', 'mut', 'loop', 'break', 'spawn', 'if', 'match', 'native', 'or',
+  'true', 'false',
 ];
 
 module.exports = grammar({
@@ -55,19 +52,20 @@ module.exports = grammar({
   word: $ => $.identifier,
 
   conflicts: $ => [
-    // `if x == Foo {`: a record, or the end of the condition.
+    // `if x == Foo {`: a struct, or the end of the condition.
     [$._expression, $.record_expression],
-    // `where Range(0, 9), next: Int`: another constraint, or the next field.
-    [$.where_clause],
-    // `calls { Screen }` then `from != to` on the next line: the context the
-    // ports come from, or a contract line about a parameter called `from`.
-    [$.calls_clause],
     // `Err(other` in a pattern: a binding, or a pattern of its own.
     [$.pattern, $._name],
   ],
 
   rules: {
-    source_file: $ => repeat(choice($.domain_declaration, $.context_declaration)),
+    // A file may start with `module snake`, its header line, and the rest of
+    // the file is that module's. Files with the same header line form one
+    // module. A file without one is in the root module.
+    source_file: $ => seq(
+      optional($.module_header),
+      repeat(seq($._module_item, optional(','))),
+    ),
 
     // `// ...` to the end of the line, or `/* ... */`, which ends at the first
     // `*/` as in C, so block comments don't nest.
@@ -76,348 +74,301 @@ module.exports = grammar({
       seq('/*', /[^*]*\*+([^/*][^*]*\*+)*/, '/'),
     )),
 
-    // Files and contexts.
+    // Files and modules.
 
-    // `context Dungeon { ... }`, or `context Dungeon` as a header line that
-    // claims the rest of the file. A header line can be followed by an
-    // `aggregate`, `service` or `adapter` header line.
-    context_declaration: $ => choice(
-      seq('context', field('name', $._type_name), field('body', $.declaration_list)),
-      prec.right(seq(
-        'context',
-        field('name', $._type_name),
-        repeat(seq($._context_item, optional(','))),
-        optional(choice(
-          alias($._aggregate_header, $.aggregate_declaration),
-          alias($._service_header, $.service_declaration),
-          alias($._adapter_header, $.adapter_declaration),
-        )),
-      )),
+    // `module snake`, or `module std.text` for a standard module.
+    module_header: $ => seq('module', field('name', $.path)),
+
+    _module_item: $ => choice(
+      $.import_declaration,
+      $.decorated_declaration,
+      $._declaration,
     ),
 
-    declaration_list: $ => seq('{', repeat(seq($._context_item, optional(','))), '}'),
-
-    _context_item: $ => choice(
-      $.export_declaration,
-      $.import_declaration,
-      $.value_declaration,
+    _declaration: $ => choice(
+      $.struct_declaration,
       $.enum_declaration,
       $.error_declaration,
       $.const_declaration,
-      $.identity_declaration,
       $.constraint_declaration,
-      $.aggregate_declaration,
       $.function_declaration,
-      $.service_declaration,
-      $.policy_declaration,
-      $.port_declaration,
-      $.adapter_declaration,
-      $.repository_declaration,
       $.channel_declaration,
+      $.let_declaration,
     ),
 
-    export_declaration: $ => seq('export', $.path_list),
+    // A declaration with decorator lines above it. `@export` makes it visible
+    // outside its module, `@extern` lets C outside the program call a
+    // function, `@io` lets a function reach ports and module state,
+    // `@port` makes a function with no body a port, `@adapter(snake.tile)`
+    // fills one, `@task` lets `spawn` start a function, and `@signature`
+    // makes a function with no body a function type. The compiler checks the
+    // names; any name parses here.
+    decorated_declaration: $ => seq(repeat1(field('decorator', $.decorator)), field('declaration', $._declaration)),
 
-    // `import { EnemyId, Room.EnemyDefeated } from Dungeon`
+    // `@export`, or `@adapter(console.print)` with arguments: names, dotted
+    // names and literals.
+    decorator: $ => seq('@', field('name', $.identifier), optional(field('arguments', $.arguments))),
+
+    // `import { Screen, Controls, Key } from snake`
     import_declaration: $ => seq('import', $.import_list, 'from', field('from', $.path)),
 
-    // `{ Keyboard, Screen as screen }`: the names an `import` or `calls` brings in.
+    // `{ Controls, Screen as screen }`: the names an `import` brings in.
     import_list: $ => seq('{', repeat(seq($.imported_name, optional(','))), '}'),
 
     imported_name: $ => seq($.path, optional(seq('as', field('alias', $.identifier)))),
 
-    path_list: $ => seq('{', repeat(seq($.path, optional(','))), '}'),
-
     path: $ => prec.right(seq($._name, repeat(seq('.', $._name)))),
-
-    // `domain Game { contexts { ... }, import { ... } from X, calls { Screen } } = { ... }`
-    domain_declaration: $ => prec.right(seq(
-      'domain',
-      field('name', $._type_name),
-      '{',
-      repeat(seq(choice($.context_map, $.import_declaration, $.calls_clause), optional(','))),
-      '}',
-      '=',
-      field('body', $._expression),
-    )),
-
-    // `contexts { Scoring uses Dungeon, Platform uses Dungeon }`, or one context on its own: `contexts { Shop }`
-    context_map: $ => seq('contexts', '{', repeat(seq($.context_relation, optional(','))), '}'),
-
-    // `Scoring uses Dungeon`: the downstream context first, then the one it uses.
-    context_relation: $ => seq(
-      field('downstream', $._context_name),
-      optional(seq('uses', field('upstream', $._context_name))),
-    ),
-
-    // A context in the map: `Dungeon`, or a package's, `Money.Pricing`.
-    _context_name: $ => seq(typeName($), repeat(seq('.', typeName($)))),
 
     // Data.
 
-    // `value Position { x: Int, y: Int }` or `value Score: Int where Range(0, 999)`
-    value_declaration: $ => seq(
-      'value',
+    // `struct Position { column: Int, row: Int }`, or a single-value type
+    // such as `struct Score: Int & Range(0, 999)`.
+    struct_declaration: $ => seq(
+      'struct',
       field('name', $._type_name),
       optional(field('type_parameters', $.type_parameters)),
       choice(
-        seq(':', field('type', $.type), optional(field('constraints', $.where_clause))),
+        seq(':', field('type', $.type), optional(field('constraints', $._plain_constraints_node))),
         field('body', $.record_body),
       ),
     ),
 
-    entity_declaration: $ => seq('entity', field('name', $._type_name), field('body', $.record_body)),
-
     // Fields and invariants, separated by commas or new lines.
     record_body: $ => seq('{', repeat(seq(choice($.field_declaration, $.invariant), optional(','))), '}'),
 
-    // `id: RoomId` or `hit_points: Int where Range(0, 100)`
+    // `heading: Direction`, `score: Int & Range(0, 999)`, or a field with a
+    // starting value, `cancelled: Bool = false`.
     field_declaration: $ => prec.right(seq(
       field('name', $._name),
       ':',
       field('type', $.type),
-      optional(field('constraints', $.where_clause)),
+      optional(field('constraints', $._plain_constraints_node)),
       optional(seq('=', field('value', $._expression))),
     )),
-
-    field_list: $ => seq('{', repeat(seq($.field_declaration, optional(','))), '}'),
 
     enum_declaration: $ => seq(
       'enum',
       field('name', $._type_name),
       '{',
-      repeat(seq(choice($.enum_include, $.enum_variant), optional(','))),
+      repeat(seq(choice($.enum_spread, $.enum_variant), optional(','))),
       '}',
     ),
 
-    enum_include: $ => seq('include', $.path),
+    // `..Direction` in an enum takes in every variant of another enum, and
+    // `..Overbooked` in an error takes in another error.
+    enum_spread: $ => seq('..', field('type', $.path)),
 
-    // `Coins(count: Int where Range(1, 99))` or `None`
+    // `Coins(count: Int & Range(1, 99))` or `Up`
     enum_variant: $ => seq(
       field('name', $.identifier),
       optional(seq('(', repeat(seq($.field_declaration, optional(','))), ')')),
     ),
 
-    error_declaration: $ => seq('error', field('name', $._type_name), optional(field('fields', $.field_list))),
+    // An error is its own declaration, and only an error can be a `Result`'s
+    // error type. It has fields, `error Overbooked { requested: Int }`, or
+    // none, `error Closed`, or variants and spreads of other errors,
+    // `error FerryError { Cancelled, NoSailing(route: Route), ..Overbooked }`,
+    // never both fields and variants. An empty `{}` reads as no fields.
+    error_declaration: $ => seq(
+      'error',
+      field('name', $._type_name),
+      optional(choice(
+        field('body', alias($._error_fields, $.record_body)),
+        field('variants', $.error_variants),
+      )),
+    ),
 
-    event_declaration: $ => seq('event', field('name', $._type_name), optional(field('fields', $.field_list))),
+    // `{ requested: Int }`: an error's fields. Unlike a struct's, they take
+    // no invariants.
+    _error_fields: $ => seq('{', repeat(seq($.field_declaration, optional(','))), '}'),
+
+    // `{ Cancelled, NoSailing(route: Route), ..Overbooked }`
+    error_variants: $ => seq(
+      '{',
+      repeat1(seq(choice($.enum_spread, $.enum_variant), optional(','))),
+      '}',
+    ),
 
     const_declaration: $ => prec.right(seq(
       'const',
       field('name', $.identifier),
       ':',
       field('type', $.type),
-      optional(field('constraints', $.where_clause)),
+      optional(field('constraints', $._plain_constraints_node)),
       '=',
       field('value', $._expression),
     )),
 
-    // `identity RoomId for Room: Int where Range(1, 20)`
-    identity_declaration: $ => seq(
-      'identity',
-      field('name', $._type_name),
-      'for',
-      field('owner', $.path),
-      ':',
-      field('type', $.type),
-      optional(field('constraints', $.where_clause)),
-    ),
-
-    // Aggregates.
-
-    aggregate_declaration: $ => seq(
-      'aggregate',
-      field('name', $._type_name),
-      '{',
-      repeat(seq($._aggregate_member, optional(','))),
-      '}',
-    ),
-
-    // `aggregate Room` after a context header: the rest of the file is its members.
-    _aggregate_header: $ => prec.right(seq('aggregate', field('name', $._type_name), repeat(seq($._aggregate_member, optional(','))))),
-
-    _aggregate_member: $ => choice(
-      $.entity_declaration,
-      $.invariant,
-      $.error_declaration,
-      $.event_declaration,
-      $.function_declaration,
-      $.field_declaration,
-    ),
-
-    // `invariant ExitClear or ExitBlocked`
-    invariant: $ => prec.right(seq(
-      'invariant',
-      field('constraint', $.constraint_use),
-      optional(seq('or', field('error', $._expression))),
-    )),
+    // `invariant SeatsForDrivers`. It has no `or`: making a struct can't
+    // fail, so an invariant must hold.
+    invariant: $ => seq('invariant', field('constraint', $.constraint_use)),
 
     // Constraints.
 
-    // `where Length(0, MAX_ENEMIES), each Alive`
-    where_clause: $ => seq(
-      'where',
-      $.constraint_use,
-      optional($.constraint_error),
-      repeat(seq(',', $.constraint_use, optional($.constraint_error))),
-    ),
+    // `& Range(1, MAX_PASSENGERS) or Overbooked { requested }` on a
+    // parameter. Each constraint may end with the error a broken one fails
+    // the call with. Only a parameter's constraints take one, including
+    // those inside its type arguments: `List<Int & Even or OddDose>`.
+    constraints: $ => repeat1(seq('&', $.constraint_use, optional($.constraint_error))),
 
-    // `Range(1, 20)`, `Alive` or `each Alive`
+    // `& Length(1, MOST_CELLS) & Unique` everywhere else a type takes
+    // constraints: fields, constants, `let`s, results, channels, loop
+    // counters, single-value types and their type arguments. No `or` here.
+    _plain_constraints: $ => repeat1(seq('&', $.constraint_use)),
+
+    _plain_constraints_node: $ => alias($._plain_constraints, $.constraints),
+
+    // `Range(1, 20)`, `AtLeast(low)` or `OnGrid`
     constraint_use: $ => prec.right(seq(
-      optional('each'),
       field('name', $.path),
       optional(field('arguments', $.arguments)),
     )),
 
-    // On a parameter, the error a broken constraint fails the call with:
-    // the `or Overdosed` in `where Overdose(4000) or Overdosed`.
-    constraint_error: $ => prec.right(seq('or', field('error', $._expression))),
+    // The error a broken constraint fails the call with: the `or Overdosed`
+    // in `& Overdose(4000) or Overdosed`. A `&` after the error starts the
+    // next constraint, so the error ends there. It also ends before any
+    // operator that binds more loosely than `&`.
+    constraint_error: $ => prec.left(PREC.bit_and, seq('or', field('error', $._expression))),
 
-    // `constraint Alive(enemy: Room.Enemy) = enemy.hit_points > 0`
-    constraint_declaration: $ => prec.right(seq(
+    // `constraint OnGrid(position: Position) { position.column < COLUMNS }`
+    constraint_declaration: $ => seq(
       'constraint',
       field('name', $.identifier),
       field('parameters', $.parameters),
-      '=',
-      field('body', $._expression),
-    )),
-
-    // Functions and behaviour.
-
-    // `service Movement { export { take }  calls { Rooms }  fn take(...) = ... }`:
-    // its operations, the ones other services may call, and its `calls` for
-    // operations that list none. `croft fmt` puts `export` and `calls` first.
-    service_declaration: $ => seq(
-      'service',
-      field('name', $._type_name),
-      '{',
-      repeat(seq($._service_member, optional(','))),
-      '}',
+      field('body', $.block),
     ),
 
-    // `service Movement` after a context header: the rest of the file is its operations.
-    _service_header: $ => prec.right(seq(
-      'service',
-      field('name', $._type_name),
-      repeat(seq($._service_member, optional(','))),
-    )),
+    // Functions and module state.
 
-    // What a service holds, in any order.
-    _service_member: $ => choice(
-      $.export_declaration,
-      $.calls_clause,
-      $.function_declaration,
-    ),
-
-    // Anything with a signature. Only the name is required.
-    function_declaration: $ => $._signature,
-
-    _signature: $ => prec.right(seq(
-      field('kind', choice('fn', 'translation', 'command', 'factory', 'signature')),
+    // `fn moved(snake: Snake): Snake { ... }`, its body in braces with the
+    // last line as the result. A function with no body, such as
+    // `@port fn pressed(): Option<Key>`, is a port or, with `@signature`, a
+    // function type. Only the name is required.
+    function_declaration: $ => prec.right(seq(
+      'fn',
       field('name', $._name),
       optional(field('type_parameters', $.type_parameters)),
       optional(field('parameters', $.parameters)),
       optional(seq(
         ':',
         field('return_type', $.type),
-        optional(field('return_constraints', $.where_clause)),
+        optional(field('return_constraints', $._plain_constraints_node)),
       )),
-      optional(field('contract', $.contract)),
-      optional(seq('=', field('body', $._expression))),
+      optional(field('body', $.block)),
     )),
 
-    // `(enemy_id: EnemyId, damage: Int where Range(1, 20))`. In an adapter,
-    // types can be left out: `fn draw(sprite, at) = ...`.
+    // `(snake: Snake, direction: Direction)`
     parameters: $ => seq('(', optional(seq(
       $.parameter,
       repeat(seq(',', $.parameter)),
       optional(','),
     )), ')'),
 
+    // `damage: Int & Range(1, 20)`. A constraint may read the parameters
+    // before it: `high: Int & AtLeast(low)`.
     parameter: $ => seq(
       field('name', $._name),
-      optional(seq(':', field('type', $.type), repeat(seq('or', field('type', $.type))))),
-      optional(field('constraints', $.where_clause)),
+      ':',
+      field('type', alias($._parameter_type, $.type)),
+      repeat(seq('or', field('type', alias($._parameter_type, $.type)))),
+      optional(field('constraints', $.constraints)),
     ),
 
-    // Constraints, on a parameter or on their own line, and the ports a body `calls`.
-    contract: $ => seq('{', repeat(seq(choice($.calls_clause, $.parameter_constraint, $._expression), optional(','))), '}'),
-
-    // `damage where Range(1, 20)`, in a contract.
-    parameter_constraint: $ => seq(field('name', $._name), field('constraints', $.where_clause)),
-
-    // `calls { Keyboard as keyboard } from Dungeon`, or without `from` for a port already in scope.
-    calls_clause: $ => seq(
-      'calls',
-      $.import_list,
-      optional(seq('from', field('from', $.path))),
-    ),
-
-    // `policy DropLoot when Room.EnemyDefeated = { ... }`
-    policy_declaration: $ => seq(
-      'policy',
-      field('name', $._type_name),
-      'when',
-      field('event', $.path),
+    // `let mut keys: List<Key> & Length(0, 40) = [...]` at module level:
+    // state that any `@io` function in the module can read and change.
+    let_declaration: $ => prec.right(seq(
+      'let',
+      'mut',
+      field('name', $._name),
+      optional(seq(
+        ':',
+        field('type', $.type),
+        optional(field('constraints', $._plain_constraints_node)),
+      )),
       '=',
-      field('body', $._expression),
-    ),
-
-    // Ports, adapters and repositories.
-
-    port_declaration: $ => seq('port', field('name', $._type_name), '{', repeat(seq($.function_declaration, optional(','))), '}'),
-
-    // `adapter SpectrumScreen for Screen { ... }`
-    adapter_declaration: $ => seq(
-      'adapter',
-      field('name', $._type_name),
-      'for',
-      field('port', $.path),
-      '{',
-      repeat(seq(choice($.function_declaration, $.field_declaration), optional(','))),
-      '}',
-    ),
-
-    // `adapter FixedClock for Clock` after a context header line: the rest of the
-    // file is its fields and operations.
-    _adapter_header: $ => prec.right(seq(
-      'adapter',
-      field('name', $._type_name),
-      'for',
-      field('port', $.path),
-      repeat(seq(choice($.function_declaration, $.field_declaration), optional(','))),
+      field('value', $._expression),
     )),
 
-    // `repository Rooms for Room`, or with the operations it gives:
-    // `repository Rooms for Room { fn find(id: RoomId): ... }`
-    repository_declaration: $ => seq(
-      'repository',
-      field('name', $._type_name),
-      'for',
-      field('aggregate', $.path),
-      optional(seq('{', repeat($.function_declaration), '}')),
-    ),
-
-    // `channel Orders: Order where Length(0, 8)`. `channel` is only special
-    // here, so it's still a name everywhere else.
+    // `channel quotes: Channel<Quote> & Length(0, 4)`: the message type goes
+    // in brackets after `Channel`, with constraints of its own if it needs
+    // them, and the `Length` after says how many messages it holds.
+    // `channel` is only special here, so it's still a name everywhere else.
     channel_declaration: $ => seq(
       'channel',
-      field('name', $._type_name),
+      field('name', $.identifier),
       ':',
-      field('type', $.type),
-      field('constraints', $.where_clause),
+      field('type', alias($._channel_type, $.type)),
+      field('constraints', $._plain_constraints_node),
     ),
+
+    _channel_type: $ => seq(
+      alias('Channel', $.type_identifier),
+      field('arguments', alias($._channel_message, $.type_arguments)),
+    ),
+
+    _channel_message: $ => seq('<', $._type_argument, '>'),
 
     // Types.
 
-    // `Int`, `Room.Error`, `List<Enemy>`, `Result<Unit, GameError>`, `String<32>`
+    // `Int`, `snake.Key`, `List<Position>`, `Result<Game, Crash>`, `String<32>`
     type: $ => prec.right(seq(
       typeName($),
       repeat(seq('.', typeName($))),
       optional(field('arguments', $.type_arguments)),
     )),
 
-    type_arguments: $ => seq('<', choice($.integer, seq($.type, repeat(seq(',', $.type)))), '>'),
+    type_arguments: $ => seq(
+      '<',
+      choice($.integer, seq($._type_argument, repeat(seq(',', $._type_argument)))),
+      '>',
+    ),
+
+    // `Int`, or `String & Length(0, 8)`: a type argument may have
+    // constraints of its own.
+    _type_argument: $ => seq(
+      $.type,
+      optional(field('constraints', $._plain_constraints_node)),
+    ),
+
+    // A parameter's type is written the same way, but the constraints in
+    // its type arguments may end with an error too:
+    // `doses: List<Int & Even or OddDose>`.
+    _parameter_type: $ => prec.right(seq(
+      typeName($),
+      repeat(seq('.', typeName($))),
+      optional(field('arguments', alias($._parameter_type_arguments, $.type_arguments))),
+    )),
+
+    _parameter_type_arguments: $ => seq(
+      '<',
+      choice($.integer, seq($._parameter_type_argument, repeat(seq(',', $._parameter_type_argument)))),
+      '>',
+    ),
+
+    _parameter_type_argument: $ => seq(
+      alias($._parameter_type, $.type),
+      optional(field('constraints', alias($._nested_constraints, $.constraints))),
+    ),
+
+    // Constraints inside a parameter's type arguments. The error after `or`
+    // is a name, a variant with its values in brackets or a struct literal,
+    // so that the `>>` closing two type arguments isn't read as a shift:
+    // `Map<Day, List<Int & Even or OddDose>>`.
+    _nested_constraints: $ => repeat1(seq(
+      '&',
+      $.constraint_use,
+      optional(alias($._nested_constraint_error, $.constraint_error)),
+    )),
+
+    _nested_constraint_error: $ => seq('or', field('error', choice(
+      $.path,
+      alias($._nested_error_call, $.call_expression),
+      alias($._nested_error_record, $.record_expression),
+    ))),
+
+    _nested_error_call: $ => seq(field('function', $.path), field('arguments', $.arguments)),
+
+    _nested_error_record: $ => seq(field('name', $.path), field('fields', $.field_values)),
 
     type_parameters: $ => seq(
       '<',
@@ -443,14 +394,12 @@ module.exports = grammar({
       $.loop_expression,
       $.break_expression,
       $.spawn_expression,
-      $.issue_expression,
-      $.emit_expression,
       $.native_call,
       $.lambda_expression,
       $.field_expression,
       $.call_expression,
       $.try_expression,
-      $.with_expression,
+      $.copy_expression,
       $.record_expression,
       $.unary_expression,
       $.binary_expression,
@@ -495,20 +444,24 @@ module.exports = grammar({
       field('arguments', $.arguments),
     )),
 
-    // `enemy with { hit_points: remaining }`
-    with_expression: $ => prec(PREC.postfix, seq(
+    // `{ ..game, snake: moved, food }`: a copy of `game` with the fields
+    // named after it changed. The spread comes first.
+    copy_expression: $ => seq(
+      '{',
+      '..',
       field('value', $._expression),
-      'with',
-      field('fields', $.field_values),
-    )),
+      optional(','),
+      repeat(seq($.field_value, optional(','))),
+      '}',
+    ),
 
-    // `Position { x: 0, y: 0 }` or `Room.Enemy { ... }`
+    // `Position { column: 0, row: 0 }` or `snake.Position { ... }`
     record_expression: $ => prec.dynamic(1, seq(
       field('name', choice($._name, $.field_expression)),
       field('fields', $.field_values),
     )),
 
-    // `(start, amount: 100)`
+    // `(game, Direction.Up)` or `(low: 0, high: 9)`
     arguments: $ => seq('(', optional(seq(
       $._argument,
       repeat(seq(',', $._argument)),
@@ -519,7 +472,7 @@ module.exports = grammar({
 
     named_argument: $ => prec.right(seq(field('name', $._name), ':', field('value', $._expression))),
 
-    // `{ x: 10, y: 20 }`, or `{ enemy_id }` for `{ enemy_id: enemy_id }`
+    // `{ column: 6, row: 2 }`, or `{ column }` for `{ column: column }`
     field_values: $ => seq('{', repeat(seq($.field_value, optional(','))), '}'),
 
     field_value: $ => prec.right(seq(
@@ -532,24 +485,35 @@ module.exports = grammar({
     // `{ ... }`: one statement per line, the last line being the result.
     block: $ => seq('{', repeat($._statement), '}'),
 
-    _statement: $ => choice($.let_statement, $.set_statement, $._expression),
+    _statement: $ => choice($.let_statement, $.assignment_statement, $._expression),
 
-    // `let items: List<Int> where Length(0, 200) = []`
+    // `let items: List<Int> & Length(0, 200) = []`, or `let mut total = 0`
+    // for a local that assignments can change.
     let_statement: $ => prec.right(seq(
       'let',
+      optional('mut'),
       field('name', $._name),
-      optional(seq(':', field('type', $.type))),
-      optional(field('constraints', $.where_clause)),
+      optional(seq(
+        ':',
+        field('type', $.type),
+        optional(field('constraints', $._plain_constraints_node)),
+      )),
       '=',
       field('value', $._expression),
     )),
 
-    set_statement: $ => prec.right(seq('set', field('name', $._name), '=', field('value', $._expression))),
+    // `total = total + 1` or `game.snake.heading = Direction.Up`: changes a
+    // `let mut`, or a field of one. It's a statement, never a value.
+    assignment_statement: $ => prec.right(seq(
+      field('target', choice($._name, $.field_expression)),
+      '=',
+      field('value', $._expression),
+    )),
 
     // `if condition { ... }`: a guard with no `else`.
     if_expression: $ => seq('if', field('condition', $._expression), field('body', $.block)),
 
-    // `match kind { Coins(count) -> count * 10 }`
+    // `match food { Some(spot) -> spot == position  None -> false }`
     match_expression: $ => seq(
       'match',
       field('subject', $._expression),
@@ -564,7 +528,7 @@ module.exports = grammar({
     // a pattern for each field in the brackets: `Err(FileError.NotFound)`.
     // A plain name there is a binding here; the compiler reads it as a
     // variant when the field's type has one by that name, as in `Err(NotFound)`.
-    // An error's fields can be named in braces instead: `Blocked { reason, at }`.
+    // A struct's fields are named in braces: `HitWall { at }`.
     // A whole number, such as `0` or `-1`, matches an `Int`, at any depth.
     pattern: $ => choice(
       field('number', choice($.integer, alias($._negative_integer, $.integer))),
@@ -581,45 +545,45 @@ module.exports = grammar({
       ),
     ),
 
-    // `{ reason, at: when }`: each field binds its own name, or what comes after `:`.
-    field_patterns: $ => seq('{', repeat(seq($.field_pattern, optional(','))), '}'),
+    // `{ reason, at: when }`: each field binds its own name, or what comes
+    // after `:`, which can be a pattern such as `0`. Every field must be
+    // named unless `..` at the end skips the rest: `{ vehicles: 0, .. }`.
+    field_patterns: $ => seq(
+      '{',
+      repeat(seq($.field_pattern, optional(','))),
+      optional($.rest_pattern),
+      '}',
+    ),
+
+    rest_pattern: _ => '..',
 
     field_pattern: $ => seq(
       field('name', fieldName($)),
       optional(seq(':', choice(prec(1, nameAs($, 'binding')), field('pattern', $.pattern)))),
     ),
 
-    // `loop { ... }` or `loop (let i where Range(0, 99)) { ... }`
+    // `loop { ... }` or `loop (let i: Int & Range(0, 99)) { ... }`
     loop_expression: $ => seq('loop', optional(field('counter', $.loop_counter)), field('body', $.block)),
 
-    loop_counter: $ => seq('(', 'let', field('name', $._name), field('constraints', $.where_clause), ')'),
+    loop_counter: $ => seq(
+      '(',
+      'let',
+      field('name', $._name),
+      ':',
+      field('type', $.type),
+      optional(field('constraints', $._plain_constraints_node)),
+      ')',
+    ),
 
     break_expression: _ => 'break',
 
-    // `spawn answer(request)`: starts an operation as a task of its own.
+    // `spawn answer(request)`: starts a `@task` function as a task of its own.
     spawn_expression: $ => prec.right(seq('spawn', field('call', $._expression))),
 
-    // `issue Attack(enemy_id: target, damage: 5) on room`. A `?` after the
-    // target applies to the issue.
-    issue_expression: $ => prec(PREC.issue, seq(
-      'issue',
-      field('command', $._name),
-      optional(field('arguments', $.arguments)),
-      'on',
-      field('target', $._expression),
-    )),
-
-    // `emit EnemyDamaged { enemy_id, remaining }`
-    emit_expression: $ => prec.right(seq(
-      'emit',
-      field('event', $.path),
-      optional(field('fields', $.field_values)),
-    )),
-
-    // `native zx_print_at(at.y / 8, at.x / 8, text)`
+    // `native text_tile(column, row, tile)`, only in an `@adapter` function.
     native_call: $ => seq('native', field('function', $.identifier), field('arguments', $.arguments)),
 
-    // `enemy -> enemy.hit_points > 0`
+    // `cell -> cell.row > 0`
     // `e -> e.id`, or `(total, item) -> total + item` with its parameters in brackets.
     lambda_expression: $ => prec.right(PREC.lambda, seq(
       choice(field('parameter', $._name), $._lambda_parameters),
@@ -653,15 +617,14 @@ module.exports = grammar({
 
     // Names and literals.
 
-    // A name. `event` and `error` are names too, outside their declarations.
-    // `from` is a keyword only after `import { ... }` and `calls { ... }`;
-    // elsewhere, such as a parameter called `from`, it's a name.
+    // A name. `from` is a keyword only after `import { ... }`, and `error`
+    // only where a declaration starts; elsewhere, such as a parameter
+    // called `from` or `error`, each is a name.
     _name: $ => choice(
       $.identifier,
-      alias('event', $.identifier),
-      alias('error', $.identifier),
       alias('from', $.identifier),
       alias('channel', $.identifier),
+      alias('error', $.identifier),
     ),
 
     _type_name: $ => typeName($),
@@ -713,21 +676,17 @@ module.exports = grammar({
 });
 
 /**
- * A name, `event` and `error` included, shown as the node `kind`.
+ * A name, shown as the node `kind`.
  *
  * @param {GrammarSymbols<string>} $
  * @param {string} kind
  */
 function nameAs($, kind) {
-  return choice(
-    alias($.identifier, $[kind]),
-    alias('event', $[kind]),
-    alias('error', $[kind]),
-  );
+  return alias($.identifier, $[kind]);
 }
 
 /**
- * A name in a type position: `Room.Error`, `List`.
+ * A name in a type position: `snake.Key`, `List`.
  *
  * @param {GrammarSymbols<string>} $
  */

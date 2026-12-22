@@ -2,7 +2,5 @@
 name = "long_arguments"
 
 [target.test]
-main = "Start.run"
-
-[target.test.adapters]
-Log = "CountedLog"
+main = "long.run"
+adapters = ["counted_log"]

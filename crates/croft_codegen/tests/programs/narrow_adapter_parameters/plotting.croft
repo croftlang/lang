@@ -7,49 +7,43 @@
 // than pass as the 200 its low byte holds. The adapter names its parameters
 // differently from the port, and the numbers come from the arguments, so
 // they're only known while running.
-context Plotting {
-  import { to_int } from Std.Text
+module plotting
+import { to_int } from std.text
+import { arguments, print } from std.console
 
-  port Plotter {
-    // Every call gives it loop counters, so it takes bytes.
-    fn put(column: Int where Range(0, 255), row: Int where Range(0, 255)): Int
+// Every call gives it loop counters, so it takes bytes.
+@export
+@port
+fn put(column: Int & Range(0, 255), row: Int & Range(0, 255)): Int
 
-    // Its one call passes a name it can't prove, so the call checks the
-    // whole number before passing it as a `croft_i16`: 65537 must stop the
-    // program rather than pass as 1.
-    fn step(steps: Int where Range(0, 1000)): Int
+// Its one call passes a name it can't prove, so the call checks the
+// whole number before passing it as a `croft_i16`: 65537 must stop the
+// program rather than pass as 1.
+@export
+@port
+fn step(steps: Int & Range(0, 1000)): Int
 
-    // Given a number worked out from the arguments, so it's checked when
-    // it starts and then copied into a byte.
-    fn next(n: Int where Range(0, 255)): Int
-  }
+// Given a number worked out from the arguments, so it's checked when
+// it starts and then copied into a byte.
+@export
+@port
+fn next(n: Int & Range(0, 255)): Int
 
-  adapter CroftPlotter for Plotter {
-    fn put(x, y) = x * 256 + y
-    fn step(count) = count * 30
-    fn next(number) = number + 1
-  }
-
-  service Start {
-    fn run(): Unit {
-      calls { Arguments, Console, Plotter }
-    } = {
-      let given = Arguments.all()
-      let operation = given.first().unwrap_or("")
-      let a = given.get(1).unwrap_or("0").to_int().unwrap_or(0)
-      if operation == "put" {
-        let total = 0
-        loop (let i where Range(0, 255)) {
-          set total = total + Plotter.put(i, i / 2)
-        }
-        Console.print(total.to_string())
-      }
-      if operation == "step" {
-        Console.print(Plotter.step(a).to_string())
-      }
-      if operation == "next" {
-        Console.print(Plotter.next(a * 2).to_string())
-      }
+fn run(): Unit {
+  let given = arguments()
+  let operation = given.first().unwrap_or("")
+  let a = given.get(1).unwrap_or("0").to_int().unwrap_or(0)
+  if operation == "put" {
+    let mut total = 0
+    loop (let i: Int & Range(0, 255)) {
+      total = total + put(i, i / 2)
     }
+    print(total.to_string())
+  }
+  if operation == "step" {
+    print(step(a).to_string())
+  }
+  if operation == "next" {
+    print(next(a * 2).to_string())
   }
 }

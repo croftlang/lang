@@ -1,103 +1,122 @@
-// Set from Std.Collections, and unique, insert and fold on lists, with
+// Set from std.collections, and unique, insert and fold on lists, with
 // fold's lambda taking the total and each item.
-context Collections
 
-import { Set } from Std.Collections
-import { Decimal, max } from Std.Numbers
+import { Set } from std.collections
+import { Decimal, max } from std.numbers
+import { arguments } from std.console
 
 error WrongAnswer
 
-value Tag {
-    name: String where Length(0, 8)
-    weight: Int where Range(0, 9)
+struct Tag {
+  name: String & Length(0, 8)
+  weight: Int & Range(0, 9)
 }
 
-fn check(ok: Bool): Result<Unit, WrongAnswer> = {
-    if ok {
-        Ok(Unit)
-    }
-    Err(WrongAnswer)
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
+  if ok {
+    Ok(Unit)
+  }
+  Err(WrongAnswer)
 }
 
-fn total(prices: List<Decimal<2>>): Decimal<2> = prices.fold(0.00, (sum, price) -> sum + price)
+fn total(prices: List<Decimal<2>>): Decimal<2> {
+  prices.fold(0.00, (sum, price) -> sum + price)
+}
 
-fn joined(words: List<String>): String = words.fold("", (text, word) -> text + word + ";")
+fn joined(words: List<String>): String {
+  words.fold("", (text, word) -> text + word + ";")
+}
 
-fn doubled(numbers: List<Int>): List<Int> = numbers.fold([], (kept, number) -> kept + [number * 2])
+fn doubled(numbers: List<Int>): List<Int> & Length(0, 8) {
+  numbers.fold([], (kept, number) -> kept + [number * 2])
+}
 
-fn heaviest(tags: List<Tag>): Int = tags.fold(0, (most, tag) -> max(most, tag.weight))
+fn heaviest(tags: List<Tag>): Int {
+  tags.fold(0, (most, tag) -> max(most, tag.weight))
+}
 
 // A total kept in a value, worked out by a function from the one before.
-value Tally {
-    count: Int where Range(0, 99)
-    names: List<String where Length(0, 8)> where Length(0, 8)
+struct Tally {
+  count: Int & Range(0, 99)
+  names: List<String & Length(0, 8)> & Length(0, 8)
 }
 
-fn counted(tally: Tally, tag: Tag): Tally = Tally { count: tally.count + tag.weight, names: tally.names.add(tag.name) }
+fn counted(tally: Tally, tag: Tag): Tally {
+  Tally { count: tally.count + tag.weight, names: tally.names.add(tag.name) }
+}
 
-fn tallied(tags: List<Tag>): Tally = tags.fold(Tally { count: 0, names: [] }, (tally, tag) -> counted(tally, tag))
+fn tallied(tags: List<Tag>): Tally {
+  tags.fold(Tally { count: 0, names: [] }, (tally, tag) -> counted(tally, tag))
+}
 
 // A list handed to a function for each step, and one whose added items
 // read the list so far.
-fn spaced(numbers: List<Int>): List<Int> where Length(0, 8) = numbers.fold([], (kept, number) -> kept.add(number).add(0))
+fn spaced(numbers: List<Int>): List<Int> & Length(0, 8) {
+  numbers.fold([], (kept, number) -> kept.add(number).add(0))
+}
 
-fn running(numbers: List<Int>): List<Int> where Length(0, 8) = numbers.fold([], (kept, number) -> kept + [kept.length() + number])
+fn running(numbers: List<Int>): List<Int> & Length(0, 8) {
+  numbers.fold([], (kept, number) -> kept + [kept.length() + number])
+}
 
-fn seen_rooms(rooms: List<Int>): Set<Int> where Length(0, 4) = rooms.fold([], (seen, room) -> seen.add(room))
+fn seen_rooms(rooms: List<Int>): Set<Int> & Length(0, 4) {
+  rooms.fold([], (seen, room) -> seen.add(room))
+}
 
-service Check {
-    fn run(): Result<Unit, WrongAnswer> {
-        calls { Arguments }
-    } = {
-        // Zero, but not known until the program runs.
-        let count = Arguments.all().length()
+fn main(): Result<Unit, WrongAnswer> {
+  // Zero, but not known until the program runs.
+  let count = arguments().length()
 
-        let empty: Set<Int> = []
-        check(empty.is_empty() && empty.length() == 0)?
+  let empty: Set<Int> = []
+  check(empty.is_empty() && empty.length() == 0)?
 
-        let numbers: Set<Int> = [3, 1, 2]
-        check(numbers.length() == 3 && numbers.contains(1) && !numbers.contains(4))?
-        check(numbers.add(1).length() == 3 && numbers.add(count + 4).length() == 4)?
-        check(numbers.add(1 + count) == numbers)?
-        check(numbers.remove(1).items() == [3, 2] && numbers.remove(9) == numbers)?
-        check(numbers.items() == [3, 1, 2])?
-        check(numbers == [2, 3, 1] && numbers != [1, 2])?
+  let numbers: Set<Int> = [3, 1, 2]
+  check(numbers.length() == 3 && numbers.contains(1) && !numbers.contains(4))?
+  let numbers_added: Set<Int> & Length(0, 4) = numbers.add(1)
+  let numbers_added_2: Set<Int> & Length(0, 4) = numbers.add(count + 4)
+  check(numbers_added.length() == 3 && numbers_added_2.length() == 4)?
+  let numbers_added_3: Set<Int> & Length(0, 4) = numbers.add(1 + count)
+  check(numbers_added_3 == numbers)?
+  check(numbers.remove(1).items() == [3, 2] && numbers.remove(9) == numbers)?
+  check(numbers.items() == [3, 1, 2])?
+  check(numbers == [2, 3, 1] && numbers != [1, 2])?
 
-        let names: Set<String> = ["ann", "bo"]
-        check(names.add("ann").length() == 2 && names.add("cy").contains("cy"))?
-        check(names.remove("ann").items() == ["bo"])?
+  let names: Set<String> & Length(0, 16) = ["ann", "bo"]
+  let names_added: Set<String> & Length(0, 16) = names.add("ann")
+  let names_added_2: Set<String> & Length(0, 16) = names.add("cy")
+  check(names_added.length() == 2 && names_added_2.contains("cy"))?
+  check(names.remove("ann").items() == ["bo"])?
 
-        let tags: Set<Tag> = [Tag { name: "red", weight: 1 }]
-        check(tags.contains(Tag { name: "red", weight: 1 }) && !tags.contains(Tag { name: "red", weight: 2 }))?
+  let tags: Set<Tag> = [Tag { name: "red", weight: 1 }]
+  check(tags.contains(Tag { name: "red", weight: 1 }) && !tags.contains(Tag { name: "red", weight: 2 }))?
 
-        let grown: Set<Int> where Length(0, 4) = []
-        set grown = grown.add(count + 7)
-        set grown = grown.add(count + 7)
-        set grown = grown.add(count + 8)
-        check(grown.items() == [7, 8])?
+  let mut grown: Set<Int> & Length(0, 4) = []
+  grown = grown.add(count + 7)
+  grown = grown.add(count + 7)
+  grown = grown.add(count + 8)
+  check(grown.items() == [7, 8])?
 
-        check(seen_rooms([4, 5, 4, 4, 6]).items() == [4, 5, 6])?
+  check(seen_rooms([4, 5, 4, 4, 6]).items() == [4, 5, 6])?
 
-        check([3, 1, 3, 2, 1].unique() == [3, 1, 2])?
-        check(["a", "b", "a"].unique() == ["a", "b"])?
-        let none: List<Int> = []
-        check(none.unique().is_empty())?
+  check([3, 1, 3, 2, 1].unique() == [3, 1, 2])?
+  check(["a", "b", "a"].unique() == ["a", "b"])?
+  let none: List<Int> = []
+  check(none.unique().is_empty())?
 
-        check([1, 2, 3].insert(0, 9) == [9, 1, 2, 3])?
-        check([1, 2, 3].insert(1 + count, 9) == [1, 9, 2, 3])?
-        check([1, 2, 3].insert(3, 9) == [1, 2, 3, 9])?
-        check(none.insert(0, 5) == [5])?
-        check(["b"].insert(0, "a") == ["a", "b"])?
+  check([1, 2, 3].insert(0, 9) == [9, 1, 2, 3])?
+  check([1, 2, 3].insert(1 + count, 9) == [1, 9, 2, 3])?
+  check([1, 2, 3].insert(3, 9) == [1, 2, 3, 9])?
+  check(none.insert(0, 5) == [5])?
+  check(["b"].insert(0, "a") == ["a", "b"])?
 
-        check([1, 2, 3, 4].fold(0, (sum, number) -> sum + number) == 10)?
-        check(none.fold(7, (sum, number) -> sum + number) == 7)?
-        check(total([2.50, 0.99, 10.00]) == 13.49)?
-        check(joined(["a", "bc", "d"]) == "a;bc;d;")?
-        let tally = tallied([Tag { name: "red", weight: 2 }, Tag { name: "blue", weight: 3 }])
-        check(tally.count == 5 && tally.names == ["red", "blue"])?
-        check(spaced([4, 5]) == [4, 0, 5, 0])?
-        check(running([10, 10, 10]) == [10, 11, 12])?
-        check(doubled([1, 2, 3]) == [2, 4, 6])?
-        check(heaviest([Tag { name: "a", weight: 3 }, Tag { name: "b", weight: 8 }, Tag { name: "c", weight: 2 }]) == 8)
-    }
+  check([1, 2, 3, 4].fold(0, (sum, number) -> sum + number) == 10)?
+  check(none.fold(7, (sum, number) -> sum + number) == 7)?
+  check(total([2.50, 0.99, 10.00]) == 13.49)?
+  check(joined(["a", "bc", "d"]) == "a;bc;d;")?
+  let tally = tallied([Tag { name: "red", weight: 2 }, Tag { name: "blue", weight: 3 }])
+  check(tally.count == 5 && tally.names == ["red", "blue"])?
+  check(spaced([4, 5]) == [4, 0, 5, 0])?
+  check(running([10, 10, 10]) == [10, 11, 12])?
+  check(doubled([1, 2, 3]) == [2, 4, 6])?
+  check(heaviest([Tag { name: "a", weight: 3 }, Tag { name: "b", weight: 8 }, Tag { name: "c", weight: 2 }]) == 8)
 }

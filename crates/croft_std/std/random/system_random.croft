@@ -1,0 +1,9 @@
+// Numbers from the operating system's own source of randomness, the one
+// its keys and passwords come from: `arc4random_buf` on macOS and the
+// BSDs, `getrandom` on Linux, `random_get` on WASI, and the file
+// `/dev/urandom` elsewhere. A machine with none of those, such as an
+// 8-bit one, stops the program the first time it draws a number.
+module system_random
+
+@adapter(std.random.between)
+fn between(low: Int, high: Int): Int { native croft_random_between(low, high) }

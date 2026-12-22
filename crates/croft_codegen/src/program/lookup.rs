@@ -1,5 +1,5 @@
 //! Looking up what generated code needs to know about declarations: their
-//! parameters, results, identities and event keys.
+//! parameters and results.
 
 use croft_analysis::symbols::{split_name, SymbolKind};
 use croft_analysis::types::Resolved;
@@ -7,7 +7,7 @@ use croft_analysis::Type;
 use croft_syntax::ast::{ConstraintUse, ExprKind};
 
 use crate::function::has_contents_constraint;
-use crate::names::c_field;
+use crate::types::bounds::{is_bytes, is_string, list_item};
 use crate::Generator;
 
 /// `ty` with `bytes` for its `Bytes`, alone or as what an `Option` or a
@@ -22,24 +22,10 @@ fn with_bytes(ty: &Type, bytes: &Type) -> Type {
 }
 
 impl<'a> Generator<'a> {
-    /// Parameters of a function, translation, service, constraint or factory
-    /// declared in Croft.
+    /// Parameters of a function, service operation or constraint declared
+    /// in Croft.
     pub fn parameters_of(&self, found: &Resolved) -> Vec<(String, Type)> {
         let context = &self.program.contexts[&found.context];
-
-        if found.kind == SymbolKind::Factory {
-            let Some((aggregate, factory)) = split_name(&found.name) else {
-                return Vec::new();
-            };
-
-            let aggregate = Resolved {
-                context: found.context.clone(),
-                name: aggregate.to_string(),
-                kind: SymbolKind::Aggregate,
-            };
-
-            return self.factory_parameters(&aggregate, factory);
-        }
 
         let parameters = if found.kind == SymbolKind::Constraint {
             context
@@ -86,94 +72,29 @@ impl<'a> Generator<'a> {
             .collect()
     }
 
-    /// Parameters of an aggregate's command.
-    pub fn command_parameters(&self, aggregate: &Resolved, command: &str) -> Vec<(String, Type)> {
-        let context = &self.program.contexts[&aggregate.context];
-
-        let decl = context
-            .aggregates
-            .iter()
-            .find(|a| a.name.name == aggregate.name);
-
-        let command = decl.and_then(|a| a.commands.iter().find(|c| c.name.name == command));
-        let parameters = command.and_then(|c| c.parameters.as_deref()).unwrap_or(&[]);
-
-        self.lower_parameters(&aggregate.context, Some(&aggregate.name), parameters)
-    }
-
-    /// Whether an aggregate's commands and factories can never fail, so
-    /// they give back the aggregate itself and a command changes it where
-    /// it is. The checker decides, since it types their calls by it.
-    pub fn never_fails(&self, aggregate: &Resolved) -> bool {
-        self.model.never_fails(aggregate)
-    }
-
-    /// Whether an aggregate declares any events, so its commands and
-    /// factories mark where their events start, to undo them on failure.
-    pub fn raises_events(&self, aggregate: &Resolved) -> bool {
-        let context = &self.program.contexts[&aggregate.context];
-
-        let decl = context
-            .aggregates
-            .iter()
-            .find(|a| a.name.name == aggregate.name);
-
-        decl.is_some_and(|a| !a.events.is_empty())
-    }
-
-    /// The aggregate a factory makes, given the factory.
-    pub fn factory_aggregate(&self, factory: &Resolved) -> Option<Resolved> {
-        let (aggregate, _) = split_name(&factory.name)?;
-
-        Some(Resolved {
-            context: factory.context.clone(),
-            name: aggregate.to_string(),
-            kind: SymbolKind::Aggregate,
-        })
-    }
-
-    /// Parameters of an aggregate's factory.
-    pub fn factory_parameters(&self, aggregate: &Resolved, factory: &str) -> Vec<(String, Type)> {
-        let context = &self.program.contexts[&aggregate.context];
-
-        let decl = context
-            .aggregates
-            .iter()
-            .find(|a| a.name.name == aggregate.name);
-
-        let factory = decl.and_then(|a| a.factories.iter().find(|f| f.name.name == factory));
-        let parameters = factory.and_then(|f| f.parameters.as_deref()).unwrap_or(&[]);
-
-        self.lower_parameters(&aggregate.context, Some(&aggregate.name), parameters)
-    }
-
-    /// What a function gives back. A domain's body can fail with any error.
+    /// What a function gives back.
     pub fn function_result(
         &self,
         context: &str,
         function: &croft_syntax::ast::FunctionDecl,
     ) -> Type {
         // A service's operation or named signature looks its types up from
-        // inside the service. Any other name with a dot is an aggregate's,
-        // which the lookup leaves alone when it names no service.
+        // inside the service.
         let service = split_name(&function.name.name).map(|(service, _)| service);
 
         match &function.return_type {
             Some(ty) => self.model.lower_type(context, service, ty),
-            None if function.kind == croft_syntax::ast::FunctionKind::Domain => {
-                Type::result(Type::Unit, Type::Errors(Vec::new()))
-            }
             None => Type::Unit,
         }
     }
 
-    /// What a function, translation or private operation gives back, when
+    /// What a function or private operation gives back, when
     /// its strings have bounds: a `Length` on its result, or what its body
     /// was found to give.
     pub fn result_of(&self, found: &Resolved) -> Option<Type> {
         let operation = found.kind == SymbolKind::Operation;
 
-        if !matches!(found.kind, SymbolKind::Function | SymbolKind::Translation) && !operation {
+        if !matches!(found.kind, SymbolKind::Function) && !operation {
             return None;
         }
 
@@ -190,12 +111,81 @@ impl<'a> Generator<'a> {
 
         // A function held as a value of a signature gives back what the
         // signature does, so every call through it agrees.
-        if self.has_result_bound(&found.context, decl) || self.facts.function_values.contains(found)
-        {
+        if self.facts.function_values.contains(found) {
             return Some(self.declared_result(&found.context, decl));
         }
 
+        // A `Length` on a list says how many items it holds, but the
+        // strings in it are as long as the body makes them (decision Q).
+        if self.has_result_bound(&found.context, decl) {
+            let declared = self.declared_result(&found.context, decl);
+
+            return match self.results.borrow().get(found) {
+                Some(body) if self.sizes_inside_from_body(found) => {
+                    Some(self.within_declared(&declared, body))
+                }
+                _ => Some(declared),
+            };
+        }
+
         self.results.borrow().get(found).cloned()
+    }
+
+    /// What `found` gives back as declared, or `Unit` when it isn't a
+    /// function.
+    pub(crate) fn declared_result_of(&self, found: &Resolved) -> Type {
+        match self.function_decl(found) {
+            Some(decl) => self.declared_result(&found.context, decl),
+            None => Type::Unit,
+        }
+    }
+
+    /// Whether `found`, a function whose result has a `Length`, holds
+    /// strings or `Bytes` with none of their own inside it, such as the
+    /// items of `List<String> & Length(0, 4)`. Those are sized from what
+    /// its body gives back, as a result with no `Length` is.
+    pub(crate) fn sizes_inside_from_body(&self, found: &Resolved) -> bool {
+        found.kind == SymbolKind::Function
+            && !self.facts.function_values.contains(found)
+            && self.function_decl(found).is_some()
+            && holds_shared_text_inside(&self.declared_result_of(found))
+    }
+
+    /// `declared`, a result's declared type, with room in each string or
+    /// `Bytes` inside it that has no `Length` of its own for as much as
+    /// `body`, what its body gives back, makes it. It never has less room
+    /// than a string with no `Length` holds, and everything else keeps the
+    /// room `declared` gives it.
+    pub(crate) fn within_declared(&self, declared: &Type, body: &Type) -> Type {
+        if let (Some(item), Some(given)) = (list_item(declared), list_item(body)) {
+            let item = self.inside_declared(item, given);
+            return self.list_with_room(item, self.capacity(declared));
+        }
+
+        match (declared, body) {
+            (Type::Option(item), Type::Option(given)) => {
+                Type::option(self.inside_declared(item, given))
+            }
+            (Type::Set(item), Type::Set(given)) => Type::set(self.inside_declared(item, given)),
+            (Type::Map(key, value), Type::Map(given_key, given_value)) => Type::map(
+                self.inside_declared(key, given_key),
+                self.inside_declared(value, given_value),
+            ),
+            (Type::Result(value, error), Type::Result(given, _)) => {
+                Type::result(self.inside_declared(value, given), (**error).clone())
+            }
+            _ => declared.clone(),
+        }
+    }
+
+    /// What `within_declared` keeps of a part inside a result: a string or
+    /// `Bytes` with no `Length` of its own with room for what `body` holds.
+    fn inside_declared(&self, declared: &Type, body: &Type) -> Type {
+        match declared {
+            Type::String if is_string(body) => self.wider(declared, body),
+            Type::Bytes if is_bytes(body) => self.wider(declared, body),
+            _ => self.within_declared(declared, body),
+        }
     }
 
     /// Whether a function's result is bounded where it's declared: by a
@@ -242,7 +232,7 @@ impl<'a> Generator<'a> {
     }
 
     /// What a port operation gives back: bounded by a `Length` on its result.
-    /// `Storage.load` has room for the largest save, and an operation whose
+    /// An operation whose
     /// result's `Length` names a parameter, such as `Files.read(path, most)`,
     /// for the most any call asks for, and never less than a `Bytes` with no
     /// `Length` holds.
@@ -253,10 +243,6 @@ impl<'a> Generator<'a> {
             return Type::Unknown;
         };
 
-        if port.context == "Std.Storage" && port.name == "Storage" && operation == "load" {
-            return with_bytes(&op.result, &self.stored_bytes());
-        }
-
         let named = (op.parameters.iter()).any(|(name, _, _)| {
             Self::length_names(op.result_constraints).is_some_and(|named| named == name)
         });
@@ -264,17 +250,12 @@ impl<'a> Generator<'a> {
         if named {
             let key = (port.clone(), operation.to_string());
             let asked = self.facts.result_lengths.get(&key).copied().unwrap_or(0);
-            let mut most = asked.max(self.sizes.bytes_capacity);
-
-            // `FileStorage` reads each save through `Files.read`.
-            if port.context == "Std.Files" && self.uses_storage("FileStorage") {
-                most = most.max(self.bound(&self.stored_bytes()));
-            }
+            let most = asked.max(self.sizes.bytes_capacity);
 
             return with_bytes(&op.result, &self.bytes_type(most));
         }
 
-        self.written_parameter_type(
+        self.port_result_type(
             &port.context,
             op.result,
             op.result_constraints,
@@ -292,36 +273,20 @@ impl<'a> Generator<'a> {
             _ => None,
         }
     }
+}
 
-    /// What a queued event is filed under, so saving its aggregate finds it:
-    /// the identity, when it is a number. Text identities share one key.
-    pub fn event_key(&self, aggregate: &Resolved, identity: &str) -> String {
-        let is_number = match self.model.identity_of(aggregate) {
-            Type::Named(named) => {
-                let context = &self.program.contexts[&named.context];
+/// Whether `ty` holds a string or `Bytes` of the shared size, one with no
+/// `Length` of its own, inside a list, set, map, option or result.
+pub(crate) fn holds_shared_text_inside(ty: &Type) -> bool {
+    let shared =
+        |ty: &Type| matches!(ty, Type::String | Type::Bytes) || holds_shared_text_inside(ty);
 
-                context
-                    .identities
-                    .iter()
-                    .any(|i| i.name.name == named.name && i.ty.path.text() == "Int")
-            }
-            other => other == Type::Int,
-        };
-
-        if is_number {
-            format!("(croft_int) {identity}")
-        } else {
-            "0".to_string()
+    match ty {
+        Type::List(item) | Type::SizedList(item, _) | Type::Set(item) | Type::Option(item) => {
+            shared(item)
         }
-    }
-
-    /// The C name of an aggregate's identity field.
-    pub fn identity_field(&self, aggregate: &Resolved) -> String {
-        let fields = self.model.fields(aggregate);
-
-        fields
-            .into_iter()
-            .find(|(_, _, f)| f.is_identity)
-            .map_or("id".to_string(), |(name, _, _)| c_field(&name))
+        Type::Map(key, value) => shared(key) || shared(value),
+        Type::Result(value, _) => shared(value),
+        _ => false,
     }
 }

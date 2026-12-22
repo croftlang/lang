@@ -4,7 +4,7 @@
 //! makes. Each round writes the whole program with the sizes the last round
 //! found and notes what every such value was given, until nothing changes.
 //! A `Length` written by hand always wins, and anything still growing after
-//! a few rounds falls back to the target's default.
+//! a few rounds falls back to the shared size.
 
 use std::collections::{HashMap, HashSet};
 
@@ -14,19 +14,20 @@ use croft_analysis::Type;
 use croft_syntax::ast::{ExprId, FunctionDecl};
 use croft_syntax::span::Span;
 
-use crate::names::source_place;
-use crate::types::bounds::{is_bytes, is_string};
-use crate::value_sizes::SizeSource;
-use crate::Generator;
+use crate::types::bounds::{is_bytes, is_string, list_item};
+use crate::value_sizes::{SizeSource, SHARED_BYTES, SHARED_STRING};
+use crate::{Generator, TargetError};
 
 /// The rounds after which a size still changing falls back to the target's
-/// default, so the rest can settle.
+/// default, so the rest can settle, besides one for each call in the
+/// program's longest chain of calls.
 const GIVE_UP_AFTER: usize = 10;
 
-/// The most rounds `settle_sizes` writes.
+/// The most rounds `settle_sizes` writes, besides one for each call in the
+/// program's longest chain of calls.
 const MOST_ROUNDS: usize = 16;
 
-/// Why a `let` that `set` changes keeps the target's default size.
+/// Why a `let` that `set` changes keeps the shared size.
 pub const SET_FROM_ITSELF: &str = "set from itself in a loop";
 
 /// Why a size still growing after `GIVE_UP_AFTER` rounds keeps the
@@ -44,11 +45,13 @@ pub struct Inferred {
     /// Each private string or `Bytes` parameter with no `Length`, by its
     /// function and place: the widest argument any call passes.
     pub parameters: HashMap<(Resolved, usize), Type>,
+    /// Each constant with no `Length`, by its name: what its value holds.
+    pub constants: HashMap<Resolved, Type>,
     /// The most characters and `Bytes` values a join makes.
     pub longest: (i64, i64),
     /// The most characters and `Bytes` values a literal has.
     pub literals: (i64, i64),
-    /// `let`s whose size kept changing, which keep the target's default.
+    /// `let`s whose size kept changing, which keep the shared size.
     pub given_up_lets: HashSet<ExprId>,
     /// Parameters whose size kept changing, which keep their declared type.
     pub given_up_parameters: HashSet<(Resolved, usize)>,
@@ -57,6 +60,8 @@ pub struct Inferred {
     /// Values the last round found would need more than any string or
     /// `Bytes` can hold.
     pub too_long: Vec<TooLong>,
+    /// Values the last round found no size for.
+    pub no_size: Vec<Unsized>,
 }
 
 /// What one round of writing the program saw.
@@ -70,8 +75,23 @@ pub struct Seen {
     pub parameters: HashMap<(Resolved, usize), Type>,
     /// What each function's body gave back.
     pub results: HashMap<Resolved, Type>,
+    /// What each constant with no `Length` was given.
+    pub constants: HashMap<Resolved, Type>,
     /// Values asked to hold more than any string or `Bytes` can.
     pub too_long: Vec<TooLong>,
+    /// Values whose size the compiler can't work out.
+    pub no_size: Vec<Unsized>,
+}
+
+/// A value with no `Length` whose size the compiler can't work out, such
+/// as a string set from itself in a loop: where its name is declared, and
+/// the message asking for a `Length`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Unsized {
+    /// Where its name is declared.
+    pub span: Span,
+    /// What to tell the user.
+    pub message: String,
 }
 
 /// A value whose inferred size is more than any string or `Bytes` holds.
@@ -94,8 +114,14 @@ pub enum TooLongPlace {
     Let { name: String, first: String },
     /// A function's result, named as `Start.greeting`.
     Result { function: String },
-    /// A parameter of a function.
-    Parameter { function: String, name: String },
+    /// What a call gives a parameter of a function: the argument as
+    /// written, and the most the parameter's `Length` allows, if it has one.
+    Argument {
+        function: String,
+        name: String,
+        value: String,
+        most: Option<i64>,
+    },
 }
 
 impl<'a> Generator<'a> {
@@ -107,7 +133,12 @@ impl<'a> Generator<'a> {
 
         let mut settled = false;
 
-        for round in 0..MOST_ROUNDS {
+        // A size passed along a chain of calls takes a round for each
+        // call, so a long chain still settles before anything is given up.
+        let give_up_after = GIVE_UP_AFTER + self.facts.call_depth;
+        let most_rounds = MOST_ROUNDS + self.facts.call_depth;
+
+        for round in 0..most_rounds {
             *self.seen.borrow_mut() = Seen::default();
             self.longest_asked.set((0, 0));
             self.literals_asked.set((0, 0));
@@ -129,7 +160,7 @@ impl<'a> Generator<'a> {
                 break;
             }
 
-            if round + 1 >= GIVE_UP_AFTER {
+            if round + 1 >= give_up_after {
                 give_up_changing(&current, &mut next, &mut results, &self.results.borrow());
             }
 
@@ -164,6 +195,7 @@ impl<'a> Generator<'a> {
             lets,
             lets_from,
             parameters,
+            constants: seen.constants.clone(),
             longest: (text.min(self.max_length()), bytes.min(self.max_length())),
             literals: (
                 literals.0.min(self.max_length()),
@@ -173,33 +205,70 @@ impl<'a> Generator<'a> {
             given_up_parameters: current.given_up_parameters.clone(),
             given_up_results: current.given_up_results.clone(),
             too_long: seen.too_long.clone(),
+            no_size: seen.no_size.clone(),
         }
     }
 
     /// The errors for every value whose inferred size is more than any
-    /// string or `Bytes` can hold, each naming where it's declared and the
-    /// `Length` to give it instead.
-    pub(crate) fn too_long_errors(&self) -> Result<(), String> {
-        let mut too_long = self.inferred.borrow().too_long.clone();
+    /// string or `Bytes` can hold, or that the compiler can't work out,
+    /// each at the place it's about and naming the `Length` to give it.
+    pub(crate) fn too_long_errors(&self) -> Vec<TargetError> {
+        let inferred = self.inferred.borrow();
 
-        if too_long.is_empty() {
-            return Ok(());
-        }
-
-        too_long.sort_by_key(|value| (value.span.source.0, value.span.line, value.span.column));
-        too_long.dedup_by(|a, b| a.span == b.span);
-
-        let messages: Vec<String> = (too_long.iter())
-            .map(|value| {
-                format!(
-                    "{}: {}",
-                    source_place(self.program, value.span),
-                    too_long_message(value, self.max_length())
-                )
-            })
+        let mut found: Vec<(Span, String)> = (inferred.too_long.iter())
+            .map(|value| (value.span, too_long_message(value, self.max_length())))
+            .chain((inferred.no_size.iter()).map(|value| (value.span, value.message.clone())))
+            .chain(self.unsized_results())
             .collect();
 
-        Err(messages.join("\n"))
+        found.sort_by_key(|(span, _)| (span.source.0, span.line, span.column));
+        found.dedup_by(|a, b| a.0 == b.0);
+
+        (found.into_iter())
+            .map(|(span, message)| TargetError {
+                message,
+                span: Some(span),
+            })
+            .collect()
+    }
+
+    /// The errors for each function whose string or `Bytes` result kept
+    /// growing through calls, so the compiler can't work out its size.
+    fn unsized_results(&self) -> Vec<(Span, String)> {
+        let inferred = self.inferred.borrow();
+        let mut found = Vec::new();
+
+        for function in &inferred.given_up_results {
+            let Some(decl) = self.function_decl(function) else {
+                continue;
+            };
+
+            let Some(written) = &decl.return_type else {
+                continue;
+            };
+
+            let ty = self.function_result(&function.context, decl);
+
+            if !is_inferable(&ty) || self.has_result_length(function) {
+                continue;
+            }
+
+            let message = format!(
+                "the compiler can't work out how long `{}`'s result gets, since what its body \
+                 gives back keeps growing through calls: give it a `Length`, such as `{}`",
+                function.name,
+                with_length(&written.text(), &ty)
+            );
+
+            found.push((decl.name.span, message));
+        }
+
+        found
+    }
+
+    /// Notes a value whose size the compiler can't work out.
+    pub(crate) fn see_unsized(&self, value: Unsized) {
+        self.seen.borrow_mut().no_size.push(value);
     }
 
     /// Notes `given`, a value given to the `let` whose first value is
@@ -252,6 +321,14 @@ impl<'a> Generator<'a> {
         };
 
         seen.results.insert(function.clone(), widest);
+    }
+
+    /// Notes `value`, what the constant `constant` holds.
+    pub(crate) fn see_constant(&self, constant: &Resolved, value: Type) {
+        self.seen
+            .borrow_mut()
+            .constants
+            .insert(constant.clone(), value);
     }
 
     /// Notes a value that needs more than any string or `Bytes` holds.
@@ -314,7 +391,7 @@ impl<'a> Generator<'a> {
 
     /// The most characters a string worked out only roughly can need, such
     /// as `repeat` with a count of any size: the longest `Length`, the
-    /// target's `strings_length`, or the longest literal. Joins don't count
+    /// shared string size, or the longest literal. Joins don't count
     /// here, so a rough string joined to more can't grow its own bound.
     pub fn rough_text(&self) -> i64 {
         (self.sizes.string_largest).max(self.inferred.borrow().literals.0)
@@ -339,9 +416,10 @@ impl<'a> Generator<'a> {
     }
 
     /// Whether every call to `function` is in sight, so its result and
-    /// parameters get inferred sizes: a service's operation that its
-    /// `export` doesn't list, or a context's function that its `export`
-    /// doesn't list (decisions 1a and 2a).
+    /// parameters get inferred sizes: a port or adapter function its module
+    /// doesn't export, or any function but an `@extern` one, which C
+    /// outside the program may call. Calls from other modules to an
+    /// exported function are in sight too (decisions 1a and 2a).
     pub fn is_private(&self, function: &Resolved) -> bool {
         // A function held as a value of a signature is called where it
         // can't be seen, so it keeps its declared sizes, as an exported one
@@ -355,7 +433,8 @@ impl<'a> Generator<'a> {
         }
 
         match function.kind {
-            SymbolKind::Operation | SymbolKind::Function => !self.is_exported(function),
+            SymbolKind::Operation => !self.is_exported(function),
+            SymbolKind::Function => !self.is_extern(function),
             _ => false,
         }
     }
@@ -369,7 +448,6 @@ impl<'a> Generator<'a> {
         };
 
         match function.kind {
-            SymbolKind::Operation => context.exports_operation(&function.name),
             SymbolKind::Function => {
                 // A generic's instance is exported when the generic is.
                 let name = function.name.split('<').next().unwrap_or(&function.name);
@@ -381,14 +459,14 @@ impl<'a> Generator<'a> {
         }
     }
 
-    /// Whether `function` is one the program's own contexts export, which C
-    /// outside the program may call. A standard context's or a package's
-    /// exports are for the Croft that uses them, so they don't count.
-    pub fn is_own_export(&self, function: &Resolved) -> bool {
-        let own = (self.program.contexts.get(&function.context))
-            .is_some_and(|context| !context.is_standard && context.package().is_none());
-
-        own && self.is_exported(function)
+    /// Whether `function` has `@extern` above it, so C outside the program
+    /// may call it, wherever it's declared. `@export` alone only lets other
+    /// modules use a function, and every call to it is in sight.
+    pub fn is_extern(&self, function: &Resolved) -> bool {
+        function.kind == SymbolKind::Function
+            && self
+                .function_decl(function)
+                .is_some_and(|decl| decl.has("extern"))
     }
 
     /// How many characters or values a string or `Bytes` of `ty` holds,
@@ -401,8 +479,8 @@ impl<'a> Generator<'a> {
         }
     }
 
-    /// The target's default size for a value of `ty`, a string or `Bytes`
-    /// alone or in an `Option`, with why inference gave up on it, if it did.
+    /// The shared size for a value of `ty`, a string or `Bytes` alone or in
+    /// an `Option`, with why inference gave up on it, if it did.
     pub(crate) fn default_source(&self, ty: &Type, reason: Option<&str>) -> SizeSource {
         if let Type::Option(item) = ty {
             return self.default_source(item, reason);
@@ -411,13 +489,13 @@ impl<'a> Generator<'a> {
         let reason = reason.map(str::to_string);
 
         if is_bytes(ty) || is_string(ty) {
-            let setting = match is_bytes(ty) {
-                true => "bytes_length",
-                false => "strings_length",
+            let shared = match is_bytes(ty) {
+                true => SHARED_BYTES,
+                false => SHARED_STRING,
             };
 
             return SizeSource::Default {
-                setting: setting.to_string(),
+                shared: shared.to_string(),
                 reason,
             };
         }
@@ -425,20 +503,19 @@ impl<'a> Generator<'a> {
         // A collection's default is the list size, or the longest `Length`
         // on any of its type; anything else is sized by its type alone.
         match self.source_of(ty, SizeSource::Type) {
-            SizeSource::Default { setting, .. } => SizeSource::Default { setting, reason },
+            SizeSource::Default { shared, .. } => SizeSource::Default { shared, reason },
             other => other,
         }
     }
 
     /// Whether `function`'s parameters, and its result when it has no
-    /// `Length`, get inferred sizes: a private function or operation. A
-    /// translation's are part of what it means, so they never do.
+    /// `Length`, get inferred sizes: a private function or operation.
     pub fn infers_sizes(&self, function: &Resolved) -> bool {
         matches!(function.kind, SymbolKind::Function | SymbolKind::Operation)
             && self.is_private(function)
     }
 
-    /// The declaration of a function, translation or operation.
+    /// The declaration of a function or operation.
     pub fn function_decl(&self, function: &Resolved) -> Option<&'a FunctionDecl> {
         (self.program.contexts.get(&function.context))?
             .functions
@@ -447,8 +524,8 @@ impl<'a> Generator<'a> {
     }
 
     /// The type the parameter at `index` of `function` is kept in: the
-    /// widest argument any call passes, when it's a private string or
-    /// `Bytes` with no `Length` that every call is known for, or else
+    /// widest argument any call passes, when it's a private string, `Bytes`
+    /// or list with no `Length` that every call is known for, or else
     /// `declared`.
     pub(crate) fn inferred_parameter(
         &self,
@@ -456,7 +533,9 @@ impl<'a> Generator<'a> {
         index: usize,
         declared: Type,
     ) -> Type {
-        if !matches!(declared, Type::String | Type::Bytes) || !self.infers_sizes(function) {
+        let inferable = matches!(declared, Type::String | Type::Bytes | Type::List(_));
+
+        if !inferable || !self.infers_sizes(function) {
             return declared;
         }
 
@@ -474,7 +553,18 @@ impl<'a> Generator<'a> {
         let key = (function.clone(), index);
 
         match inferred.parameters.get(&key) {
-            Some(widest) if !inferred.given_up_parameters.contains(&key) => self.owned_type(widest),
+            // A list has room for as many items as the longest list a call
+            // passes, and never fewer than its type gives it. Its items are
+            // kept as declared, so a `Length` on them is still checked.
+            Some(widest) if !inferred.given_up_parameters.contains(&key) => {
+                match list_item(&declared) {
+                    Some(item) if self.capacity(widest) > self.capacity(&declared) => {
+                        self.list_with_room(item.clone(), self.capacity(widest))
+                    }
+                    Some(_) => declared,
+                    None => self.owned_type(widest),
+                }
+            }
             _ => declared,
         }
     }
@@ -528,6 +618,25 @@ fn give_up_changing(
     }
 }
 
+/// `written`, the type of a value of the checker's type `ty`, with the
+/// `Length` it would need, at the size a value with none held before sizes
+/// were worked out: `String & Length(0, 32)`, or
+/// `Option<String & Length(0, 32)>` for one that may be missing.
+pub fn with_length(written: &str, ty: &Type) -> String {
+    let most = match is_bytes(ty) || matches!(ty, Type::Option(item) if is_bytes(item)) {
+        true => 64,
+        false => 32,
+    };
+
+    match written
+        .strip_prefix("Option<")
+        .and_then(|inside| inside.strip_suffix('>'))
+    {
+        Some(inside) => format!("Option<{inside} & Length(0, {most})>"),
+        None => format!("{written} & Length(0, {most})"),
+    }
+}
+
 /// What a value too long for any string or `Bytes` is told: how much it
 /// can hold, the most there is, `most`, and the `Length` that would keep it.
 fn too_long_message(value: &TooLong, most: i64) -> String {
@@ -541,15 +650,22 @@ fn too_long_message(value: &TooLong, most: i64) -> String {
     match &value.place {
         TooLongPlace::Let { name, first } => format!(
             "`{name}` can hold {asked} {unit}, more than {kind} can ({most}): give it a \
-             `Length`, such as `let {name}: {written} where Length(0, 4000) = {first}`"
+             `Length`, such as `let {name}: {written} & Length(0, 4000) = {first}`"
         ),
         TooLongPlace::Result { function } => format!(
             "`{function}` can give back {asked} {unit}, more than {kind} can ({most}): \
-             give the result a `Length`, such as `: {written} where Length(0, 4000)`"
+             give the result a `Length`, such as `: {written} & Length(0, 4000)`"
         ),
-        TooLongPlace::Parameter { function, name } => format!(
-            "`{name}` in `{function}` can be given {asked} {unit}, more than {kind} can \
-             ({most}): give it a `Length`, such as `{name}: {written} where Length(0, 4000)`"
+        TooLongPlace::Argument {
+            function,
+            name,
+            value,
+            most: length,
+        } => format!(
+            "what this call gives `{name}` in `{function}` can be {asked} {unit}, more than \
+             {kind} can ({most}): keep it in a `let` with a `Length` first, such as `let \
+             {name}: {written} & Length(0, {}) = {value}`",
+            length.unwrap_or(4000)
         ),
     }
 }
@@ -561,5 +677,120 @@ pub fn is_inferable(ty: &Type) -> bool {
         Type::Option(item) => is_inferable(item),
         Type::String | Type::Text(_) | Type::Borrowed(_) => true,
         ty => is_bytes(ty),
+    }
+}
+
+/// Tests for sizes the compiler can't work out, and a long chain of calls
+/// it can.
+#[cfg(test)]
+mod tests {
+    use croft_syntax::SourceId;
+
+    /// What building `source`, the one file `main.croft` of a program
+    /// starting at `grow.run`, gives: its C, or the errors.
+    fn build(source: &str) -> Result<(), String> {
+        build_with(source, "")
+    }
+
+    /// `build`, with `settings` added to the `test` target in croft.toml.
+    fn build_with(source: &str, settings: &str) -> Result<(), String> {
+        let file = croft_syntax::parse(source, SourceId(0)).expect("valid syntax");
+        let toml =
+            format!("[package]\nname = \"grow\"\n\n[target.test]\nmain = \"grow.run\"\n{settings}");
+        let manifest = croft_analysis::Manifest::parse(&toml, SourceId(999)).expect("valid");
+
+        let mut program = croft_analysis::check(vec![file], Some(manifest))
+            .unwrap_or_else(|errors| panic!("{errors:#?}"));
+        program.sources = vec!["main.croft".to_string()];
+
+        crate::generate(&program, "test").map(|_| ())
+    }
+
+    /// Two `let mut`s set from each other in a loop grow every time round,
+    /// and so does a result giving one back.
+    #[test]
+    fn says_which_sizes_keep_growing() {
+        let source = "module grow\n\n\
+                      import { print } from std.console\n\n\
+                      fn swapped(): String {\n  \
+                        let mut a = \"x\"\n  \
+                        let mut b = \"y\"\n  \
+                        loop (let i: Int & Range(0, 3)) {\n    \
+                          a = b + \"x\"\n    \
+                          b = a\n  \
+                        }\n  \
+                        a\n\
+                      }\n\n\
+                      @io\nfn run() {\n  print(swapped())\n}\n";
+
+        assert_eq!(
+            build(source),
+            Err(
+                "main.croft:5:4: the compiler can't work out how long `swapped`'s result gets, \
+                 since what its body gives back keeps growing through calls: give it a \
+                 `Length`, such as `String & Length(0, 32)`\n\
+                 main.croft:6:11: the compiler can't work out how long `a` gets, since what \
+                 it's given keeps growing through calls: give it a `Length`, such as \
+                 `let mut a: String & Length(0, 32) = \"x\"`\n\
+                 main.croft:7:11: the compiler can't work out how long `b` gets, since what \
+                 it's given keeps growing through calls: give it a `Length`, such as \
+                 `let mut b: String & Length(0, 32) = \"y\"`"
+                    .to_string()
+            )
+        );
+    }
+
+    /// A call whose argument can be longer than any string is an error at
+    /// the argument, asking for a `let` with a `Length` there, since the
+    /// parameter only borrows it, whatever `Length` the parameter has.
+    #[test]
+    fn asks_for_a_sized_let_for_an_argument_too_long_for_any_string() {
+        let source = "module grow\n\n\
+                      import { print } from std.console\n\n\
+                      fn wrap(main: String & Length(0, 100)): String & Length(0, 120) {\n  \
+                        \"<p>{main}</p>\"\n\
+                      }\n\n\
+                      fn bare(text: String): String {\n  text\n}\n\n\
+                      fn big(): String & Length(0, 40000) {\n  \"x\"\n}\n\n\
+                      @io\nfn run() {\n  \
+                        print(wrap(\"{big()}{big()}\"))\n  \
+                        print(bare(\"{big()}{big()}\"))\n\
+                      }\n";
+
+        assert_eq!(
+            build_with(source, "max_length = 65535\n"),
+            Err(
+                "main.croft:19:14: what this call gives `main` in `wrap` can be 80000 \
+                 characters, more than any string can (65535): keep it in a `let` with a \
+                 `Length` first, such as `let main: String & Length(0, 100) = \
+                 \"{big()}{big()}\"`\n\
+                 main.croft:20:14: what this call gives `text` in `bare` can be 80000 \
+                 characters, more than any string can (65535): keep it in a `let` with a \
+                 `Length` first, such as `let text: String & Length(0, 4000) = \
+                 \"{big()}{big()}\"`"
+                    .to_string()
+            )
+        );
+    }
+
+    /// A result passed along more calls than the rounds the compiler takes
+    /// before giving up still settles, a round for each call.
+    #[test]
+    fn a_long_chain_of_calls_settles() {
+        let mut source = String::from(
+            "module grow\n\nimport { print } from std.console\n\n\
+             fn f0(s: String & Length(0, 4)): String { s + \"x\" }\n",
+        );
+
+        for n in 1..=20 {
+            source.push_str(&format!(
+                "fn f{n}(s: String & Length(0, 4)): String {{ f{}(s) + \"x\" }}\n",
+                n - 1
+            ));
+        }
+
+        source.push_str("\n@io\nfn run() {\n  print(f20(\"ab\"))\n}\n");
+
+        assert_eq!(build(&source), Ok(()));
     }
 }

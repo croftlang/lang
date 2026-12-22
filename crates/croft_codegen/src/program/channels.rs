@@ -11,7 +11,9 @@ use crate::names::c_name;
 use crate::Generator;
 
 impl<'a> Generator<'a> {
-    /// The type of each value `channel` holds.
+    /// The type of each message `channel` holds, kept in the sizes the
+    /// `Length`s in its brackets give: `Channel<String & Length(0, 80)>`
+    /// keeps each in 80 characters.
     pub(crate) fn channel_item(&self, channel: &Resolved) -> Type {
         let Some(context) = self.program.contexts.get(&channel.context) else {
             return Type::Unknown;
@@ -21,7 +23,10 @@ impl<'a> Generator<'a> {
             return Type::Unknown;
         };
 
-        self.model.lower_type(&channel.context, None, &decl.item)
+        let item = &decl.item;
+        let lowered = self.model.lower_type(&channel.context, None, item);
+
+        self.written_parameter_type(&channel.context, lowered, &item.constraints, Some(item))
     }
 
     /// Every channel the program declares, in name order.

@@ -66,10 +66,14 @@ fn analyze_rounds(files: Vec<File>, manifest: Option<Manifest>, target: Option<&
 
     let bound: Vec<String> = (manifest.iter().flat_map(|m| &m.targets))
         .flat_map(|t| &t.adapters)
-        .map(|(_, adapter)| adapter.name.clone())
+        .map(|module| module.name.clone())
         .collect();
 
-    let package_errors = crate::packages::add_package_contexts(&mut files, &bound);
+    let root = crate::packages::root_module(manifest.as_ref());
+    crate::packages::name_root_modules(&mut files, &root);
+
+    let mut package_errors = crate::packages::add_package_contexts(&mut files, &bound);
+    package_errors.extend(super::standard_aliases::use_standard_names(&mut files));
     crate::standard::add_standard_sources(&mut files, &bound);
     super::constraint_names::order_constraint_arguments(&mut files, &manifest);
 
@@ -175,12 +179,6 @@ fn check_round(
 
     checker.check_type_cycles();
 
-    checker.check_domain();
-
-    if let Some(manifest) = &program.manifest {
-        checker.check_manifest(manifest);
-    }
-
     // Bodies are checked even when a declaration or `croft.toml` is wrong,
     // so every mistake shows at once and editors know what each name is. A
     // type that can't be found is unknown, and nothing unknown is reported
@@ -189,9 +187,16 @@ fn check_round(
         checker.check_bodies(context);
     }
 
+    checker.check_instance_lengths();
+
+    if let Some(manifest) = &program.manifest {
+        checker.check_manifest(manifest);
+    }
+
     checker.check_cycles();
     checker.check_recursion();
     checker.check_tasks();
+    checker.check_effects();
 
     for (message, span) in checker.faults.get_mut().unreported() {
         checker.error(message, span);

@@ -2,8 +2,6 @@
 name = "native_enums"
 
 [target.test]
-main = "Signals.Start.run"
+main = "signals.run"
 native = ["natives.c"]
-
-[target.test.adapters]
-Lamp = "NativeLamp"
+adapters = ["native_lamp"]

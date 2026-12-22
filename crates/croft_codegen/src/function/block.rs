@@ -2,13 +2,13 @@
 
 use std::collections::{HashMap, HashSet};
 
+use croft_analysis::types::Resolved;
 use croft_analysis::{Meaning, Type};
 use croft_syntax::ast::{Argument, Expr, ExprKind, Statement};
 
 use super::range::Span;
 use super::{has_contents_constraint, usage, Returns, Writer};
-use crate::names::c_local;
-use crate::types::fields::is_text_or_bytes;
+use crate::names::{c_local, c_name};
 use crate::types::width::{width_for, width_holds};
 
 impl<'g, 'a> Writer<'g, 'a> {
@@ -95,6 +95,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                     ty: written,
                     constraints,
                     value,
+                    ..
                 } => {
                     let ty = self.gen.facts.kept_as(value.id).clone();
 
@@ -314,69 +315,35 @@ impl<'g, 'a> Writer<'g, 'a> {
                     }
                 }
                 Statement::Set(name, value) => {
+                    // A module's `let mut` is a global, set whole and
+                    // checked against its constraints each time.
+                    if let Some(found) = self.gen.facts.module_sets.get(&value.id).cloned() {
+                        self.set_module_let(&found, value);
+                        continue;
+                    }
+
                     if self.measured_set(&name.name, value) {
                         continue;
                     }
 
                     let (target, ty) = self.set_target(&name.name);
 
-                    let own = self
-                        .own
-                        .as_ref()
-                        .filter(|_| self.lookup(&name.name).is_none())
-                        .map(|own| {
-                            (
-                                own.prefix.trim_end_matches('.').to_string(),
-                                own.owner.clone(),
-                            )
-                        });
-
-                    let kept_in_own_size = (own.as_ref())
-                        .and_then(|(_, owner)| owner.as_ref())
-                        .and_then(|owner| self.gen.own_size(owner, &name.name));
-
-                    // Adding to the list, set, map, string or `Bytes` being set needs no copy of it.
-                    let place_type = match &kept_in_own_size {
-                        Some(kept) if !is_text_or_bytes(kept) => kept.clone(),
-                        _ => ty.clone(),
-                    };
-
-                    // An aggregate's fields are checked once its command ends, and
-                    // an adapter's each time they're set.
-                    let is_adapter_field = own.as_ref().is_some_and(|(_, owner)| owner.is_none());
-
                     // A list, set, map, string or `Bytes` changed in place is still
                     // checked against its constraints.
-                    let in_place = self.append_in_place(&target, &place_type, &name.name, value)
-                        || self.add_item_in_place(&target, &place_type, &name.name, value)
-                        || self.set_key_in_place(&target, &place_type, &name.name, value)
-                        || self.set_item_in_place(&target, &place_type, &name.name, value)
-                        || self.join_in_place(
-                            &target,
-                            (&ty, kept_in_own_size.as_ref()),
-                            &name.name,
-                            value,
-                        );
+                    let in_place = self.append_in_place(&target, &ty, &name.name, value)
+                        || self.add_item_in_place(&target, &ty, &name.name, value)
+                        || self.set_key_in_place(&target, &ty, &name.name, value)
+                        || self.set_item_in_place(&target, &ty, &name.name, value)
+                        || self.join_in_place(&target, &ty, &name.name, value);
 
                     if in_place {
-                        if let Some((_, Some(owner))) = &own {
-                            self.observe_unknown_field(owner, &name.name, value.span);
-                        }
-
-                        if own.is_none() {
-                            self.check_let(&name.name);
-                        }
-
-                        if is_adapter_field {
-                            self.check_adapter_field(&name.name, &target, &ty);
-                        }
-
+                        self.check_let(&name.name);
                         continue;
                     }
 
                     // A `with` or a call that may write over the `let` it reads
                     // writes straight into it, and is checked the same.
-                    if own.is_none() && self.writes_straight_into(&target, &name.name, value, &ty) {
+                    if self.writes_straight_into(&target, &name.name, value, &ty) {
                         self.value_into(&target, value, &ty);
                         self.check_let(&name.name);
                         continue;
@@ -393,31 +360,10 @@ impl<'g, 'a> Writer<'g, 'a> {
                     // before it's changed.
                     let given = (ty == Type::Int).then(|| self.range_of(value)).flatten();
 
-                    // Any string or `Bytes` can be written into a field of its own size.
-                    let c = match &kept_in_own_size {
-                        Some(Type::SizedBytes(_)) => self.eval(value, None).0,
-                        Some(kept @ Type::SizedList(..)) => self.value(value, kept),
-                        Some(_) => self.view(value),
-                        None => self.value(value, &ty),
-                    };
+                    let c = self.value(value, &ty);
 
-                    match own {
-                        Some((prefix, owner)) => {
-                            self.write_field(owner.as_ref(), &prefix, &name.name, &c);
-
-                            if let Some(owner) = &owner {
-                                self.observe_field(owner, &name.name, &ty, Some(value), value.span);
-                            }
-
-                            if is_adapter_field {
-                                self.check_adapter_field(&name.name, &target, &ty);
-                            }
-                        }
-                        None => {
-                            self.copy_whole(&target, &c, &ty);
-                            self.check_let_given(&name.name, given);
-                        }
-                    }
+                    self.copy_whole(&target, &c, &ty);
+                    self.check_let_given(&name.name, given);
                 }
                 Statement::Expr(value) => match &value.kind {
                     ExprKind::If(condition, block) => self.guard(condition, block),
@@ -549,21 +495,6 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
     }
 
-    /// Checks an adapter's field `name`, just given `value` of type `ty`,
-    /// against the constraints it was declared with.
-    fn check_adapter_field(&mut self, name: &str, value: &str, ty: &Type) {
-        let Some(own) = self.own.as_ref() else { return };
-        let Some(constraints) = own.constraints.get(name).cloned() else {
-            return;
-        };
-
-        let what = format!("{}: {name}", own.label);
-
-        for constraint in &constraints {
-            self.check_constraint(value, ty, constraint, &what);
-        }
-    }
-
     /// What the checks of the result call the function: `grow`, or
     /// `Screen.fill` for an adapter's operation.
     pub(super) fn result_label(&self) -> &str {
@@ -579,19 +510,37 @@ impl<'g, 'a> Writer<'g, 'a> {
         format!("{}: let {name}", self.label)
     }
 
-    /// What `set name` changes: an own field, or a service's `let` name.
-    fn set_target(&self, name: &str) -> (String, Type) {
-        if let Some((c, ty)) = self.lookup(name) {
-            return (c, ty);
+    /// `name = value` for the module `let mut` `found`: its global gets the
+    /// value, which is then checked against its constraints.
+    fn set_module_let(&mut self, found: &Resolved, value: &Expr) {
+        let context = &self.gen.program.contexts[&found.context];
+
+        let Some(decl) = (context.consts.iter()).find(|c| c.name.name == found.name) else {
+            return;
+        };
+
+        let ty = self.gen.constant_type(found);
+        let target = c_name(found);
+        let written = self.gen.model.lower_type(&found.context, None, &decl.ty);
+
+        // Named as its starting value's check names it: `shelf.items`.
+        let label = format!("{}.{}", found.context, found.name);
+        let length = self.place_length(&label, &decl.constraints, &written);
+        let assigned = self.growing_into(length, |writer| writer.value(value, &ty));
+
+        self.line(format!("{target} = {assigned};"));
+
+        let target = self.typed(target, &ty);
+
+        for constraint in &decl.constraints {
+            self.check_constraint(&target, &ty, constraint, &label);
         }
+    }
 
-        let own = self.own.as_ref();
-
-        let ty = own
-            .and_then(|own| own.fields.iter().find(|(f, _)| f == name))
-            .map_or(Type::Unknown, |(_, ty)| ty.clone());
-
-        (self.local_or_field(name), ty)
+    /// What `name = ...` changes: a `let mut` name.
+    fn set_target(&self, name: &str) -> (String, Type) {
+        self.lookup(name)
+            .unwrap_or_else(|| (name.to_string(), Type::Unknown))
     }
 
     /// The arguments of `value` when it calls the built-in method `method` on
@@ -647,20 +596,6 @@ impl<'g, 'a> Writer<'g, 'a> {
             self.check_result("(*out)", &result);
             self.line("return;");
             self.release_since(mark);
-        } else if self.factory {
-            // A factory makes the aggregate it gives back early where it
-            // makes the one at the end, and ends the same way.
-            let made = Type::Named(croft_analysis::types::Resolved {
-                context: self.context.clone(),
-                name: self.aggregate.clone().unwrap_or_default(),
-                kind: croft_analysis::symbols::SymbolKind::Aggregate,
-            });
-
-            let mark = self.temps_mark();
-            self.block_into(statements, "(*p_made)", &made);
-            self.give_back_this_made();
-            self.line("return;");
-            self.release_since(mark);
         } else {
             let value = self.block(statements, &Type::Unit);
             self.give_back(value);
@@ -680,14 +615,14 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.line(format!("{check}({passed});"));
     }
 
-    /// Whether a block ends in a step, such as an `if`, a loop or an `emit`,
+    /// Whether a block ends in a step, such as an `if` or a loop,
     /// rather than a value.
     fn is_steps(&self, statements: &[Statement]) -> bool {
         match statements.last() {
             Some(Statement::Expr(value)) => {
                 matches!(
                     value.kind,
-                    ExprKind::If(..) | ExprKind::Loop(..) | ExprKind::Break | ExprKind::Emit(..)
+                    ExprKind::If(..) | ExprKind::Loop(..) | ExprKind::Break
                 ) || self.type_of(value, None) == Type::Unit
             }
             _ => true,

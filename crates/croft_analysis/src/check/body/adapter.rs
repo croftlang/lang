@@ -1,5 +1,5 @@
-//! Adapters: their fields' starting values, and their operations, whose
-//! parameter and return types come from their port.
+//! Adapters: their operations, whose parameter and return types come from
+//! the port function they fill.
 
 use croft_syntax::ast::AdapterDecl;
 
@@ -10,8 +10,6 @@ use crate::types::Type;
 impl<'a> Checker<'a> {
     /// An adapter operation's parameter and return types come from its port.
     pub(super) fn check_adapter_bodies(&mut self, scope: Scope<'a>, adapter: &'a AdapterDecl) {
-        self.check_starting_values(scope, &adapter.name.name, &adapter.fields);
-
         let Some(port) = self.resolve(&scope, &adapter.port) else {
             return;
         };
@@ -38,7 +36,9 @@ impl<'a> Checker<'a> {
                 .map(|(name, ty, _)| (name.clone(), ty.clone()))
                 .collect();
 
-            let mut body = BodyChecker::new(self, scope, BodyKind::Adapter(adapter), result);
+            let written = operation.parameters.as_deref().unwrap_or_default();
+
+            let mut body = BodyChecker::new(self, scope, BodyKind::Adapter, result.clone());
 
             let names = operation
                 .parameters
@@ -46,10 +46,31 @@ impl<'a> Checker<'a> {
                 .flatten()
                 .map(|p| (p.name.name.clone(), p.name.span));
 
-            for ((name, span), (_, ty)) in names.zip(parameters) {
-                body.check_hides_field(&name, span, "parameter");
+            for ((name, span), (_, ty)) in names.zip(parameters.iter().cloned()) {
+                body.check_hides_module_let(&name, span, "parameter");
                 body.bind(&name, ty, false, Some(span));
             }
+
+            // The constraints an adapter writes read names as its body
+            // does. Its result's may read its parameters, as its port's do.
+            for (parameter, (_, ty)) in written.iter().zip(&parameters) {
+                for constraint in &parameter.constraints {
+                    body.check_arguments_of(constraint, ty);
+                }
+            }
+
+            // On a `Result`, they're about the value it holds.
+            let kept = match &result {
+                Type::Result(value, _) => value.as_ref().clone(),
+                other => other.clone(),
+            };
+
+            for constraint in &operation.return_constraints {
+                body.check_arguments_of(constraint, &kept);
+            }
+
+            // An adapter counts as `@io`, so it may call ports too.
+            body.bind_calls(&operation.calls);
 
             if let Some(value) = &operation.body {
                 body.expect_body(value);

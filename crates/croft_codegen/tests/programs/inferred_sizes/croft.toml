@@ -2,11 +2,13 @@
 name = "inferred_sizes"
 
 [target.test]
-main = "Start.run"
-strings_length = 8
+main = "inferred.run"
 # Laid out as on the Z80, with lengths of 16 bits, so the sizes the tests
 # expect don't depend on the machine running them.
 pointer_size = 2
 alignment = 1
 struct_alignment = 1
 max_length = 65535
+
+[target.test.constants]
+"std.console.TEXT_LENGTH" = 8

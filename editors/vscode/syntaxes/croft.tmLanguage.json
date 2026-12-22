@@ -7,8 +7,10 @@
     { "include": "#comments" },
     { "include": "#strings" },
     { "include": "#numbers" },
+    { "include": "#decorators" },
     { "include": "#declarations" },
     { "include": "#contextual-words" },
+    { "include": "#spreads" },
     { "include": "#members" },
     { "include": "#fields" },
     { "include": "#keywords" },
@@ -83,37 +85,46 @@
         { "name": "constant.numeric.integer.croft", "match": "\\b[0-9][0-9_]*\\b" }
       ]
     },
+    "decorators": {
+      "comment": "`@export`, `@extern`, `@io`, `@port`, `@task`, `@signature` or `@adapter(snake.tile)` on the line above a declaration. Its arguments are highlighted as code.",
+      "match": "(@)\\s*([A-Za-z_]\\w*)",
+      "name": "meta.decorator.croft",
+      "captures": {
+        "1": { "name": "punctuation.definition.decorator.croft" },
+        "2": { "name": "entity.name.function.decorator.croft" }
+      }
+    },
     "declarations": {
-      "comment": "A declaration word and the name it introduces. `event` and `error` are keywords only here; elsewhere they are names.",
+      "comment": "A declaration word and the name it introduces.",
       "patterns": [
         {
-          "match": "\\b(adapter|repository)\\s+([A-Z]\\w*)\\s+(for)\\b",
+          "comment": "module snake, or module std.text: the header line a file can start with.",
+          "match": "^\\s*(module)\\s+([a-z_]\\w*(?:\\.[a-z_]\\w*)*)\\b",
           "captures": {
             "1": { "name": "storage.type.croft" },
-            "2": { "name": "entity.name.type.croft" },
-            "3": { "name": "keyword.other.for.croft" }
+            "2": { "name": "entity.name.namespace.croft" }
           }
         },
         {
-          "match": "\\b(policy)\\s+([A-Z]\\w*)\\s+(when)\\b",
-          "captures": {
-            "1": { "name": "storage.type.croft" },
-            "2": { "name": "entity.name.function.croft" },
-            "3": { "name": "keyword.other.when.croft" }
-          }
-        },
-        {
-          "match": "\\b(context|domain|value|entity|aggregate|enum|error|event|service|port|adapter|repository|translation|channel|signature)\\s+([A-Z]\\w*)",
+          "match": "\\b(struct|enum|error)\\s+([A-Z]\\w*)",
           "captures": {
             "1": { "name": "storage.type.croft" },
             "2": { "name": "entity.name.type.croft" }
           }
         },
         {
-          "match": "\\b(command|factory|policy|constraint|fn)\\s+([A-Za-z_]\\w*)",
+          "match": "\\b(constraint|fn)\\s+([A-Za-z_]\\w*)",
           "captures": {
             "1": { "name": "storage.type.croft" },
             "2": { "name": "entity.name.function.croft" }
+          }
+        },
+        {
+          "comment": "channel quotes: Channel<Quote> & Length(0, 4)",
+          "match": "^\\s*(channel)\\s+([a-z_]\\w*)",
+          "captures": {
+            "1": { "name": "storage.type.croft" },
+            "2": { "name": "variable.other.croft" }
           }
         },
         {
@@ -129,7 +140,7 @@
       "comment": "Words the lexer leaves as identifiers, special only in one place.",
       "patterns": [
         {
-          "comment": "import { Screen, Key } from Dungeon",
+          "comment": "import { Screen, Key } from snake",
           "match": "(\\})\\s*(from)\\b",
           "captures": {
             "1": { "name": "punctuation.section.braces.end.croft" },
@@ -137,36 +148,18 @@
           }
         },
         {
-          "comment": "import { Keyboard as keys } from Dungeon",
+          "comment": "import { Controls as controls } from snake",
           "match": "\\b([A-Za-z_][A-Za-z0-9_]*)\\s+(as)\\s+(?=[A-Za-z_])",
           "captures": {
             "2": { "name": "keyword.control.import.croft" }
           }
-        },
-        {
-          "comment": "issue Move(direction: direction) on room",
-          "begin": "\\b(issue)\\b",
-          "beginCaptures": { "1": { "name": "keyword.other.issue.croft" } },
-          "end": "\\b(on)\\b",
-          "endCaptures": { "1": { "name": "keyword.other.on.croft" } },
-          "patterns": [{ "include": "$self" }]
-        },
-        {
-          "comment": "include Room.Error, inside an enum",
-          "match": "^\\s*(include)\\b",
-          "captures": { "1": { "name": "keyword.other.include.croft" } }
-        },
-        {
-          "comment": "contexts { Scoring uses Dungeon }, inside a domain",
-          "match": "\\b(contexts)(?=\\s*\\{)",
-          "captures": { "1": { "name": "keyword.other.contexts.croft" } }
-        },
-        {
-          "comment": "Scoring uses Dungeon, a line of a domain's contexts",
-          "match": "(?<=[A-Za-z0-9_] )(uses)(?= +[A-Z])",
-          "captures": { "1": { "name": "keyword.other.uses.croft" } }
         }
       ]
+    },
+    "spreads": {
+      "comment": "`..` in a copy `{ ..game, snake }`, a pattern `HitWall { .. }`, an enum `..Direction` or an error `..HitWall`: everything from what follows, or the fields a pattern skips. It comes before members, so the name after it isn't a field.",
+      "match": "\\.\\.",
+      "name": "keyword.operator.spread.croft"
     },
     "members": {
       "comment": "After `.` any word is a field or method, keywords included: `score.value`.",
@@ -196,18 +189,17 @@
       "patterns": [
         {
           "name": "storage.type.croft",
-          "match": "\\b(context|domain|value|entity|aggregate|enum|const|constraint|signature|invariant|command|factory|policy|fn|service|port|adapter|repository|translation)\\b"
+          "match": "\\b(struct|enum|error|const|constraint|invariant|fn)\\b"
         },
-        { "name": "storage.modifier.identity.croft", "match": "\\bidentity\\b" },
-        { "name": "keyword.control.import.croft", "match": "\\b(import|export)\\b" },
+        { "name": "keyword.control.import.croft", "match": "\\bimport\\b" },
         { "name": "keyword.control.croft", "match": "\\b(if|match|loop|break|spawn|or)\\b" },
-        { "name": "keyword.other.croft", "match": "\\b(let|set|emit|issue|with|where|each|calls|native)\\b" },
+        { "name": "keyword.other.croft", "match": "\\b(let|mut|native)\\b" },
         { "name": "constant.language.boolean.croft", "match": "\\b(true|false)\\b" },
         { "name": "variable.language.wildcard.croft", "match": "\\b_\\b" }
       ]
     },
     "calls": {
-      "comment": "A lowercase name before `(` is a function call. PascalCase calls (commands, constraints, variants) stay types.",
+      "comment": "A lowercase name before `(` is a function call. PascalCase calls (constraints, variants) stay types.",
       "match": "\\b([a-z_]\\w*)(?=\\s*\\()",
       "captures": { "1": { "name": "entity.name.function.croft" } }
     },
@@ -215,10 +207,10 @@
       "patterns": [
         {
           "name": "support.type.builtin.croft",
-          "match": "\\b(Int|Float|Decimal|Bool|String|Bytes|Unit|Next|List|Map|Set|Option|Result)\\b"
+          "match": "\\b(Int|Float|Decimal|Bool|String|Bytes|Unit|Next|List|Map|Set|Channel|Option|Result)\\b"
         },
         {
-          "comment": "SCREAMING_CASE, two letters or more: MAX_ENEMIES. A single capital is a type parameter.",
+          "comment": "SCREAMING_CASE, two letters or more: MOST_CELLS. A single capital is a type parameter.",
           "name": "variable.other.constant.croft",
           "match": "\\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\\b|\\b[A-Z][A-Z0-9]+\\b"
         },
@@ -234,6 +226,11 @@
         { "name": "keyword.operator.logical.croft", "match": "&&|\\|\\|" },
         { "name": "keyword.operator.comparison.croft", "match": "<|>" },
         { "name": "keyword.operator.logical.croft", "match": "!" },
+        {
+          "comment": "`&` before a constraint's name adds it to a type: `Int & Range(0, 9)`. Between values it's a bit operator.",
+          "name": "keyword.operator.constraint.croft",
+          "match": "&(?!&)(?=\\s*(?:[a-z_]\\w*\\.)*[A-Z][A-Za-z0-9]*[a-z])"
+        },
         { "name": "keyword.operator.bitwise.croft", "match": "[&|^~]" },
         { "name": "keyword.operator.arithmetic.croft", "match": "[-+*/%]" },
         { "name": "keyword.operator.assignment.croft", "match": "=" },

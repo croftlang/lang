@@ -2,4 +2,3 @@
 name = "sizes"
 
 [target.test]
-main = "Start.run"

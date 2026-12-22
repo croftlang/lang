@@ -3,53 +3,61 @@
 // them again: a single value made from a number, a constant, a whole
 // number, and bytes a function gives back. A function also given an
 // argument worked out while the program runs still checks every call.
-context Tiles
+module tiles
+
+import { arguments } from std.console
 
 error WrongAnswer
 
 const FIRST_TILE: Int = 128
 
-value Tile: Int where Range(32, 191)
+@export
+struct Tile: Int & Range(32, 191)
 
-constraint OwnTile(tile: Tile) = tile.value >= FIRST_TILE
+@export
+constraint OwnTile(tile: Tile) {
+  tile.value >= FIRST_TILE
+}
 
-constraint Even(number: Int) = number % 2 == 0
+constraint Even(number: Int) {
+  number % 2 == 0
+}
 
 const BRICK: Tile = 128
 
-port Screen {
-  fn load_tile(tile: Tile where OwnTile, pixels: Bytes where Length(2, 2)): Int
+@export
+@port
+fn load_tile(tile: Tile & OwnTile, pixels: Bytes & Length(2, 2)): Int
+
+fn brick(): Bytes {
+  [0x81, 0xFF]
 }
 
-adapter Pictures for Screen {
-  fn load_tile(tile, pixels) = tile.value + pixels.length()
+fn known_only(tile: Tile & OwnTile): Int {
+  tile.value
 }
 
-fn brick(): Bytes = [0x81, 0xFF]
+fn even_only(number: Int & Even): Int {
+  number / 2
+}
 
-fn known_only(tile: Tile where OwnTile): Int = tile.value
+fn any_tile(tile: Tile & OwnTile): Int {
+  tile.value
+}
 
-fn even_only(number: Int where Even): Int = number / 2
-
-fn any_tile(tile: Tile where OwnTile): Int = tile.value
-
-fn check(holds: Bool): Result<Unit, WrongAnswer> = {
+fn check(holds: Bool): Result<Unit, WrongAnswer> {
   if holds {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-service Check {
-  calls { Screen, Arguments }
-
-  fn run(): Result<Unit, WrongAnswer> = {
-    let given = Arguments.all().length()
-    check(known_only(BRICK) == 128)?
-    check(known_only(Tile(FIRST_TILE + 2)) == 130)?
-    check(even_only(64) == 32)?
-    check(Screen.load_tile(BRICK, brick()) == 130)?
-    check(any_tile(BRICK) == 128)?
-    check(any_tile(Tile(given + 140)) == 140)
-  }
+fn run(): Result<Unit, WrongAnswer> {
+  let given = arguments().length()
+  check(known_only(BRICK) == 128)?
+  check(known_only(Tile(FIRST_TILE + 2)) == 130)?
+  check(even_only(64) == 32)?
+  check(load_tile(BRICK, brick()) == 130)?
+  check(any_tile(BRICK) == 128)?
+  check(any_tile(Tile(given + 140)) == 140)
 }

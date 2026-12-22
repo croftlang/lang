@@ -1,0 +1,33 @@
+module back
+
+import { Pair, Box, made } from front
+import { swap } from middle
+
+struct Secret {
+  n: Int
+}
+
+@export
+fn total(): Int {
+  let pair: Pair<Int, Int> = swap(made())
+  pair.first + pair.second
+}
+
+@export
+fn counted(): Int {
+  let box = Box { item: true, count: 3 }
+  box.count
+}
+
+@export
+fn secret(): Int {
+  let box: Box<Secret> = Box { item: Secret { n: 5 }, count: 2 }
+  box.item.n + box.count
+}
+
+@export
+fn nested(): Int {
+  let pair = Pair { first: 1, second: Secret { n: 2 } }
+  let box: Box<Pair<Int, Secret>> = Box { item: pair, count: 6 }
+  box.item.first + box.item.second.n + box.count
+}

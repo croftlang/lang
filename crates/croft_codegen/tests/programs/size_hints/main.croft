@@ -1,32 +1,34 @@
 // Fields, results and settings a size hint can suggest a size for. Every
 // value a `Note` gets is a literal or a join of them, except `body`, which
 // comes from the program's arguments, so its size isn't known.
-context Hints
+module hints
 
-export { Start, summary, Note }
+import { arguments, print } from std.console
 
-value Note {
-  text: String
-  title: String where Length(1, 40)
-  body: String
-  stops: List<String>
+@export
+struct Note {
+  text: String & Length(0, 32)
+  title: String & Length(1, 40)
+  body: String & Length(0, 32)
+  stops: List<String & Length(0, 32)> & Length(0, 16)
   count: Int
-  route: String
+  route: String & Length(0, 32)
 }
 
 enum Stop {
-  Quay(name: String)
+  Quay(name: String & Length(0, 32))
   Anchorage
 }
 
-fn summary(n: Int): String where Length(0, 50) = {
+@export
+fn summary(n: Int): String & Length(0, 50) {
   if n > 3 {
     "long one"
   }
   "total"
 }
 
-fn note_for(n: Int, typed: String): Note = {
+fn note_for(n: Int, typed: String): Note {
   if n > 2 {
     Note {
       text: "Leith"
@@ -47,26 +49,22 @@ fn note_for(n: Int, typed: String): Note = {
   }
 }
 
-fn stop_for(n: Int): Stop = {
+fn stop_for(n: Int): Stop {
   if n > 1 {
     Stop.Anchorage
   }
   Stop.Quay(name: "Leith")
 }
 
-service Start {
-  fn run(): Unit {
-    calls { Arguments, Console }
-  } = {
-    let all = Arguments.all()
-    let n = all.length()
-    let note = note_for(n, all.get(0).unwrap_or(""))
-    let stop = stop_for(n)
-    Console.print(note.text + note.title + note.route + summary(n))
-    Console.print(note.count.to_string())
-    match stop {
-      Stop.Quay(name) -> Console.print(name)
-      Stop.Anchorage -> Console.print("anchored")
-    }
+fn run(): Unit {
+  let all = arguments()
+  let n = all.length()
+  let note = note_for(n, all.get(0).unwrap_or(""))
+  let stop = stop_for(n)
+  print(note.text + note.title + note.route + summary(n))
+  print(note.count.to_string())
+  match stop {
+    Stop.Quay(name) -> print(name)
+    Stop.Anchorage -> print("anchored")
   }
 }

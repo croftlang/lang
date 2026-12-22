@@ -1,0 +1,5 @@
+[package]
+name = "called_generics"
+
+[target.test]
+main = "hospital.run"

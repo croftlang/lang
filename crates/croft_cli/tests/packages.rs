@@ -8,7 +8,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 /// The package `money`: `Pricing` uses `Rates` by its plain name, and
-/// exports `refund`, which the shop never calls.
+/// exports `refund`, which the shop never calls. C outside the program may
+/// call its `audit`.
 const MONEY: [(&str, &str); 3] = [
     (
         "croft.toml",
@@ -16,47 +17,32 @@ const MONEY: [(&str, &str); 3] = [
     ),
     (
         "rates.croft",
-        "context Rates {\n  export { rate }\n\n  fn rate(): Int = 5\n}\n",
+        "module rates\n\n@export\nfn rate(): Int { 5 }\n",
     ),
     (
         "pricing.croft",
-        "context Pricing {\n  import { rate } from Rates\n  export { Price, price, refund }\n\n  value Price { pence: Int }\n\n  fn price(count: Int): Price = Price { pence: count * rate() }\n\n  fn refund(price: Price): Int = 0 - price.pence\n}\n",
+        "module pricing\n\nimport { rate } from rates\n\n@export\nstruct Price { pence: Int }\n\n@export\nfn price(count: Int): Price { Price { pence: count * rate() } }\n\n@export\nfn refund(price: Price): Int { 0 - price.pence }\n\n@extern\nfn audit(pence: Int): Int { pence * 2 }\n",
     ),
 ];
 
 /// A shop that prices three things with `money`.
 const SHOP: &str = "\
-context Till {
-  import { price } from Money.Pricing
-  export { Checkout }
+module till
 
-  service Checkout {
-    export { run }
+import { print } from std.console
+import { price } from money.pricing
 
-    fn run() {
-      calls { Console }
-    } = {
-      let total = price(3)
+@export
+fn run() {
+  let total = price(3)
 
-      Console.print(\"{total.pence}\")
-    }
-  }
-}
-
-domain Shop {
-  contexts {
-    Till uses Money.Pricing
-  }
-
-  import { Checkout } from Till
-} = {
-  Checkout.run()
+  print(\"{total.pence}\")
 }
 ";
 
 /// The shop's `croft.toml`, using `money` from `path`.
 fn shop_manifest(path: &str) -> String {
-    format!("[package]\nname = \"shop\"\n\n[dependencies]\nmoney = {{ path = \"{path}\" }}\n\n[target.desktop]\n")
+    format!("[package]\nname = \"shop\"\n\n[dependencies]\nmoney = {{ path = \"{path}\" }}\n\n[target.desktop]\nmain = \"till.run\"\n")
 }
 
 /// A fresh folder holding `shop` and the package at `money_folder` inside
@@ -110,7 +96,8 @@ fn has_c_compiler() -> bool {
 /// The package's contexts are built into the program, and their C names
 /// start with the package's prefix. A function the package exports that
 /// the program never calls is left out: a package's exports are for the
-/// Croft that uses it.
+/// Croft that uses it. Its `@extern` function is kept for C outside the
+/// program, as one in the program's own modules is.
 #[test]
 fn runs_a_program_with_a_package_beside_it() {
     if !has_c_compiler() {
@@ -127,9 +114,13 @@ fn runs_a_program_with_a_package_beside_it() {
     assert_eq!(out, "15\n");
 
     let c = fs::read_to_string(shop.join("target/croft/desktop/program.c")).unwrap();
-    assert!(c.contains("Money_Pricing_price"), "{c}");
-    assert!(c.contains("Money_Rates_rate"), "{c}");
-    assert!(!c.contains("Money_Pricing_refund"), "{c}");
+    assert!(c.contains("money_pricing_price"), "{c}");
+    assert!(c.contains("money_rates_rate"), "{c}");
+    assert!(!c.contains("money_pricing_refund"), "{c}");
+    assert!(
+        c.contains("void money_pricing_audit(croft_int p_pence, croft_int *out)"),
+        "{c}"
+    );
 
     fs::remove_dir_all(root).ok();
 }
@@ -144,7 +135,7 @@ fn reads_a_package_inside_the_project_once() {
     let (out, errors) = printed(&checked);
 
     assert!(checked.status.success(), "{errors}");
-    assert!(out.contains("domain Shop with 3 contexts"), "{out}");
+    assert!(out.contains(": 3 modules, no errors"), "{out}");
 
     fs::remove_dir_all(root).ok();
 }
@@ -185,6 +176,81 @@ fn says_what_is_wrong_with_a_listed_package() {
         errors.contains("`../money` has no croft.toml, so it isn't a package: package `money` needs one that names it"),
         "{errors}"
     );
+
+    fs::remove_dir_all(root).ok();
+}
+
+/// The package `beeper`: `sound` declares a port, and two modules fill it,
+/// `loud` naming the port with the package in front and `quiet` without.
+const BEEPER: [(&str, &str); 4] = [
+    (
+        "croft.toml",
+        "[package]\nname = \"beeper\"\nversion = \"0.1.0\"\n",
+    ),
+    (
+        "sound.croft",
+        "module sound\n\n@export\n@port\nfn beep(pitch: Int)\n",
+    ),
+    (
+        "loud.croft",
+        "module loud\n\nimport { print } from std.console\n\n@adapter(beeper.sound.beep)\nfn beep(pitch: Int) {\n  print(\"BEEP {pitch}\")\n}\n",
+    ),
+    (
+        "quiet.croft",
+        "module quiet\n\nimport { print } from std.console\n\n@adapter(sound.beep)\nfn beep(pitch: Int) {\n  print(\"beep {pitch}\")\n}\n",
+    ),
+];
+
+/// Inside a package, an adapter names its port by the module's name in the
+/// package, `sound.beep`, or by its full name, `beeper.sound.beep`, both
+/// when the package is checked on its own and when a program uses it.
+#[test]
+fn an_adapter_in_a_package_names_its_port_either_way() {
+    let root =
+        std::env::temp_dir().join(format!("croft_cli_packages_beeper_{}", std::process::id()));
+    fs::remove_dir_all(&root).ok();
+
+    let beeper = root.join("beeper");
+    fs::create_dir_all(&beeper).unwrap();
+
+    for (file, text) in BEEPER {
+        fs::write(beeper.join(file), text).unwrap();
+    }
+
+    let checked = croft("check", &beeper);
+    let (_, errors) = printed(&checked);
+    assert!(checked.status.success(), "{errors}");
+
+    let game = root.join("game");
+    fs::create_dir_all(&game).unwrap();
+    fs::write(
+        game.join("main.croft"),
+        "import { beep } from beeper.sound\n\n@io\nfn main() {\n  beep(7)\n}\n",
+    )
+    .unwrap();
+
+    for (adapters, expected) in [("loud", "BEEP 7\n"), ("quiet", "beep 7\n")] {
+        let manifest = format!(
+            "[package]\nname = \"game\"\n\n[dependencies]\nbeeper = {{ path = \"../beeper\" }}\n\n\
+             [target.desktop]\nadapters = [\"beeper.{adapters}\"]\n"
+        );
+
+        fs::write(game.join("croft.toml"), manifest).unwrap();
+
+        let checked = croft("check", &game);
+        let (_, errors) = printed(&checked);
+        assert!(checked.status.success(), "{adapters}: {errors}");
+
+        if !has_c_compiler() {
+            continue;
+        }
+
+        let ran = croft("run", &game);
+        let (out, errors) = printed(&ran);
+
+        assert!(ran.status.success(), "{adapters}: {errors}");
+        assert_eq!(out, expected);
+    }
 
     fs::remove_dir_all(root).ok();
 }

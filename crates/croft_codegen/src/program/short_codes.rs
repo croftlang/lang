@@ -141,7 +141,7 @@ impl Codes {
             }
         }
 
-        // A message kept in an array, as a repository's or a long one is,
+        // A message kept in an array, as a long one is,
         // is coded where the array is written.
         for name in &named {
             if let Some((start, end, message)) = array_text(source, name) {

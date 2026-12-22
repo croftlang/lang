@@ -1,12 +1,12 @@
-//! The fields of the structs for values, entities, aggregates and events. A
-//! string field with a `Length` other than the target's `strings_length` is
+//! The fields of the structs for values and errors. A
+//! string field with a `Length` other than the shared string size is
 //! kept in a `croft_text_N` of just that many characters, a `Bytes` field
-//! with one other than the target's `bytes_length` in a `croft_bytes_N`, and a list
+//! with one other than the shared `Bytes` size in a `croft_bytes_N`, and a list
 //! field with one shorter than the longest list of its items in a
-//! `croft_listN_...`. When a value, entity or aggregate has two or more `Bool`
+//! `croft_listN_...`. When a value has two or more `Bool`
 //! fields, each is one bit of `croft_flags`, eight to a byte.
 
-use croft_analysis::symbols::{name_parts, SymbolKind};
+use croft_analysis::symbols::SymbolKind;
 use croft_analysis::types::Resolved;
 use croft_analysis::{Type, VariantInfo};
 use croft_syntax::ast::{ConstraintUse, TypeExpr};
@@ -28,9 +28,9 @@ pub fn is_text_or_bytes(kept: &Type) -> bool {
 impl<'a> Generator<'a> {
     /// A struct's fields: name, Croft type and C type. Whole numbers with a
     /// `Range` get the smallest C type that fits, and a list kept in its own
-    /// size has that size in its type. Events also carry `source`.
+    /// size has that size in its type.
     pub fn struct_fields(&self, named: &Resolved) -> Vec<(String, Type, String)> {
-        let mut fields: Vec<(String, Type, String)> = (self.model.fields(named).into_iter())
+        (self.model.fields(named).into_iter())
             .map(|(name, ty, field)| {
                 let kept = self.own_size(named, &name);
 
@@ -55,23 +55,7 @@ impl<'a> Generator<'a> {
 
                 (name, ty, c)
             })
-            .collect();
-
-        if named.kind == SymbolKind::Event {
-            let aggregate = name_parts(&named.name)[0];
-
-            if let Some(aggregate) = self.model.lookup(&named.context, aggregate) {
-                let identity = self.model.identity_of(&aggregate);
-
-                fields.push((
-                    "source".to_string(),
-                    identity.clone(),
-                    self.c_type(&identity),
-                ));
-            }
-        }
-
-        fields
+            .collect()
     }
 
     /// How many characters a string field keeps, when that is more or fewer
@@ -151,7 +135,7 @@ impl<'a> Generator<'a> {
 
     /// The type a field is kept in when what it holds has sizes of its own:
     /// the items, keys, values or contents its written type's arguments give
-    /// a `Length`, as in `Map<String where Length(0, 64), String where
+    /// a `Length`, as in `Map<String & Length(0, 64), String where
     /// Length(0, 256)>`, or a list's items an `each Length`.
     fn contents_field_type(&self, owner: &Resolved, field: &str) -> Option<Type> {
         if !self.keeps_own_sizes(owner) {
@@ -208,11 +192,7 @@ impl<'a> Generator<'a> {
     fn sized_argument(&self, context: &str, inner: &Type, written: &TypeExpr) -> Type {
         let sized = self.sized_contents(context, inner, written, &[]);
 
-        let Some(constraint) = &written.constraint else {
-            return sized;
-        };
-
-        match self.length_bound(context, std::slice::from_ref(constraint.as_ref())) {
+        match self.length_bound(context, &written.constraints) {
             Some(length) => self.sized_to(sized, length),
             None => sized,
         }
@@ -272,18 +252,15 @@ impl<'a> Generator<'a> {
         }
     }
 
-    /// Whether `owner` keeps fields in sizes of their own: values, entities,
-    /// aggregates and events do, but errors and adapters keep full ones.
+    /// Whether `owner` keeps fields in sizes of their own: values do, but
+    /// errors and adapters keep full ones.
     fn keeps_own_sizes(&self, owner: &Resolved) -> bool {
-        use SymbolKind::{Aggregate, Entity, Event, Value};
-
-        matches!(owner.kind, Value | Entity | Aggregate | Event)
-            && !self.model.is_error(&Type::Named(owner.clone()))
+        owner.kind == SymbolKind::Value && !self.model.is_error(&Type::Named(owner.clone()))
     }
 
     /// The `Length` of a field of type `kind`, `String` or `Bytes`, when it
     /// differs from the shared size for that type, the target's
-    /// `strings_length` or `bytes_length`, shorter or longer.
+    /// shared string or `Bytes` size, shorter or longer.
     fn kept_capacity(&self, owner: &Resolved, field: &str, kind: &Type) -> Option<i64> {
         if !self.keeps_own_sizes(owner) {
             return None;
@@ -365,7 +342,7 @@ impl<'a> Generator<'a> {
 
     /// `parameter_type`, with what it holds kept in the sizes its written
     /// type, `written`, gives its type arguments: a parameter's or result's
-    /// `Map<String where Length(0, 64), String>` keeps its keys in 64
+    /// `Map<String & Length(0, 64), String>` keeps its keys in 64
     /// characters.
     pub fn written_parameter_type(
         &self,
@@ -384,6 +361,42 @@ impl<'a> Generator<'a> {
         }
     }
 
+    /// The type a port's result, of type `ty`, is kept in: like
+    /// `written_parameter_type`, but each list, however deep, has the room
+    /// its own `Length` gives it, more or less than other lists of its
+    /// items. `Sizes::measure` doesn't count those `Length`s, so a port
+    /// giving back up to 16 arguments doesn't make every list of strings
+    /// hold 16.
+    pub fn port_result_type(
+        &self,
+        context: &str,
+        ty: Type,
+        constraints: &[ConstraintUse],
+        written: Option<&TypeExpr>,
+    ) -> Type {
+        let argument =
+            |index: usize, inner: Type| match written.and_then(|w| w.arguments.get(index)) {
+                Some(written) => {
+                    self.port_result_type(context, inner, &written.constraints, Some(written))
+                }
+                None => inner,
+            };
+
+        let ty = match ty {
+            Type::List(item) => Type::List(Box::new(argument(0, *item))),
+            Type::Option(item) => Type::Option(Box::new(argument(0, *item))),
+            Type::Set(item) => Type::Set(Box::new(argument(0, *item))),
+            Type::Map(key, value) => Type::map(argument(0, *key), argument(1, *value)),
+            Type::Result(value, error) => Type::result(argument(0, *value), *error),
+            ty => ty,
+        };
+
+        match (ty, self.length_bound(context, constraints)) {
+            (Type::List(item), Some(length)) => self.list_with_room(*item, length),
+            (ty, _) => self.parameter_type(context, ty, constraints),
+        }
+    }
+
     /// Where a `Bool` field is kept when its owner's flags are packed: the
     /// byte of `croft_flags`, and the mask for its bit.
     pub fn flag_bit(&self, owner: &Resolved, field: &str) -> Option<(usize, u8)> {
@@ -397,14 +410,10 @@ impl<'a> Generator<'a> {
         self.flag_fields(owner).len().div_ceil(8)
     }
 
-    /// The `Bool` fields packed into bits, in order: those of a value,
-    /// entity or aggregate with at least two of them.
+    /// The `Bool` fields packed into bits, in order: those of a value with
+    /// at least two of them.
     fn flag_fields(&self, owner: &Resolved) -> Vec<String> {
-        use SymbolKind::{Aggregate, Entity, Value};
-
-        if !matches!(owner.kind, Value | Entity | Aggregate)
-            || self.model.is_error(&Type::Named(owner.clone()))
-        {
+        if owner.kind != SymbolKind::Value || self.model.is_error(&Type::Named(owner.clone())) {
             return Vec::new();
         }
 

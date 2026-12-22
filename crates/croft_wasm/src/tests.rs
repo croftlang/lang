@@ -4,44 +4,52 @@ use serde_json::{json, Value};
 
 use crate::handle_request;
 
-/// The hello world program, with no `croft.toml`.
-const HELLO: &str = r#"context Greeter {
-  export { greet }
+/// The hello world program.
+const HELLO: &str = r#"import { print } from std.console
 
-  fn greet(): String where Length(0, 12) = {
-    "Hello, World"
-  }
+fn greet(): String & Length(0, 12) {
+  "Hello, World"
 }
 
-domain Application {
-  contexts {
-    Greeter
-  }
-
-  import { greet } from Greeter
-
-  calls { Console }
-} = {
+@io
+fn run(): Unit {
   let output = greet()
 
-  Console.print(output) // Hello, World
+  print(output) // Hello, World
 }
 "#;
 
-/// A program that breaks a constraint at line 11.
-const CLINIC: &str = r#"context Clinic {
-  // Never more than can safely be given at once.
-  constraint Overdose(mg: Int, max: Int) = mg <= max
+/// A `croft.toml` for `HELLO`, whose desktop target starts at `Main.run`.
+const HELLO_MANIFEST: &str =
+    "[package]\nname = \"hello\"\n\n[target.desktop]\nmain = \"hello.run\"\n";
 
-  fn give(mg: Int where Overdose(4000)): Int = mg
+/// A program that gets a page through `std.http`, which `CurlHttp` serves.
+const FETCH: &str = r#"module fetch
 
-  service Treatment {
-    fn treat() = {
-      // error: `give` is given `5000` for `mg`,
-      // which breaks `Overdose(4000)`
-      let given = give(5000)
-    }
+import { print } from std.console
+  import { HttpError, get } from std.http
+  import { to_text } from std.text
+
+  fn run(): Result<Unit, HttpError> {
+    let page = get("http://localhost/hello", [:])?
+    print(page.body.to_text())
   }
+"#;
+
+/// A `croft.toml` for `FETCH`, whose test target binds `CurlHttp`.
+const FETCH_MANIFEST: &str = "[package]\nname = \"fetch\"\n\n[target.test]\nmain = \"fetch.run\"\nadapters = [\"std.curl_http\"]\n";
+
+/// A program that breaks a constraint at line 11.
+const CLINIC: &str = r#"module clinic
+// Never more than can safely be given at once.
+constraint Overdose(mg: Int, max: Int) { mg <= max }
+
+fn give(mg: Int & Overdose(4000)): Int { mg }
+
+fn treat() {
+  // error: `give` is given `5000` for `mg`,
+  // which breaks `Overdose(4000)`
+  let given = give(5000)
 }
 "#;
 
@@ -62,7 +70,10 @@ fn file_names(response: &Value) -> Vec<&str> {
 fn hello_world_compiles_for_desktop() {
     let response = send(json!({
         "command": "compile",
-        "files": [{ "name": "main.croft", "text": HELLO }],
+        "files": [
+            { "name": "main.croft", "text": HELLO },
+            { "name": "croft.toml", "text": HELLO_MANIFEST },
+        ],
         "target": null,
     }));
 
@@ -88,14 +99,15 @@ fn hello_world_compiles_for_desktop() {
 }
 
 #[test]
-fn hello_world_checks_with_one_context() {
+fn hello_world_checks_without_croft_toml() {
     let response = send(json!({
         "command": "check",
         "files": [{ "name": "main.croft", "text": HELLO }],
     }));
 
     assert_eq!(response["ok"], true, "{response}");
-    assert_eq!(response["contexts"], 1);
+    assert_eq!(response["modules"], 1);
+    assert!(response.get("contexts").is_none(), "{response}");
 }
 
 #[test]
@@ -107,10 +119,10 @@ fn a_broken_constraint_is_rendered_as_croft_check_prints_it() {
 
     // What `croft check main.croft` prints for this program.
     let expected = "\
-main.croft:11:24: error: `give` is given `5000` for `mg`, which breaks `Overdose(4000)`
+main.croft:10:20: error: `give` is given `5000` for `mg`, which breaks `Overdose(4000)`
    |
-11 |       let given = give(5000)
-   |                        ^";
+10 |   let given = give(5000)
+   |                    ^";
 
     assert_eq!(response["ok"], false);
     assert_eq!(response["summary"], "1 error found");
@@ -118,14 +130,14 @@ main.croft:11:24: error: `give` is given `5000` for `mg`, which breaks `Overdose
     let diagnostics = response["diagnostics"].as_array().expect("diagnostics");
     assert_eq!(diagnostics.len(), 1, "{response}");
     assert_eq!(diagnostics[0]["file"], "main.croft");
-    assert_eq!(diagnostics[0]["line"], 11);
-    assert_eq!(diagnostics[0]["column"], 24);
+    assert_eq!(diagnostics[0]["line"], 10);
+    assert_eq!(diagnostics[0]["column"], 20);
     assert_eq!(diagnostics[0]["rendered"], expected);
 }
 
 #[test]
 fn a_diagnostic_about_the_default_croft_toml_has_no_file() {
-    let source = "domain App {\n  calls { Files } from Std.Files\n} = {\n  let found = Files.exists(\"x\")\n}\n";
+    let source = "module app\nimport { exists } from std.files\n@io\nfn main(): Unit {\n  let found = exists(\"x\")\n}\n";
 
     let response = send(json!({
         "command": "check",
@@ -134,8 +146,8 @@ fn a_diagnostic_about_the_default_croft_toml_has_no_file() {
 
     // What `croft check main.croft` prints for this program.
     let expected = "\
-error: target `desktop` has no adapter for port `Files`
-  note: there is no croft.toml, so the program runs its domain on one `desktop` target with no adapters; add a croft.toml to change that";
+error: target `desktop` has no adapter for port `std.files.exists`: list a module with an `@adapter(std.files.exists)` function in its `adapters`
+  note: there's no croft.toml, so the program has one `desktop` target that lists no adapters and starts at `main`; add a croft.toml to change that";
 
     assert_eq!(response["ok"], false);
     assert_eq!(response["diagnostics"][0]["file"], Value::Null);
@@ -158,11 +170,11 @@ fn compiling_a_broken_program_gives_diagnostics_and_no_files() {
 fn format_lays_out_the_first_file() {
     let response = send(json!({
         "command": "format",
-        "files": [{ "name": "main.croft", "text": "context A {\nfn f(): Int = 1\n}\n" }],
+        "files": [{ "name": "main.croft", "text": "module a\n  fn f(): Int { 1 }\n" }],
     }));
 
     assert_eq!(response["ok"], true, "{response}");
-    assert_eq!(response["text"], "context A {\n  fn f(): Int = 1\n}\n");
+    assert_eq!(response["text"], "module a\nfn f(): Int { 1 }\n");
 }
 
 #[test]
@@ -171,7 +183,7 @@ fn format_reports_a_parse_error_in_the_named_file() {
         "command": "format",
         "files": [
             { "name": "main.croft", "text": HELLO },
-            { "name": "broken.croft", "text": "context {" },
+            { "name": "broken.croft", "text": "fn {" },
         ],
         "file": "broken.croft",
     }));
@@ -213,14 +225,8 @@ fn a_program_using_curl_http_must_link_libcurl() {
     let response = send(json!({
         "command": "compile",
         "files": [
-            {
-                "name": "fetch.croft",
-                "text": include_str!("../../croft_codegen/tests/programs/http/fetch.croft"),
-            },
-            {
-                "name": "croft.toml",
-                "text": include_str!("../../croft_codegen/tests/programs/http/croft.toml"),
-            },
+            { "name": "fetch.croft", "text": FETCH },
+            { "name": "croft.toml", "text": FETCH_MANIFEST },
         ],
     }));
 
@@ -231,7 +237,7 @@ fn a_program_using_curl_http_must_link_libcurl() {
 
 #[test]
 fn several_targets_need_one_named() {
-    let manifest = "[package]\nname = \"hello\"\n\n[target.desktop]\n\n[target.other]\n";
+    let manifest = "[package]\nname = \"hello\"\n\n[target.desktop]\nmain = \"hello.run\"\n\n[target.other]\nmain = \"hello.run\"\n";
     let files = json!([
         { "name": "main.croft", "text": HELLO },
         { "name": "croft.toml", "text": manifest },

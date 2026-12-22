@@ -22,7 +22,7 @@ pub use builtin_members::built_in_members;
 pub use builtins::built_in_doc;
 pub use check::{
     analyze, analyze_target, check, target_values, whole_binary, whole_unary, Analysis, Model,
-    Operation, StorageShape, VariantInfo, KEY_LENGTH,
+    Operation, VariantInfo,
 };
 pub use diagnostics::{error_summary, no_manifest_note, render_diagnostic};
 pub use facts::{
@@ -30,9 +30,8 @@ pub use facts::{
     WrittenLength,
 };
 pub use manifest::{
-    ConstantSetting, Manifest, Optimise, SettingValue, TargetConfig, DEFAULT_LIST_LENGTH,
-    DEFAULT_MANIFEST_SOURCE, DEFAULT_STACK, DEFAULT_TARGET, LARGEST_MAX_LENGTH, MANIFEST_FILE,
-    MAX_LENGTH_IN_16_BITS,
+    ConstantSetting, Manifest, Optimise, SettingValue, TargetConfig, DEFAULT_MANIFEST_SOURCE,
+    DEFAULT_STACK, DEFAULT_TARGET, LARGEST_MAX_LENGTH, MANIFEST_FILE, MAX_LENGTH_IN_16_BITS,
 };
 pub use program::{Context, Program};
 pub use sources::{check_for_target, check_sources, Source};

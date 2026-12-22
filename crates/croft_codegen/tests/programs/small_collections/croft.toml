@@ -2,4 +2,4 @@
 name = "small_collections"
 
 [target.test]
-main = "Check.run"
+main = "small.run"

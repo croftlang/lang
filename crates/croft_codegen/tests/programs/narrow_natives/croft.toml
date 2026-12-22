@@ -2,8 +2,6 @@
 name = "narrow_natives"
 
 [target.test]
-main = "Start.run"
+main = "cranes.run"
 native = ["natives.c"]
-
-[target.test.adapters]
-Crane = "NativeCrane"
+adapters = ["native_crane"]

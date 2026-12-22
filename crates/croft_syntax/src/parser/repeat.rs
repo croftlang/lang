@@ -8,7 +8,8 @@ use crate::span::Diagnostic;
 use crate::token::TokenKind;
 
 impl Parser {
-    /// `loop { ... }` or `loop (let i where Range(0, 99)) { ... }`
+    /// `loop { ... }` or `loop (let i: Int & Range(0, 99)) { ... }`. A
+    /// counter is a whole number, and says so.
     pub(super) fn parse_loop(&mut self) -> ParseResult<Expr> {
         let span = self.span();
 
@@ -21,8 +22,25 @@ impl Parser {
 
             let name = self.expect_identifier()?;
 
-            if !self.check_keyword(Keyword::Where) {
-                return Err(self.unexpected("`where` and the values to count through"));
+            if !self.eat(&TokenKind::Colon) {
+                let message = format!(
+                    "a counted loop writes its counter's type and the values it counts \
+                     through: `loop (let {}: Int & Range(0, 99))`",
+                    name.name
+                );
+
+                return Err(Diagnostic::new(message, self.span()));
+            }
+
+            let ty = self.parse_type()?;
+
+            if ty.text() != "Int" {
+                let message = format!(
+                    "a loop's counter is a whole number: `loop (let {}: Int & Range(0, 99))`",
+                    name.name
+                );
+
+                return Err(Diagnostic::new(message, ty.path.span()));
             }
 
             let constraints = self.parse_constraints()?;

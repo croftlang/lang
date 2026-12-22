@@ -75,7 +75,7 @@ Read the response before calling `handle` again. In Rust, the same work is
 
 - `command` is `check`, `compile`, `format` or `version`.
 - `files` are the program's source files. A file called `croft.toml` is its
-  project file; without one, the program runs its domain on the `desktop`
+  project file; without one, the program runs its `main` on the `desktop`
   target, as `croft run` does.
 - `target` is the target to compile for. Leave it out or `null` when there's
   only one.
@@ -99,8 +99,8 @@ Every response has:
 
 Then, by command:
 
-- `check`: `contexts`, how many contexts the program declares, leaving out
-  its domain and the standard contexts.
+- `check`: `modules`, how many modules the program has, leaving out the
+  standard modules.
 - `compile`: `target`, the target the C was written for; `files`, every file
   the compiler wrote as `{ "name", "contents" }` (`program.c`, `program.h`,
   `croft.h`, `croft_runtime.c` and the C of any standard adapter, such as

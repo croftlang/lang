@@ -1,5 +1,6 @@
 [package]
 name = "files"
 
-[target.test.adapters]
-Files = "StdioFiles"
+[target.test]
+main = "notes.run"
+adapters = ["std.stdio_files"]

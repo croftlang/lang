@@ -5,33 +5,35 @@ Block comments sit anywhere a space can and don't nest
 /**
  * Shipping.
  */
-context Shipping
+module shipping
 
 /* The fee. /* still the same comment */
-fn fee(/* in pence */ weight: Int /* grams */, rate: Int): Int = weight * rate
+fn fee(/* in pence, so £1 is 100 */ weight: Int /* grams */, rate: Int): Int { weight * rate }
 
 --------------------------------------------------------------------------------
 
 (source_file
   (comment)
-  (context_declaration
-    (type_identifier)
-    (comment)
-    (function_declaration
-      (identifier)
-      (parameters
-        (comment)
-        (parameter
-          (identifier)
-          (type
-            (type_identifier)))
-        (comment)
-        (parameter
-          (identifier)
-          (type
-            (type_identifier))))
-      (type
-        (type_identifier))
+  (module_header
+    (path
+      (identifier)))
+  (comment)
+  (function_declaration
+    (identifier)
+    (parameters
+      (comment)
+      (parameter
+        (identifier)
+        (type
+          (type_identifier)))
+      (comment)
+      (parameter
+        (identifier)
+        (type
+          (type_identifier))))
+    (type
+      (type_identifier))
+    (block
       (binary_expression
         (identifier)
         (identifier)))))
@@ -40,18 +42,20 @@ fn fee(/* in pence */ weight: Int /* grams */, rate: Int): Int = weight * rate
 A string's /* is text, not a comment
 ================================================================================
 
-context Shipping
+module shipping
 
-fn note(): String = "/* not a comment */"
+fn note(): String { "/* not a comment */" }
 
 --------------------------------------------------------------------------------
 
 (source_file
-  (context_declaration
-    (type_identifier)
-    (function_declaration
-      (identifier)
-      (parameters)
-      (type
-        (type_identifier))
+  (module_header
+    (path
+      (identifier)))
+  (function_declaration
+    (identifier)
+    (parameters)
+    (type
+      (type_identifier))
+    (block
       (string))))

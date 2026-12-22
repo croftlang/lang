@@ -2,8 +2,8 @@
 name = "map_updates"
 
 [target.test]
-main = "Check.run"
+main = "updates.run"
 
 # A count that adds one key more than the map has room for.
 [target.full]
-main = "Check.overfill"
+main = "updates.overfill"

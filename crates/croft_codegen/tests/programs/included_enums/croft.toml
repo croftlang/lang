@@ -2,4 +2,4 @@
 name = "included_enums"
 
 [target.test]
-main = "Start.run"
+main = "tiles.run"

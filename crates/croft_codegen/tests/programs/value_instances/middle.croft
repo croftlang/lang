@@ -1,0 +1,8 @@
+module middle
+
+import { Pair } from front
+
+@export
+fn swap(pair: Pair<Int, Int>): Pair<Int, Int> {
+  Pair { first: pair.second, second: pair.first }
+}

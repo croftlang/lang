@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use croft_format::format_source;
 
-use crate::project::project_paths;
+use crate::project::source_paths;
 
 /// Formats every source file at a path, or with `--check` only lists the
 /// files that are not formatted and fails if there are any.
@@ -20,7 +20,7 @@ pub fn format(arguments: &[String]) -> Result<(), String> {
         }
     }
 
-    let paths = project_paths(&path)?;
+    let paths = source_paths(&path)?;
 
     if paths.is_empty() {
         return Err(format!(

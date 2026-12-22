@@ -40,6 +40,19 @@ impl Parser {
         self.parse_binary(1)
     }
 
+    /// The error after a constraint's `or`: an expression whose operators
+    /// all bind tighter than `&`, so a `&` after it starts the next
+    /// constraint, as in `& Range(0, 9) or OffGrid { column } & Even`.
+    pub(super) fn parse_constraint_error(&mut self) -> ParseResult<Expr> {
+        self.parse_binary(BinaryOp::BitAnd.precedence() + 1)
+    }
+
+    /// An expression with no binary operator, such as the error after `or`
+    /// inside angle brackets, where a `>` closes them.
+    pub(super) fn parse_unary_operand(&mut self) -> ParseResult<Expr> {
+        self.parse_unary()
+    }
+
     /// Binary operators that bind at least as tightly as `min_precedence`.
     /// Each operator in a chain makes the tree one level deeper.
     fn parse_binary(&mut self, min_precedence: u8) -> ParseResult<Expr> {
@@ -107,7 +120,7 @@ impl Parser {
             TokenKind::Not => UnaryOp::Not,
             TokenKind::Minus => UnaryOp::Negate,
             TokenKind::Tilde => UnaryOp::BitNot,
-            _ => return self.parse_postfix(true),
+            _ => return self.parse_postfix(),
         };
 
         let operand = self.nested(|parser| {

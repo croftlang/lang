@@ -2,7 +2,5 @@
 name = "service_signatures"
 
 [target.test]
-main = "Start.run"
-
-[target.test.adapters]
-Dinosaurs = "MemoryStorage"
+main = "park.run"
+adapters = ["kept_dinosaurs"]

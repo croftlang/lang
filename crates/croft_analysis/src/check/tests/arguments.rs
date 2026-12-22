@@ -19,10 +19,10 @@ fn placed_errors(source: &str) -> Vec<(u32, u32, String)> {
 
 #[test]
 fn reports_too_many_arguments_once_at_the_first_extra_one() {
-    let source = "context Shipping {\n\
-                  fn weigh(kilos: Int): Int = kilos\n\
-                  fn total(): Int = weigh(1, 2, 3, 4)\n\
-                  }";
+    let source = "module shipping\n\
+                  fn weigh(kilos: Int): Int { kilos }\n\
+                  fn total(): Int { weigh(1, 2, 3, 4) }\n\
+                  ";
 
     assert_eq!(
         placed_errors(source),
@@ -32,16 +32,17 @@ fn reports_too_many_arguments_once_at_the_first_extra_one() {
 
 #[test]
 fn counts_parameters_in_the_too_many_arguments_message() {
-    let two = dungeon("fn span(from: Int, to: Int): Int = to - from\nfn f(): Int = span(1, 2, 3)");
+    let two =
+        dungeon("fn span(from: Int, to: Int): Int { to - from }\nfn f(): Int { span(1, 2, 3) }");
     assert_eq!(errors(&two), ["`span` takes 2 arguments, not 3"]);
 
-    let none = dungeon("fn width(): Int = 3\nfn f(): Int = width(1, 2)");
+    let none = dungeon("fn width(): Int { 3 }\nfn f(): Int { width(1, 2) }");
     assert_eq!(errors(&none), ["`width` takes no arguments, not 2"]);
 }
 
 #[test]
 fn still_checks_the_extra_arguments() {
-    let source = dungeon("fn width(): Int = 3\nfn f(): Int = width(missing)");
+    let source = dungeon("fn width(): Int { 3 }\nfn f(): Int { width(missing) }");
 
     assert_eq!(
         errors(&source),
@@ -53,25 +54,9 @@ fn still_checks_the_extra_arguments() {
 }
 
 #[test]
-fn reports_unnamed_arguments_to_a_command_once() {
-    let source = dungeon(
-        "aggregate Room {\n id: RoomId\n hits: Int\n command Heal(amount: Int) = {\n set hits = hits + amount\n }\n}\n\
-         fn f(room: Room): Result<Room, Room.Error> = issue Heal(1, 2, 3) on room",
-    );
-
-    assert_eq!(
-        errors(&source),
-        [
-            "arguments to `Heal` are always named: `name: value`",
-            "`Heal` takes 1 argument, not 3"
-        ]
-    );
-}
-
-#[test]
 fn reports_a_parameter_given_again_and_again_once() {
     let source = dungeon(
-        "fn weigh(kilos: Int): Int = kilos\nfn f(): Int = weigh(kilos: 1, kilos: 2, kilos: 3)",
+        "fn weigh(kilos: Int): Int { kilos }\nfn f(): Int { weigh(kilos: 1, kilos: 2, kilos: 3) }",
     );
 
     assert_eq!(errors(&source), ["`kilos` is given more than once"]);
@@ -79,7 +64,7 @@ fn reports_a_parameter_given_again_and_again_once() {
 
 #[test]
 fn reports_a_field_given_again_and_again_once() {
-    let source = dungeon("fn f(): Position = Position { x: 1, x: 2, x: 3, y: 4 }");
+    let source = dungeon("fn f(): Position { Position { x: 1, x: 2, x: 3, y: 4 } }");
 
     assert_eq!(errors(&source), ["`x` is given more than once"]);
 }
@@ -87,12 +72,12 @@ fn reports_a_field_given_again_and_again_once() {
 /// A call with some arguments named and some not, in either order.
 fn mixed_call(call: &str) -> Vec<(u32, u32, String)> {
     let source = format!(
-        "context Shipping {{\n\
+        "module shipping\n\
          enum Pay {{\n Coins(count: Int, extra: Int)\n Free\n }}\n\
-         fn add(a: Int, b: Int): Int = a + b\n\
-         fn paid(): Pay = {call}\n\
-         fn sum(): Int = add(1, 2) + add(b: 2, a: 1)\n\
-         }}"
+         fn add(a: Int, b: Int): Int {{ a + b }}\n\
+         fn paid(): Pay {{ {call} }}\n\
+         fn sum(): Int {{ add(1, 2) + add(b: 2, a: 1) }}\n\
+         "
     );
 
     placed_errors(&source)
@@ -146,4 +131,19 @@ fn arguments_all_named_or_all_by_place_are_accepted() {
     let errors = mixed_call("Pay.Coins(extra: 2, count: 1)");
 
     assert_eq!(errors, []);
+}
+
+/// A bare name is named as itself beside other named arguments, and
+/// positional on its own. Struct literals and copies take it anywhere.
+#[test]
+fn reads_a_bare_name_as_named_only_beside_named_arguments() {
+    let source = dungeon(
+        "fn place(column: Int, row: Int): Int { column * 10 + row }\n\
+         fn shift(row: Int): Int { row }\n\
+         fn here(column: Int): Int { place(column, row: 0) }\n\
+         fn there(row: Int): Int { shift(row) }\n\
+         fn moved(x: Int, y: Int): Position {\n  let at = Position { x, y }\n  { ..at, y }\n}",
+    );
+
+    assert_eq!(errors(&source), Vec::<String>::new());
 }

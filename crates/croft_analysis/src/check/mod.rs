@@ -2,7 +2,6 @@
 //! parts its kind needs. Bodies are checked in a later pass.
 
 mod adapter;
-mod aggregate;
 mod assign;
 mod behaviour;
 mod body;
@@ -15,15 +14,15 @@ mod constraints;
 mod cycles;
 mod data;
 mod declared;
-mod domain;
+mod effects;
 mod evaluate;
 mod export;
 mod find;
 mod generics;
 mod held_errors;
-mod identity;
+mod import_cycles;
 mod known;
-mod leaks;
+mod lengths;
 mod manifest;
 mod model;
 mod model_types;
@@ -31,15 +30,14 @@ mod names;
 mod numbers;
 mod operations;
 mod ports;
+mod reached;
 mod recursion;
-mod repository;
 mod resolve;
 mod room;
 mod rounds;
-mod saved_fields;
-mod services;
 mod signatures;
-mod storage_key;
+mod single_value;
+mod standard_aliases;
 mod target_constants;
 mod tasks;
 #[cfg(test)]
@@ -49,6 +47,7 @@ mod type_arguments;
 mod type_cycles;
 mod types;
 mod variant;
+mod whole_numbers;
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -63,9 +62,8 @@ use constraints::ConstraintPlace;
 
 pub use model::{Model, VariantInfo};
 pub use operations::Operation;
-pub use repository::StorageShape;
 pub(crate) use resolve::{Resolved, Scope};
-pub use storage_key::{whole_binary, whole_unary, KEY_LENGTH};
+pub use whole_numbers::{whole_binary, whole_unary};
 
 pub use rounds::{analyze, analyze_target, check, Analysis};
 pub use target_constants::target_values;
@@ -90,16 +88,15 @@ pub(crate) struct Checker<'a> {
     /// Arithmetic with no 32-bit answer, found in bodies and through calls.
     faults: RefCell<evaluate::Faults>,
     /// The value of each constant worked out so far, by context and name,
-    /// and whether calls to `Std.Numbers` were worked out too, so one read
-    /// many times is worked out once.
-    constant_values: RefCell<HashMap<(ConstantName, bool), Option<i64>>>,
+    /// so one read many times is worked out once.
+    constant_values: RefCell<HashMap<ConstantName, Option<i64>>>,
     /// Constants whose value a target sets in `croft.toml`, by context and
-    /// name, such as `Std.Http`'s `BODY_LENGTH` from `body_length`. Codegen
+    /// name, such as `std.http`'s `BODY_LENGTH` from `body_length`. Codegen
     /// sets them for the target it writes; `croft check` reads the values
     /// written in the source.
     settings: HashMap<(String, String), i64>,
     /// The declarations with a mistake of their own, by context and full
-    /// name: a function, an aggregate or a port. Their bodies aren't checked
+    /// name: a function, a port or a named signature. Their bodies aren't checked
     /// and a call to one gives back an unknown type, so the mistake isn't
     /// reported again wherever it's used.
     /// Each native function an adapter calls, with the prefix of the package
@@ -170,40 +167,6 @@ impl<'a> Checker<'a> {
         self.errors.push(Diagnostic::new(message, span));
     }
 
-    /// The fewest characters a string with no `Length` holds on any
-    /// target, and that target's name: its `strings_length`, or 12 when it
-    /// keeps aggregates in storage, as each file name needs. With no
-    /// targets, a string's default.
-    fn shortest_strings(&self) -> (usize, Option<String>) {
-        let stored =
-            (self.program.contexts.values()).any(|context| !context.repositories.is_empty());
-        let room = |strings: u32| match stored {
-            true => strings.max(12) as usize,
-            false => strings as usize,
-        };
-
-        let targets = (self.program.manifest.iter()).flat_map(|manifest| &manifest.targets);
-        let shortest = targets.min_by_key(|target| target.strings_length);
-
-        match shortest {
-            Some(target) => (room(target.strings_length), Some(target.name.name.clone())),
-            None => (room(crate::manifest::DEFAULT_STRINGS_LENGTH), None),
-        }
-    }
-
-    /// The fewest values a `Bytes` with no `Length` holds on any target, and
-    /// that target's name: its `bytes_length`. With no targets, a `Bytes`'s
-    /// default.
-    fn shortest_bytes(&self) -> (usize, Option<String>) {
-        let targets = (self.program.manifest.iter()).flat_map(|manifest| &manifest.targets);
-        let shortest = targets.min_by_key(|target| target.bytes_length);
-
-        match shortest {
-            Some(target) => (target.bytes_length as usize, Some(target.name.name.clone())),
-            None => (crate::manifest::DEFAULT_BYTES_LENGTH as usize, None),
-        }
-    }
-
     /// Notes `name` in `context` as faulty when checking it reported
     /// anything since there were `before` errors.
     fn note_faulty(&mut self, context: &Context, name: &str, before: usize) {
@@ -214,8 +177,8 @@ impl<'a> Checker<'a> {
     }
 
     /// Whether a declaration had a mistake of its own: it's faulty, it's
-    /// declared more than once, or it belongs to a faulty aggregate or port,
-    /// as `Room.Reset` belongs to `Room`.
+    /// declared more than once, or it belongs to a faulty declaration, as
+    /// `Play.draw` belongs to `Play`.
     fn is_faulty(&self, context: &str, name: &str) -> bool {
         let owner = crate::symbols::split_name(name).map(|(owner, _)| owner);
 
@@ -235,17 +198,19 @@ impl<'a> Checker<'a> {
     fn check_context(&mut self, context: &'a Context) {
         let scope = Scope {
             context,
-            aggregate: None,
-            service: None,
             arguments: &[],
             instance: None,
         };
 
         self.check_names(context);
         self.check_exports(context);
+        self.check_exported_signatures(context);
         self.check_imports(context);
+        self.check_import_cycles(context);
 
         for value in &context.values {
+            self.check_value_lengths(context, value);
+
             if value.type_parameters.is_empty() {
                 let scope = self.instance_scope(context, &value.name.name);
                 self.check_value(&scope, value);
@@ -259,6 +224,8 @@ impl<'a> Checker<'a> {
         }
 
         for error in &context.errors {
+            let owner = format!("error `{}`", error.name.name);
+            self.check_field_lengths(&owner, &error.fields);
             self.check_fields(&scope, &error.fields);
             self.check_held_errors(&scope, &error.name.name, &error.fields);
 
@@ -273,20 +240,8 @@ impl<'a> Checker<'a> {
             self.check_constraints(&scope, &constant.constraints, Some(&constant.ty), place);
         }
 
-        for identity in &context.identities {
-            let before = self.errors.len();
-            self.check_identity(&scope, identity);
-            self.note_faulty(context, &identity.name.name, before);
-        }
-
         for constraint in &context.constraints {
             self.check_constraint(&scope, constraint);
-        }
-
-        for aggregate in &context.aggregates {
-            let before = self.errors.len();
-            self.check_aggregate(context, aggregate);
-            self.note_faulty(context, &aggregate.name.name, before);
         }
 
         for function in &context.functions {
@@ -302,13 +257,6 @@ impl<'a> Checker<'a> {
             self.note_faulty(context, &function.name.name, before);
         }
 
-        self.check_services(context);
-        self.check_service_exports(context);
-
-        for policy in &context.policies {
-            self.check_policy(&scope, policy);
-        }
-
         for port in &context.ports {
             let before = self.errors.len();
             self.check_port(&scope, port);
@@ -319,19 +267,13 @@ impl<'a> Checker<'a> {
             self.check_adapter(&scope, adapter);
         }
 
-        for repository in &context.repositories {
-            self.check_repository(&scope, repository);
-        }
-
         for channel in &context.channels {
+            self.check_channel_lengths(channel);
             self.check_channel(&scope, channel);
         }
 
         for signature in &context.signatures {
             let before = self.errors.len();
-            let service =
-                crate::symbols::split_name(&signature.name.name).map(|(service, _)| service);
-            let scope = Scope { service, ..scope };
             self.check_signature(&scope, signature);
             self.note_faulty(context, &signature.name.name, before);
         }

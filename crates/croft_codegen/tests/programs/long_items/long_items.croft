@@ -4,27 +4,30 @@
 // parts `split` gives are as long as the text they come from. Each kind is
 // checked in a function of its own, so their copies don't share one stack
 // frame on a Spectrum.
-context LongItems
 
-import { ends_with, join, repeat, split, starts_with, to_lower } from Std.Text
+import { ends_with, join, repeat, split, starts_with, to_lower } from std.text
 
 error WrongText
 
-fn check(passed: Bool): Result<Unit, WrongText> = {
+fn check(passed: Bool): Result<Unit, WrongText> {
   if passed {
     Ok(Unit)
   }
   Err(WrongText)
 }
 
-fn padded(word: String where Length(0, 4)): String where Length(0, 80) = "{word}:{"x".repeat(70)}"
+fn padded(word: String & Length(0, 4)): String & Length(0, 80) {
+  "{word}:{"x".repeat(70)}"
+}
 
-fn path(): String where Length(0, 200) = "dir/{"Z".repeat(60)}/end"
+fn path(): String & Length(0, 200) {
+  "dir/{"Z".repeat(60)}/end"
+}
 
 // A lambda that puts together text of 100 characters.
-fn check_mapped_text(): Result<Unit, WrongText> = {
+fn check_mapped_text(): Result<Unit, WrongText> {
   let lines = ["a", "b"].map(word -> "{word}{"y".repeat(99)}")
-  let joined: String where Length(0, 201) = lines.join(",")
+  let joined: String & Length(0, 201) = lines.join(",")
   check(joined.length() == 201)?
   check(joined.starts_with("ay"))?
   check(joined.ends_with("yyy"))?
@@ -32,30 +35,30 @@ fn check_mapped_text(): Result<Unit, WrongText> = {
 }
 
 // A function whose result has a `Length` of its own.
-fn check_mapped_calls(): Result<Unit, WrongText> = {
+fn check_mapped_calls(): Result<Unit, WrongText> {
   let lines = ["ab", "cd"].map(word -> padded(word))
-  let joined: String where Length(0, 160) = lines.join("")
+  let joined: String & Length(0, 160) = lines.join("")
   check(joined.length() == 146)?
   check(joined.starts_with("ab:xxx"))?
   Ok(Unit)
 }
 
 // A path of 68 characters with a part of 60, split and each part lowered.
-fn check_split_parts(): Result<Unit, WrongText> = {
-  let parts = path().split("/")
+// A path of 200 characters could split into 201 parts, so the `let` says
+// how many it keeps.
+fn check_split_parts(): Result<Unit, WrongText> {
+  let parts: List<String> & Length(0, 4) = path().split("/")
   check(parts.length() == 3)?
   check(parts.get(1).unwrap_or("").length() == 60)?
-  let lowered: List<String> where Length(0, 4) = parts.map(part -> part.to_lower())
-  let joined: String where Length(0, 200) = lowered.join("/")
+  let lowered: List<String> & Length(0, 4) = parts.map(part -> part.to_lower())
+  let joined: String & Length(0, 200) = lowered.join("/")
   check(joined == "dir/{"z".repeat(60)}/end")?
   Ok(Unit)
 }
 
-service Check {
-  fn run(): Result<Unit, WrongText> = {
-    check_mapped_text()?
-    check_mapped_calls()?
-    check_split_parts()?
-    Ok(Unit)
-  }
+fn main(): Result<Unit, WrongText> {
+  check_mapped_text()?
+  check_mapped_calls()?
+  check_split_parts()?
+  Ok(Unit)
 }

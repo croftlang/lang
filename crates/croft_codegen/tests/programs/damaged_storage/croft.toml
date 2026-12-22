@@ -1,8 +1,0 @@
-[package]
-name = "damaged_storage"
-
-[target.test.adapters]
-Files = "StdioFiles"
-Crates = "FileStorage"
-Gates = "FileStorage"
-Bins = "FileStorage"

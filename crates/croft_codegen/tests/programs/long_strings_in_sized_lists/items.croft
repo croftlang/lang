@@ -1,0 +1,50 @@
+// Constants and `let`s with a `Length` on a list or map but none on the
+// strings in it have room for the strings their values hold, here 40
+// characters, nested too, and read through another constant.
+module items
+
+import { Map } from std.collections
+
+error WrongAnswer
+
+const LINES: List<String> & Length(0, 4) = [
+  "0123456789012345678901234567890123456789",
+  "short",
+]
+
+const AGAIN: List<String> & Length(0, 4) = LINES
+
+const ROWS: List<List<String>> & Length(0, 2) = [
+  ["0123456789012345678901234567890123456789"],
+  ["short"],
+]
+
+const NAMES: Map<String, String> & Length(0, 4) = [
+  "long": "abcdefghijabcdefghijabcdefghijabcdefghij",
+  "0123456789012345678901234567890123456789": "short",
+]
+
+fn check(holds: Bool): Result<Unit, WrongAnswer> {
+  if holds {
+    Ok(Unit)
+  }
+  Err(WrongAnswer)
+}
+
+fn run(): Result<Unit, WrongAnswer> {
+  let rows: List<List<String>> & Length(0, 4) = [
+    ["0123456789012345678901234567890123456789"],
+  ]
+
+  let names: Map<String, String> & Length(0, 4) = [
+    "long": "abcdefghijabcdefghijabcdefghijabcdefghij",
+  ]
+
+  check(LINES.first().unwrap_or("").length() == 40)?
+  check(AGAIN.first().unwrap_or("").length() == 40)?
+  check(ROWS.first().unwrap_or([]).first().unwrap_or("").length() == 40)?
+  check(NAMES.get("long").unwrap_or("").length() == 40)?
+  check(NAMES.contains("0123456789012345678901234567890123456789"))?
+  check(rows.first().unwrap_or([]).first().unwrap_or("").length() == 40)?
+  check(names.get("long").unwrap_or("").length() == 40)
+}

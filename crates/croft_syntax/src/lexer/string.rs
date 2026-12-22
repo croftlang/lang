@@ -31,6 +31,7 @@ impl Lexer<'_> {
                     let (value, codes) = self.read_value(here)?;
                     pieces.push(InterpolatedPiece::Value(value, codes));
                 }
+                c if !c.is_ascii() => return Err(not_ascii(c, here)),
                 c => text.push(c),
             }
         }
@@ -110,12 +111,22 @@ impl Lexer<'_> {
                 return Ok((tokens, codes));
             }
 
+            // A `"` here ends the string, not the value, when the value has
+            // no `}`: the text after it is then read as a string of its
+            // own, which can run on to a later line. Anything that goes
+            // wrong past the value's line means its `{` was never closed.
             let kind = self.read_token(current, span).map_err(|error| {
-                match error.message.starts_with("unterminated") {
+                let past = error.span.line != open.line;
+
+                match past || error.message.starts_with("unterminated") {
                     true => unclosed(open),
                     false => error,
                 }
             })?;
+
+            if self.line != open.line {
+                return Err(unclosed(open));
+            }
 
             match kind {
                 TokenKind::LeftBrace | TokenKind::LeftParen | TokenKind::LeftBracket => depth += 1,
@@ -185,4 +196,17 @@ fn unclosed(open: Span) -> Diagnostic {
         "This string's `{` has no closing `}`. To write a `{` itself, write `\\{`.",
         open,
     )
+}
+
+/// The error for a character in a string that isn't ASCII, such as `é`.
+/// Strings hold ASCII only, so every machine can show them; an adapter turns
+/// text into a machine's own characters.
+fn not_ascii(found: char, at: Span) -> Diagnostic {
+    let message = format!(
+        "`{found}` (U+{:04X}) isn't an ASCII character, and strings hold ASCII only: write it \
+         another way, and let an adapter turn text into the machine's own characters",
+        u32::from(found)
+    );
+
+    Diagnostic::new(message, at)
 }

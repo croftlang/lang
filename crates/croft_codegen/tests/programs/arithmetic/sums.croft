@@ -3,239 +3,251 @@
 // arguments, so they are only known while running; a whole number has
 // exactly 32 bits, and an answer past them, or dividing by zero, stops the
 // program.
-context Sums {
-    import { Decimal, abs, clamp, pow, sign, checked_add, checked_subtract, checked_multiply } from Std.Numbers
-    import { starts_with, to_decimal, to_int } from Std.Text
+module sums
+import { Decimal, abs, clamp, pow, sign, checked_add, checked_subtract, checked_multiply } from std.numbers
+import { starts_with, to_decimal, to_int } from std.text
+import { arguments, print } from std.console
 
-    fn work_out(operation: String, a: Int, b: Int, c: Int): Int = {
-        if operation == "add" {
-            a + b
-        }
-        if operation == "subtract" {
-            a - b
-        }
-        if operation == "multiply" {
-            a * b
-        }
-        if operation == "divide" {
-            a / b
-        }
-        if operation == "remainder" {
-            a % b
-        }
-        if operation == "negate" {
-            -a
-        }
-        if operation == "abs" {
-            abs(a)
-        }
-        if operation == "clamp" {
-            clamp(a, b, c)
-        }
-        if operation == "pow" {
-            pow(a, b)
-        }
-        if operation == "sign" {
-            sign(a)
-        }
-        if operation == "shift" {
-            a << b
-        }
-        if operation == "shift_right" {
-            a >> b
-        }
-        if operation == "sum" {
-            [a, b].sum(n -> n)
-        }
-        0
-    }
+fn work_out(operation: String, a: Int, b: Int, c: Int): Int {
+  if operation == "add" {
+    a + b
+  }
+  if operation == "subtract" {
+    a - b
+  }
+  if operation == "multiply" {
+    a * b
+  }
+  if operation == "divide" {
+    a / b
+  }
+  if operation == "remainder" {
+    a % b
+  }
+  if operation == "negate" {
+    -a
+  }
+  if operation == "abs" {
+    abs(a)
+  }
+  if operation == "clamp" {
+    clamp(a, b, c)
+  }
+  if operation == "pow" {
+    pow(a, b)
+  }
+  if operation == "sign" {
+    sign(a)
+  }
+  if operation == "shift" {
+    a << b
+  }
+  if operation == "shift_right" {
+    a >> b
+  }
+  if operation == "sum" {
+    [a, b].sum(n -> n)
+  }
+  0
+}
 
-    // Small numbers that can be below zero, divided without a call by
-    // testing their signs, and still rounded toward zero.
-    fn divide_small(a: Int where Range(-1000, 1000), b: Int where Range(1, 100)): Int = a / b
+// Small numbers that can be below zero, divided without a call by
+// testing their signs, and still rounded toward zero.
+fn divide_small(a: Int & Range(-1000, 1000), b: Int & Range(1, 100)): Int {
+  a / b
+}
 
-    fn divide_by_negative(a: Int where Range(-1000, 1000), b: Int where Range(-100, -1)): Int = a / b
+fn divide_by_negative(a: Int & Range(-1000, 1000), b: Int & Range(-100, -1)): Int {
+  a / b
+}
 
-    fn remainder_small(a: Int where Range(-1000, 1000), b: Int where Range(-100, -1)): Int = a % b
+fn remainder_small(a: Int & Range(-1000, 1000), b: Int & Range(-100, -1)): Int {
+  a % b
+}
 
-    fn work_out_small(operation: String, a: Int, b: Int): Int = {
-        if operation == "small_divide" {
-            divide_small(a, b)
-        }
-        if operation == "small_divide_negative" {
-            divide_by_negative(a, b)
-        }
-        remainder_small(a, b)
-    }
+fn work_out_small(operation: String, a: Int, b: Int): Int {
+  if operation == "small_divide" {
+    divide_small(a, b)
+  }
+  if operation == "small_divide_negative" {
+    divide_by_negative(a, b)
+  }
+  remainder_small(a, b)
+}
 
-    // Each argument is checked against its Range on the way in, so a number
-    // outside it stops the program before any arithmetic is done.
-    fn ranged_add(a: Int where Range(0, 1000000000), b: Int where Range(0, 1000000000)): Int = a + b
+// Each argument is checked against its Range on the way in, so a number
+// outside it stops the program before any arithmetic is done.
+fn ranged_add(a: Int & Range(0, 1000000000), b: Int & Range(0, 1000000000)): Int {
+  a + b
+}
 
-    fn ranged_multiply(a: Int where Range(0, 46340), b: Int where Range(0, 46340)): Int = a * b
+fn ranged_multiply(a: Int & Range(0, 46340), b: Int & Range(0, 46340)): Int {
+  a * b
+}
 
-    fn ranged_negate(a: Int where Range(-2147483647, 2147483647)): Int = -a
+fn ranged_negate(a: Int & Range(-2147483647, 2147483647)): Int {
+  -a
+}
 
-    fn ranged_abs(a: Int where Range(-2147483647, 2147483647)): Int = abs(a)
+fn ranged_abs(a: Int & Range(-2147483647, 2147483647)): Int {
+  abs(a)
+}
 
-    fn ranged_get(at: Int where Range(0, 1000)): Int = [7, 8, 9].get(at).unwrap_or(-1)
+fn ranged_get(at: Int & Range(0, 1000)): Int {
+  [7, 8, 9].get(at).unwrap_or(-1)
+}
 
-    // A `let`'s Range holds once it's checked, so `small * 30` is worked
-    // out in an `int`, and `big * big` and their sum need no overflow check.
-    // Adding 60000 can still go past 32 bits, so that's checked.
-    fn ranged_let(a: Int, b: Int): Int = {
-        let small: Int where Range(-1000, 1000) = a
-        let big: Int where Range(0, 46340) = b
-        small * 30 + big * big + 60000
-    }
+// A `let`'s Range holds once it's checked, so `small * 30` is worked
+// out in an `int`, and `big * big` and their sum need no overflow check.
+// Adding 60000 can still go past 32 bits, so that's checked.
+fn ranged_let(a: Int, b: Int): Int {
+  let small: Int & Range(-1000, 1000) = a
+  let big: Int & Range(0, 46340) = b
+  small * 30 + big * big + 60000
+}
 
-    // Checked against its Range while it's still 32 bits, and only then kept
-    // in a narrow type: a doubled 32868 would be 200 once cut to 8 bits.
-    fn ranged_twice(a: Int): Int = {
-        let twice: Int where Range(0, 200) = a * 2
-        twice * 100
-    }
+// Checked against its Range while it's still 32 bits, and only then kept
+// in a narrow type: a doubled 32868 would be 200 once cut to 8 bits.
+fn ranged_twice(a: Int): Int {
+  let twice: Int & Range(0, 200) = a * 2
+  twice * 100
+}
 
-    fn work_out_ranged(operation: String, a: Int, b: Int): Int = {
-        if operation == "ranged_twice" {
-            ranged_twice(a)
-        }
-        if operation == "ranged_let" {
-            ranged_let(a, b)
-        }
-        if operation == "ranged_add" {
-            ranged_add(a, b)
-        }
-        if operation == "ranged_multiply" {
-            ranged_multiply(a, b)
-        }
-        if operation == "ranged_negate" {
-            ranged_negate(a)
-        }
-        if operation == "ranged_abs" {
-            ranged_abs(a)
-        }
-        ranged_get(a)
-    }
+fn work_out_ranged(operation: String, a: Int, b: Int): Int {
+  if operation == "ranged_twice" {
+    ranged_twice(a)
+  }
+  if operation == "ranged_let" {
+    ranged_let(a, b)
+  }
+  if operation == "ranged_add" {
+    ranged_add(a, b)
+  }
+  if operation == "ranged_multiply" {
+    ranged_multiply(a, b)
+  }
+  if operation == "ranged_negate" {
+    ranged_negate(a)
+  }
+  if operation == "ranged_abs" {
+    ranged_abs(a)
+  }
+  ranged_get(a)
+}
 
-    // Each whole number becomes a decimal of hundredths, which must fit in
-    // 32 bits too.
-    fn work_out_decimal(operation: String, a: Decimal<2>, b: Decimal<2>, times: Int): Decimal<2> = {
-        if operation == "decimal_add" {
-            a + b
-        }
-        if operation == "decimal_subtract" {
-            a - b
-        }
-        if operation == "decimal_negate" {
-            -(a - b)
-        }
-        if operation == "decimal_times" {
-            a * times
-        }
-        if operation == "decimal_multiply" {
-            a * b
-        }
-        if operation == "decimal_divide" {
-            a / b
-        }
-        if operation == "decimal_clamp" {
-            clamp(a, 0.50, b)
-        }
-        a
-    }
+// Each whole number becomes a decimal of hundredths, which must fit in
+// 32 bits too.
+fn work_out_decimal(operation: String, a: Decimal<2>, b: Decimal<2>, times: Int): Decimal<2> {
+  if operation == "decimal_add" {
+    a + b
+  }
+  if operation == "decimal_subtract" {
+    a - b
+  }
+  if operation == "decimal_negate" {
+    -(a - b)
+  }
+  if operation == "decimal_times" {
+    a * times
+  }
+  if operation == "decimal_multiply" {
+    a * b
+  }
+  if operation == "decimal_divide" {
+    a / b
+  }
+  if operation == "decimal_clamp" {
+    clamp(a, 0.50, b)
+  }
+  a
+}
 
-    // Two whole numbers where a decimal is expected are made decimals first,
-    // so `10 / 4` gives 2.50, and each must fit in 32 bits as one.
-    fn work_out_whole(operation: String, a: Int, b: Int): Decimal<2> = {
-        if operation == "whole_divide" {
-            a / b
-        }
-        if operation == "whole_multiply" {
-            a * b
-        }
-        a - b
-    }
+// Two whole numbers where a decimal is expected are made decimals first,
+// so `10 / 4` gives 2.50, and each must fit in 32 bits as one.
+fn work_out_whole(operation: String, a: Int, b: Int): Decimal<2> {
+  if operation == "whole_divide" {
+    a / b
+  }
+  if operation == "whole_multiply" {
+    a * b
+  }
+  a - b
+}
 
-    fn hundredths(text: String): Decimal<2> = {
-        let read: Option<Decimal<2>> = text.to_decimal()
-        read.unwrap_or(0.00)
-    }
+fn hundredths(text: String): Decimal<2> {
+  let read: Option<Decimal<2>> = text.to_decimal()
+  read.unwrap_or(0.00)
+}
 
-    // Two decimals written with their hundredths, such as `0.15`, multiplied or
-    // divided, so the rounding and the edges of 32 bits can be reached.
-    fn work_out_hundredths(operation: String, a_text: String, b_text: String): Decimal<2> = {
-        let a: Decimal<2> = hundredths(a_text)
-        let b: Decimal<2> = hundredths(b_text)
-        if operation == "hundredths_divide" {
-            a / b
-        }
-        a * b
-    }
+// Two decimals written with their hundredths, such as `0.15`, multiplied or
+// divided, so the rounding and the edges of 32 bits can be reached.
+fn work_out_hundredths(operation: String, a_text: String, b_text: String): Decimal<2> {
+  let a: Decimal<2> = hundredths(a_text)
+  let b: Decimal<2> = hundredths(b_text)
+  if operation == "hundredths_divide" {
+    a / b
+  }
+  a * b
+}
 
-    // Checked arithmetic gives None past 32 bits, whatever the checks.
-    fn work_out_checked(operation: String, a: Int, b: Int): Option<Int> = {
-        if operation == "checked_add" {
-            checked_add(a, b)
-        }
-        if operation == "checked_subtract" {
-            checked_subtract(a, b)
-        }
-        checked_multiply(a, b)
-    }
+// Checked arithmetic gives None past 32 bits, whatever the checks.
+fn work_out_checked(operation: String, a: Int, b: Int): Option<Int> {
+  if operation == "checked_add" {
+    checked_add(a, b)
+  }
+  if operation == "checked_subtract" {
+    checked_subtract(a, b)
+  }
+  checked_multiply(a, b)
+}
 
-    service Start {
-        // A `let` that's set keeps to its Range after every check, as fasta's
-        // random number generator does, so working out the next number needs
-        // no overflow checks. Adding `b`, which has no Range, is still
-        // checked, and so is the total against its own Range after each `set`.
-        fn steps(a: Int, b: Int): Int = {
-            let last: Int where Range(0, 139967) = a
-            let total: Int where Range(0, 1000000) = 0
-            loop (let step where Range(1, 10)) {
-                set last = (last * 3877 + 29573) % 139968
-                set total = total + last + b
-            }
-            total
-        }
+// A `let` that's set keeps to its Range after every check, as fasta's
+// random number generator does, so working out the next number needs
+// no overflow checks. Adding `b`, which has no Range, is still
+// checked, and so is the total against its own Range after each `set`.
+fn steps(a: Int, b: Int): Int {
+  let mut last: Int & Range(0, 139967) = a
+  let mut total: Int & Range(0, 1000000) = 0
+  loop (let step: Int & Range(1, 10)) {
+    last = (last * 3877 + 29573) % 139968
+    total = total + last + b
+  }
+  total
+}
 
-        fn run(): Unit {
-            calls { Arguments, Console }
-        } = {
-            let given = Arguments.all()
-            let operation = given.first().unwrap_or("")
-            let a = given.get(1).unwrap_or("0").to_int().unwrap_or(0)
-            let b = given.get(2).unwrap_or("0").to_int().unwrap_or(0)
-            let c = given.get(3).unwrap_or("0").to_int().unwrap_or(0)
-            if operation.starts_with("decimal") {
-                Console.print(work_out_decimal(operation, a, b, b).to_string())
-            }
-            if operation.starts_with("checked") {
-                Console.print(work_out_checked(operation, a, b).map(n -> n.to_string()).unwrap_or("none"))
-            }
-            if operation.starts_with("hundredths") {
-                let a_text = given.get(1).unwrap_or("0")
-                let b_text = given.get(2).unwrap_or("0")
-                Console.print(work_out_hundredths(operation, a_text, b_text).to_string())
-            }
-            if operation.starts_with("whole") {
-                Console.print(work_out_whole(operation, a, b).to_string())
-            }
-            if operation.starts_with("small") {
-                Console.print(work_out_small(operation, a, b).to_string())
-            }
-            if operation == "steps" {
-                Console.print(steps(a, b).to_string())
-            }
-            if operation.starts_with("ranged") {
-                Console.print(work_out_ranged(operation, a, b).to_string())
-            }
-            let worked = operation == "steps" || operation.starts_with("checked") || operation.starts_with("ranged") || operation.starts_with("hundredths") || operation.starts_with("whole")
-            let other = !worked && !operation.starts_with("small")
-            if !operation.starts_with("decimal") && other {
-                Console.print(work_out(operation, a, b, c).to_string())
-            }
-            Unit
-        }
-    }
+fn run(): Unit {
+  let given = arguments()
+  let operation = given.first().unwrap_or("")
+  let a = given.get(1).unwrap_or("0").to_int().unwrap_or(0)
+  let b = given.get(2).unwrap_or("0").to_int().unwrap_or(0)
+  let c = given.get(3).unwrap_or("0").to_int().unwrap_or(0)
+  if operation.starts_with("decimal") {
+    print(work_out_decimal(operation, a, b, b).to_string())
+  }
+  if operation.starts_with("checked") {
+    print(work_out_checked(operation, a, b).map(n -> n.to_string()).unwrap_or("none"))
+  }
+  if operation.starts_with("hundredths") {
+    let a_text = given.get(1).unwrap_or("0")
+    let b_text = given.get(2).unwrap_or("0")
+    print(work_out_hundredths(operation, a_text, b_text).to_string())
+  }
+  if operation.starts_with("whole") {
+    print(work_out_whole(operation, a, b).to_string())
+  }
+  if operation.starts_with("small") {
+    print(work_out_small(operation, a, b).to_string())
+  }
+  if operation == "steps" {
+    print(steps(a, b).to_string())
+  }
+  if operation.starts_with("ranged") {
+    print(work_out_ranged(operation, a, b).to_string())
+  }
+  let worked = operation == "steps" || operation.starts_with("checked") || operation.starts_with("ranged") || operation.starts_with("hundredths") || operation.starts_with("whole")
+  let other = !worked && !operation.starts_with("small")
+  if !operation.starts_with("decimal") && other {
+    print(work_out(operation, a, b, c).to_string())
+  }
+  Unit
 }

@@ -8,7 +8,7 @@
 //! the function's result, too. That's safe while nothing read after the
 //! `let` starts could point into the result: when every argument it might
 //! borrow from is read before then, a caller can pass the place it sets as
-//! both an argument and the result, as `set text = trimmed(text)` does,
+//! both an argument and the result, as `text = trimmed(text)` does,
 //! and the function has read all of the argument before it writes.
 //! Otherwise the function counts as made in parts, so no caller passes a
 //! result place one of its arguments reads from.
@@ -61,7 +61,7 @@ impl Generator<'_> {
             ExprKind::Match(_, arms) => arms.iter().any(|arm| self.gives_record(&arm.value)),
             ExprKind::Call(..) => match self.facts.meaning(value.id) {
                 Some(Meaning::Declared(found)) => self.made_in_parts(found),
-                // Ports, repositories, built-ins and variants never make a
+                // Ports, built-ins and variants never make a
                 // record in the result they're given.
                 Some(Meaning::Method | Meaning::Builtin(_) | Meaning::Variant(..)) => false,
                 // A function held as a value, `next` or a chain can run a
@@ -169,7 +169,7 @@ impl Generator<'_> {
 
         let is_step = matches!(
             last.kind,
-            ExprKind::If(..) | ExprKind::Loop(..) | ExprKind::Break | ExprKind::Emit(..)
+            ExprKind::If(..) | ExprKind::Loop(..) | ExprKind::Break
         );
 
         !is_step && *self.facts.type_of(last.id) != Type::Unit

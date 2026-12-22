@@ -54,7 +54,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 self.note(id, Meaning::Error(found.clone()));
                 return Some(Type::Named(found));
             }
-            Some(SymbolKind::Function | SymbolKind::Translation | SymbolKind::Operation) => {
+            Some(SymbolKind::Function | SymbolKind::Operation) => {
                 let found = found.unwrap();
                 let span = path.span();
 
@@ -98,7 +98,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
     }
 
     /// How a new value of a type is written, for messages: `Day(...)` for a
-    /// single-value type, `Position { ... }` for a value or entity. None for
+    /// single-value type, `Position { ... }` for a value. None for
     /// anything else, which isn't made by writing its name.
     pub(super) fn how_to_make(&self, found: &Resolved) -> Option<String> {
         let name = &found.name;
@@ -112,7 +112,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             {
                 Some(format!("`{name}(...)`"))
             }
-            SymbolKind::Value | SymbolKind::Entity => Some(format!("`{name} {{ ... }}`")),
+            SymbolKind::Value => Some(format!("`{name} {{ ... }}`")),
             _ => None,
         }
     }

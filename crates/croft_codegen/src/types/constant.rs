@@ -65,16 +65,16 @@ mod tests {
         let program = analyze(vec![file], None).program;
         let model = Model::new(&program);
 
-        program.contexts["Sizes"]
+        program.contexts["sizes"]
             .consts
             .iter()
-            .map(|constant| evaluate(&program, &model, "Sizes", &constant.value))
+            .map(|constant| evaluate(&program, &model, "sizes", &constant.value))
             .collect()
     }
 
     #[test]
     fn gives_constants_that_go_round_in_a_circle_no_value() {
-        let source = "context Sizes\n\
+        let source = "module sizes\n\
                       const WIDE: Int = TALL + 1\n\
                       const TALL: Int = WIDE + 1\n\
                       const SELF: Int = SELF\n\
@@ -86,7 +86,7 @@ mod tests {
 
     #[test]
     fn follows_a_long_chain_of_constants() {
-        let mut source = String::from("context Sizes\nconst C0: Int = 1\n");
+        let mut source = String::from("module sizes\nconst C0: Int = 1\n");
 
         for at in 1..100 {
             source.push_str(&format!("const C{at}: Int = C{} + 1\n", at - 1));
@@ -97,7 +97,7 @@ mod tests {
 
     #[test]
     fn gives_no_value_whichever_constant_in_a_circle_is_read_first() {
-        let source = "context Sizes\n\
+        let source = "module sizes\n\
                       const OUTSIDE: Int = INSIDE + 1\n\
                       const INSIDE: Int = AROUND\n\
                       const AROUND: Int = INSIDE\n\
@@ -108,7 +108,7 @@ mod tests {
 
     #[test]
     fn works_out_each_constant_once_however_often_it_is_read() {
-        let mut source = String::from("context Sizes\n");
+        let mut source = String::from("module sizes\n");
 
         for at in 0..64 {
             let next = at + 1;

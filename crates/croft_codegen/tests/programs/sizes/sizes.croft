@@ -1,50 +1,39 @@
 // A list's capacity comes from every `Length` on a list of its item type:
-// on fields, and on the parameters and results of functions and commands.
-context Sizes
+// on fields, and on the parameters and results of functions.
 
 error WrongAnswer
 
-identity TruckId for Truck: Int where Range(1, 9)
+struct Stop { code: Int }
 
-value Stop { code: Int }
-
-value Crate { weight: Int }
+struct Crate { weight: Int }
 
 // The shortest lists of each item type.
-value Route { stops: List<Stop> where Length(1, 2) }
-value Pallet { crates: List<Crate> where Length(0, 1) }
+struct Route { stops: List<Stop> & Length(1, 2) }
+struct Pallet { crates: List<Crate> & Length(0, 1) }
 
-aggregate Truck {
-    id: TruckId
-    loaded: Int
-
-    factory Park(id: TruckId) = Truck { id, loaded: 0 }
-
-    // A command's parameter sizes the list too.
-    command Load(crates: List<Crate> where Length(0, 6)) = {
-        set loaded = crates.length()
-    }
+// A parameter sizes the list too.
+fn load(crates: List<Crate> & Length(0, 6)): Int {
+  crates.length()
 }
 
 // Five stops, more than `Route` allows, so only the result's `Length` makes room.
-fn timetable(): List<Stop> where Length(0, 5) = [
+fn timetable(): List<Stop> & Length(0, 5) {
+  [
     Stop { code: 1 }, Stop { code: 2 }, Stop { code: 3 }, Stop { code: 4 }, Stop { code: 5 }
-]
-
-fn check(ok: Bool): Result<Unit, WrongAnswer> = {
-    if ok {
-        Ok(Unit)
-    }
-    Err(WrongAnswer)
+  ]
 }
 
-service Start {
-    fn run(): Result<Unit, WrongAnswer> = {
-        check(timetable().length() == 5)?
-        check(timetable().sum(stop -> stop.code) == 15)?
-        let crates = [Crate { weight: 1 }, Crate { weight: 2 }, Crate { weight: 3 }, Crate { weight: 4 }]
-        let truck = Truck.Park(id: 1)
-        let loaded = (issue Load(crates: crates) on truck).loaded
-        check(loaded == 4)?
-    }
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
+  if ok {
+    Ok(Unit)
+  }
+  Err(WrongAnswer)
+}
+
+fn main(): Result<Unit, WrongAnswer> {
+  check(timetable().length() == 5)?
+  check(timetable().sum(stop -> stop.code) == 15)?
+  let crates = [Crate { weight: 1 }, Crate { weight: 2 }, Crate { weight: 3 }, Crate { weight: 4 }]
+  let loaded = load(crates)
+  check(loaded == 4)?
 }

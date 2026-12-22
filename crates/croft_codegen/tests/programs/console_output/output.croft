@@ -3,44 +3,34 @@
 // the output byte for byte. Text longer than a string holds, and nothing
 // at all, are written too. Run with "ask", it writes a question without
 // starting a line and reads the answer.
-context Output {
-  export { Write }
+module output
 
-  service Write {
-    export { run }
+import { arguments, print, read_line, write, write_bytes } from std.console
 
-    fn run(): Unit {
-      calls { Console, Arguments }
-    } = {
-      let given = Arguments.all()
-      let asking = given.first() == Some("ask")
-      if asking {
-        Console.write("Your name? ")
-        match Console.read_line() {
-          Some(name) -> Console.print("Hello, {name}")
-          None -> Console.print("Nobody")
-        }
-      }
-      if !asking {
-        let count = given.length()
-        Console.write("one")
-        Console.write(" two")
-        Console.print(" three")
-        Console.write("")
-        Console.write("{count} arguments, ")
-        Console.write("and text longer than a string can usually hold")
-        Console.print("")
-        let image: Bytes = [80, 52, 10, 0, 255, 13, 10, 26, 127, 128, count]
-        Console.write_bytes(image)
-        Console.write_bytes([])
-        Console.print("end")
-        Console.write("no new line at the end")
-      }
+@export
+fn run(): Unit {
+  let given = arguments()
+  let asking = given.first() == Some("ask")
+  if asking {
+    write("Your name? ")
+    match read_line() {
+      Some(name) -> print("Hello, {name}")
+      None -> print("Nobody")
     }
   }
+  if !asking {
+    let count = given.length()
+    write("one")
+    write(" two")
+    print(" three")
+    write("")
+    write("{count} arguments, ")
+    write("and text longer than a string can usually hold")
+    print("")
+    let image: Bytes = [80, 52, 10, 0, 255, 13, 10, 26, 127, 128, count]
+    write_bytes(image)
+    write_bytes([])
+    print("end")
+    write("no new line at the end")
+  }
 }
-
-domain Program {
-  contexts { Output }
-  import { Write } from Output
-} = Write.run()

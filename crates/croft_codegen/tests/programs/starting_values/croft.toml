@@ -2,7 +2,4 @@
 name = "starting_values"
 
 [target.test]
-main = "Start.run"
-
-[target.test.adapters]
-Boards = "MemoryStorage"
+main = "game.run"

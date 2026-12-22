@@ -2,9 +2,9 @@
 // arithmetic, literals and `Int` values alike, so `10 / 4` gives 2.50 there
 // and 2 as an `Int`. Dividing and multiplying round half to even, and `%`
 // is still worked out on whole numbers, since a `Decimal` has no remainder.
-context Prices
+module prices
 
-import { Decimal } from Std.Numbers
+import { Decimal } from std.numbers
 
 error WrongText
 
@@ -12,43 +12,53 @@ const HALF: Decimal<2> = 5 / 2
 const EIGHTH: Decimal<2> = 1 / 8
 const TWO: Decimal<2> = 2
 
-fn check(text: String, expected: String): Result<Unit, WrongText> = {
+fn check(text: String, expected: String): Result<Unit, WrongText> {
   if text == expected {
     Ok(Unit)
   }
   Err(WrongText)
 }
 
-fn shown(number: Decimal<2>): String = number.to_string()
+fn shown(number: Decimal<2>): String {
+  number.to_string()
+}
 
-fn average(total: Int, count: Int): Decimal<2> = total / count
+fn average(total: Int, count: Int): Decimal<2> {
+  total / count
+}
 
-fn floored(total: Int, count: Int): Int = total / count
+fn floored(total: Int, count: Int): Int {
+  total / count
+}
 
-fn share(count: Int, price: Decimal<2>): Decimal<2> = count / price
+fn share(count: Int, price: Decimal<2>): Decimal<2> {
+  count / price
+}
 
-fn left_over(total: Int, count: Int): Decimal<2> = total % count / 2
+fn left_over(total: Int, count: Int): Decimal<2> {
+  total % count / 2
+}
 
-fn capped(price: Decimal<2> where Range(0, 10 / 4)): Decimal<2> = price
+fn capped(price: Decimal<2> & Range(0, 10 / 4)): Decimal<2> {
+  price
+}
 
-service Check {
-  fn run(): Result<Unit, WrongText> = {
-    let d: Decimal<2> = 10 / 4
-    let price: Decimal<2> = 2.50
-    check(shown(d), "2.50")?
-    check((10 / 4).to_string(), "2")?
-    check(shown(average(10, 4)), "2.50")?
-    check(floored(10, 4).to_string(), "2")?
-    check(shown(average(-5, 8)), "-0.62")?
-    check(shown(average(7, 8)), "0.88")?
-    check(shown(share(5, price)), "2.00")?
-    check(shown(left_over(7, 4)), "1.50")?
-    check(shown(10 / 4 * price), "6.25")?
-    check(shown(price * (10 / 4)), "6.25")?
-    check(shown(HALF), "2.50")?
-    check(shown(EIGHTH), "0.12")?
-    check(shown(TWO), "2.00")?
-    check(shown(capped(2.50)), "2.50")?
-    Ok(Unit)
-  }
+fn run(): Result<Unit, WrongText> {
+  let d: Decimal<2> = 10 / 4
+  let price: Decimal<2> = 2.50
+  check(shown(d), "2.50")?
+  check((10 / 4).to_string(), "2")?
+  check(shown(average(10, 4)), "2.50")?
+  check(floored(10, 4).to_string(), "2")?
+  check(shown(average(-5, 8)), "-0.62")?
+  check(shown(average(7, 8)), "0.88")?
+  check(shown(share(5, price)), "2.00")?
+  check(shown(left_over(7, 4)), "1.50")?
+  check(shown(10 / 4 * price), "6.25")?
+  check(shown(price * (10 / 4)), "6.25")?
+  check(shown(HALF), "2.50")?
+  check(shown(EIGHTH), "0.12")?
+  check(shown(TWO), "2.00")?
+  check(shown(capped(2.50)), "2.50")?
+  Ok(Unit)
 }

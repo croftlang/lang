@@ -13,15 +13,12 @@ use crate::types::Resolved;
 
 impl<'a> Checker<'a> {
     /// The declaration of `function` when a call to it gives back only what
-    /// its result's constraints allow: a function, translation or service
+    /// its result's constraints allow: a function or service
     /// operation with a body checks its result against them wherever it
     /// gives one back. Generic functions are left out, since their
     /// constraints are read in each instance's own types.
     pub(crate) fn checked_result(&self, function: &Resolved) -> Option<&'a FunctionDecl> {
-        let gives_back = matches!(
-            function.kind,
-            SymbolKind::Function | SymbolKind::Translation | SymbolKind::Operation
-        );
+        let gives_back = matches!(function.kind, SymbolKind::Function | SymbolKind::Operation);
 
         if !gives_back {
             return None;
@@ -39,7 +36,7 @@ impl<'a> Checker<'a> {
     /// The constraints on the result of the operation `operation` of
     /// `port`, when every call keeps to them: the adapter bound to the port
     /// checks its result against them before giving it back. The operations
-    /// of `Std.Console`, which the runtime gives every target, are left out.
+    /// of `std.console`, which the runtime gives every target, are left out.
     pub(crate) fn operation_result_constraints(
         &self,
         port: &Resolved,

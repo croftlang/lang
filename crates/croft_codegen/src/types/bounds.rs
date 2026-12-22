@@ -3,7 +3,7 @@
 //! methods that make one from another, and keeps it in a `croft_text_N`, a
 //! `croft_bytes_N` or a `croft_listN_...` of just that size. A string or
 //! `Bytes` with no bound is a full `croft_string` or `croft_bytes`, of the
-//! target's `strings_length` or `bytes_length`, and a list with no bound
+//! shared string or `Bytes` size, and a list with no bound
 //! below the shared size a full `croft_list_...`.
 
 use croft_analysis::Type;
@@ -137,15 +137,21 @@ impl<'a> Generator<'a> {
         Type::SizedBytes(length as u32)
     }
 
-    /// A list of at most `length` items: sized when that is less than the
-    /// shared size for lists of `item`. Like a string, it holds at least one,
-    /// and like any list, at most the target's `max_length`.
+    /// A list of at most `length` items: the shared list of `item` when
+    /// that's its size, and a size of its own, fewer or more, otherwise.
+    /// A list sized from its own values, such as text split into parts,
+    /// keeps them all even when a `Length` on another value makes the
+    /// shared size smaller. Like a string, it holds at least one, and like
+    /// any list, at most the target's `max_length`.
     pub fn list_type(&self, item: Type, length: i64) -> Type {
-        if length >= self.sizes.list_capacity(&item) {
-            return Type::list(item);
-        }
-
         self.list_with_room(item, length)
+    }
+
+    /// The list `add` or `insert` gives back: room for one more item of
+    /// `item` than `list` has, even past the shared size a `Length` on
+    /// another list gives.
+    pub fn one_more(&self, item: Type, list: &Type) -> Type {
+        self.list_with_room(item, self.capacity(list) + 1)
     }
 
     /// A list with room for `length` items, fewer or more than the shared

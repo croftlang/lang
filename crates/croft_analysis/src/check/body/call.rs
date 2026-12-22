@@ -1,14 +1,14 @@
-//! Calls: functions, translations, services, constraints, factories, enum
+//! Calls: functions, services, constraints, single-value types, enum
 //! variants and built-in functions. Method calls are in `method`.
 
 use croft_syntax::ast::{Argument, Expr, ExprId, ExprKind, Identifier};
 use croft_syntax::Span;
 
-use super::{BodyChecker, BodyKind};
+use super::BodyChecker;
 use crate::check::data::expr_path;
 use crate::check::export::imported_standard;
 use crate::facts::{BuiltinName, Meaning, MemberKind};
-use crate::symbols::{split_name, SymbolKind};
+use crate::symbols::SymbolKind;
 use crate::types::{Resolved, Type};
 
 impl<'c, 'a> BodyChecker<'c, 'a> {
@@ -42,20 +42,11 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         }
 
         if let ExprKind::Field(receiver, method) = &callee.kind {
-            if let ExprKind::Name(name) = &receiver.kind {
-                if self.local(name).is_none() {
-                    if let Some(called) = self.called_port_name(name) {
-                        let message =
-                            format!("can't find `{name}` here: `calls` names it `{called}`");
-                        self.error(message, receiver.span);
+            if let Some(port) = self.port_called_by_name(receiver, method) {
+                self.checker.facts.types.insert(receiver.id, port.clone());
+                self.note(Some(id), Meaning::Method);
 
-                        for argument in arguments {
-                            self.expr(&argument.value, None);
-                        }
-
-                        return Type::Unknown;
-                    }
-                }
+                return self.method((receiver, &port), method, arguments, expected);
             }
 
             if self.as_type_path(callee).is_none() {
@@ -143,7 +134,46 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 return ty;
             }
 
-            self.report_unknown_path(&path);
+            // A standard module's function, such as `read`, needs importing.
+            let standard = (path.segments.len() == 1)
+                .then(|| crate::standard::standard_context_exporting(&name))
+                .flatten();
+
+            // Imported under another name, it's called by that name.
+            let renamed = (self.scope.context.imports.iter())
+                .flat_map(|import| &import.names)
+                .find(|imported| imported.alias.is_some() && imported.path.text() == name)
+                .map(|imported| imported.local_name());
+
+            // A standard method imported under another name is still a method.
+            let method = (self.scope.context.imports.iter())
+                .filter(|import| crate::standard::standard_names(&import.from.text()).is_some())
+                .flat_map(|import| &import.names)
+                .find(|imported| imported.local_name() == name && imported.alias.is_some())
+                .map(|imported| imported.path.text());
+
+            if let Some(method) = method {
+                let message = format!(
+                    "`{name}` is `{method}`, which is a method: call it on the value it works on, \
+                     as in `text.{name}(...)`"
+                );
+                self.error(message, callee.span);
+                return Type::Unknown;
+            }
+
+            match (renamed, standard) {
+                (Some(local), _) => {
+                    let message =
+                        format!("`{name}` is imported as `{local}`, so call it `{local}`");
+                    self.error(message, callee.span);
+                }
+                (None, Some(module)) => {
+                    let message = format!("`{name}` needs `import {{ {name} }} from {module}`");
+                    self.error(message, callee.span);
+                }
+                (None, None) => self.report_unknown_path(&path),
+            }
+
             return Type::Unknown;
         };
 
@@ -154,28 +184,11 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         self.note(Some(id), Meaning::Declared(found.clone()));
 
         match found.kind {
-            SymbolKind::Function | SymbolKind::Translation | SymbolKind::Constraint => {
+            SymbolKind::Function | SymbolKind::Constraint => {
                 let ty = self.call_declared(&found, arguments, span);
                 self.check_next_passed(&found, span);
                 ty
             }
-            SymbolKind::Operation if matches!(self.kind, BodyKind::Service) => {
-                self.check_unexported_call(&found, span);
-                self.call_declared(&found, arguments, span)
-            }
-            SymbolKind::Operation => {
-                self.error("only a service operation can run another service", span);
-                Type::Unknown
-            }
-            SymbolKind::Service => {
-                let message = format!(
-                    "`{name}` is a service, so call one of its operations: `{name}.operation(...)`"
-                );
-
-                self.error(message, span);
-                Type::Unknown
-            }
-            SymbolKind::Factory => self.call_factory(&found, arguments, span),
             SymbolKind::Value => match self.checker.single_value_inner(&Type::Named(found.clone()))
             {
                 Some(inner) => {
@@ -198,18 +211,6 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                     Type::Unknown
                 }
             },
-            SymbolKind::Identity if self.checker.identity_inner(&found).is_some() => {
-                self.make_identity(found, arguments, span)
-            }
-            SymbolKind::Aggregate => {
-                let message = format!(
-                    "an aggregate is loaded by issuing a command: `issue Command on {name}(id)`"
-                );
-
-                self.error(message, span);
-
-                Type::Unknown
-            }
             kind => {
                 self.error(
                     format!("`{name}` is {}, so it can't be called", kind.describe()),
@@ -221,144 +222,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         }
     }
 
-    /// `TrackingId(number)`: an identity made from a value of the type it's
-    /// built on, which only its own context can do. A known value is checked
-    /// against its constraints, as a single-value type's is.
-    fn make_identity(&mut self, found: Resolved, arguments: &[Argument], span: Span) -> Type {
-        if found.context != self.scope.context.name.name || self.domain {
-            let here = if self.domain {
-                "the domain"
-            } else {
-                "this context"
-            };
-
-            let message = format!(
-                "only `{context}` can make a `{name}`, so {here} has to get one from `{context}`",
-                context = found.context,
-                name = found.name
-            );
-
-            self.error(message, span);
-            return Type::Unknown;
-        }
-
-        let Some((inner, constraints)) = self.checker.identity_inner(&found) else {
-            return Type::Unknown;
-        };
-
-        let parameters = [("value".to_string(), inner)];
-        self.check_arguments(arguments, &parameters, &found.name, span, false);
-
-        let owner = self.checker.scope_of(&found);
-        let constraints = [("value", constraints, None)];
-        self.check_known_arguments(arguments, &constraints, &owner, &found.name);
-
-        Type::Named(found)
-    }
-
-    /// An operation its service doesn't export can only be called by the
-    /// other operations of that service.
-    pub(super) fn check_unexported_call(&mut self, found: &Resolved, span: Span) {
-        let Some((service, operation)) = split_name(&found.name) else {
-            return;
-        };
-
-        let scope = self.checker.scope_of(found);
-        let exported = scope.context.exports_operation(&found.name);
-
-        let is_own =
-            found.context == self.scope.context.name.name && self.scope.service == Some(service);
-
-        if !exported && !is_own {
-            let message = format!(
-                "`{operation}` isn't exported from `{service}`, so only `{service}`'s own \
-                 operations can call it: add it to `{service}`'s `export`"
-            );
-
-            self.error(message, span);
-        }
-    }
-
-    /// `Cargo.Book(origin: ...)`: makes a new aggregate, or fails with one of
-    /// its errors. Only its own context makes its aggregates.
-    fn call_factory(&mut self, found: &Resolved, arguments: &[Argument], span: Span) -> Type {
-        if !matches!(
-            self.kind,
-            BodyKind::Service | BodyKind::Policy | BodyKind::Function
-        ) {
-            self.error(
-                format!(
-                    "only services, policies and functions can make an aggregate with `{}`",
-                    found.name
-                ),
-                span,
-            );
-        }
-
-        if found.context != self.scope.context.name.name {
-            let message = format!(
-                "`{}` makes an aggregate of `{}`, so only `{}` can call it",
-                found.name, found.context, found.context
-            );
-
-            self.error(message, span);
-        }
-
-        let Some((aggregate, factory)) = split_name(&found.name) else {
-            return Type::Unknown;
-        };
-
-        let scope = self.checker.scope_of(found);
-
-        let declared = (scope.context.aggregates.iter())
-            .find(|a| a.name.name == aggregate)
-            .and_then(|a| a.factories.iter().find(|f| f.name.name == factory));
-
-        let parameters: Vec<(String, Type)> = (declared.iter())
-            .flat_map(|f| f.parameters.iter().flatten())
-            .map(|p| (p.name.name.clone(), self.checker.parameter_type(&scope, p)))
-            .collect();
-
-        self.check_arguments(arguments, &parameters, factory, span, true);
-
-        let names: Vec<&Identifier> = (declared.iter())
-            .flat_map(|f| f.parameters.iter().flatten())
-            .map(|p| &p.name)
-            .collect();
-
-        let kind = MemberKind::Parameter;
-        self.note_argument_names(arguments, &names, &parameters, found.clone(), kind);
-
-        if let Some(declared) = declared {
-            self.check_known_contract(declared, &scope, arguments, factory, span);
-        }
-
-        let declared = declared
-            .and_then(|f| f.parameters.as_deref())
-            .unwrap_or(&[]);
-        let constraints = Self::parameter_constraints(declared);
-        self.check_known_arguments(arguments, &constraints, &scope, factory);
-
-        let made = self
-            .checker
-            .lookup(&found.context, aggregate)
-            .map_or(Type::Unknown, Type::Named);
-
-        if let Type::Named(named) = &made {
-            if self.checker.never_fails(named) {
-                return made;
-            }
-        }
-
-        let errors = self
-            .checker
-            .lookup(&found.context, &format!("{aggregate}.Error"))
-            .map_or(Type::Unknown, Type::Named);
-
-        Type::result(made, errors)
-    }
-
-    /// A call to a function, translation, service or constraint declared in Croft.
+    /// A call to a function, service operation or constraint declared in Croft.
     pub(super) fn call_declared(
         &mut self,
         found: &Resolved,
@@ -407,15 +271,9 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         let constraints = Self::parameter_constraints(declared);
         self.check_known_arguments(arguments, &constraints, &scope, &found.name);
 
-        if matches!(found.kind, SymbolKind::Function | SymbolKind::Translation) {
+        if found.kind == SymbolKind::Function {
             self.check_known_result(found, arguments, span);
             self.check_known_call_faults(found, arguments, span);
-        }
-
-        let function = (scope.context.functions.iter()).find(|f| f.name.name == found.name);
-
-        if let (Some(function), false) = (function, found.kind == SymbolKind::Constraint) {
-            self.check_known_contract(function, &scope, arguments, &found.name, span);
         }
 
         result

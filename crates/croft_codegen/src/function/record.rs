@@ -102,7 +102,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         result
     }
 
-    /// The fields of a value, entity, aggregate or event, with their types.
+    /// The fields of a value, with their types.
     pub fn field_types(&self, named: &Resolved) -> Vec<(String, Type)> {
         self.gen
             .struct_fields(named)

@@ -39,11 +39,11 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
     pub(super) fn as_type_path(&self, value: &Expr) -> Option<Path> {
         let path = expr_path(value)?;
         let first = &path.segments[0].name;
-        let is_value = self.local(first).is_some()
-            || self.own_field(first, path.span(), false).is_some()
-            || self.starts_with_constant(&path);
+        let is_value = self.local(first).is_some() || self.starts_with_constant(&path);
         let is_declaration = first.starts_with(|c: char| c.is_ascii_uppercase())
-            || self.names_term_with_members(&path.segments[0]);
+            || self.names_term_with_members(&path.segments[0])
+            || self.checker.split_context(&self.scope, &path).is_some()
+            || first == crate::standard::STANDARD_PREFIX;
         (!is_value && is_declaration).then_some(path)
     }
 
@@ -62,7 +62,6 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 !matches!(
                     found.kind,
                     SymbolKind::Function
-                        | SymbolKind::Translation
                         | SymbolKind::Constraint
                         | SymbolKind::Const
                         | SymbolKind::Operation

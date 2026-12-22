@@ -8,13 +8,13 @@ use super::{assert_error, errors};
 /// number, with `extra` added.
 fn depot(extra: &str) -> String {
     format!(
-        "context Depot {{\n\
-         error Lost\n\
+        "module depot\n\
+         struct Lost {{}}\n\
          error Held {{ bay: Int }}\n\
          enum Status {{ Waiting, Shipped(crates: Int) }}\n\
-         fn first_bay(): Option<Int> = Some(1)\n\
-         fn held(): Result<Int, Held> = Err(Held {{ bay: 4 }})\n\
-         {extra}\n}}"
+         fn first_bay(): Option<Int> {{ Some(1) }}\n\
+         fn held(): Result<Int, Held> {{ Err(Held {{ bay: 4 }}) }}\n\
+         {extra}\n"
     )
 }
 
@@ -22,7 +22,7 @@ fn depot(extra: &str) -> String {
 /// whose parameter `bay` is written `bay`, with `arms` one per line.
 fn label(bay: &str, subject: &str, arms: &[&str]) -> String {
     depot(&format!(
-        "fn label({bay}): Int = match {subject} {{\n{}\n}}",
+        "fn label({bay}): Int {{\n  match {subject} {{\n  {}\n  }}\n}}",
         arms.join("\n")
     ))
 }
@@ -62,7 +62,7 @@ fn reports_the_same_number_twice() {
 
 #[test]
 fn needs_no_underscore_when_every_number_in_the_range_has_an_arm() {
-    let bay = "bay: Int where Range(0, 2)";
+    let bay = "bay: Int & Range(0, 2)";
 
     assert_eq!(
         errors(&label(bay, "bay", &["0 -> 1", "1 -> 2", "2 -> 3"])),
@@ -78,7 +78,7 @@ fn needs_no_underscore_when_every_number_in_the_range_has_an_arm() {
 #[test]
 fn names_the_numbers_left_in_a_small_range() {
     assert_error(
-        &label("bay: Int where Range(0, 3)", "bay", &["0 -> 1", "2 -> 2"]),
+        &label("bay: Int & Range(0, 3)", "bay", &["0 -> 1", "2 -> 2"]),
         "this match doesn't handle `1`, `3`",
     );
 }
@@ -87,7 +87,7 @@ fn names_the_numbers_left_in_a_small_range() {
 fn reports_an_underscore_after_every_number_in_the_range() {
     assert_error(
         &label(
-            "bay: Int where Range(-1, 0)",
+            "bay: Int & Range(-1, 0)",
             "bay",
             &["-1 -> 1", "0 -> 2", "_ -> 3"],
         ),
@@ -101,7 +101,7 @@ fn needs_an_underscore_for_a_range_of_more_than_256_numbers() {
     let arms: Vec<&str> = arms.iter().map(String::as_str).collect();
 
     assert_error(
-        &label("bay: Int where Range(0, 256)", "bay", &arms),
+        &label("bay: Int & Range(0, 256)", "bay", &arms),
         "this match doesn't handle every number: add a `_` arm for the rest",
     );
 }
@@ -109,8 +109,8 @@ fn needs_an_underscore_for_a_range_of_more_than_256_numbers() {
 #[test]
 fn reads_the_range_of_a_field() {
     let source = depot(
-        "value Dock { bay: Int where Range(1, 2) }\n\
-         fn label(dock: Dock): Int = match dock.bay {\n1 -> 10\n2 -> 20\n}",
+        "struct Dock { bay: Int & Range(1, 2) }\n\
+         fn label(dock: Dock): Int {\n  match dock.bay {\n  1 -> 10\n  2 -> 20\n  }\n}",
     );
 
     assert_eq!(errors(&source), Vec::<String>::new());
@@ -120,7 +120,7 @@ fn reads_the_range_of_a_field() {
 fn reports_a_number_outside_the_range() {
     assert_error(
         &label(
-            "bay: Int where Range(0, 3)",
+            "bay: Int & Range(0, 3)",
             "bay",
             &["0 -> 1", "9 -> 2", "_ -> 3"],
         ),
@@ -211,7 +211,7 @@ fn reports_a_number_inside_brackets_on_a_field_that_isnt_an_int() {
     assert_error(
         &depot(
             "enum Crate { Holds(status: Status) }\n\
-             fn label(held: Crate): Int = match held {\nHolds(0) -> 1\n_ -> 2\n}",
+             fn label(held: Crate): Int {\n  match held {\n  Holds(0) -> 1\n  _ -> 2\n  }\n}",
         ),
         "`0` can't match `Status`, which isn't an `Int`",
     );
@@ -222,16 +222,12 @@ fn needs_no_underscore_for_a_remainder_of_a_number_never_below_zero() {
     let arms = ["0 -> 1", "1 -> 2", "2 -> 3", "3 -> 4"];
 
     assert_eq!(
-        errors(&label("bay: Int where Range(0, 1000)", "bay % 4", &arms)),
+        errors(&label("bay: Int & Range(0, 1000)", "bay % 4", &arms)),
         Vec::<String>::new()
     );
 
     assert_eq!(
-        errors(&label(
-            "bay: Int where Range(5, 1000)",
-            "(bay + 1) % 4",
-            &arms
-        )),
+        errors(&label("bay: Int & Range(5, 1000)", "(bay + 1) % 4", &arms)),
         Vec::<String>::new()
     );
 }
@@ -240,7 +236,7 @@ fn needs_no_underscore_for_a_remainder_of_a_number_never_below_zero() {
 fn reads_a_remainder_by_a_constant() {
     let source = depot(
         "const BAYS: Int = 2\n\
-         fn label(bay: Int where Range(0, 9)): Int = match bay % BAYS {\n0 -> 10\n1 -> 20\n}",
+         fn label(bay: Int & Range(0, 9)): Int {\n  match bay % BAYS {\n  0 -> 10\n  1 -> 20\n  }\n}",
     );
 
     assert_eq!(errors(&source), Vec::<String>::new());
@@ -249,13 +245,13 @@ fn reads_a_remainder_by_a_constant() {
 #[test]
 fn reads_a_remainder_of_a_length_or_a_field() {
     let source =
-        depot("fn label(bays: List<Int>): Int = match bays.length() % 2 {\n0 -> 10\n1 -> 20\n}");
+        depot("fn label(bays: List<Int>): Int {\n  match bays.length() % 2 {\n  0 -> 10\n  1 -> 20\n  }\n}");
 
     assert_eq!(errors(&source), Vec::<String>::new());
 
     let source = depot(
-        "value Dock { bay: Int where Range(0, 40) }\n\
-         fn label(dock: Dock): Int = match dock.bay % 2 {\n0 -> 10\n1 -> 20\n}",
+        "struct Dock { bay: Int & Range(0, 40) }\n\
+         fn label(dock: Dock): Int {\n  match dock.bay % 2 {\n  0 -> 10\n  1 -> 20\n  }\n}",
     );
 
     assert_eq!(errors(&source), Vec::<String>::new());
@@ -268,11 +264,11 @@ fn needs_an_underscore_for_a_remainder_that_can_be_below_zero() {
 
     assert_error(&label("bay: Int", "bay % 4", &arms), message);
     assert_error(
-        &label("bay: Int where Range(-1, 1000)", "bay % 4", &arms),
+        &label("bay: Int & Range(-1, 1000)", "bay % 4", &arms),
         message,
     );
     assert_error(
-        &label("bay: Int where Range(0, 1000)", "bay % -4", &arms),
+        &label("bay: Int & Range(0, 1000)", "bay % -4", &arms),
         message,
     );
 }
@@ -281,7 +277,7 @@ fn needs_an_underscore_for_a_remainder_that_can_be_below_zero() {
 fn reports_a_number_a_remainder_never_reaches() {
     assert_error(
         &label(
-            "bay: Int where Range(0, 2)",
+            "bay: Int & Range(0, 2)",
             "bay % 4",
             &["0 -> 1", "1 -> 2", "2 -> 3", "3 -> 4"],
         ),
@@ -290,7 +286,7 @@ fn reports_a_number_a_remainder_never_reaches() {
 
     assert_error(
         &label(
-            "bay: Int where Range(0, 1000)",
+            "bay: Int & Range(0, 1000)",
             "bay % 4",
             &["0 -> 1", "1 -> 2", "2 -> 3", "3 -> 4", "_ -> 5"],
         ),

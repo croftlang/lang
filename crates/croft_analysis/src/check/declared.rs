@@ -5,7 +5,7 @@ use croft_syntax::Span;
 
 use super::{Checker, Resolved, Scope};
 use crate::standard::type_name;
-use crate::symbols::{split_name, SymbolKind};
+use crate::symbols::SymbolKind;
 use crate::types::{Type, MAX_PLACES};
 
 impl<'a> Checker<'a> {
@@ -112,97 +112,64 @@ impl<'a> Checker<'a> {
     }
 
     /// Where a declaration's own names are looked up: its context, its
-    /// aggregate if it belongs to one, and the type arguments it was made for
+    /// service if it belongs to one, and the type arguments it was made for
     /// if it's an instance.
     pub(super) fn scope_of(&self, named: &Resolved) -> Scope<'a> {
         let context = &self.program.contexts[&named.context];
 
-        let aggregate = match split_name(&named.name) {
-            Some((aggregate, _)) => Some(aggregate),
-            None if named.kind == SymbolKind::Aggregate => Some(named.name.as_str()),
-            None => None,
-        };
-
-        let aggregate = aggregate.and_then(|name| {
-            context
-                .aggregates
-                .iter()
-                .find(|a| a.name.name == name)
-                .map(|a| a.name.name.as_str())
-        });
-
         let instance = self.instance_index(&named.context, &named.name);
         let arguments = self.instance_type_arguments(instance);
 
-        // An operation, or a named signature written in a service, sees the
-        // other operations and named signatures of its service.
-        let service = match named.kind {
-            SymbolKind::Operation | SymbolKind::Signature => {
-                split_name(&named.name).and_then(|(service, _)| {
-                    (context.services.iter())
-                        .find(|part| part.name.name == service)
-                        .map(|part| part.name.name.as_str())
-                })
-            }
-            _ => None,
-        };
-
         Scope {
             context,
-            aggregate,
-            service,
             arguments,
             instance,
         }
     }
 
-    /// The fields of a value, entity, aggregate, error or event.
+    /// The fields of a value or error.
     pub(super) fn fields_of(&self, named: &Resolved) -> Option<&'a [Field]> {
         let context = &self.program.contexts[&named.context];
+        let name = named.name.as_str();
 
-        let (aggregate, member) = match split_name(&named.name) {
-            Some((aggregate, member)) => (
-                context.aggregates.iter().find(|a| a.name.name == aggregate),
-                member,
-            ),
-            None => (None, named.name.as_str()),
-        };
-
-        let fields = match (named.kind, aggregate) {
-            (SymbolKind::Value, None) => {
-                &context
-                    .values
-                    .iter()
-                    .find(|v| v.name.name == member)?
-                    .fields
-            }
-            (SymbolKind::Error, None) => {
-                &context
-                    .errors
-                    .iter()
-                    .find(|e| e.name.name == member)?
-                    .fields
-            }
-            (SymbolKind::Aggregate, _) => {
-                &context
-                    .aggregates
-                    .iter()
-                    .find(|a| a.name.name == member)?
-                    .fields
-            }
-            (SymbolKind::Entity, Some(a)) => {
-                &a.entities.iter().find(|e| e.name.name == member)?.fields
-            }
-            (SymbolKind::Error, Some(a)) => {
-                &a.errors.iter().find(|e| e.name.name == member)?.fields
-            }
-            (SymbolKind::Event, Some(a)) => {
-                &a.events.iter().find(|e| e.name.name == member)?.fields
-            }
+        let fields = match named.kind {
+            SymbolKind::Value => &context.values.iter().find(|v| v.name.name == name)?.fields,
+            SymbolKind::Error => &context.errors.iter().find(|e| e.name.name == name)?.fields,
             _ => return None,
         };
 
         Some(fields)
+    }
+
+    /// The fields of a value or error, or of the variants of an enum, each
+    /// with its place, such as `Spot.y` or `Shape.Circle.radius`.
+    pub(super) fn named_fields(&self, named: &Resolved) -> Vec<(String, Type)> {
+        if named.kind == SymbolKind::Enum {
+            let mut fields = Vec::new();
+
+            for variant in self.variants_of(named) {
+                let owner = match &variant.error {
+                    Some(error) => error.name.clone(),
+                    None => format!("{}.{}", variant.declared_in.name, variant.name),
+                };
+
+                for field in variant.fields {
+                    let place = format!("{owner}.{}", field.name.name);
+                    fields.push((place, self.lower_type(&variant.scope, &field.ty)));
+                }
+            }
+
+            return fields;
+        }
+
+        let scope = self.scope_of(named);
+
+        (self.fields_of(named).unwrap_or(&[]).iter())
+            .map(|field| {
+                let place = format!("{}.{}", named.name, field.name.name);
+                (place, self.lower_type(&scope, &field.ty))
+            })
+            .collect()
     }
 
     /// The invariants of a value declared in its context, which every one

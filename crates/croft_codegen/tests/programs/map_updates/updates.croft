@@ -2,89 +2,78 @@
 // the key up once, in a map small enough to go through its keys and in one
 // large enough for a hash index: keys added and found, a lookup of another
 // key, a lookup in a fallback worked out only on `None`, two lookups of the
-// key, `contains`, `debug` around the lookup, an aggregate's own map, and a
-// key added to a full map.
-context Updates
+// key, `contains`, `debug` around the lookup, a map taken from a value's
+// field, and a key added to a full map.
+module updates
 
-import { Map } from Std.Collections
+import { Map } from std.collections
+import { print } from std.console
 
 error WrongAnswer
 
-identity TallyId for Tally: Int where Range(1, 9)
-
-aggregate Tally {
-  id: TallyId
-  marks: Map<Int, Int> where Length(0, 64)
-
-  factory Open(id: TallyId) = Tally { id, marks: [:] }
-
-  command Mark(at: Int) = {
-    set marks = marks.set(at, marks.get(at).unwrap_or(0) + 1)
-  }
+struct Tally {
+  marks: Map<Int, Int> & Length(0, 64)
 }
 
-enum Failure {
-  include WrongAnswer
-  include Tally.Error
-}
-
-fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
   if ok {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-service Check {
-  calls { Console }
-
-  fn run(): Result<Unit, Failure> = {
-    let small: Map<String, Int> where Length(0, 8) = [:]
-    let words = ["a", "b", "c"]
-    let large: Map<Int, Int> where Length(0, 64) = [:]
-    let others: Map<Int, Int> where Length(0, 64) = [:]
-    let seen: Map<Int, Bool> where Length(0, 64) = [:]
-    let tally = Tally.Open(id: 1)
-    loop (let i where Range(0, 99)) {
-      let word = words.get(i % 3).unwrap_or("?")
-      set small = small.set(word, small.get(word).unwrap_or(0) + 1)
-      set large = large.set(i % 40, large.get(i % 40).unwrap_or(0) + 1)
-      set others = others.set(i % 7, others.get(i % 5).unwrap_or(0) + 1)
-      set seen = seen.set(i % 50, seen.contains(i % 50))
-      set tally = issue Mark(at: i % 45) on tally
-    }
-    check(small.length() == 3 && small.get("a").unwrap_or(0) == 34 && small.get("c").unwrap_or(0) == 33)?
-    check(large.length() == 40 && large.get(19).unwrap_or(0) == 3 && large.get(20).unwrap_or(0) == 2)?
-    loop (let i where Range(0, 6)) {
-      Console.print("others {i} {others.get(i).unwrap_or(-1)}")
-    }
-    check(seen.length() == 50 && seen.get(0).unwrap_or(false) && seen.get(49).unwrap_or(false))?
-    check(tally.marks.get(9).unwrap_or(0) == 3 && tally.marks.get(10).unwrap_or(0) == 2)?
-
-    let fallbacks: Map<Int, Int> where Length(0, 64) = [1: 10]
-    set large = large.set(1, fallbacks.get(1).unwrap_or(large.get(1).unwrap_or(0)))
-    set large = large.set(2, fallbacks.get(2).unwrap_or(large.get(2).unwrap_or(0) + 100))
-    set large = large.set(70, fallbacks.get(70).unwrap_or(large.get(70).unwrap_or(7)))
-    check(large.get(1).unwrap_or(0) == 10 && large.get(2).unwrap_or(0) == 103)?
-    check(large.get(70).unwrap_or(0) == 7 && large.length() == 41)?
-
-    set small = small.set("b", small.get("b").unwrap_or(0) + small.get("b").unwrap_or(0) + 1)
-    set small = small.set("e", small.get("e").unwrap_or(0) + small.get("e").unwrap_or(0) + 1)
-    check(small.get("b").unwrap_or(0) == 67 && small.get("e").unwrap_or(0) == 1)?
-
-    set small = small.set("a", debug(small.get("a")).unwrap_or(0) + 1)
-    set small = small.set("f", debug(small.get("f")).unwrap_or(0) + 1)
-    check(small.get("a").unwrap_or(0) == 35 && small.get("f").unwrap_or(0) == 1)?
-    Console.print("counted {small.length()} {large.length()} {others.length()} {seen.length()}")
-    Ok(Unit)
+fn run(): Result<Unit, WrongAnswer> {
+  let mut small: Map<String, Int> & Length(0, 8) = [:]
+  let words = ["a", "b", "c"]
+  let mut large: Map<Int, Int> & Length(0, 64) = [:]
+  let mut others: Map<Int, Int> & Length(0, 64) = [:]
+  let mut seen: Map<Int, Bool> & Length(0, 64) = [:]
+  let mut tally = Tally { marks: [:] }
+  loop (let i: Int & Range(0, 99)) {
+    let word = words.get(i % 3).unwrap_or("?")
+    small = small.set(word, small.get(word).unwrap_or(0) + 1)
+    large = large.set(i % 40, large.get(i % 40).unwrap_or(0) + 1)
+    others = others.set(i % 7, others.get(i % 5).unwrap_or(0) + 1)
+    seen = seen.set(i % 50, seen.contains(i % 50))
+    tally = mark(tally, i % 45)
   }
-
-  fn overfill(): Result<Unit, Failure> = {
-    let small: Map<String, Int> where Length(0, 8) = [:]
-    loop (let i where Range(0, 8)) {
-      let word = i.to_string()
-      set small = small.set(word, small.get(word).unwrap_or(0) + 1)
-    }
-    Ok(Unit)
+  check(small.length() == 3 && small.get("a").unwrap_or(0) == 34 && small.get("c").unwrap_or(0) == 33)?
+  check(large.length() == 40 && large.get(19).unwrap_or(0) == 3 && large.get(20).unwrap_or(0) == 2)?
+  loop (let i: Int & Range(0, 6)) {
+    print("others {i} {others.get(i).unwrap_or(-1)}")
   }
+  check(seen.length() == 50 && seen.get(0).unwrap_or(false) && seen.get(49).unwrap_or(false))?
+  check(tally.marks.get(9).unwrap_or(0) == 3 && tally.marks.get(10).unwrap_or(0) == 2)?
+
+  let fallbacks: Map<Int, Int> & Length(0, 64) = [1: 10]
+  large = large.set(1, fallbacks.get(1).unwrap_or(large.get(1).unwrap_or(0)))
+  large = large.set(2, fallbacks.get(2).unwrap_or(large.get(2).unwrap_or(0) + 100))
+  large = large.set(70, fallbacks.get(70).unwrap_or(large.get(70).unwrap_or(7)))
+  check(large.get(1).unwrap_or(0) == 10 && large.get(2).unwrap_or(0) == 103)?
+  check(large.get(70).unwrap_or(0) == 7 && large.length() == 41)?
+
+  small = small.set("b", small.get("b").unwrap_or(0) + small.get("b").unwrap_or(0) + 1)
+  small = small.set("e", small.get("e").unwrap_or(0) + small.get("e").unwrap_or(0) + 1)
+  check(small.get("b").unwrap_or(0) == 67 && small.get("e").unwrap_or(0) == 1)?
+
+  small = small.set("a", debug(small.get("a")).unwrap_or(0) + 1)
+  small = small.set("f", debug(small.get("f")).unwrap_or(0) + 1)
+  check(small.get("a").unwrap_or(0) == 35 && small.get("f").unwrap_or(0) == 1)?
+  print("counted {small.length()} {large.length()} {others.length()} {seen.length()}")
+  Ok(Unit)
+}
+
+fn overfill(): Result<Unit, WrongAnswer> {
+  let mut small: Map<String, Int> & Length(0, 8) = [:]
+  loop (let i: Int & Range(0, 8)) {
+    let word = i.to_string()
+    small = small.set(word, small.get(word).unwrap_or(0) + 1)
+  }
+  Ok(Unit)
+}
+// The tally with one more mark at `at`.
+fn mark(tally: Tally, at: Int): Tally {
+  let mut marks: Map<Int, Int> & Length(0, 64) = tally.marks
+  marks = marks.set(at, marks.get(at).unwrap_or(0) + 1)
+  Tally { marks }
 }

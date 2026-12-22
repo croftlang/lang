@@ -17,7 +17,7 @@
 (type_identifier) @type
 
 ((type_identifier) @type.builtin
-  (#match? @type.builtin "^(Int|Float|Decimal|Bool|String|Bytes|Unit|Next|List|Map|Set|Option|Result)$"))
+  (#match? @type.builtin "^(Int|Float|Decimal|Bool|String|Bytes|Unit|Next|List|Map|Set|Channel|Option|Result)$"))
 
 (field_identifier) @property
 
@@ -25,7 +25,6 @@
 (named_argument name: (identifier) @property)
 
 (parameter name: (identifier) @variable.parameter)
-(parameter_constraint name: (identifier) @variable.parameter)
 (lambda_expression parameter: (identifier) @variable.parameter)
 (binding) @variable.parameter
 
@@ -33,16 +32,15 @@
 
 (function_declaration name: (identifier) @function)
 (constraint_declaration name: (identifier) @function)
-(policy_declaration name: (type_identifier) @function)
 (const_declaration name: (identifier) @constant)
 (enum_variant name: (identifier) @constructor)
+(enum_spread type: (path (identifier) @type .))
 
 ; Calls, constraints and patterns
 
 (call_expression function: (identifier) @function)
 (call_expression function: (field_expression field: (field_identifier) @function))
 (native_call function: (identifier) @function)
-(issue_expression command: (identifier) @function)
 
 ((identifier) @constructor
   (#match? @constructor "^(Some|None|Ok|Err)$"))
@@ -50,8 +48,9 @@
 (record_expression name: (identifier) @type)
 (record_expression name: (field_expression field: (field_identifier) @type))
 
-; In a path, `Room` in `Room.Error` is a type; the last segment of a
-; constraint or pattern is the constraint or variant itself.
+; In a path, `Direction` in `Direction.Up` is a type; the last segment of
+; a constraint or pattern is the constraint or variant itself. A module's
+; name, such as `snake` in `snake.Key`, is lowercase.
 ((path (identifier) @type)
   (#match? @type "^[A-Z]"))
 ((path (identifier) @constant)
@@ -81,64 +80,47 @@
 ; Keywords
 
 [
-  "context"
-  "domain"
-  "export"
+  "module"
   "import"
   "from"
   "as"
-  "value"
-  "entity"
-  "aggregate"
-  "identity"
+  "struct"
   "enum"
-  "include"
+  "error"
   "const"
   "constraint"
-  "signature"
   "invariant"
-  "error"
-  "event"
-  "command"
-  "factory"
-  "policy"
-  "when"
   "fn"
-  "service"
-  "translation"
-  "port"
-  "adapter"
-  "repository"
   "channel"
-  "for"
-  "contexts"
-  "uses"
-  "calls"
   "let"
-  "set"
+  "mut"
   "loop"
   "spawn"
-  "emit"
-  "issue"
-  "on"
   "if"
   "match"
-  "with"
-  "where"
-  "each"
   "native"
   "or"
 ] @keyword
 
 (break_expression) @keyword
 
+; Decorators: `@export`, `@extern`, `@io`, `@port`, `@task`, `@signature` and
+; `@adapter(snake.tile)`. The arguments are highlighted like any other code.
+(decorator "@" @attribute)
+(decorator name: (identifier) @attribute)
+
 ; Operators and punctuation
 
 [
   "||" "&&" "==" "!=" "<=" ">=" "<<" ">>"
   "+" "-" "*" "/" "%" "|" "^" "&" "!" "~"
-  "=" "->" "?"
+  "=" "->" "?" ".."
 ] @operator
+
+; `&` after a type adds a constraint, as in `Int & Range(0, 9)`. It's an
+; operator there too, so it reads the same as in a value.
+(constraints "&" @operator)
+(rest_pattern) @operator
 
 (binary_expression operator: ["<" ">"] @operator)
 

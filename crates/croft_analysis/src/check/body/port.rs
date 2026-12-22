@@ -1,4 +1,4 @@
-//! Calls on the ports and repositories a service uses.
+//! Calls on the ports a service uses.
 
 use croft_syntax::ast::{Argument, ExprKind, FunctionDecl, Identifier, Parameter};
 
@@ -27,6 +27,38 @@ fn argument_for<'e>(
 }
 
 impl<'c, 'a> BodyChecker<'c, 'a> {
+    /// The port a call written by its name, `prop(x)`, reaches when a local
+    /// of the same name, such as a pattern's `Some(prop)`, hides the port.
+    /// Calls to port functions are read as `prop.prop(x)` before bodies are
+    /// checked, so the local would otherwise be taken as the port. A call
+    /// by name reaches the port, as one reaches a function past a local of
+    /// the same name. Nothing for `prop.prop(x)` as written, or when no
+    /// local hides the port.
+    pub(super) fn port_called_by_name(
+        &self,
+        receiver: &croft_syntax::ast::Expr,
+        method: &Identifier,
+    ) -> Option<Type> {
+        let ExprKind::Name(name) = &receiver.kind else {
+            return None;
+        };
+
+        if receiver.span != method.span || *name != method.name {
+            return None;
+        }
+
+        let innermost = self.local(name)?;
+
+        if matches!(innermost.ty, Type::Port(_) | Type::Channel(_)) {
+            return None;
+        }
+
+        (self.locals.iter().rev())
+            .filter_map(|scope| scope.get(name))
+            .find(|local| matches!(local.ty, Type::Port(_)))
+            .map(|local| local.ty.clone())
+    }
+
     /// A call to a port operation, checked against its signature, and its
     /// known arguments against its parameters' constraints and contract.
     pub(super) fn port_operation(
@@ -69,9 +101,16 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
         let names: Vec<&Identifier> = declared.iter().map(|p| &p.name).collect();
 
+        // A port function is a port with itself as its one operation, and
+        // it's called by its own name.
+        let callee = match port.name == method.name {
+            true => method.name.clone(),
+            false => format!("{}.{}", port.name, method.name),
+        };
+
         let owner = Resolved {
             context: port.context.clone(),
-            name: format!("{}.{}", port.name, method.name),
+            name: callee.clone(),
             kind: SymbolKind::Operation,
         };
 
@@ -79,9 +118,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         self.note_argument_names(arguments, &names, &parameters, owner, kind);
 
         let constraints = Self::parameter_constraints(declared);
-        let callee = format!("{}.{}", port.name, method.name);
         self.check_known_arguments(arguments, &constraints, &scope, &callee);
-        self.check_known_contract(operation, &scope, arguments, &callee, method.span);
         self.note_result_length(port, operation, arguments, &callee);
 
         let result = (operation.return_type.as_ref())
@@ -140,53 +177,5 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         let lengths = &mut self.checker.facts.result_lengths;
         let most = lengths.entry(key).or_insert(asked);
         *most = (*most).max(asked);
-    }
-
-    /// A repository gives the operations it declares, or `find(id)` and
-    /// `save(aggregate)` when it declares none.
-    pub(super) fn repository_operation(
-        &mut self,
-        repository: &Resolved,
-        method: &Identifier,
-        arguments: &[Argument],
-    ) -> Type {
-        let operations = self.checker.operations_of(repository);
-
-        let Some(operation) = operations.iter().find(|op| op.name == method.name) else {
-            let names: Vec<String> = operations
-                .iter()
-                .map(|op| format!("`{}`", op.name))
-                .collect();
-
-            let message = format!(
-                "repository `{}` has no operation `{}`; it has {}",
-                repository.name,
-                method.name,
-                names.join(", ")
-            );
-
-            self.error(message, method.span);
-            return Type::Unknown;
-        };
-
-        let parameters: Vec<(String, Type)> = (operation.parameters.iter())
-            .map(|(name, ty, _)| (name.clone(), ty.clone()))
-            .collect();
-
-        self.check_arguments(arguments, &parameters, &method.name, method.span, false);
-
-        let scope = self.checker.scope_of(repository);
-
-        let declared = (scope.context.repositories.iter())
-            .find(|r| r.name.name == repository.name)
-            .and_then(|r| r.operations.as_ref())
-            .and_then(|ops| ops.iter().find(|op| op.name.name == method.name))
-            .map(|op| op.name.span);
-
-        let result = operation.result.clone();
-        let receiver = Type::Repository(repository.clone());
-        self.note_member(method, &receiver, &result, MemberKind::Operation, declared);
-
-        result
     }
 }

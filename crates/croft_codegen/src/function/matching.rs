@@ -1,7 +1,8 @@
 //! `match`, written as a chain of `if`s so a `break` inside an arm still
 //! ends the loop around it. A last arm of `_` is the final `else`. A
 //! pattern inside another's brackets or braces adds its own test with `&&`.
-//! A whole number is tested with `==`.
+//! A whole number is tested with `==`, and a struct only by the patterns
+//! for its fields.
 
 use croft_analysis::symbols::SymbolKind;
 use croft_analysis::Type;
@@ -10,7 +11,7 @@ use croft_syntax::ast::{Expr, MatchArm, Pattern};
 use super::range::c_number;
 use super::Writer;
 use crate::names::{c_field, c_member_name, c_name, error_code};
-use crate::types::bounds::is_string;
+use crate::types::bounds::{is_string, list_item};
 
 /// A name a pattern binds, the C it refers to and its type.
 struct Binding {
@@ -67,6 +68,57 @@ impl<'g, 'a> Writer<'g, 'a> {
             Type::Option(item) => Type::option(self.room_for_literals_in(item, longest)),
             ty => self.room_for_literals_in(ty, longest),
         }
+    }
+
+    /// `item`, the type of each of `items`, with room for the string
+    /// literals in them, those written in list and map literals among them
+    /// included: `[["a line of 40 characters"]]` has room for 40 in its
+    /// inner list's strings. Lists keep the room `item` gives them.
+    pub(super) fn room_for_items<'e>(
+        &self,
+        items: impl Iterator<Item = &'e Expr> + Clone,
+        item: &Type,
+    ) -> Type {
+        let room = self.room_for_literals(items.clone(), item);
+
+        items.fold(room, |room, value| self.room_for_parts(value, &room))
+    }
+
+    /// `ty`, the type of `value`, with room for the string literals in it
+    /// when it's a list or map literal. Any other value keeps `ty`.
+    fn room_for_parts(&self, value: &Expr, ty: &Type) -> Type {
+        match (&value.kind, ty) {
+            (croft_syntax::ast::ExprKind::List(items), _) => match list_item(ty) {
+                Some(item) => {
+                    let room = self.room_for_items(items.iter(), item);
+
+                    match &room == item {
+                        true => ty.clone(),
+                        false => self.gen.list_with_room(room, self.gen.capacity(ty)),
+                    }
+                }
+                None => ty.clone(),
+            },
+            (croft_syntax::ast::ExprKind::Map(entries), Type::Map(key, item)) => {
+                let (keys, values) = self.room_for_entries(entries, key, item);
+                Type::map(keys, values)
+            }
+            _ => ty.clone(),
+        }
+    }
+
+    /// The types of the keys and values of a map literal's `entries`, `key`
+    /// and `value`, with room for the string literals in them.
+    pub(super) fn room_for_entries(
+        &self,
+        entries: &[(Expr, Expr)],
+        key: &Type,
+        value: &Type,
+    ) -> (Type, Type) {
+        (
+            self.room_for_items(entries.iter().map(|(k, _)| k), key),
+            self.room_for_items(entries.iter().map(|(_, v)| v), value),
+        )
     }
 
     /// `ty` with room for a literal of `longest` characters, when it's a
@@ -234,12 +286,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         match ty {
             Type::Option(_) => ["Some", "None"].contains(&name),
             Type::Result(..) => ["Ok", "Err"].contains(&name),
-            Type::Named(owner)
-                if matches!(
-                    owner.kind,
-                    SymbolKind::Enum | SymbolKind::ErrorSet | SymbolKind::Error
-                ) =>
-            {
+            Type::Named(owner) if matches!(owner.kind, SymbolKind::Enum | SymbolKind::Error) => {
                 self.gen.variants(owner).iter().any(|v| v.name == name)
             }
             _ => false,
@@ -276,6 +323,19 @@ impl<'g, 'a> Writer<'g, 'a> {
                     (**error).clone(),
                 )],
             ),
+            // A struct is matched on its fields alone.
+            Type::Named(owner) if owner.kind == SymbolKind::Value => {
+                let owner = owner.clone();
+
+                let fields = (self.field_types(&owner).into_iter())
+                    .map(|(f, t)| {
+                        let c = self.read_field(Some(&owner), subject, &f);
+                        (f, c, t)
+                    })
+                    .collect();
+
+                ("1".to_string(), fields)
+            }
             Type::Named(owner) => {
                 let variants = self.gen.variants(owner);
 

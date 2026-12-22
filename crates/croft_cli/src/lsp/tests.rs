@@ -1,18 +1,18 @@
-//! The server's answers for the logistics fixture, as an editor would ask.
+//! The server's answers for the snake fixture, as an editor would ask.
 
 use std::path::{Path, PathBuf};
 
 use super::lookup::{self, Found};
 use super::session::{ProjectState, Session};
 
-/// The folder of the logistics fixture.
-fn logistics() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/logistics")
+/// The folder of the snake fixture.
+fn snake() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/snake")
 }
 
-/// Checks the logistics fixture with `file` changed to `text` when given.
+/// Checks the snake fixture with `file` changed to `text` when given.
 fn checked(file: &str, text: Option<&str>) -> (Session, PathBuf) {
-    let root = logistics().canonicalize().expect("the example exists");
+    let root = snake().canonicalize().expect("the example exists");
     let path = root.join(file);
     let mut session = Session::new(Some(root));
 
@@ -41,63 +41,72 @@ fn found_at<'a>(state: &'a ProjectState, path: &Path, line: &str, word: &str) ->
 }
 
 #[test]
-fn hover_shows_a_commands_signature_and_doc() {
-    let (session, path) = checked("shipping/booking.croft", None);
+fn hover_shows_a_functions_signature_and_doc() {
+    let (session, path) = checked("snake/game.croft", None);
     let state = session.project_for(&path).expect("checked");
-    let found = found_at(state, &path, "issue AssignToRoute", "AssignToRoute")
-        .expect("AssignToRoute is found");
+    let found =
+        found_at(state, &path, "let moved = move(game.snake)?", "move(").expect("move is found");
     let hover = lookup::hover(state, &found).expect("a hover");
 
     assert!(
-        hover.contains("command AssignToRoute(chosen: Itinerary)"),
+        hover.contains("fn move(snake: Snake): Result<Snake, Crash>"),
         "{hover}"
     );
 
-    assert!(hover.contains("Plans the cargo's legs"), "{hover}");
+    assert!(hover.contains("Moves the snake one cell"), "{hover}");
 
     let (span, _) = lookup::definition(state, &found).expect("a definition");
     let file = state.file(span.source).expect("a project file");
-    assert!(file.path.ends_with("shipping/cargo/commands.croft"));
+    assert!(file.path.ends_with("snake/snake.croft"));
 }
 
 #[test]
 fn a_called_port_goes_to_its_port() {
-    let (session, path) = checked("shipping/booking.croft", None);
+    let (session, path) = checked("snake/play.croft", None);
     let state = session.project_for(&path).expect("checked");
-    let found = found_at(state, &path, "Clock.today()", "Clock").expect("Clock is found");
+    let found = found_at(state, &path, "let key = pressed()", "pressed").expect("pressed is found");
     let (span, _) = lookup::definition(state, &found).expect("a definition");
     let file = state.file(span.source).expect("a project file");
-    assert!(file.path.ends_with("shipping/ports.croft"));
+    assert!(file.path.ends_with("snake/ports.croft"));
 }
 
 #[test]
-fn a_service_shows_what_it_exports() {
-    let (session, path) = checked("shipping/booking.croft", None);
+fn an_io_function_shows_its_decorator() {
+    let (session, path) = checked("snake/play.croft", None);
     let state = session.project_for(&path).expect("checked");
-    let hover = hover_at(state, &path, "service Handling", "Handling");
-    assert!(
-        hover.starts_with(
-            "```croft\nservice Handling {\n  export { register_reports }\n  fn register_reports("
-        ),
-        "{hover}"
-    );
+    let hover = hover_at(state, &path, "fn draw(game: Game)", "draw");
+    assert!(hover.starts_with("```croft\n@io\nfn draw"), "{hover}");
 
-    let hover = hover_at(state, &path, "Some(report) ->", "register");
-    assert!(hover.contains("fn register("), "{hover}");
+    let hover = hover_at(state, &path, "game = with_food(game)", "with_food");
+    assert!(hover.contains("fn with_food("), "{hover}");
+}
+
+/// An `@extern` function shows its decorator, since it says C outside the
+/// program calls it, while `@export` is left out.
+#[test]
+fn an_extern_function_shows_its_decorator() {
+    let worker = "module worker\n\n@export\n@extern\nfn add(a: Int, b: Int): Int {\n  a + b\n}\n\nfn main() {\n  let sum = add(1, 2)\n}\n";
+
+    let (session, folder) = scratch("extern", &[("worker.croft", worker)]);
+    let path = folder.0.join("worker.croft");
+    let state = session.project_for(&path).expect("checked");
+
+    let hover = hover_at(state, &path, "  let sum = add(1, 2)", "add");
+    assert!(hover.starts_with("```croft\n@extern\nfn add("), "{hover}");
 }
 
 #[test]
-fn a_name_a_service_exports_goes_to_its_operation() {
-    let (session, path) = checked("shipping/booking.croft", None);
+fn a_function_goes_to_itself() {
+    let (session, path) = checked("snake/play.croft", None);
     let state = session.project_for(&path).expect("checked");
-    let line = "export { register_reports }";
+    let line = "fn main() {";
 
-    let hover = hover_at(state, &path, line, "register_reports");
-    assert!(hover.contains("fn register_reports()"), "{hover}");
+    let hover = hover_at(state, &path, line, "main");
+    assert!(hover.contains("fn main()"), "{hover}");
 
-    let found = found_at(state, &path, line, "register_reports").expect("found");
+    let found = found_at(state, &path, line, "main").expect("found");
     let (span, _) = lookup::definition(state, &found).expect("a definition");
-    assert_eq!(span.line, path_line(&path, "fn register_reports("));
+    assert_eq!(span.line, path_line(&path, "fn main("));
 }
 
 /// The line, counted from 1, of the first line of `path` that contains `text`.
@@ -109,7 +118,7 @@ fn path_line(path: &Path, text: &str) -> u32 {
 
 #[test]
 fn a_file_that_stops_parsing_keeps_its_last_tree() {
-    let (mut session, path) = checked("shipping/booking.croft", None);
+    let (mut session, path) = checked("snake/play.croft", None);
     let broken = std::fs::read_to_string(&path).unwrap() + "\nfn broken(";
     session.open(path.clone(), broken);
     session.refresh(&path).expect("the project loads");
@@ -117,17 +126,17 @@ fn a_file_that_stops_parsing_keeps_its_last_tree() {
     let state = session.project_for(&path).expect("checked");
     assert_eq!(state.diagnostics.len(), 1, "only the syntax error");
 
-    let found = found_at(state, &path, "Some(report) ->", "register");
-    assert!(found.is_some(), "register is still found");
+    let found = found_at(state, &path, "game = with_food(game)", "with_food");
+    assert!(found.is_some(), "with_food is still found");
 }
 
 #[test]
 fn errors_point_at_the_file_they_are_in() {
-    let original = std::fs::read_to_string(logistics().join("shipping/booking.croft")).unwrap();
-    let text = original.replace("Cargos.save(routed)?", "Cargos.save(rotued)?");
-    let (session, path) = checked("shipping/booking.croft", Some(&text));
+    let original = std::fs::read_to_string(snake().join("snake/play.croft")).unwrap();
+    let text = original.replace("steer_by(game, key)", "steer_by(gaem, key)");
+    let (session, path) = checked("snake/play.croft", Some(&text));
     let state = session.project_for(&path).expect("checked");
-    let file = state.file_at(&path).expect("booking.croft is checked");
+    let file = state.file_at(&path).expect("play.croft is checked");
 
     let messages: Vec<_> = state
         .diagnostics
@@ -136,64 +145,7 @@ fn errors_point_at_the_file_they_are_in() {
         .map(|d| d.message.as_str())
         .collect();
 
-    assert_eq!(messages, ["can't find `rotued` here"]);
-}
-
-/// A project whose `croft.toml` names `site.croft` as its `domain`, which
-/// lists only `Greeter`, with a sample program beside it in `samples`,
-/// written to a fresh folder.
-fn project_with_samples() -> PathBuf {
-    let folder = std::env::temp_dir().join(format!("croft_lsp_domain_{}", std::process::id()));
-    std::fs::remove_dir_all(&folder).ok();
-
-    let files = [
-        ("croft.toml", "[package]\nname = \"site\"\ndomain = \"site.croft\"\n\n[target.desktop]\n"),
-        ("site.croft", "domain Application {\n  contexts { Greeter }\n} = {\n}\n"),
-        ("app/greeter.croft", "context Greeter {\n  fn one(): Int = 1\n}\n"),
-        ("samples/showcase.croft", "context Sample {\n  fn two(): Int = 2\n}\n\ndomain Showcase {\n  contexts { Sample }\n} = {\n}\n"),
-    ];
-
-    for (path, text) in files {
-        let path = folder.join(path);
-        std::fs::create_dir_all(path.parent().expect("a folder")).unwrap();
-        std::fs::write(path, text).unwrap();
-    }
-
-    folder.canonicalize().expect("written")
-}
-
-#[test]
-fn a_file_outside_the_domains_program_is_checked_on_its_own() {
-    let root = project_with_samples();
-    let greeter = root.join("app/greeter.croft");
-    let sample = root.join("samples/showcase.croft");
-    let mut session = Session::new(Some(root.clone()));
-
-    // Open in the editor, the sample isn't pulled into the project.
-    session.open(sample.clone(), std::fs::read_to_string(&sample).unwrap());
-
-    assert_eq!(session.refresh(&greeter).expect("the project loads"), root);
-    assert_eq!(
-        session.project_for(&greeter).expect("checked").diagnostics,
-        []
-    );
-
-    assert_eq!(session.refresh(&sample).expect("the sample loads"), sample);
-    assert_eq!(
-        session.project_for(&sample).expect("checked").diagnostics,
-        []
-    );
-
-    // A new file declaring a context the domain lists joins the program.
-    let unsaved = root.join("app/later.croft");
-    session.open(
-        unsaved.clone(),
-        "context Greeter {\n  fn three(): Int = 3\n}\n".to_string(),
-    );
-
-    assert_eq!(session.project_key(&unsaved), root);
-
-    std::fs::remove_dir_all(root).ok();
+    assert_eq!(messages, ["can't find `gaem` here"]);
 }
 
 /// The hover text for the first `word` on the first line containing `line`.
@@ -215,96 +167,61 @@ fn definition_file(state: &ProjectState, path: &Path, line: &str, word: &str) ->
 
 #[test]
 fn fields_and_operations_after_a_dot() {
-    let (session, path) = checked("shipping/booking.croft", None);
+    let (session, path) = checked("snake/play.croft", None);
     let state = session.project_for(&path).expect("checked");
-    let line = "Console.print(transport_text(cargo.delivery))";
-    let hover = hover_at(state, &path, line, "delivery");
-    assert!(hover.contains("delivery: Delivery"), "{hover}");
+    let line = "over(\"Stopped\", game.score)";
+    let hover = hover_at(state, &path, line, "score)");
+    assert!(hover.contains("score: Int"), "{hover}");
 
-    assert!(
-        hover.contains("*A field of `Cargo` in `Shipping`*"),
-        "{hover}"
-    );
+    assert!(hover.contains("*A field of `Game` in `snake`*"), "{hover}");
 
-    let file = definition_file(state, &path, line, "delivery");
-    assert!(file.ends_with("shipping/cargo/cargo.croft"), "{file:?}");
+    let file = definition_file(state, &path, line, "score)");
+    assert!(file.ends_with("snake/game.croft"), "{file:?}");
 
-    let line = "completed_on: Clock.today()";
-    let hover = hover_at(state, &path, line, "today");
-    assert!(hover.contains("fn today("), "{hover}");
-    assert!(hover.contains("*An operation of `Clock`"), "{hover}");
+    let line = "let key = pressed()";
+    let hover = hover_at(state, &path, line, "pressed");
+    assert!(hover.contains("fn pressed("), "{hover}");
+    assert!(hover.contains("*A port in `snake`"), "{hover}");
 
-    let file = definition_file(state, &path, line, "today");
-    assert!(file.ends_with("shipping/ports.croft"), "{file:?}");
-
-    // `find` is the repository's own, with nowhere to go.
-    let hover = hover_at(
-        state,
-        &path,
-        "let cargo = Cargos.find(tracking_id)?",
-        "find",
-    );
-
-    assert!(hover.contains("fn find(…): Result<Cargo,"), "{hover}");
+    let file = definition_file(state, &path, line, "pressed");
+    assert!(file.ends_with("snake/ports.croft"), "{file:?}");
 }
 
 #[test]
-fn an_aggregate_is_shown_with_what_it_holds() {
-    let (session, path) = checked("shipping/booking.croft", None);
+fn a_value_is_shown_with_what_it_holds() {
+    let (session, path) = checked("snake/play.croft", None);
     let state = session.project_for(&path).expect("checked");
-    let line = "let cargo = Cargo.Book(tracking_id: SAMPLE_CARGO, route: route)?";
-    let hover = hover_at(state, &path, line, "Cargo");
+    let hover = hover_at(state, &path, "fn with_food(game: Game)", "Game)");
 
-    assert!(
-        hover.starts_with("```croft\naggregate Cargo {\n"),
-        "{hover}"
-    );
-
-    assert!(hover.contains("\n  delivery: Delivery\n"), "{hover}");
-
-    // Commands are written in another file, and shown without their bodies.
-    assert!(
-        hover.contains("\n  command AssignToRoute(chosen: Itinerary)\n"),
-        "{hover}"
-    );
-
-    assert!(!hover.contains("set itinerary"), "{hover}");
-
-    // Factories come before commands, also without their bodies.
-    assert!(
-        hover.contains("\n  factory Book(tracking_id: TrackingId, route: RouteSpecification)\n"),
-        "{hover}"
-    );
-
-    assert!(!hover.contains("misdirected: false"), "{hover}");
+    assert!(hover.starts_with("```croft\nstruct Game {\n"), "{hover}");
+    assert!(hover.contains("\n  snake: Snake\n"), "{hover}");
 }
 
 #[test]
 fn a_field_where_it_is_declared() {
-    let path = logistics()
-        .canonicalize()
-        .unwrap()
-        .join("shipping/cargo/cargo.croft");
+    let path = snake().canonicalize().unwrap().join("snake/game.croft");
 
-    let (session, _) = checked("shipping/cargo/cargo.croft", None);
+    let (session, _) = checked("snake/game.croft", None);
     let state = session.project_for(&path).expect("checked");
-    let hover = hover_at(state, &path, "delivery: Delivery", "delivery");
+    let hover = hover_at(state, &path, "score: Int &", "score");
 
-    assert!(
-        hover.contains("*A field of `Cargo` in `Shipping`*"),
-        "{hover}"
-    );
+    assert!(hover.contains("*A field of `Game` in `snake`*"), "{hover}");
 }
 
 #[test]
 fn a_standard_declaration_opens_a_file_of_its_own() {
-    let (session, path) = checked("shipping/booking.croft", None);
+    let (session, path) = checked("snake/play.croft", None);
     let state = session.project_for(&path).expect("checked");
-    let file = definition_file(state, &path, "include StorageError", "StorageError");
-    assert!(file.ends_with("Std.Storage.croft"), "{file:?}");
+    let file = definition_file(
+        state,
+        &path,
+        "import { between } from std.random",
+        "between",
+    );
+    assert!(file.ends_with("std.random.croft"), "{file:?}");
 
     let text = std::fs::read_to_string(&file).expect("the file is written");
-    assert!(text.contains("port Storage"));
+    assert!(text.contains("fn between("));
     assert!(super::standard::source_at(&file).is_some());
 }
 
@@ -315,9 +232,14 @@ fn a_standard_declaration_opens_a_file_of_its_own() {
 fn the_standard_files_are_in_a_private_folder() {
     use std::os::unix::fs::{MetadataExt, PermissionsExt};
 
-    let (session, path) = checked("shipping/booking.croft", None);
+    let (session, path) = checked("snake/play.croft", None);
     let state = session.project_for(&path).expect("checked");
-    let file = definition_file(state, &path, "include StorageError", "StorageError");
+    let file = definition_file(
+        state,
+        &path,
+        "import { between } from std.random",
+        "between",
+    );
     let folder = file.parent().expect("a folder");
     let metadata = std::fs::symlink_metadata(folder).expect("the folder is there");
 
@@ -331,17 +253,18 @@ fn the_standard_files_are_in_a_private_folder() {
     assert_ne!(folder, shared);
 }
 
-/// What is offered at the end of `typed`, written on a new line after `after`.
-fn completions(after: &str, typed: &str) -> Vec<String> {
-    let original = std::fs::read_to_string(logistics().join("shipping/booking.croft")).unwrap();
+/// What is offered at the end of `typed`, written on a new line after
+/// `after` in `file`.
+fn completions_in(file: &str, after: &str, typed: &str) -> Vec<String> {
+    let original = std::fs::read_to_string(snake().join(file)).unwrap();
     let text = original.replacen(after, &format!("{after}\n    {typed}"), 1);
     // The file parsed when it was opened, before the typing began.
-    let (mut session, path) = checked("shipping/booking.croft", None);
+    let (mut session, path) = checked(file, None);
     session.open(path.clone(), text.clone());
     session.refresh(&path).expect("the project loads");
 
     let state = session.project_for(&path).expect("checked");
-    let file = state.file_at(&path).expect("booking.croft is checked");
+    let checked_file = state.file_at(&path).expect("the file is checked");
 
     let index = text
         .lines()
@@ -350,67 +273,56 @@ fn completions(after: &str, typed: &str) -> Vec<String> {
 
     let column = typed.chars().count() as u32 + 5;
 
-    super::completion::complete(state, file.id, &text, index as u32 + 1, column)
+    super::completion::complete(state, checked_file.id, &text, index as u32 + 1, column)
         .into_iter()
         .map(|item| item.label)
         .collect()
 }
 
-/// Another service is offered only the operations a service exports, while
-/// the service's own operations see them all.
-#[test]
-fn offers_only_the_operations_a_service_exports() {
-    let offered = completions("Console.print(transport_text(cargo.delivery))", "Handling.");
-    assert_eq!(offered, ["register_reports"]);
+/// What is offered at the end of `typed`, written on a new line after
+/// `after` in the game loop.
+fn completions(after: &str, typed: &str) -> Vec<String> {
+    completions_in("snake/play.croft", after, typed)
+}
 
-    let offered = completions("let cargo = Cargos.find(report.tracking_id)?", "Handling.");
-    let mut offered = offered;
-    offered.sort();
-    assert_eq!(offered, ["register", "register_reports"]);
+/// Another module is offered only what a module exports.
+#[test]
+fn offers_only_what_a_module_exports() {
+    let offered = completions_in(
+        "platform/fixed_random.croft",
+        "let next = numbers.first().unwrap_or(low)",
+        "snake.",
+    );
+
+    for name in ["clear", "pressed", "Key", "Tile"] {
+        assert!(offered.iter().any(|o| o == name), "{name} in {offered:?}");
+    }
+
+    assert!(!offered.iter().any(|o| o == "with_food"), "{offered:?}");
 }
 
 #[test]
 fn completes_what_comes_after_a_dot() {
-    let after = "Console.print(transport_text(cargo.delivery))";
-    let offered = completions(after, "cargo.");
+    let after = "let key = pressed()";
+    let offered = completions(after, "game.");
 
-    for name in ["route", "itinerary", "delivery"] {
+    for name in ["snake", "food", "score"] {
         assert!(offered.iter().any(|o| o == name), "{name} in {offered:?}");
     }
 
-    let offered = completions(after, "cargo.route.dest");
-    assert!(offered.iter().any(|o| o == "destination"), "{offered:?}");
+    let offered = completions(after, "game.snake.hea");
+    assert!(offered.iter().any(|o| o == "heading"), "{offered:?}");
 
-    let offered = completions(after, "Cargos.");
-    assert_eq!(offered, ["find", "save"]);
-
-    let offered = completions(after, "Console.");
-    assert!(offered.iter().any(|o| o == "print"), "{offered:?}");
-
-    let offered = completions(after, "HandlingType.");
-    assert_eq!(offered, ["Receive", "Load", "Unload", "Claim"]);
-
-    let offered = completions(after, "Cargo.");
-
-    for name in ["AssignToRoute", "RecordHandling", "NotFound"] {
-        assert!(offered.iter().any(|o| o == name), "{name} in {offered:?}");
-    }
+    let offered = completions(after, "Key.");
+    assert_eq!(offered, ["Nothing", "Up", "Down", "Left", "Right", "Quit"]);
 }
 
 #[test]
 fn completes_names_in_scope() {
-    let offered = completions("Console.print(transport_text(cargo.delivery))", "ca");
+    let offered = completions("let key = pressed()", "ga");
 
     for name in [
-        "cargo",
-        "Cargos",
-        "tracking_id",
-        "Console",
-        "transport_text",
-        "Cargo",
-        "let",
-        "match",
-        "Some",
+        "game", "key", "pressed", "over", "new_game", "Game", "let", "match", "Some",
     ] {
         assert!(offered.iter().any(|o| o == name), "{name} in {offered:?}");
     }
@@ -418,124 +330,71 @@ fn completes_names_in_scope() {
 
 #[test]
 fn offers_only_the_words_the_parser_reads() {
-    let offered = completions("Console.print(transport_text(cargo.delivery))", "");
+    let offered = completions("let key = pressed()", "");
 
-    for word in [
-        "from", "as", "on", "for", "in", "when", "include", "contexts", "uses",
-    ] {
+    for word in ["from", "as", "for", "in", "when", "error", "channel"] {
         assert!(offered.iter().any(|o| o == word), "{word} in {offered:?}");
     }
 
-    for word in ["start", "target", "private"] {
+    for word in [
+        "domain", "target", "private", "on", "contexts", "uses", "include",
+    ] {
         assert!(!offered.iter().any(|o| o == word), "{word} in {offered:?}");
     }
 }
 
 #[test]
 fn a_context_shows_what_it_exports_and_goes_to_its_declaration() {
-    let (session, path) = checked("logistics.croft", None);
+    let (session, path) = checked("platform/text_screen.croft", None);
     let state = session.project_for(&path).expect("checked");
+    let line = "import { Tile } from snake";
 
-    let hover = hover_at(state, &path, "from Shipping", "Shipping");
-    assert!(
-        hover.starts_with("```croft\ncontext Shipping {\n"),
-        "{hover}"
-    );
-    assert!(hover.contains("Booking"), "{hover}");
-    assert!(hover.contains("*A context*"), "{hover}");
-    assert!(
-        hover.contains("Shipping: booking cargo, routing it"),
-        "{hover}"
-    );
+    let hover = hover_at(state, &path, line, "snake");
+    assert!(hover.starts_with("```croft\nmodule snake\n"), "{hover}");
+    assert!(hover.contains("Game"), "{hover}");
+    assert!(hover.contains("*A module*"), "{hover}");
 
-    let hover = hover_at(state, &path, "Shipping uses Routing", "Routing");
-    assert!(hover.contains("context Routing"), "{hover}");
-    assert!(hover.contains("Used by `Shipping`"), "{hover}");
-
-    let file = definition_file(state, &path, "from Shipping", "Shipping");
-    assert!(file.starts_with(logistics().canonicalize().unwrap().join("shipping")));
+    let file = definition_file(state, &path, line, "snake");
+    assert!(file.starts_with(snake().canonicalize().unwrap().join("snake")));
 }
 
 #[test]
 fn a_built_in_port_is_shown_as_if_declared() {
-    let text = std::fs::read_to_string(logistics().join("logistics.croft")).unwrap();
+    let text = std::fs::read_to_string(snake().join("snake/play.croft")).unwrap();
 
     let text = text
         .replace(
-            "} from Shipping\n",
-            "} from Shipping\n\n  calls { Console }\n",
+            "import { between } from std.random\n",
+            "import { between } from std.random\nimport { print } from std.console\n",
         )
-        .replace(
-            "  Tracking.track(SAMPLE_CARGO)?\n",
-            "  Tracking.track(SAMPLE_CARGO)?\n  Console.print(\"done\")\n",
-        );
+        .replace("  show()\n", "  show()\n  print(\"done\")\n");
 
-    let (session, path) = checked("logistics.croft", Some(&text));
+    let (session, path) = checked("snake/play.croft", Some(&text));
     let state = session.project_for(&path).expect("checked");
 
-    let hover = hover_at(state, &path, "calls { Console }", "Console");
+    let line = "import { print } from std.console";
+    let hover = hover_at(state, &path, line, "print");
 
-    assert!(
-        hover.contains(
-            "port Console {\n  fn print(text: String): Unit\n  \
-             fn write(text: String): Unit\n  \
-             fn write_bytes(bytes: Bytes): Unit\n  \
-             fn print_error(text: String): Unit\n  \
-             fn read_line(): Option<String>\n}"
-        ),
-        "{hover}"
-    );
-
-    assert!(
-        hover.contains("Text to and from whoever runs the program."),
-        "{hover}"
-    );
-    assert!(hover.contains("in `Std.Console`*"), "{hover}");
-
-    let file = definition_file(state, &path, "calls { Console }", "Console");
-    assert!(file.ends_with("Std.Console.croft"), "{}", file.display());
-
-    let hover = hover_at(state, &path, "Console.print", "print");
     assert!(hover.contains("fn print(text: String): Unit"), "{hover}");
     assert!(
-        hover.contains("Prints the text and starts a new line."),
+        hover.contains("Prints the text to whoever runs the program and starts a new line."),
         "{hover}"
     );
+    assert!(hover.contains("in `std.console`*"), "{hover}");
 
-    let hover = hover_at(state, &path, "Console.print", "Console");
-    assert!(
-        hover.contains("Text to and from whoever runs the program."),
-        "{hover}"
-    );
-}
+    let file = definition_file(state, &path, line, "print");
+    assert!(file.ends_with("std.console.croft"), "{}", file.display());
 
-#[test]
-fn a_domain_is_shown_as_the_domain() {
-    let (session, path) = checked("logistics.croft", None);
-    let state = session.project_for(&path).expect("checked");
-    let hover = hover_at(state, &path, "domain Logistics", "Logistics");
-
-    assert!(
-        hover
-            .starts_with("```croft\ndomain Logistics {\n  contexts {\n    Shipping uses Routing\n"),
-        "{hover}"
-    );
-
-    assert!(hover.contains("  import { Booking,"), "{hover}");
-    assert!(
-        hover.contains("A shipping company's cargo system"),
-        "{hover}"
-    );
-    assert!(hover.contains("*The domain*"), "{hover}");
-    assert!(!hover.contains("service"), "{hover}");
+    let hover = hover_at(state, &path, "print(\"done\")", "print");
+    assert!(hover.contains("fn print(text: String): Unit"), "{hover}");
 }
 
 #[test]
 fn a_built_in_constraint_or_function_says_what_it_does() {
-    let (session, path) = checked("routing/routing.croft", None);
+    let (session, path) = checked("snake/snake.croft", None);
     let state = session.project_for(&path).expect("checked");
 
-    let hover = hover_at(state, &path, "voyage: String where Length(4)", "Length");
+    let hover = hover_at(state, &path, "body: List<Position> & Length", "Length");
     assert!(
         hover.contains("constraint Length(items: String or List<T>, low: Int, high: Int)"),
         "{hover}"
@@ -546,30 +405,28 @@ fn a_built_in_constraint_or_function_says_what_it_does() {
     );
     assert!(hover.contains("*Built in: it needs no import*"), "{hover}");
 
-    let hover = hover_at(
-        state,
-        &path,
-        "departs: Int where Range(0, MAX_DAY)",
-        "Range",
-    );
+    let hover = hover_at(state, &path, "growing: Int & Range(0, 9)", "Range");
     assert!(
         hover.contains("constraint Range(number: Number, low: Number, high: Number)"),
         "{hover}"
     );
 
-    let hover = hover_at(state, &path, "-> Some(Path", "Some(Path");
+    let (session, path) = checked("snake/grid.croft", None);
+    let state = session.project_for(&path).expect("checked");
+
+    let hover = hover_at(state, &path, "Some(Position { column, row })", "Some");
     assert!(hover.contains("fn Some(value: T): Option<T>"), "{hover}");
 
-    let found = found_at(state, &path, "departs: Int where Range", "Range").expect("found");
+    let found = found_at(state, &path, "column: Int & Range", "Range").expect("found");
     assert!(lookup::definition(state, &found).is_none());
 }
 
 #[test]
 fn a_core_type_says_what_it_is() {
-    let (session, path) = checked("routing/routing.croft", None);
+    let (session, path) = checked("snake/ports.croft", None);
     let state = session.project_for(&path).expect("checked");
 
-    let hover = hover_at(state, &path, "voyage: String where Length(4)", "String");
+    let hover = hover_at(state, &path, "fn over(message: String", "String");
     assert!(hover.starts_with("```croft\nString\n```"), "{hover}");
     assert!(
         hover.contains("A string with a `Length` holds that many"),
@@ -577,117 +434,112 @@ fn a_core_type_says_what_it_is() {
     );
     assert!(hover.contains("*Built in: it needs no import*"), "{hover}");
 
-    let hover = hover_at(state, &path, "departs: Int where Range", "Int");
+    let (session, path) = checked("snake/grid.croft", None);
+    let state = session.project_for(&path).expect("checked");
+
+    let hover = hover_at(state, &path, "column: Int & Range", "Int");
     assert!(
         hover.contains("A whole number of at least 32 bits."),
         "{hover}"
     );
 
-    let hover = hover_at(state, &path, "edges: List<Edge>", "List");
-    assert!(hover.starts_with("```croft\nList<T>\n```"), "{hover}");
-
-    let line = "fn find_path(start: String, end: String, deadline: Int): Option<Path>";
+    let line = "fn next_to(position: Position, direction: Direction): Option<Position>";
     let hover = hover_at(state, &path, line, "Option");
     assert!(hover.contains("`Some(value)` or `None`"), "{hover}");
 
+    let (session, path) = checked("snake/snake.croft", None);
+    let state = session.project_for(&path).expect("checked");
+
+    let hover = hover_at(state, &path, "body: List<Position>", "List");
+    assert!(hover.starts_with("```croft\nList<T>\n```"), "{hover}");
+
     // The type an argument names is still its own declaration.
-    let hover = hover_at(state, &path, "edges: List<Edge>", "Edge>");
-    assert!(hover.contains("value Edge {"), "{hover}");
+    let hover = hover_at(state, &path, "body: List<Position>", "Position>");
+    assert!(hover.contains("struct Position {"), "{hover}");
 }
 
 #[test]
 fn some_and_none_in_a_match_say_what_they_are() {
-    let (session, path) = checked("routing/routing.croft", None);
+    let (session, path) = checked("snake/game.croft", None);
     let state = session.project_for(&path).expect("checked");
 
-    // The pattern, then the call after the arrow.
-    let hover = hover_at(state, &path, "Some(edge) -> Some(Path", "Some(edge)");
+    // The patterns.
+    let hover = hover_at(state, &path, "Some(spot) -> spot", "Some(spot)");
     assert!(hover.contains("fn Some(value: T): Option<T>"), "{hover}");
 
-    let hover = hover_at(state, &path, "Some(edge) -> Some(Path", "Some(Path");
+    let hover = hover_at(state, &path, "None -> false", "None");
+    assert!(hover.contains("An `Option` that holds nothing."), "{hover}");
+
+    // The values.
+    let (session, path) = checked("snake/grid.croft", None);
+    let state = session.project_for(&path).expect("checked");
+
+    let hover = hover_at(state, &path, "Some(Position { column, row })", "Some");
     assert!(hover.contains("fn Some(value: T): Option<T>"), "{hover}");
 
-    // `None -> None`: the pattern, then the value.
     let file = state.file_at(&path).expect("open");
 
     let (index, line) = (file.text.lines().enumerate())
-        .find(|(_, l)| l.trim() == "None -> None")
+        .find(|(_, l)| l.trim() == "None")
         .expect("the line");
 
-    for column in [line.find("None"), line.rfind("None")] {
-        let column = column.expect("None") as u32 + 2;
-        let found = lookup::find_at(state, file.id, index as u32 + 1, column).expect("found");
-        let hover = lookup::hover(state, &found).expect("a hover");
-        assert!(hover.contains("An `Option` that holds nothing."), "{hover}");
-    }
+    let column = line.find("None").expect("None") as u32 + 2;
+    let found = lookup::find_at(state, file.id, index as u32 + 1, column).expect("found");
+    let hover = lookup::hover(state, &found).expect("a hover");
+    assert!(hover.contains("An `Option` that holds nothing."), "{hover}");
 }
 
 #[test]
 fn an_error_named_inside_err_goes_to_the_error() {
-    let original = std::fs::read_to_string(logistics().join("shipping/booking.croft")).unwrap();
-
-    let text = original
-        + "\nfn code(found: Result<Int, ShippingError>): Int = match found {\n\
-           \x20   Ok(n) -> n\n\
-           \x20   Err(ShippingError.NoRoute) -> 1\n\
-           \x20   Err(other) -> 2\n}\n";
-
-    let (session, path) = checked("shipping/booking.croft", Some(&text));
+    let (session, path) = checked("snake/play.croft", None);
     let state = session.project_for(&path).expect("checked");
 
-    let hover = hover_at(state, &path, "Err(ShippingError.NoRoute)", "NoRoute");
-    assert!(hover.contains("error NoRoute"), "{hover}");
+    let hover = hover_at(state, &path, "Err(HitWall { at })", "HitWall");
+    assert!(hover.contains("error HitWall {"), "{hover}");
 
-    let hover = hover_at(state, &path, "Err(ShippingError.NoRoute)", "Err");
+    let hover = hover_at(state, &path, "Err(HitWall { at })", "Err");
     assert!(hover.contains("fn Err(error: E): Result<T, E>"), "{hover}");
 
-    let file = definition_file(state, &path, "Err(ShippingError.NoRoute)", "NoRoute");
-    assert!(
-        file.ends_with("shipping/shipping.croft"),
-        "{}",
-        file.display()
-    );
+    let file = definition_file(state, &path, "Err(HitWall { at })", "HitWall");
+    assert!(file.ends_with("snake/snake.croft"), "{}", file.display());
 }
 
 #[test]
 fn a_built_in_method_shows_what_it_takes_and_does() {
-    let path = logistics()
-        .canonicalize()
-        .unwrap()
-        .join("shipping/itinerary.croft");
-    let (session, _) = checked("shipping/itinerary.croft", None);
+    let original = std::fs::read_to_string(snake().join("snake/game.croft")).unwrap();
+    let text = original
+        + "\nfn rows(game: Game): Option<Int> { game.snake.body.first().map(cell -> cell.row) }\n";
+
+    let (session, path) = checked("snake/game.croft", Some(&text));
     let state = session.project_for(&path).expect("checked");
-    let hover = hover_at(state, &path, "Load -> itinerary.legs.any(", "any");
-
-    assert!(hover.contains("fn any(test: Leg -> Bool): Bool"), "{hover}");
-    assert!(hover.contains("for at least one item"), "{hover}");
-    assert!(hover.contains("*A method of `List<Leg>`*"), "{hover}");
-
-    // What a lambda gives back is filled in from the call.
     let hover = hover_at(
         state,
         &path,
-        "Receive -> itinerary.legs.first().map(",
-        "map",
+        "if game.snake.body.contains(position)",
+        "contains",
     );
+
     assert!(
-        hover.contains("fn map(change: Leg -> Bool): Option<Bool>"),
+        hover.contains("fn contains(item: Position): Bool"),
+        "{hover}"
+    );
+    assert!(hover.contains("*A method of `List<Position>`*"), "{hover}");
+
+    // What a lambda gives back is filled in from the call.
+    let hover = hover_at(state, &path, "body.first().map(cell", "map");
+    assert!(
+        hover.contains("fn map(change: Position -> Int): Option<Int>"),
         "{hover}"
     );
 
-    let hover = hover_at(state, &path, "if itinerary.legs.is_empty()", "is_empty");
-    assert!(hover.contains("fn is_empty(): Bool"), "{hover}");
-    assert!(hover.contains("Whether it has no items."), "{hover}");
-    assert!(hover.contains("*A method of `List<Leg>`*"), "{hover}");
-
-    let hover = hover_at(state, &path, "Receive -> itinerary.legs.first()", "first");
-    assert!(hover.contains("fn first(): Option<Leg>"), "{hover}");
+    let hover = hover_at(state, &path, "body.first().map(cell", "first");
+    assert!(hover.contains("fn first(): Option<Position>"), "{hover}");
 }
 
 #[test]
 fn a_method_from_a_standard_context_says_so() {
-    let text = "context Words {\n    import { split } from Std.Text\n\n    \
-                fn words(line: String): List<String> = line.split(\" \")\n}\n";
+    let text = "module words\n    import { split } from std.text\n\n    \
+                fn words(line: String): List<String> { line.split(\" \") }\n";
 
     let folder = std::env::temp_dir().join(format!("croft-lsp-standard-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
@@ -705,7 +557,7 @@ fn a_method_from_a_standard_context_says_so() {
         "{hover}"
     );
     assert!(
-        hover.contains("*A method of `String`, from `Std.Text`*"),
+        hover.contains("*A method of `String`, from `std.text`*"),
         "{hover}"
     );
 }
@@ -714,12 +566,12 @@ fn a_method_from_a_standard_context_says_so() {
 /// still has a hover.
 #[test]
 fn hovers_in_bodies_when_croft_toml_is_wrong() {
-    let toml = std::fs::read_to_string(logistics().join("croft.toml")).unwrap();
-    let broken = toml.replace("Clock = \"FixedClock\"\n", "");
+    let toml = std::fs::read_to_string(snake().join("croft.toml")).unwrap();
+    let broken = toml.replace("\"scripted_controls\", ", "");
     assert_ne!(toml, broken);
 
-    let root = logistics().canonicalize().unwrap();
-    let path = root.join("shipping/booking.croft");
+    let root = snake().canonicalize().unwrap();
+    let path = root.join("snake/play.croft");
     let mut session = Session::new(Some(root.clone()));
     session.open(root.join("croft.toml"), broken);
     session.refresh(&path).expect("the project loads");
@@ -731,13 +583,13 @@ fn hovers_in_bodies_when_croft_toml_is_wrong() {
     assert!(
         messages
             .iter()
-            .any(|m| m.contains("no adapter for port `Clock`")),
+            .any(|m| m.contains("no adapter for port `snake.pressed`")),
         "{messages:?}"
     );
 
-    let hover = hover_at(state, &path, "completed_on: Clock.today()", "today");
-    assert!(hover.contains("fn today("), "{hover}");
-    assert!(hover.contains("*An operation of `Clock`"), "{hover}");
+    let hover = hover_at(state, &path, "let key = pressed()", "pressed");
+    assert!(hover.contains("fn pressed("), "{hover}");
+    assert!(hover.contains("*A port in `snake`"), "{hover}");
 }
 
 /// A target that still sets `checks`, which has been removed, shows the
@@ -773,17 +625,23 @@ fn shows_the_removed_checks_setting_in_croft_toml() {
 
 #[test]
 fn completes_built_in_methods_with_their_signature_and_doc() {
-    let original = std::fs::read_to_string(logistics().join("shipping/booking.croft")).unwrap();
-    let after =
-        "let place = delivery.last_location.map(location -> location.value).unwrap_or(\"?\")";
-    let typed = "place.";
-    let text = original.replacen(after, &format!("{after}\n    {typed}"), 1);
-    let (mut session, path) = checked("shipping/booking.croft", None);
+    let original = std::fs::read_to_string(snake().join("snake/play.croft")).unwrap();
+    let after = "let key = pressed()";
+    let typed = "words.";
+    let named = original.replacen(after, &format!("{after}\n    let words = \"snake\""), 1);
+    let text = named.replacen(
+        "let words = \"snake\"",
+        &format!("let words = \"snake\"\n    {typed}"),
+        1,
+    );
+
+    // The file parsed with `words` in it, before the typing began.
+    let (mut session, path) = checked("snake/play.croft", Some(&named));
     session.open(path.clone(), text.clone());
     session.refresh(&path).expect("the project loads");
 
     let state = session.project_for(&path).expect("checked");
-    let file = state.file_at(&path).expect("booking.croft is checked");
+    let file = state.file_at(&path).expect("play.croft is checked");
     let index = text
         .lines()
         .position(|l| l == format!("    {typed}"))
@@ -818,8 +676,7 @@ fn completes_built_in_methods_with_their_signature_and_doc() {
 
 #[test]
 fn completes_after_a_method_that_takes_nothing() {
-    let after = "Console.print(transport_text(cargo.delivery))";
-    let offered = completions(after, "cargo.itinerary.legs.first().");
+    let offered = completions("let key = pressed()", "game.snake.body.first().");
 
     for name in ["is_some", "map", "unwrap_or"] {
         assert!(offered.iter().any(|o| o == name), "{name} in {offered:?}");
@@ -827,13 +684,13 @@ fn completes_after_a_method_that_takes_nothing() {
 }
 
 /// The signature help for `typed`, written as a line of its own in
-/// `transport_text`, with the cursor at its `|`.
+/// `with_food`, with the cursor at its `|`.
 fn signature_at(typed: &str) -> Option<lsp_types::SignatureHelp> {
-    let original = std::fs::read_to_string(logistics().join("shipping/booking.croft")).unwrap();
-    let after = "fn transport_text(delivery: Delivery): String = {";
+    let original = std::fs::read_to_string(snake().join("snake/play.croft")).unwrap();
+    let after = "fn with_food(game: Game): Game {";
     let line = typed.replace('|', "");
     let text = original.replacen(after, &format!("{after}\n    {line}"), 1);
-    let (mut session, path) = checked("shipping/booking.croft", None);
+    let (mut session, path) = checked("snake/play.croft", None);
     session.open(path.clone(), text.clone());
     session.refresh(&path).expect("the project loads");
 
@@ -888,12 +745,12 @@ fn shows_what_a_built_in_method_takes_while_it_is_typed() {
 
 #[test]
 fn shows_what_a_declared_function_takes() {
-    let help = signature_at("let t = routing_text(|").expect("a signature");
+    let help = signature_at("let t = tile_at(|").expect("a signature");
     assert_eq!(
         shown(&help),
         (
-            "fn routing_text(status: RoutingStatus): String".to_string(),
-            Some("status: RoutingStatus".to_string())
+            "fn tile_at(game: Game, position: Position): Tile".to_string(),
+            Some("game: Game".to_string())
         )
     );
 }
@@ -903,30 +760,26 @@ fn shows_nothing_outside_a_call() {
     assert_eq!(signature_at("let t = (1 + |"), None);
 }
 
-/// A name in `export { ... }` is shown as the declaration it exports, and
-/// goes to it, as a name in `import { ... }` does.
+/// A declaration written with `@export` shows itself on hover, and a name
+/// that uses it goes to it.
 #[test]
 fn an_exported_name_shows_and_goes_to_its_declaration() {
-    let (session, path) = checked("routing/routing.croft", None);
+    let (session, path) = checked("snake/grid.croft", None);
     let state = session.project_for(&path).expect("checked");
-    let line = "export { Edge, Path, find_path }";
 
-    let hover = hover_at(state, &path, line, "Edge");
-    assert!(hover.contains("value Edge {"), "{hover}");
-    assert!(hover.contains("*A value in `Routing`*"), "{hover}");
+    let hover = hover_at(state, &path, "struct Position {", "Position");
+    assert!(hover.contains("struct Position {"), "{hover}");
+    assert!(hover.contains("*A struct in `snake`*"), "{hover}");
 
-    let hover = hover_at(state, &path, line, "find_path");
-    assert!(hover.contains("fn find_path("), "{hover}");
+    let hover = hover_at(state, &path, "fn next_to(", "next_to");
+    assert!(hover.contains("fn next_to("), "{hover}");
 
-    let file = definition_file(state, &path, line, "Edge");
-    assert!(file.ends_with("routing/routing.croft"), "{file:?}");
+    let file = definition_file(state, &path, "fn next_to(position: Position", "Position");
+    assert!(file.ends_with("snake/grid.croft"), "{file:?}");
 
-    // A header context's export list, one name to a line.
-    let (session, path) = checked("shipping/shipping.croft", None);
-    let state = session.project_for(&path).expect("checked");
-    let hover = hover_at(state, &path, "  SAMPLE_CARGO,", "SAMPLE_CARGO");
+    let hover = hover_at(state, &path, "const COLUMNS", "COLUMNS");
     assert!(
-        hover.contains("const SAMPLE_CARGO: TrackingId = 1"),
+        hover.contains("const COLUMNS: Int & Range(4, 40) = 10"),
         "{hover}"
     );
 }
@@ -969,62 +822,52 @@ impl Drop for ScratchFolder {
     }
 }
 
-/// A header line names the context, aggregate or service again in each of
-/// its files, and each one shows what it names.
+/// A header line names the context or service again in each of its files,
+/// and each one shows what it names.
 #[test]
 fn a_header_line_shows_what_it_names() {
-    let (session, path) = checked("shipping/cargo/commands.croft", None);
+    let (session, path) = checked("platform/text_screen.croft", None);
     let state = session.project_for(&path).expect("checked");
 
-    let hover = hover_at(state, &path, "context Shipping", "Shipping");
-    assert!(hover.contains("*A context*"), "{hover}");
-
-    let hover = hover_at(state, &path, "aggregate Cargo", "Cargo");
-    assert!(hover.contains("aggregate Cargo"), "{hover}");
-    assert!(hover.contains("*An aggregate in `Shipping`*"), "{hover}");
-
-    let file = definition_file(state, &path, "aggregate Cargo", "Cargo");
-    assert!(file.ends_with("shipping/cargo/cargo.croft"), "{file:?}");
-
-    let hover = hover_at(state, &path, "emit Routed", "Routed");
-    assert!(hover.contains("event Routed"), "{hover}");
+    let hover = hover_at(state, &path, "module text_screen", "text_screen");
+    assert!(hover.contains("*A module*"), "{hover}");
 
     let (session, folder) = scratch(
         "service-header",
         &[
-            ("counter.croft", "context Ledger\n\nexport { Counter }\n\n// Counts.\nservice Counter\n\nfn one(): Int = 1\n"),
-            ("more.croft", "context Ledger\nservice Counter\n\nfn two(): Int = 2\n"),
+            (
+                "counter.croft",
+                "module ledger\n\n// Counts.\n@io\nfn one(): Int { 1 }\n",
+            ),
+            ("more.croft", "module ledger\n@io\nfn two(): Int { 2 }\n"),
         ],
     );
 
     let path = folder.0.join("more.croft");
     let state = session.project_for(&path).expect("checked");
-    let hover = hover_at(state, &path, "service Counter", "Counter");
-    assert!(hover.contains("fn two(): Int"), "{hover}");
-    assert!(hover.contains("Counts."), "{hover}");
 
-    let hover = hover_at(state, &path, "context Ledger", "Ledger");
-    assert!(hover.contains("*A context*"), "{hover}");
+    let hover = hover_at(state, &path, "module ledger", "ledger");
+    assert!(hover.contains("*A module*"), "{hover}");
 }
 
-/// An adapter written as a header line, and split across files, shows all
-/// of itself from any part, and each part's header line goes to the first.
+/// A module of adapters split across files shows as a module from any
+/// part, and its `let mut` goes to the file it's in.
 #[test]
-fn a_split_adapter_shows_every_part() {
+fn a_split_module_of_adapters_shows_every_part() {
     let (session, folder) = scratch(
-        "adapter-header-line",
+        "adapter-module",
         &[
             (
                 "clock.croft",
-                "context Time\n\nport Clock {\n  fn now(): Int\n  fn later(): Int\n}\n",
+                "module time\n\n@export\n@port\nfn now(): Int\n\n@export\n@port\nfn later(): Int\n",
             ),
             (
                 "fixed.croft",
-                "context Time\n\n// Always the same time.\nadapter Frozen for Clock\n\nstart: Int = 3\n\nfn now() = start\n",
+                "// Always the same time.\nmodule frozen\n\nlet mut start: Int = 3\n\n@adapter(time.now)\nfn now(): Int { start }\n",
             ),
             (
                 "more.croft",
-                "context Time\nadapter Frozen for Clock\n\nfn later(): Int = start + 1\n",
+                "module frozen\n\n@adapter(time.later)\nfn later(): Int { start + 1 }\n",
             ),
         ],
     );
@@ -1037,18 +880,8 @@ fn a_split_adapter_shows_every_part() {
         state.analysis.diagnostics
     );
 
-    let hover = hover_at(state, &path, "adapter Frozen", "Frozen");
-
-    let outline = "adapter Frozen for Clock {\n  start: Int = 3\n  fn now()\n  fn later(): Int\n}";
-    assert!(hover.contains(outline), "{hover}");
-    assert!(hover.contains("Always the same time."), "{hover}");
-    assert!(hover.contains("*An adapter in `Time`*"), "{hover}");
-
-    let file = definition_file(state, &path, "adapter Frozen", "Frozen");
-    assert!(file.ends_with("fixed.croft"), "{file:?}");
-
-    let file = definition_file(state, &path, "adapter Frozen for Clock", "Clock");
-    assert!(file.ends_with("clock.croft"), "{file:?}");
+    let hover = hover_at(state, &path, "module frozen", "frozen");
+    assert!(hover.contains("*A module*"), "{hover}");
 
     let hover = hover_at(state, &path, "start + 1", "start");
     assert!(hover.contains("start: Int"), "{hover}");
@@ -1066,12 +899,12 @@ fn a_pattern_in_braces_shows_each_field() {
         &[
             (
                 "errors.croft",
-                "context Doors\n\n// Something's in the way.\nerror Blocked { reason: String, at: Int }\n",
+                "module doors\n\n// Something's in the way.\nerror Blocked { reason: String & Length(0, 32), at: Int }\n",
             ),
             (
                 "open.croft",
-                "context Doors\n\nfn open(): Result<Int, Blocked> = Ok(1)\n\n\
-                 fn tried(): Int = match open() {\n  Ok(n) -> n\n  Err(Blocked { reason: why, at }) -> at + why.length()\n}\n",
+                "module doors\n\nfn open(): Result<Int, Blocked> { Ok(1) }\n\n\
+                 fn tried(): Int {\n  match open() {\n    Ok(n) -> n\n    Err(Blocked { reason: why, at }) -> at + why.length()\n  }\n}\n",
             ),
         ],
     );
@@ -1105,13 +938,13 @@ fn a_pattern_in_braces_shows_each_field() {
 /// contexts say what they are, as they do where they're used.
 #[test]
 fn a_standard_import_shows_what_it_provides() {
-    let source = "context Words {\n    import { split, to_hex } from Std.Text\n    import { Map } from Std.Collections\n    import { max } from Std.Numbers\n\n    \
-                  fn words(line: String): List<String> = line.split(\" \")\n}\n";
+    let source = "module words\n    import { split, to_hex } from std.text\n    import { Map } from std.collections\n    import { max } from std.numbers\n\n    \
+                  fn words(line: String): List<String> { line.split(\" \") }\n";
 
     let (session, folder) = scratch("standard-imports", &[("words.croft", source)]);
     let path = folder.0.join("words.croft");
     let state = session.project_for(&path).expect("checked");
-    let line = "import { split, to_hex } from Std.Text";
+    let line = "import { split, to_hex } from std.text";
 
     let hover = hover_at(state, &path, line, "split");
     assert!(
@@ -1119,14 +952,14 @@ fn a_standard_import_shows_what_it_provides() {
         "{hover}"
     );
     assert!(
-        hover.contains("*A method of `String`, from `Std.Text`*"),
+        hover.contains("*A method of `String`, from `std.text`*"),
         "{hover}"
     );
 
     // `to_hex` from `Std.Text` is `Int`'s, not `Bytes`'s, which is `Std.Encoding`'s.
     let hover = hover_at(state, &path, line, "to_hex");
     assert!(
-        hover.contains("*A method of `Int`, from `Std.Text`*"),
+        hover.contains("*A method of `Int`, from `std.text`*"),
         "{hover}"
     );
     assert!(!hover.contains("`Bytes`"), "{hover}");
@@ -1142,10 +975,9 @@ fn a_standard_import_shows_what_it_provides() {
 /// import each show what they name.
 #[test]
 fn set_targets_and_aliases_show_what_they_name() {
-    let tally = "context Ledger {\n    export { Tally, Counter }\n\n    // Keeps a total.\n    port Tally {\n        fn add(n: Int): Int\n    }\n\n    \
-                 service Counter {\n        calls { Tally as tally }\n\n        fn total(): Int = {\n            let sum: Int = 0\n            set sum = tally.add(1)\n            sum\n        }\n    }\n}\n";
+    let tally = "module ledger\n\n// Keeps a total.\n@export\n@port\nfn add(n: Int): Int\n\n@io\nfn total(): Int {\n  let mut sum: Int = 0\n  sum = add(1)\n  sum\n}\n";
 
-    let checks = "context Checks {\n    import { Counter as counter } from Ledger\n}\n";
+    let checks = "module checks\nimport { add as tally } from ledger\n";
 
     let (session, folder) = scratch(
         "aliases",
@@ -1154,22 +986,19 @@ fn set_targets_and_aliases_show_what_they_name() {
     let path = folder.0.join("ledger.croft");
     let state = session.project_for(&path).expect("checked");
 
-    let hover = hover_at(state, &path, "set sum", "sum");
+    let hover = hover_at(state, &path, "  sum = add(1)", "sum");
     assert!(hover.contains("sum: Int"), "{hover}");
 
-    let hover = hover_at(state, &path, "calls { Tally as tally }", "tally");
-    assert!(hover.contains("port Tally"), "{hover}");
-    assert!(hover.contains("Keeps a total."), "{hover}");
-
     let path = folder.0.join("checks.croft");
-    let hover = hover_at(state, &path, "Counter as counter", "counter");
-    assert!(hover.contains("service Counter"), "{hover}");
+    let hover = hover_at(state, &path, "add as tally", "tally");
+    assert!(hover.contains("fn add(n: Int): Int"), "{hover}");
+    assert!(hover.contains("Keeps a total."), "{hover}");
 }
 
 /// A Clinic project with an enum whose variant has fields, an error with
-/// fields, an aggregate with a factory and a command, and a function, each
-/// given named arguments.
-const CLINIC: &str = "context Clinic
+/// fields, and functions with a parameter on each line or all on one,
+/// each given named arguments.
+const CLINIC: &str = "module clinic
 
 error WrongAnswer
 
@@ -1180,61 +1009,50 @@ enum Remedy {
     Pills(
         // How many.
         count: Int,
-        label: String,
+        label: String & Length(0, 32),
     )
 }
 
 // What's missing.
-error Shortfall {
+struct Shortfall {
     amount: Int
 }
 
-identity BedId for Bed: Int where Range(1, 9)
+struct BedId: Int & Range(1, 9)
 
-aggregate Bed {
+struct Bed {
     id: BedId
     sheets: Int
-
-    error NotFound
-
-    // Makes a bed.
-    factory Open(
-        // The bed's number.
-        id: BedId,
-        sheets: Int,
-    ) = Bed { id, sheets }
-
-    command Strip(by: Int) = {
-        set sheets = sheets - by
-    }
 }
 
-repository Beds for Bed
+// Makes a bed.
+fn open_bed(
+    // The bed's number.
+    id: BedId,
+    sheets: Int,
+): Bed { Bed { id, sheets } }
 
 // How many pills a remedy gives.
-fn pills_in(remedy: Remedy, extra: Int): Int = match remedy {
-    Remedy.Pills(count, label) -> count + extra
-    Remedy.Rest -> extra
+fn pills_in(remedy: Remedy, extra: Int): Int {\n  match remedy {
+      Remedy.Pills(count, label) -> count + extra
+      Remedy.Rest -> extra\n  }
 }
 
-fn short(): Shortfall = Shortfall { amount: 2 }
+fn short(): Shortfall { Shortfall { amount: 2 } }
 
-fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
     if ok {
         Ok(Unit)
     }
     Err(WrongAnswer)
 }
 
-service Ward {
-    fn run(): Result<Unit, WrongAnswer> {
-        calls { Beds }
-    } = {
-        let remedy = Remedy.Pills(count: 2, label: \"pills\")
-        check(pills_in(remedy: remedy, extra: 1) == 3 && pills_in(Remedy.Rest, 0) == 0)?
-        let bed = Bed.Open(id: 1, sheets: 4)
-        check(short().amount == 2)
-    }
+@io
+fn run(): Result<Unit, WrongAnswer> {
+    let remedy = Remedy.Pills(count: 2, label: \"pills\")
+    check(pills_in(remedy: remedy, extra: 1) == 3 && pills_in(Remedy.Rest, 0) == 0)?
+    let bed = open_bed(id: 1, sheets: 4)
+    check(short().amount == 2)
 }
 ";
 
@@ -1253,7 +1071,7 @@ fn a_named_argument_shows_what_it_fills() {
     assert!(hover.contains("count: Int"), "{hover}");
     assert!(hover.contains("How many."), "{hover}");
     assert!(
-        hover.contains("*A field of `Remedy.Pills` in `Clinic`*"),
+        hover.contains("*A field of `Remedy.Pills` in `clinic`*"),
         "{hover}"
     );
 
@@ -1266,24 +1084,24 @@ fn a_named_argument_shows_what_it_fills() {
     let hover = hover_at(state, &path, line, "extra:");
     assert!(hover.contains("```croft\nextra: Int\n```"), "{hover}");
     assert!(
-        hover.contains("*A parameter of `pills_in` in `Clinic`*"),
+        hover.contains("*A parameter of `pills_in` in `clinic`*"),
         "{hover}"
     );
     assert!(!hover.contains("How many pills"), "{hover}");
 
-    // A factory's parameter, on a line of its own with its doc.
-    let line = "Bed.Open(id: 1";
+    // A function's parameter, on a line of its own with its doc.
+    let line = "open_bed(id: 1";
     let hover = hover_at(state, &path, line, "id:");
     assert!(hover.contains("id: BedId"), "{hover}");
     assert!(hover.contains("The bed's number."), "{hover}");
     assert!(
-        hover.contains("*A parameter of `Bed.Open` in `Clinic`*"),
+        hover.contains("*A parameter of `open_bed` in `clinic`*"),
         "{hover}"
     );
 
     let found = found_at(state, &path, line, "sheets:").expect("sheets is found");
     let (span, _) = lookup::definition(state, &found).expect("a definition");
-    assert_eq!(span.line, 33, "the parameter's line");
+    assert_eq!(span.line, 32, "the parameter's line");
 }
 
 /// A `/* */` comment directly above a declaration is its doc, the same as
@@ -1293,7 +1111,7 @@ fn hover_shows_a_block_comment_as_doc() {
     let source = "/**
  * Pills and beds.
  */
-context Clinic
+module clinic
 
 /*
  * How many pills a day.
@@ -1303,7 +1121,7 @@ context Clinic
 const MOST: Int = 4
 
 /* Counts the pills. */
-fn pills(/* each day */ days: Int): Int = days * MOST
+fn pills(/* each day */ days: Int): Int { days * MOST }
 ";
 
     let (session, folder) = scratch("block-comment-docs", &[("clinic.croft", source)]);
@@ -1322,7 +1140,7 @@ fn pills(/* each day */ days: Int): Int = days * MOST
     assert!(hover.contains("fn pills(days: Int): Int"), "{hover}");
     assert!(hover.contains("Counts the pills."), "{hover}");
 
-    let hover = hover_at(state, &path, "context Clinic", "Clinic");
+    let hover = hover_at(state, &path, "module clinic", "clinic");
     assert!(hover.contains("Pills and beds."), "{hover}");
 }
 
@@ -1330,13 +1148,13 @@ fn pills(/* each day */ days: Int): Int = days * MOST
 /// for: a declared constraint's as declared, and `Range`'s from the compiler.
 #[test]
 fn a_named_argument_to_a_constraint_shows_its_parameter() {
-    let source = "context Stock
+    let source = "module stock
 
-constraint Between(number: Int, low: Int, high: Int) = number >= low && number <= high
+constraint Between(number: Int, low: Int, high: Int) { number >= low && number <= high }
 
-value Shelf {
-    count: Int where Between(high: 9, low: 1)
-    size: Int where Range(high: 99, low: 0)
+struct Shelf {
+    count: Int & Between(high: 9, low: 1)
+    size: Int & Range(high: 99, low: 0)
 }
 ";
 
@@ -1345,11 +1163,11 @@ value Shelf {
     let state = session.project_for(&path).expect("checked");
     assert!(state.diagnostics.is_empty(), "{:?}", state.diagnostics);
 
-    let line = "count: Int where Between(high: 9";
+    let line = "count: Int & Between(high: 9";
     let hover = hover_at(state, &path, line, "high:");
     assert!(hover.contains("```croft\nhigh: Int\n```"), "{hover}");
     assert!(
-        hover.contains("*A parameter of `Between` in `Stock`*"),
+        hover.contains("*A parameter of `Between` in `stock`*"),
         "{hover}"
     );
 
@@ -1357,67 +1175,47 @@ value Shelf {
     let (span, _) = lookup::definition(state, &found).expect("a definition");
     assert_eq!(span.line, 3, "the constraint's line");
 
-    let hover = hover_at(state, &path, "size: Int where Range(", "low:");
+    let hover = hover_at(state, &path, "size: Int & Range(", "low:");
     assert!(hover.contains("```croft\nlow: Number\n```"), "{hover}");
     assert!(hover.contains("*A parameter of `Range`*"), "{hover}");
 }
 
-/// A command's parameter and a port operation's, named where they're given.
+/// A function's parameter and a port operation's, named where they're given.
 #[test]
-fn a_named_argument_to_a_command_or_port_shows_its_parameter() {
-    let source = "context Ledger
+fn a_named_argument_to_a_function_or_port_shows_its_parameter() {
+    let source = "module ledger
 
-port Tally {
-    fn add(amount: Int): Int
-}
+@export
+@port\nfn add(amount: Int): Int
 
-adapter CountingTally for Tally {
-    fn add(amount) = amount
-}
+fn grow(count: Int, by: Int): Int { count + by }
 
-identity PackId for Pack: Int where Range(1, 9)
-
-aggregate Pack {
-    id: PackId
-    count: Int
-
-    error NotFound
-
-    factory Open(id: PackId) = Pack { id, count: 0 }
-
-    command Grow(by: Int) = {
-        set count = count + by
-    }
-}
-
-service Run {
-    fn run(): Result<Unit, Pack.Error> {
-        calls { Tally }
-    } = {
-        let opened = Pack.Open(id: 1)?
-        let grown = (issue Grow(by: 2) on opened)?
-        let total = Tally.add(amount: 3)
-        Ok(Unit)
-    }
+@io
+fn run(): Int {
+    let grown = grow(count: 1, by: 2)
+    add(amount: grown)
 }
 ";
+    let tally =
+        "module counting_tally\n\n@adapter(ledger.add)\nfn add(amount: Int): Int { amount }\n";
 
-    let (session, folder) = scratch("command-arguments", &[("ledger.croft", source)]);
+    let files = [("ledger.croft", source), ("tally.croft", tally)];
+    let (session, folder) = scratch("function-arguments", &files);
     let path = folder.0.join("ledger.croft");
     let state = session.project_for(&path).expect("checked");
     assert!(state.diagnostics.is_empty(), "{:?}", state.diagnostics);
 
-    let hover = hover_at(state, &path, "issue Grow(by: 2)", "by:");
+    let hover = hover_at(state, &path, "grow(count: 1, by: 2)", "by:");
     assert!(hover.contains("```croft\nby: Int\n```"), "{hover}");
     assert!(
-        hover.contains("*A parameter of `Pack.Grow` in `Ledger`*"),
+        hover.contains("*A parameter of `grow` in `ledger`*"),
         "{hover}"
     );
 
-    let hover = hover_at(state, &path, "Tally.add(amount: 3)", "amount:");
+    let hover = hover_at(state, &path, "add(amount: grown)", "amount:");
     assert!(hover.contains("```croft\namount: Int\n```"), "{hover}");
     assert!(
-        hover.contains("*A parameter of `Tally.add` in `Ledger`*"),
+        hover.contains("*A parameter of `add` in `ledger`*"),
         "{hover}"
     );
 }
@@ -1432,7 +1230,7 @@ fn a_variant_after_its_enum_shows_the_variant() {
     let hover = hover_at(state, &path, "let remedy = Remedy.Pills", "Pills");
     assert!(hover.contains("Some pills to take."), "{hover}");
     assert!(
-        hover.contains("*A variant of `Remedy` in `Clinic`*"),
+        hover.contains("*A variant of `Remedy` in `clinic`*"),
         "{hover}"
     );
 
@@ -1448,33 +1246,28 @@ fn a_variant_after_its_enum_shows_the_variant() {
 /// the declaration, or the built-in type.
 #[test]
 fn each_part_of_a_qualified_name_shows_what_it_names() {
-    let ledger = "context Ledger
-
-export { Counter }
+    let ledger = "module ledger
 
 // Counts.
-service Counter {
-    export { one }
-    fn one(): Int = 1
-}
+@export\n@io
+fn one(): Int { 1 }
 ";
 
-    let checks = "context Checks
+    let checks = "module checks
 
-import { Counter } from Ledger
+import { one } from ledger
 
-fn missing(): Result<Int, Std.Files.FileError> = Err(Std.Files.FileError.NotFound)
+fn missing(): Result<Int, std.files.FileError> { Err(std.files.FileError.NotFound) }
 
-fn code(error: Std.Files.FileError): Int = match error {
-    Std.Files.FileError.NotFound -> 1
-    _ -> 2
+fn code(error: std.files.FileError): Int {\n  match error {
+      std.files.FileError.NotFound -> 1
+      _ -> 2\n  }
 }
 
-service Sums {
-    fn sum(): Int = Ledger.Counter.one()
-}
+@io
+fn sum(): Int { ledger.one() + one() }
 
-fn priced(): Std.Collections.Map<String, Std.Numbers.Decimal<2>> = [\"tea\": 1.25]
+fn priced(): std.collections.Map<String, std.numbers.Decimal<2>> { [\"tea\": 1.25] }
 ";
 
     let (session, folder) = scratch(
@@ -1485,63 +1278,63 @@ fn priced(): Std.Collections.Map<String, Std.Numbers.Decimal<2>> = [\"tea\": 1.2
     let state = session.project_for(&path).expect("checked");
     assert!(state.diagnostics.is_empty(), "{:?}", state.diagnostics);
 
-    let line = "    fn sum(): Int = Ledger.Counter.one()";
-    let hover = hover_at(state, &path, line, "Ledger");
-    assert!(hover.contains("*A context*"), "{hover}");
-    let file = definition_file(state, &path, line, "Ledger");
+    let line = "fn sum(): Int { ledger.one() + one() }";
+    let hover = hover_at(state, &path, line, "ledger");
+    assert!(hover.contains("*A module*"), "{hover}");
+    let file = definition_file(state, &path, line, "ledger");
     assert!(file.ends_with("ledger.croft"), "{file:?}");
 
-    let hover = hover_at(state, &path, line, "Counter");
-    assert!(hover.contains("service Counter"), "{hover}");
+    let hover = hover_at(state, &path, line, "one()");
+    assert!(hover.contains("fn one(): Int"), "{hover}");
 
-    let line = "    Std.Files.FileError.NotFound -> 1";
-    let hover = hover_at(state, &path, line, "Std");
-    assert!(hover.contains("context Std.Files"), "{hover}");
-    let hover = hover_at(state, &path, line, "Files");
-    assert!(hover.contains("context Std.Files"), "{hover}");
+    let line = "    std.files.FileError.NotFound -> 1";
+    let hover = hover_at(state, &path, line, "std");
+    assert!(hover.contains("module std.files\n"), "{hover}");
+    let hover = hover_at(state, &path, line, "files");
+    assert!(hover.contains("module std.files\n"), "{hover}");
 
-    let line = "= Err(Std.Files.FileError.NotFound)";
-    let hover = hover_at(state, &path, line, "Std.Files.FileError.NotFound)");
-    assert!(hover.contains("context Std.Files"), "{hover}");
+    let line = "{ Err(std.files.FileError.NotFound) }";
+    let hover = hover_at(state, &path, line, "std.files.FileError.NotFound)");
+    assert!(hover.contains("module std.files\n"), "{hover}");
 
     let line = "fn priced()";
-    let hover = hover_at(state, &path, line, "Std");
-    assert!(hover.contains("Std.Collections"), "{hover}");
-    let hover = hover_at(state, &path, line, "Collections");
-    assert!(hover.contains("Std.Collections"), "{hover}");
+    let hover = hover_at(state, &path, line, "std");
+    assert!(hover.contains("std.collections"), "{hover}");
+    let hover = hover_at(state, &path, line, "collections");
+    assert!(hover.contains("std.collections"), "{hover}");
     let hover = hover_at(state, &path, line, "Map");
     assert!(hover.contains("Map<K, V>"), "{hover}");
     let hover = hover_at(state, &path, line, "Decimal");
     assert!(hover.contains("Decimal"), "{hover}");
-    assert!(hover.contains("Std.Numbers"), "{hover}");
+    assert!(hover.contains("std.numbers"), "{hover}");
 }
 
 /// A variant's own name, where its enum declares it, shows the variant as it
 /// does where it's used, and goes to itself.
 #[test]
 fn a_variant_where_it_is_declared_shows_the_variant() {
-    let source = "context Shop {\n    enum Direction { North, South }\n\n    enum Discount {\n        Plain\n        // Off by a share.\n        Sale(percent: Int where Range(1, 90))\n    }\n\n    \
-                  fn first(): Discount = Discount.Plain\n}\n";
+    let source = "module shop\n    @export enum Direction { North, South }\n\n    enum Discount {\n        Plain\n        // Off by a share.\n        Sale(percent: Int & Range(1, 90))\n    }\n\n    \
+                  fn first(): Discount { Discount.Plain }\n";
 
     let (session, folder) = scratch("variant-declarations", &[("shop.croft", source)]);
     let path = folder.0.join("shop.croft");
     let state = session.project_for(&path).expect("checked");
 
-    let hover = hover_at(state, &path, "enum Direction", "South");
+    let hover = hover_at(state, &path, "@export enum Direction", "South");
     assert!(
-        hover.contains("*A variant of `Direction` in `Shop`*"),
+        hover.contains("*A variant of `Direction` in `shop`*"),
         "{hover}"
     );
 
     let hover = hover_at(state, &path, "        Plain", "Plain");
     assert!(
-        hover.contains("*A variant of `Discount` in `Shop`*"),
+        hover.contains("*A variant of `Discount` in `shop`*"),
         "{hover}"
     );
 
     let hover = hover_at(state, &path, "Sale(percent", "Sale");
     assert!(
-        hover.contains("Sale(percent: Int where Range(1, 90))"),
+        hover.contains("Sale(percent: Int & Range(1, 90))"),
         "{hover}"
     );
     assert!(hover.contains("Off by a share."), "{hover}");
@@ -1551,64 +1344,26 @@ fn a_variant_where_it_is_declared_shows_the_variant() {
     assert_eq!((span.line, span.column), (7, 9));
 }
 
-/// In an identity's line, the aggregate or entity after `for` and the type
-/// it's built on show what they are.
+/// A port's operations and their parameters, where they're declared.
 #[test]
-fn an_identity_line_shows_what_it_names() {
-    let source = "context Games {\n    identity BoardId for Board: Int where Range(1, 9)\n    \
-                  identity TileId for Board.Tile: String where Length(1, 4)\n\n    \
-                  // A board of tiles.\n    aggregate Board {\n        id: BoardId\n\n        \
-                  entity Tile {\n            id: TileId\n        }\n    }\n}\n";
+fn port_operations_and_parameters_where_they_are_declared() {
+    let source = "module shop\n    struct ShelfId: Int & Range(1, 99)\n\n    \
+                  struct Shelf {\n        id: ShelfId\n    }\n\n    \
+                      // Finds a shelf.\n    @port\n        \
+                  fn find(id: ShelfId): Option<Shelf>\n\n    \
+                  @port\n        fn after(seconds: Int): Int\n";
 
-    let (session, folder) = scratch("identity-lines", &[("games.croft", source)]);
-    let path = folder.0.join("games.croft");
-    let state = session.project_for(&path).expect("checked");
-
-    let hover = hover_at(state, &path, "identity BoardId", "Board:");
-    assert!(hover.contains("aggregate Board"), "{hover}");
-    assert!(hover.contains("A board of tiles."), "{hover}");
-
-    let hover = hover_at(state, &path, "identity BoardId", "Int");
-    assert!(hover.contains("Int"), "{hover}");
-
-    let hover = hover_at(state, &path, "identity TileId", "Tile:");
-    assert!(hover.contains("entity Tile"), "{hover}");
-
-    let hover = hover_at(state, &path, "identity TileId", "Board.");
-    assert!(hover.contains("aggregate Board"), "{hover}");
-
-    let hover = hover_at(state, &path, "identity TileId", "String");
-    assert!(hover.contains("String"), "{hover}");
-
-    let found = found_at(state, &path, "identity BoardId", "Board:").expect("found");
-    let (span, _) = lookup::definition(state, &found).expect("a definition");
-    assert_eq!((span.line, span.column), (6, 15));
-}
-
-/// A repository's operations and the parameters of a port's or repository's
-/// operations, where they're declared.
-#[test]
-fn repository_operations_and_parameters_where_they_are_declared() {
-    let source = "context Shop {\n    identity ShelfId for Shelf: Int where Range(1, 99)\n\n    \
-                  aggregate Shelf {\n        id: ShelfId\n    }\n\n    \
-                  repository Shelves for Shelf {\n        // Finds a shelf.\n        \
-                  fn find(id: ShelfId): Result<Option<Shelf>, StorageError>\n    }\n\n    \
-                  port Clock {\n        fn after(seconds: Int): Int\n    }\n}\n";
-
-    let (session, folder) = scratch("repository-operations", &[("shop.croft", source)]);
+    let (session, folder) = scratch("port-operations", &[("shop.croft", source)]);
     let path = folder.0.join("shop.croft");
     let state = session.project_for(&path).expect("checked");
 
     let hover = hover_at(state, &path, "fn find", "find");
     assert!(
-        hover.contains("fn find(id: ShelfId): Result<Option<Shelf>, StorageError>"),
+        hover.contains("fn find(id: ShelfId): Option<Shelf>"),
         "{hover}"
     );
     assert!(hover.contains("Finds a shelf."), "{hover}");
-    assert!(
-        hover.contains("*An operation of `Shelves` in `Shop`*"),
-        "{hover}"
-    );
+    assert!(hover.contains("*A port in `shop`*"), "{hover}");
 
     let hover = hover_at(state, &path, "fn find", "id");
     assert!(hover.contains("id: ShelfId"), "{hover}");
@@ -1626,22 +1381,26 @@ fn repository_operations_and_parameters_where_they_are_declared() {
 /// parameter and goes to it.
 #[test]
 fn calls_from_and_contract_names_show_what_they_name() {
-    let source = "context Clinic {\n    export { give }\n\n    error Overdosed\n    constraint Overdose(mg: Int, most: Int) = mg <= most\n\n    \
-                  fn give(mg: Int): Result<Int, Overdosed> {\n        mg where Overdose(4000) or Overdosed\n    } = mg\n}\n\n\
-                  domain Ward {\n    contexts { Clinic }\n\n    calls { Files as files } from Std.Files\n} = {\n    Unit\n}\n";
+    let clinic = "module clinic\n\n    error Overdosed\n    constraint Overdose(mg: Int, most: Int) { mg <= most }\n\n    @export\n    fn give(mg: Int & Overdose(4000) or Overdosed): Result<Int, Overdosed> { mg }\n";
+    let source =
+        "module ward\n import { FileError } from std.files\n@io\nfn run(): Unit {\n   Unit\n} \n";
 
-    let (session, folder) = scratch("calls-from", &[("ward.croft", source)]);
+    let (session, folder) = scratch(
+        "calls-from",
+        &[("clinic.croft", clinic), ("ward.croft", source)],
+    );
     let path = folder.0.join("ward.croft");
+    let clinic = folder.0.join("clinic.croft");
     let state = session.project_for(&path).expect("checked");
 
-    let hover = hover_at(state, &path, "} from Std.Files", "Std");
-    assert!(hover.contains("Files"), "{hover}");
-    assert!(hover.contains("*A standard context*"), "{hover}");
+    let hover = hover_at(state, &path, "} from std.files", "std");
+    assert!(hover.contains("FileError"), "{hover}");
+    assert!(hover.contains("*A standard module*"), "{hover}");
 
-    let hover = hover_at(state, &path, "mg where Overdose(4000)", "mg");
+    let hover = hover_at(state, &clinic, "mg: Int & Overdose(4000)", "mg");
     assert!(hover.contains("mg: Int"), "{hover}");
 
-    let found = found_at(state, &path, "mg where Overdose(4000)", "mg").expect("mg is found");
+    let found = found_at(state, &clinic, "mg: Int & Overdose(4000)", "mg").expect("mg is found");
     let (span, _) = lookup::definition(state, &found).expect("a definition");
     assert_eq!((span.line, span.column), (7, 13));
 }
@@ -1649,7 +1408,7 @@ fn calls_from_and_contract_names_show_what_they_name() {
 /// `debug` and `debug_stop` show what they do, and completion offers them.
 #[test]
 fn debug_shows_what_it_does() {
-    let source = "context Ward {\n    fn doubled(mg: Int): Int = debug(mg * 2)\n    fn stopped(mg: Int): Int = debug_stop(mg)\n}\n";
+    let source = "module ward\n    fn doubled(mg: Int): Int { debug(mg * 2) }\n    fn stopped(mg: Int): Int { debug_stop(mg) }\n";
 
     let (session, folder) = scratch("debug", &[("ward.croft", source)]);
     let path = folder.0.join("ward.croft");
@@ -1663,46 +1422,42 @@ fn debug_shows_what_it_does() {
     assert!(hover.contains("fn debug_stop(value: T): T"), "{hover}");
 }
 
-/// Targets that keep strings of different sizes: 64 characters on
-/// `desktop` and `atari_st`, and the default 32 on `spectrum_48k`. Neither
-/// `desktop` nor `atari_st` names a compiler, so both are laid out as this
-/// machine, while z88dk gives `spectrum_48k` 2-byte pointers.
+/// Targets that keep `Note.tag` in different sizes: 64 characters on
+/// `desktop` and `atari_st`, and 32 on `spectrum_48k`, which sets `TAG`.
+/// Neither `desktop` nor `atari_st` names a compiler, so both are laid out
+/// as this machine, while z88dk gives `spectrum_48k` 2-byte pointers.
 const TARGETS: &str = "[package]\nname = \"notes\"\nversion = \"0.1.0\"\n\n\
-                       [target.desktop]\nmain = \"Start.run\"\nstrings_length = 64\n\n\
-                       [target.atari_st]\nmain = \"Start.run\"\nstrings_length = 64\n\n\
-                       [target.spectrum_48k]\nmain = \"Start.run\"\ncc = \"zcc +zx\"\n";
+                       [target.desktop]\nmain = \"notes.run\"\n\n\
+                       [target.atari_st]\nmain = \"notes.run\"\n\n\
+                       [target.spectrum_48k]\nmain = \"notes.run\"\ncc = \"zcc +zx\"\n\n\
+                       [target.spectrum_48k.constants]\n\"notes.TAG\" = 32\n";
 
 /// A program with sized fields, `let`s, parameters and results.
-const NOTES: &str = "context Notes
+const NOTES: &str = "module notes\n\nimport { print } from std.console
 
-export { label, shout }
-
-value Note {
-  text: String where Length(0, 40)
-  tag: String
-  count: Int where Range(0, 200)
+struct Note {
+  text: String & Length(0, 40)
+  tag: String & Length(0, TAG)
+  count: Int & Range(0, 200)
 }
 
-fn label(): String = \"Hi \" + \"there\"
+@export\nfn label(): String { \"Hi \" + \"there\" }
 
-fn shout(words: String): String = words + \"!\"
+@export\nfn shout(words: String): String { words + \"!\" }
 
-service Start {
-  fn run(): Unit {
-    calls { Console }
-  } = {
-    let greeting = \"Good evening\"
-    let names: List<String> where Length(0, 12) = []
-    set names = names.add(greeting)
-    let note = Note { text: \"a\", tag: \"b\", count: 3 }
-    Console.print(shout(greeting) + label())
-    Console.print(names.length().to_string() + note.tag)
-    Console.print(echo(greeting))
-  }
-
-  fn echo(text: String): String = text
+@io
+fn run(): Unit {
+  let greeting = \"Good evening\"
+  let mut names: List<String> & Length(0, 12) = []
+  names = names.add(greeting)
+  let note = Note { text: \"a\", tag: \"b\", count: 3 }
+  print(shout(greeting) + label())
+  print(names.length().to_string() + note.tag)
+  print(echo(greeting))
 }
-";
+
+@io\nfn echo(text: String): String { text }
+\n@export\nconst TAG: Int = 64\n";
 
 /// Hovering a field shows what it holds, the bytes it takes and where its
 /// size comes from on every target, one line when they agree, and what its
@@ -1716,7 +1471,7 @@ fn a_field_shows_its_size_on_every_target() {
     let path = folder.0.join("notes.croft");
     let state = session.project_for(&path).expect("checked");
 
-    let hover = hover_at(state, &path, "text: String where", "text");
+    let hover = hover_at(state, &path, "text: String &", "text");
     assert!(
         hover.contains("up to 40 characters, 44 bytes on desktop and atari_st, from your Length"),
         "{hover}"
@@ -1732,12 +1487,11 @@ fn a_field_shows_its_size_on_every_target() {
 
     let hover = hover_at(state, &path, "tag: String", "tag");
     assert!(
-        hover
-            .contains("up to 64 characters, 68 bytes on desktop and atari_st, from strings_length"),
+        hover.contains("up to 64 characters, 68 bytes on desktop and atari_st, from your Length"),
         "{hover}"
     );
     assert!(
-        hover.contains("up to 32 characters, 34 bytes on spectrum_48k, from strings_length"),
+        hover.contains("up to 32 characters, 34 bytes on spectrum_48k, from your Length"),
         "{hover}"
     );
 
@@ -1750,7 +1504,7 @@ fn a_field_shows_its_size_on_every_target() {
     // A field used after a value shows the same.
     let hover = hover_at(state, &path, "+ note.tag", "tag");
     assert!(
-        hover.contains("up to 32 characters, 34 bytes on spectrum_48k, from strings_length"),
+        hover.contains("up to 32 characters, 34 bytes on spectrum_48k, from your Length"),
         "{hover}"
     );
 }
@@ -1780,9 +1534,9 @@ fn lets_parameters_and_results_show_their_sizes() {
     let hover = hover_at(state, &path, "shout(greeting)", "greeting");
     assert!(hover.contains("up to 12 characters, 14 bytes"), "{hover}");
 
-    let hover = hover_at(state, &path, "let names", "names");
+    let hover = hover_at(state, &path, "let mut names", "names");
     assert!(
-        hover.contains("12 items, 820 bytes on desktop and atari_st, from your Length"),
+        hover.contains("12 items, 436 bytes on desktop and atari_st, from your Length"),
         "{hover}"
     );
     assert!(
@@ -1790,26 +1544,28 @@ fn lets_parameters_and_results_show_their_sizes() {
         "{hover}"
     );
 
+    // An exported function's sizes are inferred like a private one's: every
+    // call to it is in sight, whichever module makes it.
     let hover = hover_at(state, &path, "fn label()", "label");
     assert!(
-        hover.contains("up to 8 characters, 12 bytes on desktop and atari_st, from the body"),
+        hover.contains("up to 8 characters, 12 bytes on desktop and atari_st, inferred size"),
         "{hover}"
     );
     assert!(
-        hover.contains("up to 8 characters, 10 bytes on spectrum_48k, from the body"),
+        hover.contains("up to 8 characters, 10 bytes on spectrum_48k, inferred size"),
         "{hover}"
     );
 
     let hover = hover_at(state, &path, "shout(greeting)", "shout");
     assert!(
-        hover.contains("up to 32 characters, 34 bytes on spectrum_48k, from strings_length"),
+        hover.contains("up to 13 characters, 15 bytes on spectrum_48k, inferred size"),
         "{hover}"
     );
 
     let hover = hover_at(state, &path, "fn shout(words", "words");
     assert!(
         hover.contains(
-            "up to 64 characters, borrowed (16 bytes) on desktop and atari_st, from strings_length"
+            "up to 12 characters, borrowed (16 bytes) on desktop and atari_st, inferred size"
         ),
         "{hover}"
     );
@@ -1846,7 +1602,7 @@ fn lets_parameters_and_results_show_their_sizes() {
 #[test]
 fn a_desktop_is_sized_with_its_compilers_pointers() {
     let manifest = "[package]\nname = \"notes\"\nversion = \"0.1.0\"\n\n\
-                    [target.desktop]\nmain = \"Start.run\"\n";
+                    [target.desktop]\nmain = \"notes.run\"\n";
     let (session, folder) = scratch(
         "desktop-pointers",
         &[("notes.croft", NOTES), ("croft.toml", manifest)],
@@ -1856,7 +1612,7 @@ fn a_desktop_is_sized_with_its_compilers_pointers() {
 
     let hover = hover_at(state, &path, "fn shout(words", "words");
     assert!(
-        hover.contains("up to 32 characters, borrowed (16 bytes), from strings_length"),
+        hover.contains("up to 12 characters, borrowed (16 bytes), inferred size"),
         "{hover}"
     );
 }
@@ -1883,10 +1639,10 @@ fn a_project_with_errors_shows_no_sizes() {
 /// them.
 #[test]
 fn size_hints_show_once_when_every_target_agrees() {
-    // Every target laid out alike, so only `strings_length` tells them apart.
+    // Every target laid out alike, so only `TAG` tells them apart.
     let targets = TARGETS.replace(
-        "strings_length = 64\n",
-        "strings_length = 64\ncc = \"zcc\"\n",
+        "main = \"notes.run\"\n\n",
+        "main = \"notes.run\"\ncc = \"zcc\"\n\n",
     );
     let (session, folder) = scratch(
         "size-hints",
@@ -1912,7 +1668,8 @@ fn size_hints_show_once_when_every_target_agrees() {
         messages.contains(&(
             7,
             "size hint: `Note.tag` never holds more than 1 character on `desktop` and \
-             `atari_st`; `Length(0, 1)` would save 63 bytes per `Note`"
+             `atari_st`; `Length(0, 1)` instead of `Length(0, TAG)` would save 63 bytes per \
+             `Note`"
                 .to_string()
         )),
         "{messages:#?}"
@@ -1921,7 +1678,7 @@ fn size_hints_show_once_when_every_target_agrees() {
         messages.contains(&(
             7,
             "size hint: `Note.tag` never holds more than 1 character on `spectrum_48k`; \
-             `Length(0, 1)` would save 31 bytes per `Note`"
+             `Length(0, 1)` instead of `Length(0, TAG)` would save 31 bytes per `Note`"
                 .to_string()
         )),
         "{messages:#?}"
@@ -1948,9 +1705,9 @@ fn a_project_with_errors_gets_no_size_hints() {
 /// them says what it is.
 #[test]
 fn a_constant_shows_its_constraints() {
-    let source = "context Shop {\n  const MOST: Int = 9\n  \
-                  const MAX_N: Int where Range(0, MOST) = 3\n\n  \
-                  fn twice(): Int = MAX_N * 2\n}\n";
+    let source = "module shop\n  const MOST: Int = 9\n  \
+                  const MAX_N: Int & Range(0, MOST) = 3\n\n  \
+                  fn twice(): Int { MAX_N * 2 }\n";
 
     let (session, folder) = scratch("constant-constraints", &[("shop.croft", source)]);
     let path = folder.0.join("shop.croft");
@@ -1958,7 +1715,7 @@ fn a_constant_shows_its_constraints() {
 
     let hover = hover_at(state, &path, "MAX_N * 2", "MAX_N");
     assert!(
-        hover.contains("const MAX_N: Int where Range(0, MOST) = 3"),
+        hover.contains("const MAX_N: Int & Range(0, MOST) = 3"),
         "{hover}"
     );
 
@@ -1966,106 +1723,85 @@ fn a_constant_shows_its_constraints() {
     assert!(hover.contains("const MOST: Int = 9"), "{hover}");
 }
 
-/// An identity's `value` is the number it's built on, and its hover says so.
-#[test]
-fn an_identity_value_shows_its_type() {
-    let source = "context Shipping {\n  \
-                  identity TrackingId for Cargo: Int where Range(1, 999)\n  \
-                  aggregate Cargo { id: TrackingId }\n\n  \
-                  fn next(id: TrackingId): TrackingId = TrackingId(id.value + 1)\n}\n";
-
-    let (session, folder) = scratch("identity-value", &[("shipping.croft", source)]);
-    let path = folder.0.join("shipping.croft");
-    let state = session.project_for(&path).expect("checked");
-
-    let hover = hover_at(state, &path, "id.value + 1", "value");
-    assert!(hover.contains("value: Int"), "{hover}");
-    assert!(hover.contains("*A field of `TrackingId`*"), "{hover}");
-
-    let hover = hover_at(state, &path, "= TrackingId(id.value", "TrackingId");
-    assert!(hover.contains("identity TrackingId for Cargo"), "{hover}");
-}
-
 /// Two targets with the same settings, so a size that's the same on both
 /// is given once, for every target.
 const TWO_TARGETS: &str = "[package]\nname = \"kinds\"\nversion = \"0.1.0\"\n\n\
-                           [target.desktop]\nmain = \"Start.run\"\npointer_size = 8\nalignment = 8\n\n\
-                           [target.desktop.adapters]\nSay = \"QuietSay\"\n\n\
-                           [target.laptop]\nmain = \"Start.run\"\npointer_size = 8\nalignment = 8\n\n\
-                           [target.laptop.adapters]\nSay = \"QuietSay\"\n";
+                           [target.desktop]\nmain = \"probe.run\"\npointer_size = 8\nalignment = 8\nadapters = [\"quiet_say\"]\n\n\
+                           [target.laptop]\nmain = \"probe.run\"\npointer_size = 8\nalignment = 8\nadapters = [\"quiet_say\"]\n";
 
 /// A program with a value of every kind a hover sizes: enums with and
-/// without fields, an identity, packed flags, a port and an adapter whose
+/// without fields, a value of one number, packed flags, a port and an adapter whose
 /// parameters have no types written, and operations that give back `Unit`.
-const KINDS: &str = "context Probe
+const KINDS: &str = "module probe
 
-export { level, shade, Spot }
+import { trim } from std.text
+import { print } from std.console\n
+@export\nstruct Spot { x: Int, y: Int }
 
-import { trim } from Std.Text
+struct Flags { lit: Bool, shut: Bool }
 
-value Spot { x: Int, y: Int }
+@export\nenum Direction { North, East, South, West }
 
-value Flags { lit: Bool, shut: Bool }
-
-enum Direction { North, East, South, West }
-
+@export
 enum Shape {
   Dot
   Circle(radius: Int)
   Box(width: Int, height: Int)
 }
 
-identity CrateId for Crate: Int where Range(1, 9)
+struct CrateId: Int & Range(1, 9)
 
-aggregate Crate {
+struct Crate {
   id: CrateId
 }
 
-port Say {
-  fn write(text: String where Length(0, 40))
-  fn go(direction: Int where Range(0, 3), at: Spot): Int
-  fn take(most: Int where Range(1, 100)): Bytes where Length(0, most)
+@export
+@port\nfn write(text: String & Length(0, 40))
+\n@export\n@port\nfn go(direction: Int & Range(0, 3), at: Spot): Int
+\n@export\n@port\nfn take(most: Int & Range(1, 100)): Bytes & Length(0, most)
+
+@export\nfn level(step: Int & Range(0, 99)): Int { step + 1 }
+
+@export\nfn shade(shape: Shape, facing: Direction): Int {\n  match shape {
+    Shape.Dot -> 0
+    Shape.Circle(radius) -> radius
+    Shape.Box(width, height) -> width * height
+  }\n}
+
+@io
+fn run() {
+  let mut spot = Spot { x: 1, y: 2 }
+  spot = { ..spot, x: 3 }
+  let shape = Shape.Circle(4)
+  let trimmed = \" hi \".trim()
+  print(trimmed)
+  write(\"a\")
+  print(go(level(1), spot).to_string() + shade(shape, Direction.North).to_string())
+  print(take(100).length().to_string())
+  tell()
 }
 
-adapter QuietSay for Say {
-  fn write(text) = native quiet_write(text)
-  fn go(direction, at) = native quiet_go(direction, at)
-  fn take(most) = native quiet_take(most)
-}
-
-fn level(step: Int where Range(0, 99)): Int = step + 1
-
-fn shade(shape: Shape, facing: Direction): Int = match shape {
-  Shape.Dot -> 0
-  Shape.Circle(radius) -> radius
-  Shape.Box(width, height) -> width * height
-}
-
-service Start {
-  fn run() {
-    calls { Console, Say }
-  } = {
-    let spot = Spot { x: 1, y: 2 }
-    set spot = spot with { x: 3 }
-    let shape = Shape.Circle(4)
-    let trimmed = \" hi \".trim()
-    Console.print(trimmed)
-    Say.write(\"a\")
-    Console.print(Say.go(level(1), spot).to_string() + shade(shape, Direction.North).to_string())
-    Console.print(Say.take(100).length().to_string())
-    tell()
-  }
-
-  fn tell() {
-    calls { Console }
-  } = Console.print(\"x\")
-}
-";
+@io\nfn tell() { print(\"x\") }
+module quiet_say\n\nimport { trim } from std.text
+import { Spot } from probe\n\n@adapter(probe.write)\nfn write(text: String & Length(0, 40)) { native quiet_write(text) }\n\n@adapter(probe.go)\nfn go(direction: Int & Range(0, 3), at: Spot): Int { native quiet_go(direction, at) }\n\n@adapter(probe.take)\nfn take(most: Int & Range(1, 100)): Bytes & Length(0, most) { native quiet_take(most) }\n";
 
 /// The hover for `word` in `KINDS`, on the first line containing `line`.
 fn kinds_hover(name: &str, line: &str, word: &str) -> String {
-    let (session, folder) = scratch(name, &[("kinds.croft", KINDS), ("croft.toml", TWO_TARGETS)]);
-    let path = folder.0.join("kinds.croft");
+    let (kinds, adapters) = KINDS.split_at(KINDS.find("module quiet_say").expect("adapters"));
+    let files = [
+        ("kinds.croft", kinds),
+        ("quiet_say.croft", adapters),
+        ("croft.toml", TWO_TARGETS),
+    ];
+    let (session, folder) = scratch(name, &files);
+
+    // A line only the adapters have is looked for in their file.
+    let file = match kinds.contains(line) {
+        true => "kinds.croft",
+        false => "quiet_say.croft",
+    };
+
+    let path = folder.0.join(file);
     let state = session.project_for(&path).expect("checked");
 
     hover_at(state, &path, line, word)
@@ -2075,31 +1811,38 @@ fn kinds_hover(name: &str, line: &str, word: &str) -> String {
 #[test]
 fn a_unit_result_shows_no_size() {
     for (line, word) in [
-        ("Console.print(trimmed)", "print"),
+        ("  print(trimmed)", "print"),
         ("fn write(text: String", "write"),
-        ("fn write(text)", "write"),
         ("fn tell()", "tell"),
-        ("    tell()", "tell"),
+        ("  tell()", "tell"),
     ] {
         let hover = kinds_hover("unit-results", line, word);
         assert!(!hover.contains("byte"), "{word}: {hover}");
     }
 }
 
-/// An adapter's parameter written without a type shows what the port's
-/// parameter shows: the C function takes the port's types.
+/// An adapter's parameter shows what the port's parameter shows: the C
+/// function takes the port's types.
 #[test]
 fn an_adapter_parameter_shows_the_ports_size() {
-    let hover = kinds_hover("adapter-text", "fn write(text)", "text");
+    let hover = kinds_hover(
+        "adapter-text",
+        "fn write(text: String & Length(0, 40)) { native",
+        "text",
+    );
     assert!(
         hover.contains("up to 40 characters, borrowed (16 bytes), from your Length (every target)"),
         "{hover}"
     );
 
-    let hover = kinds_hover("adapter-number", "fn go(direction, at)", "direction");
+    let hover = kinds_hover(
+        "adapter-number",
+        "Spot): Int { native quiet_go",
+        "direction",
+    );
     assert!(hover.contains("4 bytes (every target)"), "{hover}");
 
-    let hover = kinds_hover("adapter-record", "fn go(direction, at)", "at");
+    let hover = kinds_hover("adapter-record", "Spot): Int { native quiet_go", "at:");
     assert!(
         hover.contains("borrowed (8 bytes) (every target)"),
         "{hover}"
@@ -2123,7 +1866,7 @@ fn a_parameter_range_never_narrows_it() {
 /// setting named, since nothing but its type sizes it.
 #[test]
 fn a_record_let_names_no_setting() {
-    let hover = kinds_hover("record-let", "let spot", "spot");
+    let hover = kinds_hover("record-let", "let mut spot", "spot");
     assert!(hover.contains("8 bytes (every target)"), "{hover}");
     assert!(!hover.contains("from"), "{hover}");
 }
@@ -2153,17 +1896,17 @@ fn an_enum_size_says_why() {
     assert!(!hover.contains("variant"), "{hover}");
 }
 
-/// An identity, a packed `Bool` and a `let` that borrows its text say why
-/// they're as small as they are.
+/// A value of one ranged number, a packed `Bool` and a `let` that borrows
+/// its text say why they're as small as they are.
 #[test]
 fn small_sizes_say_why() {
-    let hover = kinds_hover("identity-size", "  id: CrateId", "id");
+    let hover = kinds_hover("ranged-value-size", "  id: CrateId", "id");
     assert!(
         hover.contains("1 byte, from the Range on `CrateId` (every target)"),
         "{hover}"
     );
 
-    let hover = kinds_hover("packed-bool", "value Flags", "lit");
+    let hover = kinds_hover("packed-bool", "struct Flags", "lit");
     assert!(
         hover.contains("1 bit, packed with other Bool fields (every target)"),
         "{hover}"
@@ -2199,11 +1942,11 @@ fn names_in_a_strings_braces_show_what_they_are() {
         &[
             (
                 "summary.croft",
-                "context Parcels\n\nfn summary(parcel: Parcel): String = \"weighs {parcel.weight},\n  {label(parcel)}\"\n",
+                "module parcels\n\nfn summary(parcel: Parcel): String {\n  \"weighs {parcel.weight},\n    {label(parcel)}\"\n}\n",
             ),
             (
                 "parcels.croft",
-                "context Parcels\n\nvalue Parcel {\n  weight: Int\n}\n\nfn label(parcel: Parcel): String = \"parcel\"\n",
+                "module parcels\n\nstruct Parcel {\n  weight: Int\n}\n\nfn label(parcel: Parcel): String { \"parcel\" }\n",
             ),
         ],
     );
@@ -2240,7 +1983,7 @@ fn format_codes_say_what_they_do() {
         "format-codes",
         &[(
             "energy.croft",
-            "context Energy\n\nfn shown(energy: Float, bay: Int): String = \"{energy:.9} {bay:+05}\"\n\nfn padded(bay: Int): String = bay.format(\"*^8x\")\n",
+            "module energy\n\nfn shown(energy: Float, bay: Int): String { \"{energy:.9} {bay:+05}\" }\n\nfn padded(bay: Int): String { bay.format(\"*^8x\") }\n",
         )],
     );
 
@@ -2281,17 +2024,12 @@ fn format_codes_say_what_they_do() {
 
 /// A program that calls `debug`, and whose `work` keeps a copy of a list of
 /// up to 200 strings on the stack, for the rules targets set.
-const PROBE: &str = "context Probe {
-  fn work(items: List<String> where Length(0, 200)): Int = items.reverse().length()
+const PROBE: &str = "module probe\n\nimport { arguments, print } from std.console
+  fn work(items: List<String> & Length(0, 200)): Int { items.reverse().length() }
 
-  service Start {
-    fn run(): Unit {
-      calls { Arguments, Console }
-    } = {
-      Console.print(debug(work(Arguments.all())).to_string())
-    }
+  fn run(): Unit {
+    print(debug(work(arguments())).to_string())
   }
-}
 ";
 
 /// The messages of `diagnostics`, each after the line it's on.
@@ -2305,9 +2043,9 @@ fn lines_and_messages(diagnostics: &[croft_syntax::Diagnostic]) -> Vec<(u32, Str
 /// you type, naming the target.
 #[test]
 fn debug_turned_off_shows_for_each_target_as_you_type() {
-    let manifest = "[package]\nname = \"probe\"\n\n[target.desktop]\nmain = \"Start.run\"\n\n\
-                    [target.release]\nmain = \"Start.run\"\ndebug = false\n\n\
-                    [target.spectrum_48k]\nmain = \"Start.run\"\ndebug = false\n";
+    let manifest = "[package]\nname = \"probe\"\n\n[target.desktop]\nmain = \"probe.run\"\n\n\
+                    [target.release]\nmain = \"probe.run\"\ndebug = false\n\n\
+                    [target.spectrum_48k]\nmain = \"probe.run\"\ndebug = false\n";
 
     let (session, folder) = scratch(
         "debug-off",
@@ -2327,13 +2065,13 @@ fn debug_turned_off_shows_for_each_target_as_you_type() {
         lines_and_messages(&state.target_diagnostics),
         vec![
             (
-                8,
+                7,
                 "`debug` is turned off for target `release`: take it out, or remove \
                  `debug = false` from `[target.release]`"
                     .to_string()
             ),
             (
-                8,
+                7,
                 "`debug` is turned off for target `spectrum_48k`: take it out, or remove \
                  `debug = false` from `[target.spectrum_48k]`"
                     .to_string()
@@ -2351,20 +2089,15 @@ fn debug_turned_off_shows_for_each_target_as_you_type() {
 /// an error at the number as you type, for the z88dk target only.
 #[test]
 fn a_float_z88dk_cant_hold_shows_for_its_targets_as_you_type() {
-    let source = "context Probe {
-  fn far(x: Float): Float = x * -16777217
+    let source = "module probe\n\nimport { print } from std.console
+  fn far(x: Float): Float { x * -16777217 }
 
-  service Start {
-    fn run(): Unit {
-      calls { Console }
-    } = {
-      Console.print(far(2.0).to_string())
-    }
+  fn run(): Unit {
+    print(far(2.0).to_string())
   }
-}
 ";
-    let manifest = "[package]\nname = \"probe\"\n\n[target.desktop]\nmain = \"Start.run\"\n\n\
-                    [target.zx]\nmain = \"Start.run\"\ncc = \"zcc +zx -compiler=sdcc\"\n";
+    let manifest = "[package]\nname = \"probe\"\n\n[target.desktop]\nmain = \"probe.run\"\n\n\
+                    [target.zx]\nmain = \"probe.run\"\ncc = \"zcc +zx -compiler=sdcc\"\n";
 
     let (session, folder) = scratch(
         "inexact-float",
@@ -2383,7 +2116,7 @@ fn a_float_z88dk_cant_hold_shows_for_its_targets_as_you_type() {
     assert_eq!(
         lines_and_messages(&state.target_diagnostics),
         vec![(
-            2,
+            4,
             "`16777217` can't be held exactly by a `Float` on target `zx`, since z88dk gives a \
              `Float` 24 bits for its digits: use a number nearer 0, or write `16777217.0` if the \
              nearest `Float` will do"
@@ -2396,11 +2129,14 @@ fn a_float_z88dk_cant_hold_shows_for_its_targets_as_you_type() {
 /// and save, and shows at each target it's over in croft.toml.
 #[test]
 fn a_stack_too_deep_shows_at_each_target_it_is_over() {
-    let source = PROBE.replace("debug(work(Arguments.all()))", "work(Arguments.all())");
+    let source = PROBE.replace(
+        "import { arguments } from std.console\n\ndebug(work(arguments()))",
+        "import { arguments } from std.console\n\nwork(arguments())",
+    );
     let manifest =
-        "[package]\nname = \"probe\"\n\n[target.small]\nmain = \"Start.run\"\nstack = 4000\n\n\
-                    [target.roomy]\nmain = \"Start.run\"\nstack = 100000\n\n\
-                    [target.tiny]\nmain = \"Start.run\"\nstack = 3000\n";
+        "[package]\nname = \"probe\"\n\n[target.small]\nmain = \"probe.run\"\nstack = 4000\n\n\
+                    [target.roomy]\nmain = \"probe.run\"\nstack = 100000\n\n\
+                    [target.tiny]\nmain = \"probe.run\"\nstack = 3000\n";
 
     let (session, folder) = scratch(
         "stack-budget",
@@ -2441,9 +2177,9 @@ fn a_stack_too_deep_shows_at_each_target_it_is_over() {
     );
 }
 
-/// A file with a domain and no croft.toml gets the `desktop` target
-/// `croft check` gives it: its rules are applied, and what's reported about
-/// it shows at the domain's name with the note `croft check` prints.
+/// A file with no croft.toml gets the `desktop` target `croft check` gives
+/// it, and what's reported about it shows at the first context's name with
+/// the note `croft check` prints.
 #[test]
 fn a_project_without_croft_toml_checks_its_desktop_target() {
     let folder = std::env::temp_dir().join(format!("croft-lsp-no-manifest-{}", std::process::id()));
@@ -2451,34 +2187,16 @@ fn a_project_without_croft_toml_checks_its_desktop_target() {
     std::fs::create_dir_all(&folder).unwrap();
     let folder = ScratchFolder(folder.canonicalize().unwrap());
 
-    // `work` keeps twenty lists of up to 1800 strings, each under 64 KiB,
-    // so they stay on the stack and take more than its 1 MiB.
-    let source = "context Probe {
-  export { Start, Talk }
+    let source = "module probe\n
+import { arguments, print } from std.console\n\n  @export\n  @port
+    fn talk_say(text: String & Length(0, 65535))
 
-  port Talk {
-    fn say(text: String)
+  fn work(items: List<String> & Length(0, 1800)): Int { items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() }
+
+  @export\n  @io\n  fn run(): Unit {
+    print(work(arguments()).to_string())
   }
 
-  fn work(items: List<String> where Length(0, 1800)): Int = items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length() + items.reverse().length()
-
-  service Start {
-    export { run }
-
-    fn run(): Unit {
-      calls { Arguments, Console }
-    } = {
-      Console.print(work(Arguments.all()).to_string())
-    }
-  }
-}
-
-domain Big {
-  contexts { Probe }
-  import { Start } from Probe
-} = {
-  Start.run()
-}
 ";
 
     let path = folder.0.join("big.croft");
@@ -2490,43 +2208,31 @@ domain Big {
 
     assert!(state.diagnostics.is_empty(), "{:?}", state.diagnostics);
 
-    let built = super::built_diagnostics(&state.analysis.program, &state.target_diagnostics);
-    let messages = lines_and_messages(&built);
-
-    assert_eq!(messages.len(), 1, "{messages:#?}");
-    assert_eq!(messages[0].0, 21, "{messages:#?}");
-    assert!(
-        messages[0]
-            .1
-            .starts_with("the deepest stack on `desktop` takes at least "),
-        "{messages:#?}"
-    );
-
-    // A port with no adapter on the target it gets is shown at the domain.
-    let calls_talk = source.replace(
-        "calls { Arguments, Console }",
-        "calls { Arguments, Console, Talk }",
-    );
+    // A port with no adapter on the target it gets is shown at the first context.
     session.open(
         path.clone(),
-        calls_talk.replace("Console.print(", "Talk.say(\"hi\")\n      Console.print("),
+        source.replace(
+            "    print(work(arguments()).to_string())",
+            "    talk_say(\"hi\")\n    print(work(arguments()).to_string())",
+        ),
     );
     session.refresh(&path).expect("the project loads");
     let state = session.project_for(&path).expect("checked");
-    let domain = (state.analysis.program.domains.first()).map(|domain| domain.name.span);
+    let first_context = state.analysis.program.first_context();
 
     let placed: Vec<_> = (state.diagnostics.iter())
-        .filter_map(|diagnostic| super::placed(diagnostic, domain))
+        .filter_map(|diagnostic| super::placed(diagnostic, first_context))
         .map(|(span, message)| (span.line, message))
         .collect();
 
     assert_eq!(
         placed,
         vec![(
-            22,
-            "target `desktop` has no adapter for port `Talk`\nnote: there is no croft.toml, so \
-             the program runs its domain on one `desktop` target with no adapters; add a \
-             croft.toml to change that"
+            1,
+            "target `desktop` has no adapter for port `probe.talk_say`: list a module with an \
+             `@adapter(probe.talk_say)` function in its `adapters`\nnote: there's no croft.toml, \
+             so the program has one `desktop` target that lists no adapters and starts at `main`; \
+             add a croft.toml to change that"
                 .to_string()
         )]
     );
@@ -2540,9 +2246,10 @@ fn project_with_a_package() -> (PathBuf, PathBuf) {
 
     let files = [
         ("money/croft.toml", "[package]\nname = \"money\"\n"),
-        ("money/pricing.croft", "context Pricing {\n  export { price }\n\n  fn price(count: Int): Int = count * 5\n}\n"),
+        ("money/pricing.croft", "module pricing\n\n  @export fn price(count: Int): Int { count * 5 }\n"),
         ("shop/croft.toml", "[package]\nname = \"shop\"\n\n[dependencies]\nmoney = { path = \"../money\" }\n\n[target.desktop]\n"),
-        ("shop/shop.croft", "context Till {\n  import { price } from Money.Pricing\n  export { total }\n\n  fn total(): Int = price(3)\n}\n\ndomain Shop {\n  contexts {\n    Till uses Money.Pricing\n  }\n\n  import { total } from Till\n} = {\n  let pence = total()\n}\n"),
+        ("shop/till.croft", "module till\n\nimport { price } from money.pricing\n\n@export fn total(): Int { price(3) }\n"),
+        ("shop/shop.croft", "import { total } from till\n\n@io\nfn run(): Unit {\n let pence = total()\n} \n"),
     ];
 
     for (path, text) in files {
@@ -2559,7 +2266,7 @@ fn project_with_a_package() -> (PathBuf, PathBuf) {
 #[test]
 fn a_package_name_goes_to_the_package_file() {
     let (shop, money) = project_with_a_package();
-    let path = shop.join("shop.croft");
+    let path = shop.join("till.croft");
     let mut session = Session::new(Some(shop.clone()));
     session.refresh(&path).expect("the project loads");
 
@@ -2567,10 +2274,10 @@ fn a_package_name_goes_to_the_package_file() {
     assert_eq!(state.diagnostics, []);
 
     let pricing = money.join("pricing.croft");
-    let file = definition_file(state, &path, "fn total(): Int = price(3)", "price");
+    let file = definition_file(state, &path, "fn total(): Int { price(3) }", "price");
     assert_eq!(file.canonicalize().unwrap(), pricing);
 
-    let file = definition_file(state, &path, "from Money.Pricing", "Pricing");
+    let file = definition_file(state, &path, "from money.pricing", "pricing");
     assert_eq!(file.canonicalize().unwrap(), pricing);
 
     std::fs::remove_dir_all(shop.parent().expect("the folder")).ok();
@@ -2585,9 +2292,10 @@ fn package_with_an_example() -> (PathBuf, PathBuf) {
 
     let files = [
         ("croft.toml", "[package]\nname = \"money\"\n"),
-        ("pricing.croft", "context Pricing {\n  export { price }\n\n  fn price(count: Int): Int = count * 5\n}\n"),
+        ("pricing.croft", "module pricing\n\n  @export fn price(count: Int): Int { count * 5 }\n"),
         ("examples/demo/croft.toml", "[package]\nname = \"demo\"\n\n[dependencies]\nmoney = { path = \"../..\" }\n\n[target.desktop]\n"),
-        ("examples/demo/demo.croft", "context Till {\n  import { price } from Money.Pricing\n  export { total }\n\n  fn total(): Int = price(3)\n}\n\ndomain Shop {\n  contexts {\n    Till uses Money.Pricing\n  }\n\n  import { total } from Till\n} = {\n  let pence = total()\n}\n"),
+        ("examples/demo/till.croft", "module till\n\nimport { price } from money.pricing\n\n@export fn total(): Int { price(3) }\n"),
+        ("examples/demo/demo.croft", "import { total } from till\n\n@io\nfn run(): Unit {\n let pence = total()\n} \n"),
     ];
 
     for (path, text) in files {
@@ -2606,7 +2314,7 @@ fn package_with_an_example() -> (PathBuf, PathBuf) {
 fn a_folder_with_its_own_croft_toml_is_a_project_of_its_own() {
     let (money, demo) = package_with_an_example();
     let pricing = money.join("pricing.croft");
-    let program = demo.join("demo.croft");
+    let program = demo.join("till.croft");
     let mut session = Session::new(Some(money.clone()));
 
     // The package doesn't read the example's files.
@@ -2622,7 +2330,7 @@ fn a_folder_with_its_own_croft_toml_is_a_project_of_its_own() {
     let state = session.project_for(&program).expect("checked");
     assert_eq!(state.diagnostics, []);
 
-    let file = definition_file(state, &program, "fn total(): Int = price(3)", "price");
+    let file = definition_file(state, &program, "fn total(): Int { price(3) }", "price");
     assert_eq!(file.canonicalize().unwrap(), pricing);
 
     // The package's own file still belongs to the package's project.
@@ -2641,10 +2349,12 @@ fn a_package_adapter_needs_the_target_machine() {
     std::fs::remove_dir_all(&folder).ok();
 
     let files = [
-        ("freight/croft.toml", "[package]\nname = \"freight\"\n\n[adapter.NativeDisplay]\nnative = [\"c/board.c\"]\n\n[adapter.NativeDisplay.desktop]\nnative = [\"c/desktop.c\"]\n\n[adapter.NativeDisplay.spectrum]\nnative = [\"c/spectrum.c\"]\n"),
-        ("freight/dispatch.croft", "context Dispatch {\n  export { Display, NativeDisplay }\n\n  port Display {\n    fn bay(): Int\n  }\n\n  adapter NativeDisplay for Display {\n    fn bay() = native board_bay()\n  }\n}\n"),
-        ("yard/croft.toml", "[package]\nname = \"yard\"\n\n[dependencies]\nfreight = { path = \"../freight\" }\n\n[target.zx]\n\n[target.zx.adapters]\nDisplay = \"NativeDisplay\"\n"),
-        ("yard/yard.croft", "context Gate {\n  export { Report }\n\n  service Report {\n    export { run }\n\n    fn run(): Int {\n      calls { Display } from Freight.Dispatch\n    } = Display.bay()\n  }\n}\n\ndomain Yard {\n  contexts {\n    Gate uses Freight.Dispatch\n  }\n\n  import { Report } from Gate\n} = {\n  let bay = Report.run()\n}\n"),
+        ("freight/croft.toml", "[package]\nname = \"freight\"\n\n[adapter.native_display]\nnative = [\"c/board.c\"]\n\n[adapter.native_display.desktop]\nnative = [\"c/desktop.c\"]\n\n[adapter.native_display.spectrum]\nnative = [\"c/spectrum.c\"]\n"),
+        ("freight/dispatch.croft", "module dispatch\n\n@export\n@port\nfn display_bay(): Int\n"),
+        ("freight/native_display.croft", "module native_display\n\n@adapter(dispatch.display_bay)\nfn display_bay(): Int { native board_bay() }\n"),
+        ("yard/croft.toml", "[package]\nname = \"yard\"\n\n[dependencies]\nfreight = { path = \"../freight\" }\n\n[target.zx]\nadapters = [\"freight.native_display\"]\n"),
+        ("yard/gate.croft", "module gate\n\nimport { display_bay } from freight.dispatch\n\n@export\n@io\nfn bay(): Int { display_bay() }\n"),
+        ("yard/yard.croft", "import { bay } from gate\n\nfn main(): Unit {\n  let found = bay()\n}\n"),
     ];
 
     for (path, text) in files {
@@ -2663,8 +2373,8 @@ fn a_package_adapter_needs_the_target_machine() {
     assert_eq!(
         lines_and_messages(&state.diagnostics),
         [(
-            10,
-            "`NativeDisplay` has C for the machines `desktop` and `spectrum`, but target `zx` doesn't say which machine it's for: add one under `[target.zx]`, such as `machine = \"desktop\"`".to_string()
+            8,
+            "`freight.native_display` has C for the machines `desktop` and `spectrum`, but target `zx` doesn't say which machine it's for: add one under `[target.zx]`, such as `machine = \"desktop\"`".to_string()
         )]
     );
 
@@ -2673,25 +2383,20 @@ fn a_package_adapter_needs_the_target_machine() {
 
 /// A screen whose width two targets set in croft.toml, drawn on at a
 /// column only the narrower one doesn't have.
-const SCREEN: &str = "context Screen {
-  export { COLUMNS, LAST_COLUMN, Draw }
+const SCREEN: &str = "module screen\n
+  @export\n  const COLUMNS: Int = 40
+  @export\n  const LAST_COLUMN: Int = COLUMNS - 1
 
-  const COLUMNS: Int = 40
-  const LAST_COLUMN: Int = COLUMNS - 1
+  fn draw(column: Int & Range(0, LAST_COLUMN)): Int { column }
 
-  fn draw(column: Int where Range(0, LAST_COLUMN)): Int = column
-
-  service Draw {
-    fn run(): Int = draw(34)
-  }
-}
+  fn run(): Int { draw(34) }
 ";
 
 /// `SCREEN`'s croft.toml: `desktop` keeps the code's width, `spectrum` sets
 /// 32 and `amstrad` 36.
-const SCREEN_TARGETS: &str = "[package]\nname = \"screen\"\n\n[target.desktop]\nmain = \"Draw.run\"\n\n\
-     [target.spectrum]\nmain = \"Draw.run\"\n\n[target.spectrum.constants]\nCOLUMNS = 32\n\n\
-     [target.amstrad]\nmain = \"Draw.run\"\n\n[target.amstrad.constants]\n\"Screen.COLUMNS\" = 36\n";
+const SCREEN_TARGETS: &str = "[package]\nname = \"screen\"\n\n[target.desktop]\nmain = \"screen.run\"\n\n\
+     [target.spectrum]\nmain = \"screen.run\"\n\n[target.spectrum.constants]\nCOLUMNS = 32\n\n\
+     [target.amstrad]\nmain = \"screen.run\"\n\n[target.amstrad.constants]\n\"screen.COLUMNS\" = 36\n";
 
 /// Hovering over a constant some targets set shows the value in the code
 /// and what each of those targets sets.

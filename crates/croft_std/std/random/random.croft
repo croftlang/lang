@@ -1,31 +1,11 @@
-// Std.Random: whole numbers picked at random.
-context Random {
-  export { Random, SeededRandom, SystemRandom }
+// std.random: whole numbers picked at random.
+module random
 
-  port Random {
-    // A whole number from `low` to `high`, both included. A `low` above
-    // `high` is the caller's mistake: an error from `croft check` when
-    // both are known, and otherwise a stop while the program runs.
-    fn between(low: Int, high: Int): Int {
-      low <= high
-    }
-  }
+import { AtLeast } from std.numbers
 
-  // A xorshift32 generator, seeded the first time it's used from C's
-  // `time` and, where there are processes, the process id, so runs in the
-  // same second still differ. A machine with neither gives the same
-  // numbers each run. Fine for games and samples; never for passwords,
-  // keys or anything secret.
-  adapter SeededRandom for Random {
-    fn between(low, high) = native croft_random_between(low, high)
-  }
-
-  // Numbers from the operating system's own source of randomness, the one
-  // its keys and passwords come from: `arc4random_buf` on macOS and the
-  // BSDs, `getrandom` on Linux, `random_get` on WASI, and the file
-  // `/dev/urandom` elsewhere. A machine with none of those, such as an
-  // 8-bit one, stops the program the first time it draws a number.
-  adapter SystemRandom for Random {
-    fn between(low, high) = native croft_random_between(low, high)
-  }
-}
+// A whole number from `low` to `high`, both included. A `low` above
+// `high` is the caller's mistake: an error from `croft check` when
+// both are known, and otherwise a stop while the program runs.
+@export
+@port
+fn between(low: Int, high: Int & AtLeast(low)): Int

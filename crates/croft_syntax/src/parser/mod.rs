@@ -1,14 +1,11 @@
 //! Turns tokens into a syntax tree.
 
-mod aggregate;
 mod arguments;
 mod behaviour;
 mod block;
-mod boundary;
+mod channel;
 mod constraints;
-mod contract;
 mod data;
-mod domain;
 mod expression;
 mod file;
 mod interpolation;
@@ -16,8 +13,8 @@ mod nesting;
 mod placement;
 mod postfix;
 mod primary;
+mod removed;
 mod repeat;
-mod service;
 #[cfg(test)]
 mod tests;
 mod tokens;
@@ -77,7 +74,7 @@ pub fn add_missing_commas(source: &str) -> String {
     }
 }
 
-/// Every run of names joined by dots in `tokens`, such as `Std.Time.Date`
+/// Every run of names joined by dots in `tokens`, such as `std.time.Date`
 /// or `hero.health`, in the order written.
 fn dotted_names(tokens: &[Token]) -> Vec<Path> {
     let mut names = Vec::new();

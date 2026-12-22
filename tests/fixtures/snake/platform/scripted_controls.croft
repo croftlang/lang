@@ -1,0 +1,18 @@
+// A route round the grid that eats two pieces of food, then turns back
+// into itself.
+module scripted_controls
+
+import { Key } from snake
+
+let mut keys: List<Key> & Length(0, 16) = [
+  Key.Nothing, Key.Nothing, Key.Nothing, Key.Nothing,
+  Key.Down, Key.Down, Key.Left, Key.Left, Key.Left, Key.Up, Key.Right,
+  Key.Down
+]
+
+@adapter(snake.pressed)
+fn pressed(): Key {
+  let next = keys.first().unwrap_or(Key.Quit)
+  keys = keys.drop(1)
+  next
+}

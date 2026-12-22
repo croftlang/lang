@@ -1,0 +1,8 @@
+module shout
+
+import { print as say } from std.console
+
+@adapter(ports.show)
+fn show(n: Int) {
+  say("{n}")
+}

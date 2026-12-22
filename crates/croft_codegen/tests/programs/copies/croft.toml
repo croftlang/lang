@@ -1,5 +1,6 @@
 [package]
 name = "copies"
 
-[target.test.adapters]
-Files = "StdioFiles"
+[target.test]
+main = "site.run"
+adapters = ["std.stdio_files"]

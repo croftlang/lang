@@ -1,0 +1,9 @@
+module counting_pharmacy
+
+import { Decimal } from std.numbers
+import { trim } from std.text
+
+@adapter(clinic.dispense)
+fn dispense(given: Int & Range(1, 50), taken: List<Int> & Length(0, 4)): Int & Range(0, 52) {
+  given + taken.length()
+}

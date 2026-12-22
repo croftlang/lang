@@ -1,29 +1,17 @@
 // Looks for and writes to the path named on the command line, or to a path
-// with a NUL byte in it when there is none, through Std.Files and StdioFiles.
-context Paths {
-    export { Write }
+// with a NUL byte in it when there is none, through std.files and StdioFiles.
 
-    import { Files, FileError } from Std.Files
-    import { to_bytes, to_text } from Std.Text
+import { FileError, exists, write } from std.files
+import { to_bytes, to_text } from std.text
+import { arguments, print } from std.console
 
-    service Write {
-        export { run }
-
-        fn run(): Result<Unit, FileError> {
-            calls { Files, Console, Arguments }
-        } = {
-            let nul: Bytes = [0x61, 0, 0x62]
-            let path = Arguments.all().first().unwrap_or(nul.to_text())
-            if Files.exists(path) {
-                Console.print("there")
-            }
-            Files.write(path, "x".to_bytes())?
-            Console.print("written")
-        }
-    }
+@export
+fn main(): Result<Unit, FileError> {
+  let nul: Bytes = [0x61, 0, 0x62]
+  let path = arguments().first().unwrap_or(nul.to_text())
+  if exists(path) {
+    print("there")
+  }
+  write(path, "x".to_bytes())?
+  print("written")
 }
-
-domain Program {
-    contexts { Paths }
-    import { Write } from Paths
-} = Write.run()?

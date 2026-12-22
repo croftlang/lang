@@ -1,27 +1,25 @@
-//! Values, entities, enums, constants and identities.
+//! Structs, enums, errors and constants.
 
 use super::{ParseResult, Parser};
-use crate::ast::{ConstDecl, EnumDecl, Field, Identifier, IdentityDecl, RecordDecl, ValueDecl};
+use crate::ast::{
+    ConstDecl, ContextItem, EnumDecl, Field, Identifier, Invariant, Path, RecordDecl, ValueDecl,
+};
 use crate::keyword::Keyword;
 use crate::span::Diagnostic;
 use crate::token::TokenKind;
 
 impl Parser {
-    /// A value or an entity: fields and invariants in braces.
-    pub(super) fn parse_value(&mut self, keyword: Keyword) -> ParseResult<ValueDecl> {
+    /// A struct: fields and invariants in braces, or one value's type after
+    /// a `:`.
+    pub(super) fn parse_value(&mut self) -> ParseResult<ValueDecl> {
         let doc = self.doc();
 
-        self.expect_keyword(keyword)?;
+        self.expect_keyword(Keyword::Struct)?;
 
         let name = self.expect_identifier()?;
+        let type_parameters = self.parse_type_parameters()?;
 
-        let type_parameters = if keyword == Keyword::Value {
-            self.parse_type_parameters()?
-        } else {
-            Vec::new()
-        };
-
-        if keyword == Keyword::Value && self.check(&TokenKind::Colon) {
+        if self.check(&TokenKind::Colon) {
             return self.parse_single_value(doc, name);
         }
 
@@ -49,7 +47,7 @@ impl Parser {
         })
     }
 
-    /// `value Score: Int where Range(0, 999_999)`: one field, `value`, with
+    /// `struct Score: Int & Range(0, 999_999)`: one field, `value`, with
     /// the type and constraints written after the name.
     fn parse_single_value(&mut self, doc: Vec<String>, name: Identifier) -> ParseResult<ValueDecl> {
         self.expect(&TokenKind::Colon)?;
@@ -65,7 +63,6 @@ impl Parser {
             },
             ty,
             constraints,
-            is_identity: false,
             value: None,
         };
 
@@ -79,8 +76,8 @@ impl Parser {
         })
     }
 
-    /// `enum Item { include Room.Error, Coins(count: Int), Flask }`: variants,
-    /// each with optional fields, and any `include` lines.
+    /// `enum Item { ..Locked, Coins(count: Int), Flask }`: variants, each
+    /// with optional fields, and what each `..` takes in.
     pub(super) fn parse_enum(&mut self) -> ParseResult<EnumDecl> {
         let doc = self.doc();
 
@@ -93,11 +90,23 @@ impl Parser {
         let (mut includes, mut variants) = (Vec::new(), Vec::new());
 
         while !self.eat(&TokenKind::RightBrace) {
-            if self.check_word("include") {
-                self.advance();
+            if self.eat(&TokenKind::DotDot) {
                 includes.push(self.parse_path()?);
                 self.end_item(&TokenKind::RightBrace, "variants")?;
                 continue;
+            }
+
+            if self.check_word("include") && self.peek_nth(1).kind != TokenKind::LeftParen {
+                let named = match self.peek_nth(1).kind.clone() {
+                    TokenKind::Identifier(name) => name,
+                    _ => "Error".to_string(),
+                };
+
+                let message = format!(
+                    "`include` was removed from Croft: write `..{named}` among the variants"
+                );
+
+                return Err(Diagnostic::new(message, self.span()));
             }
 
             let doc = self.doc();
@@ -116,12 +125,13 @@ impl Parser {
         Ok(EnumDecl {
             doc,
             name,
+            error: false,
             includes,
             variants,
         })
     }
 
-    /// `const MAX_ENEMIES: Int where Range(1, 99) = 16`
+    /// `const MAX_ENEMIES: Int & Range(1, 99) = 16`
     pub(super) fn parse_const(&mut self) -> ParseResult<ConstDecl> {
         let doc = self.doc();
 
@@ -144,42 +154,107 @@ impl Parser {
             ty,
             constraints,
             value,
+            mutable: false,
         })
     }
 
-    /// `identity RoomId for Room: Int where Range(1, 20)`
-    pub(super) fn parse_identity(&mut self) -> ParseResult<IdentityDecl> {
+    /// `invariant ExitClear or ExitBlocked`
+    pub(super) fn parse_invariant(&mut self) -> ParseResult<Invariant> {
+        self.expect_keyword(Keyword::Invariant)?;
+
+        let constraint = self.parse_constraint_use()?;
+
+        let error = if self.eat_keyword(Keyword::Or) {
+            Some(self.parse_or_operand()?)
+        } else {
+            None
+        };
+
+        Ok(Invariant { constraint, error })
+    }
+
+    /// An error: `error Closed`, `error Overbooked { requested: Int }` with
+    /// fields, or `error FerryError { Cancelled, NoSailing(route: Route),
+    /// ..Overbooked }` with variants and the errors each `..` takes in. An
+    /// error has fields or variants, never both.
+    pub(super) fn parse_error(&mut self) -> ParseResult<ContextItem> {
         let doc = self.doc();
 
-        self.expect_keyword(Keyword::Identity)?;
+        self.advance();
 
         let name = self.expect_identifier()?;
 
-        if !self.check_word("for") {
-            let message = format!(
-                "an identity names the aggregate or entity it identifies: \
-                 `identity {} for Name: Int`",
-                name.name
-            );
-
-            return Err(Diagnostic::new(message, self.span()));
+        if !self.check(&TokenKind::LeftBrace) || self.peek().newline_before {
+            let fields = Vec::new();
+            return Ok(ContextItem::Error(RecordDecl { doc, name, fields }));
         }
 
         self.advance();
 
-        let owner = self.parse_path()?;
+        let mut fields: Vec<Field> = Vec::new();
+        let mut variants: Vec<RecordDecl> = Vec::new();
+        let mut includes: Vec<Path> = Vec::new();
 
-        self.expect(&TokenKind::Colon)?;
+        while !self.eat(&TokenKind::RightBrace) {
+            let start = self.span();
 
-        let ty = self.parse_type()?;
-        let constraints = self.parse_constraints()?;
+            if self.eat(&TokenKind::DotDot) {
+                includes.push(self.parse_path()?);
+            } else if self.is_variant_name() {
+                let doc = self.doc();
+                let name = self.expect_identifier()?;
 
-        Ok(IdentityDecl {
+                let fields = if self.check(&TokenKind::LeftParen) {
+                    self.parse_variant_fields()?
+                } else {
+                    Vec::new()
+                };
+
+                variants.push(RecordDecl { doc, name, fields });
+            } else {
+                fields.push(self.parse_field()?);
+            }
+
+            let has_variants = !variants.is_empty() || !includes.is_empty();
+
+            if has_variants && !fields.is_empty() {
+                return Err(Diagnostic::new(mixed_error(&name.name), start));
+            }
+
+            self.end_item(&TokenKind::RightBrace, "variants")?;
+        }
+
+        if variants.is_empty() && includes.is_empty() {
+            return Ok(ContextItem::Error(RecordDecl { doc, name, fields }));
+        }
+
+        Ok(ContextItem::Enum(EnumDecl {
             doc,
             name,
-            owner,
-            ty,
-            constraints,
-        })
+            error: true,
+            includes,
+            variants,
+        }))
     }
+
+    /// Whether the next item in an error's braces is a variant: a name
+    /// starting with a capital that isn't followed by a `:`.
+    fn is_variant_name(&self) -> bool {
+        let TokenKind::Identifier(name) = &self.peek().kind else {
+            return false;
+        };
+
+        let capital = name.starts_with(|c: char| c.is_ascii_uppercase());
+
+        capital && self.peek_nth(1).kind != TokenKind::Colon
+    }
+}
+
+/// The error for an error declared with both fields and variants.
+fn mixed_error(name: &str) -> String {
+    format!(
+        "`{name}` has both fields and variants, and an error has one or the other: write \
+         `error {name} {{ reason: String }}` for fields, or `error {name} {{ Closed, ..Overbooked }}` \
+         for variants"
+    )
 }

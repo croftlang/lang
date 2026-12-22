@@ -1,98 +1,96 @@
 // A list, a string, a map, a set and sorts with more than 65535 items, as a
 // target whose lengths have 32 bits holds them. Each is checked in an
 // operation of its own, so the stack holds one at a time.
-context Long
+module long
 
-import { Map, Set } from Std.Collections
-import { ends_with, index_of, slice } from Std.Text
+import { Map, Set } from std.collections
+import { ends_with, index_of, slice } from std.text
 
 const MOST: Int = 100000
 const KEYS: Int = 70000
 
-value Tally {
+struct Tally {
   key: Int
   count: Int
 }
 
 error WrongAnswer
 
-fn check(holds: Bool): Result<Unit, WrongAnswer> = {
+fn check(holds: Bool): Result<Unit, WrongAnswer> {
   if holds {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-service Check {
-  // The numbers from 0 to MOST - 1, each times 3.
-  fn numbers(): List<Int> where Length(0, MOST) = {
-    let items: List<Int> where Length(0, MOST) = []
-    loop (let i where Range(0, MOST - 1)) {
-      set items = items.add(i * 3)
-    }
-    items
+// The numbers from 0 to MOST - 1, each times 3.
+fn numbers(): List<Int> & Length(0, MOST) {
+  let mut items: List<Int> & Length(0, MOST) = []
+  loop (let i: Int & Range(0, MOST - 1)) {
+    items = items.add(i * 3)
   }
+  items
+}
 
-  fn lists(): Result<Unit, WrongAnswer> = {
-    let items = numbers()
-    check(items.length() == MOST)?
-    check(items.get(0) == Some(0) && items.get(MOST - 1) == Some(299997))?
-    check(items.get(items.length()) == None)?
-    check(items.sum(n -> n % 7) == 300001)
-  }
+fn lists(): Result<Unit, WrongAnswer> {
+  let items = numbers()
+  check(items.length() == MOST)?
+  check(items.get(0) == Some(0) && items.get(MOST - 1) == Some(299997))?
+  check(items.get(items.length()) == None)?
+  check(items.sum(n -> n % 7) == 300001)
+}
 
-  fn strings(): Result<Unit, WrongAnswer> = {
-    let text: String where Length(0, MOST) = ""
-    loop (let i where Range(0, MOST - 1)) {
-      set text = text + "ab".slice(i % 2, i % 2 + 1)
-    }
-    check(text.length() == MOST)?
-    check(text.ends_with("ab") && text.slice(MOST - 4, MOST) == "abab")?
-    check(text.slice(99990, MOST).index_of("ba") == Some(1))
+fn strings(): Result<Unit, WrongAnswer> {
+  let mut text: String & Length(0, MOST) = ""
+  loop (let i: Int & Range(0, MOST - 1)) {
+    text = text + "ab".slice(i % 2, i % 2 + 1)
   }
+  check(text.length() == MOST)?
+  check(text.ends_with("ab") && text.slice(MOST - 4, MOST) == "abab")?
+  check(text.slice(99990, MOST).index_of("ba") == Some(1))
+}
 
-  fn maps(): Result<Unit, WrongAnswer> = {
-    let counts: Map<Int, Int> where Length(0, KEYS) = [:]
-    loop (let i where Range(0, KEYS - 1)) {
-      set counts = counts.set(i * 7919 % 1000003, i)
-    }
-    check(counts.length() == KEYS)?
-    check(counts.get(69999 * 7919 % 1000003) == Some(69999))?
-    check(counts.get(5) == None)?
-    check(counts.keys().length() == KEYS)
+fn maps(): Result<Unit, WrongAnswer> {
+  let mut counts: Map<Int, Int> & Length(0, KEYS) = [:]
+  loop (let i: Int & Range(0, KEYS - 1)) {
+    counts = counts.set(i * 7919 % 1000003, i)
   }
+  check(counts.length() == KEYS)?
+  check(counts.get(69999 * 7919 % 1000003) == Some(69999))?
+  check(counts.get(5) == None)?
+  check(counts.keys().length() == KEYS)
+}
 
-  fn sets(): Result<Unit, WrongAnswer> = {
-    let seen: Set<Int> where Length(0, KEYS) = []
-    loop (let i where Range(0, KEYS - 1)) {
-      set seen = seen.add(i * 13)
-    }
-    check(seen.length() == KEYS && seen.contains(69999 * 13) && !seen.contains(1))
+fn sets(): Result<Unit, WrongAnswer> {
+  let mut seen: Set<Int> & Length(0, KEYS) = []
+  loop (let i: Int & Range(0, KEYS - 1)) {
+    seen = seen.add(i * 13)
   }
+  check(seen.length() == KEYS && seen.contains(69999 * 13) && !seen.contains(1))
+}
 
-  fn sorts(): Result<Unit, WrongAnswer> = {
-    let tallies: List<Tally> where Length(0, KEYS) = []
-    loop (let i where Range(0, KEYS - 1)) {
-      set tallies = tallies.add(Tally { key: i, count: (i * 7919) % 70001 })
-    }
-    let sorted = tallies.sort_by(t -> -t.count)
-    check(sorted.length() == KEYS)?
-    check(sorted.get(0).map(t -> t.count) == Some(70000))?
-    check(sorted.get(KEYS - 1).map(t -> t.count) == Some(0))
+fn sorts(): Result<Unit, WrongAnswer> {
+  let mut tallies: List<Tally> & Length(0, KEYS) = []
+  loop (let i: Int & Range(0, KEYS - 1)) {
+    tallies = tallies.add(Tally { key: i, count: (i * 7919) % 70001 })
   }
+  let sorted = tallies.sort_by(t -> -t.count)
+  check(sorted.length() == KEYS)?
+  check(sorted.get(0).map(t -> t.count) == Some(70000))?
+  check(sorted.get(KEYS - 1).map(t -> t.count) == Some(0))
+}
 
-  fn backwards(): Result<Unit, WrongAnswer> = {
-    let items = numbers()
-    let sorted = items.sort_by(n -> -n)
-    check(sorted.get(0) == Some(299997) && sorted.get(MOST - 1) == Some(0))
-  }
+fn backwards(): Result<Unit, WrongAnswer> {
+  let items = numbers()
+  let sorted = items.sort_by(n -> -n)
+  check(sorted.get(0) == Some(299997) && sorted.get(MOST - 1) == Some(0))
+}
 
-  fn run(): Result<Unit, WrongAnswer> = {
-    lists()?
-    strings()?
-    maps()?
-    sets()?
-    sorts()?
-    backwards()
-  }
+fn run(): Result<Unit, WrongAnswer> {
+  lists()?
+  strings()?
+  maps()?
+  sets()?
+  sorts()?
+  backwards()
 }

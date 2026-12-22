@@ -79,26 +79,31 @@ function chain(operator) {
   return Array(MOST_NESTING + 1).fill("x").join(operator);
 }
 
-// A program whose `f` has `signature` and `body`, and a `same` for it to call.
+// A program whose `f` has `signature` and `body`, a `same` for it to call,
+// and a `main` to start at. A body that isn't already a block goes in braces.
 function program(signature, body) {
-  return `context Deep {
-  import { to_upper } from Std.Text
-  export { f }
+  return `import { to_upper } from std.text
+import { print } from std.console
 
-  ${signature} = ${body}
+@export
+${signature} ${body.startsWith("{") ? body : `{\n${body}\n}`}
 
-  fn same(x: Int): Int = x
+fn same(x: Int): Int {
+  x
 }
 
-domain Application {
-  contexts { Deep }
-  import { f } from Deep
-  calls { Console }
-} = {
-  Console.print("deep")
+fn main() {
+  print("deep")
 }
 `;
 }
+
+// A `croft.toml` whose one target starts at the root module's `main`.
+const MANIFEST = `[package]
+name = "deep"
+
+[target.desktop]
+`;
 
 // Each kind of nesting, as deep as allowed. A call or a method call adds two
 // levels, one for the call and one for what's inside it. The guards sit in
@@ -164,7 +169,11 @@ for (const [kind, text] of Object.entries(programs)) {
     let problem;
 
     try {
-      const response = await send({ command, files: [{ name: "main.croft", text }] });
+      const files = [
+        { name: "main.croft", text },
+        { name: "croft.toml", text: MANIFEST },
+      ];
+      const response = await send({ command, files });
 
       if (!response.ok) {
         problem = JSON.stringify(response.diagnostics[0] ?? response.error);

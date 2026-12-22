@@ -7,16 +7,16 @@ use super::{assert_error, errors};
 /// `extra` added.
 fn shop(extra: &str) -> String {
     format!(
-        "context Shop {{\n\
-         import {{ FileError }} from Std.Files\n\
-         error Locked\n\
-         error Blocked {{ reason: String, at: Int }}\n\
-         enum DoorError {{\n include Locked\n include Blocked\n }}\n\
+        "module shop\n\
+         import {{ FileError }} from std.files\n\
+         error Locked {{}}\n\
+         error Blocked {{ reason: String & Length(0, 32), at: Int }}\n\
+         error DoorError {{\n ..Locked\n ..Blocked\n }}\n\
          enum Coin {{ Gold(amount: Int), Copper }}\n\
          enum Purse {{ Holds(coin: Coin), Empty }}\n\
-         fn open(): Result<Int, FileError> = Err(FileError.NotFound)\n\
-         fn door(): Result<Int, DoorError> = Err(Locked)\n\
-         {extra}\n}}"
+         fn open(): Result<Int, FileError> {{ Err(FileError.NotFound) }}\n\
+         fn door(): Result<Int, DoorError> {{ Err(Locked) }}\n\
+         {extra}\n"
     )
 }
 
@@ -24,7 +24,7 @@ fn shop(extra: &str) -> String {
 /// with `arms`, one per line.
 fn count(subject: &str, arms: &[&str]) -> String {
     shop(&format!(
-        "fn count(): Int = match {subject} {{\n{}\n}}",
+        "fn count(): Int {{\n  match {subject} {{\n  {}\n  }}\n}}",
         arms.join("\n")
     ))
 }
@@ -39,7 +39,7 @@ fn names_one_error_inside_err_and_binds_the_rest() {
     for error in [
         "NotFound",
         "FileError.NotFound",
-        "Std.Files.FileError.NotFound",
+        "std.files.FileError.NotFound",
     ] {
         let arms = [
             "Ok(n) -> n",
@@ -80,7 +80,7 @@ fn takes_patterns_inside_some_and_inside_a_variants_fields() {
     ];
 
     let source = shop(&format!(
-        "fn count(purse: Option<Purse>): Int = match purse {{\n{}\n}}",
+        "fn count(purse: Option<Purse>): Int {{\n  match purse {{\n  {}\n  }}\n}}",
         arms.join("\n")
     ));
 
@@ -109,7 +109,7 @@ fn needs_every_error_named_when_nothing_binds_the_rest() {
     );
 
     let source = shop(
-        "fn count(purse: Purse): Int = match purse {\n Holds(Gold(amount)) -> amount\n Empty -> 0\n}",
+        "fn count(purse: Purse): Int {\n  match purse {\n   Holds(Gold(amount)) -> amount\n   Empty -> 0\n  }\n}",
     );
 
     assert_error(&source, "this match doesn't handle `Holds(Copper)`");
@@ -176,7 +176,7 @@ fn reports_a_variant_the_type_inside_does_not_have() {
     );
 
     let source = shop(
-        "fn count(found: Option<Int>): Int = match found {\n Some(Coin.Gold) -> 1\n Some(n) -> n\n None -> 0\n}",
+        "fn count(found: Option<Int>): Int {\n  match found {\n   Some(Coin.Gold) -> 1\n   Some(n) -> n\n   None -> 0\n  }\n}",
     );
 
     assert_error(&source, "`Int` has no variant `Gold`");
@@ -205,7 +205,7 @@ fn takes_patterns_at_any_depth() {
 
     let deep = |arms: &[&str]| {
         shop(&format!(
-            "fn count(found: Option<Result<Coin, DoorError>>): Int = match found {{\n{}\n}}",
+            "fn count(found: Option<Result<Coin, DoorError>>): Int {{\n  match found {{\n  {}\n  }}\n}}",
             arms.join("\n")
         ))
     };
@@ -240,7 +240,7 @@ fn takes_patterns_at_any_depth() {
     );
 
     let source = shop(
-        "fn count(found: Result<Option<Int>, Locked>): Int = match found {\n Ok(Some(n)) -> n\n Err(e) -> 0\n}",
+        "fn count(found: Result<Option<Int>, Locked>): Int {\n  match found {\n   Ok(Some(n)) -> n\n   Err(e) -> 0\n  }\n}",
     );
 
     assert_error(&source, "this match doesn't handle `Ok(None)`");
@@ -251,7 +251,7 @@ fn names_a_variant_inside_an_errors_field() {
     let wrapped = |arms: &[&str]| {
         shop(&format!(
             "error Wrapped {{ inner: DoorError }}\n\
-             fn count(found: Result<Int, Wrapped>): Int = match found {{\n{}\n}}",
+             fn count(found: Result<Int, Wrapped>): Int {{\n  match found {{\n  {}\n  }}\n}}",
             arms.join("\n")
         ))
     };

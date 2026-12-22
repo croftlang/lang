@@ -2,7 +2,7 @@
 //! on every machine, and a `Decimal` keeps its smallest units in one, so `+`,
 //! `-` and `*` past them, and `/` or `%` by zero, would stop the program.
 //! When the values are known that is an error found by `croft check`, as is
-//! a `Std.Numbers` function such as `pow` with no answer, a shift by a
+//! a `std.numbers` function such as `pow` with no answer, a shift by a
 //! known amount outside 0 to 31, and a `Float`'s `round()` or `floor()`
 //! whose whole number doesn't fit.
 
@@ -224,7 +224,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         }
     }
 
-    /// Reports a call to a `Std.Numbers` function, such as `pow(10, 10)`,
+    /// Reports a call to a `std.numbers` function, such as `pow(10, 10)`,
     /// whose arguments are known and that has no answer.
     pub(super) fn check_known_number_call(
         &mut self,
@@ -233,7 +233,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         arguments: &[Argument],
         span: Span,
     ) {
-        if standard_context_of(name) != Some("Std.Numbers") {
+        if standard_context_of(name) != Some("std.numbers") {
             return;
         }
 
@@ -278,8 +278,8 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         }
     }
 
-    /// Keeps any fault that working out a call to `found`, a function or
-    /// translation, with these arguments would find, to be reported at the
+    /// Keeps any fault that working out a call to `found`, a function,
+    /// with these arguments would find, to be reported at the
     /// call once every body is checked, unless its body reports it already.
     pub(super) fn check_known_call_faults(
         &mut self,

@@ -1,55 +1,59 @@
 // `unwrap_or` works its fallback out only when there's no value, unless
 // working it out could show something: a fallback that writes with `debug`
 // or calls a port still runs when there's a value.
-context Fallbacks
+module fallbacks
+
+import { print } from std.console
 
 error WrongAnswer
 
-value Stop {
-  name: String where Length(0, 8)
-  mile: Int where Range(0, 100)
+struct Stop {
+  name: String & Length(0, 8)
+  mile: Int & Range(0, 100)
 }
 
-fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
   if ok {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-fn named(found: Option<String>, stops: List<Stop>): String =
+fn named(found: Option<String>, stops: List<Stop>): String {
   found.unwrap_or(stops.last().map(s -> s.name).unwrap_or("none"))
+}
 
-fn counted(found: Result<Int, WrongAnswer>, stops: List<Stop>): Int =
+fn counted(found: Result<Int, WrongAnswer>, stops: List<Stop>): Int {
   found.unwrap_or(stops.first().map(s -> s.mile).unwrap_or(0))
+}
 
-fn shown(found: Option<Int>): Int = found.unwrap_or(debug(5))
+fn shown(found: Option<Int>): Int {
+  found.unwrap_or(debug(5))
+}
 
-fn noted(n: Int): Int = debug(n)
+fn noted(n: Int): Int {
+  debug(n)
+}
 
-service Check {
-  calls { Console }
+fn run(): Result<Unit, WrongAnswer> {
+  let stops = [Stop { name: "a", mile: 3 }, Stop { name: "b", mile: 9 }]
+  let none: List<Stop> = []
+  check(named(Some("x"), stops) == "x" && named(None, stops) == "b")?
+  check(named(None, none) == "none")?
+  check(counted(Ok(7), stops) == 7 && counted(Err(WrongAnswer), stops) == 3)?
+  check(counted(Err(WrongAnswer), none) == 0)?
+  check(shown(Some(1)) == 1 && Some(2).unwrap_or(noted(6)) == 2)?
+  let printed: Option<Unit> = Some(Unit)
+  check(printed.unwrap_or(print("printed")) == Unit)?
+  check(known([4, 5]) == 9)
+}
 
-  fn run(): Result<Unit, WrongAnswer> = {
-    let stops = [Stop { name: "a", mile: 3 }, Stop { name: "b", mile: 9 }]
-    let none: List<Stop> = []
-    check(named(Some("x"), stops) == "x" && named(None, stops) == "b")?
-    check(named(None, none) == "none")?
-    check(counted(Ok(7), stops) == 7 && counted(Err(WrongAnswer), stops) == 3)?
-    check(counted(Err(WrongAnswer), none) == 0)?
-    check(shown(Some(1)) == 1 && Some(2).unwrap_or(noted(6)) == 2)?
-    let printed: Option<Unit> = Some(Unit)
-    check(printed.unwrap_or(Console.print("printed")) == Unit)?
-    check(known([4, 5]) == 9)
+// A place the list always has needs no fallback, but this one writes
+// with `debug`, so it's still worked out for each item.
+fn known(items: List<Int> & Length(2, 2)): Int {
+  let mut sum = 0
+  loop (let i: Int & Range(0, 1)) {
+    sum = sum + items.get(i).unwrap_or(noted(7))
   }
-
-  // A place the list always has needs no fallback, but this one writes
-  // with `debug`, so it's still worked out for each item.
-  fn known(items: List<Int> where Length(2, 2)): Int = {
-    let sum = 0
-    loop (let i where Range(0, 1)) {
-      set sum = sum + items.get(i).unwrap_or(noted(7))
-    }
-    sum
-  }
+  sum
 }

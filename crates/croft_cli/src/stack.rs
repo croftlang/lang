@@ -92,7 +92,7 @@ pub fn fits(stack: &Stack, limit: StackLimit, target: &str) -> Result<(), String
 }
 
 /// What a stack too deep says about the `let` in its largest frame kept in
-/// an inferred size longer than the target's default: how much it holds,
+/// an inferred size longer than the shared size: how much it holds,
 /// what gave it that, and the `Length` that would shrink it.
 fn inferred_sentence(value: &InferredValue) -> String {
     let (unit, written) = match value.is_bytes {
@@ -102,7 +102,7 @@ fn inferred_sentence(value: &InferredValue) -> String {
 
     format!(
         "`{name}` can hold {holds} {unit} (inferred size, from `{from}`): give it a `Length`, \
-         such as `let {name}: {written} where Length(0, 1000) = {first}`",
+         such as `let {name}: {written} & Length(0, 1000) = {first}`",
         name = value.name,
         holds = value.holds,
         from = value.from,
@@ -224,7 +224,7 @@ mod tests {
                 "the deepest stack on `small` takes at least 6000 bytes, 2000 more than its \
                  stack of 4000: `main` > `Shop_restock`, where `Shop_restock` alone takes \
                  5990. `report` can hold 4200 characters (inferred size, from `header + \
-                 body`): give it a `Length`, such as `let report: String where Length(0, \
+                 body`): give it a `Length`, such as `let report: String & Length(0, \
                  1000) = \"\"`, or raise `stack` under `[target.small]` in croft.toml"
                     .to_string()
             )

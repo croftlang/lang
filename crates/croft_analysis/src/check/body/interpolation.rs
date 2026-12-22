@@ -9,7 +9,6 @@ use super::property::receiver_text;
 use super::BodyChecker;
 use crate::facts::FormatCodesUse;
 use crate::formatting::read_format;
-use crate::symbols::SymbolKind;
 use crate::types::Type;
 
 impl<'c, 'a> BodyChecker<'c, 'a> {
@@ -116,20 +115,12 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         }
     }
 
-    /// The first field of a value of `ty` that could go in a string: an
-    /// identity's number, or a record's first text or number field.
+    /// The first field of a value of `ty` that could go in a string: a
+    /// record's first text or number field.
     fn field_for_text(&self, ty: &Type) -> Option<String> {
         let Type::Named(named) = ty else {
             return None;
         };
-
-        if named.kind == SymbolKind::Identity {
-            return self
-                .checker
-                .identity_inner(named)
-                .filter(|(inner, _)| can_go_in_text(inner))
-                .map(|_| "value".to_string());
-        }
 
         (self.checker.fields_of(named)?.iter())
             .map(|field| field.name.name.as_str())

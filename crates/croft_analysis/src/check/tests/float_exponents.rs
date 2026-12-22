@@ -7,20 +7,20 @@ use super::errors;
 /// A context with `extra` in it, and `Decimal` imported.
 fn numbers(extra: &str) -> String {
     format!(
-        "context Orbits {{\n\
-         import {{ Decimal }} from Std.Numbers\n\
-         {extra}\n}}"
+        "module orbits\n\
+         import {{ Decimal }} from std.numbers\n\
+         {extra}\n"
     )
 }
 
 #[test]
 fn an_exponent_is_worked_out_against_a_range() {
     let source = numbers(
-        "const SMALL: Float where Range(0.0, 0.001) = 1.5e-3\n\
-         const FITS: Float where Range(0.0, 0.0015) = 1.5e-3\n\
-         const BOUND: Float where Range(0.0, 1.4e-3) = 0.0015\n\
-         const BILLION: Float where Range(0, 1e9) = 1000000001\n\
-         const MASS: Float where Range(39.4, 39.5) = 3.94784176043574344e+01",
+        "const SMALL: Float & Range(0.0, 0.001) = 1.5e-3\n\
+         const FITS: Float & Range(0.0, 0.0015) = 1.5e-3\n\
+         const BOUND: Float & Range(0.0, 1.4e-3) = 0.0015\n\
+         const BILLION: Float & Range(0, 1e9) = 1000000001\n\
+         const MASS: Float & Range(39.4, 39.5) = 3.94784176043574344e+01",
     );
 
     assert_eq!(
@@ -84,8 +84,8 @@ fn an_exponent_moves_the_point_of_a_decimal() {
 #[test]
 fn a_decimal_range_takes_exponents() {
     let source = numbers(
-        "const PRICE: Decimal<4> where Range(0.0, 1e-3) = 1.5e-3\n\
-         const FINE: Decimal<4> where Range(0.0, 2e-3) = 1.5e-3",
+        "const PRICE: Decimal<4> & Range(0.0, 1e-3) = 1.5e-3\n\
+         const FINE: Decimal<4> & Range(0.0, 2e-3) = 1.5e-3",
     );
 
     assert_eq!(

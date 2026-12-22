@@ -4,7 +4,9 @@
 // past what a C `int` holds on a small machine, and inside `Some(...)` and
 // an error's braces. Each value depends on the arguments,
 // so the C tests it while running.
-context Depot
+module depot
+
+import { arguments } from std.console
 
 error WrongAnswer
 
@@ -17,152 +19,164 @@ enum Status {
   Shipped(crates: Int)
 }
 
-fn label(n: Int): String = match n {
-  0 -> "none"
-  1 -> "one"
-  -1 -> "owed"
-  0x10 -> "sixteen"
-  0b101 -> "five"
-  1_000 -> "thousand"
-  70000 -> "big"
-  -2147483648 -> "lowest"
-  2147483647 -> "highest"
-  _ -> "many"
+fn label(n: Int): String {
+  match n {
+    0 -> "none"
+    1 -> "one"
+    -1 -> "owed"
+    0x10 -> "sixteen"
+    0b101 -> "five"
+    1_000 -> "thousand"
+    70000 -> "big"
+    -2147483648 -> "lowest"
+    2147483647 -> "highest"
+    _ -> "many"
+  }
 }
 
 // Every number of the `Range` has an arm, so there's no `_`.
-fn dock(bay: Int where Range(1, 3)): Int = match bay {
-  1 -> 10
-  2 -> 20
-  3 -> 30
+fn dock(bay: Int & Range(1, 3)): Int {
+  match bay {
+    1 -> 10
+    2 -> 20
+    3 -> 30
+  }
 }
 
 // A remainder of a number that's never below 0 is from 0 to one less than
 // the number it's divided by, so there's no `_`.
-fn pose(frame: Int where Range(0, 1000)): Int = match frame % 4 {
-  0 -> 10
-  1 -> 11
-  2 -> 12
-  3 -> 13
+fn pose(frame: Int & Range(0, 1000)): Int {
+  match frame % 4 {
+    0 -> 10
+    1 -> 11
+    2 -> 12
+    3 -> 13
+  }
 }
 
-fn side(bays: List<Int>): Int = match bays.length() % 2 {
-  0 -> 20
-  1 -> 21
+fn side(bays: List<Int>): Int {
+  match bays.length() % 2 {
+    0 -> 20
+    1 -> 21
+  }
 }
 
-fn first(n: Int): Option<Int> = {
+fn first(n: Int): Option<Int> {
   if n == 9 {
     None
   }
   Some(n)
 }
 
-fn first_label(n: Int): Int = match first(n) {
-  Some(0) -> 100
-  Some(-2) -> 200
-  Some(other) -> other
-  None -> 9
+fn first_label(n: Int): Int {
+  match first(n) {
+    Some(0) -> 100
+    Some(-2) -> 200
+    Some(other) -> other
+    None -> 9
+  }
 }
 
-fn status(n: Int): Status = {
+fn status(n: Int): Status {
   if n == 9 {
     Status.Waiting
   }
   Status.Shipped(crates: n)
 }
 
-fn crates(n: Int): Int = match status(n) {
-  Shipped(0) -> 1
-  Shipped(count) -> count * 2
-  Waiting -> 0
+fn crates(n: Int): Int {
+  match status(n) {
+    Shipped(0) -> 1
+    Shipped(count) -> count * 2
+    Waiting -> 0
+  }
 }
 
-fn hold(n: Int): Result<Int, Held> = {
+fn hold(n: Int): Result<Int, Held> {
   if n > 5 {
     Err(Held { bay: n - 5 })
   }
   Ok(n)
 }
 
-fn held(n: Int): Int = match hold(n) {
-  Err(Held { bay: 1 }) -> 11
-  Err(Held { bay: other }) -> other * 100
-  Ok(n) -> n
+fn held(n: Int): Int {
+  match hold(n) {
+    Err(Held { bay: 1 }) -> 11
+    Err(Held { bay: other }) -> other * 100
+    Ok(n) -> n
+  }
 }
 
 // The arithmetic is worked out once, whatever the arm.
-fn doubled(n: Int): Int = match n * 2 {
-  4 -> 1
-  6 -> 2
-  _ -> 3
+fn doubled(n: Int): Int {
+  match n * 2 {
+    4 -> 1
+    6 -> 2
+    _ -> 3
+  }
 }
 
-fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
   if ok {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-service Start {
-  fn run(): Result<Unit, WrongAnswer> {
-    calls { Arguments }
-  } = {
-    let zero = Arguments.all().length()
+fn run(): Result<Unit, WrongAnswer> {
+  let zero = arguments().length()
 
-    check(label(zero) == "none")?
-    check(label(zero + 1) == "one")?
-    check(label(zero - 1) == "owed")?
-    check(label(zero + 16) == "sixteen")?
-    check(label(zero + 5) == "five")?
-    check(label(zero + 1000) == "thousand")?
-    check(label(zero + 70000) == "big")?
-    // Worked out in two steps: zsdcc gets `zero - 2147483647 - 1` wrong
-    // as one expression.
-    let low = zero - 2147483647
-    check(label(low - 1) == "lowest")?
-    check(label(zero + 2147483647) == "highest")?
-    check(label(zero + 2) == "many")?
-    check(label(zero + 65536) == "many")?
+  check(label(zero) == "none")?
+  check(label(zero + 1) == "one")?
+  check(label(zero - 1) == "owed")?
+  check(label(zero + 16) == "sixteen")?
+  check(label(zero + 5) == "five")?
+  check(label(zero + 1000) == "thousand")?
+  check(label(zero + 70000) == "big")?
+  // Worked out in two steps: zsdcc gets `zero - 2147483647 - 1` wrong
+  // as one expression.
+  let low = zero - 2147483647
+  check(label(low - 1) == "lowest")?
+  check(label(zero + 2147483647) == "highest")?
+  check(label(zero + 2) == "many")?
+  check(label(zero + 65536) == "many")?
 
-    check(dock(zero + 1) == 10)?
-    check(dock(zero + 2) == 20)?
-    check(dock(zero + 3) == 30)?
+  check(dock(zero + 1) == 10)?
+  check(dock(zero + 2) == 20)?
+  check(dock(zero + 3) == 30)?
 
-    check(pose(zero + 8) == 10)?
-    check(pose(zero + 1) == 11)?
-    check(pose(zero + 999) == 13)?
-    check(side([zero, zero]) == 20)?
-    check(side([zero]) == 21)?
+  check(pose(zero + 8) == 10)?
+  check(pose(zero + 1) == 11)?
+  check(pose(zero + 999) == 13)?
+  check(side([zero, zero]) == 20)?
+  check(side([zero]) == 21)?
 
-    check(first_label(zero) == 100)?
-    check(first_label(zero - 2) == 200)?
-    check(first_label(zero + 7) == 7)?
-    check(first_label(zero + 9) == 9)?
+  check(first_label(zero) == 100)?
+  check(first_label(zero - 2) == 200)?
+  check(first_label(zero + 7) == 7)?
+  check(first_label(zero + 9) == 9)?
 
-    check(crates(zero) == 1)?
-    check(crates(zero + 4) == 8)?
-    check(crates(zero + 9) == 0)?
+  check(crates(zero) == 1)?
+  check(crates(zero + 4) == 8)?
+  check(crates(zero + 9) == 0)?
 
-    check(held(zero + 6) == 11)?
-    check(held(zero + 8) == 300)?
-    check(held(zero + 2) == 2)?
+  check(held(zero + 6) == 11)?
+  check(held(zero + 8) == 300)?
+  check(held(zero + 2) == 2)?
 
-    check(doubled(zero + 2) == 1)?
-    check(doubled(zero + 3) == 2)?
-    check(doubled(zero + 4) == 3)?
+  check(doubled(zero + 2) == 1)?
+  check(doubled(zero + 3) == 2)?
+  check(doubled(zero + 4) == 3)?
 
-    // A `break` in an arm still ends the loop around the `match`.
-    let found = 0
-    loop (let bay where Range(0, 9)) {
-      match bay + zero {
-        4 -> break
-        _ -> {
-          set found = found + bay
-        }
+  // A `break` in an arm still ends the loop around the `match`.
+  let mut found = 0
+  loop (let bay: Int & Range(0, 9)) {
+    match bay + zero {
+      4 -> break
+      _ -> {
+        found = found + bay
       }
     }
-    check(found == 6)?
   }
+  check(found == 6)?
 }

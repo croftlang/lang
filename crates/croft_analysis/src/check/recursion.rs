@@ -3,9 +3,8 @@
 //! through others, needs room no one can work out before it runs. Croft
 //! gives every program a stack of known size instead, so that's an error,
 //! and a loop does the same work. Calls count however they're made: by
-//! name, inside a lambda, by a constraint a parameter or field uses, by
-//! making a value or variant whose fields have constraints, or by issuing a
-//! command.
+//! name, inside a lambda, by a constraint a parameter or field uses, or by
+//! making a value or variant whose fields have constraints.
 //!
 //! A constant on the way has no value instead. Circles made only of
 //! constants and constraints are reported on their own, as is a type that
@@ -31,13 +30,11 @@ pub(super) type Declaration = (String, String);
 /// How one declaration leads to running another.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) enum Step {
-    /// A call by name, of a function, operation, factory or constraint.
+    /// A call by name, of a function, operation or constraint.
     Calls,
     /// A constraint a parameter, field, `let` or loop counter uses, or a
     /// constant.
     Uses,
-    /// `issue Light on room`.
-    Issues,
     /// A record, `with`, single value or variant, whose fields' constraints
     /// and starting values are worked out as it's made.
     Makes,
@@ -52,7 +49,6 @@ impl Step {
         match self {
             Step::Calls => "calls",
             Step::Uses => "uses",
-            Step::Issues => "issues",
             Step::Makes => "makes",
             Step::Through => "may call",
         }
@@ -129,6 +125,7 @@ impl<'a> Checker<'a> {
         }
 
         self.facts.constant_order = self.constant_order(&nodes);
+        self.facts.call_depth = call_depth(&nodes);
         (self.facts.through, self.facts.chain_lists) = self.through_calls();
     }
 
@@ -280,44 +277,6 @@ impl<'a> Checker<'a> {
 
                 add(&error.name.name, SymbolKind::Error, error.name.span, steps);
             }
-
-            for aggregate in &context.aggregates {
-                let name = &aggregate.name.name;
-                let found = self.named(owner, name, SymbolKind::Aggregate);
-                let steps = self.type_steps(&found, &aggregate.fields, &aggregate.invariants);
-
-                add(name, SymbolKind::Aggregate, aggregate.name.span, steps);
-
-                let records = (aggregate.entities.iter())
-                    .map(|entity| (&entity.name, SymbolKind::Entity, &entity.fields[..]))
-                    .chain(
-                        (aggregate.errors.iter())
-                            .map(|e| (&e.name, SymbolKind::Error, &e.fields[..])),
-                    )
-                    .chain(
-                        (aggregate.events.iter())
-                            .map(|e| (&e.name, SymbolKind::Event, &e.fields[..])),
-                    );
-
-                for (member, kind, fields) in records {
-                    let member_name = format!("{name}.{}", member.name);
-                    let found = self.named(owner, &member_name, kind);
-                    let steps = self.type_steps(&found, fields, &[]);
-
-                    add(&member_name, kind, member.span, steps);
-                }
-
-                let commands = (aggregate.commands.iter()).map(|c| (c, SymbolKind::Command));
-                let factories = (aggregate.factories.iter()).map(|f| (f, SymbolKind::Factory));
-
-                for (function, kind) in commands.chain(factories) {
-                    let member_name = format!("{name}.{}", function.name.name);
-                    let found = self.named(owner, &member_name, kind);
-                    let steps = self.function_steps(&found, function);
-
-                    add(&member_name, kind, function.name.span, steps);
-                }
-            }
         }
 
         let _ = self.add_steps_through_values(&mut nodes);
@@ -378,7 +337,7 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// What a function, operation, command or factory leads to running:
+    /// What a function or operation leads to running:
     /// the constraints its parameters and result use, its contract lines,
     /// and its body.
     fn function_steps(
@@ -392,14 +351,14 @@ impl<'a> Checker<'a> {
         self.parameter_steps(&scope, function.parameters.iter().flatten(), &mut steps);
         self.constraint_steps(&scope, &function.return_constraints, &mut steps);
 
-        for value in function.preconditions.iter().chain(&function.body) {
+        for value in function.body.iter() {
             self.steps_in(&scope, value, &mut steps);
         }
 
         steps
     }
 
-    /// What making a value, entity, aggregate, error, event or variant
+    /// What making a value, error or variant
     /// leads to running: the constraints and starting values of its fields, and its
     /// invariants.
     fn type_steps(
@@ -506,13 +465,6 @@ impl<'a> Checker<'a> {
 
             let mut inside = children(value);
 
-            // An event's fields are filled where it's raised.
-            if let ExprKind::Emit(path, _) = &value.kind {
-                if let Some(event) = self.find_path(scope, path) {
-                    add_step(steps, (event.context, event.name), Step::Makes);
-                }
-            }
-
             if let ExprKind::Loop(Some(counter), _) = &value.kind {
                 self.constraint_steps(scope, &counter.constraints, steps);
             }
@@ -536,19 +488,17 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// What `value` itself runs, if anything: a call, a constant, a command
-    /// issued, or a value or variant made.
+    /// What `value` itself runs, if anything: a call, a constant, or a
+    /// value or variant made.
     fn step_at(&self, value: &Expr) -> Option<(Declaration, Step)> {
         let named = |found: &Resolved| (found.context.clone(), found.name.clone());
 
         match (self.facts.meanings.get(&value.id), &value.kind) {
             (Some(Meaning::Const(found)), _) => Some((named(found), Step::Uses)),
             (Some(Meaning::Declared(found)), _) => match found.kind {
-                SymbolKind::Function
-                | SymbolKind::Translation
-                | SymbolKind::Operation
-                | SymbolKind::Factory
-                | SymbolKind::Constraint => Some((named(found), Step::Calls)),
+                SymbolKind::Function | SymbolKind::Operation | SymbolKind::Constraint => {
+                    Some((named(found), Step::Calls))
+                }
                 SymbolKind::Value => Some((named(found), Step::Makes)),
                 _ => None,
             },
@@ -557,14 +507,6 @@ impl<'a> Checker<'a> {
                 let variant = format!("{}.{variant}", owner.name);
 
                 Some(((owner.context.clone(), variant), Step::Makes))
-            }
-            (
-                Some(Meaning::IssueByIdentity(aggregate) | Meaning::IssueOnValue(aggregate)),
-                ExprKind::Issue(issue),
-            ) => {
-                let command = format!("{}.{}", aggregate.name, issue.command.name);
-
-                Some(((aggregate.context.clone(), command), Step::Issues))
             }
             (_, ExprKind::Record(..) | ExprKind::With(..)) => match self.facts.type_of(value.id) {
                 Type::Named(found) if found.kind.is_type() => Some((named(found), Step::Makes)),
@@ -576,6 +518,53 @@ impl<'a> Checker<'a> {
 }
 
 /// Adds `found` to `steps` unless it's there already.
+/// The most declarations in `nodes` one leads through, one after
+/// another, itself included. A step back into a circle counts nothing
+/// more, since circles are reported on their own.
+fn call_depth(nodes: &HashMap<Declaration, Node>) -> usize {
+    let mut depths: HashMap<&Declaration, usize> = HashMap::new();
+    let mut deepest = 0;
+
+    for start in nodes.keys() {
+        deepest = deepest.max(depth_from(start, nodes, &mut depths, &mut HashSet::new()));
+    }
+
+    deepest
+}
+
+/// The most declarations `at` leads through, as `call_depth` counts them,
+/// remembering each one worked out in `depths`. `on_the_way` holds those
+/// being worked out, so a circle ends there.
+fn depth_from<'n>(
+    at: &'n Declaration,
+    nodes: &'n HashMap<Declaration, Node>,
+    depths: &mut HashMap<&'n Declaration, usize>,
+    on_the_way: &mut HashSet<&'n Declaration>,
+) -> usize {
+    if let Some(depth) = depths.get(at) {
+        return *depth;
+    }
+
+    let Some(node) = nodes.get(at) else {
+        return 0;
+    };
+
+    if !on_the_way.insert(at) {
+        return 0;
+    }
+
+    let mut deepest = 0;
+
+    for (next, _) in &node.steps {
+        deepest = deepest.max(depth_from(next, nodes, depths, on_the_way));
+    }
+
+    on_the_way.remove(at);
+    depths.insert(at, deepest + 1);
+
+    deepest + 1
+}
+
 pub(super) fn add_step(steps: &mut Vec<(Declaration, Step)>, found: Declaration, step: Step) {
     if !steps.iter().any(|(at, _)| *at == found) {
         steps.push((found, step));

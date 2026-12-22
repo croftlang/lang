@@ -2,4 +2,4 @@
 name = "failing_constraints"
 
 [target.test]
-main = "Check.run"
+main = "clinic.run"

@@ -27,8 +27,8 @@ pub fn c_name(named: &Resolved) -> String {
 }
 
 /// The C name for something `owner` declares inside it, such as an enum's
-/// variant, a command or a port's operation: `Ward_Bed_admit` for `admit` on
-/// `Bed`. It's the C name `Bed.admit` would get.
+/// variant or a port's operation: `Platform_Screen_fill` for `fill` on
+/// `Screen`. It's the C name `Screen.fill` would get.
 pub fn c_member_name(owner: &Resolved, member: &str) -> String {
     format!("{}_{}", c_name(owner), c_identifier(member))
 }
@@ -114,16 +114,6 @@ const C_RESERVED: [&str; 38] = [
 /// The C name for an error's code: `CROFT_ERROR_Dungeon_Room_NotFound`.
 pub fn error_code(error: &Resolved) -> String {
     format!("CROFT_ERROR_{}", c_name(error))
-}
-
-/// The C name for an event's kind in the event queue.
-pub fn event_kind(event: &Resolved) -> String {
-    format!("CROFT_EVENT_{}", c_name(event))
-}
-
-/// The C name for an aggregate's kind, which its queued events carry.
-pub fn aggregate_kind(aggregate: &Resolved) -> String {
-    format!("CROFT_AGGREGATE_{}", c_name(aggregate))
 }
 
 /// The most bytes a C string literal can hold: C90 compilers only have to
@@ -273,7 +263,7 @@ impl<'a> Generator<'a> {
                 self.byte_sizes.borrow_mut().insert(i64::from(*length));
                 format!("croft_bytes_{length}")
             }
-            Type::Unit | Type::Unknown | Type::Port(_) | Type::Repository(_) | Type::Channel(_) => {
+            Type::Unit | Type::Unknown | Type::Port(_) | Type::Channel(_) => {
                 "croft_unit".to_string()
             }
             Type::Errors(_) => "croft_error".to_string(),
@@ -311,7 +301,7 @@ impl<'a> Generator<'a> {
             }
             // Every `Next` is a `croft_next`, whichever chain it's for.
             Type::Next(_) => Type::Next(None),
-            Type::Unknown | Type::Port(_) | Type::Repository(_) | Type::Channel(_) => Type::Unit,
+            Type::Unknown | Type::Port(_) | Type::Channel(_) => Type::Unit,
             // Every borrowed string is a `croft_string_view`, however long.
             Type::Borrowed(_) => Type::Borrowed(1),
             Type::Text(length) if i64::from(*length) == self.sizes.string_capacity => Type::String,
@@ -347,17 +337,13 @@ impl<'a> Generator<'a> {
         }
     }
 
-    /// Passed and stored by value in C: numbers, flags, identities, plain
-    /// enums and functions held as values.
+    /// Passed and stored by value in C: numbers, flags, plain enums and
+    /// functions held as values.
     pub fn is_scalar(&self, ty: &Type) -> bool {
         match self.canonical(ty) {
             Type::Int | Type::Float | Type::Decimal(_) | Type::Bool | Type::Unit => true,
             Type::Signature(signature) => !self.is_closing(&signature),
-            Type::Named(named) => match named.kind {
-                SymbolKind::Identity => true,
-                SymbolKind::Enum => self.is_plain_enum(&named),
-                _ => false,
-            },
+            Type::Named(named) => named.kind == SymbolKind::Enum && self.is_plain_enum(&named),
             _ => false,
         }
     }
@@ -379,13 +365,13 @@ mod tests {
     /// always had, which the standard adapters' C uses.
     #[test]
     fn keeps_plain_names() {
-        assert_eq!(c_identifier("Std.Time"), "Std_Time");
+        assert_eq!(c_identifier("std.time"), "std_time");
         assert_eq!(c_identifier("Room.Enemy"), "Room_Enemy");
         assert_eq!(c_identifier("Booking.set_up"), "Booking_set_up");
 
         assert_eq!(
-            c_identifier("Pair<Int, Std.Time.Date>"),
-            "Pair_Int_Std_Time_Date"
+            c_identifier("Pair<Int, std.time.Date>"),
+            "Pair_Int_std_time_Date"
         );
     }
 

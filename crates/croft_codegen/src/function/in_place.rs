@@ -1,6 +1,6 @@
 //! Writing a record straight into the place it's kept, rather than building
 //! it in a temporary and copying that over: `with` changes the fields where
-//! they are, and `set state = step(state)` hands `step` the `let` itself for
+//! they are, and `state = step(state)` hands `step` the `let` itself for
 //! its result. Each path reads everything it needs before it writes, so the
 //! value it reads may be the place it writes, and every check the copying
 //! way makes still runs.
@@ -156,8 +156,8 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         let advice = self.with_advice.clone().unwrap_or_else(|| {
-            "`with` makes a new value. Change the value where it's kept with `set` and `with`, \
-             or give it a smaller `Length`"
+            "A copy `{ ..value }` makes a new value. To change a value where it's kept, assign \
+             the copy back to it, or give it a smaller `Length`"
                 .to_string()
         });
 
@@ -171,7 +171,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.advising(None, advice, |writer| writer.copy_whole(target, base, ty));
     }
 
-    /// Whether `set name = value` can write `value` straight into `target`,
+    /// Whether `name = value` can write `value` straight into `target`,
     /// the `let` it changes, of type `ty`, rather than into a temporary
     /// copied over it: a `with` that changes its fields in place, or a call
     /// to a function that either isn't given the `let` or reads all it's
@@ -185,18 +185,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         match &value.kind {
             ExprKind::With(..) => self.changes_in_place(value, ty),
-            // An `issue` or factory call is given the `let` only when no
-            // argument reads from it. If it fails, `?` leaves the function,
-            // so a `let` it changed partly is never read.
-            ExprKind::Try(inner) => self.made_aggregate(inner).is_some(),
-            // One that can't fail likewise, with nothing to pass up.
-            ExprKind::Issue(_) | ExprKind::Call(..)
-                if self
-                    .made_aggregate(value)
-                    .is_some_and(|aggregate| self.gen.never_fails(&aggregate)) =>
-            {
-                true
-            }
+            ExprKind::Try(_) => false,
             // A large value given by a function that can share its result
             // with its arguments, or isn't given the `let`, is written
             // straight into it, so it's never copied.
@@ -209,10 +198,8 @@ impl<'g, 'a> Writer<'g, 'a> {
                     _ => return false,
                 };
 
-                let is_declared = matches!(
-                    found.kind,
-                    SymbolKind::Function | SymbolKind::Translation | SymbolKind::Operation
-                );
+                let is_declared =
+                    matches!(found.kind, SymbolKind::Function | SymbolKind::Operation);
 
                 let given = (arguments.iter()).any(|argument| usage::uses(&argument.value, name));
 
@@ -223,8 +210,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                     return false;
                 };
 
-                let is_function =
-                    matches!(found.kind, SymbolKind::Function | SymbolKind::Translation);
+                let is_function = matches!(found.kind, SymbolKind::Function);
 
                 if !is_function || self.gen.record_kept_whole(ty).is_none() {
                     return false;
@@ -246,10 +232,10 @@ impl Writer<'_, '_> {
     /// copied over it at the end. A caller then never gives the function a
     /// place one of its arguments reads from, unless the function reads
     /// them all before the `let` starts (`Generator::made_in_parts`).
-    /// Commands and adapters, which change fields of their own, and
-    /// operations a task pauses in keep their `let`s where they were.
+    /// Adapters, and functions a task pauses in, keep their `let`s where
+    /// they were.
     pub(super) fn result_let_at(&self, statements: &[Statement]) -> Option<usize> {
-        if self.gen.settling.get() || self.own.is_some() || self.task {
+        if self.gen.settling.get() || self.adapter.is_some() || self.task {
             return None;
         }
 
@@ -276,7 +262,7 @@ impl Writer<'_, '_> {
 }
 
 impl<'a> Generator<'a> {
-    /// The value, entity, aggregate or event `ty` names, kept as one C
+    /// The value `ty` names, kept as one C
     /// struct whose fields `with` can change where they are: not an error,
     /// kept inside `croft_error`, nor a single-value type.
     pub fn record_kept_whole(&self, ty: &Type) -> Option<Resolved> {
@@ -284,10 +270,7 @@ impl<'a> Generator<'a> {
             return None;
         };
 
-        let record = matches!(
-            named.kind,
-            SymbolKind::Value | SymbolKind::Entity | SymbolKind::Aggregate | SymbolKind::Event
-        );
+        let record = matches!(named.kind, SymbolKind::Value);
 
         if !record || self.model.single_value_inner(ty).is_some() {
             return None;

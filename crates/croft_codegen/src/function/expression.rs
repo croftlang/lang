@@ -5,6 +5,7 @@ use croft_analysis::symbols::SymbolKind;
 use croft_analysis::{Meaning, Type};
 use croft_syntax::ast::{Expr, ExprKind, UnaryOp};
 
+use super::list::holds_text;
 use super::range::{c_number, WHOLE_LOW};
 use super::Writer;
 use crate::types::bounds::{is_bytes, is_string, list_item, unbounded};
@@ -184,8 +185,6 @@ impl<'g, 'a> Writer<'g, 'a> {
                 self.guard(condition, block);
                 "0".to_string()
             }
-            ExprKind::Issue(issue) => self.issue(value, issue, &ty, None),
-            ExprKind::Emit(event, fields) => self.emit(event, fields),
             ExprKind::Native(function, arguments) => self.native(&function.name, arguments, want),
             ExprKind::Loop(counter, block) => self.repeat(counter.as_ref(), block),
             ExprKind::Break => {
@@ -320,7 +319,18 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         if let (ExprKind::List(items), Some(item)) = (&value.kind, list_item(ty)) {
-            let literal = self.gen.list_type(item.clone(), items.len() as i64);
+            // A result is sized from what its body gives back, so strings
+            // that aren't literals are worked out first, for their sizes.
+            let worked_out = |value: &Expr| !matches!(value.kind, ExprKind::String(_));
+
+            if target == "(*out)" && holds_text(item) && items.iter().any(worked_out) {
+                let (c, from) = self.eval(value, Some(ty));
+                self.store(target, c, &from, ty);
+                return;
+            }
+
+            let room = self.room_for_items(items.iter(), item);
+            let literal = self.room_for(room, items.len() as i64);
             self.fill_list(target, items, ty);
             self.note_result(target, &literal);
             return;
@@ -598,11 +608,11 @@ fn has_unknown(ty: &Type) -> bool {
     }
 }
 
-/// What an error about a copy a `with` on `base` makes says to do instead.
+/// What an error about a copy `{ ..base }` makes says to do instead.
 pub(super) fn with_advice(base: &Expr) -> String {
     format!(
-        "`with` makes a new value. To change `{base}` where it's kept, write `set {base} = \
-         {base} with {{ ... }}`, or give it a smaller `Length`",
+        "`{{ ..{base} }}` makes a new value. To change `{base}` where it's kept, write `{base} = \
+         {{ ..{base}, ... }}`, or give it a smaller `Length`",
         base = base.text()
     )
 }

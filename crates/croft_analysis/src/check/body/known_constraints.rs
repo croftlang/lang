@@ -2,7 +2,7 @@
 //! constraints they must keep, so a broken one is found by `croft check`.
 
 use croft_syntax::ast::{
-    Argument, ConstDecl, ConstraintUse, Expr, ExprId, ExprKind, Field, FieldValue, FunctionDecl,
+    Argument, ConstDecl, ConstraintUse, Expr, ExprId, ExprKind, Field, FieldValue,
     InterpolatedPart, Parameter, Statement, TypeExpr,
 };
 
@@ -131,7 +131,6 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
         self.check_known_value(value, &field.constraints, &owner, &given, &field.name.name);
         self.check_known_field_contents(value, field, &owner, &given);
-        self.check_field_room(named, field, value);
     }
 
     /// Checks what a known value given to `field` holds against the
@@ -181,7 +180,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
     /// Checks each item, key or value written in `value`, a list or map
     /// literal, `Some(...)` or `Ok(...)`, against the constraint `written`
     /// gives its type argument, however deep: `["mast", "sails"]` for a
-    /// `List<String where Length(0, 4)>` breaks it with `"sails"`.
+    /// `List<String & Length(0, 4)>` breaks it with `"sails"`.
     pub(super) fn check_known_contents(
         &mut self,
         value: &Expr,
@@ -225,57 +224,12 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 ..*place
             };
 
-            if let Some(constraint) = &argument.constraint {
-                self.check_known_value_with(
-                    part,
-                    std::slice::from_ref(constraint.as_ref()),
-                    &inner,
-                );
+            if !argument.constraints.is_empty() {
+                self.check_known_value_with(part, &argument.constraints, &inner);
             }
 
             self.check_known_contents(part, argument, &inner);
         }
-    }
-
-    /// Reports a string field with no `Length` given known text longer than
-    /// a string with no `Length` holds on some target, so it would always
-    /// be cut short there or stop the program. The target named is the one
-    /// whose strings are shortest.
-    fn check_field_room(&mut self, named: &Resolved, field: &Field, value: &Expr) {
-        let has_length = (field.constraints.iter())
-            .any(|constraint| !constraint.each && constraint.name.text() == "Length");
-
-        if has_length || field.ty.path.text() != "String" || !field.ty.arguments.is_empty() {
-            return;
-        }
-
-        let Some(Known::Text(text)) = self.known_local_value(value) else {
-            return;
-        };
-
-        let (room, target) = self.checker.shortest_strings();
-        let length = text.len();
-
-        if length <= room {
-            return;
-        }
-
-        let on = match target {
-            Some(target) => format!(" on `{target}`"),
-            None => String::new(),
-        };
-
-        let message = format!(
-            "`{}` is given {} for `{}`, more than the {room} a `String` \
-             holds{on}, so it would always be cut short: give the field a `Length`, such as \
-             `{}: String where Length(0, {length})`",
-            named.name,
-            crate::naming::counted(length, "character"),
-            field.name.name,
-            field.name.name
-        );
-
-        self.error(message, value.span);
     }
 
     /// Checks a constant's constraints: each on the type it checks, with
@@ -293,8 +247,6 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             return;
         };
 
-        self.check_constant_room(constant, ty, &known);
-
         // `check_constraints` reports one with `or`, which can't fail here.
         for constraint in constant.constraints.iter().filter(|c| c.error.is_none()) {
             let keeps =
@@ -304,10 +256,50 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 continue;
             }
 
+            // A module's `let mut` only starts with its value.
+            let is = match constant.mutable {
+                true => "starts as",
+                false => "is",
+            };
+
             let message = format!(
-                "`{}` is `{}`, which breaks `{}`",
+                "`{}` {is} `{}`, which breaks `{}`",
                 constant.name.name,
                 known.describe(),
+                constraint.text()
+            );
+
+            self.error(message, constant.value.span);
+        }
+
+        self.check_constant_items(constant, &known);
+    }
+
+    /// Checks each item of a known constant list against the constraints
+    /// on its item type: `List<Int & Range(1, 9)>`.
+    fn check_constant_items(&mut self, constant: &ConstDecl, known: &Known) {
+        let (Known::List(items), Some(item_type)) = (known, constant.ty.arguments.first()) else {
+            return;
+        };
+
+        if !matches!(constant.ty.path.text().as_str(), "List" | "Set") {
+            return;
+        }
+
+        for constraint in &item_type.constraints {
+            let broken = items.iter().find(|item| {
+                (self.checker).keeps_constraint(&self.scope, &Bindings::new(), constraint, item)
+                    == Some(false)
+            });
+
+            let Some(item) = broken else {
+                continue;
+            };
+
+            let message = format!(
+                "`{}` holds `{}`, which breaks `{}`",
+                constant.name.name,
+                item.describe(),
                 constraint.text()
             );
 
@@ -368,8 +360,6 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         else {
             return;
         };
-
-        self.check_constant_room(constant, ty, &known);
 
         for constraint in constant.constraints.iter().filter(|c| c.error.is_none()) {
             let keeps =
@@ -451,67 +441,6 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             true => String::new(),
             false => format!(", and {} there", said.join(" and ")),
         }
-    }
-
-    /// Reports a string, `Bytes` or list constant with no `Length` whose
-    /// known value is longer than one without a `Length` holds, which would
-    /// stop the program as it starts. A string or `Bytes` is measured
-    /// against the target where they're shortest, named when its setting
-    /// isn't the default. A list is measured against `DEFAULT_LIST_LENGTH`,
-    /// even when a `Length` on another list of the same items makes room for
-    /// more, since that room goes when the other `Length` changes.
-    fn check_constant_room(&mut self, constant: &ConstDecl, ty: &Type, known: &Known) {
-        use crate::manifest::{DEFAULT_BYTES_LENGTH, DEFAULT_LIST_LENGTH, DEFAULT_STRINGS_LENGTH};
-        use crate::naming::counted;
-
-        let has_length = (constant.constraints.iter())
-            .any(|constraint| !constraint.each && constraint.name.text() == "Length");
-
-        if has_length {
-            return;
-        }
-
-        let (length, size, kind, (room, target), default) = match (ty, known) {
-            (Type::String, Known::Text(text)) => (
-                text.len(),
-                format!("is {} long", counted(text.len(), "character")),
-                "a string constant",
-                self.checker.shortest_strings(),
-                DEFAULT_STRINGS_LENGTH,
-            ),
-            (Type::Bytes, Known::List(items)) => (
-                items.len(),
-                format!("is {} long", counted(items.len(), "byte")),
-                "a `Bytes` constant",
-                self.checker.shortest_bytes(),
-                DEFAULT_BYTES_LENGTH,
-            ),
-            (Type::List(_), Known::List(items)) => (
-                items.len(),
-                format!("has {}", counted(items.len(), "item")),
-                "a list constant",
-                (DEFAULT_LIST_LENGTH as usize, None),
-                DEFAULT_LIST_LENGTH,
-            ),
-            _ => return,
-        };
-
-        if length <= room {
-            return;
-        }
-
-        let on = match target {
-            Some(target) if room != default as usize => format!(" on the `{target}` target"),
-            _ => String::new(),
-        };
-
-        let message = format!(
-            "`{}` {size}, but {kind} without a `Length` holds up to {room}{on}. Add one that \
-             fits it, such as `where Length(0, {length})`.",
-            constant.name.name
-        );
-
-        self.error(message, constant.value.span);
     }
 
     /// Reports each invariant of the value `ty` that `value`, a record or
@@ -624,7 +553,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         }
     }
 
-    /// Checks what a call to `found`, a function or translation, gives back
+    /// Checks what a call to `found`, a function, gives back
     /// against its result's constraints, when the arguments are known.
     pub(super) fn check_known_result(
         &mut self,
@@ -667,57 +596,6 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 found.name,
                 result.describe(),
                 constraint.text()
-            );
-
-            self.error(message, span);
-        }
-    }
-
-    /// Checks each constraint written as a line of `function`'s contract,
-    /// such as `!numbers.is_empty()`, against the arguments that are known. One
-    /// with an error, `mg > 0 or Refused`, is a failure the caller handles, so
-    /// it is left to the program.
-    pub(super) fn check_known_contract(
-        &mut self,
-        function: &FunctionDecl,
-        owner: &Scope<'a>,
-        arguments: &[Argument],
-        callee: &str,
-        span: Span,
-    ) {
-        let must_hold: Vec<&Expr> = (function.preconditions.iter())
-            .filter(|line| !matches!(line.kind, ExprKind::OrElse(..)))
-            .collect();
-
-        if must_hold.is_empty() {
-            return;
-        }
-
-        let parameters = function.parameters.as_deref().unwrap_or(&[]);
-        let mut bindings = Bindings::new();
-
-        for (position, argument) in arguments.iter().enumerate() {
-            let parameter = match &argument.name {
-                Some(name) => parameters.iter().find(|p| p.name.name == name.name),
-                None => parameters.get(position),
-            };
-
-            let known = self.known_local_value(&argument.value);
-
-            if let (Some(parameter), Some(known)) = (parameter, known) {
-                bindings.insert(parameter.name.name.clone(), known);
-            }
-        }
-
-        for line in must_hold {
-            if self.checker.known_value(owner, &bindings, line) != Some(Known::Bool(false)) {
-                continue;
-            }
-
-            let message = format!(
-                "`{callee}({})` breaks `{}`",
-                self.written_arguments(arguments),
-                line.text()
             );
 
             self.error(message, span);
@@ -804,7 +682,7 @@ impl<'a> crate::check::Checker<'a> {
 }
 
 /// A parameter's or field's name, its constraints and its written type,
-/// when it has one: an identity's value has none.
+/// when it has one.
 pub(super) type Constrained<'d> = (&'d str, &'d [ConstraintUse], Option<&'d TypeExpr>);
 
 /// Where a known value goes: the scope its constraints are written in, how
@@ -822,7 +700,7 @@ pub(super) struct KnownPlace<'p, 'a> {
 /// Whether `ty`'s own constraint, or one on any type argument inside it,
 /// is there to check.
 fn has_constraint(ty: &TypeExpr) -> bool {
-    ty.constraint.is_some() || ty.arguments.iter().any(has_constraint)
+    !ty.constraints.is_empty() || ty.arguments.iter().any(has_constraint)
 }
 
 /// "`low` given `5`", with `said` as the word between, for each name in
@@ -928,13 +806,6 @@ fn changed_in(value: &Expr, changed: &mut HashSet<String>) {
         ExprKind::Native(_, arguments) => {
             arguments.iter().for_each(|a| changed_in(&a.value, changed))
         }
-        ExprKind::Issue(issue) => {
-            changed_in(&issue.target, changed);
-            issue
-                .arguments
-                .iter()
-                .for_each(|a| changed_in(&a.value, changed));
-        }
         ExprKind::List(items) => items.iter().for_each(|item| changed_in(item, changed)),
         ExprKind::Interpolated(parts) => (parts.iter())
             .filter_map(InterpolatedPart::value)
@@ -943,7 +814,7 @@ fn changed_in(value: &Expr, changed: &mut HashSet<String>) {
             changed_in(key, changed);
             changed_in(item, changed);
         }),
-        ExprKind::Record(_, fields) | ExprKind::Emit(_, fields) => (fields.iter())
+        ExprKind::Record(_, fields) => (fields.iter())
             .filter_map(|f| f.value.as_ref())
             .for_each(|v| changed_in(v, changed)),
         ExprKind::With(base, fields) => {

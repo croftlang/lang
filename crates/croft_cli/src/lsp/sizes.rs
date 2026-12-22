@@ -97,7 +97,7 @@ type Settings = (
     Option<String>,
     Vec<(String, String)>,
     bool,
-    (u32, u32, u32),
+    u32,
     (u8, u8, u8),
     Vec<(String, String)>,
 );
@@ -105,18 +105,14 @@ type Settings = (
 /// The settings of `target` that can change a value's size.
 fn settings_of(target: &TargetConfig) -> Settings {
     let adapters = (target.adapters.iter())
-        .map(|(port, adapter)| (port.name.clone(), adapter.name.clone()))
+        .map(|module| (module.name.clone(), String::new()))
         .collect();
 
     (
         target.main.as_ref().map(|main| main.name.clone()),
         adapters,
         target.debug,
-        (
-            target.bytes_length,
-            target.strings_length,
-            target.max_length,
-        ),
+        target.max_length,
         (
             target.pointer_size,
             target.alignment,
@@ -228,9 +224,9 @@ fn size_line(size: &ValueSize) -> SizeLine {
         SizeSource::Value => Some("from the value".to_string()),
         SizeSource::Body => Some("from the body".to_string()),
         SizeSource::Inferred => Some("inferred size".to_string()),
-        SizeSource::Default { setting, reason } => Some(match reason {
-            Some(reason) => format!("from {setting} ({reason})"),
-            None => format!("from {setting}"),
+        SizeSource::Default { shared, reason } => Some(match reason {
+            Some(reason) => format!("from {shared} ({reason})"),
+            None => format!("from {shared}"),
         }),
         SizeSource::Shared(ty) => Some(format!("from the longest Length on any `{ty}`")),
         SizeSource::LargestCall(parameter) => {

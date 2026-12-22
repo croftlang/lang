@@ -2,53 +2,53 @@
 // what the lambda gives hold only 20. The answer still goes into a field,
 // a function's parameter and a function's result, and through `filter`,
 // `split` and `==`.
-context Mapping
+module mapping
 
-value Tally {
+import { arguments } from std.console
+
+struct Tally {
   n: Int
 }
 
 error WrongAnswer
 
-fn check(holds: Bool): Result<Unit, WrongAnswer> = {
+fn check(holds: Bool): Result<Unit, WrongAnswer> {
   if holds {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-value Board {
-  tallies: List<Tally> where Length(0, 20)
+struct Board {
+  tallies: List<Tally> & Length(0, 20)
 }
 
-fn total(tallies: List<Tally>): Int = tallies.sum(t -> t.n)
+fn total(tallies: List<Tally>): Int {
+  tallies.sum(t -> t.n)
+}
 
-fn pick(wide: Bool, numbers: List<Int>): List<Tally> = {
+fn pick(wide: Bool, numbers: List<Int>): List<Tally> {
   if wide {
     numbers.map(i -> Tally { n: i })
   }
   [Tally { n: 1 }]
 }
 
-service Check {
-  calls { Arguments }
-
-  fn run(): Result<Unit, WrongAnswer> = {
-    let numbers: List<Int> where Length(0, 64) = []
-    loop (let i where Range(0, 39)) {
-      set numbers = numbers.add(i)
-    }
-    let tallies = numbers.map(i -> Tally { n: i })
-    check(tallies.length() == 40 && tallies.sum(t -> t.n) == 780)?
-    let picked = pick(Arguments.all().length() < 100, numbers)
-    check(picked.length() == 40)?
-    let board = Board { tallies: numbers.take(20).map(i -> Tally { n: i }) }
-    check(board.tallies.length() == 20)?
-    check(total(numbers.take(3).map(i -> Tally { n: i })) == 3)?
-    let large = numbers.map(i -> Tally { n: i }).filter(t -> t.n > 9)
-    check(large.length() == 30)?
-    let groups = numbers.map(i -> Tally { n: i }).split(t -> t.n % 10 == 0)
-    check(groups.length() == 5)?
-    check(numbers.map(i -> Tally { n: i }) == tallies)
+fn run(): Result<Unit, WrongAnswer> {
+  let mut numbers: List<Int> & Length(0, 64) = []
+  loop (let i: Int & Range(0, 39)) {
+    numbers = numbers.add(i)
   }
+  let tallies = numbers.map(i -> Tally { n: i })
+  check(tallies.length() == 40 && tallies.sum(t -> t.n) == 780)?
+  let picked = pick(arguments().length() < 100, numbers)
+  check(picked.length() == 40)?
+  let board = Board { tallies: numbers.take(20).map(i -> Tally { n: i }) }
+  check(board.tallies.length() == 20)?
+  check(total(numbers.take(3).map(i -> Tally { n: i })) == 3)?
+  let large = numbers.map(i -> Tally { n: i }).filter(t -> t.n > 9)
+  check(large.length() == 30)?
+  let groups = numbers.map(i -> Tally { n: i }).split(t -> t.n % 10 == 0)
+  check(groups.length() == 5)?
+  check(numbers.map(i -> Tally { n: i }) == tallies)
 }

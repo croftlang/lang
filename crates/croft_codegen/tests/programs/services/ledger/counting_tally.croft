@@ -1,0 +1,9 @@
+module counting_tally
+
+let mut total: Int = 0
+
+@adapter(ledger.add)
+fn add(amount: Int): Int {
+  total = total + amount
+  total
+}

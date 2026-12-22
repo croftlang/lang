@@ -1,68 +1,73 @@
-// A port with an operation the program never calls, and a function nothing
-// calls. Neither has any C in program.c, and nor do the checks of the
-// operation's arguments and contract. The functions the context and its
-// `Scales` service export stay, though nothing in Croft calls them, since C
-// outside the program may. Each of those checks its own arguments, so C
-// outside the program can't give it a number its `Range` doesn't allow,
-// even where every call in Croft passes one that fits.
-context Docks
+// A port with an operation the program never calls, and functions nothing
+// calls, one of them exported. None has any C in program.c, and nor do the
+// checks of the operation's arguments. The `@extern` functions stay,
+// though nothing in Croft calls them, since C outside the program may.
+// Each of those checks its own arguments, so C outside the program can't
+// give it a number its `Range` doesn't allow, even where every call in
+// Croft passes one that fits. Those calls in Croft call a version that
+// doesn't check again.
+module docks
 
-export { weigh, label, Scales }
+import { AtMost } from std.numbers
+import { arguments, print } from std.console
 
-port Crane {
-  fn lift(weight: Int where Range(1, 40)): Int
+@export
+@port
+fn lift(weight: Int & Range(1, 40)): Int
 
-  fn lower(weight: Int where Range(1, 40), height: Int where Range(0, 9)): Int {
-    weight > height
-  }
-}
-
-adapter HarbourCrane for Crane {
-  lifted: Int where Range(0, 400) = 0
-
-  fn lift(weight) = {
-    set lifted = lifted + weight
-    lifted
-  }
-
-  fn lower(weight, height) = weight - height
-}
+@export
+@port
+fn lower(weight: Int & Range(1, 40), height: Int & Range(0, 9) & AtMost(weight - 1)): Int
 
 // Nothing calls this.
-fn unloaded(weight: Int where Range(1, 40)): Int = weight * 2
-
-// Nothing in Croft calls this, but the context exports it.
-fn weigh(weight: Int where Range(1, 40)): Int = tared(weight) + 1
-
-// The context exports this too, and `reading` calls it with arguments that
-// fit.
-fn label(name: String where Length(1, 4), weight: Int where Range(1, 40)): Int {
-  weight != 7
-} = name.length() + weight
-
-// Only `weigh` calls this.
-fn tared(weight: Int): Int = weight * 3
-
-service Scales {
-  export { reading }
-
-  // Nothing in Croft calls this, but the service exports it.
-  fn reading(weight: Int where Range(1, 40)): Int = weigh(weight) * 10 + label("ab", 3)
-
-  // Nothing calls this, and the service doesn't export it.
-  fn zeroed(): Int = 0
+fn unloaded(weight: Int & Range(1, 40)): Int {
+  weight * 2
 }
 
-service Start {
-  fn run(): Unit {
-    calls { Arguments, Console, Crane }
-  } = {
-    Crane.lift(12)
+// Nothing in Croft calls this, but C outside the program may.
+@extern
+fn weigh(weight: Int & Range(1, 40)): Int {
+  tared(weight) + 1
+}
 
-    // Known only while the program runs, so the call keeps its check.
-    let weight = 30 + Arguments.all().length()
-    let total = Crane.lift(weight)
+constraint NotSeven(weight: Int) { weight != 7 }
 
-    Console.print(total.to_string())
-  }
+// C outside the program may call this too, and `reading` calls it with
+// arguments that fit. Other modules may use it as well.
+@export
+@extern
+fn label(name: String & Length(1, 4), weight: Int & Range(1, 40) & NotSeven): Int {
+  name.length() + weight
+}
+
+// Only `weigh` calls this.
+fn tared(weight: Int): Int {
+  weight * 3
+}
+
+// Nothing in Croft calls this, but C outside the program may.
+@extern
+fn reading(weight: Int & Range(1, 40)): Int {
+  weigh(weight) * 10 + label("ab", 3)
+}
+
+// Nothing calls this, and C outside the program can't.
+fn zeroed(): Int {
+  0
+}
+
+// Other modules may use this, but none does, so it's left out too.
+@export
+fn spare(weight: Int & Range(1, 40)): Int {
+  weight + 5
+}
+
+fn run(): Unit {
+  lift(12)
+
+  // Known only while the program runs, so the call keeps its check.
+  let weight = 30 + arguments().length()
+  let total = lift(weight)
+
+  print(total.to_string())
 }

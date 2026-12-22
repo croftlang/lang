@@ -7,7 +7,9 @@
 // enum that includes it, as does a plain enum's variant in an enum of
 // errors. Each value depends on the arguments, so the C tests it while
 // running.
-context Tiles
+module tiles
+
+import { arguments } from std.console
 
 error WrongAnswer
 
@@ -17,21 +19,21 @@ enum High { C, D }
 
 // Its own variant comes first, so `A` is 1 here and 0 in `Low`.
 enum Tile {
-  include Low,
-  include High,
+  ..Low,
+  ..High,
   X
 }
 
 // Includes `Low` through `Tile`.
 enum Ground {
   Edge,
-  include Tile
+  ..Tile
 }
 
 // No variants of its own, so a `Tile` takes it, in another order.
 enum Mixed {
-  include High,
-  include Low
+  ..High,
+  ..Low
 }
 
 enum Coin {
@@ -40,49 +42,49 @@ enum Coin {
 }
 
 enum Loot {
-  Gem(name: String),
-  include Coin
+  Gem(name: String & Length(0, 32)),
+  ..Coin
 }
 
 // Its variants carry nothing, but `Drawing`'s do.
 enum Shape { Dot, Line }
 
 enum Drawing {
-  Text(words: String),
-  include Shape
+  Text(words: String & Length(0, 32)),
+  ..Shape
 }
 
-value Cell {
+struct Cell {
   tile: Tile
 }
 
 error Locked
 
-enum Inner {
-  include Locked,
+error Inner {
+  ..Locked,
   Closed
 }
 
-enum Outer {
+error Outer {
   Broken,
-  include Inner
+  ..Inner
 }
 
-fn low(n: Int): Low = {
+fn low(n: Int): Low {
   if n == 0 {
     Low.A
   }
   Low.B
 }
 
-fn high(n: Int): High = {
+fn high(n: Int): High {
   if n == 0 {
     High.C
   }
   High.D
 }
 
-fn mixed(n: Int): Mixed = {
+fn mixed(n: Int): Mixed {
   if n == 0 {
     Mixed.A
   }
@@ -95,92 +97,122 @@ fn mixed(n: Int): Mixed = {
   Mixed.D
 }
 
-fn name(tile: Tile): String = match tile {
-  A -> "A"
-  B -> "B"
-  C -> "C"
-  D -> "D"
-  X -> "X"
+fn name(tile: Tile): String {
+  match tile {
+    A -> "A"
+    B -> "B"
+    C -> "C"
+    D -> "D"
+    X -> "X"
+  }
 }
 
-fn ground(place: Ground): String = match place {
-  Edge -> "Edge"
-  A -> "A"
-  B -> "B"
-  C -> "C"
-  D -> "D"
-  X -> "X"
+fn ground(place: Ground): String {
+  match place {
+    Edge -> "Edge"
+    A -> "A"
+    B -> "B"
+    C -> "C"
+    D -> "D"
+    X -> "X"
+  }
 }
 
-fn as_tile(n: Int): Tile = low(n)
+fn as_tile(n: Int): Tile {
+  low(n)
+}
 
 // A value given back early.
-fn guarded(n: Int): Tile = {
+fn guarded(n: Int): Tile {
   if n == 0 {
     Low.B
   }
   Tile.X
 }
 
-fn as_ground(n: Int): Ground = low(n)
-
-fn from_mixed(n: Int): Tile = mixed(n)
-
-fn picked(n: Int): Tile = match low(n) {
-  A -> Low.A
-  B -> high(n)
+fn as_ground(n: Int): Ground {
+  low(n)
 }
 
-fn second(tiles: List<Tile>): String = match tiles.get(1) {
-  Some(tile) -> name(tile)
-  None -> "none"
+fn from_mixed(n: Int): Tile {
+  mixed(n)
 }
 
-fn maybe(n: Int): Option<Tile> = Some(low(n))
-
-fn maybe_name(n: Int): String = match maybe(n) {
-  Some(tile) -> name(tile)
-  None -> "none"
+fn picked(n: Int): Tile {
+  match low(n) {
+    A -> Low.A
+    B -> high(n)
+  }
 }
 
-fn found(n: Int): Result<Tile, WrongAnswer> = Ok(high(n))
-
-fn found_name(n: Int): String = match found(n) {
-  Ok(tile) -> name(tile)
-  Err(e) -> "none"
+fn second(tiles: List<Tile>): String {
+  match tiles.get(1) {
+    Some(tile) -> name(tile)
+    None -> "none"
+  }
 }
 
-fn coin(n: Int): Coin = {
+fn maybe(n: Int): Option<Tile> {
+  Some(low(n))
+}
+
+fn maybe_name(n: Int): String {
+  match maybe(n) {
+    Some(tile) -> name(tile)
+    None -> "none"
+  }
+}
+
+fn found(n: Int): Result<Tile, WrongAnswer> {
+  Ok(high(n))
+}
+
+fn found_name(n: Int): String {
+  match found(n) {
+    Ok(tile) -> name(tile)
+    Err(e) -> "none"
+  }
+}
+
+fn coin(n: Int): Coin {
   if n == 0 {
     Coin.Copper
   }
   Coin.Gold(amount: n * 10)
 }
 
-fn loot(n: Int): Loot = coin(n)
-
-fn worth(item: Loot): Int = match item {
-  Gem(name) -> name.length()
-  Gold(amount) -> amount
-  Copper -> 1
+fn loot(n: Int): Loot {
+  coin(n)
 }
 
-fn shape(n: Int): Shape = {
+fn worth(item: Loot): Int {
+  match item {
+    Gem(name) -> name.length()
+    Gold(amount) -> amount
+    Copper -> 1
+  }
+}
+
+fn shape(n: Int): Shape {
   if n == 0 {
     Shape.Dot
   }
   Shape.Line
 }
 
-fn drawing(n: Int): Drawing = shape(n)
-
-fn drawn(item: Drawing): String = match item {
-  Text(words) -> words
-  Dot -> "Dot"
-  Line -> "Line"
+fn drawing(n: Int): Drawing {
+  shape(n)
 }
 
-fn inner(n: Int): Result<Int, Inner> = {
+fn drawn(item: Drawing): String {
+  match item {
+    Text(words) -> words
+    Dot -> "Dot"
+    Line -> "Line"
+  }
+}
+
+fn inner(n: Int): Result<Int, Inner> {
   if n == 1 {
     Err(Inner.Closed)
   }
@@ -190,7 +222,7 @@ fn inner(n: Int): Result<Int, Inner> = {
   Ok(n)
 }
 
-fn outer(n: Int): Result<Int, Outer> = {
+fn outer(n: Int): Result<Int, Outer> {
   if n == 3 {
     Err(Outer.Broken)
   }
@@ -198,38 +230,55 @@ fn outer(n: Int): Result<Int, Outer> = {
   Ok(k)
 }
 
-fn failed(n: Int): String = match outer(n) {
-  Ok(k) -> "ok"
-  Err(Closed) -> "Closed"
-  Err(Locked) -> "Locked"
-  Err(Broken) -> "Broken"
+fn failed(n: Int): String {
+  match outer(n) {
+    Ok(k) -> "ok"
+    Err(Closed) -> "Closed"
+    Err(Locked) -> "Locked"
+    Err(Broken) -> "Broken"
+  }
 }
 
-fn closed(n: Int): Result<Int, Outer> = {
+fn closed(n: Int): Result<Int, Outer> {
   if n == 1 {
     Err(Outer.Closed)
   }
   Ok(n)
 }
 
-fn inner_closed(n: Int): String = match closed(n) {
-  Ok(k) -> "ok"
-  Err(Inner.Closed) -> "Closed"
-  Err(other) -> "other"
+fn inner_closed(n: Int): String {
+  match closed(n) {
+    Ok(k) -> "ok"
+    Err(Inner.Closed) -> "Closed"
+    Err(other) -> "other"
+  }
 }
 
-// An enum of errors that includes one of plain values, which become errors.
-enum Trouble {
-  include Coin,
-  include Locked
+// An error with fields on a variant, taken in by another error.
+error Charge {
+  Fine(amount: Int),
+  Toll
 }
 
-fn trouble(n: Int): Result<Int, Trouble> = {
+fn charge(n: Int): Charge {
   if n == 1 {
-    Err(Coin.Copper)
+    Charge.Toll
+  }
+  Charge.Fine(amount: n * 10)
+}
+
+// An error that takes in other errors' variants.
+error Trouble {
+  ..Charge,
+  ..Locked
+}
+
+fn trouble(n: Int): Result<Int, Trouble> {
+  if n == 1 {
+    Err(Charge.Toll)
   }
   if n == 2 {
-    Err(coin(n))
+    Err(charge(n))
   }
   if n == 3 {
     Err(Locked)
@@ -237,20 +286,22 @@ fn trouble(n: Int): Result<Int, Trouble> = {
   Ok(n)
 }
 
-fn what(n: Int): Int = match trouble(n) {
-  Ok(k) -> k * 100
-  Err(Copper) -> 1
-  Err(Gold(amount)) -> amount
-  Err(Locked) -> 3
+fn what(n: Int): Int {
+  match trouble(n) {
+    Ok(k) -> k * 100
+    Err(Toll) -> 1
+    Err(Fine(amount)) -> amount
+    Err(Locked) -> 3
+  }
 }
 
-// Includes `Coin` through `Trouble`, whose errors its variants are.
-enum Worse {
+// Takes in `Charge` through `Trouble`, whose errors its variants are.
+error Worse {
   Lost,
-  include Trouble
+  ..Trouble
 }
 
-fn worse(n: Int): Result<Int, Worse> = {
+fn worse(n: Int): Result<Int, Worse> {
   if n == 4 {
     Err(Worse.Lost)
   }
@@ -258,103 +309,101 @@ fn worse(n: Int): Result<Int, Worse> = {
   Ok(k)
 }
 
-fn how_bad(n: Int): Int = match worse(n) {
-  Ok(k) -> k * 100
-  Err(Copper) -> 1
-  Err(Gold(amount)) -> amount
-  Err(Locked) -> 3
-  Err(Lost) -> 4
+fn how_bad(n: Int): Int {
+  match worse(n) {
+    Ok(k) -> k * 100
+    Err(Toll) -> 1
+    Err(Fine(amount)) -> amount
+    Err(Locked) -> 3
+    Err(Lost) -> 4
+  }
 }
 
-fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
   if ok {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-service Start {
-  fn run(): Result<Unit, WrongAnswer> {
-    calls { Arguments }
-  } = {
-    let zero = Arguments.all().length()
-    let one = zero + 1
+fn run(): Result<Unit, WrongAnswer> {
+  let zero = arguments().length()
+  let one = zero + 1
 
-    // A result.
-    check(name(as_tile(zero)) == "A")?
-    check(name(as_tile(one)) == "B")?
+  // A result.
+  check(name(as_tile(zero)) == "A")?
+  check(name(as_tile(one)) == "B")?
 
-    check(name(guarded(zero)) == "B")?
-    check(name(guarded(one)) == "X")?
+  check(name(guarded(zero)) == "B")?
+  check(name(guarded(one)) == "X")?
 
-    // An argument.
-    check(name(low(one)) == "B")?
-    check(name(high(zero)) == "C")?
-    check(name(Low.A) == "A")?
+  // An argument.
+  check(name(low(one)) == "B")?
+  check(name(high(zero)) == "C")?
+  check(name(Low.A) == "A")?
 
-    // A `let` with the including type.
-    let kept: Tile = low(one)
-    check(name(kept) == "B")?
+  // A `let` with the including type.
+  let kept: Tile = low(one)
+  check(name(kept) == "B")?
 
-    // A field.
-    let cell = Cell { tile: high(one) }
-    check(name(cell.tile) == "D")?
+  // A field.
+  let cell = Cell { tile: high(one) }
+  check(name(cell.tile) == "D")?
 
-    // A list item.
-    let tiles: List<Tile> = [Tile.X, low(zero), high(one)]
-    check(second(tiles) == "A")?
-    check(second([low(one), high(zero)]) == "C")?
+  // A list item.
+  let tiles: List<Tile> = [Tile.X, low(zero), high(one)]
+  check(second(tiles) == "A")?
+  check(second([low(one), high(zero)]) == "C")?
 
-    // A `match` arm.
-    check(name(picked(zero)) == "A")?
-    check(name(picked(one)) == "D")?
+  // A `match` arm.
+  check(name(picked(zero)) == "A")?
+  check(name(picked(one)) == "D")?
 
-    // `Some` and `Ok`.
-    check(maybe_name(one) == "B")?
-    check(found_name(zero) == "C")?
+  // `Some` and `Ok`.
+  check(maybe_name(one) == "B")?
+  check(found_name(zero) == "C")?
 
-    // `==` either way round.
-    check(kept == low(one))?
-    check(low(one) == kept)?
-    check(Tile.X != low(zero))?
-    check(low(zero) != Tile.X)?
+  // `==` either way round.
+  check(kept == low(one))?
+  check(low(one) == kept)?
+  check(Tile.X != low(zero))?
+  check(low(zero) != Tile.X)?
 
-    // Through an enum that includes it.
-    check(ground(as_ground(zero)) == "A")?
-    check(ground(low(one)) == "B")?
-    check(ground(as_tile(one)) == "B")?
+  // Through an enum that includes it.
+  check(ground(as_ground(zero)) == "A")?
+  check(ground(low(one)) == "B")?
+  check(ground(as_tile(one)) == "B")?
 
-    // An enum with no variants of its own, numbered in another order.
-    check(name(from_mixed(zero)) == "A")?
-    check(name(from_mixed(one)) == "B")?
-    check(name(from_mixed(one + 1)) == "C")?
-    check(name(from_mixed(one + 2)) == "D")?
+  // An enum with no variants of its own, numbered in another order.
+  check(name(from_mixed(zero)) == "A")?
+  check(name(from_mixed(one)) == "B")?
+  check(name(from_mixed(one + 1)) == "C")?
+  check(name(from_mixed(one + 2)) == "D")?
 
-    // Variants with fields keep them.
-    check(worth(loot(zero)) == 1)?
-    check(worth(loot(one + 2)) == 30)?
-    check(worth(Loot.Gem(name: "ruby")) == 4)?
+  // Variants with fields keep them.
+  check(worth(loot(zero)) == 1)?
+  check(worth(loot(one + 2)) == 30)?
+  check(worth(Loot.Gem(name: "ruby")) == 4)?
 
-    // Variants with no fields, in an enum whose variants have them.
-    check(drawn(drawing(zero)) == "Dot")?
-    check(drawn(drawing(one)) == "Line")?
+  // Variants with no fields, in an enum whose variants have them.
+  check(drawn(drawing(zero)) == "Dot")?
+  check(drawn(drawing(one)) == "Line")?
 
-    // An error enum's own variant, passed up through one that includes it.
-    check(failed(one) == "Closed")?
-    check(failed(one + 1) == "Locked")?
-    check(failed(one + 2) == "Broken")?
-    check(failed(one + 3) == "ok")?
-    check(inner_closed(one) == "Closed")?
+  // An error enum's own variant, passed up through one that includes it.
+  check(failed(one) == "Closed")?
+  check(failed(one + 1) == "Locked")?
+  check(failed(one + 2) == "Broken")?
+  check(failed(one + 3) == "ok")?
+  check(inner_closed(one) == "Closed")?
 
-    // A plain enum's value, passed up as an error.
-    check(what(one) == 1)?
-    check(what(one + 1) == 20)?
-    check(what(one + 2) == 3)?
-    check(what(one + 3) == 400)?
-    check(how_bad(one) == 1)?
-    check(how_bad(one + 1) == 20)?
-    check(how_bad(one + 2) == 3)?
-    check(how_bad(one + 3) == 4)?
-    check(how_bad(one + 4) == 500)?
-  }
+  // A plain enum's value, passed up as an error.
+  check(what(one) == 1)?
+  check(what(one + 1) == 20)?
+  check(what(one + 2) == 3)?
+  check(what(one + 3) == 400)?
+  check(how_bad(one) == 1)?
+  check(how_bad(one + 1) == 20)?
+  check(how_bad(one + 2) == 3)?
+  check(how_bad(one + 3) == 4)?
+  check(how_bad(one + 4) == 500)?
 }

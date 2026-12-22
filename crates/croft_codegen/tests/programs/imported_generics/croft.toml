@@ -2,3 +2,4 @@
 name = "imported_generics"
 
 [target.test]
+main = "hospital.run"

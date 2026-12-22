@@ -2,3 +2,4 @@
 name = "environment"
 
 [target.test]
+main = "settings.run"

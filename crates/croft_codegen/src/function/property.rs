@@ -42,33 +42,11 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
     }
 
-    /// A local name's value, or an own field's, read as a full string when
-    /// it is kept in its own size, or copied when it is a borrowed parameter.
+    /// A local name's value, read as a full string when it is kept in its
+    /// own size, or copied when it is a borrowed parameter.
     pub fn read_name(&mut self, name: &str) -> String {
-        if let Some((c, ty)) = self.lookup(name) {
-            return self.owned(c, &ty);
-        }
-
-        let Some(own) = &self.own else {
-            return self.local_or_field(name);
-        };
-
-        let (prefix, owner) = (
-            own.prefix.trim_end_matches('.').to_string(),
-            own.owner.clone(),
-        );
-
-        self.read_field(owner.as_ref(), &prefix, name)
-    }
-
-    /// A local name, or else a field of the command's aggregate or the adapter.
-    pub fn local_or_field(&self, name: &str) -> String {
-        if let Some((c, _)) = self.lookup(name) {
-            return c;
-        }
-
-        match &self.own {
-            Some(own) => format!("{}{}", own.prefix, c_field(name)),
+        match self.lookup(name) {
+            Some((c, ty)) => self.owned(c, &ty),
             None => name.to_string(),
         }
     }
@@ -165,6 +143,13 @@ impl<'g, 'a> Writer<'g, 'a> {
     /// `inner.field`: a field, or a built-in method that takes no arguments,
     /// such as `inner.length()`, which `method` hands on here.
     pub fn property(&mut self, inner: &Expr, field: &str) -> String {
+        // `arguments().length()` reads the count without making the list.
+        if let Some(port) =
+            (self.builtin_arguments(inner)).filter(|_| field == "length" || field == "is_empty")
+        {
+            return self.argument_count(&port, field);
+        }
+
         let inner_type = self.type_of(inner, None);
 
         if is_string(&inner_type) && matches!(field, "length" | "is_empty") {
@@ -234,8 +219,6 @@ impl<'g, 'a> Writer<'g, 'a> {
                 let place = self.read_field(None, &fields, field);
                 self.error_field_value(place, &field_type)
             }
-            // An identity is kept as the value it's built on.
-            (Type::Named(owner), "value") if owner.kind == SymbolKind::Identity => c,
             (Type::Named(owner), _) => {
                 let owner = owner.clone();
                 self.read_field(Some(&owner), &c, field)

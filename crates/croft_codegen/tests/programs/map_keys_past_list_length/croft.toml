@@ -2,4 +2,4 @@
 name = "map_keys_past_list_length"
 
 [target.test]
-main = "Check.run"
+main = "mapping.run"

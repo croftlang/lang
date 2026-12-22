@@ -1,7 +1,6 @@
 //! The project file, `croft.toml`: the program's name, and for each target the
 //! adapter that fills each port and the C files that hold its native
-//! functions. The program runs its `domain`, unless a target names a service
-//! to run instead with `main`.
+//! functions. A target's `main` names the operation the program starts at.
 
 mod layout;
 mod raw;
@@ -9,9 +8,8 @@ mod raw;
 pub use layout::{builds_for_host, compiler_layout, Layout, LayoutSource};
 pub use raw::{is_fetchable_address, is_version};
 
-use croft_syntax::ast::{File, Identifier, Path};
+use croft_syntax::ast::{Identifier, Path};
 
-use crate::naming::to_snake_case;
 use croft_syntax::{Diagnostic, SourceId, Span};
 
 /// The project file's name.
@@ -30,15 +28,6 @@ pub const ERRORS_FILE: &str = "errors.txt";
 
 /// The target a project without a `croft.toml` is built for.
 pub const DEFAULT_TARGET: &str = "desktop";
-
-/// How many values a `Bytes` with no `Length` holds when the target doesn't
-/// set `bytes_length`.
-pub const DEFAULT_BYTES_LENGTH: u32 = 64;
-
-/// How many items a list, set or map with no `Length` holds, unless a
-/// `Length` on another of the same items makes room for more. No target
-/// setting changes it.
-pub const DEFAULT_LIST_LENGTH: u32 = 16;
 
 /// How many tasks can run at once on a target that doesn't set `tasks`.
 pub const DEFAULT_TASKS: u16 = 16;
@@ -68,7 +57,7 @@ pub enum Processes {
 }
 
 /// A target's `[target.<name>.server]` table: how long, in seconds, a
-/// client gets before `Std.Http`'s server gives up on it, how many bytes a
+/// client gets before `std.http`'s server gives up on it, how many bytes a
 /// response's body and characters a request's path and query hold, and how
 /// many processes it runs in.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -80,25 +69,21 @@ pub struct ServerSettings {
     /// `send_timeout`: to take an answer.
     pub send: u16,
     /// `body_length`: the most bytes a `Response`'s body holds, the value
-    /// of `Std.Http`'s `BODY_LENGTH`.
+    /// of `std.http`'s `BODY_LENGTH`.
     pub body_length: u16,
     /// `path_length`: the most characters a `Request`'s path holds, the
-    /// value of `Std.Http`'s `PATH_LENGTH`.
+    /// value of `std.http`'s `PATH_LENGTH`.
     pub path_length: u16,
     /// `query_length`: the most characters a `Request`'s query holds, the
-    /// value of `Std.Http`'s `QUERY_LENGTH`.
+    /// value of `std.http`'s `QUERY_LENGTH`.
     pub query_length: u16,
     /// `header_length`: the most characters a header's value holds in any
-    /// of `Std.Http`'s header maps, the value of `Std.Http`'s
+    /// of `std.http`'s header maps, the value of `std.http`'s
     /// `HEADER_LENGTH`.
     pub header_length: u16,
     /// `processes`: how many processes the server runs in.
     pub processes: Processes,
 }
-
-/// How many characters a string with no `Length` holds when the target
-/// doesn't set `strings_length`.
-pub const DEFAULT_STRINGS_LENGTH: u32 = 32;
 
 /// The most a length kept in 16 bits counts. A target whose `max_length` is
 /// no more keeps every length in the C in 16 bits, and one whose
@@ -125,11 +110,6 @@ pub const DEFAULT_MANIFEST_SOURCE: SourceId = SourceId(u32::MAX / 2);
 pub struct Manifest {
     pub name: Identifier,
     pub version: Option<String>,
-    /// The file holding the program's `domain`, from `[package]`'s
-    /// `domain`, as a path from the project folder. With one, the program is
-    /// that file and the files declaring the contexts its domain lists; with
-    /// none, it's every source file in the folder.
-    pub domain: Option<Identifier>,
     /// The packages the program uses, from `[dependencies]`.
     pub dependencies: Vec<Dependency>,
     /// The C each adapter needs, from its `[adapter.<name>]` table, built
@@ -214,10 +194,11 @@ pub enum PackageSource {
     },
 }
 
-/// The name a package's contexts are imported by: its name in PascalCase,
-/// so `Money` for `money` and `MyMoney` for `my-money` or `my_money`.
-/// `None` for a name that doesn't start with a letter or holds anything but
-/// ASCII letters, digits, `_` and `-`, since the prefix must be a name.
+/// The name a package's modules are imported by, and its root module's
+/// name: its name in snake_case, so `money` for `money` and `my_money` for
+/// `my-money` or `My_Money`. `None` for a name that doesn't start with a
+/// letter or holds anything but ASCII letters, digits, `_` and `-`, since
+/// the prefix must be a name.
 pub fn package_prefix(name: &str) -> Option<String> {
     let starts_with_letter = name.starts_with(|c: char| c.is_ascii_alphabetic());
     let plain = (name.chars()).all(|c| c.is_ascii_alphanumeric() || "_-".contains(c));
@@ -226,25 +207,20 @@ pub fn package_prefix(name: &str) -> Option<String> {
         return None;
     }
 
-    let words = name.split(['_', '-']).filter(|word| !word.is_empty());
-
-    let prefix = words
-        .map(|word| {
-            let mut letters = word.chars();
-            let first = letters.next().map(|c| c.to_ascii_uppercase());
-
-            first.into_iter().chain(letters).collect::<String>()
-        })
+    let words: Vec<String> = (name.split(['_', '-']))
+        .filter(|word| !word.is_empty())
+        .map(|word| word.to_ascii_lowercase())
         .collect();
 
-    Some(prefix)
+    Some(words.join("_"))
 }
 
 /// One `[target.<name>]` table.
 #[derive(Debug, Clone)]
 pub struct TargetConfig {
     pub name: Identifier,
-    /// A service to run instead of the domain on this target, such as a test entry point.
+    /// The function the program starts at on this target, such as
+    /// `checks.run`, when it isn't the root module's `main`.
     pub main: Option<Identifier>,
     /// C files, relative to the project folder, holding the native functions.
     pub native: Vec<Identifier>,
@@ -256,8 +232,9 @@ pub struct TargetConfig {
     pub include_folders: Vec<Identifier>,
     /// Folders the linker looks in for the libraries themselves.
     pub library_folders: Vec<Identifier>,
-    /// Each port, and the adapter that fills it on this target.
-    pub adapters: Vec<(Identifier, Identifier)>,
+    /// The modules whose `@adapter` functions fill the program's ports on
+    /// this target: `adapters = ["platform", "std.stdio_files"]`.
+    pub adapters: Vec<Identifier>,
     /// The machine the target builds for, such as `spectrum`, from
     /// `machine`. An adapter with C for several machines gives the target
     /// the C for this one.
@@ -270,12 +247,6 @@ pub struct TargetConfig {
     /// in `errors.txt` beside the C. Off unless the target sets
     /// `error_short_codes = true`.
     pub error_short_codes: bool,
-    /// How many values a `Bytes` with no `Length` of its own holds on this
-    /// target: `bytes_length`, or `DEFAULT_BYTES_LENGTH`.
-    pub bytes_length: u32,
-    /// How many characters a string with no `Length` of its own holds on
-    /// this target: `strings_length`, or `DEFAULT_STRINGS_LENGTH`.
-    pub strings_length: u32,
     /// The most a string, `Bytes`, list, map or set holds on this target:
     /// `max_length`, or what its compiler can hold (`Layout::max_length`).
     /// Past `MAX_LENGTH_IN_16_BITS`, the C keeps every length in 32 bits.
@@ -383,14 +354,8 @@ impl Manifest {
 
         let targets: Vec<&str> = self.targets.iter().map(|t| t.name.name.as_str()).collect();
 
-        let is_default = self.name.span.source == DEFAULT_MANIFEST_SOURCE;
-
         match targets[..] {
             [only] => Ok(only.to_string()),
-            [] if is_default => Err(
-                "there is nothing to run: declare a `domain`, or add a croft.toml whose target names a service with `main`"
-                    .to_string(),
-            ),
             [] => Err("croft.toml has no targets: add one, such as `[target.desktop]`".to_string()),
             _ => Err(format!(
                 "choose a target with `--target`; croft.toml has: {}",
@@ -423,10 +388,9 @@ impl Manifest {
     }
 
     /// What a project without a `croft.toml` is given: one `desktop` target
-    /// that runs the domain, with no adapters, named after the
-    /// domain in snake_case. Without a domain there is nothing to run, so it
-    /// has no targets and is named `fallback`; the project can still be checked.
-    pub fn default_for(files: &[File], fallback: &str) -> Manifest {
+    /// with no adapters and no `main`, named `fallback`. It can be checked,
+    /// and building it says to add a `main`.
+    pub fn default_for(fallback: &str) -> Manifest {
         let named = |name: &str| Identifier {
             name: name.to_string(),
             span: Span {
@@ -436,25 +400,12 @@ impl Manifest {
             },
         };
 
-        let Some(domain) = files.iter().flat_map(|file| &file.domains).next() else {
-            return Manifest {
-                name: named(fallback),
-                version: Some("0.1.0".to_string()),
-                domain: None,
-                dependencies: Vec::new(),
-                adapters: Vec::new(),
-                targets: Vec::new(),
-                package_adapters: Vec::new(),
-            };
-        };
-
         // Built with the default compiler, `cc`, so laid out as this machine.
         let host = Layout::host();
 
         Manifest {
-            name: named(&to_snake_case(&domain.name.name)),
+            name: named(fallback),
             version: Some("0.1.0".to_string()),
-            domain: None,
             dependencies: Vec::new(),
             adapters: Vec::new(),
             targets: vec![TargetConfig {
@@ -468,8 +419,6 @@ impl Manifest {
                 machine: None,
                 debug: true,
                 error_short_codes: false,
-                bytes_length: DEFAULT_BYTES_LENGTH,
-                strings_length: DEFAULT_STRINGS_LENGTH,
                 max_length: host.max_length(),
                 tasks: DEFAULT_TASKS,
                 server: DEFAULT_SERVER_SETTINGS,
@@ -493,6 +442,15 @@ impl Manifest {
 }
 
 impl TargetConfig {
+    /// The function the program starts at on this target, written in
+    /// full: its `main`, or else `main` in `root`, the root module.
+    pub fn start(&self, root: &str) -> String {
+        match &self.main {
+            Some(main) => main.name.clone(),
+            None => format!("{root}.main"),
+        }
+    }
+
     /// The bytes the program's stack may take on this target: its `stack`,
     /// or `DEFAULT_STACK` when it has none.
     pub fn stack_limit(&self) -> u32 {

@@ -1,0 +1,58 @@
+// Results and constants with no `Length` on what they hold are sized from
+// their bodies and values: a list of strings longer than 32 characters
+// given back with or without a `Length` on the list, strings put together
+// in the list, and constants joined from literals or holding a list.
+module bodies
+
+import { repeat } from std.text
+
+error WrongAnswer
+
+const ROW: String = "0123456789012345678901234567890123456789" +
+  "abcdefghijabcdefghijabcdefghijabcdefghij"
+
+const ROWS: List<String> = [
+  "0123456789012345678901234567890123456789",
+  "abcdefghijabcdefghij"
+]
+
+fn check(holds: Bool): Result<Unit, WrongAnswer> {
+  if holds {
+    Ok(Unit)
+  }
+  Err(WrongAnswer)
+}
+
+// The list has a `Length`, its strings don't.
+fn counted_rows(): List<String> & Length(2, 2) {
+  [
+    "0123456789012345678901234567890123456789",
+    "abcdefghijabcdefghijabcdefghijabcdefghij"
+  ]
+}
+
+// No `Length` anywhere.
+fn rows(): List<String> {
+  [
+    "0123456789012345678901234567890123456789",
+    "abcdefghijabcdefghij"
+  ]
+}
+
+// A row of 40 characters, put together.
+fn row(mark: String): String {
+  "{mark}{"-".repeat(39)}"
+}
+
+// Strings that aren't literals, in a list with a `Length`.
+fn made_rows(): List<String> & Length(0, 3) {
+  [row("a"), row("b")]
+}
+
+fn run(): Result<Unit, WrongAnswer> {
+  check(counted_rows().get(1).unwrap_or("").length() == 40)?
+  check(rows().get(0).unwrap_or("").length() == 40)?
+  check(made_rows().get(1).unwrap_or("").length() == 40)?
+  check(ROW.length() == 80)?
+  check(ROWS.get(0).unwrap_or("").length() == 40)
+}

@@ -9,7 +9,6 @@ use croft_analysis::Type;
 use croft_syntax::ast::ConstraintUse;
 
 use super::{Returns, Writer};
-use crate::program::constraints::owner_aggregate;
 use crate::types::bounds::{is_bytes, unbounded};
 use crate::types::constant::evaluate;
 
@@ -30,8 +29,6 @@ pub struct TargetLength {
 struct LengthPlace<'p> {
     /// The context the constraint was written in.
     context: &'p str,
-    /// The aggregate it was written inside, if any.
-    aggregate: Option<&'p str>,
     /// How a message names the place, such as `Kit: items`.
     what: String,
 }
@@ -46,53 +43,51 @@ impl<'g, 'a> Writer<'g, 'a> {
     ) -> Option<TargetLength> {
         let place = LengthPlace {
             context: &self.context,
-            aggregate: self.aggregate.as_deref(),
             what: self.let_label(name),
         };
 
         self.target_length(&place, constraints, ty)
     }
 
-    /// The `Length` of what `set name` changes: a `let` name, or an own
-    /// field of an aggregate's command or an adapter.
+    /// The `Length` of what `name = ...` changes: a `let mut` name.
     pub(super) fn set_length(&self, name: &str) -> Option<TargetLength> {
-        if let Some((_, ty)) = self.lookup(name) {
-            let constraints = self.let_constraints.get(name)?;
+        let (_, ty) = self.lookup(name)?;
+        let constraints = self.let_constraints.get(name)?;
 
-            return self.let_length(name, constraints, &ty);
-        }
-
-        let own = self.own.as_ref()?;
-        let (_, ty) = own.fields.iter().find(|(field, _)| field == name)?;
-        let constraints = own.constraints.get(name)?;
-
-        let place = LengthPlace {
-            context: &self.context,
-            aggregate: self.aggregate.as_deref(),
-            what: format!("{}: {name}", own.label),
-        };
-
-        self.target_length(&place, constraints, ty)
+        self.let_length(name, constraints, &ty)
     }
 
-    /// The `Length` of the field `field` of `owner`, a value, entity,
-    /// aggregate or event, named as its field check names it: `Kit: items`.
+    /// The `Length` of the field `field` of `owner`, a value, named as its
+    /// field check names it: `Kit: items`.
     pub(super) fn field_length(&self, owner: &Resolved, field: &str) -> Option<TargetLength> {
         let fields = self.gen.model.fields(owner);
         let (_, ty, decl) = fields.iter().find(|(name, _, _)| name == field)?;
 
         let place = LengthPlace {
             context: &owner.context,
-            aggregate: owner_aggregate(owner),
             what: format!("{}: {field}", owner.name),
         };
 
         self.target_length(&place, &decl.constraints, ty)
     }
 
+    /// The `Length` on the messages of `channel`, of type `ty`, named as
+    /// its send names it: `lines.send: message`.
+    pub(super) fn channel_length(&self, channel: &Resolved, ty: &Type) -> Option<TargetLength> {
+        let context = self.gen.program.contexts.get(&channel.context)?;
+        let decl = (context.channels.iter()).find(|c| c.name.name == channel.name)?;
+
+        let place = LengthPlace {
+            context: &channel.context,
+            what: format!("{}.send: message", channel.name),
+        };
+
+        self.target_length(&place, &decl.item.constraints, ty)
+    }
+
     /// The `Length` among `constraints` on a place of type `ty` written in
-    /// this writer's context, outside any aggregate, such as an adapter's
-    /// field. `what` names the place as its check does: `ListShelf: items`.
+    /// this writer's context, such as a module's `let mut`. `what` names the
+    /// place as its check does: `list_shelf.items`.
     pub fn place_length(
         &self,
         what: &str,
@@ -101,7 +96,6 @@ impl<'g, 'a> Writer<'g, 'a> {
     ) -> Option<TargetLength> {
         let place = LengthPlace {
             context: &self.context,
-            aggregate: None,
             what: what.to_string(),
         };
 
@@ -123,7 +117,6 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         let place = LengthPlace {
             context,
-            aggregate: None,
             what: format!("{}: the result", self.result_label()),
         };
 
@@ -141,7 +134,7 @@ impl<'g, 'a> Writer<'g, 'a> {
     ) -> Option<TargetLength> {
         let length = constraints.iter().find(|constraint| {
             let declared = (self.gen.model)
-                .resolve(place.context, place.aggregate, &constraint.name)
+                .resolve(place.context, None, &constraint.name)
                 .is_some_and(|found| found.kind == SymbolKind::Constraint);
 
             !constraint.each && !declared && constraint.name.text() == "Length"
@@ -246,7 +239,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         self.gen.c_text(&format!(
-            "{longer}: give the result a Length, such as `: {written} where Length(0, {most})`"
+            "{longer}: give the result a Length, such as `: {written} & Length(0, {most})`"
         ))
     }
 }

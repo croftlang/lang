@@ -4,5 +4,7 @@ name = "unbounded_strings"
 # A string with no `Length` holds 8 characters on this target, however long
 # a `Length` elsewhere is.
 [target.test]
-main = "Check.run"
-strings_length = 8
+main = "notes.run"
+
+[target.test.constants]
+"std.console.TEXT_LENGTH" = 8

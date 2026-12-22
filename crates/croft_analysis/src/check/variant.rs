@@ -1,4 +1,4 @@
-//! The variants an enum or error set can be matched against.
+//! The variants an enum can be matched against.
 
 use croft_syntax::ast::Field;
 
@@ -31,8 +31,6 @@ impl<'a> Checker<'a> {
 
             let scope = Scope {
                 context,
-                aggregate: None,
-                service: None,
                 arguments: &[],
                 instance: None,
             };

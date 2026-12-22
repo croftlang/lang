@@ -1,0 +1,8 @@
+module plain_echo
+
+import { repeat, to_bytes, to_upper } from std.text
+
+@adapter(long.echo)
+fn echo(text: String & Length(0, 100)): String {
+  text
+}

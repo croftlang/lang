@@ -1,7 +1,7 @@
 //! Naming conventions: types in PascalCase, functions and fields in snake_case and
 //! constants in UPPER_SNAKE_CASE.
 
-use croft_syntax::ast::{Field, FunctionKind, Identifier, RecordDecl};
+use croft_syntax::ast::{Field, Identifier, RecordDecl};
 
 use super::types::is_builtin_type;
 use super::{Checker, Context};
@@ -45,7 +45,7 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// Error and event names are in PascalCase, and their fields in snake_case.
+    /// Error and variant names are in PascalCase, and their fields in snake_case.
     fn expect_records_case(&mut self, records: &[RecordDecl], what: &str) {
         for record in records {
             self.expect_case(&record.name, Case::Pascal, what);
@@ -75,81 +75,44 @@ impl<'a> Checker<'a> {
     /// Every name a context declares is in the case its kind uses.
     pub(super) fn check_names(&mut self, context: &Context) {
         self.check_builtin_names(context);
-        self.expect_case(&context.name, Case::Pascal, "context");
 
         for value in &context.values {
-            self.expect_case(&value.name, Case::Pascal, "value");
+            self.expect_case(&value.name, Case::Pascal, "struct");
             self.expect_fields_case(&value.fields);
         }
 
         for enum_decl in &context.enums {
-            self.expect_case(&enum_decl.name, Case::Pascal, "enum");
+            let kind = if enum_decl.error { "error" } else { "enum" };
+            self.expect_case(&enum_decl.name, Case::Pascal, kind);
             self.expect_records_case(&enum_decl.variants, "variant");
         }
 
         self.expect_records_case(&context.errors, "error");
 
         for constant in &context.consts {
-            self.expect_case(&constant.name, Case::UpperSnake, "constant");
+            match constant.mutable {
+                true => self.expect_case(&constant.name, Case::Snake, "`let mut`"),
+                false => self.expect_case(&constant.name, Case::UpperSnake, "constant"),
+            }
         }
 
-        let pascal = context
-            .identities
-            .iter()
-            .map(|i| (&i.name, "identity"))
-            .chain(context.constraints.iter().map(|c| (&c.name, "constraint")))
-            .chain(context.policies.iter().map(|p| (&p.name, "policy")))
-            .chain(context.ports.iter().map(|p| (&p.name, "port")))
-            .chain(context.adapters.iter().map(|a| (&a.name, "adapter")))
-            .chain(context.repositories.iter().map(|r| (&r.name, "repository")));
+        for channel in &context.channels {
+            self.expect_case(&channel.name, Case::Snake, "channel");
+        }
+
+        let pascal = (context.constraints.iter()).map(|c| (&c.name, "constraint"));
 
         for (name, what) in pascal.collect::<Vec<_>>() {
             self.expect_case(name, Case::Pascal, what);
         }
 
-        for part in &context.services {
-            self.expect_case(&part.name, Case::Pascal, "service");
+        let functions = (context.functions.iter())
+            .chain(context.ports.iter().flat_map(|port| &port.operations))
+            .map(|function| &function.name)
+            .chain(context.adapters.iter().map(|adapter| &adapter.name));
 
-            for operation in &part.operations {
-                self.expect_case(&operation.name, Case::Snake, "operation");
-            }
-        }
-
-        // A service's operations are checked above, under their own names.
-        for function in &context.functions {
-            let (case, what) = match function.kind {
-                FunctionKind::Service => continue,
-                FunctionKind::Domain => (Case::Pascal, "domain"),
-                FunctionKind::Translation => (Case::Pascal, "translation"),
-                _ => (Case::Snake, "function"),
-            };
-
-            self.expect_case(&function.name, case, what);
-        }
-
-        for operation in context.ports.iter().flat_map(|port| &port.operations) {
-            self.expect_case(&operation.name, Case::Snake, "operation");
-        }
-
-        for aggregate in &context.aggregates {
-            self.expect_case(&aggregate.name, Case::Pascal, "aggregate");
-            self.expect_fields_case(&aggregate.fields);
-
-            for entity in &aggregate.entities {
-                self.expect_case(&entity.name, Case::Pascal, "entity");
-                self.expect_fields_case(&entity.fields);
-            }
-
-            self.expect_records_case(&aggregate.errors, "error");
-            self.expect_records_case(&aggregate.events, "event");
-
-            for command in &aggregate.commands {
-                self.expect_case(&command.name, Case::Pascal, "command");
-            }
-
-            for factory in &aggregate.factories {
-                self.expect_case(&factory.name, Case::Pascal, "factory");
-            }
+        for name in functions {
+            self.expect_case(name, Case::Snake, "function");
         }
     }
 }

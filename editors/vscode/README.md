@@ -1,6 +1,6 @@
 # Croft for VS Code
 
-Support for [Croft](https://croftlang.com), the domain-driven language that compiles to
+Support for [Croft](https://croftlang.com), a pure functional language that compiles to
 portable C89:
 
 - highlighting for `.croft` and `.cro` files, and for ` ```croft ` blocks in Markdown
@@ -44,7 +44,7 @@ web) can use the same file.
 ### Keeping it in step with the lexer
 
 The keywords come from `crates/croft_syntax/src/keyword.rs`. Words that keyword list leaves
-out, such as `from`, `for`, `on`, `when`, `include` and `contexts`, are only highlighted where
-the parser expects them. `event` and `error` are keywords only when a name follows, as in
-`event PlayerMoved`. Anywhere else they are names, and so is any word after `.` or before `:`.
+out, such as `from` and `as`, are only highlighted where the parser expects them. Any word
+after `.` or before `:` is a name. A `&` before a constraint's name, as in
+`Int & Range(0, 9)`, is coloured as a constraint; between values it's a bit operator.
 When a keyword is added to `keyword.rs`, add it to the `keywords` rule in the grammar too.

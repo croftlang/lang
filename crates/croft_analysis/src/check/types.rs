@@ -12,6 +12,7 @@ use super::{Checker, Scope};
 use crate::facts::BuiltinName;
 use crate::program::Context;
 use crate::standard::{standard_context_of, type_name, wrong_standard_type_message};
+use crate::symbols::SymbolKind;
 use crate::types::{Type, MAX_PLACES};
 
 /// The built-in types, each with how many type arguments it takes.
@@ -60,16 +61,6 @@ impl<'a> Checker<'a> {
             return;
         };
 
-        // The end of a chain written in a service can be an operation, so
-        // only an operation or another named signature in a service can run
-        // the rest of one.
-        if crate::symbols::split_name(&signature.name).is_some() && scope.service.is_none() {
-            let message = format!(
-                "a `Next<{written}>` runs operations, since `{written}` is written in a service, so it can only be taken by a service operation or a named signature written in a service"
-            );
-            self.error(message, span);
-        }
-
         let (parameters, _) = self.signature_parts(&signature);
 
         if matches!(parameters.last(), Some((_, Type::Next(_)))) {
@@ -94,8 +85,20 @@ pub(super) fn is_builtin_type(name: &str) -> bool {
 /// Whether `ty` is one of an instance's type arguments, or a type argument
 /// inside one, as its caller wrote it and from where. A type its template
 /// writes itself, even one that reads the same, is placed in the template.
+/// The constraints a type argument has don't count, as a field of type `T`
+/// keeps them beside the type.
 fn is_type_argument(arguments: &[TypeExpr], ty: &TypeExpr) -> bool {
-    (arguments.iter()).any(|argument| argument == ty || is_type_argument(&argument.arguments, ty))
+    (arguments.iter())
+        .any(|argument| placed_alike(argument, ty) || is_type_argument(&argument.arguments, ty))
+}
+
+/// Whether two written types name the same types, written at the same
+/// places, whatever constraints they have.
+fn placed_alike(one: &TypeExpr, other: &TypeExpr) -> bool {
+    one.path == other.path
+        && one.number == other.number
+        && one.arguments.len() == other.arguments.len()
+        && (one.arguments.iter().zip(&other.arguments)).all(|(one, other)| placed_alike(one, other))
 }
 
 /// A single capital letter, such as the `T` in `List<T>`, in a constraint parameter.
@@ -107,15 +110,28 @@ impl<'a> Checker<'a> {
     /// A written type names a type, with as many type arguments as it takes.
     /// With `generic`, a type parameter such as `T` is a type too.
     pub(super) fn check_type(&mut self, scope: &Scope<'a>, ty: &TypeExpr, generic: bool) {
+        self.check_type_reading(scope, ty, generic, false);
+    }
+
+    /// `check_type`, for a type written in a body when `in_body`, such as
+    /// on a `let`: its type arguments' constraints can read the body's
+    /// names, so the body checks their arguments instead.
+    pub(super) fn check_type_reading(
+        &mut self,
+        scope: &Scope<'a>,
+        ty: &TypeExpr,
+        generic: bool,
+        in_body: bool,
+    ) {
         for (index, argument) in ty.arguments.iter().enumerate() {
-            self.check_type(scope, argument, generic);
+            self.check_type_reading(scope, argument, generic, in_body);
 
             // An error is checked where it's made, by its own fields.
             if index == 1 && ty.path.text() == "Result" {
-                if let Some(constraint) = &argument.constraint {
+                if let Some(constraint) = argument.constraints.first() {
                     let message = format!(
                         "a `Result`'s error type can't take a constraint, since each error is \
-                         checked by its own fields where it's made: take `where {}` off `{}`",
+                         checked by its own fields where it's made: take `& {}` off `{}`",
                         constraint.text(),
                         argument.path.text()
                     );
@@ -125,7 +141,7 @@ impl<'a> Checker<'a> {
                 }
             }
 
-            self.check_argument_constraint(scope, argument);
+            self.check_argument_constraint(scope, argument, in_body);
         }
 
         let name = type_name(&ty.path);
@@ -141,7 +157,7 @@ impl<'a> Checker<'a> {
         // A type argument an instance was made for was written by its
         // caller, who imported what it needed, so the template's context
         // doesn't have to. Nor does a type written in full, such as
-        // `Std.Collections.Map`.
+        // `std.collections.Map`.
         let imported = is_type_argument(scope.arguments, ty) || written != name;
 
         if (name == "Map" || name == "Set" || name == "Decimal") && !imported {
@@ -161,8 +177,8 @@ impl<'a> Checker<'a> {
         }
 
         if let Some((_, expected)) = BUILTIN_TYPES.iter().find(|(builtin, _)| *builtin == name) {
-            // `Std.Collections.Map` is noted at `Map`, from its context,
-            // and `Std.Collections` as the context.
+            // `std.collections.Map` is noted at `Map`, from its context,
+            // and `std.collections` as the context.
             let from = (written != name)
                 .then(|| standard_context_of(&name))
                 .flatten();
@@ -199,8 +215,7 @@ impl<'a> Checker<'a> {
 
         // A type that isn't there is reported once, whatever it's given.
         let Some(resolved) = self.resolve(scope, &ty.path) else {
-            let message = (self.outside_message(scope, &ty.path))
-                .or_else(|| self.wrong_context_message(&name))
+            let message = (self.wrong_context_message(&name))
                 .or_else(|| wrong_standard_type_message(&name, |c| self.exported_types(c)))
                 .unwrap_or_else(|| crate::standard::not_found_message("a type", &name));
 
@@ -249,7 +264,7 @@ impl<'a> Checker<'a> {
     }
 
     /// The types `context` exports, in the order it exports them, such as
-    /// `Date` and `Time` for `Std.Time`.
+    /// `Date` and `Time` for `std.time`.
     fn exported_types(&self, context: &str) -> Vec<String> {
         let Some(found) = self.program.contexts.get(context) else {
             return Vec::new();
@@ -261,8 +276,8 @@ impl<'a> Checker<'a> {
             .collect()
     }
 
-    /// The error side of a written `Result` is an error type, such as an
-    /// `error`, an enum of errors or `Cargo.Error`. A type parameter, and a
+    /// The error side of a written `Result` is an error type, declared with
+    /// `error`, such as `error Overbooked { requested: Int }`. A type parameter, and a
     /// name that doesn't resolve, which was already reported, are left alone.
     /// So is a type argument an instance worked out for itself, which has no
     /// place in the source: the type it was worked out from is checked where
@@ -279,8 +294,10 @@ impl<'a> Checker<'a> {
             return;
         }
 
-        let is_error = match self.lower_type(scope, error) {
-            Type::Named(named) => self.is_error_type(&named),
+        let lowered = self.lower_type(scope, error);
+
+        let is_error = match &lowered {
+            Type::Named(named) => self.is_error_type(named),
             Type::Unknown | Type::Errors(_) => true,
             _ => false,
         };
@@ -289,16 +306,13 @@ impl<'a> Checker<'a> {
             return;
         }
 
-        let message = format!(
-            "`{}` isn't an error, so it can't be the error side of a `Result`",
-            error.text()
-        );
+        let message = not_an_error(&error.text(), &lowered);
 
         self.error(message, span);
     }
 
     /// `Decimal<2>`: the places must be given, from 1 to `MAX_PLACES`. The
-    /// errors quote it as `written`, `Decimal` or `Std.Numbers.Decimal`.
+    /// errors quote it as `written`, `Decimal` or `std.numbers.Decimal`.
     fn check_places(&mut self, ty: &TypeExpr, written: &str) {
         let span = ty.path.span();
 
@@ -315,20 +329,38 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// A type argument's own constraint, `Length(0, 8)` in `List<String
-    /// where Length(0, 8)>`, names a constraint, takes the right arguments
-    /// and checks values of the argument's type. Its arguments read only
-    /// constants, as a field's do.
-    fn check_argument_constraint(&mut self, scope: &Scope<'a>, argument: &TypeExpr) {
-        let Some(constraint) = &argument.constraint else {
-            return;
-        };
+    /// A type argument's own constraints, `Length(0, 8)` in `List<String &
+    /// Length(0, 8)>`, each name a constraint, take the right arguments and
+    /// check values of the argument's type. Their arguments read only
+    /// constants, as a field's do, unless the type is written `in_body`.
+    pub(super) fn check_argument_constraint(
+        &mut self,
+        scope: &Scope<'a>,
+        argument: &TypeExpr,
+        in_body: bool,
+    ) {
+        for constraint in &argument.constraints {
+            self.check_constraint_use(scope, constraint);
 
-        self.check_constraint_use(scope, constraint);
+            if let Some(error) = &constraint.error {
+                let message = format!(
+                    "only a parameter's list can fail with `or {}` when an item breaks `{}`, \
+                     since a call is what fails",
+                    error.text(),
+                    constraint.text()
+                );
 
-        let ty = self.lower_type(scope, argument);
-        let mut body = BodyChecker::new(self, *scope, BodyKind::Constant, ty.clone());
-        body.check_arguments_of(constraint, &ty);
+                self.error(message, error.span);
+            }
+
+            if in_body {
+                continue;
+            }
+
+            let ty = self.lower_type(scope, argument);
+            let mut body = BodyChecker::new(self, *scope, BodyKind::Constant, ty.clone());
+            body.check_arguments_of(constraint, &ty);
+        }
     }
 
     /// Each field is declared once, and its type and constraints are checked.
@@ -418,5 +450,27 @@ impl<'a> Checker<'a> {
                 place,
             );
         }
+    }
+}
+
+/// The error for `written`, of type `ty`, written as the error side of a
+/// `Result` when it isn't an error. A struct or an enum is declared with
+/// `error` instead.
+fn not_an_error(written: &str, ty: &Type) -> String {
+    let kind = match ty {
+        Type::Named(named) if named.kind == SymbolKind::Value => Some("a struct"),
+        Type::Named(named) if named.kind == SymbolKind::Enum => Some("an enum"),
+        _ => None,
+    };
+
+    match kind {
+        Some(kind) => format!(
+            "`{written}` is {kind}, so it can't be the error side of a `Result`: declare it \
+             with `error` instead, as in `error {written} {{ ... }}`"
+        ),
+        None => format!(
+            "`{written}` isn't an error, so it can't be the error side of a `Result`: declare \
+             one with `error`, as in `error Failed {{ reason: String & Length(0, 32) }}`"
+        ),
     }
 }

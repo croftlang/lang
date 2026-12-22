@@ -1,0 +1,9 @@
+// A xorshift32 generator, seeded the first time it's used from C's
+// `time` and, where there are processes, the process id, so runs in the
+// same second still differ. A machine with neither gives the same
+// numbers each run. Fine for games and samples; never for passwords,
+// keys or anything secret.
+module seeded_random
+
+@adapter(std.random.between)
+fn between(low: Int, high: Int): Int { native croft_random_between(low, high) }

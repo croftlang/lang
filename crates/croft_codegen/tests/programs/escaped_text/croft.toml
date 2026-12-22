@@ -2,3 +2,4 @@
 name = "escaped_text"
 
 [target.test]
+main = "program.run"

@@ -1,4 +1,4 @@
-//! Method calls: port operations, repositories, and the built-in methods of
+//! Method calls: port operations, channels, and the built-in methods of
 //! strings, numbers, lists, maps, sets, options and results.
 
 use croft_syntax::ast::{Argument, Expr, Identifier};
@@ -9,8 +9,7 @@ use crate::builtin_member_docs::method_standard;
 use crate::builtin_members::zero_argument_method;
 use crate::facts::MemberKind;
 use crate::standard::TEXT_CONTEXT;
-use crate::symbols::SymbolKind;
-use crate::types::{Resolved, Type};
+use crate::types::Type;
 
 impl<'c, 'a> BodyChecker<'c, 'a> {
     /// The type of a method call, chosen by the receiver's type.
@@ -37,9 +36,6 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 return Type::Unknown;
             }
             Type::Port(port) => return self.port_operation(port, method, arguments),
-            Type::Repository(repository) => {
-                return self.repository_operation(repository, method, arguments)
-            }
             Type::Channel(channel) => return self.channel_operation(channel, method, arguments),
             Type::Bytes => {
                 let context = self.scope.context;
@@ -64,7 +60,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             Type::Int if name == "to_hex" => {
                 let context = self.scope.context;
 
-                // `to_hex` on `Bytes` is `Std.Encoding`'s, so it doesn't count.
+                // `to_hex` on `Bytes` is `std.encoding`'s, so it doesn't count.
                 self.checker
                     .check_standard_from(context, TEXT_CONTEXT, name, span);
 
@@ -125,9 +121,4 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
         Some(result)
     }
-}
-
-/// The entity a list holds, when its items are entities, which are looked up by identity.
-pub(super) fn entity_of(item: &Type) -> Option<&Resolved> {
-    item.named(&[SymbolKind::Entity])
 }

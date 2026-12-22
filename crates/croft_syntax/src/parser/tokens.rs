@@ -90,14 +90,12 @@ impl Parser {
         Err(self.unexpected(&format!("`{word}`")))
     }
 
-    /// A name. `event` and `error` also work as names, as in `event.source`.
+    /// A name.
     pub(super) fn expect_identifier(&mut self) -> ParseResult<Identifier> {
         let span = self.span();
 
         let name = match &self.peek().kind {
             TokenKind::Identifier(name) => name.clone(),
-            TokenKind::Keyword(Keyword::Event) => "event".to_string(),
-            TokenKind::Keyword(Keyword::Error) => "error".to_string(),
             _ => return Err(self.unexpected("a name")),
         };
 
@@ -125,15 +123,20 @@ impl Parser {
 
     /// Whether the next token can be read as a name.
     pub(super) fn is_identifier(&self) -> bool {
-        matches!(
-            self.peek().kind,
-            TokenKind::Identifier(_) | TokenKind::Keyword(Keyword::Event | Keyword::Error)
-        )
+        matches!(self.peek().kind, TokenKind::Identifier(_))
     }
 
     /// The doc comment written directly above the next token.
     pub(super) fn doc(&self) -> Vec<String> {
         self.peek().doc.clone()
+    }
+
+    /// Gives the next token `doc`, the comment above the decorators in
+    /// front of it, so the declaration it starts keeps its doc.
+    pub(super) fn give_doc(&mut self, doc: Vec<String>) {
+        if let Some(token) = self.tokens.get_mut(self.position) {
+            token.doc = doc;
+        }
     }
 
     /// An error saying what was expected and what the next token is instead.

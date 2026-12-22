@@ -1,0 +1,82 @@
+// The game loop: read the controls, move the game on a step, draw it.
+
+import { between } from std.random
+
+fn main() {
+  let mut game = new_game()
+  draw(game)
+
+  loop {
+    let key = pressed()
+
+    if key == Key.Quit {
+      over("Stopped", game.score)
+      break
+    }
+
+    game = steer_by(game, key)
+
+    match tick(game) {
+      Ok(next) -> {
+        game = next
+      }
+      Err(HitWall { at }) -> {
+        over("Hit the wall", game.score)
+        break
+      }
+      Err(HitSelf { at }) -> {
+        over("Hit itself", game.score)
+        break
+      }
+    }
+
+    game = with_food(game)
+    draw(game)
+  }
+}
+
+// Puts new food on a cell picked at random, unless that cell is under
+// the snake. Then it tries again on the next step.
+@io
+fn with_food(game: Game): Game {
+  if game.food.is_some() {
+    game
+  }
+
+  let spot = Position {
+    column: between(0, COLUMNS - 1),
+    row: between(0, ROWS - 1)
+  }
+
+  if game.snake.body.contains(spot) {
+    game
+  }
+
+  { ..game, food: Some(spot) }
+}
+
+@io
+fn draw(game: Game) {
+  clear()
+
+  loop (let row: Int & Range(0, 23)) {
+    loop (let column: Int & Range(0, 39)) {
+      if row < ROWS && column < COLUMNS {
+        tile(column, row, tile_at(game, Position { column, row }))
+      }
+    }
+  }
+
+  score(game.score)
+  show()
+}
+
+fn steer_by(game: Game, key: Key): Game {
+  match key {
+    Key.Up -> steer(game, Direction.Up)
+    Key.Down -> steer(game, Direction.Down)
+    Key.Left -> steer(game, Direction.Left)
+    Key.Right -> steer(game, Direction.Right)
+    _ -> game
+  }
+}

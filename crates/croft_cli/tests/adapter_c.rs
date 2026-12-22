@@ -1,7 +1,7 @@
-//! A package whose adapter calls a C library: its `[adapter.<name>]` table
-//! lists the C and the library, and a target builds and links them only
-//! when it binds that adapter. The library is built by the test, in the
-//! package's `vendor` folder. Skipped where there's no C compiler or `ar`.
+//! A package whose adapter calls a C library: its `[adapter.<module>]`
+//! table lists the C and the library, and a target builds and links them
+//! only when it lists that module of adapters. The library is built by the
+//! test, in the package's `vendor` folder. Skipped where there's no C compiler or `ar`.
 
 #![cfg(unix)]
 
@@ -9,25 +9,34 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-/// The package `greetings`, in the folder `greeter`: a port, an adapter calling the library, and one
-/// that calls nothing. Its own target binds the native one, so it runs by
-/// itself too. The adapter's C includes its own header by the name it's
-/// copied to, `greetings_offset.h`, which works both ways.
-const GREETER: [(&str, &str); 5] = [
+/// The package `greetings`, in the folder `greeter`: a port function, an
+/// adapter calling the library, and one that calls nothing. Its own target
+/// lists the native one, so it runs by itself too. The adapter's C includes
+/// its own header by the name it's copied to, `greetings_offset.h`, which
+/// works both ways.
+const GREETER: [(&str, &str); 7] = [
     (
         "croft.toml",
         "[package]\nname = \"greetings\"\nversion = \"0.1.0\"\n\n\
-         [adapter.NativeGreeter]\nnative = [\"greet.c\", \"offset.h\"]\nlibraries = [\"greet\"]\n\n\
-         [target.desktop]\nmain = \"Tests.run\"\ninclude_folders = [\"vendor/include\"]\nlibrary_folders = [\"vendor/lib\"]\n\n\
-         [target.desktop.adapters]\nGreeter = \"NativeGreeter\"\n",
+         [adapter.native_greeter]\nnative = [\"greet.c\", \"offset.h\"]\nlibraries = [\"greet\"]\n\n\
+         [target.desktop]\nmain = \"tests.run\"\ninclude_folders = [\"vendor/include\"]\nlibrary_folders = [\"vendor/lib\"]\nadapters = [\"native_greeter\"]\n",
     ),
     (
         "greeting.croft",
-        "context Greeting {\n  export { Greeter, NativeGreeter, PlainGreeter }\n\n  port Greeter {\n    fn number(): Int\n  }\n\n  adapter NativeGreeter for Greeter {\n    fn number() = native read_greeting()\n  }\n\n  adapter PlainGreeter for Greeter {\n    fn number() = 7\n  }\n}\n",
+        "module greeting\n\n@export\n@port\nfn number(): Int\n",
+    ),
+    (
+        "native_greeter.croft",
+        "module native_greeter\n\n@adapter(greeting.number)\nfn number(): Int { native read_greeting() }\n",
+    ),
+    (
+        "plain_greeter.croft",
+        "module plain_greeter\n\n@adapter(greeting.number)\nfn number(): Int { 7 }\n",
     ),
     (
         "tests.croft",
-        "context Tests {\n  service Tests {\n    fn run() {\n      calls { Console }\n      calls { Greeter } from Greeting\n    } = {\n      let number = Greeter.number()\n\n      Console.print(\"package {number}\")\n    }\n  }\n}\n",
+        "module tests\n\nimport { print } from std.console\nimport { number } from greeting\n\n\
+         @io\nfn run() {\n  let given = number()\n\n  print(\"package {given}\")\n}\n",
     ),
     (
         "greet.c",
@@ -36,37 +45,21 @@ const GREETER: [(&str, &str); 5] = [
     ("offset.h", "#define GREETING_OFFSET 0\n"),
 ];
 
-/// A program that prints the number the bound greeter gives.
+/// A program that prints the number the listed greeter gives.
 const SHOP: &str = "\
-context Till {
-  export { Report }
+module till
 
-  service Report {
-    export { run }
+import { print } from std.console
+import { number } from greetings.greeting
 
-    fn run() {
-      calls { Console }
-      calls { Greeter } from Greetings.Greeting
-    } = {
-      let number = Greeter.number()
+fn run() {
+  let given = number()
 
-      Console.print(\"{number}\")
-    }
-  }
-}
-
-domain Shop {
-  contexts {
-    Till uses Greetings.Greeting
-  }
-
-  import { Report } from Till
-} = {
-  Report.run()
+  print(\"{given}\")
 }
 ";
 
-/// The program's croft.toml: `desktop` binds the native greeter, `plain`
+/// The program's croft.toml: `desktop` lists the native greeter, `plain`
 /// the one that calls nothing. Only the program's own target settings say
 /// where the library is.
 const SHOP_MANIFEST: &str = "\
@@ -77,16 +70,14 @@ name = \"shop\"
 greetings = { path = \"../greeter\" }
 
 [target.desktop]
+main = \"till.run\"
 include_folders = [\"../greeter/vendor/include\"]
 library_folders = [\"../greeter/vendor/lib\"]
-
-[target.desktop.adapters]
-Greeter = \"NativeGreeter\"
+adapters = [\"greetings.native_greeter\"]
 
 [target.plain]
-
-[target.plain.adapters]
-Greeter = \"PlainGreeter\"
+main = \"till.run\"
+adapters = [\"greetings.plain_greeter\"]
 ";
 
 /// A fresh folder with `shop` and `greeter` beside it, the library built
@@ -160,9 +151,9 @@ fn printed(output: &Output) -> (String, String) {
     )
 }
 
-/// A target that binds the package's native adapter builds its C, copied
+/// A target that lists the package's native adapter builds its C, copied
 /// with the package's name in front, and links its library. One that
-/// binds the other adapter builds neither.
+/// lists the other adapter builds neither.
 #[test]
 fn builds_a_package_adapter_c_only_where_it_is_bound() {
     let Some(root) = workspace("bound") else {
@@ -229,19 +220,23 @@ fn a_package_runs_by_itself_with_its_adapter_c() {
 /// `c/board.c` with its header, plus a file of its own for `desktop` and
 /// for `terminal`. Each machine's file gives a different number. Its own
 /// target is for `terminal`.
-const FREIGHT: [(&str, &str); 7] = [
+const FREIGHT: [(&str, &str); 8] = [
     (
         "croft.toml",
         "[package]\nname = \"freight\"\nversion = \"0.1.0\"\n\n\
-         [adapter.NativeDisplay]\nnative = [\"c/board.c\", \"c/board.h\"]\n\n\
-         [adapter.NativeDisplay.desktop]\nnative = [\"c/desktop.c\"]\n\n\
-         [adapter.NativeDisplay.terminal]\nnative = [\"c/terminal.c\"]\n\n\
-         [target.own]\nmain = \"Board.run\"\nmachine = \"terminal\"\n\n\
-         [target.own.adapters]\nDisplay = \"NativeDisplay\"\n",
+         [adapter.native_display]\nnative = [\"c/board.c\", \"c/board.h\"]\n\n\
+         [adapter.native_display.desktop]\nnative = [\"c/desktop.c\"]\n\n\
+         [adapter.native_display.terminal]\nnative = [\"c/terminal.c\"]\n\n\
+         [target.own]\nmain = \"dispatch.run\"\nmachine = \"terminal\"\nadapters = [\"native_display\"]\n",
     ),
     (
         "dispatch.croft",
-        "context Dispatch {\n  export { Display, NativeDisplay, Board }\n\n  port Display {\n    fn bay(): Int\n  }\n\n  adapter NativeDisplay for Display {\n    fn bay() = native board_bay()\n  }\n\n  service Board {\n    fn run() {\n      calls { Console }\n      calls { Display }\n    } = {\n      let bay = Display.bay()\n\n      Console.print(\"bay {bay}\")\n    }\n  }\n}\n",
+        "module dispatch\n\nimport { print } from std.console\n\n@export\n@port\nfn bay(): Int\n\n\
+         @io\nfn run() {\n  let given = bay()\n\n  print(\"bay {given}\")\n}\n",
+    ),
+    (
+        "native_display.croft",
+        "module native_display\n\n@adapter(dispatch.bay)\nfn bay(): Int { native board_bay() }\n",
     ),
     (
         "c/board.h",
@@ -265,7 +260,7 @@ const FREIGHT: [(&str, &str); 7] = [
     ),
 ];
 
-/// A program with two targets binding `freight`'s adapter, one for each
+/// A program with two targets listing `freight`'s adapters, one for each
 /// machine.
 const YARD_MANIFEST: &str = "\
 [package]
@@ -275,45 +270,27 @@ name = \"yard\"
 freight = { path = \"../freight\" }
 
 [target.desktop]
+main = \"gate.run\"
 machine = \"desktop\"
-
-[target.desktop.adapters]
-Display = \"NativeDisplay\"
+adapters = [\"freight.native_display\"]
 
 [target.terminal]
+main = \"gate.run\"
 machine = \"terminal\"
-
-[target.terminal.adapters]
-Display = \"NativeDisplay\"
+adapters = [\"freight.native_display\"]
 ";
 
 /// A program that prints the bay the bound display gives.
 const YARD: &str = "\
-context Gate {
-  export { Report }
+module gate
 
-  service Report {
-    export { run }
+import { print } from std.console
+import { bay } from freight.dispatch
 
-    fn run() {
-      calls { Console }
-      calls { Display } from Freight.Dispatch
-    } = {
-      let bay = Display.bay()
+fn run() {
+  let given = bay()
 
-      Console.print(\"{bay}\")
-    }
-  }
-}
-
-domain Yard {
-  contexts {
-    Gate uses Freight.Dispatch
-  }
-
-  import { Report } from Gate
-} = {
-  Report.run()
+  print(\"{given}\")
 }
 ";
 
@@ -350,7 +327,7 @@ fn built_files(folder: &Path, target: &str) -> Vec<String> {
     files
 }
 
-/// Two targets binding one adapter for two machines each build the
+/// Two targets listing one adapter for two machines each build the
 /// adapter's own C and only their own machine's.
 #[test]
 fn each_target_builds_the_c_for_its_machine() {
@@ -396,8 +373,8 @@ fn a_package_target_builds_the_c_for_its_machine() {
     fs::remove_dir_all(root).ok();
 }
 
-/// `croft check` stops a target that binds the adapter without saying
-/// which machine it's for, at the binding. A machine whose name is in the
+/// `croft check` stops a target that lists the adapter without saying
+/// which machine it's for, where it lists it. A machine whose name is in the
 /// target's is the one it suggests.
 #[test]
 fn reports_a_target_without_a_machine_at_its_binding() {
@@ -416,7 +393,7 @@ fn reports_a_target_without_a_machine_at_its_binding() {
 
     assert!(!checked.status.success(), "{out}");
     assert!(
-        errors.contains("croft.toml:16:12: error: `NativeDisplay` has C for the machines `desktop` and `terminal`, but target `terminal` doesn't say which machine it's for: add one under `[target.terminal]`, such as `machine = \"terminal\"`"),
+        errors.contains("croft.toml:14:12: error: `freight.native_display` has C for the machines `desktop` and `terminal`, but target `terminal` doesn't say which machine it's for: add one under `[target.terminal]`, such as `machine = \"terminal\"`"),
         "{errors}"
     );
 

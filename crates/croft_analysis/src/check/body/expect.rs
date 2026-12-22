@@ -18,33 +18,20 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         found
     }
 
-    /// Like `Checker::accepts`, and a whole-number literal also counts as an
-    /// identity built on `Int`, so `const FIRST_ROOM: RoomId = 1` works, and
-    /// any literal as a single-value type around its type.
+    /// Like `Checker::accepts`, and any literal also counts as a
+    /// single-value type around its type.
     pub(super) fn accepts(&mut self, expected: &Type, found: &Type, value: &Expr) -> bool {
-        // An identity with a mistake of its own, already reported, takes
-        // anything, as an unknown type does.
-        if let Some(identity) = expected.named(&[crate::symbols::SymbolKind::Identity]) {
-            if self.checker.is_faulty(&identity.context, &identity.name) {
-                return true;
-            }
-        }
-
-        let is_int_literal = matches!(value.kind, croft_syntax::ast::ExprKind::Int(_));
-
-        if is_int_literal && found == &Type::Int && self.checker.is_int_identity(expected) {
-            return true;
-        }
-
-        // A literal is also a single-value type around its type: `let best: Score = 100`.
+        // A literal is also a single-value type around its type: `let best: Score = 100`,
+        // or a body whose last line is one.
+        let given = given_back(value);
         let is_literal = matches!(
-            value.kind,
+            given.kind,
             ExprKind::Int(_) | ExprKind::Float(_) | ExprKind::String(_) | ExprKind::Bool(_)
         );
 
         if let Some(inner) = self.checker.single_value_inner(expected) {
             if is_literal && self.checker.accepts(&inner, found) {
-                self.checker.facts.wanted.insert(value.id, expected.clone());
+                self.checker.facts.wanted.insert(given.id, expected.clone());
                 return true;
             }
         }
@@ -67,21 +54,11 @@ pub(super) fn given_back(value: &Expr) -> &Expr {
     }
 }
 
-/// The message for `value`, of type `found`, where `expected` is wanted. The
-/// domain body's error type has no name, so it's never shown: the domain body
-/// must end with `Unit`, and anything it fails with must be an error. An
-/// `Int` where a `Float` is wanted gets a hint to call `to_float` on it.
+/// The message for `value`, of type `found`, where `expected` is wanted. An
+/// error type with no name is never shown: anything it takes must be an
+/// error. An `Int` where a `Float` is wanted gets a hint to call `to_float`
+/// on it.
 pub(super) fn mismatch(expected: &Type, found: &Type, value: &Expr) -> String {
-    if expected.is_domain_result() {
-        // `Ok(5)` takes its error type from the domain body, so only its value is shown.
-        let found = match found {
-            Type::Result(value, error) if error.is_any_error() => value,
-            other => other,
-        };
-
-        return format!("the domain body must end with `Unit`, found `{found}`");
-    }
-
     if expected.is_any_error() {
         return format!("expected an error, found `{found}`");
     }

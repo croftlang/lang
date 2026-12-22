@@ -1,12 +1,9 @@
-//! The built-in methods of lists, written as loops. A list of entities is
-//! also looked up, replaced and removed by identity.
+//! The built-in methods of lists, written as loops.
 
-use croft_analysis::symbols::SymbolKind;
 use croft_analysis::{Meaning, Type};
 use croft_syntax::ast::{Argument, BinaryOp, Expr, ExprKind};
 
 use super::{usage, Into, Writer};
-use crate::names::c_field;
 use crate::types::bounds::{is_bytes, list_item, unbounded};
 use crate::types::constant::evaluate;
 
@@ -26,12 +23,6 @@ impl<'g, 'a> Writer<'g, 'a> {
         };
 
         let item = &item.clone();
-        let identity = self.identity_field(item);
-
-        let key_type = match &identity {
-            Some((_, key)) => key.clone(),
-            None => Type::Int,
-        };
 
         let first = |writer: &mut Self, want: &Type| match arguments.first() {
             Some(argument) => writer.value(&argument.value, want),
@@ -44,17 +35,14 @@ impl<'g, 'a> Writer<'g, 'a> {
             ("get" | "find" | "min_by" | "max_by", _) => {
                 self.gen.keep_bound(&Type::option(item.clone()), ty)
             }
-            (
-                "remove" | "replace" | "set" | "drop" | "take" | "filter" | "reverse" | "sort"
-                | "sort_by" | "unique",
-                _,
-            ) => self.gen.keep_bound(list_type, ty),
+            ("set" | "drop" | "take" | "filter" | "reverse" | "sort" | "sort_by" | "unique", _) => {
+                self.gen.keep_bound(list_type, ty)
+            }
             ("map", Some(mapped)) => self.gen.with_item(list_type, mapped.clone()),
             // Each group is no longer than the list, and there's one more
             // group than there are items the lambda gives back `true` for.
             ("split", _) => {
-                let groups =
-                    (self.gen).list_type(list_type.clone(), self.gen.capacity(list_type) + 1);
+                let groups = self.room_for(list_type.clone(), self.gen.capacity(list_type) + 1);
                 self.gen.keep_bound(&groups, ty)
             }
             _ => ty.clone(),
@@ -97,44 +85,24 @@ impl<'g, 'a> Writer<'g, 'a> {
             None => self.temp(ty),
         };
 
-        let matches = |writer: &mut Self, key: &str| match &identity {
-            Some((field, _)) => format!("({current}.{field} == {key})"),
-            None => writer.equal(&current, key, item),
-        };
-
         let never_there = name == "get"
             && (arguments.first())
                 .is_some_and(|place| self.never_has_place(&place.value, list_type));
 
         match name {
-            "contains" | "get" | "remove" if identity.is_some() || name == "contains" => {
-                let key = first(self, if identity.is_some() { &key_type } else { item });
-                let test = matches(self, &key);
+            "contains" => {
+                let sought = self.sought(arguments, item);
+                self.line(format!("{temp} = 0;"));
 
-                match name {
-                    "contains" => self.line(format!("{temp} = 0;")),
-                    "remove" => self.line(format!("{temp}.length = 0;")),
-                    _ => self.line(format!("croft_clear(&{temp}, sizeof ({temp}));")),
-                }
+                let key = self.start_search(&sought);
+                let test = self.equal(&current, &key, item);
 
                 self.open(&each);
 
-                match name {
-                    // Comparing items can't show anything, so the rest needn't be compared.
-                    "contains" => {
-                        self.line(format!("if ({test}) {{ {temp} = 1; CROFT_END_SEARCH; }}"))
-                    }
-                    "get" => self.line(format!("if ({test}) {temp} = {current};")),
-                    _ => self.line(format!(
-                        "if (!({test})) {temp}.items[{temp}.length++] = {current};"
-                    )),
-                }
-
+                // Comparing items can't show anything, so the rest needn't be compared.
+                self.line(format!("if ({test}) {{ {temp} = 1; CROFT_END_SEARCH; }}"));
                 self.close();
-
-                if name == "remove" {
-                    self.clear_unused(&temp, ty);
-                }
+                self.end_search(&sought, None);
             }
             "get" if known => {
                 let position = first(self, &Type::Int);
@@ -175,21 +143,14 @@ impl<'g, 'a> Writer<'g, 'a> {
                 );
                 self.close();
             }
-            "replace" => {
-                let replacement = first(self, item);
-                let field = identity.map_or_else(String::new, |(field, _)| field);
-
-                self.line(format!("{temp} = {list};"));
-                self.open(&each);
-                self.line(format!("if ({current}.{field} == {replacement}.{field}) {temp}.items[{index}] = {replacement};"));
-                self.close();
-            }
             "index_of" => {
-                let wanted = first(self, item);
-                let test = matches(self, &wanted);
-
+                let sought = self.sought(arguments, item);
                 self.line(format!("{temp}.some = 0;"));
                 self.line(format!("{temp}.value = 0;"));
+
+                let wanted = self.start_search(&sought);
+                let test = self.equal(&current, &wanted, item);
+
                 self.open(&each);
 
                 self.line(format!(
@@ -197,15 +158,13 @@ impl<'g, 'a> Writer<'g, 'a> {
                 ));
 
                 self.close();
+                self.end_search(&sought, None);
             }
             "unique" => {
                 let seen = self.index_variable();
                 let earlier = format!("{temp}.items[{seen}]");
 
-                let same = match &identity {
-                    Some((field, _)) => format!("({earlier}.{field} == {current}.{field})"),
-                    None => self.equal(&earlier, &current, item),
-                };
+                let same = self.equal(&earlier, &current, item);
 
                 self.line(format!("{temp}.length = 0;"));
                 self.open(&each);
@@ -318,6 +277,41 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.line(format!("(void) {c};"));
     }
 
+    /// The list `add` or `insert` on `list_type` gives back, holding
+    /// `item`s: room for one more item (`Generator::one_more`), or less
+    /// when it goes straight into a place whose `Length` holds no more
+    /// (`room_for`).
+    fn added_room(&self, item: Type, list_type: &Type) -> Type {
+        let capacity = self.gen.capacity(list_type);
+
+        match self.kept_in(&item, capacity + 1) {
+            Some(most) => self.gen.list_with_room(item, most),
+            None => self.gen.one_more(item, list_type),
+        }
+    }
+
+    /// A list of `item`s with room for the `length` its own values need,
+    /// such as a literal's items or the parts text splits into. When it
+    /// goes straight into a `let`, result or field whose `Length` holds
+    /// fewer, it has only that much room, so one too long stops with that
+    /// `Length`'s message as it's made. A `Length` on any other value
+    /// never cuts it.
+    pub(super) fn room_for(&self, item: Type, length: i64) -> Type {
+        let most = self.kept_in(&item, length).unwrap_or(length);
+
+        self.gen.list_with_room(item, most)
+    }
+
+    /// The most items the place being written holds, when it's a list of
+    /// `item`s whose `Length` allows fewer than `length`.
+    fn kept_in(&self, item: &Type, length: i64) -> Option<i64> {
+        let list = unbounded(&Type::list(item.clone()));
+
+        (self.growing.as_ref())
+            .filter(|kept| unbounded(&kept.ty) == list && kept.most < length)
+            .map(|kept| kept.most)
+    }
+
     /// `list.add(item)`: a list one item longer, with room for the strings
     /// of both.
     fn add(&mut self, list: &str, list_type: &Type, arguments: &[Argument], ty: &Type) -> String {
@@ -327,7 +321,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         let (added, added_type) = self.eval(&argument.value, Some(item));
         let wider = self.gen.wider(item, &added_type);
-        let longer = self.gen.list_type(wider, self.gen.capacity(list_type) + 1);
+        let longer = self.added_room(wider, list_type);
         let ty = self.gen.keep_bound(&longer, ty);
 
         let Some(kept) = list_item(&ty) else {
@@ -377,7 +371,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         let (added, added_type) = self.eval(&argument.value, Some(item));
         let wider = self.gen.wider(item, &added_type);
-        let longer = self.gen.list_type(wider, self.gen.capacity(list_type) + 1);
+        let longer = self.added_room(wider, list_type);
         let ty = self.gen.keep_bound(&longer, ty);
 
         let Some(kept) = list_item(&ty) else {
@@ -439,7 +433,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         temp
     }
 
-    /// `set items = items.set(place, item)`, where `target` is `items`, a
+    /// `items = items.set(place, item)`, where `target` is `items`, a
     /// list of type `ty` named `name`: the item is written into the list
     /// itself, with no copy of it. Gives back whether `value` was this and
     /// so has been written.
@@ -621,7 +615,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.typed(format!("(*{now})"), &ty)
     }
 
-    /// `set items = items.add(item)` or `set items = items + more`, where
+    /// `items = items.add(item)` or `items = items + more`, where
     /// `target` is `items`, a list of type `ty` named `name`: the new items
     /// go straight onto its end, with no copy of the list. Gives back
     /// whether `value` was one of these and so has been written.
@@ -820,14 +814,6 @@ impl<'g, 'a> Writer<'g, 'a> {
         sorted
     }
 
-    /// The C name of an entity's identity field, and its type.
-    pub(super) fn identity_field(&self, item: &Type) -> Option<(String, Type)> {
-        let entity = item.named(&[SymbolKind::Entity])?;
-        let fields = self.gen.model.fields(entity);
-        let (name, ty, _) = fields.into_iter().find(|(_, _, field)| field.is_identity)?;
-        Some((c_field(&name), ty))
-    }
-
     /// `[a, b, c]`: a list of exactly these items, with room for no more.
     pub fn list_literal(&mut self, items: &[croft_syntax::ast::Expr], ty: &Type) -> String {
         if is_bytes(ty) {
@@ -846,7 +832,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             return list;
         }
 
-        let mut room = self.room_for_literals(items.iter(), item);
+        let mut room = self.room_for_items(items.iter(), item);
 
         // Items that aren't literals are worked out first when they can
         // have sizes of their own, so the list has room for the longest:
@@ -869,7 +855,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             false => Vec::new(),
         };
 
-        let ty = self.gen.list_type(room, items.len() as i64);
+        let ty = self.room_for(room, items.len() as i64);
         let list = self.temp(&ty);
 
         if held.iter().all(Option::is_none) {
@@ -939,7 +925,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 /// Whether a value of `ty` holds strings or `Bytes`, whose sizes vary from
 /// one value to the next: directly, or as the items of a list or set, an
 /// option's value, or a map's or a result's parts.
-fn holds_text(ty: &Type) -> bool {
+pub(super) fn holds_text(ty: &Type) -> bool {
     match ty {
         Type::String | Type::Text(_) | Type::Borrowed(_) | Type::Bytes | Type::SizedBytes(_) => {
             true

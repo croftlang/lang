@@ -1,0 +1,5 @@
+[package]
+name = "sized_from_bodies"
+
+[target.test]
+main = "bodies.run"

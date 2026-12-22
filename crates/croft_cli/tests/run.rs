@@ -6,7 +6,8 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::{Command, Output};
 
-/// A `croft.toml` with one target, `desktop`.
+/// A `croft.toml` with one target, `desktop`, which starts at the root
+/// module's `main`.
 const MANIFEST: &str = "\
 [package]
 name = \"greeting\"
@@ -24,158 +25,93 @@ name = \"greeting\"
 [target.spectrum]
 ";
 
-/// A port the domain calls, with no adapter.
-const KEYBOARD: &str = "\
-context Game {
-  export { Read }
-
-  port Keyboard {
-    fn pressed(): Int
-  }
-
-  service Read {
-    export { run }
-
-    fn run(): Int {
-      calls { Keyboard }
-    } = Keyboard.pressed()
-  }
-}
-
-domain Arcade {
-  contexts { Game }
-  import { Read } from Game
-} = {
-  let pressed = Read.run()
-}
-";
-
-/// A context with nothing to run.
+/// A module with nothing to run.
 const LIBRARY: &str = "\
-context Sums {
-  fn add(a: Int, b: Int): Int = a + b
-}
+module sums
+
+fn add(a: Int, b: Int): Int { a + b }
 ";
 
-/// A domain that prints a greeting through `Console`.
+/// A program that prints a greeting through `print`.
 const HELLO: &str = "\
-context Greeter {
-  export { greet }
+import { print } from std.console
 
-  fn greet(): String where Length(0, 12) = {
-    \"Hello, World\"
-  }
+fn greet(): String & Length(0, 12) {
+  \"Hello, World\"
 }
 
-domain Application {
-  contexts { Greeter }
-  import { greet } from Greeter
-  calls { Console }
-} = {
-  Console.print(greet())
+fn main() {
+  print(greet())
 }
 ";
 
-/// A domain whose body fails, so the program exits with 1.
+/// A program whose `main` fails, so it exits with 1.
 const FAILING: &str = "\
-context Shop {
-  export { Open }
+module shop
 
-  error Closed
+error Closed
 
-  service Open {
-    export { run }
-
-    fn run(): Result<Unit, Closed> = Err(Closed)
-  }
-}
-
-domain Market {
-  contexts { Shop }
-  import { Open } from Shop
-} = {
-  Open.run()?
-}
+fn run(): Result<Unit, Closed> { Err(Closed) }
 ";
 
-/// A service that prints a line on each turn and stops on a failed check on
+/// A `croft.toml` whose one target starts at `shop.run`.
+const SHOP_MANIFEST: &str = "\
+[package]
+name = \"greeting\"
+
+[target.desktop]
+main = \"shop.run\"
+";
+
+/// A program that prints a line on each turn and stops on a failed check on
 /// the sixth, when `half` gives back 3.
 const STOPPING: &str = "\
-context Counting {
-  export { Count }
+import { print } from std.console
 
-  fn half(n: Int): Int where Range(0, 2) = n / 2
+fn half(n: Int): Int & Range(0, 2) { n / 2 }
 
-  service Count {
-    export { run }
-
-    fn run(): Unit {
-      calls { Console }
-    } = {
-      loop (let count where Range(1, 10)) {
-        Console.print(\"line\")
-        let halved = half(count)
-      }
-      Unit
-    }
+fn main() {
+  loop (let count: Int & Range(1, 10)) {
+    print(\"line\")
+    let halved = half(count)
   }
-}
-
-domain Application {
-  contexts { Counting }
-  import { Count } from Counting
-} = {
-  Count.run()
 }
 ";
 
-/// A `croft.toml` whose desktop target fills `Keyboard` with native C.
+/// A `croft.toml` whose desktop target fills `pressed` with native C.
 const NATIVE_MANIFEST: &str = "\
 [package]
 name = \"arcade\"
 
 [target.desktop]
 native = [\"keys.c\"]
-
-[target.desktop.adapters]
-Keyboard = \"NativeKeyboard\"
+adapters = [\"native_keyboard\"]
 ";
 
-/// The domain from `KEYBOARD`, with an adapter calling a native function, and
-/// a line printed once the key is read.
+/// A port function, and a line printed once the key is read.
 const NATIVE_KEYBOARD: &str = "\
-context Game {
-  export { Read }
+import { print } from std.console
 
-  port Keyboard {
-    fn pressed(): Int
-  }
+@export
+@port
+fn pressed(): Int
 
-  adapter NativeKeyboard for Keyboard {
-    fn pressed() = native read_key()
-  }
+fn main() {
+  let key = pressed()
 
-  service Read {
-    export { run }
-
-    fn run(): Int {
-      calls { Keyboard }
-    } = Keyboard.pressed()
-  }
-}
-
-domain Arcade {
-  contexts { Game }
-  import { Read } from Game
-  calls { Console }
-} = {
-  let pressed = Read.run()
-
-  Console.print(\"Read a key\")
+  print(\"Read a key\")
 }
 ";
 
-/// The native function for `NativeKeyboard`, with an unused variable so that
+/// The adapter that fills `pressed` with a native function.
+const NATIVE_ADAPTER: &str = "\
+module native_keyboard
+
+@adapter(arcade.pressed)
+fn pressed(): Int { native read_key() }
+";
+
+/// The native function for `native_keyboard`, with an unused variable so that
 /// `-Wall` warns about it.
 const KEYS_C: &str = "\
 #include \"program.h\"
@@ -187,7 +123,7 @@ void read_key(croft_int *out)
 }
 ";
 
-/// The native function for `NativeKeyboard`, stopping the program with
+/// The native function for `native_keyboard`, stopping the program with
 /// `SIGSEGV` once it has read the key.
 const CRASHING_KEYS_C: &str = "\
 #include <signal.h>
@@ -277,7 +213,7 @@ fn exits_with_the_program_exit_code() {
         return;
     }
 
-    let folder = project("failing", FAILING);
+    let folder = project_with("failing", FAILING, Some(SHOP_MANIFEST));
     let ran = croft_run(&folder, &["--target=desktop"]);
 
     assert_eq!(
@@ -288,7 +224,7 @@ fn exits_with_the_program_exit_code() {
     );
 
     // The error's name goes to standard error, apart from what the program prints.
-    assert!(errors(&ran).ends_with("Shop.Closed\n"), "{}", errors(&ran));
+    assert!(errors(&ran).ends_with("shop.Closed\n"), "{}", errors(&ran));
     assert_eq!(String::from_utf8_lossy(&ran.stdout), "");
 
     fs::remove_dir_all(folder).ok();
@@ -368,24 +304,6 @@ fn runs_the_only_target_without_being_told() {
 }
 
 #[test]
-fn runs_a_project_without_a_croft_toml_on_desktop() {
-    if !has_c_compiler() {
-        return;
-    }
-
-    let folder = project_with("no_manifest", HELLO, None);
-    let ran = croft_run(&folder, &[]);
-
-    assert!(ran.status.success(), "{}", errors(&ran));
-    assert_eq!(String::from_utf8_lossy(&ran.stdout), "Hello, World\n");
-
-    // Named after `domain Application`.
-    let program = format!("application{}", std::env::consts::EXE_SUFFIX);
-    assert!(folder.join("target/croft/desktop").join(program).is_file());
-    fs::remove_dir_all(folder).ok();
-}
-
-#[test]
 fn runs_a_file_with_the_croft_toml_beside_it() {
     if !has_c_compiler() {
         return;
@@ -396,40 +314,24 @@ fn runs_a_file_with_the_croft_toml_beside_it() {
 
     assert!(ran.status.success(), "{}", errors(&ran));
 
-    // Named by the `croft.toml`, not the domain.
+    // Named by the `croft.toml`.
     let program = format!("greeting{}", std::env::consts::EXE_SUFFIX);
     assert!(folder.join("target/croft/desktop").join(program).is_file());
     fs::remove_dir_all(folder).ok();
 }
 
 #[test]
-fn says_when_an_error_comes_from_the_default_croft_toml() {
-    let folder = project_with("default_error", KEYBOARD, None);
-    let checked = croft("check", &folder, &[]);
-
-    assert!(!checked.status.success());
-
-    let expected = "error: target `desktop` has no adapter for port `Keyboard`\n  \
-                    note: there is no croft.toml, so the program runs its domain on one \
-                    `desktop` target with no adapters; add a croft.toml to change that";
-    assert!(errors(&checked).contains(expected), "{}", errors(&checked));
-    fs::remove_dir_all(folder).ok();
-}
-
-#[test]
-fn checks_contexts_with_nothing_to_run_but_does_not_run_them() {
+fn checks_modules_with_nothing_to_run_but_does_not_run_them() {
     let folder = project_with("library", LIBRARY, None);
 
     let checked = croft("check", &folder, &[]);
     assert!(checked.status.success(), "{}", errors(&checked));
 
+    // With no croft.toml, the program starts at the root module's `main`,
+    // and this one has none.
     let ran = croft_run(&folder, &[]);
     assert!(!ran.status.success());
-    assert!(
-        errors(&ran).contains("there is nothing to run: declare a `domain`"),
-        "{}",
-        errors(&ran)
-    );
+    assert!(errors(&ran).contains("`main`"), "{}", errors(&ran));
 
     fs::remove_dir_all(folder).ok();
 }
@@ -444,6 +346,7 @@ fn builds_optimised_with_warnings_as_errors_except_in_native_c() {
     }
 
     let folder = project_with("native", NATIVE_KEYBOARD, Some(NATIVE_MANIFEST));
+    fs::write(folder.join("native_keyboard.croft"), NATIVE_ADAPTER).unwrap();
     fs::write(folder.join("keys.c"), KEYS_C).unwrap();
 
     // A compiler that writes each command it is given to a log, then runs `cc`.
@@ -551,6 +454,7 @@ fn says_which_signal_stopped_the_program() {
     }
 
     let folder = project_with("signal", NATIVE_KEYBOARD, Some(NATIVE_MANIFEST));
+    fs::write(folder.join("native_keyboard.croft"), NATIVE_ADAPTER).unwrap();
     fs::write(folder.join("keys.c"), CRASHING_KEYS_C).unwrap();
 
     let ran = croft_run(&folder, &[]);

@@ -55,7 +55,7 @@ static struct tm *local_time(void)
     return localtime(&seconds);
 }
 
-void croft_time_today(Std_Time_Date *out)
+void croft_time_today(std_time_Date *out)
 {
     struct tm *local = local_time();
 
@@ -84,7 +84,7 @@ void croft_time_today(Std_Time_Date *out)
     out->day = local->tm_mday;
 }
 
-void croft_time_now(Std_Time_Time *out)
+void croft_time_now(std_time_Time *out)
 {
     struct tm *local = local_time();
 

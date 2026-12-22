@@ -1,6 +1,6 @@
 //! Building a context's symbol table from its declarations.
 
-use croft_syntax::ast::{FunctionKind, Identifier};
+use croft_syntax::ast::Identifier;
 use croft_syntax::Diagnostic;
 
 use super::{SymbolKind, SymbolTable};
@@ -32,23 +32,8 @@ pub fn build_table(context: &Context, errors: &mut Vec<Diagnostic>) -> SymbolTab
     );
 
     add(
-        context.identities.iter().map(|i| &i.name).collect(),
-        SymbolKind::Identity,
-    );
-
-    add(
         context.constraints.iter().map(|c| &c.name).collect(),
         SymbolKind::Constraint,
-    );
-
-    add(
-        context.aggregates.iter().map(|a| &a.name).collect(),
-        SymbolKind::Aggregate,
-    );
-
-    add(
-        context.policies.iter().map(|p| &p.name).collect(),
-        SymbolKind::Policy,
     );
 
     add(
@@ -62,11 +47,6 @@ pub fn build_table(context: &Context, errors: &mut Vec<Diagnostic>) -> SymbolTab
     );
 
     add(
-        context.repositories.iter().map(|r| &r.name).collect(),
-        SymbolKind::Repository,
-    );
-
-    add(
         context.channels.iter().map(|c| &c.name).collect(),
         SymbolKind::Channel,
     );
@@ -76,55 +56,10 @@ pub fn build_table(context: &Context, errors: &mut Vec<Diagnostic>) -> SymbolTab
         SymbolKind::Signature,
     );
 
-    // A service split across files is one service, named once.
-    let mut services: Vec<&Identifier> = Vec::new();
-
-    for part in &context.services {
-        if !services.iter().any(|name| name.name == part.name.name) {
-            services.push(&part.name);
-        }
-    }
-
-    add(services, SymbolKind::Service);
-
-    for function in &context.functions {
-        let kind = match function.kind {
-            FunctionKind::Service | FunctionKind::Domain => SymbolKind::Operation,
-            FunctionKind::Translation => SymbolKind::Translation,
-            _ => SymbolKind::Function,
-        };
-
-        add(vec![&function.name], kind);
-    }
-
-    for aggregate in &context.aggregates {
-        let prefix = format!("{}.", aggregate.name.name);
-        let entities = aggregate.entities.iter().map(|e| &e.name);
-        table.add_all(entities, &prefix, SymbolKind::Entity, errors);
-
-        table.add_all(
-            aggregate.errors.iter().map(|e| &e.name),
-            &prefix,
-            SymbolKind::Error,
-            errors,
-        );
-
-        table.add_all(
-            aggregate.events.iter().map(|e| &e.name),
-            &prefix,
-            SymbolKind::Event,
-            errors,
-        );
-
-        let commands = aggregate.commands.iter().map(|c| &c.name);
-        table.add_all(commands, &prefix, SymbolKind::Command, errors);
-
-        let factories = aggregate.factories.iter().map(|f| &f.name);
-        table.add_all(factories, &prefix, SymbolKind::Factory, errors);
-
-        let error_set = format!("{prefix}Error");
-        table.add(error_set, SymbolKind::ErrorSet, aggregate.name.span, errors);
-    }
+    add(
+        context.functions.iter().map(|f| &f.name).collect(),
+        SymbolKind::Function,
+    );
 
     table
 }

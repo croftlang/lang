@@ -104,7 +104,7 @@ static croft_bool is_missing(void)
    one the program has no permission for. */
 static croft_u16 open_error(void)
 {
-    return is_missing() ? CROFT_ERROR_Std_Files_NotFound : CROFT_ERROR_Std_Files_Unreadable;
+    return is_missing() ? CROFT_ERROR_std_files_NotFound : CROFT_ERROR_std_files_Unreadable;
 }
 
 #ifdef CROFT_HAS_FOLDERS
@@ -169,7 +169,7 @@ void croft_files_read(croft_string_view path, croft_ranged_u16 most, croft_bytes
     }
 
     if (!to_path(path, name) || !may_open(name)) {
-        fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
+        fail(&out->error, CROFT_ERROR_std_files_Unreadable);
 
         return;
     }
@@ -187,9 +187,9 @@ void croft_files_read(croft_string_view path, croft_ranged_u16 most, croft_bytes
     *into->length = (croft_length) fread(into->items, 1, room, file);
 
     if (ferror(file)) {
-        fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
+        fail(&out->error, CROFT_ERROR_std_files_Unreadable);
     } else if (*into->length == room && fgetc(file) != EOF) {
-        fail(&out->error, CROFT_ERROR_Std_Files_NoRoom);
+        fail(&out->error, CROFT_ERROR_std_files_NoRoom);
     } else {
         out->ok = 1;
     }
@@ -207,7 +207,7 @@ static void put(croft_string_view path, croft_bytes_view data, const char *mode,
     croft_clear(out, sizeof *out);
 
     if (!to_path(path, name) || !may_open(name)) {
-        fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
+        fail(&out->error, CROFT_ERROR_std_files_Unreadable);
 
         return;
     }
@@ -226,7 +226,7 @@ static void put(croft_string_view path, croft_bytes_view data, const char *mode,
     written = fwrite(data.items, 1, data.length, file);
 
     if (fclose(file) != 0 || written != (size_t) data.length) {
-        fail(&out->error, CROFT_ERROR_Std_Files_NoRoom);
+        fail(&out->error, CROFT_ERROR_std_files_NoRoom);
 
         return;
     }
@@ -278,7 +278,7 @@ static void replace_with(const char *temporary, const char *name, croft_result_u
 #endif
 
     remove(temporary);
-    fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
+    fail(&out->error, CROFT_ERROR_std_files_Unreadable);
 }
 
 /* Whether a file there may be written, without changing it: nothing there
@@ -380,7 +380,7 @@ void croft_files_write(croft_string_view path, croft_bytes_view data, croft_resu
     croft_clear(out, sizeof *out);
 
     if (!to_path(path, name)) {
-        fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
+        fail(&out->error, CROFT_ERROR_std_files_Unreadable);
 
         return;
     }
@@ -394,13 +394,13 @@ void croft_files_write(croft_string_view path, croft_bytes_view data, croft_resu
 #endif
 
     if (!is_writable(name)) {
-        fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
+        fail(&out->error, CROFT_ERROR_std_files_Unreadable);
 
         return;
     }
 
     if (!temporary_path(name, temporary)) {
-        fail(&out->error, CROFT_ERROR_Std_Files_NotFound);
+        fail(&out->error, CROFT_ERROR_std_files_NotFound);
 
         return;
     }
@@ -425,7 +425,7 @@ void croft_files_write(croft_string_view path, croft_bytes_view data, croft_resu
 
     if (fclose(file) != 0 || written != (size_t) data.length) {
         remove(temporary);
-        fail(&out->error, CROFT_ERROR_Std_Files_NoRoom);
+        fail(&out->error, CROFT_ERROR_std_files_NoRoom);
 
         return;
     }
@@ -491,7 +491,7 @@ void croft_files_remove(croft_string_view path, croft_result_unit_error *out)
     croft_clear(out, sizeof *out);
 
     if (!to_path(path, name)) {
-        fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
+        fail(&out->error, CROFT_ERROR_std_files_Unreadable);
 
         return;
     }
@@ -499,13 +499,13 @@ void croft_files_remove(croft_string_view path, croft_result_unit_error *out)
     croft_files_exists(path, &exists);
 
     if (!exists) {
-        fail(&out->error, CROFT_ERROR_Std_Files_NotFound);
+        fail(&out->error, CROFT_ERROR_std_files_NotFound);
 
         return;
     }
 
     if (remove(name) != 0) {
-        fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
+        fail(&out->error, CROFT_ERROR_std_files_Unreadable);
 
         return;
     }
@@ -556,13 +556,13 @@ void croft_files_copy(croft_string_view from, croft_string_view to, croft_result
        refused before anything's opened. `name` holds one path at a time,
        which keeps the stack small on 8-bit machines. */
     if (!to_path(to, name) || !may_open(name)) {
-        fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
+        fail(&out->error, CROFT_ERROR_std_files_Unreadable);
 
         return;
     }
 
     if (!to_path(from, name) || !may_open(name)) {
-        fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
+        fail(&out->error, CROFT_ERROR_std_files_Unreadable);
 
         return;
     }
@@ -571,7 +571,7 @@ void croft_files_copy(croft_string_view from, croft_string_view to, croft_result
     known = stat(name, &info) == 0;
 
     if (known && S_ISDIR(info.st_mode)) {
-        fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
+        fail(&out->error, CROFT_ERROR_std_files_Unreadable);
 
         return;
     }
@@ -588,7 +588,7 @@ void croft_files_copy(croft_string_view from, croft_string_view to, croft_result
 
     if (!to_path(to, name)) {
         fclose(source);
-        fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
+        fail(&out->error, CROFT_ERROR_std_files_Unreadable);
 
         return;
     }
@@ -612,14 +612,14 @@ void croft_files_copy(croft_string_view from, croft_string_view to, croft_result
 
     if (!is_writable(name)) {
         fclose(source);
-        fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
+        fail(&out->error, CROFT_ERROR_std_files_Unreadable);
 
         return;
     }
 
     if (!temporary_path(name, scratch)) {
         fclose(source);
-        fail(&out->error, CROFT_ERROR_Std_Files_NotFound);
+        fail(&out->error, CROFT_ERROR_std_files_NotFound);
 
         return;
     }
@@ -646,15 +646,15 @@ void croft_files_copy(croft_string_view from, croft_string_view to, croft_result
     }
 
     if (ferror(source)) {
-        failure = CROFT_ERROR_Std_Files_Unreadable;
+        failure = CROFT_ERROR_std_files_Unreadable;
     } else if (!written) {
-        failure = CROFT_ERROR_Std_Files_NoRoom;
+        failure = CROFT_ERROR_std_files_NoRoom;
     }
 
     fclose(source);
 
     if (fclose(copy) != 0 && failure == 0) {
-        failure = CROFT_ERROR_Std_Files_NoRoom;
+        failure = CROFT_ERROR_std_files_NoRoom;
     }
 
     /* The file's parts took the temporary file's path's place. */
@@ -699,7 +699,7 @@ void croft_files_read_part(croft_string_view path, croft_int offset, croft_range
     }
 
     if (!to_path(path, name) || !may_open(name)) {
-        fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
+        fail(&out->error, CROFT_ERROR_std_files_Unreadable);
 
         return;
     }
@@ -715,7 +715,7 @@ void croft_files_read_part(croft_string_view path, croft_int offset, croft_range
     }
 
     if (offset < 0 || fseek(file, (long) offset, SEEK_SET) != 0) {
-        fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
+        fail(&out->error, CROFT_ERROR_std_files_Unreadable);
         fclose(file);
 
         return;
@@ -726,7 +726,7 @@ void croft_files_read_part(croft_string_view path, croft_int offset, croft_range
     if (ferror(file)) {
         *into->length = 0;
 
-        fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
+        fail(&out->error, CROFT_ERROR_std_files_Unreadable);
     } else {
         out->ok = 1;
     }
@@ -755,7 +755,7 @@ void croft_files_size(croft_string_view path, croft_result_int_error *out)
     croft_clear(out, sizeof *out);
 
     if (!to_path(path, name)) {
-        fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
+        fail(&out->error, CROFT_ERROR_std_files_Unreadable);
 
         return;
     }
@@ -774,13 +774,13 @@ void croft_files_size(croft_string_view path, croft_result_int_error *out)
     }
 
     if (!S_ISREG(info.st_mode)) {
-        fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
+        fail(&out->error, CROFT_ERROR_std_files_Unreadable);
 
         return;
     }
 
     if (info.st_size > (off_t) CROFT_INT_MAX) {
-        fail(&out->error, CROFT_ERROR_Std_Files_NoRoom);
+        fail(&out->error, CROFT_ERROR_std_files_NoRoom);
 
         return;
     }
@@ -795,7 +795,7 @@ void croft_files_size(croft_string_view path, croft_result_int_error *out)
     }
 
     if (!regular) {
-        fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
+        fail(&out->error, CROFT_ERROR_std_files_Unreadable);
 
         return;
     }
@@ -815,13 +815,13 @@ void croft_files_size(croft_string_view path, croft_result_int_error *out)
 #endif
 
     if (end < 0) {
-        fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
+        fail(&out->error, CROFT_ERROR_std_files_Unreadable);
 
         return;
     }
 
     if (end > (long) CROFT_INT_MAX) {
-        fail(&out->error, CROFT_ERROR_Std_Files_NoRoom);
+        fail(&out->error, CROFT_ERROR_std_files_NoRoom);
 
         return;
     }
@@ -841,7 +841,7 @@ void croft_files_rename(croft_string_view from, croft_string_view to, croft_resu
     croft_clear(out, sizeof *out);
 
     if (!to_path(from, source) || !to_path(to, target)) {
-        fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
+        fail(&out->error, CROFT_ERROR_std_files_Unreadable);
 
         return;
     }
@@ -870,7 +870,7 @@ void croft_files_make_folder(croft_string_view path, croft_result_unit_error *ou
     croft_clear(out, sizeof *out);
 
     if (!to_path(path, name)) {
-        fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
+        fail(&out->error, CROFT_ERROR_std_files_Unreadable);
 
         return;
     }
@@ -886,7 +886,7 @@ void croft_files_make_folder(croft_string_view path, croft_result_unit_error *ou
         name[at] = '\0';
 
         if (!is_folder_path(name) && mkdir(name, 0777) != 0 && !is_folder_path(name)) {
-            fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
+            fail(&out->error, CROFT_ERROR_std_files_Unreadable);
 
             return;
         }
@@ -898,7 +898,7 @@ void croft_files_make_folder(croft_string_view path, croft_result_unit_error *ou
 #else
     (void) path;
     croft_clear(out, sizeof *out);
-    fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
+    fail(&out->error, CROFT_ERROR_std_files_Unreadable);
 #endif
 }
 
@@ -975,7 +975,7 @@ void croft_files_list(croft_string_view folder, croft_result_list_string_error *
     croft_clear(out, sizeof *out);
 
     if (!to_path(folder, name)) {
-        fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
+        fail(&out->error, CROFT_ERROR_std_files_Unreadable);
 
         return;
     }
@@ -1000,13 +1000,13 @@ void croft_files_list(croft_string_view folder, croft_result_list_string_error *
 
         /* Checked before the name is joined to anything. */
         if (out->value.length >= capacity || length > (size_t) room) {
-            stop_listing(dir, out, CROFT_ERROR_Std_Files_NoRoom);
+            stop_listing(dir, out, CROFT_ERROR_std_files_NoRoom);
 
             return;
         }
 
         if (!join_path(name, entry->d_name, length, path)) {
-            stop_listing(dir, out, CROFT_ERROR_Std_Files_Unreadable);
+            stop_listing(dir, out, CROFT_ERROR_std_files_Unreadable);
 
             return;
         }
@@ -1014,7 +1014,7 @@ void croft_files_list(croft_string_view folder, croft_result_list_string_error *
         inner = is_folder_path(path);
 
         if (length + inner > (size_t) room) {
-            stop_listing(dir, out, CROFT_ERROR_Std_Files_NoRoom);
+            stop_listing(dir, out, CROFT_ERROR_std_files_NoRoom);
 
             return;
         }
@@ -1043,7 +1043,7 @@ void croft_files_list(croft_string_view folder, croft_result_list_string_error *
 #else
     (void) folder;
     croft_clear(out, sizeof *out);
-    fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
+    fail(&out->error, CROFT_ERROR_std_files_Unreadable);
 #endif
 }
 
@@ -1091,7 +1091,7 @@ static void close_files_of(int slot)
 #define MOST_OPENED (2147483647UL / OPEN_FILES)
 
 /* The open file `named` reaches, or 0 when it's been closed. */
-static FILE **find_file(const Std_Files_File *named)
+static FILE **find_file(const std_files_File *named)
 {
     unsigned long id;
     unsigned long place;
@@ -1110,7 +1110,7 @@ static FILE **find_file(const Std_Files_File *named)
     return &open_files[place];
 }
 
-void croft_files_open(croft_string_view path, croft_result_Std_Files_File_error *out)
+void croft_files_open(croft_string_view path, croft_result_std_files_File_error *out)
 {
     char name[CROFT_PATH_CAPACITY + 1];
     unsigned long place;
@@ -1119,7 +1119,7 @@ void croft_files_open(croft_string_view path, croft_result_Std_Files_File_error 
     croft_clear(out, sizeof *out);
 
     if (!to_path(path, name) || !may_open(name)) {
-        fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
+        fail(&out->error, CROFT_ERROR_std_files_Unreadable);
 
         return;
     }
@@ -1128,7 +1128,7 @@ void croft_files_open(croft_string_view path, croft_result_Std_Files_File_error 
     }
 
     if (place == OPEN_FILES) {
-        fail(&out->error, CROFT_ERROR_Std_Files_NoRoom);
+        fail(&out->error, CROFT_ERROR_std_files_NoRoom);
 
         return;
     }
@@ -1161,7 +1161,7 @@ void croft_files_open(croft_string_view path, croft_result_Std_Files_File_error 
     out->value.id = (croft_int) (opened[place] * OPEN_FILES + place);
 }
 
-void croft_files_read_from(const Std_Files_File *file, croft_ranged_u16 length, croft_bytes_writer *into,
+void croft_files_read_from(const std_files_File *file, croft_ranged_u16 length, croft_bytes_writer *into,
                            croft_result_unit_error *out)
 {
     FILE **open = find_file(file);
@@ -1172,7 +1172,7 @@ void croft_files_read_from(const Std_Files_File *file, croft_ranged_u16 length, 
     *into->length = 0;
 
     if (open == 0) {
-        fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
+        fail(&out->error, CROFT_ERROR_std_files_Unreadable);
 
         return;
     }
@@ -1186,13 +1186,13 @@ void croft_files_read_from(const Std_Files_File *file, croft_ranged_u16 length, 
     if (ferror(*open)) {
         *into->length = 0;
 
-        fail(&out->error, CROFT_ERROR_Std_Files_Unreadable);
+        fail(&out->error, CROFT_ERROR_std_files_Unreadable);
     } else {
         out->ok = 1;
     }
 }
 
-void croft_files_close(const Std_Files_File *file, croft_unit *out)
+void croft_files_close(const std_files_File *file, croft_unit *out)
 {
     FILE **open = find_file(file);
 

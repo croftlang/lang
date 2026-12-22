@@ -107,10 +107,6 @@ pub fn instance_file(request: &Request, files: &[File], source: SourceId) -> Opt
                 renumber(body, source, &mut next, &substitute);
             }
 
-            for precondition in &mut function.preconditions {
-                renumber(precondition, source, &mut next, &substitute);
-            }
-
             ContextItem::Function(function)
         }
         _ => return None,
@@ -129,21 +125,18 @@ pub fn instance_file(request: &Request, files: &[File], source: SourceId) -> Opt
             },
             items: vec![item],
         }],
-        domains: Vec::new(),
         dotted_names: Vec::new(),
         package: None,
         uses_packages: None,
     })
 }
 
-/// Moves the constraint a type argument brought in, where it's become a whole
-/// field, parameter or result type, into that place's own constraints: `first:
-/// T` in `Pair<String where Length(0, 8), Int>` becomes `first: String where
+/// Moves the constraints a type argument brought in, where it's become a
+/// whole field, parameter or result type, into that place's own constraints:
+/// `first: T` in `Pair<String & Length(0, 8), Int>` becomes `first: String &
 /// Length(0, 8)`.
 pub(super) fn lift(ty: &mut TypeExpr, constraints: &mut Vec<ConstraintUse>) {
-    if let Some(constraint) = ty.constraint.take() {
-        constraints.push(*constraint);
-    }
+    constraints.append(&mut ty.constraints);
 }
 
 /// Renumbers the arguments of every type argument's constraint in `ty`,
@@ -156,7 +149,7 @@ pub(super) fn renumber_in_type(
     substitute: &dyn Fn(&mut TypeExpr),
 ) {
     for argument in &mut ty.arguments {
-        if let Some(constraint) = &mut argument.constraint {
+        for constraint in &mut argument.constraints {
             for expr in constraint.arguments.iter_mut().chain(&mut constraint.error) {
                 renumber(expr, source, next, substitute);
             }

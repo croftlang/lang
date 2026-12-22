@@ -134,7 +134,7 @@ jobs:
         if: ${{ !matrix.zig }}
         shell: bash
         run: |
-          printf 'domain Program {\n    calls { Console }\n} = Console.print("Hello, World")\n' > hello.croft
+          printf 'import { print } from std.console\n\n@io\nfn main() {\n  print("Hello, World")\n}\n' > hello.croft
 
           for target in ${{ matrix.targets }}; do
             "./croft-$target/croft" version

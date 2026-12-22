@@ -2,7 +2,5 @@
 name = "call_ranges"
 
 [target.test]
-main = "Check.run"
-
-[target.test.adapters]
-Dice = "LoadedDice"
+main = "rolls.run"
+adapters = ["loaded_dice"]

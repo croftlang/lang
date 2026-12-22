@@ -263,16 +263,10 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         let span = match &value.kind {
-            ExprKind::Name(name) => match self.gen.facts.meaning(value.id) {
-                Some(Meaning::OwnField) => {
-                    let owner = self.own.as_ref()?.owner.as_ref()?;
-                    self.gen.field_range(owner, name)
-                }
-                _ => {
-                    let (c, _) = self.lookup(name)?;
-                    self.ranges.get(&c).copied()
-                }
-            },
+            ExprKind::Name(name) => {
+                let (c, _) = self.lookup(name)?;
+                self.ranges.get(&c).copied()
+            }
             ExprKind::Field(inner, field) => {
                 if self.gen.facts.meaning(value.id) != Some(&Meaning::Property) {
                     return None;
@@ -472,24 +466,9 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         match &value.kind {
             ExprKind::Name(name) => match self.gen.facts.meaning(value.id) {
-                Some(Meaning::OwnField) => {
-                    let own = self.own.as_ref()?;
-
-                    // An adapter's fields are its own, with no type to
-                    // look them up in.
-                    let Some(owner) = &own.owner else {
-                        let (low, high) = declared_range(
-                            self.gen.program,
-                            &self.gen.model,
-                            &self.context,
-                            own.constraints.get(name)?,
-                        )?;
-
-                        return Some(Span::new(low, high));
-                    };
-
-                    self.gen.field_range(owner, name)
-                }
+                // A module's `let mut` keeps to the `Range` it's declared
+                // with, since each assignment is checked against it.
+                Some(Meaning::Const(found)) => self.gen.module_let_range(found),
                 Some(Meaning::Local) => {
                     let (c, _) = self.lookup(name)?;
                     self.written_ranges.get(&c).copied()
@@ -593,6 +572,22 @@ impl<'a> crate::Generator<'a> {
             &owner.context,
             &declared.constraints,
         )?;
+
+        Some(Span::new(low, high))
+    }
+
+    /// The `Range` a module's `let mut`, `found`, is declared with, when it's
+    /// a whole number that has one.
+    pub fn module_let_range(&self, found: &Resolved) -> Option<Span> {
+        let context = self.program.contexts.get(&found.context)?;
+        let decl = (context.consts.iter()).find(|c| c.mutable && c.name.name == found.name)?;
+
+        if self.model.lower_type(&found.context, None, &decl.ty) != Type::Int {
+            return None;
+        }
+
+        let (low, high) =
+            declared_range(self.program, &self.model, &found.context, &decl.constraints)?;
 
         Some(Span::new(low, high))
     }

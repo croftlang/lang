@@ -1,19 +1,16 @@
 //! What a context exports, and what it imports from others.
 
-use croft_syntax::ast::{ImportedName, Path};
+use croft_syntax::ast::{ImportedName, Path, TypeExpr};
 use croft_syntax::Span;
 
-use super::leaks::repository_reason;
 use super::{Checker, Context, Scope};
 use crate::standard::{
     standard_context_named, standard_contexts_of, standard_names, SHARED_FUNCTIONS,
 };
-use crate::symbols::{split_name, SymbolKind};
 use crate::types::Resolved;
 
 impl<'a> Checker<'a> {
-    /// A context can only export names it declares itself, and never lets
-    /// an aggregate out, by name or through what it exports.
+    /// A context can only export names it declares itself.
     pub(super) fn check_exports(&mut self, context: &'a Context) {
         let name = &context.name.name;
         let mut seen: Vec<String> = Vec::new();
@@ -21,28 +18,17 @@ impl<'a> Checker<'a> {
         for path in &context.exports {
             let text = path.text();
 
+            // A service or adapter written in parts may have `@export` on
+            // more than one of them.
             if seen.contains(&text) {
-                let message = format!("`{text}` is already in `{name}`'s `export`");
-                self.error(message, path.span());
                 continue;
             }
 
             seen.push(text.clone());
 
-            if let Some(aggregate) = self.owning_aggregate(name, &text) {
-                let message = format!(
-                    "can't export `{text}`: {}; export {} instead, and for its errors an enum that does `include {aggregate}.Error`",
-                    kept_reason(&text, &aggregate),
-                    self.identity_phrase(name, &aggregate),
-                );
-
-                self.error(message, path.span());
-                continue;
-            }
-
             let Some(target) = self.lookup(name, &text) else {
                 let message = format!(
-                    "can't export `{}`: context `{name}` doesn't declare it",
+                    "can't export `{}`: module `{name}` doesn't declare it",
                     path.text()
                 );
 
@@ -58,13 +44,92 @@ impl<'a> Checker<'a> {
                 name: last.name.clone(),
                 target,
             });
-
-            self.check_export_leaks(context, path);
         }
     }
 
+    /// An exported function, port function or named signature can only
+    /// take and give back types other modules can use too: each type its
+    /// own module declares in its signature must be exported as well, as
+    /// Rust won't let a private type into a public function's signature.
+    pub(super) fn check_exported_signatures(&mut self, context: &Context) {
+        let scope = Scope {
+            context,
+            arguments: &[],
+            instance: None,
+        };
+
+        let functions = (context.functions.iter()).map(|function| ("function", function));
+        let ports = (context.ports.iter())
+            .flat_map(|port| port.operations.iter().map(|op| ("port function", op)));
+        let signatures = (context.signatures.iter()).map(|signature| ("signature", signature));
+
+        for (kind, function) in functions.chain(ports).chain(signatures) {
+            let name = &function.name.name;
+
+            if !self.is_exported(&context.name.name, name) {
+                continue;
+            }
+
+            let mut reported: Vec<String> = Vec::new();
+
+            for parameter in function.parameters.iter().flatten() {
+                for written in &parameter.types {
+                    let place = format!("takes `{{}}` in `{}`", parameter.name.name);
+                    self.check_exported_type(&scope, written, (kind, name), &place, &mut reported);
+                }
+            }
+
+            if let Some(written) = &function.return_type {
+                let place = "gives back `{}`";
+                self.check_exported_type(&scope, written, (kind, name), place, &mut reported);
+            }
+        }
+    }
+
+    /// Reports each type in `written`, its arguments included, that its own
+    /// module declares and doesn't export, once per function. `place` says
+    /// how the function uses it, with `{}` where the type's name goes.
+    fn check_exported_type(
+        &mut self,
+        scope: &Scope,
+        written: &TypeExpr,
+        (kind, function): (&str, &str),
+        place: &str,
+        reported: &mut Vec<String>,
+    ) {
+        for argument in &written.arguments {
+            self.check_exported_type(scope, argument, (kind, function), place, reported);
+        }
+
+        let Some(found) = self.find_path(scope, &written.path) else {
+            return;
+        };
+
+        let own = found.context == scope.context.name.name;
+
+        if !own || !found.kind.is_type() || self.is_exported(&found.context, &found.name) {
+            return;
+        }
+
+        if reported.contains(&found.name) {
+            return;
+        }
+
+        reported.push(found.name.clone());
+
+        let type_name = written.path.text();
+        let uses = place.replace("{}", &type_name);
+
+        let message = format!(
+            "exported {kind} `{function}` {uses}, which isn't exported: put `@export` above \
+             `{type_name}` too, so the modules that use `{function}` can use it"
+        );
+
+        self.error(message, written.path.span());
+    }
+
     /// `import { ... } from X` imports only what context `X` exports, or what
-    /// a standard context such as `Std.Text` provides.
+    /// a standard context such as `std.text` provides.
     pub(super) fn check_imports(&mut self, context: &Context) {
         for import in &context.imports {
             let names: Vec<&ImportedName> = import.names.iter().collect();
@@ -84,9 +149,17 @@ impl<'a> Checker<'a> {
 
         if let Some(provided) = standard_names(&from) {
             let standard = standard_context_named(&from);
+            let written = self.program.contexts.contains_key(&from);
 
             for name in names {
                 let text = name.path.text();
+
+                // A standard module can also have names written in Croft,
+                // such as `AtLeast` in `std.numbers`.
+                if written && !provided.contains(&text.as_str()) {
+                    self.check_exported_names(&from, &[*name]);
+                    continue;
+                }
 
                 if !provided.contains(&text.as_str()) {
                     let message = format!("`{from}` doesn't provide `{text}`");
@@ -106,46 +179,30 @@ impl<'a> Checker<'a> {
         }
 
         if from == context.name.name {
-            self.error(format!("context `{from}` can't import from itself"), span);
+            self.error(format!("module `{from}` can't import from itself"), span);
             return;
         }
 
         if !self.program.contexts.contains_key(&from) {
             let message = (self.wrong_context_message(&from))
-                .unwrap_or_else(|| format!("can't find a context named `{from}`"));
+                .unwrap_or_else(|| format!("can't find a module named `{from}`"));
 
             self.error(message, span);
             return;
         }
 
+        self.check_exported_names(&from, names);
+    }
+
+    /// Each of `names` is exported by the module `from`, which the program
+    /// has, and is noted for editors as naming what it declares.
+    fn check_exported_names(&mut self, from: &str, names: &[&ImportedName]) {
         for name in names {
             let path = &name.path;
             let text = path.text();
 
-            if let Some(aggregate) = self.owning_aggregate(&from, &text) {
-                let message = format!(
-                    "can't import `{text}` from `{from}`: {}",
-                    self.aggregate_hint(&from, &text, &aggregate)
-                );
-
-                self.error(message, path.span());
-                continue;
-            }
-
-            let found = self.lookup(&from, &text);
-
-            if let Some(aggregate) = found.as_ref().and_then(|f| self.kept_aggregate(f)) {
-                let message = format!(
-                    "can't import `{text}` from `{from}`: {}; have `{from}` export a service that uses it instead",
-                    repository_reason(&aggregate)
-                );
-
-                self.error(message, path.span());
-                continue;
-            }
-
-            match found {
-                Some(target) if self.is_exported(&from, &text) => {
+            match self.lookup(from, &text) {
+                Some(target) if self.is_exported(from, &text) => {
                     let last = path.last();
 
                     // The alias in `X as y` shows and goes to `X` too.
@@ -164,148 +221,29 @@ impl<'a> Checker<'a> {
                     });
                 }
                 _ => {
-                    let message = format!("context `{from}` doesn't export `{text}`");
+                    let message = format!("module `{from}` doesn't export `{text}`");
                     self.error(message, path.span());
                 }
             }
         }
     }
 
-    /// The aggregate `name` in `context` is, or belongs to: an entity, error,
-    /// command or factory of it, or its errors as a whole. None for anything
-    /// else, and for the aggregate's events, which other contexts may hear.
-    pub(super) fn owning_aggregate(&self, context: &str, name: &str) -> Option<String> {
-        let found = self.lookup(context, name)?;
-
-        if found.kind == SymbolKind::Aggregate {
-            return Some(found.name);
-        }
-
-        if found.kind == SymbolKind::Event {
-            return None;
-        }
-
-        let (owner, _) = split_name(name)?;
-        let owner = self.lookup(context, owner)?;
-
-        (owner.kind == SymbolKind::Aggregate).then_some(owner.name)
-    }
-
-    /// The aggregate of another context that `path` names, written from
-    /// `scope`, as the context, the name there and the aggregate. It is named
-    /// through an import of the aggregate, with the context in front as
-    /// `Ward.Bed.Error`, or as `Bed.Error` when only one other context
-    /// declares a `Bed` aggregate.
-    pub(super) fn foreign_aggregate(
-        &self,
-        scope: &Scope,
-        path: &Path,
-    ) -> Option<(String, String, String)> {
-        let local = scope.context.name.name.as_str();
-        let (first, rest) = path.segments.split_first()?;
-        let rest: Vec<&str> = rest.iter().map(|segment| segment.name.as_str()).collect();
-        let rest = rest.join(".");
-
-        let imported = (scope.context.imports.iter()).find_map(|import| {
-            let name = (import.names.iter()).find(|name| name.local_name() == first.name)?;
-            Some((import.from.text(), name.path.text()))
-        });
-
-        if let Some((from, name)) = imported {
-            let full = if rest.is_empty() {
-                name
-            } else {
-                format!("{name}.{rest}")
-            };
-
-            let aggregate = self.owning_aggregate(&from, &full)?;
-            return Some((from, full, aggregate));
-        }
-
-        if first.name != local && self.program.contexts.contains_key(&first.name) {
-            let aggregate = self.owning_aggregate(&first.name, &rest)?;
-            return Some((first.name.clone(), rest, aggregate));
-        }
-
-        let text = path.text();
-
-        let mut found: Vec<(String, String, String)> = (self.program.contexts.keys())
-            .filter(|context| context.as_str() != local)
-            .filter_map(|context| {
-                let aggregate = self.owning_aggregate(context, &text)?;
-                Some((context.clone(), text.clone(), aggregate))
-            })
-            .collect();
-
-        match found.len() {
-            1 => found.pop(),
-            _ => None,
-        }
-    }
-
-    /// The message for `path`, written in `scope`, when it names an aggregate
-    /// of another context or a part of one; None when it doesn't.
-    pub(super) fn outside_message(&self, scope: &Scope, path: &Path) -> Option<String> {
-        let (context, name, aggregate) = self.foreign_aggregate(scope, path)?;
-
-        Some(format!(
-            "can't use `{}` outside context `{context}`: {}",
-            path.text(),
-            self.aggregate_hint(&context, &name, &aggregate)
-        ))
-    }
-
-    /// Why `name`, the aggregate `aggregate` of `context` or a part of it,
-    /// can't be used elsewhere, and what to use instead.
-    pub(super) fn aggregate_hint(&self, context: &str, name: &str, aggregate: &str) -> String {
-        format!(
-            "{}; use {} instead, and for its errors have `{context}` export an enum that does `include {aggregate}.Error`",
-            kept_reason(name, aggregate),
-            self.identity_phrase(context, aggregate),
-        )
-    }
-
-    /// The identity of `aggregate` in `context`, such as "its identity
-    /// `BedId`", or just "its identity" when it declares none.
-    pub(super) fn identity_phrase(&self, context: &str, aggregate: &str) -> String {
-        let identity = (self.program.contexts.get(context)).and_then(|context| {
-            (context.identities.iter()).find(|identity| identity.owner.text() == aggregate)
-        });
-
-        match identity {
-            Some(identity) => format!("its identity `{}`", identity.name.name),
-            None => "its identity".to_string(),
-        }
-    }
-
     /// A name after `as` replaces the declared one, so it can't be one the
-    /// context already has. A built-in method or function keeps its own name,
-    /// since it is called as written.
+    /// context already has. A built-in name's alias is written back as the
+    /// name before checking (`standard_aliases`).
     fn check_aliases(&mut self, context: &Context, from: &str, names: &[&ImportedName]) {
         let scope = Scope {
             context,
-            aggregate: None,
-            service: None,
             arguments: &[],
             instance: None,
         };
 
         for name in names {
-            let Some(alias) = &name.alias else {
-                continue;
-            };
-
-            let text = name.path.text();
-            let target = self.lookup(from, &text);
-
-            let built_in = standard_contexts_of(&text).any(|standard| standard == from);
-
-            if built_in && target.is_none() {
-                let message = format!("`{text}` is built in, so it can't be renamed");
-                self.error(message, alias.span);
+            if name.alias.is_none() {
                 continue;
             }
 
+            let target = self.lookup(from, &name.path.text());
             self.check_alias(&scope, name, target.as_ref());
         }
     }
@@ -359,7 +297,7 @@ impl<'a> Checker<'a> {
 
     /// Whether `context` imports the built-in `name` from `standard`, the one
     /// standard context whose `name` fits where it is used, such as
-    /// `Std.Encoding` for `to_hex` on `Bytes`. Reports the import it needs
+    /// `std.encoding` for `to_hex` on `Bytes`. Reports the import it needs
     /// when it doesn't.
     pub(super) fn check_standard_from(
         &mut self,
@@ -454,14 +392,4 @@ fn imports(context: &Context, standard: &str, name: &str) -> bool {
     context.imports.iter().any(|import| {
         import.from.text() == standard && import.names.iter().any(|n| n.path.text() == name)
     })
-}
-
-/// Why `name` stays inside its context: it is the aggregate `aggregate`, or
-/// belongs to it.
-fn kept_reason(name: &str, aggregate: &str) -> String {
-    if name == aggregate {
-        return "an aggregate stays inside its own context".to_string();
-    }
-
-    format!("it belongs to aggregate `{aggregate}`, which stays inside its own context")
 }

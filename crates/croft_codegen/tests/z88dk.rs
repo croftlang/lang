@@ -662,7 +662,7 @@ fn writes_text_and_bytes_where_int_has_16_bits() {
     fs::remove_dir_all(z80).ok();
 }
 
-/// Std.Files's `StdioFiles` builds and runs where `int` has 16 bits: z88dk's
+/// std.files's `StdioFiles` builds and runs where `int` has 16 bits: z88dk's
 /// `FOPEN_MAX` isn't a number C can size a table with, so the adapter keeps
 /// its own count there. Open files read in parts and fail as on the desktop,
 /// `NoRoom` included once every place is taken.
@@ -694,10 +694,10 @@ fn reads_open_files_in_parts_where_int_has_16_bits() {
     let expected = [
         (Some(0), "hell\no wo\nrld\n2"),
         (Some(0), "2"),
-        (Some(1), "Std.Files.NotFound"),
-        (Some(1), "Std.Files.Unreadable"),
-        (Some(1), "hell\nStd.Files.Unreadable"),
-        (Some(1), "Std.Files.NoRoom"),
+        (Some(1), "std.files.NotFound"),
+        (Some(1), "std.files.Unreadable"),
+        (Some(1), "hell\nstd.files.Unreadable"),
+        (Some(1), "std.files.NoRoom"),
     ];
 
     for ((case, (code, printed)), found) in cases.iter().zip(expected).zip(found) {

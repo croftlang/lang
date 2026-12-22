@@ -2,8 +2,6 @@
 name = "native_uses"
 
 [target.test]
-main = "Start.run"
+main = "lamps.run"
 native = ["natives.c"]
-
-[target.test.adapters]
-Lamp = "NativeLamp"
+adapters = ["native_lamp"]

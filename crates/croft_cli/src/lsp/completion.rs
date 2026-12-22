@@ -19,8 +19,8 @@ use super::lookup::{self, declared_members};
 use super::session::ProjectState;
 
 /// Words with a meaning in one place only, which the lexer leaves as names.
-const CONTEXTUAL_WORDS: [&str; 9] = [
-    "from", "as", "on", "for", "in", "when", "include", "contexts", "uses",
+const CONTEXTUAL_WORDS: [&str; 8] = [
+    "module", "from", "as", "for", "in", "when", "error", "channel",
 ];
 
 /// The built-in types, offered anywhere.
@@ -95,12 +95,19 @@ pub fn complete(
         column,
     };
 
+    // `snake.` or `std.random.` offers what that module exports, or all of
+    // it from inside the module.
+    let written = chain.join(".");
+    let local = (state.analysis.program.facts.locals.iter())
+        .any(|l| l.name == chain[0] && l.span.source == id);
+
+    if !local && state.analysis.program.contexts.contains_key(&written) {
+        return module_members(state, &written, written == context);
+    }
+
     match target(state, &model, context, &chain, at) {
         Some(Target::Value(ty)) => members_of(state, &model, &ty),
-        Some(Target::Declaration(declaration)) => {
-            let within = enclosing_service(state, context, id, line);
-            inside(state, &model, &declaration, within.as_deref())
-        }
+        Some(Target::Declaration(declaration)) => inside(&model, &declaration),
         None => Vec::new(),
     }
 }
@@ -145,7 +152,7 @@ fn target(
     let facts = &state.analysis.program.facts;
     let first = chain[0];
 
-    // A port or repository in `calls`, such as `Screen`, or its alias, is a
+    // A port in `calls`, such as `Screen`, or its alias, is a
     // value for the whole body, whatever its case.
     let handle = (facts.locals.iter())
         .find(|l| l.name == first && l.defined.is_none() && l.span.source == at.source)
@@ -253,7 +260,7 @@ fn members_of(state: &ProjectState, model: &Model, ty: &Type) -> Vec<CompletionI
                 ));
             }
         }
-        Type::Port(port) | Type::Repository(port) if !port.context.is_empty() => {
+        Type::Port(port) if !port.context.is_empty() => {
             for operation in model.operations_of(port) {
                 let parameters: Vec<String> = (operation.parameters.iter())
                     .map(|(name, ty, _)| format!("{name}: {ty}"))
@@ -324,40 +331,45 @@ fn port_operation_doc(state: &ProjectState, port: &Resolved, name: &str) -> Stri
     operation.map_or(String::new(), |operation| operation.doc.join("\n"))
 }
 
-/// The service whose operation the cursor, on `line` of the file `id` in
-/// `context`, is in: the last declaration to start above it, when that's an
-/// operation. Written as `Context.Service`.
-fn enclosing_service(
-    state: &ProjectState,
-    context: &str,
-    id: SourceId,
-    line: u32,
-) -> Option<String> {
-    let table = state.analysis.symbols.get(context)?;
+/// The declarations of the module `module` that can follow its name and a
+/// `.`: those it exports, or all of them when `own` says the code is in it.
+fn module_members(state: &ProjectState, module: &str, own: bool) -> Vec<CompletionItem> {
+    let program = &state.analysis.program;
 
-    let (name, symbol) = (table.symbols.iter())
-        .filter(|(_, s)| s.span.source == id && s.span.line <= line)
-        .max_by_key(|(_, s)| s.span.line)?;
+    let Some(table) = state.analysis.symbols.get(module) else {
+        return Vec::new();
+    };
 
-    let (service, _) = split_name(name).filter(|_| symbol.kind == SymbolKind::Operation)?;
+    let exported = |name: &str| {
+        (program.contexts.get(module))
+            .is_some_and(|context| context.exports.iter().any(|p| p.text() == name))
+    };
 
-    Some(format!("{context}.{service}"))
+    let mut items = Vec::new();
+
+    for (name, symbol) in &table.symbols {
+        if name.contains('.') || !(own || exported(name)) {
+            continue;
+        }
+
+        let target = Resolved {
+            context: module.to_string(),
+            name: name.clone(),
+            kind: symbol.kind,
+        };
+
+        items.push(declaration_item(state, name, &target, 1));
+    }
+
+    items
 }
 
-/// What can follow a declaration's name and a `.`: an enum's variants, an
-/// aggregate's entities, errors, events and commands, or a service's
-/// operations. Outside the service, `within` another or none, only the
-/// operations it exports are offered, since only those can be called.
-fn inside(
-    state: &ProjectState,
-    model: &Model,
-    declaration: &Resolved,
-    within: Option<&str>,
-) -> Vec<CompletionItem> {
+/// What can follow a declaration's name and a `.`: an enum's variants.
+fn inside(model: &Model, declaration: &Resolved) -> Vec<CompletionItem> {
     use SymbolKind::*;
 
     match declaration.kind {
-        Enum | ErrorSet => model
+        Enum => model
             .variants(declaration)
             .into_iter()
             .map(|variant| {
@@ -379,43 +391,6 @@ fn inside(
                 )
             })
             .collect(),
-        Aggregate | Service => {
-            let Some(table) = state.analysis.symbols.get(&declaration.context) else {
-                return Vec::new();
-            };
-
-            let prefix = format!("{}.", declaration.name);
-            let mut items = Vec::new();
-
-            let own = within == Some(&format!("{}.{}", declaration.context, declaration.name));
-            let program = &state.analysis.program;
-            let exported = |name: &str| {
-                (program.contexts.get(&declaration.context))
-                    .is_some_and(|context| context.exports_operation(name))
-            };
-
-            for (name, symbol) in &table.symbols {
-                let Some(member) = name.strip_prefix(&prefix) else {
-                    continue;
-                };
-
-                let hidden = symbol.kind == Operation && !own && !exported(name);
-
-                if hidden {
-                    continue;
-                }
-
-                let target = Resolved {
-                    context: declaration.context.clone(),
-                    name: name.clone(),
-                    kind: symbol.kind,
-                };
-
-                items.push(declaration_item(state, member, &target, 1));
-            }
-
-            items
-        }
         _ => Vec::new(),
     }
 }
@@ -476,7 +451,7 @@ fn in_scope(
         }
     }
 
-    // A command's aggregate's fields, or an adapter's.
+    // An adapter's fields.
     if let Some(owner) = owner {
         let contexts = state.analysis.program.contexts.get(context);
 
@@ -502,8 +477,8 @@ fn in_scope(
         for (name, symbol) in &table.symbols {
             let written = match (split_name(name), owner) {
                 (None, _) => name.as_str(),
-                // An aggregate's own members, inside it.
-                (Some((aggregate, member)), Some(owner)) if aggregate == owner => member,
+                // A declaration's own members, inside it.
+                (Some((declared, member)), Some(owner)) if declared == owner => member,
                 _ => continue,
             };
 
@@ -589,17 +564,13 @@ fn completion_kind(kind: SymbolKind) -> CompletionItemKind {
     use SymbolKind::*;
 
     match kind {
-        Value | Entity | Identity | Error => CompletionItemKind::STRUCT,
-        Aggregate | Adapter => CompletionItemKind::CLASS,
-        Enum | ErrorSet => CompletionItemKind::ENUM,
-        Event => CompletionItemKind::EVENT,
-        Command | Factory | Function | Operation | Translation | Policy | Constraint => {
-            CompletionItemKind::FUNCTION
-        }
-        Service => CompletionItemKind::MODULE,
+        Value | Error => CompletionItemKind::STRUCT,
+        Adapter => CompletionItemKind::CLASS,
+        Enum => CompletionItemKind::ENUM,
+        Function | Operation | Constraint => CompletionItemKind::FUNCTION,
         Const => CompletionItemKind::CONSTANT,
         Port | Signature => CompletionItemKind::INTERFACE,
-        Repository | Channel => CompletionItemKind::MODULE,
+        Channel => CompletionItemKind::MODULE,
     }
 }
 

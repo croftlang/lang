@@ -2,13 +2,13 @@
    and program.h names each one. */
 #include "program.h"
 
-static Signals_Light shown = Signals_Light_Off;
+static signals_Light shown = signals_Light_Off;
 
-void lamp_show(Signals_Light light, const Signals_Flash *flash, croft_int *out)
+void lamp_show(signals_Light light, const signals_Flash *flash, croft_int *out)
 {
     shown = light;
 
-    if (flash->tag == Signals_Flash_Blinking) {
+    if (flash->tag == signals_Flash_Blinking) {
         *out = light * 10 + flash->as.Blinking.times;
         return;
     }
@@ -16,7 +16,7 @@ void lamp_show(Signals_Light light, const Signals_Flash *flash, croft_int *out)
     *out = light * 10;
 }
 
-void lamp_last(Signals_Light *out)
+void lamp_last(signals_Light *out)
 {
     *out = shown;
 }

@@ -1,0 +1,16 @@
+// Generics across contexts: templates used from their own context, from
+// another that imports them, and from a third through the second's
+// functions; filled with private, imported, standard and generic types;
+// named with a context in front; made, compared, matched, copied, listed,
+// and kept in another value.
+module ward
+
+@export
+struct Beds {
+  count: Int
+}
+
+@export
+struct Duo<T> {
+  a: T
+}

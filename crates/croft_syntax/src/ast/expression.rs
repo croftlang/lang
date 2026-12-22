@@ -39,7 +39,7 @@ pub enum ExprKind {
     Call(Box<Expr>, Vec<Argument>),
     /// `Position { x: 10, y: 20 }`
     Record(Path, Vec<FieldValue>),
-    /// `start with { x: 11 }`
+    /// `{ ..start, x: 11 }`: a copy of `start` with the fields named after it changed.
     With(Box<Expr>, Vec<FieldValue>),
     /// `[a, b, c]`, or `[]` for an empty list.
     List(Vec<Expr>),
@@ -53,15 +53,13 @@ pub enum ExprKind {
     /// A guard: when the condition holds, the block is the result.
     If(Box<Expr>, Box<Expr>),
     Match(Box<Expr>, Vec<MatchArm>),
-    /// `loop { ... }`, or `loop (let i where Range(0, 99)) { ... }` with a counter.
+    /// `loop { ... }`, or `loop (let i: Int & Range(0, 99)) { ... }` with a counter.
     Loop(Option<LoopCounter>, Box<Expr>),
     Break,
     /// `spawn answer(request)`: starts an operation as a task of its own.
     /// Always holds a call.
     Spawn(Box<Expr>),
     Block(Vec<Statement>),
-    Issue(Issue),
-    Emit(Path, Vec<FieldValue>),
     Native(Identifier, Vec<Argument>),
 }
 
@@ -93,14 +91,6 @@ impl InterpolatedPart {
     }
 }
 
-/// `issue Attack(enemy_id: target, damage: 5) on room`
-#[derive(Debug, Clone, PartialEq)]
-pub struct Issue {
-    pub command: Identifier,
-    pub arguments: Vec<Argument>,
-    pub target: Box<Expr>,
-}
-
 /// A call argument, named (`amount: 100`) or positional.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Argument {
@@ -127,13 +117,18 @@ pub struct LoopCounter {
 pub enum Statement {
     /// `let name = value`, `let name: Type = value`, or with constraints the
     /// name must keep whatever `set` changes it to:
-    /// `let items: List<Int> where Length(0, 200) = []`.
+    /// `let items: List<Int> & Length(0, 200) = []`.
     Let {
+        /// Written `let mut`, so it can be assigned.
+        mutable: bool,
         name: Identifier,
         ty: Option<TypeExpr>,
         constraints: Vec<ConstraintUse>,
         value: Expr,
     },
+    /// `name = value`, which changes a `let mut` name or a module's `let mut`.
+    /// A field assignment, `booking.children = 2`, is read as the whole
+    /// value with that field changed: `booking = { ..booking, children: 2 }`.
     Set(Identifier, Expr),
     Expr(Expr),
 }
@@ -146,7 +141,8 @@ pub struct MatchArm {
 }
 
 /// `Coins(count)`, `Item.Gold(amount)`, `None`, `Err(FileError.NotFound)`,
-/// `Blocked { reason, at }`, or a whole number such as `0` or `-1`.
+/// a struct's fields in braces, `Overbooked { requested }`, or a whole
+/// number such as `0` or `-1`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Pattern {
     /// The variant's name, or for a number the number in decimal, where
@@ -158,8 +154,12 @@ pub struct Pattern {
     /// `Err(NotFound)`.
     pub arguments: Vec<Pattern>,
     /// The fields named in braces after it, in the order written, as in
-    /// `Blocked { reason, at: 3 }`. Nothing when it has no braces.
+    /// `Booking { adults, vehicles: 0 }`. Nothing when it has no braces.
     pub fields: Option<Vec<FieldPattern>>,
+    /// Written with `..` last in its braces, `Booking { vehicles: 0, .. }`,
+    /// so the fields it doesn't name are skipped. Without it, braces name
+    /// every field.
+    pub rest: bool,
     /// The whole number the pattern matches, when it's a number, such as
     /// `0`, `-1` or `0x4F`. A number has nothing in brackets or braces.
     pub number: Option<i64>,

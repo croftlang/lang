@@ -3,29 +3,33 @@
 // rest, with the order it was given or a changed one, and can change what
 // the rest gives back. A step's quantity has a `Range`, so it's passed in
 // a narrow type, and its name is a string, passed as a view.
-context Shop
+module shop
 
-import { Console } from Std.Console
+import { print } from std.console
 
 error WrongAnswer
 error Refused
 
-value Order {
-  item: String where Length(0, 16)
-  quantity: Int where Range(0, 100) = 1
-  notes: Int where Range(0, 10) = 0
+struct Order {
+  item: String & Length(0, 16)
+  quantity: Int & Range(0, 100) = 1
+  notes: Int & Range(0, 10) = 0
 }
 
-signature Finish(order: Order): Result<Int, Refused>
-signature Step(order: Order, next: Next<Finish>): Result<Int, Refused>
-signature Scale(name: String, grams: Int where Range(0, 1000)): Int
-signature Weigh(name: String, grams: Int where Range(0, 1000), next: Next<Scale>): Int
+@signature
+fn Finish(order: Order): Result<Int, Refused>
+@signature
+fn Step(order: Order, next: Next<Finish>): Result<Int, Refused>
+@signature
+fn Scale(name: String, grams: Int & Range(0, 1000)): Int
+@signature
+fn Weigh(name: String, grams: Int & Range(0, 1000), next: Next<Scale>): Int
 
-value Till {
-  steps: List<Step> where Length(0, 4)
+struct Till {
+  steps: List<Step> & Length(0, 4)
 }
 
-fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
   if ok {
     Ok(Unit)
   }
@@ -33,62 +37,72 @@ fn check(ok: Bool): Result<Unit, WrongAnswer> = {
 }
 
 // The price: three for each one ordered, and one for each note.
-fn price(order: Order): Result<Int, Refused> = Ok(order.quantity * 3 + order.notes)
+fn price(order: Order): Result<Int, Refused> {
+  Ok(order.quantity * 3 + order.notes)
+}
 
-fn refuse_krakens(order: Order, next: Next<Finish>): Result<Int, Refused> = {
+fn refuse_krakens(order: Order, next: Next<Finish>): Result<Int, Refused> {
   if order.item == "kraken" {
     Err(Refused)
   }
   next(order)
 }
 
-fn noted(order: Order, next: Next<Finish>): Result<Int, Refused> = next(order with { notes: order.notes + 1 })
+fn noted(order: Order, next: Next<Finish>): Result<Int, Refused> {
+  next({ ..order, notes: order.notes + 1 })
+}
 
 // Doubles what the rest gives back.
-fn doubled(order: Order, next: Next<Finish>): Result<Int, Refused> = {
+fn doubled(order: Order, next: Next<Finish>): Result<Int, Refused> {
   let price = next(order)?
   Ok(price * 2)
 }
 
 // Passes its `next` on to a function of the same chain.
-fn noted_twice(order: Order, next: Next<Finish>): Result<Int, Refused> = noted(order with { notes: order.notes + 1 }, next)
+fn noted_twice(order: Order, next: Next<Finish>): Result<Int, Refused> {
+  noted({ ..order, notes: order.notes + 1 }, next)
+}
 
 // Takes a till as well as the order, and runs the rest of the chain.
-fn counted(till: Till, order: Order, next: Next<Finish>): Result<Int, Refused> = {
+fn counted(till: Till, order: Order, next: Next<Finish>): Result<Int, Refused> {
   if till.steps.length() > 3 {
     Err(Refused)
   }
   next(order)
 }
 
-fn by_till(order: Order, next: Next<Finish>): Result<Int, Refused> = counted(Till { steps: [] }, order, next)
+fn by_till(order: Order, next: Next<Finish>): Result<Int, Refused> {
+  counted(Till { steps: [] }, order, next)
+}
 
-fn ring_up(till: Till, order: Order): Result<Int, Refused> = till.steps.run(order, price)
+fn ring_up(till: Till, order: Order): Result<Int, Refused> {
+  till.steps.run(order, price)
+}
 
-fn heavier(name: String, grams: Int where Range(0, 1000), next: Next<Scale>): Int = next(name, grams / 2) + 1
+fn heavier(name: String, grams: Int & Range(0, 1000), next: Next<Scale>): Int {
+  next(name, grams / 2) + 1
+}
 
-fn scale(name: String, grams: Int where Range(0, 1000)): Int = name.length() + grams
+fn scale(name: String, grams: Int & Range(0, 1000)): Int {
+  name.length() + grams
+}
 
-const STEPS: List<Step> where Length(0, 4) = [refuse_krakens, noted, doubled]
+const STEPS: List<Step> & Length(0, 4) = [refuse_krakens, noted, doubled]
 
-service Start {
-  fn run(): Result<Unit, WrongAnswer> {
-    calls { Console }
-  } = {
-    check(STEPS.run(Order { item: "lamp", quantity: 2 }, price) == Ok(14))?
-    check(STEPS.run(Order { item: "kraken" }, price) == Err(Refused))?
+fn run(): Result<Unit, WrongAnswer> {
+  check(STEPS.run(Order { item: "lamp", quantity: 2 }, price) == Ok(14))?
+  check(STEPS.run(Order { item: "kraken" }, price) == Err(Refused))?
 
-    let till = Till { steps: [noted_twice, (order, next) -> next(order with { quantity: 5 }), by_till] }
-    check(ring_up(till, Order { item: "rope" }) == Ok(17))?
-    check(ring_up(Till { steps: [] }, Order { item: "rope" }) == Ok(3))?
+  let till = Till { steps: [noted_twice, (order, next) -> next({ ..order, quantity: 5 }), by_till] }
+  check(ring_up(till, Order { item: "rope" }) == Ok(17))?
+  check(ring_up(Till { steps: [] }, Order { item: "rope" }) == Ok(3))?
 
-    let finish: Finish = order -> Ok(100)
-    check(STEPS.run(Order { item: "sail" }, finish) == Ok(200))?
+  let finish: Finish = order -> Ok(100)
+  check(STEPS.run(Order { item: "sail" }, finish) == Ok(200))?
 
-    let weighing: List<Weigh> where Length(0, 2) = [heavier, heavier]
-    check(weighing.run("flour", 400, scale) == 107)?
+  let weighing: List<Weigh> & Length(0, 2) = [heavier, heavier]
+  check(weighing.run("flour", 400, scale) == 107)?
 
-    Console.print("Every chain ran as it should")
-    Ok(Unit)
-  }
+  print("Every chain ran as it should")
+  Ok(Unit)
 }

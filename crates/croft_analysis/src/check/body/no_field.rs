@@ -1,5 +1,5 @@
-//! The message for a field a type doesn't have. An enum or error set whose
-//! variants have it can be any of them, so it says to `match` first.
+//! The message for a field a type doesn't have. An enum whose variants
+//! have it can be any of them, so it says to `match` first.
 
 use super::BodyChecker;
 use crate::check::variant::Variant;
@@ -52,7 +52,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         format!("{reason}; `match` on it first and make it again in an arm, such as `{pattern} -> {made}`")
     }
 
-    /// The variants a value of `ty` can be: an enum's or error set's, or
+    /// The variants a value of `ty` can be: an enum's, or
     /// those of each error a `Result` can fail with.
     fn variants_of_type(&self, ty: &Type) -> Vec<Variant<'a>> {
         match ty {

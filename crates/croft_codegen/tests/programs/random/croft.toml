@@ -1,9 +1,12 @@
 [package]
 name = "random"
 
-[target.test.adapters]
-Random = "SeededRandom"
+[target.test]
+main = "dice.roll_run"
 
 # The same rolls through the operating system's random numbers.
-[target.system.adapters]
-Random = "SystemRandom"
+adapters = ["std.seeded_random"]
+
+[target.system]
+main = "dice.roll_run"
+adapters = ["std.system_random"]

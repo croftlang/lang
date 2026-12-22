@@ -1,33 +1,24 @@
 //! Checking `croft.toml`: what each target runs, its adapters and its storage.
 
-use croft_syntax::{parse, SourceId};
+use croft_syntax::SourceId;
 
 use crate::manifest::{
     builds_for_host, LayoutSource, Manifest, Optimise, Processes, ServerSettings, TargetConfig,
 };
 
-/// A context with two ports, an adapter for each, and two services.
-const GAME: &str = "context Game {\n\
-    port Screen {\n fn clear(): Unit\n}\n\
-    port Clock {\n fn tick(): Unit\n}\n\
-    adapter TestScreen for Screen {\n fn clear() = Unit\n}\n\
-    adapter TestClock for Clock {\n fn tick() = Unit\n}\n\
-    service Main { fn run(): Unit {\n calls { Screen }\n} = Unit }\n\
-    service Turn { fn run(count: Int): Unit = Unit\n fn reset(): Unit = Unit }\n}";
+/// A game module with two ports and three functions, and a module of
+/// adapters for each port.
+const GAME: &str = "module game\n\
+    @export\n@port\nfn clear(): Unit\n@export\n@port\nfn tick(): Unit\n\n\
+    @io\nfn run(): Unit { clear() }\n\
+    @io\nfn turn(count: Int): Unit { Unit }\n@io\nfn reset(): Unit { Unit }\n\
+    module test_screen\n\n@adapter(game.clear)\nfn clear(): Unit { Unit }\n\
+    module test_clock\n\n@adapter(game.tick)\nfn tick(): Unit { Unit }\n";
 
-/// Checks the game with a `croft.toml`, giving each error with its line in the file.
+/// Checks the game's modules with a `croft.toml`, giving each error with
+/// its line in the file.
 fn check_with(toml: &str) -> Vec<String> {
-    let manifest =
-        Manifest::parse(toml, SourceId(1)).unwrap_or_else(|error| panic!("{}", error.message));
-    let file = parse(GAME, SourceId(0)).expect("valid syntax");
-
-    match crate::check(vec![file], Some(manifest)) {
-        Ok(_) => Vec::new(),
-        Err(errors) => errors
-            .into_iter()
-            .map(|e| format!("{}: {}", e.span.line, e.message))
-            .collect(),
-    }
+    check_source(GAME, toml)
 }
 
 /// `[package]`, then `extra` from line 4 on.
@@ -37,75 +28,68 @@ fn toml(extra: &str) -> String {
 
 #[test]
 fn accepts_a_target_that_fills_every_port() {
-    let file = toml(
-        "[target.test]\nmain = \"Main.run\"\n\n[target.test.adapters]\nScreen = \"TestScreen\"\n",
-    );
+    let file = toml("[target.test]\nmain = \"game.run\"\nadapters = [\"test_screen\"]\n");
     assert_eq!(check_with(&file), Vec::<String>::new());
 }
 
 #[test]
 fn reports_a_port_without_an_adapter() {
-    let file = toml("[target.test]\nmain = \"Main.run\"\n");
+    let file = toml("[target.test]\nmain = \"game.run\"\n");
 
     assert_eq!(
         check_with(&file),
-        vec!["4: target `test` has no adapter for port `Screen`"]
+        vec!["4: target `test` has no adapter for port `game.clear`: list a module with an `@adapter(game.clear)` function in its `adapters`"]
     );
 }
 
 #[test]
-fn reports_an_adapter_for_the_wrong_port() {
-    let file = toml(
-        "[target.test]\nmain = \"Main.run\"\n\n[target.test.adapters]\nScreen = \"TestClock\"\n",
-    );
+fn an_adapter_for_another_port_doesnt_fill_it() {
+    let file = toml("[target.test]\nmain = \"game.run\"\nadapters = [\"test_clock\"]\n");
 
     assert_eq!(
         check_with(&file),
-        vec!["8: adapter `TestClock` is for port `Clock`, not `Screen`"]
+        vec!["4: target `test` has no adapter for port `game.clear`: list a module with an `@adapter(game.clear)` function in its `adapters`"]
     );
 }
 
 #[test]
 fn checks_what_each_target_runs() {
-    let adapters = "\n[target.test.adapters]\nScreen = \"TestScreen\"\n";
-    let file = toml(&format!("[target.test]\nmain = \"Turn.run\"\n{adapters}"));
+    let adapters = "adapters = [\"test_screen\"]\n";
+    let file = toml(&format!("[target.test]\nmain = \"game.turn\"\n{adapters}"));
 
     assert_eq!(
         check_with(&file),
-        vec!["5: the main operation `Turn.run` must take no parameters"]
+        vec!["5: the main function `game.turn` must take no parameters"]
     );
 
-    let file = toml(&format!("[target.test]\nmain = \"Start\"\n{adapters}"));
+    let file = toml(&format!("[target.test]\nmain = \"start\"\n{adapters}"));
 
     assert_eq!(
         check_with(&file),
-        vec!["5: can't find an operation named `Start`"]
+        vec!["5: can't find a function named `start`"]
     );
-
-    let file = toml("[target.test.adapters]\nScreen = \"TestScreen\"\n");
-    assert_eq!(check_with(&file), vec!["4: target `test` has nothing to run: declare a `domain`, or name a service's operation with `main`"]);
 }
 
 #[test]
-fn main_names_any_operation() {
-    let adapters = "\n[target.test.adapters]\nScreen = \"TestScreen\"\n";
+fn main_names_any_function() {
+    let adapters = "adapters = [\"test_screen\"]\n";
 
-    let file = toml(&format!("[target.test]\nmain = \"Main\"\n{adapters}"));
+    let file = toml(&format!("[target.test]\nmain = \"game\"\n{adapters}"));
     assert_eq!(
         check_with(&file),
-        vec!["5: `main` names an operation, such as `Main.run`, not the service `Main`"]
+        vec!["5: can't find a function named `game`"]
     );
 
-    // `main` is where the program starts, not a caller, so it may name an
-    // operation its service doesn't export.
-    let file = toml(&format!("[target.test]\nmain = \"Turn.reset\"\n{adapters}"));
+    // `main` is where the program starts, not a caller, so it may name a
+    // function its module doesn't export.
+    let file = toml(&format!("[target.test]\nmain = \"game.reset\"\n{adapters}"));
     assert_eq!(check_with(&file), Vec::<String>::new());
 }
 
 #[test]
 fn reports_unknown_keys_in_the_file() {
     let error = Manifest::parse(
-        "[package]\nname = \"game\"\nmain = \"Main.run\"\n",
+        "[package]\nname = \"game\"\nmain = \"game.run\"\n",
         SourceId(1),
     )
     .unwrap_err();
@@ -118,30 +102,13 @@ fn reports_unknown_keys_in_the_file() {
     );
 }
 
-/// A context with a repository, and a `Main` service that saves through it.
-const SHOP: &str = "context Shop {\n\
-    identity ShelfId for Shelf: Int where Range(1, 9)\n\
-    aggregate Shelf {\n id: ShelfId\n error NotFound\n factory Open(id: ShelfId) = Shelf { id }\n }\n\
-    enum ShopError {\n include Shelf.Error\n include StorageError\n }\n\
-    repository Shelves for Shelf\n\
-    service Main { fn run(): Result<Unit, ShopError> {\n calls { Shelves }\n} = Shelves.save(Shelf.Open(id: 1)?) }\n}";
+/// Checks `source`, split into modules, with the croft.toml `toml`, giving
+/// each error with its line in the file.
+fn check_source(source: &str, toml: &str) -> Vec<String> {
+    let manifest = Manifest::parse(toml, SourceId(99)).unwrap_or_else(|e| panic!("{}", e.message));
+    let files = super::parse_modules(source, 0);
 
-/// Checks `SHOP` with `adapters` bound on its test target.
-fn check_shop(adapters: &str) -> Vec<String> {
-    check_source(SHOP, adapters)
-}
-
-/// Checks `source` with a `croft.toml` whose test target runs `Main` and
-/// binds `adapters`.
-pub(super) fn check_source(source: &str, adapters: &str) -> Vec<String> {
-    let text = toml(&format!(
-        "[target.test]\nmain = \"Main.run\"\n\n[target.test.adapters]\n{adapters}"
-    ));
-
-    let manifest = Manifest::parse(&text, SourceId(1)).unwrap_or_else(|e| panic!("{}", e.message));
-    let file = parse(source, SourceId(0)).expect("valid syntax");
-
-    match crate::check(vec![file], Some(manifest)) {
+    match crate::check(files, Some(manifest)) {
         Ok(_) => Vec::new(),
         Err(errors) => errors
             .into_iter()
@@ -150,145 +117,32 @@ pub(super) fn check_source(source: &str, adapters: &str) -> Vec<String> {
     }
 }
 
-#[test]
-fn keeps_repositories_in_memory_or_in_files() {
-    assert_eq!(check_shop(""), Vec::<String>::new());
+/// Checks `source` with a `croft.toml` whose test target runs `game.run`
+/// and lists the modules `adapters`, such as `\"beeper\"`.
+pub(super) fn check_listing(source: &str, adapters: &str) -> Vec<String> {
+    let text = toml(&format!(
+        "[target.test]\nmain = \"game.run\"\nadapters = [{adapters}]\n"
+    ));
 
-    assert_eq!(
-        check_shop("Shelves = \"MemoryStorage\"\n"),
-        Vec::<String>::new()
-    );
-
-    assert_eq!(
-        check_shop("Files = \"StdioFiles\"\nShelves = \"FileStorage\"\n"),
-        Vec::<String>::new()
-    );
-
-    assert_eq!(
-        check_shop("Shelves = \"FileStorage\"\n"),
-        vec!["8: `FileStorage` saves through `Files`, so target `test` needs an adapter for `Files`, such as `Files = \"StdioFiles\"`"]
-    );
-
-    assert_eq!(
-        check_shop("Shelves = \"StdioFiles\"\nFiles = \"StdioFiles\"\n"),
-        vec!["8: `StdioFiles` isn't an adapter for `Storage` or for `Shelves`, so it can't keep its aggregates"]
-    );
-
-    assert_eq!(
-        check_shop("Shelves = \"Cloud\"\n"),
-        vec!["8: can't find an adapter named `Cloud`"]
-    );
-}
-
-/// A context keeping `Order`s in `Orders` and `Old`s in a second repository
-/// called `name` on line 13, whose identity is an `Int` followed by `range`.
-fn two_repositories(name: &str, range: &str) -> String {
-    format!(
-        "context Shop {{\n\
-         identity OrderId for Order: Int\n\
-         identity OldId for Old: Int{range}\n\
-         aggregate Order {{\n id: OrderId\n error NotFound\n }}\n\
-         aggregate Old {{\n id: OldId\n error NotFound\n }}\n\
-         repository Orders for Order\n\
-         repository {name} for Old\n\
-         service Main {{ fn run(): Unit = Unit }}\n}}"
-    )
-}
-
-#[test]
-fn reports_repositories_whose_keys_start_the_same() {
-    let clash = |shorter: &str, longer: &str| {
-        vec![format!("13: `Orders` and `{longer}` both keep their aggregates under keys that start `{shorter}` on target `test`, so each would overwrite the other's: rename one so their first {} letters differ", shorter.len())]
-    };
-
-    let archive = two_repositories("OrderArchive", "");
-
-    assert_eq!(check_source(&archive, ""), clash("ord", "OrderArchive"));
-
-    let in_files =
-        "Files = \"StdioFiles\"\nOrders = \"FileStorage\"\nOrderArchive = \"FileStorage\"\n";
-    assert_eq!(
-        check_source(&archive, in_files),
-        clash("ord", "OrderArchive")
-    );
-
-    let apart = "Files = \"StdioFiles\"\nOrderArchive = \"FileStorage\"\n";
-    assert_eq!(check_source(&archive, apart), Vec::<String>::new());
-
-    // A one digit identity leaves room for `orderar`, which no key of
-    // `Orders` starts with, but `ord1` and a number can be `ord` and one.
-    let short = two_repositories("OrderArchive", " where Range(1, 9)");
-    assert_eq!(check_source(&short, ""), Vec::<String>::new());
-
-    let numbered = two_repositories("Ord1", " where Range(1, 9)");
-    assert_eq!(check_source(&numbered, ""), clash("ord", "Ord1"));
-
-    let renamed = two_repositories("Archive", "");
-    assert_eq!(check_source(&renamed, ""), Vec::<String>::new());
-}
-
-#[test]
-fn keeps_in_storage_only_finds_saves_and_removes() {
-    let shop = |operations: &str| {
-        format!(
-            "context Shop {{\n\
-             identity ShelfId for Shelf: Int where Range(1, 9)\n\
-             aggregate Shelf {{\n id: ShelfId\n error NotFound\n }}\n\
-             enum Lookup {{\n include Shelf.NotFound\n include StorageError\n }}\n\
-             repository Shelves for Shelf {{\n{operations}\n}}\n\
-             service Main {{ fn run(): Result<Unit, StorageError> {{\n calls {{ Shelves }}\n}} = Ok(Unit) }}\n}}"
-        )
-    };
-
-    let kept = "fn find(id: ShelfId): Result<Shelf, Lookup>\n\
-                fn find_kept(id: ShelfId): Result<Option<Shelf>, StorageError>\n\
-                fn save(shelf: Shelf): Result<Unit, StorageError>\n\
-                fn remove(id: ShelfId): Result<Unit, StorageError>";
-
-    assert_eq!(check_source(&shop(kept), ""), Vec::<String>::new());
-
-    let empty = "fn empty(): Result<List<Shelf>, StorageError>";
-
-    assert_eq!(
-        check_source(&shop(empty), "Shelves = \"MemoryStorage\"\n"),
-        vec!["8: `Storage` can't provide `Shelves.empty`, so target `test` needs an adapter written for `Shelves`"]
-    );
-
-    assert_eq!(
-        check_source(&shop(empty), ""),
-        vec!["4: `Storage` can't provide `Shelves.empty`, so target `test` needs an adapter written for `Shelves`"]
-    );
+    check_source(source, &text)
 }
 
 #[test]
 fn needs_no_adapter_for_the_standard_console() {
-    let source = "context Game {\n\
-        service Main { fn run(): Unit {\n calls { Console }\n} = Console.print(\"hi\") }\n}";
+    let source = "module game\n\
+        \nimport { print } from std.console\n@io\nfn run(): Unit { print(\"hi\") }\n";
 
-    assert_eq!(check_source(source, ""), Vec::<String>::new());
-
-    assert_eq!(
-        check_source(source, "Console = \"Mine\"\n"),
-        vec!["8: `Console` is built in, so it needs no adapter"]
-    );
+    assert_eq!(check_listing(source, ""), Vec::<String>::new());
 }
 
 #[test]
-fn a_port_of_the_programs_own_replaces_the_standard_one() {
-    let source = "context Game {\n\
-        port Console {\n fn beep(): Unit\n}\n\
-        adapter Beeper for Console {\n fn beep() = Unit\n}\n\
-        service Main { fn run(): Unit {\n calls { Console }\n} = Console.beep() }\n}";
+fn a_module_of_the_programs_own_replaces_the_standard_adapter() {
+    let source = "module game\n\
+        import { print } from std.console\n\n\
+        @io\nfn run(): Unit { print(\"hi\") }\n\
+        module beeper\n\n@adapter(std.console.print)\nfn beep(text: String): Unit { Unit }\n";
 
-    assert_eq!(
-        check_source(source, "Console = \"Beeper\"\n"),
-        Vec::<String>::new()
-    );
-
-    assert_eq!(
-        check_source(source, ""),
-        vec!["4: target `test` has no adapter for port `Console`"]
-    );
+    assert_eq!(check_listing(source, "\"beeper\""), Vec::<String>::new());
 }
 
 /// `checks` has been removed, whatever it's set to: a target that still
@@ -332,74 +186,33 @@ fn a_target_prints_whole_messages_unless_it_asks_for_short_codes() {
     assert!(manifest.target("spectrum_48k").unwrap().error_short_codes);
 }
 
-/// A target says how many values a `Bytes` with no `Length` holds, 64 unless
-/// it sets `bytes_length`, from 1 to its `max_length`.
+/// `strings_length` and `bytes_length` were removed: a value with no
+/// `Length` takes its size from what it holds, so each is an error at the
+/// key saying where a `Length` goes instead.
 #[test]
-fn a_target_sizes_bytes_without_a_length() {
-    let text = "[package]\nname = \"game\"\n\n[target.desktop]\n\n[target.spectrum_48k]\nbytes_length = 512\n";
-    let manifest = Manifest::parse(text, SourceId(1)).unwrap();
+fn the_old_length_settings_are_errors() {
+    let cases = [
+        (
+            "strings_length = 64",
+            "`strings_length` under `[target.desktop]` was removed from Croft: delete this line \
+             and put a `Length` on each field or port that holds a `String`, such as `name: \
+             String & Length(0, 64)`",
+        ),
+        (
+            "bytes_length = 512",
+            "`bytes_length` under `[target.desktop]` was removed from Croft: delete this line and \
+             put a `Length` on each field or port that holds a `Bytes`, such as `name: Bytes & \
+             Length(0, 512)`. For the bodies of the requests a server reads, set \
+             `\"std.http.REQUEST_BODY_LENGTH\" = 512` under `[target.desktop.constants]`",
+        ),
+    ];
 
-    assert_eq!(manifest.target("desktop").unwrap().bytes_length, 64);
-    assert_eq!(manifest.target("spectrum_48k").unwrap().bytes_length, 512);
-
-    for wrong in ["0", "65536", "-1"] {
-        let text = format!(
-            "[package]\nname = \"game\"\n\n[target.zx]\ncc = \"zcc\"\nbytes_length = {wrong}\n"
-        );
+    for (setting, message) in cases {
+        let text = format!("[package]\nname = \"game\"\n\n[target.desktop]\n{setting}\n");
         let error = Manifest::parse(&text, SourceId(1)).unwrap_err();
 
-        assert_eq!(
-            error.message,
-            format!("`bytes_length` is {wrong}, but a `Bytes` holds from 1 to 65535 values on this target")
-        );
-    }
-}
-
-/// A target says how many characters a string with no `Length` holds, 32
-/// unless it sets `strings_length`, from 1 to its `max_length`.
-#[test]
-fn a_target_sizes_strings_without_a_length() {
-    let text = "[package]\nname = \"game\"\n\n[target.desktop]\n\n[target.spectrum_48k]\nstrings_length = 16\n";
-    let manifest = Manifest::parse(text, SourceId(1)).unwrap();
-
-    assert_eq!(manifest.target("desktop").unwrap().strings_length, 32);
-    assert_eq!(manifest.target("spectrum_48k").unwrap().strings_length, 16);
-
-    for wrong in ["0", "65536", "-1"] {
-        let text = format!(
-            "[package]\nname = \"game\"\n\n[target.zx]\ncc = \"zcc\"\nstrings_length = {wrong}\n"
-        );
-        let error = Manifest::parse(&text, SourceId(1)).unwrap_err();
-
-        assert_eq!(
-            error.message,
-            format!("`strings_length` is {wrong}, but a string holds from 1 to 65535 characters on this target")
-        );
-    }
-}
-
-/// `strings_length` and `bytes_length` reach a target's `max_length` and go
-/// no further, even given a number past 32 bits.
-#[test]
-fn a_target_holds_no_more_than_its_max_length() {
-    let text = "[package]\nname = \"game\"\n\n[target.desktop]\nmax_length = 100000\nstrings_length = 100000\nbytes_length = 70000\n";
-    let manifest = Manifest::parse(text, SourceId(1)).unwrap();
-    let desktop = manifest.target("desktop").unwrap();
-
-    assert_eq!(desktop.max_length, 100000);
-    assert_eq!(desktop.strings_length, 100000);
-    assert_eq!(desktop.bytes_length, 70000);
-
-    for wrong in ["100001", "4294967296"] {
-        let text = format!(
-            "[package]\nname = \"game\"\n\n[target.desktop]\nmax_length = 100000\nstrings_length = {wrong}\n"
-        );
-        let error = Manifest::parse(&text, SourceId(1)).unwrap_err();
-
-        assert_eq!(
-            error.message,
-            format!("`strings_length` is {wrong}, but a string holds from 1 to 100000 characters on this target")
-        );
+        assert_eq!(error.message, message);
+        assert_eq!((error.span.line, error.span.column), (5, 1));
     }
 }
 
@@ -467,11 +280,6 @@ fn a_target_sets_its_max_length() {
 
         assert_eq!(manifest.target("zx").unwrap().max_length, most);
     }
-
-    let manifest = parse("10").unwrap();
-    let zx = manifest.target("zx").unwrap();
-
-    assert_eq!((zx.strings_length, zx.bytes_length), (10, 10));
 
     for wrong in ["0", "-1", "2147483648", "4294967296"] {
         let error = parse(wrong).unwrap_err();
@@ -797,17 +605,12 @@ fn a_target_says_what_to_optimise_for() {
 /// doesn't bring the standard context, and its `Clock`, in.
 #[test]
 fn binds_a_programs_own_adapter_named_like_a_standard_one() {
-    let source = GAME.replace("TestClock", "SystemClock");
-    let file = parse(&source, SourceId(0)).expect("valid syntax");
-    let text = toml("[target.test]\nmain = \"Main.run\"\n\n[target.test.adapters]\nScreen = \"TestScreen\"\nClock = \"SystemClock\"\n");
-    let manifest = Manifest::parse(&text, SourceId(1)).expect("a valid croft.toml");
+    let source = GAME.replace("module test_clock", "module system_clock");
+    let text = toml(
+        "[target.test]\nmain = \"game.run\"\nadapters = [\"test_screen\", \"system_clock\"]\n",
+    );
 
-    let errors: Vec<String> = match crate::check(vec![file], Some(manifest)) {
-        Ok(_) => Vec::new(),
-        Err(errors) => errors.into_iter().map(|e| e.message).collect(),
-    };
-
-    assert_eq!(errors, Vec::<String>::new());
+    assert_eq!(check_source(&source, &text), Vec::<String>::new());
 }
 
 /// A mistake in `croft.toml` says nothing about the program's bodies, so
@@ -815,21 +618,18 @@ fn binds_a_programs_own_adapter_named_like_a_standard_one() {
 /// still know what each name in them is.
 #[test]
 fn checks_bodies_when_only_the_manifest_is_wrong() {
-    let source = GAME.replace(
-        "calls { Screen }\n} = Unit",
-        "calls { Screen }\n} = Screen.clear(1)",
-    );
-    let file = parse(&source, SourceId(0)).expect("valid syntax");
-    let manifest = Manifest::parse(&toml("[target.test]\nmain = \"Main.run\"\n"), SourceId(1))
+    let source = GAME.replace("fn run(): Unit { clear() }", "fn run(): Unit { clear(1) }");
+    let files = super::parse_modules(&source, 0);
+    let manifest = Manifest::parse(&toml("[target.test]\nmain = \"game.run\"\n"), SourceId(1))
         .expect("a valid croft.toml");
 
-    let analysis = crate::analyze(vec![file], Some(manifest));
+    let analysis = crate::analyze(files, Some(manifest));
     let errors: Vec<&str> = (analysis.diagnostics.iter())
         .map(|e| e.message.as_str())
         .collect();
 
     assert!(
-        errors.contains(&"target `test` has no adapter for port `Screen`"),
+        errors.contains(&"target `test` has no adapter for port `game.clear`: list a module with an `@adapter(game.clear)` function in its `adapters`"),
         "{errors:?}"
     );
     assert_eq!(errors.len(), 2, "{errors:?}");
@@ -908,7 +708,7 @@ fn native_files_cant_take_the_names_croft_writes() {
 
     let wrong = [
         ("program.c", "program.c"),
-        ("lib/Program.c", "program.c"),
+        ("lib/program.c", "program.c"),
         ("lib\\\\PROGRAM.H", "program.h"),
         ("platform/croft.h", "croft.h"),
         ("croft_runtime.c", "croft_runtime.c"),
@@ -1075,4 +875,106 @@ fn tells_which_compilers_build_for_this_machine() {
     for cc in other {
         assert!(!builds_for_host(Some(cc)), "{cc}");
     }
+}
+
+/// `std.random`'s port is filled by `std.seeded_random` or by
+/// `std.system_random`, whichever a target lists, but not by both.
+#[test]
+fn fills_std_random_from_the_seeded_or_the_system_generator() {
+    let source = "module game\n\
+        import { between } from std.random\n\n\
+        @io\nfn run(): Int { between(1, 6) }\n";
+
+    assert_eq!(
+        check_listing(source, "\"std.seeded_random\""),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        check_listing(source, "\"std.system_random\""),
+        Vec::<String>::new()
+    );
+
+    assert_eq!(
+        check_listing(source, "\"std.seeded_random\", \"std.system_random\""),
+        ["4: port `std.random.between` has more than one adapter on target `test`: `std.seeded_random.between` and `std.system_random.between`"]
+    );
+
+    assert_eq!(
+        check_listing(source, ""),
+        ["4: target `test` has no adapter for port `std.random.between`: list a module with an `@adapter(std.random.between)` function in its `adapters`"]
+    );
+}
+
+/// A game whose root `main` clears the screen, and a `rules` module that
+/// ticks the clock: a target starting at `rules.run` needs the clock's
+/// adapter only.
+const ROOTED: &str = "module screen\n\n\
+    @export\n@port\nfn clear(): Unit\n@export\n@port\nfn tick(): Unit\n\
+    module game\n\nimport { clear } from screen\nimport { run } from rules\n\n\
+    @io\nfn main(): Unit {\n  clear()\n  run()\n}\n\
+    module rules\n\nimport { tick } from screen\n\n@export\n@io\nfn run(): Unit { tick() }\n\
+    module test_screen\n\n@adapter(screen.clear)\nfn clear(): Unit { Unit }\n\
+    module test_clock\n\n@adapter(screen.tick)\nfn tick(): Unit { Unit }\n";
+
+#[test]
+fn needs_adapters_only_for_the_ports_a_targets_main_reaches() {
+    let file = toml("[target.rules]\nmain = \"rules.run\"\nadapters = [\"test_clock\"]\n");
+    assert_eq!(check_source(ROOTED, &file), Vec::<String>::new());
+
+    let file = toml("[target.rules]\nmain = \"rules.run\"\n");
+
+    assert_eq!(
+        check_source(ROOTED, &file),
+        vec!["4: target `rules` has no adapter for port `screen.tick`: list a module with an `@adapter(screen.tick)` function in its `adapters`"]
+    );
+}
+
+#[test]
+fn a_target_without_main_needs_adapters_for_what_the_root_main_reaches() {
+    let file = toml("[target.desktop]\nadapters = [\"test_clock\"]\n");
+
+    assert_eq!(
+        check_source(ROOTED, &file),
+        vec!["4: target `desktop` has no adapter for port `screen.clear`: list a module with an `@adapter(screen.clear)` function in its `adapters`"]
+    );
+}
+
+/// An adapter that calls a port needs that port's adapter on the target too.
+#[test]
+fn needs_adapters_for_the_ports_an_adapter_calls() {
+    let source = "module game\n\n\
+        @export\n@port\nfn clear(): Unit\n@export\n@port\nfn tick(): Unit\n\n\
+        @io\nfn run(): Unit { tick() }\n\
+        module test_screen\n\n@adapter(game.clear)\nfn clear(): Unit { Unit }\n\
+        module loud_clock\n\nimport { clear } from game\n\n\
+        @adapter(game.tick)\nfn tick(): Unit { clear() }\n";
+
+    assert_eq!(
+        check_listing(source, "\"loud_clock\""),
+        vec!["4: target `test` has no adapter for port `game.clear`: list a module with an `@adapter(game.clear)` function in its `adapters`"]
+    );
+
+    assert_eq!(
+        check_listing(source, "\"loud_clock\", \"test_screen\""),
+        Vec::<String>::new()
+    );
+}
+
+/// A target may list a module of adapters for ports the program never
+/// uses, such as `std.seeded_random` in a program that never imports
+/// `std.random`: its adapters fill nothing the target reaches.
+#[test]
+fn a_target_lists_adapters_for_ports_the_program_never_uses() {
+    let source = "module game\n\n@io\nfn run(): Unit { Unit }\n";
+
+    assert_eq!(
+        check_listing(source, "\"std.seeded_random\""),
+        Vec::<String>::new()
+    );
+
+    let own = "module game\n\n@io\nfn run(): Unit { Unit }\n\
+        module fixed_random\n\n\
+        @adapter(std.random.between)\nfn between(low: Int, high: Int): Int { low }\n";
+
+    assert_eq!(check_listing(own, "\"fixed_random\""), Vec::<String>::new());
 }

@@ -5,66 +5,84 @@
 // than be multiplied as plain C, which a `Range(0, 100)` says can't
 // overflow. Every lambda of one signature shares one check. The numbers
 // come from the arguments, so they're only known while running.
-context Lambdas {
-  import { to_int } from Std.Text
+module lambdas
+import { to_int } from std.text
+import { arguments, print } from std.console
 
-  error TooBig
+error TooBig
 
-  constraint AtLeast(number: Int, least: Int) = number >= least
+constraint AtLeast(number: Int, least: Int) {
+  number >= least
+}
 
-  signature Step(n: Int where Range(0, 100)): Int
-  signature Mix(low: Int where Range(0, 10), high: Int where AtLeast(low)): Int
-  signature Size(text: String where Length(0, 5)): Int
-  signature Half(n: Int): Int where Range(0, 10)
-  signature Twice(text: String): String where Length(0, 5)
-  signature Capped(n: Int where Range(0, 100) or TooBig): Result<Int, TooBig>
+@signature
+fn Step(n: Int & Range(0, 100)): Int
+@signature
+fn Mix(low: Int & Range(0, 10), high: Int & AtLeast(low)): Int
+@signature
+fn Size(text: String & Length(0, 5)): Int
+@signature
+fn Half(n: Int): Int & Range(0, 10)
+@signature
+fn Twice(text: String): String & Length(0, 5)
+@signature
+fn Capped(n: Int & Range(0, 100) or TooBig): Result<Int, TooBig>
 
-  fn step(step: Step, n: Int): Int = step(n)
-  fn mix(mix: Mix, low: Int, high: Int): Int = mix(low, high)
-  fn size(size: Size, text: String): Int = size(text)
-  fn half(half: Half, n: Int): Int = half(n)
-  fn twice(twice: Twice, text: String): String = twice(text)
-  fn capped(capped: Capped, n: Int): Result<Int, TooBig> = capped(n)
+fn step(step: Step, n: Int): Int {
+  step(n)
+}
+fn mix(mix: Mix, low: Int, high: Int): Int {
+  mix(low, high)
+}
+fn size(size: Size, text: String): Int {
+  size(text)
+}
+fn half(half: Half, n: Int): Int {
+  half(n)
+}
+fn twice(twice: Twice, text: String): String {
+  twice(text)
+}
+fn capped(capped: Capped, n: Int): Result<Int, TooBig> {
+  capped(n)
+}
 
-  // Its one call is in a lambda whose `n` is checked, so `n * 3` is
-  // always inside its `Range` and it leaves out its own check.
-  fn tripled(n: Int where Range(0, 300)): Int = n * 3
+// Its one call is in a lambda whose `n` is checked, so `n * 3` is
+// always inside its `Range` and it leaves out its own check.
+fn tripled(n: Int & Range(0, 300)): Int {
+  n * 3
+}
 
-  service Start {
-    fn run(): Unit {
-      calls { Arguments, Console }
-    } = {
-      let given = Arguments.all()
-      let operation = given.first().unwrap_or("")
-      let text = given.get(1).unwrap_or("")
-      let a = text.to_int().unwrap_or(0)
-      let b = given.get(2).unwrap_or("0").to_int().unwrap_or(0)
-      if operation == "step" {
-        let scaled: Step = n -> n * 20000000
-        let again: Step = n -> tripled(n * 3)
-        Console.print("{step(scaled, a)} {step(again, a)}")
-      }
-      if operation == "direct" {
-        Console.print(step(n -> n * 20000000, a).to_string())
-      }
-      if operation == "mix" {
-        Console.print(mix((low, high) -> low * 100000000 + high, a, b).to_string())
-      }
-      if operation == "size" {
-        Console.print(size(text -> text.length(), text).to_string())
-      }
-      if operation == "half" {
-        Console.print(half(n -> n * 2, a).to_string())
-      }
-      if operation == "twice" {
-        Console.print(twice(text -> text + text, text))
-      }
-      if operation == "capped" {
-        match capped(n -> Ok(n * 2), a) {
-          Ok(doubled) -> Console.print(doubled.to_string())
-          Err(_) -> Console.print("too big")
-        }
-      }
+fn run(): Unit {
+  let given = arguments()
+  let operation = given.first().unwrap_or("")
+  let text = given.get(1).unwrap_or("")
+  let a = text.to_int().unwrap_or(0)
+  let b = given.get(2).unwrap_or("0").to_int().unwrap_or(0)
+  if operation == "step" {
+    let scaled: Step = n -> n * 20000000
+    let again: Step = n -> tripled(n * 3)
+    print("{step(scaled, a)} {step(again, a)}")
+  }
+  if operation == "direct" {
+    print(step(n -> n * 20000000, a).to_string())
+  }
+  if operation == "mix" {
+    print(mix((low, high) -> low * 100000000 + high, a, b).to_string())
+  }
+  if operation == "size" {
+    print(size(text -> text.length(), text).to_string())
+  }
+  if operation == "half" {
+    print(half(n -> n * 2, a).to_string())
+  }
+  if operation == "twice" {
+    print(twice(text -> text + text, text))
+  }
+  if operation == "capped" {
+    match capped(n -> Ok(n * 2), a) {
+      Ok(doubled) -> print(doubled.to_string())
+      Err(_) -> print("too big")
     }
   }
 }

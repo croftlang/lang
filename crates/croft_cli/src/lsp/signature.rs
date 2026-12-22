@@ -240,8 +240,7 @@ fn signature(state: &ProjectState, path: &Path, call: &Call) -> Option<Signature
     let (written, _) = found.written();
     let (label, parameters, doc) = match &found {
         Found::Member(member) if member.name == call.name => {
-            let built_in = member.defined.is_none()
-                && !matches!(member.receiver, Type::Port(_) | Type::Repository(_));
+            let built_in = member.defined.is_none() && !matches!(member.receiver, Type::Port(_));
 
             if built_in {
                 let model = Model::new(&state.analysis.program);

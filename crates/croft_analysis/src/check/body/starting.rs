@@ -1,5 +1,5 @@
-//! Starting values: what a field holds when it is left out of a record,
-//! event or error, and what an adapter's field holds when the program starts.
+//! Starting values: what a field holds when it is left out of a record or
+//! error.
 
 use croft_syntax::ast::Field;
 

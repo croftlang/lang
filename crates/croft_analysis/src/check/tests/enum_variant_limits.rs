@@ -40,22 +40,25 @@ fn reports_an_enum_whose_variants_carry_fields() {
 }
 
 #[test]
-fn counts_the_variants_an_enum_includes() {
+fn counts_the_variants_an_enum_takes_in() {
     let low = numbered("Low", "", "L", 200);
-    let tile = numbered("Tile", "  include Low\n", "T", 57);
+    let tile = numbered("Tile", "  ..Low\n", "T", 57);
     let source = dungeon(&format!("{low}\n{tile}"));
 
     assert_error(
         &source,
-        "enum `Tile` has 257 variants with the ones it includes, but an enum can't have \
+        "enum `Tile` has 257 variants with the ones it takes in, but an enum can't have \
          more than 256; split it into smaller enums",
     );
 }
 
 #[test]
 fn accepts_an_enum_of_errors_with_more_than_256_variants() {
-    let problem = numbered("Problem", "  include Locked\n", "P", 300);
-    let source = dungeon(&format!("error Locked {{}}\n{problem}"));
+    let problem = numbered("Problem", "  ..Locked\n", "P", 300);
+    let source = dungeon(&format!(
+        "error Locked\n{}",
+        problem.replacen("enum", "error", 1)
+    ));
 
     assert_eq!(errors(&source), Vec::<String>::new());
 }

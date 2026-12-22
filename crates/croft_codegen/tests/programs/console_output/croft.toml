@@ -2,3 +2,4 @@
 name = "console_output"
 
 [target.test]
+main = "output.run"

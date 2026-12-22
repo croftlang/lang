@@ -1,23 +1,19 @@
 //! Which bodies are checked, and what each starts with in scope. A service's
 //! operation sees its service's other operations by their own names.
 
-use croft_syntax::ast::{FunctionDecl, FunctionKind, Parameter};
+use croft_syntax::ast::{FunctionDecl, Parameter};
 
 use super::{BodyChecker, BodyKind};
 use crate::check::{Checker, Scope};
 use crate::program::Context;
-use crate::symbols::split_name;
 use crate::types::Type;
 
 impl<'a> Checker<'a> {
     /// Checks every body in a context: constants, constraints, functions,
-    /// services, commands, factories, policies, adapters and the contracts
-    /// of ports.
+    /// services, adapters and the contracts of ports.
     pub(in crate::check) fn check_bodies(&mut self, context: &'a Context) {
         let scope = Scope {
             context,
-            aggregate: None,
-            service: None,
             arguments: &[],
             instance: None,
         };
@@ -69,25 +65,15 @@ impl<'a> Checker<'a> {
                 continue;
             }
 
-            let kind = match function.kind {
-                FunctionKind::Service | FunctionKind::Domain => BodyKind::Service,
-                _ => BodyKind::Function,
+            // A function that may reach the outside world can loop over
+            // what it reads and hold functions that do too.
+            let kind = match self.counts_as_io(&context.name.name, function) {
+                true => BodyKind::Io,
+                false => BodyKind::Function,
             };
 
-            let mut scope = self.instance_scope(context, &function.name.name);
-
-            if function.kind != FunctionKind::Service {
-                self.check_function_body(scope, kind, function);
-                continue;
-            }
-
-            scope.service = split_name(&function.name.name).map(|(service, _)| service);
-
-            let before = self.references.borrow().len();
+            let scope = self.instance_scope(context, &function.name.name);
             self.check_function_body(scope, kind, function);
-            let references = self.references.borrow()[before..].to_vec();
-
-            self.check_sibling_calls(scope, function, &references);
         }
 
         // A named signature has no body, but a lambda given as a value of
@@ -97,54 +83,7 @@ impl<'a> Checker<'a> {
             if self.is_faulty(&context.name.name, &signature.name.name) {
                 continue;
             }
-
-            let service = split_name(&signature.name.name).map(|(service, _)| service);
-            self.check_signature_constraints(Scope { service, ..scope }, signature);
-        }
-
-        for aggregate in &context.aggregates {
-            let scope = Scope {
-                context,
-                aggregate: Some(&aggregate.name.name),
-                service: None,
-                arguments: &[],
-                instance: None,
-            };
-
-            let name = &aggregate.name.name;
-            self.check_starting_values(scope, name, &aggregate.fields);
-
-            for entity in &aggregate.entities {
-                let owner = format!("{name}.{}", entity.name.name);
-                self.check_starting_values(scope, &owner, &entity.fields);
-            }
-
-            for record in aggregate.errors.iter().chain(&aggregate.events) {
-                let owner = format!("{name}.{}", record.name.name);
-                self.check_starting_values(scope, &owner, &record.fields);
-            }
-
-            if self.is_faulty(&context.name.name, name) {
-                continue;
-            }
-
-            for command in &aggregate.commands {
-                self.check_function_body(scope, BodyKind::Command(aggregate), command);
-            }
-
-            for factory in &aggregate.factories {
-                self.check_function_body(scope, BodyKind::Factory(aggregate), factory);
-            }
-        }
-
-        for policy in &context.policies {
-            let event = self
-                .resolve(&scope, &policy.event)
-                .map_or(Type::Unknown, Type::Named);
-
-            let mut body = BodyChecker::new(self, scope, BodyKind::Policy, Type::Unknown);
-            body.bind("event", event, false, None);
-            body.expr(&policy.body, None);
+            self.check_signature_constraints(scope, signature);
         }
 
         for adapter in &context.adapters {
@@ -161,48 +100,20 @@ impl<'a> Checker<'a> {
             let mut body = BodyChecker::new(self, scope, BodyKind::Function, Type::Bool);
             body.bind_parameters(parameters);
             body.check_constraint_arguments(parameters);
-
-            for line in &operation.preconditions {
-                body.expect(line, &Type::Bool);
-            }
         }
     }
 
-    /// Checks a function, service, command or factory body against the type it
-    /// gives back and the errors it can fail with.
+    /// Checks a function or service body against the type it gives back and
+    /// the errors it can fail with.
     pub(super) fn check_function_body(
         &mut self,
         scope: Scope<'a>,
-        kind: BodyKind<'a>,
+        kind: BodyKind,
         function: &FunctionDecl,
     ) {
-        let result = match (kind, &function.return_type) {
-            (BodyKind::Command(aggregate), _) => {
-                let errors = format!("{}.Error", aggregate.name.name);
-
-                let errors = self
-                    .lookup(&scope.context.name.name, &errors)
-                    .map_or(Type::Unknown, Type::Named);
-
-                Type::result(Type::Unit, errors)
-            }
-            (BodyKind::Factory(aggregate), _) => {
-                let made = self
-                    .lookup(&scope.context.name.name, &aggregate.name.name)
-                    .map_or(Type::Unknown, Type::Named);
-
-                let errors = format!("{}.Error", aggregate.name.name);
-
-                let errors = self
-                    .lookup(&scope.context.name.name, &errors)
-                    .map_or(Type::Unknown, Type::Named);
-
-                Type::result(made, errors)
-            }
-            (_, Some(ty)) => self.lower_type(&scope, ty),
-            // A domain's body can pass up any error; the program then stops with it.
-            (_, None) if function.kind == FunctionKind::Domain => Type::domain_result(),
-            (_, None) => Type::Unit,
+        let result = match &function.return_type {
+            Some(ty) => self.lower_type(&scope, ty),
+            None => Type::Unit,
         };
 
         let parameters = function.parameters.as_deref().unwrap_or(&[]);
@@ -215,18 +126,11 @@ impl<'a> Checker<'a> {
             results.check_result_constraint_arguments(constraint, &result, parameters);
         }
 
-        let mut body = BodyChecker::new(self, scope, kind, result.clone());
-        body.domain = function.kind == FunctionKind::Domain;
+        let mut body = BodyChecker::new(self, scope, kind, result);
         body.bind_parameters(parameters);
         body.check_constraint_arguments(parameters);
 
-        if matches!(function.kind, FunctionKind::Service | FunctionKind::Domain) {
-            body.bind_calls(&function.calls);
-        }
-
-        for precondition in &function.preconditions {
-            body.check_contract_line(precondition);
-        }
+        body.bind_calls(&function.calls);
 
         // A parameter's constraint with `or` fails the call with its error.
         for parameter in function.parameters.iter().flatten() {
@@ -239,13 +143,8 @@ impl<'a> Checker<'a> {
             }
         }
 
-        match (&function.body, kind, &result) {
-            // A factory's body is the aggregate itself; `?` and `or` fail the factory.
-            (Some(value), BodyKind::Factory(_), Type::Result(made, _)) => {
-                body.expect(value, made);
-            }
-            (Some(value), _, _) => body.expect_body(value),
-            (None, _, _) => {}
+        if let Some(value) = &function.body {
+            body.expect_body(value);
         }
     }
 
@@ -282,5 +181,3 @@ impl<'a> Checker<'a> {
             .map_or(Type::Unknown, |ty| self.lower_type(scope, ty))
     }
 }
-
-impl<'c, 'a> BodyChecker<'c, 'a> {}

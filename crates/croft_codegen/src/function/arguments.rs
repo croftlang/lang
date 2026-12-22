@@ -6,7 +6,7 @@ use croft_syntax::ast::{Argument, Expr};
 
 use super::{Into, Writer};
 use crate::program::inference::{TooLong, TooLongPlace};
-use crate::types::bounds::{is_bytes, is_string};
+use crate::types::bounds::{is_bytes, is_string, list_item};
 
 /// What a call passes its strings and `Bytes` to, which decides whether
 /// each is fitted to its parameter's size first.
@@ -90,11 +90,17 @@ impl<'g, 'a> Writer<'g, 'a> {
     fn see_parameter(
         &self,
         function: &Resolved,
-        index: usize,
-        (name, _): &(String, Type),
-        given: &Type,
+        (index, (name, _)): (usize, &(String, Type)),
+        (value, given): (&Expr, &Type),
         asked: (i64, i64),
     ) {
+        // A list is kept in the widest any call passes too, so a list
+        // parameter needs no `Length` of its own.
+        if list_item(given).is_some() {
+            self.gen.see_argument(function, index, given);
+            return;
+        }
+
         if !is_string(given) && !is_bytes(given) {
             return;
         }
@@ -114,11 +120,17 @@ impl<'g, 'a> Writer<'g, 'a> {
             return;
         };
 
+        // The parameter only borrows what it's given, so the value that's
+        // too long is the argument, which a `let` with a `Length` can keep.
         self.gen.see_too_long(TooLong {
-            span: parameter.name.span,
-            place: TooLongPlace::Parameter {
+            span: value.span,
+            place: TooLongPlace::Argument {
                 function: function.name.clone(),
                 name: name.clone(),
+                value: value.text(),
+                most: self
+                    .gen
+                    .length_bound(&function.context, &parameter.constraints),
             },
             asked: most,
             bytes,
@@ -175,12 +187,26 @@ impl<'g, 'a> Writer<'g, 'a> {
                     let asked = self.gen.asked_since(before);
 
                     if let Some(function) = measured {
-                        self.see_parameter(function, index, parameter, &bounded, asked);
+                        self.see_parameter(function, (index, parameter), (value, &bounded), asked);
                     }
 
                     let fitted = self.fitted(view, &bounded, parameter, receiver);
 
                     (fitted, bounded)
+                }
+                // A list given to a parameter sized from its calls is
+                // noted in the size it has, so the parameter has room for
+                // it: one `map` or `filter` made is as long as its list.
+                Some(value) if measured.is_some() && list_item(ty).is_some() => {
+                    let (c, given) = self.eval(value, Some(ty));
+
+                    if let Some(function) = measured {
+                        self.see_parameter(function, (index, parameter), (value, &given), (0, 0));
+                    }
+
+                    let c = self.convert(c, &given, ty);
+
+                    (self.pass(c, ty), ty.clone())
                 }
                 Some(value) => {
                     let c = self.value(value, ty);
@@ -309,7 +335,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         into: Into<'_>,
     ) -> String {
         // A function that may write its result in parts is never given a
-        // place one of its arguments reads from: `set pair = swapped(pair)`
+        // place one of its arguments reads from: `pair = swapped(pair)`
         // makes the new pair apart and then copies it.
         let into =
             into.filter(|(target, _)| !passed.iter().any(|argument| reads_from(argument, target)));
@@ -319,7 +345,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
     /// Calls `function` as `call_to` does, but may give it a place its
     /// arguments read from, for a function that reads all it needs before
-    /// it writes its result: `set state = step(state)` changes the state
+    /// it writes its result: `state = step(state)` changes the state
     /// where it is.
     pub fn call_sharing(
         &mut self,

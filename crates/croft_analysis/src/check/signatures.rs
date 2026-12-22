@@ -7,16 +7,15 @@
 //! when it calls no port the signature doesn't list, and one of another
 //! service fits whatever it calls. A function can't be
 //! saved, compared or sent between tasks, so nothing that holds one can be
-//! a field of an aggregate, entity, event or error, a map's key, a set's
+//! a field of an error, a map's key, a set's
 //! item or a channel's message.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::HashSet;
 
 use croft_syntax::ast::{Field, FunctionDecl, Parameter};
 
 use super::constraints::ConstraintPlace;
 use super::{Checker, Scope};
-use crate::symbols::{split_name, SymbolKind};
 use crate::types::{Resolved, Type};
 
 impl<'a> Checker<'a> {
@@ -38,18 +37,6 @@ impl<'a> Checker<'a> {
 
         let chained = parameters.last().is_some_and(super::types::is_next);
 
-        match scope.service {
-            Some(service) => self.check_signature_calls(scope, service, signature),
-            None => {
-                if let Some(called) = signature.calls.first() {
-                    let message = format!(
-                        "`{name}` is written outside a service, so it's pure and can't call ports: write it in the service whose ports it calls"
-                    );
-                    self.error(message, called.name.path.span());
-                }
-            }
-        }
-
         if chained {
             self.check_chain_matches_end(scope, signature);
         }
@@ -58,28 +45,6 @@ impl<'a> Checker<'a> {
             self.check_type(scope, ty, false);
             let place = ConstraintPlace::Result;
             self.check_constraints(scope, &signature.return_constraints, Some(ty), place);
-        }
-
-        if let Some(line) = signature.preconditions.first() {
-            let message = format!(
-                "a named signature has no contract lines: write `{}` on each function that fits `{name}` instead",
-                line.text()
-            );
-
-            self.error(message, line.span);
-        }
-
-        let mut listed = BTreeSet::new();
-
-        for called in &signature.calls {
-            self.check_called(scope, called);
-
-            let local = called.name.local_name();
-
-            if !listed.insert(local.clone()) {
-                let message = format!("`{local}` is already in `calls`");
-                self.error(message, called.name.path.span());
-            }
         }
 
         let Some(found) = self.lookup(&scope.context.name.name, name) else {
@@ -104,51 +69,6 @@ impl<'a> Checker<'a> {
 
                     self.error(message, span);
                 }
-            }
-        }
-    }
-
-    /// A named signature written in a service calls the ports its service
-    /// lists, or fewer: one it lists itself must be one the service lists,
-    /// as an operation's must.
-    fn check_signature_calls(
-        &mut self,
-        scope: &Scope<'a>,
-        service: &str,
-        signature: &FunctionDecl,
-    ) {
-        let local =
-            split_name(&signature.name.name).map_or(signature.name.name.as_str(), |(_, l)| l);
-
-        // The part of the service the signature is written in, whose
-        // `calls` it can narrow.
-        let Some(part) = (scope.context.services.iter()).find(|part| {
-            part.name.name == service && part.signatures.iter().any(|s| s.name.name == local)
-        }) else {
-            return;
-        };
-
-        let own = (part.signatures.iter()).find(|s| s.name.name == local);
-
-        if own.is_none_or(|own| own.calls.is_empty()) {
-            return;
-        }
-
-        let shared: Vec<Resolved> = (part.calls.iter())
-            .filter_map(|called| self.find_called(scope, called))
-            .collect();
-
-        for called in &signature.calls {
-            let Some(found) = self.find_called(scope, called) else {
-                continue;
-            };
-
-            if !part.calls.is_empty() && !shared.contains(&found) {
-                let message = format!(
-                    "`{local}` calls `{}`, which `{service}` doesn't list in its `calls`",
-                    called.name.path.text()
-                );
-                self.error(message, called.name.path.span());
             }
         }
     }
@@ -232,19 +152,6 @@ impl<'a> Checker<'a> {
         (parameters, result)
     }
 
-    /// The ports a signature lists in its `calls`.
-    pub(super) fn signature_ports(&self, signature: &Resolved) -> Vec<Resolved> {
-        let Some(decl) = self.signature_decl(signature) else {
-            return Vec::new();
-        };
-
-        let scope = self.scope_of(signature);
-
-        (decl.calls.iter())
-            .filter_map(|called| self.find_called(&scope, called))
-            .collect()
-    }
-
     /// Why `function` doesn't fit `signature`, or `None` when it does: its
     /// parameters and result must be the same types with the same
     /// constraints, since a call through the signature passes them as the
@@ -298,7 +205,7 @@ impl<'a> Checker<'a> {
 
             let text = match &decl.return_type {
                 Some(written) if constraints.is_empty() => written.text(),
-                Some(written) => format!("{} where {}", written.text(), constraints.join(", ")),
+                Some(written) => format!("{} & {}", written.text(), constraints.join(" & ")),
                 None => "Unit".to_string(),
             };
 
@@ -320,45 +227,35 @@ impl<'a> Checker<'a> {
             ));
         }
 
-        let in_service = split_name(&signature.name).map(|(service, _)| service);
+        // A pure named signature holds only pure functions, so calling
+        // through one never reaches the outside world.
+        let io = self.counts_as_io(&function.context, decl);
 
-        if function.kind != SymbolKind::Operation {
-            return None;
-        }
-
-        let Some(service) = in_service else {
+        if io && !self.is_io_signature(signature) {
             return Some(format!(
-                "it's a service operation, and `{wanted}` is written outside a service, so it's pure and holds only functions: write `{wanted}` in a service, or make `{}` a function",
-                function.name.split('.').next_back().unwrap_or(&function.name)
+                "it's `@io`, and `{wanted}` isn't, so it holds only pure functions: write \
+                 `@io` above `{wanted}`, or make `{}` pure",
+                function.name
             ));
-        };
-
-        // An operation of another service calls its own ports, as a call
-        // to another service never adds its ports to the caller's.
-        let same_service = function.context == signature.context
-            && split_name(&function.name).is_some_and(|(theirs, _)| theirs == service);
-
-        if !same_service {
-            return None;
-        }
-
-        let listed = self.signature_ports(signature);
-
-        for called in &decl.calls {
-            let found = self.find_called(&function_scope, called)?;
-
-            if !listed.contains(&found) {
-                return Some(format!(
-                    "it calls `{}`, which `{wanted}` doesn't list in its `calls`",
-                    called.name.path.text()
-                ));
-            }
         }
 
         None
     }
 
-    /// The declaration of a function, translation or operation.
+    /// Whether the named signature `signature` is marked `@io`, so it may
+    /// hold functions that reach the outside world, and only `@io` code
+    /// calls through it.
+    pub(crate) fn is_io_signature(&self, signature: &Resolved) -> bool {
+        let Some(context) = self.program.contexts.get(&signature.context) else {
+            return false;
+        };
+
+        (context.signatures.iter())
+            .find(|s| s.name.name == signature.name)
+            .is_some_and(|s| s.has("io"))
+    }
+
+    /// The declaration of a function or operation.
     pub(super) fn function_decl(&self, function: &Resolved) -> Option<&'a FunctionDecl> {
         let context = self.program.contexts.get(&function.context)?;
 
@@ -412,8 +309,8 @@ impl<'a> Checker<'a> {
     }
 
     /// Reports each of `fields` that holds a signature, at the field: they
-    /// belong to `owner`, such as "aggregate `Voyage`", which is saved,
-    /// raised or failed with, and a function can't be.
+    /// belong to `owner`, such as "error `Lost`", which is failed with,
+    /// and a function can't be.
     pub(super) fn check_no_signature_fields(
         &mut self,
         scope: &Scope<'a>,
@@ -468,14 +365,14 @@ fn constraints_of(parameter: &Parameter) -> Vec<String> {
 
 /// Adds the constraints of `ty`'s type arguments, however deep, as written.
 fn type_argument_constraints(ty: &croft_syntax::ast::TypeExpr, out: &mut Vec<String>) {
-    out.extend(ty.constraint.iter().map(|c| c.text()));
+    out.extend(ty.constraints.iter().map(|c| c.text()));
 
     for argument in &ty.arguments {
         type_argument_constraints(argument, out);
     }
 }
 
-/// A parameter's type and constraints as written: `String where Length(0, 8)`.
+/// A parameter's type and constraints as written: `String & Length(0, 8)`.
 fn parameter_text(parameter: &Parameter) -> String {
     let types: Vec<String> = parameter.types.iter().map(|t| t.text()).collect();
     let constraints: Vec<String> = parameter.constraints.iter().map(|c| c.text()).collect();
@@ -484,5 +381,5 @@ fn parameter_text(parameter: &Parameter) -> String {
         return types.join(" | ");
     }
 
-    format!("{} where {}", types.join(" | "), constraints.join(", "))
+    format!("{} & {}", types.join(" | "), constraints.join(" & "))
 }

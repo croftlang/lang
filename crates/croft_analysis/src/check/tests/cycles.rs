@@ -1,7 +1,6 @@
 //! Constants and constraints that go round in a circle: each needs the
 //! next to be worked out, and the last needs the first.
 
-use super::manifest::check_source;
 use super::{assert_error, dungeon, errors};
 
 #[test]
@@ -54,7 +53,7 @@ fn accepts_constants_that_share_what_they_use() {
 #[test]
 fn reports_a_constraint_that_uses_itself() {
     assert_error(
-        &dungeon("constraint Big(x: Int) = x > 1 && Big(x - 1)"),
+        &dungeon("constraint Big(x: Int) { x > 1 && Big(x - 1) }"),
         "constraint `Big` uses itself, so checking it never ends; write it without `Big`",
     );
 }
@@ -62,9 +61,9 @@ fn reports_a_constraint_that_uses_itself() {
 #[test]
 fn reports_constraints_that_use_each_other() {
     let source = dungeon(
-        "constraint Big(x: Int) = x > 1 && Small(x)\n\
-         constraint Small(x: Int) = Big(x)\n\
-         fn f(x: Int where Big): Int = x",
+        "constraint Big(x: Int) { x > 1 && Small(x) }\n\
+         constraint Small(x: Int) { Big(x) }\n\
+         fn f(x: Int & Big): Int { x }",
     );
 
     assert_error(
@@ -78,7 +77,7 @@ fn reports_constraints_that_use_each_other() {
 fn reports_a_constant_and_a_constraint_that_use_each_other() {
     let source = dungeon(
         "const READY: Bool = Positive(3)\n\
-         constraint Positive(x: Int) = READY && x > 0",
+         constraint Positive(x: Int) { READY && x > 0 }",
     );
 
     assert_error(
@@ -91,35 +90,14 @@ fn reports_a_constant_and_a_constraint_that_use_each_other() {
 #[test]
 fn reports_a_function_that_calls_itself_and_not_the_constraint_calling_it() {
     let source = dungeon(
-        "fn halves(x: Int): Int = { if x < 2 { 0 } 1 + halves(x / 2) }\n\
-         constraint Even(x: Int) = halves(x) >= 0 && Small(x)\n\
-         constraint Small(x: Int) = x < 100",
+        "fn halves(x: Int): Int { if x < 2 { 0 } 1 + halves(x / 2) }\n\
+         constraint Even(x: Int) { halves(x) >= 0 && Small(x) }\n\
+         constraint Small(x: Int) { x < 100 }",
     );
 
     assert_error(
         &source,
         "function `halves` calls itself, so the stack it needs has no known size, \
          and every program's stack needs one; use a loop instead",
-    );
-}
-
-#[test]
-fn reports_a_circle_in_the_range_of_an_identity_a_repository_saves() {
-    let source = "context Shop {\n\
-                  const TOP: Int = MOST + 1\n\
-                  const MOST: Int = TOP\n\
-                  identity ShelfId for Shelf: Int where Range(1, TOP)\n\
-                  aggregate Shelf {\n id: ShelfId\n error NotFound\n factory Open(id: ShelfId) = Shelf { id }\n }\n\
-                  enum ShopError {\n include Shelf.Error\n include StorageError\n }\n\
-                  repository Shelves for Shelf\n\
-                  service Main { fn run(): Result<Unit, ShopError> {\n calls { Shelves }\n} = Shelves.save(Shelf.Open(id: 1)?) }\n}";
-
-    assert_eq!(
-        check_source(source, ""),
-        vec![
-            "2: constant `TOP` goes round in a circle: `TOP` uses `MOST`, which uses `TOP`, \
-             so it has no value; write one of them without the one it uses"
-                .to_string()
-        ],
     );
 }

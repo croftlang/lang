@@ -2,16 +2,16 @@
 // keeps in static storage instead of on the stack. Each function is called
 // more than once, and in loops, so each call has to start from the values
 // it sets itself and never from what the call before it left behind.
-context Kept
+module kept
 
-import { Map } from Std.Collections
+import { Map } from std.collections
 
 const MOST: Int = 1000000
 const KEYS: Int = 70000
 
 error WrongAnswer
 
-fn check(holds: Bool): Result<Unit, WrongAnswer> = {
+fn check(holds: Bool): Result<Unit, WrongAnswer> {
   if holds {
     Ok(Unit)
   }
@@ -20,60 +20,59 @@ fn check(holds: Bool): Result<Unit, WrongAnswer> = {
 
 // The even numbers in `xs`, doubled: a function whose result and
 // temporaries are large.
-fn doubled_evens(xs: List<Int> where Length(0, KEYS)): List<Int> where Length(0, KEYS) =
+fn doubled_evens(xs: List<Int> & Length(0, KEYS)): List<Int> & Length(0, KEYS) {
   xs.filter(x -> x % 2 == 0).map(x -> x * 2)
+}
 
-service Check {
-  // Three lists of a million numbers in one operation, more than the
-  // 1 MiB stack a target gets by default.
-  fn sums(seed: Int): Int = {
-    let a: List<Int> where Length(0, MOST) = []
-    let b: List<Int> where Length(0, MOST) = []
-    let c: List<Int> where Length(0, MOST) = []
-    loop (let i where Range(0, MOST - 1)) {
-      set a = a + [(i + seed) % 7]
-      set b = b + [(i * 3 + seed) % 11]
-      set c = c + [(i + seed) % 13]
-    }
-    a.fold(0, (total, n) -> total + n) + b.fold(0, (total, n) -> total + n) + c.length() + seed
+// Three lists of a million numbers in one operation, more than the
+// 1 MiB stack a target gets by default.
+fn sums(seed: Int): Int {
+  let mut a: List<Int> & Length(0, MOST) = []
+  let mut b: List<Int> & Length(0, MOST) = []
+  let mut c: List<Int> & Length(0, MOST) = []
+  loop (let i: Int & Range(0, MOST - 1)) {
+    a = a + [(i + seed) % 7]
+    b = b + [(i * 3 + seed) % 11]
+    c = c + [(i + seed) % 13]
   }
+  a.fold(0, (total, n) -> total + n) + b.fold(0, (total, n) -> total + n) + c.length() + seed
+}
 
-  // How many of the numbers from 0 to `n` less one leave each remainder
-  // by `by`.
-  fn tally(n: Int where Range(0, KEYS), by: Int where Range(1, KEYS)): Map<Int, Int> where Length(0, KEYS) = {
-    let counts: Map<Int, Int> where Length(0, KEYS) = [:]
-    loop (let i where Range(0, n - 1)) {
-      set counts = counts.set(i % by, counts.get(i % by).unwrap_or(0) + 1)
-    }
-    counts
+// How many of the numbers from 0 to `n` less one leave each remainder
+// by `by`.
+fn tally(n: Int & Range(0, KEYS), by: Int & Range(1, KEYS)): Map<Int, Int> & Length(0, KEYS) {
+  let mut counts: Map<Int, Int> & Length(0, KEYS) = [:]
+  loop (let i: Int & Range(0, n - 1)) {
+    counts = counts.set(i % by, counts.get(i % by).unwrap_or(0) + 1)
   }
+  counts
+}
 
-  // The numbers from 0 to `n` less one.
-  fn upto(n: Int where Range(0, KEYS)): List<Int> where Length(0, KEYS) = {
-    let numbers: List<Int> where Length(0, KEYS) = []
-    loop (let i where Range(0, n - 1)) {
-      set numbers = numbers + [i]
-    }
-    numbers
+// The numbers from 0 to `n` less one.
+fn upto(n: Int & Range(0, KEYS)): List<Int> & Length(0, KEYS) {
+  let mut numbers: List<Int> & Length(0, KEYS) = []
+  loop (let i: Int & Range(0, n - 1)) {
+    numbers = numbers + [i]
   }
+  numbers
+}
 
-  fn run(): Result<Unit, WrongAnswer> = {
-    check(sums(1) == 8999995)?
-    check(sums(2) == 8999998)?
-    loop (let seed where Range(0, 4)) {
-      check(sums(seed) == 8999992 + 3 * seed)?
-    }
-    loop (let k where Range(1, 20)) {
-      let counts = tally(k * 997, k)
-      check(counts.length() == k)?
-      check(counts.get(0) == Some(997) && counts.get(k - 1) == Some(997) && counts.get(k) == None)?
-      let numbers = upto(k * 1000)
-      check(numbers.length() == k * 1000 && numbers.get(k * 1000 - 1) == Some(k * 1000 - 1))?
-      let evens = doubled_evens(numbers)
-      check(evens.length() == k * 500)?
-      check(evens.fold(0, (total, n) -> total + n) == 2 * k * 500 * (k * 500 - 1))?
-    }
-    let few = tally(5, 7)
-    check(few.length() == 5 && few.get(4) == Some(1) && few.get(6) == None)
+fn run(): Result<Unit, WrongAnswer> {
+  check(sums(1) == 8999995)?
+  check(sums(2) == 8999998)?
+  loop (let seed: Int & Range(0, 4)) {
+    check(sums(seed) == 8999992 + 3 * seed)?
   }
+  loop (let k: Int & Range(1, 20)) {
+    let counts = tally(k * 997, k)
+    check(counts.length() == k)?
+    check(counts.get(0) == Some(997) && counts.get(k - 1) == Some(997) && counts.get(k) == None)?
+    let numbers = upto(k * 1000)
+    check(numbers.length() == k * 1000 && numbers.get(k * 1000 - 1) == Some(k * 1000 - 1))?
+    let evens = doubled_evens(numbers)
+    check(evens.length() == k * 500)?
+    check(evens.fold(0, (total, n) -> total + n) == 2 * k * 500 * (k * 500 - 1))?
+  }
+  let few = tally(5, 7)
+  check(few.length() == 5 && few.get(4) == Some(1) && few.get(6) == None)
 }

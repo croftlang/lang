@@ -52,11 +52,11 @@ pub struct TypeExpr {
     pub arguments: Vec<TypeExpr>,
     /// A number in place of type arguments, such as the places in `Decimal<2>`.
     pub number: Option<i64>,
-    /// The one constraint a type argument may have, inside the angle
-    /// brackets: the `Length(0, 8)` in `List<String where Length(0, 8)>`.
-    /// Only type arguments have one; a type on its own takes its constraints
-    /// from the `where` after it.
-    pub constraint: Option<Box<ConstraintUse>>,
+    /// The constraints a type argument has inside the angle brackets: the
+    /// `Length(0, 8)` in `List<String & Length(0, 8)>`, which every item
+    /// keeps to. Only type arguments have them here; a type on its own
+    /// keeps its constraints beside it, in the declaration that writes it.
+    pub constraints: Vec<ConstraintUse>,
 }
 
 impl TypeExpr {
@@ -66,12 +66,12 @@ impl TypeExpr {
             path,
             arguments: Vec::new(),
             number: None,
-            constraint: None,
+            constraints: Vec::new(),
         }
     }
 
     /// The type as written, with one space after each comma: `Map<String, Int>`,
-    /// or `List<String where Length(0, 8)>` with a type argument's constraint.
+    /// or `List<String & Length(0, 8)>` with a type argument's constraints.
     pub fn text(&self) -> String {
         let mut text = String::new();
         self.write_text(&mut text);
@@ -102,8 +102,8 @@ impl TypeExpr {
 
             argument.write_text(text);
 
-            if let Some(constraint) = &argument.constraint {
-                text.push_str(" where ");
+            for constraint in &argument.constraints {
+                text.push_str(" & ");
                 text.push_str(&constraint.text());
             }
         }
@@ -112,10 +112,13 @@ impl TypeExpr {
     }
 }
 
-/// A constraint applied to a value after `where`: `Range(0, 100)`, or with
-/// `each`, applied to every item of a list. The value is its first argument.
+/// A constraint applied to a value after `&`: `Range(0, 100)`. The value is
+/// its first argument.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ConstraintUse {
+    /// Checks each item of a parameter's list rather than the list: an item
+    /// constraint with `or`, `List<Int & Even or OddDose>`, is kept on the
+    /// parameter so the call can fail with its error.
     pub each: bool,
     pub name: Path,
     /// The arguments after the value it checks. Analysis puts named ones in
@@ -124,14 +127,14 @@ pub struct ConstraintUse {
     /// The name written before each argument, if any: `high` in
     /// `Range(low: 0, high: 99)`. One for each of `arguments`.
     pub names: Vec<Option<Identifier>>,
-    /// The error after `or`: `where Overdose(4000) or Overdosed`. A broken
+    /// The error after `or`: `& Overdose(4000) or Overdosed`. A broken
     /// constraint with one fails the call with it; one without is a mistake.
     pub error: Option<Expr>,
 }
 
 impl ConstraintUse {
-    /// The constraint as written, for messages: `Range(1, 50)`,
-    /// `Range(low: 1, high: 50)` or `each Alive`.
+    /// The constraint as written, for messages: `Range(1, 50)` or
+    /// `Range(low: 1, high: 50)`.
     pub fn text(&self) -> String {
         let name = self.name.text();
         let names = self.names.iter().chain(std::iter::repeat(&None));
@@ -142,23 +145,137 @@ impl ConstraintUse {
             })
             .collect();
 
-        let call = if arguments.is_empty() {
+        if arguments.is_empty() {
             name
         } else {
             format!("{name}({})", arguments.join(", "))
-        };
-
-        if self.each {
-            format!("each {call}")
-        } else {
-            call
         }
     }
 }
 
 impl Expr {
+    /// The expressions directly inside this one, in the order written, to
+    /// change: a call's callee and arguments, a block's statements' values.
+    pub fn children_mut(&mut self) -> Vec<&mut Expr> {
+        match &mut self.kind {
+            ExprKind::Int(_)
+            | ExprKind::Float(_)
+            | ExprKind::String(_)
+            | ExprKind::Bool(_)
+            | ExprKind::Name(_)
+            | ExprKind::Break => Vec::new(),
+            ExprKind::Map(entries) => (entries.iter_mut())
+                .flat_map(|(key, value)| [key, value])
+                .collect(),
+            ExprKind::Interpolated(parts) => {
+                parts.iter_mut().filter_map(|p| p.value_mut()).collect()
+            }
+            ExprKind::Field(inner, _)
+            | ExprKind::Unary(_, inner)
+            | ExprKind::Try(inner)
+            | ExprKind::Spawn(inner)
+            | ExprKind::Lambda(_, inner)
+            | ExprKind::Loop(_, inner) => vec![&mut **inner],
+            ExprKind::Call(callee, arguments) => {
+                let mut children = vec![&mut **callee];
+                children.extend(arguments.iter_mut().map(|a| &mut a.value));
+                children
+            }
+            ExprKind::Native(_, arguments) => arguments.iter_mut().map(|a| &mut a.value).collect(),
+            ExprKind::Record(_, fields) => {
+                fields.iter_mut().filter_map(|f| f.value.as_mut()).collect()
+            }
+            ExprKind::With(base, fields) => {
+                let mut children = vec![&mut **base];
+                children.extend(fields.iter_mut().filter_map(|f| f.value.as_mut()));
+                children
+            }
+            ExprKind::List(items) => items.iter_mut().collect(),
+            ExprKind::Binary(_, left, right)
+            | ExprKind::OrElse(left, right)
+            | ExprKind::If(left, right) => vec![&mut **left, &mut **right],
+            ExprKind::Match(subject, arms) => {
+                let mut children = vec![&mut **subject];
+                children.extend(arms.iter_mut().map(|arm| &mut arm.value));
+                children
+            }
+            ExprKind::Block(statements) => (statements.iter_mut())
+                .map(|statement| match statement {
+                    Statement::Let { value, .. }
+                    | Statement::Set(_, value)
+                    | Statement::Expr(value) => value,
+                })
+                .collect(),
+        }
+    }
+
+    /// The expressions directly inside this one, in the order written, a
+    /// block's statements' values included.
+    pub fn children(&self) -> Vec<&Expr> {
+        match &self.kind {
+            ExprKind::Int(_)
+            | ExprKind::Float(_)
+            | ExprKind::String(_)
+            | ExprKind::Bool(_)
+            | ExprKind::Name(_)
+            | ExprKind::Break => Vec::new(),
+            ExprKind::Map(entries) => entries
+                .iter()
+                .flat_map(|(key, value)| [key, value])
+                .collect(),
+            ExprKind::Interpolated(parts) => parts.iter().filter_map(|p| p.value()).collect(),
+            ExprKind::Field(inner, _)
+            | ExprKind::Unary(_, inner)
+            | ExprKind::Try(inner)
+            | ExprKind::Spawn(inner)
+            | ExprKind::Lambda(_, inner)
+            | ExprKind::Loop(_, inner) => vec![&**inner],
+            ExprKind::Call(callee, arguments) => std::iter::once(&**callee)
+                .chain(arguments.iter().map(|a| &a.value))
+                .collect(),
+            ExprKind::Native(_, arguments) => arguments.iter().map(|a| &a.value).collect(),
+            ExprKind::Record(_, fields) => fields.iter().filter_map(|f| f.value.as_ref()).collect(),
+            ExprKind::With(base, fields) => std::iter::once(&**base)
+                .chain(fields.iter().filter_map(|f| f.value.as_ref()))
+                .collect(),
+            ExprKind::List(items) => items.iter().collect(),
+            ExprKind::Binary(_, left, right)
+            | ExprKind::OrElse(left, right)
+            | ExprKind::If(left, right) => vec![&**left, &**right],
+            ExprKind::Match(subject, arms) => std::iter::once(&**subject)
+                .chain(arms.iter().map(|arm| &arm.value))
+                .collect(),
+            ExprKind::Block(statements) => (statements.iter())
+                .map(|statement| match statement {
+                    Statement::Let { value, .. }
+                    | Statement::Set(_, value)
+                    | Statement::Expr(value) => value,
+                })
+                .collect(),
+        }
+    }
+
+    /// A dotted name written as an expression, such as `console.print`,
+    /// as a path, or nothing for any other expression.
+    pub fn as_path(&self) -> Option<Path> {
+        match &self.kind {
+            ExprKind::Name(name) => Some(Path {
+                segments: vec![Identifier {
+                    name: name.clone(),
+                    span: self.span,
+                }],
+            }),
+            ExprKind::Field(receiver, field) => {
+                let mut path = receiver.as_path()?;
+                path.segments.push(field.clone());
+                Some(path)
+            }
+            _ => None,
+        }
+    }
+
     /// The expression as written, for messages and `debug`: `MAX_ENEMIES - 1`,
-    /// `!numbers.is_empty()` or `dose with { mg: 500 }`. Blocks, matches and
+    /// `!numbers.is_empty()` or `{ ..dose, mg: 500 }`. Blocks, matches and
     /// the like are `...`. The
     /// tree keeps no brackets, so they are put back wherever the operators
     /// need them: `n % (2 - 2)`.
@@ -210,7 +327,10 @@ impl Expr {
             }
             ExprKind::Record(path, fields) => format!("{} {}", path.text(), fields_text(fields)),
             ExprKind::With(base, fields) => {
-                format!("{} with {}", base.operand_text(), fields_text(fields))
+                let mut parts = vec![format!("..{}", base.text())];
+                parts.extend(fields.iter().map(field_text));
+
+                format!("{{ {} }}", parts.join(", "))
             }
             ExprKind::Unary(op, inner) => format!("{}{}", op.symbol(), inner.unary_operand_text()),
             ExprKind::Binary(op, left, right) => {
@@ -262,20 +382,23 @@ fn string_text(text: &str) -> String {
     quoted[1..quoted.len() - 1].to_string()
 }
 
-/// The fields of a record or `with`, as written: `{ mg: 250, name }`, or `{}`.
+/// The fields of a struct being made, as written: `{ mg: 250, name }`, or `{}`.
 fn fields_text(fields: &[FieldValue]) -> String {
     if fields.is_empty() {
         return "{}".to_string();
     }
 
-    let fields: Vec<String> = (fields.iter())
-        .map(|field| match &field.value {
-            Some(value) => format!("{}: {}", field.name.name, value.text()),
-            None => field.name.name.clone(),
-        })
-        .collect();
+    let fields: Vec<String> = fields.iter().map(field_text).collect();
 
     format!("{{ {} }}", fields.join(", "))
+}
+
+/// One field as written: `mg: 250`, or `name` on its own.
+fn field_text(field: &FieldValue) -> String {
+    match &field.value {
+        Some(value) => format!("{}: {}", field.name.name, value.text()),
+        None => field.name.name.clone(),
+    }
 }
 
 impl UnaryOp {
@@ -333,17 +456,14 @@ impl BinaryOp {
     }
 }
 
-/// A field of a value, entity, aggregate, error, event, enum variant or adapter.
+/// A field of a struct or enum variant.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Field {
     pub doc: Vec<String>,
     pub name: Identifier,
     pub ty: TypeExpr,
     pub constraints: Vec<ConstraintUse>,
-    /// Whether this field holds its aggregate's or entity's own identity: it is
-    /// of the identity type declared `for` them. Set by analysis, not written.
-    pub is_identity: bool,
-    /// The starting value of an adapter's field: `keys: List<Key> = []`.
+    /// The value it starts with when it's left out: `cancelled: Bool = false`.
     pub value: Option<Expr>,
 }
 
@@ -353,10 +473,9 @@ pub struct Field {
 pub struct Parameter {
     pub name: Identifier,
     pub types: Vec<TypeExpr>,
+    /// Its constraints, whose arguments may read the parameters before it:
+    /// `high: Int & AtLeast(low)`.
     pub constraints: Vec<ConstraintUse>,
-    /// Where a contract line names the parameter again to give it more
-    /// constraints, as `mg` in `mg where Overdose(4000)`, for editors.
-    pub named_in_contract: Vec<Identifier>,
 }
 
 /// Everything read from one source file: the contexts, or parts of
@@ -364,8 +483,7 @@ pub struct Parameter {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct File {
     pub contexts: Vec<ContextDecl>,
-    pub domains: Vec<DomainDecl>,
-    /// Every name written with dots, such as `Std.Time.Date` or
+    /// Every name written with dots, such as `std.time.Date` or
     /// `hero.health`, in the order written, so the contexts a file names in
     /// full can be found without walking its tree.
     pub dotted_names: Vec<Path>,

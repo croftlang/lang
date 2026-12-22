@@ -1,0 +1,13 @@
+module native_screen
+
+import { LAST_X } from screens
+
+@adapter(screens.draw)
+fn draw(x: Int & Range(0, LAST_X), y: Int & Range(0, 191)): Int {
+  native screen_draw(x, y)
+}
+
+@adapter(screens.mark)
+fn mark(x: Int & Range(0, LAST_X)): Int {
+  native screen_mark(x, 2, x + 1)
+}

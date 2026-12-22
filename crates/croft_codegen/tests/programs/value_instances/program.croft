@@ -1,0 +1,14 @@
+module program
+import { Pair, made } from front
+import { swap } from middle
+import { total, counted, secret, nested } from back
+import { print } from std.console
+
+fn run(): Unit {
+  print(total().to_string())
+  print(counted().to_string())
+  print(secret().to_string())
+  print(nested().to_string())
+  let pair: Pair<Int, Int> = swap(made())
+  print(pair.first.to_string())
+}

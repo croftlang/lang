@@ -19,12 +19,12 @@ impl<'a> Generator<'a> {
     pub(crate) fn lower_parameters(
         &self,
         context: &str,
-        aggregate: Option<&str>,
+        service: Option<&str>,
         parameters: &[Parameter],
     ) -> Vec<(String, Type)> {
         let lower = |p: &Parameter| {
             p.types.first().map_or(Type::Unknown, |ty| {
-                self.model.lower_type(context, aggregate, ty)
+                self.model.lower_type(context, service, ty)
             })
         };
 
@@ -157,8 +157,8 @@ impl<'a> Generator<'a> {
         self.declared_result(&signature.context, decl)
     }
 
-    /// `typedef void (*Site_Handler)(const Std_Http_Request *p_request,
-    /// Std_Http_Response *out);`: the C type of a value of a signature, a
+    /// `typedef void (*Site_Handler)(const std_http_Request *p_request,
+    /// std_http_Response *out);`: the C type of a value of a signature, a
     /// pointer to a function written as every function that fits it is.
     pub fn signature_definition(&self, signature: &Resolved) -> String {
         if self.signature_decl(signature).is_none() {

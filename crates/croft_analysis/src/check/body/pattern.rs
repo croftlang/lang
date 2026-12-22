@@ -1,5 +1,6 @@
 //! `match`: arms tried in order, each a variant with a binding or a pattern
-//! for each of its fields, a whole number, or `_` for the rest. Together the
+//! for each of its fields, a struct with patterns for the fields it names
+//! in braces, a whole number, or `_` for the rest. Together the
 //! arms handle every value, and each arm handles something the arms above
 //! it don't. Numbers handle every value of an `Int` only when it has a
 //! `Range` of at most `MOST_NUMBERS` numbers and each of them has an arm.
@@ -25,14 +26,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         let is_int = subject_type == Type::Int;
 
         if !is_int && self.match_variants(&subject_type).is_none() {
-            let message = match &subject_type {
-                Type::Named(named) if self.made_cant_fail(subject, named) => format!(
-                    "can't match on `{subject_type}`, which isn't a `Result`: `{}` has no errors or invariants, so its commands and factories give back the `{}` itself",
-                    named.name, named.name
-                ),
-                _ => format!("can't match on `{subject_type}`"),
-            };
-
+            let message = format!("can't match on `{subject_type}`");
             self.error(message, subject.span);
             return Type::Unknown;
         }
@@ -75,7 +69,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
             let found = self.nested(|body| {
                 for (binding, ty) in bindings {
-                    body.check_hides_field(&binding.name, binding.span, "name in the pattern");
+                    body.check_hides_module_let(&binding.name, binding.span, "name in the pattern");
                     body.bind(&binding.name, ty, false, Some(binding.span));
                 }
 
@@ -274,7 +268,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
         self.note_pattern(ty, written);
 
-        // A variant written in full, as in `Std.Files.FileError.NotFound`,
+        // A variant written in full, as in `std.files.FileError.NotFound`,
         // names a standard context in front that must be there.
         if let Some(message) = self.checker.wrong_context_message(&pattern.path.text()) {
             self.error(message, pattern.path.span());
@@ -295,7 +289,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         };
 
         if let Some(given) = &pattern.fields {
-            return self.named_fields_shape(ty, written, given, &fields, bindings);
+            return self.named_fields_shape(ty, pattern, given, &fields, bindings);
         }
 
         let count = pattern.arguments.len();
@@ -356,18 +350,19 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         Some(Shape::Number(number))
     }
 
-    /// What a pattern that names its variant's fields in braces matches,
+    /// What a pattern that names its struct's fields in braces matches,
     /// `Blocked { reason, at: when }`, adding the names it binds to
-    /// `bindings`. Only an error is made with braces, so only an error's
-    /// pattern takes them, and it names every field or none.
+    /// `bindings`. Only a struct is made with braces, so only a struct's
+    /// pattern takes them, and it names every field unless `..` ends it.
     fn named_fields_shape(
         &mut self,
         ty: &Type,
-        written: &Identifier,
+        pattern: &Pattern,
         given: &[FieldPattern],
         types: &[Type],
         bindings: &mut Vec<(Identifier, Type)>,
     ) -> Option<Shape> {
+        let written = pattern.path.last();
         let (names, error) = self.variant_field_names(ty, &written.name);
 
         let Some(error) = error else {
@@ -440,10 +435,13 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             .map(|(name, _)| name.clone())
             .collect();
 
-        if !given.is_empty() && !left_out.is_empty() {
+        if !pattern.rest && !left_out.is_empty() {
             let message = format!(
-                "this pattern leaves out {}: name every field, or write `{}` on its own",
+                "this pattern leaves out {}: name every field, end it with `..` to skip the \
+                 rest, as in `{} {{ {}, .. }}`, or write `{}` on its own",
                 quote_and(&left_out),
+                written.name,
+                given_names(given, &names),
                 written.name
             );
 
@@ -458,9 +456,17 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
     }
 
     /// The names of the fields of `ty`'s variant `name`, in the order
-    /// they're declared, and the error the variant stands for, when it's one.
+    /// they're declared, and the struct the variant stands for, when it's
+    /// one: an error, or a struct matched on itself.
     fn variant_field_names(&self, ty: &Type, name: &str) -> (Vec<String>, Option<Resolved>) {
         match ty {
+            Type::Named(named) if named.kind == SymbolKind::Value => {
+                let names = (self.checker.fields_of(named).unwrap_or_default().iter())
+                    .map(|field| field.name.name.clone())
+                    .collect();
+
+                (names, Some(named.clone()))
+            }
             Type::Option(_) if name == "Some" => (vec!["value".into()], None),
             Type::Result(..) if name == "Ok" => (vec!["value".into()], None),
             Type::Result(..) if name == "Err" => (vec!["error".into()], None),
@@ -504,8 +510,8 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
     /// Whether `path`, with `front` in front of its variant, names a variant
     /// of `named`, as a value written the same way would. `front` can be
-    /// `named` itself, or an enum or error set whose values `named` holds
-    /// and that has the variant, such as `Room.Error` in an enum that
+    /// `named` itself, or an enum whose values `named` holds
+    /// and that has the variant, such as `MoveError` in an enum that
     /// includes it. Or `path` in full can name the error the variant stands
     /// for, such as `Room.Locked`.
     fn names_variant_of(&self, named: &Resolved, front: &Path, path: &Path) -> bool {
@@ -516,7 +522,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 return true;
             }
 
-            let holds = matches!(found.kind, SymbolKind::Enum | SymbolKind::ErrorSet)
+            let holds = matches!(found.kind, SymbolKind::Enum)
                 && (self.checker).accepts(&Type::Named(named.clone()), &Type::Named(found.clone()))
                 && (self.checker.variants_of(&found).iter()).any(|v| v.name == *written);
 
@@ -617,12 +623,16 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
                 ("Ok".into(), vec![(**value).clone()]),
                 ("Err".into(), vec![(**error).clone()]),
             ]),
-            Type::Named(named)
-                if matches!(
-                    named.kind,
-                    SymbolKind::Enum | SymbolKind::ErrorSet | SymbolKind::Error
-                ) =>
-            {
+            // A struct matches as its one variant, named as it is.
+            Type::Named(named) if self.is_matched_struct(named) => {
+                let scope = self.checker.scope_of(named);
+                let fields = (self.checker.fields_of(named).unwrap_or_default().iter())
+                    .map(|f| self.checker.lower_type(&scope, &f.ty))
+                    .collect();
+
+                Some(vec![(named.name.clone(), fields)])
+            }
+            Type::Named(named) if matches!(named.kind, SymbolKind::Enum | SymbolKind::Error) => {
                 let variants = self.checker.variants_of(named).into_iter().map(|variant| {
                     let fields = variant
                         .fields
@@ -638,6 +648,32 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             _ => None,
         }
     }
+}
+
+impl BodyChecker<'_, '_> {
+    /// Whether `named` is a struct a `match` takes apart by its fields: one
+    /// with fields of its own, not a single-value type.
+    fn is_matched_struct(&self, named: &Resolved) -> bool {
+        if named.kind != SymbolKind::Value {
+            return false;
+        }
+
+        let context = &self.checker.program.contexts[&named.context];
+        let name = named.name.as_str();
+
+        (context.values.iter()).any(|value| value.name.name == name && !value.single)
+    }
+}
+
+/// The fields a pattern names, written as they are, or the first field
+/// when it names none: `requested` in `Overbooked { requested, .. }`.
+fn given_names(given: &[FieldPattern], names: &[String]) -> String {
+    if given.is_empty() {
+        return names.first().cloned().unwrap_or_default();
+    }
+
+    let written: Vec<&str> = given.iter().map(|field| field.name.name.as_str()).collect();
+    written.join(", ")
 }
 
 /// The pattern that matches every variant not handled above it.

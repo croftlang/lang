@@ -1,149 +1,132 @@
-// Std.Files: reading and writing files.
-context Files {
-  export {
-    Files,
-    FileError,
-    File,
-    NotFound,
-    NoRoom,
-    Unreadable,
-    StdioFiles
-  }
+// std.files: reading and writing files.
+module files
 
-  // When there is no file at that path, or, when writing one, no folder to
-  // put it in. If a file cannot be opened due to permissions, it is
-  // `Unreadable` instead.
-  error NotFound
+// When there is no file at that path, or, when writing one, no folder to
+// put it in. If a file cannot be opened due to permissions, it is
+// `Unreadable` instead.
+@export
+error NotFound
 
-  // The disk is full, the file is more than `read` requested, or,
-  // for `size`, more bytes than an `Int` counts.
-  error NoRoom
+// The disk is full, the file is more than `read` requested, or,
+// for `size`, more bytes than an `Int` counts.
+@export
+error NoRoom
 
-  // The machine couldn't read or write it, for any other reason, or the
-  // path is one the adapter can't pass on whole, such as being too long.
-  error Unreadable
+// The machine couldn't read or write it, for any other reason, or the
+// path is one the adapter can't pass on whole, such as being too long.
+@export
+error Unreadable
 
-  enum FileError {
-    include NotFound
-    include NoRoom
-    include Unreadable
-  }
-
-  // A file `Files.open` opened, to read in parts with `Files.read_from`
-  // until `Files.close` lets it go.
-  value File {
-    id: Int
-  }
-
-  port Files {
-    // The whole file, of at most `most` bytes: one any longer fails
-    // with `NoRoom`. `most` must be known when the program is compiled,
-    // since the result keeps room for that many, such as
-    // `Files.read(path, 4096)`.
-    fn read(path: String, most: Int where Range(1, 65535)): Result<Bytes, FileError> where Length(0, most)
-
-    // Up to `length` bytes of the file, from `offset` bytes into it:
-    // fewer when the file ends first, and none when `offset` is at or
-    // past its end. `length` must be known when the program is
-    // compiled, since the result keeps room for that many, such as
-    // `Files.read_part(path, offset, 512)`.
-    fn read_part(path: String, offset: Int where Range(0, 2147483647), length: Int where Range(1, 65535)): Result<Bytes, FileError> where Length(0, length)
-
-    // How many bytes the file holds, however many that is. Fails with
-    // `NoRoom` for one of more than 2147483647 bytes, and `Unreadable`
-    // for a folder or anything else that isn't a file, such as a FIFO,
-    // which it doesn't open.
-    fn size(path: String): Result<Int, FileError>
-
-    // Replaces the file, or makes it. Fails with `NotFound` when the
-    // folder it goes in isn't there.
-    fn write(path: String, data: Bytes): Result<Unit, FileError>
-
-    // Adds to the end of the file, or makes it. Fails with `NotFound`
-    // when the folder it goes in isn't there.
-    fn append(path: String, data: Bytes): Result<Unit, FileError>
-
-    // Whether there is a file at that path, even one the program may
-    // not read. Anything there that isn't a file or a folder, such as a
-    // FIFO, gives `false` without being opened.
-    fn exists(path: String): Bool
-
-    fn remove(path: String): Result<Unit, FileError>
-
-    // The name of everything in the folder, in order, with a `/` on the
-    // end of each folder's name. Fails with `NotFound` when there is no
-    // such folder, and `NoRoom` when there are more names than a
-    // `List<String>` holds or a name is longer than a string.
-    fn list(folder: String): Result<List<String>, FileError>
-
-    // Makes the folder, and each folder it is in that isn't there yet.
-    // A folder that is already there is left as it is.
-    fn make_folder(path: String): Result<Unit, FileError>
-
-    // Copies the file, however large, replacing the copy or making it.
-    // A file copied onto itself is left as it is. Fails with `NotFound`
-    // when there is nothing to copy, or no folder to put the copy in, and
-    // `Unreadable` for a folder, which it doesn't make a copy for.
-    fn copy(from: String, to: String): Result<Unit, FileError>
-
-    // Moves the file to `to`, which may be in another folder on the
-    // same disk. Fails with `NotFound` when there is nothing to move, or
-    // no folder to move it into. Whether a file already at `to` is
-    // replaced depends on the machine: POSIX replaces it, and others,
-    // such as Windows, fail with `Unreadable`.
-    fn rename(from: String, to: String): Result<Unit, FileError>
-
-    // Opens the file to read it in parts with `read_from`, without opening
-    // it again for each part. Fails with `NoRoom` when the adapter has as
-    // many files open as it can keep.
-    fn open(path: String): Result<File, FileError>
-
-    // The next part of the file, of up to `length` bytes: fewer when the
-    // file ends first, and none once it has ended. Fails with `Unreadable`
-    // for a file that's been closed. `length` must be known when the
-    // program is compiled, as for `read_part`.
-    fn read_from(file: File, length: Int where Range(1, 65535)): Result<Bytes, FileError> where Length(0, length)
-
-    // Lets the file go, so another can be opened in its place. A file
-    // that's already closed is left as it is.
-    fn close(file: File): Unit
-  }
-
-  // Files through C89's stdio: fopen, fread, fwrite, fseek, remove and rename. Listing
-  // and making folders needs POSIX's opendir and mkdir, so on a machine
-  // without them, such as an 8-bit one, `list` and `make_folder` fail with
-  // `Unreadable`. On a machine whose C has no POSIX `ENOENT`, it can't
-  // tell a missing file from one it may not open, and fails with
-  // `NotFound` for both. A path is never cut short: one longer than 255 bytes, or
-  // with a NUL byte in it, makes every operation fail with `Unreadable`,
-  // and `exists` give `false`. `write` writes the whole file under the same
-  // name with its last character changed to `~`, or `!` for a name that
-  // already ends in `~`, then renames that over the file, so a write that
-  // fails part way, such as on a full disk, leaves the old file as it was.
-  // On a POSIX machine a file already at that name makes it fail with
-  // `Unreadable` and stays as it was, a symbolic link stays a link to the
-  // file that's written, and the file keeps its permissions. `copy` writes
-  // its copy the same way, so a copy onto the file it copies never empties
-  // it first, and on a POSIX machine it leaves the file as it is when the
-  // copy's path is that file, through any path, link or hard link. Where the
-  // machine has POSIX's stat, it never opens anything that isn't a file,
-  // such as a FIFO or a device, which could wait for ever: `read`,
-  // `read_part`, `size`, `write`, `append` and `copy`, from one or onto
-  // one, fail with `Unreadable` for it, and `write` leaves it as it was.
-  adapter StdioFiles for Files {
-    fn read(path, most) = native croft_files_read(path, most)
-    fn read_part(path, offset, length) = native croft_files_read_part(path, offset, length)
-    fn size(path) = native croft_files_size(path)
-    fn write(path, data) = native croft_files_write(path, data)
-    fn append(path, data) = native croft_files_append(path, data)
-    fn exists(path) = native croft_files_exists(path)
-    fn remove(path) = native croft_files_remove(path)
-    fn list(folder) = native croft_files_list(folder)
-    fn make_folder(path) = native croft_files_make_folder(path)
-    fn copy(from, to) = native croft_files_copy(from, to)
-    fn rename(from, to) = native croft_files_rename(from, to)
-    fn open(path) = native croft_files_open(path)
-    fn read_from(file, length) = native croft_files_read_from(file, length)
-    fn close(file) = native croft_files_close(file)
-  }
+@export
+error FileError {
+  ..NotFound
+  ..NoRoom
+  ..Unreadable
 }
+
+// A file `Files.open` opened, to read in parts with `Files.read_from`
+// until `Files.close` lets it go.
+@export
+struct File {
+  id: Int
+}
+
+// The whole file, of at most `most` bytes: one any longer fails
+// with `NoRoom`. `most` must be known when the program is compiled,
+// since the result keeps room for that many, such as
+// `Files.read(path, 4096)`.
+@export
+@port
+fn read(path: String, most: Int & Range(1, 65535)): Result<Bytes, FileError> & Length(0, most)
+
+// Up to `length` bytes of the file, from `offset` bytes into it:
+// fewer when the file ends first, and none when `offset` is at or
+// past its end. `length` must be known when the program is
+// compiled, since the result keeps room for that many, such as
+// `Files.read_part(path, offset, 512)`.
+@export
+@port
+fn read_part(path: String, offset: Int & Range(0, 2147483647), length: Int & Range(1, 65535)): Result<Bytes, FileError> & Length(0, length)
+
+// How many bytes the file holds, however many that is. Fails with
+// `NoRoom` for one of more than 2147483647 bytes, and `Unreadable`
+// for a folder or anything else that isn't a file, such as a FIFO,
+// which it doesn't open.
+@export
+@port
+fn size(path: String): Result<Int, FileError>
+
+// Replaces the file, or makes it. Fails with `NotFound` when the
+// folder it goes in isn't there.
+@export
+@port
+fn write(path: String, data: Bytes): Result<Unit, FileError>
+
+// Adds to the end of the file, or makes it. Fails with `NotFound`
+// when the folder it goes in isn't there.
+@export
+@port
+fn append(path: String, data: Bytes): Result<Unit, FileError>
+
+// Whether there is a file at that path, even one the program may
+// not read. Anything there that isn't a file or a folder, such as a
+// FIFO, gives `false` without being opened.
+@export
+@port
+fn exists(path: String): Bool
+
+@export
+@port
+fn remove(path: String): Result<Unit, FileError>
+
+// The name of everything in the folder, in order, with a `/` on the
+// end of each folder's name. Fails with `NotFound` when there is no
+// such folder, and `NoRoom` when there are more than 16 names or a name
+// is longer than 32 characters.
+@export
+@port
+fn list(folder: String): Result<List<String & Length(0, 32)> & Length(0, 16), FileError>
+
+// Makes the folder, and each folder it is in that isn't there yet.
+// A folder that is already there is left as it is.
+@export
+@port
+fn make_folder(path: String): Result<Unit, FileError>
+
+// Copies the file, however large, replacing the copy or making it.
+// A file copied onto itself is left as it is. Fails with `NotFound`
+// when there is nothing to copy, or no folder to put the copy in, and
+// `Unreadable` for a folder, which it doesn't make a copy for.
+@export
+@port
+fn copy(from: String, to: String): Result<Unit, FileError>
+
+// Moves the file to `to`, which may be in another folder on the
+// same disk. Fails with `NotFound` when there is nothing to move, or
+// no folder to move it into. Whether a file already at `to` is
+// replaced depends on the machine: POSIX replaces it, and others,
+// such as Windows, fail with `Unreadable`.
+@export
+@port
+fn rename(from: String, to: String): Result<Unit, FileError>
+
+// Opens the file to read it in parts with `read_from`, without opening
+// it again for each part. Fails with `NoRoom` when the adapter has as
+// many files open as it can keep.
+@export
+@port
+fn open(path: String): Result<File, FileError>
+
+// The next part of the file, of up to `length` bytes: fewer when the
+// file ends first, and none once it has ended. Fails with `Unreadable`
+// for a file that's been closed. `length` must be known when the
+// program is compiled, as for `read_part`.
+@export
+@port
+fn read_from(file: File, length: Int & Range(1, 65535)): Result<Bytes, FileError> & Length(0, length)
+
+// Lets the file go, so another can be opened in its place. A file
+// that's already closed is left as it is.
+@export
+@port
+fn close(file: File): Unit

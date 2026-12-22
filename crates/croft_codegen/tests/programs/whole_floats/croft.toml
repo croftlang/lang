@@ -2,4 +2,4 @@
 name = "whole_floats"
 
 [target.test]
-main = "Check.run"
+main = "floats.run"

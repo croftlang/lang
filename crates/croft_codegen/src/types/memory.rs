@@ -7,7 +7,6 @@ use croft_analysis::symbols::SymbolKind;
 use croft_analysis::types::Resolved;
 use croft_analysis::Type;
 
-use super::width::int_width;
 use crate::Generator;
 
 /// How a C type sits in memory: the bytes it takes, padding included, and
@@ -121,23 +120,6 @@ impl<'a> Generator<'a> {
         Some(Layout::array(self.scalar(entry), index.slots))
     }
 
-    /// How `croft_event` sits in memory, as `event_definition` writes it:
-    /// its kind, its aggregate's kind and key, whether it's kept, and room
-    /// for the largest event.
-    fn event_layout(&self) -> Layout {
-        let events = (self.model.all(SymbolKind::Event).into_iter())
-            .map(|event| self.memory_layout(&Type::Named(event)))
-            .chain([self.scalar(1)]);
-
-        self.record([
-            self.scalar(2),
-            self.scalar(2),
-            self.scalar(4),
-            self.scalar(1),
-            self.union(events),
-        ])
-    }
-
     /// The layout of a C type the generated code uses by name, such as
     /// `croft_u16` or `croft_text_40`, without the program's own types.
     pub fn c_layout(&self, c_type: &str) -> Option<Layout> {
@@ -242,19 +224,6 @@ impl<'a> Generator<'a> {
                 self.errors_layout(&all)
             }
             Type::Named(named) => match named.kind {
-                SymbolKind::Identity => {
-                    let scope = &self.program.contexts[&named.context];
-                    let identity = scope.identities.iter().find(|i| i.name.name == named.name);
-                    let constraints = identity.map_or(&[][..], |i| &i.constraints[..]);
-
-                    self.c_layout(int_width(
-                        self.program,
-                        &self.model,
-                        &named.context,
-                        constraints,
-                    ))
-                    .unwrap_or_else(|| self.scalar(4))
-                }
                 SymbolKind::Enum if self.is_plain_enum(named) => self.scalar(1),
                 SymbolKind::Enum => {
                     let cases: Vec<Layout> = (self.variants(named).into_iter())
@@ -289,14 +258,11 @@ impl<'a> Generator<'a> {
                 self.scalar(self.sizes.pointer_size),
                 self.scalar(self.sizes.pointer_size),
             ]),
-            Type::Port(_) | Type::Repository(_) | Type::Channel(_) | Type::Unknown => {
-                self.scalar(1)
-            }
+            Type::Port(_) | Type::Channel(_) | Type::Unknown => self.scalar(1),
         }
     }
 
-    /// The bytes a value of `owner`, a value, entity, aggregate, event or
-    /// enum, would take with its field `field`, of variant `variant` for an
+    /// The bytes a value of `owner`, a value or enum, would take with its field `field`, of variant `variant` for an
     /// enum, laid out as `layout`: what a size hint on the field leaves.
     pub(crate) fn resized(
         &self,
@@ -361,10 +327,6 @@ impl<'a> Generator<'a> {
     pub fn c_type_layout(&self, c_type: &str) -> Option<Layout> {
         if let Some(layout) = self.c_layout(c_type) {
             return Some(layout);
-        }
-
-        if c_type == "croft_event" {
-            return Some(self.event_layout());
         }
 
         let used = self.used_types.borrow().0.clone();

@@ -1,6 +1,6 @@
 //! Channel declarations: what a channel holds, and how many at once.
 
-use croft_syntax::ast::ChannelDecl;
+use croft_syntax::ast::{ChannelDecl, TypeExpr};
 
 use super::evaluate::Bindings;
 use super::known::Known;
@@ -12,22 +12,15 @@ use crate::types::{Resolved, Type};
 const MOST_HELD: i128 = 65535;
 
 impl<'a> Checker<'a> {
-    /// A channel holds a type the program declares, never an aggregate, and
-    /// says with one `Length` how many it holds at once, a number known when
-    /// the program is compiled. That number is kept for code generation.
+    /// A channel names its message type in brackets, `Channel<Order>`, and
+    /// says with one `Length` how many messages it holds at once, a number
+    /// known when the program is compiled. That number is kept for code
+    /// generation.
     pub(super) fn check_channel(&mut self, scope: &Scope<'a>, channel: &ChannelDecl) {
         self.check_type(scope, &channel.item, false);
+        self.check_argument_constraint(scope, &channel.item, false);
 
         let item = self.lower_type(scope, &channel.item);
-
-        if let Some(aggregate) = item.named(&[SymbolKind::Aggregate]) {
-            let message = format!(
-                "channel `{}` can't hold `{}`, an aggregate, which stays in its repository: send its identity instead",
-                channel.name.name, aggregate.name
-            );
-            self.error(message, channel.item.path.span());
-            return;
-        }
 
         if let Some(holds) = self.holds_signature(&item) {
             let message = format!(
@@ -43,9 +36,9 @@ impl<'a> Checker<'a> {
         }
 
         let how_many = format!(
-            "a channel says how many values it holds with one `Length`, as in `channel {}: {} where Length(0, 8)`",
+            "a channel says how many messages it holds with one `Length`, as in `channel {}: Channel<{}> & Length(0, 8)`",
             channel.name.name,
-            channel.item.text()
+            message_text(&channel.item)
         );
 
         let [length] = channel.constraints.as_slice() else {
@@ -71,7 +64,7 @@ impl<'a> Checker<'a> {
 
         if !(1..=MOST_HELD).contains(&units) {
             let message = format!(
-                "`{}` lets channel `{}` hold {units} values, but a channel holds from 1 to {MOST_HELD}",
+                "`{}` lets channel `{}` hold {units} messages, but a channel holds from 1 to {MOST_HELD}",
                 length.text(),
                 channel.name.name
             );
@@ -87,4 +80,12 @@ impl<'a> Checker<'a> {
 
         self.facts.channels.insert(found, units as u16);
     }
+}
+
+/// The message type as written, with its own constraints: `String &
+/// Length(0, 32)`.
+pub(super) fn message_text(item: &TypeExpr) -> String {
+    let constraints = item.constraints.iter().map(|c| format!(" & {}", c.text()));
+
+    format!("{}{}", item.text(), constraints.collect::<String>())
 }

@@ -1,25 +1,21 @@
-//! A standard context written wrongly, such as `Std.Tiem` for `Std.Time`:
-//! the error says there's no such standard context and suggests the closest
+//! A standard module written wrongly, such as `std.tiem` for `std.time`:
+//! the error says there's no such standard module and suggests the closest
 //! one, or lists them all when none is close.
 
 use super::{assert_error, check_files};
 
-/// A program whose context `Shop` has `items` in it, and a domain that runs it.
+/// A program whose context `Shop` has `items` in it, and a `Program` context that runs it.
 fn program(items: &str) -> Vec<String> {
+    let items = items.replacen("fn count", "@export fn count", 1);
     let shop = format!(
-        "context Shop {{\n\
-         export {{ count }}\n\
+        "module shop\n\
          {items}\n\
-         }}"
+         "
     );
 
-    let domain = "domain Program {\n\
-         contexts { Shop }\n\
-         import { count } from Shop\n\
-         calls { Console }\n\
-     } = Console.print(count().to_string())";
+    let main = "module program\nimport { count } from shop\nimport { print } from std.console\n@io\nfn run(): Unit { print(count().to_string()) } \n";
 
-    check_files(&[&shop, domain]).err().unwrap_or_default()
+    check_files(&[&shop, main]).err().unwrap_or_default()
 }
 
 /// The one error checking `items` in `Shop` reports.
@@ -30,133 +26,127 @@ fn assert_program_error(items: &str, expected: &str) {
 #[test]
 fn suggests_the_standard_context_a_misspelt_type_meant() {
     assert_program_error(
-        "fn count(): Int = {\n\
-             let day: Option<Std.Tiem.Date> = None\n\
+        "fn count(): Int {\n\
+             let day: Option<std.tiem.Date> = None\n\
              1\n\
          }",
-        "there's no standard context `Std.Tiem`; did you mean `Std.Time`?",
+        "there's no standard module `std.tiem`; did you mean `std.time`?",
     );
 }
 
 #[test]
 fn suggests_the_standard_context_a_misspelt_built_in_type_meant() {
     assert_error(
-        "context Shop {\n fn f(prices: Std.Colections.Map<String, Int>): Int = prices.length()\n}",
-        "there's no standard context `Std.Colections`; did you mean `Std.Collections`?",
+        "module shop\nfn f(prices: std.colections.Map<String, Int>): Int { prices.length() }\n",
+        "there's no standard module `std.colections`; did you mean `std.collections`?",
     );
 }
 
 #[test]
 fn suggests_the_standard_context_written_in_the_wrong_case() {
     assert_error(
-        "context Shop {\n fn f(day: Std.time.Date): Int = 0\n}",
-        "there's no standard context `Std.time`; did you mean `Std.Time`?",
+        "module shop\nfn f(day: Std.Time.Date): Int { 0 }\n",
+        "standard modules are written in lowercase now: `std.time`",
     );
 }
 
 #[test]
 fn lists_the_standard_contexts_when_none_is_close() {
     assert_error(
-        "context Shop {\n fn f(day: Std.Calendar.Date): Int = 0\n}",
-        "there's no standard context `Std.Calendar`; the standard contexts are \
-         `Std.Collections`, `Std.Console`, `Std.Encoding`, `Std.Files`, `Std.Http`, \
-         `Std.Numbers`, `Std.Random`, `Std.Storage`, `Std.Text` and `Std.Time`",
+        "module shop\nfn f(day: std.calendar.Date): Int { 0 }\n",
+        "there's no standard module `std.calendar`; the standard modules are \
+         `std.collections`, `std.console`, `std.curl_http`, `std.encoding`, `std.files`, \
+         `std.http`, `std.numbers`, `std.random`, `std.seeded_random`, `std.socket_server`, \
+         `std.stdio_files`, `std.system_clock`, `std.system_random`, `std.text` and `std.time`",
     );
 }
 
 #[test]
 fn suggests_the_standard_context_of_a_misspelt_function() {
     assert_program_error(
-        "fn count(): Int = Std.Tiem.days_between(\n\
-             Std.Time.Date { year: 2024, month: 1, day: 1 },\n\
-             Std.Time.Date { year: 2024, month: 1, day: 3 }\n\
-         )",
-        "there's no standard context `Std.Tiem`; did you mean `Std.Time`?",
+        "fn count(): Int {\n  std.tiem.days_between(\n\
+               std.time.Date { year: 2024, month: 1, day: 1 },\n\
+               std.time.Date { year: 2024, month: 1, day: 3 }\n\
+           )\n}",
+        "there's no standard module `std.tiem`; did you mean `std.time`?",
     );
 }
 
 #[test]
 fn suggests_the_standard_context_of_a_misspelt_variant() {
     assert_program_error(
-        "fn lookup(): Result<Int, Std.Files.FileError> = Err(Std.Fiels.FileError.NotFound)\n\
-         fn count(): Int = 1",
-        "there's no standard context `Std.Fiels`; did you mean `Std.Files`?",
+        "fn lookup(): Result<Int, std.files.FileError> { Err(std.fiels.FileError.NotFound) }\n\
+         fn count(): Int { 1 }",
+        "there's no standard module `std.fiels`; did you mean `std.files`?",
     );
 }
 
 #[test]
 fn suggests_the_standard_context_of_a_misspelt_error_written_without_its_enum() {
     assert_program_error(
-        "fn lookup(): Result<Int, Std.Files.FileError> = Err(Std.Fiels.NotFound)\n\
-         fn count(): Int = 1",
-        "there's no standard context `Std.Fiels`; did you mean `Std.Files`?",
+        "fn lookup(): Result<Int, std.files.FileError> { Err(std.fiels.NotFound) }\n\
+         fn count(): Int { 1 }",
+        "there's no standard module `std.fiels`; did you mean `std.files`?",
     );
 }
 
 #[test]
 fn suggests_the_standard_context_of_a_misspelt_variant_with_fields() {
     assert_program_error(
-        "fn count(): Int = {\n\
-             let day = Std.Tiem.Date { year: 2024, month: 1, day: 1 }\n\
+        "fn count(): Int {\n\
+             let day = std.tiem.Date { year: 2024, month: 1, day: 1 }\n\
              1\n\
          }",
-        "there's no standard context `Std.Tiem`; did you mean `Std.Time`?",
+        "there's no standard module `std.tiem`; did you mean `std.time`?",
     );
 }
 
 #[test]
 fn suggests_the_standard_context_a_context_imports_from() {
     assert_program_error(
-        "import { Date } from Std.Tiem\n fn count(): Int = 1",
-        "there's no standard context `Std.Tiem`; did you mean `Std.Time`?",
+        "import { Date } from std.tiem\n fn count(): Int { 1 }",
+        "there's no standard module `std.tiem`; did you mean `std.time`?",
     );
 }
 
 #[test]
 fn suggests_the_built_in_standard_context_the_domain_imports_from() {
-    let shop = "context Shop {\n export { count }\n fn count(): Int = 1\n}";
+    let shop = "module shop\n@export fn count(): Int { 1 }\n";
 
-    let domain = "domain Program {\n\
-         contexts { Shop }\n\
-         import { count } from Shop\n\
-         import { trim } from Std.Txt\n\
-         calls { Console }\n\
-     } = Console.print(count().to_string())";
+    let main = "module program\nimport { count } from shop\nimport { trim } from std.txt\nimport { print } from std.console\n@io\nfn run(): Unit { print(count().to_string()) } \n";
 
     assert_eq!(
-        check_files(&[shop, domain]).err().unwrap_or_default(),
-        vec!["there's no standard context `Std.Txt`; did you mean `Std.Text`?".to_string()]
+        check_files(&[shop, main]).err().unwrap_or_default(),
+        vec!["there's no standard module `std.txt`; did you mean `std.text`?".to_string()]
     );
 }
 
 #[test]
 fn keeps_naming_a_missing_type_in_a_standard_context_that_exists() {
     assert_error(
-        "context Shop {\n fn f(day: Std.Time.Datee): Int = 0\n}",
-        "`Std.Time` has no type `Datee`; it has `Date` and `Time`",
+        "module shop\nfn f(day: std.time.Datee): Int { 0 }\n",
+        "`std.time` has no type `Datee`; it has `Date` and `Time`",
     );
 }
 
 #[test]
 fn suggests_the_standard_context_of_a_misspelt_variant_in_a_match_arm() {
     assert_program_error(
-        "fn label(error: Std.Files.FileError): Int = match error {\n\
-             Std.Fiels.FileError.NotFound -> 1\n\
-             _ -> 2\n\
+        "fn label(error: std.files.FileError): Int {\n  match error {\n\
+               std.fiels.FileError.NotFound -> 1\n\
+               _ -> 2\n  }\n\
          }\n\
-         fn count(): Int = 1",
-        "there's no standard context `Std.Fiels`; did you mean `Std.Files`?",
+         fn count(): Int { 1 }",
+        "there's no standard module `std.fiels`; did you mean `std.files`?",
     );
 }
 
 #[test]
-fn suggests_the_standard_context_a_service_calls_a_port_from() {
+fn suggests_the_standard_context_a_port_call_is_written_with() {
     assert_program_error(
-        "fn count(): Int = 1\n\
-         service Now { fn run(): Int {\n\
-             calls { Clock } from Std.Tiem\n\
-         } = 1 }",
-        "there's no standard context `Std.Tiem`; did you mean `Std.Time`?",
+        "fn count(): Int { 1 }\n\
+         @io\nfn tick(): Int { std.tiem.elapsed() }",
+        "there's no standard module `std.tiem`; did you mean `std.time`?",
     );
 }
 
@@ -164,13 +154,13 @@ fn suggests_the_standard_context_a_service_calls_a_port_from() {
 #[test]
 fn suggests_the_standard_context_of_a_misspelt_variant_inside_err() {
     assert_program_error(
-        "fn open(): Result<Int, Std.Files.FileError> = 1\n\
-         fn label(): Int = match open() {\n\
-             Ok(n) -> n\n\
-             Err(Std.Fiels.FileError.NotFound) -> 1\n\
-             Err(other) -> 2\n\
+        "fn open(): Result<Int, std.files.FileError> { 1 }\n\
+         fn label(): Int {\n  match open() {\n\
+               Ok(n) -> n\n\
+               Err(std.fiels.FileError.NotFound) -> 1\n\
+               Err(other) -> 2\n  }\n\
          }\n\
-         fn count(): Int = 1",
-        "there's no standard context `Std.Fiels`; did you mean `Std.Files`?",
+         fn count(): Int { 1 }",
+        "there's no standard module `std.fiels`; did you mean `std.files`?",
     );
 }

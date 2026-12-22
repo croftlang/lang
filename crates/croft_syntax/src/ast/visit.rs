@@ -1,5 +1,5 @@
 //! Walking every constraint use in a file, wherever it's written: on a
-//! field, parameter, result or identity, on a type argument in any of their
+//! field, parameter or result, on a type argument in any of their
 //! types, after `invariant`, and on a `let` or loop counter inside any body.
 
 use super::{
@@ -8,7 +8,7 @@ use super::{
 };
 
 /// Calls `each` with every constraint use in `file` and the name of the
-/// context or domain it's written in.
+/// context it's written in.
 pub fn each_constraint_use(file: &mut File, each: &mut dyn FnMut(&str, &mut ConstraintUse)) {
     use super::ContextItem;
 
@@ -23,77 +23,24 @@ pub fn each_constraint_use(file: &mut File, each: &mut dyn FnMut(&str, &mut Cons
                     in_fields(&mut value.fields, &mut each);
                     in_invariants(&mut value.invariants, &mut each);
                 }
+                ContextItem::Error(error) => in_fields(&mut error.fields, &mut each),
                 ContextItem::Enum(enum_decl) => {
                     for variant in &mut enum_decl.variants {
                         in_fields(&mut variant.fields, &mut each);
                     }
                 }
-                ContextItem::Error(error) => in_fields(&mut error.fields, &mut each),
                 ContextItem::Const(constant) => in_expr(&mut constant.value, &mut each),
-                ContextItem::Identity(identity) => {
-                    identity.constraints.iter_mut().for_each(&mut each);
-                }
                 ContextItem::Signature(signature) => in_function(signature, &mut each),
                 ContextItem::Constraint(constraint) => {
                     in_parameters(&mut constraint.parameters, &mut each);
                     in_expr(&mut constraint.body, &mut each);
                 }
-                ContextItem::Aggregate(aggregate) => {
-                    in_fields(&mut aggregate.fields, &mut each);
-                    in_invariants(&mut aggregate.invariants, &mut each);
-
-                    for entity in &mut aggregate.entities {
-                        in_fields(&mut entity.fields, &mut each);
-                        in_invariants(&mut entity.invariants, &mut each);
-                    }
-
-                    for record in (aggregate.errors.iter_mut()).chain(&mut aggregate.events) {
-                        in_fields(&mut record.fields, &mut each);
-                    }
-
-                    let functions = aggregate.commands.iter_mut();
-                    for function in functions.chain(&mut aggregate.factories) {
-                        in_function(function, &mut each);
-                    }
-                }
                 ContextItem::Function(function) => in_function(function, &mut each),
-                ContextItem::Service(service) => {
-                    for operation in &mut service.operations {
-                        in_function(operation, &mut each);
-                    }
-
-                    for signature in &mut service.signatures {
-                        in_function(signature, &mut each);
-                    }
-                }
-                ContextItem::Policy(policy) => in_expr(&mut policy.body, &mut each),
-                ContextItem::Port(port) => {
-                    for operation in &mut port.operations {
-                        in_function(operation, &mut each);
-                    }
-                }
-                ContextItem::Adapter(adapter) => {
-                    in_fields(&mut adapter.fields, &mut each);
-
-                    for operation in &mut adapter.operations {
-                        in_function(operation, &mut each);
-                    }
-                }
-                ContextItem::Repository(repository) => {
-                    for operation in repository.operations.iter_mut().flatten() {
-                        in_function(operation, &mut each);
-                    }
-                }
                 ContextItem::Channel(channel) => {
                     channel.constraints.iter_mut().for_each(&mut each);
                 }
             }
         }
-    }
-
-    for domain in &mut file.domains {
-        let name = domain.name.name.clone();
-        in_expr(&mut domain.body, &mut |constraint| each(&name, constraint));
     }
 }
 
@@ -128,19 +75,17 @@ fn in_parameters(parameters: &mut [Parameter], each: &mut dyn FnMut(&mut Constra
     }
 }
 
-/// The constraint on each type argument in `ty`, however deep:
-/// `Length(0, 8)` in `List<String where Length(0, 8)>`.
+/// The constraints on each type argument in `ty`, however deep:
+/// `Length(0, 8)` in `List<String & Length(0, 8)>`.
 fn in_type(ty: &mut TypeExpr, each: &mut dyn FnMut(&mut ConstraintUse)) {
     for argument in &mut ty.arguments {
-        if let Some(constraint) = &mut argument.constraint {
-            each(constraint);
-        }
+        argument.constraints.iter_mut().for_each(&mut *each);
 
         in_type(argument, each);
     }
 }
 
-/// A function's parameters, result, contract lines and body.
+/// A function's parameters, result and body.
 fn in_function(function: &mut FunctionDecl, each: &mut dyn FnMut(&mut ConstraintUse)) {
     if let Some(parameters) = &mut function.parameters {
         in_parameters(parameters, each);
@@ -150,10 +95,6 @@ fn in_function(function: &mut FunctionDecl, each: &mut dyn FnMut(&mut Constraint
 
     if let Some(ty) = &mut function.return_type {
         in_type(ty, each);
-    }
-
-    for line in &mut function.preconditions {
-        in_expr(line, each);
     }
 
     if let Some(body) = &mut function.body {
@@ -193,7 +134,7 @@ fn in_expr(value: &mut Expr, each: &mut dyn FnMut(&mut ConstraintUse)) {
                 in_expr(&mut argument.value, each);
             }
         }
-        ExprKind::Record(_, fields) | ExprKind::Emit(_, fields) => {
+        ExprKind::Record(_, fields) => {
             for value in fields.iter_mut().filter_map(|field| field.value.as_mut()) {
                 in_expr(value, each);
             }
@@ -254,13 +195,6 @@ fn in_expr(value: &mut Expr, each: &mut dyn FnMut(&mut ConstraintUse)) {
                     }
                     Statement::Set(_, value) | Statement::Expr(value) => in_expr(value, each),
                 }
-            }
-        }
-        ExprKind::Issue(issue) => {
-            in_expr(&mut issue.target, each);
-
-            for argument in &mut issue.arguments {
-                in_expr(&mut argument.value, each);
             }
         }
     }

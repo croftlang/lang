@@ -1,18 +1,18 @@
-//! The contexts of the packages a program uses, read with the program's own.
+//! The modules of the packages a program uses, read with the program's own.
 //!
-//! A package's files name its contexts plainly, as `context Pricing`, and
-//! import from each other by those names. The program imports them with the
-//! package's prefix in front, as `Money.Pricing`. So before checking, each
-//! package context is renamed with its prefix, and each `import ... from`
-//! and `calls ... from` in a package that names another context of the same
-//! package gets the prefix too. A name written in full inside a package,
-//! such as `Rates.Rate`, is found through its context's package when it's
-//! checked (`Checker::split_context`).
+//! A package's files name its modules plainly, as `module pricing`, and
+//! import from each other by those names. Its root module, its files
+//! without a header line, goes by the package's name, `money`. The program
+//! imports the others with that name in front, as `money.pricing`. So
+//! before checking, each package module is renamed with its prefix, and
+//! each `import ... from` and `calls ... from` in a package that names
+//! another module of the same package gets the prefix too. A name written
+//! in full inside a package, such as `rates.Rate`, is found through its
+//! module's package when it's checked (`Checker::split_context`).
 //!
-//! Only the package contexts the program reaches are kept: those its own
+//! Only the package modules the program reaches are kept: those its own
 //! files import from, call ports from or name in full, those holding an
-//! adapter `croft.toml` binds, and whatever those reach in turn. A package's
-//! `domain` is never read.
+//! adapter `croft.toml` binds, and whatever those reach in turn.
 //!
 //! A package can use packages of its own. The program and each package may
 //! only use the packages their own croft.toml lists: one a package reaches
@@ -24,11 +24,38 @@ use std::collections::{BTreeSet, HashMap};
 use croft_syntax::ast::{ContextItem, File, FunctionDecl, Identifier, Path};
 use croft_syntax::{Diagnostic, Span};
 
+use crate::manifest::{package_prefix, Manifest, DEFAULT_MANIFEST_SOURCE};
 use crate::standard::STANDARD_PREFIX;
+
+/// The root module's name when there's no croft.toml to name it after.
+pub const DEFAULT_ROOT_MODULE: &str = "main";
+
+/// The name of the program's root module, the one its files without a
+/// header line are part of: its package's name, or `main` when it has no
+/// croft.toml.
+pub fn root_module(manifest: Option<&Manifest>) -> String {
+    (manifest.filter(|manifest| manifest.name.span.source != DEFAULT_MANIFEST_SOURCE))
+        .and_then(|manifest| package_prefix(&manifest.name.name))
+        .unwrap_or_else(|| DEFAULT_ROOT_MODULE.to_string())
+}
+
+/// Names the module of each file without a header line: the package's
+/// root module for a package's files, and `root` for the program's own.
+pub fn name_root_modules(files: &mut [File], root: &str) {
+    for file in files.iter_mut() {
+        let name = file.package.clone().unwrap_or_else(|| root.to_string());
+
+        for module in &mut file.contexts {
+            if module.name.name.is_empty() {
+                module.name.name = name.clone();
+            }
+        }
+    }
+}
 
 /// Renames the package contexts in `files` with their packages' prefixes,
 /// drops the package contexts the program doesn't reach, and reports a
-/// context that takes a package's prefix, or `Std`, as its name, and a
+/// context that takes a package's prefix, or `std`, as its name, and a
 /// package used by a file whose croft.toml doesn't list it. `bound` holds
 /// the adapters `croft.toml` binds.
 pub fn add_package_contexts(files: &mut Vec<File>, bound: &[String]) -> Vec<Diagnostic> {
@@ -56,15 +83,15 @@ pub fn add_package_contexts(files: &mut Vec<File>, bound: &[String]) -> Vec<Diag
             continue;
         };
 
-        file.domains.clear();
-
         let mine = &own[&prefix];
 
         for context in &mut file.contexts {
-            context.name.name = format!("{prefix}.{}", context.name.name);
+            context.name.name = prefixed(&prefix, &context.name.name);
 
             for from in froms(&mut context.items) {
-                if mine.contains(&from.text()) {
+                let text = from.text();
+
+                if mine.contains(&text) && text != prefix {
                     from.segments.insert(0, in_front(&prefix, from));
                 }
             }
@@ -83,27 +110,37 @@ pub fn add_package_contexts(files: &mut Vec<File>, bound: &[String]) -> Vec<Diag
     errors
 }
 
-/// A context named like a package's prefix, or `Std`: `Money.Pricing`
-/// would then name both a package's context and something inside the
-/// other `Money`, and their C names could clash. This holds in packages
-/// too, for every package the program uses.
-fn clashing_names(files: &[File], own: &HashMap<String, BTreeSet<String>>) -> Vec<Diagnostic> {
-    let contexts = files.iter().flat_map(|file| &file.contexts);
+/// The full name of the package module `name`: the package's own name for
+/// its root module, `money`, and `money.pricing` for another.
+fn prefixed(prefix: &str, name: &str) -> String {
+    if name == prefix {
+        return name.to_string();
+    }
 
+    format!("{prefix}.{name}")
+}
+
+/// A module named like a package, or `std`: `money.pricing` would then
+/// name both a package's module and something inside the other `money`,
+/// and their C names could clash. This holds in packages too, for every
+/// package the program uses. A package's own root module has its name.
+fn clashing_names(files: &[File], own: &HashMap<String, BTreeSet<String>>) -> Vec<Diagnostic> {
     let mut errors = Vec::new();
 
-    for context in contexts {
-        let name = &context.name.name;
+    for file in files {
+        for context in &file.contexts {
+            let name = &context.name.name;
 
-        let message = if name == STANDARD_PREFIX {
-            format!("a context can't be called `{name}`, because the standard contexts are imported by that name")
-        } else if own.contains_key(name) {
-            format!("a context can't be called `{name}`, because the program uses a package by that name")
-        } else {
-            continue;
-        };
+            let message = if name == STANDARD_PREFIX {
+                format!("a module can't be called `{name}`, because the standard modules are imported by that name")
+            } else if own.contains_key(name) && file.package.as_deref() != Some(name) {
+                format!("a module can't be called `{name}`, because the program uses a package by that name")
+            } else {
+                continue;
+            };
 
-        errors.push(Diagnostic::new(message, context.name.span));
+            errors.push(Diagnostic::new(message, context.name.span));
+        }
     }
 
     errors
@@ -167,7 +204,7 @@ fn reached(
     bound: &[String],
 ) -> BTreeSet<String> {
     let every: BTreeSet<String> = (own.iter())
-        .flat_map(|(prefix, names)| names.iter().map(move |name| format!("{prefix}.{name}")))
+        .flat_map(|(prefix, names)| names.iter().map(move |name| prefixed(prefix, name)))
         .collect();
 
     // The package context a name written in full starts with, if any.
@@ -189,13 +226,7 @@ fn reached(
     // standard adapter does.
     for file in files.iter().filter(|file| file.package.is_some()) {
         for context in &file.contexts {
-            let binds = (context.items.iter()).any(|item| match item {
-                ContextItem::Adapter(adapter) => bound.iter().any(|name| {
-                    *name == adapter.name.name
-                        || *name == format!("{}.{}", context.name.name, adapter.name.name)
-                }),
-                _ => false,
-            });
+            let binds = bound.contains(&context.name.name);
 
             if binds {
                 waiting.push(context.name.name.clone());
@@ -230,7 +261,7 @@ fn reached(
 }
 
 /// Every name in `file` that can lead to another context: what it imports
-/// from, calls ports from, names in full, and its domain's context map.
+/// from, calls ports from and names in full.
 fn named(file: &File) -> Vec<String> {
     named_where(file)
         .into_iter()
@@ -253,22 +284,6 @@ fn named_where(file: &File) -> Vec<(String, Span)> {
 
     names.extend(file.dotted_names.iter().map(written));
 
-    for domain in &file.domains {
-        let calls = domain
-            .calls
-            .iter()
-            .filter_map(|called| called.from.as_ref());
-
-        names.extend(domain.imports.iter().map(|import| written(&import.from)));
-        names.extend(calls.map(written));
-        names.extend(
-            domain
-                .contexts
-                .iter()
-                .map(|context| (context.name.clone(), context.span)),
-        );
-    }
-
     names
 }
 
@@ -280,19 +295,6 @@ fn froms(items: &mut [ContextItem]) -> Vec<&mut Path> {
         match item {
             ContextItem::Import(import) => found.push(&mut import.from),
             ContextItem::Function(function) => found.extend(called_from(function)),
-            ContextItem::Service(service) => {
-                let shared = service.calls.iter_mut().filter_map(|c| c.from.as_mut());
-                found.extend(shared);
-
-                for operation in &mut service.operations {
-                    found.extend(called_from(operation));
-                }
-            }
-            ContextItem::Adapter(adapter) => {
-                for operation in &mut adapter.operations {
-                    found.extend(called_from(operation));
-                }
-            }
             _ => {}
         }
     }

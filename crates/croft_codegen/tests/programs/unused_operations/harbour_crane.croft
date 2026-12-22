@@ -1,0 +1,16 @@
+module harbour_crane
+
+import { AtMost } from std.numbers
+
+let mut lifted: Int & Range(0, 400) = 0
+
+@adapter(docks.lift)
+fn lift(weight: Int & Range(1, 40)): Int {
+  lifted = lifted + weight
+  lifted
+}
+
+@adapter(docks.lower)
+fn lower(weight: Int & Range(1, 40), height: Int & Range(0, 9) & AtMost(weight - 1)): Int {
+  weight - height
+}

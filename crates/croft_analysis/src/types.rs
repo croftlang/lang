@@ -53,14 +53,13 @@ pub enum Type {
     Set(Box<Type>),
     Option(Box<Type>),
     Result(Box<Type>, Box<Type>),
-    /// A value, entity, aggregate, enum, identity, error, error set or event.
+    /// A value, enum or error.
     Named(Resolved),
-    /// One of several errors, such as what loading, changing and saving can fail with.
+    /// One of several errors. With none, any error at all, which code
+    /// generation keeps in the one C type every error shares.
     Errors(Vec<Type>),
     /// A port a service calls, by the name `calls` gives it, such as `Keyboard`.
     Port(Resolved),
-    /// A repository a service calls, by the name `calls` gives it, such as `Rooms`.
-    Repository(Resolved),
     /// A channel a service calls, such as `Orders`.
     Channel(Resolved),
     /// A function of a named signature, such as `Handler`: called with
@@ -102,20 +101,9 @@ impl Type {
         Type::Result(Box::new(value), Box::new(error))
     }
 
-    /// What the domain body gives back: `Unit`, or any error at all, which
-    /// stops the program. The error type has no name, so messages never show it.
-    pub fn domain_result() -> Type {
-        Type::result(Type::Unit, Type::Errors(Vec::new()))
-    }
-
-    /// Whether the type is any error at all, which only the domain body can fail with.
+    /// Whether the type is any error at all.
     pub fn is_any_error(&self) -> bool {
         matches!(self, Type::Errors(errors) if errors.is_empty())
-    }
-
-    /// Whether the type is what the domain body gives back.
-    pub fn is_domain_result(&self) -> bool {
-        matches!(self, Type::Result(value, error) if **value == Type::Unit && error.is_any_error())
     }
 
     /// Whether the type is not known.
@@ -157,7 +145,6 @@ impl fmt::Display for Type {
             Type::Result(value, error) => write!(f, "Result<{value}, {error}>"),
             Type::Named(named)
             | Type::Port(named)
-            | Type::Repository(named)
             | Type::Channel(named)
             | Type::Signature(named) => {
                 write!(f, "{}", named.name)

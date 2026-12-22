@@ -107,7 +107,7 @@ typedef struct {
 #define CROFT_BYTES_VIEW(b) croft_bytes_view_from((b).items, (b).length)
 #define CROFT_BYTES_OUT(b) (b).items, &(b).length, (croft_length) sizeof ((b).items)
 
-/* Where a save is written: the values of Bytes of any size, where their
+/* Where a native writes Bytes of any size: their values, where their
    length goes, and how many values there is room for. */
 typedef struct {
     unsigned char *items;
@@ -302,21 +302,6 @@ void croft_bytes_slice(croft_bytes_view bytes, croft_int start, croft_int end, u
 void croft_bytes_to_text(croft_bytes_view bytes, char *out, croft_length *length, croft_length capacity);
 void croft_string_to_bytes(croft_string_view text, unsigned char *out, croft_length *length, croft_length capacity);
 void croft_bytes_writer_to(unsigned char *items, croft_length *length, croft_length capacity, croft_bytes_writer *out);
-croft_bool croft_bytes_put_int(croft_bytes_writer *out, croft_int value);
-croft_bool croft_bytes_take_int(croft_bytes_view in, croft_length *at, croft_int *out);
-croft_bool croft_bytes_put_byte(croft_bytes_writer *out, croft_u8 value);
-croft_bool croft_bytes_take_byte(croft_bytes_view in, croft_length *at, croft_u8 *out);
-croft_bool croft_bytes_put_length(croft_bytes_writer *out, croft_length length);
-croft_bool croft_bytes_take_length(croft_bytes_view in, croft_length *at, croft_length *out);
-croft_bool croft_bytes_put_string(croft_bytes_writer *out, croft_string_view text);
-croft_bool croft_bytes_take_string(croft_bytes_view in, croft_length *at, char *text, croft_length *length,
-                                   croft_length capacity);
-croft_bool croft_bytes_put_bytes(croft_bytes_writer *out, croft_bytes_view bytes);
-croft_bool croft_bytes_take_bytes(croft_bytes_view in, croft_length *at, unsigned char *items, croft_length *length,
-                                  croft_length capacity);
-/* The most characters in a storage key, the KEY_LENGTH of croft_analysis. */
-#define CROFT_KEY_LENGTH 8
-void croft_storage_key(const char *prefix, croft_int identity, const char *too_long, croft_string *out);
 
 croft_bool croft_string_to_int(croft_string_view text, croft_int *out);
 

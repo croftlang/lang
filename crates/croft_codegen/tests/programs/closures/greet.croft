@@ -3,69 +3,86 @@
 // `Length` of its own, a fare keeps numbers with a `Range`, one closure
 // keeps a function value of another named signature, and a chain runs
 // closures and named functions side by side, ending with a closure.
-context Greet
+module greet
 
-import { Console } from Std.Console
+import { print } from std.console
 
 error WrongAnswer
 
-signature Greeting(name: String): String where Length(0, 80)
-signature Fare(miles: Int where Range(0, 500)): Int
-signature Doubled(miles: Int where Range(0, 500)): Int
+@signature
+fn Greeting(name: String): String & Length(0, 80)
+@signature
+fn Fare(miles: Int & Range(0, 500)): Int
+@signature
+fn Doubled(miles: Int & Range(0, 500)): Int
 
-value Route {
-  name: String
+struct Route {
+  name: String & Length(0, 32)
   fare: Fare
 }
 
-fn check(ok: Bool): Result<Unit, WrongAnswer> = {
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
   if ok {
     Ok(Unit)
   }
   Err(WrongAnswer)
 }
 
-fn hello(name: String): String where Length(0, 80) = "Hello, " + name
+fn hello(name: String): String & Length(0, 80) {
+  "Hello, " + name
+}
 
-fn greeter(greeting: String where Length(0, 20)): Greeting = name -> greeting + ", " + name
+fn greeter(greeting: String & Length(0, 20)): Greeting {
+  name -> greeting + ", " + name
+}
 
-fn per_mile(rate: Int where Range(0, 10), base: Int where Range(0, 50)): Fare = miles -> base + miles * rate
+fn per_mile(rate: Int & Range(0, 10), base: Int & Range(0, 50)): Fare {
+  miles -> base + miles * rate
+}
 
-fn twice(fare: Fare): Doubled = miles -> fare(miles) * 2
+fn twice(fare: Fare): Doubled {
+  miles -> fare(miles) * 2
+}
 
-fn flat(miles: Int where Range(0, 500)): Int = 7
+fn flat(miles: Int & Range(0, 500)): Int {
+  7
+}
 
-signature Total(miles: Int where Range(0, 500)): Int
-signature Adding(miles: Int where Range(0, 500), next: Next<Total>): Int
+@signature
+fn Total(miles: Int & Range(0, 500)): Int
+@signature
+fn Adding(miles: Int & Range(0, 500), next: Next<Total>): Int
 
-fn adding(extra: Int where Range(0, 100)): Adding = (miles, next) -> next(miles) + extra
+fn adding(extra: Int & Range(0, 100)): Adding {
+  (miles, next) -> next(miles) + extra
+}
 
-fn doubling(miles: Int where Range(0, 500), next: Next<Total>): Int = next(miles) * 2
+fn doubling(miles: Int & Range(0, 500), next: Next<Total>): Int {
+  next(miles) * 2
+}
 
-fn total(base: Int where Range(0, 100)): Total = miles -> miles + base
+fn total(base: Int & Range(0, 100)): Total {
+  miles -> miles + base
+}
 
-service Start {
-  fn run(): Result<Unit, WrongAnswer> {
-    calls { Console }
-  } = {
-    let morning = greeter("Good morning")
-    check(morning("Ishbel") == "Good morning, Ishbel")?
-    let plain: Greeting = hello
-    check(plain("Iain") == "Hello, Iain")?
-    let greetings: List<Greeting> where Length(0, 3) = [hello, greeter("Hi"), name -> name + "!"]
-    check(greetings.map(g -> g("Morag")) == ["Hello, Morag", "Hi, Morag", "Morag!"])?
-    let route = Route { name: "Oban", fare: per_mile(3, 10) }
-    check(route.fare(4) == 22)?
-    let doubled = twice(per_mile(2, 1))
-    check(doubled(5) == 22)?
-    let flat_twice = twice(flat)
-    check(flat_twice(1) == 14)?
-    let suffix = "?"
-    let asking: Greeting = name -> name + suffix
-    check(asking("Calum") == "Calum?")?
-    let steps: List<Adding> where Length(0, 3) = [adding(1), doubling, adding(10)]
-    check(steps.run(5, total(100)) == 231)?
-    Console.print("Every closure is right")
-    Ok(Unit)
-  }
+fn run(): Result<Unit, WrongAnswer> {
+  let morning = greeter("Good morning")
+  check(morning("Ishbel") == "Good morning, Ishbel")?
+  let plain: Greeting = hello
+  check(plain("Iain") == "Hello, Iain")?
+  let greetings: List<Greeting> & Length(0, 3) = [hello, greeter("Hi"), name -> name + "!"]
+  check(greetings.map(g -> g("Morag")) == ["Hello, Morag", "Hi, Morag", "Morag!"])?
+  let route = Route { name: "Oban", fare: per_mile(3, 10) }
+  check(route.fare(4) == 22)?
+  let doubled = twice(per_mile(2, 1))
+  check(doubled(5) == 22)?
+  let flat_twice = twice(flat)
+  check(flat_twice(1) == 14)?
+  let suffix = "?"
+  let asking: Greeting = name -> name + suffix
+  check(asking("Calum") == "Calum?")?
+  let steps: List<Adding> & Length(0, 3) = [adding(1), doubling, adding(10)]
+  check(steps.run(5, total(100)) == 231)?
+  print("Every closure is right")
+  Ok(Unit)
 }

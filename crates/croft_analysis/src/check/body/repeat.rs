@@ -4,26 +4,18 @@
 use croft_syntax::ast::{Expr, ExprKind, LoopCounter};
 use croft_syntax::Span;
 
-use super::{BodyChecker, BodyKind};
+use super::BodyChecker;
 use crate::facts::Meaning;
-use crate::symbols::SymbolKind;
 use crate::types::Type;
 
 impl<'c, 'a> BodyChecker<'c, 'a> {
-    /// `loop`, in services and adapters only (not the domain's body), with an
-    /// optional counter.
+    /// `loop`, with an optional counter.
     pub(super) fn check_loop(
         &mut self,
         counter: Option<&LoopCounter>,
         block: &Expr,
-        span: Span,
+        _span: Span,
     ) -> Type {
-        if self.domain || !matches!(self.kind, BodyKind::Service | BodyKind::Adapter(_)) {
-            let message =
-                "only services and adapters can loop; use a list method such as `map` here";
-            self.error(message, span);
-        }
-
         let ExprKind::Block(statements) = &block.kind else {
             return Type::Unit;
         };
@@ -54,7 +46,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             .any(|constraint| !constraint.each && constraint.name.text() == "Range");
 
         if !has_range {
-            let message = "a counted loop needs a `Range` constraint, such as `where Range(0, 9)`";
+            let message = "a counted loop needs a `Range` constraint, such as `& Range(0, 9)`";
             self.error(message, counter.name.span);
         }
 
@@ -72,7 +64,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         self.checker
             .reject_constraint_errors(&counter.constraints, place);
 
-        self.check_hides_field(&counter.name.name, counter.name.span, "loop counter");
+        self.check_hides_module_let(&counter.name.name, counter.name.span, "loop counter");
         self.bind(
             &counter.name.name,
             Type::Int,
@@ -91,17 +83,9 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         Type::Unit
     }
 
-    /// `spawn`, in services only (not the domain's body), starting a service
-    /// operation that gives back `Unit`.
-    pub(super) fn check_spawn(&mut self, call: &Expr, span: Span) -> Type {
-        if self.domain || !matches!(self.kind, BodyKind::Service) {
-            let message = "only services can spawn a task; start it from a service's operation";
-            self.error(message, span);
-
-            // The call would only add an error about where it is.
-            return Type::Unit;
-        }
-
+    /// `spawn`, starting a `@task` function. The function it's written in
+    /// must be `@io`, which the effects check says.
+    pub(super) fn check_spawn(&mut self, call: &Expr, _span: Span) -> Type {
         let ty = self.expr(call, None);
 
         let ExprKind::Call(callee, _) = &call.kind else {
@@ -115,16 +99,14 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             .or_else(|| facts.meanings.get(&callee.id));
 
         let operation = match meaning {
-            Some(Meaning::Declared(found)) if found.kind == SymbolKind::Operation => {
-                Some(found.clone())
-            }
+            Some(Meaning::Declared(found)) if self.checker.is_task(found) => Some(found.clone()),
             _ => None,
         };
 
         let Some(operation) = operation else {
             if ty != Type::Unknown {
                 let message =
-                    "`spawn` only starts a service operation, such as `spawn answer(request)`";
+                    "`spawn` only starts a function with `@task` above it, such as `spawn answer(request)`";
                 self.error(message, call.span);
             }
 
@@ -133,7 +115,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
         if ty != Type::Unit && ty != Type::Unknown {
             let message = format!(
-                "`spawn` only starts an operation that gives back `Unit`, since nothing waits for its result, but `{}` gives back `{ty}`; have it handle its own errors",
+                "`spawn` only starts a task that gives back `Unit`, since nothing waits for its result, but `{}` gives back `{ty}`; have it handle its own errors",
                 operation.name
             );
             self.error(message, call.span);

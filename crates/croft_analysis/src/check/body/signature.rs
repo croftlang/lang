@@ -9,18 +9,15 @@ use croft_syntax::Span;
 
 use super::{BodyChecker, BodyKind};
 use crate::facts::Meaning;
-use crate::symbols::{split_name, SymbolKind};
 use crate::types::{Resolved, Type};
 
 /// A lambda being checked as a value of a signature: the signature, the
 /// names around the lambda, each with its type, where it's bound and
-/// whether a `set` changes it, the fields of the command's aggregate or the
-/// adapter, which it can't read, and the names it reads from around it,
-/// in the order it first reads them, which are copied when it's made.
+/// whether an assignment changes it, and the names it reads from around
+/// it, in the order it first reads them, which are copied when it's made.
 pub(super) struct Lifting {
     pub(super) signature: Resolved,
     pub(super) outside: HashMap<String, Outside>,
-    pub(super) own_fields: HashSet<String>,
     pub(super) captures: Vec<(String, Type)>,
 }
 
@@ -55,24 +52,6 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         };
 
         let signature = signature.clone();
-
-        // An operation can be held as a named signature written in a
-        // service anywhere, since only operations can call through one.
-        // Any other holds only functions, which `misfit` reports.
-        let held_anywhere = split_name(&signature.name).is_some();
-
-        if found.kind == SymbolKind::Operation {
-            if !held_anywhere && !matches!(self.kind, BodyKind::Service) {
-                let message = format!(
-                    "`{written}` is a service operation, so only another service operation can hold it as a value"
-                );
-
-                self.error(message, span);
-                return Type::Unknown;
-            }
-
-            self.check_unexported_call(&found, span);
-        }
 
         if !self.checker.is_faulty(&found.context, &found.name) {
             if let Some(reason) = self.checker.misfit(&found, &signature) {
@@ -127,16 +106,6 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             }
         }
 
-        let mut own_fields = HashSet::new();
-
-        if let BodyKind::Command(aggregate) = self.kind {
-            own_fields.extend(aggregate.fields.iter().map(|f| f.name.name.clone()));
-        }
-
-        if let BodyKind::Adapter(adapter) = self.kind {
-            own_fields.extend(adapter.fields.iter().map(|f| f.name.name.clone()));
-        }
-
         let error = match &result {
             Type::Result(_, error) => Some((**error).clone()),
             _ => None,
@@ -145,20 +114,19 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         let lifting = Lifting {
             signature: signature.clone(),
             outside,
-            own_fields,
             captures: Vec::new(),
         };
 
-        // A lambda given as a named signature written in a service is
-        // checked as an operation that calls the signature's ports.
-        let in_service = split_name(&signature.name).is_some();
-        let lambda_kind = match in_service {
-            true => BodyKind::Service,
+        // A lambda given as an `@io` named signature may reach the
+        // outside world, as a function marked `@io` may.
+        let io = self.checker.is_io_signature(signature);
+        let lambda_kind = match io {
+            true => BodyKind::Io,
             false => BodyKind::Function,
         };
 
         for parameter in written {
-            self.check_hides_field(&parameter.name, parameter.span, "lambda's parameter");
+            self.check_hides_module_let(&parameter.name, parameter.span, "lambda's parameter");
         }
 
         let locals = std::mem::replace(&mut self.locals, vec![HashMap::new()]);
@@ -169,9 +137,16 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         let outer_lifting = self.lifting.replace(lifting);
         let outer_chain = std::mem::replace(&mut self.chain, self.checker.chain_of(&parameters));
 
-        if in_service {
-            if let Some(decl) = self.checker.signature_decl(signature) {
-                self.bind_calls(&decl.calls);
+        // The ports and channels the function around it calls are seen
+        // inside it too, under the same names.
+        if io {
+            let handles: Vec<(String, Type)> = (locals.iter().flatten())
+                .filter(|(_, local)| matches!(local.ty, Type::Port(_) | Type::Channel(_)))
+                .map(|(name, local)| (name.clone(), local.ty.clone()))
+                .collect();
+
+            for (name, ty) in handles {
+                self.bind(&name, ty, false, None);
             }
         }
 
@@ -220,21 +195,12 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         let lifting = self.lifting.as_ref()?;
         let wanted = lifting.signature.name.clone();
 
-        if lifting.own_fields.contains(name) && !lifting.outside.contains_key(name) {
-            let message = format!(
-                "this lambda reads `{name}`, a field of what's being changed, so it can't be a `{wanted}`: copy it into a `let` first, and read that"
-            );
-            self.error(message, span);
-            return Some(Type::Unknown);
-        }
-
         let found = lifting.outside.get(name)?.clone();
         let signature = lifting.signature.clone();
 
         let cannot = match &found.ty {
             Type::Next(_) => Some("a `Next`, which is only valid while its chain runs"),
             Type::Port(_) => Some("a port"),
-            Type::Repository(_) => Some("a repository"),
             Type::Channel(_) => Some("a channel"),
             _ => None,
         };
@@ -249,7 +215,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
         if found.changed {
             let message = format!(
-                "this lambda reads `{name}`, which a `set` changes, so the copy it keeps could be out of date: give it a `let` of the value it needs"
+                "this lambda reads `{name}`, a `let mut` that changes, so the copy it keeps could be out of date: give it a `let` of the value it needs"
             );
             self.error(message, span);
             return Some(Type::Unknown);
@@ -288,7 +254,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
     /// `handler(request)` or `route.handler(request)`: a call to the
     /// function `callee` holds. A signature that lists ports can only be
-    /// called through in a service operation or the domain.
+    /// called through in a service operation.
     pub(super) fn call_value(
         &mut self,
         id: ExprId,
@@ -305,26 +271,9 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         let (parameters, result) = self.checker.signature_parts(signature);
         self.check_arguments(arguments, &parameters, &callee.text(), span, false);
 
-        self.check_operation_signature_call(signature, span);
-
         self.note(Some(id), Meaning::CallValue(signature.clone()));
 
         result
-    }
-
-    /// A named signature written in a service can hold operations, so only
-    /// an operation or the domain can call through one.
-    pub(super) fn check_operation_signature_call(&mut self, signature: &Resolved, span: Span) {
-        if split_name(&signature.name).is_none() || matches!(self.kind, BodyKind::Service) {
-            return;
-        }
-
-        let message = format!(
-            "a `{}` is written in a service, so it can hold operations, and only a service operation or the domain can call one",
-            signature.name
-        );
-
-        self.error(message, span);
     }
 
     /// The signature of the field `name` of a value of `receiver`, when it

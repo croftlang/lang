@@ -2,4 +2,4 @@
 name = "whole_text"
 
 [target.test]
-main = "Digits.Start.run"
+main = "digits.run"

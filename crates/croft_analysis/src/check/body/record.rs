@@ -1,12 +1,13 @@
 //! Records, `with`, and the field values they are given.
 
+use std::collections::HashSet;
+
 use croft_syntax::ast::{Expr, FieldValue, Path};
 
 use super::no_field::FieldUse;
-use super::{BodyChecker, BodyKind};
+use super::BodyChecker;
+use crate::check::type_arguments::Matched;
 use crate::symbols::SymbolKind;
-use std::collections::{HashMap, HashSet};
-
 use crate::types::{Resolved, Type};
 
 impl<'c, 'a> BodyChecker<'c, 'a> {
@@ -76,16 +77,11 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         fields: &[FieldValue],
         expected: Option<&Type>,
     ) -> Type {
-        let kinds = [
-            SymbolKind::Value,
-            SymbolKind::Entity,
-            SymbolKind::Error,
-            SymbolKind::Aggregate,
-        ];
+        let kinds = [SymbolKind::Value, SymbolKind::Error];
 
-        let Some(found) =
-            self.checker
-                .expect_kind(&self.scope, path, &kinds, "a value, entity or error")
+        let Some(found) = self
+            .checker
+            .expect_kind(&self.scope, path, &kinds, "a struct or error")
         else {
             return Type::Unknown;
         };
@@ -114,65 +110,13 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             }
         }
 
-        if found.kind == SymbolKind::Aggregate && !self.makes(&found) {
-            self.error(self.made_by_factories(&found), path.span());
-        }
-
         let ty = Type::Named(found);
         self.field_values(&ty, fields);
 
         ty
     }
 
-    /// Whether this body may build `aggregate` whole: one of its own
-    /// factories, or an adapter that keeps it for its repository.
-    fn makes(&self, aggregate: &Resolved) -> bool {
-        match self.kind {
-            BodyKind::Factory(decl) => {
-                decl.name.name == aggregate.name
-                    && self.scope.context.name.name == aggregate.context
-            }
-            BodyKind::Adapter(adapter) => {
-                let kept = self
-                    .checker
-                    .find_path(&self.scope, &adapter.port)
-                    .filter(|port| port.kind == SymbolKind::Repository)
-                    .and_then(|repository| self.checker.repository_aggregate(&repository));
-
-                kept.as_ref() == Some(aggregate)
-            }
-            _ => false,
-        }
-    }
-
-    /// Where a new aggregate comes from instead: its factories, by name.
-    fn made_by_factories(&self, aggregate: &Resolved) -> String {
-        let scope = self.checker.scope_of(aggregate);
-
-        let factories: Vec<String> = (scope.context.aggregates.iter())
-            .filter(|a| a.name.name == aggregate.name)
-            .flat_map(|a| &a.factories)
-            .map(|f| format!("`{}.{}`", aggregate.name, f.name.name))
-            .collect();
-
-        let name = &aggregate.name;
-
-        match factories[..] {
-            [] => format!(
-                "a new `{name}` is made by a factory; declare one in the aggregate: \
-                 `factory Open(...) = {name} {{ ... }}`"
-            ),
-            [ref only] => format!("a new `{name}` is made by its factory: {only}"),
-            _ => format!(
-                "a new `{name}` is made by one of its factories: {}",
-                factories.join(", ")
-            ),
-        }
-    }
-
-    /// `start with { x: 11 }`: a copy with some fields replaced.
-    /// An aggregate is only copied this way inside its own commands and
-    /// factories; elsewhere it changes by issuing a command.
+    /// `{ ..start, x: 11 }`: a copy with some fields replaced.
     pub(super) fn with(&mut self, base: &Expr, fields: &[FieldValue]) -> Type {
         if let Some(ty) = self.with_on_a_type(base, fields) {
             return ty;
@@ -180,28 +124,11 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
         let ty = self.expr(base, None);
 
-        if let Type::Named(found) = &ty {
-            let own_command = matches!(
-                self.kind,
-                BodyKind::Command(decl)
-                    if decl.name.name == found.name && self.scope.context.name.name == found.context
-            );
-
-            if found.kind == SymbolKind::Aggregate && !own_command && !self.makes(found) {
-                let message = format!(
-                    "a `{}` changes by issuing one of its commands, not with `with`",
-                    found.name
-                );
-
-                self.error(message, base.span);
-            }
-        }
-
         self.field_values(&ty, fields);
         ty
     }
 
-    /// `Position with { x: 1 }`: `with` on a type's name rather than a value
+    /// `{ ..Position, x: 1 }`: a copy of a type's name rather than a value
     /// of it, when what was meant is a new one, `Position { x: 1 }`.
     fn with_on_a_type(&mut self, base: &Expr, fields: &[FieldValue]) -> Option<Type> {
         let path = self.as_type_path(base)?;
@@ -209,7 +136,8 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         let made = self.how_to_make(&found)?;
 
         let message = format!(
-            "`with` copies a `{}` you already have; make a new one with {made}",
+            "`{{ ..{} }}` copies a `{}` you already have; make a new one with {made}",
+            path.text(),
             path.text()
         );
 
@@ -240,7 +168,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         }
 
         let declaration = self.checker.generic_value(template)?;
-        let mut bound = HashMap::new();
+        let mut bound = Matched::default();
         let template_scope = self.checker.scope_of(template);
 
         let mut given_unknown = false;

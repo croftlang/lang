@@ -121,18 +121,13 @@ impl<'a> Checker<'a> {
                 .filter(|f| f.type_parameters.is_empty())
                 .map(|f| (f.name.name.clone(), f));
 
-            let members = context.aggregates.iter().flat_map(|aggregate| {
-                (aggregate.commands.iter().chain(&aggregate.factories))
-                    .map(move |f| (format!("{}.{}", aggregate.name.name, f.name.name), f))
-            });
-
-            for (name, function) in functions.chain(members) {
+            for (name, function) in functions {
                 let owner = Owner {
                     at: (owner_name.clone(), name),
                     parameters: parameter_names(function),
                 };
 
-                for value in function.preconditions.iter().chain(&function.body) {
+                for value in function.body.iter() {
                     self.uses_in(&owner, value, nodes, &mut uses);
                 }
             }
@@ -226,10 +221,7 @@ impl<'a> Checker<'a> {
                     }
                 }
                 Some(Meaning::Declared(function))
-                    if matches!(
-                        function.kind,
-                        SymbolKind::Function | SymbolKind::Translation | SymbolKind::Operation
-                    ) =>
+                    if matches!(function.kind, SymbolKind::Function | SymbolKind::Operation) =>
                 {
                     if let ExprKind::Call(_, arguments) = &value.kind {
                         self.note_given(owner, function, arguments, uses);
@@ -333,8 +325,6 @@ impl<'a> Checker<'a> {
     ) {
         let scope = super::Scope {
             context: &self.program.contexts[&lambda.0],
-            aggregate: None,
-            service: None,
             arguments: &[],
             instance: None,
         };

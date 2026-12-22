@@ -2,4 +2,4 @@
 name = "quiet_failure"
 
 [target.test]
-main = "Halve.run"
+main = "halving.run"

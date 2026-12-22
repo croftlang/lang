@@ -33,21 +33,14 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.close();
     }
 
-    /// `set text = text + a + b` on a string or `Bytes`: `a`, then `b`,
+    /// `text = text + a + b` on a string or `Bytes`: `a`, then `b`,
     /// written straight onto the end of `target`, the place `text` is kept
-    /// in, rather than joined into a new value and copied back. `set bytes =
+    /// in, rather than joined into a new value and copied back. `bytes =
     /// bytes.add(byte)` writes its byte onto the end the same way. `ty` is
-    /// the type of `text`, and `kept` the size its field is kept in, if any.
-    /// Gives `false`, writing nothing, when `value` doesn't start with
+    /// the type of `text`. Gives `false`, writing nothing, when `value` doesn't start with
     /// `text +` or `bytes.add(`, or when a later part reads `text`, which
     /// must see it as it was.
-    pub fn join_in_place(
-        &mut self,
-        target: &str,
-        (ty, kept): (&Type, Option<&Type>),
-        name: &str,
-        value: &Expr,
-    ) -> bool {
+    pub fn join_in_place(&mut self, target: &str, ty: &Type, name: &str, value: &Expr) -> bool {
         let mut added = Vec::new();
         let mut first = value;
 
@@ -88,43 +81,18 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         // Too long for its room says what copying it there would say, naming
         // a `let` kept in the size its `Length` gives it.
-        let (message, room) = match (kept, &self.own) {
-            (Some(kept), Some(own)) if is_string(kept) || is_bytes(kept) => {
-                let owner = own.owner.as_ref().map_or("", |owner| owner.name.as_str());
-                let room = self.gen.bound(kept);
+        let to = self.bounded_type(target, ty);
+        let room = self.gen.bound(&to);
 
-                let message = self.gen.c_text(&match bytes {
-                    true => format!(
-                        "{owner}: {name} holds at most {}",
-                        croft_analysis::naming::counted(room, "byte")
-                    ),
-                    false => format!(
-                        "{owner}: {name} is longer than {}",
-                        croft_analysis::naming::counted(room, "character")
-                    ),
-                });
-
-                (message, room)
-            }
-            (Some(_), _) => return false,
-            (None, _) => {
-                let to = self.bounded_type(target, ty);
-                let room = self.gen.bound(&to);
-
-                let plain = match bytes {
-                    true => format!("bytes hold at most {room}"),
-                    false => format!(
-                        "text is longer than {}",
-                        croft_analysis::naming::counted(room, "character")
-                    ),
-                };
-
-                (
-                    self.too_long_message(target, &first_type, &to, &plain),
-                    room,
-                )
-            }
+        let plain = match bytes {
+            true => format!("bytes hold at most {room}"),
+            false => format!(
+                "text is longer than {}",
+                croft_analysis::naming::counted(room, "character")
+            ),
         };
+
+        let message = self.too_long_message(target, &first_type, &to, &plain);
 
         // The byte is checked before it's written, as `croft_bytes_add`
         // checks it, then the room.
@@ -185,7 +153,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
     /// Writes `part`, a string, onto the end of `target`, stopping a checked
     /// build with `message` when it doesn't fit. A part that holds at most
-    /// one character, such as `"a"` or a `String where Length(1, 1)` field,
+    /// one character, such as `"a"` or a `String & Length(1, 1)` field,
     /// is written straight in while there's room, without a call into the
     /// runtime: fasta adds each letter of its lines that way. Anything else,
     /// a full `target`, or any part on z88dk (`CROFT_HAS_ROOM` in croft.h),

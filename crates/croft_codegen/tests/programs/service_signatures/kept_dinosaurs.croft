@@ -1,0 +1,16 @@
+// Keeps the park's dinosaurs while the program runs.
+module kept_dinosaurs
+
+import { Dinosaur, DinosaurId, find } from park
+
+let mut kept: List<Dinosaur> & Length(0, 4) = []
+
+@adapter(park.find)
+fn find(id: DinosaurId): Option<Dinosaur> {
+  kept.find(dinosaur -> dinosaur.id == id)
+}
+
+@adapter(park.keep)
+fn keep(dinosaur: Dinosaur) {
+  kept = kept.filter(other -> other.id != dinosaur.id).add(dinosaur)
+}

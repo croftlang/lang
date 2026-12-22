@@ -2,4 +2,4 @@
 name = "records_in_place"
 
 [target.test]
-main = "Start.run"
+main = "moves.run"

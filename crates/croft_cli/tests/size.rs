@@ -3,66 +3,40 @@
 //! None of them set `cc`, so no C compiler is needed.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 /// A program whose `down` calls itself, so its stack has no limit.
 const RECURSIVE: &str = "\
-context Count {
-  export { Start }
-
-  fn down(n: Int): Int = {
-    if n <= 0 {
-      0
-    }
-    1 + down(n - 1)
+fn down(n: Int): Int {
+  if n <= 0 {
+    0
   }
-
-  service Start {
-    export { run }
-
-    fn run(): Int = down(10)
-  }
+  1 + down(n - 1)
 }
 
-domain Counter {
-  contexts { Count }
-  import { Start } from Count
-} = {
-  let left = Start.run()
+fn main() {
+  let counted = down(10)
 }
 ";
 
 /// A program whose notes only ever hold literals, so a size hint can
 /// suggest a shorter `Length` for each field.
 const NOTES: &str = "\
-context Notes {
-  export { Start }
-
-  value Note {
-    text: String
-    tag: String where Length(0, 20)
-  }
-
-  fn note_for(n: Int): Note = {
-    if n > 2 {
-      Note { text: \"Leith\", tag: \"quay\" }
-    }
-    Note { text: \"Rotterdam\", tag: \"dock\" }
-  }
-
-  service Start {
-    export { run }
-
-    fn run(): Int = note_for(3).text.length()
-  }
+struct Note {
+  text: String & Length(0, 32)
+  tag: String & Length(0, 20)
 }
 
-domain Notebook {
-  contexts { Notes }
-  import { Start } from Notes
-} = {
-  let left = Start.run()
+fn note_for(n: Int): Note {
+  if n > 2 {
+    Note { text: \"Leith\", tag: \"quay\" }
+  }
+  Note { text: \"Rotterdam\", tag: \"dock\" }
+}
+
+fn main() {
+  let length = note_for(3).text.length()
 }
 ";
 
@@ -138,10 +112,9 @@ fn lists_the_size_hints_for_the_target() {
     let printed = String::from_utf8_lossy(&output.stdout).into_owned();
 
     let expected = "\
-Size hints     Saves   Write                             Note
-app.croft:5       23   text: String where Length(0, 9)
-croft.toml:4      23   strings_length = 9
-app.croft:6       16   tag: String where Length(0, 4)    lowers your Length
+Size hints    Saves   Write                         Note
+app.croft:2      23   text: String & Length(0, 9)   lowers your Length
+app.croft:3      16   tag: String & Length(0, 4)    lowers your Length
 Size hints would save about 39 bytes on small (";
 
     assert!(printed.contains(expected), "{printed}");
@@ -166,6 +139,50 @@ fn sizes_a_desktop_as_its_compiler_lays_out_memory() {
         ),
         "{printed}"
     );
+
+    fs::remove_dir_all(&folder).ok();
+}
+
+/// Copies the folder `from` and everything in it to `to`.
+fn copy_folder(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+
+    for entry in fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let path = entry.path();
+
+        match path.is_dir() {
+            true => copy_folder(&path, &to.join(entry.file_name())),
+            false => drop(fs::copy(&path, to.join(entry.file_name())).unwrap()),
+        }
+    }
+}
+
+/// A module of adapters a target doesn't list sizes nothing on it, so
+/// `croft size` for Snake's desktop target, which reads keys from the
+/// keyboard, lists no capacity for the `List<Key>` that only its scripted
+/// controls keep. The test target, which lists them, does.
+#[test]
+fn lists_no_capacity_from_a_module_the_target_leaves_out() {
+    let snake = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/snake");
+    let folder = std::env::temp_dir().join(format!("croft_cli_size_snake_{}", std::process::id()));
+    fs::remove_dir_all(&folder).ok();
+    copy_folder(&snake, &folder);
+
+    let listed = |target: &str| {
+        let output = croft_size(&folder, target);
+        let printed = String::from_utf8_lossy(&output.stdout).into_owned();
+        assert!(
+            output.status.success(),
+            "{printed}{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+
+        printed.contains("\nList<Key>, items")
+    };
+
+    assert!(!listed("desktop"));
+    assert!(listed("test"));
 
     fs::remove_dir_all(&folder).ok();
 }

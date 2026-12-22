@@ -1,7 +1,7 @@
-/* Std.Random through the operating system's own random numbers, for the
-   SystemRandom adapter: arc4random_buf on macOS and the BSDs, getrandom on
-   Linux, random_get on WASI, and the file /dev/urandom anywhere else, or
-   where getrandom isn't there. A build that defines CROFT_RANDOM_FILE reads
+/* std.random through the operating system's own random numbers, for the
+   std.system_random adapters: arc4random_buf on macOS and the BSDs,
+   getrandom on Linux, random_get on WASI, and the file /dev/urandom
+   anywhere else, or where getrandom isn't there. A build that defines CROFT_RANDOM_FILE reads
    that file instead, on every machine. With nothing to read, the program
    stops, since it has no number to give. croft_random_between, which both
    of Std.Random's adapters share, is in between.c, written after this. */
@@ -50,7 +50,7 @@ int croft_wasi_random_get(void *buffer, unsigned long length);
 #ifndef CROFT_RANDOM_ARC4
 /* What the program says when it stops for want of random numbers. */
 static const char croft_random_unread[] =
-    "SystemRandom.between: can't read random numbers from the system";
+    "between: can't read random numbers from the system";
 #endif
 
 #ifdef CROFT_RANDOM_READS_FILE

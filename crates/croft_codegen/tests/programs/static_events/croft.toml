@@ -1,9 +1,0 @@
-[package]
-name = "static_events"
-
-# A desktop target, so lengths have 32 bits.
-[target.test]
-main = "Start.run"
-
-[target.test.adapters]
-Meters = "MemoryStorage"

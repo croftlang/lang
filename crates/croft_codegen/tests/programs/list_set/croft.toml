@@ -2,8 +2,8 @@
 name = "list_set"
 
 [target.test]
-main = "Check.run"
+main = "lists.run"
 
 # A place the list doesn't have, chosen by the program's arguments.
 [target.wrong]
-main = "Check.wrong"
+main = "lists.wrong"

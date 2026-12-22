@@ -128,8 +128,6 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             }
             ExprKind::Match(subject, arms) => self.check_match(subject, arms, expected),
             ExprKind::Block(statements) => self.block(statements, expected),
-            ExprKind::Issue(issue) => self.issue(value.id, issue, span),
-            ExprKind::Emit(event, fields) => self.emit(event, fields, span),
             ExprKind::Native(function, arguments) => {
                 self.native(function, arguments, span, expected)
             }
@@ -218,7 +216,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             Less | LessEqual | Greater | GreaterEqual => {
                 let ty = self.expr(left, None);
 
-                if !ty.is_number() && !self.checker.is_int_identity(&ty) {
+                if !ty.is_number() {
                     self.error(format!("can't compare `{ty}` by size"), left.span);
                 }
 

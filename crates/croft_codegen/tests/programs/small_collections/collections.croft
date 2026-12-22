@@ -1,103 +1,99 @@
 // Lists, sets and maps with room for one or two items, made empty, given
 // fewer items than they have room for, or copied from a longer list, then
-// copied whole into fields, results and aggregates. Every slot past a
+// copied whole into fields and results. Every slot past a
 // collection's length is cleared once it's filled, so gcc never sees one
 // copied unset.
-context Small
+module small
 
-import { Map, Set } from Std.Collections
+import { Map, Set } from std.collections
 
 error WrongAnswer
 
-value Tray {
-    items: List<Int> where Length(0, 1)
-    seen: Set<Int> where Length(0, 1)
+struct Tray {
+  items: List<Int> & Length(0, 1)
+  seen: Set<Int> & Length(0, 1)
 }
 
-identity PackId for Pack: Int where Range(1, 9)
-
-aggregate Pack {
-    id: PackId
-    latest: List<Int> where Length(0, 1)
-    pair: List<Int> where Length(0, 2)
-    seen: Set<Int> where Length(0, 2)
-    marks: Map<Int, Int> where Length(0, 1)
-
-    error Full
-
-    factory Open(id: PackId) = Pack { id, latest: [], pair: [], seen: [], marks: [:] }
-
-    factory From(id: PackId, numbers: List<Int> where Length(0, 2)) =
-        Pack { id, latest: numbers, pair: [1], seen: [1], marks: [:] }
-
-    command Swap(numbers: List<Int> where Length(0, 2)) = {
-        set latest = numbers
-    }
-
-    command Empty() = {
-        set latest = []
-        set pair = []
-        set seen = []
-        set marks = [:]
-    }
-
-    command Filter(numbers: List<Int> where Length(0, 1)) = {
-        set latest = numbers.filter(n -> n > 1)
-    }
-
-    command Take(numbers: List<Int> where Length(0, 1)) = {
-        set latest = numbers.take(1)
-    }
-
-    command Unique(numbers: List<Int> where Length(0, 1)) = {
-        set latest = numbers.unique()
-    }
-
-    command Double(numbers: List<Int> where Length(0, 1)) = {
-        set latest = numbers.map(n -> n * 2)
-    }
+struct Pack {
+  latest: List<Int> & Length(0, 1)
+  pair: List<Int> & Length(0, 2)
+  seen: Set<Int> & Length(0, 2)
+  marks: Map<Int, Int> & Length(0, 1)
 }
 
-enum Failure {
-    include Pack.Error
-    include WrongAnswer
+fn open_pack(): Pack {
+  Pack { latest: [], pair: [], seen: [], marks: [:] }
 }
 
-fn tray(numbers: List<Int> where Length(0, 2)): Tray = Tray { items: numbers, seen: [] }
-
-fn emptied(tray: Tray): Tray = tray with { items: [] }
-
-fn cut(tray: Tray, numbers: List<Int> where Length(0, 2)): Tray = tray with { items: numbers }
-
-fn single(numbers: List<Int> where Length(0, 2)): List<Int> where Length(0, 1) = numbers
-
-fn check(holds: Bool): Result<Unit, WrongAnswer> = {
-    if holds {
-        Ok(Unit)
-    }
-    Err(WrongAnswer)
+fn pack_from(numbers: List<Int> & Length(0, 2)): Pack {
+  Pack { latest: numbers, pair: [1], seen: [1], marks: [:] }
 }
 
-service Check {
-    fn run(): Result<Unit, Failure> = {
-        let opened = Pack.Open(id: 1)?
-        check(opened.latest.length() + opened.pair.length() + opened.seen.length() + opened.marks.length() == 0)?
-        let swapped = (issue Swap(numbers: [7]) on opened)?
-        check(swapped.latest == [7])?
-        let given = Pack.From(id: 2, numbers: [3])?
-        check(given.latest == [3] && given.pair == [1])?
-        let emptied_pack = (issue Empty() on given)?
-        check(emptied_pack.latest.length() + emptied_pack.pair.length() + emptied_pack.seen.length() == 0)?
-        let filtered = (issue Filter(numbers: [5]) on emptied_pack)?
-        check(filtered.latest == [5])?
-        let taken = (issue Take(numbers: [6]) on filtered)?
-        check(taken.latest == [6])?
-        let unique = (issue Unique(numbers: [8]) on taken)?
-        check(unique.latest == [8])?
-        let doubled = (issue Double(numbers: [4]) on unique)?
-        check(doubled.latest == [8])?
-        check(cut(emptied(tray([2])), [9]).items == [9] && emptied(tray([2])).items.length() == 0)?
-        check(single([4]) == [4])?
-        Ok(Unit)
-    }
+fn swap_latest(pack: Pack, numbers: List<Int> & Length(0, 2)): Pack {
+  { ..pack, latest: numbers }
+}
+
+fn empty_pack(pack: Pack): Pack {
+  { ..pack, latest: [], pair: [], seen: [], marks: [:] }
+}
+
+fn filter_latest(pack: Pack, numbers: List<Int> & Length(0, 1)): Pack {
+  { ..pack, latest: numbers.filter(n -> n > 1) }
+}
+
+fn take_latest(pack: Pack, numbers: List<Int> & Length(0, 1)): Pack {
+  { ..pack, latest: numbers.take(1) }
+}
+
+fn unique_latest(pack: Pack, numbers: List<Int> & Length(0, 1)): Pack {
+  { ..pack, latest: numbers.unique() }
+}
+
+fn double_latest(pack: Pack, numbers: List<Int> & Length(0, 1)): Pack {
+  { ..pack, latest: numbers.map(n -> n * 2) }
+}
+
+fn tray(numbers: List<Int> & Length(0, 2)): Tray {
+  Tray { items: numbers, seen: [] }
+}
+
+fn emptied(tray: Tray): Tray {
+  { ..tray, items: [] }
+}
+
+fn cut(tray: Tray, numbers: List<Int> & Length(0, 2)): Tray {
+  { ..tray, items: numbers }
+}
+
+fn single(numbers: List<Int> & Length(0, 2)): List<Int> & Length(0, 1) {
+  numbers
+}
+
+fn check(holds: Bool): Result<Unit, WrongAnswer> {
+  if holds {
+    Ok(Unit)
+  }
+  Err(WrongAnswer)
+}
+
+fn run(): Result<Unit, WrongAnswer> {
+  let opened = open_pack()
+  check(opened.latest.length() + opened.pair.length() + opened.seen.length() + opened.marks.length() == 0)?
+  let swapped = swap_latest(opened, [7])
+  check(swapped.latest == [7])?
+  let given = pack_from([3])
+  check(given.latest == [3] && given.pair == [1])?
+  let emptied_pack = empty_pack(given)
+  check(emptied_pack.latest.length() + emptied_pack.pair.length() + emptied_pack.seen.length() == 0)?
+  let filtered = filter_latest(emptied_pack, [5])
+  check(filtered.latest == [5])?
+  let taken = take_latest(filtered, [6])
+  check(taken.latest == [6])?
+  let unique = unique_latest(taken, [8])
+  check(unique.latest == [8])?
+  let doubled = double_latest(unique, [4])
+  check(doubled.latest == [8])?
+  check(cut(emptied(tray([2])), [9]).items == [9] && emptied(tray([2])).items.length() == 0)?
+  check(single([4]) == [4])?
+  Ok(Unit)
 }

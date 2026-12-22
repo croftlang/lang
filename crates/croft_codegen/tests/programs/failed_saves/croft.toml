@@ -1,6 +1,0 @@
-[package]
-name = "failed_saves"
-
-[target.test.adapters]
-Files = "StdioFiles"
-Accounts = "FileStorage"

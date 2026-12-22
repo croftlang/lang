@@ -2,8 +2,8 @@
 name = "debug"
 
 [target.test]
-main = "Start.run"
+main = "ward.run"
 
 [target.release]
-main = "Start.run"
+main = "ward.run"
 debug = false

@@ -2,4 +2,4 @@
 name = "encoding_room"
 
 [target.test]
-main = "Encode.run"
+main = "encoding.run"

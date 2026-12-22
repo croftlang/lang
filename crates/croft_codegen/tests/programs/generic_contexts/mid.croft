@@ -1,0 +1,51 @@
+module mid
+
+import { Box, Kept, twin, wrap } from lib
+import { Beds, Duo } from ward
+import { FileError } from std.files
+import { Map } from std.collections
+
+struct Secret {
+  n: Int
+}
+
+struct Holder {
+  held: Box<Secret>
+}
+
+// A map in a box, for a context that doesn't import `Map`.
+@export
+fn give(): Box<Map<String & Length(0, 32), Int> & Length(0, 4)> {
+  wrap(["a": 5])
+}
+
+@export
+fn take(box: Box<Map<String & Length(0, 32), Int> & Length(0, 4)>): Int {
+  box.item.get("a").unwrap_or(0)
+}
+
+// Its own private type, named with its own name in front, in a box,
+// copied, listed and kept in another value: 3 + 4 + 2 + 5 + 3 = 17.
+@export
+fn private(): Int {
+  let secret: mid.Secret = twin(Secret { n: 3 })
+  let box: lib.Box<mid.Secret> = Box { item: secret, count: 1 }
+  let kept: Kept<Duo<Beds>> = Kept { item: Duo { a: Beds { count: 4 } }, count: 2 }
+  let changed = { ..box, item: Secret { n: 5 } }
+  let boxes = [box, changed]
+  let holder = Holder { held: changed }
+  let held = holder.held.item.n
+  box.item.n + kept.item.a.count + kept.count + held + boxes.count(b -> b == box) * 3
+}
+
+// Results in a box, compared by their value or their error: 1 + 2 + 4 = 7.
+@export
+fn results(): Int {
+  let found: Box<Result<Int, FileError>> = Box { item: Ok(5), count: 1 }
+  let other: Box<Result<Int, FileError>> = Box { item: Ok(6), count: 1 }
+  let failed: Box<Result<Int, FileError>> = Box { item: Err(FileError.NotFound), count: 1 }
+  let same = [found].count(b -> b == found)
+  let different = [found].count(b -> b != other) * 2
+  let errors = [failed].count(b -> b == twin(failed)) * 4
+  same + different + errors + [found].count(b -> b == failed) * 8
+}

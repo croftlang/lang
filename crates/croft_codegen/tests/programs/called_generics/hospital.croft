@@ -1,0 +1,15 @@
+module hospital
+import { same, first_or, Pair, pairs, Count } from clinic
+import { print } from std.console
+
+fn run(): Unit {
+  print(same(4).to_string())
+  print(first_or([7, 8], 0).to_string())
+  let pair: Pair<String & Length(0, 32), Count> = Pair { first: "a", second: Count(2) }
+  print(same(pair).first)
+  let nested: Pair<Pair<Int, Bool>, String & Length(0, 32)> =
+    Pair { first: Pair { first: 5, second: true }, second: "b" }
+  print(nested.first.first.to_string())
+  let paired = pairs(Count(1), 21)
+  print(paired.second.to_string())
+}

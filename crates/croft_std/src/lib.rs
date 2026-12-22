@@ -1,107 +1,127 @@
-//! The standard contexts written in Croft, such as `Std.Files`, each kept
+//! The standard modules written in Croft, such as `std.files`, each kept
 //! beside the C its adapters call. The checker reads their sources like any
 //! other context's, code generation writes out the C of each adapter a target
 //! binds, and the language server opens the sources for an editor.
 //!
-//! The contexts built into the compiler, such as `Std.Text`, are not here:
+//! The contexts built into the compiler, such as `std.text`, are not here:
 //! the checker knows their types and code generation writes their C.
 
-/// A standard context written in Croft.
+/// A standard module written in Croft.
 pub struct Context {
-    /// The name it is imported by, such as `Std.Files`.
+    /// Its name, such as `std.files`.
     pub name: &'static str,
-    /// Its Croft source.
     pub source: &'static str,
-    /// Its adapters whose native functions are C kept here. An adapter whose
-    /// C code generation writes, such as `MemoryStorage`, is not listed.
+    /// The C its `@adapter` functions call, for a module of adapters such
+    /// as `std.stdio_files`. Empty for a module of ports and types.
     pub adapters: &'static [Adapter],
 }
 
-/// An adapter of a standard context, and the C that holds its native functions.
+/// The C a module of standard adapters calls.
 pub struct Adapter {
-    /// Its name, such as `StdioFiles`.
+    /// The module, such as `std.stdio_files`.
     pub name: &'static str,
-    /// The file its C is written to, beside `program.c`, such as `croft_files.c`.
+    /// The file it's written to beside the program's C, such as `croft_files.c`.
     pub file: &'static str,
-    /// The C source of its native functions.
     pub c: &'static str,
-    /// The C libraries a program using it is linked with, by the name the
-    /// linker uses, such as `curl` for libcurl.
+    /// The C libraries a program that uses it is linked with, such as `curl`.
     pub libraries: &'static [&'static str],
 }
 
-/// Every standard context written in Croft. A context's place in this list
-/// gives its source id, so new contexts go on the end.
-pub const CONTEXTS: [Context; 6] = [
+/// Every standard module written in Croft.
+pub const CONTEXTS: [Context; 12] = [
     Context {
-        name: "Std.Files",
+        name: "std.files",
         source: include_str!("../std/files/files.croft"),
+        adapters: &[],
+    },
+    Context {
+        name: "std.stdio_files",
+        source: include_str!("../std/files/stdio_files.croft"),
         adapters: &[Adapter {
-            name: "StdioFiles",
+            name: "std.stdio_files",
             file: "croft_files.c",
             c: include_str!("../std/files/stdio_files.c"),
             libraries: &[],
         }],
     },
     Context {
-        name: "Std.Http",
+        name: "std.http",
         source: include_str!("../std/http/http.croft"),
-        adapters: &[
-            Adapter {
-                name: "CurlHttp",
-                file: "croft_http.c",
-                c: include_str!("../std/http/curl_http.c"),
-                libraries: &["curl"],
-            },
-            Adapter {
-                name: "SocketServer",
-                file: "croft_server.c",
-                c: include_str!("../std/http/socket_server.c"),
-                libraries: &[],
-            },
-        ],
-    },
-    Context {
-        name: "Std.Storage",
-        source: include_str!("../std/storage/storage.croft"),
         adapters: &[],
     },
     Context {
-        name: "Std.Console",
+        name: "std.curl_http",
+        source: include_str!("../std/http/curl_http.croft"),
+        adapters: &[Adapter {
+            name: "std.curl_http",
+            file: "croft_http.c",
+            c: include_str!("../std/http/curl_http.c"),
+            libraries: &["curl"],
+        }],
+    },
+    Context {
+        name: "std.socket_server",
+        source: include_str!("../std/http/socket_server.croft"),
+        adapters: &[Adapter {
+            name: "std.socket_server",
+            file: "croft_server.c",
+            c: include_str!("../std/http/socket_server.c"),
+            libraries: &[],
+        }],
+    },
+    Context {
+        name: "std.console",
         source: include_str!("../std/console/console.croft"),
         adapters: &[],
     },
     Context {
-        name: "Std.Random",
-        source: include_str!("../std/random/random.croft"),
-        adapters: &[
-            Adapter {
-                name: "SeededRandom",
-                file: "croft_random.c",
-                c: concat!(
-                    include_str!("../std/random/seeded_random.c"),
-                    "\n",
-                    include_str!("../std/random/between.c")
-                ),
-                libraries: &[],
-            },
-            Adapter {
-                name: "SystemRandom",
-                file: "croft_system_random.c",
-                c: concat!(
-                    include_str!("../std/random/system_random.c"),
-                    "\n",
-                    include_str!("../std/random/between.c")
-                ),
-                libraries: &[],
-            },
-        ],
+        name: "std.numbers",
+        source: include_str!("../std/numbers/numbers.croft"),
+        adapters: &[],
     },
     Context {
-        name: "Std.Time",
-        source: include_str!("../std/time/time.croft"),
+        name: "std.random",
+        source: include_str!("../std/random/random.croft"),
+        adapters: &[],
+    },
+    Context {
+        name: "std.seeded_random",
+        source: include_str!("../std/random/seeded_random.croft"),
         adapters: &[Adapter {
-            name: "SystemClock",
+            name: "std.seeded_random",
+            file: "croft_random.c",
+            c: concat!(
+                include_str!("../std/random/seeded_random.c"),
+                "\n",
+                include_str!("../std/random/between.c")
+            ),
+            libraries: &[],
+        }],
+    },
+    Context {
+        name: "std.system_random",
+        source: include_str!("../std/random/system_random.croft"),
+        adapters: &[Adapter {
+            name: "std.system_random",
+            file: "croft_system_random.c",
+            c: concat!(
+                include_str!("../std/random/system_random.c"),
+                "\n",
+                include_str!("../std/random/between.c")
+            ),
+            libraries: &[],
+        }],
+    },
+    Context {
+        name: "std.time",
+        source: include_str!("../std/time/time.croft"),
+        adapters: &[],
+    },
+    Context {
+        name: "std.system_clock",
+        source: include_str!("../std/time/system_clock.croft"),
+        adapters: &[Adapter {
+            name: "std.system_clock",
             file: "croft_time.c",
             c: include_str!("../std/time/system_clock.c"),
             libraries: &[],
@@ -109,21 +129,18 @@ pub const CONTEXTS: [Context; 6] = [
     },
 ];
 
-/// The standard context called `name`, if there is one written in Croft.
+/// The standard module called `name`, if there is one.
 pub fn context(name: &str) -> Option<&'static Context> {
     CONTEXTS.iter().find(|context| context.name == name)
 }
 
-/// The adapter called `name` in standard context `context`, when its C is kept here.
-pub fn adapter(context: &str, name: &str) -> Option<&'static Adapter> {
-    self::context(context)?
-        .adapters
-        .iter()
-        .find(|adapter| adapter.name == name)
+/// The C of the standard module of adapters called `module`, such as
+/// `std.stdio_files`, if it's one.
+pub fn adapter(module: &str) -> Option<&'static Adapter> {
+    self::context(module)?.adapters.first()
 }
 
-/// The C libraries a program is linked with for the C file called `file`,
-/// one of the adapters' files: none for a file that isn't.
+/// The libraries the adapter C written as `file` is linked with.
 pub fn libraries_for(file: &str) -> &'static [&'static str] {
     (CONTEXTS.iter())
         .flat_map(|context| context.adapters)
@@ -131,50 +148,24 @@ pub fn libraries_for(file: &str) -> &'static [&'static str] {
         .map_or(&[], |adapter| adapter.libraries)
 }
 
-/// Tests that the standard contexts and their C agree.
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// The body of `adapter Name for ...` in `source`, up to its closing brace.
-    fn adapter_body<'s>(source: &'s str, name: &str) -> &'s str {
-        let start = source
-            .find(&format!("adapter {name} for "))
-            .unwrap_or_else(|| panic!("no adapter {name}"));
-
-        let open = start + source[start..].find('{').expect("its opening brace");
-        let mut depth = 0;
-
-        for (offset, c) in source[open..].char_indices() {
-            match c {
-                '{' => depth += 1,
-                '}' => depth -= 1,
-                _ => continue,
-            }
-
-            if depth == 0 {
-                return &source[open..open + offset];
-            }
-        }
-
-        panic!("adapter {name} has no closing brace")
-    }
-
-    /// The name of each native function `body` calls.
-    fn natives(body: &str) -> Vec<&str> {
-        body.split("native ")
+    /// Each native function `source` calls, by name.
+    fn natives(source: &str) -> Vec<&str> {
+        source
+            .split("native ")
             .skip(1)
             .map(|rest| rest.split('(').next().unwrap_or_default().trim())
             .collect()
     }
 
-    /// Each native function an adapter calls is defined in its C, so a name
-    /// changed on one side and not the other is found here, not when linking.
     #[test]
     fn defines_every_native_function_an_adapter_calls() {
         for context in &CONTEXTS {
             for adapter in context.adapters {
-                let called = natives(adapter_body(context.source, adapter.name));
+                let called = natives(context.source);
                 assert!(
                     !called.is_empty(),
                     "{} calls no native functions",
@@ -193,30 +184,29 @@ mod tests {
         }
     }
 
-    /// Adapters with C kept here are found by name, with the libraries they link.
     #[test]
     fn finds_adapters_and_what_they_link_with() {
         assert_eq!(
-            adapter("Std.Http", "CurlHttp").map(|a| a.file),
+            adapter("std.curl_http").map(|a| a.file),
             Some("croft_http.c")
         );
         assert_eq!(
-            adapter("Std.Time", "SystemClock").map(|a| a.file),
+            adapter("std.system_clock").map(|a| a.file),
             Some("croft_time.c")
         );
-        assert!(adapter("Std.Storage", "MemoryStorage").is_none());
         assert_eq!(libraries_for("croft_http.c"), ["curl"]);
         assert!(libraries_for("croft_files.c").is_empty());
         assert_eq!(
-            adapter("Std.Random", "SeededRandom").map(|a| a.file),
+            adapter("std.seeded_random").map(|a| a.file),
             Some("croft_random.c")
         );
         assert!(libraries_for("croft_random.c").is_empty());
         assert_eq!(
-            adapter("Std.Random", "SystemRandom").map(|a| a.file),
+            adapter("std.system_random").map(|a| a.file),
             Some("croft_system_random.c")
         );
         assert!(libraries_for("croft_system_random.c").is_empty());
         assert!(libraries_for("program.c").is_empty());
+        assert!(adapter("std.files").is_none());
     }
 }

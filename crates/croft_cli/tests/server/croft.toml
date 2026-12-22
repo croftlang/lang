@@ -4,11 +4,9 @@ name = "server"
 # Short timeouts, so the tests for slow clients don't take long, and room
 # for bodies longer than a `Bytes` holds.
 [target.desktop]
-main = "Echo.run"
+main = "site.run"
 tasks = 8
-
-[target.desktop.adapters]
-Server = "SocketServer"
+adapters = ["std.socket_server"]
 
 [target.desktop.server]
 request_timeout = 1
@@ -18,11 +16,9 @@ body_length = 4096
 
 # The same server in two processes.
 [target.processes]
-main = "Echo.run"
+main = "site.run"
 tasks = 8
-
-[target.processes.adapters]
-Server = "SocketServer"
+adapters = ["std.socket_server"]
 
 [target.processes.server]
 body_length = 4096
@@ -31,11 +27,9 @@ processes = 2
 # The same server, taking paths of up to 16 characters and header values of
 # up to 40.
 [target.short]
-main = "Echo.run"
+main = "site.run"
 tasks = 8
-
-[target.short.adapters]
-Server = "SocketServer"
+adapters = ["std.socket_server"]
 
 [target.short.server]
 body_length = 4096
@@ -44,11 +38,9 @@ header_length = 40
 
 # A server whose tasks fail before they read, with a short request timeout.
 [target.unread]
-main = "Echo.run_unread"
+main = "site.run_unread"
 tasks = 8
-
-[target.unread.adapters]
-Server = "SocketServer"
+adapters = ["std.socket_server"]
 
 [target.unread.server]
 request_timeout = 1

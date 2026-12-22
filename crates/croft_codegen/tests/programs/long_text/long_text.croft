@@ -4,9 +4,8 @@
 // `match`, `==` on long text, a list of long text and text past ASCII.
 // Each kind is checked in a function of its own, so their copies don't
 // share one stack frame on a Spectrum.
-context LongText
 
-import { ends_with, starts_with } from Std.Text
+import { ends_with, starts_with } from std.text
 
 error WrongText
 
@@ -15,7 +14,7 @@ enum Kind {
   Long
 }
 
-const PAGE: String where Length(0, 742) = "<html><head><title>Croft</title></head><body>
+const PAGE: String & Length(0, 742) = "<html><head><title>Croft</title></head><body>
 <p class='row'>Row 01: a line of text, kept \"as is\" here?</p>
 <p class='row'>Row 02: a line of text, kept \"as is\" here?</p>
 <p class='row'>Row 03: a line of text, kept \"as is\" here?</p>
@@ -29,24 +28,30 @@ const PAGE: String where Length(0, 742) = "<html><head><title>Croft</title></hea
 <p class='row'>Row 11: a line of text, kept \"as is\" here?</p>
 </body></html>"
 
-fn check(passed: Bool): Result<Unit, WrongText> = {
+fn check(passed: Bool): Result<Unit, WrongText> {
   if passed {
     Ok(Unit)
   }
   Err(WrongText)
 }
 
-fn answer(kind: Kind): String = match kind {
-  Short -> "Short."
-  Long -> "Long: the longer answer, past what one C literal holds. the longer answer, past what one C literal holds. the longer answer, past what one C literal holds. the longer answer, past what one C literal holds. the longer answer, past what one C literal holds. the longer answer, past what one C literal holds. the longer answer, past what one C literal holds. the longer answer, past what one C literal holds. the longer answer, past what one C literal holds. the longer answer, past what one C literal holds. the longer answer, past what one C literal holds. "
+fn answer(kind: Kind): String {
+  match kind {
+    Short -> "Short."
+    Long -> "Long: the longer answer, past what one C literal holds. the longer answer, past what one C literal holds. the longer answer, past what one C literal holds. the longer answer, past what one C literal holds. the longer answer, past what one C literal holds. the longer answer, past what one C literal holds. the longer answer, past what one C literal holds. the longer answer, past what one C literal holds. the longer answer, past what one C literal holds. the longer answer, past what one C literal holds. the longer answer, past what one C literal holds. "
+  }
 }
 
-fn filled(word: String, count: Int): String = "[part one, line 01] [part one, line 02] [part one, line 03] [part one, line 04] [part one, line 05] [part one, line 06] [part one, line 07] [part one, line 08] [part one, line 09] [part one, line 10] [part one, line 11] [part one, line 12] [part one, line 13] [part one, line 14] [part one, line 15] [part one, line 16] [part one, line 17] [part one, line 18] [part one, line 19] [part one, line 20] [part one, line 21] [part one, line 22] [part one, line 23] [part one, line 24] [part one, line 25] [part one, line 26] [part one, line 27] {word} (part two, line 01) (part two, line 02) (part two, line 03) (part two, line 04) (part two, line 05) (part two, line 06) (part two, line 07) (part two, line 08) (part two, line 09) (part two, line 10) (part two, line 11) (part two, line 12) (part two, line 13) (part two, line 14) (part two, line 15) (part two, line 16) (part two, line 17) (part two, line 18) (part two, line 19) (part two, line 20) (part two, line 21) (part two, line 22) (part two, line 23) (part two, line 24) (part two, line 25) (part two, line 26) (part two, line 27) {count}"
+fn filled(word: String, count: Int): String {
+  "[part one, line 01] [part one, line 02] [part one, line 03] [part one, line 04] [part one, line 05] [part one, line 06] [part one, line 07] [part one, line 08] [part one, line 09] [part one, line 10] [part one, line 11] [part one, line 12] [part one, line 13] [part one, line 14] [part one, line 15] [part one, line 16] [part one, line 17] [part one, line 18] [part one, line 19] [part one, line 20] [part one, line 21] [part one, line 22] [part one, line 23] [part one, line 24] [part one, line 25] [part one, line 26] [part one, line 27] {word} (part two, line 01) (part two, line 02) (part two, line 03) (part two, line 04) (part two, line 05) (part two, line 06) (part two, line 07) (part two, line 08) (part two, line 09) (part two, line 10) (part two, line 11) (part two, line 12) (part two, line 13) (part two, line 14) (part two, line 15) (part two, line 16) (part two, line 17) (part two, line 18) (part two, line 19) (part two, line 20) (part two, line 21) (part two, line 22) (part two, line 23) (part two, line 24) (part two, line 25) (part two, line 26) (part two, line 27) {count}"
+}
 
-fn greeting(): String = "café, día, naïve, Grüße, ¿qué? café, día, naïve, Grüße, ¿qué? café, día, naïve, Grüße, ¿qué? café, día, naïve, Grüße, ¿qué? café, día, naïve, Grüße, ¿qué? café, día, naïve, Grüße, ¿qué? café, día, naïve, Grüße, ¿qué? café, día, naïve, Grüße, ¿qué? café, día, naïve, Grüße, ¿qué? café, día, naïve, Grüße, ¿qué? café, día, naïve, Grüße, ¿qué? café, día, naïve, Grüße, ¿qué? café, día, naïve, Grüße, ¿qué? café, día, naïve, Grüße, ¿qué? café, día, naïve, Grüße, ¿qué? café, día, naïve, Grüße, ¿qué? café, día, naïve, Grüße, ¿qué? café, día, naïve, Grüße, ¿qué? "
+fn greeting(): String {
+  "cafe, dia, naive, Grusse, que? cafe, dia, naive, Grusse, que? cafe, dia, naive, Grusse, que? cafe, dia, naive, Grusse, que? cafe, dia, naive, Grusse, que? cafe, dia, naive, Grusse, que? cafe, dia, naive, Grusse, que? cafe, dia, naive, Grusse, que? cafe, dia, naive, Grusse, que? cafe, dia, naive, Grusse, que? cafe, dia, naive, Grusse, que? cafe, dia, naive, Grusse, que? cafe, dia, naive, Grusse, que? cafe, dia, naive, Grusse, que? cafe, dia, naive, Grusse, que? cafe, dia, naive, Grusse, que? cafe, dia, naive, Grusse, que? cafe, dia, naive, Grusse, que? "
+}
 
 // The page, as a literal over several lines and as a constant.
-fn check_page(): Result<Unit, WrongText> = {
+fn check_page(): Result<Unit, WrongText> {
   let page = "<html><head><title>Croft</title></head><body>
 <p class='row'>Row 01: a line of text, kept \"as is\" here?</p>
 <p class='row'>Row 02: a line of text, kept \"as is\" here?</p>
@@ -69,7 +74,7 @@ fn check_page(): Result<Unit, WrongText> = {
 }
 
 // Text around values, each part longer than one literal.
-fn check_filled_text(): Result<Unit, WrongText> = {
+fn check_filled_text(): Result<Unit, WrongText> {
   let text = filled("croft", 42)
   check(text.length() == 1088)?
   check(text == "[part one, line 01] [part one, line 02] [part one, line 03] [part one, line 04] [part one, line 05] [part one, line 06] [part one, line 07] [part one, line 08] [part one, line 09] [part one, line 10] [part one, line 11] [part one, line 12] [part one, line 13] [part one, line 14] [part one, line 15] [part one, line 16] [part one, line 17] [part one, line 18] [part one, line 19] [part one, line 20] [part one, line 21] [part one, line 22] [part one, line 23] [part one, line 24] [part one, line 25] [part one, line 26] [part one, line 27] croft (part two, line 01) (part two, line 02) (part two, line 03) (part two, line 04) (part two, line 05) (part two, line 06) (part two, line 07) (part two, line 08) (part two, line 09) (part two, line 10) (part two, line 11) (part two, line 12) (part two, line 13) (part two, line 14) (part two, line 15) (part two, line 16) (part two, line 17) (part two, line 18) (part two, line 19) (part two, line 20) (part two, line 21) (part two, line 22) (part two, line 23) (part two, line 24) (part two, line 25) (part two, line 26) (part two, line 27) 42")?
@@ -77,31 +82,29 @@ fn check_filled_text(): Result<Unit, WrongText> = {
 }
 
 // A long answer from a `match`, on its own and in a list.
-fn check_answers(): Result<Unit, WrongText> = {
+fn check_answers(): Result<Unit, WrongText> {
   let long = answer(Long)
   check(long.length() == 556)?
   check(long == "Long: the longer answer, past what one C literal holds. the longer answer, past what one C literal holds. the longer answer, past what one C literal holds. the longer answer, past what one C literal holds. the longer answer, past what one C literal holds. the longer answer, past what one C literal holds. the longer answer, past what one C literal holds. the longer answer, past what one C literal holds. the longer answer, past what one C literal holds. the longer answer, past what one C literal holds. the longer answer, past what one C literal holds. ")?
   check(answer(Short) == "Short.")?
-  let answers: List<String> where Length(0, 2) = ["Short.", long]
+  let answers: List<String> & Length(0, 2) = ["Short.", long]
   check(answers == ["Short.", "Long: the longer answer, past what one C literal holds. the longer answer, past what one C literal holds. the longer answer, past what one C literal holds. the longer answer, past what one C literal holds. the longer answer, past what one C literal holds. the longer answer, past what one C literal holds. the longer answer, past what one C literal holds. the longer answer, past what one C literal holds. the longer answer, past what one C literal holds. the longer answer, past what one C literal holds. the longer answer, past what one C literal holds. "])?
   Ok(Unit)
 }
 
-// Text past ASCII, whose bytes run past one literal.
-fn check_greeting_text(): Result<Unit, WrongText> = {
+// Text whose bytes run past one literal.
+fn check_greeting_text(): Result<Unit, WrongText> {
   let hello = greeting()
-  check(hello.length() == 684)?
-  check(hello == "café, día, naïve, Grüße, ¿qué? café, día, naïve, Grüße, ¿qué? café, día, naïve, Grüße, ¿qué? café, día, naïve, Grüße, ¿qué? café, día, naïve, Grüße, ¿qué? café, día, naïve, Grüße, ¿qué? café, día, naïve, Grüße, ¿qué? café, día, naïve, Grüße, ¿qué? café, día, naïve, Grüße, ¿qué? café, día, naïve, Grüße, ¿qué? café, día, naïve, Grüße, ¿qué? café, día, naïve, Grüße, ¿qué? café, día, naïve, Grüße, ¿qué? café, día, naïve, Grüße, ¿qué? café, día, naïve, Grüße, ¿qué? café, día, naïve, Grüße, ¿qué? café, día, naïve, Grüße, ¿qué? café, día, naïve, Grüße, ¿qué? ")?
-  check(hello.starts_with("café, día"))?
+  check(hello.length() == 558)?
+  check(hello == "cafe, dia, naive, Grusse, que? cafe, dia, naive, Grusse, que? cafe, dia, naive, Grusse, que? cafe, dia, naive, Grusse, que? cafe, dia, naive, Grusse, que? cafe, dia, naive, Grusse, que? cafe, dia, naive, Grusse, que? cafe, dia, naive, Grusse, que? cafe, dia, naive, Grusse, que? cafe, dia, naive, Grusse, que? cafe, dia, naive, Grusse, que? cafe, dia, naive, Grusse, que? cafe, dia, naive, Grusse, que? cafe, dia, naive, Grusse, que? cafe, dia, naive, Grusse, que? cafe, dia, naive, Grusse, que? cafe, dia, naive, Grusse, que? cafe, dia, naive, Grusse, que? ")?
+  check(hello.starts_with("cafe, dia"))?
   Ok(Unit)
 }
 
-service Check {
-  fn run(): Result<Unit, WrongText> = {
-    check_page()?
-    check_filled_text()?
-    check_answers()?
-    check_greeting_text()?
-    Ok(Unit)
-  }
+fn main(): Result<Unit, WrongText> {
+  check_page()?
+  check_filled_text()?
+  check_answers()?
+  check_greeting_text()?
+  Ok(Unit)
 }

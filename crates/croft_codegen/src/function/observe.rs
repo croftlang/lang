@@ -9,7 +9,6 @@ use croft_syntax::Span;
 use super::range::{WHOLE_HIGH, WHOLE_LOW};
 use super::Writer;
 use crate::size_hints::FieldSite;
-use crate::value_sizes::key;
 
 impl<'g, 'a> Writer<'g, 'a> {
     /// Notes `ty`, the type `value` was worked out as, while size hints
@@ -26,17 +25,6 @@ impl<'g, 'a> Writer<'g, 'a> {
         if let ExprKind::Native(..) = &value.kind {
             self.gen.made_outside(ty, &mut observed.outside);
         }
-
-        // What a port gives back comes from outside the program, so its
-        // size is only known when its signature says it.
-        if let ExprKind::Call(callee, _) = &value.kind {
-            if let ExprKind::Field(receiver, _) = &callee.kind {
-                if matches!(self.gen.facts.type_of(receiver.id), Type::Port(_)) {
-                    let inside = (self.gen.inside(ty, false), self.gen.inside(ty, true));
-                    observed.inputs.insert(key(value.span), inside);
-                }
-            }
-        }
     }
 
     /// Notes `value`, of a field of type `ty`, given to field `field` of
@@ -50,7 +38,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         value: Option<&Expr>,
         name: Span,
     ) {
-        if !self.gen.watching() || owner.context.starts_with("Std.") {
+        if !self.gen.watching() || owner.context.starts_with("std.") {
             return;
         }
 
@@ -77,23 +65,6 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.gen.observe_site(owner, field, site);
     }
 
-    /// Notes that field `field` of `owner` was changed at `span` in a way
-    /// whose size isn't known, such as adding to a list in place.
-    pub(super) fn observe_unknown_field(&self, owner: &Resolved, field: &str, span: Span) {
-        if !self.gen.watching() {
-            return;
-        }
-
-        let site = FieldSite {
-            span,
-            held: None,
-            range: None,
-            adapter: self.adapter_name(),
-        };
-
-        self.gen.observe_site(owner, field, site);
-    }
-
     /// How many characters, values or items `value` holds, as it was worked
     /// out, or nothing when it isn't a string, `Bytes` or collection.
     fn observed_held(&self, value: &Expr) -> Option<i64> {
@@ -112,10 +83,8 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
     }
 
-    /// The adapter whose operation is being written, if it is one.
+    /// The adapter function being written, if it is one.
     fn adapter_name(&self) -> Option<String> {
-        (self.own.as_ref())
-            .filter(|own| own.owner.is_none())
-            .map(|own| own.label.clone())
+        self.adapter.clone()
     }
 }

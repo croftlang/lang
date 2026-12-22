@@ -297,12 +297,12 @@ impl Server<'_> {
             false => &[],
         };
 
-        let domain = (state.analysis.program.domains.first()).map(|domain| domain.name.span);
+        let first_context = state.analysis.program.first_context();
 
         let all: Vec<(Span, String)> = (state.diagnostics.iter())
             .chain(&state.target_diagnostics)
             .chain(built)
-            .filter_map(|diagnostic| placed(diagnostic, domain))
+            .filter_map(|diagnostic| placed(diagnostic, first_context))
             .collect();
 
         for file in &state.files {
@@ -479,16 +479,23 @@ fn built_diagnostics(
 }
 
 /// Where a diagnostic is shown, and what it says. One about the
-/// `croft.toml` a project without one is given is shown at the domain's
-/// name, `domain`, with the note `croft check` prints under it.
-fn placed(diagnostic: &croft_syntax::Diagnostic, domain: Option<Span>) -> Option<(Span, String)> {
+/// `croft.toml` a project without one is given is shown at the name of its
+/// first context, `first_context`, with the note `croft check` prints under
+/// it.
+fn placed(
+    diagnostic: &croft_syntax::Diagnostic,
+    first_context: Option<Span>,
+) -> Option<(Span, String)> {
     if diagnostic.span.source != DEFAULT_MANIFEST_SOURCE {
         return Some((diagnostic.span, diagnostic.message.clone()));
     }
 
     let note = croft_analysis::no_manifest_note();
 
-    Some((domain?, format!("{}\nnote: {note}", diagnostic.message)))
+    Some((
+        first_context?,
+        format!("{}\nnote: {note}", diagnostic.message),
+    ))
 }
 
 /// The parameters of a request, or why they could not be read.

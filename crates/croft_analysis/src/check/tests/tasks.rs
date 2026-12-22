@@ -1,98 +1,45 @@
 //! `spawn`: where it's allowed and what it can start.
 
-use super::{assert_error, check_files, errors};
+use super::{assert_error, errors};
 
-/// A context with a `Log` port and `extra` beside it.
+/// An office with a port function `log` and `extra` beside it.
 fn office(extra: &str) -> String {
     format!(
-        "context Office {{\n\
-         export {{ Desk }}\n\
-         port Log {{\n fn write(entry: String): Unit\n}}\n\
-         {extra}\n}}"
+        "module office\n\
+         @port\nfn log(entry: String & Length(0, 65535)): Unit\n\
+         {extra}\n"
     )
 }
 
-/// What spawning anywhere but a service's operation is told.
-const ONLY_SERVICES: &str = "only services can spawn a task; start it from a service's operation";
-
 #[test]
-fn spawns_an_operation_from_a_service() {
+fn spawns_a_task_from_an_io_function() {
     let source = office(
-        "service Desk {\n\
-         export { open }\n\
-         calls { Log }\n\
-         fn open() = {\n spawn note(\"a\")\n spawn note(\"b\")\n}\n\
-         fn note(entry: String) = Log.write(entry)\n}",
+        "@io\nfn open() {\nspawn note(\"a\")\nspawn note(\"b\")\n}\n\
+         @task\nfn note(entry: String) { log(entry) }",
     );
 
     assert_eq!(errors(&source), Vec::<String>::new());
 }
 
 #[test]
-fn spawns_another_services_operation() {
-    let source = office(
-        "service Desk {\n\
-         export { open }\n\
-         fn open() = spawn Notes.note(\"a\")\n}\n\
-         service Notes {\n\
-         export { note }\n\
-         calls { Log }\n\
-         fn note(entry: String) = Log.write(entry)\n}",
-    );
-
-    assert_eq!(errors(&source), Vec::<String>::new());
-}
-
-#[test]
-fn spawns_only_from_services() {
+fn spawns_only_from_io_functions() {
     assert_error(
         &office(
-            "service Desk {\n\
-             export { note }\n\
-             calls { Log }\n\
-             fn note(entry: String) = Log.write(entry)\n}\n\
-             fn busy() = spawn Desk.note(\"a\")",
+            "@task\nfn note(entry: String) { log(entry) }\n\
+             fn busy() { spawn note(\"a\") }",
         ),
-        ONLY_SERVICES,
-    );
-
-    let domain = "domain Work {\n contexts { Office }\n import { Desk } from Office\n} = {\n spawn Desk.note(\"a\")\n}";
-    let source = office(
-        "service Desk {\n\
-         export { note }\n\
-         calls { Log }\n\
-         fn note(entry: String) = Log.write(entry)\n}",
-    );
-
-    assert_eq!(
-        check_files(&[&source, domain]).err().unwrap(),
-        [ONLY_SERVICES]
+        "`busy` starts a task with `spawn`, so it needs `@io`",
     );
 }
 
 #[test]
-fn spawns_only_operations() {
+fn spawns_only_tasks() {
     assert_error(
         &office(
-            "fn twice(count: Int): Int = count * 2\n\
-             service Desk {\n\
-             export { open }\n\
-             fn open() = spawn twice(2)\n}",
+            "fn twice(count: Int) { Unit }\n\
+             @io\nfn open() { spawn twice(2) }",
         ),
-        "`spawn` only starts a service operation, such as `spawn answer(request)`",
-    );
-}
-
-#[test]
-fn spawns_only_operations_that_give_back_unit() {
-    assert_error(
-        &office(
-            "service Desk {\n\
-             export { open }\n\
-             fn open() = spawn count()\n\
-             fn count(): Int = 3\n}",
-        ),
-        "`spawn` only starts an operation that gives back `Unit`, since nothing waits for its result, but `Desk.count` gives back `Int`; have it handle its own errors",
+        "`spawn` only starts a function with `@task` above it, such as `spawn answer(request)`",
     );
 }
 
@@ -100,14 +47,11 @@ fn spawns_only_operations_that_give_back_unit() {
 fn spawns_no_tasks_from_a_task() {
     assert_error(
         &office(
-            "service Desk {\n\
-             export { open }\n\
-             calls { Log }\n\
-             fn open() = spawn note(\"a\")\n\
-             fn note(entry: String) = {\n spawn write(entry)\n}\n\
-             fn write(entry: String) = Log.write(entry)\n}",
+            "@io\nfn open() { spawn note(\"a\") }\n\
+             @task\nfn note(entry: String) {\nspawn copy(entry)\n}\n\
+             @task\nfn copy(entry: String) { log(entry) }",
         ),
-        "`Desk.note` can't spawn tasks, because `spawn` starts it as a task and a task can't start tasks of its own",
+        "`note` can't spawn tasks, because `spawn` starts it as a task and a task can't start tasks of its own",
     );
 }
 
@@ -115,17 +59,24 @@ fn spawns_no_tasks_from_a_task() {
 fn spawns_no_tasks_from_what_a_task_calls() {
     assert_error(
         &office(
-            "service Desk {\n\
-             export { open }\n\
-             calls { Log }\n\
-             fn open() = spawn note(\"a\")\n\
-             fn note(entry: String) = Notes.keep(entry)\n}\n\
-             service Notes {\n\
-             export { keep }\n\
-             calls { Log }\n\
-             fn keep(entry: String) = {\n spawn Notes.write(entry)\n}\n\
-             fn write(entry: String) = Log.write(entry)\n}",
+            "@io\nfn open() { spawn note(\"a\") }\n\
+             @task\nfn note(entry: String) { keep(entry) }\n\
+             @io\nfn keep(entry: String) {\nspawn copy(entry)\n}\n\
+             @task\nfn copy(entry: String) { log(entry) }",
         ),
-        "`Notes.keep` can't spawn tasks, because the task `Desk.note` calls it and a task can't start tasks of its own",
+        "`keep` can't spawn tasks, because the task `note` calls it and a task can't start tasks of its own",
+    );
+}
+
+#[test]
+fn keeps_a_task_from_a_modules_let_mut() {
+    assert_error(
+        &office(
+            "let mut count: Int = 0\n\
+             @io\nfn open() { spawn note(\"a\") }\n\
+             @task\nfn note(entry: String) { keep(entry) }\n\
+             @io\nfn keep(entry: String) {\ncount = count + 1\n}",
+        ),
+        "task `note` reaches `count`, a module's `let mut` through `keep`, but tasks share nothing but channels",
     );
 }

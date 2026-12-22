@@ -2,3 +2,4 @@
 name = "value_instances"
 
 [target.test]
+main = "program.run"

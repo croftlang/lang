@@ -1,0 +1,14 @@
+module program
+import { Box, twin, kind, days } from shop
+import { FileError } from std.files
+import { Set } from std.collections
+import { print } from std.console
+
+fn run(): Unit {
+  let errors: Set<FileError> = [FileError.NoRoom]
+  let boxed = twin(Box { item: errors, count: 3 })
+
+  print(kind().to_string())
+  print(days().to_string())
+  print((boxed.item.length() + boxed.count).to_string())
+}

@@ -3,13 +3,13 @@
 use croft_syntax::ast::{ExprId, Identifier, Path};
 use croft_syntax::Span;
 
-use super::{BodyChecker, BodyKind};
-use crate::facts::{Meaning, MemberKind};
+use super::BodyChecker;
+use crate::facts::Meaning;
 use crate::types::Type;
 
 impl<'c, 'a> BodyChecker<'c, 'a> {
-    /// The type of a bare name: a local name, a field of the command's aggregate
-    /// or the adapter, `Unit`, `None`, or a declaration.
+    /// The type of a bare name: a local name, a field of the adapter, `Unit`,
+    /// `None`, or a declaration.
     pub(super) fn name(
         &mut self,
         id: Option<ExprId>,
@@ -35,12 +35,6 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         }
 
         if let Some(ty) = self.captured(id, name, span) {
-            return ty;
-        }
-
-        if let Some(ty) = self.own_field(name, span, false) {
-            self.note(id, Meaning::OwnField);
-            self.note_own_field(name, span, &ty);
             return ty;
         }
 
@@ -74,81 +68,27 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             return ty;
         }
 
-        if let Some(called) = self.called_port_name(name) {
-            let message = format!("can't find `{name}` here: `calls` names it `{called}`");
-            self.error(message, span);
-            return Type::Unknown;
-        }
-
         self.error(format!("can't find `{name}` here"), span);
 
         Type::Unknown
     }
 
-    /// Records the use of a field of the command's aggregate or the adapter.
-    pub(super) fn note_own_field(&mut self, name: &str, span: Span, ty: &Type) {
-        let (owner, fields) = match self.kind {
-            BodyKind::Command(aggregate) => (&aggregate.name.name, &aggregate.fields),
-            BodyKind::Adapter(adapter) => (&adapter.name.name, &adapter.fields),
-            _ => return,
-        };
+    /// A name a body binds, such as a parameter or a `let`, can't share a
+    /// name with a `let mut` of its module, which is read and changed by its
+    /// plain name too: the body would read the new name, so the module's
+    /// would be hidden. `what` says what the name is ("parameter").
+    pub(super) fn check_hides_module_let(&mut self, name: &str, span: Span, what: &str) {
+        let context = self.scope.context;
 
-        let defined = fields
-            .iter()
-            .find(|f| f.name.name == name)
-            .map(|f| f.name.span);
+        if (context.consts.iter()).any(|value| value.mutable && value.name.name == name) {
+            let message = format!(
+                "module `{module}` has a `let mut` named `{name}`, so in this function `{name}` \
+                 would mean the {what} and the module's `{name}` couldn't be read: give the \
+                 {what} a different name",
+                module = context.name.name
+            );
 
-        let context = &self.scope.context.name.name;
-
-        let receiver = self
-            .checker
-            .lookup(context, owner)
-            .map_or(Type::Unknown, Type::Named);
-
-        let member = Identifier {
-            name: name.to_string(),
-            span,
-        };
-
-        self.note_member(&member, &receiver, ty, MemberKind::Field, defined);
-    }
-
-    /// A name a command or adapter operation binds, such as a parameter or a
-    /// `let`, can't share a name with one of the fields the body can read and
-    /// `set`: the body would read the new name, so the field is hidden while
-    /// `set` still changes it. `what` says what the name is ("parameter").
-    pub(super) fn check_hides_field(&mut self, name: &str, span: Span, what: &str) {
-        let (owner, body, fields) = match self.kind {
-            BodyKind::Command(aggregate) => (&aggregate.name.name, "command", &aggregate.fields),
-            BodyKind::Adapter(adapter) => (&adapter.name.name, "operation", &adapter.fields),
-            _ => return,
-        };
-
-        if !fields.iter().any(|field| field.name.name == name) {
-            return;
+            self.error(message, span);
         }
-
-        let message = format!(
-            "`{owner}` has a field named `{name}`, so in this {body} `{name}` would mean the \
-             {what} and the field couldn't be read: give the {what} a different name"
-        );
-
-        self.error(message, span);
-    }
-
-    /// A field of the command's aggregate or of the adapter. `for_set` leaves
-    /// out the identity, which never changes.
-    pub(super) fn own_field(&self, name: &str, _span: Span, for_set: bool) -> Option<Type> {
-        let fields = match self.kind {
-            BodyKind::Command(aggregate) => &aggregate.fields,
-            BodyKind::Adapter(adapter) => &adapter.fields,
-            _ => return None,
-        };
-
-        let field = fields
-            .iter()
-            .find(|field| field.name.name == name && !(for_set && field.is_identity))?;
-
-        Some(self.checker.lower_type(&self.scope, &field.ty))
     }
 }

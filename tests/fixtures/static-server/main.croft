@@ -3,132 +3,137 @@
 // `/` gets that folder's `index.html`, and so does a folder named without
 // the `/`. It knows the MIME types a website uses, and answers a path that
 // would leave the folder with 400.
-context Static {
-  import { Connection, Request, Response, Method, NoFile, NotAFile } from Std.Http
-  import { contains, ends_with, split, starts_with, to_int } from Std.Text
-  import { percent_decode } from Std.Encoding
+module static
+import { Connection, Request, Response, Method, NoFile, NotAFile, accept, listen, read, respond, send_file } from std.http
+import { contains, ends_with, split, starts_with, to_int } from std.text
+import { percent_decode } from std.encoding
+import { arguments, print } from std.console
 
-  // A request's path, once percent-decoded, that stays inside the folder:
-  // it starts with `/`, and has no `..` or backslash in it. The server
-  // refuses a path with a NUL in it as `NoFile`.
-  constraint SafePath(path: String) =
-    path.starts_with("/") && !path.contains("..") && !path.contains("\\")
+// A request's path, once percent-decoded, that stays inside the folder:
+// it starts with `/`, and has no `..` or backslash in it. The server
+// refuses a path with a NUL in it as `NoFile`.
+constraint SafePath(path: String) {
+  path.starts_with("/") && !path.contains("..") && !path.contains("\\")
+}
 
-  // A path that would leave the folder.
-  error UnsafePath
+// A path that would leave the folder.
+error UnsafePath
 
-  service Serve {
-    calls { Console, Arguments }
-    calls { Server } from Std.Http
-
-    // Listens on the port given as the first argument, 8080 when there's
-    // none, and serves the folder given as the second, `public` when
-    // there's none.
-    fn run() = {
-      let given = Arguments.all()
-      let port_number = given.first().unwrap_or("8080").to_int().unwrap_or(8080)
-      let folder = given.get(1).unwrap_or("public")
-      match Server.listen(port_number) {
-        Ok(_) -> Console.print("serving " + folder + " on port " + port_number.to_string())
-        Err(_) -> Console.print("can't listen on port " + port_number.to_string())
-      }
-      loop {
-        match Server.accept() {
-          Some(connection) -> spawn serve(connection, folder)
-          None -> break
-        }
-      }
-    }
-
-    // Answers each request on `connection` until it closes.
-    fn serve(connection: Connection, folder: String where Length(1, 255)) = loop {
-      match Server.read(connection) {
-        Some(request) -> answer(request, folder)
-        None -> break
-      }
-    }
-
-    // Answers `request` with the file it asks for, or why not.
-    fn answer(request: Request, folder: String where Length(1, 255)) = match plan(request) {
-      Send(path) -> send(request, folder + path)
-      Refuse(status) -> Server.respond(request, refusal(status))
-    }
-
-    // Sends the file at `path`, or that folder's `index.html` when `path`
-    // names a folder.
-    fn send(request: Request, path: String where Length(1, 1300)) =
-      match Server.send_file(request, found(path), path) {
-        Ok(_) -> Unit
-        Err(NotAFile) -> match Server.send_file(request, found(path + "/index.html"), path + "/index.html") {
-          Ok(_) -> Unit
-          Err(_) -> Server.respond(request, refusal(404))
-        }
-        Err(NoFile) -> Server.respond(request, refusal(404))
-      }
+// Listens on the port given as the first argument, 8080 when there's
+// none, and serves the folder given as the second, `public` when
+// there's none.
+fn run() {
+  let given = arguments()
+  let port_number = given.first().unwrap_or("8080").to_int().unwrap_or(8080)
+  let folder = given.get(1).unwrap_or("public")
+  match listen(port_number) {
+    Ok(_) -> print("serving " + folder + " on port " + port_number.to_string())
+    Err(_) -> print("can't listen on port " + port_number.to_string())
   }
-
-  // The answer for a file found at `path`, before its body.
-  fn found(path: String where Length(1, 1300)): Response =
-    Response { status: 200, headers: ["content-type": mime_type(path)], cookies: [], body: [] }
-
-  // What to answer a request with: the file to send, or a refusal.
-  enum Plan {
-    Send(path: String where Length(1, 1034))
-    Refuse(status: Int)
-  }
-
-  // The plan for `request`: only GET and HEAD are served, and only paths
-  // that stay inside the folder.
-  fn plan(request: Request): Plan = {
-    if request.method != Get && request.method != Head {
-      Refuse(405)
-    }
-    match request.path.percent_decode() {
-      Some(decoded) -> match file_for(decoded) {
-        Ok(plan) -> plan
-        Err(_) -> Refuse(400)
-      }
-      None -> Refuse(400)
+  loop {
+    match accept() {
+      Some(connection) -> spawn serve(connection, folder)
+      None -> break
     }
   }
+}
 
-  // An answer with `status` and no body, which says which methods are
-  // served when it's 405.
-  fn refusal(status: Int): Response = {
-    if status == 405 {
-      Response { status: 405, headers: ["allow": "GET, HEAD"], cookies: [], body: [] }
+// Answers each request on `connection` until it closes.
+@task
+fn serve(connection: Connection, folder: String & Length(1, 255)) {
+  loop {
+    match read(connection) {
+      Some(request) -> answer(request, folder)
+      None -> break
     }
-    Response { status: status, headers: [:], cookies: [], body: [] }
   }
+}
 
-  // The file a request's path names, with `index.html` added after a `/`.
-  fn file_for(path: String where Length(1, 1024), SafePath or UnsafePath): Result<Plan, UnsafePath> = {
-    if path.ends_with("/") {
-      Ok(Send(path + "index.html"))
+// Answers `request` with the file it asks for, or why not.
+@io
+fn answer(request: Request, folder: String & Length(1, 255)) {
+  match plan(request) {
+    Send(path) -> send(request, folder + path)
+    Refuse(status) -> respond(request, refusal(status))
+  }
+}
+
+// Sends the file at `path`, or that folder's `index.html` when `path`
+// names a folder.
+@io
+fn send(request: Request, path: String & Length(1, 1300)) {
+  match send_file(request, found(path), path) {
+    Ok(_) -> Unit
+    Err(NotAFile) -> match send_file(request, found(path + "/index.html"), path + "/index.html") {
+      Ok(_) -> Unit
+      Err(_) -> respond(request, refusal(404))
     }
-    Ok(Send(path))
+    Err(NoFile) -> respond(request, refusal(404))
   }
+}
 
-  // The MIME type for a file, from its name's extension.
-  fn mime_type(path: String where Length(1, 1300)): String = {
-    let types = [
-      ".html": "text/html; charset=utf-8",
-      ".css": "text/css; charset=utf-8",
-      ".js": "text/javascript; charset=utf-8",
-      ".mjs": "text/javascript; charset=utf-8",
-      ".json": "application/json",
-      ".txt": "text/plain; charset=utf-8",
-      ".svg": "image/svg+xml",
-      ".png": "image/png",
-      ".jpg": "image/jpeg",
-      ".jpeg": "image/jpeg",
-      ".gif": "image/gif",
-      ".webp": "image/webp",
-      ".ico": "image/x-icon",
-      ".woff2": "font/woff2",
-      ".wasm": "application/wasm",
-    ]
-    let parts = path.split(".")
-    types.get("." + parts.get(parts.length() - 1).unwrap_or("")).unwrap_or("application/octet-stream")
+// The answer for a file found at `path`, before its body.
+fn found(path: String & Length(1, 1300)): Response {
+  Response { status: 200, headers: ["content-type": mime_type(path)], cookies: [], body: [] }
+}
+
+// What to answer a request with: the file to send, or a refusal.
+enum Plan {
+  Send(path: String & Length(1, 1034))
+  Refuse(status: Int)
+}
+
+// The plan for `request`: only GET and HEAD are served, and only paths
+// that stay inside the folder.
+fn plan(request: Request): Plan {
+  if request.method != Get && request.method != Head {
+    Refuse(405)
   }
+  match request.path.percent_decode() {
+    Some(decoded) -> match file_for(decoded) {
+      Ok(plan) -> plan
+      Err(_) -> Refuse(400)
+    }
+    None -> Refuse(400)
+  }
+}
+
+// An answer with `status` and no body, which says which methods are
+// served when it's 405.
+fn refusal(status: Int): Response {
+  if status == 405 {
+    Response { status: 405, headers: ["allow": "GET, HEAD"], cookies: [], body: [] }
+  }
+  Response { status: status, headers: [:], cookies: [], body: [] }
+}
+
+// The file a request's path names, with `index.html` added after a `/`.
+fn file_for(path: String & Length(1, 1024) & SafePath or UnsafePath): Result<Plan, UnsafePath> {
+  if path.ends_with("/") {
+    Ok(Send(path + "index.html"))
+  }
+  Ok(Send(path))
+}
+
+// The MIME type for a file, from its name's extension.
+fn mime_type(path: String & Length(1, 1300)): String {
+  let types = [
+    ".html": "text/html; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8",
+    ".mjs": "text/javascript; charset=utf-8",
+    ".json": "application/json",
+    ".txt": "text/plain; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".gif": "image/gif",
+    ".webp": "image/webp",
+    ".ico": "image/x-icon",
+    ".woff2": "font/woff2",
+    ".wasm": "application/wasm",
+  ]
+  let parts = path.split(".")
+  types.get("." + parts.get(parts.length() - 1).unwrap_or("")).unwrap_or("application/octet-stream")
 }

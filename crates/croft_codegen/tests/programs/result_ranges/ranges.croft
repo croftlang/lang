@@ -3,38 +3,38 @@
 // So a call's result keeps to it, and arithmetic on it needs no overflow
 // check where it can't go past 32 bits. The numbers come from the
 // arguments, so they're only known while running.
-context Ranges {
-  import { to_int } from Std.Text
+module ranges
+import { to_int } from std.text
+import { arguments, print } from std.console
 
-  fn capped(a: Int): Int where Range(0, 10) = {
-    if a > 10 {
-      a * 10
-    }
-    a
+fn capped(a: Int): Int & Range(0, 10) {
+  if a > 10 {
+    a * 10
   }
+  a
+}
 
-  // At most 30001, so worked out in a C `int`.
-  fn scaled(a: Int): Int = capped(a) * 3000 + 1
+// At most 30001, so worked out in a C `int`.
+fn scaled(a: Int): Int {
+  capped(a) * 3000 + 1
+}
 
-  // Can still go past 32 bits, so it's checked.
-  fn huge(a: Int): Int = capped(a) * 300000000
+// Can still go past 32 bits, so it's checked.
+fn huge(a: Int): Int {
+  capped(a) * 300000000
+}
 
-  service Start {
-    fn run(): Unit {
-      calls { Arguments, Console }
-    } = {
-      let given = Arguments.all()
-      let operation = given.first().unwrap_or("")
-      let a = given.get(1).unwrap_or("0").to_int().unwrap_or(0)
-      if operation == "capped" {
-        Console.print(capped(a).to_string())
-      }
-      if operation == "scaled" {
-        Console.print(scaled(a).to_string())
-      }
-      if operation == "huge" {
-        Console.print(huge(a).to_string())
-      }
-    }
+fn run(): Unit {
+  let given = arguments()
+  let operation = given.first().unwrap_or("")
+  let a = given.get(1).unwrap_or("0").to_int().unwrap_or(0)
+  if operation == "capped" {
+    print(capped(a).to_string())
+  }
+  if operation == "scaled" {
+    print(scaled(a).to_string())
+  }
+  if operation == "huge" {
+    print(huge(a).to_string())
   }
 }

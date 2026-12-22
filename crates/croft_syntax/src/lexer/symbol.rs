@@ -31,6 +31,7 @@ impl Lexer<'_> {
             ']' => TokenKind::RightBracket,
             ',' => TokenKind::Comma,
             ':' => TokenKind::Colon,
+            '.' if self.advance_if('.') => TokenKind::DotDot,
             '.' => TokenKind::Dot,
             '+' => TokenKind::Plus,
             '*' if self.peek() == Some('/') => {
@@ -43,6 +44,7 @@ impl Lexer<'_> {
             '/' => TokenKind::Slash,
             '%' => TokenKind::Percent,
             '?' => TokenKind::Question,
+            '@' => TokenKind::At,
             '-' if self.advance_if('>') => TokenKind::Arrow,
             '-' => TokenKind::Minus,
             '<' if self.advance_if('=') => TokenKind::LessEqual,

@@ -1,13 +1,12 @@
 //! Parser tests, and the helpers they share.
 
-mod adapters;
 mod commas;
 mod declarations;
+mod decorators;
 mod expressions;
 mod fixtures;
 mod interpolation;
 mod nesting;
-mod services;
 
 use crate::ast::{ContextDecl, ContextItem, Expr, File, Statement};
 use crate::span::SourceId;
@@ -38,9 +37,9 @@ fn only_context(file: &File) -> &ContextDecl {
     }
 }
 
-/// The body of the only function in `context Test { ... }`.
-fn function_body(source: &str) -> Expr {
-    let file = parse_ok(&format!("context Test {{\n{source}\n}}"));
+/// The body of the only function in `module test`, as a block.
+fn function_block(source: &str) -> Expr {
+    let file = parse_ok(&format!("module test\n{source}\n"));
 
     match &only_context(&file).items[..] {
         [ContextItem::Function(function)] => function.body.clone().expect("a body"),
@@ -48,10 +47,27 @@ fn function_body(source: &str) -> Expr {
     }
 }
 
-/// The statements of `fn test() = { ... }`.
+/// The body of the only function in `module test`: the one expression in
+/// its braces, or the whole block when it holds more.
+fn function_body(source: &str) -> Expr {
+    let body = function_block(source);
+
+    match &body.kind {
+        crate::ast::ExprKind::Block(statements) => match statements.as_slice() {
+            [Statement::Expr(value)] => value.clone(),
+            _ => body,
+        },
+        _ => body,
+    }
+}
+
+/// The statements of `fn test() { ... }`. A body holding one value is read
+/// as that value, so it's given back as one statement.
 fn statements(body: &str) -> Vec<Statement> {
-    match function_body(&format!("fn test() = {{\n{body}\n}}")).kind {
+    let read = function_block(&format!("fn test() {{\n{body}\n}}"));
+
+    match read.kind {
         crate::ast::ExprKind::Block(statements) => statements,
-        other => panic!("expected a block, found {other:?}"),
+        _ => vec![Statement::Expr(read)],
     }
 }

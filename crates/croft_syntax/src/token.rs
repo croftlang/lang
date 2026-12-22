@@ -32,6 +32,9 @@ pub enum TokenKind {
     Comma,
     Colon,
     Dot,
+    /// `..`: everything from a struct, in a copy `{ ..sailing, ship }`, a
+    /// pattern `Booking { adults, .. }` or an enum `enum E { ..Overbooked }`.
+    DotDot,
     Plus,
     Minus,
     Star,
@@ -47,6 +50,8 @@ pub enum TokenKind {
     ShiftLeft,
     ShiftRight,
     Question,
+    /// `@`, before a decorator's name: `@export`.
+    At,
     EndOfFile,
 }
 
@@ -77,6 +82,7 @@ impl TokenKind {
             TokenKind::Comma => ",",
             TokenKind::Colon => ":",
             TokenKind::Dot => ".",
+            TokenKind::DotDot => "..",
             TokenKind::Plus => "+",
             TokenKind::Minus => "-",
             TokenKind::Star => "*",
@@ -92,6 +98,7 @@ impl TokenKind {
             TokenKind::ShiftLeft => "<<",
             TokenKind::ShiftRight => ">>",
             TokenKind::Question => "?",
+            TokenKind::At => "@",
         };
 
         format!("`{symbol}`")

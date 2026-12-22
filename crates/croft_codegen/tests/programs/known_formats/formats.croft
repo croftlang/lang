@@ -1,0 +1,628 @@
+// Every format code gives the same text for a value the compiler knows
+// as for one it only learns when the program runs: each value is written
+// once from a literal and once from the program's arguments, which the run
+// test passes in the order `run` reads them.
+module formats
+
+import { Decimal } from std.numbers
+import { arguments } from std.console
+import { to_decimal, to_int } from std.text
+
+error Differs
+
+struct Given {
+  words: List<String & Length(0, 24)> & Length(0, 16)
+}
+
+fn same(known: String, unknown: String): Result<Unit, Differs> {
+  if known == unknown {
+    Ok(Unit)
+  }
+
+  Err(Differs)
+}
+
+fn word(given: Given, at: Int): String {
+  given.words.get(at).unwrap_or("")
+}
+
+fn number(given: Given, at: Int): Int {
+  word(given, at).to_int().unwrap_or(0)
+}
+
+fn decimal(given: Given, at: Int): Decimal<2> {
+  let read: Option<Decimal<2>> = word(given, at).to_decimal()
+  read.unwrap_or(0.00)
+}
+
+fn int_0(unknown: Int): Result<Unit, Differs> {
+  let known = 0
+  same("{known}", "{unknown}")?
+  same("{known:5}", "{unknown:5}")?
+  same(known.format("5"), unknown.format("5"))?
+  same("{known:<5}", "{unknown:<5}")?
+  same(known.format("<5"), unknown.format("<5"))?
+  same("{known:^6}", "{unknown:^6}")?
+  same(known.format("^6"), unknown.format("^6"))?
+  same("{known:*^7}", "{unknown:*^7}")?
+  same(known.format("*^7"), unknown.format("*^7"))?
+  same("{known:05}", "{unknown:05}")?
+  same(known.format("05"), unknown.format("05"))?
+  same("{known:+}", "{unknown:+}")?
+  same(known.format("+"), unknown.format("+"))?
+  same("{known:+05}", "{unknown:+05}")?
+  same(known.format("+05"), unknown.format("+05"))?
+  same("{known:+6}", "{unknown:+6}")?
+  same(known.format("+6"), unknown.format("+6"))?
+  same("{known:<+5}", "{unknown:<+5}")?
+  same(known.format("<+5"), unknown.format("<+5"))?
+  same("{known:-}", "{unknown:-}")?
+  same(known.format("-"), unknown.format("-"))?
+  same("{known:2}", "{unknown:2}")?
+  same(known.format("2"), unknown.format("2"))?
+  same("{known:012}", "{unknown:012}")?
+  same(known.format("012"), unknown.format("012"))?
+  same("{known:0>5}", "{unknown:0>5}")?
+  same(known.format("0>5"), unknown.format("0>5"))?
+  same("{known:x}", "{unknown:x}")?
+  same(known.format("x"), unknown.format("x"))?
+  same("{known:X}", "{unknown:X}")?
+  same(known.format("X"), unknown.format("X"))?
+  same("{known:b}", "{unknown:b}")?
+  same(known.format("b"), unknown.format("b"))?
+  same("{known:08b}", "{unknown:08b}")?
+  same(known.format("08b"), unknown.format("08b"))?
+  same("{known:04x}", "{unknown:04x}")?
+  same(known.format("04x"), unknown.format("04x"))?
+  same("{known:+x}", "{unknown:+x}")?
+  same(known.format("+x"), unknown.format("+x"))?
+  Ok(Unit)
+}
+
+fn int_1(unknown: Int): Result<Unit, Differs> {
+  let known = 3
+  same("{known}", "{unknown}")?
+  same("{known:5}", "{unknown:5}")?
+  same(known.format("5"), unknown.format("5"))?
+  same("{known:<5}", "{unknown:<5}")?
+  same(known.format("<5"), unknown.format("<5"))?
+  same("{known:^6}", "{unknown:^6}")?
+  same(known.format("^6"), unknown.format("^6"))?
+  same("{known:*^7}", "{unknown:*^7}")?
+  same(known.format("*^7"), unknown.format("*^7"))?
+  same("{known:05}", "{unknown:05}")?
+  same(known.format("05"), unknown.format("05"))?
+  same("{known:+}", "{unknown:+}")?
+  same(known.format("+"), unknown.format("+"))?
+  same("{known:+05}", "{unknown:+05}")?
+  same(known.format("+05"), unknown.format("+05"))?
+  same("{known:+6}", "{unknown:+6}")?
+  same(known.format("+6"), unknown.format("+6"))?
+  same("{known:<+5}", "{unknown:<+5}")?
+  same(known.format("<+5"), unknown.format("<+5"))?
+  same("{known:-}", "{unknown:-}")?
+  same(known.format("-"), unknown.format("-"))?
+  same("{known:2}", "{unknown:2}")?
+  same(known.format("2"), unknown.format("2"))?
+  same("{known:012}", "{unknown:012}")?
+  same(known.format("012"), unknown.format("012"))?
+  same("{known:0>5}", "{unknown:0>5}")?
+  same(known.format("0>5"), unknown.format("0>5"))?
+  same("{known:x}", "{unknown:x}")?
+  same(known.format("x"), unknown.format("x"))?
+  same("{known:X}", "{unknown:X}")?
+  same(known.format("X"), unknown.format("X"))?
+  same("{known:b}", "{unknown:b}")?
+  same(known.format("b"), unknown.format("b"))?
+  same("{known:08b}", "{unknown:08b}")?
+  same(known.format("08b"), unknown.format("08b"))?
+  same("{known:04x}", "{unknown:04x}")?
+  same(known.format("04x"), unknown.format("04x"))?
+  same("{known:+x}", "{unknown:+x}")?
+  same(known.format("+x"), unknown.format("+x"))?
+  Ok(Unit)
+}
+
+fn int_2(unknown: Int): Result<Unit, Differs> {
+  let known = 42
+  same("{known}", "{unknown}")?
+  same("{known:5}", "{unknown:5}")?
+  same(known.format("5"), unknown.format("5"))?
+  same("{known:<5}", "{unknown:<5}")?
+  same(known.format("<5"), unknown.format("<5"))?
+  same("{known:^6}", "{unknown:^6}")?
+  same(known.format("^6"), unknown.format("^6"))?
+  same("{known:*^7}", "{unknown:*^7}")?
+  same(known.format("*^7"), unknown.format("*^7"))?
+  same("{known:05}", "{unknown:05}")?
+  same(known.format("05"), unknown.format("05"))?
+  same("{known:+}", "{unknown:+}")?
+  same(known.format("+"), unknown.format("+"))?
+  same("{known:+05}", "{unknown:+05}")?
+  same(known.format("+05"), unknown.format("+05"))?
+  same("{known:+6}", "{unknown:+6}")?
+  same(known.format("+6"), unknown.format("+6"))?
+  same("{known:<+5}", "{unknown:<+5}")?
+  same(known.format("<+5"), unknown.format("<+5"))?
+  same("{known:-}", "{unknown:-}")?
+  same(known.format("-"), unknown.format("-"))?
+  same("{known:2}", "{unknown:2}")?
+  same(known.format("2"), unknown.format("2"))?
+  same("{known:012}", "{unknown:012}")?
+  same(known.format("012"), unknown.format("012"))?
+  same("{known:0>5}", "{unknown:0>5}")?
+  same(known.format("0>5"), unknown.format("0>5"))?
+  same("{known:x}", "{unknown:x}")?
+  same(known.format("x"), unknown.format("x"))?
+  same("{known:X}", "{unknown:X}")?
+  same(known.format("X"), unknown.format("X"))?
+  same("{known:b}", "{unknown:b}")?
+  same(known.format("b"), unknown.format("b"))?
+  same("{known:08b}", "{unknown:08b}")?
+  same(known.format("08b"), unknown.format("08b"))?
+  same("{known:04x}", "{unknown:04x}")?
+  same(known.format("04x"), unknown.format("04x"))?
+  same("{known:+x}", "{unknown:+x}")?
+  same(known.format("+x"), unknown.format("+x"))?
+  Ok(Unit)
+}
+
+fn int_3(unknown: Int): Result<Unit, Differs> {
+  let known = 0 - 5
+  same("{known}", "{unknown}")?
+  same("{known:5}", "{unknown:5}")?
+  same(known.format("5"), unknown.format("5"))?
+  same("{known:<5}", "{unknown:<5}")?
+  same(known.format("<5"), unknown.format("<5"))?
+  same("{known:^6}", "{unknown:^6}")?
+  same(known.format("^6"), unknown.format("^6"))?
+  same("{known:*^7}", "{unknown:*^7}")?
+  same(known.format("*^7"), unknown.format("*^7"))?
+  same("{known:05}", "{unknown:05}")?
+  same(known.format("05"), unknown.format("05"))?
+  same("{known:+}", "{unknown:+}")?
+  same(known.format("+"), unknown.format("+"))?
+  same("{known:+05}", "{unknown:+05}")?
+  same(known.format("+05"), unknown.format("+05"))?
+  same("{known:+6}", "{unknown:+6}")?
+  same(known.format("+6"), unknown.format("+6"))?
+  same("{known:<+5}", "{unknown:<+5}")?
+  same(known.format("<+5"), unknown.format("<+5"))?
+  same("{known:-}", "{unknown:-}")?
+  same(known.format("-"), unknown.format("-"))?
+  same("{known:2}", "{unknown:2}")?
+  same(known.format("2"), unknown.format("2"))?
+  same("{known:012}", "{unknown:012}")?
+  same(known.format("012"), unknown.format("012"))?
+  same("{known:0>5}", "{unknown:0>5}")?
+  same(known.format("0>5"), unknown.format("0>5"))?
+  same("{known:x}", "{unknown:x}")?
+  same(known.format("x"), unknown.format("x"))?
+  same("{known:X}", "{unknown:X}")?
+  same(known.format("X"), unknown.format("X"))?
+  same("{known:b}", "{unknown:b}")?
+  same(known.format("b"), unknown.format("b"))?
+  same("{known:08b}", "{unknown:08b}")?
+  same(known.format("08b"), unknown.format("08b"))?
+  same("{known:04x}", "{unknown:04x}")?
+  same(known.format("04x"), unknown.format("04x"))?
+  same("{known:+x}", "{unknown:+x}")?
+  same(known.format("+x"), unknown.format("+x"))?
+  Ok(Unit)
+}
+
+fn int_4(unknown: Int): Result<Unit, Differs> {
+  let known = 255
+  same("{known}", "{unknown}")?
+  same("{known:5}", "{unknown:5}")?
+  same(known.format("5"), unknown.format("5"))?
+  same("{known:<5}", "{unknown:<5}")?
+  same(known.format("<5"), unknown.format("<5"))?
+  same("{known:^6}", "{unknown:^6}")?
+  same(known.format("^6"), unknown.format("^6"))?
+  same("{known:*^7}", "{unknown:*^7}")?
+  same(known.format("*^7"), unknown.format("*^7"))?
+  same("{known:05}", "{unknown:05}")?
+  same(known.format("05"), unknown.format("05"))?
+  same("{known:+}", "{unknown:+}")?
+  same(known.format("+"), unknown.format("+"))?
+  same("{known:+05}", "{unknown:+05}")?
+  same(known.format("+05"), unknown.format("+05"))?
+  same("{known:+6}", "{unknown:+6}")?
+  same(known.format("+6"), unknown.format("+6"))?
+  same("{known:<+5}", "{unknown:<+5}")?
+  same(known.format("<+5"), unknown.format("<+5"))?
+  same("{known:-}", "{unknown:-}")?
+  same(known.format("-"), unknown.format("-"))?
+  same("{known:2}", "{unknown:2}")?
+  same(known.format("2"), unknown.format("2"))?
+  same("{known:012}", "{unknown:012}")?
+  same(known.format("012"), unknown.format("012"))?
+  same("{known:0>5}", "{unknown:0>5}")?
+  same(known.format("0>5"), unknown.format("0>5"))?
+  same("{known:x}", "{unknown:x}")?
+  same(known.format("x"), unknown.format("x"))?
+  same("{known:X}", "{unknown:X}")?
+  same(known.format("X"), unknown.format("X"))?
+  same("{known:b}", "{unknown:b}")?
+  same(known.format("b"), unknown.format("b"))?
+  same("{known:08b}", "{unknown:08b}")?
+  same(known.format("08b"), unknown.format("08b"))?
+  same("{known:04x}", "{unknown:04x}")?
+  same(known.format("04x"), unknown.format("04x"))?
+  same("{known:+x}", "{unknown:+x}")?
+  same(known.format("+x"), unknown.format("+x"))?
+  Ok(Unit)
+}
+
+fn int_5(unknown: Int): Result<Unit, Differs> {
+  let known = 1000
+  same("{known}", "{unknown}")?
+  same("{known:5}", "{unknown:5}")?
+  same(known.format("5"), unknown.format("5"))?
+  same("{known:<5}", "{unknown:<5}")?
+  same(known.format("<5"), unknown.format("<5"))?
+  same("{known:^6}", "{unknown:^6}")?
+  same(known.format("^6"), unknown.format("^6"))?
+  same("{known:*^7}", "{unknown:*^7}")?
+  same(known.format("*^7"), unknown.format("*^7"))?
+  same("{known:05}", "{unknown:05}")?
+  same(known.format("05"), unknown.format("05"))?
+  same("{known:+}", "{unknown:+}")?
+  same(known.format("+"), unknown.format("+"))?
+  same("{known:+05}", "{unknown:+05}")?
+  same(known.format("+05"), unknown.format("+05"))?
+  same("{known:+6}", "{unknown:+6}")?
+  same(known.format("+6"), unknown.format("+6"))?
+  same("{known:<+5}", "{unknown:<+5}")?
+  same(known.format("<+5"), unknown.format("<+5"))?
+  same("{known:-}", "{unknown:-}")?
+  same(known.format("-"), unknown.format("-"))?
+  same("{known:2}", "{unknown:2}")?
+  same(known.format("2"), unknown.format("2"))?
+  same("{known:012}", "{unknown:012}")?
+  same(known.format("012"), unknown.format("012"))?
+  same("{known:0>5}", "{unknown:0>5}")?
+  same(known.format("0>5"), unknown.format("0>5"))?
+  same("{known:x}", "{unknown:x}")?
+  same(known.format("x"), unknown.format("x"))?
+  same("{known:X}", "{unknown:X}")?
+  same(known.format("X"), unknown.format("X"))?
+  same("{known:b}", "{unknown:b}")?
+  same(known.format("b"), unknown.format("b"))?
+  same("{known:08b}", "{unknown:08b}")?
+  same(known.format("08b"), unknown.format("08b"))?
+  same("{known:04x}", "{unknown:04x}")?
+  same(known.format("04x"), unknown.format("04x"))?
+  same("{known:+x}", "{unknown:+x}")?
+  same(known.format("+x"), unknown.format("+x"))?
+  Ok(Unit)
+}
+
+fn int_6(unknown: Int): Result<Unit, Differs> {
+  let known = 2147483647
+  same("{known}", "{unknown}")?
+  same("{known:5}", "{unknown:5}")?
+  same(known.format("5"), unknown.format("5"))?
+  same("{known:<5}", "{unknown:<5}")?
+  same(known.format("<5"), unknown.format("<5"))?
+  same("{known:^6}", "{unknown:^6}")?
+  same(known.format("^6"), unknown.format("^6"))?
+  same("{known:*^7}", "{unknown:*^7}")?
+  same(known.format("*^7"), unknown.format("*^7"))?
+  same("{known:05}", "{unknown:05}")?
+  same(known.format("05"), unknown.format("05"))?
+  same("{known:+}", "{unknown:+}")?
+  same(known.format("+"), unknown.format("+"))?
+  same("{known:+05}", "{unknown:+05}")?
+  same(known.format("+05"), unknown.format("+05"))?
+  same("{known:+6}", "{unknown:+6}")?
+  same(known.format("+6"), unknown.format("+6"))?
+  same("{known:<+5}", "{unknown:<+5}")?
+  same(known.format("<+5"), unknown.format("<+5"))?
+  same("{known:-}", "{unknown:-}")?
+  same(known.format("-"), unknown.format("-"))?
+  same("{known:2}", "{unknown:2}")?
+  same(known.format("2"), unknown.format("2"))?
+  same("{known:012}", "{unknown:012}")?
+  same(known.format("012"), unknown.format("012"))?
+  same("{known:0>5}", "{unknown:0>5}")?
+  same(known.format("0>5"), unknown.format("0>5"))?
+  same("{known:x}", "{unknown:x}")?
+  same(known.format("x"), unknown.format("x"))?
+  same("{known:X}", "{unknown:X}")?
+  same(known.format("X"), unknown.format("X"))?
+  same("{known:b}", "{unknown:b}")?
+  same(known.format("b"), unknown.format("b"))?
+  same("{known:08b}", "{unknown:08b}")?
+  same(known.format("08b"), unknown.format("08b"))?
+  same("{known:04x}", "{unknown:04x}")?
+  same(known.format("04x"), unknown.format("04x"))?
+  same("{known:+x}", "{unknown:+x}")?
+  same(known.format("+x"), unknown.format("+x"))?
+  Ok(Unit)
+}
+
+fn int_7(unknown: Int): Result<Unit, Differs> {
+  let known = 0 - 2147483647 - 1
+  same("{known}", "{unknown}")?
+  same("{known:5}", "{unknown:5}")?
+  same(known.format("5"), unknown.format("5"))?
+  same("{known:<5}", "{unknown:<5}")?
+  same(known.format("<5"), unknown.format("<5"))?
+  same("{known:^6}", "{unknown:^6}")?
+  same(known.format("^6"), unknown.format("^6"))?
+  same("{known:*^7}", "{unknown:*^7}")?
+  same(known.format("*^7"), unknown.format("*^7"))?
+  same("{known:05}", "{unknown:05}")?
+  same(known.format("05"), unknown.format("05"))?
+  same("{known:+}", "{unknown:+}")?
+  same(known.format("+"), unknown.format("+"))?
+  same("{known:+05}", "{unknown:+05}")?
+  same(known.format("+05"), unknown.format("+05"))?
+  same("{known:+6}", "{unknown:+6}")?
+  same(known.format("+6"), unknown.format("+6"))?
+  same("{known:<+5}", "{unknown:<+5}")?
+  same(known.format("<+5"), unknown.format("<+5"))?
+  same("{known:-}", "{unknown:-}")?
+  same(known.format("-"), unknown.format("-"))?
+  same("{known:2}", "{unknown:2}")?
+  same(known.format("2"), unknown.format("2"))?
+  same("{known:012}", "{unknown:012}")?
+  same(known.format("012"), unknown.format("012"))?
+  same("{known:0>5}", "{unknown:0>5}")?
+  same(known.format("0>5"), unknown.format("0>5"))?
+  same("{known:x}", "{unknown:x}")?
+  same(known.format("x"), unknown.format("x"))?
+  same("{known:X}", "{unknown:X}")?
+  same(known.format("X"), unknown.format("X"))?
+  same("{known:b}", "{unknown:b}")?
+  same(known.format("b"), unknown.format("b"))?
+  same("{known:08b}", "{unknown:08b}")?
+  same(known.format("08b"), unknown.format("08b"))?
+  same("{known:04x}", "{unknown:04x}")?
+  same(known.format("04x"), unknown.format("04x"))?
+  same("{known:+x}", "{unknown:+x}")?
+  same(known.format("+x"), unknown.format("+x"))?
+  Ok(Unit)
+}
+
+fn float_0(unknown: Float): Result<Unit, Differs> {
+  let known = 2.5
+  same("{known}", "{unknown}")?
+  same("{known:.2}", "{unknown:.2}")?
+  same(known.format(".2"), unknown.format(".2"))?
+  same("{known:+}", "{unknown:+}")?
+  same(known.format("+"), unknown.format("+"))?
+  same("{known:.0}", "{unknown:.0}")?
+  same(known.format(".0"), unknown.format(".0"))?
+  same("{known:+.1}", "{unknown:+.1}")?
+  same(known.format("+.1"), unknown.format("+.1"))?
+  same("{known:8.2}", "{unknown:8.2}")?
+  same(known.format("8.2"), unknown.format("8.2"))?
+  same("{known:+09.3}", "{unknown:+09.3}")?
+  same(known.format("+09.3"), unknown.format("+09.3"))?
+  same("{known:<8.1}", "{unknown:<8.1}")?
+  same(known.format("<8.1"), unknown.format("<8.1"))?
+  same("{known:*^9.2}", "{unknown:*^9.2}")?
+  same(known.format("*^9.2"), unknown.format("*^9.2"))?
+  same("{known:012.4}", "{unknown:012.4}")?
+  same(known.format("012.4"), unknown.format("012.4"))?
+  Ok(Unit)
+}
+
+fn float_1(unknown: Float): Result<Unit, Differs> {
+  let known = 0.0 - 0.125
+  same("{known}", "{unknown}")?
+  same("{known:.2}", "{unknown:.2}")?
+  same(known.format(".2"), unknown.format(".2"))?
+  same("{known:+}", "{unknown:+}")?
+  same(known.format("+"), unknown.format("+"))?
+  same("{known:.0}", "{unknown:.0}")?
+  same(known.format(".0"), unknown.format(".0"))?
+  same("{known:+.1}", "{unknown:+.1}")?
+  same(known.format("+.1"), unknown.format("+.1"))?
+  same("{known:8.2}", "{unknown:8.2}")?
+  same(known.format("8.2"), unknown.format("8.2"))?
+  same("{known:+09.3}", "{unknown:+09.3}")?
+  same(known.format("+09.3"), unknown.format("+09.3"))?
+  same("{known:<8.1}", "{unknown:<8.1}")?
+  same(known.format("<8.1"), unknown.format("<8.1"))?
+  same("{known:*^9.2}", "{unknown:*^9.2}")?
+  same(known.format("*^9.2"), unknown.format("*^9.2"))?
+  same("{known:012.4}", "{unknown:012.4}")?
+  same(known.format("012.4"), unknown.format("012.4"))?
+  Ok(Unit)
+}
+
+fn float_2(unknown: Float): Result<Unit, Differs> {
+  let known = 0.0
+  same("{known}", "{unknown}")?
+  same("{known:.2}", "{unknown:.2}")?
+  same(known.format(".2"), unknown.format(".2"))?
+  same("{known:+}", "{unknown:+}")?
+  same(known.format("+"), unknown.format("+"))?
+  same("{known:.0}", "{unknown:.0}")?
+  same(known.format(".0"), unknown.format(".0"))?
+  same("{known:+.1}", "{unknown:+.1}")?
+  same(known.format("+.1"), unknown.format("+.1"))?
+  same("{known:8.2}", "{unknown:8.2}")?
+  same(known.format("8.2"), unknown.format("8.2"))?
+  same("{known:+09.3}", "{unknown:+09.3}")?
+  same(known.format("+09.3"), unknown.format("+09.3"))?
+  same("{known:<8.1}", "{unknown:<8.1}")?
+  same(known.format("<8.1"), unknown.format("<8.1"))?
+  same("{known:*^9.2}", "{unknown:*^9.2}")?
+  same(known.format("*^9.2"), unknown.format("*^9.2"))?
+  same("{known:012.4}", "{unknown:012.4}")?
+  same(known.format("012.4"), unknown.format("012.4"))?
+  Ok(Unit)
+}
+
+fn float_3(unknown: Float): Result<Unit, Differs> {
+  let known = 2.625
+  same("{known}", "{unknown}")?
+  same("{known:.2}", "{unknown:.2}")?
+  same(known.format(".2"), unknown.format(".2"))?
+  same("{known:+}", "{unknown:+}")?
+  same(known.format("+"), unknown.format("+"))?
+  same("{known:.0}", "{unknown:.0}")?
+  same(known.format(".0"), unknown.format(".0"))?
+  same("{known:+.1}", "{unknown:+.1}")?
+  same(known.format("+.1"), unknown.format("+.1"))?
+  same("{known:8.2}", "{unknown:8.2}")?
+  same(known.format("8.2"), unknown.format("8.2"))?
+  same("{known:+09.3}", "{unknown:+09.3}")?
+  same(known.format("+09.3"), unknown.format("+09.3"))?
+  same("{known:<8.1}", "{unknown:<8.1}")?
+  same(known.format("<8.1"), unknown.format("<8.1"))?
+  same("{known:*^9.2}", "{unknown:*^9.2}")?
+  same(known.format("*^9.2"), unknown.format("*^9.2"))?
+  same("{known:012.4}", "{unknown:012.4}")?
+  same(known.format("012.4"), unknown.format("012.4"))?
+  Ok(Unit)
+}
+
+fn decimal_0(unknown: Decimal<2>): Result<Unit, Differs> {
+  let known: Decimal<2> = 2.50
+  same("{known}", "{unknown}")?
+  same("{known:>8}", "{unknown:>8}")?
+  same(known.format(">8"), unknown.format(">8"))?
+  same("{known:+}", "{unknown:+}")?
+  same(known.format("+"), unknown.format("+"))?
+  same("{known:08}", "{unknown:08}")?
+  same(known.format("08"), unknown.format("08"))?
+  same("{known:<6}", "{unknown:<6}")?
+  same(known.format("<6"), unknown.format("<6"))?
+  same("{known:+09}", "{unknown:+09}")?
+  same(known.format("+09"), unknown.format("+09"))?
+  Ok(Unit)
+}
+
+fn decimal_1(unknown: Decimal<2>): Result<Unit, Differs> {
+  let known: Decimal<2> = 0.00 - 1.25
+  same("{known}", "{unknown}")?
+  same("{known:>8}", "{unknown:>8}")?
+  same(known.format(">8"), unknown.format(">8"))?
+  same("{known:+}", "{unknown:+}")?
+  same(known.format("+"), unknown.format("+"))?
+  same("{known:08}", "{unknown:08}")?
+  same(known.format("08"), unknown.format("08"))?
+  same("{known:<6}", "{unknown:<6}")?
+  same(known.format("<6"), unknown.format("<6"))?
+  same("{known:+09}", "{unknown:+09}")?
+  same(known.format("+09"), unknown.format("+09"))?
+  Ok(Unit)
+}
+
+fn decimal_2(unknown: Decimal<2>): Result<Unit, Differs> {
+  let known: Decimal<2> = 0.00
+  same("{known}", "{unknown}")?
+  same("{known:>8}", "{unknown:>8}")?
+  same(known.format(">8"), unknown.format(">8"))?
+  same("{known:+}", "{unknown:+}")?
+  same(known.format("+"), unknown.format("+"))?
+  same("{known:08}", "{unknown:08}")?
+  same(known.format("08"), unknown.format("08"))?
+  same("{known:<6}", "{unknown:<6}")?
+  same(known.format("<6"), unknown.format("<6"))?
+  same("{known:+09}", "{unknown:+09}")?
+  same(known.format("+09"), unknown.format("+09"))?
+  Ok(Unit)
+}
+
+fn text_0(unknown: String): Result<Unit, Differs> {
+  let known = "Ada"
+  same("{known}", "{unknown}")?
+  same("{known:>6}", "{unknown:>6}")?
+  same(known.format(">6"), unknown.format(">6"))?
+  same("{known:<6}", "{unknown:<6}")?
+  same(known.format("<6"), unknown.format("<6"))?
+  same("{known:^7}", "{unknown:^7}")?
+  same(known.format("^7"), unknown.format("^7"))?
+  same("{known:*^8}", "{unknown:*^8}")?
+  same(known.format("*^8"), unknown.format("*^8"))?
+  same("{known:0>5}", "{unknown:0>5}")?
+  same(known.format("0>5"), unknown.format("0>5"))?
+  same("{known:.2}", "{unknown:.2}")?
+  same(known.format(".2"), unknown.format(".2"))?
+  same("{known:>5.1}", "{unknown:>5.1}")?
+  same(known.format(">5.1"), unknown.format(">5.1"))?
+  same("{known:2}", "{unknown:2}")?
+  same(known.format("2"), unknown.format("2"))?
+  same("{known:.0}", "{unknown:.0}")?
+  same(known.format(".0"), unknown.format(".0"))?
+  Ok(Unit)
+}
+
+fn text_1(unknown: String): Result<Unit, Differs> {
+  let known = ""
+  same("{known}", "{unknown}")?
+  same("{known:>6}", "{unknown:>6}")?
+  same(known.format(">6"), unknown.format(">6"))?
+  same("{known:<6}", "{unknown:<6}")?
+  same(known.format("<6"), unknown.format("<6"))?
+  same("{known:^7}", "{unknown:^7}")?
+  same(known.format("^7"), unknown.format("^7"))?
+  same("{known:*^8}", "{unknown:*^8}")?
+  same(known.format("*^8"), unknown.format("*^8"))?
+  same("{known:0>5}", "{unknown:0>5}")?
+  same(known.format("0>5"), unknown.format("0>5"))?
+  same("{known:.2}", "{unknown:.2}")?
+  same(known.format(".2"), unknown.format(".2"))?
+  same("{known:>5.1}", "{unknown:>5.1}")?
+  same(known.format(">5.1"), unknown.format(">5.1"))?
+  same("{known:2}", "{unknown:2}")?
+  same(known.format("2"), unknown.format("2"))?
+  same("{known:.0}", "{unknown:.0}")?
+  same(known.format(".0"), unknown.format(".0"))?
+  Ok(Unit)
+}
+
+fn text_2(unknown: String): Result<Unit, Differs> {
+  let known = "abcdefghij"
+  same("{known}", "{unknown}")?
+  same("{known:>6}", "{unknown:>6}")?
+  same(known.format(">6"), unknown.format(">6"))?
+  same("{known:<6}", "{unknown:<6}")?
+  same(known.format("<6"), unknown.format("<6"))?
+  same("{known:^7}", "{unknown:^7}")?
+  same(known.format("^7"), unknown.format("^7"))?
+  same("{known:*^8}", "{unknown:*^8}")?
+  same(known.format("*^8"), unknown.format("*^8"))?
+  same("{known:0>5}", "{unknown:0>5}")?
+  same(known.format("0>5"), unknown.format("0>5"))?
+  same("{known:.2}", "{unknown:.2}")?
+  same(known.format(".2"), unknown.format(".2"))?
+  same("{known:>5.1}", "{unknown:>5.1}")?
+  same(known.format(">5.1"), unknown.format(">5.1"))?
+  same("{known:2}", "{unknown:2}")?
+  same(known.format("2"), unknown.format("2"))?
+  same("{known:.0}", "{unknown:.0}")?
+  same(known.format(".0"), unknown.format(".0"))?
+  Ok(Unit)
+}
+
+@io
+fn run(): Result<Unit, Differs> {
+  let given = Given { words: arguments() }
+  int_0(number(given, 0))?
+  int_1(number(given, 1))?
+  int_2(number(given, 2))?
+  int_3(number(given, 3))?
+  int_4(number(given, 4))?
+  int_5(number(given, 5))?
+  int_6(number(given, 6))?
+  int_7(number(given, 7))?
+  float_0(number(given, 4).to_float() / 102.0)?
+  float_1(number(given, 3).to_float() / 40.0)?
+  float_2(number(given, 0).to_float() / 1.0)?
+  float_3(number(given, 2).to_float() / 16.0)?
+  decimal_0(decimal(given, 8))?
+  decimal_1(decimal(given, 9))?
+  decimal_2(decimal(given, 10))?
+  text_0(word(given, 11))?
+  text_1(word(given, 12))?
+  text_2(word(given, 13))?
+  Ok(Unit)
+}

@@ -17,10 +17,11 @@
 //! value, from `main`, by a call that doesn't prove them) keeps its whole
 //! check, at no cost to the calls that proved theirs.
 //!
-//! A function or service operation the program's own contexts export is
-//! never written this way. C outside the program may call it with any
-//! number, so it always checks every argument itself, as a whole
-//! `croft_int`, and the Croft that calls it doesn't check at the call.
+//! C outside the program may call an `@extern` function with any number,
+//! so its C name always checks every argument and takes each whole number
+//! as a `croft_int`. When calls could
+//! prove some of its checks, that name is a thin entry point and Croft
+//! calls a version written as this file says (see `entry_points.rs`).
 //!
 //! A function every call to which proves a parameter's `Range` also takes
 //! that parameter in the narrowest C type the `Range` fits,
@@ -184,11 +185,11 @@ fn assumed_ranges(parameters: &[(String, Type)], provable: &[(usize, Vec<Span>)]
 impl<'a> Generator<'a> {
     /// The constant `Range`s on whole-number parameters of `found` that a
     /// call could prove, by parameter: each one's place among the
-    /// parameters and every such `Range` it has. Only plain functions,
-    /// translations and operations count: a task's arguments are checked
-    /// in steps, and a constraint's where it's used. A function the
-    /// program's own contexts export has none, since C outside the program
-    /// may call it with any number, so it always checks its arguments.
+    /// parameters and every such `Range` it has. Only plain functions and
+    /// operations count: a task's arguments are checked
+    /// in steps, and a constraint's where it's used. An `@extern` function
+    /// with any gets an entry point that checks them for C outside the
+    /// program (see `entry_points.rs`).
     pub fn provable_ranges(&self, found: &Resolved) -> Vec<(usize, Vec<Span>)> {
         let Some(constraints) = self.provable_constraints(found) else {
             return Vec::new();
@@ -216,18 +217,14 @@ impl<'a> Generator<'a> {
     }
 
     /// The constraints of each parameter of `found`, when calls to it may
-    /// prove them: only plain functions, translations and operations with
-    /// bodies, not generic, not tasks and not exported from the program's
-    /// own contexts, as `provable_ranges` says.
+    /// prove them: only plain functions and operations with
+    /// bodies, not generic and not tasks, as `provable_ranges` says.
     fn provable_constraints(&self, found: &Resolved) -> Option<Vec<&'a [ConstraintUse]>> {
-        let plain = matches!(
-            found.kind,
-            SymbolKind::Function | SymbolKind::Translation | SymbolKind::Operation
-        );
+        let plain = matches!(found.kind, SymbolKind::Function | SymbolKind::Operation);
 
         let task = self.facts.spawned.contains(found) || self.facts.stepped.contains(found);
 
-        if !plain || task || self.is_own_export(found) {
+        if !plain || task {
             return None;
         }
 
@@ -604,10 +601,13 @@ impl<'a> Generator<'a> {
     /// those parameters in narrower C types, in its definition and in its
     /// prototype among `prototypes`. Calls renamed for proving or checking
     /// them call the function by its own name again, and a check function
-    /// nothing calls any more isn't written.
-    pub fn settle_proven_ranges(&self, written: &mut [&mut String], prototypes: &mut [String]) {
+    /// nothing calls any more isn't written. An `@extern` function's entry
+    /// point that gains nothing is taken out, and the version Croft calls
+    /// gets the C name back (see `entry_points.rs`).
+    pub fn settle_proven_ranges(&self, written: &mut [&mut String], prototypes: &mut Vec<String>) {
         let checks = std::mem::take(&mut *self.proven_ranges.borrow_mut());
         let calls = std::mem::take(&mut *self.checked_calls.borrow_mut());
+        let entries = std::mem::take(&mut *self.entry_points.borrow_mut());
 
         if checks.is_empty() && calls.is_empty() {
             return;
@@ -627,6 +627,7 @@ impl<'a> Generator<'a> {
         };
 
         let mut dropped = Vec::new();
+        let mut merged = Vec::new();
 
         for (index, check) in checks.iter().enumerate() {
             let proven = count(&texts, &format!("{PROVEN}{}", check.function));
@@ -642,6 +643,28 @@ impl<'a> Generator<'a> {
                 && check.narrowed.is_some();
 
             let left_out = others == 0 && ((proven + known > 0 && checking == 0) || calls_check);
+
+            // An `@extern` function's entry point makes one known call. It's
+            // worth keeping only when the version Croft calls leaves out
+            // checks, and Croft calls it too.
+            let entry = entries.iter().find(|entry| entry.inside == check.function);
+            let inside = (proven + known + checking + others).saturating_sub(1);
+            let merge = entry.filter(|_| !left_out || inside == 0);
+
+            if let Some(entry) = merge {
+                merged.push(entry);
+
+                let held = texts.iter_mut().find(|text| text.contains(&entry.text));
+                debug_assert!(held.is_some(), "no entry point {}", entry.outside);
+
+                if let Some(text) = held {
+                    **text = text.replacen(&entry.text, "", 1);
+                }
+
+                prototypes.retain(|prototype| *prototype != entry.prototype);
+            }
+
+            let left_out = left_out && merge.is_none();
 
             // Every call was known to keep the constraints only a known
             // argument proves, as well as proving the `Range`s.
@@ -753,6 +776,16 @@ impl<'a> Generator<'a> {
 
         debug_assert!(texts.iter().all(|text| !text.contains(MARK)));
 
+        for entry in merged {
+            for text in texts.iter_mut() {
+                **text = renamed(text, &entry.inside, &entry.outside);
+            }
+
+            for prototype in prototypes.iter_mut() {
+                *prototype = renamed(prototype, &entry.inside, &entry.outside);
+            }
+        }
+
         // Each check function's own definition names it once.
         let unused: Vec<String> = (dropped.into_iter())
             .filter(|name| count(&texts, name) <= 1)
@@ -826,23 +859,43 @@ fn put_lines(text: &str, marker: &str, lines: &[String]) -> String {
     format!("{}{written}{}", &text[..start], &text[end..])
 }
 
-/// How many times `name` is written in `text` as a whole C name.
-fn count_name(text: &str, name: &str) -> usize {
+/// Where `name` is written in `text` as a whole C name.
+fn whole_names<'t>(text: &'t str, name: &'t str) -> impl Iterator<Item = usize> + 't {
     let is_part = |c: char| c.is_ascii_alphanumeric() || c == '_';
 
     text.match_indices(name)
-        .filter(|(at, _)| {
+        .map(|(at, _)| at)
+        .filter(move |at| {
             let before = text[..*at].chars().next_back();
             let after = text[at + name.len()..].chars().next();
 
             !before.is_some_and(is_part) && !after.is_some_and(is_part)
         })
-        .count()
+}
+
+/// How many times `name` is written in `text` as a whole C name.
+fn count_name(text: &str, name: &str) -> usize {
+    whole_names(text, name).count()
+}
+
+/// `text` with `name` written as `new` wherever it's a whole C name.
+fn renamed(text: &str, name: &str, new: &str) -> String {
+    let mut out = String::new();
+    let mut last = 0;
+
+    for at in whole_names(text, name) {
+        out.push_str(&text[last..at]);
+        out.push_str(new);
+        last = at + name.len();
+    }
+
+    out.push_str(&text[last..]);
+    out
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{count_name, marked_arguments, put_lines, with_arguments};
+    use super::{count_name, marked_arguments, put_lines, renamed, with_arguments};
 
     #[test]
     fn reads_the_arguments_after_a_marker() {
@@ -875,6 +928,16 @@ mod tests {
 
         assert_eq!(count_name(text, "A_f"), 2);
         assert_eq!(count_name(text, "croft_proven_A_f"), 1);
+    }
+
+    #[test]
+    fn renames_whole_names_only() {
+        let text = "A_f(1); A_f2(2); croft_check_A_f(3); x = A_f;";
+
+        assert_eq!(
+            renamed(text, "A_f", "B_g"),
+            "B_g(1); A_f2(2); croft_check_A_f(3); x = B_g;"
+        );
     }
 
     #[test]

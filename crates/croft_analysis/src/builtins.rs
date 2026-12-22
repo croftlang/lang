@@ -51,8 +51,7 @@ pub fn built_in_doc(name: &str, from: Option<&str>) -> Option<(&'static str, &'s
         ),
         "Unit" => (
             "Unit",
-            "No value: what a function, service or port operation with no \
-             return type gives back.",
+            "No value: what a function with no return type gives back.",
         ),
         "List" => (
             "List<T>",
@@ -86,14 +85,14 @@ pub fn built_in_doc(name: &str, from: Option<&str>) -> Option<(&'static str, &'s
             "constraint Range(number: Number, low: Number, high: Number)",
             "The number is from `low` to `high`, both included. A `Float` or \
              `Decimal` takes bounds of its own type or whole numbers. On an \
-             `Int` field, `where Range(0, 100)` also sizes the number: it is \
+             `Int` field, `& Range(0, 100)` also sizes the number: it is \
              kept in as few bytes as hold every value it allows.",
         ),
         "Length" => (
             "constraint Length(items: String or List<T>, low: Int, high: Int)",
             "The string or list holds from `low` to `high` items, both included. \
              `Length(4)`, with one argument, means exactly 4. On a string field, \
-             `where Length(1, 12)` also sizes the string: it holds 12 characters, \
+             `& Length(1, 12)` also sizes the string: it holds 12 characters, \
              and longer text is cut short.",
         ),
         "max" => (

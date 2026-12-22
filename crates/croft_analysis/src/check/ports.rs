@@ -6,15 +6,13 @@ use super::{Checker, Scope};
 use crate::symbols::SymbolKind;
 
 impl<'a> Checker<'a> {
-    /// Every port a service calls. A repository's storage is chosen in croft.toml.
+    /// Every port a service calls.
     pub(super) fn ports_used_by_services(&self) -> BTreeSet<(String, String)> {
         let mut ports = BTreeSet::new();
 
         for context in self.program.contexts.values() {
             let scope = Scope {
                 context,
-                aggregate: None,
-                service: None,
                 arguments: &[],
                 instance: None,
             };

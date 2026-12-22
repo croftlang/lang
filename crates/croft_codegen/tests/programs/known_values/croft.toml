@@ -2,4 +2,4 @@
 name = "known_values"
 
 [target.test]
-main = "Check.run"
+main = "known.run"

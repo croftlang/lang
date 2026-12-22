@@ -1,0 +1,94 @@
+// Looking for a value longer than any item can be finds nothing, and never
+// stops the program: no item can equal it, so it isn't copied into an
+// item's size to be compared. Each word comes from the program's arguments,
+// so the compiler can't work the answers out.
+module searches
+
+import { to_bytes } from std.text
+import { arguments } from std.console
+import { Map, Set } from std.collections
+
+error WrongAnswer
+
+struct Words {
+  short: List<String & Length(1, 4)> & Length(0, 4)
+  codes: List<Bytes & Length(0, 4)> & Length(0, 4)
+  pairs: List<List<Int> & Length(0, 2)> & Length(0, 3)
+}
+
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
+  if ok {
+    Ok(Unit)
+  }
+
+  Err(WrongAnswer)
+}
+
+// A word passed in, which the function borrows.
+fn has(words: Words, word: String): Bool {
+  words.short.contains(word)
+}
+
+// 1 when `known`, otherwise 0.
+fn one_if(known: Bool): Int {
+  if known {
+    1
+  }
+
+  0
+}
+
+fn look(
+  words: Words,
+  word: String & Length(0, 24),
+  lengths: List<Int> & Length(0, 8),
+): Result<Unit, WrongAnswer> {
+  let known = word == "and" || word == "then"
+  let left = 2 - one_if(known)
+  check(words.short.contains(word) == known)?
+  check(has(words, word) == known)?
+  check(words.short.index_of(word).is_some() == known)?
+  check(words.codes.contains(word.to_bytes()) == known)?
+  check(words.codes.index_of(word.to_bytes()).is_some() == known)?
+
+  let map: Map<String & Length(0, 4), Int> & Length(0, 4) = ["and": 1, "then": 2]
+  check(map.get(word).is_some() == known && map.contains(word) == known)?
+  check(map.remove(word).length() == left)?
+
+  let set: Set<String & Length(0, 4)> & Length(0, 4) = ["and", "then"]
+  check(set.contains(word) == known)?
+  check(set.remove(word).length() == left)?
+
+  // Large enough to find its items through a hash index.
+  let mut many: Set<String & Length(0, 4)> & Length(0, 40) = ["and", "then"]
+  many = many.add("x")
+  let in_many = known || word == "x"
+  check(many.contains(word) == in_many)?
+  check(many.remove(word).length() == 3 - one_if(in_many))?
+
+  let mut lookup: Map<String & Length(0, 4), Int> & Length(0, 40) = ["and": 1, "then": 2]
+  lookup = lookup.set("x", 3)
+  check(lookup.get(word).is_some() == in_many && lookup.contains(word) == in_many)?
+
+  // A list holding more items than any of the lists it's looked for in.
+  let fits = lengths == [3] || lengths == [4]
+  check(words.pairs.contains(lengths) == fits)?
+  check(words.pairs.index_of(lengths).is_some() == fits)?
+
+  // Written out, and still longer than any item.
+  check(!words.short.contains("abcdefghij") && !set.contains("abcdefghij"))?
+  check(!words.pairs.contains([1, 2, 3]) && words.pairs.contains([1, 2]))
+}
+
+@io
+fn run(): Result<Unit, WrongAnswer> {
+  let words = Words {
+    short: ["and", "then"],
+    codes: ["and".to_bytes(), "then".to_bytes()],
+    pairs: [[3], [4], [1, 2]],
+  }
+
+  let given: List<String & Length(0, 24)> & Length(0, 8) = arguments()
+  let lengths: List<Int> & Length(0, 8) = given.map(w -> w.length())
+  check(given.all(word -> look(words, word, lengths).is_ok()))
+}

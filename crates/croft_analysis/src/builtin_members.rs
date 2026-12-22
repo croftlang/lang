@@ -5,7 +5,6 @@
 //! when one is added there, add it here too.
 
 use crate::facts::MemberKind;
-use crate::symbols::SymbolKind;
 use crate::types::Type;
 
 /// What the built-in method `name` of `ty` gives back when it takes no
@@ -55,9 +54,8 @@ pub fn zero_argument_method(ty: &Type, name: &str) -> Option<Type> {
 
 /// The built-in fields and methods of a type.
 pub fn built_in_members(ty: &Type) -> Vec<(&'static str, MemberKind)> {
-    use MemberKind::{Field, Operation};
+    use MemberKind::Operation;
 
-    let fields = |names: &[&'static str]| names.iter().map(|n| (*n, Field)).collect::<Vec<_>>();
     let methods =
         |names: &[&'static str]| names.iter().map(|n| (*n, Operation)).collect::<Vec<_>>();
 
@@ -108,14 +106,8 @@ pub fn built_in_members(ty: &Type) -> Vec<(&'static str, MemberKind)> {
             let mut members = methods(&[
                 "length", "is_empty", "first", "last", "contains", "get", "add", "drop", "take",
                 "filter", "all", "any", "count", "find", "sum", "min_by", "max_by", "map",
-                "reverse", "sort_by", "unique", "insert", "fold", "split",
+                "reverse", "sort_by", "unique", "insert", "fold", "split", "index_of", "set",
             ]);
-
-            if item.named(&[SymbolKind::Entity]).is_some() {
-                members.extend(methods(&["remove", "replace"]));
-            } else {
-                members.extend(methods(&["index_of", "set"]));
-            }
 
             if item.is_number() || **item == Type::String {
                 members.push(("sort", Operation));
@@ -136,7 +128,6 @@ pub fn built_in_members(ty: &Type) -> Vec<(&'static str, MemberKind)> {
         Type::Int => methods(&["to_string", "to_hex", "to_float", "format"]),
         Type::Float => methods(&["to_string", "round", "floor", "format"]),
         Type::Decimal(_) => methods(&["to_string", "round", "format"]),
-        Type::Named(named) if named.kind == SymbolKind::Event => fields(&["source"]),
         _ => Vec::new(),
     };
 

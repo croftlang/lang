@@ -1,15 +1,15 @@
-//! Method calls: port operations through the target's adapter, repository
-//! operations, and the built-in methods of every other type.
+//! Method calls: port operations through the target's adapter, and the
+//! built-in methods of every other type.
 
 use croft_analysis::builtin_members::zero_argument_method;
 use croft_analysis::standard::CONSOLE_CONTEXT;
 use croft_analysis::types::Resolved;
-use croft_analysis::Type;
+use croft_analysis::{Meaning, Type};
 use croft_syntax::ast::{Argument, Expr, ExprKind};
 
 use super::range::{is_atom, Span};
 use super::{Into, Writer};
-use crate::names::c_member_name;
+use crate::names::c_name;
 use crate::program::constraints::{CheckPlace, Checked};
 use crate::program::proven_ranges::{KNOWN, PROVEN};
 
@@ -45,13 +45,6 @@ impl<'g, 'a> Writer<'g, 'a> {
         match &receiver_type {
             Type::Port(port) => self.port_call(port, name, arguments, ty, into),
             Type::Channel(channel) => self.channel_call(channel, name, arguments, ty),
-            Type::Repository(repository) => {
-                let parameters = self.gen.operation_parameters(repository, name);
-                let label = format!("{}.{name}", repository.name);
-                let passed = self.pass_all(arguments, &parameters, &label);
-                let function = c_member_name(repository, name);
-                self.call_to(&function, passed, ty, into)
-            }
             Type::Int | Type::Float | Type::Decimal(_) | Type::String if name == "format" => {
                 let Some(ExprKind::String(codes)) = arguments.first().map(|a| &a.value.kind) else {
                     return "0".to_string();
@@ -64,7 +57,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                 self.string_method((&text, &bounded), name, arguments, ty)
             }
             // A map or set is used in the sizes it's kept in, such as a
-            // field's `Map<String where Length(0, 64), String>`.
+            // field's `Map<String & Length(0, 64), String>`.
             Type::Map(..) => {
                 let (map, kept) = self.eval(receiver, Some(&receiver_type));
                 let Type::Map(key, value) = &kept else {
@@ -212,8 +205,9 @@ impl<'g, 'a> Writer<'g, 'a> {
     ) -> String {
         self.pause_point();
 
-        // Every target supplies `Std.Console`'s ports, so no adapter is bound.
-        if port.context == CONSOLE_CONTEXT {
+        // Every target supplies `std.console`'s ports, unless a module it
+        // lists adapts one.
+        if port.context == CONSOLE_CONTEXT && !self.gen.bindings.contains_key(port) {
             return self.builtin_port_call(port, name, arguments, ty);
         }
 
@@ -236,13 +230,12 @@ impl<'g, 'a> Writer<'g, 'a> {
         let passed = if native {
             self.pass_any_length(arguments, &parameters)
         } else {
-            // The parameters have the port's names, so the message names
-            // the port's operation too.
-            let label = format!("{}.{name}", port.name);
-            self.pass_all(arguments, &parameters, &label)
+            // The parameters have the port function's names, so the
+            // message names the port function too.
+            self.pass_all(arguments, &parameters, name)
         };
 
-        let function = c_member_name(&adapter, name);
+        let function = c_name(&adapter);
 
         let renamed = match (known, proven) {
             (true, _) => KNOWN,
@@ -264,8 +257,8 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.may_wait(|writer| writer.call_to_fill(&function, passed, &result, into))
     }
 
-    /// An operation of `Console`, `Arguments`, `Environment` or `Process`,
-    /// which the runtime supplies on every target.
+    /// A port function of `std.console`, which the runtime supplies on
+    /// every target unless a listed module adapts it.
     fn builtin_port_call(
         &mut self,
         port: &Resolved,
@@ -273,9 +266,20 @@ impl<'g, 'a> Writer<'g, 'a> {
         arguments: &[Argument],
         ty: &Type,
     ) -> String {
-        match (port.name.as_str(), name) {
-            ("Console", "read_line") => return self.read_line(ty),
-            ("Arguments", _) => return self.all_arguments(ty),
+        // What the port gives back is kept in the size its result's
+        // `Length`s give, such as `std.console.TEXT_LENGTH` characters.
+        let declared = self.gen.operation_result(port, name);
+        let sized = self.gen.keep_bound(&declared, ty);
+
+        match name {
+            "read_line" => {
+                let line = self.read_line(&sized);
+                return self.typed(line, &sized);
+            }
+            "arguments" => {
+                let all = self.all_arguments(&sized);
+                return self.typed(all, &sized);
+            }
             _ => {}
         }
 
@@ -283,12 +287,15 @@ impl<'g, 'a> Writer<'g, 'a> {
         let passed = self.pass_any_length(arguments, &parameters);
         let passed = self.check_builtin_arguments(port, name, &parameters, passed);
 
-        match (port.name.as_str(), name) {
-            ("Console", "print_error") => self.call_into("croft_console_print_error", passed, ty),
-            ("Console", "write") => self.call_into("croft_console_write", passed, ty),
-            ("Console", "write_bytes") => self.call_into("croft_console_write_bytes", passed, ty),
-            ("Console", _) => self.call_into("croft_console_print", passed, ty),
-            ("Environment", _) => self.environment_get(passed, ty),
+        match name {
+            "print_error" => self.call_into("croft_console_print_error", passed, ty),
+            "write" => self.call_into("croft_console_write", passed, ty),
+            "write_bytes" => self.call_into("croft_console_write_bytes", passed, ty),
+            "print" => self.call_into("croft_console_print", passed, ty),
+            "environment_variable" => {
+                let value = self.environment_get(passed, &sized);
+                self.typed(value, &sized)
+            }
             _ => self.call_into("croft_process_exit", passed, ty),
         }
     }
@@ -332,15 +339,12 @@ impl<'g, 'a> Writer<'g, 'a> {
             })
             .collect();
 
-        let label = format!("{}.{name}", port.name);
-
         let place = CheckPlace {
             context: &port.context,
-            aggregate: None,
-            label: &label,
+            label: name,
         };
 
-        let function = c_member_name(port, name);
+        let function = c_name(port);
 
         if let Some(call) = self
             .gen
@@ -374,6 +378,54 @@ impl<'g, 'a> Writer<'g, 'a> {
         ));
 
         value
+    }
+
+    /// The port `expr` calls `std.console`'s `arguments` on, when the
+    /// runtime supplies it, with no module adapting it.
+    pub(super) fn builtin_arguments(&self, expr: &Expr) -> Option<Resolved> {
+        let ExprKind::Call(callee, arguments) = &expr.kind else {
+            return None;
+        };
+
+        let ExprKind::Field(inner, method) = &callee.kind else {
+            return None;
+        };
+
+        if !arguments.is_empty() || method.name != "arguments" {
+            return None;
+        }
+
+        if self.gen.facts.meaning(expr.id) != Some(&Meaning::Method) {
+            return None;
+        }
+
+        match self.type_of(inner, None) {
+            Type::Port(port)
+                if port.context == CONSOLE_CONTEXT && !self.gen.bindings.contains_key(&port) =>
+            {
+                Some(port)
+            }
+            _ => None,
+        }
+    }
+
+    /// `arguments().length()` or `arguments().is_empty()`, read from the
+    /// runtime's count without making the list. More arguments than the
+    /// list holds still stop the program, as making it would.
+    pub(super) fn argument_count(&mut self, port: &Resolved, field: &str) -> String {
+        self.pause_point();
+
+        let sized = self.gen.operation_result(port, "arguments");
+        let capacity = self.gen.capacity(&sized);
+
+        self.line(format!(
+            "CROFT_CHECK(croft_argument_count() <= {capacity}, \"there are more arguments than a list can hold\");"
+        ));
+
+        match field {
+            "length" => "((croft_int) croft_argument_count())".to_string(),
+            _ => "(croft_argument_count() == 0)".to_string(),
+        }
     }
 
     /// `Arguments.all()`: the program's command-line arguments. With checks

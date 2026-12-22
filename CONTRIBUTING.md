@@ -66,8 +66,7 @@ cargo install --path crates/croft_cli
 
 #### Code Philosophy
 
-Croft follows "the domain model is the program". The compiler should be as
-plain as the programs it reads:
+The compiler should be as plain as the programs it reads:
 
 - Prefer readable code over clever code
 - Plain, conventional names over clever or metaphorical ones
@@ -82,7 +81,7 @@ with a type, an optional scope and a clear summary:
 
 ```txt
 ✅ Good:
-- "fix(lsp): report unknown built-ins inside domains"
+- "fix(lsp): report unknown built-ins inside @io functions"
 - "perf: work out whole numbers in 16 bits where every value fits"
 - "docs: name the parts of a declaration in the glossary"
 
@@ -103,7 +102,7 @@ The simplest way to show support! A star on
 
 The best contribution is writing Croft:
 
-- Model a domain you know with it
+- Write a small program you'd use yourself, or a game
 - Try it on the targets you care about, old machines included
 - Report real-world use cases and pain points
 - Provide feedback on the language and its error messages
@@ -114,7 +113,7 @@ The best contribution is writing Croft:
 
 - [Rust](https://rustup.rs) stable, with `rustfmt` and `clippy`
 - A C compiler (`cc`), used by the tests to build the generated C
-- libcurl and its headers, for the `Std.Http` tests
+- libcurl and its headers, for the `std.http` tests
 - [Node](https://nodejs.org), only if you work on the editor extensions or `croft_wasm`
 - Git
 
@@ -124,7 +123,7 @@ The best contribution is writing Croft:
 croft/
 ├── crates/
 │   ├── croft_syntax/      # Lexer, parser and syntax tree
-│   ├── croft_std/         # Standard contexts written in Croft, and their adapters' C
+│   ├── croft_std/         # Standard modules written in Croft, and their adapters' C
 │   ├── croft_analysis/    # Merging files, name resolution and type checking
 │   ├── croft_codegen/     # C89 generation for one target
 │   ├── croft_format/      # The formatter, croft fmt
@@ -137,8 +136,7 @@ croft/
 │   ├── tree-sitter-croft/ # Tree-sitter grammar
 │   ├── vscode/            # VS Code extension
 │   └── zed/               # Zed extension
-├── examples/              # Example programs
-└── tests/fixtures/        # Larger programs, such as logistics
+└── tests/fixtures/        # Larger programs: a snake game and a static file server
 ```
 
 ### Running Tests

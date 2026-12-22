@@ -1,0 +1,13 @@
+module native_lamp
+
+import { Flash, Light } from signals
+
+@adapter(signals.show)
+fn show(light: Light, flash: Flash): Int {
+  native lamp_show(light, flash)
+}
+
+@adapter(signals.last)
+fn last(): Light {
+  native lamp_last()
+}

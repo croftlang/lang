@@ -1,106 +1,109 @@
 // A server that answers each request with what it read: the method, the
 // path, the query, the `x-name` header and the body. It listens on the
 // port given as its first argument.
-context Site {
-  import { Connection, Request, Response, Method } from Std.Http
-  import { join, repeat, to_bytes, to_int, to_text } from Std.Text
+module site
+import { Connection, Request, Response, Method, accept, begin, listen, read, respond, send } from std.http
+import { join, repeat, to_bytes, to_int, to_text } from std.text
+import { arguments, print } from std.console
 
-  service Echo {
-    calls { Console, Arguments }
-    calls { Server } from Std.Http
-
-    fn run() = {
-      let port_number = Arguments.all().first().unwrap_or("8080").to_int().unwrap_or(8080)
-      match Server.listen(port_number) {
-        Ok(_) -> Console.print("listening")
-        Err(_) -> Console.print("can't listen")
-      }
-      loop {
-        match Server.accept() {
-          Some(connection) -> spawn serve(connection)
-          None -> break
-        }
-      }
-    }
-
-    // Like `run`, but each connection's task fails before it reads.
-    fn run_unread() = {
-      let port_number = Arguments.all().first().unwrap_or("8080").to_int().unwrap_or(8080)
-      match Server.listen(port_number) {
-        Ok(_) -> Console.print("listening")
-        Err(_) -> Console.print("can't listen")
-      }
-      loop {
-        match Server.accept() {
-          Some(connection) -> spawn fail_first(connection)
-          None -> break
-        }
-      }
-    }
-
-    // Fails its check before it reads: a connection's id is never 0 or 1.
-    fn fail_first(connection: Connection) = {
-      let first: Int where Range(0, 1) = connection.id
-      match Server.read(connection) {
-        Some(request) -> Server.respond(request, echo(request))
-        None -> Unit
-      }
-      if first == 0 {
-        Console.print("never")
-      }
-    }
-
-    fn serve(connection: Connection) = loop {
-      match Server.read(connection) {
-        Some(request) -> answer(request)
-        None -> break
-      }
-    }
-
-    // Answers `/stream` in three parts, `/short` with a body shorter than
-    // it promised, and anything else with what it read.
-    fn answer(request: Request) = {
-      if request.path == "/stream" {
-        Server.begin(request, text("one,"), 13)
-        Server.send(request, "two,".to_bytes())
-        Server.send(request, "three".to_bytes())
-      }
-      if request.path == "/short" {
-        Server.begin(request, text("one,"), 13)
-      }
-      if request.path == "/large" {
-        Server.respond(request, large(request.query.to_int().unwrap_or(0)))
-      }
-      if request.path != "/stream" && request.path != "/short" && request.path != "/large" {
-        Server.respond(request, echo(request))
-      }
+fn run() {
+  let port_number = arguments().first().unwrap_or("8080").to_int().unwrap_or(8080)
+  match listen(port_number) {
+    Ok(_) -> print("listening")
+    Err(_) -> print("can't listen")
+  }
+  loop {
+    match accept() {
+      Some(connection) -> spawn serve(connection)
+      None -> break
     }
   }
+}
 
-  // The answer to `request`: what it read, one part to a line.
-  fn echo(request: Request): Response = {
-    let name = request.headers.get("x-name").unwrap_or("-")
-    let lines = [method_name(request.method), request.path, request.query, name, request.body.to_text()]
-    Response {
-      status: 200,
-      headers: ["content-type": "text/plain"],
-      cookies: ["seen=yes", "again=no"],
-      body: lines.join("\n").to_bytes(),
+// Like `run`, but each connection's task fails before it reads.
+fn run_unread() {
+  let port_number = arguments().first().unwrap_or("8080").to_int().unwrap_or(8080)
+  match listen(port_number) {
+    Ok(_) -> print("listening")
+    Err(_) -> print("can't listen")
+  }
+  loop {
+    match accept() {
+      Some(connection) -> spawn fail_first(connection)
+      None -> break
     }
   }
+}
 
-  // An answer whose body is `count` x's, as long as `body_length` allows,
-  // or longer, which breaks `Response`'s `Length`.
-  fn large(count: Int where Range(0, 8000)): Response = {
-    let filler: String where Length(0, 8000) = "x".repeat(count)
-    text(filler)
+// Fails its check before it reads: a connection's id is never 0 or 1.
+@task
+fn fail_first(connection: Connection) {
+  let first: Int & Range(0, 1) = connection.id
+  match read(connection) {
+    Some(request) -> respond(request, echo(request))
+    None -> Unit
   }
+  if first == 0 {
+    print("never")
+  }
+}
 
-  // An answer whose body is `body`.
-  fn text(body: String where Length(0, 8000)): Response =
-    Response { status: 200, headers: ["content-type": "text/plain"], cookies: [], body: body.to_bytes() }
+@task
+fn serve(connection: Connection) {
+  loop {
+    match read(connection) {
+      Some(request) -> answer(request)
+      None -> break
+    }
+  }
+}
 
-  fn method_name(method: Method): String = match method {
+// Answers `/stream` in three parts, `/short` with a body shorter than
+// it promised, and anything else with what it read.
+@io
+fn answer(request: Request) {
+  if request.path == "/stream" {
+    begin(request, text("one,"), 13)
+    send(request, "two,".to_bytes())
+    send(request, "three".to_bytes())
+  }
+  if request.path == "/short" {
+    begin(request, text("one,"), 13)
+  }
+  if request.path == "/large" {
+    respond(request, large(request.query.to_int().unwrap_or(0)))
+  }
+  if request.path != "/stream" && request.path != "/short" && request.path != "/large" {
+    respond(request, echo(request))
+  }
+}
+
+// The answer to `request`: what it read, one part to a line.
+fn echo(request: Request): Response {
+  let name = request.headers.get("x-name").unwrap_or("-")
+  let lines = [method_name(request.method), request.path, request.query, name, request.body.to_text()]
+  Response {
+    status: 200,
+    headers: ["content-type": "text/plain"],
+    cookies: ["seen=yes", "again=no"],
+    body: lines.join("\n").to_bytes(),
+  }
+}
+
+// An answer whose body is `count` x's, as long as `body_length` allows,
+// or longer, which breaks `Response`'s `Length`.
+fn large(count: Int & Range(0, 8000)): Response {
+  let filler: String & Length(0, 8000) = "x".repeat(count)
+  text(filler)
+}
+
+// An answer whose body is `body`.
+fn text(body: String & Length(0, 8000)): Response {
+  Response { status: 200, headers: ["content-type": "text/plain"], cookies: [], body: body.to_bytes() }
+}
+
+fn method_name(method: Method): String {
+  match method {
     Get -> "GET"
     Head -> "HEAD"
     Post -> "POST"

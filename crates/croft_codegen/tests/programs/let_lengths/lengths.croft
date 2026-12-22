@@ -2,64 +2,63 @@
 // in each way a list, set or map can grow, chosen by the program's
 // arguments. Checked, each stops the program naming the `let` and its
 // `Length`; a list or set grown in a function's result names that result.
-context Lengths
+module lengths
 
-import { Map, Set } from Std.Collections
+import { Map, Set } from std.collections
+import { arguments, print } from std.console
 
 // Room for three flags, and no more: two added to two is one too many.
 // Flags, so the lists of numbers below keep room for just two.
-fn grow(flags: List<Bool> where Length(0, 2)): List<Bool> where Length(0, 3) =
-    flags.add(true).add(false)
+fn grow(flags: List<Bool> & Length(0, 2)): List<Bool> & Length(0, 3) {
+  flags.add(true).add(false)
+}
 
 // Room for two names: a third is one too many, and the result holds it.
-fn widen(names: Set<String> where Length(0, 2), name: String): Set<String> where Length(0, 2) =
-    names.add(name)
+fn widen(names: Set<String> & Length(0, 2), name: String): Set<String> & Length(0, 2) {
+  names.add(name)
+}
 
-service Start {
-    fn run(): Unit {
-        calls { Arguments, Console }
-    } = {
-        let chosen = Arguments.all()
-        let count = chosen.length() + 2
-        let items: List<Int> where Length(0, 2) = []
-        let seen: Set<Int> where Length(0, 2) = []
-        let counts: Map<Int, Int> where Length(0, 2) = [:]
-        loop (let n where Range(1, 5)) {
-            if n > count {
-                break
-            }
-            if chosen.contains("add") {
-                set items = items.add(n)
-            }
-            if chosen.contains("plus") {
-                set items = items + [n]
-            }
-            if chosen.contains("join") {
-                let more = [n]
-                set items = items + more
-            }
-            if chosen.contains("insert") {
-                set items = items.insert(0, n)
-            }
-            if chosen.contains("front") {
-                set items = [n] + items
-            }
-            if chosen.contains("twice") {
-                set items = items.add(n).add(n)
-            }
-            if chosen.contains("set") {
-                set seen = seen.add(n)
-            }
-            if chosen.contains("map") {
-                set counts = counts.set(n, n)
-            }
-        }
-        if chosen.contains("plain") {
-            Console.print(grow([chosen.length() > 0, true]).length().to_string())
-        }
-        if chosen.contains("plain_set") {
-            Console.print(widen(["a", "b"], chosen.first().unwrap_or("c")).items().length().to_string())
-        }
-        Console.print((items.length() + seen.items().length() + counts.length()).to_string())
+fn run(): Unit {
+  let chosen = arguments()
+  let count = chosen.length() + 2
+  let mut items: List<Int> & Length(0, 2) = []
+  let mut seen: Set<Int> & Length(0, 2) = []
+  let mut counts: Map<Int, Int> & Length(0, 2) = [:]
+  loop (let n: Int & Range(1, 5)) {
+    if n > count {
+      break
     }
+    if chosen.contains("add") {
+      items = items.add(n)
+    }
+    if chosen.contains("plus") {
+      items = items + [n]
+    }
+    if chosen.contains("join") {
+      let more = [n]
+      items = items + more
+    }
+    if chosen.contains("insert") {
+      items = items.insert(0, n)
+    }
+    if chosen.contains("front") {
+      items = [n] + items
+    }
+    if chosen.contains("twice") {
+      items = items.add(n).add(n)
+    }
+    if chosen.contains("set") {
+      seen = seen.add(n)
+    }
+    if chosen.contains("map") {
+      counts = counts.set(n, n)
+    }
+  }
+  if chosen.contains("plain") {
+    print(grow([chosen.length() > 0, true]).length().to_string())
+  }
+  if chosen.contains("plain_set") {
+    print(widen(["a", "b"], chosen.first().unwrap_or("c")).items().length().to_string())
+  }
+  print((items.length() + seen.items().length() + counts.length()).to_string())
 }

@@ -10,7 +10,7 @@ use croft_syntax::span::Span;
 
 use super::{usage, Writer};
 use crate::program::inference::{
-    is_inferable, TooLong, TooLongPlace, SET_FROM_ITSELF, STILL_GROWING,
+    is_inferable, with_length, TooLong, TooLongPlace, Unsized, SET_FROM_ITSELF, STILL_GROWING,
 };
 use crate::report::InferredValue;
 use crate::types::bounds::{is_bytes, is_string, list_item};
@@ -35,7 +35,7 @@ impl<'g, 'a> Writer<'g, 'a> {
     /// `checked` and changed by `set` in `rest`, is kept in. With no
     /// `Length`, it's the widest value it's given, its inferred size. A
     /// string set from itself in a loop has no end the compiler can see,
-    /// so it keeps the target's default, as does one still growing after
+    /// so it keeps the shared size, as does one still growing after
     /// the rounds `settle_sizes` writes. A `Length` keeps it in that size,
     /// or in less when every value is proven shorter.
     pub(super) fn set_let_type(
@@ -68,6 +68,16 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         if usage::sets_from_itself_in_loop(rest, &name.name) {
+            if !written {
+                let why = format!(
+                    "`{}` is set from itself in a loop, so the compiler can't work out how long \
+                     it gets",
+                    name.name
+                );
+
+                self.no_size(name, value, checked, why);
+            }
+
             self.note_source(name.span, fallback(SET_FROM_ITSELF));
             return declared;
         }
@@ -75,6 +85,16 @@ impl<'g, 'a> Writer<'g, 'a> {
         let inferred = self.gen.inferred.borrow().clone();
 
         if inferred.given_up_lets.contains(&value.id) {
+            if !written {
+                let why = format!(
+                    "the compiler can't work out how long `{}` gets, since what it's given keeps \
+                     growing through calls",
+                    name.name
+                );
+
+                self.no_size(name, value, checked, why);
+            }
+
             self.note_source(name.span, fallback(STILL_GROWING));
             return declared;
         }
@@ -117,6 +137,28 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.note_inferred(&name.name, &widest, from);
 
         widest
+    }
+
+    /// Reports the `let mut` `name`, first given `value` of the checker's
+    /// type `checked`, as having no size the compiler can work out, for
+    /// `why`, showing the `Length` to give it.
+    fn no_size(&self, name: &Identifier, value: &Expr, checked: &Type, why: String) {
+        let text = value.text();
+        let first = match text.len() <= FIRST_SHOWN {
+            true => text,
+            false => "...".to_string(),
+        };
+
+        let message = format!(
+            "{why}: give it a `Length`, such as `let mut {}: {} = {first}`",
+            name.name,
+            with_length(&checked.to_string(), checked)
+        );
+
+        self.gen.see_unsized(Unsized {
+            span: name.span,
+            message,
+        });
     }
 
     /// The type a `let` that nothing sets is kept in: `kept`, its value's
@@ -194,7 +236,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.convert(c, &bounded, ty)
     }
 
-    /// Writes `set name = value` while a round of `settle_sizes` notes what
+    /// Writes `name = value` while a round of `settle_sizes` notes what
     /// each `let` is given, when `name` is a `let` kept in its inferred
     /// size, and says whether it did. A value that reads the `let` itself
     /// reads it as only as wide as what it was given before, so a string

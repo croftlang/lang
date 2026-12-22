@@ -5,8 +5,6 @@ name = "static_server"
 # on port 8080. Files go straight from the disk to the client, so the
 # program never holds their bytes.
 [target.desktop]
-main = "Serve.run"
+main = "static.run"
 tasks = 256
-
-[target.desktop.adapters]
-Server = "SocketServer"
+adapters = ["std.socket_server"]

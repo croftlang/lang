@@ -1,0 +1,19 @@
+# Snake: the example game the compiler's tests, the glossary and the docs
+# use. The game is in snake/, and the modules in platform/ fill its ports.
+# Each target lists the modules whose adapters it uses.
+
+[package]
+name = "snake"
+version = "0.1.0"
+
+# Played in a terminal: w, a, s and d turn the snake, q stops, and Enter
+# moves it on a step.
+[target.desktop]
+native = ["platform/terminal.c"]
+adapters = ["text_screen", "keyboard_controls", "std.seeded_random"]
+
+# Played through from a script with food in fixed places, so every run
+# prints the same frames.
+[target.test]
+native = ["platform/terminal.c"]
+adapters = ["text_screen", "scripted_controls", "fixed_random"]

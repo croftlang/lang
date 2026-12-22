@@ -2,7 +2,7 @@
 //! keys were added, as many as the longest `Length` constraint on that type
 //! of map allows. A small map's
 //! lookups go through the keys in order, which is quick for the small maps a
-//! domain keeps and needs no hashing on an 8-bit machine; a large one also
+//! program keeps and needs no hashing on an 8-bit machine; a large one also
 //! keeps a hash index (see `find.rs`).
 
 use croft_analysis::{Meaning, Type};
@@ -11,7 +11,7 @@ use croft_syntax::ast::{Argument, Expr, ExprKind, InterpolatedPart};
 use super::find::Found;
 use super::Writer;
 
-/// Where `set m = m.set(k, ...)` found `k` in `m`, before working out the
+/// Where `m = m.set(k, ...)` found `k` in `m`, before working out the
 /// new value: `map` and `key` are their C, `spelled` is `k` as
 /// `spelling` gives it, and `index` the variable holding the key's place,
 /// or the length when it isn't there.
@@ -28,6 +28,10 @@ impl<'g, 'a> Writer<'g, 'a> {
         let Type::Map(key, value) = ty else {
             return "0".to_string();
         };
+
+        // Its keys and values have room for the string literals among them.
+        let (key, value) = &self.room_for_entries(entries, key, value);
+        let ty = &Type::map(key.clone(), value.clone());
 
         let map = self.temp(ty);
         self.make_empty(&map, ty);
@@ -60,7 +64,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             None => "0".to_string(),
         };
 
-        // A `get` or `contains` of the key `set m = m.set(k, ...)` already
+        // A `get` or `contains` of the key `m = m.set(k, ...)` already
         // looked up reads where that found it. When the key is written the
         // same way, of names that hold what they did then, it isn't worked
         // out again.
@@ -85,16 +89,41 @@ impl<'g, 'a> Writer<'g, 'a> {
             _ => None,
         };
 
-        let k = match reused {
-            Some(_) => String::new(),
-            None => argument(self, 0, key),
+        // Looking for a key never copies it into a key's size: one that
+        // doesn't fit isn't there.
+        let sought = match (&reused, name) {
+            (None, "get" | "contains" | "remove") => Some(self.sought(arguments, key)),
+            _ => None,
+        };
+
+        let k = match (&reused, &sought) {
+            (None, None) => argument(self, 0, key),
+            _ => String::new(),
         };
 
         match name {
             "get" | "contains" => {
-                let index = match reused.or_else(|| looked_up(self, Some(&k))) {
-                    Some(index) => index,
-                    None => self.map_find(map, &k, key, &map_type).index,
+                let index = match (reused, &sought) {
+                    (Some(index), _) => index,
+                    (None, Some(sought)) => {
+                        let k = self.start_search(sought);
+
+                        // An index found earlier isn't set again when the
+                        // key doesn't fit.
+                        let earlier = match sought.is_copied() {
+                            true => None,
+                            false => looked_up(self, Some(&k)),
+                        };
+
+                        let index = match earlier {
+                            Some(index) => index,
+                            None => self.map_find(map, &k, key, &map_type).index,
+                        };
+
+                        self.end_search(sought, Some(format!("{index} = {map}.length;")));
+                        index
+                    }
+                    (None, None) => self.map_find(map, &k, key, &map_type).index,
                 };
 
                 if name == "contains" {
@@ -124,6 +153,11 @@ impl<'g, 'a> Writer<'g, 'a> {
                 let copy = self.temp(&map_type);
                 self.copy_whole(&copy, map, &map_type);
 
+                let k = match &sought {
+                    Some(sought) => self.start_search(sought),
+                    None => k,
+                };
+
                 // The entries after it move down one place, so the rest keep
                 // the order they were added in, as a set's items do.
                 let index = self.map_find(&copy, &k, key, &map_type).index;
@@ -141,6 +175,10 @@ impl<'g, 'a> Writer<'g, 'a> {
                 self.close();
                 self.fill_index(&copy, &map_type);
                 self.close();
+
+                if let Some(sought) = &sought {
+                    self.end_search(sought, None);
+                }
 
                 self.typed(copy, &map_type)
             }
@@ -175,7 +213,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.find_entry(map, "keys", key, key_type, ty)
     }
 
-    /// `set map = map.set(key, value)`, where `target` is `map`, a map of
+    /// `map = map.set(key, value)`, where `target` is `map`, a map of
     /// type `ty` named `name`: the key's value is set in the map itself,
     /// with no copy of it. Gives back whether `value` was this and so has
     /// been written.
@@ -191,7 +229,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         let k = self.value(&key_argument.value, key);
 
-        // `set counts = counts.set(k, counts.get(k).unwrap_or(0) + 1)` looks
+        // `counts = counts.set(k, counts.get(k).unwrap_or(0) + 1)` looks
         // `k` up once: it's found before the new value is worked out, and
         // the `get` reads from that place, as the new value is then written
         // to it. Working the value out can't change the map or the key
@@ -311,7 +349,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 }
 
 /// Whether working out `value` can't `set` anything: it holds no block,
-/// `if`, `match` or loop that could hold a `set`, and no `issue` or `emit`.
+/// `if`, `match` or loop that could hold a `set`.
 /// Calls are fine, since a function or operation called can only `set` its
 /// own names.
 pub(super) fn sets_nothing(value: &Expr) -> bool {

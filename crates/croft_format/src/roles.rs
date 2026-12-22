@@ -16,15 +16,7 @@ pub(crate) enum Role {
 }
 
 /// The declarations whose name may be followed by type parameters.
-const GENERIC_DECLARATIONS: [Keyword; 7] = [
-    Keyword::Fn,
-    Keyword::Service,
-    Keyword::Translation,
-    Keyword::Command,
-    Keyword::Factory,
-    Keyword::Value,
-    Keyword::Entity,
-];
+const GENERIC_DECLARATIONS: [Keyword; 2] = [Keyword::Fn, Keyword::Struct];
 
 /// The role of every token, one for each.
 pub(crate) fn find_roles(tokens: &[Token]) -> Vec<Role> {
@@ -109,7 +101,7 @@ fn starts_type_arguments(tokens: &[Token], index: usize) -> bool {
 
 /// The index of the `>` or `>>` that closes the `<` at `open`, when only
 /// names, dots, commas, numbers, nested type arguments and a type argument's
-/// constraint come between: `where` and the constraint's name, with its
+/// constraints come between: `&` and each constraint's name, with its
 /// arguments in brackets, which may hold anything.
 fn closing_bracket(tokens: &[Token], open: usize) -> Option<usize> {
     let mut depth: i32 = 1;
@@ -132,7 +124,7 @@ fn closing_bracket(tokens: &[Token], open: usize) -> Option<usize> {
 
         match token.kind {
             TokenKind::Identifier(_) | TokenKind::Dot | TokenKind::Comma | TokenKind::Int(_) => {}
-            TokenKind::Keyword(Keyword::Where) => {}
+            TokenKind::Ampersand => {}
             TokenKind::LeftParen if matches!(tokens[index - 1].kind, TokenKind::Identifier(_)) => {
                 brackets = 1;
             }

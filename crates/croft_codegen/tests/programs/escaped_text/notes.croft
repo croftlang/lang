@@ -1,0 +1,14 @@
+// Text the C has to escape: trigraphs, `*/`, quotes, control characters and
+// UTF-8, which prints as written and counts in bytes, as the program sees it.
+module notes
+
+// Its name says what stops the program, so it's quoted in C too.
+@export
+struct Café {
+  name: String & Length(0, 5)
+}
+
+@export
+fn keep(name: String & Length(0, 5)): Café {
+  Café { name: name }
+}

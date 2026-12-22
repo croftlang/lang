@@ -14,9 +14,8 @@ use toml::Spanned;
 use super::{
     compiler_layout, package_prefix, span_at, AdapterFiles, ConstantSetting, Dependency, Layout,
     LayoutSource, MachineFiles, Manifest, Optimise, PackageSource, Processes, ServerSettings,
-    SettingValue, TargetConfig, DEFAULT_BYTES_LENGTH, DEFAULT_SERVER_SETTINGS,
-    DEFAULT_STRINGS_LENGTH, DEFAULT_TASKS, GENERATED_FILES, LARGEST_MAX_LENGTH,
-    MAX_LENGTH_IN_16_BITS,
+    SettingValue, TargetConfig, DEFAULT_SERVER_SETTINGS, DEFAULT_TASKS, GENERATED_FILES,
+    LARGEST_MAX_LENGTH, MAX_LENGTH_IN_16_BITS,
 };
 
 /// `croft.toml` as written, before it is turned into a `Manifest`.
@@ -105,7 +104,7 @@ impl<'de> Visitor<'de> for MachineVisitor {
 
     fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
         formatter.write_str(
-            "`native`, `libraries`, or a machine's table such as `[adapter.NativeScreen.spectrum]`",
+            "`native`, `libraries`, or a machine's table such as `[adapter.native_screen.spectrum]`",
         )
     }
 
@@ -114,14 +113,16 @@ impl<'de> Visitor<'de> for MachineVisitor {
     }
 }
 
-/// One package in `[dependencies]`, as written.
+/// One package in `[dependencies]`, as written: a local folder's `path`, or
+/// a `git` address with the `version` to fetch.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawDependency {
     path: Option<Spanned<String>>,
-    /// Kept only to say that packages can't be fetched with git yet.
+    /// The address of the repository the package is fetched from.
     git: Option<Spanned<String>>,
-    /// Kept only to say that packages can't be fetched with git yet.
+    /// The version to fetch from `git`, such as `"0.1.0"`, tagged `v0.1.0`
+    /// there.
     version: Option<Spanned<String>>,
 }
 
@@ -131,6 +132,7 @@ struct RawDependency {
 struct RawPackage {
     name: Spanned<String>,
     version: Option<String>,
+    /// Kept only to say that `domain` was removed.
     domain: Option<Spanned<String>>,
 }
 
@@ -147,15 +149,18 @@ struct RawTarget {
     include_folders: Vec<Spanned<String>>,
     #[serde(default)]
     library_folders: Vec<Spanned<String>>,
-    #[serde(default)]
-    adapters: BTreeMap<Spanned<String>, Spanned<String>>,
+    /// The adapter modules, `adapters = ["platform", "std.stdio_files"]`, or
+    /// the old table of ports, kept only to say what replaced it.
+    adapters: Option<Spanned<toml::Value>>,
     machine: Option<Spanned<String>>,
     /// The old `checks` setting, kept only to say it has been removed.
     checks: Option<Spanned<toml::Value>>,
     debug: Option<bool>,
     error_short_codes: Option<bool>,
-    bytes_length: Option<Spanned<i64>>,
-    strings_length: Option<Spanned<i64>>,
+    /// The old `bytes_length` setting, kept only to say it has been removed.
+    bytes_length: Option<Spanned<toml::Value>>,
+    /// The old `strings_length` setting, kept only to say it has been removed.
+    strings_length: Option<Spanned<toml::Value>>,
     max_length: Option<Spanned<i64>>,
     tasks: Option<Spanned<i64>>,
     server: Option<RawServer>,
@@ -284,11 +289,31 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
             return Err(removed_checks(text, source, &target_name, checks));
         }
 
+        let lengths = [
+            ("strings_length", "String", &target.strings_length),
+            ("bytes_length", "Bytes", &target.bytes_length),
+        ];
+
+        for (setting, kind, written) in lengths {
+            if let Some(written) = written {
+                return Err(removed_length(
+                    text,
+                    source,
+                    &target_name,
+                    setting,
+                    kind,
+                    written,
+                ));
+            }
+        }
+
         let cc = compiler(text, source, target.cc.as_ref())?;
         let optimise = optimise(text, source, &target_name, target.optimise.as_ref())?;
         let (layout_of_target, layout_source) = target_layout(text, source, target, cc.as_deref())?;
         let max_length = max_length(text, source, target.max_length.as_ref(), cc.as_deref())?;
         let constants = constant_settings(text, source, &target_name, &target.constants)?;
+
+        let adapters = adapter_modules(text, source, &target_name, target.adapters.as_ref())?;
 
         targets.push(TargetConfig {
             name: target_name,
@@ -297,26 +322,10 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
             libraries,
             include_folders,
             library_folders,
-            adapters: target
-                .adapters
-                .iter()
-                .map(|(port, adapter)| (name(port), name(adapter)))
-                .collect(),
+            adapters,
             machine,
             debug: target.debug.unwrap_or(true),
             error_short_codes: target.error_short_codes.unwrap_or(false),
-            bytes_length: length(
-                text,
-                source,
-                target.bytes_length.as_ref(),
-                bytes_length(max_length),
-            )?,
-            strings_length: length(
-                text,
-                source,
-                target.strings_length.as_ref(),
-                strings_length(max_length),
-            )?,
             max_length,
             tasks: count(text, source, target.tasks.as_ref(), TASKS)?,
             server: server_settings(text, source, target.server.as_ref())?,
@@ -338,15 +347,14 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
         return Err(name_error(&package_name, PACKAGE_NAME));
     }
 
-    let domain = raw.package.domain.as_ref().map(name);
+    // The domain the program once started at has gone, and a target's
+    // `main` starts it now.
+    if let Some(domain) = &raw.package.domain {
+        let domain = name(domain);
 
-    if let Some(outside) = domain.as_ref().filter(|file| !is_inside(&file.name)) {
         return Err(Diagnostic::new(
-            format!(
-                "`domain` names `{}`, which isn't a file inside the project: name one such as `site.croft`",
-                outside.name
-            ),
-            outside.span,
+            "`domain` was removed from croft.toml: a program starts at the `main` under each target, such as `main = \"Snake.Play.play\"` under `[target.desktop]`",
+            domain.span,
         ));
     }
 
@@ -396,7 +404,6 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
     Ok(Manifest {
         name: package_name,
         version: raw.package.version,
-        domain,
         dependencies,
         adapters,
         targets,
@@ -564,7 +571,7 @@ pub fn is_version(version: &str) -> bool {
         && (parts.iter()).all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit()))
 }
 
-/// Whether `path`, from `domain`, names a place inside the project folder:
+/// Whether `path` names a place inside the project folder:
 /// it isn't empty, doesn't start at the top of a drive, and never steps up
 /// with `..`.
 fn is_inside(path: &str) -> bool {
@@ -722,40 +729,13 @@ fn name_error(name: &Identifier, setting: NameSetting) -> Diagnostic {
     Diagnostic::new(message, name.span)
 }
 
-/// A setting for how much a value with no `Length` holds: its name in
-/// `croft.toml`, its default, the most it can be, and what it counts, for
-/// the error.
+/// A whole-number setting in `croft.toml`: its name, its default, the most
+/// it can be, and what it counts, for the error.
 struct LengthSetting {
     name: &'static str,
     default: u32,
     most: u32,
     holds: Cow<'static, str>,
-}
-
-/// `bytes_length`: how many values a `Bytes` with no `Length` holds, at
-/// most the target's `max_length`.
-fn bytes_length(max_length: u32) -> LengthSetting {
-    LengthSetting {
-        name: "bytes_length",
-        default: DEFAULT_BYTES_LENGTH.min(max_length),
-        most: max_length,
-        holds: Cow::Owned(format!(
-            "a `Bytes` holds from 1 to {max_length} values on this target"
-        )),
-    }
-}
-
-/// `strings_length`: how many characters a string with no `Length` holds,
-/// at most the target's `max_length`.
-fn strings_length(max_length: u32) -> LengthSetting {
-    LengthSetting {
-        name: "strings_length",
-        default: DEFAULT_STRINGS_LENGTH.min(max_length),
-        most: max_length,
-        holds: Cow::Owned(format!(
-            "a string holds from 1 to {max_length} characters on this target"
-        )),
-    }
 }
 
 /// A target's `max_length`: from 1 to `LARGEST_MAX_LENGTH`, or when it has
@@ -1071,6 +1051,90 @@ fn compiler(
     Ok(Some(written.get_ref().trim().to_string()))
 }
 
+/// A target's `adapters`: the modules whose `@adapter` functions fill its
+/// ports. The old `[target.<name>.adapters]` table, which named an adapter
+/// for each port, gets an error that shows the list.
+fn adapter_modules(
+    text: &str,
+    source: SourceId,
+    target: &Identifier,
+    written: Option<&Spanned<toml::Value>>,
+) -> Result<Vec<Identifier>, Diagnostic> {
+    let Some(written) = written else {
+        return Ok(Vec::new());
+    };
+
+    let at = span_at(text, written.span().start, source);
+
+    let toml::Value::Array(items) = written.get_ref() else {
+        let key = text[..written.span().start]
+            .rfind("adapters")
+            .unwrap_or(written.span().start);
+
+        let message = format!(
+            "`[target.{}.adapters]` was removed from Croft: list the modules that hold the \
+             target's adapters instead, as `adapters = [\"platform\", \"std.stdio_files\"]` \
+             under `[target.{}]`",
+            target.name, target.name
+        );
+
+        return Err(Diagnostic::new(message, span_at(text, key, source)));
+    };
+
+    let mut modules = Vec::new();
+
+    for item in items {
+        let toml::Value::String(module) = item else {
+            let message = "each of a target's `adapters` is a module's name in quotes, such as \
+                           `\"std.stdio_files\"`";
+            return Err(Diagnostic::new(message, at));
+        };
+
+        modules.push(Identifier {
+            name: module.clone(),
+            span: at,
+        });
+    }
+
+    Ok(modules)
+}
+
+/// The error for a target that still sets `strings_length` or
+/// `bytes_length`, at the key: a value with no `Length` now takes its size
+/// from what it holds, and fields and ports say their own.
+fn removed_length(
+    text: &str,
+    source: SourceId,
+    target: &Identifier,
+    setting: &str,
+    kind: &str,
+    written: &Spanned<toml::Value>,
+) -> Diagnostic {
+    let key = text[..written.span().start]
+        .rfind(setting)
+        .unwrap_or(written.span().start);
+
+    let mut message = format!(
+        "`{setting}` under `[target.{}]` was removed from Croft: delete this line and put a \
+         `Length` on each field or port that holds a `{kind}`, such as \
+         `name: {kind} & Length(0, {})`",
+        target.name,
+        written.get_ref()
+    );
+
+    // A server's requests were the one `Bytes` std kept in that size.
+    if setting == "bytes_length" {
+        message.push_str(&format!(
+            ". For the bodies of the requests a server reads, set \
+             `\"std.http.REQUEST_BODY_LENGTH\" = {}` under `[target.{}.constants]`",
+            written.get_ref(),
+            target.name
+        ));
+    }
+
+    Diagnostic::new(message, span_at(text, key, source))
+}
+
 /// The error for a target that still sets `checks`, at the key: Croft
 /// always checks its constraints, so the setting has gone.
 fn removed_checks(
@@ -1120,8 +1184,8 @@ fn optimise(
     }
 }
 
-/// A target's `bytes_length` or `strings_length`: from 1 to the setting's
-/// most, the target's `max_length`, or the default when it has none.
+/// A whole-number setting such as `tasks`: from 1 to the setting's most,
+/// or the default when it has none.
 fn length(
     text: &str,
     source: SourceId,

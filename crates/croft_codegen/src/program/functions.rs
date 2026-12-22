@@ -1,4 +1,4 @@
-//! Functions, translations, services and constraints.
+//! Functions, services and constraints.
 
 use croft_analysis::symbols::SymbolKind;
 use croft_analysis::types::Resolved;
@@ -18,14 +18,13 @@ use crate::value_sizes::SizeSource;
 use crate::Generator;
 
 impl<'a> Generator<'a> {
-    /// Every function, translation, service and constraint, as C.
+    /// Every function, service operation and constraint, as C.
     pub fn functions(&self, prototypes: &mut Vec<String>) -> String {
         let mut out = String::new();
 
         for kind in [
             SymbolKind::Constraint,
             SymbolKind::Function,
-            SymbolKind::Translation,
             SymbolKind::Operation,
         ] {
             for found in self.model.all(kind) {
@@ -36,21 +35,18 @@ impl<'a> Generator<'a> {
         out
     }
 
-    /// The C names of the functions and service operations the program's
-    /// own contexts export, one to a line. C outside the program may call
-    /// them, as a host's shim calls a WebAssembly build's, so they're kept
-    /// in `program.c` with everything they call, though nothing in Croft
-    /// calls them. What a standard context or a package exports is for the
-    /// Croft that uses it, so it's kept only when that calls it.
-    pub fn exported_functions(&self) -> String {
+    /// The C names of the `@extern` functions, one to a line. C outside the
+    /// program may call them, as a host's shim calls a WebAssembly build's,
+    /// so they're kept in `program.c` with everything they call, though
+    /// nothing in Croft calls them. A function that's only `@export` is for
+    /// the Croft in other modules, so it's kept only when that calls it.
+    pub fn extern_functions(&self) -> String {
         let mut out = String::new();
 
-        for kind in [SymbolKind::Function, SymbolKind::Operation] {
-            for found in self.model.all(kind) {
-                if self.is_own_export(&found) {
-                    out.push_str(&c_name(&found));
-                    out.push('\n');
-                }
+        for found in self.model.all(SymbolKind::Function) {
+            if self.is_extern(&found) {
+                out.push_str(&c_name(&found));
+                out.push('\n');
             }
         }
 
@@ -116,7 +112,6 @@ impl<'a> Generator<'a> {
         // shares one check function.
         let place = CheckPlace {
             context: &signature.context,
-            aggregate: None,
             label: &signature.name,
         };
 
@@ -278,9 +273,14 @@ impl<'a> Generator<'a> {
         out
     }
 
-    /// A function as C, and what its body was seen to give back.
+    /// A function as C, and what its body was seen to give back. An
+    /// `@extern` function whose calls could prove some of its checks is
+    /// written under the name Croft calls it by, followed by its entry
+    /// point (see `entry_points.rs`).
     fn function(&self, found: &Resolved, prototypes: &mut Vec<String>) -> (String, Option<Type>) {
-        self.function_as(found, &c_name(found), self.parameters_of(found), prototypes)
+        let name = self.inside_name(found);
+
+        self.function_as(found, &name, self.parameters_of(found), prototypes)
     }
 
     /// A function as C, named `name` and taking `parameters`, and what its
@@ -303,7 +303,7 @@ impl<'a> Generator<'a> {
         let mut written: Vec<Option<&TypeExpr>> = Vec::new();
         let mut result_written: Option<&TypeExpr> = None;
 
-        let (result, declared, preconditions, body, constraints, return_constraints) = if found.kind
+        let (result, declared, body, constraints, return_constraints) = if found.kind
             == SymbolKind::Constraint
         {
             let Some(decl) = context
@@ -321,7 +321,6 @@ impl<'a> Generator<'a> {
             (
                 Type::Bool,
                 Type::Bool,
-                &[][..],
                 Some(&decl.body),
                 lengths.iter().map(Vec::as_slice).collect::<Vec<_>>(),
                 &[][..],
@@ -354,7 +353,6 @@ impl<'a> Generator<'a> {
             (
                 result,
                 declared,
-                decl.preconditions.as_slice(),
                 decl.body.as_ref(),
                 constraints,
                 decl.return_constraints.as_slice(),
@@ -365,7 +363,7 @@ impl<'a> Generator<'a> {
         let signature = self.signature(name, &[], &parameters, Some(&result));
         prototypes.push(format!("{signature};"));
 
-        let is_own = name == c_name(found) && found.kind != SymbolKind::Constraint;
+        let is_own = name == self.inside_name(found) && found.kind != SymbolKind::Constraint;
         let spawned = is_own && self.facts.spawned.contains(found);
         let task = is_own && (spawned || self.facts.stepped.contains(found));
 
@@ -382,7 +380,6 @@ impl<'a> Generator<'a> {
 
         let place = CheckPlace {
             context: &found.context,
-            aggregate: None,
             label: &found.name,
         };
 
@@ -393,8 +390,11 @@ impl<'a> Generator<'a> {
             })
             .collect();
 
-        // Every copy of a constraint shares one check of its arguments.
-        if let Some(call) = self.argument_check(&c_name(found), &place, &checked) {
+        // Every copy of a constraint shares one check of its arguments, and
+        // so does an `@extern` function's entry point.
+        let whole = self.argument_check(&c_name(found), &place, &checked);
+
+        if let Some(call) = whole.clone() {
             let (provable, knowable) = match is_own && !task {
                 true => (self.provable_ranges(found), self.provable_known(found)),
                 false => (Vec::new(), Vec::new()),
@@ -428,15 +428,10 @@ impl<'a> Generator<'a> {
         // is worked with as a copy in that type. A task keeps its parameters
         // between steps, so it reads them where they are.
         if !task {
-            let read = |name: &str| {
-                body.is_some_and(|body| computes_with(body, name))
-                    || preconditions.iter().any(|line| computes_with(line, name))
-            };
+            let read = |name: &str| body.is_some_and(|body| computes_with(body, name));
 
             writer.narrow_parameters(&parameters, &ranges, read);
         }
-
-        writer.preconditions(preconditions, &found.name);
 
         let before = self.start_asking();
 
@@ -474,6 +469,9 @@ impl<'a> Generator<'a> {
         // target's size.
         let returned = (writer.returned.clone()).map(|returned| match inferred {
             true => returned,
+            false if self.sizes_inside_from_body(found) => {
+                self.within_declared(&self.declared_result_of(found), &returned)
+            }
             false => self.narrower(&returned, &declared),
         });
 
@@ -488,7 +486,14 @@ impl<'a> Generator<'a> {
             self.note_function(found, &parameters, &result);
         }
 
-        (writer.finish(&signature), returned)
+        let mut code = writer.finish(&signature);
+
+        if is_own && name != c_name(found) {
+            let types = (parameters.as_slice(), &result);
+            code.push_str(&self.entry_point(found, name, types, whole, prototypes));
+        }
+
+        (code, returned)
     }
 
     /// Whether `function`, which takes `parameters`, may keep values larger
@@ -498,24 +503,28 @@ impl<'a> Generator<'a> {
     /// two cases. A function taking a `Next` runs again inside itself when
     /// a chain lists it twice. And in a program that spawns tasks, the tasks
     /// take turns while code outside them waits at a port call or a channel,
-    /// so a task could call an operation or set off a policy while an
-    /// earlier call of it waits. Functions, commands and factories never
-    /// wait, and a task's own operations keep their values in its frame.
+    /// so a task could call an operation while an earlier call of it
+    /// waits. Functions never wait, and a task's own operations keep their values in its frame.
     pub(crate) fn keeps_static(&self, function: &Resolved, parameters: &[(String, Type)]) -> bool {
         if (parameters.iter()).any(|(_, ty)| matches!(ty, Type::Next(_))) {
             return false;
         }
 
-        let waits = matches!(function.kind, SymbolKind::Operation | SymbolKind::Policy);
+        let waits = self.facts.stepped.contains(function);
 
         !waits || self.facts.spawned.is_empty()
     }
 
-    /// Whether `function`'s result gets an inferred size: a private
-    /// function's or operation's with no `Length`, whose body gives it a
-    /// string or `Bytes`. A translation's result is part of what it means.
+    /// Whether `function`'s result gets an inferred size: a function's or
+    /// operation's with no `Length`, exported or not, whose body gives it a
+    /// string or `Bytes`. Only one held as a value of a signature keeps the
+    /// signature's sizes, since it's called where they can't be seen.
     fn infers_result(&self, function: &Resolved) -> bool {
-        self.infers_sizes(function) && !self.has_result_length(function)
+        let from_body = matches!(function.kind, SymbolKind::Function | SymbolKind::Operation)
+            && self.function_decl(function).is_some()
+            && !self.facts.function_values.contains(function);
+
+        from_body && !self.has_result_length(function)
     }
 
     /// Notes what the body of `function` gave back, `returned`, for the
@@ -533,7 +542,9 @@ impl<'a> Generator<'a> {
         }
 
         let kept = match function.kind {
-            SymbolKind::Function | SymbolKind::Translation => !self.has_result_length(function),
+            SymbolKind::Function => {
+                !self.has_result_length(function) || self.sizes_inside_from_body(function)
+            }
             _ => inferred,
         };
 
@@ -608,32 +619,5 @@ impl<'a> Generator<'a> {
             })
             .cloned()
             .collect()
-    }
-}
-
-impl<'g, 'a> Writer<'g, 'a> {
-    /// A contract's lines: `cond or Error` fails with the error, and a plain
-    /// constraint such as `from != to` stops the program when it's false.
-    pub fn preconditions(&mut self, preconditions: &[Expr], owner: &str) {
-        for precondition in preconditions {
-            match &precondition.kind {
-                ExprKind::OrElse(condition, error) => {
-                    let condition = self.value(condition, &Type::Bool);
-                    self.open(format!("if (!{condition})"));
-
-                    let error = self.value(error, &Type::Errors(Vec::new()));
-                    self.fail(&error);
-                    self.close();
-                }
-                _ => {
-                    let condition = self.value(precondition, &Type::Bool);
-                    let message = self
-                        .gen
-                        .c_text(&format!("{owner}: {} must hold", precondition.text()));
-
-                    self.line(format!("CROFT_CHECK({condition}, {message});"));
-                }
-            }
-        }
     }
 }

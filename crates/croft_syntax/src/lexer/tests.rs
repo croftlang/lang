@@ -18,9 +18,9 @@ fn token_kinds(source: &str) -> Vec<TokenKind> {
 #[test]
 fn reads_keywords_and_identifiers() {
     assert_eq!(
-        token_kinds("aggregate Room on"),
+        token_kinds("struct Room on"),
         vec![
-            TokenKind::Keyword(Keyword::Aggregate),
+            TokenKind::Keyword(Keyword::Struct),
             TokenKind::Identifier("Room".into()),
             TokenKind::Identifier("on".into()),
             TokenKind::EndOfFile,
@@ -343,6 +343,24 @@ fn gives_values_in_a_string_where_they_were_written() {
     };
 
     assert_eq!((value[0].span.line, value[0].span.column), (1, 8));
+}
+
+#[test]
+fn reports_a_brace_with_no_close_at_the_brace() {
+    for source in [
+        "\"Hello {name\"",
+        "\"Hello { name\"\n}\n\nfn other() {\n  let b = \"x {1}\"\n}",
+        "\"Hello {name\" + x\nlet y = \"{z}\"",
+    ] {
+        let error = tokenize(source, SourceId(0)).unwrap_err();
+
+        assert_eq!(
+            error.message,
+            "This string's `{` has no closing `}`. To write a `{` itself, write `\\{`.",
+            "{source}"
+        );
+        assert_eq!((error.span.line, error.span.column), (1, 8), "{source}");
+    }
 }
 
 #[test]

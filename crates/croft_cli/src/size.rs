@@ -310,23 +310,12 @@ fn program(report: &SizeReport, whole: &Whole, style: Style) -> String {
     table.render(style) + &notes
 }
 
-/// Each aggregate, entity and value, with what a stored aggregate takes
-/// when the program has any.
+/// Each value and the bytes it takes in memory.
 fn types(report: &SizeReport, style: Style) -> String {
-    let stored = report.types.iter().any(|ty| ty.stored.is_some());
-
-    let mut columns = vec![("Types", Align::Left), ("In memory", Align::Right)];
-
-    if stored {
-        columns.push(("Stored", Align::Right));
-    }
-
-    let mut table = Table::new(&columns);
+    let mut table = Table::new(&[("Types", Align::Left), ("In memory", Align::Right)]);
 
     for ty in &report.types {
-        let mut cells = vec![ty.name.clone(), ty.in_memory.to_string()];
-        cells.extend(ty.stored.map(|bytes| bytes.to_string()));
-        table.row(cells);
+        table.row(vec![ty.name.clone(), ty.in_memory.to_string()]);
     }
 
     table.render(style)
@@ -374,13 +363,14 @@ fn static_values(report: &SizeReport, style: Style) -> String {
         + "\n"
 }
 
-/// How much strings, `Bytes` and lists hold, with no `Length` and with one.
+/// How much strings, `Bytes` and lists hold: the shared C struct for each,
+/// and the sizes of their own that values are kept in.
 fn capacities(report: &SizeReport, style: Style) -> String {
     let mut table = Table::new(&[
         ("Capacity", Align::Left),
-        ("No Length", Align::Right),
+        ("Shared", Align::Right),
         ("In memory", Align::Right),
-        ("With a Length", Align::Left),
+        ("Own sizes", Align::Left),
     ]);
 
     table.row(capacity_row("String, characters", &report.strings));
@@ -394,12 +384,14 @@ fn capacities(report: &SizeReport, style: Style) -> String {
     }
 
     table.render(style)
-        + &style.dim("A string with no Length holds strings_length characters, and a Bytes holds bytes_length values. Both are set in croft.toml.")
+        + &style.dim(
+            "Shared is how much the type's shared C struct holds, for a value that needs just that much or a string the standard modules' C fills. Every other value has a size of its own, from its Length or the values it holds, listed under Own sizes.",
+        )
         + "\n"
 }
 
-/// One row of the capacity table: what one with no `Length` holds and the
-/// bytes it takes, and the sizes a `Length` asks for.
+/// One row of the capacity table: what the shared C struct holds and the
+/// bytes it takes, and the sizes values of their own are kept in.
 fn capacity_row(name: &str, capacities: &Capacities) -> Vec<String> {
     let sized = &capacities.sized;
 
@@ -457,12 +449,7 @@ fn size_hints(report: &SizeReport, whole: &Whole, hints: &[SizeHint], style: Sty
         table.row(cells);
     }
 
-    // A setting saves bytes in the same values as the fields kept in its
-    // size, so it isn't counted again.
-    let saved: i64 = (hints.iter())
-        .filter(|hint| !hint.is_setting())
-        .map(|hint| hint.saves.max(0))
-        .sum();
+    let saved: i64 = (hints.iter()).map(|hint| hint.saves.max(0)).sum();
 
     let room = match whole.memory.map(i64::from) {
         Some(memory) if memory >= total(report, whole) => {
@@ -512,12 +499,10 @@ mod tests {
                 TypeSize {
                     name: "Shop.Shelf".to_string(),
                     in_memory: 1200,
-                    stored: Some(904),
                 },
                 TypeSize {
                     name: "Shop.Price".to_string(),
                     in_memory: 4,
-                    stored: None,
                 },
             ],
             frames: vec![FrameSize {
@@ -590,18 +575,18 @@ Stack free       1680
 Code and static data are measured by building with `m68k-atari-mint-gcc`, and include the C library.
 Deepest stack: main > Shop_restock. It counts the variables in each function, but not return addresses.
 
-Types        In memory   Stored
-Shop.Shelf        1200      904
+Types        In memory
+Shop.Shelf        1200
 Shop.Price           4
 
 Largest stack frames   Bytes
 Shop_restock            2410
 Each frame is one function's variables. It doesn't include the functions it calls.
 
-Capacity                 No Length   In memory   With a Length
-String, characters              32          34   5 sizes, 11 to 2000
-List<Shop.Item>, items          16          66   20
-A string with no Length holds strings_length characters, and a Bytes holds bytes_length values. Both are set in croft.toml.
+Capacity                 Shared   In memory   Own sizes
+String, characters           32          34   5 sizes, 11 to 2000
+List<Shop.Item>, items       16          66   20
+Shared is how much the type's shared C struct holds, for a value that needs just that much or a string the standard modules' C fills. Every other value has a size of its own, from its Length or the values it holds, listed under Own sizes.
 ";
 
         assert_eq!(

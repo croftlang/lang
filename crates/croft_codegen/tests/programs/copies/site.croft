@@ -1,29 +1,18 @@
 // Makes the folders of a site, copies the file named on the command line
 // into it, and prints what the folder then holds.
-context Site {
-    export { Build }
+module site
 
-    import { Files, FileError } from Std.Files
-    import { join } from Std.Text
+import { FileError, copy, list, make_folder } from std.files
+import { join } from std.text
+import { arguments, print } from std.console
 
-    service Build {
-        export { run }
-
-        fn run(): Result<Unit, FileError> {
-            calls { Files, Console, Arguments }
-        } = {
-            let source = Arguments.all().first().unwrap_or("big.bin")
-            Files.make_folder("site/blog/posts")?
-            // Already there, so left as it is.
-            Files.make_folder("site/blog")?
-            Files.copy(source, "site/blog/big.bin")?
-            let names = Files.list("site/blog")?
-            Console.print(names.join(","))
-        }
-    }
+@export
+fn run(): Result<Unit, FileError> {
+  let source = arguments().first().unwrap_or("big.bin")
+  make_folder("site/blog/posts")?
+  // Already there, so left as it is.
+  make_folder("site/blog")?
+  copy(source, "site/blog/big.bin")?
+  let names = list("site/blog")?
+  print(names.join(","))
 }
-
-domain Program {
-    contexts { Site }
-    import { Build } from Site
-} = Build.run()?

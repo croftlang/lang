@@ -69,14 +69,18 @@
 /* The most a request's line and headers take, before its body. */
 #define HEAD_ROOM 8192
 
+/* The most bytes a request's body holds: std.http's REQUEST_BODY_LENGTH,
+   which a target sets in croft.toml and which sizes the request's body. */
+#define BODY_ROOM (sizeof ((std_http_Request *) 0)->body.items)
+
 /* The most characters a header's name holds, 64, and its value, the
    target's `header_length`, read from the header map's own type. */
 #define NAME_ROOM (sizeof ((croft_http_headers *) 0)->keys[0].text)
 #define VALUE_ROOM (sizeof ((croft_http_headers *) 0)->values[0].text)
 
 /* How many headers and cookies a Response holds. */
-#define RESPONSE_HEADERS (sizeof ((Std_Http_Response *) 0)->headers.keys / sizeof ((Std_Http_Response *) 0)->headers.keys[0])
-#define RESPONSE_COOKIES (sizeof ((Std_Http_Response *) 0)->cookies.items / sizeof ((Std_Http_Response *) 0)->cookies.items[0])
+#define RESPONSE_HEADERS (sizeof ((std_http_Response *) 0)->headers.keys / sizeof ((std_http_Response *) 0)->headers.keys[0])
+#define RESPONSE_COOKIES (sizeof ((std_http_Response *) 0)->cookies.items / sizeof ((std_http_Response *) 0)->cookies.items[0])
 
 /* The most an answer's status line and headers take: each of a Response's
    headers as `name: value` and each cookie as `set-cookie: value`, at their
@@ -139,7 +143,7 @@ typedef struct {
 } connection;
 
 /* How much a connection keeps of what it has read and not handed out yet. */
-#define IN_ROOM (HEAD_ROOM + CROFT_BYTES_CAPACITY)
+#define IN_ROOM (HEAD_ROOM + BODY_ROOM)
 
 static connection connections[CONNECTIONS];
 
@@ -322,7 +326,7 @@ static void close_connection(connection *open)
 }
 
 /* The connection a `Connection` names, or 0 when it's closed. */
-static connection *find(const Std_Http_Connection *named)
+static connection *find(const std_http_Connection *named)
 {
     unsigned long place;
 
@@ -408,7 +412,7 @@ static int open_port(croft_int port_number, croft_u16 *error)
     int yes = 1;
 
     if (opened < 0) {
-        *error = CROFT_ERROR_Std_Http_CantListen;
+        *error = CROFT_ERROR_std_http_CantListen;
         return -1;
     }
 
@@ -424,7 +428,7 @@ static int open_port(croft_int port_number, croft_u16 *error)
 
     if (bind(opened, (struct sockaddr *) &address, sizeof address) != 0
         || listen(opened, SOMAXCONN) != 0) {
-        *error = errno == EADDRINUSE ? CROFT_ERROR_Std_Http_PortInUse : CROFT_ERROR_Std_Http_CantListen;
+        *error = errno == EADDRINUSE ? CROFT_ERROR_std_http_PortInUse : CROFT_ERROR_std_http_CantListen;
         close(opened);
         return -1;
     }
@@ -674,7 +678,7 @@ void croft_server_listen(croft_ranged_u16 port_number, croft_result_unit_error *
     out->ok = 1;
 }
 
-void croft_server_accept(croft_option_Std_Http_Connection *out)
+void croft_server_accept(croft_option_std_http_Connection *out)
 {
     int client;
     int index;
@@ -804,8 +808,8 @@ static int method_of(const char *text, size_t length)
 {
     static const char *names[] = { "GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS" };
     static const int methods[] = {
-        Std_Http_Method_Get, Std_Http_Method_Head, Std_Http_Method_Post, Std_Http_Method_Put,
-        Std_Http_Method_Patch, Std_Http_Method_Delete, Std_Http_Method_Options
+        std_http_Method_Get, std_http_Method_Head, std_http_Method_Post, std_http_Method_Put,
+        std_http_Method_Patch, std_http_Method_Delete, std_http_Method_Options
     };
     size_t index;
 
@@ -878,7 +882,7 @@ static void keep_header(croft_http_headers *headers, const char *name, size_t na
    Gives back 0 when it can be handed out, or the status to refuse it with.
    Sets `*body` to how long its body is, which may not have all come in
    yet. */
-static int parse(connection *open, size_t end, Std_Http_Request *request, size_t *body)
+static int parse(connection *open, size_t end, std_http_Request *request, size_t *body)
 {
     const char *text = open->in;
     size_t at = 0;
@@ -913,7 +917,7 @@ static int parse(connection *open, size_t end, Std_Http_Request *request, size_t
         return at > start && text[at] == ' ' ? 501 : 400;
     }
 
-    request->method = (Std_Http_Method) method;
+    request->method = (std_http_Method) method;
     at++;
     start = at;
 
@@ -1024,7 +1028,7 @@ static int parse(connection *open, size_t end, Std_Http_Request *request, size_t
         at = line_end + 2;
     }
 
-    if (length > CROFT_BYTES_CAPACITY) {
+    if (length > BODY_ROOM) {
         return 413;
     }
 
@@ -1034,7 +1038,7 @@ static int parse(connection *open, size_t end, Std_Http_Request *request, size_t
     return 0;
 }
 
-void croft_server_read(const Std_Http_Connection *named, croft_option_Std_Http_Request *out)
+void croft_server_read(const std_http_Connection *named, croft_option_std_http_Request *out)
 {
     connection *open = find(named);
     size_t end;
@@ -1195,7 +1199,7 @@ static size_t digits_of(unsigned long number, char *into)
 
 /* Writes the head of the answer `response` to `request` into `open`, for a
    body of `length` bytes. */
-static void write_head(connection *open, const Std_Http_Request *request, const Std_Http_Response *response,
+static void write_head(connection *open, const std_http_Request *request, const std_http_Response *response,
                        unsigned long length)
 {
     croft_length entry;
@@ -1250,7 +1254,7 @@ static void write_head(connection *open, const Std_Http_Request *request, const 
     open->head[open->head_length++] = '\r';
     open->head[open->head_length++] = '\n';
 
-    open->no_body = no_body || request->method == Std_Http_Method_Head;
+    open->no_body = no_body || request->method == std_http_Method_Head;
     open->owed = open->no_body ? 0 : length;
     open->sent = 0;
     open->state = SENDING;
@@ -1328,7 +1332,7 @@ static void finish(connection *open)
     }
 }
 
-void croft_server_respond(const Std_Http_Request *request, const Std_Http_Response *response, croft_unit *out)
+void croft_server_respond(const std_http_Request *request, const std_http_Response *response, croft_unit *out)
 {
     connection *open = find(&request->connection);
     size_t body;
@@ -1355,7 +1359,7 @@ void croft_server_respond(const Std_Http_Request *request, const Std_Http_Respon
     }
 }
 
-void croft_server_begin(const Std_Http_Request *request, const Std_Http_Response *response, croft_int length,
+void croft_server_begin(const std_http_Request *request, const std_http_Response *response, croft_int length,
                         croft_unit *out)
 {
     connection *open = find(&request->connection);
@@ -1390,7 +1394,7 @@ void croft_server_begin(const Std_Http_Request *request, const Std_Http_Response
     }
 }
 
-void croft_server_send(const Std_Http_Request *request, croft_bytes_view part, croft_unit *out)
+void croft_server_send(const std_http_Request *request, croft_bytes_view part, croft_unit *out)
 {
     connection *open = find(&request->connection);
     size_t length;
@@ -1447,7 +1451,7 @@ static croft_u16 open_to_send(croft_string_view path, int *file, unsigned long *
     *file = -1;
 
     if (path.length == 0 || path.length > PATH_ROOM || memchr(path.text, 0, path.length) != 0) {
-        return CROFT_ERROR_Std_Http_NoFile;
+        return CROFT_ERROR_std_http_NoFile;
     }
 
     memcpy(name, path.text, path.length);
@@ -1456,12 +1460,12 @@ static croft_u16 open_to_send(croft_string_view path, int *file, unsigned long *
     *file = open(name, O_RDONLY | O_NONBLOCK);
 
     if (*file < 0) {
-        return errno == EISDIR ? CROFT_ERROR_Std_Http_NotAFile : CROFT_ERROR_Std_Http_NoFile;
+        return errno == EISDIR ? CROFT_ERROR_std_http_NotAFile : CROFT_ERROR_std_http_NoFile;
     }
 
     if (fstat(*file, &info) != 0 || !S_ISREG(info.st_mode) || info.st_size < 0
         || (off_t) (unsigned long) info.st_size != info.st_size) {
-        croft_u16 error = S_ISREG(info.st_mode) ? CROFT_ERROR_Std_Http_NoFile : CROFT_ERROR_Std_Http_NotAFile;
+        croft_u16 error = S_ISREG(info.st_mode) ? CROFT_ERROR_std_http_NoFile : CROFT_ERROR_std_http_NotAFile;
 
         close(*file);
         *file = -1;
@@ -1552,7 +1556,7 @@ static int send_file_out(connection *open)
     return 0;
 }
 
-void croft_server_send_file(const Std_Http_Request *request, const Std_Http_Response *response,
+void croft_server_send_file(const std_http_Request *request, const std_http_Response *response,
                             croft_string_view path, croft_result_unit_error *out)
 {
     connection *open = find(&request->connection);
