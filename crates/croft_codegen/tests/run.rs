@@ -6856,6 +6856,33 @@ fn writes_constants_that_fit_an_int_as_ints() {
     fs::remove_dir_all(output).ok();
 }
 
+/// `clamp` of numbers whose ranges fit a C `int`, with a low that can't be
+/// above its high, is worked out in an `int` with nothing to check, and
+/// `max` of narrow numbers is a narrow `let`. A `clamp` whose low and high
+/// may cross is still checked by `croft_int_clamp`, and sums with the
+/// results past what an `int` holds still come out right.
+#[test]
+fn clamps_narrow_numbers_in_an_int() {
+    run_program("narrow_clamps");
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/narrow_clamps");
+    let output = generate(&source, "test", "narrow_clamps_c");
+    let program = fs::read_to_string(output.join("program.c")).expect("program.c");
+
+    let camera = function_body(&program, "void clamps_camera(");
+    assert!(camera.contains("croft_i16 v_highest;"), "{camera}");
+    assert!(
+        camera.contains("CROFT_CLAMP(clamped, 0, v_highest)"),
+        "{camera}"
+    );
+    assert!(!camera.contains("croft_int_clamp"), "{camera}");
+
+    let kept = function_body(&program, "void clamps_kept(");
+    assert!(kept.contains("croft_int_clamp("), "{kept}");
+
+    fs::remove_dir_all(output).ok();
+}
+
 /// Constants with constraints: a `Length` sizes a string or list constant,
 /// so text longer than a string holds is kept whole. One made with `max`
 /// or `clamp` is a number in the header, worked out when the program is

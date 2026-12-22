@@ -1,0 +1,5 @@
+[package]
+name = "narrow_clamps"
+
+[target.test]
+main = "clamps.run"

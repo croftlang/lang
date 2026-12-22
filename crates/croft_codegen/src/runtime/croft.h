@@ -122,6 +122,12 @@ typedef struct {
 
 #define CROFT_MAX(a, b) ((a) > (b) ? (a) : (b))
 #define CROFT_MIN(a, b) ((a) < (b) ? (a) : (b))
+/* The number kept from low to high, as croft_int_clamp keeps it, for numbers
+   codegen knows fit an int and a low it knows isn't above the high, so
+   there's nothing to check. Each is read more than once, so each is a
+   name or a number. */
+#define CROFT_CLAMP(number, low, high) \
+    ((number) > (high) ? (high) : ((number) < (low) ? (low) : (number)))
 /* Only for a number known not to be the lowest; croft_int_abs checks. */
 #define CROFT_ABS(a) ((a) < 0 ? -(a) : (a))
 /* -1, 0 or 1, for a number of any type. */
