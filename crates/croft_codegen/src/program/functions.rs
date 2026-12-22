@@ -15,6 +15,7 @@ use crate::function::usage::computes_with;
 use crate::function::{given_back, kept_result, Returns, Writer};
 use crate::names::{c_name, c_parameter};
 use crate::types::bounds::{is_bytes, is_string};
+use crate::types::width::{ranged_width, width_for};
 use crate::value_sizes::SizeSource;
 use crate::Generator;
 
@@ -362,19 +363,22 @@ impl<'a> Generator<'a> {
         };
 
         let ranges = self.parameter_ranges(&found.context, &parameters, &constraints);
-        let signature = self.signature(name, &[], &parameters, Some(&result));
-        prototypes.push(format!("{signature};"));
-
         let is_own = name == self.inside_name(found) && found.kind != SymbolKind::Constraint;
 
         // A whole-number parameter with no `Range` of its own may have one
-        // from every call (see `program/inference.rs`).
+        // from every call (see `program/inference.rs`). No call passes it a
+        // number outside that, so it's taken in the narrow C type the range
+        // fits, and the calls pass a byte or an `int` where `int` has 16 bits.
         let inferred: Vec<Option<Span>> = (ranges.iter().enumerate())
             .map(|(index, range)| match is_own && range.is_none() {
                 true => self.inferred_range(found, index),
                 false => None,
             })
             .collect();
+        let narrow = narrow_inferred(&inferred);
+
+        let signature = self.narrowed_signature(name, &parameters, &narrow, Some(&result));
+        prototypes.push(format!("{signature};"));
         let spawned = is_own && self.facts.spawned.contains(found);
         let task = is_own && (spawned || self.facts.stepped.contains(found));
 
@@ -419,6 +423,7 @@ impl<'a> Generator<'a> {
                         function: name,
                         context: &found.context,
                         parameters: &parameters,
+                        narrow: &narrow,
                         constraints: &constraints,
                         result: &result,
                     };
@@ -637,4 +642,18 @@ impl<'a> Generator<'a> {
             .cloned()
             .collect()
     }
+}
+
+/// Each parameter whose range in `inferred`, the one every call passes it
+/// a number inside, fits a C type narrower than `croft_int`, by its place
+/// among the parameters, with that type (`ranged_width` names it).
+fn narrow_inferred(inferred: &[Option<Span>]) -> Vec<(usize, String)> {
+    (inferred.iter().enumerate())
+        .filter_map(|(index, range)| {
+            let range = (*range)?;
+            let width = width_for(range.low, range.high);
+
+            (width != "croft_int").then(|| (index, ranged_width(width)))
+        })
+        .collect()
 }

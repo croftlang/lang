@@ -8298,13 +8298,26 @@ const INFERRED_RANGES: [(&str, i32, &str); 5] = [
 
 /// A function whose whole-number parameters have no `Range` takes the
 /// range every call passes, so its arithmetic is worked out in the narrow
-/// types the ranges fit, without a 32-bit `croft_int_add`. One given a
-/// number of any size is worked out in 32 bits, as before.
+/// types the ranges fit, without a 32-bit `croft_int_add`, and the calls
+/// pass the numbers in those types too. One given a number of any size is
+/// worked out in 32 bits, as before.
 #[test]
 fn works_out_a_function_in_the_ranges_its_calls_pass() {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/inferred_ranges");
     let checked = generate(&source, "test", "inferred_ranges");
     let program = fs::read_to_string(checked.join("program.c")).expect("program.c");
+
+    assert!(
+        program.contains(
+            "void walk_towards(croft_ranged_i16 p_from, croft_ranged_i16 p_to, \
+             croft_ranged_u8 p_step, croft_int *out)"
+        ),
+        "{program}"
+    );
+    assert!(
+        program.contains("void walk_further(croft_int p_from, croft_int p_step, croft_int *out)"),
+        "{program}"
+    );
 
     let towards = function_body(&program, "void walk_towards(");
     assert!(towards.contains("croft_ranged_i16 v_from;"), "{towards}");

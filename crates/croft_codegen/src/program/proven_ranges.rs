@@ -134,6 +134,9 @@ pub struct Checking<'c> {
     pub context: &'c str,
     /// Its parameters, under the names its own definition gives them.
     pub parameters: &'c [(String, Type)],
+    /// The parameters it takes in a narrower C type whatever its calls
+    /// prove, by place, with that type: those with a range from every call.
+    pub narrow: &'c [(usize, String)],
     /// The constraints of each parameter.
     pub constraints: &'c [&'c [ConstraintUse]],
     /// What it gives back.
@@ -346,16 +349,18 @@ impl<'a> Generator<'a> {
         let narrow = self.narrowed_by_calls(checking, provable);
 
         let narrowed = (!narrow.is_empty()).then(|| {
-            let signature = self.signature(
+            let signature = self.narrowed_signature(
                 checking.function,
-                &[],
                 checking.parameters,
+                checking.narrow,
                 Some(checking.result),
             );
+            let both: Vec<(usize, String)> =
+                (checking.narrow.iter().cloned()).chain(narrow).collect();
             let narrowed = self.narrowed_signature(
                 checking.function,
                 checking.parameters,
-                &narrow,
+                &both,
                 Some(checking.result),
             );
 

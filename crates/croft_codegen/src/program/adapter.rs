@@ -117,6 +117,7 @@ impl<'a> Generator<'a> {
                         function: &function,
                         context: &port.context,
                         parameters: &renamed,
+                        narrow: &[],
                         constraints: &written,
                         result: &result,
                     };
