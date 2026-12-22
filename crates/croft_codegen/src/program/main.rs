@@ -4,12 +4,14 @@
 
 use croft_analysis::Type;
 
+use super::constant;
 use crate::names::{c_name, error_code};
 use crate::Generator;
 
 impl<'a> Generator<'a> {
-    /// The C `main`: stores the arguments, runs `croft_init`, then the
-    /// operation the program starts at.
+    /// The C `main`: stores the arguments, runs `croft_init` (left out
+    /// later when it has nothing to set), then the operation the program
+    /// starts at.
     pub fn main_function(&self) -> String {
         let context = &self.program.contexts[&self.start.context];
 
@@ -33,9 +35,10 @@ impl<'a> Generator<'a> {
         };
 
         format!(
-            "int main(int argc, char **argv)\n{{\n    {} result;\n\n    croft_arguments_set(argc, argv);\n    croft_init();\n    \
+            "int main(int argc, char **argv)\n{{\n    {} result;\n\n    croft_arguments_set(argc, argv);\n{}    \
              {}(&result);\n{failure}    return {status};\n}}\n",
             self.c_type(&result),
+            constant::INIT_CALL,
             c_name(&self.start)
         )
     }

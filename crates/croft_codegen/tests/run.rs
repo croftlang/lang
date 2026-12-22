@@ -4962,6 +4962,63 @@ fn checks_adapter_starting_values() {
     }
 }
 
+/// A program with nothing to set when it starts has no `croft_init`, and
+/// `main` doesn't call one, but program.h still lets C outside the program
+/// call `croft_init()`. A program that sets a module's `let mut` from a
+/// call keeps the function and the call.
+#[test]
+fn leaves_out_a_croft_init_with_nothing_to_set() {
+    let programs = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs");
+
+    let empty = generate(&programs.join("arithmetic"), "test", "empty_croft_init");
+    let header = fs::read_to_string(empty.join("program.h")).expect("program.h");
+    let program = fs::read_to_string(empty.join("program.c")).expect("program.c");
+
+    assert!(
+        header.contains(
+            "/* Nothing to set when the program starts, but C outside it may still call `croft_init()`. */\n\
+             #define croft_init()\n"
+        ),
+        "{header}"
+    );
+    assert!(!header.contains("void croft_init(void);"), "{header}");
+    assert!(!program.contains("croft_init"), "{program}");
+
+    if has_c_compiler() {
+        let outside = "#include \"program.h\"\n\nvoid outside(void)\n{\n    croft_init();\n}\n";
+        fs::write(empty.join("outside.c"), outside).expect("outside.c");
+
+        let built = compile(&empty, &["-c", "outside.c", "-o", "outside.o"]);
+
+        assert!(
+            built.status.success(),
+            "{}",
+            String::from_utf8_lossy(&built.stderr)
+        );
+    }
+
+    fs::remove_dir_all(empty).ok();
+
+    let source = programs.join("adapter_starting_values");
+    let set = generate(&source, "test", "set_croft_init");
+    let header = fs::read_to_string(set.join("program.h")).expect("program.h");
+    let program = fs::read_to_string(set.join("program.c")).expect("program.c");
+
+    assert!(header.contains("void croft_init(void);\n"), "{header}");
+    assert!(!header.contains("#define croft_init()"), "{header}");
+
+    let init = function_body(&program, "void croft_init(void)\n{");
+    assert!(init.contains("    shelves_twelve(&t_2);\n"), "{init}");
+
+    let main = function_body(&program, "int main(int argc, char **argv)");
+    assert!(
+        main.contains("    croft_arguments_set(argc, argv);\n    croft_init();\n"),
+        "{main}"
+    );
+
+    fs::remove_dir_all(set).ok();
+}
+
 /// Lists, sets and maps with room for one or two items, made empty, given
 /// fewer items than they hold, or cut from a longer list, then copied whole.
 /// The C builds without gcc warning that a slot past a

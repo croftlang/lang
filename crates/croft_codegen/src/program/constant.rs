@@ -559,6 +559,27 @@ pub fn with_starts(source: &str, starts: &[String]) -> String {
     format!("{}{calls}{}", &source[..end], &source[end..])
 }
 
+/// `croft_init` when it has nothing to set.
+const EMPTY_INIT: &str = "void croft_init(void)\n{\n}\n\n";
+
+/// The call to `croft_init` in the C `main`.
+pub const INIT_CALL: &str = "    croft_init();\n";
+
+/// `source` without `croft_init` and its call in `main` when it has
+/// nothing to set, and whether it was left out. Its body is only known
+/// once the starts of kept `let mut`s are added and checks are inlined.
+pub fn without_empty_init(source: String) -> (String, bool) {
+    match source.contains(EMPTY_INIT) {
+        true => (
+            source
+                .replacen(EMPTY_INIT, "", 1)
+                .replacen(INIT_CALL, "", 1),
+            true,
+        ),
+        false => (source, false),
+    }
+}
+
 /// Whether a value of `ty` holds a string, `Bytes` or list, alone or
 /// inside a list, option, map, set or result, whose size its value gives.
 fn holds_sized_parts(ty: &Type) -> bool {
