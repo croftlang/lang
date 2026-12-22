@@ -2982,7 +2982,8 @@ fn runs_a_loop_for_the_values_its_counter_allows() {
 
 /// A `loop` with no `break` that ends it never finishes, so nothing is
 /// written after it: zsdcc and cc65 warn that such code can't be reached.
-/// A `break` in a loop inside it ends only that inner loop.
+/// A `break` in a loop inside it ends only that inner loop. The program
+/// stops through `exit`.
 #[test]
 fn writes_nothing_after_a_loop_that_never_ends() {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/endless_loops");
@@ -2997,13 +2998,20 @@ fn writes_nothing_after_a_loop_that_never_ends() {
     }
 
     if has_c_compiler() {
-        let built = compile(&output, &["-c", "program.c", "-o", "program.o"]);
+        let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
 
         assert!(
             built.status.success(),
             "{}",
             String::from_utf8_lossy(&built.stderr)
         );
+
+        let ran = std::process::Command::new(output.join("program"))
+            .output()
+            .expect("it runs");
+
+        assert_eq!(ran.status.code(), Some(0));
+        assert_eq!(String::from_utf8_lossy(&ran.stdout), "1\n2\n3\n5\n9\n13\n");
     }
 
     fs::remove_dir_all(output).ok();
