@@ -9,7 +9,7 @@ pub enum FunctionKind {
     /// The operation of a port or adapter: a function with `@port` or
     /// `@adapter(...)` above it.
     Operation,
-    /// A function type with a name and no body: `@signature fn
+    /// A function type with a name and no body: `signature
     /// Handler(request: Request): Response`.
     Signature,
 }

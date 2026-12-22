@@ -39,8 +39,8 @@ const PREC = {
 // crates/croft_syntax/src/keyword.rs. A field name after `.` or in a struct can
 // be any of these: `rule.match`, `Shape { struct: 3 }`.
 const KEYWORDS = [
-  'module', 'import', 'struct', 'enum', 'error', 'const', 'constraint',
-  'invariant', 'fn', 'let', 'mut', 'loop', 'break', 'spawn', 'if', 'match', 'native', 'or',
+  'module', 'import', 'struct', 'enum', 'error', 'const',
+  'invariant', 'fn', 'signature', 'let', 'mut', 'loop', 'break', 'spawn', 'if', 'match', 'native', 'or',
   'true', 'false',
 ];
 
@@ -90,20 +90,28 @@ module.exports = grammar({
       $.enum_declaration,
       $.error_declaration,
       $.const_declaration,
-      $.constraint_declaration,
       $.function_declaration,
+      $.signature_declaration,
       $.channel_declaration,
       $.let_declaration,
     ),
 
-    // A declaration with decorator lines above it. `@export` makes it visible
+    // A declaration with decorator lines above it, several to a line with
+    // commas between them, as in `@export, @io`. `@export` makes it visible
     // outside its module, `@extern` lets C outside the program call a
     // function, `@io` lets a function reach ports and module state,
     // `@port` makes a function with no body a port, `@adapter(snake.tile)`
-    // fills one, `@task` lets `spawn` start a function, and `@signature`
-    // makes a function with no body a function type. The compiler checks the
-    // names; any name parses here.
-    decorated_declaration: $ => seq(repeat1(field('decorator', $.decorator)), field('declaration', $._declaration)),
+    // fills one, `@task` lets `spawn` start a function, and `@constraint`
+    // makes a function a constraint, such as `OnGrid(position: Position):
+    // Bool`, used in types as `Position & OnGrid`. The compiler checks the
+    // names; any name parses here. Tree-sitter doesn't see line breaks, so
+    // the compiler also checks that decorators are on their own lines and
+    // that those sharing one have commas.
+    decorated_declaration: $ => seq(
+      field('decorator', $.decorator),
+      repeat(seq(optional(','), field('decorator', $.decorator))),
+      field('declaration', $._declaration),
+    ),
 
     // `@export`, or `@adapter(console.print)` with arguments: names, dotted
     // names and literals.
@@ -230,20 +238,11 @@ module.exports = grammar({
     // operator that binds more loosely than `&`.
     constraint_error: $ => prec.left(PREC.bit_and, seq('or', field('error', $._expression))),
 
-    // `constraint OnGrid(position: Position) { position.column < COLUMNS }`
-    constraint_declaration: $ => seq(
-      'constraint',
-      field('name', $.identifier),
-      field('parameters', $.parameters),
-      field('body', $.block),
-    ),
-
     // Functions and module state.
 
     // `fn moved(snake: Snake): Snake { ... }`, its body in braces with the
     // last line as the result. A function with no body, such as
-    // `@port fn pressed(): Option<Key>`, is a port or, with `@signature`, a
-    // function type. Only the name is required.
+    // `@port fn pressed(): Option<Key>`, is a port. Only the name is required.
     function_declaration: $ => prec.right(seq(
       'fn',
       field('name', $._name),
@@ -255,6 +254,22 @@ module.exports = grammar({
         optional(field('return_constraints', $._plain_constraints_node)),
       )),
       optional(field('body', $.block)),
+    )),
+
+    // `signature Handler(request: Request): Response`: a named signature, a
+    // function type, written as a `fn` line with `signature` in place of `fn`
+    // and no body. `signature` is only special here, so it's still a name
+    // everywhere else.
+    signature_declaration: $ => prec.right(seq(
+      'signature',
+      field('name', $._type_name),
+      optional(field('type_parameters', $.type_parameters)),
+      field('parameters', $.parameters),
+      optional(seq(
+        ':',
+        field('return_type', $.type),
+        optional(field('return_constraints', $._plain_constraints_node)),
+      )),
     )),
 
     // `(snake: Snake, direction: Direction)`
@@ -618,13 +633,14 @@ module.exports = grammar({
     // Names and literals.
 
     // A name. `from` is a keyword only after `import { ... }`, and `error`
-    // only where a declaration starts; elsewhere, such as a parameter
-    // called `from` or `error`, each is a name.
+    // and `signature` only where a declaration starts; elsewhere, such as a
+    // parameter called `from` or `signature`, each is a name.
     _name: $ => choice(
       $.identifier,
       alias('from', $.identifier),
       alias('channel', $.identifier),
       alias('error', $.identifier),
+      alias('signature', $.identifier),
     ),
 
     _type_name: $ => typeName($),

@@ -7,7 +7,7 @@ use crate::ast::{ContextItem, ExprKind, FunctionKind, Statement};
 
 #[test]
 fn reads_decorators_on_one_line_or_stacked() {
-    let source = "module console\n@export @port\nfn print(text: String)\n\n@io\n@export\nfn greet() { print(\"hi\") }\n";
+    let source = "module console\n@export, @port\nfn print(text: String)\n\n@io\n@export\nfn greet() { print(\"hi\") }\n";
     let file = parse_ok(source);
     let items = &only_context(&file).items;
 
@@ -24,6 +24,65 @@ fn reads_decorators_on_one_line_or_stacked() {
     };
 
     assert!(greet.has("io") && greet.is_marked_io());
+}
+
+#[test]
+fn reads_decorators_on_one_line_and_on_the_next() {
+    let source = "module jobs\n@export, @io\n@task\nfn run() { Unit }\n";
+    let file = parse_ok(source);
+
+    let ContextItem::Function(run) = &only_context(&file).items[0] else {
+        panic!("expected a function")
+    };
+
+    let names: Vec<&str> = (run.decorators.iter())
+        .map(|d| d.name.name.as_str())
+        .collect();
+    assert_eq!(names, ["export", "io", "task"]);
+}
+
+/// Decorators on one line are separated by commas, as fields are, and
+/// never share their line with the declaration.
+#[test]
+fn reports_decorators_written_on_one_line_wrongly() {
+    let cases = [
+        (
+            "module m\n@export @io\nfn my_function() { Unit }\n",
+            "decorators on the same line are separated by commas: `@export, @io`",
+        ),
+        (
+            "module m\n@io fn my_function() { Unit }\n",
+            "`@io` goes on its own line above `fn my_function`",
+        ),
+        (
+            "module m\n@export, @io fn my_function() { Unit }\n",
+            "decorators go on their own line above `fn my_function`, separated by commas: `@export, @io`",
+        ),
+        (
+            "module m\n@task\n@export, @io fn my_function() { Unit }\n",
+            "decorators go on their own line above `fn my_function`, separated by commas: `@export, @io`",
+        ),
+        (
+            "module m\n@export struct Edge { from: Int }\n",
+            "`@export` goes on its own line above `struct Edge`",
+        ),
+        (
+            "module m\n@adapter(console.print), @io fn print(text: String) { Unit }\n",
+            "decorators go on their own line above `fn print`, separated by commas: `@adapter(console.print), @io`",
+        ),
+        (
+            "module m\n@export,\n@io\nfn f() { Unit }\n",
+            "decorators on separate lines need no comma: take it off `@export,`, or write `@export, @io` on one line",
+        ),
+        (
+            "module m\n@io,\nfn f() { Unit }\n",
+            "`@io,` needs another decorator after it on the same line, such as `@export, @io`",
+        ),
+    ];
+
+    for (source, message) in cases {
+        assert_eq!(parse_error(source), message, "{source}");
+    }
 }
 
 #[test]
@@ -44,7 +103,7 @@ fn reads_the_port_an_adapter_fills() {
 
 #[test]
 fn reads_a_named_signature_and_a_task() {
-    let source = "module site\n@io @signature\nfn Handler(request: Request): Response\n\n@task\nfn quote(route: Route) { Unit }\n";
+    let source = "module site\n@io\nsignature Handler(request: Request): Response\n\n@task\nfn quote(route: Route) { Unit }\n";
     let file = parse_ok(source);
     let items = &only_context(&file).items;
 
@@ -63,11 +122,71 @@ fn reads_a_named_signature_and_a_task() {
 }
 
 #[test]
+fn reads_signature_as_a_name_outside_a_declaration() {
+    let source = "module site\nstruct Sent {\n  signature: String & Length(0, 8)\n}\n\nfn signature(signature: Int): Int {\n  let signature = signature + 1\n  signature\n}\n";
+    let file = parse_ok(source);
+    let items = &only_context(&file).items;
+
+    assert!(matches!(&items[0], ContextItem::Value(_)));
+    assert!(matches!(&items[1], ContextItem::Function(f) if f.name.name == "signature"));
+}
+
+#[test]
+fn shows_the_signature_line_that_replaced_the_decorator() {
+    let cases = [
+        (
+            "module site\n@signature\nfn Handler(request: Request): Response\n",
+            "`@signature` was removed from Croft: a named signature is a type, so it has its own keyword: write `signature Handler(request: Request): Response`",
+        ),
+        (
+            "module site\n@io @signature\nfn Note(entry: String): Unit\n",
+            "`@signature` was removed from Croft: a named signature is a type, so it has its own keyword: write `signature Note(entry: String): Unit`",
+        ),
+        (
+            "module site\n@signature @export\nfn Fare(\n  miles: Int & Range(0, 500),\n): Int // a fare\n\nfn f() { 1 }\n",
+            "`@signature` was removed from Croft: a named signature is a type, so it has its own keyword: write `signature Fare(miles: Int & Range(0, 500)): Int`",
+        ),
+        (
+            "module site\n@signature\nstruct Spot { x: Int }\n",
+            "`@signature` was removed from Croft: a named signature is a type, so it has its own keyword: write `signature Handler(request: Request): Response`",
+        ),
+    ];
+
+    for (source, message) in cases {
+        assert_eq!(parse_error(source), message, "{source}");
+    }
+}
+
+#[test]
+fn keeps_a_signature_to_io_and_export() {
+    let cases = [
+        (
+            "module m\n@task\nsignature Handler(n: Int): Int\n",
+            "`@task` can't go on named signature `Handler`: only `@io` and `@export` go above a `signature`",
+        ),
+        (
+            "module m\n@port\nsignature Handler(n: Int): Int\n",
+            "`@port` can't go on named signature `Handler`: only `@io` and `@export` go above a `signature`",
+        ),
+    ];
+
+    for (source, message) in cases {
+        assert_eq!(parse_error(source), message, "{source}");
+    }
+
+    let file = parse_ok("module m\n@export, @io\nsignature Handler(n: Int): Int\n");
+    let items = &only_context(&file).items;
+
+    assert!(matches!(&items[0], ContextItem::Signature(s) if s.has("io")));
+    assert!(matches!(&items[1], ContextItem::Export(_)));
+}
+
+#[test]
 fn reports_decorators_written_wrongly() {
     let cases = [
         (
             "module m\n@pure\nfn f() { 1 }\n",
-            "there's no decorator `@pure`: they're `@export`, `@extern`, `@port`, `@adapter(...)`, `@signature`, `@task` and `@io`",
+            "there's no decorator `@pure`: they're `@export`, `@extern`, `@port`, `@adapter(...)`, `@task`, `@io` and `@constraint`",
         ),
         ("module m\n@io(fast)\nfn f() { 1 }\n", "`@io` takes no arguments"),
         (
@@ -76,7 +195,7 @@ fn reports_decorators_written_wrongly() {
         ),
         ("module m\n@io\nstruct Spot { x: Int }\n", "`@io` goes on a `fn`"),
         (
-            "module m\n@port @task\nfn f()\n",
+            "module m\n@port, @task\nfn f()\n",
             "a function can't be both `@port` and `@task`",
         ),
         (
@@ -87,7 +206,7 @@ fn reports_decorators_written_wrongly() {
             "module m\n@task\nfn f(): Int { 1 }\n",
             "task `f` gives back nothing, so it has no result type",
         ),
-        ("module m\n@io @io\nfn f() { 1 }\n", "`@io` is written twice here"),
+        ("module m\n@io, @io\nfn f() { 1 }\n", "`@io` is written twice here"),
     ];
 
     for (source, message) in cases {
@@ -97,7 +216,7 @@ fn reports_decorators_written_wrongly() {
 
 #[test]
 fn reads_an_extern_function_with_or_without_export() {
-    let source = "module site\n@extern\nfn add(a: Int, b: Int): Int { a + b }\n\n@export @extern\nfn twice(a: Int): Int { a * 2 }\n";
+    let source = "module site\n@extern\nfn add(a: Int, b: Int): Int { a + b }\n\n@export, @extern\nfn twice(a: Int): Int { a * 2 }\n";
     let file = parse_ok(source);
     let items = &only_context(&file).items;
 
@@ -118,7 +237,7 @@ fn reads_an_extern_function_with_or_without_export() {
 fn reports_extern_where_c_cant_call_it() {
     let cases = [
         (
-            "module m\n@extern @port\nfn f(n: Int): Int\n",
+            "module m\n@extern, @port\nfn f(n: Int): Int\n",
             "`@extern` can't go on a `@port` function: C outside the program can only call a plain function with a body, such as `fn f(...) { ... }`",
         ),
         (
@@ -126,11 +245,11 @@ fn reports_extern_where_c_cant_call_it() {
             "`@extern` can't go on an `@adapter` function: C outside the program can only call a plain function with a body, such as `fn print(...) { ... }`",
         ),
         (
-            "module m\n@signature @extern\nfn Handler(n: Int): Int\n",
-            "`@extern` can't go on a `@signature` function: C outside the program can only call a plain function with a body, such as `fn Handler(...) { ... }`",
+            "module m\n@extern\nsignature Handler(n: Int): Int\n",
+            "`@extern` can't go on a named signature: C outside the program can only call a plain function with a body, such as `fn Handler(...) { ... }`",
         ),
         (
-            "module m\n@extern @task\nfn f(n: Int) { Unit }\n",
+            "module m\n@extern, @task\nfn f(n: Int) { Unit }\n",
             "`@extern` can't go on a `@task` function: C outside the program can only call a plain function with a body, such as `fn f(...) { ... }`",
         ),
         (
@@ -142,7 +261,7 @@ fn reports_extern_where_c_cant_call_it() {
             "module m\n@extern\nlet mut count: Int & Range(0, 9) = 0\n",
             "`@extern` goes on a `fn`",
         ),
-        ("module m\n@extern @extern\nfn f() { 1 }\n", "`@extern` is written twice here"),
+        ("module m\n@extern, @extern\nfn f() { 1 }\n", "`@extern` is written twice here"),
         ("module m\n@extern(c)\nfn f() { 1 }\n", "`@extern` takes no arguments"),
     ];
 
@@ -154,16 +273,20 @@ fn reports_extern_where_c_cant_call_it() {
 #[test]
 fn a_signature_has_no_body_or_type_parameters() {
     assert_eq!(
-        parse_error("module site\n@signature\nfn Handler(request: Request): Response { request }\n"),
+        parse_error("module site\nsignature Handler(request: Request): Response { request }\n"),
         "a named signature is a type, so it has no body: take the braces off `Handler`, and write a function that fits it to give one"
     );
     assert_eq!(
-        parse_error("module site\n@signature\nfn Pick<T>(item: T): T\n"),
+        parse_error("module site\nsignature Pick<T>(item: T): T\n"),
         "named signature `Pick` can't have type parameters yet: write one for each type it's used with"
     );
     assert_eq!(
-        parse_error("module site\n@signature\nfn Tick: Int\n"),
-        "a named signature lists its parameters, even when it has none: `fn Tick()`"
+        parse_error("module site\nsignature Tick: Int\n"),
+        "a named signature lists its parameters, even when it has none: `signature Tick()`"
+    );
+    assert_eq!(
+        parse_error("module site\nsignature Tick(): Int = { 1 }\n"),
+        "a named signature is a type, so it has no body: end `Tick` after its result type, and write a function that fits it to give one"
     );
 }
 
@@ -239,10 +362,6 @@ fn shows_what_replaced_services_ports_adapters_calls_and_set() {
             "`adapter` was removed from Croft: write each operation as a `fn` with `@adapter(module.port_function)` above it, and each field as a `let mut` in its module",
         ),
         (
-            "module m\nsignature Handler(request: Int): Int\n",
-            "`signature` was removed from Croft: write a `fn` with no body and `@signature` above it",
-        ),
-        (
             "module m\nfn play() {\n  calls { Screen }\n} = Unit\n",
             "`calls` was removed from Croft: call a port function by its name, such as `print(text)`, from a function marked `@io`",
         ),
@@ -284,5 +403,83 @@ fn shows_what_to_do_instead_of_private() {
         "module dungeon\n\nprivate fn helper() { Unit }\n",
     ] {
         assert_eq!(parse_error(source), functions, "{source}");
+    }
+}
+
+#[test]
+fn reads_a_constraint_function() {
+    let source = "module numbers\n// At least `low`.\n@export\n@constraint\nfn AtLeast(value: Int, low: Int): Bool { value >= low }\n";
+    let file = parse_ok(source);
+    let items = &only_context(&file).items;
+
+    let ContextItem::Constraint(constraint) = &items[0] else {
+        panic!("expected a constraint, found {items:?}");
+    };
+
+    assert_eq!(constraint.name.name, "AtLeast");
+    assert_eq!(constraint.doc, vec!["At least `low`.".to_string()]);
+    assert_eq!(constraint.parameters.len(), 2);
+    assert!(matches!(&items[1], ContextItem::Export(names) if names[0].text() == "AtLeast"));
+}
+
+#[test]
+fn reports_a_constraint_function_written_wrongly() {
+    let cases = [
+        (
+            "module m\n@constraint\nfn Even(n: Int): Int { n % 2 }\n",
+            "constraint function `Even` gives back `Int`, but a constraint gives back a `Bool`, which is true when the value keeps the rule: write `fn Even(n: Int): Bool { ... }` with `@constraint` on the line above",
+        ),
+        (
+            "module m\n@constraint\nfn Even(n: Int & Range(0, 9)) { n % 2 == 0 }\n",
+            "constraint function `Even` must say it gives back a `Bool`, which is true when the value keeps the rule: write `fn Even(n: Int & Range(0, 9)): Bool { ... }` with `@constraint` on the line above",
+        ),
+        (
+            "module m\n@constraint\nfn Even(): Bool { true }\n",
+            "constraint function `Even` takes the value it checks as its first parameter, as in `fn Even(value: Int): Bool { ... }` with `@constraint` above it",
+        ),
+        (
+            "module m\n@constraint\nfn Even(n: Int): Bool\n",
+            "constraint function `Even` needs a body in braces that checks its value: write `fn Even(n: Int): Bool { ... }` with `@constraint` on the line above",
+        ),
+        (
+            "module m\n@constraint\nfn Even<T>(n: T): Bool { true }\n",
+            "constraint function `Even` can't have type parameters: write one for each type it checks",
+        ),
+        (
+            "module m\n@io, @constraint\nfn Even(n: Int): Bool { n % 2 == 0 }\n",
+            "`@io` can't go on constraint function `Even`: the compiler runs a constraint to check the values it already knows, so its body must be pure",
+        ),
+        (
+            "module m\n@constraint, @port\nfn Even(n: Int): Bool\n",
+            "`@port` can't go on constraint function `Even`: a port function has no body, and a constraint needs one to check its value",
+        ),
+        (
+            "module m\n@constraint, @adapter(console.print)\nfn Even(n: Int): Bool { true }\n",
+            "`@adapter` can't go on constraint function `Even`: an adapter gives a port function its body on one target, and a constraint checks its value the same way on every target",
+        ),
+        (
+            "module m\n@constraint, @task\nfn Even(n: Int): Bool { true }\n",
+            "`@task` can't go on constraint function `Even`: a task runs beside the program and gives back nothing, and a constraint gives back a `Bool`",
+        ),
+        (
+            "module m\n@constraint, @extern\nfn AtLeast(value: Int, low: Int): Bool { value >= low }\n",
+            "`@extern` can't go on constraint function `AtLeast`: C outside the program can only call a plain function, so write one that calls it, such as `fn at_least(value: Int, low: Int): Bool { AtLeast(value, low) }`",
+        ),
+        (
+            "module m\n@constraint\nstruct Even { n: Int }\n",
+            "`@constraint` goes on a `fn`",
+        ),
+        (
+            "module m\n@constraint\nsignature Even(n: Int): Bool\n",
+            "`@constraint` can't go on named signature `Even`: only `@io` and `@export` go above a `signature`",
+        ),
+        (
+            "module m\n@constraint(1)\nfn Even(n: Int): Bool { true }\n",
+            "`@constraint` takes no arguments",
+        ),
+    ];
+
+    for (source, message) in cases {
+        assert_eq!(parse_error(source), message, "{source}");
     }
 }

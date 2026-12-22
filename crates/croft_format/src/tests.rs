@@ -18,6 +18,29 @@ fn indents_by_the_braces_a_line_is_inside() {
     assert_eq!(formatted(source), expected);
 }
 
+/// A constraint function is laid out as any other function, its body a code
+/// block, and the old `constraint` declaration is refused with the parser's
+/// error.
+#[test]
+fn lays_out_a_constraint_function() {
+    let source = "module numbers\n@export\n@constraint\nfn Between(value:Int,low:Int,high:Int):Bool{\nlet above = value>=low\nif !above {\nfalse\n}\nvalue<=high\n}\n";
+
+    let expected = "module numbers\n@export\n@constraint\nfn Between(value: Int, low: Int, high: Int): Bool {\n  let above = value >= low\n\n  if !above {\n    false\n  }\n\n  value <= high\n}\n";
+
+    assert_eq!(formatted(source), expected);
+    assert_eq!(formatted(expected), expected);
+
+    let old = format_source("module numbers\nconstraint Even(n: Int) { n % 2 == 0 }\n");
+    let error = old.expect_err("the old form doesn't format");
+    assert!(
+        error
+            .message
+            .starts_with("`constraint` was removed from Croft"),
+        "{}",
+        error.message
+    );
+}
+
 #[test]
 fn spaces_words_operators_and_punctuation() {
     let source = "module a\nfn f( a :Int,b:Int ):Int{\nlet x=a+b*-1\nlet y = ! ( x>0 ) && x != 2\nlist . length ( )?\n}\n";
@@ -88,10 +111,10 @@ fn writes_a_type_arguments_constraint_inside_its_brackets() {
 }
 
 #[test]
-fn writes_a_signature_as_a_function_with_no_body() {
-    let source = "module a\n@signature\nfn Fare( miles:Int & Range(0,500) ):Int\n@signature\nfn Timed(at: Int): Int\n";
+fn writes_a_named_signature_as_a_line_with_no_body() {
+    let source = "module a\nsignature Fare( miles:Int & Range(0,500) ):Int\n@io\n  signature Timed(at: Int): Int\n";
 
-    let expected = "module a\n@signature\nfn Fare(miles: Int & Range(0, 500)): Int\n@signature\nfn Timed(at: Int): Int\n";
+    let expected = "module a\nsignature Fare(miles: Int & Range(0, 500)): Int\n@io\nsignature Timed(at: Int): Int\n";
 
     assert_eq!(formatted(source), expected);
     assert_eq!(formatted(expected), expected);
@@ -258,18 +281,79 @@ fn formats_to(source: &str, expected: &str) {
 
 #[test]
 fn keeps_a_decorator_on_the_line_above_its_declaration() {
-    let source = "module routing\n\n@export\nstruct Edge { from: Int, to: Int }\n\n@export fn edge(): Edge { Edge { from: 1, to: 2 } }\n";
+    let source = "module routing\n\n@export\nstruct Edge { from: Int, to: Int }\n\n@export\nfn edge(): Edge { Edge { from: 1, to: 2 } }\n";
 
     formats_to(source, source);
 }
 
 #[test]
 fn lays_out_decorators() {
-    let source = "module routing\n\n// An edge.\n  @ export\n   struct Edge { from: Int, to: Int }\n@export   fn edge(): Edge { Edge { from: 1, to: 2 } }\n";
+    let source = "module routing\n\n// An edge.\n  @ export\n   struct Edge { from: Int, to: Int }\n@export\nfn edge(): Edge { Edge { from: 1, to: 2 } }\n";
 
-    let expected = "module routing\n\n// An edge.\n@export\nstruct Edge { from: Int, to: Int }\n@export fn edge(): Edge { Edge { from: 1, to: 2 } }\n";
+    let expected = "module routing\n\n// An edge.\n@export\nstruct Edge { from: Int, to: Int }\n@export\nfn edge(): Edge { Edge { from: 1, to: 2 } }\n";
 
     assert_eq!(formatted(source), expected);
+}
+
+/// Decorators on one line without commas between them get them, as
+/// fields do.
+#[test]
+fn adds_the_commas_between_decorators_on_one_line() {
+    let source = "module jobs\n@export @io  @task\nfn run() { Unit }\n";
+
+    formats_to(
+        source,
+        "module jobs\n@export, @task, @io\nfn run() { Unit }\n",
+    );
+}
+
+/// Decorators come in one order, `@export`, `@extern`, `@constraint`,
+/// `@port`, `@adapter(...)`, `@task`, `@io`, and keep the lines they were
+/// written on.
+#[test]
+fn puts_decorators_in_order_on_the_lines_they_were_written_on() {
+    let one_line = "module m\n@io, @adapter(console.print)\nfn print(text: String) { Unit }\n";
+    formats_to(
+        one_line,
+        "module m\n@adapter(console.print), @io\nfn print(text: String) { Unit }\n",
+    );
+
+    let stacked = "module m\n// Runs.\n@io\n@task\n@export\nfn run() { Unit }\n";
+    formats_to(
+        stacked,
+        "module m\n// Runs.\n@export\n@task\n@io\nfn run() { Unit }\n",
+    );
+
+    // The whole set is put in order, and each line keeps as many as it had.
+    let mixed = "module m\n@io, @export\n@extern\nfn total(): Int { 1 }\n";
+    formats_to(
+        mixed,
+        "module m\n@export, @extern\n@io\nfn total(): Int { 1 }\n",
+    );
+
+    formats_to(
+        "module m\n@export\n@constraint\nfn Even(n: Int): Bool { n % 2 == 0 }\n",
+        "module m\n@export\n@constraint\nfn Even(n: Int): Bool { n % 2 == 0 }\n",
+    );
+}
+
+/// A comment directly above a decorator line, or at its end, moves with it.
+/// Where that would make a comment the declaration's doc, or where several
+/// decorators share a commented line, the lines stay where they are.
+#[test]
+fn moves_comments_with_their_decorators() {
+    let source = "module m\n// Totals up.\n@io\n@export // seen by others\n// Called from C.\n@extern\nfn total(): Int { 1 }\n";
+    let expected = "module m\n// Totals up.\n@export // seen by others\n// Called from C.\n@extern\n@io\nfn total(): Int { 1 }\n";
+    formats_to(source, expected);
+
+    let to_the_top = "module m\n@io\n// Seen by others.\n@export\nfn total(): Int { 1 }\n";
+    formats_to(to_the_top, to_the_top);
+
+    let shared = "module m\n@io, @export\n// Called from C.\n@extern\nfn total(): Int { 1 }\n";
+    formats_to(
+        shared,
+        "module m\n@export, @io\n// Called from C.\n@extern\nfn total(): Int { 1 }\n",
+    );
 }
 
 #[test]
@@ -279,9 +363,11 @@ module routing
 
 import { Clock } from time
 
-@export fn shortest(): Int { 1 }
+@export
+fn shortest(): Int { 1 }
 
-@export struct Edge { from: Int, to: Int }
+@export
+struct Edge { from: Int, to: Int }
 "#;
 
     let expected = r#"// Finding paths.
@@ -289,9 +375,11 @@ module routing
 
 import { Clock } from time
 
-@export fn shortest(): Int { 1 }
+@export
+fn shortest(): Int { 1 }
 
-@export struct Edge { from: Int, to: Int }
+@export
+struct Edge { from: Int, to: Int }
 "#;
 
     formats_to(source, expected);

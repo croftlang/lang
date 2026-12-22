@@ -18,7 +18,8 @@ struct Date {
 // September and November, February has 28, or 29 in a leap year, and
 // the rest have 31.
 @export
-constraint DayInMonth(date: Date) {
+@constraint
+fn DayInMonth(date: Date): Bool {
   date.day <= 28 ||
     date.day <= 30 && date.month != 2 ||
     date.day == 31 && has_31_days(date.month) ||

@@ -152,7 +152,7 @@ fn circle_message(circle: &[Declaration], kind: SymbolKind) -> String {
     };
 
     let (word, outcome) = match kind {
-        SymbolKind::Constraint => ("constraint", "checking it never ends"),
+        SymbolKind::Constraint => ("constraint function", "checking it never ends"),
         _ => ("constant", "it has no value"),
     };
 

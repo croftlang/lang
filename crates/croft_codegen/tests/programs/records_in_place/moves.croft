@@ -7,11 +7,13 @@ module moves
 import { trim } from std.text
 import { arguments } from std.console
 
-constraint Calm(state: State) {
+@constraint
+fn Calm(state: State): Bool {
   state.score < 1000
 }
 
-constraint Narrow(span: Span) {
+@constraint
+fn Narrow(span: Span): Bool {
   span.high - span.low < 100
 }
 

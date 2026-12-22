@@ -86,7 +86,7 @@
       ]
     },
     "decorators": {
-      "comment": "`@export`, `@extern`, `@io`, `@port`, `@task`, `@signature` or `@adapter(snake.tile)` on the line above a declaration. Its arguments are highlighted as code.",
+      "comment": "`@export`, `@extern`, `@constraint`, `@port`, `@adapter(snake.tile)`, `@task` or `@io` on the lines above a declaration, several to a line with commas between them (`@export, @io`). Its arguments are highlighted as code.",
       "match": "(@)\\s*([A-Za-z_]\\w*)",
       "name": "meta.decorator.croft",
       "captures": {
@@ -113,10 +113,18 @@
           }
         },
         {
-          "match": "\\b(constraint|fn)\\s+([A-Za-z_]\\w*)",
+          "match": "\\b(fn)\\s+([A-Za-z_]\\w*)",
           "captures": {
             "1": { "name": "storage.type.croft" },
             "2": { "name": "entity.name.function.croft" }
+          }
+        },
+        {
+          "comment": "signature Handler(request: Request): Response, a named signature. The word is only special where a declaration starts, so it's a name elsewhere.",
+          "match": "^\\s*(signature)\\s+([A-Z]\\w*)",
+          "captures": {
+            "1": { "name": "storage.type.croft" },
+            "2": { "name": "entity.name.type.croft" }
           }
         },
         {
@@ -189,7 +197,7 @@
       "patterns": [
         {
           "name": "storage.type.croft",
-          "match": "\\b(struct|enum|error|const|constraint|invariant|fn)\\b"
+          "match": "\\b(struct|enum|error|const|invariant|fn)\\b"
         },
         { "name": "keyword.control.import.croft", "match": "\\bimport\\b" },
         { "name": "keyword.control.croft", "match": "\\b(if|match|loop|break|spawn|or)\\b" },
@@ -199,7 +207,7 @@
       ]
     },
     "calls": {
-      "comment": "A lowercase name before `(` is a function call. PascalCase calls (constraints, variants) stay types.",
+      "comment": "A lowercase name before `(` is a function call. PascalCase calls (constraint functions, variants) stay types.",
       "match": "\\b([a-z_]\\w*)(?=\\s*\\()",
       "captures": { "1": { "name": "entity.name.function.croft" } }
     },

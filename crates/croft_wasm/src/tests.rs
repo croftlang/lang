@@ -42,7 +42,8 @@ const FETCH_MANIFEST: &str = "[package]\nname = \"fetch\"\n\n[target.test]\nmain
 /// A program that breaks a constraint at line 11.
 const CLINIC: &str = r#"module clinic
 // Never more than can safely be given at once.
-constraint Overdose(mg: Int, max: Int) { mg <= max }
+@constraint
+fn Overdose(mg: Int, max: Int): Bool { mg <= max }
 
 fn give(mg: Int & Overdose(4000)): Int { mg }
 
@@ -119,9 +120,9 @@ fn a_broken_constraint_is_rendered_as_croft_check_prints_it() {
 
     // What `croft check main.croft` prints for this program.
     let expected = "\
-main.croft:10:20: error: `give` is given `5000` for `mg`, which breaks `Overdose(4000)`
+main.croft:11:20: error: `give` is given `5000` for `mg`, which breaks `Overdose(4000)`
    |
-10 |   let given = give(5000)
+11 |   let given = give(5000)
    |                    ^";
 
     assert_eq!(response["ok"], false);
@@ -130,7 +131,7 @@ main.croft:10:20: error: `give` is given `5000` for `mg`, which breaks `Overdose
     let diagnostics = response["diagnostics"].as_array().expect("diagnostics");
     assert_eq!(diagnostics.len(), 1, "{response}");
     assert_eq!(diagnostics[0]["file"], "main.croft");
-    assert_eq!(diagnostics[0]["line"], 10);
+    assert_eq!(diagnostics[0]["line"], 11);
     assert_eq!(diagnostics[0]["column"], 20);
     assert_eq!(diagnostics[0]["rendered"], expected);
 }

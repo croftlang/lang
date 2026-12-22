@@ -6,7 +6,7 @@ use super::{assert_error, check_files};
 
 /// A program whose context `Shop` has `items` in it, and a `Program` context that runs it.
 fn program(items: &str) -> Vec<String> {
-    let items = items.replacen("fn count", "@export fn count", 1);
+    let items = items.replacen("fn count", "@export\nfn count", 1);
     let shop = format!(
         "module shop\n\
          {items}\n\
@@ -111,7 +111,7 @@ fn suggests_the_standard_context_a_context_imports_from() {
 
 #[test]
 fn suggests_the_built_in_standard_context_the_domain_imports_from() {
-    let shop = "module shop\n@export fn count(): Int { 1 }\n";
+    let shop = "module shop\n@export\nfn count(): Int { 1 }\n";
 
     let main = "module program\nimport { count } from shop\nimport { trim } from std.txt\nimport { print } from std.console\n@io\nfn run(): Unit { print(count().to_string()) } \n";
 

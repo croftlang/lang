@@ -795,17 +795,23 @@ fn declaration_text(text: &str, line: u32, kind: SymbolKind, is_variant: bool) -
 
     // A function's decorators, `@io` or `@port`, say what kind it is.
     // `@export` is left out, as `export` was.
-    if matches!(kind, Function | Operation | Signature) && !is_variant {
+    if matches!(kind, Function | Operation | Signature | Constraint) && !is_variant {
         let above: Vec<&str> = text.lines().take(line as usize - 1).collect();
 
-        let decorators: Vec<&str> = (above.iter().rev())
-            .map(|line| line.trim())
+        // Several may share a line, separated by commas: `@export, @io`.
+        let mut decorators: Vec<String> = (above.iter().rev())
+            .map(|line| strip_comment(line).trim().to_string())
             .take_while(|line| line.starts_with('@'))
-            .flat_map(|line| line.split_whitespace())
-            .filter(|word| *word != "@export")
+            .filter_map(|line| {
+                let kept: Vec<&str> = (line.split(','))
+                    .map(str::trim)
+                    .filter(|decorator| *decorator != "@export")
+                    .collect();
+
+                (!kept.is_empty()).then(|| kept.join(", "))
+            })
             .collect();
 
-        let mut decorators: Vec<String> = decorators.into_iter().map(str::to_string).collect();
         decorators.reverse();
         decorators.extend(written);
         written = decorators;

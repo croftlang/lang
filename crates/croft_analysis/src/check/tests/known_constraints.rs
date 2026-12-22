@@ -8,7 +8,7 @@ use super::{assert_error, errors};
 fn clinic(extra: &str) -> String {
     format!(
         "module clinic\n\
-         constraint Overdose(mg: Int, max: Int) {{ mg <= max }}\n\
+         @constraint\nfn Overdose(mg: Int, max: Int): Bool {{ mg <= max }}\n\
          fn give(mg: Int & Overdose(4000)): Int {{ mg }}\n\
          {extra}\n"
     )
@@ -129,7 +129,7 @@ fn a_string_length_counts_bytes() {
 #[test]
 fn each_item_of_a_known_list_is_checked() {
     let source = clinic(
-        "constraint Even(number: Int) { number % 2 == 0 }\n\
+        "@constraint\nfn Even(number: Int): Bool { number % 2 == 0 }\n\
          fn count(numbers: List<Int & Even>): Int { numbers.length() }\n\
          fn treat(): Int { count([2, 3]) }",
     );
@@ -143,7 +143,7 @@ fn each_item_of_a_known_list_is_checked() {
 #[test]
 fn a_constraint_that_calls_another_is_worked_out() {
     let source = clinic(
-        "constraint Safe(mg: Int) { Overdose(mg, 4000) && mg > 0 }\n\
+        "@constraint\nfn Safe(mg: Int): Bool { Overdose(mg, 4000) && mg > 0 }\n\
          fn dose(mg: Int & Safe): Int { mg }\n\
          fn treat(): Int { dose(0) }",
     );
@@ -161,7 +161,7 @@ fn a_value_only_known_while_running_is_left_to_runtime() {
 #[test]
 fn a_call_from_the_domain_is_checked_against_the_context_constraint() {
     let source = "module clinic\n\
-                  constraint Overdose(milligrams: Int, limit: Int) { milligrams <= limit }\n\
+                  @constraint\nfn Overdose(milligrams: Int, limit: Int): Bool { milligrams <= limit }\n\
                   @export\nfn administer(milligrams: Int & Overdose(4000)): Int { milligrams }\n\n\
                   module app\nimport { administer } from clinic\nimport { print } from std.console\n@io\nfn run(): Unit {\n\
                   administer(5000)\n\
@@ -308,7 +308,7 @@ fn a_service_let_that_a_loop_sets_is_left_to_runtime() {
 #[test]
 fn a_result_worked_out_from_known_arguments_is_checked() {
     let source = clinic(
-        "constraint Even(number: Int) { number % 2 == 0 }\n\
+        "@constraint\nfn Even(number: Int): Bool { number % 2 == 0 }\n\
          fn half(number: Int): Int & Even { number / 2 }\n\
          fn treat(): Int { half(6) }",
     );
@@ -332,7 +332,7 @@ fn a_function_body_is_worked_out_when_its_arguments_are_known() {
 #[test]
 fn a_contract_line_broken_by_known_arguments_is_an_error() {
     let source = clinic(
-        "constraint AverageNumbers(numbers: List<Int>) { !numbers.is_empty() }\n\nfn average(numbers: List<Int> & AverageNumbers): Int { numbers.sum(n -> n) / numbers.length() }\n\
+        "@constraint\nfn AverageNumbers(numbers: List<Int>): Bool { !numbers.is_empty() }\n\nfn average(numbers: List<Int> & AverageNumbers): Int { numbers.sum(n -> n) / numbers.length() }\n\
          fn treat(): Int { average([]) }",
     );
 
@@ -345,7 +345,7 @@ fn a_contract_line_broken_by_known_arguments_is_an_error() {
 #[test]
 fn a_contract_line_relating_parameters_is_worked_out() {
     let source = clinic(
-        "constraint MoveBedTo(to: Int, from: Int) { from != to }\n\nfn move_bed(from: Int, to: Int & MoveBedTo(from)): Int { to }\n\
+        "@constraint\nfn MoveBedTo(to: Int, from: Int): Bool { from != to }\n\nfn move_bed(from: Int, to: Int & MoveBedTo(from)): Int { to }\n\
          fn treat(): Int { move_bed(3, 3) }",
     );
 
@@ -358,7 +358,7 @@ fn a_contract_line_relating_parameters_is_worked_out() {
 #[test]
 fn a_contract_line_with_an_unknown_argument_is_left_to_runtime() {
     let source = clinic(
-        "constraint MoveBedTo(to: Int, from: Int) { from != to }\n\nfn move_bed(from: Int, to: Int & MoveBedTo(from)): Int { to }\n\
+        "@constraint\nfn MoveBedTo(to: Int, from: Int): Bool { from != to }\n\nfn move_bed(from: Int, to: Int & MoveBedTo(from)): Int { to }\n\
          fn treat(bed: Int): Int { move_bed(3, bed) }",
     );
 
@@ -368,7 +368,7 @@ fn a_contract_line_with_an_unknown_argument_is_left_to_runtime() {
 /// A clinic with a `Dosage` whose least must not be above its most.
 fn dosage(extra: &str) -> String {
     clinic(&format!(
-        "constraint Ordered(dosage: Dosage) {{ dosage.least <= dosage.most }}\n\
+        "@constraint\nfn Ordered(dosage: Dosage): Bool {{ dosage.least <= dosage.most }}\n\
          struct Dosage {{\n least: Int\n most: Int\n invariant Ordered\n}}\n\
          {extra}"
     ))
@@ -407,7 +407,7 @@ fn a_value_copied_with_with_is_held_to_its_invariant() {
 /// `with` that put them back would give a different value.
 fn started_dosage(extra: &str) -> String {
     clinic(&format!(
-        "constraint Ordered(dosage: Dosage) {{ dosage.least <= dosage.most }}\n\
+        "@constraint\nfn Ordered(dosage: Dosage): Bool {{ dosage.least <= dosage.most }}\n\
          struct Dosage {{\n least: Int = 1\n most: Int = 2\n invariant Ordered\n}}\n\
          {extra}"
     ))
@@ -441,7 +441,7 @@ fn a_value_with_a_field_not_known_is_left_to_runtime() {
 /// A span whose `high` must be at least its `low`.
 fn spans(extra: &str) -> String {
     clinic(&format!(
-        "constraint AtLeast(number: Int, low: Int) {{ number >= low }}\n\
+        "@constraint\nfn AtLeast(number: Int, low: Int): Bool {{ number >= low }}\n\
          fn span(low: Int, high: Int & AtLeast(low)): Int {{ high - low }}\n\
          {extra}"
     ))

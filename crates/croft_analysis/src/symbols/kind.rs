@@ -35,7 +35,7 @@ impl SymbolKind {
             Value => "a struct",
             Enum => "an enum",
             Error => "an error",
-            Constraint => "a constraint",
+            Constraint => "a constraint function",
             Const => "a constant",
             Function => "a function",
             Operation => "an operation",

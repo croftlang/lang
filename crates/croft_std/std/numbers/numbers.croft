@@ -4,12 +4,14 @@ module numbers
 
 // Whether `value` is at least `low`, as in `high: Int & AtLeast(low)`.
 @export
-constraint AtLeast(value: Int, low: Int) {
+@constraint
+fn AtLeast(value: Int, low: Int): Bool {
   value >= low
 }
 
 // Whether `value` is at most `high`, as in `seats: Int & AtMost(MOST_SEATS)`.
 @export
-constraint AtMost(value: Int, high: Int) {
+@constraint
+fn AtMost(value: Int, high: Int): Bool {
   value <= high
 }

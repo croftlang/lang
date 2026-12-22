@@ -38,15 +38,22 @@ A line above a declaration that starts with `@` and says something about
 it, such as `@export`. It can take arguments in brackets after its name,
 and each argument is a name, such as `limit` or `snake.tile`, or a literal.
 Croft knows seven: [`@export`](#export), [`@extern`](#extern), [`@io`](#io),
-[`@port`](#port), [`@adapter`](#adapter), [`@task`](#task) and `@signature` (see
-[Signature](#signature)). Any other is an error. A declaration can have
-several, one to a line, in any order:
+[`@port`](#port), [`@adapter`](#adapter), [`@task`](#task) and
+[`@constraint`](#constraint). Any other is an error. A declaration can have several on the lines above it, never on the declaration's own line, and those sharing a line have commas between them; `croft fmt` puts them in the order `@export`, `@extern`, `@constraint`, `@port`, `@adapter`, `@task`, `@io`:
 
 ```croft
-@export
-@port
+@export, @port
 fn pressed(): Key
 ```
+
+Everything with parameters that gets called is a function written with `fn`,
+and a decorator above it says when, where or by whom it's called. `@port`
+says each target's adapter gives its body, `@task` says `spawn` starts it,
+and `@constraint` says the checker calls it on values. A keyword makes
+something that isn't a function: a `struct`, an `error`, an `enum`, a
+`const`, a `module`, a `channel` or a `signature`. A [named
+signature](#signature) is a type, and the function passed in for it is what's
+called.
 
 ### Export
 `@export` on the line above a declaration lets other modules use it:
@@ -69,8 +76,8 @@ A module that uses an exported function must be able to use what it takes
 and gives back, so each type its own module declares in an exported
 function's parameters or result needs `@export` too. Otherwise it's an
 error that names the type, such as "exported function `first` gives back
-`Cell`, which isn't exported". The same goes for a `@port` or
-`@signature` function.
+`Cell`, which isn't exported". The same goes for a `@port` function and a
+named signature.
 
 `@export` only says who may use a declaration. Every call to an exported
 function is still Croft the compiler can see, so it's built like any other
@@ -97,7 +104,7 @@ of the compiler's sight, so its parameters and result keep the sizes
 written on them rather than ones worked out from Croft's calls. C may pass it
 any number, so it takes each whole number as a `croft_int` and checks every
 argument itself. It goes on a function with a body and no type parameters,
-not on a `@port`, `@adapter`, `@signature` or `@task` function.
+not on a `@port`, `@adapter` or `@task` function or a named signature.
 
 `@extern` doesn't let other modules use the function: write `@export`
 above it too for that. When Croft calls it with arguments it has already
@@ -127,7 +134,7 @@ A name written with its module in front, `snake.Position` or
 
 ### Module level
 Declared directly in a module rather than inside a function or a struct.
-Structs, enums, constants, constraints, functions, channels and
+Structs, enums, constants, functions, constraint functions, channels and
 [module state](#module-state) live at module level, and nothing else holds
 declarations.
 
@@ -148,17 +155,19 @@ with one statement, the string literal `"Hello, World"`.
 
 ### Declaration
 Something a program names and defines: a struct, enum, error, constant,
-constraint, function, channel or module `let mut`. It starts with its
-keyword, such as `fn`, `struct`, `error` or `let`. Ports, adapters, tasks and named
-signatures are functions with a decorator above them.
+function, channel or module `let mut`. It starts with its
+keyword, such as `fn`, `struct`, `error`, `signature` or `let`. Ports,
+adapters, tasks and constraint functions are functions with a decorator above
+them.
 
 ### Keyword
 A word the language reserves, such as `fn`, `struct`, `let`, `mut`, `if` or
 `match`. It can't be used as a name. Words such as `from`, `as` and
 `channel` are only special in one place, so they stay ordinary names
-elsewhere. `error` is special only where a declaration starts, as in
-`error Closed`, so a parameter or a `let` can be called `error`. Words Croft has dropped, such as `where`, `each`, `with`, `value`
-and `include`, are names again. A decorator's name, such as `port` or `io`, isn't a keyword.
+elsewhere. `error` and `signature` are special only where a declaration
+starts, as in `error Closed` or `signature Handler(request: Request): Response`,
+so a parameter, a field or a `let` can be called `error` or `signature`. Words Croft has dropped, such as `where`, `each`, `with`, `value`,
+`include` and `constraint`, are names again. A decorator's name, such as `port` or `io`, isn't a keyword.
 
 ### Comment
 Text the compiler skips. A line comment runs from `//` to the end of the
@@ -176,14 +185,18 @@ type parameters, the parameters and the return type, as in
 `fn first_or<T>(items: List<T>, fallback: T): T`. A port is a function
 written as its signature only.
 
-A named signature is a signature given a name of its own, a function with
-`@signature` above it and no body, so it can be used as a type. It's named
-in PascalCase, as types are:
+A named signature is a signature given a name of its own, so it can be used
+as a type. It's written as a `fn` line with the `signature` keyword in place
+of `fn` and no body, and it's named in PascalCase, as types are:
 
 ```croft
-@signature
-fn Handler(request: Request): Response
+signature Handler(request: Request): Response
 ```
+
+Other decorators go on the lines above it, as they do on any declaration:
+`@export` to share it with other modules, and `@io` for one whose functions
+may reach ports. It lists its parameters even when it has none,
+`signature Tick()`.
 
 A parameter, a `let`, a list item, a constant, a struct's field or a variant's
 field of that type holds a function, and calling it, `handler(request)`, runs
@@ -200,8 +213,7 @@ it:
 
 ```croft
 @io
-@signature
-fn Handler(ctx: Context): Result<Body, HttpError>
+signature Handler(ctx: Context): Result<Body, HttpError>
 ```
 
 Inside a task, a call through an `@io` one runs to its end without pausing
@@ -219,8 +231,8 @@ counts every function used as that named signature where it can't tell.
 A list of functions of one named signature, run one after another, where
 each decides whether the rest run. The named signature's last parameter is
 a `Next`, which names the named signature that ends the chain:
-`@signature fn Middleware(ctx: Context, next: Next<Handler>): Result<Body,
-HttpError>`, with `@signature fn Handler(ctx: Context): Result<Body,
+`signature Middleware(ctx: Context, next: Next<Handler>): Result<Body,
+HttpError>`, with `signature Handler(ctx: Context): Result<Body,
 HttpError>`. The chain's named signature takes the same parameters as its
 end, then the `Next`, and gives back the same. Calling the `Next`,
 `next(ctx)`, runs the rest of the chain and gives back what that gives: it
@@ -455,18 +467,27 @@ each target's values.
 
 ### Constraint
 A rule a value must keep, attached to its type with
-[`&`](#-attaching-constraints). A named one is a pure check that returns
-`Bool`, whose first parameter is the value being checked, with its body in
-braces:
+[`&`](#-attaching-constraints). Besides the built-in `Range` and `Length`, a
+constraint is a function with `@constraint` above it, a constraint function.
+Its first parameter is the value being checked, it gives back a `Bool` that's
+`true` when the value keeps the rule, and its body is pure:
 
 ```croft
-constraint OnGrid(position: Position) {
+@constraint
+fn OnGrid(position: Position): Bool {
   position.column < COLUMNS && position.row < ROWS
 }
 ```
 
 It's used as `position: Position & OnGrid`, and only on a value of that
-type. Without `or`, breaking one is a mistake by the caller: an error from
+type. The arguments after `&` are its other parameters, so `AtLeast(low)` on
+`high: Int & AtLeast(low)` checks `AtLeast(high, low)`. It's also a plain
+function any body can call with all its arguments, as in `if
+OnGrid(position) { ... }`. A constraint function is named in PascalCase, like
+`Range` and `Length` beside it in types, while every other function is in
+snake_case. It can't be `@io`, so it can't reach ports or module state, and
+it can't be a port, an adapter, a task or `@extern` either. `@export` shares
+it with other modules as usual. Without `or`, breaking one is a mistake by the caller: an error from
 `croft check` when the compiler knows the value, and otherwise a stop while
 the program runs. With `or`, which only a parameter's constraint can have,
 breaking it fails the call with that error, which the caller handles like
@@ -686,8 +707,9 @@ With no return type, a function gives back `Unit`. A function is
 [pure](#pure-function) unless it has [`@io`](#io) above it. Calls in the
 same module name it alone, `next_to(head, Direction.Up)`, and other modules
 import it or write it with its module in front, as `snake.tile` names
-`snake`'s `tile`. A function with no body is a [port](#port), or a named
-signature with `@signature` (see Signature).
+`snake`'s `tile`. A function with no body is a [port](#port). A function
+type with no body is a [named signature](#signature), written with
+`signature` in place of `fn`.
 
 ### Pure function
 A function without `@io`, which gives back the same result for the same
@@ -731,8 +753,7 @@ fn head(snake: Snake): Position {
 ```
 
 A body is an expression with no `else`. A function with no body must have
-`@port` or `@signature` above it, and a named constraint's body takes braces
-too. A constant and a module `let mut` still take `=`, since what follows
+`@port` above it, and a constraint function always has a body. A constant and a module `let mut` still take `=`, since what follows
 them is a value rather than a body. No body calls itself, directly or through others: each call needs room on
 the stack, so with no calls going round in a circle every program's stack has
 a known size, and a loop does the same work. `croft check`, `croft compile`
@@ -1012,9 +1033,9 @@ A module of built-ins a program imports before using, like any other module:
 whole numbers, `from_code` and `from_hex`, `join` for a list of strings, and
 `to_text` for bytes. `std.numbers`
 has `Decimal`, `max`, `min`, `abs`, `clamp`, `pow`, `sign`, `sqrt`,
-`checked_add`, `checked_subtract` and `checked_multiply`, and the named
-constraints `AtLeast(low)` and `AtMost(high)`, which keep a number at or
-above `low` and at or below `high`. `std.collections` has `Map` and `Set`.
+`checked_add`, `checked_subtract` and `checked_multiply`, and the
+constraint functions `AtLeast(low)` and `AtMost(high)`, which keep a number at
+or above `low` and at or below `high`. `std.collections` has `Map` and `Set`.
 `std.console` has the ports for printing, reading lines, arguments, the
 environment and exiting (see Console).
 A standard name can also be written in full, with its module in front,
@@ -1154,7 +1175,7 @@ on the Gregorian calendar, only ever a day its month has, so 30 February and
 24-hour clock, the ports `today`, `now`, `wait` and `elapsed`,
 and the functions
 `days_between` and `add_days`, which count leap years. It exports the
-rules behind `Date` too, the constraint `DayInMonth` and the function
+rules behind `Date` too, the constraint function `DayInMonth` and the function
 `is_leap_year`, for a program's own constraints. The adapter module
 `std.system_clock` fills its ports with C's `time` and `localtime`:
 `adapters = ["std.system_clock"]` in `croft.toml`. A machine with no clock

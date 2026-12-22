@@ -22,6 +22,19 @@ pub struct Decorator {
     pub arguments: Vec<Expr>,
 }
 
+impl Decorator {
+    /// The decorator as written: `@io`, or `@adapter(console.print)`.
+    pub fn text(&self) -> String {
+        if self.arguments.is_empty() {
+            return format!("@{}", self.name.name);
+        }
+
+        let arguments: Vec<String> = self.arguments.iter().map(Expr::text).collect();
+
+        format!("@{}({})", self.name.name, arguments.join(", "))
+    }
+}
+
 /// One declaration inside a module.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ContextItem {
@@ -37,7 +50,7 @@ pub enum ContextItem {
     Error(RecordDecl),
     Const(ConstDecl),
     Constraint(ConstraintDecl),
-    /// `@signature fn Handler(request: Request): Response`: a function type.
+    /// `signature Handler(request: Request): Response`: a function type.
     Signature(FunctionDecl),
     /// A function, with what its decorators say: `@port` for a port
     /// function, `@adapter(...)` for an adapter, `@task`, `@io`.
@@ -149,7 +162,9 @@ pub struct ConstDecl {
     pub mutable: bool,
 }
 
-/// `constraint Alive(enemy: Room.Enemy) { enemy.hit_points > 0 }`
+/// A constraint function, `@constraint fn Alive(enemy: Room.Enemy): Bool {
+/// enemy.hit_points > 0 }`: its parameters and its body, which gives back a
+/// `Bool`. The parser checks its decorators and result and keeps only these.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ConstraintDecl {
     pub doc: Vec<String>,

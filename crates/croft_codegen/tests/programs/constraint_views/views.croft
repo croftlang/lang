@@ -5,16 +5,20 @@ module views
 import { repeat, to_upper, to_bytes, starts_with } from std.text
 import { arguments, print } from std.console
 
-constraint Shouting(text: String) {
+@constraint
+fn Shouting(text: String): Bool {
   text == text.to_upper()
 }
-constraint Brief(text: String & Length(0, 10)) {
+@constraint
+fn Brief(text: String & Length(0, 10)): Bool {
   text.length() > 0
 }
-constraint Begins(text: String, start: String) {
+@constraint
+fn Begins(text: String, start: String): Bool {
   text.starts_with(start)
 }
-constraint Even(data: Bytes) {
+@constraint
+fn Even(data: Bytes): Bool {
   data.length() % 2 == 0
 }
 

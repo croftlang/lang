@@ -31,7 +31,6 @@
 ; Declarations
 
 (function_declaration name: (identifier) @function)
-(constraint_declaration name: (identifier) @function)
 (const_declaration name: (identifier) @constant)
 (enum_variant name: (identifier) @constructor)
 (enum_spread type: (path (identifier) @type .))
@@ -81,9 +80,9 @@
   "enum"
   "error"
   "const"
-  "constraint"
   "invariant"
   "fn"
+  "signature"
   "channel"
   "let"
   "mut"
@@ -97,7 +96,7 @@
 
 (break_expression) @keyword
 
-; Decorators: `@export`, `@extern`, `@io`, `@port`, `@task`, `@signature` and
+; Decorators: `@export`, `@extern`, `@io`, `@port`, `@task` and
 ; `@adapter(snake.tile)`. The arguments are highlighted like any other code.
 (decorator "@" @attribute)
 (decorator name: (identifier) @attribute)

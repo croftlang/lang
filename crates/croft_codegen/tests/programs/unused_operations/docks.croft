@@ -30,7 +30,8 @@ fn weigh(weight: Int & Range(1, 40)): Int {
   tared(weight) + 1
 }
 
-constraint NotSeven(weight: Int) { weight != 7 }
+@constraint
+fn NotSeven(weight: Int): Bool { weight != 7 }
 
 // C outside the program may call this too, and `reading` calls it with
 // arguments that fit. Other modules may use it as well.

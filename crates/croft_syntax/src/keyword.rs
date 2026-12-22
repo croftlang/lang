@@ -9,7 +9,6 @@ pub enum Keyword {
     Struct,
     Enum,
     Const,
-    Constraint,
     Invariant,
     Fn,
     Let,
@@ -25,12 +24,11 @@ pub enum Keyword {
 }
 
 /// Each reserved word as written, and the keyword it reads as.
-const KEYWORDS: [(&str, Keyword); 17] = [
+const KEYWORDS: [(&str, Keyword); 16] = [
     ("import", Keyword::Import),
     ("struct", Keyword::Struct),
     ("enum", Keyword::Enum),
     ("const", Keyword::Const),
-    ("constraint", Keyword::Constraint),
     ("invariant", Keyword::Invariant),
     ("fn", Keyword::Fn),
     ("let", Keyword::Let),

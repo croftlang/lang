@@ -6,7 +6,8 @@ import { Decimal } from std.numbers
 import { trim } from std.text
 import { arguments } from std.console
 
-constraint Even(number: Int) {
+@constraint
+fn Even(number: Int): Bool {
   number % 2 == 0
 }
 
@@ -52,14 +53,16 @@ fn overdo(amount: Int): Result<Int, Shortfall> {
   Err(Shortfall.Overdose(amount: amount, note: "too much"))
 }
 
-constraint Ordered(dosage: Dosage) {
+@constraint
+fn Ordered(dosage: Dosage): Bool {
   dosage.least <= dosage.most
 }
 
 // `Ordered` compares numbers a C `int` holds, so it's written straight
 // into the check. This one has more than one line, so it's a function
 // of its own that the check calls.
-constraint Gentle(dosage: Dosage) {
+@constraint
+fn Gentle(dosage: Dosage): Bool {
   let gap = dosage.most - dosage.least
   gap <= 40
 }
@@ -88,7 +91,8 @@ fn half(number: Int): Int & Even {
   number / 2
 }
 
-constraint Differs(to: Int, from: Int) { to != from }
+@constraint
+fn Differs(to: Int, from: Int): Bool { to != from }
 
 // A constraint with no name, written as a line of the contract.
 fn move_bed(from: Int, to: Int & Differs(from)): Int {
@@ -104,7 +108,8 @@ fn count(numbers: List<Int & Even> & Length(0, 8)): Int {
 
 // Constraints that read another parameter, inline and through a
 // constraint of its own.
-constraint AtLeast(number: Int, low: Int) {
+@constraint
+fn AtLeast(number: Int, low: Int): Bool {
   number >= low
 }
 

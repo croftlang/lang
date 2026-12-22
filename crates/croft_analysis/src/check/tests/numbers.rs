@@ -215,7 +215,7 @@ fn known_checked_arithmetic_is_worked_out() {
 #[test]
 fn a_constraint_can_ask_whether_checked_arithmetic_fits() {
     let source = numbers(
-        "constraint Squares(n: Int) { checked_multiply(n, n).is_some() }\n\
+        "@constraint\nfn Squares(n: Int): Bool { checked_multiply(n, n).is_some() }\n\
          fn square(n: Int & Squares): Int { n }\n\
          fn small(): Int { square(46340) }\n\
          fn big(): Int { square(46341) }",

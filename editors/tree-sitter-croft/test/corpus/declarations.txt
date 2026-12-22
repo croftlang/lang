@@ -1124,17 +1124,20 @@ fn louder(channel: Int): Int { channel + 1 }
         (integer)))))
 
 ================================================================================
-A named signature is a function with no body and @signature
+A named signature is a fn line with signature in place of fn and no body
 ================================================================================
 
 module site
 
-@signature
-fn Handler(request: Request): Response
+signature Handler(request: Request): Response
 
+@export
 @io
-@signature
-fn Logged(request: Request): Response
+signature Logged(request: Request): Response & Length(0, 4)
+
+signature Step<T>(item: T, next: Next<Handler>): T
+
+signature Tick()
 
 --------------------------------------------------------------------------------
 
@@ -1142,32 +1145,57 @@ fn Logged(request: Request): Response
   (module_header
     (path
       (identifier)))
+  (signature_declaration
+    (type_identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type
+          (type_identifier))))
+    (type
+      (type_identifier)))
   (decorated_declaration
     (decorator
       (identifier))
-    (function_declaration
-      (identifier)
+    (decorator
+      (identifier))
+    (signature_declaration
+      (type_identifier)
       (parameters
         (parameter
           (identifier)
           (type
             (type_identifier))))
       (type
-        (type_identifier))))
-  (decorated_declaration
-    (decorator
-      (identifier))
-    (decorator
-      (identifier))
-    (function_declaration
-      (identifier)
-      (parameters
-        (parameter
-          (identifier)
-          (type
-            (type_identifier))))
-      (type
-        (type_identifier)))))
+        (type_identifier))
+      (constraints
+        (constraint_use
+          (path
+            (identifier))
+          (arguments
+            (integer)
+            (integer))))))
+  (signature_declaration
+    (type_identifier)
+    (type_parameters
+      (type_identifier))
+    (parameters
+      (parameter
+        (identifier)
+        (type
+          (type_identifier)))
+      (parameter
+        (identifier)
+        (type
+          (type_identifier)
+          (type_arguments
+            (type
+              (type_identifier))))))
+    (type
+      (type_identifier)))
+  (signature_declaration
+    (type_identifier)
+    (parameters)))
 
 ================================================================================
 A Float can end in an exponent
@@ -1652,16 +1680,18 @@ fn read(): String & Length(0, 80)
             (integer)))))))
 
 ================================================================================
-A named constraint's body is in braces
+A constraint is a function with `@constraint` above it
 ================================================================================
 
 module snake
 
-constraint OnGrid(position: Position) {
+@constraint
+fn OnGrid(position: Position): Bool {
   position.column < COLUMNS && position.row < ROWS
 }
 
-constraint Below(value: Int, most: Int) { value < most }
+@export, @constraint
+fn Below(value: Int, most: Int): Bool { value < most }
 
 --------------------------------------------------------------------------------
 
@@ -1669,40 +1699,111 @@ constraint Below(value: Int, most: Int) { value < most }
   (module_header
     (path
       (identifier)))
-  (constraint_declaration
+  (decorated_declaration
+    (decorator
+      (identifier))
+    (function_declaration
+      (identifier)
+      (parameters
+        (parameter
+          (identifier)
+          (type
+            (type_identifier))))
+      (type
+        (type_identifier))
+      (block
+        (binary_expression
+          (binary_expression
+            (field_expression
+              (identifier)
+              (field_identifier))
+            (identifier))
+          (binary_expression
+            (field_expression
+              (identifier)
+              (field_identifier))
+            (identifier))))))
+  (decorated_declaration
+    (decorator
+      (identifier))
+    (decorator
+      (identifier))
+    (function_declaration
+      (identifier)
+      (parameters
+        (parameter
+          (identifier)
+          (type
+            (type_identifier)))
+        (parameter
+          (identifier)
+          (type
+            (type_identifier))))
+      (type
+        (type_identifier))
+      (block
+        (binary_expression
+          (identifier)
+          (identifier))))))
+
+================================================================================
+A constraint function is called like any other, and `constraint` is a name
+================================================================================
+
+fn passed(score: Int & AtLeast(10), constraint: Int): Bool {
+  let rule = Rule { constraint: constraint }
+  AtLeast(score, 10) && !AtMost(value: score, high: rule.constraint)
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
     (identifier)
     (parameters
       (parameter
         (identifier)
         (type
-          (type_identifier))))
-    (block
-      (binary_expression
-        (binary_expression
-          (field_expression
-            (identifier)
-            (field_identifier))
-          (identifier))
-        (binary_expression
-          (field_expression
-            (identifier)
-            (field_identifier))
-          (identifier)))))
-  (constraint_declaration
-    (identifier)
-    (parameters
-      (parameter
-        (identifier)
-        (type
-          (type_identifier)))
+          (type_identifier))
+        (constraints
+          (constraint_use
+            (path
+              (identifier))
+            (arguments
+              (integer)))))
       (parameter
         (identifier)
         (type
           (type_identifier))))
+    (type
+      (type_identifier))
     (block
-      (binary_expression
+      (let_statement
         (identifier)
-        (identifier)))))
+        (record_expression
+          (identifier)
+          (field_values
+            (field_value
+              (field_identifier)
+              (identifier)))))
+      (binary_expression
+        (call_expression
+          (identifier)
+          (arguments
+            (identifier)
+            (integer)))
+        (unary_expression
+          (call_expression
+            (identifier)
+            (arguments
+              (named_argument
+                (identifier)
+                (identifier))
+              (named_argument
+                (identifier)
+                (field_expression
+                  (identifier)
+                  (field_identifier))))))))))
 
 ================================================================================
 An error has fields, or none
@@ -2162,5 +2263,89 @@ The old channel form, with no `Channel<...>`, was removed
 module mixer
 
 channel orders: Order & Length(0, 8)
+
+--------------------------------------------------------------------------------
+
+
+
+================================================================================
+Decorators on one line with commas, on several lines, and both
+================================================================================
+
+@export, @io
+fn save() { Unit }
+
+@export
+@io
+fn load() { Unit }
+
+@export, @io
+@task
+fn run() { Unit }
+
+@adapter(console.print), @io
+fn print(text: String) { Unit }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (decorated_declaration
+    (decorator
+      (identifier))
+    (decorator
+      (identifier))
+    (function_declaration
+      (identifier)
+      (parameters)
+      (block
+        (identifier))))
+  (decorated_declaration
+    (decorator
+      (identifier))
+    (decorator
+      (identifier))
+    (function_declaration
+      (identifier)
+      (parameters)
+      (block
+        (identifier))))
+  (decorated_declaration
+    (decorator
+      (identifier))
+    (decorator
+      (identifier))
+    (decorator
+      (identifier))
+    (function_declaration
+      (identifier)
+      (parameters)
+      (block
+        (identifier))))
+  (decorated_declaration
+    (decorator
+      (identifier)
+      (arguments
+        (field_expression
+          (identifier)
+          (field_identifier))))
+    (decorator
+      (identifier))
+    (function_declaration
+      (identifier)
+      (parameters
+        (parameter
+          (identifier)
+          (type
+            (type_identifier))))
+      (block
+        (identifier)))))
+
+================================================================================
+A comma after the last decorator
+:error
+================================================================================
+
+@export, @io,
+fn save() { Unit }
 
 --------------------------------------------------------------------------------

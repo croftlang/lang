@@ -8,10 +8,12 @@ module names
 import { to_upper } from std.text
 import { arguments } from std.console
 
-constraint Under(int: Int, máximo: Int) {
+@constraint
+fn Under(int: Int, máximo: Int): Bool {
   int < máximo
 }
-constraint Loud(char: String) {
+@constraint
+fn Loud(char: String): Bool {
   char == char.to_upper()
 }
 

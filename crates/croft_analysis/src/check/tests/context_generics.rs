@@ -10,11 +10,11 @@ const MATHS: &str = "module maths\n\
      const LIMIT: Int = 10\n\
      struct Tag { n: Int }\n\
      fn double(n: Int): Int { n * 2 }\n\
-     @export fn twice<T>(item: T, n: Int & Range(0, LIMIT)): T {\n\
+     @export\nfn twice<T>(item: T, n: Int & Range(0, LIMIT)): T {\n\
          let tag = Tag { n: double(n) }\n\
          item\n\
      }\n\
-     @export struct Box<T> { item: T, size: Int }\n\
+     @export\nstruct Box<T> { item: T, size: Int }\n\
  ";
 
 /// The errors checking `MATHS` reports with a `Shop` context that has `items`.
@@ -62,8 +62,8 @@ fn keeps_the_callers_private_type_from_the_rest_of_the_template_context() {
 
 #[test]
 fn passes_the_callers_private_type_on_to_a_third_contexts_generic() {
-    let util = "module util\nfn pair<T>(a: T, b: T): List<T> { [a, b] }\n@export fn both<T>(item: T): List<T> { pair(item, item) }\n";
-    let maths = "module maths\nimport { both } from util\n@export fn wrap<T>(item: T): List<T> { both(item) }\n";
+    let util = "module util\nfn pair<T>(a: T, b: T): List<T> { [a, b] }\n@export\nfn both<T>(item: T): List<T> { pair(item, item) }\n";
+    let maths = "module maths\nimport { both } from util\n@export\nfn wrap<T>(item: T): List<T> { both(item) }\n";
     let shop = "module shop\nimport { wrap } from maths\nenum Kind { Small, Large }\nfn total(): Int {\n  match wrap(Kind.Large).first().unwrap_or(Kind.Small) {\n  Kind.Small -> 1\n  Kind.Large -> 2\n  }\n}\n";
 
     assert_eq!(
@@ -76,9 +76,9 @@ fn passes_the_callers_private_type_on_to_a_third_contexts_generic() {
 /// a function that makes one of them.
 const FRONT: &str = "module front\n\
      const LIMIT: Int = 10\n\
-     @export struct Pair<A, B> { first: A, second: B }\n\
-     @export struct Box<T> { item: T, count: Int & Range(0, LIMIT) }\n\
-     @export fn made(): Pair<Int, Int> { Pair { first: 3, second: 4 } }\n\
+     @export\nstruct Pair<A, B> { first: A, second: B }\n\
+     @export\nstruct Box<T> { item: T, count: Int & Range(0, LIMIT) }\n\
+     @export\nfn made(): Pair<Int, Int> { Pair { first: 3, second: 4 } }\n\
  ";
 
 /// The errors checking `FRONT` reports with a `Back` context that has `items`.
@@ -146,13 +146,13 @@ fn nests_a_generic_value_instance_with_the_callers_private_type() {
 fn makes_one_instance_for_every_context_and_the_domain() {
     let middle = "module middle\n\
          import { Pair } from front\n\
-         @export fn swap(p: Pair<Int, Int>): Pair<Int, Int> { Pair { first: p.second, second: p.first } }\n\
+         @export\nfn swap(p: Pair<Int, Int>): Pair<Int, Int> { Pair { first: p.second, second: p.first } }\n\
      ";
 
     let back = "module back\n\
          import { Pair, made } from front\n\
          import { swap } from middle\n\
-         @export fn total(): Int {\n\
+         @export\nfn total(): Int {\n\
              let p: Pair<Int, Int> = swap(made())\n\
              p.first\n\
          }\n\
@@ -216,8 +216,8 @@ fn reads_an_instance_it_is_given_without_importing_its_types() {
     let middle = "module middle\n\
          import { Box } from front\n\
          import { Map } from std.collections\n\
-         @export struct Secret { n: Int }\n\
-         @export fn given(): Box<Map<String, Secret>> { Box { item: [\"a\": Secret { n: 2 }], count: 1 } }\n\
+         @export\nstruct Secret { n: Int }\n\
+         @export\nfn given(): Box<Map<String, Secret>> { Box { item: [\"a\": Secret { n: 2 }], count: 1 } }\n\
      ";
 
     let top = "module top\n\
@@ -276,9 +276,9 @@ fn takes_a_standard_type_as_a_generic_values_type_argument() {
 #[test]
 fn takes_a_standard_type_as_a_type_argument_from_the_domain() {
     let maths = "module maths\n\
-         @export \
+         @export\n\
          fn twin<T>(item: T): T { item }\n\
-         @export struct Box<T> { item: T, count: Int }\n\
+         @export\nstruct Box<T> { item: T, count: Int }\n\
      ";
 
     let main = "module program\nimport { twin, Box } from maths\nimport { FileError } from std.files\nimport { Set } from std.collections\nimport { Decimal } from std.numbers\nimport { print } from std.console\n@io\nfn run(): Unit {\n\
@@ -342,7 +342,7 @@ fn places_a_worked_out_type_argument_at_the_use_that_works_it_out() {
 #[test]
 fn still_asks_a_template_to_import_what_it_writes_itself() {
     let maths = "module maths\n\
-         @export \
+         @export\n\
          fn keep<T>(item: T, seen: Set<Int>): T { item }\n\
      ";
 

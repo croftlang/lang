@@ -137,11 +137,11 @@
         },
         {
           "type": "SYMBOL",
-          "name": "constraint_declaration"
+          "name": "function_declaration"
         },
         {
           "type": "SYMBOL",
-          "name": "function_declaration"
+          "name": "signature_declaration"
         },
         {
           "type": "SYMBOL",
@@ -157,14 +157,39 @@
       "type": "SEQ",
       "members": [
         {
-          "type": "REPEAT1",
+          "type": "FIELD",
+          "name": "decorator",
           "content": {
-            "type": "FIELD",
-            "name": "decorator",
-            "content": {
-              "type": "SYMBOL",
-              "name": "decorator"
-            }
+            "type": "SYMBOL",
+            "name": "decorator"
+          }
+        },
+        {
+          "type": "REPEAT",
+          "content": {
+            "type": "SEQ",
+            "members": [
+              {
+                "type": "CHOICE",
+                "members": [
+                  {
+                    "type": "STRING",
+                    "value": ","
+                  },
+                  {
+                    "type": "BLANK"
+                  }
+                ]
+              },
+              {
+                "type": "FIELD",
+                "name": "decorator",
+                "content": {
+                  "type": "SYMBOL",
+                  "name": "decorator"
+                }
+              }
+            ]
           }
         },
         {
@@ -982,39 +1007,6 @@
         ]
       }
     },
-    "constraint_declaration": {
-      "type": "SEQ",
-      "members": [
-        {
-          "type": "STRING",
-          "value": "constraint"
-        },
-        {
-          "type": "FIELD",
-          "name": "name",
-          "content": {
-            "type": "SYMBOL",
-            "name": "identifier"
-          }
-        },
-        {
-          "type": "FIELD",
-          "name": "parameters",
-          "content": {
-            "type": "SYMBOL",
-            "name": "parameters"
-          }
-        },
-        {
-          "type": "FIELD",
-          "name": "body",
-          "content": {
-            "type": "SYMBOL",
-            "name": "block"
-          }
-        }
-      ]
-    },
     "function_declaration": {
       "type": "PREC_RIGHT",
       "value": 0,
@@ -1116,6 +1108,92 @@
                   "type": "SYMBOL",
                   "name": "block"
                 }
+              },
+              {
+                "type": "BLANK"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "signature_declaration": {
+      "type": "PREC_RIGHT",
+      "value": 0,
+      "content": {
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "STRING",
+            "value": "signature"
+          },
+          {
+            "type": "FIELD",
+            "name": "name",
+            "content": {
+              "type": "SYMBOL",
+              "name": "_type_name"
+            }
+          },
+          {
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "FIELD",
+                "name": "type_parameters",
+                "content": {
+                  "type": "SYMBOL",
+                  "name": "type_parameters"
+                }
+              },
+              {
+                "type": "BLANK"
+              }
+            ]
+          },
+          {
+            "type": "FIELD",
+            "name": "parameters",
+            "content": {
+              "type": "SYMBOL",
+              "name": "parameters"
+            }
+          },
+          {
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "SEQ",
+                "members": [
+                  {
+                    "type": "STRING",
+                    "value": ":"
+                  },
+                  {
+                    "type": "FIELD",
+                    "name": "return_type",
+                    "content": {
+                      "type": "SYMBOL",
+                      "name": "type"
+                    }
+                  },
+                  {
+                    "type": "CHOICE",
+                    "members": [
+                      {
+                        "type": "FIELD",
+                        "name": "return_constraints",
+                        "content": {
+                          "type": "SYMBOL",
+                          "name": "_plain_constraints_node"
+                        }
+                      },
+                      {
+                        "type": "BLANK"
+                      }
+                    ]
+                  }
+                ]
               },
               {
                 "type": "BLANK"
@@ -2513,15 +2591,6 @@
                   "type": "ALIAS",
                   "content": {
                     "type": "STRING",
-                    "value": "constraint"
-                  },
-                  "named": true,
-                  "value": "field_identifier"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "STRING",
                     "value": "invariant"
                   },
                   "named": true,
@@ -2532,6 +2601,15 @@
                   "content": {
                     "type": "STRING",
                     "value": "fn"
+                  },
+                  "named": true,
+                  "value": "field_identifier"
+                },
+                {
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "STRING",
+                    "value": "signature"
                   },
                   "named": true,
                   "value": "field_identifier"
@@ -2977,15 +3055,6 @@
                   "type": "ALIAS",
                   "content": {
                     "type": "STRING",
-                    "value": "constraint"
-                  },
-                  "named": true,
-                  "value": "field_identifier"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "STRING",
                     "value": "invariant"
                   },
                   "named": true,
@@ -2996,6 +3065,15 @@
                   "content": {
                     "type": "STRING",
                     "value": "fn"
+                  },
+                  "named": true,
+                  "value": "field_identifier"
+                },
+                {
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "STRING",
+                    "value": "signature"
                   },
                   "named": true,
                   "value": "field_identifier"
@@ -3660,15 +3738,6 @@
                 "type": "ALIAS",
                 "content": {
                   "type": "STRING",
-                  "value": "constraint"
-                },
-                "named": true,
-                "value": "field_identifier"
-              },
-              {
-                "type": "ALIAS",
-                "content": {
-                  "type": "STRING",
                   "value": "invariant"
                 },
                 "named": true,
@@ -3679,6 +3748,15 @@
                 "content": {
                   "type": "STRING",
                   "value": "fn"
+                },
+                "named": true,
+                "value": "field_identifier"
+              },
+              {
+                "type": "ALIAS",
+                "content": {
+                  "type": "STRING",
+                  "value": "signature"
                 },
                 "named": true,
                 "value": "field_identifier"
@@ -4221,6 +4299,15 @@
           "content": {
             "type": "STRING",
             "value": "error"
+          },
+          "named": true,
+          "value": "identifier"
+        },
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "STRING",
+            "value": "signature"
           },
           "named": true,
           "value": "identifier"

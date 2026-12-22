@@ -24,8 +24,7 @@ fn twice(pair: Pair): Pair {
   swapped(swapped(pair))
 }
 
-@signature
-fn Turn(pair: Pair): Pair
+signature Turn(pair: Pair): Pair
 
 // Passes the place it was given for its result on to `swapped`.
 fn via(pair: Pair): Pair {

@@ -9,8 +9,8 @@ use crate::program::Program;
 /// The package `money`: `Pricing` uses `Rates` plainly, and `Unused`
 /// would fail to check if it were read.
 const MONEY: [&str; 3] = [
-    "module rates\n\n@export fn rate(): Int { 5 }\n",
-    "module pricing\nimport { rate } from rates\n\n@export struct Price { pence: Int }\n\n@export fn price(count: Int): Price { Price { pence: count * rate() } }\n",
+    "module rates\n\n@export\nfn rate(): Int { 5 }\n",
+    "module pricing\nimport { rate } from rates\n\n@export\nstruct Price { pence: Int }\n\n@export\nfn price(count: Int): Price { Price { pence: count * rate() } }\n",
     "module unused\nfn broken(): Int { \"not a number\" }\n",
 ];
 

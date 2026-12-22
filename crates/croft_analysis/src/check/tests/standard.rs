@@ -207,7 +207,7 @@ fn games(year: &str) -> String {
     format!(
         "module calendar\n\
          import {{ Date, DayInMonth, is_leap_year }} from std.time\n\
-         constraint LeapYear(year: Int) {{ is_leap_year(year) }}\n\
+         @constraint\nfn LeapYear(year: Int): Bool {{ is_leap_year(year) }}\n\
          @export\nstruct Games {{\n year: Int & LeapYear\n opening: Date & DayInMonth\n}}\n\
          @export\nfn held(): Games {{ Games {{ year: {year}, opening: Date {{ year: 2024, month: 7, day: 26 }} }} }}\n\
          \n\

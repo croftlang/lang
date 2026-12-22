@@ -11,22 +11,17 @@ import { arguments, print } from std.console
 
 error TooBig
 
-constraint AtLeast(number: Int, least: Int) {
+@constraint
+fn AtLeast(number: Int, least: Int): Bool {
   number >= least
 }
 
-@signature
-fn Step(n: Int & Range(0, 100)): Int
-@signature
-fn Mix(low: Int & Range(0, 10), high: Int & AtLeast(low)): Int
-@signature
-fn Size(text: String & Length(0, 5)): Int
-@signature
-fn Half(n: Int): Int & Range(0, 10)
-@signature
-fn Twice(text: String): String & Length(0, 5)
-@signature
-fn Capped(n: Int & Range(0, 100) or TooBig): Result<Int, TooBig>
+signature Step(n: Int & Range(0, 100)): Int
+signature Mix(low: Int & Range(0, 10), high: Int & AtLeast(low)): Int
+signature Size(text: String & Length(0, 5)): Int
+signature Half(n: Int): Int & Range(0, 10)
+signature Twice(text: String): String & Length(0, 5)
+signature Capped(n: Int & Range(0, 100) or TooBig): Result<Int, TooBig>
 
 fn step(step: Step, n: Int): Int {
   step(n)

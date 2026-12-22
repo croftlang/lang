@@ -11,10 +11,8 @@ const ROOM: Int = 20000
 
 error WrongAnswer
 
-@signature
-fn Finish(numbers: List<Int> & Length(0, ROOM)): Int
-@signature
-fn Step(numbers: List<Int> & Length(0, ROOM), next: Next<Finish>): Int
+signature Finish(numbers: List<Int> & Length(0, ROOM)): Int
+signature Step(numbers: List<Int> & Length(0, ROOM), next: Next<Finish>): Int
 
 fn check(ok: Bool): Result<Unit, WrongAnswer> {
   if ok {

@@ -7,8 +7,8 @@ use super::{assert_error, errors};
 fn shop(extra: &str) -> String {
     format!(
         "module shop\n\
-         constraint AtMost(n: Int, most: Int) {{ n <= most }}\n\
-         constraint Between(n: Int, low: Int, high: Int) {{ n >= low && n <= high }}\n\
+         @constraint\nfn AtMost(n: Int, most: Int): Bool {{ n <= most }}\n\
+         @constraint\nfn Between(n: Int, low: Int, high: Int): Bool {{ n >= low && n <= high }}\n\
          {extra}\n"
     )
 }

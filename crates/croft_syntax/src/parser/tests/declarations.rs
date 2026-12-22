@@ -330,7 +330,7 @@ fn reads_a_file_without_a_header_line_as_the_root_module() {
 #[test]
 fn reads_export_decorators() {
     let file = parse_ok(
-        "module fares\n\n// A fare.\n@export\nstruct Fare { pence: Int }\n@export fn free(): Fare { Fare { pence: 0 } }\nconst HIDDEN: Int = 1\n",
+        "module fares\n\n// A fare.\n@export\nstruct Fare { pence: Int }\n@export\nfn free(): Fare { Fare { pence: 0 } }\nconst HIDDEN: Int = 1\n",
     );
     let module = only_context(&file);
     let exported: Vec<String> = (module.items.iter())
@@ -386,7 +386,7 @@ fn explains_how_modules_and_decorators_are_written() {
         "`@export` takes no arguments"
     );
     assert_eq!(
-        parse_error("module fares\n@export @export\nfn run() { Unit }\n"),
+        parse_error("module fares\n@export, @export\nfn run() { Unit }\n"),
         "`@export` is written twice here"
     );
     assert_eq!(
@@ -536,8 +536,8 @@ fn explains_a_body_written_after_equals() {
         "a body goes in braces straight after the signature, with no `=`: `fn f(): Int & Range(1, 9) { ... }`"
     );
     assert_eq!(
-        parse_error("module shipping\nconstraint Even(n: Int) = n % 2 == 0\n"),
-        "a body goes in braces straight after the signature, with no `=`: `constraint Even(...) { ... }`"
+        parse_error("module shipping\n@constraint\nfn Even(n: Int): Bool = n % 2 == 0\n"),
+        "a body goes in braces straight after the signature, with no `=`: `fn Even(...): Bool { ... }`"
     );
 }
 
@@ -545,7 +545,7 @@ fn explains_a_body_written_after_equals() {
 #[test]
 fn explains_that_a_signature_has_no_body() {
     assert_eq!(
-        parse_error("module shipping\n@signature\nfn Checked(miles: Int): Int {\n  miles > 0\n}\n"),
+        parse_error("module shipping\nsignature Checked(miles: Int): Int {\n  miles > 0\n}\n"),
         "a named signature is a type, so it has no body: take the braces off `Checked`, and write a function that fits it to give one"
     );
 }
@@ -555,7 +555,7 @@ fn explains_that_a_signature_has_no_body() {
 fn asks_for_a_body_or_a_decorator() {
     assert_eq!(
         parse_error("module shipping\nfn fare(n: Int): Int\n"),
-        "`fare` has no body: write it in braces after the signature, `fn fare(...) { ... }`, or put `@port` or `@signature` above it"
+        "`fare` has no body: write it in braces after the signature, `fn fare(...) { ... }`, put `@port` above it for a port function, or write `signature` in place of `fn` for a named signature"
     );
 }
 
@@ -620,4 +620,24 @@ fn reads_a_removed_word_as_a_name() {
     );
 
     assert_eq!(only_context(&file).items.len(), 2);
+}
+
+/// The old `constraint` declaration is an error showing the `@constraint fn`
+/// that replaced it, with the constraint's own name and parameters, and
+/// `constraint` is a plain name everywhere else.
+#[test]
+fn explains_the_old_constraint_declaration() {
+    assert_eq!(
+        parse_error("module shipping\nconstraint Even(n: Int) { n % 2 == 0 }\n"),
+        "`constraint` was removed from Croft: a constraint is a function the checker calls, so write `fn Even(n: Int): Bool { ... }` with `@constraint` on the line above"
+    );
+
+    assert_eq!(
+        parse_error(
+            "module shipping\n@export\nconstraint Between(n: Int,\n  low: Int & Range(0, 9), high: Int) = n >= low && n <= high\n"
+        ),
+        "`constraint` was removed from Croft: a constraint is a function the checker calls, so write `fn Between(n: Int, low: Int & Range(0, 9), high: Int): Bool { ... }` with `@constraint` on the line above"
+    );
+
+    parse_ok("module shipping\nstruct Rule { constraint: Int }\nfn constraint(constraint: Int): Int { let checked = constraint\n checked }\n");
 }

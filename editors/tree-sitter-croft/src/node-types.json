@@ -918,42 +918,6 @@
     }
   },
   {
-    "type": "constraint_declaration",
-    "named": true,
-    "fields": {
-      "body": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": "block",
-            "named": true
-          }
-        ]
-      },
-      "name": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": "identifier",
-            "named": true
-          }
-        ]
-      },
-      "parameters": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": "parameters",
-            "named": true
-          }
-        ]
-      }
-    }
-  },
-  {
     "type": "constraint_error",
     "named": true,
     "fields": {
@@ -1237,10 +1201,6 @@
             "named": true
           },
           {
-            "type": "constraint_declaration",
-            "named": true
-          },
-          {
             "type": "enum_declaration",
             "named": true
           },
@@ -1254,6 +1214,10 @@
           },
           {
             "type": "let_declaration",
+            "named": true
+          },
+          {
+            "type": "signature_declaration",
             "named": true
           },
           {
@@ -3661,6 +3625,62 @@
     "fields": {}
   },
   {
+    "type": "signature_declaration",
+    "named": true,
+    "fields": {
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "type_identifier",
+            "named": true
+          }
+        ]
+      },
+      "parameters": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "parameters",
+            "named": true
+          }
+        ]
+      },
+      "return_constraints": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "constraints",
+            "named": true
+          }
+        ]
+      },
+      "return_type": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "type",
+            "named": true
+          }
+        ]
+      },
+      "type_parameters": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "type_parameters",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
     "type": "source_file",
     "named": true,
     "root": true,
@@ -3675,10 +3695,6 @@
         },
         {
           "type": "const_declaration",
-          "named": true
-        },
-        {
-          "type": "constraint_declaration",
           "named": true
         },
         {
@@ -3707,6 +3723,10 @@
         },
         {
           "type": "module_header",
+          "named": true
+        },
+        {
+          "type": "signature_declaration",
           "named": true
         },
         {
@@ -4337,10 +4357,6 @@
     "named": false
   },
   {
-    "type": "constraint",
-    "named": false
-  },
-  {
     "type": "enum",
     "named": false
   },
@@ -4422,6 +4438,10 @@
   },
   {
     "type": "or",
+    "named": false
+  },
+  {
+    "type": "signature",
     "named": false
   },
   {

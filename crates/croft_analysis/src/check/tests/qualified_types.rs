@@ -11,7 +11,7 @@ fn shop(items: &str) -> String {
         "module shop\n\
          import {{ Map, Set }} from std.collections\n\
          import {{ Decimal }} from std.numbers\n\
-         @export struct Box<T> {{ item: T, count: Int }}\n\
+         @export\nstruct Box<T> {{ item: T, count: Int }}\n\
          {items}\n\
          "
     )
@@ -41,9 +41,9 @@ fn takes_a_built_in_standard_type_with_its_context_in_front_wherever_a_type_is_w
 #[test]
 fn takes_a_built_in_standard_type_with_its_context_in_front_from_the_domain() {
     let maths = "module maths\n\
-         @export \
+         @export\n\
          fn twin<T>(item: T): T { item }\n\
-         @export struct Box<T> { item: T, count: Int }\n\
+         @export\nstruct Box<T> { item: T, count: Int }\n\
      ";
 
     let main = "module program\nimport { twin, Box } from maths\nimport { Map } from std.collections\nimport { print } from std.console\n@io\nfn run(): Unit {\n\
@@ -227,9 +227,9 @@ fn takes_a_standard_type_written_in_croft_with_its_context_in_front_once_importe
 #[test]
 fn takes_a_standard_type_the_caller_imported_as_a_type_argument() {
     let maths = "module maths\n\
-         @export \
+         @export\n\
          fn twin<T>(item: T): T { item }\n\
-         @export struct Box<T> { item: T, count: Int }\n\
+         @export\nstruct Box<T> { item: T, count: Int }\n\
      ";
 
     let main = "module program\nimport { twin, Box } from maths\nimport { print } from std.console\n@io\nfn run(): Unit {\n\

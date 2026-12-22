@@ -1,7 +1,10 @@
 //! Functions, service operations, named signatures and constraints.
 
+use super::channel::snake_case;
 use super::{ParseResult, Parser};
-use crate::ast::{ConstraintDecl, Expr, ExprKind, FunctionDecl, FunctionKind, Statement};
+use crate::ast::{
+    ConstraintDecl, Decorator, Expr, ExprKind, FunctionDecl, FunctionKind, Statement, TypeExpr,
+};
 use crate::keyword::Keyword;
 use crate::span::Diagnostic;
 use crate::token::TokenKind;
@@ -17,7 +20,14 @@ impl Parser {
     /// old `private`.
     pub(super) fn parse_function(&mut self, owner: Owner) -> ParseResult<FunctionDecl> {
         self.reject_private(owner)?;
-        self.parse_signature(owner)
+        self.parse_signature(owner, FunctionKind::Function)
+    }
+
+    /// `signature Handler(request: Request): Response`: a named signature,
+    /// written as a `fn` line with `signature` in place of `fn` and no body.
+    pub(super) fn parse_named_signature(&mut self, owner: Owner) -> ParseResult<FunctionDecl> {
+        let signature = self.parse_signature(owner, FunctionKind::Signature)?;
+        self.check_named_signature(signature)
     }
 
     /// `private` in front of a function or an operation. It once kept a service's operation to its own service,
@@ -37,16 +47,19 @@ impl Parser {
         Err(Diagnostic::new(owner.private_message(&name), self.span()))
     }
 
-    /// A function, port function or named signature. `owner`
+    /// A function, port function or named signature, which starts with
+    /// `fn`, or with `signature` when `kind` is a named signature. `owner`
     /// decides what the old `fn private name` form is told.
-    fn parse_signature(&mut self, owner: Owner) -> ParseResult<FunctionDecl> {
+    fn parse_signature(&mut self, owner: Owner, kind: FunctionKind) -> ParseResult<FunctionDecl> {
         let doc = self.doc();
-
-        self.expect_keyword(Keyword::Fn)?;
-
-        let kind = FunctionKind::Function;
-
-        self.reject_private_after_fn(kind, owner)?;
+        let word = if kind == FunctionKind::Signature {
+            self.expect_word("signature")?;
+            "signature"
+        } else {
+            self.expect_keyword(Keyword::Fn)?;
+            self.reject_private_after_fn(kind, owner)?;
+            "fn"
+        };
 
         let name = self.expect_identifier()?;
         let type_parameters = self.parse_type_parameters()?;
@@ -70,7 +83,7 @@ impl Parser {
         let has_brackets = parameters.is_some();
 
         let signature = || {
-            let mut text = format!("fn {}", name.name);
+            let mut text = format!("{word} {}", name.name);
 
             if has_parameters {
                 text.push_str("(...)");
@@ -88,6 +101,16 @@ impl Parser {
 
             text
         };
+
+        if self.check(&TokenKind::Equal) && kind == FunctionKind::Signature {
+            let message = format!(
+                "a named signature is a type, so it has no body: end `{}` after its result \
+                 type, and write a function that fits it to give one",
+                name.name
+            );
+
+            return Err(Diagnostic::new(message, self.span()));
+        }
 
         if self.check(&TokenKind::Equal) {
             return Err(self.body_after_equals(&signature()));
@@ -117,12 +140,9 @@ impl Parser {
         })
     }
 
-    /// `@signature fn Handler(request: Request): Response`. A named
-    /// signature is only a type, so it has no body, and it can't be generic yet.
-    pub(super) fn check_named_signature(
-        &mut self,
-        signature: FunctionDecl,
-    ) -> ParseResult<FunctionDecl> {
+    /// `signature Handler(request: Request): Response`. A named signature
+    /// is only a type, so it has no body, and it can't be generic yet.
+    fn check_named_signature(&mut self, signature: FunctionDecl) -> ParseResult<FunctionDecl> {
         if !signature.type_parameters.is_empty() {
             let message = format!(
                 "named signature `{}` can't have type parameters yet: write one for each type it's used with",
@@ -134,7 +154,7 @@ impl Parser {
 
         if signature.parameters.is_none() {
             let message = format!(
-                "a named signature lists its parameters, even when it has none: `fn {}()`",
+                "a named signature lists its parameters, even when it has none: `signature {}()`",
                 signature.name.name
             );
 
@@ -179,25 +199,135 @@ impl Parser {
         Err(Diagnostic::new(owner.private_message(name), self.span()))
     }
 
-    /// `constraint Alive(enemy: Room.Enemy) { enemy.hit_points > 0 }`
-    pub(super) fn parse_constraint(&mut self) -> ParseResult<ConstraintDecl> {
-        let doc = self.doc();
+    /// `@constraint fn AtLeast(value: Int, low: Int): Bool { value >= low }`:
+    /// a function the checker calls on a value whose type names it after
+    /// `&`, as in `high: Int & AtLeast(low)`, which is also a plain pure
+    /// function any body may call. The value it checks is its first
+    /// parameter, it gives back a `Bool`, and its body is pure, so `@export`
+    /// is the only other decorator it may have.
+    pub(super) fn parse_constraint_function(
+        &mut self,
+        module: &str,
+        decorators: &[Decorator],
+    ) -> ParseResult<ConstraintDecl> {
+        let function = self.parse_function(Owner::Context(module))?;
+        let name = &function.name.name;
+        let parameters = function.parameters.clone().unwrap_or_default();
 
-        self.expect_keyword(Keyword::Constraint)?;
+        let written: Vec<String> = (parameters.iter())
+            .map(|parameter| {
+                let types: Vec<String> = parameter.types.iter().map(TypeExpr::text).collect();
+                let mut text = format!("{}: {}", parameter.name.name, types.join(" or "));
 
-        let name = self.expect_identifier()?;
-        let parameters = self.parse_parameters()?;
+                for constraint in &parameter.constraints {
+                    text.push_str(&format!(" & {}", constraint.text()));
+                }
 
-        if self.check(&TokenKind::Equal) {
-            let signature = format!("constraint {}(...)", name.name);
-            return Err(self.body_after_equals(&signature));
+                text
+            })
+            .collect();
+
+        let written = written.join(", ");
+        let form =
+            format!("`fn {name}({written}): Bool {{ ... }}` with `@constraint` on the line above");
+
+        for decorator in decorators {
+            let reason = match decorator.name.name.as_str() {
+                "export" | "constraint" => continue,
+                "io" => "the compiler runs a constraint to check the values it already knows, \
+                         so its body must be pure"
+                    .to_string(),
+                "port" => "a port function has no body, and a constraint needs one to check \
+                           its value"
+                    .to_string(),
+                "adapter" => "an adapter gives a port function its body on one target, and a \
+                              constraint checks its value the same way on every target"
+                    .to_string(),
+                "task" => "a task runs beside the program and gives back nothing, and a \
+                           constraint gives back a `Bool`"
+                    .to_string(),
+                _ => {
+                    let names: Vec<&str> = (parameters.iter())
+                        .map(|parameter| parameter.name.name.as_str())
+                        .collect();
+
+                    format!(
+                        "C outside the program can only call a plain function, so write one \
+                         that calls it, such as `fn {}({written}): Bool {{ {name}({}) }}`",
+                        snake_case(name),
+                        names.join(", ")
+                    )
+                }
+            };
+
+            let message = format!(
+                "`@{}` can't go on constraint function `{name}`: {reason}",
+                decorator.name.name
+            );
+
+            return Err(Diagnostic::new(message, decorator.name.span));
         }
 
-        let body = only_value(self.parse_block()?);
+        if !function.type_parameters.is_empty() {
+            let message = format!(
+                "constraint function `{name}` can't have type parameters: write one for each \
+                 type it checks"
+            );
+
+            return Err(Diagnostic::new(message, function.name.span));
+        }
+
+        if parameters.is_empty() {
+            let message = format!(
+                "constraint function `{name}` takes the value it checks as its first \
+                 parameter, as in `fn {name}(value: Int): Bool {{ ... }}` with `@constraint` above it"
+            );
+
+            return Err(Diagnostic::new(message, function.name.span));
+        }
+
+        let result = function.return_type.as_ref().map(|ty| {
+            let mut text = ty.text();
+
+            for constraint in &function.return_constraints {
+                text.push_str(&format!(" & {}", constraint.text()));
+            }
+
+            (text, ty.path.span())
+        });
+
+        match result {
+            Some((text, _)) if text == "Bool" => {}
+            Some((text, span)) => {
+                let message = format!(
+                    "constraint function `{name}` gives back `{text}`, but a constraint gives \
+                     back a `Bool`, which is true when the value keeps the rule: write {form}"
+                );
+
+                return Err(Diagnostic::new(message, span));
+            }
+            None => {
+                let message = format!(
+                    "constraint function `{name}` must say it gives back a `Bool`, which is \
+                     true when the value keeps the rule: write {form}"
+                );
+
+                return Err(Diagnostic::new(message, function.name.span));
+            }
+        }
+
+        let Some(body) = function.body else {
+            let message = format!(
+                "constraint function `{name}` needs a body in braces that checks its value: \
+                 write {form}"
+            );
+
+            return Err(Diagnostic::new(message, function.name.span));
+        };
 
         Ok(ConstraintDecl {
-            doc,
-            name,
+            doc: function.doc,
+            name: function.name,
             parameters,
             body,
         })

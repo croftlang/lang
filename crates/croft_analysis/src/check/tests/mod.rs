@@ -12,6 +12,7 @@ mod closures;
 mod collections;
 mod const_constraints;
 mod constraint_argument_names;
+mod constraint_functions;
 mod constraint_types;
 mod context_generics;
 mod cycles;

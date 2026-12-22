@@ -68,8 +68,7 @@ fn adopt(id: DinosaurId) {
 // A framework-like service, with a named signature for its handlers.
 
 @io
-@signature
-fn Handler(id: DinosaurId): String
+signature Handler(id: DinosaurId): String
 
 @io
 fn answer(handlers: List<Handler> & Length(0, 4), id: DinosaurId): List<String> & Length(0, 4) {

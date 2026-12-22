@@ -11,8 +11,8 @@ fn shop(extra: &str) -> String {
         "module shop\n\
          error Refused {{}}\n\
          struct Order {{\n item: String & Length(0, 32)\n total: Int = 0\n}}\n\
-         @signature\nfn Finish(order: Order): Result<Int, Refused>\n\
-         @signature\nfn Step(order: Order, next: Next<Finish>): Result<Int, Refused>\n\
+         signature Finish(order: Order): Result<Int, Refused>\n\
+         signature Step(order: Order, next: Next<Finish>): Result<Int, Refused>\n\
          fn priced(order: Order, next: Next<Finish>): Result<Int, Refused> {{ next({{ ..order, total: 12 }}) }}\n\
          fn total(order: Order): Result<Int, Refused> {{ Ok(order.total) }}\n\
          {extra}\n"
@@ -84,7 +84,7 @@ fn a_next_names_its_end() {
 #[test]
 fn a_chain_takes_what_its_end_takes() {
     assert_error(
-        &shop("@signature\nfn Counted(count: Int, next: Next<Finish>): Result<Int, Refused>"),
+        &shop("signature Counted(count: Int, next: Next<Finish>): Result<Int, Refused>"),
         "`Counted` runs as a chain that ends with `Finish`, so before its `Next` it takes what a `Finish` takes, and it gives back what a `Finish` does",
     );
 }
@@ -93,7 +93,7 @@ fn a_chain_takes_what_its_end_takes() {
 fn a_next_passed_on_has_the_same_end() {
     assert_error(
         &shop(
-            "@signature\nfn Tally(count: Int): Result<Int, Refused>\n\
+            "signature Tally(count: Int): Result<Int, Refused>\n\
              fn counted(count: Int, next: Next<Tally>): Result<Int, Refused> { next(count) }\n\
              fn mixed(order: Order, next: Next<Finish>): Result<Int, Refused> { counted(3, next) }",
         ),

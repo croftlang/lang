@@ -5,8 +5,9 @@
 //! by the brackets it is inside, tokens on a line are spaced the same way
 //! everywhere, and blank lines are cut to one. It reads tokens rather than
 //! the syntax tree, since the tree leaves out brackets, comments and how
-//! numbers were written. The only thing it moves is the file's first run of
-//! imports, which it puts in order (see `imports`).
+//! numbers were written. The only things it moves are the file's first run
+//! of imports and each declaration's decorators, which it puts in order
+//! (see `imports` and `decorators`).
 //!
 //! Two items written on one line without a comma between them, as fields
 //! once were (`{ x: Int  y: Int }`), get one, since that's the only way the
@@ -16,6 +17,7 @@
 //! back, the formatter reads it again and checks that it has the same
 //! tokens, line breaks and comments as the file it was given.
 
+mod decorators;
 mod imports;
 mod layout;
 mod roles;
@@ -40,7 +42,22 @@ pub fn format_source(source: &str) -> Result<String, Diagnostic> {
 
     check_same_program(&tokenized, &formatted)?;
 
-    let Some(ordered) = imports::order_imports(&formatted) else {
+    let formatted = reorder(formatted, imports::order_imports, same_lines)?;
+
+    reorder(formatted, decorators::order_decorators, |before, after| {
+        decorators::pieces(before) == decorators::pieces(after)
+    })
+}
+
+/// `formatted` with one reordering applied by `order`, laid out again and
+/// checked. `same` says whether the moved text holds what the text held
+/// before.
+fn reorder(
+    formatted: String,
+    order: impl Fn(&str) -> Option<String>,
+    same: impl Fn(&str, &str) -> bool,
+) -> Result<String, Diagnostic> {
+    let Some(ordered) = order(&formatted) else {
         return Ok(formatted);
     };
 
@@ -48,13 +65,13 @@ pub fn format_source(source: &str) -> Result<String, Diagnostic> {
         return Ok(formatted);
     }
 
-    // The imports moved, so the tokens are checked against the moved text,
-    // and the moved text must hold the same imports as before.
-    if !same_lines(&formatted, &ordered) {
+    // The text moved, so the tokens are checked against the moved text,
+    // and the moved text must hold the same things as before.
+    if !same(&formatted, &ordered) {
         return Err(changed(Span::default()));
     }
 
-    let reordered = tokenize_with_comments(&ordered, source_id)?;
+    let reordered = tokenize_with_comments(&ordered, SourceId(0))?;
     let laid_out = layout::lay_out(&ordered, &reordered);
 
     check_same_program(&reordered, &laid_out)?;

@@ -10,7 +10,7 @@ fn tiles(extra: &str) -> String {
     format!(
         "module shapes\n\
          struct Tile: Int & Range(32, 191)\n\
-         constraint OwnTile(tile: Tile) {{ tile.value >= 128 }}\n\
+         @constraint\nfn OwnTile(tile: Tile): Bool {{ tile.value >= 128 }}\n\
          const A: Tile = 65\n\
          const BRICK: Tile = 128\n\
          fn take(tile: Tile & OwnTile): Int {{ tile.value }}\n\
@@ -82,7 +82,7 @@ fn a_single_value_is_checked_at_a_result() {
 fn a_single_value_is_checked_at_a_port_function() {
     let source = "module shapes\n\
                   struct Tile: Int & Range(32, 191)\n\
-                  constraint OwnTile(tile: Tile) { tile.value >= 128 }\n\
+                  @constraint\nfn OwnTile(tile: Tile): Bool { tile.value >= 128 }\n\
                   const A: Tile = 65\n\
                   @port\nfn load_tile(tile: Tile & OwnTile)\n@io\n\
                   fn run() {\n\
@@ -97,7 +97,7 @@ fn a_single_value_is_checked_at_a_port_function() {
 #[test]
 fn a_single_value_compared_with_another_is_worked_out() {
     let source = tiles(
-        "constraint NotBrick(tile: Tile) { tile != BRICK }\n\
+        "@constraint\nfn NotBrick(tile: Tile): Bool { tile != BRICK }\n\
          fn place(tile: Tile & NotBrick): Int { tile.value }\n\
          fn run(): Int { place(Tile(128)) + place(A) }",
     );

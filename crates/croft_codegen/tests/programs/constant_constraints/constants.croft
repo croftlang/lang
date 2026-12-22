@@ -9,7 +9,8 @@ import { clamp, max } from std.numbers
 
 error WrongAnswer
 
-constraint Small(count: Int) {
+@constraint
+fn Small(count: Int): Bool {
   count < 10
 }
 

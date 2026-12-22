@@ -203,14 +203,14 @@ fn a_let_constraint_reads_the_known_values_of_names_before_it() {
 #[test]
 fn an_item_constraint_on_a_let_reads_a_local() {
     let source = "module counting\n\
-                  constraint AtLeast(value: Int, low: Int) { value >= low }\n\
+                  @constraint\nfn AtLeast(value: Int, low: Int): Bool { value >= low }\n\
                   fn count(number: Int): Int {\n  let low: List<Int & AtLeast(number)> = [1, 2]\n  low.length()\n}\n";
 
     assert_eq!(errors(source), Vec::<String>::new());
 
     assert_error(
         "module counting\n\
-         constraint AtLeast(value: Int, low: Int) { value >= low }\n\
+         @constraint\nfn AtLeast(value: Int, low: Int): Bool { value >= low }\n\
          struct Kept { all: List<Int & AtLeast(number)> & Length(0, 4) }\n",
         "can't find `number` here",
     );

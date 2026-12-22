@@ -16,14 +16,10 @@ struct Order {
   notes: Int & Range(0, 10) = 0
 }
 
-@signature
-fn Finish(order: Order): Result<Int, Refused>
-@signature
-fn Step(order: Order, next: Next<Finish>): Result<Int, Refused>
-@signature
-fn Scale(name: String, grams: Int & Range(0, 1000)): Int
-@signature
-fn Weigh(name: String, grams: Int & Range(0, 1000), next: Next<Scale>): Int
+signature Finish(order: Order): Result<Int, Refused>
+signature Step(order: Order, next: Next<Finish>): Result<Int, Refused>
+signature Scale(name: String, grams: Int & Range(0, 1000)): Int
+signature Weigh(name: String, grams: Int & Range(0, 1000), next: Next<Scale>): Int
 
 struct Till {
   steps: List<Step> & Length(0, 4)

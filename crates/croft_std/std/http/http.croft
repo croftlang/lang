@@ -189,7 +189,8 @@ fn accept(): Option<Connection>
 fn read(connection: Connection): Option<Request>
 
 // Whether `response` has a status HTTP defines, from 100 to 599.
-constraint HasStatus(response: Response) {
+@constraint
+fn HasStatus(response: Response): Bool {
   response.status >= 100 && response.status <= 599
 }
 
@@ -202,7 +203,8 @@ constraint HasStatus(response: Response) {
 fn respond(request: Request, response: Response & HasStatus): Unit
 
 // Whether `length` leaves room for the part of the body `response` holds.
-constraint HoldsBody(length: Int, response: Response) {
+@constraint
+fn HoldsBody(length: Int, response: Response): Bool {
   response.body.length() <= length
 }
 
@@ -222,7 +224,8 @@ fn begin(request: Request, response: Response & HasStatus, length: Int & Range(0
 fn send(request: Request, part: Bytes): Unit
 
 // Whether `response` has no body of its own, as a file sent after it.
-constraint NoBody(response: Response) {
+@constraint
+fn NoBody(response: Response): Bool {
   response.body.length() == 0
 }
 
