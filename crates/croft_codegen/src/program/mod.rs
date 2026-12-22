@@ -244,6 +244,14 @@ impl<'a> Generator<'a> {
         // A check one place calls is written there, now that what's left out is known.
         let (source, check_prototypes) = self.inline_checks(&source, &check_prototypes);
 
+        // A `croft_init` with nothing to set is left out, and `main` doesn't call it.
+        let (source, init_left_out) = constant::without_empty_init(source);
+
+        let init_prototype = match init_left_out {
+            true => "/* Nothing to set when the program starts, but C outside it may still call `croft_init()`. */\n#define croft_init()\n",
+            false => "void croft_init(void);\n",
+        };
+
         // Native C can leave out a native the program no longer calls.
         let uses = natives::native_uses(&self.natives.borrow(), &source);
 
@@ -257,7 +265,7 @@ impl<'a> Generator<'a> {
 
         let header = format!(
             "{banner}#ifndef CROFT_PROGRAM_H\n#define CROFT_PROGRAM_H\n\n#include \"croft.h\"\n\n{types}{defines}\
-             void croft_init(void);\n{prototypes}\n\n{check_prototypes}/* Native functions the adapters call. */\n{natives}\n#endif\n"
+             {init_prototype}{prototypes}\n\n{check_prototypes}/* Native functions the adapters call. */\n{natives}\n#endif\n"
         );
 
         // Text too long for one string literal is kept in arrays before it's used.
