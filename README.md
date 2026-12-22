@@ -1,7 +1,5 @@
 <img src="./branding/banner.png" alt="Croft" width="100%">
 
-An experimental pure functional language with checked constraints, extreme portability and high performance.
-
 This repository contains the source code for Croft: its compiler, standard library and
 language server.
 
