@@ -1,0 +1,5 @@
+[package]
+name = "mixed_signs"
+
+[target.test]
+main = "signs.run"
