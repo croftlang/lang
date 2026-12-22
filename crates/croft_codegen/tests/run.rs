@@ -6831,6 +6831,31 @@ fn keeps_a_let_in_its_written_length() {
     fs::remove_dir_all(checked_output).ok();
 }
 
+/// A whole-number constant that fits a C `int` is written as one, so an
+/// 8-bit machine works out sums with it in an `int`, and one that doesn't
+/// is a `long`. Sums past what an `int` holds still come out right, with
+/// constants alone, with numbers passed in and with one the target sets.
+#[test]
+fn writes_constants_that_fit_an_int_as_ints() {
+    run_program("whole_constants");
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/whole_constants");
+    let output = generate(&source, "test", "whole_constants_c");
+    let header = fs::read_to_string(output.join("program.h")).expect("program.h");
+
+    for define in [
+        "#define whole_SIDE (300)\n",
+        "#define whole_STEP (8)\n",
+        "#define whole_BELOW (-5)\n",
+        "#define whole_SET (400)\n",
+        "#define whole_WIDE (70000L)\n",
+    ] {
+        assert!(header.contains(define), "no `{define}` in:\n{header}");
+    }
+
+    fs::remove_dir_all(output).ok();
+}
+
 /// Constants with constraints: a `Length` sizes a string or list constant,
 /// so text longer than a string holds is kept whole. One made with `max`
 /// or `clamp` is a number in the header, worked out when the program is
@@ -6845,10 +6870,10 @@ fn keeps_constants_in_their_lengths() {
     let program = fs::read_to_string(output.join("program.c")).expect("program.c");
 
     assert!(
-        header.contains("#define constants_WIDEST (300L)"),
+        header.contains("#define constants_WIDEST (300)"),
         "{header}"
     );
-    assert!(header.contains("#define constants_LAST (320L)"), "{header}");
+    assert!(header.contains("#define constants_LAST (320)"), "{header}");
 
     let init = function_body(&program, "void croft_init(void)");
     assert!(!init.contains("constants_WIDEST"), "{init}");

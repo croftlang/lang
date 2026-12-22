@@ -133,11 +133,11 @@ fn compile_writes_each_targets_values_into_program_h() {
             fs::read_to_string(folder.join(format!("target/croft/{target}/program.h"))).unwrap();
 
         assert!(
-            header.contains(&format!("#define screen_COLUMNS ({columns}L)")),
+            header.contains(&format!("#define screen_COLUMNS ({columns})")),
             "{header}"
         );
         assert!(
-            header.contains(&format!("#define screen_LAST_COLUMN ({last}L)")),
+            header.contains(&format!("#define screen_LAST_COLUMN ({last})")),
             "{header}"
         );
     }
