@@ -267,6 +267,12 @@ pub const INFERRED_RESULTS: [&str; 5] = ["5", "12", "14", "15", "101"];
 /// run.rs runs.
 pub const KEPT_RANGES: [&str; 6] = ["0 0", "300 50", "299 9", "-2 0", "299 51", "0 10"];
 
+/// The cases of the `narrow_checks` program, the same as its desktop test
+/// in run.rs runs.
+pub const NARROW_CHECKS: [&str; 10] = [
+    "40", "50", "51", "100", "101", "-1", "500", "501", "-500", "-501",
+];
+
 /// The cases of the `result_ranges` program, the same as its desktop test
 /// in run.rs runs.
 pub const RESULT_RANGES: [&str; 9] = [

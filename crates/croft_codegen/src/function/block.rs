@@ -206,7 +206,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                             };
 
                             self.bind(&name.name, whole.clone(), ty.clone());
-                            self.check_let(&name.name);
+                            self.check_let_given(&name.name, given);
 
                             let variable = self.raw_variable(&c_local(&name.name), width);
                             self.line(format!("{variable} = {};", narrowed(&whole, width)));
@@ -567,7 +567,12 @@ impl<'g, 'a> Writer<'g, 'a> {
             }
 
             let arguments = held.get(index).map_or(&[][..], Vec::as_slice);
+
+            // What's known of the value lets the check leave out an end it
+            // can't break, and compare in an `int` when it fits one.
+            self.checking_range = given.filter(|_| ty == Type::Int);
             self.check_constraint_with(&value, &ty, constraint, arguments, &what);
+            self.checking_range = None;
         }
 
         if let Some(written) = self.let_types.get(name).cloned() {

@@ -1,0 +1,5 @@
+[package]
+name = "narrow_checks"
+
+[target.test]
+main = "levels.run"

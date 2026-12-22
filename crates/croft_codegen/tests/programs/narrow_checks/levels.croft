@@ -1,0 +1,21 @@
+// `let`s with a `Range` given numbers whose values are partly known. The
+// check leaves out an end the number can't go past, and compares the
+// number as an `int` when everything it can be fits one, so an 8-bit
+// machine checks it without 32-bit arithmetic. A number that can be
+// anything is checked whole. The numbers come from the arguments, so
+// they're only known while running.
+module levels
+
+import { to_int } from std.text
+import { arguments, print } from std.console
+
+fn run() {
+  let given = arguments()
+  let a = given.get(0).unwrap_or("0").to_int().unwrap_or(0)
+  let wide: Int & Range(-500, 500) = a
+  let below: Int & Range(-1000, 100) = wide
+  let level: Int & Range(0, 100) = wide
+  let depth: Int & Range(-50, 50) = wide / 4
+  let any: Int & Range(0, 100) = a * 2
+  print("{below} {level} {depth} {any}")
+}
