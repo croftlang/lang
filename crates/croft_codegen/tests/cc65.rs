@@ -326,6 +326,40 @@ fn runs_programs_on_a_6502() {
     });
 }
 
+/// Nothing is written after a `loop` that never ends, so cc65 doesn't warn
+/// that the program has code it can't reach.
+#[test]
+fn writes_nothing_after_a_loop_that_never_ends_for_a_6502() {
+    let Some(cc65) = find_cc65() else {
+        return;
+    };
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/endless_loops");
+    let output = generate_for_6502(&source, "test", "endless_loops_cc65");
+
+    let built = cc65
+        .command("cl65")
+        .args(["-t", "c64"])
+        .args(FLAGS)
+        .args(["-c", "-o", "program.o", "program.c"])
+        .current_dir(&output)
+        .output()
+        .expect("cl65 runs");
+
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&built.stdout),
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    fs::remove_dir_all(&output).ok();
+
+    assert!(
+        built.status.success() && !said.contains("Warning"),
+        "{said}"
+    );
+}
+
 /// A program run with arguments on a 6502 and on the desktop: its name in
 /// `tests/programs`, the target, the C files linked with it, and the cases.
 struct Compared {

@@ -1,0 +1,4 @@
+[package]
+name = "endless_loops"
+
+[target.test]

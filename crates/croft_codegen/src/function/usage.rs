@@ -392,3 +392,46 @@ pub fn statement_values(statements: &[Statement]) -> impl Iterator<Item = &Expr>
         Statement::Let { value, .. } | Statement::Set(_, value) | Statement::Expr(value) => value,
     })
 }
+
+/// Whether a `break` in `body`, a loop's body, ends that loop: one that
+/// isn't inside a loop or lambda of its own there.
+pub fn breaks_out(body: &Expr) -> bool {
+    let inside = |value: &Expr| breaks_out(value);
+
+    match &body.kind {
+        ExprKind::Break => true,
+        ExprKind::Name(_)
+        | ExprKind::Int(_)
+        | ExprKind::Float(_)
+        | ExprKind::String(_)
+        | ExprKind::Bool(_)
+        | ExprKind::Loop(..)
+        | ExprKind::Lambda(..) => false,
+        ExprKind::Field(inner, _)
+        | ExprKind::Unary(_, inner)
+        | ExprKind::Try(inner)
+        | ExprKind::Spawn(inner) => inside(inner),
+        ExprKind::Call(callee, arguments) => {
+            inside(callee) || arguments.iter().any(|argument| inside(&argument.value))
+        }
+        ExprKind::Native(_, arguments) => arguments.iter().any(|argument| inside(&argument.value)),
+        ExprKind::Record(_, fields) => fields.iter().filter_map(|f| f.value.as_ref()).any(inside),
+        ExprKind::With(base, fields) => {
+            inside(base) || fields.iter().filter_map(|f| f.value.as_ref()).any(inside)
+        }
+        ExprKind::List(items) => items.iter().any(inside),
+        ExprKind::Interpolated(parts) => {
+            parts.iter().filter_map(InterpolatedPart::value).any(inside)
+        }
+        ExprKind::Map(entries) => entries
+            .iter()
+            .any(|(key, value)| inside(key) || inside(value)),
+        ExprKind::Binary(_, left, right)
+        | ExprKind::OrElse(left, right)
+        | ExprKind::If(left, right) => inside(left) || inside(right),
+        ExprKind::Match(subject, arms) => {
+            inside(subject) || arms.iter().any(|arm| inside(&arm.value))
+        }
+        ExprKind::Block(statements) => statement_values(statements).any(inside),
+    }
+}

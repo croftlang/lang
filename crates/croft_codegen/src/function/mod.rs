@@ -134,6 +134,10 @@ pub struct Writer<'g, 'a> {
     declarations: Vec<String>,
     lines: Vec<String>,
     depth: usize,
+    /// The depth of the C block a `loop` that never ends was just written
+    /// in, while it's still open: nothing after that loop can run, so
+    /// lines are left out until the block closes.
+    ended_at: Option<usize>,
     names: HashSet<String>,
     /// C parameters, marked as used in `finish` if the body never reads them.
     parameters: Vec<String>,
@@ -259,6 +263,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             declarations: Vec::new(),
             lines: Vec::new(),
             depth: 1,
+            ended_at: None,
             names: HashSet::new(),
             parameters: Vec::new(),
             scopes: vec![HashMap::new()],

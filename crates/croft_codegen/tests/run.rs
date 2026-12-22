@@ -2980,6 +2980,35 @@ fn runs_a_loop_for_the_values_its_counter_allows() {
     run_program("loop_counters");
 }
 
+/// A `loop` with no `break` that ends it never finishes, so nothing is
+/// written after it: zsdcc and cc65 warn that such code can't be reached.
+/// A `break` in a loop inside it ends only that inner loop.
+#[test]
+fn writes_nothing_after_a_loop_that_never_ends() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/endless_loops");
+    let output = generate(&source, "test", "endless_loops_c");
+    let program = fs::read_to_string(output.join("program.c")).expect("program.c");
+
+    for start in ["void endless_loops_main(", "void endless_loops_tick("] {
+        let body = function_body(&program, start);
+
+        assert!(body.ends_with("\n    }"), "{body}");
+        assert!(!body.contains("(*out) = 0;"), "{body}");
+    }
+
+    if has_c_compiler() {
+        let built = compile(&output, &["-c", "program.c", "-o", "program.o"]);
+
+        assert!(
+            built.status.success(),
+            "{}",
+            String::from_utf8_lossy(&built.stderr)
+        );
+    }
+
+    fs::remove_dir_all(output).ok();
+}
+
 /// `set` on lists of numbers, Floats, strings, values, enums and options,
 /// as a copy and in place, over a list of 1000 items. A place the list
 /// doesn't have stops the program.
