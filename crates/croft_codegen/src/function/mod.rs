@@ -89,6 +89,7 @@ mod unused;
 /// Borrowed strings.
 mod view;
 
+pub(crate) use block::{given_back, kept_result};
 pub(crate) use constraint::has_contents_constraint;
 pub(crate) use unused::mentions;
 /// Whether a name is read or set, and where guards are.
@@ -96,6 +97,7 @@ pub(crate) mod usage;
 
 use std::collections::{HashMap, HashSet};
 
+use croft_analysis::types::Resolved;
 use croft_analysis::Type;
 use croft_syntax::ast::{ConstraintUse, TypeExpr};
 
@@ -240,6 +242,11 @@ pub struct Writer<'g, 'a> {
     /// wherever the function gives its value back: at the end, and at each
     /// guard that returns early.
     pub(crate) result_check: Option<String>,
+    /// The declaration whose constraints the result keeps, and those
+    /// constraints, when a value given back could be known to keep them
+    /// (see `kept_result`). One that `croft check` worked out and found
+    /// keeps them all isn't checked again.
+    pub(crate) result_kept: Option<(Resolved, Vec<ConstraintUse>)>,
     /// Variables on the stack holding a large map or set, cleared when the
     /// function starts, so they always hold one.
     pub(crate) cleared_first: Vec<String>,
@@ -297,6 +304,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             result_let: None,
             body_block: false,
             result_check: None,
+            result_kept: None,
             cleared_first: Vec::new(),
             looked_up: None,
         }

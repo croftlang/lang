@@ -40,7 +40,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         let base = self.value(base, ty);
         let types = self.field_types(&named);
 
-        let ready: Vec<(String, String)> = (fields.iter())
+        let ready: Vec<(String, String, Option<&Expr>)> = (fields.iter())
             .map(|given| {
                 let name = given.name.name.clone();
 
@@ -51,20 +51,22 @@ impl<'g, 'a> Writer<'g, 'a> {
                 let value = self.ready_field(&named, &name, given.value.as_ref(), &field_type);
                 let site = given.value.as_ref();
                 self.observe_field(&named, &name, &field_type, site, given.name.span);
-                (name, value)
+                (name, value, site)
             })
             .collect();
 
         self.copy_base(target, &base, ty);
         self.with_advice = None;
 
-        for (name, value) in ready {
+        // A field given a value whose range is known needs no check that
+        // it fits, as when the record is made.
+        for (name, value, given) in ready {
             match self.gen.own_size(&named, &name) {
                 // Already checked to fit, in a temporary of the field's own type.
                 Some(Type::Text(_) | Type::SizedBytes(_)) => {
                     self.line(format!("{target}.{name} = {value};"));
                 }
-                _ => self.write_field(Some(&named), target, &name, &value),
+                _ => self.write_given_field(Some(&named), target, &name, &value, given),
             }
         }
 
