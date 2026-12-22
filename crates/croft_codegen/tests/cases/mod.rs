@@ -294,7 +294,7 @@ pub const PROVEN_RANGES: [&str; 14] = [
 
 /// The cases of the `narrow_parameters` program, the same as its desktop
 /// test in run.rs runs.
-pub const NARROW_PARAMETERS: [&str; 12] = [
+pub const NARROW_PARAMETERS: [&str; 16] = [
     "next 3",
     "next 127",
     "next 128",
@@ -307,6 +307,10 @@ pub const NARROW_PARAMETERS: [&str; 12] = [
     "step 65537",
     "lets 0",
     "lets 1",
+    "bytes 27",
+    "bytes 28",
+    "wide 60",
+    "wide 66",
 ];
 
 /// The cases of the `narrow_adapter_parameters` program, the same as its

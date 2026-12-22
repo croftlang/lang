@@ -4,7 +4,10 @@
 // must stop the program rather than pass as the 200 its low byte holds. A
 // function every call to which proves the `Range`, or checks it before the
 // call, takes the narrow type itself. A `let` or `set` whose value is
-// already inside its `Range` isn't checked again. The numbers come from the
+// already inside its `Range` isn't checked again. A `let` that's `set` is
+// kept in its narrow type too, and each value it's given is checked while
+// it's whole: 256 must stop the program rather than pass as the 0 its low
+// byte holds, and 66000 rather than pass as 464. The numbers come from the
 // arguments, so they're only known while running.
 module narrow
 import { to_int } from std.text
@@ -65,5 +68,15 @@ fn run(): Unit {
     let mut more: Int & Range(0, 2000) = kept
     more = more + a
     print("{kept} {more}")
+  }
+  if operation == "bytes" {
+    let mut low: Int & Range(0, 255) = 0
+    low = a * 2 + 200
+    print(low.to_string())
+  }
+  if operation == "wide" {
+    let mut wide: Int & Range(0, 60000) = 0
+    wide = a * 1000
+    print(wide.to_string())
   }
 }

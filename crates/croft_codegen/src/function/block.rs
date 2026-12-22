@@ -218,6 +218,28 @@ impl<'g, 'a> Writer<'g, 'a> {
                         }
                     }
 
+                    // One that's `set` later is kept in the narrow type
+                    // its `Range` gives it too, when that's narrower than a
+                    // `croft_int`. Each value it's given is checked while
+                    // it's still a whole `croft_int`, and only then narrowed.
+                    let narrow = (set_later && ty == Type::Int && !self.task)
+                        .then_some(declared)
+                        .flatten()
+                        .filter(|_| result_let != Some(index))
+                        .map(|declared| (declared, width_for(declared.low, declared.high)))
+                        .filter(|(_, width)| *width != "croft_int");
+
+                    if let Some((declared, width)) = narrow {
+                        let variable = self.raw_variable(&c_local(&name.name), width);
+                        self.narrow_lets.insert(variable.clone(), width);
+                        self.give_narrow_let(&name.name, &variable, value, first);
+                        self.gen.note_number_size(name.span, width);
+                        self.bind(&name.name, variable.clone(), ty);
+                        self.note_written_range(&variable, Some(declared));
+                        self.note_range(&variable, declared);
+                        continue;
+                    }
+
                     let (c, ty) = if set_later {
                         // Kept in its inferred size, the widest value `set`
                         // gives it, or in what its `Length` gives it.
@@ -327,6 +349,12 @@ impl<'g, 'a> Writer<'g, 'a> {
                     }
 
                     let (target, ty) = self.set_target(&name.name);
+
+                    if self.narrow_lets.contains_key(&target) {
+                        let given = self.range_of(value);
+                        self.give_narrow_let(&name.name, &target, value, given);
+                        continue;
+                    }
 
                     // A list, set, map, string or `Bytes` changed in place is still
                     // checked against its constraints.
@@ -459,13 +487,60 @@ impl<'g, 'a> Writer<'g, 'a> {
     /// one of `given`, when that's known: a `Range` with constant ends that
     /// holds every one of them can't fail, so it isn't checked.
     fn check_let_given(&mut self, name: &str, given: Option<Span>) {
+        let Some((value, ty)) = self.lookup(name) else {
+            return;
+        };
+
+        self.check_let_value(name, &value, &ty, given);
+    }
+
+    /// Gives `variable`, the narrow C variable of the whole-number `let`
+    /// `name`, the value `value`, which can only be one of `given` when
+    /// that's known. A value its `Range` may not hold is worked out into a
+    /// whole `croft_int` and checked there first, since narrowing it before
+    /// its check would cut it down to a number that looks inside the
+    /// `Range`. One its `Range` holds goes straight in.
+    fn give_narrow_let(&mut self, name: &str, variable: &str, value: &Expr, given: Option<Span>) {
+        let width = self
+            .narrow_lets
+            .get(variable)
+            .copied()
+            .unwrap_or("croft_int");
+        let declared = self.let_constraints.get(name).cloned().unwrap_or_default();
+        let declared = self.declared_let_range(&declared);
+        let c = self.value(value, &Type::Int);
+
+        let fits = given
+            .zip(declared)
+            .is_some_and(|(given, declared)| given.is_inside(declared));
+
+        if fits {
+            self.check_let_value(name, &c, &Type::Int, given);
+            self.line(format!("{variable} = {};", narrowed(&c, width)));
+            return;
+        }
+
+        let whole = match is_plain_read(&c) {
+            true => c,
+            false => {
+                let temp = self.temp(&Type::Int);
+                self.line(format!("{temp} = {c};"));
+                temp
+            }
+        };
+
+        self.check_let_value(name, &whole, &Type::Int, given);
+        self.line(format!("{variable} = {};", narrowed(&whole, width)));
+    }
+
+    /// `check_let_given` for `value`, the C of the value the `let` `name`
+    /// of type `ty` is being given.
+    fn check_let_value(&mut self, name: &str, value: &str, ty: &Type, given: Option<Span>) {
         let Some(constraints) = self.let_constraints.get(name).cloned() else {
             return;
         };
 
-        let Some((value, ty)) = self.lookup(name) else {
-            return;
-        };
+        let (value, ty) = (value.to_string(), ty.clone());
 
         let held = self.let_arguments.get(name).cloned().unwrap_or_default();
         let what = self.let_label(name);
