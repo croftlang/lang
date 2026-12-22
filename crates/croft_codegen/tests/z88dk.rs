@@ -888,3 +888,51 @@ fn prints_a_failed_check_through_the_spectrum_rom() {
 
     fs::remove_dir_all(z80).ok();
 }
+
+/// What zsdcc says as it compiles the program's C in `folder` for its test
+/// machine, without linking it.
+fn zsdcc_says(folder: &Path) -> String {
+    let mount = format!("{}:/src", folder.display());
+
+    let built = Command::new("docker")
+        .args(["run", "--rm", "-v", &mount, "-w", "/src", IMAGE])
+        .args([
+            "zcc",
+            "+test",
+            "-compiler=sdcc",
+            "-c",
+            "-o",
+            "program.o",
+            "program.c",
+        ])
+        .output()
+        .expect("docker runs");
+
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&built.stdout),
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    assert!(built.status.success(), "{said}");
+    said
+}
+
+/// A whole number worked out from constants and put in a narrower C type
+/// than `croft_int` is cast to it, so zsdcc doesn't warn `overflow in
+/// implicit constant conversion` (its warning 158).
+#[test]
+fn casts_constants_to_narrow_types_where_int_has_16_bits() {
+    if !has_z88dk() {
+        eprintln!("skipping: no docker with the {IMAGE} image");
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/narrowed_constants");
+    let output = generate_for_z80(&source, "test", "narrowed_constants_warnings");
+    let said = zsdcc_says(&output);
+
+    fs::remove_dir_all(output).ok();
+
+    assert!(!said.contains("warning 158"), "{said}");
+}

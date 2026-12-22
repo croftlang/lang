@@ -252,6 +252,8 @@ impl<'g, 'a> Writer<'g, 'a> {
             self.pass_all(arguments, &parameters, name)
         };
 
+        let passed = self.narrowed_constants(passed, &provable, arguments, &parameters);
+
         let function = c_name(&adapter);
 
         let renamed = match (known, proven) {

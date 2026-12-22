@@ -9,7 +9,7 @@ use croft_analysis::{Meaning, Type};
 use croft_syntax::ast::{BinaryOp, Expr, ExprKind};
 
 use super::builtin::is_place;
-use super::range::Span;
+use super::range::{narrowed, Span};
 use super::{usage, Writer};
 use crate::names::c_field;
 use crate::types::bounds::{is_bytes, is_string};
@@ -287,6 +287,14 @@ impl<'g, 'a> Writer<'g, 'a> {
             None => {
                 let known = given.and_then(|given| self.range_of(given));
                 self.check_before_narrowing(owner, field, value, known);
+
+                // A whole number kept in a narrower C type is cast to it.
+                let kept = owner.and_then(|owner| self.gen.narrow_field_type(owner, field));
+                let value = match kept {
+                    Some(c_type) => narrowed(value, &c_type),
+                    None => value.to_string(),
+                };
+
                 self.line(format!("{target} = {value};"));
             }
         }
