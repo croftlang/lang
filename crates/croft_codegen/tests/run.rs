@@ -8496,3 +8496,67 @@ fn leaves_out_the_ranges_every_call_keeps() {
 
     fs::remove_dir_all(checked).ok();
 }
+
+/// The cases of the `narrow_checks` program, with what each prints and
+/// how it exits.
+const NARROW_CHECKS: [(&str, i32, &str); 10] = [
+    ("40", 0, "40 40 10 80"),
+    ("50", 0, "50 50 12 100"),
+    ("51", 1, "run: let any must satisfy Range(0, 100)"),
+    ("100", 1, "run: let any must satisfy Range(0, 100)"),
+    ("101", 1, "run: let below must satisfy Range(-1000, 100)"),
+    ("-1", 1, "run: let level must satisfy Range(0, 100)"),
+    ("500", 1, "run: let below must satisfy Range(-1000, 100)"),
+    ("501", 1, "run: let wide must satisfy Range(-500, 500)"),
+    ("-500", 1, "run: let level must satisfy Range(0, 100)"),
+    ("-501", 1, "run: let wide must satisfy Range(-500, 500)"),
+];
+
+/// A `let`'s `Range` check leaves out an end the number it's given can't
+/// go past, and compares the number as an `int` when all it can be fits
+/// one. A number that can be anything is checked whole, in 32 bits.
+#[test]
+fn checks_a_let_in_an_int_when_its_number_fits_one() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/narrow_checks");
+    let checked = generate(&source, "test", "narrow_checks");
+    let program = fs::read_to_string(checked.join("program.c")).expect("program.c");
+
+    for check in [
+        "CROFT_CHECK((((int) v_below) <= 100), ",
+        "CROFT_CHECK((((int) v_wide) >= 0 && ((int) v_wide) <= 100), ",
+        "CROFT_CHECK((t_7 >= 0L && t_7 <= 100L), ",
+    ] {
+        assert!(program.contains(check), "no `{check}` in:\n{program}");
+    }
+
+    if !has_c_compiler() {
+        fs::remove_dir_all(checked).ok();
+        return;
+    }
+
+    let built = compile(&checked, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    for (argument, code, printed) in NARROW_CHECKS {
+        let ran = std::process::Command::new(checked.join("program"))
+            .arg(argument)
+            .output()
+            .expect("it runs");
+
+        let found = format!(
+            "{}{}",
+            String::from_utf8_lossy(&ran.stdout),
+            String::from_utf8_lossy(&ran.stderr)
+        );
+
+        assert_eq!(ran.status.code(), Some(code), "{argument}: {found}");
+        assert_eq!(found.trim(), printed, "{argument}");
+    }
+
+    fs::remove_dir_all(checked).ok();
+}

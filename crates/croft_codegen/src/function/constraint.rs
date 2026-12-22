@@ -13,7 +13,7 @@ use croft_syntax::ast::{
     Argument, ConstraintUse, Expr, ExprKind, InterpolatedPart, TypeExpr, UnaryOp,
 };
 
-use super::range::{c_number, is_atom};
+use super::range::{c_number, is_atom, Span};
 use super::{Into, Writer};
 use crate::program::constraints::Checked;
 use crate::types::bounds::list_item;
@@ -263,8 +263,10 @@ impl<'g, 'a> Writer<'g, 'a> {
                     )
                     .collect();
 
+                let known = self.checking_range.filter(|_| *ty == Type::Int);
+
                 match (constraint.name.text().as_str(), bounds.as_slice()) {
-                    ("Range", [low, high]) => int_range_test(value, ty, low, high),
+                    ("Range", [low, high]) => int_range_test(value, ty, (low, high), known),
                     ("Length", [exact]) => Some(format!("({value}.length == {})", exact.c())),
                     // A length is never below zero, so that end needs no test.
                     ("Length", [Bound::Known(0), high]) => {
@@ -569,9 +571,11 @@ enum Bound {
 }
 
 impl Bound {
-    /// The bound as C, compared with a whole number of any size.
-    fn long(&self) -> String {
+    /// The bound as C, compared with a whole number of any size, or with
+    /// an `int` when `in_int`: then it's an `int` too if it fits one.
+    fn compared(&self, in_int: bool) -> String {
         match self {
+            Bound::Known(number) if in_int => c_number(*number),
             Bound::Known(number) => format!("{number}L"),
             Bound::Read(c) => c.clone(),
         }
@@ -634,13 +638,30 @@ fn builtin_argument_type(ty: &Type, constraint: &ConstraintUse) -> Type {
 /// The C test of `value` against `Range(low, high)`. An `Int` can't go past
 /// its own 32 bits, so an end known to be the lowest or highest `Int` needs
 /// no test, and C compilers warn that one is always true; `None` when
-/// neither end does.
-fn int_range_test(value: &str, ty: &Type, low: &Bound, high: &Bound) -> Option<String> {
+/// neither end does. Nor does an end `known`, the values `value` can be,
+/// stays inside. When those all fit an `int`, the value is compared as one,
+/// which an 8-bit machine does without 32-bit arithmetic.
+fn int_range_test(
+    value: &str,
+    ty: &Type,
+    (low, high): (&Bound, &Bound),
+    known: Option<Span>,
+) -> Option<String> {
     let int = matches!(ty, Type::Int);
-    let low_test = !(int && matches!(low, Bound::Known(low) if *low <= i64::from(i32::MIN)));
-    let high_test = !(int && matches!(high, Bound::Known(high) if *high >= i64::from(i32::MAX)));
+    let low_kept =
+        |at: i64| at <= i64::from(i32::MIN) || known.is_some_and(|known| at <= known.low);
+    let high_kept =
+        |at: i64| at >= i64::from(i32::MAX) || known.is_some_and(|known| at >= known.high);
+    let low_test = !(int && matches!(low, Bound::Known(low) if low_kept(*low)));
+    let high_test = !(int && matches!(high, Bound::Known(high) if high_kept(*high)));
 
-    let (low, high) = (low.long(), high.long());
+    let in_int = known.is_some_and(Span::fits_int);
+
+    let value = match in_int {
+        true => format!("((int) {value})"),
+        false => value.to_string(),
+    };
+    let (low, high) = (low.compared(in_int), high.compared(in_int));
 
     match (low_test, high_test) {
         (true, true) => Some(format!("({value} >= {low} && {value} <= {high})")),
