@@ -4,7 +4,7 @@ use croft_analysis::Type;
 use croft_syntax::ast::{Expr, ExprKind, LoopCounter};
 
 use super::range::{Span, WHOLE_HIGH};
-use super::Writer;
+use super::{usage, Writer};
 use crate::names::c_local;
 use crate::types::width::width_for;
 
@@ -125,6 +125,12 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         self.close();
         self.pop_scope();
+
+        // A `loop` with no counter and no `break` of its own never ends, so
+        // nothing written after it could run.
+        if counter.is_none() && !usage::breaks_out(block) {
+            self.never_carry_on();
+        }
 
         "0".to_string()
     }

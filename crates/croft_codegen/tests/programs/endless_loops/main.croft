@@ -1,0 +1,41 @@
+// Loops with no `break` that ends them, so nothing after them runs. The
+// program stops through `exit` instead.
+import { exit, print } from std.console
+
+// Prints 1 and 2, then hands over to `tick`, which never gives back.
+fn main() {
+  let mut count = 0
+
+  loop {
+    count = count + 1
+
+    if count == 3 {
+      tick(count)
+    }
+
+    print("{count}")
+  }
+}
+
+// Prints `start`, then counts up in steps of up to 4 and stops the program
+// past 12. The inner loop's `break` ends only the inner loop, so the outer
+// one never ends.
+@io
+fn tick(start: Int) {
+  let mut count = start
+  print("{count}")
+
+  loop {
+    loop {
+      if count % 4 == 0 { break }
+      count = count + 1
+    }
+
+    count = count + 1
+    print("{count}")
+
+    if count > 12 {
+      exit(0)
+    }
+  }
+}

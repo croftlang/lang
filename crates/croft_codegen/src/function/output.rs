@@ -4,8 +4,13 @@ use super::unused::{is_write_to, mentions, tidy_condition};
 use super::Writer;
 
 impl<'g, 'a> Writer<'g, 'a> {
-    /// Writes one line at the current indentation.
+    /// Writes one line at the current indentation, unless it comes after a
+    /// `loop` that never ends, where it can't run.
     pub fn line(&mut self, text: impl AsRef<str>) {
+        if self.ended_at.is_some() {
+            return;
+        }
+
         let text = tidy_condition(text.as_ref());
         self.lines
             .push(format!("{}{text}", "    ".repeat(self.depth)));
@@ -17,10 +22,23 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.depth += 1;
     }
 
-    /// Writes `}` and ends the indentation `open` began.
+    /// Writes `}` and ends the indentation `open` began. Code after the
+    /// block can run again once the block a `loop` that never ends was in
+    /// closes, since something in it may have skipped the loop.
     pub fn close(&mut self) {
         self.depth -= 1;
+
+        if self.ended_at.is_some_and(|at| self.depth < at) {
+            self.ended_at = None;
+        }
+
         self.line("}");
+    }
+
+    /// Notes that what's just been written is a `loop` that never ends, so
+    /// nothing after it in the block it's in is written.
+    pub fn never_carry_on(&mut self) {
+        self.ended_at = Some(self.depth);
     }
 
     /// How many lines are written so far, for `take_since`.
@@ -85,6 +103,34 @@ impl<'g, 'a> Writer<'g, 'a> {
             }
         }
 
+        // A function that ends in a `loop` that never ends never gives back
+        // its result.
+        let never_gives_back = self.ended_at.is_some()
+            && mentions(signature, "out")
+            && !self.lines.iter().any(|line| mentions(line, "out"));
+
+        if never_gives_back {
+            out.push_str("    (void) out;\n");
+        }
+
+        // A variable that's only written to is marked as used: after the
+        // rest, unless the function ends in a `loop` that never ends, when
+        // nothing after it could run.
+        let only_written: Vec<&str> = (declarations.iter())
+            .map(|declaration| declared_name(declaration))
+            .filter(|name| {
+                (self.lines.iter()).all(|line| !mentions(line, name) || is_write_to(line, name))
+            })
+            .collect();
+
+        let marked: Vec<String> = (only_written.iter())
+            .map(|name| format!("    (void) {name};\n"))
+            .collect();
+
+        if self.ended_at.is_some() {
+            out.extend(marked.iter().map(String::as_str));
+        }
+
         for line in &self.lines {
             if [
                 super::task::PAUSE,
@@ -101,13 +147,8 @@ impl<'g, 'a> Writer<'g, 'a> {
             out.push('\n');
         }
 
-        // A variable that's only written to is marked as used.
-        for declaration in &declarations {
-            let name = declared_name(declaration);
-
-            if (self.lines.iter()).all(|line| !mentions(line, name) || is_write_to(line, name)) {
-                out.push_str(&format!("    (void) {name};\n"));
-            }
+        if self.ended_at.is_none() {
+            out.extend(marked.iter().map(String::as_str));
         }
 
         out.push_str("}\n\n");
